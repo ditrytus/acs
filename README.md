@@ -15,12 +15,12 @@ These parts work:
 
 - Profiles, with strict validation. An unknown field is an error.
 - The event log, with locks for writers in different processes.
-- Tasks, transitions, the `restrict` rule, and the `blockers` validator.
+- Tasks, transitions, the `restrict` rule, and the `blockers` and `approval` validators.
 - Interrupts: `acs ask` moves a task to wait for a decision or for a different task. `acs answer` returns the task to its previous status.
 - The board, and checkpoints with restore.
 - `acs prompt`: it prints the agent and activity prose for a task.
 
-A profile can also contain approvals, check commands, actions, a resource interrupt (for leases), and transitions that an external event starts. The engine parses these fields, but it does not do them at this time. If a transition uses one of them, `acs` stops with the message "not implemented yet". The engine does not skip a rule without a message. A human can use `--force` to do the transition.
+A profile can also contain check commands, actions, a resource interrupt (for leases), and transitions that an external event starts. The engine parses these fields, but it does not do them at this time. If a transition uses one of them, `acs` stops with the message "not implemented yet". The engine does not skip a rule without a message. A human can use `--force` to do the transition.
 
 ## Install
 
@@ -97,6 +97,8 @@ A transition has these parts:
 - `restrict`: the actors that can do it.
 - `validate`: the conditions that must be correct.
 - `actions`: the effects that come after it.
+
+An `approval` validator names an actor, for example `approval: human`. It passes when the log has an approval from that actor, recorded after the task entered its current status. `acs approve ID` records an approval as the actor that runs it.
 
 `acs workflow` shows a workflow as a Mermaid state diagram. `acs check FILE` validates a profile.
 

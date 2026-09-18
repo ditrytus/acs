@@ -334,6 +334,28 @@ func runNote(dir string, args []string) error {
 	return afterWrite(p, false)
 }
 
+func runApprove(dir string, args []string) error {
+	fs := newFlags("approve")
+	var note string
+	fs.StringVar(&note, "note", "", "note to record with the approval")
+	pos, err := parse(fs, args)
+	if err != nil {
+		return err
+	}
+	if err := exactly(1, pos, "acs approve ID [--note TEXT]"); err != nil {
+		return err
+	}
+	p, a, err := loadWithActor(dir)
+	if err != nil {
+		return err
+	}
+	if err := p.ApproveTask(a, pos[0], note); err != nil {
+		return err
+	}
+	fmt.Printf("%s: approved by %s\n", pos[0], a)
+	return afterWrite(p, false)
+}
+
 func runRender(dir string, args []string) error {
 	if err := parseNone(newFlags("render"), args); err != nil {
 		return err

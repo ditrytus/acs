@@ -46,6 +46,7 @@ func init() {
 		{"ask", "ID [--blocked-by OTHER-ID] [TEXT]", "Wait on a decision, or on another task", runAsk},
 		{"answer", "ID TEXT", "Record an answer, and return the task from its wait", runAnswer},
 		{"note", "ID TEXT", "Record a progress note on a task", runNote},
+		{"approve", "ID [--note TEXT]", "Record an approval on a task", runApprove},
 		{"render", "", "Write BOARD.md from the log", runRender},
 		{"checkpoint", "[--push=false]", "Commit the log to its git ref and push the ref", runCheckpoint},
 		{"restore", "", "Get the log from the remote checkpoint ref", runRestore},
