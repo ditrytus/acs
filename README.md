@@ -107,6 +107,10 @@ See `examples/personal/profile.yaml` for a small profile. See `internal/profile/
 
 Each status has a category: `todo`, `active`, `frozen` or `done`. The board groups tasks by category, so that it can show each profile without knowledge of its status names.
 
+A status can set `needs:`, one line of text that tells the human what to do. A status can also set `excerpt:`, `body` or `note`. The board uses these two fields in its "Needs you" section, for each status that a human owns.
+
+With `excerpt: body`, the board shows the first paragraph of the current body of the task, cut to eight lines. With `excerpt: note`, the board shows the last note. With no `excerpt:` field, the board shows the last note too.
+
 A transition has these parts:
 
 - `restrict`: the actors that can do it.

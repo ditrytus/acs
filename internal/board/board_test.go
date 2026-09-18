@@ -669,7 +669,9 @@ func TestRenderIsDeterministicAndGroupsByCategory(t *testing.T) {
 	}
 	for _, want := range []string{
 		"# ACS board: test",
-		"## Needs you\n\n- **T-1** pipe \\| in title — `review` since 2026-09-18 12:00Z",
+		"## Needs you\n\nCommands run in `" + p.Root + "`, or with `ACS_BOARD=" + p.Root + "`.\n\n" +
+			"### T-1 pipe \\| in title\n`review` since 2026-09-18 12:00Z\n\n> ready for a look\n\n" +
+			"- `acs move T-1 in-progress --note \"...\"`\n- `acs move T-1 done`\n",
 		"## Active (1)",
 		"## To do (1)",
 		"| T-2 | waits | new | coordinator | 2026-09-18 12:00Z | T-1 |  |",

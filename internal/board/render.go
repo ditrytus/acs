@@ -44,23 +44,7 @@ func (p *Project) RenderState(s *State) string {
 	}
 	b.WriteString("\n\n")
 
-	b.WriteString("## Needs you\n\n")
-	var needs []*Task
-	for _, id := range s.Order {
-		t := s.Tasks[id]
-		if p.status(t).Owner == profile.ActorHuman {
-			needs = append(needs, t)
-		}
-	}
-	if len(needs) == 0 {
-		b.WriteString("Nothing.\n\n")
-	}
-	for _, t := range needs {
-		fmt.Fprintf(&b, "- **%s** %s — `%s` since %s\n", t.ID, cell(t.Title), t.Status, stamp(t.Since))
-	}
-	if len(needs) > 0 {
-		b.WriteString("\n")
-	}
+	b.WriteString(p.needsYou(s))
 
 	titles := map[string]string{
 		profile.CategoryActive: "Active",
