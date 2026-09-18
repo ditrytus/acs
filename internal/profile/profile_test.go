@@ -2,6 +2,7 @@ package profile
 
 import (
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -126,6 +127,44 @@ func TestMermaid(t *testing.T) {
 		if !strings.Contains(m, want) {
 			t.Errorf("the diagram has no %q:\n%s", want, m)
 		}
+	}
+}
+
+func TestAgentPromptPath(t *testing.T) {
+	p, err := Load("testdata/full.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Dir(p.Path)
+	if got, err := p.AgentPromptPath("developer"); err != nil || got != filepath.Join(dir, "agents/developer.md") {
+		t.Errorf("default path: got %q, %v", got, err)
+	}
+	if got, err := p.AgentPromptPath("planner"); err != nil || got != filepath.Join(dir, "agents/planner.md") {
+		t.Errorf("agent.prompt override: got %q, %v", got, err)
+	}
+	if _, err := p.AgentPromptPath("tester2"); err == nil || !strings.Contains(err.Error(), "not an agent type") {
+		t.Errorf("unknown agent type: err = %v", err)
+	}
+	if _, err := p.AgentPromptPath(""); err == nil || !strings.Contains(err.Error(), "no owner") {
+		t.Errorf("no owner: err = %v", err)
+	}
+}
+
+func TestActivityPath(t *testing.T) {
+	p, err := Load("testdata/full.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Dir(p.Path)
+	w := p.Workflows["delivery"]
+
+	path, explicit := p.ActivityPath("in-review", w.Statuses["in-review"])
+	if !explicit || path != filepath.Join(dir, "activities/review/SKILL.md") {
+		t.Errorf("status.activity override: got %q, %v", path, explicit)
+	}
+	path, explicit = p.ActivityPath("in-development", w.Statuses["in-development"])
+	if explicit || path != filepath.Join(dir, "activities/in-development/SKILL.md") {
+		t.Errorf("default path: got %q, %v", path, explicit)
 	}
 }
 

@@ -17,6 +17,7 @@ These parts work:
 - The event log, with locks for writers in different processes.
 - Tasks, transitions, the `restrict` rule, and the `blockers` validator.
 - The board, and checkpoints with restore.
+- `acs prompt`: it prints the agent and activity prose for a task.
 
 A profile can also contain approvals, check commands, actions, leases, interrupts, and transitions that an external event starts. The engine parses these fields, but it does not do them at this time. If a transition uses one of them, `acs` stops with the message "not implemented yet". The engine does not skip a rule without a message. A human can use `--force` to do the transition.
 
@@ -97,3 +98,9 @@ A transition has these parts:
 - `actions`: the effects that come after it.
 
 `acs workflow` shows a workflow as a Mermaid state diagram. `acs check FILE` validates a profile.
+
+An agent type can set `prompt`, the path of its prose file. The default path is `agents/NAME.md`, relative to the profile file.
+
+A status can set `activity`, the path of its activity prose file. The default path is `activities/STATUS/SKILL.md`. The file at the default path is optional. `acs prompt` skips it if it does not exist. If `activity` names a path, that file must exist, or `acs prompt` stops with an error.
+
+`acs prompt ID` prints the agent prose and the activity prose for the current status of a task.
