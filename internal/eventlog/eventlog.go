@@ -20,6 +20,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"strconv"
 	"syscall"
@@ -112,7 +113,7 @@ func (l *Log) Exists() bool {
 // ReadAll returns all the events in the log. It holds a shared lock while it
 // reads.
 func (l *Log) ReadAll() ([]Event, error) {
-	f, err := os.Open(l.path)
+	f, err := l.open()
 	if err != nil {
 		return nil, err
 	}
@@ -127,7 +128,7 @@ func (l *Log) ReadAll() ([]Event, error) {
 // WithSharedLock calls fn while it holds a shared lock on the log.
 // Writers wait until fn returns, so fn sees only full events.
 func (l *Log) WithSharedLock(fn func() error) error {
-	f, err := os.Open(l.path)
+	f, err := l.open()
 	if err != nil {
 		return err
 	}
@@ -139,13 +140,40 @@ func (l *Log) WithSharedLock(fn func() error) error {
 	return fn()
 }
 
+// open opens the log file to read it.
+func (l *Log) open() (*os.File, error) {
+	f, err := os.Open(l.path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, fmt.Errorf("%s: %w", l.path, ErrNoLog)
+	}
+	return f, err
+}
+
+// ErrNoLog means that the log file is not there. Only [Log.Create] and
+// [Log.Extend] make the file, so that a write in the wrong directory cannot
+// start a different history.
+var ErrNoLog = errors.New("the log file is not there")
+
+// Create makes an empty log file if there is no log file.
+func (l *Log) Create() error {
+	f, err := os.OpenFile(l.path, os.O_WRONLY|os.O_CREATE, 0o644)
+	if err != nil {
+		return err
+	}
+	return f.Close()
+}
+
 // Transact locks the log, reads all the events, and calls fn with them.
 // Then it appends the events that fn returns and releases the lock.
 // Transact sets the spec version, the ID, the time and the sequence of each
-// new event. If fn returns an error, Transact writes nothing.
-// If there is no file, Transact makes it.
+// new event. If fn returns an error, Transact writes nothing. If the write
+// is not successful, Transact removes the part that it wrote.
+// If there is no log file, Transact returns [ErrNoLog].
 func (l *Log) Transact(fn func(events []Event) ([]Event, error)) ([]Event, error) {
-	f, err := os.OpenFile(l.path, os.O_RDWR|os.O_APPEND|os.O_CREATE, 0o644)
+	f, err := os.OpenFile(l.path, os.O_RDWR|os.O_APPEND, 0)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, fmt.Errorf("%s: %w", l.path, ErrNoLog)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -182,22 +210,30 @@ func (l *Log) Transact(fn func(events []Event) ([]Event, error)) ([]Event, error
 		buf.Write(line)
 		buf.WriteByte('\n')
 	}
+	info, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
 	// One write for all the events, so that a crash cannot keep half a batch.
+	// A write that stops part of the way leaves a partial line, which makes
+	// the log unreadable, so the partial write is removed.
 	if _, err := f.Write(buf.Bytes()); err != nil {
+		f.Truncate(info.Size())
 		return nil, err
 	}
 	if err := f.Sync(); err != nil {
+		f.Truncate(info.Size())
 		return nil, err
 	}
 	return added, nil
 }
 
-// Replace locks the log and calls fn with the full content of the file.
-// Then it replaces the content with the result of fn. The result must be a
-// correct log, with no gaps in its sequence. If there is no file, Replace
-// makes it.
-func (l *Log) Replace(fn func(current []byte) ([]byte, error)) error {
-	f, err := os.OpenFile(l.path, os.O_RDWR|os.O_CREATE, 0o644)
+// Extend locks the log and calls fn with the full content of the file.
+// The result must start with the current content, and it must be a correct
+// log. Extend appends only the new part, so that a crash cannot make the log
+// shorter. If there is no log file, Extend makes it.
+func (l *Log) Extend(fn func(current []byte) ([]byte, error)) error {
+	f, err := os.OpenFile(l.path, os.O_RDWR|os.O_APPEND|os.O_CREATE, 0o644)
 	if err != nil {
 		return err
 	}
@@ -214,19 +250,58 @@ func (l *Log) Replace(fn func(current []byte) ([]byte, error)) error {
 	if err != nil {
 		return err
 	}
-	if bytes.Equal(next, current) {
+	if !bytes.HasPrefix(next, current) {
+		return errors.New("the new content does not start with the current log")
+	}
+	if len(next) == len(current) {
 		return nil
 	}
-	if _, err := decode(bytes.NewReader(next)); err != nil {
-		return fmt.Errorf("the new content is not a valid log: %w", err)
+	if _, err := Validate(next); err != nil {
+		return fmt.Errorf("the new content is not a correct log: %w", err)
 	}
-	if err := f.Truncate(0); err != nil {
-		return err
-	}
-	if _, err := f.WriteAt(next, 0); err != nil {
+	if _, err := f.Write(next[len(current):]); err != nil {
+		f.Truncate(int64(len(current)))
 		return err
 	}
 	return f.Sync()
+}
+
+// Repair removes a partial last line from the log. A writer that stopped
+// during a write can leave one. Repair returns the bytes that it removed.
+func (l *Log) Repair() ([]byte, error) {
+	f, err := os.OpenFile(l.path, os.O_RDWR, 0)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, fmt.Errorf("%s: %w", l.path, ErrNoLog)
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
+		return nil, fmt.Errorf("lock %s: %w", l.path, err)
+	}
+	defer syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
+	data, err := io.ReadAll(f)
+	if err != nil {
+		return nil, err
+	}
+	keep := bytes.LastIndexByte(data, '\n') + 1
+	if keep == len(data) {
+		return nil, nil
+	}
+	if _, err := Validate(data[:keep]); err != nil {
+		return nil, fmt.Errorf("the log has a fault before its last line: %w", err)
+	}
+	if err := f.Truncate(int64(keep)); err != nil {
+		return nil, err
+	}
+	return data[keep:], f.Sync()
+}
+
+// Validate decodes data as a log and returns the number of events in it.
+func Validate(data []byte) (int, error) {
+	events, err := decode(bytes.NewReader(data))
+	return len(events), err
 }
 
 // FormatSeq returns the sequence string for the number n.

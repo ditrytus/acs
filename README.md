@@ -49,7 +49,11 @@ A project root is a directory with these files:
 
 `acs init` adds the two board files to the `.gitignore` file of the project root.
 
-`acs` finds the project root from the `-C` flag, from the `ACS_BOARD` variable, or from the current directory and its parents.
+Only `acs init` and `acs restore` make `BOARD.log`. The other commands stop if there is no log. Thus, a command in the wrong directory, for example in a git worktree, cannot start a different history.
+
+`acs` finds the project root in this order: the `-C` flag, the `ACS_BOARD` variable, then the current directory and its parents.
+
+If a write stops part of the way, `acs` removes the partial event. After a crash, `acs repair` removes a partial last line.
 
 ## Actors
 
@@ -65,9 +69,13 @@ The environment is a convention, not a security boundary.
 
 `acs checkpoint` commits the log to the ref `refs/acs/boards/<name>` in the git repository of the project root. Each checkpoint has the previous checkpoint as its parent. A checkpoint does not change the index, the working tree, or a branch.
 
-By default, `acs` makes a checkpoint and pushes it after each `create` and each `move`. The `checkpoint` field in `acs.yaml` changes this: `push` (the default), `local`, or `off`. If the push is not successful, `acs` shows a warning and keeps the change.
+The log of each checkpoint must start with the log of the previous checkpoint. If the log is shorter, or if it is a different history, `acs checkpoint` stops with an error. Thus, the ref can only get longer.
 
-`acs restore` gets the checkpoint from the remote and writes the log in these conditions:
+By default, `acs` makes a checkpoint and pushes it after each `create` and each `move`. The `checkpoint` field in `acs.yaml` changes this: `push` (the default), `local`, or `off`. If the push is not successful, `acs` shows a warning and keeps the change. The push does not run the hooks of the repository, and it stops after 30 seconds.
+
+`acs restore` compares the local checkpoint ref with the remote ref, and uses the newer one. The local ref is newer if it has checkpoints that a push did not send. If the two refs have different histories, `acs restore` stops with an error.
+
+`acs restore` writes the log in these conditions:
 
 - There is no local log.
 - The local log is a prefix of the checkpoint.

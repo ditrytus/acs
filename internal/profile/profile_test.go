@@ -145,3 +145,14 @@ func TestResolve(t *testing.T) {
 		}
 	}
 }
+
+func TestNullWorkflowAndDuplicateTransitions(t *testing.T) {
+	if _, err := Parse([]byte("profile: t\ntask_types: {f: w}\nworkflows: {w: }\n")); err == nil || !strings.Contains(err.Error(), "empty") {
+		t.Errorf("null workflow: err = %v", err)
+	}
+	dup := strings.Replace(base, "      - {from: new, to: done, restrict: dev}",
+		"      - {from: new, to: done, restrict: dev}\n      - {from: new, to: done, restrict: human}", 1)
+	if _, err := Parse([]byte(dup)); err == nil || !strings.Contains(err.Error(), "same statuses") {
+		t.Errorf("duplicate transition: err = %v", err)
+	}
+}

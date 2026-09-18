@@ -44,13 +44,15 @@ type Config struct {
 	Remote     string `yaml:"remote,omitempty"`
 }
 
-var namePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]*$`)
+// namePattern accepts a name that is also a correct git ref component: a
+// dot only between two other characters.
+var namePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*(\.[a-z0-9_-]+)*$`)
 var prefixPattern = regexp.MustCompile(`^[A-Z][A-Z0-9]*$`)
 
 // Validate returns an error if the configuration is not usable.
 func (c Config) Validate() error {
 	var errs []error
-	if !namePattern.MatchString(c.Name) {
+	if !namePattern.MatchString(c.Name) || strings.HasSuffix(c.Name, ".lock") {
 		errs = append(errs, fmt.Errorf("name %q must match %s, because it is part of a git ref", c.Name, namePattern))
 	}
 	if !prefixPattern.MatchString(c.Prefix) {
@@ -96,14 +98,19 @@ func (p *Project) Source() string { return "/acs/" + p.Config.Name }
 // BoardPath returns the path of the rendered board.
 func (p *Project) BoardPath() string { return filepath.Join(p.Root, BoardFile) }
 
-// FindRoot returns the project root for the directory start.
-// The environment variable ACS_BOARD names the root directly. If it is not
-// set, FindRoot examines start and its parents for [ConfigFile].
-func FindRoot(start string, getenv func(string) string) (string, error) {
-	if root := getenv("ACS_BOARD"); root != "" {
-		return filepath.Abs(root)
+// FindRoot returns the project root. If dir is not empty, FindRoot examines
+// dir and its parents for [ConfigFile]. If dir is empty, the environment
+// variable ACS_BOARD names the root. If it is not set, FindRoot examines the
+// current directory and its parents.
+func FindRoot(dir string, getenv func(string) string) (string, error) {
+	if dir == "" {
+		if root := getenv("ACS_BOARD"); root != "" {
+			return filepath.Abs(root)
+		}
+		dir = "."
 	}
-	dir, err := filepath.Abs(start)
+	start := dir
+	dir, err := filepath.Abs(dir)
 	if err != nil {
 		return "", err
 	}
@@ -152,11 +159,25 @@ func Load(root string) (*Project, error) {
 
 // Init makes root a project root. It writes [ConfigFile] if there is no such
 // file, adds the board files to the .gitignore file in root, and records the
-// project.created event if the log is empty.
-func Init(root string, cfg Config) (*Project, error) {
+// project.created event if the log is empty. It finds the actor with
+// [DetectActor] and getenv, like each other write.
+func Init(root string, cfg Config, getenv func(string) string) (*Project, error) {
 	cfgPath := filepath.Join(root, ConfigFile)
 	if _, err := os.Stat(cfgPath); errors.Is(err, os.ErrNotExist) {
 		if err := cfg.Validate(); err != nil {
+			return nil, err
+		}
+		// Find the actor before the first write, so that a refused actor
+		// leaves no files behind.
+		path, err := profile.Resolve(root, cfg.Profile)
+		if err != nil {
+			return nil, err
+		}
+		prof, err := profile.Load(path)
+		if err != nil {
+			return nil, err
+		}
+		if _, err := DetectActor(prof, getenv); err != nil {
 			return nil, err
 		}
 		data, err := yaml.Marshal(cfg)
@@ -174,6 +195,13 @@ func Init(root string, cfg Config) (*Project, error) {
 	if err != nil {
 		return nil, err
 	}
+	a, err := DetectActor(p.Profile, getenv)
+	if err != nil {
+		return nil, err
+	}
+	if err := p.Log.Create(); err != nil {
+		return nil, err
+	}
 	_, err = p.Log.Transact(func(events []eventlog.Event) ([]eventlog.Event, error) {
 		if len(events) > 0 {
 			return nil, nil
@@ -183,7 +211,8 @@ func Init(root string, cfg Config) (*Project, error) {
 			return nil, err
 		}
 		e.Source = p.Source()
-		e.Actor = profile.ActorHuman
+		e.Actor = a.Name
+		e.ActorSession = a.Session
 		return []eventlog.Event{e}, nil
 	})
 	if err != nil {

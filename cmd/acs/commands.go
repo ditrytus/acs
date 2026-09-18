@@ -14,9 +14,6 @@ import (
 )
 
 func load(dir string) (*board.Project, error) {
-	if dir == "" {
-		dir = "."
-	}
 	root, err := board.FindRoot(dir, os.Getenv)
 	if err != nil {
 		return nil, err
@@ -58,7 +55,7 @@ func runInit(dir string, args []string) error {
 	fs.StringVar(&cfg.Profile, "profile", "", "profile path, or a profile name in ~/.config/acs/profiles")
 	fs.StringVar(&cfg.Workdir, "workdir", "", "directory of the project's code")
 	fs.StringVar(&cfg.Checkpoint, "checkpoint", "", "push, local or off (default push)")
-	if _, err := parse(fs, args); err != nil {
+	if err := parseNone(fs, args); err != nil {
 		return err
 	}
 	if dir == "" {
@@ -68,7 +65,7 @@ func runInit(dir string, args []string) error {
 	if err != nil {
 		return err
 	}
-	p, err := board.Init(root, cfg)
+	p, err := board.Init(root, cfg, os.Getenv)
 	if err != nil {
 		return err
 	}
@@ -106,6 +103,9 @@ func runCreate(dir string, args []string) error {
 }
 
 func runList(dir string, args []string) error {
+	if err := parseNone(newFlags("list"), args); err != nil {
+		return err
+	}
 	p, err := load(dir)
 	if err != nil {
 		return err
@@ -235,6 +235,9 @@ func runNote(dir string, args []string) error {
 }
 
 func runRender(dir string, args []string) error {
+	if err := parseNone(newFlags("render"), args); err != nil {
+		return err
+	}
 	p, err := load(dir)
 	if err != nil {
 		return err
@@ -248,8 +251,8 @@ func runRender(dir string, args []string) error {
 
 func runCheckpoint(dir string, args []string) error {
 	fs := newFlags("checkpoint")
-	push := fs.Bool("push", true, "push the ref to the remote")
-	if _, err := parse(fs, args); err != nil {
+	push := fs.Bool("push", true, "push the ref to the remote; use --push=false to keep it local")
+	if err := parseNone(fs, args); err != nil {
 		return err
 	}
 	p, err := load(dir)
@@ -273,6 +276,9 @@ func runCheckpoint(dir string, args []string) error {
 }
 
 func runRestore(dir string, args []string) error {
+	if err := parseNone(newFlags("restore"), args); err != nil {
+		return err
+	}
 	p, err := load(dir)
 	if err != nil {
 		return err
@@ -292,8 +298,11 @@ func runRestore(dir string, args []string) error {
 func runLog(dir string, args []string) error {
 	fs := newFlags("log")
 	n := fs.Int("n", 20, "number of events")
-	if _, err := parse(fs, args); err != nil {
+	if err := parseNone(fs, args); err != nil {
 		return err
+	}
+	if *n < 0 {
+		return errors.New("-n must be 0 or more")
 	}
 	p, err := load(dir)
 	if err != nil {
@@ -351,15 +360,45 @@ func runCheck(dir string, args []string) error {
 		fmt.Printf("profile %s: valid\n", prof.Name)
 		return nil
 	}
+	if len(pos) > 1 {
+		return errors.New("usage: acs check [PROFILE-FILE]")
+	}
 	p, err := load(dir)
 	if err != nil {
 		return err
 	}
-	fmt.Printf("project %s, profile %s (%s): valid\n", p.Config.Name, p.Profile.Name, p.Profile.Path)
+	s, err := p.State()
+	if err != nil {
+		return err
+	}
+	fmt.Printf("project %s, profile %s (%s): valid, %d tasks agree with it\n", p.Config.Name, p.Profile.Name, p.Profile.Path, len(s.Order))
 	return nil
 }
 
+func runRepair(dir string, args []string) error {
+	if err := parseNone(newFlags("repair"), args); err != nil {
+		return err
+	}
+	p, err := load(dir)
+	if err != nil {
+		return err
+	}
+	cut, err := p.Log.Repair()
+	if err != nil {
+		return err
+	}
+	if len(cut) == 0 {
+		fmt.Println("the log has no partial line")
+		return nil
+	}
+	fmt.Printf("removed a partial last line of %d bytes: %q\n", len(cut), cut)
+	return p.Render()
+}
+
 func runWhoami(dir string, args []string) error {
+	if err := parseNone(newFlags("whoami"), args); err != nil {
+		return err
+	}
 	p, a, err := loadWithActor(dir)
 	if err != nil {
 		return err

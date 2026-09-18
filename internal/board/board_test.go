@@ -14,6 +14,9 @@ import (
 	"github.com/ditrytus/acs/internal/profile"
 )
 
+// noEnv is an empty environment: the actor is a human outside Claude Code.
+func noEnv(string) string { return "" }
+
 var (
 	human       = Actor{Name: profile.ActorHuman}
 	coordinator = Actor{Name: profile.ActorCoordinator, Session: "s-coord"}
@@ -28,7 +31,7 @@ func newProject(t *testing.T, profilePath string) *Project {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := Init(t.TempDir(), Config{Name: "test", Prefix: "T", Profile: abs, Checkpoint: CheckpointOff})
+	p, err := Init(t.TempDir(), Config{Name: "test", Prefix: "T", Profile: abs, Checkpoint: CheckpointOff}, noEnv)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +74,7 @@ func TestInitWritesConfigIgnoreAndFirstEvent(t *testing.T) {
 	if events[0].Source != "/acs/test" {
 		t.Errorf("source = %q", events[0].Source)
 	}
-	if _, err := Init(p.Root, Config{}); err != nil {
+	if _, err := Init(p.Root, Config{}, noEnv); err != nil {
 		t.Fatalf("a second Init must keep the project: %v", err)
 	}
 	if events, _ := p.Log.ReadAll(); len(events) != 1 {
@@ -339,7 +342,7 @@ func gitProject(t *testing.T) (p *Project, remote string) {
 		t.Fatal(err)
 	}
 	abs, _ := filepath.Abs("../../examples/personal/profile.yaml")
-	p, err := Init(root, Config{Name: "proj", Prefix: "P", Profile: abs})
+	p, err := Init(root, Config{Name: "proj", Prefix: "P", Profile: abs}, noEnv)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -421,5 +424,189 @@ func TestRestoreOnADifferentClone(t *testing.T) {
 	}
 	if _, err := q.Restore(ctx); err == nil {
 		t.Error("restore of a different history must be an error")
+	}
+}
+
+func TestInitRecordsTheActor(t *testing.T) {
+	abs, _ := filepath.Abs("../../examples/personal/profile.yaml")
+	cfg := Config{Name: "test", Prefix: "T", Profile: abs, Checkpoint: CheckpointOff}
+	agent := func(k string) string {
+		return map[string]string{"CLAUDECODE": "1", "ACS_AGENT": "coordinator", "CLAUDE_CODE_SESSION_ID": "s-1"}[k]
+	}
+	p, err := Init(t.TempDir(), cfg, agent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	events, _ := p.Log.ReadAll()
+	if events[0].Actor != "coordinator" || events[0].ActorSession != "s-1" {
+		t.Errorf("project.created actor = %q, session %q", events[0].Actor, events[0].ActorSession)
+	}
+	unnamed := func(k string) string { return map[string]string{"CLAUDECODE": "1"}[k] }
+	dir := t.TempDir()
+	if _, err := Init(dir, cfg, unnamed); err == nil {
+		t.Error("an agent without ACS_AGENT must not start a project")
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
+		t.Errorf("a refused Init left files: %v", entries)
+	}
+}
+
+func TestCheckpointRefusesAShorterOrDifferentLog(t *testing.T) {
+	p, _ := gitProject(t)
+	ctx := context.Background()
+	mustCreate(t, p, "one")
+	mustCreate(t, p, "two")
+	if _, err := p.Checkpoint(ctx, false); err != nil {
+		t.Fatal(err)
+	}
+	data, _ := os.ReadFile(p.Log.Path())
+	lines := strings.SplitAfter(string(data), "\n")
+	if err := os.WriteFile(p.Log.Path(), []byte(strings.Join(lines[:2], "")), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.Checkpoint(ctx, false); !errors.Is(err, ErrNotExtension) {
+		t.Errorf("a shorter log: err = %v, want ErrNotExtension", err)
+	}
+}
+
+func TestSecondRootWithoutALogCannotReplaceTheBoard(t *testing.T) {
+	p, _ := gitProject(t)
+	ctx := context.Background()
+	mustCreate(t, p, "work")
+	if _, err := p.Checkpoint(ctx, true); err != nil {
+		t.Fatal(err)
+	}
+	// A git worktree has its own copy of acs.yaml, but no BOARD.log.
+	wt := filepath.Join(t.TempDir(), "wt")
+	git(t, filepath.Dir(p.Root), "worktree", "add", "-q", "--detach", wt)
+	q, err := Load(filepath.Join(wt, "proj"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := q.CreateTask(coordinator, NewTask{Title: "stray", Type: "feature"}); !errors.Is(err, eventlog.ErrNoLog) {
+		t.Errorf("create in a root without a log: err = %v, want ErrNoLog", err)
+	}
+	if q.Log.Exists() {
+		t.Error("create made a log in the worktree")
+	}
+	if _, err := q.Checkpoint(ctx, false); err == nil {
+		t.Error("a checkpoint from a root without a log must fail")
+	}
+}
+
+func TestRestoreKeepsCheckpointsThatWereNotPushed(t *testing.T) {
+	p, _ := gitProject(t)
+	ctx := context.Background()
+	mustCreate(t, p, "pushed")
+	if _, err := p.Checkpoint(ctx, true); err != nil {
+		t.Fatal(err)
+	}
+	mustCreate(t, p, "local only")
+	local, err := p.Checkpoint(ctx, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(p.Log.Path()); err != nil {
+		t.Fatal(err)
+	}
+	res, err := p.Restore(ctx)
+	if err != nil || !res.FromLocal || res.Events != 3 {
+		t.Fatalf("restore = %+v, %v; want the 3 events of the local ref", res, err)
+	}
+	if got := git(t, p.Root, "rev-parse", p.CheckpointRef()); got != local.Commit {
+		t.Errorf("restore moved the local ref to %s, want %s", got, local.Commit)
+	}
+}
+
+func TestRestoreRefusesRefsWithDifferentHistories(t *testing.T) {
+	p, remote := gitProject(t)
+	ctx := context.Background()
+	if _, err := p.Checkpoint(ctx, true); err != nil {
+		t.Fatal(err)
+	}
+	clone := filepath.Join(t.TempDir(), "clone")
+	git(t, filepath.Dir(clone), "clone", "-q", remote, clone)
+	q, _ := Load(filepath.Join(clone, "proj"))
+	if _, err := q.Restore(ctx); err != nil {
+		t.Fatal(err)
+	}
+	mustCreate(t, q, "on the clone")
+	if _, err := q.Checkpoint(ctx, true); err != nil {
+		t.Fatal(err)
+	}
+	mustCreate(t, p, "on the first machine")
+	if _, err := p.Checkpoint(ctx, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.Restore(ctx); err == nil || !strings.Contains(err.Error(), "different histories") {
+		t.Errorf("err = %v, want a refusal of different histories", err)
+	}
+}
+
+func TestAProfileEditThatRemovesAWorkflowIsAnErrorNotAPanic(t *testing.T) {
+	src, err := os.ReadFile("../../examples/personal/profile.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "profile.yaml")
+	os.WriteFile(path, src, 0o644)
+	p := newProject(t, path)
+	mustCreate(t, p, "work")
+	edited := strings.Replace(string(src), "  delivery:\n    statuses:", "  flow:\n    statuses:", 1)
+	edited = strings.ReplaceAll(edited, ": delivery", ": flow")
+	os.WriteFile(path, []byte(edited), 0o644)
+	q, err := Load(p.Root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := q.State(); err == nil || !strings.Contains(err.Error(), `task T-1 uses workflow "delivery"`) {
+		t.Errorf("err = %v", err)
+	}
+	if err := q.Render(); err == nil {
+		t.Error("render must fail, not panic")
+	}
+}
+
+func TestNextIDSkipsCustomIDs(t *testing.T) {
+	p := personal(t)
+	mustCreate(t, p, "first")
+	if _, err := p.CreateTask(human, NewTask{ID: "T-3", Title: "custom", Type: "feature"}); err != nil {
+		t.Fatal(err)
+	}
+	next, err := p.CreateTask(human, NewTask{Title: "after", Type: "feature"})
+	if err != nil || next.ID != "T-4" {
+		t.Errorf("next = %v, %v; want T-4", next, err)
+	}
+}
+
+func TestFindRootPrefersTheDirectoryToTheEnvironment(t *testing.T) {
+	a, b := personal(t), personal(t)
+	env := func(k string) string { return map[string]string{"ACS_BOARD": a.Root}[k] }
+	if got, _ := FindRoot(b.Root, env); got != b.Root {
+		t.Errorf("FindRoot(-C b) = %s, want %s", got, b.Root)
+	}
+	if got, _ := FindRoot("", env); got != a.Root {
+		t.Errorf("FindRoot without -C = %s, want %s", got, a.Root)
+	}
+}
+
+func TestNamesMustBeGitRefComponents(t *testing.T) {
+	for _, name := range []string{"my.lock", "a..b", "x.", ".x", "A", "a/b"} {
+		if err := (Config{Name: name, Prefix: "P", Profile: "p.yaml"}).Validate(); err == nil {
+			t.Errorf("name %q must be refused", name)
+		}
+	}
+	for _, name := range []string{"acs", "a.b", "my-proj_2"} {
+		if err := (Config{Name: name, Prefix: "P", Profile: "p.yaml"}).Validate(); err != nil {
+			t.Errorf("name %q: %v", name, err)
+		}
+	}
+}
+
+func TestDescribeShowsTheSessionOfAHumanInClaudeCode(t *testing.T) {
+	e, _ := eventlog.New(TypeTaskNoted, "T-1", TaskNoted{Text: "x"})
+	e.Actor, e.ActorSession = "human", "ee96f4bc-51f3"
+	if d := Describe(e); !strings.Contains(d, "human (session ee96f4bc)") {
+		t.Errorf("Describe = %q", d)
 	}
 }

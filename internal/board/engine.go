@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/ditrytus/acs/internal/eventlog"
@@ -19,9 +20,58 @@ var ErrNotImplemented = errors.New("not implemented yet")
 func (p *Project) State() (*State, error) {
 	events, err := p.Log.ReadAll()
 	if err != nil {
+		return nil, p.explain(err)
+	}
+	return p.fold(events)
+}
+
+// fold returns the state that the events make. It also makes sure that the
+// workflow and the status of each task are in the profile, because a profile
+// edit can remove them.
+func (p *Project) fold(events []eventlog.Event) (*State, error) {
+	s, err := Fold(events)
+	if err != nil {
 		return nil, err
 	}
-	return Fold(events)
+	var errs []error
+	for _, id := range s.Order {
+		t := s.Tasks[id]
+		w := p.Profile.Workflows[t.Workflow]
+		if w == nil {
+			errs = append(errs, fmt.Errorf("task %s uses workflow %q, which profile %s does not have", t.ID, t.Workflow, p.Profile.Name))
+			continue
+		}
+		if _, ok := w.Statuses[t.Status]; !ok {
+			errs = append(errs, fmt.Errorf("task %s is in status %q, which workflow %s does not have", t.ID, t.Status, t.Workflow))
+		}
+	}
+	if len(errs) > 0 {
+		return nil, fmt.Errorf("the log does not agree with the profile: %w", errors.Join(errs...))
+	}
+	return s, nil
+}
+
+// explain adds the command that fixes a missing log.
+func (p *Project) explain(err error) error {
+	if errors.Is(err, eventlog.ErrNoLog) {
+		return fmt.Errorf("%w; use acs init to start a project, or acs restore to get its log", err)
+	}
+	return err
+}
+
+// nextID returns the next free task ID: the project prefix and a number that
+// is one more than the highest number in use.
+func (p *Project) nextID(s *State) string {
+	prefix := p.Config.Prefix + "-"
+	highest := 0
+	for id := range s.Tasks {
+		if rest, ok := strings.CutPrefix(id, prefix); ok {
+			if n, err := strconv.Atoi(rest); err == nil && n > highest {
+				highest = n
+			}
+		}
+	}
+	return prefix + strconv.Itoa(highest+1)
 }
 
 // A NewTask is the input to [Project.CreateTask].
@@ -53,13 +103,13 @@ func (p *Project) CreateTask(a Actor, nt NewTask) (*Task, error) {
 	}
 	var id string
 	_, err = p.Log.Transact(func(events []eventlog.Event) ([]eventlog.Event, error) {
-		s, err := Fold(events)
+		s, err := p.fold(events)
 		if err != nil {
 			return nil, err
 		}
 		id = nt.ID
 		if id == "" {
-			id = fmt.Sprintf("%s-%d", p.Config.Prefix, len(s.Order)+1)
+			id = p.nextID(s)
 		}
 		if _, dup := s.Tasks[id]; dup {
 			return nil, fmt.Errorf("task %s already exists", id)
@@ -76,7 +126,7 @@ func (p *Project) CreateTask(a Actor, nt NewTask) (*Task, error) {
 		return []eventlog.Event{e}, err
 	})
 	if err != nil {
-		return nil, err
+		return nil, p.explain(err)
 	}
 	s, err := p.State()
 	if err != nil {
@@ -106,7 +156,7 @@ func (p *Project) MoveTask(a Actor, m Move) (*Task, error) {
 		return nil, errors.New("only a human can force a transition")
 	}
 	_, err := p.Log.Transact(func(events []eventlog.Event) ([]eventlog.Event, error) {
-		s, err := Fold(events)
+		s, err := p.fold(events)
 		if err != nil {
 			return nil, err
 		}
@@ -135,7 +185,7 @@ func (p *Project) MoveTask(a Actor, m Move) (*Task, error) {
 		return []eventlog.Event{e}, err
 	})
 	if err != nil {
-		return nil, err
+		return nil, p.explain(err)
 	}
 	s, err := p.State()
 	if err != nil {
@@ -150,7 +200,7 @@ func (p *Project) NoteTask(a Actor, id, text string) error {
 		return errors.New("the note is empty")
 	}
 	_, err := p.Log.Transact(func(events []eventlog.Event) ([]eventlog.Event, error) {
-		s, err := Fold(events)
+		s, err := p.fold(events)
 		if err != nil {
 			return nil, err
 		}
@@ -160,7 +210,7 @@ func (p *Project) NoteTask(a Actor, id, text string) error {
 		e, err := p.event(a, TypeTaskNoted, id, TaskNoted{Text: text})
 		return []eventlog.Event{e}, err
 	})
-	return err
+	return p.explain(err)
 }
 
 // An Option is one transition that a task can do from its current status,

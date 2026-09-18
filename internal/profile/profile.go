@@ -268,6 +268,10 @@ func (p *Profile) Validate() error {
 		}
 	}
 	for name, w := range p.Workflows {
+		if w == nil {
+			add("workflows.%s: the workflow is empty", name)
+			continue
+		}
 		errs = append(errs, p.validateWorkflow(name, w)...)
 	}
 	return errors.Join(errs...)
@@ -329,8 +333,13 @@ func (p *Profile) validateWorkflow(name string, w *Workflow) []error {
 		}
 	}
 
+	seen := map[[2]string]int{}
 	for i, t := range w.Transitions {
 		where := fmt.Sprintf("transitions[%d] %s -> %s", i, t.From, t.To)
+		if first, dup := seen[[2]string{t.From, t.To}]; dup {
+			add("%s: transitions[%d] has the same statuses; put all its actors in one restrict list", where, first)
+		}
+		seen[[2]string{t.From, t.To}] = i
 		if _, ok := w.Statuses[t.From]; !ok {
 			add("%s: status %q does not exist", where, t.From)
 		}

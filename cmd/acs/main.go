@@ -22,6 +22,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 )
 
@@ -47,7 +48,8 @@ func init() {
 		{"restore", "", "Get the log from the remote checkpoint ref", runRestore},
 		{"log", "[-n N]", "Show the most recent events", runLog},
 		{"workflow", "[TASK-TYPE]", "Show a workflow as a Mermaid state diagram", runWorkflow},
-		{"check", "[PROFILE-FILE]", "Validate a profile", runCheck},
+		{"check", "[PROFILE-FILE]", "Validate a profile, and the log against the profile", runCheck},
+		{"repair", "", "Remove a partial last line from the log", runRepair},
 		{"whoami", "", "Show the actor that acs sees", runWhoami},
 	}
 }
@@ -94,7 +96,12 @@ func usage() {
 }
 
 // parse parses flags that can come before or after the positional arguments.
+// All the words after "--" are positional arguments.
 func parse(fs *flag.FlagSet, args []string) ([]string, error) {
+	var rest []string
+	if i := slices.Index(args, "--"); i >= 0 {
+		args, rest = args[:i], args[i+1:]
+	}
 	var pos []string
 	for {
 		if err := fs.Parse(args); err != nil {
@@ -102,11 +109,20 @@ func parse(fs *flag.FlagSet, args []string) ([]string, error) {
 		}
 		args = fs.Args()
 		if len(args) == 0 {
-			return pos, nil
+			return append(pos, rest...), nil
 		}
 		pos = append(pos, args[0])
 		args = args[1:]
 	}
+}
+
+// parseNone parses flags and refuses positional arguments.
+func parseNone(fs *flag.FlagSet, args []string) error {
+	pos, err := parse(fs, args)
+	if err == nil && len(pos) > 0 {
+		err = fmt.Errorf("the argument %q is not expected", pos[0])
+	}
+	return err
 }
 
 func newFlags(name string) *flag.FlagSet {

@@ -10,7 +10,11 @@ import (
 
 func newLog(t *testing.T) *Log {
 	t.Helper()
-	return Open(filepath.Join(t.TempDir(), "BOARD.log"))
+	l := Open(filepath.Join(t.TempDir(), "BOARD.log"))
+	if err := l.Create(); err != nil {
+		t.Fatal(err)
+	}
+	return l
 }
 
 func mustNew(t *testing.T, typ, subject string) Event {
@@ -129,10 +133,75 @@ func TestGapInSequenceIsAnError(t *testing.T) {
 	}
 }
 
-func TestReplaceRefusesInvalidContent(t *testing.T) {
+func TestExtendRefusesInvalidContent(t *testing.T) {
 	l := newLog(t)
-	err := l.Replace(func([]byte) ([]byte, error) { return []byte("not json\n"), nil })
+	err := l.Extend(func([]byte) ([]byte, error) { return []byte("not json\n"), nil })
 	if err == nil {
-		t.Error("Replace must refuse content that is not a log")
+		t.Error("Extend must refuse content that is not a log")
+	}
+}
+
+func TestTransactNeedsAnExistingLog(t *testing.T) {
+	l := Open(filepath.Join(t.TempDir(), "BOARD.log"))
+	_, err := l.Transact(func([]Event) ([]Event, error) { return []Event{mustNew(t, "x", "")}, nil })
+	if !errors.Is(err, ErrNoLog) {
+		t.Errorf("err = %v, want ErrNoLog", err)
+	}
+	if _, err := l.ReadAll(); !errors.Is(err, ErrNoLog) {
+		t.Errorf("ReadAll err = %v, want ErrNoLog", err)
+	}
+	if l.Exists() {
+		t.Error("Transact made the file")
+	}
+}
+
+func appendOne(t *testing.T, l *Log) {
+	t.Helper()
+	if _, err := l.Transact(func([]Event) ([]Event, error) {
+		return []Event{mustNew(t, "x", "")}, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestExtendOnlyAppends(t *testing.T) {
+	l := newLog(t)
+	appendOne(t, l)
+	first, _ := os.ReadFile(l.Path())
+	appendOne(t, l)
+	both, _ := os.ReadFile(l.Path())
+
+	shorter := Open(filepath.Join(t.TempDir(), "BOARD.log"))
+	if err := shorter.Extend(func([]byte) ([]byte, error) { return first, nil }); err != nil {
+		t.Fatal(err)
+	}
+	if err := shorter.Extend(func([]byte) ([]byte, error) { return both, nil }); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(shorter.Path()); string(got) != string(both) {
+		t.Errorf("after Extend the log is %q", got)
+	}
+	if err := shorter.Extend(func([]byte) ([]byte, error) { return first, nil }); err == nil {
+		t.Error("Extend must refuse a shorter log")
+	}
+}
+
+func TestRepairRemovesOnlyAPartialLastLine(t *testing.T) {
+	l := newLog(t)
+	appendOne(t, l)
+	appendOne(t, l)
+	f, _ := os.OpenFile(l.Path(), os.O_APPEND|os.O_WRONLY, 0)
+	f.WriteString(`{"specversion":"1.0","id":"z"`)
+	f.Close()
+	cut, err := l.Repair()
+	if err != nil || string(cut) != `{"specversion":"1.0","id":"z"` {
+		t.Fatalf("Repair = %q, %v", cut, err)
+	}
+	events, err := l.ReadAll()
+	if err != nil || len(events) != 2 {
+		t.Errorf("after Repair: %d events, %v", len(events), err)
+	}
+	if cut, err := l.Repair(); err != nil || cut != nil {
+		t.Errorf("a second Repair = %q, %v; want nothing", cut, err)
 	}
 }

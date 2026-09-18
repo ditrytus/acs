@@ -17,13 +17,17 @@ const (
 	doneShown    = 10
 )
 
-// Render writes the board file from the current state.
+// Render writes the board file from the current state. It holds a shared
+// lock on the log until the file is written, so that a slow render cannot
+// replace a newer board with an older one.
 func (p *Project) Render() error {
-	s, err := p.State()
-	if err != nil {
-		return err
-	}
-	return writeAtomic(p.BoardPath(), []byte(p.RenderState(s)))
+	return p.explain(p.Log.WithSharedLock(func() error {
+		s, err := p.State()
+		if err != nil {
+			return err
+		}
+		return writeAtomic(p.BoardPath(), []byte(p.RenderState(s)))
+	}))
 }
 
 // RenderState returns the board for state s as markdown.
@@ -101,7 +105,11 @@ func (p *Project) RenderState(s *State) string {
 
 // Describe returns a one-line summary of an event.
 func Describe(e eventlog.Event) string {
-	head := fmt.Sprintf("#%d %s %s", e.Seq(), stamp(e.Time), e.Actor)
+	actor := e.Actor
+	if actor == profile.ActorHuman && e.ActorSession != "" {
+		actor += " (session " + shortSession(e.ActorSession) + ")"
+	}
+	head := fmt.Sprintf("#%d %s %s", e.Seq(), stamp(e.Time), actor)
 	switch e.ShortType() {
 	case TypeProjectCreated:
 		var d ProjectCreated
