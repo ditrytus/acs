@@ -151,11 +151,44 @@ type Move struct {
 // event records an override. Each validator must find no problem. Only a
 // human can set m.Force. It skips the validators and the features that the
 // engine does not do at this time.
+//
+// MoveTask runs each check validator's command before it takes the log
+// lock, so a long check does not stop other agents from working. If the
+// task's status changes while a check runs, MoveTask refuses the move and
+// writes nothing. If a check fails, MoveTask still records how it ran, but
+// refuses the move.
 func (p *Project) MoveTask(a Actor, m Move) (*Task, error) {
 	if m.Force && !a.IsHuman() {
 		return nil, errors.New("only a human can force a transition")
 	}
-	_, err := p.Log.Transact(func(events []eventlog.Event) ([]eventlog.Event, error) {
+	s, err := p.State()
+	if err != nil {
+		return nil, p.explain(err)
+	}
+	t, err := s.Task(m.ID)
+	if err != nil {
+		return nil, err
+	}
+	w := p.Profile.Workflows[t.Workflow]
+	tr, ok := w.Find(t.Status, m.To)
+	if !ok {
+		return nil, fmt.Errorf("%s is in %s, and the workflow has no transition to %s (possible: %s)",
+			t.ID, t.Status, m.To, strings.Join(targets(w.From(t.Status)), ", "))
+	}
+	override, err := checkRestrict(a, tr)
+	if err != nil {
+		return nil, err
+	}
+	var ran []CheckRan
+	var failed *CheckRan
+	if !m.Force {
+		if err := p.checkTransition(s, t, tr, w.Statuses[tr.To]); err != nil {
+			return nil, err
+		}
+		ran, failed = p.runChecks(t, tr)
+	}
+	sinceSeq := t.SinceSeq
+	_, err = p.Log.Transact(func(events []eventlog.Event) ([]eventlog.Event, error) {
 		s, err := p.fold(events)
 		if err != nil {
 			return nil, err
@@ -164,20 +197,19 @@ func (p *Project) MoveTask(a Actor, m Move) (*Task, error) {
 		if err != nil {
 			return nil, err
 		}
-		w := p.Profile.Workflows[t.Workflow]
-		tr, ok := w.Find(t.Status, m.To)
-		if !ok {
-			return nil, fmt.Errorf("%s is in %s, and the workflow has no transition to %s (possible: %s)",
-				t.ID, t.Status, m.To, strings.Join(targets(w.From(t.Status)), ", "))
+		if t.SinceSeq != sinceSeq {
+			return nil, fmt.Errorf("%s moved to %s while a check ran; the move is refused, try again", t.ID, t.Status)
 		}
-		override, err := checkRestrict(a, tr)
-		if err != nil {
-			return nil, err
-		}
-		if !m.Force {
-			if err := p.checkTransition(s, t, tr, w.Statuses[tr.To]); err != nil {
+		var added []eventlog.Event
+		for _, r := range ran {
+			e, err := p.event(a, TypeCheckRan, t.ID, r)
+			if err != nil {
 				return nil, err
 			}
+			added = append(added, e)
+		}
+		if failed != nil {
+			return added, nil
 		}
 		e, err := p.event(a, TypeTaskMoved, t.ID, TaskMoved{
 			From: t.Status, To: m.To, Note: m.Note, Override: override, Forced: m.Force,
@@ -185,7 +217,7 @@ func (p *Project) MoveTask(a Actor, m Move) (*Task, error) {
 		if err != nil {
 			return nil, err
 		}
-		added := []eventlog.Event{e}
+		added = append(added, e)
 		if w.Statuses[m.To].Category == profile.CategoryDone {
 			returns, err := p.returnWaitersOn(s, t.ID)
 			if err != nil {
@@ -198,7 +230,10 @@ func (p *Project) MoveTask(a Actor, m Move) (*Task, error) {
 	if err != nil {
 		return nil, p.explain(err)
 	}
-	s, err := p.State()
+	if failed != nil {
+		return nil, checkFailedError(*failed)
+	}
+	s, err = p.State()
 	if err != nil {
 		return nil, err
 	}
@@ -380,9 +415,12 @@ func (p *Project) ApproveTask(a Actor, id, note string) error {
 // An Option is one transition that a task can do from its current status,
 // with the causes that stop the actor at this time. Verb names the command
 // that does the transition: empty for `acs move`, or "ask" or "answer".
+// Info names conditions that neither block nor pass in advance, such as a
+// check validator, whose command only runs at the time of the move.
 type Option struct {
 	Transition profile.Transition
 	Blocked    []string
+	Info       []string
 	Verb       string
 }
 
@@ -401,6 +439,11 @@ func (p *Project) Options(s *State, t *Task, a Actor) []Option {
 		if err := p.checkTransition(s, t, tr, w.Statuses[tr.To]); err != nil {
 			for _, e := range unjoin(err) {
 				o.Blocked = append(o.Blocked, e.Error())
+			}
+		}
+		for _, v := range tr.Validate {
+			if v.Kind() == "check" {
+				o.Info = append(o.Info, fmt.Sprintf("check: %s runs at the time of the move", v.Check))
 			}
 		}
 		out = append(out, o)
@@ -467,6 +510,8 @@ func (p *Project) checkTransition(s *State, t *Task, tr profile.Transition, to p
 			if !t.ApprovedSince(v.Approval) {
 				errs = append(errs, fmt.Errorf("no %s approval since the task entered %s; use acs approve", v.Approval, t.Status))
 			}
+		case "check":
+			// [Project.runChecks] runs it, outside the log lock.
 		default:
 			errs = append(errs, fmt.Errorf("validator %q: %w", v.Kind(), ErrNotImplemented))
 		}

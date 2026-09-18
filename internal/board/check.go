@@ -1,0 +1,221 @@
+package board
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/ditrytus/acs/internal/profile"
+)
+
+// defaultCheckTimeout is the time limit for a check validator's command.
+// When the limit ends, the engine kills the whole process group, and the
+// check fails.
+const defaultCheckTimeout = 10 * time.Minute
+
+// checkKillDelay bounds how long the engine waits, after it kills a check's
+// process group, for the command's pipes to close.
+const checkKillDelay = 5 * time.Second
+
+// checkOutputLines and checkOutputBytes bound the output tail that a
+// check.ran event keeps.
+const (
+	checkOutputLines = 20
+	checkOutputBytes = 2048
+)
+
+// runChecks runs each check validator of tr, in the order that the profile
+// declares, and stops at the first one that fails. It holds no lock on the
+// log, so a long check does not stop other agents from working.
+func (p *Project) runChecks(t *Task, tr profile.Transition) (ran []CheckRan, failed *CheckRan) {
+	dir := p.checkDir(t)
+	for _, v := range tr.Validate {
+		if v.Kind() != "check" {
+			continue
+		}
+		ran = append(ran, p.runCheck(t, v.Check, dir))
+		if !ran[len(ran)-1].Pass {
+			return ran, &ran[len(ran)-1]
+		}
+	}
+	return ran, nil
+}
+
+// runCheck runs command through sh -c, in dir, with the environment of the
+// caller plus ACS_TASK and ACS_BOARD. If the command does not finish within
+// the time limit, runCheck kills its whole process group, and the check
+// fails.
+func (p *Project) runCheck(t *Task, command, dir string) CheckRan {
+	timeout := p.checkTimeout
+	if timeout <= 0 {
+		timeout = defaultCheckTimeout
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+
+	cmd := exec.CommandContext(ctx, "sh", "-c", command)
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "ACS_TASK="+t.ID, "ACS_BOARD="+p.Root)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.WaitDelay = checkKillDelay
+	cmd.Cancel = func() error {
+		return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+	}
+	var out bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &out
+
+	start := time.Now()
+	runErr := cmd.Run()
+	r := CheckRan{
+		Command:  command,
+		Dir:      dir,
+		Duration: time.Since(start).Round(time.Millisecond).String(),
+		TimedOut: ctx.Err() != nil,
+		Output:   tail(out.Bytes(), checkOutputLines, checkOutputBytes),
+	}
+	if commit, err := gitHead(dir); err == nil {
+		r.Commit = commit
+	}
+	var exitErr *exec.ExitError
+	switch {
+	case runErr == nil:
+		r.Pass = true
+	case errors.As(runErr, &exitErr):
+		r.ExitCode = exitErr.ExitCode()
+	default:
+		r.ExitCode = -1
+	}
+	return r
+}
+
+// checkDir returns the directory that a check command of task t runs in, in
+// this order:
+//
+//  1. the workdir that t records, when the engine has one. ACS-10 gives
+//     tasks a workdir; until then, [taskWorkdir] always returns "".
+//  2. the caller's current directory, if it is a git worktree of the same
+//     repository as the project's workdir.
+//  3. the project's workdir, or the project root if the project names no
+//     workdir.
+func (p *Project) checkDir(t *Task) string {
+	if wd := taskWorkdir(t); wd != "" {
+		return wd
+	}
+	target := p.workdirOrRoot()
+	if caller, err := os.Getwd(); err == nil && sameRepository(caller, target) {
+		return caller
+	}
+	return target
+}
+
+// taskWorkdir returns the directory that task t records, or "" if the
+// engine has none. This is a seam for ACS-10, which gives tasks a workdir;
+// until then, taskWorkdir always returns "".
+func taskWorkdir(t *Task) string {
+	return ""
+}
+
+// workdirOrRoot returns the project's configured workdir, resolved against
+// the project root, or the project root if the project names no workdir.
+func (p *Project) workdirOrRoot() string {
+	if p.Config.Workdir == "" {
+		return p.Root
+	}
+	if filepath.IsAbs(p.Config.Workdir) {
+		return p.Config.Workdir
+	}
+	return filepath.Join(p.Root, p.Config.Workdir)
+}
+
+// sameRepository reports whether a and b are directories of the same git
+// repository, by comparing `git rev-parse --git-common-dir`.
+func sameRepository(a, b string) bool {
+	ca, aerr := gitCommonDir(a)
+	cb, berr := gitCommonDir(b)
+	return aerr == nil && berr == nil && ca == cb
+}
+
+// gitCommonDir returns the resolved git common directory of dir: the main
+// repository directory that dir shares with every one of its git worktrees.
+// It resolves symlinks, because git itself resolves them in some of its
+// output but not all, and two equal directories must compare equal.
+func gitCommonDir(dir string) (string, error) {
+	abs, err := resolvedAbs(dir)
+	if err != nil {
+		return "", err
+	}
+	out, err := exec.Command("git", "-C", abs, "rev-parse", "--git-common-dir").Output()
+	if err != nil {
+		return "", err
+	}
+	common := strings.TrimSpace(string(out))
+	if !filepath.IsAbs(common) {
+		common = filepath.Join(abs, common)
+	}
+	common, err = resolvedAbs(common)
+	if err != nil {
+		return "", err
+	}
+	return common, nil
+}
+
+// resolvedAbs returns path as an absolute path with every symlink resolved.
+func resolvedAbs(path string) (string, error) {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return "", err
+	}
+	resolved, err := filepath.EvalSymlinks(abs)
+	if err != nil {
+		return "", err
+	}
+	return resolved, nil
+}
+
+// gitHead returns the commit that HEAD names in dir, or an error if dir is
+// not a git repository.
+func gitHead(dir string) (string, error) {
+	out, err := exec.Command("git", "-C", dir, "rev-parse", "HEAD").Output()
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(string(out)), nil
+}
+
+// tail returns the last maxLines lines of data, cut again to the last
+// maxBytes bytes.
+func tail(data []byte, maxLines, maxBytes int) string {
+	text := strings.TrimRight(string(data), "\n")
+	if text == "" {
+		return ""
+	}
+	lines := strings.Split(text, "\n")
+	if len(lines) > maxLines {
+		lines = lines[len(lines)-maxLines:]
+	}
+	out := strings.Join(lines, "\n")
+	if len(out) > maxBytes {
+		out = out[len(out)-maxBytes:]
+	}
+	return out
+}
+
+// checkFailedError explains why a check validator refused a move: the exit
+// code and the same output tail that the check.ran event records.
+func checkFailedError(r CheckRan) error {
+	msg := fmt.Sprintf("check %q failed: exit code %d", r.Command, r.ExitCode)
+	if r.TimedOut {
+		msg += " (the time limit ended it)"
+	}
+	if r.Output != "" {
+		msg += "\n" + r.Output
+	}
+	return errors.New(msg)
+}

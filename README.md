@@ -15,13 +15,13 @@ These parts work:
 
 - Profiles, with strict validation. An unknown field is an error.
 - The event log, with locks for writers in different processes.
-- Tasks, transitions, the `restrict` rule, and the `blockers` and `approval` validators.
+- Tasks, transitions, the `restrict` rule, and the `blockers`, `approval` and `check` validators.
 - Interrupts: `acs ask` moves a task to wait for a decision or for a different task. `acs answer` returns the task to its previous status.
 - The board, and checkpoints with restore.
 - `acs prompt`: it prints the agent and activity prose for a task.
 - `acs spawn`: it starts, or finds, the session that owns the current status of a task.
 
-A profile can also contain check commands, actions, a resource interrupt (for leases), and transitions that an external event starts. The engine parses these fields, but it does not do them at this time. If a transition uses one of them, `acs` stops with the message "not implemented yet". The engine does not skip a rule without a message. A human can use `--force` to do the transition.
+A profile can also contain actions, a resource interrupt (for leases), and transitions that an external event starts. The engine parses these fields, but it does not do them at this time. If a transition uses one of them, `acs` stops with the message "not implemented yet". The engine does not skip a rule without a message. A human can use `--force` to do the transition.
 
 ## Install
 
@@ -114,6 +114,18 @@ A transition has these parts:
 - `actions`: the effects that come after it.
 
 An `approval` validator names an actor, for example `approval: human`. It passes when the log has an approval from that actor, recorded after the task entered its current status. `acs approve ID` records an approval as the actor that runs it.
+
+A `check` validator names a shell command, for example `check: make check`. `acs move` runs the command through `sh -c`. The command gets the environment of the caller, plus `ACS_TASK` and `ACS_BOARD`. `acs` finds the directory for the command in this order:
+
+- the workdir of the task, when the engine has one (ACS-10 adds this).
+- the directory of the caller, when it is a git worktree of the same repository as the workdir of the project.
+- the workdir of the project, or the project root when the project names no workdir.
+
+The time limit is 10 minutes. If the command does not stop before the limit, `acs` kills the full process group. The exit code of the command is then not 0. `acs move` does not hold the log lock while a check runs. Thus, a long check does not stop other agents.
+
+Each run of a check adds a `check.ran` event to the log, with the exit code of the command. If the exit code is not 0, `acs move` refuses the move, and shows the exit code and the tail of the output: the last 20 lines, 2 KB at most. Checks run in list order. If a check has an exit code that is not 0, subsequent checks in the list do not run. A human with `--force` skips checks, like the other validators.
+
+`acs show` cannot know the result of a check before the move. For a check validator, it shows only that the command runs at the time of the move.
 
 `acs workflow` shows a workflow as a Mermaid state diagram. `acs check FILE` validates a profile.
 

@@ -173,6 +173,18 @@ func Describe(e eventlog.Event) string {
 			s += ": " + cell(d.Note)
 		}
 		return s
+	case TypeCheckRan:
+		var d CheckRan
+		_ = e.DecodeData(&d)
+		verb := "passed"
+		if !d.Pass {
+			verb = "failed"
+		}
+		s := fmt.Sprintf("%s ran check on **%s**: `%s` %s (exit %d, %s)", head, e.Subject, d.Command, verb, d.ExitCode, d.Duration)
+		if d.TimedOut {
+			s += ", the time limit ended it"
+		}
+		return s
 	}
 	return fmt.Sprintf("%s %s %s", head, e.ShortType(), e.Subject)
 }

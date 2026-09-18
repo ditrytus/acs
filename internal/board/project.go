@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"gopkg.in/yaml.v3"
 
@@ -90,6 +91,11 @@ type Project struct {
 	Config  Config
 	Profile *profile.Profile
 	Log     *eventlog.Log
+
+	// checkTimeout overrides [defaultCheckTimeout] for a check validator's
+	// command. Zero keeps the default; tests set it to run a short time
+	// limit.
+	checkTimeout time.Duration
 }
 
 // Source returns the CloudEvents source of the events of the project.
