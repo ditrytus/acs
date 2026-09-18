@@ -1,0 +1,228 @@
+package board
+
+import (
+	"errors"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/ditrytus/acs/internal/eventlog"
+)
+
+// fastPoll speeds up a wait's polling in tests, so a test does not need to
+// wait a full 2-second interval to see a new event.
+const fastPoll = 5 * time.Millisecond
+
+func TestWaitReturnsWhenADifferentActorAppendsAnEvent(t *testing.T) {
+	p := personal(t)
+	task := mustCreate(t, p, "work")
+
+	type outcome struct {
+		res WaitResult
+		err error
+	}
+	done := make(chan outcome, 1)
+	go func() {
+		res, err := p.Wait(developer, WaitOptions{Poll: fastPoll})
+		done <- outcome{res, err}
+	}()
+
+	select {
+	case o := <-done:
+		t.Fatalf("wait returned before any event was appended: %+v, %v", o.res, o.err)
+	case <-time.After(30 * time.Millisecond):
+	}
+
+	if err := p.NoteTask(coordinator, task.ID, "go ahead"); err != nil {
+		t.Fatal(err)
+	}
+
+	select {
+	case o := <-done:
+		if o.err != nil {
+			t.Fatal(o.err)
+		}
+		if !o.res.Matched {
+			t.Fatal("wait must match on the coordinator's note")
+		}
+		if len(o.res.Events) != 1 || !strings.Contains(Describe(o.res.Events[0]), "go ahead") {
+			t.Errorf("events = %v", o.res.Events)
+		}
+		if o.res.Last != o.res.Events[0].Seq() {
+			t.Errorf("last = %d, want %d", o.res.Last, o.res.Events[0].Seq())
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("wait did not return after a different actor's event")
+	}
+}
+
+func TestWaitIgnoresTheCallersOwnEventButNotALaterOne(t *testing.T) {
+	p := personal(t)
+	task := mustCreate(t, p, "work")
+
+	type outcome struct {
+		res WaitResult
+		err error
+	}
+	done := make(chan outcome, 1)
+	go func() {
+		res, err := p.Wait(developer, WaitOptions{Poll: fastPoll})
+		done <- outcome{res, err}
+	}()
+	time.Sleep(30 * time.Millisecond)
+
+	// The caller's own event must not end the wait.
+	if err := p.NoteTask(developer, task.ID, "own note"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case o := <-done:
+		t.Fatalf("wait ended on the caller's own event: %+v, %v", o.res, o.err)
+	case <-time.After(50 * time.Millisecond):
+	}
+
+	// A later event from a different actor does end it.
+	if err := p.NoteTask(coordinator, task.ID, "a different actor"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case o := <-done:
+		if o.err != nil {
+			t.Fatal(o.err)
+		}
+		if !o.res.Matched {
+			t.Fatal("wait must match on the coordinator's note")
+		}
+		if len(o.res.Events) != 2 {
+			t.Fatalf("events = %v, want both the developer's own note and the coordinator's", o.res.Events)
+		}
+		if !strings.Contains(Describe(o.res.Events[0]), "own note") || !strings.Contains(Describe(o.res.Events[1]), "a different actor") {
+			t.Errorf("events = %v", o.res.Events)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("wait did not return after the coordinator's note")
+	}
+}
+
+func TestWaitWithAfterReturnsImmediatelyWhenAMatchAlreadyExists(t *testing.T) {
+	p := personal(t)
+	task := mustCreate(t, p, "work")
+	if err := p.NoteTask(coordinator, task.ID, "already there"); err != nil {
+		t.Fatal(err)
+	}
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := s.Events[len(s.Events)-1].Seq() - 1 // the sequence just before the coordinator's note
+
+	start := time.Now()
+	res, err := p.Wait(developer, WaitOptions{After: before, AfterSet: true, Poll: fastPoll})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if elapsed := time.Since(start); elapsed > fastPoll {
+		t.Errorf("wait took %s, want it to return immediately (poll is %s)", elapsed, fastPoll)
+	}
+	if !res.Matched || len(res.Events) != 1 {
+		t.Fatalf("res = %+v", res)
+	}
+}
+
+func TestWaitWithTimeoutEndsWithNoMatch(t *testing.T) {
+	p := personal(t)
+	mustCreate(t, p, "work")
+
+	start := time.Now()
+	res, err := p.Wait(developer, WaitOptions{Timeout: 30 * time.Millisecond, Poll: fastPoll})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Matched || res.Events != nil {
+		t.Errorf("res = %+v, want no match and no events", res)
+	}
+	if elapsed := time.Since(start); elapsed < 30*time.Millisecond {
+		t.Errorf("wait returned after %s, before the 30ms timeout", elapsed)
+	}
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := s.Events[len(s.Events)-1].Seq(); res.Last != want {
+		t.Errorf("last = %d, want %d (the log's last sequence)", res.Last, want)
+	}
+}
+
+// TestWaitRefusesARootWithoutALog checks that Wait behaves like the other
+// commands (see [TestSecondRootWithoutALogCannotReplaceTheBoard]): a project
+// root whose log file does not exist is refused, not silently started.
+func TestWaitRefusesARootWithoutALog(t *testing.T) {
+	p := personal(t)
+	q := &Project{
+		Root: p.Root, Config: p.Config, Profile: p.Profile,
+		Log: eventlog.Open(filepath.Join(t.TempDir(), "BOARD.log")),
+	}
+	if _, err := q.Wait(developer, WaitOptions{}); !errors.Is(err, eventlog.ErrNoLog) {
+		t.Errorf("err = %v, want ErrNoLog", err)
+	}
+}
+
+// TestWaitDuringConcurrentWritesDoesNotFailOnATornLine appends many events
+// from a separate process (a separate *eventlog.Log value on the same file,
+// as [eventlog.TestConcurrentTransactsStayContiguous] does) while a wait
+// polls the log, and checks that the wait never fails with
+// [eventlog.ErrPartialLine] and still finds its match.
+func TestWaitDuringConcurrentWritesDoesNotFailOnATornLine(t *testing.T) {
+	p := personal(t)
+	task := mustCreate(t, p, "work")
+
+	type outcome struct {
+		res WaitResult
+		err error
+	}
+	done := make(chan outcome, 1)
+	go func() {
+		res, err := p.Wait(developer, WaitOptions{Poll: time.Millisecond})
+		done <- outcome{res, err}
+	}()
+
+	// A separate *eventlog.Log value opens the file separately, like a
+	// different process, as in [eventlog.TestConcurrentTransactsStayContiguous].
+	own := eventlog.Open(p.Log.Path())
+	const writers, each = 8, 10
+	var wg sync.WaitGroup
+	for range writers {
+		wg.Go(func() {
+			for range each {
+				if _, err := own.Transact(func(events []eventlog.Event) ([]eventlog.Event, error) {
+					e, err := eventlog.New(TypeTaskNoted, task.ID, TaskNoted{Text: "flood"})
+					if err != nil {
+						return nil, err
+					}
+					e.Actor = coordinator.Name
+					return []eventlog.Event{e}, nil
+				}); err != nil {
+					t.Error(err)
+				}
+			}
+		})
+	}
+	wg.Wait()
+
+	select {
+	case o := <-done:
+		if o.err != nil {
+			if errors.Is(o.err, eventlog.ErrPartialLine) {
+				t.Fatalf("wait failed on a torn line: %v", o.err)
+			}
+			t.Fatal(o.err)
+		}
+		if !o.res.Matched {
+			t.Fatal("wait must match on the coordinator's flood of notes")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("wait did not return")
+	}
+}

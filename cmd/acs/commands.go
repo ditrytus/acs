@@ -477,6 +477,43 @@ func runLog(dir string, args []string) error {
 	return nil
 }
 
+// errWaitTimeout means that acs wait ended because --timeout elapsed with no
+// match, not because of a failure. main treats it as exit code 3, with no
+// "acs wait: ..." message, because runWait already printed the outcome.
+var errWaitTimeout = errors.New("wait: timeout, no match")
+
+func runWait(dir string, args []string) error {
+	fs := newFlags("wait")
+	after := fs.Int("after", -1, "sequence to wait after (default: the log's last sequence when the command starts)")
+	timeout := fs.Duration("timeout", 0, "give up with no match after this duration, and exit 3 (default: wait with no limit)")
+	if err := parseNone(fs, args); err != nil {
+		return err
+	}
+	if *after < -1 {
+		return errors.New("--after must be 0 or more")
+	}
+	p, a, err := loadWithActor(dir)
+	if err != nil {
+		return err
+	}
+	opts := board.WaitOptions{Timeout: *timeout}
+	if *after >= 0 {
+		opts.After, opts.AfterSet = *after, true
+	}
+	res, err := p.Wait(a, opts)
+	if err != nil {
+		return err
+	}
+	for _, e := range res.Events {
+		fmt.Println(board.Describe(e))
+	}
+	fmt.Printf("next: acs wait --after %d\n", res.Last)
+	if !res.Matched {
+		return errWaitTimeout
+	}
+	return nil
+}
+
 func runWorkflow(dir string, args []string) error {
 	pos, err := parse(newFlags("workflow"), args)
 	if err != nil {

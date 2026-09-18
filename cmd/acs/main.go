@@ -52,6 +52,7 @@ func init() {
 		{"checkpoint", "[--push=false]", "Commit the log to its git ref and push the ref", runCheckpoint},
 		{"restore", "", "Get the log from the remote checkpoint ref", runRestore},
 		{"log", "[-n N]", "Show the most recent events", runLog},
+		{"wait", "[--after SEQ] [--timeout DURATION]", "Block until a different actor's event, then print it", runWait},
 		{"workflow", "[TASK-TYPE]", "Show a workflow as a Mermaid state diagram", runWorkflow},
 		{"check", "[PROFILE-FILE]", "Validate a profile, and the log against the profile", runCheck},
 		{"repair", "", "Remove a partial last line from the log", runRepair},
@@ -74,9 +75,13 @@ func main() {
 	}
 	for _, c := range commands {
 		if c.name == args[0] {
-			if err := c.run(dir, args[1:]); err != nil {
+			err := c.run(dir, args[1:])
+			code, message := exitCode(err)
+			if message {
 				fmt.Fprintf(os.Stderr, "acs %s: %v\n", c.name, err)
-				os.Exit(1)
+			}
+			if code != 0 {
+				os.Exit(code)
 			}
 			return
 		}
@@ -84,6 +89,20 @@ func main() {
 	fmt.Fprintf(os.Stderr, "acs: the command %q is not known\n\n", args[0])
 	usage()
 	os.Exit(2)
+}
+
+// exitCode returns the process exit code for the error that a command
+// returns, and whether main must print it. A timed-out acs wait is not a
+// failure: runWait already printed its outcome, so main prints nothing.
+func exitCode(err error) (code int, message bool) {
+	switch {
+	case err == nil:
+		return 0, false
+	case errors.Is(err, errWaitTimeout):
+		return 3, false
+	default:
+		return 1, true
+	}
 }
 
 func usage() {

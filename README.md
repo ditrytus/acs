@@ -87,6 +87,20 @@ If the local log has more events, `acs restore` changes nothing. If the two logs
 
 Only one machine can write to a project at a time. To move a project, make a checkpoint on the first machine, then restore it on the second machine.
 
+## acs wait
+
+`acs wait [--after SEQ] [--timeout DURATION]` stops when the log has a new event from an actor that is not the caller. It prints the new events, then it stops.
+
+A match is an event with a sequence number more than SEQ, from an actor that is not the caller. An event from the actor `system` is always a match. Without `--after`, SEQ is the last sequence number in the log when the command starts. Give the last sequence number that you read as SEQ. Then no event can fall between two waits.
+
+If the log has a match when `acs wait` starts, it stops immediately.
+
+On a match, `acs wait` prints each event with a sequence number more than SEQ, in the format of `acs log`. This list can include events from the caller. Then it prints one more line: `next: acs wait --after N`. N is the last sequence number that it printed. The exit code is 0.
+
+With `--timeout`, if no match comes before the time ends, `acs wait` prints only the `next:` line. N is then the last sequence number in the log. The exit code is 3. Without `--timeout`, `acs wait` waits with no limit.
+
+`acs wait` reads the log. It does not write to it. It refuses a root with no log, like the other commands.
+
 ## Profiles
 
 See `examples/personal/profile.yaml` for a small profile. See `internal/profile/testdata/full.yaml` for each field that the schema knows.
