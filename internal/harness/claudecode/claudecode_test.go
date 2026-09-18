@@ -1,6 +1,8 @@
 package claudecode
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -76,6 +78,172 @@ func TestValidatePermissionMode(t *testing.T) {
 func TestDefaultPermissionModeIsAuto(t *testing.T) {
 	if got := New().DefaultPermissionMode(); got != "auto" {
 		t.Errorf("DefaultPermissionMode() = %q, want %q", got, "auto")
+	}
+}
+
+func TestHookDirNamesTheThreeClaudeCodeEvents(t *testing.T) {
+	h := New()
+	want := map[harness.HookKind]string{
+		harness.HookSessionStart: "SessionStart",
+		harness.HookStop:         "Stop",
+		harness.HookSessionEnd:   "SessionEnd",
+	}
+	for kind, dir := range want {
+		got, err := h.HookDir(kind)
+		if err != nil || got != dir {
+			t.Errorf("HookDir(%q) = %q, %v, want %q, nil", kind, got, err, dir)
+		}
+	}
+	if _, err := h.HookDir("not-a-kind"); err == nil {
+		t.Error("an unknown hook kind must be an error")
+	}
+}
+
+func TestHookScriptCarriesTheMarkerAndRunsTheRightEvent(t *testing.T) {
+	h := New()
+	for _, kind := range harness.HookKinds() {
+		script, err := h.HookScript(kind)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !h.IsHookScript(script) {
+			t.Errorf("IsHookScript is false for %q's own script", kind)
+		}
+		if !strings.Contains(string(script), "acs hook "+string(kind)) {
+			t.Errorf("the %q script does not run `acs hook %s`:\n%s", kind, kind, script)
+		}
+	}
+	if _, err := h.HookScript("not-a-kind"); err == nil {
+		t.Error("an unknown hook kind must be an error")
+	}
+	if h.IsHookScript([]byte("#!/bin/sh\necho not ours\n")) {
+		t.Error("a foreign script must not be recognized as ours")
+	}
+}
+
+func TestDefaultHookDirIsUnderClaudeLocal(t *testing.T) {
+	h := New()
+	dir, err := h.DefaultHookDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	home, _ := os.UserHomeDir()
+	if want := filepath.Join(home, ".claude", "local", "hooks"); dir != want {
+		t.Errorf("DefaultHookDir() = %q, want %q", dir, want)
+	}
+}
+
+// sessionStartPayload, stopPayload and sessionEndPayload are real payloads
+// captured from Claude Code's own SessionStart, Stop and SessionEnd hooks
+// (a headless `claude -p` run with a project-local settings.json routing
+// each event to a script that dumped its stdin), trimmed to the fields
+// ParseHook reads plus one or two others, to catch a field-name regression
+// against the real shape rather than a guess at it.
+const (
+	sessionStartPayload = `{
+		"session_id": "c347961e-17b8-4561-b3a1-dfe7c8ddf4e8",
+		"transcript_path": "/tmp/does-not-matter.jsonl",
+		"cwd": "/private/tmp/hook-probe",
+		"hook_event_name": "SessionStart",
+		"source": "startup"
+	}`
+	stopPayload = `{
+		"session_id": "c347961e-17b8-4561-b3a1-dfe7c8ddf4e8",
+		"transcript_path": "TRANSCRIPT_PATH",
+		"cwd": "/private/tmp/hook-probe",
+		"prompt_id": "1a51a9db-daca-41d0-92f8-fcc40307eda7",
+		"permission_mode": "auto",
+		"hook_event_name": "Stop",
+		"stop_hook_active": false,
+		"last_assistant_message": "pong",
+		"background_tasks": [],
+		"session_crons": []
+	}`
+	sessionEndPayload = `{
+		"session_id": "c347961e-17b8-4561-b3a1-dfe7c8ddf4e8",
+		"transcript_path": "/tmp/does-not-matter.jsonl",
+		"cwd": "/private/tmp/hook-probe",
+		"prompt_id": "1a51a9db-daca-41d0-92f8-fcc40307eda7",
+		"hook_event_name": "SessionEnd",
+		"reason": "other"
+	}`
+)
+
+func TestParseHookSessionStart(t *testing.T) {
+	data, err := New().ParseHook(harness.HookSessionStart, []byte(sessionStartPayload))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if data.SessionID != "c347961e-17b8-4561-b3a1-dfe7c8ddf4e8" || data.Cwd != "/private/tmp/hook-probe" {
+		t.Errorf("data = %+v", data)
+	}
+}
+
+func TestParseHookSessionEndUsesTheReasonField(t *testing.T) {
+	data, err := New().ParseHook(harness.HookSessionEnd, []byte(sessionEndPayload))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if data.Reason != "other" {
+		t.Errorf("Reason = %q, want %q", data.Reason, "other")
+	}
+}
+
+func TestParseHookStopPrefersTheHookInputsOwnMessage(t *testing.T) {
+	// The transcript_path in stopPayload does not exist; ParseHook must not
+	// need it, because Claude Code's own Stop payload already carries
+	// last_assistant_message.
+	payload := strings.Replace(stopPayload, "TRANSCRIPT_PATH", filepath.Join(t.TempDir(), "does-not-exist.jsonl"), 1)
+	data, err := New().ParseHook(harness.HookStop, []byte(payload))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if data.MessageTail != "pong" {
+		t.Errorf("MessageTail = %q, want %q", data.MessageTail, "pong")
+	}
+}
+
+func TestParseHookStopFallsBackToTheTranscriptFile(t *testing.T) {
+	transcript := filepath.Join(t.TempDir(), "transcript.jsonl")
+	// One user turn, then an assistant turn with a thinking and a tool_use
+	// block before its final text block, matching the shape of a real
+	// Claude Code transcript: only the "text" blocks are the message.
+	lines := []string{
+		`{"type":"user","message":{"role":"user","content":[{"type":"text","text":"hi"}]}}`,
+		`{"type":"assistant","message":{"role":"assistant","content":[{"type":"thinking","thinking":"..."},{"type":"tool_use","name":"Bash"}]}}`,
+		`{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"final answer"}]}}`,
+	}
+	if err := os.WriteFile(transcript, []byte(strings.Join(lines, "\n")+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	payload := strings.Replace(stopPayload, "TRANSCRIPT_PATH", transcript, 1)
+	payload = strings.Replace(payload, `"last_assistant_message": "pong",`, `"last_assistant_message": "",`, 1)
+
+	data, err := New().ParseHook(harness.HookStop, []byte(payload))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if data.MessageTail != "final answer" {
+		t.Errorf("MessageTail = %q, want %q", data.MessageTail, "final answer")
+	}
+}
+
+func TestParseHookStopLeavesTheTailEmptyWhenNeitherSourceHasIt(t *testing.T) {
+	payload := strings.Replace(stopPayload, "TRANSCRIPT_PATH", filepath.Join(t.TempDir(), "does-not-exist.jsonl"), 1)
+	payload = strings.Replace(payload, `"last_assistant_message": "pong",`, `"last_assistant_message": "",`, 1)
+
+	data, err := New().ParseHook(harness.HookStop, []byte(payload))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if data.MessageTail != "" {
+		t.Errorf("MessageTail = %q, want empty", data.MessageTail)
+	}
+}
+
+func TestParseHookRefusesInvalidJSON(t *testing.T) {
+	if _, err := New().ParseHook(harness.HookSessionStart, []byte("not json")); err == nil {
+		t.Error("invalid JSON must be an error")
 	}
 }
 

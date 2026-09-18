@@ -39,6 +39,35 @@ type Arg struct {
 	Literal bool
 }
 
+// A HookKind names one of the three lifecycle moments that `acs hook`
+// records: a session starting, a turn finishing, or a session ending. The
+// engine defines what each one means and which ACS event it writes; a
+// harness maps its own hook events onto them.
+type HookKind string
+
+// The three hook kinds that `acs hook` accepts.
+const (
+	HookSessionStart HookKind = "session-start"
+	HookStop         HookKind = "stop"
+	HookSessionEnd   HookKind = "session-end"
+)
+
+// HookKinds returns the three hook kinds, in the order that `acs hooks
+// install` uses.
+func HookKinds() []HookKind {
+	return []HookKind{HookSessionStart, HookStop, HookSessionEnd}
+}
+
+// HookData is what the engine needs from one hook invocation, decoded from a
+// harness's own hook input. Reason is set only for [HookSessionEnd];
+// MessageTail only for [HookStop].
+type HookData struct {
+	SessionID   string
+	Cwd         string
+	Reason      string
+	MessageTail string
+}
+
 // A Harness is the program that runs an agent session, hidden behind the
 // operations the engine performs on it.
 type Harness interface {
@@ -60,6 +89,28 @@ type Harness interface {
 	// DetectSession reports whether the environment that getenv reads
 	// belongs to a session of this harness, and that session's ID.
 	DetectSession(getenv func(string) string) (sessionID string, found bool)
+
+	// HookDir returns the name of this harness's own hook sub-directory for
+	// kind: the dispatcher's own event name, which is also the name of the
+	// drop-in directory under its install directory and under a project's
+	// own hooks directory.
+	HookDir(kind HookKind) (string, error)
+	// HookScriptName returns the file name that [Harness.HookScript] writes
+	// its drop-in under, the same in every event directory.
+	HookScriptName() string
+	// DefaultHookDir returns the directory that `acs hooks install` writes
+	// drop-ins into when the caller names none.
+	DefaultHookDir() (string, error)
+	// HookScript returns the content of the drop-in script that `acs hooks
+	// install` writes for kind.
+	HookScript(kind HookKind) ([]byte, error)
+	// IsHookScript reports whether data is a drop-in that this harness's own
+	// [Harness.HookScript] can produce, so that `acs hooks status` and `acs
+	// hooks uninstall` touch only what they installed.
+	IsHookScript(data []byte) bool
+	// ParseHook extracts a [HookData] from the JSON that this harness's hook
+	// gives on standard input for kind.
+	ParseHook(kind HookKind, stdin []byte) (HookData, error)
 }
 
 var (

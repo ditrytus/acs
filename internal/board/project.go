@@ -128,6 +128,10 @@ type Project struct {
 	// to widen the window in which it can observe that the log lock is free
 	// while an action runs.
 	actionDelay time.Duration
+
+	// hookLockTimeout overrides [HookLockTimeout] for [Project.RecordHook].
+	// Zero keeps the default; tests set it to run a short time limit.
+	hookLockTimeout time.Duration
 }
 
 // Source returns the CloudEvents source of the events of the project.

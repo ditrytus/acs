@@ -57,6 +57,15 @@ func (fakeHarness) DetectSession(getenv func(string) string) (string, bool) {
 	return id, true
 }
 
+func (fakeHarness) HookDir(harness.HookKind) (string, error)    { return "", nil }
+func (fakeHarness) HookScriptName() string                      { return "" }
+func (fakeHarness) DefaultHookDir() (string, error)             { return "", nil }
+func (fakeHarness) HookScript(harness.HookKind) ([]byte, error) { return nil, nil }
+func (fakeHarness) IsHookScript([]byte) bool                    { return false }
+func (fakeHarness) ParseHook(harness.HookKind, []byte) (harness.HookData, error) {
+	return harness.HookData{}, nil
+}
+
 func init() {
 	harness.Register(fakeHarnessName, fakeHarness{})
 }
