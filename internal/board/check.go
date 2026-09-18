@@ -53,6 +53,17 @@ func (p *Project) runChecks(t *Task, tr profile.Transition) (ran []CheckRan, fai
 // the time limit, runCheck kills its whole process group, and the check
 // fails.
 func (p *Project) runCheck(t *Task, command, dir string) CheckRan {
+	start := time.Now()
+	if _, err := os.Stat(dir); errors.Is(err, os.ErrNotExist) {
+		return CheckRan{
+			Command:  command,
+			Dir:      dir,
+			Duration: time.Since(start).Round(time.Millisecond).String(),
+			ExitCode: -1,
+			Output:   fmt.Sprintf("the directory %q does not exist (acs.yaml: workdir)", dir),
+		}
+	}
+
 	timeout := p.checkTimeout
 	if timeout <= 0 {
 		timeout = defaultCheckTimeout
@@ -71,7 +82,6 @@ func (p *Project) runCheck(t *Task, command, dir string) CheckRan {
 	var out bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &out
 
-	start := time.Now()
 	runErr := cmd.Run()
 	r := CheckRan{
 		Command:  command,

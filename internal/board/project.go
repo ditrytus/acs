@@ -85,6 +85,31 @@ func (c Config) RemoteName() string {
 	return c.Remote
 }
 
+// expandHome expands a leading '~' in path to the home directory of the
+// user that runs acs. It expands '~' alone and '~/...'; a '~' anywhere
+// else in path is left unchanged. acs.yaml syncs between machines, so
+// every path field with a leading '~' must resolve here, when the
+// configuration loads on the machine that reads it — no caller expands
+// it again. '~user', another user's home directory, is not supported
+// and is a validation error.
+func expandHome(path string) (string, error) {
+	if path == "" || path[0] != '~' {
+		return path, nil
+	}
+	rest := path[1:]
+	if rest != "" && rest[0] != '/' {
+		return "", fmt.Errorf("%q: another user's home directory (~user) is not supported", path)
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	if rest == "" {
+		return home, nil
+	}
+	return filepath.Join(home, rest), nil
+}
+
 // A Project is one project root with its configuration, profile and log.
 type Project struct {
 	Root    string
@@ -146,6 +171,9 @@ func Load(root string) (*Project, error) {
 	}
 	if err := cfg.Validate(); err != nil {
 		return nil, fmt.Errorf("%s: %w", ConfigFile, err)
+	}
+	if cfg.Workdir, err = expandHome(cfg.Workdir); err != nil {
+		return nil, fmt.Errorf("%s: workdir: %w", ConfigFile, err)
 	}
 	path, err := profile.Resolve(root, cfg.Profile)
 	if err != nil {
