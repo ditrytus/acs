@@ -183,6 +183,41 @@ func runShow(dir string, args []string) error {
 	return nil
 }
 
+func runPrompt(dir string, args []string) error {
+	pos, err := parse(newFlags("prompt"), args)
+	if err != nil {
+		return err
+	}
+	if err := exactly(1, pos, "acs prompt ID"); err != nil {
+		return err
+	}
+	p, err := load(dir)
+	if err != nil {
+		return err
+	}
+	s, err := p.State()
+	if err != nil {
+		return err
+	}
+	t, err := s.Task(pos[0])
+	if err != nil {
+		return err
+	}
+	pr, err := p.Prompt(t)
+	if err != nil {
+		return err
+	}
+	fmt.Print(pr.Agent)
+	if pr.Activity != "" {
+		if !strings.HasSuffix(pr.Agent, "\n") {
+			fmt.Println()
+		}
+		fmt.Println()
+		fmt.Print(pr.Activity)
+	}
+	return nil
+}
+
 func runMove(dir string, args []string) error {
 	fs := newFlags("move")
 	var m board.Move

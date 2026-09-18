@@ -1,0 +1,25 @@
+# Fixture for TestPrompt: every combination of a default or an explicit
+# path, present or missing, for the agent and the activity prose.
+profile: prompt-test
+
+agents:
+  developer: {model: sonnet}
+  planner:   {model: sonnet, prompt: agents/planner-custom.md}
+  ghost:     {model: sonnet, prompt: agents/missing.md}
+
+task_types: {feature: w}
+
+workflows:
+  w:
+    statuses:
+      new:          {category: todo,   owner: developer}
+      has-activity: {category: active, owner: developer}
+      no-activity:  {category: active, owner: developer}
+      bad-activity: {category: active, owner: developer, activity: activities/missing/SKILL.md}
+      via-planner:  {category: active, owner: planner}
+      via-ghost:    {category: active, owner: ghost}
+      no-owner:     {category: frozen, interrupt: decision}
+      done:         {category: done,   final: true}
+    transitions:
+      - {from: new, to: has-activity, restrict: developer}
+      - {from: new, to: done, restrict: developer}

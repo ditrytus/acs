@@ -41,6 +41,7 @@ func init() {
 		{"create", "--title T [--type T] [--blocked-by IDS] [--body TEXT]", "Record a new task", runCreate},
 		{"list", "", "Show all the tasks and their statuses", runList},
 		{"show", "ID", "Show one task and the transitions that you can do", runShow},
+		{"prompt", "ID", "Print the agent and activity prose for a task's current status", runPrompt},
 		{"move", "ID STATUS [--note TEXT] [--force]", "Move a task to a different status", runMove},
 		{"note", "ID TEXT", "Record a progress note on a task", runNote},
 		{"render", "", "Write BOARD.md from the log", runRender},

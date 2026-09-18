@@ -430,6 +430,54 @@ func (w *Workflow) Find(from, to string) (Transition, bool) {
 	return Transition{}, false
 }
 
+// AgentPromptPath returns the path of the prose file of the agent type name,
+// resolved relative to the directory of the profile file. The default path
+// is agents/name.md; [Agent.Prompt] overrides it.
+func (p *Profile) AgentPromptPath(name string) (string, error) {
+	if name == "" {
+		return "", errors.New("the status has no owner")
+	}
+	a, ok := p.Agents[name]
+	if !ok {
+		return "", fmt.Errorf("%q is not an agent type (known: %s)", name, strings.Join(p.AgentNames(), ", "))
+	}
+	ref := a.Prompt
+	if ref == "" {
+		ref = filepath.Join("agents", name+".md")
+	}
+	return p.resolve(ref), nil
+}
+
+// ActivityPath returns the path of the activity prose file of the status
+// named name, resolved relative to the directory of the profile file, and
+// whether the path came from [Status.Activity] rather than the default,
+// activities/name/SKILL.md.
+func (p *Profile) ActivityPath(name string, s Status) (path string, explicit bool) {
+	if s.Activity != "" {
+		return p.resolve(s.Activity), true
+	}
+	return p.resolve(filepath.Join("activities", name, "SKILL.md")), false
+}
+
+// resolve returns ref as a path relative to the directory of the profile
+// file. An absolute ref is returned unchanged.
+func (p *Profile) resolve(ref string) string {
+	if filepath.IsAbs(ref) {
+		return ref
+	}
+	return filepath.Join(filepath.Dir(p.Path), ref)
+}
+
+// AgentNames returns the agent type names in sorted order.
+func (p *Profile) AgentNames() []string {
+	names := make([]string, 0, len(p.Agents))
+	for a := range p.Agents {
+		names = append(names, a)
+	}
+	slices.Sort(names)
+	return names
+}
+
 // Resolve returns the path of the profile that ref names.
 // A ref that contains a slash or ends in ".yaml" is a path, relative to dir.
 // Any other ref is a name in the directory ~/.config/acs/profiles.
