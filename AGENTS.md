@@ -1,0 +1,36 @@
+# acs: conventions for agents
+
+This repository is `acs`, the CLI of the Agent Coordination System. Read `README.md` first. The design records are in the personal wiki of the owner, in the folder `acs/`: read `overview.md`, `acs-cli.md` and the decisions in `acs/decisions/`.
+
+## Checks
+
+- `make check` must be successful before a hand-over. It formats the code, vets it, and runs the tests.
+- For a change to locks, the log or checkpoints, also run `go test -race -count=1 ./...`.
+- Each fix and each feature has a test. If you revert the change, the test must show a failure. Show this: revert the change, run the test, see the failure, then restore the change. Write the result in the PR.
+
+## Skills to load
+
+These skills do not trigger by themselves. Load them explicitly with the Skill tool:
+
+- Before you write or edit Go doc comments: `golang-comments`.
+- Before you write a README section, a doc comment, CLI help text or a commit message: `simplified-technical-english`. The file `.ste-glossary` lists the technical terms of this project.
+
+## Design rules
+
+- The engine knows no status names. It reads them from the profile.
+- Structure controls if a thing can occur, and who does it: code and the profile. Prose gives the procedure: agent and activity files. A condition that a command can examine is a validator, not an instruction.
+- A profile feature that the engine does not do at this time must stop the operation with `ErrNotImplemented`. Do not skip it.
+- A `BOARD.log` from an earlier version must continue to fold. If the event format must change, add a migration and a test with a log in the earlier format.
+- Only `acs init` and `acs restore` make a log. A checkpoint must continue the previous checkpoint.
+
+## Comments
+
+- Each exported identifier has a doc comment.
+- Other comments only where the intention is not clear from the code.
+- A comment tells what the code is and why. It does not tell the history of the code: no task IDs, no "previously", no "this PR".
+
+## Git
+
+- Stage explicit paths. Do not use `git add -A` or `git add .`.
+- Conventional Commits.
+- This repository is personal and on GitHub. Do not put work content in it: no employer names, ticket keys or internal hosts.
