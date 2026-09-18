@@ -182,7 +182,18 @@ func (p *Project) MoveTask(a Actor, m Move) (*Task, error) {
 		e, err := p.event(a, TypeTaskMoved, t.ID, TaskMoved{
 			From: t.Status, To: m.To, Note: m.Note, Override: override, Forced: m.Force,
 		})
-		return []eventlog.Event{e}, err
+		if err != nil {
+			return nil, err
+		}
+		added := []eventlog.Event{e}
+		if w.Statuses[m.To].Category == profile.CategoryDone {
+			returns, err := p.returnWaitersOn(s, t.ID)
+			if err != nil {
+				return nil, err
+			}
+			added = append(added, returns...)
+		}
+		return added, nil
 	})
 	if err != nil {
 		return nil, p.explain(err)
@@ -192,6 +203,28 @@ func (p *Project) MoveTask(a Actor, m Move) (*Task, error) {
 		return nil, err
 	}
 	return s.Task(m.ID)
+}
+
+// returnWaitersOn returns one task.answered event for each task in state s
+// that waits on blocker through a [profile.InterruptTask] interrupt. The
+// engine returns each task by itself, because blocker is done.
+func (p *Project) returnWaitersOn(s *State, blocker string) ([]eventlog.Event, error) {
+	sys := Actor{Name: profile.ActorSystem}
+	var out []eventlog.Event
+	for _, id := range s.Order {
+		t := s.Tasks[id]
+		if t.WaitingOn != blocker {
+			continue
+		}
+		e, err := p.event(sys, TypeTaskAnswered, t.ID, TaskAnswered{
+			From: t.Status, To: t.ReturnTo, Auto: true,
+		})
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, e)
+	}
+	return out, nil
 }
 
 // NoteTask records a note on a task. Each actor can add a note.
@@ -213,15 +246,132 @@ func (p *Project) NoteTask(a Actor, id, text string) error {
 	return p.explain(err)
 }
 
+// An Ask is the input to [Project.AskTask].
+// With BlockedBy empty, the task asks about a [profile.InterruptDecision],
+// and Text is the question. With BlockedBy set, the task asks about a
+// [profile.InterruptTask], and it waits for the task BlockedBy.
+// Text is then an optional note.
+type Ask struct {
+	ID        string
+	Text      string
+	BlockedBy string
+}
+
+// AskTask moves task ak.ID from its current active status to the
+// interrupt status of the workflow, of the asked kind. It records the
+// question.
+//
+// The task can ask only from an active status. Only the owner of that
+// status can ask. A human can always ask, and then the event records an
+// override. [Project.AnswerTask] returns the task to the status that it
+// asked from. The engine also does this by itself, when ak.BlockedBy is
+// done.
+func (p *Project) AskTask(a Actor, ak Ask) (*Task, error) {
+	kind := profile.InterruptDecision
+	if ak.BlockedBy != "" {
+		kind = profile.InterruptTask
+	}
+	if kind == profile.InterruptDecision && strings.TrimSpace(ak.Text) == "" {
+		return nil, errors.New("a decision needs a question")
+	}
+	_, err := p.Log.Transact(func(events []eventlog.Event) ([]eventlog.Event, error) {
+		s, err := p.fold(events)
+		if err != nil {
+			return nil, err
+		}
+		t, err := s.Task(ak.ID)
+		if err != nil {
+			return nil, err
+		}
+		w := p.Profile.Workflows[t.Workflow]
+		from := w.Statuses[t.Status]
+		if from.Category != profile.CategoryActive {
+			return nil, fmt.Errorf("%s is in %s, which is not active; only an active status can ask", t.ID, t.Status)
+		}
+		to, ok := w.Interrupt(kind)
+		if !ok {
+			return nil, fmt.Errorf("workflow %s has no interrupt status of kind %q", p.Profile.WorkflowName(w), kind)
+		}
+		override, err := checkRestrict(a, profile.Transition{To: to, Restrict: profile.Actors{from.Owner}})
+		if err != nil {
+			return nil, err
+		}
+		if kind == profile.InterruptTask {
+			if ak.BlockedBy == t.ID {
+				return nil, errors.New("a task cannot block on itself")
+			}
+			if _, err := s.Task(ak.BlockedBy); err != nil {
+				return nil, fmt.Errorf("blocked by: %w", err)
+			}
+			if p.isDone(s, ak.BlockedBy) {
+				return nil, fmt.Errorf("blocked by: %s is already done; there is nothing to wait for", ak.BlockedBy)
+			}
+		}
+		e, err := p.event(a, TypeTaskAsked, t.ID, TaskAsked{
+			Kind: kind, From: t.Status, To: to, Question: ak.Text, BlockedBy: ak.BlockedBy, Override: override,
+		})
+		return []eventlog.Event{e}, err
+	})
+	if err != nil {
+		return nil, p.explain(err)
+	}
+	s, err := p.State()
+	if err != nil {
+		return nil, err
+	}
+	return s.Task(ak.ID)
+}
+
+// AnswerTask records the answer to the question of task id. It returns the
+// task from its interrupt status to the status that it asked from.
+//
+// The task must wait for an answer. Only the coordinator can answer.
+// A human can always answer, and then the event records an override.
+func (p *Project) AnswerTask(a Actor, id, text string) (*Task, error) {
+	_, err := p.Log.Transact(func(events []eventlog.Event) ([]eventlog.Event, error) {
+		s, err := p.fold(events)
+		if err != nil {
+			return nil, err
+		}
+		t, err := s.Task(id)
+		if err != nil {
+			return nil, err
+		}
+		if t.ReturnTo == "" {
+			return nil, fmt.Errorf("%s is not waiting for an answer", t.ID)
+		}
+		override, err := checkRestrict(a, profile.Transition{To: t.ReturnTo, Restrict: profile.Actors{profile.ActorCoordinator}})
+		if err != nil {
+			return nil, err
+		}
+		e, err := p.event(a, TypeTaskAnswered, t.ID, TaskAnswered{
+			From: t.Status, To: t.ReturnTo, Answer: text, Override: override,
+		})
+		return []eventlog.Event{e}, err
+	})
+	if err != nil {
+		return nil, p.explain(err)
+	}
+	s, err := p.State()
+	if err != nil {
+		return nil, err
+	}
+	return s.Task(id)
+}
+
 // An Option is one transition that a task can do from its current status,
-// with the causes that stop the actor at this time.
+// with the causes that stop the actor at this time. Verb names the command
+// that does the transition: empty for `acs move`, or "ask" or "answer".
 type Option struct {
 	Transition profile.Transition
 	Blocked    []string
+	Verb       string
 }
 
 // Options returns the transitions from the current status of task t, and for
-// each one the causes that stop actor a at this time.
+// each one the causes that stop actor a at this time. It also returns the
+// [Project.AskTask] and [Project.AnswerTask] options for that status, which
+// the workflow does not declare as transitions.
 func (p *Project) Options(s *State, t *Task, a Actor) []Option {
 	w := p.Profile.Workflows[t.Workflow]
 	var out []Option
@@ -237,7 +387,37 @@ func (p *Project) Options(s *State, t *Task, a Actor) []Option {
 		}
 		out = append(out, o)
 	}
+	return append(out, p.askOptions(w, t, a)...)
+}
+
+// askOptions returns the ask option of each interrupt kind for the status
+// of t, and the answer option if t waits for one.
+func (p *Project) askOptions(w *profile.Workflow, t *Task, a Actor) []Option {
+	var out []Option
+	if w.Statuses[t.Status].Category == profile.CategoryActive {
+		owner := w.Statuses[t.Status].Owner
+		for kind, verb := range map[string]string{profile.InterruptDecision: "ask", profile.InterruptTask: "ask --blocked-by"} {
+			to, ok := w.Interrupt(kind)
+			if !ok {
+				continue
+			}
+			out = append(out, askOption(a, to, owner, verb))
+		}
+		slices.SortFunc(out, func(x, y Option) int { return strings.Compare(x.Transition.To, y.Transition.To) })
+	}
+	if t.ReturnTo != "" {
+		out = append(out, askOption(a, t.ReturnTo, profile.ActorCoordinator, "answer"))
+	}
 	return out
+}
+
+func askOption(a Actor, to, restrictedTo, verb string) Option {
+	tr := profile.Transition{To: to, Restrict: profile.Actors{restrictedTo}}
+	o := Option{Transition: tr, Verb: verb}
+	if _, err := checkRestrict(a, tr); err != nil {
+		o.Blocked = append(o.Blocked, err.Error())
+	}
+	return o
 }
 
 func checkRestrict(a Actor, tr profile.Transition) (override bool, err error) {

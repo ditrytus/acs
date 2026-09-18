@@ -13,6 +13,8 @@ const (
 	TypeTaskCreated    = "task.created"
 	TypeTaskMoved      = "task.moved"
 	TypeTaskNoted      = "task.noted"
+	TypeTaskAsked      = "task.asked"
+	TypeTaskAnswered   = "task.answered"
 )
 
 // ProjectCreated is the data of a project.created event.
@@ -48,6 +50,33 @@ type TaskNoted struct {
 	Text string `json:"text"`
 }
 
+// TaskAsked is the data of a task.asked event. The task goes from the
+// active status From to the interrupt status To, of the given Kind.
+// Question is the text of a [profile.InterruptDecision]. BlockedBy is the
+// task that a [profile.InterruptTask] waits for.
+// Override is `true` if the owner of From did not ask, and a human did.
+type TaskAsked struct {
+	Kind      string `json:"kind"`
+	From      string `json:"from"`
+	To        string `json:"to"`
+	Question  string `json:"question,omitempty"`
+	BlockedBy string `json:"blocked_by,omitempty"`
+	Override  bool   `json:"override,omitempty"`
+}
+
+// TaskAnswered is the data of a task.answered event. The task returns from
+// the interrupt status From to the status To that it asked from.
+// Auto is `true` if the engine returned the task by itself, because the
+// task named in the same [TaskAsked.BlockedBy] got a done status.
+// Override is `true` if the coordinator did not answer, and a human did.
+type TaskAnswered struct {
+	From     string `json:"from"`
+	To       string `json:"to"`
+	Answer   string `json:"answer,omitempty"`
+	Auto     bool   `json:"auto,omitempty"`
+	Override bool   `json:"override,omitempty"`
+}
+
 // A Task is the current state of one task.
 type Task struct {
 	ID        string
@@ -60,6 +89,8 @@ type Task struct {
 	Created   time.Time
 	Since     time.Time
 	LastNote  string
+	ReturnTo  string // the status to return to, while an interrupt status is current
+	WaitingOn string // the task that a task interrupt waits for
 	Events    []eventlog.Event
 }
 
@@ -130,6 +161,42 @@ func (s *State) apply(e eventlog.Event) error {
 			return err
 		}
 		t.LastNote = d.Text
+		t.Events = append(t.Events, e)
+	case TypeTaskAsked:
+		var d TaskAsked
+		if err := e.DecodeData(&d); err != nil {
+			return err
+		}
+		t, err := s.Task(e.Subject)
+		if err != nil {
+			return err
+		}
+		if t.Status != d.From {
+			return fmt.Errorf("task %s is in %s, not %s", t.ID, t.Status, d.From)
+		}
+		t.Status, t.Since = d.To, e.Time
+		t.ReturnTo, t.WaitingOn = d.From, d.BlockedBy
+		if d.Question != "" {
+			t.LastNote = d.Question
+		}
+		t.Events = append(t.Events, e)
+	case TypeTaskAnswered:
+		var d TaskAnswered
+		if err := e.DecodeData(&d); err != nil {
+			return err
+		}
+		t, err := s.Task(e.Subject)
+		if err != nil {
+			return err
+		}
+		if t.Status != d.From {
+			return fmt.Errorf("task %s is in %s, not %s", t.ID, t.Status, d.From)
+		}
+		t.Status, t.Since = d.To, e.Time
+		t.ReturnTo, t.WaitingOn = "", ""
+		if d.Answer != "" {
+			t.LastNote = d.Answer
+		}
 		t.Events = append(t.Events, e)
 	}
 	return nil

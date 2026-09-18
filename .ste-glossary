@@ -30,6 +30,12 @@ status
 statuses
 interrupt
 interrupts
+ask
+answer
+kind
+kinds
+option
+options
 lease
 leases
 coordinate

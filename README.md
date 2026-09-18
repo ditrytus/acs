@@ -16,10 +16,11 @@ These parts work:
 - Profiles, with strict validation. An unknown field is an error.
 - The event log, with locks for writers in different processes.
 - Tasks, transitions, the `restrict` rule, and the `blockers` validator.
+- Interrupts: `acs ask` moves a task to wait for a decision or for a different task. `acs answer` returns the task to its previous status.
 - The board, and checkpoints with restore.
 - `acs prompt`: it prints the agent and activity prose for a task.
 
-A profile can also contain approvals, check commands, actions, leases, interrupts, and transitions that an external event starts. The engine parses these fields, but it does not do them at this time. If a transition uses one of them, `acs` stops with the message "not implemented yet". The engine does not skip a rule without a message. A human can use `--force` to do the transition.
+A profile can also contain approvals, check commands, actions, a resource interrupt (for leases), and transitions that an external event starts. The engine parses these fields, but it does not do them at this time. If a transition uses one of them, `acs` stops with the message "not implemented yet". The engine does not skip a rule without a message. A human can use `--force` to do the transition.
 
 ## Install
 

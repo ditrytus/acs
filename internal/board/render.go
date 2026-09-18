@@ -137,6 +137,34 @@ func Describe(e eventlog.Event) string {
 		var d TaskNoted
 		_ = e.DecodeData(&d)
 		return fmt.Sprintf("%s noted on **%s**: %s", head, e.Subject, cell(d.Text))
+	case TypeTaskAsked:
+		var d TaskAsked
+		_ = e.DecodeData(&d)
+		s := fmt.Sprintf("%s asked on **%s** (%s) %s → %s", head, e.Subject, d.Kind, d.From, d.To)
+		if d.Override {
+			s += " (override)"
+		}
+		if d.BlockedBy != "" {
+			s += ", waits for " + d.BlockedBy
+		}
+		if d.Question != "" {
+			s += ": " + cell(d.Question)
+		}
+		return s
+	case TypeTaskAnswered:
+		var d TaskAnswered
+		_ = e.DecodeData(&d)
+		s := fmt.Sprintf("%s answered **%s** %s → %s", head, e.Subject, d.From, d.To)
+		if d.Auto {
+			s += " (automatic)"
+		}
+		if d.Override {
+			s += " (override)"
+		}
+		if d.Answer != "" {
+			s += ": " + cell(d.Answer)
+		}
+		return s
 	}
 	return fmt.Sprintf("%s %s %s", head, e.ShortType(), e.Subject)
 }
@@ -151,6 +179,9 @@ func (p *Project) openBlockers(s *State, t *Task) []string {
 		if !p.isDone(s, b) {
 			open = append(open, b)
 		}
+	}
+	if t.WaitingOn != "" {
+		open = append(open, t.WaitingOn)
 	}
 	return open
 }
