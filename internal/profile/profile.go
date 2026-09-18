@@ -1,0 +1,449 @@
+// Package profile loads and validates ACS workflow profiles.
+//
+// A profile is a YAML file that gives a procedure for the work: the agent types, the
+// shared resource types, the task types, and a workflow for each task type.
+// A workflow is a set of statuses and the transitions between them.
+// The engine knows no status names. It reads all of them from the profile.
+package profile
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"gopkg.in/yaml.v3"
+)
+
+// Actor types that the engine knows. Every other actor is an agent type
+// from [Profile.Agents].
+const (
+	ActorHuman       = "human"
+	ActorCoordinator = "coordinator"
+	ActorSystem      = "system"
+)
+
+// Status categories. The board uses the category to put the tasks of a
+// workflow in groups without knowledge of its status names.
+const (
+	CategoryTodo   = "todo"
+	CategoryActive = "active"
+	CategoryFrozen = "frozen"
+	CategoryDone   = "done"
+)
+
+// Categories lists the status categories in board order.
+var Categories = []string{CategoryActive, CategoryTodo, CategoryFrozen, CategoryDone}
+
+// A Profile is one parsed and validated workflow profile.
+type Profile struct {
+	Name        string               `yaml:"profile"`
+	Description string               `yaml:"description"`
+	Tracker     *Tracker             `yaml:"tracker"`
+	Agents      map[string]Agent     `yaml:"agents"`
+	Resources   map[string]Resource  `yaml:"resources"`
+	TaskTypes   map[string]string    `yaml:"task_types"`
+	Workflows   map[string]*Workflow `yaml:"workflows"`
+
+	// Path is the file that the profile came from.
+	Path string `yaml:"-"`
+}
+
+// A Tracker names a remote issue tracker.
+// The engine parses it but does not use it at this time.
+type Tracker struct {
+	Kind    string `yaml:"kind"`
+	Project string `yaml:"project"`
+	TaskIDs string `yaml:"task_ids"`
+	Sync    string `yaml:"sync"`
+}
+
+// An Agent is one agent type.
+type Agent struct {
+	Model  string `yaml:"model"`
+	Prompt string `yaml:"prompt"`
+}
+
+// A Resource is one shared resource type.
+type Resource struct {
+	Policy string `yaml:"policy"`
+	Prompt string `yaml:"prompt"`
+}
+
+// A Workflow is the lifecycle of one task type.
+type Workflow struct {
+	Initial     string            `yaml:"initial"`
+	Statuses    map[string]Status `yaml:"statuses"`
+	Transitions []Transition      `yaml:"transitions"`
+
+	// Order is the status names in the sequence that the file declares them.
+	Order []string `yaml:"-"`
+}
+
+// A Status is one status of a [Workflow].
+type Status struct {
+	Category  string   `yaml:"category"`
+	Owner     string   `yaml:"owner"`
+	Instance  string   `yaml:"instance"`
+	Holds     []string `yaml:"holds"`
+	Interrupt string   `yaml:"interrupt"`
+	Final     bool     `yaml:"final"`
+	Activity  string   `yaml:"activity"`
+}
+
+// A Transition is one permitted move between two statuses.
+type Transition struct {
+	From     string      `yaml:"from"`
+	To       string      `yaml:"to"`
+	Restrict Actors      `yaml:"restrict"`
+	Validate []Validator `yaml:"validate"`
+	Actions  []string    `yaml:"actions"`
+	Carries  string      `yaml:"carries"`
+	On       string      `yaml:"on"`
+}
+
+// A Validator is one condition that must be correct before a transition.
+// Exactly one field is set.
+type Validator struct {
+	Approval string `yaml:"approval"`
+	Blockers string `yaml:"blockers"`
+	Check    string `yaml:"check"`
+}
+
+// Kind returns the name of the field that is set, for example "blockers".
+func (v Validator) Kind() string {
+	switch {
+	case v.Approval != "":
+		return "approval"
+	case v.Blockers != "":
+		return "blockers"
+	case v.Check != "":
+		return "check"
+	}
+	return ""
+}
+
+func (v Validator) setCount() int {
+	n := 0
+	for _, s := range []string{v.Approval, v.Blockers, v.Check} {
+		if s != "" {
+			n++
+		}
+	}
+	return n
+}
+
+// Actors is a list of actor names.
+// In YAML it can be one scalar or a sequence.
+type Actors []string
+
+// UnmarshalYAML accepts a scalar or a sequence of scalars.
+func (a *Actors) UnmarshalYAML(n *yaml.Node) error {
+	switch n.Kind {
+	case yaml.ScalarNode:
+		*a = Actors{n.Value}
+		return nil
+	case yaml.SequenceNode:
+		var s []string
+		if err := n.Decode(&s); err != nil {
+			return err
+		}
+		*a = s
+		return nil
+	}
+	return fmt.Errorf("line %d: restrict must be an actor name or a list of actor names", n.Line)
+}
+
+// Load reads, parses and validates the profile at path.
+func Load(path string) (*Profile, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	p, err := Parse(data)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	p.Path = path
+	return p, nil
+}
+
+// Parse parses and validates a profile.
+// An unknown field is an error, so that a typo cannot go through without
+// an error.
+func Parse(data []byte) (*Profile, error) {
+	var p Profile
+	dec := yaml.NewDecoder(bytes.NewReader(data))
+	dec.KnownFields(true)
+	if err := dec.Decode(&p); err != nil {
+		return nil, err
+	}
+	if err := p.readStatusOrder(data); err != nil {
+		return nil, err
+	}
+	if err := p.Validate(); err != nil {
+		return nil, err
+	}
+	return &p, nil
+}
+
+// readStatusOrder records the declared order of statuses, which a Go map
+// does not keep.
+func (p *Profile) readStatusOrder(data []byte) error {
+	var doc yaml.Node
+	if err := yaml.Unmarshal(data, &doc); err != nil {
+		return err
+	}
+	root := mappingValue(&doc, "")
+	workflows := mappingValue(root, "workflows")
+	if workflows == nil {
+		return nil
+	}
+	for i := 0; i+1 < len(workflows.Content); i += 2 {
+		w := p.Workflows[workflows.Content[i].Value]
+		statuses := mappingValue(workflows.Content[i+1], "statuses")
+		if w == nil || statuses == nil {
+			continue
+		}
+		for j := 0; j+1 < len(statuses.Content); j += 2 {
+			w.Order = append(w.Order, statuses.Content[j].Value)
+		}
+	}
+	return nil
+}
+
+// mappingValue returns the value node of key in the mapping n.
+// An empty key unwraps a document node.
+func mappingValue(n *yaml.Node, key string) *yaml.Node {
+	if n == nil {
+		return nil
+	}
+	if key == "" {
+		if n.Kind == yaml.DocumentNode && len(n.Content) == 1 {
+			return n.Content[0]
+		}
+		return n
+	}
+	if n.Kind != yaml.MappingNode {
+		return nil
+	}
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		if n.Content[i].Value == key {
+			return n.Content[i+1]
+		}
+	}
+	return nil
+}
+
+// Validate returns all the errors in the profile as one error.
+func (p *Profile) Validate() error {
+	var errs []error
+	add := func(format string, args ...any) { errs = append(errs, fmt.Errorf(format, args...)) }
+
+	if p.Name == "" {
+		add("profile: the name is empty")
+	}
+	for name := range p.Agents {
+		if name == ActorHuman || name == ActorSystem {
+			add("agents: %q is a reserved actor name", name)
+		}
+	}
+	for name, r := range p.Resources {
+		if r.Policy != "exclusive" {
+			add("resources.%s: policy %q is not known (known: exclusive)", name, r.Policy)
+		}
+	}
+	if len(p.Workflows) == 0 {
+		add("workflows: the profile has no workflow")
+	}
+	if len(p.TaskTypes) == 0 {
+		add("task_types: the profile has no task type")
+	}
+	for t, w := range p.TaskTypes {
+		if _, ok := p.Workflows[w]; !ok {
+			add("task_types.%s: workflow %q does not exist", t, w)
+		}
+	}
+	for name, w := range p.Workflows {
+		errs = append(errs, p.validateWorkflow(name, w)...)
+	}
+	return errors.Join(errs...)
+}
+
+func (p *Profile) validateWorkflow(name string, w *Workflow) []error {
+	var errs []error
+	add := func(format string, args ...any) {
+		errs = append(errs, fmt.Errorf("workflows.%s: "+format, append([]any{name}, args...)...))
+	}
+
+	if len(w.Statuses) == 0 {
+		add("the workflow has no status")
+		return errs
+	}
+	if w.Initial == "" && len(w.Order) > 0 {
+		w.Initial = w.Order[0]
+	}
+	if s, ok := w.Statuses[w.Initial]; !ok {
+		add("initial status %q does not exist", w.Initial)
+	} else if s.Interrupt != "" || s.Final {
+		add("initial status %q cannot be an interrupt or a final status", w.Initial)
+	}
+
+	interrupts := map[string]string{}
+	for sn, s := range w.Statuses {
+		if !slices.Contains(Categories, s.Category) {
+			add("statuses.%s: category %q is not known (known: %s)", sn, s.Category, strings.Join(Categories, ", "))
+		}
+		if s.Final != (s.Category == CategoryDone) {
+			add("statuses.%s: a status is final if and only if its category is done", sn)
+		}
+		if s.Owner == "" && !s.Final && s.Interrupt == "" {
+			add("statuses.%s: the status has no owner", sn)
+		}
+		if s.Owner != "" && !p.IsActor(s.Owner) {
+			add("statuses.%s: owner %q is not an agent type or a known actor", sn, s.Owner)
+		}
+		if s.Instance != "" && s.Instance != "reuse" && s.Instance != "new" {
+			add("statuses.%s: instance %q is not known (known: reuse, new)", sn, s.Instance)
+		}
+		for _, r := range s.Holds {
+			if _, ok := p.Resources[r]; !ok {
+				add("statuses.%s: resource %q does not exist", sn, r)
+			}
+		}
+		switch s.Interrupt {
+		case "":
+		case "decision", "resource", "task":
+			if s.Category != CategoryFrozen {
+				add("statuses.%s: an interrupt status must have category frozen", sn)
+			}
+			if other, dup := interrupts[s.Interrupt]; dup {
+				add("statuses.%s: interrupt %q is already used by status %q", sn, s.Interrupt, other)
+			}
+			interrupts[s.Interrupt] = sn
+		default:
+			add("statuses.%s: interrupt %q is not known (known: decision, resource, task)", sn, s.Interrupt)
+		}
+	}
+
+	for i, t := range w.Transitions {
+		where := fmt.Sprintf("transitions[%d] %s -> %s", i, t.From, t.To)
+		if _, ok := w.Statuses[t.From]; !ok {
+			add("%s: status %q does not exist", where, t.From)
+		}
+		if _, ok := w.Statuses[t.To]; !ok {
+			add("%s: status %q does not exist", where, t.To)
+		}
+		if len(t.Restrict) == 0 && t.On == "" {
+			add("%s: the transition has no restrict and no on", where)
+		}
+		for _, a := range t.Restrict {
+			if !p.IsActor(a) {
+				add("%s: restrict %q is not an agent type or a known actor", where, a)
+			}
+		}
+		for _, v := range t.Validate {
+			switch {
+			case v.setCount() != 1:
+				add("%s: each validator must set exactly one of approval, blockers, check", where)
+			case v.Approval != "" && v.Approval != ActorHuman:
+				add("%s: approval %q is not known (known: human)", where, v.Approval)
+			case v.Blockers != "" && v.Blockers != "done":
+				add("%s: blockers %q is not known (known: done)", where, v.Blockers)
+			}
+		}
+	}
+	return errs
+}
+
+// IsActor reports whether name is an agent type or an actor type that the
+// engine knows.
+func (p *Profile) IsActor(name string) bool {
+	switch name {
+	case ActorHuman, ActorCoordinator, ActorSystem:
+		return true
+	}
+	_, ok := p.Agents[name]
+	return ok
+}
+
+// Workflow returns the workflow for the task type t.
+func (p *Profile) Workflow(t string) (*Workflow, error) {
+	name, ok := p.TaskTypes[t]
+	if !ok {
+		return nil, fmt.Errorf("task type %q does not exist (known: %s)", t, strings.Join(p.TaskTypeNames(), ", "))
+	}
+	return p.Workflows[name], nil
+}
+
+// TaskTypeNames returns the task type names in sorted order.
+func (p *Profile) TaskTypeNames() []string {
+	names := make([]string, 0, len(p.TaskTypes))
+	for t := range p.TaskTypes {
+		names = append(names, t)
+	}
+	slices.Sort(names)
+	return names
+}
+
+// WorkflowName returns the name of w in the profile.
+func (p *Profile) WorkflowName(w *Workflow) string {
+	for name, candidate := range p.Workflows {
+		if candidate == w {
+			return name
+		}
+	}
+	return ""
+}
+
+// From returns the transitions that start at the status from.
+func (w *Workflow) From(from string) []Transition {
+	var out []Transition
+	for _, t := range w.Transitions {
+		if t.From == from {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+// Find returns the transition from one status to a different status.
+// The second result is `false` if the workflow has no such transition.
+func (w *Workflow) Find(from, to string) (Transition, bool) {
+	for _, t := range w.Transitions {
+		if t.From == from && t.To == to {
+			return t, true
+		}
+	}
+	return Transition{}, false
+}
+
+// Resolve returns the path of the profile that ref names.
+// A ref that contains a slash or ends in ".yaml" is a path, relative to dir.
+// Any other ref is a name in the directory ~/.config/acs/profiles.
+func Resolve(dir, ref string) (string, error) {
+	if ref == "" {
+		return "", errors.New("the project names no profile")
+	}
+	if strings.HasPrefix(ref, "~/") {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", err
+		}
+		return filepath.Join(home, ref[2:]), nil
+	}
+	if strings.Contains(ref, "/") || strings.HasSuffix(ref, ".yaml") {
+		if filepath.IsAbs(ref) {
+			return ref, nil
+		}
+		return filepath.Join(dir, ref), nil
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(home, ".config", "acs", "profiles", ref, "profile.yaml"), nil
+}

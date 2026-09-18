@@ -1,0 +1,147 @@
+package profile
+
+import (
+	"os"
+	"slices"
+	"strings"
+	"testing"
+)
+
+func TestLoadValidProfiles(t *testing.T) {
+	for _, path := range []string{"../../examples/personal/profile.yaml", "testdata/full.yaml"} {
+		t.Run(path, func(t *testing.T) {
+			p, err := Load(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if p.Path != path {
+				t.Errorf("Path = %q, want %q", p.Path, path)
+			}
+		})
+	}
+}
+
+func TestStatusOrderIsKept(t *testing.T) {
+	p, err := Load("testdata/full.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := p.Workflows["delivery"]
+	want := []string{"new", "in-planning", "in-development", "in-review", "in-testing",
+		"human-review", "ready", "done", "awaiting-decision", "awaiting-env"}
+	if !slices.Equal(w.Order, want) {
+		t.Errorf("Order = %v, want %v", w.Order, want)
+	}
+	if w.Initial != "new" {
+		t.Errorf("Initial = %q, want the first status", w.Initial)
+	}
+}
+
+func TestRestrictAcceptsScalarAndList(t *testing.T) {
+	p, err := Load("testdata/full.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr, ok := p.Workflows["delivery"].Find("new", "in-planning")
+	if !ok || !slices.Equal(tr.Restrict, []string{"coordinator"}) {
+		t.Errorf("scalar restrict = %v", tr.Restrict)
+	}
+	p, err = Load("../../examples/personal/profile.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr, ok = p.Workflows["delivery"].Find("new", "in-progress")
+	if !ok || !slices.Equal(tr.Restrict, []string{"coordinator", "human"}) {
+		t.Errorf("list restrict = %v", tr.Restrict)
+	}
+}
+
+const base = `
+profile: t
+agents: {dev: {model: sonnet}}
+task_types: {feature: w}
+workflows:
+  w:
+    statuses:
+      new:  {category: todo, owner: dev}
+      done: {category: done, final: true}
+    transitions:
+      - {from: new, to: done, restrict: dev}
+`
+
+func TestInvalidProfiles(t *testing.T) {
+	cases := []struct {
+		name, from, to, want string
+	}{
+		{"typo in a field", "restrict: dev}", "restrict: dev, validat: []}", "field validat not found"},
+		{"unknown status", "to: done,", "to: finished,", `status "finished" does not exist`},
+		{"unknown category", "category: todo", "category: waiting", `category "waiting" is not known`},
+		{"final without done", "{category: done, final: true}", "{category: done}", "final if and only if"},
+		{"unknown actor", "restrict: dev}", "restrict: tester}", `restrict "tester"`},
+		{"unknown owner", "owner: dev}", "owner: tester}", `owner "tester"`},
+		{"two validator keys", "restrict: dev}", "restrict: dev, validate: [{blockers: done, check: x}]}", "exactly one"},
+		{"unknown approval", "restrict: dev}", "restrict: dev, validate: [approval: robot]}", `approval "robot"`},
+		{"missing workflow", "feature: w}", "feature: nope}", `workflow "nope" does not exist`},
+		{"unknown resource", "owner: dev}", "owner: dev, holds: [env]}", `resource "env"`},
+		{"interrupt not frozen", "category: todo, owner: dev}", "category: todo, owner: dev, interrupt: decision}", "category frozen"},
+		{"no restrict and no on", "restrict: dev}", "}", "no restrict and no on"},
+		{"reserved agent name", "agents: {dev:", "agents: {system: {model: x}, dev:", "reserved"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			src := strings.Replace(base, c.from, c.to, 1)
+			if src == base {
+				t.Fatalf("the replacement %q did not match", c.from)
+			}
+			_, err := Parse([]byte(src))
+			if err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Errorf("error = %v, want it to contain %q", err, c.want)
+			}
+		})
+	}
+}
+
+func TestDuplicateInterruptKind(t *testing.T) {
+	src := strings.Replace(base, "done: {category: done, final: true}",
+		"done: {category: done, final: true}\n      a: {category: frozen, interrupt: decision}\n      b: {category: frozen, interrupt: decision}", 1)
+	_, err := Parse([]byte(src))
+	if err == nil || !strings.Contains(err.Error(), "already used") {
+		t.Errorf("error = %v, want a duplicate interrupt error", err)
+	}
+}
+
+func TestMermaid(t *testing.T) {
+	p, err := Load("testdata/full.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := p.Workflows["delivery"].Mermaid()
+	for _, want := range []string{
+		"stateDiagram-v2",
+		"[*] --> new",
+		"new --> in_planning : coordinator [approval]",
+		"human_review --> ready : on github.review.approved",
+		"done --> [*]",
+	} {
+		if !strings.Contains(m, want) {
+			t.Errorf("the diagram has no %q:\n%s", want, m)
+		}
+	}
+}
+
+func TestResolve(t *testing.T) {
+	home, _ := os.UserHomeDir()
+	cases := map[string]string{
+		"profile.yaml":      "/root/profile.yaml",
+		"profiles/p/x.yaml": "/root/profiles/p/x.yaml",
+		"/abs/profile.yaml": "/abs/profile.yaml",
+		"~/p/profile.yaml":  home + "/p/profile.yaml",
+		"personal":          home + "/.config/acs/profiles/personal/profile.yaml",
+	}
+	for ref, want := range cases {
+		got, err := Resolve("/root", ref)
+		if err != nil || got != want {
+			t.Errorf("Resolve(%q) = %q, %v; want %q", ref, got, err, want)
+		}
+	}
+}

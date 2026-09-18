@@ -1,0 +1,376 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"text/tabwriter"
+
+	"github.com/ditrytus/acs/internal/board"
+	"github.com/ditrytus/acs/internal/profile"
+)
+
+func load(dir string) (*board.Project, error) {
+	if dir == "" {
+		dir = "."
+	}
+	root, err := board.FindRoot(dir, os.Getenv)
+	if err != nil {
+		return nil, err
+	}
+	return board.Load(root)
+}
+
+func loadWithActor(dir string) (*board.Project, board.Actor, error) {
+	p, err := load(dir)
+	if err != nil {
+		return nil, board.Actor{}, err
+	}
+	a, err := board.DetectActor(p.Profile, os.Getenv)
+	return p, a, err
+}
+
+// afterWrite renders the board. For a change of state, it also makes a
+// checkpoint. If the checkpoint is not successful, afterWrite shows a
+// warning, because the log contains the change before the checkpoint starts.
+func afterWrite(p *board.Project, checkpoint bool) error {
+	if err := p.Render(); err != nil {
+		return err
+	}
+	mode := p.Config.CheckpointMode()
+	if !checkpoint || mode == board.CheckpointOff {
+		return nil
+	}
+	if _, err := p.Checkpoint(context.Background(), mode == board.CheckpointPush); err != nil {
+		fmt.Fprintf(os.Stderr, "acs: warning: %v\n", err)
+	}
+	return nil
+}
+
+func runInit(dir string, args []string) error {
+	fs := newFlags("init")
+	var cfg board.Config
+	fs.StringVar(&cfg.Name, "name", "", "project name, part of the checkpoint ref")
+	fs.StringVar(&cfg.Prefix, "prefix", "", "prefix of task IDs, for example ACS")
+	fs.StringVar(&cfg.Profile, "profile", "", "profile path, or a profile name in ~/.config/acs/profiles")
+	fs.StringVar(&cfg.Workdir, "workdir", "", "directory of the project's code")
+	fs.StringVar(&cfg.Checkpoint, "checkpoint", "", "push, local or off (default push)")
+	if _, err := parse(fs, args); err != nil {
+		return err
+	}
+	if dir == "" {
+		dir = "."
+	}
+	root, err := filepath.Abs(dir)
+	if err != nil {
+		return err
+	}
+	p, err := board.Init(root, cfg)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("project %s in %s, profile %s\n", p.Config.Name, p.Root, p.Profile.Name)
+	return nil
+}
+
+func runCreate(dir string, args []string) error {
+	fs := newFlags("create")
+	var nt board.NewTask
+	var blocked string
+	fs.StringVar(&nt.Title, "title", "", "task title")
+	fs.StringVar(&nt.Type, "type", "", "task type (can be empty if the profile has one task type)")
+	fs.StringVar(&nt.ID, "id", "", "task ID (default: the next free ID)")
+	fs.StringVar(&blocked, "blocked-by", "", "comma-separated IDs of the tasks that block this task")
+	fs.StringVar(&nt.Body, "body", "", "task description")
+	pos, err := parse(fs, args)
+	if err != nil {
+		return err
+	}
+	if nt.Title == "" && len(pos) > 0 {
+		nt.Title = strings.Join(pos, " ")
+	}
+	nt.BlockedBy = splitList(blocked)
+	p, a, err := loadWithActor(dir)
+	if err != nil {
+		return err
+	}
+	t, err := p.CreateTask(a, nt)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("%s %s (%s)\n", t.ID, t.Title, t.Status)
+	return afterWrite(p, true)
+}
+
+func runList(dir string, args []string) error {
+	p, err := load(dir)
+	if err != nil {
+		return err
+	}
+	s, err := p.State()
+	if err != nil {
+		return err
+	}
+	tw := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
+	for _, id := range s.Order {
+		t := s.Tasks[id]
+		fmt.Fprintf(tw, "%s\t%s\t%s\n", t.ID, t.Status, t.Title)
+	}
+	return tw.Flush()
+}
+
+func runShow(dir string, args []string) error {
+	pos, err := parse(newFlags("show"), args)
+	if err != nil {
+		return err
+	}
+	if err := exactly(1, pos, "acs show ID"); err != nil {
+		return err
+	}
+	p, err := load(dir)
+	if err != nil {
+		return err
+	}
+	a, aerr := board.DetectActor(p.Profile, os.Getenv)
+	s, err := p.State()
+	if err != nil {
+		return err
+	}
+	t, err := s.Task(pos[0])
+	if err != nil {
+		return err
+	}
+	st := p.Profile.Workflows[t.Workflow].Statuses[t.Status]
+	fmt.Printf("%s  %s\n", t.ID, t.Title)
+	fmt.Printf("type %s, workflow %s\n", t.Type, t.Workflow)
+	fmt.Printf("status %s (%s, owner %s) since %s\n", t.Status, st.Category, orNone(st.Owner), t.Since.UTC().Format("2006-01-02 15:04Z"))
+	if len(t.BlockedBy) > 0 {
+		fmt.Printf("blocked by %s\n", strings.Join(t.BlockedBy, ", "))
+	}
+	if t.Body != "" {
+		fmt.Printf("\n%s\n", t.Body)
+	}
+	if t.LastNote != "" {
+		fmt.Printf("\nlast note: %s\n", t.LastNote)
+	}
+	fmt.Println()
+	if aerr != nil {
+		fmt.Printf("transitions: %v\n", aerr)
+	} else {
+		fmt.Printf("transitions for %s:\n", a)
+		opts := p.Options(s, t, a)
+		if len(opts) == 0 {
+			fmt.Println("  none: this status has no transitions")
+		}
+		for _, o := range opts {
+			who := strings.Join(o.Transition.Restrict, ", ")
+			if o.Transition.On != "" {
+				who = strings.TrimPrefix(who+", on "+o.Transition.On, ", ")
+			}
+			fmt.Printf("  -> %s  (%s)\n", o.Transition.To, who)
+			for _, b := range o.Blocked {
+				fmt.Printf("       not now: %s\n", b)
+			}
+		}
+	}
+	fmt.Println("\nhistory:")
+	for _, e := range t.Events {
+		fmt.Printf("  %s\n", board.Describe(e))
+	}
+	return nil
+}
+
+func runMove(dir string, args []string) error {
+	fs := newFlags("move")
+	var m board.Move
+	fs.StringVar(&m.Note, "note", "", "note to record with the transition")
+	fs.BoolVar(&m.Force, "force", false, "skip the validators (humans only)")
+	pos, err := parse(fs, args)
+	if err != nil {
+		return err
+	}
+	if err := exactly(2, pos, "acs move ID STATUS [--note TEXT] [--force]"); err != nil {
+		return err
+	}
+	m.ID, m.To = pos[0], pos[1]
+	p, a, err := loadWithActor(dir)
+	if err != nil {
+		return err
+	}
+	before, err := p.State()
+	if err != nil {
+		return err
+	}
+	from := ""
+	if t, ok := before.Tasks[m.ID]; ok {
+		from = t.Status
+	}
+	t, err := p.MoveTask(a, m)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("%s: %s -> %s\n", t.ID, from, t.Status)
+	return afterWrite(p, true)
+}
+
+func runNote(dir string, args []string) error {
+	pos, err := parse(newFlags("note"), args)
+	if err != nil {
+		return err
+	}
+	if len(pos) < 2 {
+		return errors.New("usage: acs note ID TEXT")
+	}
+	p, a, err := loadWithActor(dir)
+	if err != nil {
+		return err
+	}
+	if err := p.NoteTask(a, pos[0], strings.Join(pos[1:], " ")); err != nil {
+		return err
+	}
+	return afterWrite(p, false)
+}
+
+func runRender(dir string, args []string) error {
+	p, err := load(dir)
+	if err != nil {
+		return err
+	}
+	if err := p.Render(); err != nil {
+		return err
+	}
+	fmt.Println(p.BoardPath())
+	return nil
+}
+
+func runCheckpoint(dir string, args []string) error {
+	fs := newFlags("checkpoint")
+	push := fs.Bool("push", true, "push the ref to the remote")
+	if _, err := parse(fs, args); err != nil {
+		return err
+	}
+	p, err := load(dir)
+	if err != nil {
+		return err
+	}
+	res, err := p.Checkpoint(context.Background(), *push)
+	if err != nil {
+		return err
+	}
+	state := "new"
+	if res.Unchanged {
+		state = "unchanged"
+	}
+	pushed := "not pushed"
+	if res.Pushed {
+		pushed = "pushed to " + p.Config.RemoteName()
+	}
+	fmt.Printf("%s %s: %d events, %s, %s\n", p.CheckpointRef(), res.Commit, res.Events, state, pushed)
+	return nil
+}
+
+func runRestore(dir string, args []string) error {
+	p, err := load(dir)
+	if err != nil {
+		return err
+	}
+	res, err := p.Restore(context.Background())
+	if err != nil {
+		return err
+	}
+	if res.LocalAhead {
+		fmt.Printf("the local log is ahead of the checkpoint (%d events); nothing changed\n", res.Events)
+		return nil
+	}
+	fmt.Printf("restored %d events from %s\n", res.Events, p.CheckpointRef())
+	return nil
+}
+
+func runLog(dir string, args []string) error {
+	fs := newFlags("log")
+	n := fs.Int("n", 20, "number of events")
+	if _, err := parse(fs, args); err != nil {
+		return err
+	}
+	p, err := load(dir)
+	if err != nil {
+		return err
+	}
+	events, err := p.Log.ReadAll()
+	if err != nil {
+		return err
+	}
+	start := max(0, len(events)-*n)
+	for _, e := range events[start:] {
+		fmt.Println(board.Describe(e))
+	}
+	return nil
+}
+
+func runWorkflow(dir string, args []string) error {
+	pos, err := parse(newFlags("workflow"), args)
+	if err != nil {
+		return err
+	}
+	p, err := load(dir)
+	if err != nil {
+		return err
+	}
+	types := pos
+	if len(types) == 0 {
+		types = p.Profile.TaskTypeNames()
+	}
+	seen := map[*profile.Workflow]bool{}
+	for _, t := range types {
+		w, err := p.Profile.Workflow(t)
+		if err != nil {
+			return err
+		}
+		if seen[w] {
+			continue
+		}
+		seen[w] = true
+		fmt.Printf("%%%% workflow %s\n%s", p.Profile.WorkflowName(w), w.Mermaid())
+	}
+	return nil
+}
+
+func runCheck(dir string, args []string) error {
+	pos, err := parse(newFlags("check"), args)
+	if err != nil {
+		return err
+	}
+	if len(pos) == 1 {
+		prof, err := profile.Load(pos[0])
+		if err != nil {
+			return err
+		}
+		fmt.Printf("profile %s: valid\n", prof.Name)
+		return nil
+	}
+	p, err := load(dir)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("project %s, profile %s (%s): valid\n", p.Config.Name, p.Profile.Name, p.Profile.Path)
+	return nil
+}
+
+func runWhoami(dir string, args []string) error {
+	p, a, err := loadWithActor(dir)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("%s on project %s\n", a, p.Config.Name)
+	return nil
+}
+
+func orNone(s string) string {
+	if s == "" {
+		return "none"
+	}
+	return s
+}

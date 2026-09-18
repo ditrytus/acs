@@ -1,0 +1,34 @@
+# A small personal workflow: no tracker, no shared resources, a human
+# review at the end. ACS uses it for its own development while the engine
+# grows. Each feature that the engine gets can make this profile richer.
+
+profile: personal
+description: Solo work with agents. A human starts each task and reviews it.
+
+agents:
+  coordinator: {model: opus}
+  developer: {model: sonnet}
+
+task_types:
+  feature: delivery
+  bug: delivery
+  chore: delivery
+
+workflows:
+  delivery:
+    statuses:
+      new:         {category: todo,   owner: coordinator}
+      in-progress: {category: active, owner: developer, instance: reuse}
+      review:      {category: active, owner: human}
+      blocked:     {category: frozen, owner: human}
+      done:        {category: done,   final: true}
+      dropped:     {category: done,   final: true}
+    transitions:
+      - {from: new, to: in-progress, restrict: [coordinator, human], validate: [blockers: done]}
+      - {from: new, to: dropped, restrict: human}
+      - {from: in-progress, to: review, restrict: developer}
+      - {from: in-progress, to: blocked, restrict: [developer, coordinator]}
+      - {from: blocked, to: in-progress, restrict: [coordinator, human]}
+      - {from: review, to: in-progress, restrict: human}
+      - {from: review, to: done, restrict: human}
+      - {from: in-progress, to: dropped, restrict: human}

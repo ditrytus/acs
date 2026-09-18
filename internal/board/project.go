@@ -1,0 +1,219 @@
+// Package board operates one ACS project.
+// It folds the event log into the current state, and it applies the workflow
+// rules to each change. It also renders the board, and it keeps checkpoints
+// of the log in git.
+package board
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+
+	"gopkg.in/yaml.v3"
+
+	"github.com/ditrytus/acs/internal/eventlog"
+	"github.com/ditrytus/acs/internal/profile"
+)
+
+// Names of the files in a project root.
+const (
+	ConfigFile = "acs.yaml"
+	LogFile    = "BOARD.log"
+	BoardFile  = "BOARD.md"
+)
+
+// Checkpoint modes of a project.
+const (
+	CheckpointPush  = "push"
+	CheckpointLocal = "local"
+	CheckpointOff   = "off"
+)
+
+// A Config is the project configuration in [ConfigFile].
+type Config struct {
+	Name       string `yaml:"name"`
+	Prefix     string `yaml:"prefix"`
+	Profile    string `yaml:"profile"`
+	Workdir    string `yaml:"workdir,omitempty"`
+	Checkpoint string `yaml:"checkpoint,omitempty"`
+	Remote     string `yaml:"remote,omitempty"`
+}
+
+var namePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]*$`)
+var prefixPattern = regexp.MustCompile(`^[A-Z][A-Z0-9]*$`)
+
+// Validate returns an error if the configuration is not usable.
+func (c Config) Validate() error {
+	var errs []error
+	if !namePattern.MatchString(c.Name) {
+		errs = append(errs, fmt.Errorf("name %q must match %s, because it is part of a git ref", c.Name, namePattern))
+	}
+	if !prefixPattern.MatchString(c.Prefix) {
+		errs = append(errs, fmt.Errorf("prefix %q must match %s", c.Prefix, prefixPattern))
+	}
+	if c.Profile == "" {
+		errs = append(errs, errors.New("profile is empty"))
+	}
+	if !slices.Contains([]string{"", CheckpointPush, CheckpointLocal, CheckpointOff}, c.Checkpoint) {
+		errs = append(errs, fmt.Errorf("checkpoint %q is not known (known: push, local, off)", c.Checkpoint))
+	}
+	return errors.Join(errs...)
+}
+
+// CheckpointMode returns the checkpoint mode, with push as the default.
+func (c Config) CheckpointMode() string {
+	if c.Checkpoint == "" {
+		return CheckpointPush
+	}
+	return c.Checkpoint
+}
+
+// RemoteName returns the git remote for checkpoints, with `origin` as the
+// default.
+func (c Config) RemoteName() string {
+	if c.Remote == "" {
+		return "origin"
+	}
+	return c.Remote
+}
+
+// A Project is one project root with its configuration, profile and log.
+type Project struct {
+	Root    string
+	Config  Config
+	Profile *profile.Profile
+	Log     *eventlog.Log
+}
+
+// Source returns the CloudEvents source of the events of the project.
+func (p *Project) Source() string { return "/acs/" + p.Config.Name }
+
+// BoardPath returns the path of the rendered board.
+func (p *Project) BoardPath() string { return filepath.Join(p.Root, BoardFile) }
+
+// FindRoot returns the project root for the directory start.
+// The environment variable ACS_BOARD names the root directly. If it is not
+// set, FindRoot examines start and its parents for [ConfigFile].
+func FindRoot(start string, getenv func(string) string) (string, error) {
+	if root := getenv("ACS_BOARD"); root != "" {
+		return filepath.Abs(root)
+	}
+	dir, err := filepath.Abs(start)
+	if err != nil {
+		return "", err
+	}
+	for {
+		if _, err := os.Stat(filepath.Join(dir, ConfigFile)); err == nil {
+			return dir, nil
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return "", fmt.Errorf("no %s in %s or its parents; set ACS_BOARD or use -C", ConfigFile, start)
+		}
+		dir = parent
+	}
+}
+
+// Load returns the project at root.
+func Load(root string) (*Project, error) {
+	data, err := os.ReadFile(filepath.Join(root, ConfigFile))
+	if err != nil {
+		return nil, err
+	}
+	var cfg Config
+	dec := yaml.NewDecoder(bytes.NewReader(data))
+	dec.KnownFields(true)
+	if err := dec.Decode(&cfg); err != nil {
+		return nil, fmt.Errorf("%s: %w", ConfigFile, err)
+	}
+	if err := cfg.Validate(); err != nil {
+		return nil, fmt.Errorf("%s: %w", ConfigFile, err)
+	}
+	path, err := profile.Resolve(root, cfg.Profile)
+	if err != nil {
+		return nil, err
+	}
+	prof, err := profile.Load(path)
+	if err != nil {
+		return nil, err
+	}
+	return &Project{
+		Root:    root,
+		Config:  cfg,
+		Profile: prof,
+		Log:     eventlog.Open(filepath.Join(root, LogFile)),
+	}, nil
+}
+
+// Init makes root a project root. It writes [ConfigFile] if there is no such
+// file, adds the board files to the .gitignore file in root, and records the
+// project.created event if the log is empty.
+func Init(root string, cfg Config) (*Project, error) {
+	cfgPath := filepath.Join(root, ConfigFile)
+	if _, err := os.Stat(cfgPath); errors.Is(err, os.ErrNotExist) {
+		if err := cfg.Validate(); err != nil {
+			return nil, err
+		}
+		data, err := yaml.Marshal(cfg)
+		if err != nil {
+			return nil, err
+		}
+		if err := os.WriteFile(cfgPath, data, 0o644); err != nil {
+			return nil, err
+		}
+	}
+	if err := ensureIgnored(root, LogFile, BoardFile); err != nil {
+		return nil, err
+	}
+	p, err := Load(root)
+	if err != nil {
+		return nil, err
+	}
+	_, err = p.Log.Transact(func(events []eventlog.Event) ([]eventlog.Event, error) {
+		if len(events) > 0 {
+			return nil, nil
+		}
+		e, err := eventlog.New(TypeProjectCreated, "", ProjectCreated{Name: p.Config.Name, Profile: p.Profile.Name})
+		if err != nil {
+			return nil, err
+		}
+		e.Source = p.Source()
+		e.Actor = profile.ActorHuman
+		return []eventlog.Event{e}, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return p, p.Render()
+}
+
+// ensureIgnored adds each name to root/.gitignore if the file does not
+// contain the name.
+func ensureIgnored(root string, names ...string) error {
+	path := filepath.Join(root, ".gitignore")
+	data, err := os.ReadFile(path)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	lines := strings.Split(string(data), "\n")
+	var add []string
+	for _, n := range names {
+		if !slices.Contains(lines, n) && !slices.Contains(lines, "/"+n) {
+			add = append(add, "/"+n)
+		}
+	}
+	if len(add) == 0 {
+		return nil
+	}
+	text := string(data)
+	if text != "" && !strings.HasSuffix(text, "\n") {
+		text += "\n"
+	}
+	text += strings.Join(add, "\n") + "\n"
+	return os.WriteFile(path, []byte(text), 0o644)
+}

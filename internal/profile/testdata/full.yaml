@@ -1,0 +1,43 @@
+# Uses every field that the schema knows, including the fields that the
+# engine does not enforce yet.
+profile: full
+tracker: {kind: jira, project: XX, task_ids: tracker, sync: push}
+
+agents:
+  coordinator: {model: opus}
+  planner: {model: opus, prompt: agents/planner.md}
+  developer: {model: sonnet}
+  reviewer: {model: opus}
+  tester: {model: sonnet}
+
+resources:
+  test-env: {policy: exclusive, prompt: resources/test-env.md}
+
+task_types: {feature: delivery, bug: delivery}
+
+workflows:
+  delivery:
+    statuses:
+      new:               {category: todo,   owner: coordinator}
+      in-planning:       {category: active, owner: planner,   instance: reuse}
+      in-development:    {category: active, owner: developer, instance: reuse}
+      in-review:         {category: active, owner: reviewer,  instance: reuse, activity: activities/review/SKILL.md}
+      in-testing:        {category: active, owner: tester,    instance: new, holds: [test-env]}
+      human-review:      {category: active, owner: human}
+      ready:             {category: active, owner: system}
+      done:              {category: done,   final: true}
+      awaiting-decision: {category: frozen, interrupt: decision}
+      awaiting-env:      {category: frozen, interrupt: resource}
+    transitions:
+      - {from: new, to: in-planning, restrict: coordinator,
+         validate: [approval: human], actions: [branch.create, worktree.create]}
+      - {from: in-planning, to: in-development, restrict: planner, validate: [blockers: done]}
+      - {from: in-development, to: in-review, restrict: developer, validate: [check: make check]}
+      - {from: in-review, to: in-development, restrict: reviewer, carries: comments}
+      - {from: in-review, to: in-testing, restrict: reviewer}
+      - {from: in-testing, to: in-planning, restrict: tester, carries: findings}
+      - {from: in-testing, to: in-development, restrict: tester, carries: errors}
+      - {from: in-testing, to: human-review, restrict: tester, actions: [pr.create]}
+      - {from: human-review, to: in-development, on: github.review.changes_requested}
+      - {from: human-review, to: ready, on: github.review.approved}
+      - {from: ready, to: done, restrict: system, actions: [pr.merge, agents.close, worktree.remove]}

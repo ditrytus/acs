@@ -1,0 +1,133 @@
+// Command acs is the CLI of the Agent Coordination System.
+//
+// ACS coordinates standalone agent sessions and humans that work on one
+// project. A profile gives the workflow. An append-only event log in the
+// project root records each change, and acs renders the log into BOARD.md.
+//
+// Usage:
+//
+//	acs [-C dir] <command> [flags] [arguments]
+//
+// The project root is the directory that contains acs.yaml.
+// The -C flag or the ACS_BOARD variable gives the project root.
+// If the two are not set, acs examines the current directory and its parents.
+//
+// The ACS_AGENT variable names the actor. An agent sets it to its agent type.
+// A human keeps it empty. This is permitted only in a shell that Claude Code
+// did not start.
+package main
+
+import (
+	"errors"
+	"flag"
+	"fmt"
+	"os"
+	"strings"
+)
+
+type command struct {
+	name    string
+	args    string
+	summary string
+	run     func(root string, args []string) error
+}
+
+var commands []command
+
+func init() {
+	commands = []command{
+		{"init", "--name N --prefix P --profile REF", "Make a directory a project root and start its log", runInit},
+		{"create", "--title T [--type T] [--blocked-by IDS] [--body TEXT]", "Record a new task", runCreate},
+		{"list", "", "Show all the tasks and their statuses", runList},
+		{"show", "ID", "Show one task and the transitions that you can do", runShow},
+		{"move", "ID STATUS [--note TEXT] [--force]", "Move a task to a different status", runMove},
+		{"note", "ID TEXT", "Record a progress note on a task", runNote},
+		{"render", "", "Write BOARD.md from the log", runRender},
+		{"checkpoint", "[--push=false]", "Commit the log to its git ref and push the ref", runCheckpoint},
+		{"restore", "", "Get the log from the remote checkpoint ref", runRestore},
+		{"log", "[-n N]", "Show the most recent events", runLog},
+		{"workflow", "[TASK-TYPE]", "Show a workflow as a Mermaid state diagram", runWorkflow},
+		{"check", "[PROFILE-FILE]", "Validate a profile", runCheck},
+		{"whoami", "", "Show the actor that acs sees", runWhoami},
+	}
+}
+
+func main() {
+	args := os.Args[1:]
+	dir := ""
+	if len(args) >= 2 && args[0] == "-C" {
+		dir, args = args[1], args[2:]
+	}
+	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" || args[0] == "help" {
+		usage()
+		if len(args) == 0 {
+			os.Exit(2)
+		}
+		return
+	}
+	for _, c := range commands {
+		if c.name == args[0] {
+			if err := c.run(dir, args[1:]); err != nil {
+				fmt.Fprintf(os.Stderr, "acs %s: %v\n", c.name, err)
+				os.Exit(1)
+			}
+			return
+		}
+	}
+	fmt.Fprintf(os.Stderr, "acs: the command %q is not known\n\n", args[0])
+	usage()
+	os.Exit(2)
+}
+
+func usage() {
+	fmt.Fprintln(os.Stderr, "Usage: acs [-C dir] <command> [flags] [arguments]")
+	fmt.Fprintln(os.Stderr, "\nCommands:")
+	for _, c := range commands {
+		fmt.Fprintf(os.Stderr, "  %-10s %s\n", c.name, c.summary)
+		if c.args != "" {
+			fmt.Fprintf(os.Stderr, "  %-10s   acs %s %s\n", "", c.name, c.args)
+		}
+	}
+	fmt.Fprintln(os.Stderr, "\nEnvironment:")
+	fmt.Fprintln(os.Stderr, "  ACS_BOARD  the project root, if -C is not given")
+	fmt.Fprintln(os.Stderr, "  ACS_AGENT  your agent type; a human keeps it empty, but not in a Claude Code session")
+}
+
+// parse parses flags that can come before or after the positional arguments.
+func parse(fs *flag.FlagSet, args []string) ([]string, error) {
+	var pos []string
+	for {
+		if err := fs.Parse(args); err != nil {
+			return nil, err
+		}
+		args = fs.Args()
+		if len(args) == 0 {
+			return pos, nil
+		}
+		pos = append(pos, args[0])
+		args = args[1:]
+	}
+}
+
+func newFlags(name string) *flag.FlagSet {
+	fs := flag.NewFlagSet("acs "+name, flag.ContinueOnError)
+	fs.SetOutput(os.Stderr)
+	return fs
+}
+
+func splitList(s string) []string {
+	var out []string
+	for _, f := range strings.Split(s, ",") {
+		if f = strings.TrimSpace(f); f != "" {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+func exactly(n int, pos []string, what string) error {
+	if len(pos) != n {
+		return errors.New("usage: " + what)
+	}
+	return nil
+}
