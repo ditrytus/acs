@@ -21,9 +21,13 @@ var lookPath = exec.LookPath
 const PromptDir = "prompts"
 
 // DefaultPermissionMode is the permission mode that [Project.Spawn] uses
-// when the caller does not choose one. A spawned session runs unattended, so
-// it must not block on a permission prompt that nobody is there to answer.
-const DefaultPermissionMode = "bypassPermissions"
+// when the caller does not choose one. A spawned session is not fully
+// unattended: it can still escalate to the coordinator, or ask directly as a
+// last resort, the same as any Claude Code session. bypassPermissions skips
+// every check regardless, which is too permissive for a session nobody is
+// watching by default; auto keeps the checks, and only biases the session
+// toward continuing instead of stopping to ask.
+const DefaultPermissionMode = "auto"
 
 // PermissionModes lists the permission modes that claude accepts.
 var PermissionModes = []string{"acceptEdits", "auto", "bypassPermissions", "dontAsk", "manual", "plan"}

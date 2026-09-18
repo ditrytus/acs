@@ -111,4 +111,4 @@ A status can set `activity`, the path of its activity prose file. The default pa
 
 `acs spawn` starts the session that owns the current status of a task: its model, its prompt, and ACS_BOARD, ACS_TASK and ACS_AGENT in its environment. Give it a worktree with `--cwd`. `acs spawn` does not make the worktree. If the status has `instance: reuse`, `acs spawn` looks first for a session with the same title. If it finds one, `acs spawn` starts no new session.
 
-`acs spawn` picks its backend by machine: cmux if the machine has cmux on its PATH, a new Terminal.app window if not. `--permission-mode` sets the mode of the new session. The default is `bypassPermissions`, because nobody is there to answer a prompt for a spawned session.
+`acs spawn` picks its backend by machine: cmux if the machine has cmux on its PATH, a new Terminal.app window if not. `--permission-mode` sets the mode of the new session. The default is `auto`: a spawned session can speak to the coordinator, or to a human. It is not necessary to disable all permission checks.

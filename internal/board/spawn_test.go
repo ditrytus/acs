@@ -206,7 +206,7 @@ func TestSpawnWritesThePromptAndTheLauncherScript(t *testing.T) {
 		"export ACS_AGENT='developer'\n" +
 		"export ACS_BOARD=" + shQuote(p.Root) + "\n" +
 		"export ACS_TASK='T-1'\n" +
-		"exec claude --name 'acs-test-T-1-developer' --model 'sonnet' --permission-mode 'bypassPermissions'" +
+		"exec claude --name 'acs-test-T-1-developer' --model 'sonnet' --permission-mode 'auto'" +
 		" --append-system-prompt-file " + shQuote(res.Plan.PromptFile) +
 		" 'You are the developer of T-1. Start with: acs show T-1'\n"
 	if string(script) != want {
