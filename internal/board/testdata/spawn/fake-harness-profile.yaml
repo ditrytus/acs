@@ -1,0 +1,19 @@
+# A profile for spawn_test.go's fakeHarness: it names a harness that only
+# that test registers, at the top level, to prove that Spawn resolves it
+# through the registry rather than assuming claude-code.
+profile: spawn-fake-harness-test
+harness: fake-harness
+
+agents:
+  developer: {model: ""}
+
+task_types:
+  feature: delivery
+
+workflows:
+  delivery:
+    statuses:
+      new:  {category: todo, owner: developer, instance: reuse}
+      done: {category: done, final: true}
+    transitions:
+      - {from: new, to: done, restrict: developer}

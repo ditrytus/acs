@@ -6,7 +6,27 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/ditrytus/acs/internal/harness"
+	"github.com/ditrytus/acs/internal/harness/claudecode"
 )
+
+// stubHarness is a second, fully inert [harness.Harness], registered only so
+// that these tests can prove that a profile can select a harness other than
+// [claudecode.Name].
+type stubHarness struct{ name string }
+
+func (s stubHarness) Name() string                                   { return s.name }
+func (stubHarness) Launch(harness.LaunchPlan) ([]harness.Arg, error) { return nil, nil }
+func (stubHarness) ValidateModel(string) error                       { return nil }
+func (stubHarness) PermissionModes() []string                        { return nil }
+func (stubHarness) DefaultPermissionMode() string                    { return "" }
+func (stubHarness) ValidatePermissionMode(string) error              { return nil }
+func (stubHarness) DetectSession(func(string) string) (string, bool) { return "", false }
+
+func init() {
+	harness.Register("stub-harness", stubHarness{name: "stub-harness"})
+}
 
 func TestLoadValidProfiles(t *testing.T) {
 	for _, path := range []string{"../../examples/personal/profile.yaml", "testdata/full.yaml"} {
@@ -87,6 +107,8 @@ func TestInvalidProfiles(t *testing.T) {
 		{"interrupt not frozen", "category: todo, owner: dev}", "category: todo, owner: dev, interrupt: decision}", "category frozen"},
 		{"no restrict and no on", "restrict: dev}", "}", "no restrict and no on"},
 		{"reserved agent name", "agents: {dev:", "agents: {system: {model: x}, dev:", "reserved"},
+		{"unknown harness", "profile: t", "profile: t\nharness: not-a-harness", `harness: "not-a-harness" is not known`},
+		{"unknown agent harness", "model: sonnet}}", "model: sonnet, harness: not-a-harness}}", `harness "not-a-harness" is not known`},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -99,6 +121,47 @@ func TestInvalidProfiles(t *testing.T) {
 				t.Errorf("error = %v, want it to contain %q", err, c.want)
 			}
 		})
+	}
+}
+
+func TestHarnessNameDefaultsToTheRegistryDefault(t *testing.T) {
+	p, err := Parse([]byte(base))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.HarnessName() != claudecode.Name {
+		t.Errorf("HarnessName() = %q, want %q", p.HarnessName(), claudecode.Name)
+	}
+	if p.AgentHarnessName("dev") != claudecode.Name {
+		t.Errorf("AgentHarnessName(dev) = %q, want %q", p.AgentHarnessName("dev"), claudecode.Name)
+	}
+}
+
+func TestProfileLevelHarnessAppliesToEveryAgent(t *testing.T) {
+	src := strings.Replace(base, "profile: t", "profile: t\nharness: stub-harness", 1)
+	p, err := Parse([]byte(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.HarnessName() != "stub-harness" {
+		t.Errorf("HarnessName() = %q, want %q", p.HarnessName(), "stub-harness")
+	}
+	if p.AgentHarnessName("dev") != "stub-harness" {
+		t.Errorf("AgentHarnessName(dev) = %q, want the profile's harness", p.AgentHarnessName("dev"))
+	}
+}
+
+func TestAgentLevelHarnessOverridesTheProfile(t *testing.T) {
+	src := strings.Replace(base, "agents: {dev: {model: sonnet}}", "agents: {dev: {model: sonnet, harness: stub-harness}}", 1)
+	p, err := Parse([]byte(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.HarnessName() != claudecode.Name {
+		t.Errorf("HarnessName() = %q, want the registry default, unaffected by the agent's own harness", p.HarnessName())
+	}
+	if p.AgentHarnessName("dev") != "stub-harness" {
+		t.Errorf("AgentHarnessName(dev) = %q, want %q", p.AgentHarnessName("dev"), "stub-harness")
 	}
 }
 

@@ -221,7 +221,7 @@ func runPrompt(dir string, args []string) error {
 func runSpawn(dir string, args []string) error {
 	fs := newFlags("spawn")
 	cwd := fs.String("cwd", "", "the task's worktree: the directory to start the session in")
-	mode := fs.String("permission-mode", "", "permission mode for the session (default "+board.DefaultPermissionMode+"; known: "+strings.Join(board.PermissionModes, ", ")+")")
+	mode := fs.String("permission-mode", "", "permission mode for the session (default "+board.DefaultPermissionMode()+"; known: "+strings.Join(board.PermissionModes(), ", ")+")")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
@@ -247,10 +247,10 @@ func runSpawn(dir string, args []string) error {
 		return err
 	}
 	if res.Reused {
-		fmt.Printf("%s: reused %s on %s\n", res.Plan.SessionName, res.Ref, res.Backend)
+		fmt.Printf("%s: reused %s on %s (harness %s)\n", res.Plan.SessionName, res.Ref, res.Backend, res.Plan.Harness)
 		return nil
 	}
-	fmt.Printf("%s: started %s on %s (%s)\n", res.Plan.SessionName, res.Ref, res.Backend, res.Plan.Cwd)
+	fmt.Printf("%s: started %s on %s (harness %s, %s)\n", res.Plan.SessionName, res.Ref, res.Backend, res.Plan.Harness, res.Plan.Cwd)
 	if !res.Confirmed {
 		if res.ConfirmError != nil {
 			fmt.Fprintf(os.Stderr, "acs spawn: warning: could not confirm the session: %v\n", res.ConfirmError)

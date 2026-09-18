@@ -13,8 +13,8 @@
 // If the two are not set, acs examines the current directory and its parents.
 //
 // The ACS_AGENT variable names the actor. An agent sets it to its agent type.
-// A human keeps it empty. This is permitted only in a shell that Claude Code
-// did not start.
+// A human keeps it empty. This is permitted only in a shell that no
+// registered harness started.
 package main
 
 import (
@@ -24,6 +24,8 @@ import (
 	"os"
 	"slices"
 	"strings"
+
+	_ "github.com/ditrytus/acs/internal/harness/claudecode" // registers the default harness
 )
 
 type command struct {
@@ -116,7 +118,7 @@ func usage() {
 	}
 	fmt.Fprintln(os.Stderr, "\nEnvironment:")
 	fmt.Fprintln(os.Stderr, "  ACS_BOARD  the project root, if -C is not given")
-	fmt.Fprintln(os.Stderr, "  ACS_AGENT  your agent type; a human keeps it empty, but not in a Claude Code session")
+	fmt.Fprintln(os.Stderr, "  ACS_AGENT  your agent type; a human keeps it empty, but not in a harness session")
 }
 
 // parse parses flags that can come before or after the positional arguments.
