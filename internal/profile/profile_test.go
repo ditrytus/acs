@@ -77,6 +77,23 @@ func TestRestrictAcceptsScalarAndList(t *testing.T) {
 	}
 }
 
+func TestNeedsAndExcerptParse(t *testing.T) {
+	p, err := Load("testdata/full.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := p.Workflows["delivery"].Statuses["human-review"]
+	if st.Needs != "Review the PR and merge it, or send it back with a note." {
+		t.Errorf("Needs = %q", st.Needs)
+	}
+	if st.Excerpt != ExcerptNote {
+		t.Errorf("Excerpt = %q, want %q", st.Excerpt, ExcerptNote)
+	}
+	if p.Workflows["delivery"].Statuses["new"].Excerpt != "" {
+		t.Error("a status with no excerpt: must parse to the empty string")
+	}
+}
+
 const base = `
 profile: t
 agents: {dev: {model: sonnet}}
@@ -109,6 +126,7 @@ func TestInvalidProfiles(t *testing.T) {
 		{"reserved agent name", "agents: {dev:", "agents: {system: {model: x}, dev:", "reserved"},
 		{"unknown harness", "profile: t", "profile: t\nharness: not-a-harness", `harness: "not-a-harness" is not known`},
 		{"unknown agent harness", "model: sonnet}}", "model: sonnet, harness: not-a-harness}}", `harness "not-a-harness" is not known`},
+		{"unknown excerpt", "owner: dev}", "owner: dev, excerpt: comment}", `excerpt "comment"`},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

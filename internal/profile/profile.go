@@ -51,6 +51,16 @@ const (
 // Interrupts lists the known interrupt kinds.
 var Interrupts = []string{InterruptDecision, InterruptResource, InterruptTask}
 
+// Excerpt kinds that a [Status] can name in its `excerpt:` field: which text
+// the board shows for a task in that status, in "Needs you".
+const (
+	ExcerptBody = "body"
+	ExcerptNote = "note"
+)
+
+// Excerpts lists the known excerpt kinds.
+var Excerpts = []string{ExcerptBody, ExcerptNote}
+
 // A Profile is one parsed and validated workflow profile.
 type Profile struct {
 	Name        string               `yaml:"profile"`
@@ -107,6 +117,8 @@ type Status struct {
 	Interrupt string   `yaml:"interrupt"`
 	Final     bool     `yaml:"final"`
 	Activity  string   `yaml:"activity"`
+	Needs     string   `yaml:"needs"`
+	Excerpt   string   `yaml:"excerpt"`
 }
 
 // A Transition is one permitted move between two statuses.
@@ -333,6 +345,9 @@ func (p *Profile) validateWorkflow(name string, w *Workflow) []error {
 		}
 		if s.Instance != "" && s.Instance != "reuse" && s.Instance != "new" {
 			add("statuses.%s: instance %q is not known (known: reuse, new)", sn, s.Instance)
+		}
+		if s.Excerpt != "" && !slices.Contains(Excerpts, s.Excerpt) {
+			add("statuses.%s: excerpt %q is not known (known: %s)", sn, s.Excerpt, strings.Join(Excerpts, ", "))
 		}
 		for _, r := range s.Holds {
 			if _, ok := p.Resources[r]; !ok {
