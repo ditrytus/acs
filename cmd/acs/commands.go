@@ -170,7 +170,11 @@ func runShow(dir string, args []string) error {
 			if o.Transition.On != "" {
 				who = strings.TrimPrefix(who+", on "+o.Transition.On, ", ")
 			}
-			fmt.Printf("  -> %s  (%s)\n", o.Transition.To, who)
+			verb := "->"
+			if o.Verb != "" {
+				verb = o.Verb + " ->"
+			}
+			fmt.Printf("  %s %s  (%s)\n", verb, o.Transition.To, who)
 			for _, b := range o.Blocked {
 				fmt.Printf("       not now: %s\n", b)
 			}
@@ -209,6 +213,67 @@ func runMove(dir string, args []string) error {
 		from = t.Status
 	}
 	t, err := p.MoveTask(a, m)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("%s: %s -> %s\n", t.ID, from, t.Status)
+	return afterWrite(p, true)
+}
+
+func runAsk(dir string, args []string) error {
+	fs := newFlags("ask")
+	var blockedBy string
+	fs.StringVar(&blockedBy, "blocked-by", "", "ID of the task that this task waits for")
+	pos, err := parse(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(pos) < 1 {
+		return errors.New("usage: acs ask ID [--blocked-by OTHER-ID] [TEXT]")
+	}
+	ak := board.Ask{ID: pos[0], Text: strings.Join(pos[1:], " "), BlockedBy: blockedBy}
+	p, a, err := loadWithActor(dir)
+	if err != nil {
+		return err
+	}
+	before, err := p.State()
+	if err != nil {
+		return err
+	}
+	from := ""
+	if t, ok := before.Tasks[ak.ID]; ok {
+		from = t.Status
+	}
+	t, err := p.AskTask(a, ak)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("%s: %s -> %s\n", t.ID, from, t.Status)
+	return afterWrite(p, true)
+}
+
+func runAnswer(dir string, args []string) error {
+	pos, err := parse(newFlags("answer"), args)
+	if err != nil {
+		return err
+	}
+	if len(pos) < 2 {
+		return errors.New("usage: acs answer ID TEXT")
+	}
+	p, a, err := loadWithActor(dir)
+	if err != nil {
+		return err
+	}
+	before, err := p.State()
+	if err != nil {
+		return err
+	}
+	id := pos[0]
+	from := ""
+	if t, ok := before.Tasks[id]; ok {
+		from = t.Status
+	}
+	t, err := p.AnswerTask(a, id, strings.Join(pos[1:], " "))
 	if err != nil {
 		return err
 	}

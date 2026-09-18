@@ -42,6 +42,8 @@ func init() {
 		{"list", "", "Show all the tasks and their statuses", runList},
 		{"show", "ID", "Show one task and the transitions that you can do", runShow},
 		{"move", "ID STATUS [--note TEXT] [--force]", "Move a task to a different status", runMove},
+		{"ask", "ID [--blocked-by OTHER-ID] [TEXT]", "Wait on a decision, or on another task", runAsk},
+		{"answer", "ID TEXT", "Record an answer, and return the task from its wait", runAnswer},
 		{"note", "ID TEXT", "Record a progress note on a task", runNote},
 		{"render", "", "Write BOARD.md from the log", runRender},
 		{"checkpoint", "[--push=false]", "Commit the log to its git ref and push the ref", runCheckpoint},

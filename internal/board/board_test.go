@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -54,6 +55,13 @@ func mustCreate(t *testing.T, p *Project, title string, blockedBy ...string) *Ta
 func mustMove(t *testing.T, p *Project, a Actor, id, to string) {
 	t.Helper()
 	if _, err := p.MoveTask(a, Move{ID: id, To: to}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func mustAsk(t *testing.T, p *Project, a Actor, id, text string) {
+	t.Helper()
+	if _, err := p.AskTask(a, Ask{ID: id, Text: text}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -221,6 +229,198 @@ func TestOptions(t *testing.T) {
 		if o.Transition.To == "in-progress" && len(o.Blocked) > 0 {
 			t.Errorf("the coordinator must be able to start the task: %v", o.Blocked)
 		}
+	}
+}
+
+func TestAskDecisionAndAnswerReturnToHistory(t *testing.T) {
+	p := personal(t)
+	task := mustCreate(t, p, "work")
+	mustMove(t, p, coordinator, task.ID, "in-progress")
+
+	if _, err := p.AskTask(coordinator, Ask{ID: task.ID, Text: "which approach?"}); err == nil {
+		t.Fatal("only the owner of in-progress, the developer, must be able to ask")
+	}
+	asked, err := p.AskTask(developer, Ask{ID: task.ID, Text: "which approach?"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if asked.Status != "awaiting-decision" || asked.ReturnTo != "in-progress" || asked.LastNote != "which approach?" {
+		t.Fatalf("asked task = %+v", asked)
+	}
+
+	if _, err := p.AnswerTask(developer, task.ID, "approach B"); err == nil {
+		t.Fatal("only the coordinator, or a human, must be able to answer")
+	}
+	answered, err := p.AnswerTask(coordinator, task.ID, "approach B")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if answered.Status != "in-progress" || answered.ReturnTo != "" || answered.LastNote != "approach B" {
+		t.Fatalf("answered task = %+v", answered)
+	}
+}
+
+func TestAskAndAnswerErrorsNameTheTargetStatus(t *testing.T) {
+	p := personal(t)
+	task := mustCreate(t, p, "work")
+	mustMove(t, p, coordinator, task.ID, "in-progress")
+
+	if _, err := p.AskTask(coordinator, Ask{ID: task.ID, Text: "why?"}); err == nil ||
+		!strings.Contains(err.Error(), "move a task to awaiting-decision") {
+		t.Errorf("ask err = %v, want it to name awaiting-decision", err)
+	}
+
+	mustAsk(t, p, developer, task.ID, "why?")
+	if _, err := p.AnswerTask(developer, task.ID, "because"); err == nil ||
+		!strings.Contains(err.Error(), "move a task to in-progress") {
+		t.Errorf("answer err = %v, want it to name in-progress", err)
+	}
+}
+
+func TestAskAndAnswerRecordOverrideForAHuman(t *testing.T) {
+	p := personal(t)
+	task := mustCreate(t, p, "work")
+	mustMove(t, p, coordinator, task.ID, "in-progress")
+
+	asked, err := p.AskTask(human, Ask{ID: task.ID, Text: "why?"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var askedData TaskAsked
+	if err := asked.Events[len(asked.Events)-1].DecodeData(&askedData); err != nil || !askedData.Override {
+		t.Errorf("ask override not recorded: %+v, %v", askedData, err)
+	}
+
+	answered, err := p.AnswerTask(human, task.ID, "because")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var answeredData TaskAnswered
+	if err := answered.Events[len(answered.Events)-1].DecodeData(&answeredData); err != nil || !answeredData.Override {
+		t.Errorf("answer override not recorded: %+v, %v", answeredData, err)
+	}
+}
+
+func TestAskOnlyFromAnActiveStatus(t *testing.T) {
+	p := personal(t)
+	task := mustCreate(t, p, "work")
+	if _, err := p.AskTask(coordinator, Ask{ID: task.ID, Text: "why?"}); err == nil || !strings.Contains(err.Error(), "not active") {
+		t.Errorf("err = %v, want a refusal because new is not active", err)
+	}
+}
+
+func TestAskDecisionRequiresAQuestion(t *testing.T) {
+	p := personal(t)
+	task := mustCreate(t, p, "work")
+	mustMove(t, p, coordinator, task.ID, "in-progress")
+	if _, err := p.AskTask(developer, Ask{ID: task.ID}); err == nil || !strings.Contains(err.Error(), "needs a question") {
+		t.Errorf("err = %v, want a refusal for an empty question", err)
+	}
+}
+
+func TestAnswerRefusesATaskThatIsNotWaiting(t *testing.T) {
+	p := personal(t)
+	task := mustCreate(t, p, "work")
+	mustMove(t, p, coordinator, task.ID, "in-progress")
+	if _, err := p.AnswerTask(coordinator, task.ID, "..."); err == nil || !strings.Contains(err.Error(), "not waiting for an answer") {
+		t.Errorf("err = %v", err)
+	}
+}
+
+func TestAskBlockedByTaskAutoReturnsWhenTheBlockerIsDone(t *testing.T) {
+	p := personal(t)
+	blocker := mustCreate(t, p, "blocker")
+	task := mustCreate(t, p, "work")
+	mustMove(t, p, coordinator, task.ID, "in-progress")
+
+	asked, err := p.AskTask(developer, Ask{ID: task.ID, BlockedBy: blocker.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if asked.Status != "awaiting-task" || asked.WaitingOn != blocker.ID {
+		t.Fatalf("asked task = %+v", asked)
+	}
+
+	mustMove(t, p, coordinator, blocker.ID, "in-progress")
+	mustMove(t, p, developer, blocker.ID, "review")
+	if _, err := p.MoveTask(human, Move{ID: blocker.ID, To: "done"}); err != nil {
+		t.Fatal(err)
+	}
+
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	returned := s.Tasks[task.ID]
+	if returned.Status != "in-progress" || returned.WaitingOn != "" || returned.ReturnTo != "" {
+		t.Fatalf("returned task = %+v", returned)
+	}
+	last := returned.Events[len(returned.Events)-1]
+	var d TaskAnswered
+	if err := last.DecodeData(&d); err != nil || !d.Auto {
+		t.Errorf("the automatic return is not recorded: %+v, %v", d, err)
+	}
+	if last.Actor != profile.ActorSystem {
+		t.Errorf("actor = %q, want %q", last.Actor, profile.ActorSystem)
+	}
+}
+
+func TestAskBlockedByRefusesSelfMissingAndDoneTasks(t *testing.T) {
+	p := personal(t)
+	task := mustCreate(t, p, "work")
+	mustMove(t, p, coordinator, task.ID, "in-progress")
+
+	if _, err := p.AskTask(developer, Ask{ID: task.ID, BlockedBy: task.ID}); err == nil || !strings.Contains(err.Error(), "cannot block on itself") {
+		t.Errorf("self-block: err = %v", err)
+	}
+	if _, err := p.AskTask(developer, Ask{ID: task.ID, BlockedBy: "T-99"}); err == nil {
+		t.Error("blocked by: a missing task must be an error")
+	}
+
+	done := mustCreate(t, p, "already done")
+	mustMove(t, p, coordinator, done.ID, "in-progress")
+	mustMove(t, p, developer, done.ID, "review")
+	mustMove(t, p, human, done.ID, "done")
+	if _, err := p.AskTask(developer, Ask{ID: task.ID, BlockedBy: done.ID}); err == nil || !strings.Contains(err.Error(), "already done") {
+		t.Errorf("blocked by a done task: err = %v", err)
+	}
+}
+
+func TestOptionsIncludeAskAndAnswer(t *testing.T) {
+	p := personal(t)
+	task := mustCreate(t, p, "work")
+	mustMove(t, p, coordinator, task.ID, "in-progress")
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var verbs []string
+	for _, o := range p.Options(s, s.Tasks[task.ID], developer) {
+		verbs = append(verbs, o.Verb)
+	}
+	if !slices.Contains(verbs, "ask") || !slices.Contains(verbs, "ask --blocked-by") {
+		t.Fatalf("verbs = %v, want ask and ask --blocked-by", verbs)
+	}
+
+	asked, err := p.AskTask(developer, Ask{ID: task.ID, Text: "why?"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s2, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var answerOpt *Option
+	for _, o := range p.Options(s2, s2.Tasks[asked.ID], coordinator) {
+		if o.Verb == "answer" {
+			answerOpt = &o
+		}
+	}
+	if answerOpt == nil {
+		t.Fatal("options after ask must include answer")
+	}
+	if len(answerOpt.Blocked) > 0 {
+		t.Errorf("the coordinator must be able to answer: %v", answerOpt.Blocked)
 	}
 }
 

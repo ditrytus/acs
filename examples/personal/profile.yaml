@@ -17,12 +17,14 @@ task_types:
 workflows:
   delivery:
     statuses:
-      new:         {category: todo,   owner: coordinator}
-      in-progress: {category: active, owner: developer, instance: reuse}
-      review:      {category: active, owner: human}
-      blocked:     {category: frozen, owner: human}
-      done:        {category: done,   final: true}
-      dropped:     {category: done,   final: true}
+      new:               {category: todo,   owner: coordinator}
+      in-progress:       {category: active, owner: developer, instance: reuse}
+      review:            {category: active, owner: human}
+      blocked:           {category: frozen, owner: human}
+      awaiting-decision: {category: frozen, interrupt: decision}
+      awaiting-task:     {category: frozen, interrupt: task}
+      done:              {category: done,   final: true}
+      dropped:           {category: done,   final: true}
     transitions:
       - {from: new, to: in-progress, restrict: [coordinator, human], validate: [blockers: done]}
       - {from: new, to: dropped, restrict: human}

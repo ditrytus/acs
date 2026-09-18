@@ -38,6 +38,17 @@ const (
 // Categories lists the status categories in board order.
 var Categories = []string{CategoryActive, CategoryTodo, CategoryFrozen, CategoryDone}
 
+// Interrupt kinds that a [Status] can name. A workflow can use each kind for
+// at most one status.
+const (
+	InterruptDecision = "decision"
+	InterruptResource = "resource"
+	InterruptTask     = "task"
+)
+
+// Interrupts lists the known interrupt kinds.
+var Interrupts = []string{InterruptDecision, InterruptResource, InterruptTask}
+
 // A Profile is one parsed and validated workflow profile.
 type Profile struct {
 	Name        string               `yaml:"profile"`
@@ -318,9 +329,9 @@ func (p *Profile) validateWorkflow(name string, w *Workflow) []error {
 				add("statuses.%s: resource %q does not exist", sn, r)
 			}
 		}
-		switch s.Interrupt {
-		case "":
-		case "decision", "resource", "task":
+		switch {
+		case s.Interrupt == "":
+		case slices.Contains(Interrupts, s.Interrupt):
 			if s.Category != CategoryFrozen {
 				add("statuses.%s: an interrupt status must have category frozen", sn)
 			}
@@ -329,7 +340,7 @@ func (p *Profile) validateWorkflow(name string, w *Workflow) []error {
 			}
 			interrupts[s.Interrupt] = sn
 		default:
-			add("statuses.%s: interrupt %q is not known (known: decision, resource, task)", sn, s.Interrupt)
+			add("statuses.%s: interrupt %q is not known (known: %s)", sn, s.Interrupt, strings.Join(Interrupts, ", "))
 		}
 	}
 
@@ -417,6 +428,18 @@ func (w *Workflow) From(from string) []Transition {
 		}
 	}
 	return out
+}
+
+// Interrupt returns the name of the status with the given interrupt kind.
+// The second result is `false` if the workflow has no such status.
+// [Profile.Validate] guarantees that at most one status uses a kind.
+func (w *Workflow) Interrupt(kind string) (string, bool) {
+	for name, s := range w.Statuses {
+		if s.Interrupt == kind {
+			return name, true
+		}
+	}
+	return "", false
 }
 
 // Find returns the transition from one status to a different status.
