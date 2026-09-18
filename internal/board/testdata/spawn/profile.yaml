@@ -1,0 +1,25 @@
+# A small workflow for spawn_test.go: one status per case the tests need to
+# tell apart (instance: reuse, instance: new, a human owner).
+profile: spawn-test
+
+agents:
+  coordinator: {model: opus}
+  developer: {model: sonnet}
+  tester: {model: ""}
+
+task_types:
+  feature: delivery
+
+workflows:
+  delivery:
+    statuses:
+      new:         {category: todo,   owner: coordinator}
+      in-progress: {category: active, owner: developer, instance: reuse}
+      in-testing:  {category: active, owner: tester,    instance: new}
+      review:      {category: active, owner: human}
+      done:        {category: done,   final: true}
+    transitions:
+      - {from: new, to: in-progress, restrict: coordinator}
+      - {from: in-progress, to: in-testing, restrict: developer}
+      - {from: in-testing, to: review, restrict: tester}
+      - {from: review, to: done, restrict: human}

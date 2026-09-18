@@ -55,3 +55,7 @@ trigger
 stage
 design
 activity
+spawn
+backend
+cmux
+worktree

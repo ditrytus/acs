@@ -42,3 +42,20 @@ func TestPrompt(t *testing.T) {
 		t.Error("a status without an owner must be an error")
 	}
 }
+
+func TestPromptText(t *testing.T) {
+	cases := []struct {
+		name string
+		pr   Prompt
+		want string
+	}{
+		{"agent only", Prompt{Agent: "agent prose\n"}, "agent prose\n"},
+		{"agent and activity", Prompt{Agent: "agent prose\n", Activity: "activity prose\n"}, "agent prose\n\nactivity prose\n"},
+		{"agent with no trailing newline", Prompt{Agent: "agent prose", Activity: "activity prose\n"}, "agent prose\n\nactivity prose\n"},
+	}
+	for _, c := range cases {
+		if got := c.pr.Text(); got != c.want {
+			t.Errorf("%s: Text() = %q, want %q", c.name, got, c.want)
+		}
+	}
+}

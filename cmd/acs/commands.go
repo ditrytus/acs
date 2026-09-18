@@ -211,13 +211,49 @@ func runPrompt(dir string, args []string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Print(pr.Agent)
-	if pr.Activity != "" {
-		if !strings.HasSuffix(pr.Agent, "\n") {
-			fmt.Println()
+	fmt.Print(pr.Text())
+	return nil
+}
+
+func runSpawn(dir string, args []string) error {
+	fs := newFlags("spawn")
+	cwd := fs.String("cwd", "", "the task's worktree: the directory to start the session in")
+	mode := fs.String("permission-mode", "", "permission mode for the session (default "+board.DefaultPermissionMode+"; known: "+strings.Join(board.PermissionModes, ", ")+")")
+	pos, err := parse(fs, args)
+	if err != nil {
+		return err
+	}
+	if err := exactly(1, pos, "acs spawn ID --cwd DIR [--permission-mode MODE]"); err != nil {
+		return err
+	}
+	p, err := load(dir)
+	if err != nil {
+		return err
+	}
+	s, err := p.State()
+	if err != nil {
+		return err
+	}
+	t, err := s.Task(pos[0])
+	if err != nil {
+		return err
+	}
+	backend := board.DefaultBackend()
+	res, err := p.Spawn(context.Background(), backend, t, *cwd, *mode)
+	if err != nil {
+		return err
+	}
+	if res.Reused {
+		fmt.Printf("%s: reused %s on %s\n", res.Plan.SessionName, res.Ref, res.Backend)
+		return nil
+	}
+	fmt.Printf("%s: started %s on %s (%s)\n", res.Plan.SessionName, res.Ref, res.Backend, res.Plan.Cwd)
+	if !res.Confirmed {
+		if res.ConfirmError != nil {
+			fmt.Fprintf(os.Stderr, "acs spawn: warning: could not confirm the session: %v\n", res.ConfirmError)
+		} else {
+			fmt.Fprintln(os.Stderr, "acs spawn: warning: could not confirm the session; check it by hand")
 		}
-		fmt.Println()
-		fmt.Print(pr.Activity)
 	}
 	return nil
 }
