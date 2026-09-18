@@ -134,9 +134,10 @@ type Project struct {
 func (p *Project) Source() string { return "/acs/" + p.Config.Name }
 
 // WorktreesDir returns the directory where worktree.create makes a task's
-// worktree. [Config.Worktrees] names it; the default is the project's
-// workdir with "-worktrees" appended, beside it. Like [Config.Workdir],
-// a relative path resolves against the project root.
+// worktree. [Config.Worktrees] names it, already expanded by [expandHome];
+// the default is the project's workdir with "-worktrees" appended, beside
+// it. Like [Config.Workdir], a relative path resolves against the project
+// root.
 func (p *Project) WorktreesDir() string {
 	if p.Config.Worktrees == "" {
 		return p.workdirOrRoot() + "-worktrees"
@@ -195,6 +196,9 @@ func Load(root string) (*Project, error) {
 	}
 	if cfg.Workdir, err = expandHome(cfg.Workdir); err != nil {
 		return nil, fmt.Errorf("%s: workdir: %w", ConfigFile, err)
+	}
+	if cfg.Worktrees, err = expandHome(cfg.Worktrees); err != nil {
+		return nil, fmt.Errorf("%s: worktrees: %w", ConfigFile, err)
 	}
 	path, err := profile.Resolve(root, cfg.Profile)
 	if err != nil {
