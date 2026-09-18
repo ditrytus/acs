@@ -5,12 +5,13 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/ditrytus/acs/internal/harness"
 	"github.com/ditrytus/acs/internal/profile"
 )
 
 // An Actor is who does an operation.
 // Name is an agent type from the profile, or one of the actor types that the
-// engine knows. Session is the Claude Code session ID, if there is one.
+// engine knows. Session is the harness session ID, if there is one.
 type Actor struct {
 	Name    string
 	Session string
@@ -20,8 +21,8 @@ type Actor struct {
 func (a Actor) IsHuman() bool { return a.Name == profile.ActorHuman }
 
 // String returns the actor name. It adds the session ID if the actor is a
-// human in a Claude Code session, because that is unusual and the board
-// must show it.
+// human in a harness session, because that is unusual and the board must
+// show it.
 func (a Actor) String() string {
 	if a.IsHuman() && a.Session != "" {
 		return a.Name + " (from session " + shortSession(a.Session) + ")"
@@ -32,16 +33,21 @@ func (a Actor) String() string {
 // DetectActor returns the actor of the current process, from the environment.
 //
 // ACS_AGENT names the actor. If it is not set, the actor is a human.
-// This is permitted only in a shell that Claude Code did not start.
-// Claude Code sets CLAUDECODE in the shells of its agents, and an agent that
-// does not name its type is an error.
+// This is permitted only in a shell that no registered harness started: a
+// harness that recognizes one of its own sessions in the environment, with
+// no ACS_AGENT set, is an agent that did not name its type, which is an
+// error.
 //
 // The environment is a convention, not a security boundary.
 func DetectActor(p *profile.Profile, getenv func(string) string) (Actor, error) {
-	a := Actor{Name: getenv("ACS_AGENT"), Session: getenv("CLAUDE_CODE_SESSION_ID")}
+	a := Actor{Name: getenv("ACS_AGENT")}
+	h, session, found := harness.Detect(getenv)
+	if found {
+		a.Session = session
+	}
 	if a.Name == "" {
-		if getenv("CLAUDECODE") != "" {
-			return Actor{}, fmt.Errorf("this command runs in a Claude Code session, but ACS_AGENT is not set; set it to your agent type (%s)", knownActors(p))
+		if found {
+			return Actor{}, fmt.Errorf("this command runs in a %s session, but ACS_AGENT is not set; set it to your agent type (%s)", h.Name(), knownActors(p))
 		}
 		a.Name = profile.ActorHuman
 		return a, nil

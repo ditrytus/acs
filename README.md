@@ -145,3 +145,19 @@ A status can set `activity`, the path of its activity prose file. The default pa
 `acs spawn` starts the session that owns the current status of a task: its model, its prompt, and ACS_BOARD, ACS_TASK and ACS_AGENT in its environment. Give it a worktree with `--cwd`. `acs spawn` does not make the worktree. If the status has `instance: reuse`, `acs spawn` looks first for a session with the same title. If it finds one, `acs spawn` starts no new session.
 
 `acs spawn` picks its backend by machine: cmux if the machine has cmux on its PATH, a new Terminal.app window if not. `--permission-mode` sets the mode of the new session. The default is `auto`: a spawned session can speak to the coordinator, or to a human. It is not necessary to disable all permission checks.
+
+## Harnesses
+
+A harness is the program that runs an agent session, for example Claude Code. A backend is where its window opens: see `acs spawn` above. Every harness can run in every backend.
+
+`internal/harness` holds the interface between the engine and a harness. It has three parts:
+
+- launch: build the command line for a session.
+- vocabulary: examine a model name and a permission mode, and give the default permission mode.
+- detection: find if a shell belongs to one of its sessions, and its session ID.
+
+`internal/harness/claudecode` is the harness for Claude Code, the only one today.
+
+A profile can set `harness:` at the top level, or on an agent type. An agent type without its own harness uses the harness of the profile. A profile without one uses `claude-code`. An unknown name is a profile error.
+
+A new harness is a new package. It implements the interface. It registers itself under its own name.

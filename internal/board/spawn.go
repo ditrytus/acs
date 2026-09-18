@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/ditrytus/acs/internal/harness"
 )
 
 // lookPath is [exec.LookPath], as a variable so that [chooseBackend] can
@@ -20,27 +22,37 @@ var lookPath = exec.LookPath
 // added to .gitignore next to [LogFile] and [BoardFile].
 const PromptDir = "prompts"
 
-// DefaultPermissionMode is the permission mode that [Project.Spawn] uses
-// when the caller does not choose one. A spawned session is not fully
-// unattended: it can still escalate to the coordinator, or ask directly as a
-// last resort, the same as any Claude Code session. bypassPermissions skips
-// every check regardless, which is too permissive for a session nobody is
-// watching by default; auto keeps the checks, and only biases the session
-// toward continuing instead of stopping to ask.
-const DefaultPermissionMode = "auto"
+// DefaultPermissionMode returns the permission mode that [Project.Spawn]
+// uses when the caller does not choose one, for the harness that a profile
+// uses when it names none.
+func DefaultPermissionMode() string {
+	h, err := harness.Get("")
+	if err != nil {
+		return ""
+	}
+	return h.DefaultPermissionMode()
+}
 
-// PermissionModes lists the permission modes that claude accepts.
-var PermissionModes = []string{"acceptEdits", "auto", "bypassPermissions", "dontAsk", "manual", "plan"}
+// PermissionModes lists the permission modes that the harness a profile uses
+// when it names none accepts.
+func PermissionModes() []string {
+	h, err := harness.Get("")
+	if err != nil {
+		return nil
+	}
+	return h.PermissionModes()
+}
 
-// A SpawnPlan is everything a [Backend] needs to start one Claude Code
-// session. [Project.PlanSpawn] resolves it from a task and its profile;
-// nothing in it is derived later.
+// A SpawnPlan is everything a [Backend] needs to start one agent session.
+// [Project.PlanSpawn] resolves it from a task and its profile; nothing in it
+// is derived later.
 type SpawnPlan struct {
 	Title          string // the session's human title, for example "ACS-6 developer"
 	SessionName    string // the session's --name, for example "acs-acs-ACS-6-developer"
 	Cwd            string
 	Model          string
 	PermissionMode string
+	Harness        string // the name of the harness that runs this session
 	PromptFile     string // where the agent and activity prose is written
 	ScriptFile     string // where the launcher script is written
 	PromptText     string
@@ -51,20 +63,14 @@ type SpawnPlan struct {
 // PlanSpawn resolves the session that owns task t's current status: its
 // name, its model, its prompt, and the environment it must start with. cwd
 // is the task's worktree, and it must already exist; PlanSpawn does not
-// create it. permissionMode defaults to [DefaultPermissionMode] if it is
-// empty, and it must otherwise be one of [PermissionModes].
+// create it. permissionMode defaults to the harness's own default if it is
+// empty, and it must otherwise be one the harness accepts.
 func (p *Project) PlanSpawn(t *Task, cwd, permissionMode string) (SpawnPlan, error) {
 	if cwd == "" {
 		return SpawnPlan{}, errors.New("spawn needs a working directory: the task's worktree")
 	}
 	if info, err := os.Stat(cwd); err != nil || !info.IsDir() {
 		return SpawnPlan{}, fmt.Errorf("the directory %q does not exist; create the task's worktree first", cwd)
-	}
-	if permissionMode == "" {
-		permissionMode = DefaultPermissionMode
-	}
-	if !slices.Contains(PermissionModes, permissionMode) {
-		return SpawnPlan{}, fmt.Errorf("permission mode %q is not known (known: %s)", permissionMode, strings.Join(PermissionModes, ", "))
 	}
 
 	w := p.Profile.Workflows[t.Workflow]
@@ -77,6 +83,21 @@ func (p *Project) PlanSpawn(t *Task, cwd, permissionMode string) (SpawnPlan, err
 		}
 		return SpawnPlan{}, fmt.Errorf("status %s is owned by %q, which is not an agent type; there is nothing to spawn", t.Status, owner)
 	}
+
+	h, err := harness.Get(p.Profile.AgentHarnessName(st.Owner))
+	if err != nil {
+		return SpawnPlan{}, err
+	}
+	if err := h.ValidateModel(agent.Model); err != nil {
+		return SpawnPlan{}, err
+	}
+	if permissionMode == "" {
+		permissionMode = h.DefaultPermissionMode()
+	}
+	if err := h.ValidatePermissionMode(permissionMode); err != nil {
+		return SpawnPlan{}, err
+	}
+
 	pr, err := p.Prompt(t)
 	if err != nil {
 		return SpawnPlan{}, err
@@ -89,6 +110,7 @@ func (p *Project) PlanSpawn(t *Task, cwd, permissionMode string) (SpawnPlan, err
 		Cwd:            cwd,
 		Model:          agent.Model,
 		PermissionMode: permissionMode,
+		Harness:        h.Name(),
 		PromptFile:     filepath.Join(p.Root, PromptDir, session+".md"),
 		ScriptFile:     filepath.Join(p.Root, PromptDir, session+".sh"),
 		PromptText:     pr.Text(),
@@ -101,9 +123,9 @@ func (p *Project) PlanSpawn(t *Task, cwd, permissionMode string) (SpawnPlan, err
 	}, nil
 }
 
-// A Backend starts and locates Claude Code sessions on this machine. cmux
-// backs it on a machine that has cmux; a plain terminal backs it elsewhere.
-// See [DefaultBackend].
+// A Backend starts and locates agent sessions on this machine. cmux backs it
+// on a machine that has cmux; a plain terminal backs it elsewhere. See
+// [DefaultBackend].
 type Backend interface {
 	// Name identifies the backend, for messages.
 	Name() string
@@ -130,7 +152,7 @@ type SpawnResult struct {
 	ConfirmError error
 }
 
-// Spawn starts the Claude Code session that owns task t's current status.
+// Spawn starts the session that owns task t's current status.
 //
 // If the status has instance: reuse, Spawn first asks b to find a session
 // already titled with the plan's title; if it finds one, Spawn reports it as
@@ -178,30 +200,53 @@ func writeSpawnFiles(root string, plan SpawnPlan) error {
 	if err := os.WriteFile(plan.PromptFile, []byte(plan.PromptText), 0o644); err != nil {
 		return err
 	}
-	if err := os.WriteFile(plan.ScriptFile, []byte(launcherScript(plan)), 0o644); err != nil {
+	script, err := launcherScript(plan)
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(plan.ScriptFile, []byte(script), 0o644); err != nil {
 		return err
 	}
 	return ensureIgnored(root, PromptDir)
 }
 
 // launcherScript returns the shell script that starts the session that plan
-// describes: it exports plan's environment, then runs claude with plan's
-// flags and initial message.
-func launcherScript(plan SpawnPlan) string {
+// describes: it exports plan's environment, then runs the argv that plan's
+// harness returns for it. A flag or a program name (a [harness.Arg] with
+// Literal set) is written as-is; a value is quoted.
+func launcherScript(plan SpawnPlan) (string, error) {
+	h, err := harness.Get(plan.Harness)
+	if err != nil {
+		return "", err
+	}
+	argv, err := h.Launch(harness.LaunchPlan{
+		SessionName:    plan.SessionName,
+		Title:          plan.Title,
+		Cwd:            plan.Cwd,
+		Model:          plan.Model,
+		PermissionMode: plan.PermissionMode,
+		PromptFile:     plan.PromptFile,
+		Message:        plan.Message,
+	})
+	if err != nil {
+		return "", err
+	}
+
 	var b strings.Builder
 	b.WriteString("#!/bin/sh\n")
 	for _, k := range sortedKeys(plan.Env) {
 		fmt.Fprintf(&b, "export %s=%s\n", k, shQuote(plan.Env[k]))
 	}
-	b.WriteString("exec claude")
-	fmt.Fprintf(&b, " --name %s", shQuote(plan.SessionName))
-	if plan.Model != "" {
-		fmt.Fprintf(&b, " --model %s", shQuote(plan.Model))
+	b.WriteString("exec")
+	for _, a := range argv {
+		if a.Literal {
+			fmt.Fprintf(&b, " %s", a.Value)
+		} else {
+			fmt.Fprintf(&b, " %s", shQuote(a.Value))
+		}
 	}
-	fmt.Fprintf(&b, " --permission-mode %s", shQuote(plan.PermissionMode))
-	fmt.Fprintf(&b, " --append-system-prompt-file %s", shQuote(plan.PromptFile))
-	fmt.Fprintf(&b, " %s\n", shQuote(plan.Message))
-	return b.String()
+	b.WriteString("\n")
+	return b.String(), nil
 }
 
 // shQuote returns s as one POSIX shell word: single-quoted, with each

@@ -8,7 +8,58 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/ditrytus/acs/internal/harness"
+	_ "github.com/ditrytus/acs/internal/harness/claudecode" // registers the harness these tests spawn
 )
+
+// fakeHarnessName is a harness registered only by this test file, so that
+// [TestSpawnUsesTheHarnessTheProfileNames] and
+// [TestDetectActorAsksEveryRegisteredHarness] prove that Spawn and
+// DetectActor go through [harness]'s registry instead of assuming
+// claude-code is the only harness there is.
+const fakeHarnessName = "fake-harness"
+
+// fakeHarnessSessionVar is the environment variable that fakeHarness reports
+// a session by, standing in for whatever a real second harness would use.
+const fakeHarnessSessionVar = "FAKE_HARNESS_SESSION"
+
+type fakeHarness struct{}
+
+func (fakeHarness) Name() string { return fakeHarnessName }
+
+func (fakeHarness) Launch(plan harness.LaunchPlan) ([]harness.Arg, error) {
+	return []harness.Arg{
+		{Value: "fake-agent", Literal: true},
+		{Value: "--session", Literal: true},
+		{Value: plan.SessionName},
+	}, nil
+}
+
+func (fakeHarness) ValidateModel(string) error { return nil }
+
+func (fakeHarness) PermissionModes() []string { return []string{"only-mode"} }
+
+func (fakeHarness) DefaultPermissionMode() string { return "only-mode" }
+
+func (fakeHarness) ValidatePermissionMode(mode string) error {
+	if mode != "only-mode" {
+		return errors.New("fake-harness: permission mode " + mode + " is not known (known: only-mode)")
+	}
+	return nil
+}
+
+func (fakeHarness) DetectSession(getenv func(string) string) (string, bool) {
+	id := getenv(fakeHarnessSessionVar)
+	if id == "" {
+		return "", false
+	}
+	return id, true
+}
+
+func init() {
+	harness.Register(fakeHarnessName, fakeHarness{})
+}
 
 // runShell runs cmd with the real sh binary and returns its stdout. It
 // checks that [shQuote] produces words a real shell parses back correctly,
@@ -71,7 +122,7 @@ func TestPlanSpawn(t *testing.T) {
 	if plan.Model != "sonnet" {
 		t.Errorf("Model = %q", plan.Model)
 	}
-	if plan.PermissionMode != DefaultPermissionMode {
+	if plan.PermissionMode != DefaultPermissionMode() {
 		t.Errorf("PermissionMode = %q, want the default", plan.PermissionMode)
 	}
 	if plan.PromptText != "developer prose\n" {
@@ -202,15 +253,16 @@ func TestSpawnWritesThePromptAndTheLauncherScript(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "#!/bin/sh\n" +
-		"export ACS_AGENT='developer'\n" +
-		"export ACS_BOARD=" + shQuote(p.Root) + "\n" +
-		"export ACS_TASK='T-1'\n" +
-		"exec claude --name 'acs-test-T-1-developer' --model 'sonnet' --permission-mode 'auto'" +
-		" --append-system-prompt-file " + shQuote(res.Plan.PromptFile) +
-		" 'You are the developer of T-1. Start with: acs show T-1'\n"
+	golden, err := os.ReadFile("testdata/spawn/launcher.sh.golden")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := strings.NewReplacer(
+		"{{ROOT}}", shQuote(p.Root),
+		"{{PROMPT_FILE}}", shQuote(res.Plan.PromptFile),
+	).Replace(string(golden))
 	if string(script) != want {
-		t.Errorf("script file =\n%q\nwant\n%q", script, want)
+		t.Errorf("script file =\n%q\nwant (from the golden file)\n%q", script, want)
 	}
 
 	ignore, err := os.ReadFile(filepath.Join(p.Root, ".gitignore"))
@@ -239,6 +291,47 @@ func TestShQuoteRoundTripsThroughARealShell(t *testing.T) {
 		if got != s {
 			t.Errorf("shQuote(%q) round-tripped to %q", s, got)
 		}
+	}
+}
+
+func TestSpawnUsesTheHarnessTheProfileNames(t *testing.T) {
+	p := newProject(t, "testdata/spawn/fake-harness-profile.yaml")
+	b := &fakeBackend{name: "fake-backend", startRef: "workspace:1"}
+
+	res, err := p.Spawn(context.Background(), b, &Task{ID: "T-1", Workflow: "delivery", Status: "new"}, t.TempDir(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Plan.Harness != fakeHarnessName {
+		t.Errorf("Plan.Harness = %q, want %q", res.Plan.Harness, fakeHarnessName)
+	}
+	if res.Plan.PermissionMode != "only-mode" {
+		t.Errorf("Plan.PermissionMode = %q, want the fake harness's own default", res.Plan.PermissionMode)
+	}
+
+	script, err := os.ReadFile(res.Plan.ScriptFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(script), "exec fake-agent --session ") {
+		t.Errorf("script did not come from the fake harness: %q", script)
+	}
+}
+
+func TestDetectActorAsksEveryRegisteredHarness(t *testing.T) {
+	p := spawnProject(t)
+	env := func(kv map[string]string) func(string) string {
+		return func(k string) string { return kv[k] }
+	}
+
+	_, err := DetectActor(p.Profile, env(map[string]string{fakeHarnessSessionVar: "f-1"}))
+	if err == nil || !strings.Contains(err.Error(), fakeHarnessName) {
+		t.Errorf("err = %v, want it to name %q", err, fakeHarnessName)
+	}
+
+	a, err := DetectActor(p.Profile, env(map[string]string{fakeHarnessSessionVar: "f-1", "ACS_AGENT": "developer"}))
+	if err != nil || a.Session != "f-1" {
+		t.Errorf("actor = %+v, %v", a, err)
 	}
 }
 

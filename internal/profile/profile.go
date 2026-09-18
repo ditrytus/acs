@@ -16,6 +16,8 @@ import (
 	"strings"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/ditrytus/acs/internal/harness"
 )
 
 // Actor types that the engine knows. Every other actor is an agent type
@@ -54,6 +56,7 @@ type Profile struct {
 	Name        string               `yaml:"profile"`
 	Description string               `yaml:"description"`
 	Tracker     *Tracker             `yaml:"tracker"`
+	Harness     string               `yaml:"harness"`
 	Agents      map[string]Agent     `yaml:"agents"`
 	Resources   map[string]Resource  `yaml:"resources"`
 	TaskTypes   map[string]string    `yaml:"task_types"`
@@ -74,8 +77,9 @@ type Tracker struct {
 
 // An Agent is one agent type.
 type Agent struct {
-	Model  string `yaml:"model"`
-	Prompt string `yaml:"prompt"`
+	Model   string `yaml:"model"`
+	Prompt  string `yaml:"prompt"`
+	Harness string `yaml:"harness"`
 }
 
 // A Resource is one shared resource type.
@@ -257,9 +261,15 @@ func (p *Profile) Validate() error {
 	if p.Name == "" {
 		add("profile: the name is empty")
 	}
-	for name := range p.Agents {
+	if p.Harness != "" && !slices.Contains(harness.Names(), p.Harness) {
+		add("harness: %q is not known (known: %s)", p.Harness, strings.Join(harness.Names(), ", "))
+	}
+	for name, a := range p.Agents {
 		if name == ActorHuman || name == ActorSystem {
 			add("agents: %q is a reserved actor name", name)
+		}
+		if a.Harness != "" && !slices.Contains(harness.Names(), a.Harness) {
+			add("agents.%s: harness %q is not known (known: %s)", name, a.Harness, strings.Join(harness.Names(), ", "))
 		}
 	}
 	for name, r := range p.Resources {
@@ -451,6 +461,24 @@ func (w *Workflow) Find(from, to string) (Transition, bool) {
 		}
 	}
 	return Transition{}, false
+}
+
+// HarnessName returns the harness name that the profile uses by default: its
+// own harness field, or [harness.DefaultName] if it names none.
+func (p *Profile) HarnessName() string {
+	if p.Harness != "" {
+		return p.Harness
+	}
+	return harness.DefaultName()
+}
+
+// AgentHarnessName returns the harness name that the agent type name uses:
+// its own harness field, or [Profile.HarnessName] if it names none.
+func (p *Profile) AgentHarnessName(name string) string {
+	if a, ok := p.Agents[name]; ok && a.Harness != "" {
+		return a.Harness
+	}
+	return p.HarnessName()
 }
 
 // AgentPromptPath returns the path of the prose file of the agent type name,

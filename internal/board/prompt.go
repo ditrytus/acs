@@ -51,7 +51,7 @@ func (p *Project) Prompt(t *Task) (Prompt, error) {
 
 // Text returns the agent prose, and, if there is one, a blank line and the
 // activity prose after it. It is the raw content that acs prompt prints, fit
-// to pipe straight into claude's --append-system-prompt-file.
+// to pipe straight into a harness's system prompt.
 func (pr Prompt) Text() string {
 	if pr.Activity == "" {
 		return pr.Agent
