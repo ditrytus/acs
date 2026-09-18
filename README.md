@@ -141,6 +141,16 @@ Each run of a check adds a `check.ran` event to the log, with the exit code of t
 
 `acs workflow` shows a workflow as a Mermaid state diagram. `acs check FILE` validates a profile.
 
+### Work-in-progress limits
+
+An agent type can set `limit:`, the most tasks that can count against it at one time, for example `agents: {developer: {model: sonnet, limit: 2}}`. With no `limit:` field, the agent type has no limit. The limit must be 1 or more.
+
+A task counts against an agent type when its current status has that agent type as owner, in each workflow. A task that waits in an interrupt keeps its count, for the status it will return to.
+
+A move into a status that an agent type owns is refused when the count is at the limit. The message names the tasks that hold the count, for example "developer is at its limit (2 of 2): ACS-4, ACS-17". A move between two statuses of the same owner does not change the count, so the limit does not refuse it. `acs answer`, and the automatic return of a waiting task, do not check the limit.
+
+`acs show` shows this message for the move that it stops. A human with `--force` skips the limit, like the other validators.
+
 ### Actions
 
 The actions of a transition run in list order, after each validator is correct. They run before `acs` appends the move. `acs move` does not hold the log lock while the actions run, the same as a check. Then `acs move` gets the log lock, and makes sure that the status of the task did not change. If the status changed, `acs move` refuses the move.

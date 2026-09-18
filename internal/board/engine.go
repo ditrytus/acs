@@ -546,6 +546,9 @@ func (p *Project) checkTransition(s *State, t *Task, tr profile.Transition, to p
 			errs = append(errs, fmt.Errorf("action %q: %w", name, ErrNotImplemented))
 		}
 	}
+	if err := p.wipLimit(s, t, to); err != nil {
+		errs = append(errs, err)
+	}
 	if len(to.Holds) > 0 {
 		errs = append(errs, fmt.Errorf("status %s holds %s, and leases are %w", tr.To, strings.Join(to.Holds, ", "), ErrNotImplemented))
 	}
