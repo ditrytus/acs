@@ -169,7 +169,29 @@ func (l *Log) Create() error {
 // new event. If fn returns an error, Transact writes nothing. If the write
 // is not successful, Transact removes the part that it wrote.
 // If there is no log file, Transact returns [ErrNoLog].
+//
+// Transact waits as long as it takes to get the exclusive lock. A caller
+// that must not wait forever, such as a hook, uses [Log.TransactTimeout].
 func (l *Log) Transact(fn func(events []Event) ([]Event, error)) ([]Event, error) {
+	return l.transact(0, fn)
+}
+
+// ErrLockTimeout means that a writer could not get the log's exclusive lock
+// within the time that [Log.TransactTimeout] gave it. Something else is
+// holding the lock, most likely a slow writer elsewhere.
+var ErrLockTimeout = errors.New("timed out waiting for the log lock")
+
+// TransactTimeout behaves like [Log.Transact], except that it gives up and
+// returns [ErrLockTimeout] if it cannot get the log's exclusive lock within
+// timeout, instead of waiting for as long as it takes. A hook must never
+// hang the session that runs it because a different writer is slow.
+func (l *Log) TransactTimeout(timeout time.Duration, fn func(events []Event) ([]Event, error)) ([]Event, error) {
+	return l.transact(timeout, fn)
+}
+
+// transact implements [Log.Transact] and [Log.TransactTimeout]. A timeout of
+// zero or less waits with no limit.
+func (l *Log) transact(timeout time.Duration, fn func(events []Event) ([]Event, error)) ([]Event, error) {
 	f, err := os.OpenFile(l.path, os.O_RDWR|os.O_APPEND, 0)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, fmt.Errorf("%s: %w", l.path, ErrNoLog)
@@ -178,8 +200,8 @@ func (l *Log) Transact(fn func(events []Event) ([]Event, error)) ([]Event, error
 		return nil, err
 	}
 	defer f.Close()
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
-		return nil, fmt.Errorf("lock %s: %w", l.path, err)
+	if err := l.lockExclusive(f, timeout); err != nil {
+		return nil, err
 	}
 	defer syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
 
@@ -226,6 +248,37 @@ func (l *Log) Transact(fn func(events []Event) ([]Event, error)) ([]Event, error
 		return nil, err
 	}
 	return added, nil
+}
+
+// lockRetryInterval is how often [Log.lockExclusive] retries a non-blocking
+// lock attempt while it waits for a timeout.
+const lockRetryInterval = 20 * time.Millisecond
+
+// lockExclusive takes the exclusive lock on f. A timeout of zero or less
+// waits with no limit, like a plain [syscall.LOCK_EX]. A positive timeout
+// polls a non-blocking lock attempt instead, so that it can give up with
+// [ErrLockTimeout] instead of waiting forever.
+func (l *Log) lockExclusive(f *os.File, timeout time.Duration) error {
+	if timeout <= 0 {
+		if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
+			return fmt.Errorf("lock %s: %w", l.path, err)
+		}
+		return nil
+	}
+	deadline := time.Now().Add(timeout)
+	for {
+		err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+		if err == nil {
+			return nil
+		}
+		if !errors.Is(err, syscall.EWOULDBLOCK) {
+			return fmt.Errorf("lock %s: %w", l.path, err)
+		}
+		if !time.Now().Before(deadline) {
+			return fmt.Errorf("lock %s: %w", l.path, ErrLockTimeout)
+		}
+		time.Sleep(lockRetryInterval)
+	}
 }
 
 // Extend locks the log and calls fn with the full content of the file.

@@ -174,14 +174,33 @@ If the status has `instance: reuse`, `acs spawn` looks first for a session with 
 
 A harness is the program that runs an agent session, for example Claude Code. A backend is where its window opens: see `acs spawn` above. Every harness can run in every backend.
 
-`internal/harness` holds the interface between the engine and a harness. It has three parts:
+`internal/harness` holds the interface between the engine and a harness. It has four parts:
 
 - launch: build the command line for a session.
 - vocabulary: examine a model name and a permission mode, and give the default permission mode.
 - detection: find if a shell belongs to one of its sessions, and its session ID.
+- hooks: map the hook events of the harness to the three ACS events. Read the JSON of a hook, and give the drop-in script for a hook.
 
 `internal/harness/claudecode` is the harness for Claude Code, the only one today.
 
 A profile can set `harness:` at the top level, or on an agent type. An agent type without its own harness uses the harness of the profile. A profile without one uses `claude-code`. An unknown name is a profile error.
 
 A new harness is a new package. It implements the interface. It registers itself under its own name.
+
+## Hooks
+
+`acs hook EVENT` records one event in the log, from the hook of a harness. EVENT is one of `session-start`, `stop` or `session-end`. `acs hook` finds the harness of the current session from the environment, and reads the JSON of that harness on standard input.
+
+`acs hook` does nothing if `ACS_BOARD`, `ACS_TASK` or `ACS_AGENT` is not set: a session with no task is out of scope. `acs hook` prints nothing, on standard output or on standard error, and it always exits with code 0: a hook must not stop or slow a session. An error goes to `~/.cache/acs/hook.log`, not to standard error.
+
+`acs hook` records these events, on the task that `ACS_TASK` names:
+
+- `session.started`, for `session-start`.
+- `session.stopped`, for `stop`. The data has the last 500 characters of the last assistant message.
+- `session.ended`, for `session-end`.
+
+`acs show` and `acs log` show these events. A `session.stopped` event shows the message on one line.
+
+`acs hooks install [--dir DIR]` writes the drop-in scripts of the harness into DIR, the drop-in directory of the hook dispatcher of the harness. DIR is the default directory of the harness if you do not give one. `acs hooks status` shows the state of these scripts. `acs hooks uninstall` removes them.
+
+With a project root (`ACS_BOARD` or `-C`), `acs hooks install` also adds a link in DIR for each script in the `hooks/` directory of the project. Each link sits adjacent to the scripts of the harness. `acs hooks status` shows these links too, and `acs hooks uninstall` removes them.

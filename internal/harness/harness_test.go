@@ -20,6 +20,12 @@ func (s stubHarness) DetectSession(getenv func(string) string) (string, bool) {
 	}
 	return s.session, true
 }
+func (stubHarness) HookDir(kind HookKind) (string, error)        { return string(kind), nil }
+func (stubHarness) HookScriptName() string                       { return "50-acs.sh" }
+func (stubHarness) DefaultHookDir() (string, error)              { return "", nil }
+func (stubHarness) HookScript(HookKind) ([]byte, error)          { return nil, nil }
+func (stubHarness) IsHookScript([]byte) bool                     { return false }
+func (stubHarness) ParseHook(HookKind, []byte) (HookData, error) { return HookData{}, nil }
 
 func TestGetUnknownNameListsTheKnownNames(t *testing.T) {
 	Register("harness-test-a", stubHarness{name: "harness-test-a"})

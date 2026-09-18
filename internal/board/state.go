@@ -18,6 +18,9 @@ const (
 	TypeApprovalGiven  = "approval.given"
 	TypeCheckRan       = "check.ran"
 	TypeActionRan      = "action.ran"
+	TypeSessionStarted = "session.started"
+	TypeSessionStopped = "session.stopped"
+	TypeSessionEnded   = "session.ended"
 )
 
 // ProjectCreated is the data of a project.created event.
@@ -113,6 +116,31 @@ type ActionRan struct {
 	Error    string `json:"error,omitempty"`
 	Workdir  string `json:"workdir,omitempty"`
 	Branch   string `json:"branch,omitempty"`
+}
+
+// SessionStarted is the data of a session.started event: a harness's hook
+// reported that a session on the task started.
+type SessionStarted struct {
+	SessionID string `json:"session_id,omitempty"`
+	Cwd       string `json:"cwd,omitempty"`
+}
+
+// SessionStopped is the data of a session.stopped event: a harness's hook
+// reported that a session on the task finished a turn. MessageTail is the
+// last 500 characters of the last assistant message, on however many lines
+// the message itself had; [Describe] shows it on one line.
+type SessionStopped struct {
+	SessionID   string `json:"session_id,omitempty"`
+	Cwd         string `json:"cwd,omitempty"`
+	MessageTail string `json:"message_tail,omitempty"`
+}
+
+// SessionEnded is the data of a session.ended event: a harness's hook
+// reported that a session on the task ended.
+type SessionEnded struct {
+	SessionID string `json:"session_id,omitempty"`
+	Cwd       string `json:"cwd,omitempty"`
+	Reason    string `json:"reason,omitempty"`
 }
 
 // contentEventVerbs names the verb that a stale-approval message uses for
@@ -328,6 +356,36 @@ func (s *State) apply(e eventlog.Event) error {
 		}
 		if d.Branch != "" {
 			t.Branch = d.Branch
+		}
+		t.Events = append(t.Events, e)
+	case TypeSessionStarted:
+		var d SessionStarted
+		if err := e.DecodeData(&d); err != nil {
+			return err
+		}
+		t, err := s.Task(e.Subject)
+		if err != nil {
+			return err
+		}
+		t.Events = append(t.Events, e)
+	case TypeSessionStopped:
+		var d SessionStopped
+		if err := e.DecodeData(&d); err != nil {
+			return err
+		}
+		t, err := s.Task(e.Subject)
+		if err != nil {
+			return err
+		}
+		t.Events = append(t.Events, e)
+	case TypeSessionEnded:
+		var d SessionEnded
+		if err := e.DecodeData(&d); err != nil {
+			return err
+		}
+		t, err := s.Task(e.Subject)
+		if err != nil {
+			return err
 		}
 		t.Events = append(t.Events, e)
 	}

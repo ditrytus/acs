@@ -59,6 +59,8 @@ func init() {
 		{"check", "[PROFILE-FILE]", "Validate a profile, and the log against the profile", runCheck},
 		{"repair", "", "Remove a partial last line from the log", runRepair},
 		{"whoami", "", "Show the actor that acs sees", runWhoami},
+		{"hook", "EVENT", "Record a harness hook event on the current task, for the hook dispatcher", runHook},
+		{"hooks", "install|status|uninstall [--dir DIR]", "Install, inspect or remove the harness hook drop-ins", runHooks},
 	}
 }
 

@@ -181,6 +181,30 @@ func Describe(e eventlog.Event) string {
 			s += ": " + cell(d.Error)
 		}
 		return s
+	case TypeSessionStarted:
+		var d SessionStarted
+		_ = e.DecodeData(&d)
+		s := fmt.Sprintf("%s started a session on **%s**", head, e.Subject)
+		if d.Cwd != "" {
+			s += ": " + d.Cwd
+		}
+		return s
+	case TypeSessionStopped:
+		var d SessionStopped
+		_ = e.DecodeData(&d)
+		s := fmt.Sprintf("%s finished a turn on **%s**", head, e.Subject)
+		if d.MessageTail != "" {
+			s += ": " + cell(d.MessageTail)
+		}
+		return s
+	case TypeSessionEnded:
+		var d SessionEnded
+		_ = e.DecodeData(&d)
+		s := fmt.Sprintf("%s ended a session on **%s**", head, e.Subject)
+		if d.Reason != "" {
+			s += " (" + d.Reason + ")"
+		}
+		return s
 	}
 	return fmt.Sprintf("%s %s %s", head, e.ShortType(), e.Subject)
 }

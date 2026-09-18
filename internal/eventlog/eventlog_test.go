@@ -5,7 +5,9 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"syscall"
 	"testing"
+	"time"
 )
 
 func newLog(t *testing.T) *Log {
@@ -101,6 +103,54 @@ func TestConcurrentTransactsStayContiguous(t *testing.T) {
 	}
 	if len(events) != writers*each*2 {
 		t.Errorf("got %d events, want %d", len(events), writers*each*2)
+	}
+}
+
+// holdExclusiveLock locks path exclusively until the test ends, standing in
+// for a different, slow writer.
+func holdExclusiveLock(t *testing.T, path string) {
+	t.Helper()
+	f, err := os.OpenFile(path, os.O_RDWR, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
+		f.Close()
+	})
+}
+
+func TestTransactTimeoutGivesUpWhenTheLockIsHeld(t *testing.T) {
+	l := newLog(t)
+	holdExclusiveLock(t, l.Path())
+
+	start := time.Now()
+	_, err := l.TransactTimeout(100*time.Millisecond, func([]Event) ([]Event, error) {
+		t.Fatal("fn must not run: the lock is held")
+		return nil, nil
+	})
+	if !errors.Is(err, ErrLockTimeout) {
+		t.Fatalf("err = %v, want ErrLockTimeout", err)
+	}
+	if elapsed := time.Since(start); elapsed > time.Second {
+		t.Errorf("TransactTimeout took %s, want it to give up near its timeout", elapsed)
+	}
+}
+
+func TestTransactTimeoutSucceedsWhenTheLockIsFree(t *testing.T) {
+	l := newLog(t)
+	_, err := l.TransactTimeout(time.Second, func([]Event) ([]Event, error) {
+		return []Event{mustNew(t, "task.noted", "T-1")}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	events, err := l.ReadAll()
+	if err != nil || len(events) != 1 {
+		t.Fatalf("events = %v, %v", events, err)
 	}
 }
 

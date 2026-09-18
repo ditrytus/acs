@@ -5,7 +5,13 @@
 package claudecode
 
 import (
+	"bufio"
+	"bytes"
+	_ "embed"
+	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -87,4 +93,149 @@ func (claudeCode) DetectSession(getenv func(string) string) (string, bool) {
 		return "", false
 	}
 	return getenv("CLAUDE_CODE_SESSION_ID"), true
+}
+
+// hookDirs maps acs's own hook kinds to Claude Code's own hook event names.
+// Those names are also the drop-in sub-directory that its dispatcher runs
+// for each one, under both the install directory and a project's own hooks
+// directory: for example "SessionStart" names SessionStart.d in each.
+var hookDirs = map[harness.HookKind]string{
+	harness.HookSessionStart: "SessionStart",
+	harness.HookStop:         "Stop",
+	harness.HookSessionEnd:   "SessionEnd",
+}
+
+// hookScriptName is the file that [claudeCode.HookScript] writes its content
+// under, in every event directory.
+const hookScriptName = "50-acs.sh"
+
+// hookMarker appears as a comment in every script [claudeCode.HookScript]
+// returns, so that [claudeCode.IsHookScript] can tell an acs-managed
+// drop-in from a foreign file at the same path.
+const hookMarker = "managed by acs hooks install"
+
+//go:embed hook.sh.tmpl
+var hookScriptTemplate string
+
+// HookDir returns the Claude Code hook event name for kind: the name of its
+// dispatcher's own drop-in directory.
+func (claudeCode) HookDir(kind harness.HookKind) (string, error) {
+	dir, ok := hookDirs[kind]
+	if !ok {
+		return "", fmt.Errorf("hook kind %q is not known", kind)
+	}
+	return dir, nil
+}
+
+// HookScriptName returns "50-acs.sh". See [hookScriptName].
+func (claudeCode) HookScriptName() string { return hookScriptName }
+
+// DefaultHookDir returns ~/.claude/local/hooks, the drop-in directory of the
+// existing Claude Code hook dispatcher.
+func (claudeCode) DefaultHookDir() (string, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(home, ".claude", "local", "hooks"), nil
+}
+
+// HookScript renders the drop-in script for kind from [hookScriptTemplate]:
+// it swallows stdin and exits 0 if ACS_TASK is empty, and otherwise runs
+// `acs hook KIND`, silenced, and always exits 0.
+func (claudeCode) HookScript(kind harness.HookKind) ([]byte, error) {
+	if _, ok := hookDirs[kind]; !ok {
+		return nil, fmt.Errorf("hook kind %q is not known", kind)
+	}
+	script := strings.ReplaceAll(hookScriptTemplate, "__EVENT__", string(kind))
+	return []byte(script), nil
+}
+
+// IsHookScript reports whether data contains [hookMarker], the comment that
+// every script [claudeCode.HookScript] returns carries.
+func (claudeCode) IsHookScript(data []byte) bool {
+	return bytes.Contains(data, []byte(hookMarker))
+}
+
+// claudeHookInput is the JSON that Claude Code gives a hook command on
+// standard input. Fields absent from a given hook event are left zero.
+type claudeHookInput struct {
+	SessionID            string `json:"session_id"`
+	Cwd                  string `json:"cwd"`
+	TranscriptPath       string `json:"transcript_path"`
+	Reason               string `json:"reason"`
+	LastAssistantMessage string `json:"last_assistant_message"`
+}
+
+// ParseHook decodes the JSON that Claude Code's SessionStart, Stop or
+// SessionEnd hook gives on standard input.
+//
+// For [harness.HookStop], the last assistant message comes from the hook
+// input's own last_assistant_message field, confirmed present by capturing a
+// real Claude Code Stop hook's payload. If a future or older Claude Code
+// build ever omits it, ParseHook falls back to the last assistant entry in
+// the transcript file at transcript_path, and leaves the field empty if
+// that, too, is unavailable.
+func (claudeCode) ParseHook(kind harness.HookKind, stdin []byte) (harness.HookData, error) {
+	var in claudeHookInput
+	if err := json.Unmarshal(stdin, &in); err != nil {
+		return harness.HookData{}, fmt.Errorf("decoding the hook input: %w", err)
+	}
+	data := harness.HookData{SessionID: in.SessionID, Cwd: in.Cwd}
+	switch kind {
+	case harness.HookSessionEnd:
+		data.Reason = in.Reason
+	case harness.HookStop:
+		data.MessageTail = in.LastAssistantMessage
+		if data.MessageTail == "" && in.TranscriptPath != "" {
+			if msg, err := lastAssistantMessage(in.TranscriptPath); err == nil {
+				data.MessageTail = msg
+			}
+		}
+	}
+	return data, nil
+}
+
+// transcriptEntry is one line of a Claude Code transcript file: a JSONL
+// file where each line is either an assistant or a user turn. An assistant
+// turn's content is an array of blocks; only "text" blocks hold the
+// message's own words, alongside blocks such as "tool_use" and "thinking".
+type transcriptEntry struct {
+	Type    string `json:"type"`
+	Message struct {
+		Content []struct {
+			Type string `json:"type"`
+			Text string `json:"text"`
+		} `json:"content"`
+	} `json:"message"`
+}
+
+// lastAssistantMessage returns the text of the last assistant turn in the
+// transcript file at path, read from its own "text" content blocks.
+func lastAssistantMessage(path string) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+
+	var last string
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 0, 64*1024), 10*1024*1024)
+	for sc.Scan() {
+		var e transcriptEntry
+		if err := json.Unmarshal(sc.Bytes(), &e); err != nil || e.Type != "assistant" {
+			continue
+		}
+		var texts []string
+		for _, c := range e.Message.Content {
+			if c.Type == "text" && c.Text != "" {
+				texts = append(texts, c.Text)
+			}
+		}
+		if len(texts) > 0 {
+			last = strings.Join(texts, "\n")
+		}
+	}
+	return last, sc.Err()
 }
