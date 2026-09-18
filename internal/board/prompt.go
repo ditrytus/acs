@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 )
 
 // A Prompt is the agent and activity prose for a task's current status,
@@ -46,4 +47,21 @@ func (p *Project) Prompt(t *Task) (Prompt, error) {
 		return Prompt{}, fmt.Errorf("activity prose for %s: %w", t.Status, err)
 	}
 	return out, nil
+}
+
+// Text returns the agent prose, and, if there is one, a blank line and the
+// activity prose after it. It is the raw content that acs prompt prints, fit
+// to pipe straight into claude's --append-system-prompt-file.
+func (pr Prompt) Text() string {
+	if pr.Activity == "" {
+		return pr.Agent
+	}
+	var b strings.Builder
+	b.WriteString(pr.Agent)
+	if !strings.HasSuffix(pr.Agent, "\n") {
+		b.WriteByte('\n')
+	}
+	b.WriteByte('\n')
+	b.WriteString(pr.Activity)
+	return b.String()
 }
