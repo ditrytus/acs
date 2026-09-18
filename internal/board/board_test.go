@@ -43,6 +43,33 @@ func personal(t *testing.T) *Project {
 	return newProject(t, "../../examples/personal/profile.yaml")
 }
 
+// approvalProfile isolates an `approval: human` validator from the other
+// features that `testdata/full.yaml` also puts on the same transition, so a
+// test can check its own behavior alone.
+const approvalProfile = `
+profile: approval
+task_types: {feature: delivery}
+workflows:
+  delivery:
+    statuses:
+      new:     {category: todo,   owner: coordinator}
+      blocked: {category: frozen, owner: human}
+      done:    {category: done,   final: true}
+    transitions:
+      - {from: new, to: blocked, restrict: [coordinator, human]}
+      - {from: blocked, to: new, restrict: [coordinator, human]}
+      - {from: new, to: done, restrict: [coordinator, human], validate: [approval: human]}
+`
+
+func approvalProject(t *testing.T) *Project {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "profile.yaml")
+	if err := os.WriteFile(path, []byte(approvalProfile), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return newProject(t, path)
+}
+
 func mustCreate(t *testing.T, p *Project, title string, blockedBy ...string) *Task {
 	t.Helper()
 	task, err := p.CreateTask(human, NewTask{Title: title, Type: "feature", BlockedBy: blockedBy})
@@ -181,14 +208,17 @@ func TestForce(t *testing.T) {
 func TestFeaturesNotYetBuiltAreRefused(t *testing.T) {
 	p := newProject(t, "../profile/testdata/full.yaml")
 	task := mustCreate(t, p, "work")
+	// The approval validator is implemented; give it, so that the refusal
+	// below is only about the actions that the engine does not do yet.
+	if err := p.ApproveTask(human, task.ID, ""); err != nil {
+		t.Fatal(err)
+	}
 	_, err := p.MoveTask(coordinator, Move{ID: task.ID, To: "in-planning"})
 	if !errors.Is(err, ErrNotImplemented) {
 		t.Fatalf("err = %v, want ErrNotImplemented", err)
 	}
-	for _, want := range []string{`validator "approval"`, "actions branch.create, worktree.create"} {
-		if !strings.Contains(err.Error(), want) {
-			t.Errorf("err = %v, want it to name %q", err, want)
-		}
+	if !strings.Contains(err.Error(), "actions branch.create, worktree.create") {
+		t.Errorf("err = %v, want it to name the actions", err)
 	}
 	// A human override skips restrict, but not the validators.
 	if _, err := p.MoveTask(human, Move{ID: task.ID, To: "in-planning"}); !errors.Is(err, ErrNotImplemented) {
@@ -206,6 +236,72 @@ func TestFeaturesNotYetBuiltAreRefused(t *testing.T) {
 	_, err = p.MoveTask(Actor{Name: "reviewer"}, Move{ID: task.ID, To: "in-testing"})
 	if err == nil || !strings.Contains(err.Error(), "leases are not implemented yet") {
 		t.Errorf("err = %v, want a lease refusal", err)
+	}
+}
+
+func TestApprovalValidator(t *testing.T) {
+	p := approvalProject(t)
+	task := mustCreate(t, p, "work")
+
+	_, err := p.MoveTask(coordinator, Move{ID: task.ID, To: "done"})
+	if err == nil || !strings.Contains(err.Error(), "no human approval since the task entered new") {
+		t.Fatalf("err = %v", err)
+	}
+
+	// An approval from an actor other than the one that the validator names
+	// does not count.
+	if err := p.ApproveTask(developer, task.ID, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.MoveTask(coordinator, Move{ID: task.ID, To: "done"}); err == nil {
+		t.Error("a developer's approval must not satisfy an approval: human validator")
+	}
+
+	if err := p.ApproveTask(human, task.ID, "looks good"); err != nil {
+		t.Fatal(err)
+	}
+	moved, err := p.MoveTask(coordinator, Move{ID: task.ID, To: "done"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if moved.Status != "done" {
+		t.Errorf("status = %s", moved.Status)
+	}
+}
+
+func TestApprovalMustBeGivenSinceTheCurrentStatusStarted(t *testing.T) {
+	p := approvalProject(t)
+	task := mustCreate(t, p, "work")
+	if err := p.ApproveTask(human, task.ID, ""); err != nil {
+		t.Fatal(err)
+	}
+	mustMove(t, p, coordinator, task.ID, "blocked")
+	mustMove(t, p, coordinator, task.ID, "new")
+
+	// The approval predates the task's return to "new", so it does not count.
+	if _, err := p.MoveTask(coordinator, Move{ID: task.ID, To: "done"}); err == nil {
+		t.Error("a stale approval from before the current status started must not count")
+	}
+	if err := p.ApproveTask(human, task.ID, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.MoveTask(coordinator, Move{ID: task.ID, To: "done"}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestApproveTaskRefusesAnUnknownTask(t *testing.T) {
+	p := approvalProject(t)
+	if err := p.ApproveTask(human, "T-9", ""); err == nil {
+		t.Error("approving a task that does not exist must be an error")
+	}
+}
+
+func TestDescribeShowsAnApproval(t *testing.T) {
+	e, _ := eventlog.New(TypeApprovalGiven, "T-1", ApprovalGiven{Note: "looks good"})
+	e.Actor = "human"
+	if d := Describe(e); !strings.Contains(d, "approved **T-1**: looks good") {
+		t.Errorf("Describe = %q", d)
 	}
 }
 

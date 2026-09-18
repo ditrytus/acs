@@ -165,6 +165,14 @@ func Describe(e eventlog.Event) string {
 			s += ": " + cell(d.Answer)
 		}
 		return s
+	case TypeApprovalGiven:
+		var d ApprovalGiven
+		_ = e.DecodeData(&d)
+		s := fmt.Sprintf("%s approved **%s**", head, e.Subject)
+		if d.Note != "" {
+			s += ": " + cell(d.Note)
+		}
+		return s
 	}
 	return fmt.Sprintf("%s %s %s", head, e.ShortType(), e.Subject)
 }

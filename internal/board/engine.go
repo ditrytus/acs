@@ -359,6 +359,24 @@ func (p *Project) AnswerTask(a Actor, id, text string) (*Task, error) {
 	return s.Task(id)
 }
 
+// ApproveTask records an approval.given event for a task, with the actor as
+// the approval kind. Each actor can give an approval, but an `approval: kind`
+// validator counts only the approvals whose actor is kind.
+func (p *Project) ApproveTask(a Actor, id, note string) error {
+	_, err := p.Log.Transact(func(events []eventlog.Event) ([]eventlog.Event, error) {
+		s, err := p.fold(events)
+		if err != nil {
+			return nil, err
+		}
+		if _, err := s.Task(id); err != nil {
+			return nil, err
+		}
+		e, err := p.event(a, TypeApprovalGiven, id, ApprovalGiven{Note: note})
+		return []eventlog.Event{e}, err
+	})
+	return p.explain(err)
+}
+
 // An Option is one transition that a task can do from its current status,
 // with the causes that stop the actor at this time. Verb names the command
 // that does the transition: empty for `acs move`, or "ask" or "answer".
@@ -444,6 +462,10 @@ func (p *Project) checkTransition(s *State, t *Task, tr profile.Transition, to p
 				if !p.isDone(s, b) {
 					errs = append(errs, fmt.Errorf("blocker %s is not done", b))
 				}
+			}
+		case "approval":
+			if !t.ApprovedSince(v.Approval) {
+				errs = append(errs, fmt.Errorf("no %s approval since the task entered %s; use acs approve", v.Approval, t.Status))
 			}
 		default:
 			errs = append(errs, fmt.Errorf("validator %q: %w", v.Kind(), ErrNotImplemented))
