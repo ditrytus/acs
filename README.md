@@ -20,8 +20,9 @@ These parts work:
 - The board, and checkpoints with restore.
 - `acs prompt`: it prints the agent and activity prose for a task.
 - `acs spawn`: it starts, or finds, the session that owns the current status of a task.
+- Actions: `branch.create` and `worktree.create`. They give a task its workdir and its branch.
 
-A profile can also contain actions, a resource interrupt (for leases), and transitions that an external event starts. The engine parses these fields, but it does not do them at this time. If a transition uses one of them, `acs` stops with the message "not implemented yet". The engine does not skip a rule without a message. A human can use `--force` to do the transition.
+A profile can also contain a resource interrupt (for leases), transitions that an external event starts, and the actions `pr.create`, `pr.merge`, `worktree.remove`, `agents.close` and `agent.spawn`. The engine parses these fields, but it does not do them at this time. If a transition uses one of them, `acs` stops with the message "not implemented yet". The engine does not skip a rule without a message. A human can use `--force` to do the transition.
 
 ## Install
 
@@ -128,7 +129,7 @@ A note on the task, after the approval, can make the approval stale.
 
 A `check` validator names a shell command, for example `check: make check`. `acs move` runs the command through `sh -c`. The command gets the environment of the caller, plus `ACS_TASK` and `ACS_BOARD`. `acs` finds the directory for the command in this order:
 
-- the workdir of the task, when the engine has one (ACS-10 adds this).
+- the workdir of the task, when `worktree.create` makes it.
 - the directory of the caller, when it is a git worktree of the same repository as the workdir of the project.
 - the workdir of the project, or the project root when the project names no workdir.
 
@@ -140,13 +141,32 @@ Each run of a check adds a `check.ran` event to the log, with the exit code of t
 
 `acs workflow` shows a workflow as a Mermaid state diagram. `acs check FILE` validates a profile.
 
+### Actions
+
+The actions of a transition run in list order, after each validator is correct. They run before `acs` appends the move. `acs move` does not hold the log lock while the actions run, the same as a check. Then `acs move` gets the log lock, and makes sure that the status of the task did not change. If the status changed, `acs move` refuses the move.
+
+`acs move` adds an `action.ran` event to the log for each action it ran. The event has the name of the action, the time it took, and the error text if there is one. If an action has an error, `acs move` refuses the move, and shows the error. The task does not change status. A human with `--force` skips actions, like the other validators.
+
+Each action is idempotent. If the result of an action is there, and is correct, the action has no error. Thus, a move that an action refused before is safe to try again.
+
+Two actions are built:
+
+- `branch.create` fetches `origin` in the project workdir. Then it makes the branch `<prefix in lower case>-<number>-<slug>` from `origin/<default branch>`. The slug comes from the title of the task: lower case, only `a-z`, `0-9` and hyphens, 30 characters at most, cut at a word. If a branch for the task is there (`<prefix>-<number>-*`), `branch.create` uses it again.
+- `worktree.create` adds a git worktree for the branch of the task, at `<worktrees>/<TASK-ID>`. A branch for the task must be there before it runs. `branch.create` makes it, earlier in the same list, or the branch is there from a different source. `worktrees` is an optional field of `acs.yaml`. The default value is the workdir, with `-worktrees` added after it, adjacent to the workdir.
+
+An `action.ran` event can name a workdir or a branch for the task. The task keeps the latest value of each. `acs show` prints the workdir and the branch, when the task has them. Directory rule 1 of the check validator, above, uses the workdir of the task. `acs spawn ID` uses the workdir too, without `--cwd`. But `--cwd` is necessary for `acs spawn ID`, when the task has no workdir.
+
+The profile schema also knows `pr.create`, `pr.merge`, `worktree.remove`, `agents.close` and `agent.spawn`. These actions are not built at this time. A transition that uses one of them stops with the message "not implemented yet", the same as an unbuilt validator.
+
 An agent type can set `prompt`, the path of its prose file. The default path is `agents/NAME.md`, relative to the profile file.
 
 A status can set `activity`, the path of its activity prose file. The default path is `activities/STATUS/SKILL.md`. The file at the default path is optional. `acs prompt` skips it if it does not exist. If `activity` names a path, that file must exist, or `acs prompt` stops with an error.
 
 `acs prompt ID` prints the agent prose and the activity prose for the current status of a task.
 
-`acs spawn` starts the session that owns the current status of a task: its model, its prompt, and ACS_BOARD, ACS_TASK and ACS_AGENT in its environment. Give it a worktree with `--cwd`. `acs spawn` does not make the worktree. If the status has `instance: reuse`, `acs spawn` looks first for a session with the same title. If it finds one, `acs spawn` starts no new session.
+`acs spawn` starts the session that owns the current status of a task: its model, its prompt, and ACS_BOARD, ACS_TASK and ACS_AGENT in its environment. `--cwd` gives it a worktree. Without `--cwd`, `acs spawn` uses the workdir of the task, and it stops with an error if there is no `--cwd` value and no workdir. `acs spawn` does not make the worktree itself.
+
+If the status has `instance: reuse`, `acs spawn` looks first for a session with the same title. If it finds one, `acs spawn` starts no new session.
 
 `acs spawn` picks its backend by machine: cmux if the machine has cmux on its PATH, a new Terminal.app window if not. `--permission-mode` sets the mode of the new session. The default is `auto`: a spawned session can speak to the coordinator, or to a human. It is not necessary to disable all permission checks.
 

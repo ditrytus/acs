@@ -25,7 +25,7 @@ const defaultCheckTimeout = 10 * time.Minute
 const checkKillDelay = 5 * time.Second
 
 // checkOutputLines and checkOutputBytes bound the output tail that a
-// check.ran event keeps.
+// check.ran event keeps, and the error tail that an action.ran event keeps.
 const (
 	checkOutputLines = 20
 	checkOutputBytes = 2048
@@ -108,28 +108,20 @@ func (p *Project) runCheck(t *Task, command, dir string) CheckRan {
 // checkDir returns the directory that a check command of task t runs in, in
 // this order:
 //
-//  1. the workdir that t records, when the engine has one. ACS-10 gives
-//     tasks a workdir; until then, [taskWorkdir] always returns "".
+//  1. the workdir that t records, once worktree.create has made it.
 //  2. the caller's current directory, if it is a git worktree of the same
 //     repository as the project's workdir.
 //  3. the project's workdir, or the project root if the project names no
 //     workdir.
 func (p *Project) checkDir(t *Task) string {
-	if wd := taskWorkdir(t); wd != "" {
-		return wd
+	if t.Workdir != "" {
+		return t.Workdir
 	}
 	target := p.workdirOrRoot()
 	if caller, err := os.Getwd(); err == nil && sameRepository(caller, target) {
 		return caller
 	}
 	return target
-}
-
-// taskWorkdir returns the directory that task t records, or "" if the
-// engine has none. This is a seam for ACS-10, which gives tasks a workdir;
-// until then, taskWorkdir always returns "".
-func taskWorkdir(t *Task) string {
-	return ""
 }
 
 // workdirOrRoot returns the project's configured workdir, resolved against

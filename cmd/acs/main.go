@@ -44,7 +44,7 @@ func init() {
 		{"list", "", "Show all the tasks and their statuses", runList},
 		{"show", "ID", "Show one task and the transitions that you can do", runShow},
 		{"prompt", "ID", "Print the agent and activity prose for a task's current status", runPrompt},
-		{"spawn", "ID --cwd DIR [--permission-mode MODE]", "Start, or reuse, the session that owns a task's current status", runSpawn},
+		{"spawn", "ID [--cwd DIR] [--permission-mode MODE]", "Start, or reuse, the session that owns a task's current status", runSpawn},
 		{"move", "ID STATUS [--note TEXT] [--force]", "Move a task to a different status", runMove},
 		{"ask", "ID [--blocked-by OTHER-ID] [TEXT]", "Wait on a decision, or on another task", runAsk},
 		{"answer", "ID TEXT", "Record an answer, and return the task from its wait", runAnswer},

@@ -208,21 +208,21 @@ func TestForce(t *testing.T) {
 func TestFeaturesNotYetBuiltAreRefused(t *testing.T) {
 	p := newProject(t, "../profile/testdata/full.yaml")
 	task := mustCreate(t, p, "work")
-	// The approval validator is implemented; give it, so that the refusal
-	// below is only about the actions that the engine does not do yet.
+	// The approval validator is implemented, and branch.create and
+	// worktree.create are built (ACS-20): give the approval, so that the
+	// refusal below is only about branch.create actually running, and
+	// failing, because this project names no workdir, so it runs in the
+	// project root here, which is not a git repository.
 	if err := p.ApproveTask(human, task.ID, ""); err != nil {
 		t.Fatal(err)
 	}
 	_, err := p.MoveTask(coordinator, Move{ID: task.ID, To: "in-planning"})
-	if !errors.Is(err, ErrNotImplemented) {
-		t.Fatalf("err = %v, want ErrNotImplemented", err)
+	if err == nil || !strings.Contains(err.Error(), `action "branch.create" failed`) {
+		t.Fatalf("err = %v, want the branch.create action to fail", err)
 	}
-	if !strings.Contains(err.Error(), "actions branch.create, worktree.create") {
-		t.Errorf("err = %v, want it to name the actions", err)
-	}
-	// A human override skips restrict, but not the validators.
-	if _, err := p.MoveTask(human, Move{ID: task.ID, To: "in-planning"}); !errors.Is(err, ErrNotImplemented) {
-		t.Fatalf("a human without force: err = %v", err)
+	// A human override skips restrict, but the action still runs and fails.
+	if _, err := p.MoveTask(human, Move{ID: task.ID, To: "in-planning"}); err == nil {
+		t.Fatal("a human without force: the action must still run and fail")
 	}
 	if _, err := p.MoveTask(human, Move{ID: task.ID, To: "in-planning", Force: true}); err != nil {
 		t.Fatal(err)
@@ -236,6 +236,15 @@ func TestFeaturesNotYetBuiltAreRefused(t *testing.T) {
 	_, err = p.MoveTask(Actor{Name: "reviewer"}, Move{ID: task.ID, To: "in-testing"})
 	if err == nil || !strings.Contains(err.Error(), "leases are not implemented yet") {
 		t.Errorf("err = %v, want a lease refusal", err)
+	}
+	// pr.create, on the next transition, is known but not built: it refuses
+	// before it runs, the same way as a lease.
+	if _, err := p.MoveTask(human, Move{ID: task.ID, To: "in-testing", Force: true}); err != nil {
+		t.Fatal(err)
+	}
+	_, err = p.MoveTask(Actor{Name: "tester"}, Move{ID: task.ID, To: "human-review"})
+	if !errors.Is(err, ErrNotImplemented) || !strings.Contains(err.Error(), `action "pr.create"`) {
+		t.Errorf("err = %v, want ErrNotImplemented naming pr.create", err)
 	}
 }
 

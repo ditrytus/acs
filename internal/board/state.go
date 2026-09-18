@@ -17,6 +17,7 @@ const (
 	TypeTaskAnswered   = "task.answered"
 	TypeApprovalGiven  = "approval.given"
 	TypeCheckRan       = "check.ran"
+	TypeActionRan      = "action.ran"
 )
 
 // ProjectCreated is the data of a project.created event.
@@ -100,6 +101,20 @@ type CheckRan struct {
 	Output   string `json:"output,omitempty"`
 }
 
+// ActionRan is the data of an action.ran event: one run of a transition's
+// action, whether it passed or failed. Workdir and Branch are set only when
+// the action determines them: worktree.create sets Workdir, and
+// branch.create sets Branch. The task folds them onto itself, so they
+// survive later transitions.
+type ActionRan struct {
+	Action   string `json:"action"`
+	Pass     bool   `json:"pass"`
+	Duration string `json:"duration"`
+	Error    string `json:"error,omitempty"`
+	Workdir  string `json:"workdir,omitempty"`
+	Branch   string `json:"branch,omitempty"`
+}
+
 // contentEventVerbs names the verb that a stale-approval message uses for
 // each content event: an event that changes what a task says. An approval,
 // a check result, a session event, and an ask or its answer are not content
@@ -125,6 +140,8 @@ type Task struct {
 	LastNote  string
 	ReturnTo  string // the status to return to, while an interrupt status is current
 	WaitingOn string // the task that a task interrupt waits for
+	Workdir   string // the task's git worktree, from the worktree.create action
+	Branch    string // the task's git branch, from the branch.create action
 	Approvals map[string]*taskApproval
 	Events    []eventlog.Event
 }
@@ -295,6 +312,22 @@ func (s *State) apply(e eventlog.Event) error {
 		t, err := s.Task(e.Subject)
 		if err != nil {
 			return err
+		}
+		t.Events = append(t.Events, e)
+	case TypeActionRan:
+		var d ActionRan
+		if err := e.DecodeData(&d); err != nil {
+			return err
+		}
+		t, err := s.Task(e.Subject)
+		if err != nil {
+			return err
+		}
+		if d.Workdir != "" {
+			t.Workdir = d.Workdir
+		}
+		if d.Branch != "" {
+			t.Branch = d.Branch
 		}
 		t.Events = append(t.Events, e)
 	}

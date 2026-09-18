@@ -152,11 +152,11 @@ type Move struct {
 // human can set m.Force. It skips the validators and the features that the
 // engine does not do at this time.
 //
-// MoveTask runs each check validator's command before it takes the log
-// lock, so a long check does not stop other agents from working. If the
-// task's status changes while a check runs, MoveTask refuses the move and
-// writes nothing. If a check fails, MoveTask still records how it ran, but
-// refuses the move.
+// MoveTask runs each check validator's command, then each action, before it
+// takes the log lock, so a long check or action does not stop other agents
+// from working. If the task's status changes while a check or an action
+// runs, MoveTask refuses the move and writes nothing. If a check or an
+// action fails, MoveTask still records how it ran, but refuses the move.
 func (p *Project) MoveTask(a Actor, m Move) (*Task, error) {
 	if m.Force && !a.IsHuman() {
 		return nil, errors.New("only a human can force a transition")
@@ -181,11 +181,17 @@ func (p *Project) MoveTask(a Actor, m Move) (*Task, error) {
 	}
 	var ran []CheckRan
 	var failed *CheckRan
+	var actionsRan []ActionRan
+	var actionFailed *ActionRan
+	var actionErr error
 	if !m.Force {
 		if err := p.checkTransition(s, t, tr, w.Statuses[tr.To]); err != nil {
 			return nil, err
 		}
 		ran, failed = p.runChecks(t, tr)
+		if failed == nil {
+			actionsRan, actionFailed, actionErr = p.runActions(t, tr)
+		}
 	}
 	sinceSeq := t.SinceSeq
 	_, err = p.Log.Transact(func(events []eventlog.Event) ([]eventlog.Event, error) {
@@ -198,7 +204,7 @@ func (p *Project) MoveTask(a Actor, m Move) (*Task, error) {
 			return nil, err
 		}
 		if t.SinceSeq != sinceSeq {
-			return nil, fmt.Errorf("%s moved to %s while a check ran; the move is refused, try again", t.ID, t.Status)
+			return nil, fmt.Errorf("%s moved to %s while a check or an action ran; the move is refused, try again", t.ID, t.Status)
 		}
 		var added []eventlog.Event
 		for _, r := range ran {
@@ -208,7 +214,14 @@ func (p *Project) MoveTask(a Actor, m Move) (*Task, error) {
 			}
 			added = append(added, e)
 		}
-		if failed != nil {
+		for _, r := range actionsRan {
+			e, err := p.event(a, TypeActionRan, t.ID, r)
+			if err != nil {
+				return nil, err
+			}
+			added = append(added, e)
+		}
+		if failed != nil || actionFailed != nil {
 			return added, nil
 		}
 		e, err := p.event(a, TypeTaskMoved, t.ID, TaskMoved{
@@ -232,6 +245,9 @@ func (p *Project) MoveTask(a Actor, m Move) (*Task, error) {
 	}
 	if failed != nil {
 		return nil, checkFailedError(*failed)
+	}
+	if actionErr != nil {
+		return nil, actionErr
 	}
 	s, err = p.State()
 	if err != nil {
@@ -446,6 +462,9 @@ func (p *Project) Options(s *State, t *Task, a Actor) []Option {
 				o.Info = append(o.Info, fmt.Sprintf("check: %s runs at the time of the move", v.Check))
 			}
 		}
+		if len(tr.Actions) > 0 && allBuilt(tr.Actions) {
+			o.Info = append(o.Info, fmt.Sprintf("actions: %s run at the time of the move", strings.Join(tr.Actions, ", ")))
+		}
 		out = append(out, o)
 	}
 	return append(out, p.askOptions(w, t, a)...)
@@ -494,7 +513,8 @@ func checkRestrict(a Actor, tr profile.Transition) (override bool, err error) {
 	return false, fmt.Errorf("only %s can move a task to %s; you are %s", strings.Join(tr.Restrict, " or "), tr.To, a.Name)
 }
 
-// checkTransition does a check of each validator of tr. It refuses the
+// checkTransition does a check of each validator of tr, and refuses each
+// action of tr that [builtActions] does not know. It refuses the other
 // features that the engine does not do at this time.
 func (p *Project) checkTransition(s *State, t *Task, tr profile.Transition, to profile.Status) error {
 	var errs []error
@@ -521,8 +541,10 @@ func (p *Project) checkTransition(s *State, t *Task, tr profile.Transition, to p
 			errs = append(errs, fmt.Errorf("validator %q: %w", v.Kind(), ErrNotImplemented))
 		}
 	}
-	if len(tr.Actions) > 0 {
-		errs = append(errs, fmt.Errorf("actions %s: %w", strings.Join(tr.Actions, ", "), ErrNotImplemented))
+	for _, name := range tr.Actions {
+		if _, ok := builtActions[name]; !ok {
+			errs = append(errs, fmt.Errorf("action %q: %w", name, ErrNotImplemented))
+		}
 	}
 	if len(to.Holds) > 0 {
 		errs = append(errs, fmt.Errorf("status %s holds %s, and leases are %w", tr.To, strings.Join(to.Holds, ", "), ErrNotImplemented))

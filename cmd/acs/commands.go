@@ -54,6 +54,7 @@ func runInit(dir string, args []string) error {
 	fs.StringVar(&cfg.Prefix, "prefix", "", "prefix of task IDs, for example ACS")
 	fs.StringVar(&cfg.Profile, "profile", "", "profile path, or a profile name in ~/.config/acs/profiles")
 	fs.StringVar(&cfg.Workdir, "workdir", "", "directory of the project's code")
+	fs.StringVar(&cfg.Worktrees, "worktrees", "", "directory for task worktrees (default: workdir-worktrees)")
 	fs.StringVar(&cfg.Checkpoint, "checkpoint", "", "push, local or off (default push)")
 	if err := parseNone(fs, args); err != nil {
 		return err
@@ -147,6 +148,12 @@ func runShow(dir string, args []string) error {
 	fmt.Printf("%s  %s\n", t.ID, t.Title)
 	fmt.Printf("type %s, workflow %s\n", t.Type, t.Workflow)
 	fmt.Printf("status %s (%s, owner %s) since %s\n", t.Status, st.Category, orNone(st.Owner), t.Since.UTC().Format("2006-01-02 15:04Z"))
+	if t.Workdir != "" {
+		fmt.Printf("workdir %s\n", t.Workdir)
+	}
+	if t.Branch != "" {
+		fmt.Printf("branch %s\n", t.Branch)
+	}
 	if len(t.BlockedBy) > 0 {
 		fmt.Printf("blocked by %s\n", strings.Join(t.BlockedBy, ", "))
 	}
@@ -220,13 +227,13 @@ func runPrompt(dir string, args []string) error {
 
 func runSpawn(dir string, args []string) error {
 	fs := newFlags("spawn")
-	cwd := fs.String("cwd", "", "the task's worktree: the directory to start the session in")
+	cwd := fs.String("cwd", "", "the task's worktree: the directory to start the session in (default: the task's workdir)")
 	mode := fs.String("permission-mode", "", "permission mode for the session (default "+board.DefaultPermissionMode()+"; known: "+strings.Join(board.PermissionModes(), ", ")+")")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
 	}
-	if err := exactly(1, pos, "acs spawn ID --cwd DIR [--permission-mode MODE]"); err != nil {
+	if err := exactly(1, pos, "acs spawn ID [--cwd DIR] [--permission-mode MODE]"); err != nil {
 		return err
 	}
 	p, err := load(dir)
@@ -241,8 +248,12 @@ func runSpawn(dir string, args []string) error {
 	if err != nil {
 		return err
 	}
+	spawnCwd := *cwd
+	if spawnCwd == "" {
+		spawnCwd = t.Workdir
+	}
 	backend := board.DefaultBackend()
-	res, err := p.Spawn(context.Background(), backend, t, *cwd, *mode)
+	res, err := p.Spawn(context.Background(), backend, t, spawnCwd, *mode)
 	if err != nil {
 		return err
 	}

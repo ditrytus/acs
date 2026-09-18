@@ -41,6 +41,7 @@ type Config struct {
 	Prefix     string `yaml:"prefix"`
 	Profile    string `yaml:"profile"`
 	Workdir    string `yaml:"workdir,omitempty"`
+	Worktrees  string `yaml:"worktrees,omitempty"`
 	Checkpoint string `yaml:"checkpoint,omitempty"`
 	Remote     string `yaml:"remote,omitempty"`
 }
@@ -121,10 +122,30 @@ type Project struct {
 	// command. Zero keeps the default; tests set it to run a short time
 	// limit.
 	checkTimeout time.Duration
+
+	// actionDelay, when set, is a pause that runAction takes before it does
+	// an action's own work. Zero (the default) adds no delay; a test sets it
+	// to widen the window in which it can observe that the log lock is free
+	// while an action runs.
+	actionDelay time.Duration
 }
 
 // Source returns the CloudEvents source of the events of the project.
 func (p *Project) Source() string { return "/acs/" + p.Config.Name }
+
+// WorktreesDir returns the directory where worktree.create makes a task's
+// worktree. [Config.Worktrees] names it; the default is the project's
+// workdir with "-worktrees" appended, beside it. Like [Config.Workdir],
+// a relative path resolves against the project root.
+func (p *Project) WorktreesDir() string {
+	if p.Config.Worktrees == "" {
+		return p.workdirOrRoot() + "-worktrees"
+	}
+	if filepath.IsAbs(p.Config.Worktrees) {
+		return p.Config.Worktrees
+	}
+	return filepath.Join(p.Root, p.Config.Worktrees)
+}
 
 // BoardPath returns the path of the rendered board.
 func (p *Project) BoardPath() string { return filepath.Join(p.Root, BoardFile) }

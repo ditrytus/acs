@@ -121,6 +121,7 @@ func TestInvalidProfiles(t *testing.T) {
 		{"unknown approval", "restrict: dev}", "restrict: dev, validate: [approval: robot]}", `approval "robot"`},
 		{"missing workflow", "feature: w}", "feature: nope}", `workflow "nope" does not exist`},
 		{"unknown resource", "owner: dev}", "owner: dev, holds: [env]}", `resource "env"`},
+		{"unknown action", "restrict: dev}", "restrict: dev, actions: [nope.action]}", `action "nope.action" is not known`},
 		{"interrupt not frozen", "category: todo, owner: dev}", "category: todo, owner: dev, interrupt: decision}", "category frozen"},
 		{"no restrict and no on", "restrict: dev}", "}", "no restrict and no on"},
 		{"reserved agent name", "agents: {dev:", "agents: {system: {model: x}, dev:", "reserved"},
