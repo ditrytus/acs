@@ -1,0 +1,369 @@
+package board
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/ditrytus/acs/internal/eventlog"
+)
+
+// checkProfileYAML is a small workflow with one transition that a check
+// validator guards ("new" to "done"), and one that does not ("new" to
+// "other"), so a test can move a task away while a check on the first
+// transition is still running.
+func checkProfileYAML(cmd string) string {
+	return fmt.Sprintf(`
+profile: check
+task_types: {feature: delivery}
+workflows:
+  delivery:
+    statuses:
+      new:   {category: todo, owner: coordinator}
+      other: {category: todo, owner: coordinator}
+      done:  {category: done, final: true}
+    transitions:
+      - {from: new, to: done, restrict: [coordinator, human], validate: [check: %q]}
+      - {from: new, to: other, restrict: [coordinator, human]}
+`, cmd)
+}
+
+func checkProject(t *testing.T, cmd string) *Project {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "profile.yaml")
+	if err := os.WriteFile(path, []byte(checkProfileYAML(cmd)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return newProject(t, path)
+}
+
+// checkProjectWithWorkdir is like [checkProject], but it also sets the
+// project's configured workdir, for the directory-order tests.
+func checkProjectWithWorkdir(t *testing.T, cmd, workdir string) *Project {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "profile.yaml")
+	if err := os.WriteFile(path, []byte(checkProfileYAML(cmd)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := Init(t.TempDir(), Config{Name: "test", Prefix: "T", Profile: abs, Checkpoint: CheckpointOff, Workdir: workdir}, noEnv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// checkRanDir returns the Dir of the first check.ran event of task id.
+func checkRanDir(t *testing.T, p *Project, id string) string {
+	t.Helper()
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range s.Tasks[id].Events {
+		if e.ShortType() == TypeCheckRan {
+			var d CheckRan
+			if err := e.DecodeData(&d); err != nil {
+				t.Fatal(err)
+			}
+			return d.Dir
+		}
+	}
+	t.Fatal("no check.ran event")
+	return ""
+}
+
+func TestCheckValidatorPassPermitsMoveAndOrdersEvents(t *testing.T) {
+	p := checkProject(t, "true")
+	task := mustCreate(t, p, "work")
+
+	moved, err := p.MoveTask(coordinator, Move{ID: task.ID, To: "done"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if moved.Status != "done" {
+		t.Errorf("status = %s, want done", moved.Status)
+	}
+	events := moved.Events
+	if len(events) != 3 {
+		t.Fatalf("events = %d, want 3 (created, check.ran, moved): %+v", len(events), events)
+	}
+	if events[1].ShortType() != TypeCheckRan || events[2].ShortType() != TypeTaskMoved {
+		t.Fatalf("event order = %s, %s; want check.ran before task.moved", events[1].ShortType(), events[2].ShortType())
+	}
+	var d CheckRan
+	if err := events[1].DecodeData(&d); err != nil {
+		t.Fatal(err)
+	}
+	if !d.Pass || d.ExitCode != 0 || d.Command != "true" {
+		t.Errorf("check.ran = %+v", d)
+	}
+}
+
+func TestCheckValidatorFailRefusesMoveAndRecordsTheRun(t *testing.T) {
+	p := checkProject(t, "echo boom; exit 3")
+	task := mustCreate(t, p, "work")
+
+	_, err := p.MoveTask(coordinator, Move{ID: task.ID, To: "done"})
+	if err == nil || !strings.Contains(err.Error(), "exit code 3") || !strings.Contains(err.Error(), "boom") {
+		t.Fatalf("err = %v, want it to name the exit code and the output", err)
+	}
+
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tt := s.Tasks[task.ID]
+	if tt.Status != "new" {
+		t.Errorf("status = %s, want new (unchanged)", tt.Status)
+	}
+	var found bool
+	for _, e := range tt.Events {
+		if e.ShortType() == TypeTaskMoved {
+			t.Error("no move event must be written when a check fails")
+		}
+		if e.ShortType() == TypeCheckRan {
+			found = true
+			var d CheckRan
+			if err := e.DecodeData(&d); err != nil {
+				t.Fatal(err)
+			}
+			if d.Pass || d.ExitCode != 3 || !strings.Contains(d.Output, "boom") {
+				t.Errorf("check.ran = %+v", d)
+			}
+		}
+	}
+	if !found {
+		t.Error("no check.ran event was written")
+	}
+}
+
+func TestForceSkipsTheCheckCommand(t *testing.T) {
+	marker := filepath.Join(t.TempDir(), "ran")
+	p := checkProject(t, "touch "+marker)
+	task := mustCreate(t, p, "work")
+
+	if _, err := p.MoveTask(human, Move{ID: task.ID, To: "done", Force: true}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Error("the check command ran despite --force")
+	}
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range s.Tasks[task.ID].Events {
+		if e.ShortType() == TypeCheckRan {
+			t.Error("no check.ran event must be written when a human forces the move")
+		}
+	}
+}
+
+func TestCheckDoesNotHoldTheLogLockWhileItRuns(t *testing.T) {
+	p := checkProject(t, "sleep 0.3")
+	task := mustCreate(t, p, "work")
+
+	moveDone := make(chan error, 1)
+	go func() {
+		_, err := p.MoveTask(coordinator, Move{ID: task.ID, To: "done"})
+		moveDone <- err
+	}()
+	time.Sleep(50 * time.Millisecond)
+
+	noteDone := make(chan error, 1)
+	go func() { noteDone <- p.NoteTask(coordinator, task.ID, "still free") }()
+	select {
+	case err := <-noteDone:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(200 * time.Millisecond):
+		t.Fatal("NoteTask blocked while a check ran; the log lock must be free")
+	}
+	if err := <-moveDone; err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestCheckRefusesIfTheStatusChangesWhileItRuns(t *testing.T) {
+	p := checkProject(t, "sleep 0.3")
+	task := mustCreate(t, p, "work")
+
+	moveErr := make(chan error, 1)
+	go func() {
+		_, err := p.MoveTask(coordinator, Move{ID: task.ID, To: "done"})
+		moveErr <- err
+	}()
+	time.Sleep(50 * time.Millisecond)
+	mustMove(t, p, coordinator, task.ID, "other")
+
+	if err := <-moveErr; err == nil {
+		t.Error("the move must be refused because the status changed while the check ran")
+	}
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tt := s.Tasks[task.ID]
+	if tt.Status != "other" {
+		t.Errorf("status = %s, want other", tt.Status)
+	}
+	for _, e := range tt.Events {
+		if e.ShortType() != TypeTaskMoved {
+			continue
+		}
+		var d TaskMoved
+		if err := e.DecodeData(&d); err != nil {
+			t.Fatal(err)
+		}
+		if d.To == "done" {
+			t.Error("no move event to done must be written")
+		}
+	}
+}
+
+func TestCheckTimeLimitKillsTheProcessGroup(t *testing.T) {
+	marker := filepath.Join(t.TempDir(), "child-survived")
+	cmd := fmt.Sprintf("(sleep 0.3 && touch %s) & sleep 5", marker)
+	p := checkProject(t, cmd)
+	p.checkTimeout = 100 * time.Millisecond
+	task := mustCreate(t, p, "work")
+
+	start := time.Now()
+	_, err := p.MoveTask(coordinator, Move{ID: task.ID, To: "done"})
+	if err == nil {
+		t.Fatal("a check that runs past the time limit must fail")
+	}
+	if elapsed := time.Since(start); elapsed > 2*time.Second {
+		t.Errorf("MoveTask took %v, want it to return soon after the time limit", elapsed)
+	}
+
+	time.Sleep(500 * time.Millisecond)
+	if _, err := os.Stat(marker); err == nil {
+		t.Error("a child process survived the time limit; the whole process group must be killed")
+	}
+
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var found bool
+	for _, e := range s.Tasks[task.ID].Events {
+		if e.ShortType() != TypeCheckRan {
+			continue
+		}
+		found = true
+		var d CheckRan
+		if err := e.DecodeData(&d); err != nil {
+			t.Fatal(err)
+		}
+		if !d.TimedOut {
+			t.Error("timed_out is not recorded")
+		}
+		if d.Pass {
+			t.Error("a check that the time limit kills must not pass")
+		}
+	}
+	if !found {
+		t.Error("no check.ran event was written")
+	}
+}
+
+func TestCheckDirFallsBackToTheProjectWorkdir(t *testing.T) {
+	gitEnv(t)
+	workdir := t.TempDir()
+	git(t, workdir, "init", "-q", "-b", "main")
+
+	p := checkProjectWithWorkdir(t, "true", workdir)
+	task := mustCreate(t, p, "work")
+	t.Chdir(t.TempDir()) // the caller is not in any worktree of workdir
+
+	if _, err := p.MoveTask(coordinator, Move{ID: task.ID, To: "done"}); err != nil {
+		t.Fatal(err)
+	}
+	want, err := filepath.Abs(workdir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := checkRanDir(t, p, task.ID); got != want {
+		t.Errorf("dir = %s, want the project workdir %s", got, want)
+	}
+}
+
+func TestCheckDirUsesTheCallersWorktreeOfTheProjectWorkdir(t *testing.T) {
+	gitEnv(t)
+	base := t.TempDir()
+	repo := filepath.Join(base, "repo")
+	if err := os.MkdirAll(repo, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	git(t, repo, "init", "-q", "-b", "main")
+	if err := os.WriteFile(filepath.Join(repo, "f"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	git(t, repo, "add", "f")
+	git(t, repo, "commit", "-q", "-m", "init")
+	wt := filepath.Join(base, "wt")
+	git(t, repo, "worktree", "add", "-q", "--detach", wt)
+
+	p := checkProjectWithWorkdir(t, "true", repo)
+	task := mustCreate(t, p, "work")
+	t.Chdir(wt)
+
+	if _, err := p.MoveTask(coordinator, Move{ID: task.ID, To: "done"}); err != nil {
+		t.Fatal(err)
+	}
+	want, err := filepath.Abs(wt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := checkRanDir(t, p, task.ID); got != want {
+		t.Errorf("dir = %s, want the caller's worktree %s", got, want)
+	}
+}
+
+func TestOptionsShowACheckValidatorAsInfoNotBlocked(t *testing.T) {
+	p := checkProject(t, "true")
+	task := mustCreate(t, p, "work")
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var opt *Option
+	for _, o := range p.Options(s, s.Tasks[task.ID], coordinator) {
+		if o.Transition.To == "done" {
+			o := o
+			opt = &o
+		}
+	}
+	if opt == nil {
+		t.Fatal("no option to done")
+	}
+	if len(opt.Blocked) > 0 {
+		t.Errorf("a check validator must not block the option in advance: %v", opt.Blocked)
+	}
+	if len(opt.Info) != 1 || !strings.Contains(opt.Info[0], `check: true runs at the time of the move`) {
+		t.Errorf("info = %v", opt.Info)
+	}
+}
+
+func TestDescribeShowsACheckRun(t *testing.T) {
+	e, _ := eventlog.New(TypeCheckRan, "T-1", CheckRan{Command: "make check", Pass: true, ExitCode: 0, Duration: "1.2s"})
+	e.Actor = "developer"
+	if d := Describe(e); !strings.Contains(d, "ran check on **T-1**: `make check` passed (exit 0, 1.2s)") {
+		t.Errorf("Describe = %q", d)
+	}
+
+	e2, _ := eventlog.New(TypeCheckRan, "T-1", CheckRan{Command: "make check", Pass: false, ExitCode: 1, Duration: "1s", TimedOut: true})
+	e2.Actor = "developer"
+	if d := Describe(e2); !strings.Contains(d, "failed (exit 1, 1s), the time limit ended it") {
+		t.Errorf("Describe = %q", d)
+	}
+}

@@ -178,6 +178,9 @@ func runShow(dir string, args []string) error {
 			for _, b := range o.Blocked {
 				fmt.Printf("       not now: %s\n", b)
 			}
+			for _, i := range o.Info {
+				fmt.Printf("       %s\n", i)
+			}
 		}
 	}
 	fmt.Println("\nhistory:")

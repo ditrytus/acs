@@ -16,6 +16,7 @@ const (
 	TypeTaskAsked      = "task.asked"
 	TypeTaskAnswered   = "task.answered"
 	TypeApprovalGiven  = "approval.given"
+	TypeCheckRan       = "check.ran"
 )
 
 // ProjectCreated is the data of a project.created event.
@@ -83,6 +84,20 @@ type TaskAnswered struct {
 // only the events whose actor is human.
 type ApprovalGiven struct {
 	Note string `json:"note,omitempty"`
+}
+
+// CheckRan is the data of a check.ran event: one run of a check validator's
+// command, whether it passed or failed. Output is the tail of the combined
+// standard output and standard error: the last 20 lines, 2 KB at most.
+type CheckRan struct {
+	Command  string `json:"command"`
+	Dir      string `json:"dir"`
+	Commit   string `json:"commit,omitempty"`
+	Pass     bool   `json:"pass"`
+	ExitCode int    `json:"exit_code"`
+	Duration string `json:"duration"`
+	TimedOut bool   `json:"timed_out,omitempty"`
+	Output   string `json:"output,omitempty"`
 }
 
 // A Task is the current state of one task.
@@ -220,6 +235,16 @@ func (s *State) apply(e eventlog.Event) error {
 		t.Events = append(t.Events, e)
 	case TypeApprovalGiven:
 		var d ApprovalGiven
+		if err := e.DecodeData(&d); err != nil {
+			return err
+		}
+		t, err := s.Task(e.Subject)
+		if err != nil {
+			return err
+		}
+		t.Events = append(t.Events, e)
+	case TypeCheckRan:
+		var d CheckRan
 		if err := e.DecodeData(&d); err != nil {
 			return err
 		}
