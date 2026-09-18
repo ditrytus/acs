@@ -329,6 +329,76 @@ func TestCheckDirUsesTheCallersWorktreeOfTheProjectWorkdir(t *testing.T) {
 	}
 }
 
+func TestCheckDirExpandsHomeInTheWorkdirAndUsesTheCallersWorktree(t *testing.T) {
+	gitEnv(t)
+	base := t.TempDir()
+	t.Setenv("HOME", base)
+	repo := filepath.Join(base, "repo")
+	if err := os.MkdirAll(repo, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	git(t, repo, "init", "-q", "-b", "main")
+	if err := os.WriteFile(filepath.Join(repo, "f"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	git(t, repo, "add", "f")
+	git(t, repo, "commit", "-q", "-m", "init")
+	wt := filepath.Join(base, "wt")
+	git(t, repo, "worktree", "add", "-q", "--detach", wt)
+
+	p := checkProjectWithWorkdir(t, "true", "~/repo")
+	task := mustCreate(t, p, "work")
+	t.Chdir(wt)
+
+	if _, err := p.MoveTask(coordinator, Move{ID: task.ID, To: "done"}); err != nil {
+		t.Fatal(err)
+	}
+	want, err := filepath.Abs(wt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := checkRanDir(t, p, task.ID); got != want {
+		t.Errorf("dir = %s, want the caller's worktree %s", got, want)
+	}
+}
+
+func TestCheckOnAMissingWorkdirGivesAClearMessage(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "does-not-exist")
+
+	p := checkProjectWithWorkdir(t, "true", missing)
+	task := mustCreate(t, p, "work")
+
+	_, err := p.MoveTask(coordinator, Move{ID: task.ID, To: "done"})
+	if err == nil || !strings.Contains(err.Error(), missing) || !strings.Contains(err.Error(), "does not exist") || !strings.Contains(err.Error(), "workdir") {
+		t.Fatalf("err = %v, want it to name the resolved directory %q and the acs.yaml field", err, missing)
+	}
+
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var found bool
+	for _, e := range s.Tasks[task.ID].Events {
+		if e.ShortType() != TypeCheckRan {
+			continue
+		}
+		found = true
+		var d CheckRan
+		if err := e.DecodeData(&d); err != nil {
+			t.Fatal(err)
+		}
+		if d.Pass {
+			t.Error("a check on a missing workdir must not pass")
+		}
+		if !strings.Contains(d.Output, missing) {
+			t.Errorf("check.ran output = %q, want it to name %q", d.Output, missing)
+		}
+	}
+	if !found {
+		t.Error("no check.ran event was written")
+	}
+}
+
 func TestOptionsShowACheckValidatorAsInfoNotBlocked(t *testing.T) {
 	p := checkProject(t, "true")
 	task := mustCreate(t, p, "work")
