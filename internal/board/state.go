@@ -100,6 +100,16 @@ type CheckRan struct {
 	Output   string `json:"output,omitempty"`
 }
 
+// contentEventVerbs names the verb that a stale-approval message uses for
+// each content event: an event that changes what a task says. An approval,
+// a check result, a session event, and an ask or its answer are not content
+// events, because they record something about the task without changing
+// it. This is the one set of content events; a later one, such as an edit,
+// needs only an addition here.
+var contentEventVerbs = map[string]string{
+	TypeTaskNoted: "noted",
+}
+
 // A Task is the current state of one task.
 type Task struct {
 	ID        string
@@ -115,18 +125,47 @@ type Task struct {
 	LastNote  string
 	ReturnTo  string // the status to return to, while an interrupt status is current
 	WaitingOn string // the task that a task interrupt waits for
+	Approvals map[string]*taskApproval
 	Events    []eventlog.Event
 }
 
-// ApprovedSince reports whether an approval.given event with actor kind
-// exists after the event that put the task in its current status.
+// taskApproval is the most recent approval.given event for one actor kind
+// since the task entered its current status, and the content event that
+// canceled it, if any.
+type taskApproval struct {
+	Given  eventlog.Event
+	Stale  eventlog.Event
+	Staled bool
+}
+
+// ApprovedSince reports whether kind's approval since the task entered its
+// current status still counts.
 func (t *Task) ApprovedSince(kind string) bool {
-	for _, e := range t.Events {
-		if e.Seq() > t.SinceSeq && e.ShortType() == TypeApprovalGiven && e.Actor == kind {
-			return true
+	a, ok := t.Approvals[kind]
+	return ok && !a.Staled
+}
+
+// StaleApproval returns kind's approval.given event and the content event
+// that canceled it, since the task entered its current status. ok is false
+// if there is no such approval, or if it still counts.
+func (t *Task) StaleApproval(kind string) (given, stale eventlog.Event, ok bool) {
+	a, exists := t.Approvals[kind]
+	if !exists || !a.Staled {
+		return eventlog.Event{}, eventlog.Event{}, false
+	}
+	return a.Given, a.Stale, true
+}
+
+// staleApprovals cancels every approval on t whose actor differs from the
+// actor of content event e: an approval counts only if no later event with
+// the task as its subject has a different actor, and a later event from the
+// approver itself does not cancel it.
+func (t *Task) staleApprovals(e eventlog.Event) {
+	for kind, a := range t.Approvals {
+		if !a.Staled && kind != e.Actor {
+			t.Approvals[kind] = &taskApproval{Given: a.Given, Stale: e, Staled: true}
 		}
 	}
-	return false
 }
 
 // A State is the current state of a project: the fold of its full log.
@@ -169,7 +208,8 @@ func (s *State) apply(e eventlog.Event) error {
 		s.Tasks[d.ID] = &Task{
 			ID: d.ID, Title: d.Title, Type: d.Type, Workflow: d.Workflow,
 			Status: d.Status, BlockedBy: d.BlockedBy, Body: d.Body,
-			Created: e.Time, Since: e.Time, SinceSeq: e.Seq(), Events: []eventlog.Event{e},
+			Created: e.Time, Since: e.Time, SinceSeq: e.Seq(),
+			Approvals: map[string]*taskApproval{}, Events: []eventlog.Event{e},
 		}
 		s.Order = append(s.Order, d.ID)
 	case TypeTaskMoved:
@@ -185,6 +225,7 @@ func (s *State) apply(e eventlog.Event) error {
 			return fmt.Errorf("task %s is in %s, not %s", t.ID, t.Status, d.From)
 		}
 		t.Status, t.Since, t.SinceSeq = d.To, e.Time, e.Seq()
+		t.Approvals = map[string]*taskApproval{}
 		t.Events = append(t.Events, e)
 	case TypeTaskNoted:
 		var d TaskNoted
@@ -211,6 +252,7 @@ func (s *State) apply(e eventlog.Event) error {
 		}
 		t.Status, t.Since, t.SinceSeq = d.To, e.Time, e.Seq()
 		t.ReturnTo, t.WaitingOn = d.From, d.BlockedBy
+		t.Approvals = map[string]*taskApproval{}
 		if d.Question != "" {
 			t.LastNote = d.Question
 		}
@@ -229,6 +271,7 @@ func (s *State) apply(e eventlog.Event) error {
 		}
 		t.Status, t.Since, t.SinceSeq = d.To, e.Time, e.Seq()
 		t.ReturnTo, t.WaitingOn = "", ""
+		t.Approvals = map[string]*taskApproval{}
 		if d.Answer != "" {
 			t.LastNote = d.Answer
 		}
@@ -242,6 +285,7 @@ func (s *State) apply(e eventlog.Event) error {
 		if err != nil {
 			return err
 		}
+		t.Approvals[e.Actor] = &taskApproval{Given: e}
 		t.Events = append(t.Events, e)
 	case TypeCheckRan:
 		var d CheckRan
@@ -253,6 +297,11 @@ func (s *State) apply(e eventlog.Event) error {
 			return err
 		}
 		t.Events = append(t.Events, e)
+	}
+	if _, ok := contentEventVerbs[e.ShortType()]; ok {
+		if t, ok := s.Tasks[e.Subject]; ok {
+			t.staleApprovals(e)
+		}
 	}
 	return nil
 }

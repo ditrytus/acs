@@ -508,7 +508,12 @@ func (p *Project) checkTransition(s *State, t *Task, tr profile.Transition, to p
 			}
 		case "approval":
 			if !t.ApprovedSince(v.Approval) {
-				errs = append(errs, fmt.Errorf("no %s approval since the task entered %s; use acs approve", v.Approval, t.Status))
+				if given, stale, ok := t.StaleApproval(v.Approval); ok {
+					errs = append(errs, fmt.Errorf("the approval from %s (#%d) is stale: %s %s on %s after it (#%d); approve again",
+						v.Approval, given.Seq(), stale.Actor, contentEventVerbs[stale.ShortType()], t.ID, stale.Seq()))
+				} else {
+					errs = append(errs, fmt.Errorf("no %s approval since the task entered %s; use acs approve", v.Approval, t.Status))
+				}
 			}
 		case "check":
 			// [Project.runChecks] runs it, outside the log lock.

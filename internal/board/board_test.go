@@ -290,6 +290,101 @@ func TestApprovalMustBeGivenSinceTheCurrentStatusStarted(t *testing.T) {
 	}
 }
 
+func TestNoteFromADifferentActorMakesAnApprovalStale(t *testing.T) {
+	p := approvalProject(t)
+	task := mustCreate(t, p, "work")
+	architect := Actor{Name: "architect"}
+
+	if err := p.ApproveTask(human, task.ID, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.NoteTask(architect, task.ID, "spec: changed the goal"); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err := p.MoveTask(coordinator, Move{ID: task.ID, To: "done"})
+	if err == nil {
+		t.Fatal("a later note from a different actor must make the approval stale")
+	}
+	for _, want := range []string{"the approval from human", "is stale", "architect noted on " + task.ID, "approve again"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Fatalf("err = %v, want it to contain %q", err, want)
+		}
+	}
+
+	// A new approval clears the staleness.
+	if err := p.ApproveTask(human, task.ID, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.MoveTask(coordinator, Move{ID: task.ID, To: "done"}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestNoteFromTheApproverDoesNotMakeItsApprovalStale(t *testing.T) {
+	p := approvalProject(t)
+	task := mustCreate(t, p, "work")
+
+	if err := p.ApproveTask(human, task.ID, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.NoteTask(human, task.ID, "still working on it"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.MoveTask(coordinator, Move{ID: task.ID, To: "done"}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestNoteOnADifferentTaskDoesNotMakeAnApprovalStale(t *testing.T) {
+	p := approvalProject(t)
+	task := mustCreate(t, p, "work")
+	other := mustCreate(t, p, "other work")
+	architect := Actor{Name: "architect"}
+
+	if err := p.ApproveTask(human, task.ID, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.NoteTask(architect, other.ID, "unrelated"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.MoveTask(coordinator, Move{ID: task.ID, To: "done"}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestOptionsNameAStaleApprovalAmongTheBlockedReasons(t *testing.T) {
+	p := approvalProject(t)
+	task := mustCreate(t, p, "work")
+	architect := Actor{Name: "architect"}
+
+	if err := p.ApproveTask(human, task.ID, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.NoteTask(architect, task.ID, "spec: changed the goal"); err != nil {
+		t.Fatal(err)
+	}
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var found bool
+	for _, o := range p.Options(s, s.Tasks[task.ID], coordinator) {
+		if o.Transition.To != "done" {
+			continue
+		}
+		for _, b := range o.Blocked {
+			if strings.Contains(b, "is stale") {
+				found = true
+			}
+		}
+	}
+	if !found {
+		t.Error("acs show must list the stale approval among the reasons the move to done is blocked")
+	}
+}
+
 func TestApproveTaskRefusesAnUnknownTask(t *testing.T) {
 	p := approvalProject(t)
 	if err := p.ApproveTask(human, "T-9", ""); err == nil {
