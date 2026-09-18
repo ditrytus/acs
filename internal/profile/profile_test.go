@@ -128,6 +128,7 @@ func TestInvalidProfiles(t *testing.T) {
 		{"unknown harness", "profile: t", "profile: t\nharness: not-a-harness", `harness: "not-a-harness" is not known`},
 		{"unknown agent harness", "model: sonnet}}", "model: sonnet, harness: not-a-harness}}", `harness "not-a-harness" is not known`},
 		{"unknown excerpt", "owner: dev}", "owner: dev, excerpt: comment}", `excerpt "comment"`},
+		{"limit below 1", "model: sonnet}}", "model: sonnet, limit: 0}}", "limit must be 1 or more"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

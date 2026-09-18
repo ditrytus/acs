@@ -98,11 +98,13 @@ type Tracker struct {
 	Sync    string `yaml:"sync"`
 }
 
-// An Agent is one agent type.
+// An Agent is one agent type. Limit caps how many tasks may count against
+// the type at once, across every workflow; nil means no limit.
 type Agent struct {
 	Model   string `yaml:"model"`
 	Prompt  string `yaml:"prompt"`
 	Harness string `yaml:"harness"`
+	Limit   *int   `yaml:"limit"`
 }
 
 // A Resource is one shared resource type.
@@ -295,6 +297,9 @@ func (p *Profile) Validate() error {
 		}
 		if a.Harness != "" && !slices.Contains(harness.Names(), a.Harness) {
 			add("agents.%s: harness %q is not known (known: %s)", name, a.Harness, strings.Join(harness.Names(), ", "))
+		}
+		if a.Limit != nil && *a.Limit < 1 {
+			add("agents.%s: limit must be 1 or more", name)
 		}
 	}
 	for name, r := range p.Resources {
