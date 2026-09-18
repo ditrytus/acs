@@ -115,6 +115,13 @@ A transition has these parts:
 
 An `approval` validator names an actor, for example `approval: human`. It passes when the log has an approval from that actor, recorded after the task entered its current status. `acs approve ID` records an approval as the actor that runs it.
 
+A note on the task, after the approval, can make the approval stale.
+
+- A note from an actor other than the approver, after the approval, cancels it.
+- A note from the approver itself does not cancel its own approval.
+- `acs move` and `acs show` name the stale approval and the note that canceled it.
+- Give the approval again to clear the staleness.
+
 A `check` validator names a shell command, for example `check: make check`. `acs move` runs the command through `sh -c`. The command gets the environment of the caller, plus `ACS_TASK` and `ACS_BOARD`. `acs` finds the directory for the command in this order:
 
 - the workdir of the task, when the engine has one (ACS-10 adds this).
