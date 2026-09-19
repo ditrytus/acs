@@ -1,0 +1,30 @@
+T-3  Add the "quote" parser, and comma handling
+type feature, workflow delivery
+status in-progress (active, owner developer) since 2026-01-02 09:05Z
+workdir /work/T-3
+branch t-3-add-the-quote-parser
+blocked by T-1, T-2
+
+Implement the LL(1) parser.
+
+See the design doc.
+
+last note: working on the tokenizer
+
+transitions for developer:
+  -> review  (developer)
+       check: true runs at the time of the move
+  -> blocked  (developer, coordinator)
+  -> dropped  (human)
+       not now: only human can move a task to dropped; you are developer
+  ask -> awaiting-decision  (developer)
+  ask --blocked-by -> awaiting-task  (developer)
+
+history:
+  #9 2026-01-02 09:00Z human created **T-3** Add the "quote" parser, and comma handling
+  #11 2026-01-02 09:05Z coordinator moved **T-3** new → in-progress
+  #12 2026-01-02 09:10Z developer started a session on **T-3**: /work/T-3
+  #13 2026-01-02 09:20Z developer waits for input on **T-3**, in its own window: Claude needs your permission
+  #14 2026-01-02 09:30Z developer finished a turn on **T-3**: implemented the tokenizer
+  #15 2026-01-02 09:35Z developer noted on **T-3**: working on the tokenizer
+  #16 2026-01-02 09:36Z coordinator ran action on **T-3**: `worktree.create` passed (90ms)

@@ -1,0 +1,4 @@
+T-1  done         prep task
+T-2  new          stuck task
+T-3  in-progress  Add the "quote" parser, and comma handling
+T-4  new          depends on the parser

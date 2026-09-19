@@ -173,7 +173,16 @@ func runEdit(dir string, args []string) error {
 }
 
 func runList(dir string, args []string) error {
-	if err := parseNone(newFlags("list"), args); err != nil {
+	fs := newFlags("list")
+	var output string
+	fs.StringVar(&output, "o", "", "output format: table (default), yaml, json or csv")
+	fs.StringVar(&output, "output", "", "same as -o")
+	full := fs.Bool("full", false, "yaml and json only: also include each task's body and history")
+	if err := parseNone(fs, args); err != nil {
+		return err
+	}
+	format, err := parseFormat(output, "table", "yaml", "json", "csv")
+	if err != nil {
 		return err
 	}
 	p, err := load(dir)
@@ -184,22 +193,48 @@ func runList(dir string, args []string) error {
 	if err != nil {
 		return err
 	}
-	tw := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
-	for _, id := range s.Order {
-		t := s.Tasks[id]
-		fmt.Fprintf(tw, "%s\t%s\t%s\n", t.ID, t.Status, t.Title)
+	if format == "table" {
+		tw := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
+		for _, id := range s.Order {
+			t := s.Tasks[id]
+			fmt.Fprintf(tw, "%s\t%s\t%s\n", t.ID, t.Status, t.Title)
+		}
+		return tw.Flush()
 	}
-	return tw.Flush()
+	a, aerr := board.DetectActor(p.Profile, os.Getenv)
+	var actor *board.Actor
+	if aerr == nil {
+		actor = &a
+	}
+	views := make([]board.TaskView, 0, len(s.Order))
+	for _, id := range s.Order {
+		v := p.TaskView(s, s.Tasks[id], actor)
+		if !*full {
+			v.Body, v.History = "", nil
+		}
+		views = append(views, v)
+	}
+	if format == "csv" {
+		return writeListCSV(os.Stdout, views)
+	}
+	return writeStructured(os.Stdout, format, views)
 }
 
 func runShow(dir string, args []string) error {
 	fs := newFlags("show")
+	var output string
+	fs.StringVar(&output, "o", "", "output format: text (default), yaml or json")
+	fs.StringVar(&output, "output", "", "same as -o")
 	full := fs.Bool("history-full", false, "print the old and the new value of each field an edit changed, including the full old body")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
 	}
-	if err := exactly(1, pos, "acs show ID [--history-full]"); err != nil {
+	if err := exactly(1, pos, "acs show ID [-o text|yaml|json] [--history-full]"); err != nil {
+		return err
+	}
+	format, err := parseFormat(output, "text", "yaml", "json")
+	if err != nil {
 		return err
 	}
 	p, err := load(dir)
@@ -214,6 +249,21 @@ func runShow(dir string, args []string) error {
 	t, err := s.Task(pos[0])
 	if err != nil {
 		return err
+	}
+	describe := board.Describe
+	if *full {
+		describe = board.DescribeFull
+	}
+	if format != "text" {
+		var actor *board.Actor
+		if aerr == nil {
+			actor = &a
+		}
+		v := p.TaskView(s, t, actor)
+		for i := range v.History {
+			v.History[i].Summary = describe(t.Events[i])
+		}
+		return writeStructured(os.Stdout, format, v)
 	}
 	st := p.Profile.Workflows[t.Workflow].Statuses[t.Status]
 	fmt.Printf("%s  %s\n", t.ID, t.Title)
@@ -270,10 +320,6 @@ func runShow(dir string, args []string) error {
 				fmt.Printf("       %s\n", i)
 			}
 		}
-	}
-	describe := board.Describe
-	if *full {
-		describe = board.DescribeFull
 	}
 	fmt.Println("\nhistory:")
 	for _, e := range t.Events {

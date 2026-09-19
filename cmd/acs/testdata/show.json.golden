@@ -1,0 +1,126 @@
+{
+  "id": "T-3",
+  "title": "Add the \"quote\" parser, and comma handling",
+  "type": "feature",
+  "workflow": "delivery",
+  "status": "in-progress",
+  "category": "active",
+  "owner": "developer",
+  "since": "2026-01-02T09:05:00Z",
+  "workdir": "/work/T-3",
+  "branch": "t-3-add-the-quote-parser",
+  "blocked_by": [
+    "T-1",
+    "T-2"
+  ],
+  "blocks": [
+    "T-4"
+  ],
+  "waits_for": [
+    "T-2"
+  ],
+  "last_note": "working on the tokenizer",
+  "sessions": [
+    {
+      "agent": "developer",
+      "session_id": "sess-1",
+      "started": "2026-01-02T09:10:00Z",
+      "state": "stopped",
+      "state_since": "2026-01-02T09:30:00Z",
+      "message": "implemented the tokenizer"
+    }
+  ],
+  "transitions": [
+    {
+      "to": "review",
+      "restrict": [
+        "developer"
+      ],
+      "info": [
+        "check: true runs at the time of the move"
+      ]
+    },
+    {
+      "to": "blocked",
+      "restrict": [
+        "developer",
+        "coordinator"
+      ]
+    },
+    {
+      "to": "dropped",
+      "restrict": [
+        "human"
+      ],
+      "blocked": [
+        "only human can move a task to dropped; you are developer"
+      ]
+    },
+    {
+      "verb": "ask",
+      "to": "awaiting-decision",
+      "restrict": [
+        "developer"
+      ]
+    },
+    {
+      "verb": "ask --blocked-by",
+      "to": "awaiting-task",
+      "restrict": [
+        "developer"
+      ]
+    }
+  ],
+  "body": "Implement the LL(1) parser.\n\nSee the design doc.",
+  "history": [
+    {
+      "sequence": 9,
+      "time": "2026-01-02T09:00:00Z",
+      "actor": "human",
+      "type": "task.created",
+      "summary": "#9 2026-01-02 09:00Z human created **T-3** Add the \"quote\" parser, and comma handling"
+    },
+    {
+      "sequence": 11,
+      "time": "2026-01-02T09:05:00Z",
+      "actor": "coordinator",
+      "type": "task.moved",
+      "summary": "#11 2026-01-02 09:05Z coordinator moved **T-3** new → in-progress"
+    },
+    {
+      "sequence": 12,
+      "time": "2026-01-02T09:10:00Z",
+      "actor": "developer",
+      "type": "session.started",
+      "summary": "#12 2026-01-02 09:10Z developer started a session on **T-3**: /work/T-3"
+    },
+    {
+      "sequence": 13,
+      "time": "2026-01-02T09:20:00Z",
+      "actor": "developer",
+      "type": "session.waiting",
+      "summary": "#13 2026-01-02 09:20Z developer waits for input on **T-3**, in its own window: Claude needs your permission"
+    },
+    {
+      "sequence": 14,
+      "time": "2026-01-02T09:30:00Z",
+      "actor": "developer",
+      "type": "session.stopped",
+      "summary": "#14 2026-01-02 09:30Z developer finished a turn on **T-3**: implemented the tokenizer"
+    },
+    {
+      "sequence": 15,
+      "time": "2026-01-02T09:35:00Z",
+      "actor": "developer",
+      "type": "task.noted",
+      "summary": "#15 2026-01-02 09:35Z developer noted on **T-3**: working on the tokenizer"
+    },
+    {
+      "sequence": 16,
+      "time": "2026-01-02T09:36:00Z",
+      "actor": "coordinator",
+      "type": "action.ran",
+      "summary": "#16 2026-01-02 09:36Z coordinator ran action on **T-3**: `worktree.create` passed (90ms)"
+    }
+  ]
+}
