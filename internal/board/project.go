@@ -137,6 +137,11 @@ type Project struct {
 	// "terminal" to the real backends. Nil (the default) keeps that lookup; a
 	// test sets it to make agents.close reach a fake [Backend] instead.
 	backendByName func(name string) (Backend, error)
+
+	// spawnBackend overrides [DefaultBackend] for the agent.spawn action.
+	// Nil (the default) keeps the real machine choice; a test sets it to
+	// make agent.spawn reach a fake [Backend] instead.
+	spawnBackend Backend
 }
 
 // Source returns the CloudEvents source of the events of the project.

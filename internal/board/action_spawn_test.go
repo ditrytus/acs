@@ -1,0 +1,266 @@
+package board
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// agentSpawnProject makes a project from testdata/agent-spawn/profile.yaml:
+// "in-progress" is owned by the developer agent type (instance: reuse,
+// limit: 1), "review" by a human. It uses the same fakeHarness that
+// spawn_test.go registers, so [Project.PlanSpawn] resolves a real harness
+// without touching Claude Code.
+func agentSpawnProject(t *testing.T) *Project {
+	return newProject(t, "testdata/agent-spawn/profile.yaml")
+}
+
+func TestAgentSpawnActionStartsASessionAndRecordsIt(t *testing.T) {
+	p := agentSpawnProject(t)
+	b := &fakeBackend{name: "fake", startRef: "workspace:1"}
+	p.spawnBackend = b
+	task := mustCreate(t, p, "work")
+
+	moved, err := p.MoveTask(coordinator, Move{ID: task.ID, To: "in-progress"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !b.findCalled {
+		t.Error("agent.spawn did not check for an existing session on an instance: reuse status")
+	}
+	if !b.startCalled {
+		t.Error("agent.spawn did not start a session")
+	}
+	if b.startPlan.Cwd != p.workdirOrRoot() {
+		t.Errorf("Start got Cwd = %q, want the project's own workdir (the task has none): %q", b.startPlan.Cwd, p.workdirOrRoot())
+	}
+	if b.startPlan.Agent != "developer" {
+		t.Errorf("Start got Agent = %q, want developer", b.startPlan.Agent)
+	}
+
+	want := Session{Agent: "developer", Name: b.startPlan.SessionName, Backend: "fake", Ref: "workspace:1"}
+	if len(moved.Sessions) != 1 || moved.Sessions[0] != want {
+		t.Errorf("Sessions = %+v, want exactly %+v", moved.Sessions, want)
+	}
+
+	var sawAction, sawSpawned bool
+	for _, e := range moved.Events {
+		switch e.ShortType() {
+		case TypeActionRan:
+			var d ActionRan
+			if err := e.DecodeData(&d); err != nil {
+				t.Fatal(err)
+			}
+			if d.Action != "agent.spawn" {
+				continue
+			}
+			sawAction = true
+			if !d.Pass || d.Spawned != "started" || d.SpawnRef != "workspace:1" {
+				t.Errorf("action.ran = %+v, want a passing, started result naming the reference", d)
+			}
+		case TypeSessionSpawned:
+			sawSpawned = true
+		}
+	}
+	if !sawAction {
+		t.Error("no action.ran event for agent.spawn")
+	}
+	if !sawSpawned {
+		t.Error("no session.spawned event")
+	}
+}
+
+func TestAgentSpawnActionFindsAnExistingSessionAndStartsNothing(t *testing.T) {
+	p := agentSpawnProject(t)
+	b := &fakeBackend{name: "fake", startRef: "workspace:1"}
+	p.spawnBackend = b
+	task := mustCreate(t, p, "work")
+
+	mustMove(t, p, coordinator, task.ID, "in-progress")
+	mustMove(t, p, developer, task.ID, "review")
+
+	b.findCalled, b.startCalled = false, false
+	b.findFound, b.findRef = true, "workspace:1"
+
+	moved, err := p.MoveTask(human, Move{ID: task.ID, To: "in-progress"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !b.findCalled {
+		t.Error("agent.spawn did not look for the existing session")
+	}
+	if b.startCalled {
+		t.Error("agent.spawn started a new session although Find found one")
+	}
+	if len(moved.Sessions) != 1 {
+		t.Errorf("Sessions = %+v, want still exactly one: finding a session records no new one", moved.Sessions)
+	}
+
+	// moved.Events holds the task's whole history, including the first
+	// move's own "started" action.ran; the last agent.spawn event is this
+	// move's.
+	var last *ActionRan
+	for _, e := range moved.Events {
+		if e.ShortType() != TypeActionRan {
+			continue
+		}
+		var d ActionRan
+		if err := e.DecodeData(&d); err != nil {
+			t.Fatal(err)
+		}
+		if d.Action == "agent.spawn" {
+			last = &d
+		}
+	}
+	if last == nil {
+		t.Fatal("no action.ran event for agent.spawn")
+	}
+	if !last.Pass || last.Spawned != "found" || last.SpawnRef != "workspace:1" {
+		t.Errorf("action.ran = %+v, want a passing, found result naming the reference", last)
+	}
+}
+
+func TestAgentSpawnActionDoesNothingForAHumanOwnedStatus(t *testing.T) {
+	p := agentSpawnProject(t)
+	b := &fakeBackend{name: "fake", startRef: "workspace:1"}
+	p.spawnBackend = b
+	task := mustCreate(t, p, "work")
+
+	moved, err := p.MoveTask(coordinator, Move{ID: task.ID, To: "review"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b.findCalled || b.startCalled {
+		t.Error("agent.spawn must do nothing when the target status is owned by a human")
+	}
+	if len(moved.Sessions) != 0 {
+		t.Errorf("Sessions = %+v, want none", moved.Sessions)
+	}
+
+	var found bool
+	for _, e := range moved.Events {
+		if e.ShortType() == TypeSessionSpawned {
+			t.Error("no session.spawned event must be recorded")
+		}
+		if e.ShortType() != TypeActionRan {
+			continue
+		}
+		var d ActionRan
+		if err := e.DecodeData(&d); err != nil {
+			t.Fatal(err)
+		}
+		if d.Action != "agent.spawn" {
+			continue
+		}
+		found = true
+		if !d.Pass || d.Spawned != "" || d.SpawnRef != "" {
+			t.Errorf("action.ran = %+v, want a passing no-op", d)
+		}
+	}
+	if !found {
+		t.Error("no action.ran event for agent.spawn")
+	}
+}
+
+func TestAgentSpawnActionSkipsWhenWipLimitRefusesTheMove(t *testing.T) {
+	p := agentSpawnProject(t)
+	b := &fakeBackend{name: "fake", startRef: "workspace:1"}
+	p.spawnBackend = b
+	t1 := mustCreate(t, p, "one")
+	t2 := mustCreate(t, p, "two")
+
+	mustMove(t, p, coordinator, t1.ID, "in-progress")
+	b.findCalled, b.startCalled = false, false
+
+	_, err := p.MoveTask(coordinator, Move{ID: t2.ID, To: "in-progress"})
+	if err == nil || !strings.Contains(err.Error(), "at its limit") {
+		t.Fatalf("err = %v, want a refusal naming developer's limit", err)
+	}
+	if b.findCalled || b.startCalled {
+		t.Error("agent.spawn must not run before the wip limit refuses the move")
+	}
+}
+
+// agentSpawnGitProfileYAML pairs branch.create and worktree.create with
+// agent.spawn on the same transition, so a test can check that agent.spawn,
+// last in the list, sees the workdir that worktree.create made earlier in
+// it, before any move event exists to fold it onto the task the usual way.
+const agentSpawnGitProfileYAML = `
+profile: agent-spawn-git
+harness: fake-harness
+agents:
+  developer: {model: ""}
+task_types: {feature: delivery}
+workflows:
+  delivery:
+    statuses:
+      new:     {category: todo,   owner: coordinator}
+      started: {category: active, owner: developer, instance: new}
+    transitions:
+      - {from: new, to: started, restrict: [coordinator, human], actions: [branch.create, worktree.create, agent.spawn]}
+`
+
+// agentSpawnGitProject is [actionProject], with a profile that also spawns
+// the developer's session at the end of the same action list.
+func agentSpawnGitProject(t *testing.T) (p *Project, repo string) {
+	t.Helper()
+	gitEnv(t)
+	base := t.TempDir()
+	remote := filepath.Join(base, "remote.git")
+	repo = filepath.Join(base, "repo")
+	git(t, base, "init", "-q", "--bare", "-b", "main", remote)
+	git(t, base, "init", "-q", "-b", "main", repo)
+	git(t, repo, "remote", "add", "origin", remote)
+	if err := os.WriteFile(filepath.Join(repo, "f"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	git(t, repo, "add", "f")
+	git(t, repo, "commit", "-q", "-m", "init")
+	git(t, repo, "push", "-q", "origin", "main")
+
+	profileDir := t.TempDir()
+	path := filepath.Join(profileDir, "profile.yaml")
+	if err := os.WriteFile(path, []byte(agentSpawnGitProfileYAML), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(profileDir, "agents"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(profileDir, "agents", "developer.md"), []byte("developer prose\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err = Init(t.TempDir(), Config{
+		Name: "test", Prefix: "T", Profile: abs, Checkpoint: CheckpointOff,
+		Workdir: repo, Worktrees: filepath.Join(base, "worktrees"),
+	}, noEnv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p, repo
+}
+
+func TestAgentSpawnActionUsesTheWorkdirWorktreeCreateMadeInTheSameList(t *testing.T) {
+	p, _ := agentSpawnGitProject(t)
+	b := &fakeBackend{name: "fake", startRef: "workspace:1"}
+	p.spawnBackend = b
+	task := mustCreate(t, p, "work")
+
+	moved, err := p.MoveTask(coordinator, Move{ID: task.ID, To: "started"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !b.startCalled {
+		t.Fatal("agent.spawn did not start a session")
+	}
+	if moved.Workdir == "" {
+		t.Fatal("worktree.create did not set Workdir")
+	}
+	if b.startPlan.Cwd != moved.Workdir {
+		t.Errorf("Start got Cwd = %q, want the workdir worktree.create made in the same list: %q", b.startPlan.Cwd, moved.Workdir)
+	}
+}
