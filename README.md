@@ -151,6 +151,21 @@ The board lists each open assumption in its "Needs you" section, in a list named
 
 `acs show --history-full` also expands each `history` entry's `summary` field in `yaml` and `json`, the same as it does in text.
 
+## Filters
+
+`acs list --where KEY=VALUE` keeps only the tasks where KEY has VALUE. `--where KEY!=VALUE` keeps the tasks where it does not. `--where KEY~TEXT` keeps the tasks where KEY contains TEXT. A comma in VALUE gives an OR. `--where status=draft,proposed` keeps a task with status draft or with status proposed. Give `--where` more than one time to AND the filters.
+
+`--status VALUE`, `--owner VALUE` and `--type VALUE` do the same as `--where status=VALUE`, `--where owner=VALUE` and `--where type=VALUE`.
+
+The keys are fields of the output formats above, in lower_snake_case:
+
+- `id`, `title`, `type`, `workflow`, `status`, `category`, `owner`: one value. `=` and `!=` match the full value. `~` matches part of it.
+- `blocked_by`, `blocks`, `waits_for`: a list of task IDs. `=` and `~` match when one ID in the list matches. `!=` matches when no ID in the list matches.
+- `has_link`: a list of link kinds. No task has a link, so `=` and `~` match no task, and `!=` matches each task.
+- `open_blockers=true` or `open_blockers=false`: `open_blockers=true` when the task has a blocker, from `blocked_by`, that is not done. Use only `=` and `!=` with it.
+
+An unknown key is an error, and it lists the known keys. The filter operates before the format, so it acts the same with `table`, `yaml`, `json` and `csv`. An empty result is an empty list in `yaml`, `json` and `csv` (the header row only), and `no tasks match` in `table`. The exit code is 0 in both cases.
+
 ## Profiles
 
 See `examples/personal/profile.yaml` for a small profile. See `internal/profile/testdata/full.yaml` for each field that the schema knows.

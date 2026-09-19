@@ -321,3 +321,212 @@ func TestListCSVQuotesCommaAndQuote(t *testing.T) {
 		t.Fatalf("row for %s not found in csv output", id)
 	}
 }
+
+// mustListJSON runs `acs list -o json` with args and parses the result back,
+// the same way a script would.
+func mustListJSON(t *testing.T, root string, args []string) []board.TaskView {
+	t.Helper()
+	out, err := captureStdout(t, func() error { return runList(root, append([]string{"-o", "json"}, args...)) })
+	if err != nil {
+		t.Fatalf("runList err = %v", err)
+	}
+	var views []board.TaskView
+	if err := json.Unmarshal([]byte(out), &views); err != nil {
+		t.Fatalf("runList -o json did not parse: %v\n%s", err, out)
+	}
+	return views
+}
+
+// viewByTitle returns the view whose title is title, so a test can find a
+// task from [outputFixture] without depending on its assigned ID.
+func viewByTitle(views []board.TaskView, title string) board.TaskView {
+	for _, v := range views {
+		if v.Title == title {
+			return v
+		}
+	}
+	return board.TaskView{}
+}
+
+func containsID(views []board.TaskView, id string) bool {
+	for _, v := range views {
+		if v.ID == id {
+			return true
+		}
+	}
+	return false
+}
+
+// TestRunListWhereFiltersEveryFormat checks that --where applies before the
+// format: table, yaml, json and csv all narrow to the same tasks.
+func TestRunListWhereFiltersEveryFormat(t *testing.T) {
+	_, root, parserID := outputFixture(t)
+	t.Setenv("ACS_AGENT", "developer")
+
+	for _, format := range []string{"table", "yaml", "json", "csv"} {
+		t.Run(format, func(t *testing.T) {
+			out, err := captureStdout(t, func() error {
+				return runList(root, []string{"-o", format, "--where", "status=in-progress"})
+			})
+			if err != nil {
+				t.Fatalf("runList err = %v", err)
+			}
+			if !strings.Contains(out, parserID) {
+				t.Errorf("%s output does not contain %s:\n%s", format, parserID, out)
+			}
+			if strings.Contains(out, "stuck task") {
+				t.Errorf("%s output must not contain a task with a different status:\n%s", format, out)
+			}
+		})
+	}
+}
+
+// TestRunListStatusShortcutSameAsWhere checks that --status is the same as
+// --where status=VALUE.
+func TestRunListStatusShortcutSameAsWhere(t *testing.T) {
+	_, root, _ := outputFixture(t)
+	t.Setenv("ACS_AGENT", "developer")
+
+	where := mustListJSON(t, root, []string{"--where", "status=in-progress"})
+	short := mustListJSON(t, root, []string{"--status", "in-progress"})
+	if len(where) != len(short) || len(where) == 0 {
+		t.Fatalf("--status and --where status= gave different results: %d vs %d", len(short), len(where))
+	}
+	for i := range where {
+		if where[i].ID != short[i].ID {
+			t.Errorf("result %d: %s vs %s", i, where[i].ID, short[i].ID)
+		}
+	}
+}
+
+// TestRunListWhereCombinesWithAND checks that two --where flags both must
+// match: a second, narrower filter excludes a task that the first alone
+// would have kept.
+func TestRunListWhereCombinesWithAND(t *testing.T) {
+	_, root, parserID := outputFixture(t)
+	t.Setenv("ACS_AGENT", "developer")
+
+	all := mustListJSON(t, root, nil)
+	depends := viewByTitle(all, "depends on the parser")
+	stuck := viewByTitle(all, "stuck task")
+
+	narrowed := mustListJSON(t, root, []string{"--where", "status=new", "--where", "blocked_by=" + parserID})
+	if !containsID(narrowed, depends.ID) {
+		t.Errorf("status=new AND blocked_by=%s must keep %s", parserID, depends.ID)
+	}
+	if containsID(narrowed, stuck.ID) {
+		t.Errorf("status=new AND blocked_by=%s must drop %s, which has no blockers", parserID, stuck.ID)
+	}
+}
+
+// TestRunListWhereValueCommaIsOR checks that a comma inside a --where value
+// is an OR across the listed values.
+func TestRunListWhereValueCommaIsOR(t *testing.T) {
+	_, root, parserID := outputFixture(t)
+	t.Setenv("ACS_AGENT", "developer")
+
+	views := mustListJSON(t, root, []string{"--where", "status=done,new"})
+	if containsID(views, parserID) {
+		t.Errorf("status=done,new must not keep the in-progress task %s", parserID)
+	}
+	all := mustListJSON(t, root, nil)
+	for _, v := range all {
+		if v.ID == parserID {
+			continue
+		}
+		if !containsID(views, v.ID) {
+			t.Errorf("status=done,new must keep %s (status %s)", v.ID, v.Status)
+		}
+	}
+}
+
+// TestRunListWhereOpenBlockers checks the derived open_blockers key: true
+// for a task with at least one blocker that is not done yet.
+func TestRunListWhereOpenBlockers(t *testing.T) {
+	_, root, parserID := outputFixture(t)
+	t.Setenv("ACS_AGENT", "developer")
+
+	all := mustListJSON(t, root, nil)
+	depends := viewByTitle(all, "depends on the parser")
+	prep := viewByTitle(all, "prep task")
+	stuck := viewByTitle(all, "stuck task")
+
+	open := mustListJSON(t, root, []string{"--where", "open_blockers=true"})
+	if !containsID(open, parserID) || !containsID(open, depends.ID) {
+		t.Errorf("open_blockers=true must keep %s and %s: %v", parserID, depends.ID, open)
+	}
+	if containsID(open, prep.ID) || containsID(open, stuck.ID) {
+		t.Errorf("open_blockers=true must drop %s and %s, which have no blockers: %v", prep.ID, stuck.ID, open)
+	}
+}
+
+// TestRunListWhereHasLinkIsAlwaysEmptyForNow checks has_link end to end: it
+// is a known key, but no task has a link until ACS-34 builds `acs link`, so
+// = matches nothing and != matches everything.
+func TestRunListWhereHasLinkIsAlwaysEmptyForNow(t *testing.T) {
+	_, root, _ := outputFixture(t)
+	t.Setenv("ACS_AGENT", "developer")
+
+	all := mustListJSON(t, root, nil)
+	none := mustListJSON(t, root, []string{"--where", "has_link=pr"})
+	every := mustListJSON(t, root, []string{"--where", "has_link!=pr"})
+	if len(none) != 0 {
+		t.Errorf("has_link=pr must match no task today: %v", none)
+	}
+	if len(every) != len(all) {
+		t.Errorf("has_link!=pr must match every task today: got %d, want %d", len(every), len(all))
+	}
+}
+
+// TestRunListWhereUnknownKeyIsAnError checks that an unrecognized --where
+// key is refused, naming the known keys.
+func TestRunListWhereUnknownKeyIsAnError(t *testing.T) {
+	_, root, _ := outputFixture(t)
+	t.Setenv("ACS_AGENT", "developer")
+
+	_, err := captureStdout(t, func() error { return runList(root, []string{"--where", "nope=1"}) })
+	if err == nil || !strings.Contains(err.Error(), "unknown key") {
+		t.Fatalf("runList err = %v, want an unknown key error", err)
+	}
+}
+
+// TestRunListWhereEmptyResultPerFormat checks the empty-result shape of
+// each format: an empty list for yaml, json and csv (csv: the header row
+// only), and "no tasks match" for the table. The exit code is 0 either way.
+func TestRunListWhereEmptyResultPerFormat(t *testing.T) {
+	_, root, _ := outputFixture(t)
+	t.Setenv("ACS_AGENT", "developer")
+
+	cases := map[string]string{
+		"table": "no tasks match\n",
+		"yaml":  "[]\n",
+		"json":  "[]\n",
+	}
+	for format, want := range cases {
+		t.Run(format, func(t *testing.T) {
+			out, err := captureStdout(t, func() error {
+				return runList(root, []string{"-o", format, "--where", "status=blocked"})
+			})
+			if err != nil {
+				t.Fatalf("runList err = %v", err)
+			}
+			if out != want {
+				t.Errorf("output = %q, want %q", out, want)
+			}
+		})
+	}
+
+	out, err := captureStdout(t, func() error {
+		return runList(root, []string{"-o", "csv", "--where", "status=blocked"})
+	})
+	if err != nil {
+		t.Fatalf("runList err = %v", err)
+	}
+	rows, err := csv.NewReader(strings.NewReader(out)).ReadAll()
+	if err != nil {
+		t.Fatalf("csv did not parse: %v", err)
+	}
+	if len(rows) != 1 {
+		t.Errorf("csv rows = %v, want the header row only", rows)
+	}
+}

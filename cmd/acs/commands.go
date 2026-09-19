@@ -178,6 +178,12 @@ func runList(dir string, args []string) error {
 	fs.StringVar(&output, "o", "", "output format: table (default), yaml, json or csv")
 	fs.StringVar(&output, "output", "", "same as -o")
 	full := fs.Bool("full", false, "yaml and json only: also include each task's body and history")
+	var where repeated
+	fs.Var(&where, "where", "filter: KEY=VALUE, KEY!=VALUE or KEY~TEXT (contains); repeatable (AND), a comma in VALUE means OR")
+	var status, owner, typ string
+	fs.StringVar(&status, "status", "", "same as --where status=VALUE")
+	fs.StringVar(&owner, "owner", "", "same as --where owner=VALUE")
+	fs.StringVar(&typ, "type", "", "same as --where type=VALUE")
 	if err := parseNone(fs, args); err != nil {
 		return err
 	}
@@ -185,6 +191,11 @@ func runList(dir string, args []string) error {
 	if err != nil {
 		return err
 	}
+	filters, err := parseWhereFlags(where, status, owner, typ)
+	if err != nil {
+		return err
+	}
+
 	p, err := load(dir)
 	if err != nil {
 		return err
@@ -192,14 +203,6 @@ func runList(dir string, args []string) error {
 	s, err := p.State()
 	if err != nil {
 		return err
-	}
-	if format == "table" {
-		tw := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
-		for _, id := range s.Order {
-			t := s.Tasks[id]
-			fmt.Fprintf(tw, "%s\t%s\t%s\n", t.ID, t.Status, t.Title)
-		}
-		return tw.Flush()
 	}
 	a, aerr := board.DetectActor(p.Profile, os.Getenv)
 	var actor *board.Actor
@@ -209,15 +212,55 @@ func runList(dir string, args []string) error {
 	views := make([]board.TaskView, 0, len(s.Order))
 	for _, id := range s.Order {
 		v := p.TaskView(s, s.Tasks[id], actor)
+		ok, err := board.MatchesAllWhere(filters, v)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			continue
+		}
 		if !*full {
 			v.Body, v.History = "", nil
 		}
 		views = append(views, v)
 	}
+
+	if format == "table" {
+		if len(views) == 0 {
+			fmt.Println("no tasks match")
+			return nil
+		}
+		tw := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
+		for _, v := range views {
+			fmt.Fprintf(tw, "%s\t%s\t%s\n", v.ID, v.Status, v.Title)
+		}
+		return tw.Flush()
+	}
 	if format == "csv" {
 		return writeListCSV(os.Stdout, views)
 	}
 	return writeStructured(os.Stdout, format, views)
+}
+
+// parseWhereFlags parses `acs list`'s --where clauses, plus its --status,
+// --owner and --type shortcuts (each the same as --where KEY=VALUE),
+// into the filters that every clause must match (AND).
+func parseWhereFlags(where []string, status, owner, typ string) ([]board.WhereFilter, error) {
+	clauses := append([]string(nil), where...)
+	for _, kv := range [...][2]string{{"status", status}, {"owner", owner}, {"type", typ}} {
+		if kv[1] != "" {
+			clauses = append(clauses, kv[0]+"="+kv[1])
+		}
+	}
+	filters := make([]board.WhereFilter, 0, len(clauses))
+	for _, c := range clauses {
+		f, err := board.ParseWhere(c)
+		if err != nil {
+			return nil, err
+		}
+		filters = append(filters, f)
+	}
+	return filters, nil
 }
 
 func runShow(dir string, args []string) error {

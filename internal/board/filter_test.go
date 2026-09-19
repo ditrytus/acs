@@ -1,0 +1,206 @@
+package board
+
+import (
+	"strings"
+	"testing"
+)
+
+func mustParseWhere(t *testing.T, raw string) WhereFilter {
+	t.Helper()
+	f, err := ParseWhere(raw)
+	if err != nil {
+		t.Fatalf("ParseWhere(%q) err = %v", raw, err)
+	}
+	return f
+}
+
+func TestParseWhereSplitsKeyOpValue(t *testing.T) {
+	cases := []struct {
+		raw     string
+		key, op string
+		values  []string
+	}{
+		{"status=review", "status", "=", []string{"review"}},
+		{"owner!=human", "owner", "!=", []string{"human"}},
+		{"title~hook", "title", "~", []string{"hook"}},
+		{"status=draft,proposed", "status", "=", []string{"draft", "proposed"}},
+		{"title~a=b", "title", "~", []string{"a=b"}},
+	}
+	for _, c := range cases {
+		t.Run(c.raw, func(t *testing.T) {
+			f := mustParseWhere(t, c.raw)
+			if f.Key != c.key || f.Op != c.op || strings.Join(f.Values, ",") != strings.Join(c.values, ",") {
+				t.Errorf("ParseWhere(%q) = %+v, want key=%s op=%s values=%v", c.raw, f, c.key, c.op, c.values)
+			}
+		})
+	}
+}
+
+func TestParseWhereRejectsAClauseWithNoOperator(t *testing.T) {
+	if _, err := ParseWhere("status"); err == nil {
+		t.Fatal("want an error for a clause with no operator")
+	}
+}
+
+func TestParseWhereRejectsAnUnknownKey(t *testing.T) {
+	_, err := ParseWhere("nope=1")
+	if err == nil {
+		t.Fatal("want an error for an unknown key")
+	}
+	for _, k := range WhereKeys {
+		if !strings.Contains(err.Error(), k) {
+			t.Errorf("error %q does not list key %q", err, k)
+		}
+	}
+}
+
+func TestParseWhereRejectsContainsOnOpenBlockers(t *testing.T) {
+	if _, err := ParseWhere("open_blockers~true"); err == nil {
+		t.Fatal("want an error: open_blockers does not support ~")
+	}
+}
+
+func TestWhereFilterMatchScalar(t *testing.T) {
+	v := TaskView{Status: "review", Owner: "human", Title: "acs list --where: hooks"}
+
+	cases := []struct {
+		raw  string
+		want bool
+	}{
+		{"status=review", true},
+		{"status=done", false},
+		{"status=done,review", true}, // OR
+		{"status!=review", false},
+		{"status!=done", true},
+		{"title~hook", true},
+		{"title~missing", false},
+	}
+	for _, c := range cases {
+		t.Run(c.raw, func(t *testing.T) {
+			f := mustParseWhere(t, c.raw)
+			got, err := f.Match(v)
+			if err != nil {
+				t.Fatalf("Match err = %v", err)
+			}
+			if got != c.want {
+				t.Errorf("Match(%q) = %v, want %v", c.raw, got, c.want)
+			}
+		})
+	}
+}
+
+func TestWhereFilterMatchListField(t *testing.T) {
+	v := TaskView{BlockedBy: []string{"ACS-20", "ACS-21"}}
+
+	cases := []struct {
+		raw  string
+		want bool
+	}{
+		{"blocked_by=ACS-20", true}, // any element matches
+		{"blocked_by=ACS-99", false},
+		{"blocked_by=ACS-99,ACS-21", true}, // OR across values
+		{"blocked_by!=ACS-20", false},      // an element does equal ACS-20
+		{"blocked_by!=ACS-99", true},       // no element equals ACS-99
+		{"blocked_by~ACS-2", true},         // contains, any element
+	}
+	for _, c := range cases {
+		t.Run(c.raw, func(t *testing.T) {
+			f := mustParseWhere(t, c.raw)
+			got, err := f.Match(v)
+			if err != nil {
+				t.Fatalf("Match err = %v", err)
+			}
+			if got != c.want {
+				t.Errorf("Match(%q) = %v, want %v", c.raw, got, c.want)
+			}
+		})
+	}
+}
+
+func TestWhereFilterMatchListFieldAgainstNoElements(t *testing.T) {
+	v := TaskView{} // no blockers at all
+
+	if got, _ := mustParseWhere(t, "blocked_by=ACS-1").Match(v); got {
+		t.Error("blocked_by=ACS-1 must not match a task with no blockers")
+	}
+	if got, _ := mustParseWhere(t, "blocked_by!=ACS-1").Match(v); !got {
+		t.Error("blocked_by!=ACS-1 must match a task with no blockers")
+	}
+}
+
+// TestWhereFilterHasLinkIsAlwaysEmpty documents that has_link is a
+// recognized key today, but nothing records a task's links until ACS-34
+// builds `acs link`: so it never matches for "=" or "~", and always matches
+// for "!=", for every task, regardless of the kind asked for.
+func TestWhereFilterHasLinkIsAlwaysEmpty(t *testing.T) {
+	v := TaskView{ID: "T-1"}
+
+	if got, _ := mustParseWhere(t, "has_link=pr").Match(v); got {
+		t.Error("has_link=pr must not match: no task has a link yet")
+	}
+	if got, _ := mustParseWhere(t, "has_link!=pr").Match(v); !got {
+		t.Error("has_link!=pr must match: no task has a link yet")
+	}
+}
+
+func TestWhereFilterMatchOpenBlockers(t *testing.T) {
+	open := TaskView{BlockedBy: []string{"ACS-20", "ACS-21"}, WaitsFor: []string{"ACS-20"}}
+	closed := TaskView{BlockedBy: []string{"ACS-20"}, WaitsFor: nil}
+	none := TaskView{}
+
+	cases := []struct {
+		name string
+		v    TaskView
+		raw  string
+		want bool
+	}{
+		{"open blocker, =true", open, "open_blockers=true", true},
+		{"open blocker, =false", open, "open_blockers=false", false},
+		{"no open blocker, =false", closed, "open_blockers=false", true},
+		{"no open blocker, =true", closed, "open_blockers=true", false},
+		{"no blockers at all, =false", none, "open_blockers=false", true},
+		{"open blocker, !=true", open, "open_blockers!=true", false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got, err := mustParseWhere(t, c.raw).Match(c.v)
+			if err != nil {
+				t.Fatalf("Match err = %v", err)
+			}
+			if got != c.want {
+				t.Errorf("Match(%q) = %v, want %v", c.raw, got, c.want)
+			}
+		})
+	}
+}
+
+func TestWhereFilterMatchOpenBlockersRejectsAnInvalidValue(t *testing.T) {
+	_, err := mustParseWhere(t, "open_blockers=maybe").Match(TaskView{})
+	if err == nil {
+		t.Fatal("want an error for open_blockers=maybe")
+	}
+}
+
+func TestMatchesAllWhereIsAnAND(t *testing.T) {
+	v := TaskView{Status: "review", Owner: "human"}
+	filters := []WhereFilter{
+		mustParseWhere(t, "status=review"),
+		mustParseWhere(t, "owner=human"),
+	}
+	got, err := MatchesAllWhere(filters, v)
+	if err != nil {
+		t.Fatalf("MatchesAllWhere err = %v", err)
+	}
+	if !got {
+		t.Fatal("want both filters to match")
+	}
+
+	filters = append(filters, mustParseWhere(t, "owner=coordinator"))
+	got, err = MatchesAllWhere(filters, v)
+	if err != nil {
+		t.Fatalf("MatchesAllWhere err = %v", err)
+	}
+	if got {
+		t.Fatal("want the third filter to fail the AND")
+	}
+}
