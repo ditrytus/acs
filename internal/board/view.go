@@ -1,6 +1,7 @@
 package board
 
 import (
+	"sort"
 	"time"
 
 	"github.com/ditrytus/acs/internal/eventlog"
@@ -37,12 +38,18 @@ type TaskView struct {
 	History []HistoryEntry `json:"history,omitempty" yaml:"history,omitempty"`
 }
 
-// A SessionView is one session that ran, or runs, on a task: the fold of
-// its session.* hook events into one entry. State is the short type of the
-// last such event (started, waiting, stopped or ended), and Message is that
-// event's own text: the wait message, the last assistant message's tail, or
-// the end reason. Name, Backend and Ref come from a spawn record; they stay
-// empty where the task has none.
+// A SessionView is one session on a task: the fold of a session.spawned/
+// session.closed pair ([Session]) and the matching session.started/stopped/
+// ended/waiting hook events into one entry, matched by agent type and by
+// position (the nth spawn record for an agent pairs with the nth hook
+// session for that agent). State is spawned (a spawn record with no hook
+// event yet), started, waiting, stopped, ended, or closed (the entry's
+// spawn record has closed; this overrides whatever the hook events show,
+// since a closed backend session is final). Message is the hook's own text
+// (the wait message, the last assistant message's tail, or the end reason),
+// or the close result (closed, gone or cannot-close) once closed. Name,
+// Backend and Ref come from the spawn record and stay empty without one;
+// SessionID, Started and Message stay empty without a hook event.
 type SessionView struct {
 	Agent      string     `json:"agent" yaml:"agent"`
 	SessionID  string     `json:"session_id,omitempty" yaml:"session_id,omitempty"`
@@ -97,7 +104,7 @@ func (p *Project) TaskView(s *State, t *Task, a *Actor) TaskView {
 		Blocks:    s.Blocks(t.ID),
 		WaitsFor:  p.openBlockers(s, t),
 		LastNote:  t.LastNote,
-		Sessions:  sessionViews(t.Events),
+		Sessions:  sessionViews(t),
 		Body:      t.Body,
 		History:   historyViews(t.Events),
 	}
@@ -141,24 +148,25 @@ func historyViews(events []eventlog.Event) []HistoryEntry {
 	return out
 }
 
-// sessionViews folds a task's session.* events into one [SessionView] per
-// session, keyed by the actor and the session ID, in the order each session
-// first appears. It is pure derivation from events that already exist: no
-// new state.
-func sessionViews(events []eventlog.Event) []SessionView {
+// hookSession is one session.started/stopped/ended/waiting group: the
+// hook-derived half of a [SessionView], before it is matched with a spawn
+// record.
+type hookSession struct {
+	agent, id  string
+	firstSeen  time.Time
+	started    *time.Time
+	state      string
+	stateSince time.Time
+	message    string
+}
+
+// hookSessions folds a task's session.started/stopped/ended/waiting events
+// into one [hookSession] per agent and session ID, in the order each session
+// first appears.
+func hookSessions(events []eventlog.Event) []*hookSession {
 	type key struct{ agent, id string }
 	var order []key
-	views := map[key]*SessionView{}
-	get := func(agent, id string) *SessionView {
-		k := key{agent, id}
-		v, ok := views[k]
-		if !ok {
-			v = &SessionView{Agent: agent, SessionID: id}
-			views[k] = v
-			order = append(order, k)
-		}
-		return v
-	}
+	byKey := map[key]*hookSession{}
 	for _, e := range events {
 		var (
 			id, state, message string
@@ -186,15 +194,139 @@ func sessionViews(events []eventlog.Event) []SessionView {
 		default:
 			continue
 		}
-		v := get(e.Actor, id)
-		if started != nil {
-			v.Started = started
+		k := key{e.Actor, id}
+		hs, ok := byKey[k]
+		if !ok {
+			hs = &hookSession{agent: e.Actor, id: id, firstSeen: e.Time}
+			byKey[k] = hs
+			order = append(order, k)
 		}
-		v.State, v.StateSince, v.Message = state, e.Time, message
+		if started != nil {
+			hs.started = started
+		}
+		hs.state, hs.stateSince, hs.message = state, e.Time, message
 	}
-	out := make([]SessionView, 0, len(order))
+	out := make([]*hookSession, 0, len(order))
 	for _, k := range order {
-		out = append(out, *views[k])
+		out = append(out, byKey[k])
+	}
+	return out
+}
+
+// spawnRecord is one session.spawned event, with the session.closed event
+// that later named the same Backend and Ref, if any: the spawn-side half of
+// a [SessionView], before it is matched with a hook session. It mirrors
+// [State.apply]'s own fold of the same two event types into [Task.Sessions],
+// but keeps the time of each event, which [Session] does not.
+type spawnRecord struct {
+	Session
+	spawnedAt time.Time
+	closedAt  time.Time
+}
+
+// spawnRecords folds a task's session.spawned and session.closed events, in
+// the order each session.spawned event appears.
+func spawnRecords(events []eventlog.Event) []*spawnRecord {
+	var out []*spawnRecord
+	for _, e := range events {
+		switch e.ShortType() {
+		case TypeSessionSpawned:
+			var d SessionSpawned
+			_ = e.DecodeData(&d)
+			out = append(out, &spawnRecord{
+				Session:   Session{Agent: d.Agent, Name: d.Name, Backend: d.Backend, Ref: d.Ref},
+				spawnedAt: e.Time,
+			})
+		case TypeSessionClosed:
+			var d SessionClosed
+			_ = e.DecodeData(&d)
+			for _, sp := range out {
+				if !sp.Closed && sp.Backend == d.Backend && sp.Ref == d.Ref {
+					sp.Closed, sp.Result, sp.closedAt = true, d.Result, e.Time
+					break
+				}
+			}
+		}
+	}
+	return out
+}
+
+// sessionViews returns one [SessionView] per session on t, folding
+// [hookSessions] (the session.* hook events) and [spawnRecords] (acs spawn's
+// own session.spawned/session.closed events) into a single list: no second
+// list of sessions. The two sources share no session identifier, so they
+// are matched by agent type and by position: the nth spawn record for an
+// agent pairs with the nth hook session for that agent, on the reasoning
+// that the workflow runs at most one session of a given agent type on a
+// task at a time, so the two sequences advance together. A surplus on
+// either side (a spawn record with no hook event yet, or a hook session
+// from before acs spawn recorded sessions) becomes its own entry. It is
+// pure derivation from events that already exist: no new state.
+func sessionViews(t *Task) []SessionView {
+	hooksByAgent := map[string][]*hookSession{}
+	for _, hs := range hookSessions(t.Events) {
+		hooksByAgent[hs.agent] = append(hooksByAgent[hs.agent], hs)
+	}
+	spawnsByAgent := map[string][]*spawnRecord{}
+	for _, sp := range spawnRecords(t.Events) {
+		spawnsByAgent[sp.Agent] = append(spawnsByAgent[sp.Agent], sp)
+	}
+	agents := make([]string, 0, len(hooksByAgent))
+	seen := map[string]bool{}
+	for agent := range hooksByAgent {
+		if !seen[agent] {
+			seen[agent] = true
+			agents = append(agents, agent)
+		}
+	}
+	for agent := range spawnsByAgent {
+		if !seen[agent] {
+			seen[agent] = true
+			agents = append(agents, agent)
+		}
+	}
+	sort.Strings(agents)
+
+	type ordered struct {
+		view  SessionView
+		order time.Time
+	}
+	var all []ordered
+	for _, agent := range agents {
+		hooks, spawns := hooksByAgent[agent], spawnsByAgent[agent]
+		n := len(hooks)
+		if len(spawns) > n {
+			n = len(spawns)
+		}
+		for i := 0; i < n; i++ {
+			v := SessionView{Agent: agent}
+			var order time.Time
+			if i < len(hooks) {
+				hs := hooks[i]
+				v.SessionID, v.Started = hs.id, hs.started
+				v.State, v.StateSince, v.Message = hs.state, hs.stateSince, hs.message
+				order = hs.firstSeen
+			}
+			if i < len(spawns) {
+				sp := spawns[i]
+				v.Name, v.Backend, v.Ref = sp.Name, sp.Backend, sp.Ref
+				if order.IsZero() || sp.spawnedAt.Before(order) {
+					order = sp.spawnedAt
+				}
+				if i >= len(hooks) {
+					v.State, v.StateSince = "spawned", sp.spawnedAt
+				}
+				if sp.Closed {
+					v.State, v.StateSince, v.Message = "closed", sp.closedAt, sp.Result
+				}
+			}
+			all = append(all, ordered{v, order})
+		}
+	}
+	sort.SliceStable(all, func(i, j int) bool { return all[i].order.Before(all[j].order) })
+	out := make([]SessionView, len(all))
+	for i, o := range all {
+		out[i] = o.view
 	}
 	return out
 }
