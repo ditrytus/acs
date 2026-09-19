@@ -89,6 +89,41 @@ func TestWhereFilterMatchScalar(t *testing.T) {
 	}
 }
 
+func TestWhereFilterMatchPriority(t *testing.T) {
+	one := 1
+	withPriority := TaskView{Priority: &one}
+	withNone := TaskView{}
+
+	cases := []struct {
+		raw          string
+		want, wantNo bool
+	}{
+		{"priority=1", true, false},
+		{"priority=2", false, false},
+		{"priority=none", false, true},
+		{"priority!=1", false, true},
+	}
+	for _, c := range cases {
+		t.Run(c.raw, func(t *testing.T) {
+			f := mustParseWhere(t, c.raw)
+			got, err := f.Match(withPriority)
+			if err != nil {
+				t.Fatalf("Match err = %v", err)
+			}
+			if got != c.want {
+				t.Errorf("Match(%q, priority 1) = %v, want %v", c.raw, got, c.want)
+			}
+			gotNo, err := f.Match(withNone)
+			if err != nil {
+				t.Fatalf("Match err = %v", err)
+			}
+			if gotNo != c.wantNo {
+				t.Errorf("Match(%q, no priority) = %v, want %v", c.raw, gotNo, c.wantNo)
+			}
+		})
+	}
+}
+
 func TestWhereFilterMatchListField(t *testing.T) {
 	v := TaskView{BlockedBy: []string{"ACS-20", "ACS-21"}}
 

@@ -14,7 +14,8 @@ const excerptMaxLines = 8
 
 // needsYou returns the "Needs you" section of the board: one block for each
 // task whose current status a human owns, and the open questions of tasks
-// in a decision interrupt.
+// in a decision interrupt. The blocks are by priority, none last, then by
+// ID: priority can matter for a review or a rollout, not only a proposal.
 func (p *Project) needsYou(s *State) string {
 	var b strings.Builder
 	b.WriteString("## Needs you\n\n")
@@ -30,6 +31,7 @@ func (p *Project) needsYou(s *State) string {
 			asked = append(asked, t)
 		}
 	}
+	slices.SortStableFunc(needs, comparePriority)
 
 	if len(needs) == 0 {
 		b.WriteString("Nothing.\n\n")

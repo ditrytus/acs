@@ -2,7 +2,9 @@ package board
 
 import (
 	"fmt"
+	"regexp"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/ditrytus/acs/internal/eventlog"
@@ -37,7 +39,8 @@ type ProjectCreated struct {
 	Profile string `json:"profile"`
 }
 
-// TaskCreated is the data of a task.created event.
+// TaskCreated is the data of a task.created event. Priority is nil if the
+// task got no priority.
 type TaskCreated struct {
 	ID        string   `json:"id"`
 	Title     string   `json:"title"`
@@ -46,6 +49,7 @@ type TaskCreated struct {
 	Status    string   `json:"status"`
 	BlockedBy []string `json:"blocked_by,omitempty"`
 	Body      string   `json:"body,omitempty"`
+	Priority  *int     `json:"priority,omitempty"`
 }
 
 // TaskMoved is the data of a task.moved event.
@@ -109,16 +113,24 @@ type TaskEditBlockedBy struct {
 	To   []string `json:"to,omitempty"`
 }
 
+// TaskEditPriority is the old and the new priority that a [TaskEdited]
+// event changed. Either side is nil if the task had, or gets, no priority.
+type TaskEditPriority struct {
+	From *int `json:"from,omitempty"`
+	To   *int `json:"to,omitempty"`
+}
+
 // TaskEdited is the data of a task.edited event: [Project.EditTask] changed
-// the title, the body or the blockers of a task while its status had the
-// todo category. Only the fields that changed are set. Each one names its
-// old and its new value. The log keeps each version this way.
+// the title, the body, the blockers or the priority of a task. Only the
+// fields that changed are set. Each one names its old and its new value.
+// The log keeps each version this way.
 // Override is `true` if the owner of the status of the task did not make
 // the edit, and a human did.
 type TaskEdited struct {
 	Title     *TaskEditText      `json:"title,omitempty"`
 	Body      *TaskEditText      `json:"body,omitempty"`
 	BlockedBy *TaskEditBlockedBy `json:"blocked_by,omitempty"`
+	Priority  *TaskEditPriority  `json:"priority,omitempty"`
 	Override  bool               `json:"override,omitempty"`
 }
 
@@ -265,11 +277,49 @@ type TaskLinked struct {
 // each content event: an event that changes what a task says. An approval,
 // a check result, a link, a session event, and an ask or its answer are not
 // content events, because they record something about the task without
-// changing it. This is the one set of content events; a later one, such as
-// an edit, needs only an addition here.
+// changing it. [isContentEvent] decides, per event, whether one of these
+// types actually is a content event this time; this map only gives the verb.
 var contentEventVerbs = map[string]string{
 	TypeTaskNoted:  "noted",
 	TypeTaskEdited: "edited",
+}
+
+// isContentEvent reports whether e changes what a task says, so that it
+// makes an earlier approval stale. A task.noted event always does. A
+// task.edited event does only if it changes the title, the body or the
+// blockers: a priority change alone does not change what the task says, so
+// it does not stale an approval by itself.
+func isContentEvent(e eventlog.Event) bool {
+	switch e.ShortType() {
+	case TypeTaskNoted:
+		return true
+	case TypeTaskEdited:
+		var d TaskEdited
+		if err := e.DecodeData(&d); err != nil {
+			return false
+		}
+		return d.Title != nil || d.Body != nil || d.BlockedBy != nil
+	}
+	return false
+}
+
+// priorityNotePattern matches the "priority: N" note convention that stood
+// in for a priority field before the engine had one.
+var priorityNotePattern = regexp.MustCompile(`^priority: *([0-9]+)`)
+
+// parsePriorityNote reads a "priority: N" note as [priorityNotePattern]
+// does, and returns the number it names. ok is false if text does not
+// match.
+func parsePriorityNote(text string) (n int, ok bool) {
+	m := priorityNotePattern.FindStringSubmatch(text)
+	if m == nil {
+		return 0, false
+	}
+	n, err := strconv.Atoi(m[1])
+	if err != nil {
+		return 0, false
+	}
+	return n, true
 }
 
 // A Task is the current state of one task.
@@ -281,12 +331,20 @@ type Task struct {
 	Status    string
 	BlockedBy []string
 	Body      string
+	Priority  *int // nil if the task has no priority
 	Created   time.Time
 	Since     time.Time
 	SinceSeq  int
 	LastNote  string
 	ReturnTo  string // the status to return to, while an interrupt status is current
 	WaitingOn string // the task that a task interrupt waits for
+
+	// priorityTouched is true once task.created or task.edited has set the
+	// priority field, even to clear it. While it is false, [State.apply]
+	// bridges Priority from the latest "priority: N" note instead: the log
+	// that existed before the field did, read the same way [d06] describes.
+	// A note of that form gets no meaning once priorityTouched is true.
+	priorityTouched bool
 
 	// WaitingSince is when a session on this task last reported that it
 	// waits for a human in its own window, zero if nothing does now.
@@ -437,10 +495,11 @@ func (s *State) apply(e eventlog.Event) error {
 		}
 		s.Tasks[d.ID] = &Task{
 			ID: d.ID, Title: d.Title, Type: d.Type, Workflow: d.Workflow,
-			Status: d.Status, BlockedBy: d.BlockedBy, Body: d.Body,
+			Status: d.Status, BlockedBy: d.BlockedBy, Body: d.Body, Priority: d.Priority,
 			Created: e.Time, Since: e.Time, SinceSeq: e.Seq(),
 			Links:     map[string]string{},
 			Approvals: map[string]*taskApproval{}, Events: []eventlog.Event{e},
+			priorityTouched: d.Priority != nil,
 		}
 		s.Order = append(s.Order, d.ID)
 	case TypeTaskMoved:
@@ -469,6 +528,11 @@ func (s *State) apply(e eventlog.Event) error {
 			return err
 		}
 		t.LastNote = d.Text
+		if !t.priorityTouched {
+			if n, ok := parsePriorityNote(d.Text); ok {
+				t.Priority = &n
+			}
+		}
 		t.Events = append(t.Events, e)
 	case TypeTaskAsked:
 		var d TaskAsked
@@ -527,6 +591,10 @@ func (s *State) apply(e eventlog.Event) error {
 		}
 		if d.BlockedBy != nil {
 			t.BlockedBy = d.BlockedBy.To
+		}
+		if d.Priority != nil {
+			t.Priority = d.Priority.To
+			t.priorityTouched = true
 		}
 		t.Events = append(t.Events, e)
 	case TypeTaskAssumed:
@@ -676,7 +744,7 @@ func (s *State) apply(e eventlog.Event) error {
 		t.WaitingSince, t.WaitingAgent, t.WaitingMessage = e.Time, e.Actor, d.Message
 		t.Events = append(t.Events, e)
 	}
-	if _, ok := contentEventVerbs[e.ShortType()]; ok {
+	if isContentEvent(e) {
 		if t, ok := s.Tasks[e.Subject]; ok {
 			t.staleApprovals(e)
 		}

@@ -1,6 +1,7 @@
 [36mT-3[0m  Add the "quote" parser, and comma handling
 type feature, workflow delivery
 status [32min-progress[0m (active, owner developer) since 2026-01-02 09:05Z
+priority none
 workdir /work/T-3
 branch t-3-add-the-quote-parser
 blocked by [36mT-1[0m, [36mT-2[0m

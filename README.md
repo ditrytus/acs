@@ -17,6 +17,7 @@ These parts work:
 - The event log, with locks for writers in different processes.
 - Tasks, transitions, the `restrict` rule, and the `blockers`, `approval` and `check` validators.
 - `acs edit` changes the title, the body or the blockers of a task while its status has the `todo` category. The log keeps each version.
+- A task has a `priority` field, a number where 1 is first. Set it with `acs create --priority N` or `acs edit --priority N`. `acs list`, `acs show` and the board show it, and the `To do` table on the board sorts by it. A task with no priority sorts last.
 - Interrupts: `acs ask` moves a task to wait for a decision or for a different task. `acs answer` returns the task to its previous status.
 - Assumptions: `acs assume` records a default that an actor took instead of asking. `acs ack` marks it as reviewed.
 - The board, and checkpoints with restore.
@@ -109,15 +110,21 @@ With `--poll DURATION`, `acs wait` also makes one run of `acs poll` at that inte
 
 ## acs edit
 
-`acs edit ID [--title T] [--body B | --body-file F] [--blocked-by IDS | --add-blocker ID | --remove-blocker ID]` changes the title, the body or the blockers of a task. Give one flag as a minimum. `--blocked-by` replaces the blocker list. An empty value clears it. `--add-blocker` and `--remove-blocker` change the list, and you can give each flag more than one time. Do not give `--blocked-by` together with `--add-blocker` or `--remove-blocker`.
+`acs edit ID [--title T] [--body B | --body-file F] [--blocked-by IDS | --add-blocker ID | --remove-blocker ID] [--priority N]` changes the title, the body, the blockers or the priority of a task. Give one flag as a minimum. `--blocked-by` replaces the blocker list. An empty value clears it. `--add-blocker` and `--remove-blocker` change the list, and you can give each flag more than one time. Do not give `--blocked-by` together with `--add-blocker` or `--remove-blocker`.
+
+`--priority N` sets the priority. N must be 1 or more. `--priority none` clears it.
 
 `acs edit` works only while the status of the task has the `todo` category, and only for the owner of that status, or for a human. An edit by a human records an override. A different actor gets a refusal that names the owner. A different status category gets this refusal: "a started task is not edited; write a scope change: note or create a follow-up."
 
+The priority is different from the other fields. It can change in a status that is not done. It can be important while a task is active too.
+
 `acs edit` examines a new blocker list the same as at task creation. Each blocker must name a task. A task cannot be its own blocker. A chain of blockers cannot return to the task.
 
-`acs edit` records a `task.edited` event with the old and the new value of each field it changed. It is a content event. Thus it makes an earlier approval stale, the same as a note from a different actor.
+`acs edit` records a `task.edited` event with the old and the new value of each field it changed. A change to the title, the body or the blockers is a content event. Thus it makes an earlier approval stale, the same as a note from a different actor. A priority change alone is not a content event, so it does not make an approval stale.
 
-`acs show` prints the current title, body and blockers of the task. Its history line for an edit names only the changed fields. `acs show --history-full` also prints the old and the new value of each one. It also prints the full old body.
+`acs show` prints the current title, body, blockers and priority of the task. Its history line for an edit names only the changed fields. `acs show --history-full` also prints the old and the new value of each one. It also prints the full old body.
+
+Before `acs edit` had a `--priority` flag, an architect wrote the priority as a note, `priority: N`. For a task with no priority field, `acs` reads the latest such note as the priority. When a field or an edit sets the priority, a note like this has no effect after that.
 
 ## Assumptions
 
@@ -139,6 +146,7 @@ The board lists each open assumption in its "Needs you" section, in a list named
 
 - `id`, `title`, `type`, `workflow`, `status`: the task's own values.
 - `category`, `owner`: from the status, in the profile.
+- `priority`: the task's priority, a number where 1 is first, or left out if it has none.
 - `since`: when the status began, in RFC 3339.
 - `workdir`, `branch`: from the `worktree.create` and `branch.create` actions, when the task has them.
 - `blocked_by`: the task IDs that this task names as its blockers.
@@ -151,7 +159,7 @@ The board lists each open assumption in its "Needs you" section, in a list named
 - `body`: the task's own text.
 - `history`: one entry for each event on the task. Each entry has `sequence`, `time`, `actor`, `type` and `summary`, the same line that the text format prints.
 
-`acs list -o csv` prints one row for each task, with a header row: `id`, `title`, `type`, `workflow`, `status`, `category`, `owner`, `since`, `blockers`. `blockers` lists the task's blocked-by IDs, separated by a space, because a comma already separates the columns.
+`acs list -o csv` prints one row for each task, with a header row: `id`, `priority`, `title`, `type`, `workflow`, `status`, `category`, `owner`, `since`, `blockers`. `priority` is `none` for a task with no priority. `blockers` lists the task's blocked-by IDs, separated by a space, because a comma already separates the columns.
 
 `acs show --history-full` also expands each `history` entry's `summary` field in `yaml` and `json`, the same as it does in text.
 
@@ -202,6 +210,7 @@ show:
 The keys are fields of the output formats above, in lower_snake_case:
 
 - `id`, `title`, `type`, `workflow`, `status`, `category`, `owner`: one value. `=` and `!=` match the full value. `~` matches part of it.
+- `priority`: the same as `id` and the others above, on the priority of the task as text: `--where priority=1` keeps priority 1, and `--where priority=none` keeps a task with no priority.
 - `blocked_by`, `blocks`, `waits_for`: a list of task IDs. `=` and `~` match when one ID in the list matches. `!=` matches when no ID in the list matches.
 - `has_link`: the kinds of the task's links, from `acs link`. `=` and `~` match when one kind in the list matches (`--where has_link=pr` keeps a task with a `pr` link). `!=` matches when no kind matches.
 - `open_blockers=true` or `open_blockers=false`: `open_blockers=true` when the task has a blocker, from `blocked_by`, that is not done. Use only `=` and `!=` with it.

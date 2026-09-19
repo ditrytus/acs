@@ -48,6 +48,7 @@ func showHeaderSection(t *board.Task, st profile.Status, paint painter) string {
 	fmt.Fprintf(&b, "type %s, workflow %s\n", t.Type, t.Workflow)
 	status := paint.paint(categoryColor(st.Category), t.Status)
 	fmt.Fprintf(&b, "status %s (%s, owner %s) since %s\n", status, st.Category, orNone(st.Owner), t.Since.UTC().Format("2006-01-02 15:04Z"))
+	fmt.Fprintf(&b, "priority %s\n", board.PriorityLabel(t.Priority))
 	if t.Workdir != "" {
 		fmt.Fprintf(&b, "workdir %s\n", t.Workdir)
 	}

@@ -22,6 +22,7 @@ type TaskView struct {
 	Workflow  string    `json:"workflow" yaml:"workflow"`
 	Status    string    `json:"status" yaml:"status"`
 	Category  string    `json:"category" yaml:"category"`
+	Priority  *int      `json:"priority,omitempty" yaml:"priority,omitempty"`
 	Owner     string    `json:"owner,omitempty" yaml:"owner,omitempty"`
 	Since     time.Time `json:"since" yaml:"since"`
 	Workdir   string    `json:"workdir,omitempty" yaml:"workdir,omitempty"`
@@ -99,6 +100,7 @@ func (p *Project) TaskView(s *State, t *Task, a *Actor) TaskView {
 		Workflow:  t.Workflow,
 		Status:    t.Status,
 		Category:  st.Category,
+		Priority:  t.Priority,
 		Owner:     st.Owner,
 		Since:     t.Since,
 		Workdir:   t.Workdir,

@@ -22,6 +22,7 @@ const (
 var whereFieldKinds = map[string]whereKind{
 	"id": whereScalar, "title": whereScalar, "type": whereScalar,
 	"workflow": whereScalar, "status": whereScalar, "category": whereScalar, "owner": whereScalar,
+	"priority":   whereScalar,
 	"blocked_by": whereList, "blocks": whereList, "has_link": whereList, "waits_for": whereList,
 	"open_blockers": whereBool,
 }
@@ -29,7 +30,7 @@ var whereFieldKinds = map[string]whereKind{
 // WhereKeys are the keys of `acs list --where KEY=VALUE`, in the order an
 // "unknown key" error lists them.
 var WhereKeys = []string{
-	"id", "title", "type", "workflow", "status", "category", "owner",
+	"id", "title", "type", "workflow", "status", "category", "owner", "priority",
 	"blocked_by", "blocks", "has_link", "waits_for", "open_blockers",
 }
 
@@ -167,6 +168,8 @@ func scalarField(key string, v TaskView) string {
 		return v.Category
 	case "owner":
 		return v.Owner
+	case "priority":
+		return PriorityLabel(v.Priority)
 	}
 	return ""
 }

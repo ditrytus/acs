@@ -75,21 +75,27 @@ func (p *Project) nextID(s *State) string {
 	return prefix + strconv.Itoa(highest+1)
 }
 
-// A NewTask is the input to [Project.CreateTask].
+// A NewTask is the input to [Project.CreateTask]. Priority is nil if the
+// task gets no priority.
 type NewTask struct {
 	ID        string
 	Title     string
 	Type      string
 	BlockedBy []string
 	Body      string
+	Priority  *int
 }
 
 // CreateTask records a new task in the initial status of its workflow.
 // Each actor can make a task. If nt.ID is empty, the task gets the next
-// free ID: the project prefix and a number.
+// free ID: the project prefix and a number. If nt.Priority is set, it must
+// be 1 or more.
 func (p *Project) CreateTask(a Actor, nt NewTask) (*Task, error) {
 	if strings.TrimSpace(nt.Title) == "" {
 		return nil, errors.New("the title is empty")
+	}
+	if nt.Priority != nil && *nt.Priority < 1 {
+		return nil, errors.New("priority must be 1 or more")
 	}
 	if nt.Type == "" {
 		names := p.Profile.TaskTypeNames()
@@ -120,7 +126,7 @@ func (p *Project) CreateTask(a Actor, nt NewTask) (*Task, error) {
 		}
 		e, err := p.event(a, TypeTaskCreated, id, TaskCreated{
 			ID: id, Title: nt.Title, Type: nt.Type, Workflow: p.Profile.WorkflowName(w),
-			Status: w.Initial, BlockedBy: nt.BlockedBy, Body: nt.Body,
+			Status: w.Initial, BlockedBy: nt.BlockedBy, Body: nt.Body, Priority: nt.Priority,
 		})
 		return []eventlog.Event{e}, err
 	})
@@ -319,6 +325,7 @@ func (p *Project) NoteTask(a Actor, id, text string) error {
 // slice clears it. AddBlockedBy adds IDs to the current list, and
 // RemoveBlockedBy removes IDs from it. You can set AddBlockedBy and
 // RemoveBlockedBy at the same time, but not together with SetBlockedBy.
+// SetPriority, when set, gives Priority as the new value; nil clears it.
 type Edit struct {
 	ID              string
 	Title           string
@@ -329,21 +336,28 @@ type Edit struct {
 	SetBlockedBy    bool
 	AddBlockedBy    []string
 	RemoveBlockedBy []string
+	Priority        *int
+	SetPriority     bool
 }
 
-// EditTask changes the title, the body or the blockers of task e.ID.
-// It records a task.edited event with the old and the new value of each
-// field that changed. It is a content event ([contentEventVerbs]). A later
-// edit or note from a different actor makes an earlier approval stale.
+// EditTask changes the title, the body, the blockers or the priority of
+// task e.ID. It records a task.edited event with the old and the new value
+// of each field that changed. A change of title, body or blockers is a
+// content event ([isContentEvent]); a priority change alone is not, because
+// it does not change what the task says. A later content event from a
+// different actor makes an earlier approval stale.
 //
-// An edit works only while the status of the task has the todo category.
-// Only the owner of that status, or a human, can edit. An edit by a human
+// The title, the body and the blockers change only while the status of the
+// task has the todo category. The priority can change in any status that
+// is not done, because the order of reviews and rollouts can matter too.
+// Only the owner of the status, or a human, can edit. An edit by a human
 // records an override. EditTask examines the new blockers the same as
 // [Project.CreateTask] does: each must name a task, the task cannot be its
-// own blocker, and no chain of blockers can return to it.
+// own blocker, and no chain of blockers can return to it. If e.Priority is
+// set, it must be 1 or more.
 func (p *Project) EditTask(a Actor, e Edit) (*Task, error) {
-	if !e.SetTitle && !e.SetBody && !e.SetBlockedBy && len(e.AddBlockedBy) == 0 && len(e.RemoveBlockedBy) == 0 {
-		return nil, errors.New("give at least one of the title, the body or the blockers to edit")
+	if !e.SetTitle && !e.SetBody && !e.SetBlockedBy && len(e.AddBlockedBy) == 0 && len(e.RemoveBlockedBy) == 0 && !e.SetPriority {
+		return nil, errors.New("give at least one of the title, the body, the blockers or the priority to edit")
 	}
 	if e.SetBlockedBy && (len(e.AddBlockedBy) > 0 || len(e.RemoveBlockedBy) > 0) {
 		return nil, errors.New("--blocked-by replaces the list; it cannot be combined with --add-blocker or --remove-blocker")
@@ -351,6 +365,10 @@ func (p *Project) EditTask(a Actor, e Edit) (*Task, error) {
 	if e.SetTitle && strings.TrimSpace(e.Title) == "" {
 		return nil, errors.New("the title is empty")
 	}
+	if e.SetPriority && e.Priority != nil && *e.Priority < 1 {
+		return nil, errors.New("priority must be 1 or more")
+	}
+	touchesOther := e.SetTitle || e.SetBody || e.SetBlockedBy || len(e.AddBlockedBy) > 0 || len(e.RemoveBlockedBy) > 0
 	_, err := p.Log.Transact(func(events []eventlog.Event) ([]eventlog.Event, error) {
 		s, err := p.fold(events)
 		if err != nil {
@@ -362,8 +380,11 @@ func (p *Project) EditTask(a Actor, e Edit) (*Task, error) {
 		}
 		w := p.Profile.Workflows[t.Workflow]
 		st := w.Statuses[t.Status]
-		if st.Category != profile.CategoryTodo {
+		switch {
+		case touchesOther && st.Category != profile.CategoryTodo:
 			return nil, errors.New("a started task is not edited; write a scope change: note or create a follow-up")
+		case !touchesOther && st.Category == profile.CategoryDone:
+			return nil, errors.New("a done task's priority is not edited")
 		}
 		override := a.Name != st.Owner
 		if override && !a.IsHuman() {
@@ -389,7 +410,10 @@ func (p *Project) EditTask(a Actor, e Edit) (*Task, error) {
 				d.BlockedBy = &TaskEditBlockedBy{From: slices.Clone(t.BlockedBy), To: slices.Clone(want)}
 			}
 		}
-		if d.Title == nil && d.Body == nil && d.BlockedBy == nil {
+		if e.SetPriority && !equalPriority(t.Priority, e.Priority) {
+			d.Priority = &TaskEditPriority{From: t.Priority, To: e.Priority}
+		}
+		if d.Title == nil && d.Body == nil && d.BlockedBy == nil && d.Priority == nil {
 			return nil, errors.New("the edit changes nothing")
 		}
 		ev, err := p.event(a, TypeTaskEdited, t.ID, d)
@@ -406,6 +430,15 @@ func (p *Project) EditTask(a Actor, e Edit) (*Task, error) {
 		return nil, err
 	}
 	return s.Task(e.ID)
+}
+
+// equalPriority reports whether a and b name the same priority: both nil,
+// or both set to the same number.
+func equalPriority(a, b *int) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return *a == *b
 }
 
 // applyBlockerDelta returns current with each ID in add appended, and then
