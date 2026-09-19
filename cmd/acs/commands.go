@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"text/tabwriter"
 
@@ -276,9 +277,22 @@ func runShow(dir string, args []string) error {
 	}
 	fmt.Println("\nhistory:")
 	for _, e := range t.Events {
-		fmt.Printf("  %s\n", describe(e))
+		line := describe(e)
+		if e.ShortType() == board.TypeTaskAssumed {
+			line += " (" + assumptionState(t.Assumption(e.Seq())) + ")"
+		}
+		fmt.Printf("  %s\n", line)
 	}
 	return nil
+}
+
+// assumptionState reports whether an assumption is open or acknowledged,
+// for one line of `acs show`'s history.
+func assumptionState(a *board.Assumption) string {
+	if a != nil && a.Acked {
+		return "acked"
+	}
+	return "open"
 }
 
 func runPrompt(dir string, args []string) error {
@@ -466,6 +480,60 @@ func runNote(dir string, args []string) error {
 		return err
 	}
 	return afterWrite(p, false)
+}
+
+func runAssume(dir string, args []string) error {
+	pos, err := parse(newFlags("assume"), args)
+	if err != nil {
+		return err
+	}
+	if len(pos) < 2 {
+		return errors.New("usage: acs assume ID TEXT")
+	}
+	p, a, err := loadWithActor(dir)
+	if err != nil {
+		return err
+	}
+	if err := p.AssumeTask(a, pos[0], strings.Join(pos[1:], " ")); err != nil {
+		return err
+	}
+	return afterWrite(p, false)
+}
+
+func runAck(dir string, args []string) error {
+	pos, err := parse(newFlags("ack"), args)
+	if err != nil {
+		return err
+	}
+	if len(pos) < 1 {
+		return errors.New("usage: acs ack ID [SEQ...]")
+	}
+	seqs, err := parseSeqs(pos[1:])
+	if err != nil {
+		return err
+	}
+	p, a, err := loadWithActor(dir)
+	if err != nil {
+		return err
+	}
+	if err := p.AckTask(a, pos[0], seqs); err != nil {
+		return err
+	}
+	fmt.Printf("%s: acknowledged by %s\n", pos[0], a)
+	return afterWrite(p, false)
+}
+
+// parseSeqs converts each word to a sequence number.
+func parseSeqs(words []string) ([]int, error) {
+	seqs := make([]int, len(words))
+	for i, w := range words {
+		n, err := strconv.Atoi(w)
+		if err != nil {
+			return nil, fmt.Errorf("%q is not a sequence number", w)
+		}
+		seqs[i] = n
+	}
+	return seqs, nil
 }
 
 func runApprove(dir string, args []string) error {

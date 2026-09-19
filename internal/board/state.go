@@ -9,22 +9,24 @@ import (
 
 // Short event types. The log adds [eventlog.TypePrefix] to each.
 const (
-	TypeProjectCreated = "project.created"
-	TypeTaskCreated    = "task.created"
-	TypeTaskMoved      = "task.moved"
-	TypeTaskNoted      = "task.noted"
-	TypeTaskAsked      = "task.asked"
-	TypeTaskAnswered   = "task.answered"
-	TypeTaskEdited     = "task.edited"
-	TypeApprovalGiven  = "approval.given"
-	TypeCheckRan       = "check.ran"
-	TypeActionRan      = "action.ran"
-	TypeSessionStarted = "session.started"
-	TypeSessionStopped = "session.stopped"
-	TypeSessionEnded   = "session.ended"
-	TypeSessionWaiting = "session.waiting"
-	TypeSessionSpawned = "session.spawned"
-	TypeSessionClosed  = "session.closed"
+	TypeProjectCreated      = "project.created"
+	TypeTaskCreated         = "task.created"
+	TypeTaskMoved           = "task.moved"
+	TypeTaskNoted           = "task.noted"
+	TypeTaskAsked           = "task.asked"
+	TypeTaskAnswered        = "task.answered"
+	TypeTaskEdited          = "task.edited"
+	TypeTaskAssumed         = "task.assumed"
+	TypeTaskAssumptionAcked = "task.assumption-acked"
+	TypeApprovalGiven       = "approval.given"
+	TypeCheckRan            = "check.ran"
+	TypeActionRan           = "action.ran"
+	TypeSessionStarted      = "session.started"
+	TypeSessionStopped      = "session.stopped"
+	TypeSessionEnded        = "session.ended"
+	TypeSessionWaiting      = "session.waiting"
+	TypeSessionSpawned      = "session.spawned"
+	TypeSessionClosed       = "session.closed"
 )
 
 // ProjectCreated is the data of a project.created event.
@@ -112,6 +114,20 @@ type TaskEdited struct {
 	Body      *TaskEditText      `json:"body,omitempty"`
 	BlockedBy *TaskEditBlockedBy `json:"blocked_by,omitempty"`
 	Override  bool               `json:"override,omitempty"`
+}
+
+// TaskAssumed is the data of a task.assumed event: an actor met a question
+// with a safe default, took it, and recorded what it took and why, instead
+// of stopping to ask.
+type TaskAssumed struct {
+	Text string `json:"text"`
+}
+
+// TaskAssumptionAcked is the data of a task.assumption-acked event: the
+// human has seen the open assumptions of a task, named by their sequence
+// numbers.
+type TaskAssumptionAcked struct {
+	Sequences []int `json:"sequences"`
 }
 
 // ApprovalGiven is the data of an approval.given event. The event's actor is
@@ -260,11 +276,45 @@ type Task struct {
 	WaitingAgent   string
 	WaitingMessage string
 
-	Workdir   string // the task's git worktree, from the worktree.create action
-	Branch    string // the task's git branch, from the branch.create action
-	Approvals map[string]*taskApproval
-	Sessions  []Session // the task's spawned sessions, folded from session.spawned and session.closed
-	Events    []eventlog.Event
+	Workdir     string // the task's git worktree, from the worktree.create action
+	Branch      string // the task's git branch, from the branch.create action
+	Approvals   map[string]*taskApproval
+	Sessions    []Session // the task's spawned sessions, folded from session.spawned and session.closed
+	Assumptions []*Assumption
+	Events      []eventlog.Event
+}
+
+// An Assumption is one default that an actor took on a task instead of
+// asking, from a task.assumed event. Acked is true once a human has
+// acknowledged it with a task.assumption-acked event that names its Seq.
+type Assumption struct {
+	Seq   int
+	Actor string
+	Text  string
+	Acked bool
+}
+
+// OpenAssumptions returns t's assumptions that no task.assumption-acked
+// event has acknowledged yet, in the order they were taken.
+func (t *Task) OpenAssumptions() []*Assumption {
+	var open []*Assumption
+	for _, a := range t.Assumptions {
+		if !a.Acked {
+			open = append(open, a)
+		}
+	}
+	return open
+}
+
+// Assumption returns t's assumption with sequence number seq, or nil if it
+// has none with that sequence.
+func (t *Task) Assumption(seq int) *Assumption {
+	for _, a := range t.Assumptions {
+		if a.Seq == seq {
+			return a
+		}
+	}
+	return nil
 }
 
 // clearWaiting resets the task's WaitingSince, WaitingAgent and
@@ -440,6 +490,32 @@ func (s *State) apply(e eventlog.Event) error {
 		}
 		if d.BlockedBy != nil {
 			t.BlockedBy = d.BlockedBy.To
+		}
+		t.Events = append(t.Events, e)
+	case TypeTaskAssumed:
+		var d TaskAssumed
+		if err := e.DecodeData(&d); err != nil {
+			return err
+		}
+		t, err := s.Task(e.Subject)
+		if err != nil {
+			return err
+		}
+		t.Assumptions = append(t.Assumptions, &Assumption{Seq: e.Seq(), Actor: e.Actor, Text: d.Text})
+		t.Events = append(t.Events, e)
+	case TypeTaskAssumptionAcked:
+		var d TaskAssumptionAcked
+		if err := e.DecodeData(&d); err != nil {
+			return err
+		}
+		t, err := s.Task(e.Subject)
+		if err != nil {
+			return err
+		}
+		for _, seq := range d.Sequences {
+			if a := t.Assumption(seq); a != nil {
+				a.Acked = true
+			}
 		}
 		t.Events = append(t.Events, e)
 	case TypeApprovalGiven:

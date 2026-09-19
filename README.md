@@ -18,6 +18,7 @@ These parts work:
 - Tasks, transitions, the `restrict` rule, and the `blockers`, `approval` and `check` validators.
 - `acs edit` changes the title, the body or the blockers of a task while its status has the `todo` category. The log keeps each version.
 - Interrupts: `acs ask` moves a task to wait for a decision or for a different task. `acs answer` returns the task to its previous status.
+- Assumptions: `acs assume` records a default that an actor took instead of asking. `acs ack` marks it as reviewed.
 - The board, and checkpoints with restore.
 - `acs prompt`: it prints the agent and activity prose for a task.
 - `acs spawn`: it starts, or finds, the session that owns the current status of a task. It records a session.spawned event for each session it starts.
@@ -114,6 +115,14 @@ With `--timeout`, if no match comes before the time ends, `acs wait` prints only
 `acs edit` records a `task.edited` event with the old and the new value of each field it changed. It is a content event. Thus it makes an earlier approval stale, the same as a note from a different actor.
 
 `acs show` prints the current title, body and blockers of the task. Its history line for an edit names only the changed fields. `acs show --history-full` also prints the old and the new value of each one. It also prints the full old body.
+
+## Assumptions
+
+`acs assume ID TEXT` records a default: an actor took it, and wrote why. It follows the "every question carries a default" rule. Each actor that can record a note on a task can also record an assumption on it. An assumption on the task does not make an approval stale.
+
+`acs ack ID [SEQ...]` records that a human read an assumption. With no SEQ, it acknowledges each open assumption of the task. Only a human can acknowledge.
+
+The board lists each open assumption in its "Needs you" section, in a list named "Assumptions", after the questions: the task, the actor, the text, and the `acs ack` command that clears it. An assumption of a task that is done stays on the list until a human acknowledges it.
 
 ## Profiles
 

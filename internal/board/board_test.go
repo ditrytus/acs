@@ -3,6 +3,7 @@ package board
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -631,6 +632,161 @@ func TestOptionsIncludeAskAndAnswer(t *testing.T) {
 	}
 	if len(answerOpt.Blocked) > 0 {
 		t.Errorf("the coordinator must be able to answer: %v", answerOpt.Blocked)
+	}
+}
+
+func TestAssumeThenAckRemovesTheOpenAssumption(t *testing.T) {
+	p := personal(t)
+	task := mustCreate(t, p, "work")
+
+	if err := p.AssumeTask(developer, task.ID, "the timeout is fixed at 10 minutes, because the task names none"); err != nil {
+		t.Fatal(err)
+	}
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := s.Tasks[task.ID]
+	if len(got.OpenAssumptions()) != 1 {
+		t.Fatalf("open assumptions = %+v, want one", got.OpenAssumptions())
+	}
+	oa := got.OpenAssumptions()[0]
+	if oa.Actor != "developer" || oa.Text != "the timeout is fixed at 10 minutes, because the task names none" {
+		t.Fatalf("assumption = %+v", oa)
+	}
+	if out := p.RenderState(s); !strings.Contains(out, fmt.Sprintf("assumed by developer — `acs ack %s %d`", task.ID, oa.Seq)) {
+		t.Errorf("the board must list the open assumption:\n%s", out)
+	}
+
+	if err := p.AckTask(human, task.ID, []int{oa.Seq}); err != nil {
+		t.Fatal(err)
+	}
+	s, err = p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got = s.Tasks[task.ID]
+	if len(got.OpenAssumptions()) != 0 {
+		t.Fatalf("open assumptions after ack = %+v, want none", got.OpenAssumptions())
+	}
+	if out := p.RenderState(s); strings.Contains(out, "### Assumptions") {
+		t.Errorf("an acknowledged assumption must not stay on the board:\n%s", out)
+	}
+}
+
+func TestAckWithNoSequenceTakesEveryOpenAssumption(t *testing.T) {
+	p := personal(t)
+	task := mustCreate(t, p, "work")
+	if err := p.AssumeTask(developer, task.ID, "assuming A"); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.AssumeTask(developer, task.ID, "assuming B"); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.AckTask(human, task.ID, nil); err != nil {
+		t.Fatal(err)
+	}
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if open := s.Tasks[task.ID].OpenAssumptions(); len(open) != 0 {
+		t.Errorf("open assumptions = %+v, want none after ack with no sequence", open)
+	}
+}
+
+func TestAckRefusesAnAgent(t *testing.T) {
+	p := personal(t)
+	task := mustCreate(t, p, "work")
+	if err := p.AssumeTask(developer, task.ID, "assuming A"); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.AckTask(coordinator, task.ID, nil); err == nil {
+		t.Error("only a human can acknowledge an assumption")
+	}
+	if err := p.AckTask(developer, task.ID, nil); err == nil {
+		t.Error("only a human can acknowledge an assumption")
+	}
+}
+
+func TestAckRefusesAnUnknownSequence(t *testing.T) {
+	p := personal(t)
+	task := mustCreate(t, p, "work")
+	if err := p.AssumeTask(developer, task.ID, "assuming A"); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.AckTask(human, task.ID, []int{999}); err == nil {
+		t.Error("acknowledging a sequence that is not an open assumption must be an error")
+	}
+	if err := p.AckTask(human, task.ID, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.AckTask(human, task.ID, nil); err == nil {
+		t.Error("acknowledging a task with no open assumption must be an error")
+	}
+}
+
+// TestAssumeIsNotAContentEventForStaleApprovals shows that an assumption,
+// unlike a note, does not cancel an approval given earlier in the same
+// status: it is a record for the human to review later, not a change to
+// what the task says.
+func TestAssumeIsNotAContentEventForStaleApprovals(t *testing.T) {
+	p := approvalProject(t)
+	task := mustCreate(t, p, "work")
+	architect := Actor{Name: "architect"}
+
+	if err := p.ApproveTask(human, task.ID, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.AssumeTask(architect, task.ID, "assuming X, because Y"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.MoveTask(coordinator, Move{ID: task.ID, To: "done"}); err != nil {
+		t.Fatalf("an assumption must not make the approval stale: %v", err)
+	}
+}
+
+func TestAssumeAndAckRefuseAnUnknownTask(t *testing.T) {
+	p := personal(t)
+	if err := p.AssumeTask(developer, "T-9", "assuming X"); err == nil {
+		t.Error("assuming on a task that does not exist must be an error")
+	}
+	if err := p.AckTask(human, "T-9", nil); err == nil {
+		t.Error("acking a task that does not exist must be an error")
+	}
+}
+
+func TestOpenAssumptionsOfADoneTaskStayOnTheBoard(t *testing.T) {
+	p := personal(t)
+	task := mustCreate(t, p, "work")
+	mustMove(t, p, coordinator, task.ID, "in-progress")
+	mustMove(t, p, developer, task.ID, "review")
+	if _, err := p.MoveTask(human, Move{ID: task.ID, To: "done"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.AssumeTask(developer, task.ID, "rollout: the binary needs no profile change"); err != nil {
+		t.Fatal(err)
+	}
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out := p.RenderState(s); !strings.Contains(out, "### Assumptions") || !strings.Contains(out, "rollout: the binary needs no profile change") {
+		t.Errorf("an open assumption of a done task must stay on the board until acked:\n%s", out)
+	}
+}
+
+func TestDescribeShowsAnAssumptionAndAnAck(t *testing.T) {
+	e, _ := eventlog.New(TypeTaskAssumed, "T-1", TaskAssumed{Text: "assuming X, because Y"})
+	e.Actor = "developer"
+	if d := Describe(e); !strings.Contains(d, "assumed on **T-1**: assuming X, because Y") {
+		t.Errorf("Describe = %q", d)
+	}
+
+	ack, _ := eventlog.New(TypeTaskAssumptionAcked, "T-1", TaskAssumptionAcked{Sequences: []int{3, 4}})
+	ack.Actor = "human"
+	if d := Describe(ack); !strings.Contains(d, "acked the assumptions on **T-1**: #3, #4") {
+		t.Errorf("Describe = %q", d)
 	}
 }
 
