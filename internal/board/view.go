@@ -31,6 +31,9 @@ type TaskView struct {
 	WaitsFor  []string  `json:"waits_for,omitempty" yaml:"waits_for,omitempty"`
 	LastNote  string    `json:"last_note,omitempty" yaml:"last_note,omitempty"`
 
+	// Links is the task's outside references, by kind, from acs link.
+	Links map[string]string `json:"links,omitempty" yaml:"links,omitempty"`
+
 	Sessions    []SessionView    `json:"sessions,omitempty" yaml:"sessions,omitempty"`
 	Transitions []TransitionView `json:"transitions,omitempty" yaml:"transitions,omitempty"`
 
@@ -104,6 +107,7 @@ func (p *Project) TaskView(s *State, t *Task, a *Actor) TaskView {
 		Blocks:    s.Blocks(t.ID),
 		WaitsFor:  p.openBlockers(s, t),
 		LastNote:  t.LastNote,
+		Links:     t.Links,
 		Sessions:  sessionViews(t),
 		Body:      t.Body,
 		History:   historyViews(t.Events),

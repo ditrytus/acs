@@ -41,6 +41,35 @@ func mustHookOnly(t *testing.T) *Task {
 	return tt
 }
 
+func TestTaskViewIncludesLinks(t *testing.T) {
+	p := personal(t)
+	task := mustCreate(t, p, "work")
+	if err := p.LinkTask(developer, task.ID, "pr", "https://example.com/pr/1"); err != nil {
+		t.Fatal(err)
+	}
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := p.TaskView(s, s.Tasks[task.ID], nil)
+	if got := v.Links["pr"]; got != "https://example.com/pr/1" {
+		t.Errorf("Links[pr] = %q", got)
+	}
+}
+
+func TestTaskViewLeavesLinksEmptyWithNone(t *testing.T) {
+	p := personal(t)
+	task := mustCreate(t, p, "work")
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := p.TaskView(s, s.Tasks[task.ID], nil)
+	if len(v.Links) != 0 {
+		t.Errorf("Links = %v, want none", v.Links)
+	}
+}
+
 func TestSessionViewsHookOnlyHasNoSpawnFields(t *testing.T) {
 	tt := mustHookOnly(t)
 	views := sessionViews(tt)
