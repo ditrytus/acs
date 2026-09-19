@@ -180,6 +180,7 @@ func (p *Project) MoveTask(a Actor, m Move) (*Task, error) {
 	var ran []CheckRan
 	var failed *CheckRan
 	var actionsRan []ActionRan
+	var actionExtras []actionExtra
 	var actionFailed *ActionRan
 	var actionErr error
 	if !m.Force {
@@ -188,7 +189,7 @@ func (p *Project) MoveTask(a Actor, m Move) (*Task, error) {
 		}
 		ran, failed = p.runChecks(t, tr)
 		if failed == nil {
-			actionsRan, actionFailed, actionErr = p.runActions(t, tr)
+			actionsRan, actionExtras, actionFailed, actionErr = p.runActions(a, t, tr)
 		}
 	}
 	sinceSeq := t.SinceSeq
@@ -207,6 +208,13 @@ func (p *Project) MoveTask(a Actor, m Move) (*Task, error) {
 		var added []eventlog.Event
 		for _, r := range ran {
 			e, err := p.event(a, TypeCheckRan, t.ID, r)
+			if err != nil {
+				return nil, err
+			}
+			added = append(added, e)
+		}
+		for _, ex := range actionExtras {
+			e, err := p.event(a, ex.Type, t.ID, ex.Data)
 			if err != nil {
 				return nil, err
 			}

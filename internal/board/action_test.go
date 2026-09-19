@@ -1,6 +1,7 @@
 package board
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,9 +14,10 @@ import (
 // actionProfileYAML is a small workflow with a transition that makes the
 // task's branch and worktree ("new" to "started"), a later one guarded by a
 // check ("started" to "done"), so a test can see that the check runs in the
-// workdir that worktree.create made, and a plain transition away from "new"
-// ("new" to "elsewhere") that a test uses to move a task without running
-// the actions again.
+// workdir that worktree.create made, one that removes them again ("started"
+// to "closed"), and a plain transition away from "new" ("new" to
+// "elsewhere") that a test uses to move a task without running the actions
+// again.
 const actionProfileYAML = `
 profile: action
 task_types: {feature: delivery}
@@ -25,11 +27,13 @@ workflows:
       new:       {category: todo,   owner: coordinator}
       started:   {category: active, owner: coordinator}
       elsewhere: {category: todo,   owner: coordinator}
+      closed:    {category: done,   final: true}
       done:      {category: done,   final: true}
     transitions:
       - {from: new, to: started, restrict: [coordinator, human], actions: [branch.create, worktree.create]}
       - {from: new, to: elsewhere, restrict: [coordinator, human]}
       - {from: started, to: done, restrict: [coordinator, human], validate: [check: true]}
+      - {from: started, to: closed, restrict: [coordinator, human], actions: [worktree.remove]}
 `
 
 // actionProject makes a project whose workdir is a git repository with a
@@ -131,7 +135,7 @@ func TestActionsMakeTheBranchAndTheWorktree(t *testing.T) {
 	if !ok {
 		t.Fatal("no new -> started transition")
 	}
-	ran, failed, err := p.runActions(moved, tr)
+	ran, _, failed, err := p.runActions(coordinator, moved, tr)
 	if err != nil || failed != nil {
 		t.Fatalf("second run: ran=%+v failed=%+v err=%v", ran, failed, err)
 	}
@@ -276,6 +280,320 @@ func TestWorktreeCreateNeedsABranch(t *testing.T) {
 	_, err := p.worktreeCreate(task)
 	if err == nil || !strings.Contains(err.Error(), "no branch for T-9") {
 		t.Errorf("err = %v, want a refusal naming the missing branch", err)
+	}
+}
+
+// startedTask creates a task in p and moves it to "started", which makes its
+// branch and its worktree: the setting the worktree.remove tests need.
+func startedTask(t *testing.T, p *Project) *Task {
+	t.Helper()
+	task := mustCreate(t, p, "work")
+	moved, err := p.MoveTask(coordinator, Move{ID: task.ID, To: "started"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return moved
+}
+
+func TestWorktreeRemoveRemovesACleanPushedWorktreeAndBranch(t *testing.T) {
+	p, repo := actionProject(t)
+	task := startedTask(t, p)
+	git(t, repo, "push", "-u", "-q", "origin", task.Branch)
+
+	ran, extra, err := p.worktreeRemove(Actor{}, task)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if extra != nil {
+		t.Errorf("extra = %+v, want none", extra)
+	}
+	if !ran.ClearWorkdir || !ran.ClearBranch {
+		t.Errorf("ran = %+v, want both Clear fields set", ran)
+	}
+	if _, err := os.Stat(task.Workdir); !os.IsNotExist(err) {
+		t.Errorf("the worktree directory still exists: %v", err)
+	}
+	if out := git(t, repo, "branch", "--list", task.Branch); out != "" {
+		t.Errorf("branch --list = %q, want the branch deleted", out)
+	}
+
+	// A second run, on the now-stale task value, is idempotent: it still
+	// passes, even though the worktree and the branch are already gone
+	// (acceptance criterion 2).
+	ran2, _, err := p.worktreeRemove(Actor{}, task)
+	if err != nil {
+		t.Fatalf("second run: %v", err)
+	}
+	if !ran2.ClearWorkdir || !ran2.ClearBranch {
+		t.Errorf("second run: ran = %+v, want both Clear fields set", ran2)
+	}
+}
+
+func TestWorktreeRemoveRefusesADirtyWorktree(t *testing.T) {
+	p, repo := actionProject(t)
+	task := startedTask(t, p)
+	git(t, repo, "push", "-u", "-q", "origin", task.Branch)
+	if err := os.WriteFile(filepath.Join(task.Workdir, "untracked"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, _, err := p.worktreeRemove(Actor{}, task); err == nil || !strings.Contains(err.Error(), "uncommitted or untracked") {
+		t.Errorf("err = %v, want a refusal naming uncommitted or untracked files", err)
+	}
+	if _, err := os.Stat(task.Workdir); err != nil {
+		t.Errorf("a refused removal must leave the worktree in place: %v", err)
+	}
+	if out := git(t, repo, "branch", "--list", task.Branch); !strings.Contains(out, task.Branch) {
+		t.Errorf("a refused removal must leave the branch in place: %q", out)
+	}
+}
+
+func TestWorktreeRemoveRefusesABranchWithNoUpstream(t *testing.T) {
+	p, _ := actionProject(t)
+	task := startedTask(t, p)
+	// task.Branch was never pushed under its own name: branch.create's
+	// `git branch NAME origin/main` tracks origin/main by itself, so this
+	// must not be mistaken for a pushed branch.
+
+	if _, _, err := p.worktreeRemove(Actor{}, task); err == nil || !strings.Contains(err.Error(), "no upstream") {
+		t.Errorf("err = %v, want a refusal naming the missing upstream", err)
+	}
+}
+
+func TestWorktreeRemoveRefusesUnpushedCommits(t *testing.T) {
+	p, repo := actionProject(t)
+	task := startedTask(t, p)
+	git(t, repo, "push", "-u", "-q", "origin", task.Branch)
+	if err := os.WriteFile(filepath.Join(task.Workdir, "g"), []byte("y"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	git(t, task.Workdir, "add", "g")
+	git(t, task.Workdir, "commit", "-q", "-m", "more work")
+
+	if _, _, err := p.worktreeRemove(Actor{}, task); err == nil || !strings.Contains(err.Error(), "upstream does not have") {
+		t.Errorf("err = %v, want a refusal naming the unpushed commit", err)
+	}
+}
+
+func TestWorktreeRemovePassesWithNoWorkdir(t *testing.T) {
+	p, _ := actionProject(t)
+	ran, extra, err := p.worktreeRemove(Actor{}, &Task{ID: "T-9"})
+	if err != nil || extra != nil || ran != (ActionRan{}) {
+		t.Errorf("ran=%+v extra=%+v err=%v, want a no-op pass", ran, extra, err)
+	}
+}
+
+func TestWorktreeRemoveThroughMoveTaskClearsWorkdirAndBranch(t *testing.T) {
+	p, repo := actionProject(t)
+	task := startedTask(t, p)
+	git(t, repo, "push", "-u", "-q", "origin", task.Branch)
+
+	moved, err := p.MoveTask(coordinator, Move{ID: task.ID, To: "closed"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if moved.Workdir != "" || moved.Branch != "" {
+		t.Errorf("Workdir = %q, Branch = %q, want both cleared", moved.Workdir, moved.Branch)
+	}
+}
+
+// closeProfileYAML is a small workflow whose only transition, restricted to
+// deployer or human, runs agents.close: the setting the agents.close tests
+// need. Its initial status is "rollout", so mustCreate puts a task there
+// directly.
+const closeProfileYAML = `
+profile: close
+agents:
+  deployer: {model: ""}
+task_types: {feature: delivery}
+workflows:
+  delivery:
+    statuses:
+      rollout: {category: active, owner: deployer}
+      done:    {category: done,   final: true}
+    transitions:
+      - {from: rollout, to: done, restrict: [deployer, human], actions: [agents.close]}
+`
+
+func closeProject(t *testing.T) *Project {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "profile.yaml")
+	if err := os.WriteFile(path, []byte(closeProfileYAML), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return newProject(t, path)
+}
+
+// recordTestSession appends a session.spawned event directly, standing in
+// for a real [Project.Spawn] against a real backend.
+func recordTestSession(t *testing.T, p *Project, taskID, agent, name, backend, ref string) {
+	t.Helper()
+	if err := p.recordSpawned(Actor{Name: agent}, taskID, SpawnPlan{Agent: agent, SessionName: name}, SpawnResult{Backend: backend, Ref: ref}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAgentsCloseClosesEachSessionExceptTheCallers(t *testing.T) {
+	p := closeProject(t)
+	task := mustCreate(t, p, "work")
+	recordTestSession(t, p, task.ID, "developer", "n-dev", "fake", "ref-dev")
+	recordTestSession(t, p, task.ID, "deployer", "n-deploy", "fake", "ref-deploy")
+
+	fb := &fakeBackend{name: "fake", closeResult: CloseClosed}
+	p.backendByName = func(name string) (Backend, error) {
+		if name != "fake" {
+			t.Fatalf("resolveBackend asked for %q, want %q", name, "fake")
+		}
+		return fb, nil
+	}
+
+	moved, err := p.MoveTask(Actor{Name: "deployer", Session: "sess-deploy"}, Move{ID: task.ID, To: "done"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if fb.closeRef != "ref-dev" {
+		t.Errorf("Close was called with ref %q, want the developer's session, not the caller's own", fb.closeRef)
+	}
+
+	var closedEvents []SessionClosed
+	for _, e := range moved.Events {
+		if e.ShortType() != TypeSessionClosed {
+			continue
+		}
+		var d SessionClosed
+		if err := e.DecodeData(&d); err != nil {
+			t.Fatal(err)
+		}
+		closedEvents = append(closedEvents, d)
+	}
+	if len(closedEvents) != 1 || closedEvents[0].Ref != "ref-dev" || closedEvents[0].Result != CloseClosed {
+		t.Errorf("session.closed events = %+v, want exactly one, for ref-dev, closed", closedEvents)
+	}
+
+	for _, sess := range moved.Sessions {
+		switch sess.Ref {
+		case "ref-dev":
+			if !sess.Closed || sess.Result != CloseClosed {
+				t.Errorf("developer session = %+v, want closed", sess)
+			}
+		case "ref-deploy":
+			if sess.Closed {
+				t.Errorf("the caller's own session must not be closed: %+v", sess)
+			}
+		}
+	}
+}
+
+func TestAgentsCloseRecordsGoneAndCannotClose(t *testing.T) {
+	p := closeProject(t)
+	task := mustCreate(t, p, "work")
+	recordTestSession(t, p, task.ID, "developer", "n1", "fake-gone", "ref-gone")
+	recordTestSession(t, p, task.ID, "tester", "n2", "fake-cannot", "ref-cannot")
+
+	backends := map[string]*fakeBackend{
+		"fake-gone":   {name: "fake-gone", closeResult: CloseGone},
+		"fake-cannot": {name: "fake-cannot", closeResult: CloseCannotClose},
+	}
+	p.backendByName = func(name string) (Backend, error) {
+		b, ok := backends[name]
+		if !ok {
+			t.Fatalf("resolveBackend asked for unknown backend %q", name)
+		}
+		return b, nil
+	}
+
+	moved, err := p.MoveTask(Actor{Name: "deployer", Session: "sess"}, Move{ID: task.ID, To: "done"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	results := map[string]string{}
+	for _, e := range moved.Events {
+		if e.ShortType() != TypeSessionClosed {
+			continue
+		}
+		var d SessionClosed
+		if err := e.DecodeData(&d); err != nil {
+			t.Fatal(err)
+		}
+		results[d.Ref] = d.Result
+	}
+	if results["ref-gone"] != CloseGone {
+		t.Errorf("ref-gone result = %q, want %q", results["ref-gone"], CloseGone)
+	}
+	if results["ref-cannot"] != CloseCannotClose {
+		t.Errorf("ref-cannot result = %q, want %q", results["ref-cannot"], CloseCannotClose)
+	}
+
+	var sawAction bool
+	for _, e := range moved.Events {
+		if e.ShortType() != TypeActionRan {
+			continue
+		}
+		var d ActionRan
+		if err := e.DecodeData(&d); err != nil {
+			t.Fatal(err)
+		}
+		if d.Action == "agents.close" {
+			sawAction = true
+			if !d.Pass {
+				t.Errorf("agents.close did not pass: %+v", d)
+			}
+		}
+	}
+	if !sawAction {
+		t.Error("no action.ran event for agents.close")
+	}
+}
+
+func TestAgentsCloseSkipsAlreadyClosedSessions(t *testing.T) {
+	p := closeProject(t)
+	fb := &fakeBackend{name: "fake", closeResult: CloseClosed}
+	p.backendByName = func(string) (Backend, error) { return fb, nil }
+
+	task := &Task{ID: "T-9", Sessions: []Session{{Agent: "developer", Backend: "fake", Ref: "ref-dev"}}}
+	a := Actor{Name: "deployer", Session: "sess"}
+
+	if _, extra, err := p.agentsClose(a, task); err != nil || len(extra) != 1 {
+		t.Fatalf("first run: extra=%+v err=%v", extra, err)
+	}
+	if !fb.closeCalled {
+		t.Fatal("Close was not called on the first run")
+	}
+
+	// Simulate the fold of the session.closed event the first run produced.
+	task.Sessions[0].Closed, task.Sessions[0].Result = true, CloseClosed
+	fb.closeCalled = false
+
+	if _, extra, err := p.agentsClose(a, task); err != nil || len(extra) != 0 {
+		t.Fatalf("second run: extra=%+v err=%v", extra, err)
+	}
+	if fb.closeCalled {
+		t.Error("agents.close re-verified an already-closed session")
+	}
+}
+
+func TestAgentsCloseRefusesOnABackendFailure(t *testing.T) {
+	p := closeProject(t)
+	task := mustCreate(t, p, "work")
+	recordTestSession(t, p, task.ID, "developer", "n1", "fake", "ref-dev")
+
+	closeErr := errors.New("cmux: boom")
+	fb := &fakeBackend{name: "fake", closeErr: closeErr}
+	p.backendByName = func(string) (Backend, error) { return fb, nil }
+
+	_, err := p.MoveTask(Actor{Name: "deployer", Session: "sess"}, Move{ID: task.ID, To: "done"})
+	if err == nil || !strings.Contains(err.Error(), "boom") {
+		t.Errorf("err = %v, want the backend's failure to refuse the move", err)
+	}
+
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Tasks[task.ID].Status != "rollout" {
+		t.Errorf("status = %s, want rollout (unchanged)", s.Tasks[task.ID].Status)
 	}
 }
 

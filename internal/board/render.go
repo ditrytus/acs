@@ -199,6 +199,14 @@ func Describe(e eventlog.Event) string {
 			s += ": " + cell(d.Error)
 		}
 		return s
+	case TypeSessionSpawned:
+		var d SessionSpawned
+		_ = e.DecodeData(&d)
+		return fmt.Sprintf("%s spawned %s's session on **%s**: %s on %s (%s)", head, d.Agent, e.Subject, d.Name, d.Backend, d.Ref)
+	case TypeSessionClosed:
+		var d SessionClosed
+		_ = e.DecodeData(&d)
+		return fmt.Sprintf("%s closed a session on **%s**: %s (%s)", head, e.Subject, d.Ref, d.Result)
 	case TypeSessionStarted:
 		var d SessionStarted
 		_ = e.DecodeData(&d)

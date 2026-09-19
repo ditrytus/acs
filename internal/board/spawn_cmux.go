@@ -100,6 +100,28 @@ func (c CmuxBackend) Confirm(ctx context.Context, ref string) (bool, error) {
 	return false, lastErr
 }
 
+// cmuxGoneMarkers are substrings of cmux's own error text for a
+// close-workspace whose target no longer exists. [CmuxBackend.Close] treats
+// a match as [CloseGone], not a failure.
+var cmuxGoneMarkers = []string{"not found", "no such", "does not exist", "unknown workspace"}
+
+// Close closes ref's workspace. If cmux reports that ref no longer exists,
+// Close returns [CloseGone], not an error: a session that is already gone is
+// the same result, for agents.close, as closing it now.
+func (c CmuxBackend) Close(ctx context.Context, ref string) (string, error) {
+	_, err := c.run(ctx, "close-workspace", "--workspace", ref)
+	if err == nil {
+		return CloseClosed, nil
+	}
+	msg := strings.ToLower(err.Error())
+	for _, marker := range cmuxGoneMarkers {
+		if strings.Contains(msg, marker) {
+			return CloseGone, nil
+		}
+	}
+	return "", err
+}
+
 // A cmuxWorkspace is one row of `cmux list-workspaces`.
 type cmuxWorkspace struct {
 	Ref, Title string

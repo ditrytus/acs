@@ -83,6 +83,30 @@ func spawnProject(t *testing.T) *Project {
 	return newProject(t, "testdata/spawn/profile.yaml")
 }
 
+// spawnableTask creates a real task in p and moves it to status, so that
+// p.Spawn can record a session.spawned event against it: [Project.Spawn]
+// checks that its task exists in the log, unlike [Project.PlanSpawn], which
+// works on any *Task value a caller builds by hand.
+func spawnableTask(t *testing.T, p *Project, status string) *Task {
+	t.Helper()
+	task := mustCreate(t, p, "work")
+	switch status {
+	case "new":
+	case "in-progress":
+		mustMove(t, p, coordinator, task.ID, "in-progress")
+	case "in-testing":
+		mustMove(t, p, coordinator, task.ID, "in-progress")
+		mustMove(t, p, developer, task.ID, "in-testing")
+	default:
+		t.Fatalf("spawnableTask: unknown status %q", status)
+	}
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s.Tasks[task.ID]
+}
+
 // A fakeBackend is a [Backend] whose answers and calls a test controls and
 // observes.
 type fakeBackend struct {
@@ -95,6 +119,11 @@ type fakeBackend struct {
 	findCalled, startCalled bool
 	confirmCalled           bool
 	startPlan               SpawnPlan
+
+	closeResult string
+	closeErr    error
+	closeCalled bool
+	closeRef    string
 }
 
 func (f *fakeBackend) Name() string { return f.name }
@@ -112,6 +141,11 @@ func (f *fakeBackend) Start(_ context.Context, plan SpawnPlan) (string, error) {
 func (f *fakeBackend) Confirm(context.Context, string) (bool, error) {
 	f.confirmCalled = true
 	return f.confirmOK, f.confirmErr
+}
+
+func (f *fakeBackend) Close(_ context.Context, ref string) (string, error) {
+	f.closeCalled, f.closeRef = true, ref
+	return f.closeResult, f.closeErr
 }
 
 func TestPlanSpawn(t *testing.T) {
@@ -176,7 +210,7 @@ func TestSpawnReusesAnExistingSession(t *testing.T) {
 	p := spawnProject(t)
 	b := &fakeBackend{name: "fake", findFound: true, findRef: "workspace:9"}
 
-	res, err := p.Spawn(context.Background(), b, &Task{ID: "T-1", Workflow: "delivery", Status: "in-progress"}, t.TempDir(), "")
+	res, err := p.Spawn(context.Background(), developer, b, &Task{ID: "T-1", Workflow: "delivery", Status: "in-progress"}, t.TempDir(), "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -191,12 +225,54 @@ func TestSpawnReusesAnExistingSession(t *testing.T) {
 	}
 }
 
+func TestSpawnRecordsASessionSpawnedEvent(t *testing.T) {
+	p := spawnProject(t)
+	task := spawnableTask(t, p, "in-progress")
+	b := &fakeBackend{name: "fake", startRef: "workspace:20", confirmOK: true}
+
+	res, err := p.Spawn(context.Background(), developer, b, task, t.TempDir(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tt := s.Tasks[task.ID]
+	if len(tt.Sessions) != 1 {
+		t.Fatalf("Sessions = %+v, want one recorded session", tt.Sessions)
+	}
+	want := Session{Agent: "developer", Name: res.Plan.SessionName, Backend: "fake", Ref: "workspace:20"}
+	if tt.Sessions[0] != want {
+		t.Errorf("recorded session = %+v, want %+v", tt.Sessions[0], want)
+	}
+}
+
+func TestSpawnReuseRecordsNoSession(t *testing.T) {
+	p := spawnProject(t)
+	task := spawnableTask(t, p, "in-progress")
+	b := &fakeBackend{name: "fake", findFound: true, findRef: "workspace:21"}
+
+	if _, err := p.Spawn(context.Background(), developer, b, task, t.TempDir(), ""); err != nil {
+		t.Fatal(err)
+	}
+
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sessions := s.Tasks[task.ID].Sessions; len(sessions) != 0 {
+		t.Errorf("Sessions = %+v, want none: reusing a session must record nothing", sessions)
+	}
+}
+
 func TestSpawnStartsWhenReuseFindsNothing(t *testing.T) {
 	p := spawnProject(t)
 	b := &fakeBackend{name: "fake", findFound: false, startRef: "workspace:10", confirmOK: true}
 	cwd := t.TempDir()
 
-	res, err := p.Spawn(context.Background(), b, &Task{ID: "T-1", Workflow: "delivery", Status: "in-progress"}, cwd, "")
+	res, err := p.Spawn(context.Background(), developer, b, spawnableTask(t, p, "in-progress"), cwd, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -215,7 +291,7 @@ func TestSpawnSkipsFindWhenInstanceIsNotReuse(t *testing.T) {
 	p := spawnProject(t)
 	b := &fakeBackend{name: "fake", startRef: "workspace:11"}
 
-	res, err := p.Spawn(context.Background(), b, &Task{ID: "T-1", Workflow: "delivery", Status: "in-testing"}, t.TempDir(), "")
+	res, err := p.Spawn(context.Background(), developer, b, spawnableTask(t, p, "in-testing"), t.TempDir(), "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -232,7 +308,7 @@ func TestSpawnConfirmFailureIsNotFatal(t *testing.T) {
 	confirmErr := errors.New("could not read the screen")
 	b := &fakeBackend{name: "fake", startRef: "workspace:12", confirmOK: false, confirmErr: confirmErr}
 
-	res, err := p.Spawn(context.Background(), b, &Task{ID: "T-1", Workflow: "delivery", Status: "in-progress"}, t.TempDir(), "")
+	res, err := p.Spawn(context.Background(), developer, b, spawnableTask(t, p, "in-progress"), t.TempDir(), "")
 	if err != nil {
 		t.Fatalf("a confirm failure must not fail Spawn: %v", err)
 	}
@@ -245,7 +321,7 @@ func TestSpawnWritesThePromptAndTheLauncherScript(t *testing.T) {
 	p := spawnProject(t)
 	b := &fakeBackend{name: "fake", startRef: "workspace:13"}
 
-	res, err := p.Spawn(context.Background(), b, &Task{ID: "T-1", Workflow: "delivery", Status: "in-progress"}, t.TempDir(), "")
+	res, err := p.Spawn(context.Background(), developer, b, spawnableTask(t, p, "in-progress"), t.TempDir(), "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -306,8 +382,9 @@ func TestShQuoteRoundTripsThroughARealShell(t *testing.T) {
 func TestSpawnUsesTheHarnessTheProfileNames(t *testing.T) {
 	p := newProject(t, "testdata/spawn/fake-harness-profile.yaml")
 	b := &fakeBackend{name: "fake-backend", startRef: "workspace:1"}
+	task := mustCreate(t, p, "work")
 
-	res, err := p.Spawn(context.Background(), b, &Task{ID: "T-1", Workflow: "delivery", Status: "new"}, t.TempDir(), "")
+	res, err := p.Spawn(context.Background(), developer, b, task, t.TempDir(), "")
 	if err != nil {
 		t.Fatal(err)
 	}

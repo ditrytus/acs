@@ -224,6 +224,13 @@ func runShow(dir string, args []string) error {
 	if t.Branch != "" {
 		fmt.Printf("branch %s\n", t.Branch)
 	}
+	for _, sess := range t.Sessions {
+		state := "open"
+		if sess.Closed {
+			state = sess.Result
+		}
+		fmt.Printf("session %s: %s %s (%s, %s)\n", sess.Agent, sess.Backend, sess.Ref, sess.Name, state)
+	}
 	if !t.WaitingSince.IsZero() {
 		fmt.Printf("waits for input in its window, since %s: %s\n", t.WaitingSince.UTC().Format("2006-01-02 15:04Z"), t.WaitingMessage)
 	}
@@ -313,7 +320,7 @@ func runSpawn(dir string, args []string) error {
 	if err := exactly(1, pos, "acs spawn ID [--cwd DIR] [--permission-mode MODE]"); err != nil {
 		return err
 	}
-	p, err := load(dir)
+	p, a, err := loadWithActor(dir)
 	if err != nil {
 		return err
 	}
@@ -330,7 +337,7 @@ func runSpawn(dir string, args []string) error {
 		spawnCwd = t.Workdir
 	}
 	backend := board.DefaultBackend()
-	res, err := p.Spawn(context.Background(), backend, t, spawnCwd, *mode)
+	res, err := p.Spawn(context.Background(), a, backend, t, spawnCwd, *mode)
 	if err != nil {
 		return err
 	}
@@ -346,7 +353,7 @@ func runSpawn(dir string, args []string) error {
 			fmt.Fprintln(os.Stderr, "acs spawn: warning: could not confirm the session; check it by hand")
 		}
 	}
-	return nil
+	return afterWrite(p, true)
 }
 
 func runMove(dir string, args []string) error {
