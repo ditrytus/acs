@@ -56,6 +56,14 @@ func (TerminalBackend) Confirm(context.Context, string) (bool, error) {
 	return false, nil
 }
 
+// Close always reports [CloseCannotClose], never an error: a plain
+// Terminal.app window carries nothing this backend can close by reference,
+// the same reason [TerminalBackend.Find] cannot search and
+// [TerminalBackend.Confirm] cannot tell.
+func (TerminalBackend) Close(context.Context, string) (string, error) {
+	return CloseCannotClose, nil
+}
+
 // terminalAppleScript returns the AppleScript source that opens scriptPath
 // in a new Terminal.app window. It builds the shell command with
 // AppleScript's own "quoted form of" operator, so scriptPath needs only

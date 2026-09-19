@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/ditrytus/acs/internal/eventlog"
 	"github.com/ditrytus/acs/internal/harness"
 )
 
@@ -49,6 +50,7 @@ func PermissionModes() []string {
 type SpawnPlan struct {
 	Title          string // the session's human title, for example "ACS-6 developer"
 	SessionName    string // the session's --name, for example "acs-acs-ACS-6-developer"
+	Agent          string // the agent type that owns the session
 	Cwd            string
 	Model          string
 	PermissionMode string
@@ -107,6 +109,7 @@ func (p *Project) PlanSpawn(t *Task, cwd, permissionMode string) (SpawnPlan, err
 	return SpawnPlan{
 		Title:          t.ID + " " + st.Owner,
 		SessionName:    session,
+		Agent:          st.Owner,
 		Cwd:            cwd,
 		Model:          agent.Model,
 		PermissionMode: permissionMode,
@@ -127,7 +130,8 @@ func (p *Project) PlanSpawn(t *Task, cwd, permissionMode string) (SpawnPlan, err
 // on a machine that has cmux; a plain terminal backs it elsewhere. See
 // [DefaultBackend].
 type Backend interface {
-	// Name identifies the backend, for messages.
+	// Name identifies the backend, for messages, and for the events that
+	// [Project.Spawn] and [Project.agentsClose] record.
 	Name() string
 	// Find looks for a running session titled title. found is false if the
 	// backend found no match, or if it cannot search at all.
@@ -140,7 +144,19 @@ type Backend interface {
 	// [Project.Spawn] returns: the session may still be starting, or the
 	// backend may simply have no way to check.
 	Confirm(ctx context.Context, ref string) (confirmed bool, err error)
+	// Close closes ref's session, for agents.close. result is one of
+	// [CloseClosed], [CloseGone] or [CloseCannotClose]; none of the three is
+	// itself an error, only a genuine failure to ask the backend is.
+	Close(ctx context.Context, ref string) (result string, err error)
 }
+
+// CloseResult values that [Backend.Close] reports, and that a session.closed
+// event records: none of the three is a failure.
+const (
+	CloseClosed      = "closed"       // the backend closed the session now
+	CloseGone        = "gone"         // the session was already gone
+	CloseCannotClose = "cannot-close" // this backend has no way to close a session by reference
+)
 
 // A SpawnResult tells what [Project.Spawn] did.
 type SpawnResult struct {
@@ -156,12 +172,13 @@ type SpawnResult struct {
 //
 // If the status has instance: reuse, Spawn first asks b to find a session
 // already titled with the plan's title; if it finds one, Spawn reports it as
-// reused and starts nothing. Otherwise Spawn writes the plan's prompt and
-// launcher files under [PromptDir] and asks b to start the session, then
-// asks b to confirm it, best-effort: a confirmation failure is recorded on
-// the result, not returned as an error, because the session can still be
+// reused and starts nothing, and records no event: nothing changed. Otherwise
+// Spawn writes the plan's prompt and launcher files under [PromptDir] and
+// asks b to start the session, records a session.spawned event, and asks b
+// to confirm it, best-effort: a confirmation failure is recorded on the
+// result, not returned as an error, because the session can still be
 // starting up.
-func (p *Project) Spawn(ctx context.Context, b Backend, t *Task, cwd, permissionMode string) (SpawnResult, error) {
+func (p *Project) Spawn(ctx context.Context, a Actor, b Backend, t *Task, cwd, permissionMode string) (SpawnResult, error) {
 	plan, err := p.PlanSpawn(t, cwd, permissionMode)
 	if err != nil {
 		return SpawnResult{}, err
@@ -186,8 +203,33 @@ func (p *Project) Spawn(ctx context.Context, b Backend, t *Task, cwd, permission
 	if res.Ref, err = b.Start(ctx, plan); err != nil {
 		return SpawnResult{}, err
 	}
+	if err := p.recordSpawned(a, t.ID, plan, res); err != nil {
+		return SpawnResult{}, err
+	}
 	res.Confirmed, res.ConfirmError = b.Confirm(ctx, res.Ref)
 	return res, nil
+}
+
+// recordSpawned appends the session.spawned event for the session that
+// [Project.Spawn] just started.
+func (p *Project) recordSpawned(a Actor, taskID string, plan SpawnPlan, res SpawnResult) error {
+	_, err := p.Log.Transact(func(events []eventlog.Event) ([]eventlog.Event, error) {
+		s, err := p.fold(events)
+		if err != nil {
+			return nil, err
+		}
+		if _, err := s.Task(taskID); err != nil {
+			return nil, err
+		}
+		e, err := p.event(a, TypeSessionSpawned, taskID, SessionSpawned{
+			Agent: plan.Agent, Name: plan.SessionName, Backend: res.Backend, Ref: res.Ref,
+		})
+		if err != nil {
+			return nil, err
+		}
+		return []eventlog.Event{e}, nil
+	})
+	return p.explain(err)
 }
 
 // writeSpawnFiles writes plan's prompt and launcher script under root, and

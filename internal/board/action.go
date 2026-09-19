@@ -1,23 +1,42 @@
 package board
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/ditrytus/acs/internal/profile"
 )
 
+// An actionExtra is one more event that a built action appends alongside its
+// own action.ran summary: agents.close appends one session.closed per
+// session it processes, in the order it processes them.
+type actionExtra struct {
+	Type string
+	Data any
+}
+
 // builtActions are the action names the engine can run. A name from
 // [profile.KnownActions] that is not a key here still parses, but
 // [Project.runAction] refuses it with [ErrNotImplemented].
-var builtActions = map[string]func(*Project, *Task) (ActionRan, error){
-	"branch.create":   (*Project).branchCreate,
-	"worktree.create": (*Project).worktreeCreate,
+var builtActions = map[string]func(*Project, Actor, *Task) (ActionRan, []actionExtra, error){
+	"branch.create": func(p *Project, _ Actor, t *Task) (ActionRan, []actionExtra, error) {
+		r, err := p.branchCreate(t)
+		return r, nil, err
+	},
+	"worktree.create": func(p *Project, _ Actor, t *Task) (ActionRan, []actionExtra, error) {
+		r, err := p.worktreeCreate(t)
+		return r, nil, err
+	},
+	"worktree.remove": (*Project).worktreeRemove,
+	"agents.close":    (*Project).agentsClose,
 }
 
 // allBuilt reports whether [builtActions] knows every name in names.
@@ -33,39 +52,40 @@ func allBuilt(names []string) bool {
 // runActions runs each action of tr, in the order that the profile
 // declares, and stops at the first one that fails. It holds no lock on the
 // log, so a slow action does not stop other agents from working.
-func (p *Project) runActions(t *Task, tr profile.Transition) (ran []ActionRan, failed *ActionRan, failErr error) {
+func (p *Project) runActions(a Actor, t *Task, tr profile.Transition) (ran []ActionRan, extra []actionExtra, failed *ActionRan, failErr error) {
 	for _, name := range tr.Actions {
-		r, err := p.runAction(t, name)
+		r, ex, err := p.runAction(a, t, name)
 		ran = append(ran, r)
+		extra = append(extra, ex...)
 		if err != nil {
-			return ran, &ran[len(ran)-1], err
+			return ran, extra, &ran[len(ran)-1], err
 		}
 	}
-	return ran, nil, nil
+	return ran, extra, nil, nil
 }
 
 // runAction runs the action named name for task t and times it. An action
 // that [builtActions] does not know fails with [ErrNotImplemented].
-func (p *Project) runAction(t *Task, name string) (ActionRan, error) {
+func (p *Project) runAction(a Actor, t *Task, name string) (ActionRan, []actionExtra, error) {
 	start := time.Now()
 	fn, ok := builtActions[name]
 	if !ok {
 		err := fmt.Errorf("action %q: %w", name, ErrNotImplemented)
-		return ActionRan{Action: name, Duration: elapsed(start), Error: tail([]byte(err.Error()), checkOutputLines, checkOutputBytes)}, err
+		return ActionRan{Action: name, Duration: elapsed(start), Error: tail([]byte(err.Error()), checkOutputLines, checkOutputBytes)}, nil, err
 	}
 	if p.actionDelay > 0 {
 		time.Sleep(p.actionDelay)
 	}
-	r, err := fn(p, t)
+	r, extra, err := fn(p, a, t)
 	r.Action = name
 	r.Duration = elapsed(start)
 	if err != nil {
 		err = fmt.Errorf("action %q failed: %w", name, err)
 		r.Error = tail([]byte(err.Error()), checkOutputLines, checkOutputBytes)
-		return r, err
+		return r, extra, err
 	}
 	r.Pass = true
-	return r, nil
+	return r, extra, nil
 }
 
 // elapsed returns the time since start, for an action.ran event's Duration.
@@ -134,6 +154,189 @@ func (p *Project) worktreeCreate(t *Task) (ActionRan, error) {
 		return ActionRan{}, err
 	}
 	return ActionRan{Workdir: resolved}, nil
+}
+
+// worktreeRemove removes the task's git worktree and deletes its local
+// branch with -D: a squash merge leaves a branch looking unmerged even
+// though everything on it reached the remote, so -D is the only form that
+// always succeeds once the safety checks below pass. It refuses, and removes
+// nothing, if the worktree has uncommitted or untracked files, or if origin
+// has no branch of the same name, or has one that the local branch has
+// commits beyond: nothing is deleted that is not already safe on the
+// remote. With no Workdir, it passes: there is nothing to remove. It is
+// idempotent: a worktree or a branch already gone is treated the same as one
+// it just removed.
+func (p *Project) worktreeRemove(_ Actor, t *Task) (ActionRan, []actionExtra, error) {
+	if t.Workdir == "" {
+		return ActionRan{}, nil, nil
+	}
+	dir := p.workdirOrRoot()
+
+	present, err := worktreePresent(dir, t.Workdir)
+	if err != nil {
+		return ActionRan{}, nil, err
+	}
+	if present {
+		dirty, err := worktreeDirty(t.Workdir)
+		if err != nil {
+			return ActionRan{}, nil, err
+		}
+		if dirty {
+			return ActionRan{}, nil, fmt.Errorf("worktree %s has uncommitted or untracked files; commit or discard them first", t.Workdir)
+		}
+	}
+
+	branchExists := false
+	if t.Branch != "" {
+		existing, err := existingBranch(dir, t.Branch)
+		if err != nil {
+			return ActionRan{}, nil, err
+		}
+		branchExists = existing != ""
+		if branchExists {
+			ahead, hasRemote, err := branchAheadOfOrigin(dir, t.Branch)
+			if err != nil {
+				return ActionRan{}, nil, err
+			}
+			if !hasRemote {
+				return ActionRan{}, nil, fmt.Errorf("branch %s has no upstream; push it first", t.Branch)
+			}
+			if ahead > 0 {
+				return ActionRan{}, nil, fmt.Errorf("branch %s has %d commit(s) its upstream does not have; push them first", t.Branch, ahead)
+			}
+		}
+	}
+
+	if present {
+		if _, err := runGit(dir, "worktree", "remove", t.Workdir); err != nil {
+			return ActionRan{}, nil, err
+		}
+	}
+	if branchExists {
+		if _, err := runGit(dir, "branch", "-D", t.Branch); err != nil {
+			return ActionRan{}, nil, err
+		}
+	}
+	return ActionRan{ClearWorkdir: true, ClearBranch: t.Branch != ""}, nil, nil
+}
+
+// worktreePresent reports whether dir's repository still has a worktree at
+// path, compared by resolved path: worktree.create can record a path that
+// differs textually (a temporary directory that is a symlink) from what a
+// later `git worktree list` reports for the same worktree. A path that does
+// not exist at all is simply not present, not an error: that is what makes a
+// second, idempotent run of worktreeRemove pass after the first already
+// removed it.
+func worktreePresent(dir, path string) (bool, error) {
+	out, err := runGit(dir, "worktree", "list", "--porcelain")
+	if err != nil {
+		return false, err
+	}
+	resolved, err := resolvedAbs(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	for line := range strings.SplitSeq(out, "\n") {
+		wt, ok := strings.CutPrefix(line, "worktree ")
+		if !ok {
+			continue
+		}
+		if r, err := resolvedAbs(wt); err == nil && r == resolved {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// worktreeDirty reports whether the worktree at dir has uncommitted or
+// untracked changes.
+func worktreeDirty(dir string) (bool, error) {
+	out, err := runGit(dir, "status", "--porcelain")
+	if err != nil {
+		return false, err
+	}
+	return strings.TrimSpace(out) != "", nil
+}
+
+// branchAheadOfOrigin reports how many commits branch has, in the repository
+// at dir, that origin's own branch of the same name does not. hasRemote is
+// false if origin has no branch of that name at all. This checks
+// refs/remotes/origin/<branch> directly, not branch's own @{upstream}:
+// branch.create makes a branch with `git branch NAME origin/<default>`,
+// which git's autoSetupMerge tracks against the default branch by itself, so
+// @{upstream} is never empty even for a branch nothing has ever pushed under
+// its own name.
+func branchAheadOfOrigin(dir, branch string) (ahead int, hasRemote bool, err error) {
+	remote := "origin/" + branch
+	if _, verr := exec.Command("git", "-C", dir, "rev-parse", "--verify", "--quiet", "refs/remotes/"+remote).Output(); verr != nil {
+		return 0, false, nil
+	}
+	countOut, err := runGit(dir, "rev-list", "--count", branch, "^"+remote)
+	if err != nil {
+		return 0, true, err
+	}
+	n, err := strconv.Atoi(strings.TrimSpace(countOut))
+	if err != nil {
+		return 0, true, err
+	}
+	return n, true, nil
+}
+
+// agentsClose closes every session that session.spawned recorded for the
+// task, except the one that runs this very move: closing it would end the
+// move before it could record anything. A session is told apart as "the
+// caller's own" by its agent type: the caller is only ever a genuine harness
+// session (a.Session set) of one agent type, and the workflow never runs two
+// sessions of the same agent type on one task at once (instance: reuse never
+// records a second session.spawned for a status it finds an existing session
+// for), so the caller's own agent type identifies its session without
+// needing to translate a harness session ID into a backend reference. A
+// session already marked closed is skipped, not reverified, for the same
+// reason worktree.remove treats an already-removed worktree as done: this is
+// what makes the action idempotent. A reference the backend reports gone, or
+// a backend that cannot close at all, both pass; only a genuine failure to
+// ask the backend refuses the move.
+func (p *Project) agentsClose(a Actor, t *Task) (ActionRan, []actionExtra, error) {
+	var extra []actionExtra
+	for _, sess := range t.Sessions {
+		if sess.Closed {
+			continue
+		}
+		if a.Session != "" && sess.Agent == a.Name {
+			continue
+		}
+		b, err := p.resolveBackend(sess.Backend)
+		if err != nil {
+			return ActionRan{}, extra, err
+		}
+		result, err := b.Close(context.Background(), sess.Ref)
+		if err != nil {
+			return ActionRan{}, extra, fmt.Errorf("closing %s's session (%s %s): %w", sess.Agent, sess.Backend, sess.Ref, err)
+		}
+		extra = append(extra, actionExtra{Type: TypeSessionClosed, Data: SessionClosed{Backend: sess.Backend, Ref: sess.Ref, Result: result}})
+	}
+	return ActionRan{}, extra, nil
+}
+
+// resolveBackend returns the [Backend] named name, for [Project.agentsClose]:
+// "cmux" and "terminal" resolve to the real backends, unless
+// [Project.backendByName] overrides the lookup, which a test does to reach a
+// fake instead.
+func (p *Project) resolveBackend(name string) (Backend, error) {
+	if p.backendByName != nil {
+		return p.backendByName(name)
+	}
+	switch name {
+	case "cmux":
+		return NewCmuxBackend(), nil
+	case "terminal":
+		return NewTerminalBackend(), nil
+	default:
+		return nil, fmt.Errorf("backend %q is not known", name)
+	}
 }
 
 // idParts splits a task ID into its lower-case prefix and its number, for

@@ -22,6 +22,8 @@ const (
 	TypeSessionStopped = "session.stopped"
 	TypeSessionEnded   = "session.ended"
 	TypeSessionWaiting = "session.waiting"
+	TypeSessionSpawned = "session.spawned"
+	TypeSessionClosed  = "session.closed"
 )
 
 // ProjectCreated is the data of a project.created event.
@@ -108,15 +110,18 @@ type CheckRan struct {
 // ActionRan is the data of an action.ran event: one run of a transition's
 // action, whether it passed or failed. Workdir and Branch are set only when
 // the action determines them: worktree.create sets Workdir, and
-// branch.create sets Branch. The task folds them onto itself, so they
-// survive later transitions.
+// branch.create sets Branch. ClearWorkdir and ClearBranch are set instead
+// when worktree.remove removes them. The task folds these onto itself, so
+// they survive later transitions.
 type ActionRan struct {
-	Action   string `json:"action"`
-	Pass     bool   `json:"pass"`
-	Duration string `json:"duration"`
-	Error    string `json:"error,omitempty"`
-	Workdir  string `json:"workdir,omitempty"`
-	Branch   string `json:"branch,omitempty"`
+	Action       string `json:"action"`
+	Pass         bool   `json:"pass"`
+	Duration     string `json:"duration"`
+	Error        string `json:"error,omitempty"`
+	Workdir      string `json:"workdir,omitempty"`
+	Branch       string `json:"branch,omitempty"`
+	ClearWorkdir bool   `json:"clear_workdir,omitempty"`
+	ClearBranch  bool   `json:"clear_branch,omitempty"`
 }
 
 // SessionStarted is the data of a session.started event: a harness's hook
@@ -152,6 +157,40 @@ type SessionWaiting struct {
 	SessionID string `json:"session_id,omitempty"`
 	Cwd       string `json:"cwd,omitempty"`
 	Message   string `json:"message,omitempty"`
+}
+
+// SessionSpawned is the data of a session.spawned event: [Project.Spawn]
+// started a session for the task, as opposed to finding one that already
+// runs. Agent is the agent type that owns the session, Name is its
+// [SpawnPlan.SessionName], and Backend and Ref identify it the way its
+// [Backend] does.
+type SessionSpawned struct {
+	Agent   string `json:"agent"`
+	Name    string `json:"name"`
+	Backend string `json:"backend"`
+	Ref     string `json:"ref"`
+}
+
+// SessionClosed is the data of a session.closed event: the agents.close
+// action asked a session's [Backend] to close it. Result is one of
+// [CloseClosed], [CloseGone] or [CloseCannotClose]; none of the three is a
+// failure.
+type SessionClosed struct {
+	Backend string `json:"backend"`
+	Ref     string `json:"ref"`
+	Result  string `json:"result"`
+}
+
+// A Session is one agent session that [Project.Spawn] started for a task,
+// folded from its session.spawned event. Closed and Result come from a later
+// session.closed event that names the same Backend and Ref, if there is one.
+type Session struct {
+	Agent   string
+	Name    string
+	Backend string
+	Ref     string
+	Closed  bool
+	Result  string
 }
 
 // contentEventVerbs names the verb that a stale-approval message uses for
@@ -195,6 +234,7 @@ type Task struct {
 	Workdir   string // the task's git worktree, from the worktree.create action
 	Branch    string // the task's git branch, from the branch.create action
 	Approvals map[string]*taskApproval
+	Sessions  []Session // the task's spawned sessions, folded from session.spawned and session.closed
 	Events    []eventlog.Event
 }
 
@@ -384,11 +424,42 @@ func (s *State) apply(e eventlog.Event) error {
 		if err != nil {
 			return err
 		}
-		if d.Workdir != "" {
+		if d.ClearWorkdir {
+			t.Workdir = ""
+		} else if d.Workdir != "" {
 			t.Workdir = d.Workdir
 		}
-		if d.Branch != "" {
+		if d.ClearBranch {
+			t.Branch = ""
+		} else if d.Branch != "" {
 			t.Branch = d.Branch
+		}
+		t.Events = append(t.Events, e)
+	case TypeSessionSpawned:
+		var d SessionSpawned
+		if err := e.DecodeData(&d); err != nil {
+			return err
+		}
+		t, err := s.Task(e.Subject)
+		if err != nil {
+			return err
+		}
+		t.Sessions = append(t.Sessions, Session{Agent: d.Agent, Name: d.Name, Backend: d.Backend, Ref: d.Ref})
+		t.Events = append(t.Events, e)
+	case TypeSessionClosed:
+		var d SessionClosed
+		if err := e.DecodeData(&d); err != nil {
+			return err
+		}
+		t, err := s.Task(e.Subject)
+		if err != nil {
+			return err
+		}
+		for i := range t.Sessions {
+			if !t.Sessions[i].Closed && t.Sessions[i].Backend == d.Backend && t.Sessions[i].Ref == d.Ref {
+				t.Sessions[i].Closed, t.Sessions[i].Result = true, d.Result
+				break
+			}
 		}
 		t.Events = append(t.Events, e)
 	case TypeSessionStarted:

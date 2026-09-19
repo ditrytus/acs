@@ -132,6 +132,11 @@ type Project struct {
 	// hookLockTimeout overrides [HookLockTimeout] for [Project.RecordHook].
 	// Zero keeps the default; tests set it to run a short time limit.
 	hookLockTimeout time.Duration
+
+	// backendByName overrides [Project.resolveBackend]'s lookup of "cmux" and
+	// "terminal" to the real backends. Nil (the default) keeps that lookup; a
+	// test sets it to make agents.close reach a fake [Backend] instead.
+	backendByName func(name string) (Backend, error)
 }
 
 // Source returns the CloudEvents source of the events of the project.
