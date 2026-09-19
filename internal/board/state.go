@@ -15,6 +15,7 @@ const (
 	TypeTaskNoted      = "task.noted"
 	TypeTaskAsked      = "task.asked"
 	TypeTaskAnswered   = "task.answered"
+	TypeTaskEdited     = "task.edited"
 	TypeApprovalGiven  = "approval.given"
 	TypeCheckRan       = "check.ran"
 	TypeActionRan      = "action.ran"
@@ -82,6 +83,33 @@ type TaskAnswered struct {
 	Answer   string `json:"answer,omitempty"`
 	Auto     bool   `json:"auto,omitempty"`
 	Override bool   `json:"override,omitempty"`
+}
+
+// TaskEditText is the old and the new value of a text field that a
+// [TaskEdited] event changed.
+type TaskEditText struct {
+	From string `json:"from"`
+	To   string `json:"to"`
+}
+
+// TaskEditBlockedBy is the old and the new blocker list that a [TaskEdited]
+// event changed.
+type TaskEditBlockedBy struct {
+	From []string `json:"from,omitempty"`
+	To   []string `json:"to,omitempty"`
+}
+
+// TaskEdited is the data of a task.edited event: [Project.EditTask] changed
+// the title, the body or the blockers of a task while its status had the
+// todo category. Only the fields that changed are set. Each one names its
+// old and its new value. The log keeps each version this way.
+// Override is `true` if the owner of the status of the task did not make
+// the edit, and a human did.
+type TaskEdited struct {
+	Title     *TaskEditText      `json:"title,omitempty"`
+	Body      *TaskEditText      `json:"body,omitempty"`
+	BlockedBy *TaskEditBlockedBy `json:"blocked_by,omitempty"`
+	Override  bool               `json:"override,omitempty"`
 }
 
 // ApprovalGiven is the data of an approval.given event. The event's actor is
@@ -161,7 +189,8 @@ type SessionWaiting struct {
 // it. This is the one set of content events; a later one, such as an edit,
 // needs only an addition here.
 var contentEventVerbs = map[string]string{
-	TypeTaskNoted: "noted",
+	TypeTaskNoted:  "noted",
+	TypeTaskEdited: "edited",
 }
 
 // A Task is the current state of one task.
@@ -352,6 +381,25 @@ func (s *State) apply(e eventlog.Event) error {
 		t.clearWaiting()
 		if d.Answer != "" {
 			t.LastNote = d.Answer
+		}
+		t.Events = append(t.Events, e)
+	case TypeTaskEdited:
+		var d TaskEdited
+		if err := e.DecodeData(&d); err != nil {
+			return err
+		}
+		t, err := s.Task(e.Subject)
+		if err != nil {
+			return err
+		}
+		if d.Title != nil {
+			t.Title = d.Title.To
+		}
+		if d.Body != nil {
+			t.Body = d.Body.To
+		}
+		if d.BlockedBy != nil {
+			t.BlockedBy = d.BlockedBy.To
 		}
 		t.Events = append(t.Events, e)
 	case TypeApprovalGiven:

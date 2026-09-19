@@ -72,7 +72,7 @@ func TestNeedsYouGoldenFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := p.NoteTask(coordinator, prop.ID, "spec: New summary that explains the proposal."); err != nil {
+	if _, err := p.EditTask(human, Edit{ID: prop.ID, Body: "New summary that explains the proposal.", SetBody: true}); err != nil {
 		t.Fatal(err)
 	}
 

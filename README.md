@@ -16,6 +16,7 @@ These parts work:
 - Profiles, with strict validation. An unknown field is an error.
 - The event log, with locks for writers in different processes.
 - Tasks, transitions, the `restrict` rule, and the `blockers`, `approval` and `check` validators.
+- `acs edit` changes the title, the body or the blockers of a task while its status has the `todo` category. The log keeps each version.
 - Interrupts: `acs ask` moves a task to wait for a decision or for a different task. `acs answer` returns the task to its previous status.
 - The board, and checkpoints with restore.
 - `acs prompt`: it prints the agent and activity prose for a task.
@@ -101,6 +102,18 @@ On a match, `acs wait` prints each event with a sequence number more than SEQ, i
 With `--timeout`, if no match comes before the time ends, `acs wait` prints only the `next:` line. N is then the last sequence number in the log. The exit code is 3. Without `--timeout`, `acs wait` waits with no limit.
 
 `acs wait` reads the log. It does not write to it. It refuses a root with no log, like the other commands.
+
+## acs edit
+
+`acs edit ID [--title T] [--body B | --body-file F] [--blocked-by IDS | --add-blocker ID | --remove-blocker ID]` changes the title, the body or the blockers of a task. Give one flag as a minimum. `--blocked-by` replaces the blocker list. An empty value clears it. `--add-blocker` and `--remove-blocker` change the list, and you can give each flag more than one time. Do not give `--blocked-by` together with `--add-blocker` or `--remove-blocker`.
+
+`acs edit` works only while the status of the task has the `todo` category, and only for the owner of that status, or for a human. An edit by a human records an override. A different actor gets a refusal that names the owner. A different status category gets this refusal: "a started task is not edited; write a scope change: note or create a follow-up."
+
+`acs edit` examines a new blocker list the same as at task creation. Each blocker must name a task. A task cannot be its own blocker. A chain of blockers cannot return to the task.
+
+`acs edit` records a `task.edited` event with the old and the new value of each field it changed. It is a content event. Thus it makes an earlier approval stale, the same as a note from a different actor.
+
+`acs show` prints the current title, body and blockers of the task. Its history line for an edit names only the changed fields. `acs show --history-full` also prints the old and the new value of each one. It also prints the full old body.
 
 ## Profiles
 

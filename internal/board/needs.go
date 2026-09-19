@@ -123,34 +123,13 @@ func isBackward(w *profile.Workflow, from, to string) bool {
 // With no excerpt field, it shows the last note, like excerpt: note.
 func (p *Project) excerpt(t *Task, st profile.Status) string {
 	if st.Excerpt == profile.ExcerptBody {
-		text, cut := firstParagraph(currentBody(t), excerptMaxLines)
+		text, cut := firstParagraph(t.Body, excerptMaxLines)
 		if cut {
 			text += "\n…"
 		}
 		return text
 	}
 	return lastVisibleNote(t)
-}
-
-// currentBody returns the task's body: the text of the latest note that
-// starts with "spec:", with the prefix trimmed, if the task has one, since
-// that is how a draft is refined until acs has a command that edits a
-// task; otherwise the body that acs create recorded.
-func currentBody(t *Task) string {
-	for i := len(t.Events) - 1; i >= 0; i-- {
-		e := t.Events[i]
-		if e.ShortType() != TypeTaskNoted {
-			continue
-		}
-		var d TaskNoted
-		if err := e.DecodeData(&d); err != nil {
-			continue
-		}
-		if rest, ok := strings.CutPrefix(d.Text, "spec:"); ok {
-			return strings.TrimSpace(rest)
-		}
-	}
-	return t.Body
 }
 
 // firstParagraph returns the first paragraph of s, the text up to the first
