@@ -189,6 +189,187 @@ func TestHookRecordsSessionStoppedAndTruncatesTheMessageTail(t *testing.T) {
 	}
 }
 
+// permissionPromptStdin and idlePromptStdin are real Claude Code Notification
+// hook payloads, captured the same way as sessionStartPayload and its
+// siblings in the claudecode package's own tests: a permission request left
+// unanswered, and an ordinary idle wait, from a real interactive session.
+const (
+	permissionPromptStdin = `{"session_id":"s-hook-1","cwd":"/work/dir","hook_event_name":"Notification","message":"Claude needs your permission","notification_type":"permission_prompt"}`
+	idlePromptStdin       = `{"session_id":"s-hook-1","cwd":"/work/dir","hook_event_name":"Notification","message":"Claude is waiting for your input","notification_type":"idle_prompt"}`
+)
+
+func TestHookRecordsSessionWaitingForAPermissionPrompt(t *testing.T) {
+	p := personal(t)
+	task := mustCreate(t, p, "work")
+	mustMove(t, p, coordinator, task.ID, "in-progress")
+	env := fullHookEnv(p, task.ID, "developer")
+
+	if err := Hook(hookEnv(env), harness.HookWaiting, []byte(permissionPromptStdin)); err != nil {
+		t.Fatal(err)
+	}
+
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tt, _ := s.Task(task.ID)
+	last := tt.Events[len(tt.Events)-1]
+	if last.ShortType() != TypeSessionWaiting || last.Actor != "developer" || last.ActorSession != "s-hook-1" {
+		t.Fatalf("last event = %+v", last)
+	}
+	var d SessionWaiting
+	if err := last.DecodeData(&d); err != nil || d.Message != "Claude needs your permission" || d.Cwd != "/work/dir" {
+		t.Errorf("data = %+v, %v", d, err)
+	}
+	if tt.WaitingSince.IsZero() || tt.WaitingAgent != "developer" || tt.WaitingMessage != d.Message {
+		t.Errorf("task waiting state = %+v", tt)
+	}
+}
+
+func TestHookFiltersAnIdlePromptEndToEnd(t *testing.T) {
+	p := personal(t)
+	task := mustCreate(t, p, "work")
+	mustMove(t, p, coordinator, task.ID, "in-progress")
+	env := fullHookEnv(p, task.ID, "developer")
+
+	if err := Hook(hookEnv(env), harness.HookWaiting, []byte(idlePromptStdin)); err != nil {
+		t.Fatal(err)
+	}
+
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tt, _ := s.Task(task.ID)
+	if !tt.WaitingSince.IsZero() {
+		t.Errorf("an idle_prompt must not be recorded as waiting: %+v", tt)
+	}
+	for _, e := range tt.Events {
+		if e.ShortType() == TypeSessionWaiting {
+			t.Errorf("an idle_prompt appended a session.waiting event: %+v", e)
+		}
+	}
+}
+
+func TestRecordHookSkipsAFilteredWaitingNotification(t *testing.T) {
+	p := personal(t)
+	task := mustCreate(t, p, "work")
+	mustMove(t, p, coordinator, task.ID, "in-progress")
+
+	if err := p.RecordHook(developer, task.ID, harness.HookWaiting, harness.HookData{SessionID: "s-hook-1"}); err != nil {
+		t.Fatal(err)
+	}
+
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tt, _ := s.Task(task.ID)
+	if !tt.WaitingSince.IsZero() {
+		t.Errorf("an empty WaitMessage must not be recorded: %+v", tt)
+	}
+	for _, e := range tt.Events {
+		if e.ShortType() == TypeSessionWaiting {
+			t.Errorf("a filtered notification appended a session.waiting event: %+v", e)
+		}
+	}
+}
+
+func TestWaitingClearsOnALaterEventFromTheSameAgent(t *testing.T) {
+	p := personal(t)
+	task := mustCreate(t, p, "work")
+	mustMove(t, p, coordinator, task.ID, "in-progress")
+	mustWait(t, p, developer, task.ID, "Claude needs your permission to use Bash")
+
+	if err := p.NoteTask(developer, task.ID, "back now"); err != nil {
+		t.Fatal(err)
+	}
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tt, _ := s.Task(task.ID)
+	if !tt.WaitingSince.IsZero() || tt.WaitingAgent != "" || tt.WaitingMessage != "" {
+		t.Errorf("a later event from the waiting agent must clear it: %+v", tt)
+	}
+}
+
+func TestWaitingClearsOnSessionStoppedOrEnded(t *testing.T) {
+	for _, kind := range []harness.HookKind{harness.HookStop, harness.HookSessionEnd} {
+		t.Run(string(kind), func(t *testing.T) {
+			p := personal(t)
+			task := mustCreate(t, p, "work")
+			mustMove(t, p, coordinator, task.ID, "in-progress")
+			mustWait(t, p, developer, task.ID, "Claude needs your permission to use Bash")
+
+			if err := p.RecordHook(developer, task.ID, kind, harness.HookData{SessionID: "s-dev"}); err != nil {
+				t.Fatal(err)
+			}
+			s, err := p.State()
+			if err != nil {
+				t.Fatal(err)
+			}
+			tt, _ := s.Task(task.ID)
+			if !tt.WaitingSince.IsZero() {
+				t.Errorf("%s must clear waiting: %+v", kind, tt)
+			}
+		})
+	}
+}
+
+func TestWaitingIsNotClearedByADifferentActor(t *testing.T) {
+	p := personal(t)
+	task := mustCreate(t, p, "work")
+	mustMove(t, p, coordinator, task.ID, "in-progress")
+	mustWait(t, p, developer, task.ID, "Claude needs your permission to use Bash")
+
+	if err := p.NoteTask(coordinator, task.ID, "checking in"); err != nil {
+		t.Fatal(err)
+	}
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tt, _ := s.Task(task.ID)
+	if tt.WaitingSince.IsZero() {
+		t.Error("a different actor's event must not clear another agent's waiting state")
+	}
+}
+
+func TestWaitingClearsWhenTheTaskMoves(t *testing.T) {
+	p := personal(t)
+	task := mustCreate(t, p, "work")
+	mustMove(t, p, coordinator, task.ID, "in-progress")
+	mustWait(t, p, developer, task.ID, "Claude needs your permission to use Bash")
+
+	mustMove(t, p, developer, task.ID, "review")
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tt, _ := s.Task(task.ID)
+	if !tt.WaitingSince.IsZero() {
+		t.Error("a move away from the status must clear waiting, whoever moves it")
+	}
+}
+
+func TestANewWaitingEventUpdatesTheSince(t *testing.T) {
+	p := personal(t)
+	task := mustCreate(t, p, "work")
+	mustMove(t, p, coordinator, task.ID, "in-progress")
+	mustWait(t, p, developer, task.ID, "first")
+	mustWait(t, p, developer, task.ID, "second")
+
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tt, _ := s.Task(task.ID)
+	if tt.WaitingMessage != "second" {
+		t.Errorf("WaitingMessage = %q, want the latest notification", tt.WaitingMessage)
+	}
+}
+
 func TestHookGivesUpWhenTheLockIsHeld(t *testing.T) {
 	p := personal(t)
 	task := mustCreate(t, p, "work")

@@ -26,12 +26,19 @@ var permissionModes = []string{"acceptEdits", "auto", "bypassPermissions", "dont
 
 // defaultPermissionMode is the permission mode that Launch uses when the
 // caller does not choose one. A spawned session is not fully unattended: it
-// can still escalate to the coordinator, or ask directly as a last resort,
+// can still escalate to the coordinator, or use `acs ask` as a last resort,
 // the same as any Claude Code session. bypassPermissions skips every check
 // regardless, which is too permissive for a session nobody is watching by
 // default; auto keeps the checks, and only biases the session toward
 // continuing instead of stopping to ask.
 const defaultPermissionMode = "auto"
+
+// removedTools are the tool names [claudeCode.Launch] always removes from a
+// task session, so that the only way it can ask a human anything is `acs
+// ask`, which the board shows: a question put to AskUserQuestion instead
+// opens a dialog in the session's own window, where the board shows nothing
+// and the task looks like it is merely in progress.
+var removedTools = []string{"AskUserQuestion"}
 
 // claudeCode implements [harness.Harness] for Claude Code.
 type claudeCode struct{}
@@ -47,7 +54,9 @@ func init() {
 func (claudeCode) Name() string { return Name }
 
 // Launch returns the argv that runs claude with plan's flags and initial
-// message.
+// message. It always adds a --disallowedTools flag for [removedTools]: every
+// session that Launch starts owns a task, so the in-window question tool is
+// never available to it.
 func (claudeCode) Launch(plan harness.LaunchPlan) ([]harness.Arg, error) {
 	lit := func(s string) harness.Arg { return harness.Arg{Value: s, Literal: true} }
 	val := func(s string) harness.Arg { return harness.Arg{Value: s} }
@@ -58,6 +67,7 @@ func (claudeCode) Launch(plan harness.LaunchPlan) ([]harness.Arg, error) {
 	}
 	argv = append(argv,
 		lit("--permission-mode"), val(plan.PermissionMode),
+		lit("--disallowedTools"), val(strings.Join(removedTools, ",")),
 		lit("--append-system-prompt-file"), val(plan.PromptFile),
 		val(plan.Message),
 	)
@@ -103,6 +113,7 @@ var hookDirs = map[harness.HookKind]string{
 	harness.HookSessionStart: "SessionStart",
 	harness.HookStop:         "Stop",
 	harness.HookSessionEnd:   "SessionEnd",
+	harness.HookWaiting:      "Notification",
 }
 
 // hookScriptName is the file that [claudeCode.HookScript] writes its content
@@ -165,10 +176,24 @@ type claudeHookInput struct {
 	TranscriptPath       string `json:"transcript_path"`
 	Reason               string `json:"reason"`
 	LastAssistantMessage string `json:"last_assistant_message"`
+	Message              string `json:"message"`
+	NotificationType     string `json:"notification_type"`
 }
 
-// ParseHook decodes the JSON that Claude Code's SessionStart, Stop or
-// SessionEnd hook gives on standard input.
+// notificationTypeNeedsHuman is the Notification hook's own notification_type
+// that means a session waits for a human in its own window: a permission
+// prompt, confirmed by capturing a real Claude Code Notification payload. The
+// other kind seen so far, "idle_prompt" (the session simply finished a turn
+// and nothing has come in for it since), is not this: it fires after every
+// ordinary end of turn a human has not yet responded to, which
+// [harness.HookStop] already reports, so treating it as a wait too would
+// flood the board with a mark that is not the silent, stuck moment ACS-38
+// means to catch. A notification_type ParseHook has not seen is filtered the
+// same way, on the same reasoning: unrecognized is not known to need a human.
+const notificationTypeNeedsHuman = "permission_prompt"
+
+// ParseHook decodes the JSON that Claude Code's SessionStart, Stop,
+// SessionEnd or Notification hook gives on standard input.
 //
 // For [harness.HookStop], the last assistant message comes from the hook
 // input's own last_assistant_message field, confirmed present by capturing a
@@ -176,6 +201,11 @@ type claudeHookInput struct {
 // build ever omits it, ParseHook falls back to the last assistant entry in
 // the transcript file at transcript_path, and leaves the field empty if
 // that, too, is unavailable.
+//
+// For [harness.HookWaiting], ParseHook sets WaitMessage from the hook
+// input's own message field, but only when notification_type is
+// [notificationTypeNeedsHuman]; otherwise it leaves WaitMessage empty, which
+// tells [harness.HookData]'s caller to record nothing.
 func (claudeCode) ParseHook(kind harness.HookKind, stdin []byte) (harness.HookData, error) {
 	var in claudeHookInput
 	if err := json.Unmarshal(stdin, &in); err != nil {
@@ -191,6 +221,10 @@ func (claudeCode) ParseHook(kind harness.HookKind, stdin []byte) (harness.HookDa
 			if msg, err := lastAssistantMessage(in.TranscriptPath); err == nil {
 				data.MessageTail = msg
 			}
+		}
+	case harness.HookWaiting:
+		if in.NotificationType == notificationTypeNeedsHuman {
+			data.WaitMessage = in.Message
 		}
 	}
 	return data, nil

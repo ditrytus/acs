@@ -75,7 +75,7 @@ func (p *Project) RenderState(s *State) string {
 		for _, t := range tasks {
 			fmt.Fprintf(&b, "| %s | %s | %s | %s | %s | %s | %s |\n",
 				t.ID, cell(t.Title), t.Status, p.status(t).Owner, stamp(t.Since),
-				strings.Join(p.openBlockers(s, t), ", "), cell(t.LastNote))
+				strings.Join(p.waitsFor(s, t, cat), ", "), cell(t.LastNote))
 		}
 		b.WriteString("\n")
 	}
@@ -205,6 +205,14 @@ func Describe(e eventlog.Event) string {
 			s += " (" + d.Reason + ")"
 		}
 		return s
+	case TypeSessionWaiting:
+		var d SessionWaiting
+		_ = e.DecodeData(&d)
+		s := fmt.Sprintf("%s waits for input on **%s**, in its own window", head, e.Subject)
+		if d.Message != "" {
+			s += ": " + cell(d.Message)
+		}
+		return s
 	}
 	return fmt.Sprintf("%s %s %s", head, e.ShortType(), e.Subject)
 }
@@ -224,6 +232,19 @@ func (p *Project) openBlockers(s *State, t *Task) []string {
 		open = append(open, t.WaitingOn)
 	}
 	return open
+}
+
+// waitsFor returns the "Waits for" cell of the board table for task t in
+// category cat: [Project.openBlockers], plus a mark that t's session waits
+// for a human in its own window, since when, if it does and cat is
+// [profile.CategoryActive]. A waiting mark elsewhere would be stale: only an
+// active status can have a running session.
+func (p *Project) waitsFor(s *State, t *Task, cat string) []string {
+	waits := p.openBlockers(s, t)
+	if cat == profile.CategoryActive && !t.WaitingSince.IsZero() {
+		waits = append(waits, fmt.Sprintf("waits for input in its window, since %s", stamp(t.WaitingSince)))
+	}
+	return waits
 }
 
 func stamp(t time.Time) string {

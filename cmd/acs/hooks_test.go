@@ -191,7 +191,7 @@ func TestRunHooksInstallStatusUninstallWithoutAProject(t *testing.T) {
 	if _, err := captureStdout(t, func() error { return runHooks("", []string{"install", "--dir", hookDir}) }); err != nil {
 		t.Fatal(err)
 	}
-	for _, dirName := range []string{"SessionStart", "Stop", "SessionEnd"} {
+	for _, dirName := range []string{"SessionStart", "Stop", "SessionEnd", "Notification"} {
 		if _, err := os.Stat(filepath.Join(hookDir, dirName+".d", "50-acs.sh")); err != nil {
 			t.Errorf("%s: %v", dirName, err)
 		}

@@ -58,8 +58,11 @@ func Hook(getenv func(string) string, kind harness.HookKind, stdin []byte) error
 // RecordHook appends the ACS event that kind maps to for task, from data.
 // It does nothing, quietly, if task does not name a task that still exists:
 // a stale ACS_TASK must not corrupt the log with an event for a task that
-// nothing can fold. It gives up after [HookLockTimeout] if it cannot get the
-// log's lock.
+// nothing can fold. It also does nothing, quietly, if kind is
+// [harness.HookWaiting] and data.WaitMessage is empty: the harness itself
+// classified the notification as not a moment that needs a human, and there
+// is nothing to record. It gives up after [HookLockTimeout] if it cannot get
+// the log's lock.
 func (p *Project) RecordHook(a Actor, task string, kind harness.HookKind, data harness.HookData) error {
 	timeout := p.hookLockTimeout
 	if timeout <= 0 {
@@ -77,6 +80,9 @@ func (p *Project) RecordHook(a Actor, task string, kind harness.HookKind, data h
 		if err != nil {
 			return nil, err
 		}
+		if typ == "" {
+			return nil, nil
+		}
 		e, err := p.event(a, typ, task, hdata)
 		if err != nil {
 			return nil, err
@@ -87,6 +93,9 @@ func (p *Project) RecordHook(a Actor, task string, kind harness.HookKind, data h
 }
 
 // hookEvent returns the ACS event type and data that kind and data map to.
+// It returns an empty type, and no error, for a [harness.HookWaiting] that
+// data.WaitMessage marks as filtered: [Project.RecordHook] then records
+// nothing.
 func hookEvent(kind harness.HookKind, data harness.HookData) (string, any, error) {
 	switch kind {
 	case harness.HookSessionStart:
@@ -99,6 +108,11 @@ func hookEvent(kind harness.HookKind, data harness.HookData) (string, any, error
 		}, nil
 	case harness.HookSessionEnd:
 		return TypeSessionEnded, SessionEnded{SessionID: data.SessionID, Cwd: data.Cwd, Reason: data.Reason}, nil
+	case harness.HookWaiting:
+		if data.WaitMessage == "" {
+			return "", nil, nil
+		}
+		return TypeSessionWaiting, SessionWaiting{SessionID: data.SessionID, Cwd: data.Cwd, Message: data.WaitMessage}, nil
 	default:
 		return "", nil, fmt.Errorf("hook kind %q is not known", kind)
 	}

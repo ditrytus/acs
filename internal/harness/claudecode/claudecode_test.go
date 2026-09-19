@@ -41,11 +41,12 @@ func TestLaunchIncludesTheModelWhenItIsSet(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []string{"claude", "--name", "acs-test-T-1-developer", "--model", "sonnet",
-		"--permission-mode", "auto", "--append-system-prompt-file", "/prompts/x.md", "start here"}
+		"--permission-mode", "auto", "--disallowedTools", "AskUserQuestion",
+		"--append-system-prompt-file", "/prompts/x.md", "start here"}
 	if !slices.Equal(argv(got), want) {
 		t.Errorf("argv = %v, want %v", argv(got), want)
 	}
-	for _, flag := range []string{"claude", "--name", "--model", "--permission-mode", "--append-system-prompt-file"} {
+	for _, flag := range []string{"claude", "--name", "--model", "--permission-mode", "--disallowedTools", "--append-system-prompt-file"} {
 		if i := slices.IndexFunc(got, func(a harness.Arg) bool { return a.Value == flag }); i < 0 || !got[i].Literal {
 			t.Errorf("%q must be a literal word", flag)
 		}
@@ -65,6 +66,29 @@ func TestLaunchOmitsTheModelWhenItIsEmpty(t *testing.T) {
 	}
 }
 
+// TestLaunchAlwaysRemovesTheInWindowQuestionTool covers the prevent half of
+// ACS-38: every session Launch starts owns a task, so the only way it can
+// ask a human anything is `acs ask`, which the board shows.
+func TestLaunchAlwaysRemovesTheInWindowQuestionTool(t *testing.T) {
+	got, err := New().Launch(harness.LaunchPlan{SessionName: "s", PermissionMode: "auto", PromptFile: "p", Message: "m"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(got, func(a harness.Arg) bool { return a.Value == "--disallowedTools" })
+	if i < 0 {
+		t.Fatal("argv has no --disallowedTools flag")
+	}
+	if !got[i].Literal {
+		t.Error("--disallowedTools must be a literal word")
+	}
+	if i+1 >= len(got) {
+		t.Fatal("--disallowedTools has no value")
+	}
+	if got[i+1].Value != "AskUserQuestion" || got[i+1].Literal {
+		t.Errorf("--disallowedTools value = %+v, want the quoted value %q", got[i+1], "AskUserQuestion")
+	}
+}
+
 func TestValidatePermissionMode(t *testing.T) {
 	h := New()
 	if err := h.ValidatePermissionMode("auto"); err != nil {
@@ -81,12 +105,13 @@ func TestDefaultPermissionModeIsAuto(t *testing.T) {
 	}
 }
 
-func TestHookDirNamesTheThreeClaudeCodeEvents(t *testing.T) {
+func TestHookDirNamesTheFourClaudeCodeEvents(t *testing.T) {
 	h := New()
 	want := map[harness.HookKind]string{
 		harness.HookSessionStart: "SessionStart",
 		harness.HookStop:         "Stop",
 		harness.HookSessionEnd:   "SessionEnd",
+		harness.HookWaiting:      "Notification",
 	}
 	for kind, dir := range want {
 		got, err := h.HookDir(kind)
@@ -139,6 +164,15 @@ func TestDefaultHookDirIsUnderClaudeLocal(t *testing.T) {
 // each event to a script that dumped its stdin), trimmed to the fields
 // ParseHook reads plus one or two others, to catch a field-name regression
 // against the real shape rather than a guess at it.
+//
+// idlePromptPayload and permissionPromptPayload are the same, for Claude
+// Code's Notification hook: captured from a real interactive session (an
+// idle wait, and a pending file-write permission left unanswered), routed
+// the same way. They are what settled notificationTypeNeedsHuman on
+// notification_type rather than on the message text: idle_prompt's message
+// ("Claude is waiting for your input") reads as much like "a human must
+// act" as permission_prompt's own ("Claude needs your permission") does, but
+// only the latter is not something [harness.HookStop] already reports.
 const (
 	sessionStartPayload = `{
 		"session_id": "c347961e-17b8-4561-b3a1-dfe7c8ddf4e8",
@@ -167,6 +201,24 @@ const (
 		"hook_event_name": "SessionEnd",
 		"reason": "other"
 	}`
+	idlePromptPayload = `{
+		"session_id": "10b63444-3669-41cc-bf75-1fb2f76d375b",
+		"transcript_path": "/tmp/does-not-matter.jsonl",
+		"cwd": "/private/tmp/acs38-notif-probe",
+		"prompt_id": "66cbe537-3c18-4a2c-82f5-7837741e6903",
+		"hook_event_name": "Notification",
+		"message": "Claude is waiting for your input",
+		"notification_type": "idle_prompt"
+	}`
+	permissionPromptPayload = `{
+		"session_id": "10b63444-3669-41cc-bf75-1fb2f76d375b",
+		"transcript_path": "/tmp/does-not-matter.jsonl",
+		"cwd": "/private/tmp/acs38-notif-probe",
+		"prompt_id": "bdda541c-5da3-4b5b-a7c0-4ed02081b99d",
+		"hook_event_name": "Notification",
+		"message": "Claude needs your permission",
+		"notification_type": "permission_prompt"
+	}`
 )
 
 func TestParseHookSessionStart(t *testing.T) {
@@ -176,6 +228,40 @@ func TestParseHookSessionStart(t *testing.T) {
 	}
 	if data.SessionID != "c347961e-17b8-4561-b3a1-dfe7c8ddf4e8" || data.Cwd != "/private/tmp/hook-probe" {
 		t.Errorf("data = %+v", data)
+	}
+}
+
+func TestParseHookWaitingClassifiesAPermissionPromptAsNeedingAHuman(t *testing.T) {
+	data, err := New().ParseHook(harness.HookWaiting, []byte(permissionPromptPayload))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if data.WaitMessage != "Claude needs your permission" {
+		t.Errorf("WaitMessage = %q, want the message field verbatim", data.WaitMessage)
+	}
+	if data.SessionID != "10b63444-3669-41cc-bf75-1fb2f76d375b" || data.Cwd != "/private/tmp/acs38-notif-probe" {
+		t.Errorf("data = %+v", data)
+	}
+}
+
+func TestParseHookWaitingFiltersAnIdlePrompt(t *testing.T) {
+	data, err := New().ParseHook(harness.HookWaiting, []byte(idlePromptPayload))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if data.WaitMessage != "" {
+		t.Errorf("WaitMessage = %q, want empty: idle_prompt is not a moment that needs a human", data.WaitMessage)
+	}
+}
+
+func TestParseHookWaitingFiltersAnUnknownNotificationType(t *testing.T) {
+	payload := strings.Replace(permissionPromptPayload, `"notification_type": "permission_prompt"`, `"notification_type": "something_new"`, 1)
+	data, err := New().ParseHook(harness.HookWaiting, []byte(payload))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if data.WaitMessage != "" {
+		t.Errorf("WaitMessage = %q, want empty: an unrecognized notification_type must be filtered, not assumed to need a human", data.WaitMessage)
 	}
 }
 
