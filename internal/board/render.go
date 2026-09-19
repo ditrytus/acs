@@ -149,6 +149,24 @@ func Describe(e eventlog.Event) string {
 			s += ": " + cell(d.Answer)
 		}
 		return s
+	case TypeTaskEdited:
+		var d TaskEdited
+		_ = e.DecodeData(&d)
+		var changed []string
+		if d.Title != nil {
+			changed = append(changed, "title")
+		}
+		if d.Body != nil {
+			changed = append(changed, "body")
+		}
+		if d.BlockedBy != nil {
+			changed = append(changed, "blockers")
+		}
+		s := fmt.Sprintf("%s edited **%s**: %s changed", head, e.Subject, strings.Join(changed, ", "))
+		if d.Override {
+			s += " (override)"
+		}
+		return s
 	case TypeApprovalGiven:
 		var d ApprovalGiven
 		_ = e.DecodeData(&d)
@@ -215,6 +233,48 @@ func Describe(e eventlog.Event) string {
 		return s
 	}
 	return fmt.Sprintf("%s %s %s", head, e.ShortType(), e.Subject)
+}
+
+// DescribeFull returns the same summary as [Describe], plus the old and the
+// new value of each field a task.edited event changed. It also prints the
+// full old body. [Describe] hides them, because an old body can be long.
+// You use acs show --history-full to get them.
+func DescribeFull(e eventlog.Event) string {
+	head := Describe(e)
+	if e.ShortType() != TypeTaskEdited {
+		return head
+	}
+	var d TaskEdited
+	_ = e.DecodeData(&d)
+	var b strings.Builder
+	b.WriteString(head)
+	if d.Title != nil {
+		fmt.Fprintf(&b, "\n      title: %q -> %q", d.Title.From, d.Title.To)
+	}
+	if d.BlockedBy != nil {
+		fmt.Fprintf(&b, "\n      blocked by: %s -> %s", describeBlockedBy(d.BlockedBy.From), describeBlockedBy(d.BlockedBy.To))
+	}
+	if d.Body != nil {
+		fmt.Fprintf(&b, "\n      body:\n%s\n      ->\n%s", indent(d.Body.From), indent(d.Body.To))
+	}
+	return b.String()
+}
+
+func describeBlockedBy(ids []string) string {
+	if len(ids) == 0 {
+		return "none"
+	}
+	return strings.Join(ids, ", ")
+}
+
+// indent prefixes each line of s with six spaces, for the body that
+// [DescribeFull] prints.
+func indent(s string) string {
+	lines := strings.Split(s, "\n")
+	for i, line := range lines {
+		lines[i] = "      " + line
+	}
+	return strings.Join(lines, "\n")
 }
 
 func (p *Project) status(t *Task) profile.Status {

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -103,6 +104,73 @@ func runCreate(dir string, args []string) error {
 	return afterWrite(p, true)
 }
 
+// repeated is a flag.Value that appends each occurrence of the flag, so
+// that a flag, for example --add-blocker, can take more than one value.
+type repeated []string
+
+func (r *repeated) String() string { return strings.Join(*r, ",") }
+
+func (r *repeated) Set(v string) error {
+	*r = append(*r, v)
+	return nil
+}
+
+func runEdit(dir string, args []string) error {
+	fs := newFlags("edit")
+	var e board.Edit
+	var body, bodyFile, blockedBy string
+	var addBlockers, removeBlockers repeated
+	fs.StringVar(&e.Title, "title", "", "new title")
+	fs.StringVar(&body, "body", "", "new body")
+	fs.StringVar(&bodyFile, "body-file", "", "file with the new body")
+	fs.StringVar(&blockedBy, "blocked-by", "", "comma-separated IDs that replace the blocker list (empty clears it)")
+	fs.Var(&addBlockers, "add-blocker", "ID to add to the blocker list (repeatable)")
+	fs.Var(&removeBlockers, "remove-blocker", "ID to remove from the blocker list (repeatable)")
+	pos, err := parse(fs, args)
+	if err != nil {
+		return err
+	}
+	if err := exactly(1, pos, "acs edit ID [--title T] [--body B | --body-file F] [--blocked-by IDS | --add-blocker ID | --remove-blocker ID]"); err != nil {
+		return err
+	}
+	e.ID = pos[0]
+	given := map[string]bool{}
+	fs.Visit(func(f *flag.Flag) { given[f.Name] = true })
+	e.SetTitle = given["title"]
+	if given["body"] && given["body-file"] {
+		return errors.New("give --body or --body-file, not both")
+	}
+	switch {
+	case given["body"]:
+		e.Body, e.SetBody = body, true
+	case given["body-file"]:
+		data, err := os.ReadFile(bodyFile)
+		if err != nil {
+			return err
+		}
+		e.Body, e.SetBody = string(data), true
+	}
+	if given["blocked-by"] && (len(addBlockers) > 0 || len(removeBlockers) > 0) {
+		return errors.New("give --blocked-by, or --add-blocker or --remove-blocker, not both")
+	}
+	if given["blocked-by"] {
+		e.BlockedBy, e.SetBlockedBy = splitList(blockedBy), true
+	}
+	e.AddBlockedBy = addBlockers
+	e.RemoveBlockedBy = removeBlockers
+
+	p, a, err := loadWithActor(dir)
+	if err != nil {
+		return err
+	}
+	t, err := p.EditTask(a, e)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("%s: edited\n", t.ID)
+	return afterWrite(p, true)
+}
+
 func runList(dir string, args []string) error {
 	if err := parseNone(newFlags("list"), args); err != nil {
 		return err
@@ -124,11 +192,13 @@ func runList(dir string, args []string) error {
 }
 
 func runShow(dir string, args []string) error {
-	pos, err := parse(newFlags("show"), args)
+	fs := newFlags("show")
+	full := fs.Bool("history-full", false, "print the old and the new value of each field an edit changed, including the full old body")
+	pos, err := parse(fs, args)
 	if err != nil {
 		return err
 	}
-	if err := exactly(1, pos, "acs show ID"); err != nil {
+	if err := exactly(1, pos, "acs show ID [--history-full]"); err != nil {
 		return err
 	}
 	p, err := load(dir)
@@ -193,9 +263,13 @@ func runShow(dir string, args []string) error {
 			}
 		}
 	}
+	describe := board.Describe
+	if *full {
+		describe = board.DescribeFull
+	}
 	fmt.Println("\nhistory:")
 	for _, e := range t.Events {
-		fmt.Printf("  %s\n", board.Describe(e))
+		fmt.Printf("  %s\n", describe(e))
 	}
 	return nil
 }

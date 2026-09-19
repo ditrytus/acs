@@ -114,10 +114,8 @@ func (p *Project) CreateTask(a Actor, nt NewTask) (*Task, error) {
 		if _, dup := s.Tasks[id]; dup {
 			return nil, fmt.Errorf("task %s already exists", id)
 		}
-		for _, b := range nt.BlockedBy {
-			if _, err := s.Task(b); err != nil {
-				return nil, fmt.Errorf("blocked by: %w", err)
-			}
+		if err := p.validateBlockedBy(s, id, nt.BlockedBy); err != nil {
+			return nil, err
 		}
 		e, err := p.event(a, TypeTaskCreated, id, TaskCreated{
 			ID: id, Title: nt.Title, Type: nt.Type, Workflow: p.Profile.WorkflowName(w),
@@ -295,6 +293,171 @@ func (p *Project) NoteTask(a Actor, id, text string) error {
 		return []eventlog.Event{e}, err
 	})
 	return p.explain(err)
+}
+
+// An Edit is the input to [Project.EditTask]. Give a value for one field
+// or more, or EditTask refuses the edit.
+//
+// SetTitle and SetBody, when set, give Title and Body as the new values.
+// SetBlockedBy replaces the full blocker list with BlockedBy. An empty
+// slice clears it. AddBlockedBy adds IDs to the current list, and
+// RemoveBlockedBy removes IDs from it. You can set AddBlockedBy and
+// RemoveBlockedBy at the same time, but not together with SetBlockedBy.
+type Edit struct {
+	ID              string
+	Title           string
+	SetTitle        bool
+	Body            string
+	SetBody         bool
+	BlockedBy       []string
+	SetBlockedBy    bool
+	AddBlockedBy    []string
+	RemoveBlockedBy []string
+}
+
+// EditTask changes the title, the body or the blockers of task e.ID.
+// It records a task.edited event with the old and the new value of each
+// field that changed. It is a content event ([contentEventVerbs]). A later
+// edit or note from a different actor makes an earlier approval stale.
+//
+// An edit works only while the status of the task has the todo category.
+// Only the owner of that status, or a human, can edit. An edit by a human
+// records an override. EditTask examines the new blockers the same as
+// [Project.CreateTask] does: each must name a task, the task cannot be its
+// own blocker, and no chain of blockers can return to it.
+func (p *Project) EditTask(a Actor, e Edit) (*Task, error) {
+	if !e.SetTitle && !e.SetBody && !e.SetBlockedBy && len(e.AddBlockedBy) == 0 && len(e.RemoveBlockedBy) == 0 {
+		return nil, errors.New("give at least one of the title, the body or the blockers to edit")
+	}
+	if e.SetBlockedBy && (len(e.AddBlockedBy) > 0 || len(e.RemoveBlockedBy) > 0) {
+		return nil, errors.New("--blocked-by replaces the list; it cannot be combined with --add-blocker or --remove-blocker")
+	}
+	if e.SetTitle && strings.TrimSpace(e.Title) == "" {
+		return nil, errors.New("the title is empty")
+	}
+	_, err := p.Log.Transact(func(events []eventlog.Event) ([]eventlog.Event, error) {
+		s, err := p.fold(events)
+		if err != nil {
+			return nil, err
+		}
+		t, err := s.Task(e.ID)
+		if err != nil {
+			return nil, err
+		}
+		w := p.Profile.Workflows[t.Workflow]
+		st := w.Statuses[t.Status]
+		if st.Category != profile.CategoryTodo {
+			return nil, errors.New("a started task is not edited; write a scope change: note or create a follow-up")
+		}
+		override := a.Name != st.Owner
+		if override && !a.IsHuman() {
+			return nil, fmt.Errorf("only %s or a human can edit %s; you are %s", st.Owner, t.ID, a.Name)
+		}
+
+		d := TaskEdited{Override: override}
+		if e.SetTitle && e.Title != t.Title {
+			d.Title = &TaskEditText{From: t.Title, To: e.Title}
+		}
+		if e.SetBody && e.Body != t.Body {
+			d.Body = &TaskEditText{From: t.Body, To: e.Body}
+		}
+		if e.SetBlockedBy || len(e.AddBlockedBy) > 0 || len(e.RemoveBlockedBy) > 0 {
+			want := e.BlockedBy
+			if !e.SetBlockedBy {
+				want = applyBlockerDelta(t.BlockedBy, e.AddBlockedBy, e.RemoveBlockedBy)
+			}
+			if err := p.validateBlockedBy(s, t.ID, want); err != nil {
+				return nil, err
+			}
+			if !slices.Equal(want, t.BlockedBy) {
+				d.BlockedBy = &TaskEditBlockedBy{From: slices.Clone(t.BlockedBy), To: slices.Clone(want)}
+			}
+		}
+		if d.Title == nil && d.Body == nil && d.BlockedBy == nil {
+			return nil, errors.New("the edit changes nothing")
+		}
+		ev, err := p.event(a, TypeTaskEdited, t.ID, d)
+		if err != nil {
+			return nil, err
+		}
+		return []eventlog.Event{ev}, nil
+	})
+	if err != nil {
+		return nil, p.explain(err)
+	}
+	s, err := p.State()
+	if err != nil {
+		return nil, err
+	}
+	return s.Task(e.ID)
+}
+
+// applyBlockerDelta returns current with each ID in add appended, and then
+// each ID in remove removed.
+func applyBlockerDelta(current, add, remove []string) []string {
+	out := slices.Clone(current)
+	for _, id := range add {
+		if !slices.Contains(out, id) {
+			out = append(out, id)
+		}
+	}
+	return slices.DeleteFunc(out, func(id string) bool { return slices.Contains(remove, id) })
+}
+
+// validateBlockedBy examines a candidate blocker list for task id, the same
+// as [Project.CreateTask] does: each blocker must name a task, id must not
+// be in the list, and no chain of blockers can return to id.
+func (p *Project) validateBlockedBy(s *State, id string, want []string) error {
+	var errs []error
+	for _, b := range want {
+		if b == id {
+			errs = append(errs, errors.New("a task cannot block on itself"))
+			continue
+		}
+		if _, err := s.Task(b); err != nil {
+			errs = append(errs, fmt.Errorf("blocked by: %w", err))
+		}
+	}
+	if len(errs) == 0 {
+		if chain, ok := blockerCycle(s, id, want); ok {
+			errs = append(errs, fmt.Errorf("blocked by: a cycle: %s", strings.Join(chain, " -> ")))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// blockerCycle follows the chain of "blocked by" edges that starts at want
+// (the candidate blocker list for task id), and reports if the chain
+// returns to id. ok is false if it does not. chain then names id first and
+// last.
+func blockerCycle(s *State, id string, want []string) (chain []string, ok bool) {
+	visited := map[string]bool{}
+	var walk func(cur string, chain []string) ([]string, bool)
+	walk = func(cur string, chain []string) ([]string, bool) {
+		chain = append(chain, cur)
+		if cur == id && len(chain) > 1 {
+			return chain, true
+		}
+		if visited[cur] {
+			return nil, false
+		}
+		visited[cur] = true
+		blockers := want
+		if cur != id {
+			if t, ok := s.Tasks[cur]; ok {
+				blockers = t.BlockedBy
+			} else {
+				blockers = nil
+			}
+		}
+		for _, b := range blockers {
+			if got, found := walk(b, chain); found {
+				return got, true
+			}
+		}
+		return nil, false
+	}
+	return walk(id, nil)
 }
 
 // An Ask is the input to [Project.AskTask].
