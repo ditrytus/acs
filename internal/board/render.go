@@ -203,6 +203,9 @@ func Describe(e eventlog.Event) string {
 			verb = "failed"
 		}
 		s := fmt.Sprintf("%s ran action on **%s**: `%s` %s (%s)", head, e.Subject, d.Action, verb, d.Duration)
+		if d.Spawned != "" {
+			s += fmt.Sprintf(": %s %s", d.Spawned, d.SpawnRef)
+		}
 		if d.Error != "" {
 			s += ": " + cell(d.Error)
 		}

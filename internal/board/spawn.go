@@ -179,6 +179,28 @@ type SpawnResult struct {
 // result, not returned as an error, because the session can still be
 // starting up.
 func (p *Project) Spawn(ctx context.Context, a Actor, b Backend, t *Task, cwd, permissionMode string) (SpawnResult, error) {
+	res, err := p.doSpawn(ctx, b, t, cwd, permissionMode)
+	if err != nil {
+		return SpawnResult{}, err
+	}
+	if res.Reused {
+		return res, nil
+	}
+	if err := p.recordSpawned(a, t.ID, res.Plan, res); err != nil {
+		return SpawnResult{}, err
+	}
+	res.Confirmed, res.ConfirmError = b.Confirm(ctx, res.Ref)
+	return res, nil
+}
+
+// doSpawn does the work that starting or finding a session needs, without
+// recording the session.spawned event or confirming it. [Project.Spawn]
+// records the event itself, right after doSpawn returns, because it makes
+// its own log entry. [Project.agentSpawnAction] instead turns the result
+// into an actionExtra, so that the event commits atomically with the
+// action.ran event and the move, the same as agents.close's session.closed
+// events.
+func (p *Project) doSpawn(ctx context.Context, b Backend, t *Task, cwd, permissionMode string) (SpawnResult, error) {
 	plan, err := p.PlanSpawn(t, cwd, permissionMode)
 	if err != nil {
 		return SpawnResult{}, err
@@ -203,10 +225,6 @@ func (p *Project) Spawn(ctx context.Context, a Actor, b Backend, t *Task, cwd, p
 	if res.Ref, err = b.Start(ctx, plan); err != nil {
 		return SpawnResult{}, err
 	}
-	if err := p.recordSpawned(a, t.ID, plan, res); err != nil {
-		return SpawnResult{}, err
-	}
-	res.Confirmed, res.ConfirmError = b.Confirm(ctx, res.Ref)
 	return res, nil
 }
 
@@ -313,6 +331,15 @@ func sortedKeys(m map[string]string) []string {
 // on its PATH, a plain terminal otherwise.
 func DefaultBackend() Backend {
 	return chooseBackend(lookPath)
+}
+
+// chooseSpawnBackend returns [Project.spawnBackend] if a test set it,
+// [DefaultBackend] otherwise, for the agent.spawn action.
+func (p *Project) chooseSpawnBackend() Backend {
+	if p.spawnBackend != nil {
+		return p.spawnBackend
+	}
+	return DefaultBackend()
 }
 
 func chooseBackend(lookPath func(string) (string, error)) Backend {

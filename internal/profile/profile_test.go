@@ -130,6 +130,7 @@ func TestInvalidProfiles(t *testing.T) {
 		{"missing workflow", "feature: w}", "feature: nope}", `workflow "nope" does not exist`},
 		{"unknown resource", "owner: dev}", "owner: dev, holds: [env]}", `resource "env"`},
 		{"unknown action", "restrict: dev}", "restrict: dev, actions: [nope.action]}", `action "nope.action" is not known`},
+		{"agent.spawn not last", "restrict: dev}", "restrict: dev, actions: [agent.spawn, worktree.create]}", "agent.spawn must be the last action"},
 		{"interrupt not frozen", "category: todo, owner: dev}", "category: todo, owner: dev, interrupt: decision}", "category frozen"},
 		{"no restrict and no on", "restrict: dev}", "}", "no restrict and no on"},
 		{"reserved agent name", "agents: {dev:", "agents: {system: {model: x}, dev:", "reserved"},

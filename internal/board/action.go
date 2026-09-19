@@ -25,18 +25,26 @@ type actionExtra struct {
 
 // builtActions are the action names the engine can run. A name from
 // [profile.KnownActions] that is not a key here still parses, but
-// [Project.runAction] refuses it with [ErrNotImplemented].
-var builtActions = map[string]func(*Project, Actor, *Task) (ActionRan, []actionExtra, error){
-	"branch.create": func(p *Project, _ Actor, t *Task) (ActionRan, []actionExtra, error) {
+// [Project.runAction] refuses it with [ErrNotImplemented]. Each function
+// takes the transition's target status too, [profile.Transition.To], because
+// an action runs before the move it belongs to is written: agent.spawn needs
+// the status the task is entering, not the one it still has.
+var builtActions = map[string]func(*Project, Actor, *Task, string) (ActionRan, []actionExtra, error){
+	"branch.create": func(p *Project, _ Actor, t *Task, _ string) (ActionRan, []actionExtra, error) {
 		r, err := p.branchCreate(t)
 		return r, nil, err
 	},
-	"worktree.create": func(p *Project, _ Actor, t *Task) (ActionRan, []actionExtra, error) {
+	"worktree.create": func(p *Project, _ Actor, t *Task, _ string) (ActionRan, []actionExtra, error) {
 		r, err := p.worktreeCreate(t)
 		return r, nil, err
 	},
-	"worktree.remove": (*Project).worktreeRemove,
-	"agents.close":    (*Project).agentsClose,
+	"worktree.remove": func(p *Project, a Actor, t *Task, _ string) (ActionRan, []actionExtra, error) {
+		return p.worktreeRemove(a, t)
+	},
+	"agents.close": func(p *Project, a Actor, t *Task, _ string) (ActionRan, []actionExtra, error) {
+		return p.agentsClose(a, t)
+	},
+	"agent.spawn": (*Project).agentSpawnAction,
 }
 
 // allBuilt reports whether [builtActions] knows every name in names.
@@ -51,12 +59,18 @@ func allBuilt(names []string) bool {
 
 // runActions runs each action of tr, in the order that the profile
 // declares, and stops at the first one that fails. It holds no lock on the
-// log, so a slow action does not stop other agents from working.
+// log, so a slow action does not stop other agents from working. Each
+// action's result is folded onto t before the next one runs, the same way
+// the fold of its action.ran event would, so that a later action in the same
+// list sees the workdir or the branch that an earlier one just made:
+// agent.spawn, last in the list, needs the workdir that worktree.create made
+// earlier in it.
 func (p *Project) runActions(a Actor, t *Task, tr profile.Transition) (ran []ActionRan, extra []actionExtra, failed *ActionRan, failErr error) {
 	for _, name := range tr.Actions {
-		r, ex, err := p.runAction(a, t, name)
+		r, ex, err := p.runAction(a, t, name, tr.To)
 		ran = append(ran, r)
 		extra = append(extra, ex...)
+		applyActionResult(t, r)
 		if err != nil {
 			return ran, extra, &ran[len(ran)-1], err
 		}
@@ -64,9 +78,25 @@ func (p *Project) runActions(a Actor, t *Task, tr profile.Transition) (ran []Act
 	return ran, extra, nil, nil
 }
 
-// runAction runs the action named name for task t and times it. An action
-// that [builtActions] does not know fails with [ErrNotImplemented].
-func (p *Project) runAction(a Actor, t *Task, name string) (ActionRan, []actionExtra, error) {
+// applyActionResult folds r onto t exactly as the fold of an action.ran
+// event would: see the TypeActionRan case of [State.apply].
+func applyActionResult(t *Task, r ActionRan) {
+	if r.ClearWorkdir {
+		t.Workdir = ""
+	} else if r.Workdir != "" {
+		t.Workdir = r.Workdir
+	}
+	if r.ClearBranch {
+		t.Branch = ""
+	} else if r.Branch != "" {
+		t.Branch = r.Branch
+	}
+}
+
+// runAction runs the action named name for task t and times it. to is the
+// transition's target status. An action that [builtActions] does not know
+// fails with [ErrNotImplemented].
+func (p *Project) runAction(a Actor, t *Task, name, to string) (ActionRan, []actionExtra, error) {
 	start := time.Now()
 	fn, ok := builtActions[name]
 	if !ok {
@@ -76,7 +106,7 @@ func (p *Project) runAction(a Actor, t *Task, name string) (ActionRan, []actionE
 	if p.actionDelay > 0 {
 		time.Sleep(p.actionDelay)
 	}
-	r, extra, err := fn(p, a, t)
+	r, extra, err := fn(p, a, t, to)
 	r.Action = name
 	r.Duration = elapsed(start)
 	if err != nil {
@@ -337,6 +367,49 @@ func (p *Project) resolveBackend(name string) (Backend, error) {
 	default:
 		return nil, fmt.Errorf("backend %q is not known", name)
 	}
+}
+
+// agentSpawnAction is the built agent.spawn action: it resolves the owner of
+// the transition's target status, to, and starts, or finds, that owner's
+// session, the same as acs spawn does for a task already in that status. It
+// uses to, not t.Status, because every action runs before the move it
+// belongs to is written. If to's owner is not an agent type — human,
+// coordinator, system, or a status with no owner — the action passes and
+// does nothing: spawning is only ever for an agent type's own session. The
+// working directory is t.Workdir, or the project's own workdir (or its root,
+// if that is unset too) when the task has none. Starting a new session
+// returns its session.spawned event as an actionExtra, so it commits
+// atomically with the action.ran event and the move, the same as
+// agents.close's session.closed events; finding one records no such event,
+// the same as [Project.Spawn] does not, but the action.ran event itself
+// names the session as "found", with its reference, so a human or the
+// coordinator reading the task's history knows to wake it themselves: this
+// action never does.
+func (p *Project) agentSpawnAction(_ Actor, t *Task, to string) (ActionRan, []actionExtra, error) {
+	w := p.Profile.Workflows[t.Workflow]
+	owner := w.Statuses[to].Owner
+	if _, ok := p.Profile.Agents[owner]; !ok {
+		return ActionRan{}, nil, nil
+	}
+
+	target := *t
+	target.Status = to
+	cwd := t.Workdir
+	if cwd == "" {
+		cwd = p.workdirOrRoot()
+	}
+
+	res, err := p.doSpawn(context.Background(), p.chooseSpawnBackend(), &target, cwd, "")
+	if err != nil {
+		return ActionRan{}, nil, err
+	}
+	if res.Reused {
+		return ActionRan{Spawned: "found", SpawnRef: res.Ref}, nil, nil
+	}
+	extra := []actionExtra{{Type: TypeSessionSpawned, Data: SessionSpawned{
+		Agent: res.Plan.Agent, Name: res.Plan.SessionName, Backend: res.Backend, Ref: res.Ref,
+	}}}
+	return ActionRan{Spawned: "started", SpawnRef: res.Ref}, extra, nil
 }
 
 // idParts splits a task ID into its lower-case prefix and its number, for

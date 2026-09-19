@@ -157,7 +157,11 @@ type CheckRan struct {
 // the action determines them: worktree.create sets Workdir, and
 // branch.create sets Branch. ClearWorkdir and ClearBranch are set instead
 // when worktree.remove removes them. The task folds these onto itself, so
-// they survive later transitions.
+// they survive later transitions. Spawned and SpawnRef are set only by
+// agent.spawn: Spawned is "started" or "found", and SpawnRef is the
+// backend's reference to the session it started or found. Neither survives
+// onto the task; a session.spawned event, added alongside action.ran when
+// Spawned is "started", does that.
 type ActionRan struct {
 	Action       string `json:"action"`
 	Pass         bool   `json:"pass"`
@@ -167,6 +171,8 @@ type ActionRan struct {
 	Branch       string `json:"branch,omitempty"`
 	ClearWorkdir bool   `json:"clear_workdir,omitempty"`
 	ClearBranch  bool   `json:"clear_branch,omitempty"`
+	Spawned      string `json:"spawned,omitempty"`
+	SpawnRef     string `json:"spawn_ref,omitempty"`
 }
 
 // SessionStarted is the data of a session.started event: a harness's hook

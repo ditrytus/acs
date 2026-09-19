@@ -418,9 +418,12 @@ func (p *Profile) validateWorkflow(name string, w *Workflow) []error {
 				add("%s: blockers %q is not known (known: done)", where, v.Blockers)
 			}
 		}
-		for _, act := range t.Actions {
+		for i, act := range t.Actions {
 			if !slices.Contains(KnownActions, act) {
 				add("%s: action %q is not known (known: %s)", where, act, strings.Join(KnownActions, ", "))
+			}
+			if act == "agent.spawn" && i != len(t.Actions)-1 {
+				add("%s: action agent.spawn must be the last action of the list", where)
 			}
 		}
 	}
