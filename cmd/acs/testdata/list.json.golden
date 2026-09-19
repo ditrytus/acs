@@ -1,0 +1,159 @@
+[
+  {
+    "id": "T-1",
+    "title": "prep task",
+    "type": "feature",
+    "workflow": "delivery",
+    "status": "done",
+    "category": "done",
+    "since": "2026-01-01T10:20:00Z",
+    "blocks": [
+      "T-3"
+    ]
+  },
+  {
+    "id": "T-2",
+    "title": "stuck task",
+    "type": "feature",
+    "workflow": "delivery",
+    "status": "new",
+    "category": "todo",
+    "owner": "coordinator",
+    "since": "2026-01-01T10:00:00Z",
+    "blocks": [
+      "T-3"
+    ],
+    "transitions": [
+      {
+        "to": "in-progress",
+        "restrict": [
+          "coordinator",
+          "human"
+        ],
+        "blocked": [
+          "only coordinator or human can move a task to in-progress; you are developer"
+        ]
+      },
+      {
+        "to": "dropped",
+        "restrict": [
+          "human"
+        ],
+        "blocked": [
+          "only human can move a task to dropped; you are developer"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "T-3",
+    "title": "Add the \"quote\" parser, and comma handling",
+    "type": "feature",
+    "workflow": "delivery",
+    "status": "in-progress",
+    "category": "active",
+    "owner": "developer",
+    "since": "2026-01-02T09:05:00Z",
+    "workdir": "/work/T-3",
+    "branch": "t-3-add-the-quote-parser",
+    "blocked_by": [
+      "T-1",
+      "T-2"
+    ],
+    "blocks": [
+      "T-4"
+    ],
+    "waits_for": [
+      "T-2"
+    ],
+    "last_note": "working on the tokenizer",
+    "sessions": [
+      {
+        "agent": "developer",
+        "session_id": "sess-1",
+        "started": "2026-01-02T09:10:00Z",
+        "state": "stopped",
+        "state_since": "2026-01-02T09:30:00Z",
+        "message": "implemented the tokenizer"
+      }
+    ],
+    "transitions": [
+      {
+        "to": "review",
+        "restrict": [
+          "developer"
+        ],
+        "info": [
+          "check: true runs at the time of the move"
+        ]
+      },
+      {
+        "to": "blocked",
+        "restrict": [
+          "developer",
+          "coordinator"
+        ]
+      },
+      {
+        "to": "dropped",
+        "restrict": [
+          "human"
+        ],
+        "blocked": [
+          "only human can move a task to dropped; you are developer"
+        ]
+      },
+      {
+        "verb": "ask",
+        "to": "awaiting-decision",
+        "restrict": [
+          "developer"
+        ]
+      },
+      {
+        "verb": "ask --blocked-by",
+        "to": "awaiting-task",
+        "restrict": [
+          "developer"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "T-4",
+    "title": "depends on the parser",
+    "type": "feature",
+    "workflow": "delivery",
+    "status": "new",
+    "category": "todo",
+    "owner": "coordinator",
+    "since": "2026-01-02T09:00:00Z",
+    "blocked_by": [
+      "T-3"
+    ],
+    "waits_for": [
+      "T-3"
+    ],
+    "transitions": [
+      {
+        "to": "in-progress",
+        "restrict": [
+          "coordinator",
+          "human"
+        ],
+        "blocked": [
+          "only coordinator or human can move a task to in-progress; you are developer"
+        ]
+      },
+      {
+        "to": "dropped",
+        "restrict": [
+          "human"
+        ],
+        "blocked": [
+          "only human can move a task to dropped; you are developer"
+        ]
+      }
+    ]
+  }
+]

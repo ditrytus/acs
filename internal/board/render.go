@@ -55,7 +55,7 @@ func (p *Project) RenderState(s *State) string {
 	for _, cat := range profile.Categories {
 		var tasks []*Task
 		for _, id := range s.Order {
-			if t := s.Tasks[id]; p.status(t).Category == cat {
+			if t := s.Tasks[id]; p.Status(t).Category == cat {
 				tasks = append(tasks, t)
 			}
 		}
@@ -74,7 +74,7 @@ func (p *Project) RenderState(s *State) string {
 		b.WriteString("|---|---|---|---|---|---|---|\n")
 		for _, t := range tasks {
 			fmt.Fprintf(&b, "| %s | %s | %s | %s | %s | %s | %s |\n",
-				t.ID, cell(t.Title), t.Status, p.status(t).Owner, stamp(t.Since),
+				t.ID, cell(t.Title), t.Status, p.Status(t).Owner, stamp(t.Since),
 				strings.Join(p.waitsFor(s, t, cat), ", "), cell(t.LastNote))
 		}
 		b.WriteString("\n")
@@ -293,7 +293,8 @@ func indent(s string) string {
 	return strings.Join(lines, "\n")
 }
 
-func (p *Project) status(t *Task) profile.Status {
+// Status returns the profile status of task t's current status.
+func (p *Project) Status(t *Task) profile.Status {
 	return p.Profile.Workflows[t.Workflow].Statuses[t.Status]
 }
 

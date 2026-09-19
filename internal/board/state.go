@@ -2,6 +2,7 @@ package board
 
 import (
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/ditrytus/acs/internal/eventlog"
@@ -376,6 +377,17 @@ func (s *State) Task(id string) (*Task, error) {
 		return nil, fmt.Errorf("task %s does not exist", id)
 	}
 	return t, nil
+}
+
+// Blocks returns the tasks that declare id as a blocker, in board order.
+func (s *State) Blocks(id string) []string {
+	var out []string
+	for _, tid := range s.Order {
+		if slices.Contains(s.Tasks[tid].BlockedBy, id) {
+			out = append(out, tid)
+		}
+	}
+	return out
 }
 
 // Fold returns the state that the events make, in log order.

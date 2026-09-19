@@ -23,7 +23,7 @@ func (p *Project) needsYou(s *State) string {
 	var needs, asked []*Task
 	for _, id := range s.Order {
 		t := s.Tasks[id]
-		switch st := p.status(t); {
+		switch st := p.Status(t); {
 		case st.Owner == profile.ActorHuman:
 			needs = append(needs, t)
 		case st.Interrupt == profile.InterruptDecision:
@@ -91,7 +91,7 @@ func writeAssumption(b *strings.Builder, oa openTaskAssumption) {
 // can do from t's status, with the reason beside it if a validator refuses
 // the move now.
 func (p *Project) writeNeedsBlock(b *strings.Builder, s *State, t *Task) {
-	st := p.status(t)
+	st := p.Status(t)
 	fmt.Fprintf(b, "### %s %s\n", t.ID, cell(t.Title))
 	fmt.Fprintf(b, "`%s` since %s\n\n", t.Status, stamp(t.Since))
 	if st.Needs != "" {

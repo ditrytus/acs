@@ -124,6 +124,33 @@ With `--timeout`, if no match comes before the time ends, `acs wait` prints only
 
 The board lists each open assumption in its "Needs you" section, in a list named "Assumptions", after the questions: the task, the actor, the text, and the `acs ack` command that clears it. An assumption of a task that is done stays on the list until a human acknowledges it.
 
+## Output formats
+
+`acs show ID -o FORMAT` prints one task. FORMAT is `text` (the default), `yaml` or `json`. `acs list -o FORMAT [--full]` prints all tasks. FORMAT is `table` (the default), `yaml`, `json` or `csv`. An unknown FORMAT is an error, and it lists the known formats.
+
+`text` and `table` are the formats of today. Their output does not change.
+
+`--full` adds a task's body and history to `yaml` and `json` in `acs list`. Without `--full`, `acs list` leaves them out.
+
+`yaml` and `json` print the same view of a task, with the same field names in both. Use `-o json` in a script. Do not parse the text output. The fields, in lower_snake_case:
+
+- `id`, `title`, `type`, `workflow`, `status`: the task's own values.
+- `category`, `owner`: from the status, in the profile.
+- `since`: when the status began, in RFC 3339.
+- `workdir`, `branch`: from the `worktree.create` and `branch.create` actions, when the task has them.
+- `blocked_by`: the task IDs that this task names as its blockers.
+- `blocks`: the task IDs that name this task as a blocker.
+- `waits_for`: the blockers that are not done yet, plus the task that an `ask --blocked-by` interrupt names.
+- `last_note`: the last note on the task.
+- `sessions`: one entry for each session on the task, folded from its `session.*` events, matched with `acs spawn`'s own record of the session by agent type. Each entry has `agent`, `session_id`, `name`, `backend`, `ref`, `started`, `state` (`spawned`, `started`, `waiting`, `stopped`, `ended` or `closed`), `state_since` and `message`. `session_id`, `started` and `message` are empty until a hook fires; `name`, `backend` and `ref` are empty where the task has no spawn record; `state` is `spawned` for a spawn record with no hook event yet, and `closed` once `agents.close` closes it.
+- `transitions`: the transitions open from the task's current status, for the caller. Each entry has `verb`, `to`, `restrict`, `on`, `blocked` (the reasons that stop the caller now) and `info` (a check or an action that runs at the time of the move).
+- `body`: the task's own text.
+- `history`: one entry for each event on the task. Each entry has `sequence`, `time`, `actor`, `type` and `summary`, the same line that the text format prints.
+
+`acs list -o csv` prints one row for each task, with a header row: `id`, `title`, `type`, `workflow`, `status`, `category`, `owner`, `since`, `blockers`. `blockers` lists the task's blocked-by IDs, separated by a space, because a comma already separates the columns.
+
+`acs show --history-full` also expands each `history` entry's `summary` field in `yaml` and `json`, the same as it does in text.
+
 ## Profiles
 
 See `examples/personal/profile.yaml` for a small profile. See `internal/profile/testdata/full.yaml` for each field that the schema knows.
