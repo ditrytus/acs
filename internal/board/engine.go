@@ -581,6 +581,69 @@ func (p *Project) AnswerTask(a Actor, id, text string) (*Task, error) {
 	return s.Task(id)
 }
 
+// AssumeTask records a task.assumed event: an actor met a question with a
+// safe default, took it, and continued, instead of stopping to ask. Any
+// actor that can note can assume, the same as [Project.NoteTask]. Unlike a
+// note, an assumption is not a content event for [Task.staleApprovals]: it
+// changes nothing that the task says, so it does not cancel an approval.
+func (p *Project) AssumeTask(a Actor, id, text string) error {
+	if strings.TrimSpace(text) == "" {
+		return errors.New("the assumption is empty")
+	}
+	_, err := p.Log.Transact(func(events []eventlog.Event) ([]eventlog.Event, error) {
+		s, err := p.fold(events)
+		if err != nil {
+			return nil, err
+		}
+		if _, err := s.Task(id); err != nil {
+			return nil, err
+		}
+		e, err := p.event(a, TypeTaskAssumed, id, TaskAssumed{Text: text})
+		return []eventlog.Event{e}, err
+	})
+	return p.explain(err)
+}
+
+// AckTask records a task.assumption-acked event: the human has seen the
+// assumptions of a task named by seqs. With seqs empty, it acknowledges
+// every open assumption of the task. Only a human can acknowledge.
+func (p *Project) AckTask(a Actor, id string, seqs []int) error {
+	if !a.IsHuman() {
+		return fmt.Errorf("only a human can acknowledge an assumption; you are %s", a.Name)
+	}
+	_, err := p.Log.Transact(func(events []eventlog.Event) ([]eventlog.Event, error) {
+		s, err := p.fold(events)
+		if err != nil {
+			return nil, err
+		}
+		t, err := s.Task(id)
+		if err != nil {
+			return nil, err
+		}
+		open := map[int]bool{}
+		for _, oa := range t.OpenAssumptions() {
+			open[oa.Seq] = true
+		}
+		want := seqs
+		if len(want) == 0 {
+			for _, oa := range t.OpenAssumptions() {
+				want = append(want, oa.Seq)
+			}
+		}
+		if len(want) == 0 {
+			return nil, fmt.Errorf("%s has no open assumption", t.ID)
+		}
+		for _, seq := range want {
+			if !open[seq] {
+				return nil, fmt.Errorf("%s has no open assumption #%d", t.ID, seq)
+			}
+		}
+		e, err := p.event(a, TypeTaskAssumptionAcked, t.ID, TaskAssumptionAcked{Sequences: want})
+		return []eventlog.Event{e}, err
+	})
+	return p.explain(err)
+}
+
 // ApproveTask records an approval.given event for a task, with the actor as
 // the approval kind. Each actor can give an approval, but an `approval: kind`
 // validator counts only the approvals whose actor is kind.

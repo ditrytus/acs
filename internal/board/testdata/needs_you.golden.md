@@ -32,3 +32,8 @@ Review the PR and merge it. Then accept the task, or send it back with a note.
 
 - **T-4** Use library A or library B? — asked by coordinator — `acs answer T-4 "..."`
 
+### Assumptions
+
+- **T-2** assuming the fix needs no migration, because the schema is unchanged — assumed by developer — `acs ack T-2 16`
+- **T-6** assuming the rollout needs no profile change, because none is named — assumed by developer — `acs ack T-6 26`
+

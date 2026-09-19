@@ -167,6 +167,14 @@ func Describe(e eventlog.Event) string {
 			s += " (override)"
 		}
 		return s
+	case TypeTaskAssumed:
+		var d TaskAssumed
+		_ = e.DecodeData(&d)
+		return fmt.Sprintf("%s assumed on **%s**: %s", head, e.Subject, cell(d.Text))
+	case TypeTaskAssumptionAcked:
+		var d TaskAssumptionAcked
+		_ = e.DecodeData(&d)
+		return fmt.Sprintf("%s acked the assumptions on **%s**: %s", head, e.Subject, seqList(d.Sequences))
 	case TypeApprovalGiven:
 		var d ApprovalGiven
 		_ = e.DecodeData(&d)
@@ -324,6 +332,15 @@ func cell(s string) string {
 	s = strings.ReplaceAll(s, "|", `\|`)
 	s = strings.ReplaceAll(s, "\n", " ")
 	return strings.TrimSpace(s)
+}
+
+// seqList formats sequence numbers as "#1, #2".
+func seqList(seqs []int) string {
+	out := make([]string, len(seqs))
+	for i, seq := range seqs {
+		out[i] = fmt.Sprintf("#%d", seq)
+	}
+	return strings.Join(out, ", ")
 }
 
 func writeAtomic(path string, data []byte) error {

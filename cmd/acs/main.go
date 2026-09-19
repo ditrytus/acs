@@ -50,6 +50,8 @@ func init() {
 		{"ask", "ID [--blocked-by OTHER-ID] [TEXT]", "Wait on a decision, or on another task", runAsk},
 		{"answer", "ID TEXT", "Record an answer, and return the task from its wait", runAnswer},
 		{"note", "ID TEXT", "Record a progress note on a task", runNote},
+		{"assume", "ID TEXT", "Record a default that was taken instead of asking", runAssume},
+		{"ack", "ID [SEQ...]", "Acknowledge a task's assumptions (human only)", runAck},
 		{"approve", "ID [--note TEXT]", "Record an approval on a task", runApprove},
 		{"render", "", "Write BOARD.md from the log", runRender},
 		{"checkpoint", "[--push=false]", "Commit the log to its git ref and push the ref", runCheckpoint},

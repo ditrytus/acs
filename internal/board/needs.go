@@ -46,7 +46,43 @@ func (p *Project) needsYou(s *State) string {
 		b.WriteString("\n")
 	}
 
+	if open := openAssumptions(s); len(open) > 0 {
+		b.WriteString("### Assumptions\n\n")
+		for _, oa := range open {
+			writeAssumption(&b, oa)
+		}
+		b.WriteString("\n")
+	}
+
 	return b.String()
+}
+
+// An openTaskAssumption pairs an open [Assumption] with the task it belongs
+// to, for the "Assumptions" list, which spans every task, not only the ones
+// a human owns: an open assumption of a task that is done still needs a
+// human to see it.
+type openTaskAssumption struct {
+	Task *Task
+	*Assumption
+}
+
+// openAssumptions returns every open assumption in state s, ordered by task
+// and, within a task, by the order it was taken.
+func openAssumptions(s *State) []openTaskAssumption {
+	var out []openTaskAssumption
+	for _, id := range s.Order {
+		t := s.Tasks[id]
+		for _, a := range t.OpenAssumptions() {
+			out = append(out, openTaskAssumption{Task: t, Assumption: a})
+		}
+	}
+	return out
+}
+
+// writeAssumption writes one line of the "Assumptions" list: the task, who
+// took the assumption, its text, and the command that acknowledges it.
+func writeAssumption(b *strings.Builder, oa openTaskAssumption) {
+	fmt.Fprintf(b, "- **%s** %s — assumed by %s — `acs ack %s %d`\n", oa.Task.ID, cell(oa.Text), oa.Actor, oa.Task.ID, oa.Seq)
 }
 
 // writeNeedsBlock writes one "Needs you" block for task t: its ID, title,
