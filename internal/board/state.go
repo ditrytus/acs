@@ -21,6 +21,7 @@ const (
 	TypeSessionStarted = "session.started"
 	TypeSessionStopped = "session.stopped"
 	TypeSessionEnded   = "session.ended"
+	TypeSessionWaiting = "session.waiting"
 )
 
 // ProjectCreated is the data of a project.created event.
@@ -143,6 +144,16 @@ type SessionEnded struct {
 	Reason    string `json:"reason,omitempty"`
 }
 
+// SessionWaiting is the data of a session.waiting event: a harness's hook
+// reported that a session on the task waits for a human in its own window,
+// for example a permission prompt. Message is the harness's own text for
+// what it waits for.
+type SessionWaiting struct {
+	SessionID string `json:"session_id,omitempty"`
+	Cwd       string `json:"cwd,omitempty"`
+	Message   string `json:"message,omitempty"`
+}
+
 // contentEventVerbs names the verb that a stale-approval message uses for
 // each content event: an event that changes what a task says. An approval,
 // a check result, a session event, and an ask or its answer are not content
@@ -168,10 +179,29 @@ type Task struct {
 	LastNote  string
 	ReturnTo  string // the status to return to, while an interrupt status is current
 	WaitingOn string // the task that a task interrupt waits for
+
+	// WaitingSince is when a session on this task last reported that it
+	// waits for a human in its own window, zero if nothing does now.
+	// WaitingAgent is the actor of that session.waiting event, and
+	// WaitingMessage is the harness's own text for what it waits for. A
+	// later session.stopped, session.ended, or any other event from
+	// WaitingAgent on this task clears all three, because it proves the
+	// session is not stuck silently anymore; so does any move of the task
+	// itself, whoever moves it.
+	WaitingSince   time.Time
+	WaitingAgent   string
+	WaitingMessage string
+
 	Workdir   string // the task's git worktree, from the worktree.create action
 	Branch    string // the task's git branch, from the branch.create action
 	Approvals map[string]*taskApproval
 	Events    []eventlog.Event
+}
+
+// clearWaiting resets the task's WaitingSince, WaitingAgent and
+// WaitingMessage: the task is no longer known to wait for a human.
+func (t *Task) clearWaiting() {
+	t.WaitingSince, t.WaitingAgent, t.WaitingMessage = time.Time{}, "", ""
 }
 
 // taskApproval is the most recent approval.given event for one actor kind
@@ -271,6 +301,7 @@ func (s *State) apply(e eventlog.Event) error {
 		}
 		t.Status, t.Since, t.SinceSeq = d.To, e.Time, e.Seq()
 		t.Approvals = map[string]*taskApproval{}
+		t.clearWaiting()
 		t.Events = append(t.Events, e)
 	case TypeTaskNoted:
 		var d TaskNoted
@@ -298,6 +329,7 @@ func (s *State) apply(e eventlog.Event) error {
 		t.Status, t.Since, t.SinceSeq = d.To, e.Time, e.Seq()
 		t.ReturnTo, t.WaitingOn = d.From, d.BlockedBy
 		t.Approvals = map[string]*taskApproval{}
+		t.clearWaiting()
 		if d.Question != "" {
 			t.LastNote = d.Question
 		}
@@ -317,6 +349,7 @@ func (s *State) apply(e eventlog.Event) error {
 		t.Status, t.Since, t.SinceSeq = d.To, e.Time, e.Seq()
 		t.ReturnTo, t.WaitingOn = "", ""
 		t.Approvals = map[string]*taskApproval{}
+		t.clearWaiting()
 		if d.Answer != "" {
 			t.LastNote = d.Answer
 		}
@@ -388,10 +421,28 @@ func (s *State) apply(e eventlog.Event) error {
 			return err
 		}
 		t.Events = append(t.Events, e)
+	case TypeSessionWaiting:
+		var d SessionWaiting
+		if err := e.DecodeData(&d); err != nil {
+			return err
+		}
+		t, err := s.Task(e.Subject)
+		if err != nil {
+			return err
+		}
+		t.WaitingSince, t.WaitingAgent, t.WaitingMessage = e.Time, e.Actor, d.Message
+		t.Events = append(t.Events, e)
 	}
 	if _, ok := contentEventVerbs[e.ShortType()]; ok {
 		if t, ok := s.Tasks[e.Subject]; ok {
 			t.staleApprovals(e)
+		}
+	}
+	// A later event from the same agent that reported the wait, whatever
+	// its type, proves that agent's session is not stuck silently anymore.
+	if e.ShortType() != TypeSessionWaiting {
+		if t, ok := s.Tasks[e.Subject]; ok && !t.WaitingSince.IsZero() && e.Actor == t.WaitingAgent {
+			t.clearWaiting()
 		}
 	}
 	return nil

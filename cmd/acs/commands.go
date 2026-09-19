@@ -154,6 +154,9 @@ func runShow(dir string, args []string) error {
 	if t.Branch != "" {
 		fmt.Printf("branch %s\n", t.Branch)
 	}
+	if !t.WaitingSince.IsZero() {
+		fmt.Printf("waits for input in its window, since %s: %s\n", t.WaitingSince.UTC().Format("2006-01-02 15:04Z"), t.WaitingMessage)
+	}
 	if len(t.BlockedBy) > 0 {
 		fmt.Printf("blocked by %s\n", strings.Join(t.BlockedBy, ", "))
 	}

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/ditrytus/acs/internal/eventlog"
+	"github.com/ditrytus/acs/internal/harness"
 	"github.com/ditrytus/acs/internal/profile"
 )
 
@@ -89,6 +90,15 @@ func mustMove(t *testing.T, p *Project, a Actor, id, to string) {
 func mustAsk(t *testing.T, p *Project, a Actor, id, text string) {
 	t.Helper()
 	if _, err := p.AskTask(a, Ask{ID: id, Text: text}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// mustWait records a session.waiting event for id from a, standing in for a
+// harness's Notification hook that it already classified as needing a human.
+func mustWait(t *testing.T, p *Project, a Actor, id, message string) {
+	t.Helper()
+	if err := p.RecordHook(a, id, harness.HookWaiting, harness.HookData{SessionID: a.Session, WaitMessage: message}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -696,6 +706,42 @@ func TestRenderIsDeterministicAndGroupsByCategory(t *testing.T) {
 	}
 	if data, _ := os.ReadFile(p.BoardPath()); string(data) != out {
 		t.Error("BOARD.md differs from RenderState")
+	}
+}
+
+func TestRenderMarksATaskWaitingForInputInTheActiveTable(t *testing.T) {
+	p := personal(t)
+	fixed := time.Date(2026, 9, 18, 12, 0, 0, 0, time.UTC)
+	p.Log.Now = func() time.Time { return fixed }
+	task := mustCreate(t, p, "work")
+	mustMove(t, p, coordinator, task.ID, "in-progress")
+	mustWait(t, p, developer, task.ID, "Claude needs your permission to use Bash")
+
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := p.RenderState(s)
+	if !strings.Contains(out, "waits for input in its window, since 2026-09-18 12:00Z") {
+		t.Errorf("the board has no waiting mark for %s:\n%s", task.ID, out)
+	}
+}
+
+func TestRenderDoesNotMarkADoneTaskWaitingForInput(t *testing.T) {
+	p := personal(t)
+	task := mustCreate(t, p, "work")
+	mustMove(t, p, coordinator, task.ID, "in-progress")
+	mustWait(t, p, developer, task.ID, "Claude needs your permission to use Bash")
+	mustMove(t, p, developer, task.ID, "review")
+	mustMove(t, p, human, task.ID, "done")
+
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := p.RenderState(s)
+	if strings.Contains(out, "waits for input in its window") {
+		t.Errorf("a done task must not show a waiting mark:\n%s", out)
 	}
 }
 

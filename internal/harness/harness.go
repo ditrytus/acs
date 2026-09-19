@@ -39,33 +39,39 @@ type Arg struct {
 	Literal bool
 }
 
-// A HookKind names one of the three lifecycle moments that `acs hook`
-// records: a session starting, a turn finishing, or a session ending. The
-// engine defines what each one means and which ACS event it writes; a
-// harness maps its own hook events onto them.
+// A HookKind names one of the four lifecycle moments that `acs hook`
+// records: a session starting, a turn finishing, a session ending, or a
+// session waiting for a human in its own window. The engine defines what
+// each one means and which ACS event it writes; a harness maps its own hook
+// events onto them.
 type HookKind string
 
-// The three hook kinds that `acs hook` accepts.
+// The four hook kinds that `acs hook` accepts.
 const (
 	HookSessionStart HookKind = "session-start"
 	HookStop         HookKind = "stop"
 	HookSessionEnd   HookKind = "session-end"
+	HookWaiting      HookKind = "waiting"
 )
 
-// HookKinds returns the three hook kinds, in the order that `acs hooks
+// HookKinds returns the four hook kinds, in the order that `acs hooks
 // install` uses.
 func HookKinds() []HookKind {
-	return []HookKind{HookSessionStart, HookStop, HookSessionEnd}
+	return []HookKind{HookSessionStart, HookStop, HookSessionEnd, HookWaiting}
 }
 
 // HookData is what the engine needs from one hook invocation, decoded from a
 // harness's own hook input. Reason is set only for [HookSessionEnd];
-// MessageTail only for [HookStop].
+// MessageTail only for [HookStop]. WaitMessage is set only for [HookWaiting],
+// and only when the harness's own notification means that the session needs
+// a human: an empty WaitMessage tells the engine to record nothing, because
+// the harness classified the notification as not that.
 type HookData struct {
 	SessionID   string
 	Cwd         string
 	Reason      string
 	MessageTail string
+	WaitMessage string
 }
 
 // A Harness is the program that runs an agent session, hidden behind the
