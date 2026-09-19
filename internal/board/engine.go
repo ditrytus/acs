@@ -3,6 +3,7 @@ package board
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -134,11 +135,16 @@ func (p *Project) CreateTask(a Actor, nt NewTask) (*Task, error) {
 }
 
 // A Move is the input to [Project.MoveTask].
+// On and Evidence are set only by [Project.Poll]: the trigger that fired,
+// and the evidence its probe printed. A caller other than Poll leaves them
+// empty.
 type Move struct {
-	ID    string
-	To    string
-	Note  string
-	Force bool
+	ID       string
+	To       string
+	Note     string
+	Force    bool
+	On       string
+	Evidence string
 }
 
 // MoveTask does the transition of task m.ID to status m.To.
@@ -233,6 +239,7 @@ func (p *Project) MoveTask(a Actor, m Move) (*Task, error) {
 		}
 		e, err := p.event(a, TypeTaskMoved, t.ID, TaskMoved{
 			From: t.Status, To: m.To, Note: m.Note, Override: override, Forced: m.Force,
+			On: m.On, Evidence: m.Evidence,
 		})
 		if err != nil {
 			return nil, err
@@ -467,6 +474,35 @@ func blockerCycle(s *State, id string, want []string) (chain []string, ok bool) 
 		return nil, false
 	}
 	return walk(id, nil)
+}
+
+// linkKindPattern accepts a link kind: a lower-case word, for example "pr".
+var linkKindPattern = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
+
+// LinkTask records an outside reference of task id, for example its pull
+// request: a task.linked event. kind is a free lower-case word; the engine
+// gives it no meaning of its own, but probes read it (as ACS_LINK_<KIND>,
+// see [Project.Poll]). A later link of the same kind replaces the earlier
+// one. A link is not a content event: it does not make an approval stale.
+func (p *Project) LinkTask(a Actor, id, kind, url string) error {
+	if !linkKindPattern.MatchString(kind) {
+		return fmt.Errorf("link kind %q must be a lower-case word matching %s", kind, linkKindPattern)
+	}
+	if strings.TrimSpace(url) == "" {
+		return errors.New("the link has no URL")
+	}
+	_, err := p.Log.Transact(func(events []eventlog.Event) ([]eventlog.Event, error) {
+		s, err := p.fold(events)
+		if err != nil {
+			return nil, err
+		}
+		if _, err := s.Task(id); err != nil {
+			return nil, err
+		}
+		e, err := p.event(a, TypeTaskLinked, id, TaskLinked{Kind: kind, URL: url})
+		return []eventlog.Event{e}, err
+	})
+	return p.explain(err)
 }
 
 // An Ask is the input to [Project.AskTask].
@@ -739,11 +775,18 @@ func checkRestrict(a Actor, tr profile.Transition) (override bool, err error) {
 	if slices.Contains(tr.Restrict, a.Name) {
 		return false, nil
 	}
+	// A transition with `on:` needs no restrict ([profile.Profile.Validate]
+	// guarantees this): the system does it when [Project.Poll] finds the
+	// trigger's probe true, and this is the transition's normal way to fire,
+	// not an override.
+	if a.Name == profile.ActorSystem && tr.On != "" {
+		return false, nil
+	}
 	if a.IsHuman() {
 		return true, nil
 	}
 	if len(tr.Restrict) == 0 {
-		return false, fmt.Errorf("the transition to %s fires on %q, which ACS does not observe yet: %w", tr.To, tr.On, ErrNotImplemented)
+		return false, fmt.Errorf("the transition to %s fires on %q; only a human, or the engine when the trigger fires, can move a task there (you are %s)", tr.To, tr.On, a.Name)
 	}
 	return false, fmt.Errorf("only %s can move a task to %s; you are %s", strings.Join(tr.Restrict, " or "), tr.To, a.Name)
 }

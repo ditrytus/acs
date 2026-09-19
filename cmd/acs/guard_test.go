@@ -78,3 +78,63 @@ func TestNoFileOutsideClaudeCodeNamesTheHarness(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// githubAllowed matches the two strings that a Go file names for reasons
+// that have nothing to do with GitHub as an outside trigger source: the
+// module's own path, and the CloudEvents source prefix of [eventlog.Event]
+// (both io.github.ditrytus.acs, the reverse-DNS name this project chose
+// before it had any use for GitHub itself).
+var githubAllowed = regexp.MustCompile(`github\.com/ditrytus/acs|io\.github\.ditrytus\.acs`)
+
+// TestEngineNamesNoGitHub is the guard for the design behind triggers
+// (personal wiki, acs/decisions/d13-triggers-are-probes.md): the engine
+// knows nothing about GitHub, or any other trigger source. A trigger is a
+// probe that the profile names; GitHub support is two example scripts
+// beside the example profile, not Go code. No .go file outside a _test.go
+// file, a testdata directory, or a comment that points at the example
+// scripts may name GitHub.
+func TestEngineNamesNoGitHub(t *testing.T) {
+	root := repoRoot(t)
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			if d.Name() == "testdata" {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return nil
+		}
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		rel = filepath.ToSlash(rel)
+
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		for i, line := range strings.Split(string(data), "\n") {
+			lower := strings.ToLower(line)
+			if !strings.Contains(lower, "github") {
+				continue
+			}
+			if githubAllowed.MatchString(line) {
+				continue
+			}
+			trimmed := strings.TrimSpace(line)
+			if strings.HasPrefix(trimmed, "//") && strings.Contains(lower, "example") {
+				continue
+			}
+			t.Errorf("%s:%d: names GitHub outside a test file, testdata, or a comment pointing at the example: %s", rel, i+1, trimmed)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}

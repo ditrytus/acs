@@ -7,9 +7,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"text/tabwriter"
+	"time"
 
 	"github.com/ditrytus/acs/internal/board"
 	"github.com/ditrytus/acs/internal/profile"
@@ -331,6 +333,9 @@ func runShow(dir string, args []string) error {
 	if len(t.BlockedBy) > 0 {
 		fmt.Printf("blocked by %s\n", strings.Join(t.BlockedBy, ", "))
 	}
+	if len(t.Links) > 0 {
+		fmt.Printf("links %s\n", strings.Join(linkList(t.Links), ", "))
+	}
 	if t.Body != "" {
 		fmt.Printf("\n%s\n", t.Body)
 	}
@@ -625,6 +630,25 @@ func parseSeqs(words []string) ([]int, error) {
 	return seqs, nil
 }
 
+func runLink(dir string, args []string) error {
+	pos, err := parse(newFlags("link"), args)
+	if err != nil {
+		return err
+	}
+	if err := exactly(3, pos, "acs link ID KIND URL"); err != nil {
+		return err
+	}
+	p, a, err := loadWithActor(dir)
+	if err != nil {
+		return err
+	}
+	if err := p.LinkTask(a, pos[0], pos[1], pos[2]); err != nil {
+		return err
+	}
+	fmt.Printf("%s: linked %s %s\n", pos[0], pos[1], pos[2])
+	return afterWrite(p, false)
+}
+
 func runApprove(dir string, args []string) error {
 	fs := newFlags("approve")
 	var note string
@@ -737,21 +761,29 @@ func runLog(dir string, args []string) error {
 // "acs wait: ..." message, because runWait already printed the outcome.
 var errWaitTimeout = errors.New("wait: timeout, no match")
 
+// minWaitPoll is the least interval `acs wait --poll` accepts: a probe can
+// run real commands (for example `gh`), so it must not run too often.
+const minWaitPoll = 30 * time.Second
+
 func runWait(dir string, args []string) error {
 	fs := newFlags("wait")
 	after := fs.Int("after", -1, "sequence to wait after (default: the log's last sequence when the command starts)")
 	timeout := fs.Duration("timeout", 0, "give up with no match after this duration, and exit 3 (default: wait with no limit)")
+	poll := fs.Duration("poll", 0, "run acs poll's pass at this interval while waiting, "+minWaitPoll.String()+" minimum (default: do not poll triggers)")
 	if err := parseNone(fs, args); err != nil {
 		return err
 	}
 	if *after < -1 {
 		return errors.New("--after must be 0 or more")
 	}
+	if *poll > 0 && *poll < minWaitPoll {
+		return fmt.Errorf("--poll must be at least %s", minWaitPoll)
+	}
 	p, a, err := loadWithActor(dir)
 	if err != nil {
 		return err
 	}
-	opts := board.WaitOptions{Timeout: *timeout}
+	opts := board.WaitOptions{Timeout: *timeout, TriggerPoll: *poll, Errors: os.Stderr}
 	if *after >= 0 {
 		opts.After, opts.AfterSet = *after, true
 	}
@@ -767,6 +799,27 @@ func runWait(dir string, args []string) error {
 		return errWaitTimeout
 	}
 	return nil
+}
+
+func runPoll(dir string, args []string) error {
+	if err := parseNone(newFlags("poll"), args); err != nil {
+		return err
+	}
+	p, err := load(dir)
+	if err != nil {
+		return err
+	}
+	res, err := p.Poll()
+	if err != nil {
+		return err
+	}
+	for _, m := range res.Moved {
+		fmt.Printf("%s: %s -> %s (on %s: %s)\n", m.ID, m.From, m.To, m.On, m.Evidence)
+	}
+	for _, e := range res.Errors {
+		fmt.Fprintf(os.Stderr, "acs poll: %v\n", e)
+	}
+	return afterWrite(p, len(res.Moved) > 0)
 }
 
 func runWorkflow(dir string, args []string) error {
@@ -862,4 +915,18 @@ func orNone(s string) string {
 		return "none"
 	}
 	return s
+}
+
+// linkList returns a task's links as "kind url" pairs, sorted by kind.
+func linkList(links map[string]string) []string {
+	kinds := make([]string, 0, len(links))
+	for k := range links {
+		kinds = append(kinds, k)
+	}
+	sort.Strings(kinds)
+	out := make([]string, len(kinds))
+	for i, k := range kinds {
+		out[i] = k + " " + links[k]
+	}
+	return out
 }

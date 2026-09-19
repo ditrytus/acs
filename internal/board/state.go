@@ -22,6 +22,7 @@ const (
 	TypeApprovalGiven       = "approval.given"
 	TypeCheckRan            = "check.ran"
 	TypeActionRan           = "action.ran"
+	TypeTaskLinked          = "task.linked"
 	TypeSessionStarted      = "session.started"
 	TypeSessionStopped      = "session.stopped"
 	TypeSessionEnded        = "session.ended"
@@ -50,12 +51,16 @@ type TaskCreated struct {
 // TaskMoved is the data of a task.moved event.
 // Override is `true` if the restrict list of the transition does not name
 // the human that did it. Forced is `true` if a human skipped the validators.
+// On and Evidence are set only when [Project.Poll] made the move: the
+// trigger that fired, and the evidence its probe printed.
 type TaskMoved struct {
 	From     string `json:"from"`
 	To       string `json:"to"`
 	Note     string `json:"note,omitempty"`
 	Override bool   `json:"override,omitempty"`
 	Forced   bool   `json:"forced,omitempty"`
+	On       string `json:"on,omitempty"`
+	Evidence string `json:"evidence,omitempty"`
 }
 
 // TaskNoted is the data of a task.noted event.
@@ -244,12 +249,21 @@ type Session struct {
 	Result  string
 }
 
+// TaskLinked is the data of a task.linked event: an outside reference of the
+// task, such as its pull request. Kind is a free lower-case word; the engine
+// gives it no meaning of its own. A later link of the same kind replaces the
+// earlier one.
+type TaskLinked struct {
+	Kind string `json:"kind"`
+	URL  string `json:"url"`
+}
+
 // contentEventVerbs names the verb that a stale-approval message uses for
 // each content event: an event that changes what a task says. An approval,
-// a check result, a session event, and an ask or its answer are not content
-// events, because they record something about the task without changing
-// it. This is the one set of content events; a later one, such as an edit,
-// needs only an addition here.
+// a check result, a link, a session event, and an ask or its answer are not
+// content events, because they record something about the task without
+// changing it. This is the one set of content events; a later one, such as
+// an edit, needs only an addition here.
 var contentEventVerbs = map[string]string{
 	TypeTaskNoted:  "noted",
 	TypeTaskEdited: "edited",
@@ -283,8 +297,9 @@ type Task struct {
 	WaitingAgent   string
 	WaitingMessage string
 
-	Workdir     string // the task's git worktree, from the worktree.create action
-	Branch      string // the task's git branch, from the branch.create action
+	Workdir     string            // the task's git worktree, from the worktree.create action
+	Branch      string            // the task's git branch, from the branch.create action
+	Links       map[string]string // outside references of the task, by kind, from acs link
 	Approvals   map[string]*taskApproval
 	Sessions    []Session // the task's spawned sessions, folded from session.spawned and session.closed
 	Assumptions []*Assumption
@@ -421,6 +436,7 @@ func (s *State) apply(e eventlog.Event) error {
 			ID: d.ID, Title: d.Title, Type: d.Type, Workflow: d.Workflow,
 			Status: d.Status, BlockedBy: d.BlockedBy, Body: d.Body,
 			Created: e.Time, Since: e.Time, SinceSeq: e.Seq(),
+			Links:     map[string]string{},
 			Approvals: map[string]*taskApproval{}, Events: []eventlog.Event{e},
 		}
 		s.Order = append(s.Order, d.ID)
@@ -576,6 +592,17 @@ func (s *State) apply(e eventlog.Event) error {
 		} else if d.Branch != "" {
 			t.Branch = d.Branch
 		}
+		t.Events = append(t.Events, e)
+	case TypeTaskLinked:
+		var d TaskLinked
+		if err := e.DecodeData(&d); err != nil {
+			return err
+		}
+		t, err := s.Task(e.Subject)
+		if err != nil {
+			return err
+		}
+		t.Links[d.Kind] = d.URL
 		t.Events = append(t.Events, e)
 	case TypeSessionSpawned:
 		var d SessionSpawned

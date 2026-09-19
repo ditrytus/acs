@@ -45,6 +45,23 @@ func personal(t *testing.T) *Project {
 	return newProject(t, "../../examples/personal/profile.yaml")
 }
 
+// writeStubTriggers writes the two probe files that
+// ../../examples/personal/profile.yaml's triggers name, in dir/triggers, so
+// that a copy of the profile's YAML into a different directory still
+// validates. Their content does not matter: nothing in these tests runs them.
+func writeStubTriggers(t *testing.T, dir string) {
+	t.Helper()
+	triggers := filepath.Join(dir, "triggers")
+	if err := os.MkdirAll(triggers, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"github-pr-merged.sh", "github-review-submitted.sh"} {
+		if err := os.WriteFile(filepath.Join(triggers, name), []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 // approvalProfile isolates an `approval: human` validator from the other
 // features that `testdata/full.yaml` also puts on the same transition, so a
 // test can check its own behavior alone.
@@ -849,8 +866,8 @@ func TestRenderIsDeterministicAndGroupsByCategory(t *testing.T) {
 			"- `acs move T-1 in-progress --note \"...\"`\n- `acs move T-1 done`\n",
 		"## Active (1)",
 		"## To do (1)",
-		"| T-2 | waits | new | coordinator | 2026-09-18 12:00Z | T-1 |  |",
-		"| T-1 | pipe \\| in title | review | human | 2026-09-18 12:00Z |  | ready for a look |",
+		"| T-2 | waits | new |  | coordinator | 2026-09-18 12:00Z | T-1 |  |",
+		"| T-1 | pipe \\| in title | review |  | human | 2026-09-18 12:00Z |  | ready for a look |",
 		"moved **T-1** in-progress → review",
 	} {
 		if !strings.Contains(out, want) {
@@ -1152,8 +1169,10 @@ func TestAProfileEditThatRemovesAWorkflowIsAnErrorNotAPanic(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(t.TempDir(), "profile.yaml")
+	dir := t.TempDir()
+	path := filepath.Join(dir, "profile.yaml")
 	os.WriteFile(path, src, 0o644)
+	writeStubTriggers(t, dir)
 	p := newProject(t, path)
 	mustCreate(t, p, "work")
 	edited := strings.Replace(string(src), "  delivery:\n    statuses:", "  flow:\n    statuses:", 1)

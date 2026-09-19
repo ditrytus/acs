@@ -1,0 +1,342 @@
+package board
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+// pollProfileYAML is a small workflow with two `on:` transitions from
+// "review", in the order that makes "merged" win over "reviewed" when both
+// probes are true: "merged" (to "done", gated by a blockers validator so a
+// test can refuse it) and "reviewed" (to "back", a plain active status a
+// test can move away to, to simulate a race with a probe).
+const pollProfileYAML = `
+profile: poll
+task_types: {feature: delivery}
+triggers:
+  merged: {probe: merged.sh}
+  reviewed: {probe: reviewed.sh}
+workflows:
+  delivery:
+    statuses:
+      review: {category: active, owner: human}
+      back:   {category: active, owner: coordinator}
+      done:   {category: done, final: true}
+    transitions:
+      - {from: review, to: done, on: merged, validate: [blockers: done]}
+      - {from: review, to: back, on: reviewed}
+      - {from: back, to: review, restrict: coordinator}
+`
+
+// pollScript writes an executable shell script at dir/name with body as its
+// command, and returns the script's file name (relative, for the profile).
+func pollScript(t *testing.T, dir, name, body string) string {
+	t.Helper()
+	path := filepath.Join(dir, name)
+	if err := os.WriteFile(path, []byte("#!/bin/sh\n"+body+"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return name
+}
+
+// pollProject makes a project whose profile declares the "merged" and
+// "reviewed" triggers of [pollProfileYAML], with the given probe bodies.
+func pollProject(t *testing.T, mergedBody, reviewedBody string) *Project {
+	t.Helper()
+	dir := t.TempDir()
+	pollScript(t, dir, "merged.sh", mergedBody)
+	pollScript(t, dir, "reviewed.sh", reviewedBody)
+	path := filepath.Join(dir, "profile.yaml")
+	if err := os.WriteFile(path, []byte(pollProfileYAML), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return newProject(t, path)
+}
+
+func TestPollMovesOnAnExit0Probe(t *testing.T) {
+	p := pollProject(t, "echo abc123; exit 0", "exit 1")
+	task := mustCreate(t, p, "work")
+
+	res, err := p.Poll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Moved) != 1 || res.Moved[0] != (PollMove{ID: task.ID, From: "review", To: "done", On: "merged", Evidence: "abc123"}) {
+		t.Fatalf("Moved = %+v", res.Moved)
+	}
+	if len(res.Errors) != 0 {
+		t.Errorf("Errors = %v", res.Errors)
+	}
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tt := s.Tasks[task.ID]
+	if tt.Status != "done" {
+		t.Fatalf("status = %s, want done", tt.Status)
+	}
+	last := tt.Events[len(tt.Events)-1]
+	if last.Actor != "system" {
+		t.Errorf("actor = %q, want system", last.Actor)
+	}
+	var d TaskMoved
+	if err := last.DecodeData(&d); err != nil {
+		t.Fatal(err)
+	}
+	if d.On != "merged" || d.Evidence != "abc123" {
+		t.Errorf("TaskMoved = %+v", d)
+	}
+}
+
+func TestPollExit1LeavesTheTaskAlone(t *testing.T) {
+	p := pollProject(t, "exit 1", "exit 1")
+	task := mustCreate(t, p, "work")
+
+	res, err := p.Poll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Moved) != 0 || len(res.Errors) != 0 {
+		t.Fatalf("res = %+v", res)
+	}
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Tasks[task.ID].Status != "review" {
+		t.Errorf("status = %s, want review (unchanged)", s.Tasks[task.ID].Status)
+	}
+}
+
+// TestPollClosedUnmergedDoesNothing is [TestPollExit1LeavesTheTaskAlone]
+// under the name the acceptance criteria give this case: a PR that is
+// closed and not merged is a probe that finds nothing true, so its
+// transition does not fire.
+func TestPollClosedUnmergedDoesNothing(t *testing.T) {
+	TestPollExit1LeavesTheTaskAlone(t)
+}
+
+func TestPollExitCodeOtherThan0Or1IsAnErrorAndChangesNothing(t *testing.T) {
+	p := pollProject(t, "echo boom >&2; exit 2", "exit 1")
+	task := mustCreate(t, p, "work")
+
+	res, err := p.Poll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Moved) != 0 {
+		t.Fatalf("Moved = %+v, want none", res.Moved)
+	}
+	if len(res.Errors) != 1 || !strings.Contains(res.Errors[0].Error(), "exit code 2") || !strings.Contains(res.Errors[0].Error(), "boom") {
+		t.Fatalf("Errors = %v", res.Errors)
+	}
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Tasks[task.ID].Status != "review" {
+		t.Error("a probe error must not move the task")
+	}
+}
+
+func TestPollTimeLimitIsAnErrorAndChangesNothing(t *testing.T) {
+	p := pollProject(t, "sleep 5", "exit 1")
+	p.probeTimeout = 100 * time.Millisecond
+	task := mustCreate(t, p, "work")
+
+	start := time.Now()
+	res, err := p.Poll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if elapsed := time.Since(start); elapsed > 2*time.Second {
+		t.Errorf("Poll took %v, want it to return soon after the time limit", elapsed)
+	}
+	if len(res.Moved) != 0 {
+		t.Fatalf("Moved = %+v, want none", res.Moved)
+	}
+	if len(res.Errors) != 1 || !strings.Contains(res.Errors[0].Error(), "timed out") {
+		t.Fatalf("Errors = %v", res.Errors)
+	}
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Tasks[task.ID].Status != "review" {
+		t.Error("a probe time limit must not move the task")
+	}
+}
+
+func TestPollFirstTransitionInProfileOrderWins(t *testing.T) {
+	p := pollProject(t, "echo m; exit 0", "echo r; exit 0")
+	task := mustCreate(t, p, "work")
+
+	res, err := p.Poll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Moved) != 1 || res.Moved[0].To != "done" || res.Moved[0].On != "merged" {
+		t.Fatalf("Moved = %+v, want the merged transition (listed first) to win", res.Moved)
+	}
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Tasks[task.ID].Status != "done" {
+		t.Errorf("status = %s, want done", s.Tasks[task.ID].Status)
+	}
+}
+
+func TestPollRefusedValidatorWritesNothingAndTheNextPassTries(t *testing.T) {
+	p := pollProject(t, "echo c; exit 0", "exit 1")
+	blocker := mustCreate(t, p, "blocker")
+	// Move the blocker out of "review", so this pass's probe (true for every
+	// task in "review") does not also complete it.
+	mustMove(t, p, human, blocker.ID, "back")
+	task := mustCreate(t, p, "work", blocker.ID)
+
+	res, err := p.Poll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Moved) != 0 {
+		t.Fatalf("Moved = %+v, want none: the blocker is not done", res.Moved)
+	}
+	if len(res.Errors) != 1 || !strings.Contains(res.Errors[0].Error(), "blocker") {
+		t.Fatalf("Errors = %v, want it to name the open blocker", res.Errors)
+	}
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Tasks[task.ID].Status != "review" {
+		t.Fatal("a refused validator must leave the task where it was")
+	}
+
+	// Once the blocker is done, the next pass moves the task.
+	mustMove(t, p, coordinator, blocker.ID, "review")
+	mustMove(t, p, human, blocker.ID, "done")
+	res, err = p.Poll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Moved) != 1 || res.Moved[0].ID != task.ID {
+		t.Fatalf("Moved = %+v, want the task to move once its blocker is done", res.Moved)
+	}
+}
+
+func TestPollTwoPassesMakeOneMove(t *testing.T) {
+	p := pollProject(t, "echo c; exit 0", "exit 1")
+	task := mustCreate(t, p, "work")
+
+	if _, err := p.Poll(); err != nil {
+		t.Fatal(err)
+	}
+	res, err := p.Poll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Moved) != 0 || len(res.Errors) != 0 {
+		t.Fatalf("a second pass right after a move must find nothing to do: %+v", res)
+	}
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Tasks[task.ID].Status != "done" {
+		t.Fatal("the first pass must have moved the task")
+	}
+}
+
+// TestPollRefusesWhenTheStatusChangesWhileTheProbeRuns moves the task away
+// from "review" and back again while the probe sleeps, so the task is back
+// in the very status the probe was asked about, but with a different
+// SinceSeq. A move that trusted the probe's answer without checking this
+// would apply stale evidence to an unrelated visit to "review".
+func TestPollRefusesWhenTheStatusChangesWhileTheProbeRuns(t *testing.T) {
+	p := pollProject(t, "sleep 0.3; echo late; exit 0", "exit 1")
+	task := mustCreate(t, p, "work")
+
+	pollDone := make(chan PollResult, 1)
+	go func() {
+		res, err := p.Poll()
+		if err != nil {
+			t.Error(err)
+		}
+		pollDone <- res
+	}()
+	time.Sleep(50 * time.Millisecond)
+	mustMove(t, p, human, task.ID, "back")
+	mustMove(t, p, coordinator, task.ID, "review")
+
+	res := <-pollDone
+	if len(res.Moved) != 0 {
+		t.Fatalf("Moved = %+v, want none: the task left and returned to review while the probe ran", res.Moved)
+	}
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tt := s.Tasks[task.ID]
+	if tt.Status != "review" {
+		t.Fatalf("status = %s, want review (back from the round trip)", tt.Status)
+	}
+	for _, e := range tt.Events {
+		if e.ShortType() != TypeTaskMoved {
+			continue
+		}
+		var d TaskMoved
+		if err := e.DecodeData(&d); err != nil {
+			t.Fatal(err)
+		}
+		if d.To == "done" {
+			t.Error("no move to done must be written when the status changed while the probe ran")
+		}
+	}
+}
+
+func TestPollEnvironmentNamesTheTaskStatusAndLinks(t *testing.T) {
+	probe := `printf 'TASK=%s STATUS=%s SINCE=%s LINK=%s BOARD=%s\n' "$ACS_TASK" "$ACS_STATUS" "$ACS_STATUS_SINCE" "$ACS_LINK_PR" "$ACS_BOARD"
+exit 0`
+	p := pollProject(t, probe, "exit 1")
+	task := mustCreate(t, p, "work")
+	if err := p.LinkTask(human, task.ID, "pr", "https://example.com/pr/9"); err != nil {
+		t.Fatal(err)
+	}
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	since := s.Tasks[task.ID].Since.UTC().Format(time.RFC3339)
+
+	res, err := p.Poll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Moved) != 1 {
+		t.Fatalf("Moved = %+v", res.Moved)
+	}
+	want := fmt.Sprintf("TASK=%s STATUS=review SINCE=%s LINK=https://example.com/pr/9 BOARD=%s", task.ID, since, p.Root)
+	if res.Moved[0].Evidence != want {
+		t.Errorf("evidence = %q, want %q", res.Moved[0].Evidence, want)
+	}
+}
+
+func TestPollWithNoLinkLeavesTheEnvironmentVariableEmpty(t *testing.T) {
+	probe := `if [ -n "${ACS_LINK_PR:-}" ]; then echo "unexpected: $ACS_LINK_PR"; exit 0; fi
+exit 1`
+	p := pollProject(t, probe, "exit 1")
+	mustCreate(t, p, "work")
+
+	res, err := p.Poll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Moved) != 0 {
+		t.Fatalf("Moved = %+v, want none: ACS_LINK_PR must be unset with no link", res.Moved)
+	}
+}

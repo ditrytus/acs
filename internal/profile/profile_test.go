@@ -139,6 +139,7 @@ func TestInvalidProfiles(t *testing.T) {
 		{"unknown excerpt", "owner: dev}", "owner: dev, excerpt: comment}", `excerpt "comment"`},
 		{"limit below 1", "model: sonnet}}", "model: sonnet, limit: 0}}", "limit must be 1 or more"},
 		{"unknown scope", "model: sonnet}}", "model: sonnet, scope: whenever}}", `scope "whenever" is not known`},
+		{"undeclared trigger", "restrict: dev}", "restrict: dev, on: ghost}", `on "ghost" is not a declared trigger`},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -242,7 +243,7 @@ func TestMermaid(t *testing.T) {
 		"stateDiagram-v2",
 		"[*] --> new",
 		"new --> in_planning : coordinator [approval]",
-		"human_review --> ready : on github.review.approved",
+		"human_review --> ready : on approved",
 		"done --> [*]",
 	} {
 		if !strings.Contains(m, want) {
@@ -286,6 +287,45 @@ func TestActivityPath(t *testing.T) {
 	path, explicit = p.ActivityPath("in-development", w.Statuses["in-development"])
 	if explicit || path != filepath.Join(dir, "activities/in-development/SKILL.md") {
 		t.Errorf("default path: got %q, %v", path, explicit)
+	}
+}
+
+func TestTriggerProbePath(t *testing.T) {
+	p, err := Load("testdata/full.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Dir(p.Path)
+	if got, err := p.TriggerProbePath("approved"); err != nil || got != filepath.Join(dir, "triggers/approved.sh") {
+		t.Errorf("TriggerProbePath(approved) = %q, %v", got, err)
+	}
+	if _, err := p.TriggerProbePath("ghost"); err == nil || !strings.Contains(err.Error(), "not a declared trigger") {
+		t.Errorf("unknown trigger: err = %v", err)
+	}
+	if got := p.TriggerNames(); !slices.Equal(got, []string{"approved", "changes-requested"}) {
+		t.Errorf("TriggerNames() = %v", got)
+	}
+}
+
+func TestOnRefusesATriggerWithAMissingProbe(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "profile.yaml")
+	src := strings.Replace(base, "profile: t", "profile: t\ntriggers: {ghost: {probe: no-such-probe.sh}}", 1)
+	src = strings.Replace(src, "restrict: dev}", "restrict: dev, on: ghost}", 1)
+	if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, err := Load(path)
+	if err == nil || !strings.Contains(err.Error(), "does not exist") || !strings.Contains(err.Error(), "no-such-probe.sh") {
+		t.Errorf("err = %v, want it to name the missing probe file", err)
+	}
+
+	// The same trigger, with its probe file present, must load.
+	if err := os.WriteFile(filepath.Join(dir, "no-such-probe.sh"), []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(path); err != nil {
+		t.Errorf("err = %v, want the profile to load once the probe file exists", err)
 	}
 }
 

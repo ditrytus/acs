@@ -1,6 +1,8 @@
 package board
 
 import (
+	"fmt"
+	"io"
 	"time"
 
 	"github.com/ditrytus/acs/internal/eventlog"
@@ -24,6 +26,16 @@ type WaitOptions struct {
 	// Poll is the interval between reads of the log. Zero, or a value
 	// above [defaultWaitPoll], uses the default. Tests set it lower.
 	Poll time.Duration
+
+	// TriggerPoll, when positive, is the interval at which Wait runs
+	// [Project.Poll]'s pass while it waits. Zero disables it. `acs wait`
+	// enforces a 30-second minimum; Wait itself does not, so a test can set
+	// it lower.
+	TriggerPoll time.Duration
+
+	// Errors receives each distinct error that a TriggerPoll run returns,
+	// once, as a line of text. Nil discards them.
+	Errors io.Writer
 }
 
 // WaitResult is the outcome of [Project.Wait].
@@ -46,6 +58,12 @@ type WaitResult struct {
 // a is never `system` ([DetectActor] refuses it). A match already in the
 // log when Wait starts ends the wait immediately.
 //
+// With [WaitOptions.TriggerPoll] set, Wait also runs [Project.Poll]'s pass
+// at that interval while it waits. A move that a pass makes is an event of
+// `system`, so it ends the wait like any other match, at the next log read.
+// A pass that fails does not end the wait; each distinct error it returns
+// goes to [WaitOptions.Errors] once, no matter how many passes repeat it.
+//
 // Wait polls the log; it never holds the log's lock between reads, so a
 // writer never waits on it. Each read takes the log's own shared lock, so a
 // read during a concurrent write sees either the write's events or none of
@@ -67,7 +85,22 @@ func (p *Project) Wait(a Actor, opts WaitOptions) (WaitResult, error) {
 	if opts.Timeout > 0 {
 		deadline = time.Now().Add(opts.Timeout)
 	}
+	var nextTriggerPoll time.Time
+	seenErrors := map[string]bool{}
+	if opts.TriggerPoll > 0 {
+		nextTriggerPoll = time.Now()
+	}
 	for {
+		if opts.TriggerPoll > 0 && !time.Now().Before(nextTriggerPoll) {
+			res, err := p.Poll()
+			if err != nil {
+				reportOnce(opts.Errors, seenErrors, err.Error())
+			}
+			for _, e := range res.Errors {
+				reportOnce(opts.Errors, seenErrors, e.Error())
+			}
+			nextTriggerPoll = time.Now().Add(opts.TriggerPoll)
+		}
 		events, err := p.Log.ReadAll()
 		if err != nil {
 			return WaitResult{}, p.explain(err)
@@ -85,9 +118,26 @@ func (p *Project) Wait(a Actor, opts WaitOptions) (WaitResult, error) {
 				sleep = remaining
 			}
 		}
+		if opts.TriggerPoll > 0 {
+			if remaining := time.Until(nextTriggerPoll); remaining < sleep {
+				sleep = remaining
+			}
+		}
 		if sleep > 0 {
 			time.Sleep(sleep)
 		}
+	}
+}
+
+// reportOnce writes msg to w, followed by a newline, unless seen already
+// has it. Either way, it records msg as seen. A nil w discards the message.
+func reportOnce(w io.Writer, seen map[string]bool, msg string) {
+	if seen[msg] {
+		return
+	}
+	seen[msg] = true
+	if w != nil {
+		fmt.Fprintln(w, msg)
 	}
 }
 
