@@ -198,7 +198,7 @@ A task counts against an agent type when its current status has that agent type 
 
 A move into a status that an agent type owns is refused when the count is at the limit. The message names the tasks that hold the count, for example "developer is at its limit (2 of 2): ACS-4, ACS-17". A move between two statuses of the same owner does not change the count, so the limit does not refuse it. `acs answer`, and the automatic return of a waiting task, do not check the limit.
 
-`acs show` shows this message for the move that it stops. A human with `--force` skips the limit, like the other validators.
+The limit applies to the actors coordinator, system and the agent types. It never refuses a human's move: a human's move into a full agent type passes, with no `--force` and no override, and the count can go over the limit until a task leaves. `acs show` shows the limit message for the move that it stops, but never for a human, whose move it does not stop.
 
 ### Actions
 

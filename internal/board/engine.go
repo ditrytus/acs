@@ -146,7 +146,8 @@ type Move struct {
 // The workflow must have a transition between the two statuses. The actor
 // must be in the restrict list of the transition. A human can do each
 // declared transition. If the restrict list does not name the human, the
-// event records an override. Each validator must find no problem. Only a
+// event records an override. Each validator must find no problem, except
+// the work-in-progress limit, which never refuses a human's move. Only a
 // human can set m.Force. It skips the validators and the features that the
 // engine does not do at this time.
 //
@@ -184,7 +185,7 @@ func (p *Project) MoveTask(a Actor, m Move) (*Task, error) {
 	var actionFailed *ActionRan
 	var actionErr error
 	if !m.Force {
-		if err := p.checkTransition(s, t, tr, w.Statuses[tr.To]); err != nil {
+		if err := p.checkTransition(s, t, tr, w.Statuses[tr.To], a); err != nil {
 			return nil, err
 		}
 		ran, failed = p.runChecks(t, tr)
@@ -686,7 +687,7 @@ func (p *Project) Options(s *State, t *Task, a Actor) []Option {
 		if _, err := checkRestrict(a, tr); err != nil {
 			o.Blocked = append(o.Blocked, err.Error())
 		}
-		if err := p.checkTransition(s, t, tr, w.Statuses[tr.To]); err != nil {
+		if err := p.checkTransition(s, t, tr, w.Statuses[tr.To], a); err != nil {
 			for _, e := range unjoin(err) {
 				o.Blocked = append(o.Blocked, e.Error())
 			}
@@ -749,8 +750,10 @@ func checkRestrict(a Actor, tr profile.Transition) (override bool, err error) {
 
 // checkTransition does a check of each validator of tr, and refuses each
 // action of tr that [builtActions] does not know. It refuses the other
-// features that the engine does not do at this time.
-func (p *Project) checkTransition(s *State, t *Task, tr profile.Transition, to profile.Status) error {
+// features that the engine does not do at this time. It does not enforce
+// the work-in-progress limit for a human actor: a limit applies to the
+// coordinator, the system and the agent types, never to a human.
+func (p *Project) checkTransition(s *State, t *Task, tr profile.Transition, to profile.Status, a Actor) error {
 	var errs []error
 	for _, v := range tr.Validate {
 		switch v.Kind() {
@@ -780,8 +783,10 @@ func (p *Project) checkTransition(s *State, t *Task, tr profile.Transition, to p
 			errs = append(errs, fmt.Errorf("action %q: %w", name, ErrNotImplemented))
 		}
 	}
-	if err := p.wipLimit(s, t, to); err != nil {
-		errs = append(errs, err)
+	if !a.IsHuman() {
+		if err := p.wipLimit(s, t, to); err != nil {
+			errs = append(errs, err)
+		}
 	}
 	if len(to.Holds) > 0 {
 		errs = append(errs, fmt.Errorf("status %s holds %s, and leases are %w", tr.To, strings.Join(to.Holds, ", "), ErrNotImplemented))
