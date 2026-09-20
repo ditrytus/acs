@@ -24,20 +24,23 @@ sessions:
       state_since: 2026-01-02T09:30:00Z
       message: implemented the tokenizer
 transitions:
-    - to: review
+    - name: in-progress-to-review
+      to: review
       restrict:
         - developer
       info:
         - 'check: true runs at the time of the move'
-    - to: blocked
+    - name: in-progress-to-blocked
+      to: blocked
       restrict:
         - developer
         - coordinator
-    - to: dropped
+    - name: in-progress-to-dropped
+      to: dropped
       restrict:
         - human
       blocked:
-        - only human can move a task to dropped; you are developer
+        - only human can do in-progress-to-dropped (move to dropped); you are developer
     - verb: ask
       to: awaiting-decision
       restrict:
@@ -60,7 +63,7 @@ history:
       time: 2026-01-02T09:05:00Z
       actor: coordinator
       type: task.moved
-      summary: '#11 2026-01-02 09:05Z coordinator moved **T-3** new → in-progress'
+      summary: '#11 2026-01-02 09:05Z coordinator moved **T-3** new → in-progress (new-to-in-progress)'
     - sequence: 12
       time: 2026-01-02T09:10:00Z
       actor: developer

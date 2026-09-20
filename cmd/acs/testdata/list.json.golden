@@ -25,22 +25,24 @@
     ],
     "transitions": [
       {
+        "name": "new-to-in-progress",
         "to": "in-progress",
         "restrict": [
           "coordinator",
           "human"
         ],
         "blocked": [
-          "only coordinator or human can move a task to in-progress; you are developer"
+          "only coordinator or human can do new-to-in-progress (move to in-progress); you are developer"
         ]
       },
       {
+        "name": "new-to-dropped",
         "to": "dropped",
         "restrict": [
           "human"
         ],
         "blocked": [
-          "only human can move a task to dropped; you are developer"
+          "only human can do new-to-dropped (move to dropped); you are developer"
         ]
       }
     ]
@@ -79,6 +81,7 @@
     ],
     "transitions": [
       {
+        "name": "in-progress-to-review",
         "to": "review",
         "restrict": [
           "developer"
@@ -88,6 +91,7 @@
         ]
       },
       {
+        "name": "in-progress-to-blocked",
         "to": "blocked",
         "restrict": [
           "developer",
@@ -95,12 +99,13 @@
         ]
       },
       {
+        "name": "in-progress-to-dropped",
         "to": "dropped",
         "restrict": [
           "human"
         ],
         "blocked": [
-          "only human can move a task to dropped; you are developer"
+          "only human can do in-progress-to-dropped (move to dropped); you are developer"
         ]
       },
       {
@@ -136,22 +141,24 @@
     ],
     "transitions": [
       {
+        "name": "new-to-in-progress",
         "to": "in-progress",
         "restrict": [
           "coordinator",
           "human"
         ],
         "blocked": [
-          "only coordinator or human can move a task to in-progress; you are developer"
+          "only coordinator or human can do new-to-in-progress (move to in-progress); you are developer"
         ]
       },
       {
+        "name": "new-to-dropped",
         "to": "dropped",
         "restrict": [
           "human"
         ],
         "blocked": [
-          "only human can move a task to dropped; you are developer"
+          "only human can do new-to-dropped (move to dropped); you are developer"
         ]
       }
     ]

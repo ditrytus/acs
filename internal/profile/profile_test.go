@@ -102,6 +102,212 @@ func TestNeedsAndExcerptParse(t *testing.T) {
 	}
 }
 
+func TestTransitionsMapFormNamesAndOrder(t *testing.T) {
+	p, err := Load("testdata/full.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := p.Workflows["delivery"]
+	if w.Transitions.Legacy {
+		t.Error("Legacy must be false for the map form")
+	}
+	tr, ok := w.Transitions.ByName["propose"]
+	if !ok {
+		t.Fatal(`no transition named "propose"`)
+	}
+	if tr.Name != "propose" || tr.From != "new" || tr.To != "in-planning" {
+		t.Errorf("propose = %+v", tr)
+	}
+	approve, ok := w.Transitions.ByName["approve-on-review"]
+	if !ok || approve.Order == nil || *approve.Order != 1 {
+		t.Fatalf("approve-on-review = %+v, ok=%v", approve, ok)
+	}
+	sendBack, ok := w.Transitions.ByName["send-back-on-review"]
+	if !ok || sendBack.Order == nil || *sendBack.Order != 2 {
+		t.Fatalf("send-back-on-review = %+v, ok=%v", sendBack, ok)
+	}
+	finish, ok := w.Transitions.ByName["finish"]
+	if !ok || finish.EffectiveOrder() != defaultTransitionOrder {
+		t.Errorf("finish with no order: field must default to %d, got %+v", defaultTransitionOrder, finish)
+	}
+}
+
+func TestLegacyListFormGeneratesNamesAndOrder(t *testing.T) {
+	p, err := Parse([]byte(base))
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := p.Workflows["w"]
+	if !w.Transitions.Legacy {
+		t.Error("Legacy must be true for the deprecated list form")
+	}
+	tr, ok := w.Transitions.ByName["new-to-done"]
+	if !ok {
+		t.Fatalf(`no generated name "new-to-done"; have %v`, w.Transitions.Order)
+	}
+	if tr.Name != "new-to-done" || tr.Order == nil || *tr.Order != 1 {
+		t.Errorf("new-to-done = %+v", tr)
+	}
+	if got := p.LegacyWorkflows(); !slices.Equal(got, []string{"w"}) {
+		t.Errorf("LegacyWorkflows() = %v, want [w]", got)
+	}
+}
+
+func TestLegacyWorkflowsIsEmptyForTheMapForm(t *testing.T) {
+	p, err := Load("testdata/full.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := p.LegacyWorkflows(); len(got) != 0 {
+		t.Errorf("LegacyWorkflows() = %v, want none", got)
+	}
+}
+
+// duplicateTriggerBase declares two transitions from review to accepted,
+// with the same on:, but different names: [Profile.Validate] must refuse
+// this as a duplicate, since it is the same from, to and trigger.
+const duplicateTriggerBase = `
+profile: t
+task_types: {feature: w}
+triggers:
+  merged: {probe: does-not-matter.sh}
+workflows:
+  w:
+    statuses:
+      review:   {category: active, owner: human}
+      accepted: {category: done, final: true}
+    transitions:
+      accept-a: {from: review, to: accepted, on: merged}
+      accept-b: {from: review, to: accepted, on: merged}
+`
+
+func TestDuplicateFromToTriggerRefused(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "does-not-matter.sh"), []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "profile.yaml")
+	if err := os.WriteFile(path, []byte(duplicateTriggerBase), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, err := Load(path)
+	if err == nil || !strings.Contains(err.Error(), "has the same from, to and trigger") {
+		t.Errorf("err = %v, want a duplicate from/to/trigger error", err)
+	}
+}
+
+// sameToDifferentTriggerBase gives review -> accepted two transitions: a
+// manual one and one that fires on a trigger. They differ by trigger
+// ([acs move] then prefers the manual one; see [TestFindPrefersTheManualTransition]).
+const sameToDifferentTriggerBase = `
+profile: t
+task_types: {feature: w}
+triggers:
+  merged: {probe: does-not-matter.sh}
+workflows:
+  w:
+    statuses:
+      review:   {category: active, owner: human}
+      accepted: {category: done, final: true}
+    transitions:
+      accept:           {from: review, to: accepted, restrict: human}
+      accept-on-merge:  {from: review, to: accepted, on: merged}
+`
+
+func sameToDifferentTriggerProfile(t *testing.T) *Profile {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "does-not-matter.sh"), []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "profile.yaml")
+	if err := os.WriteFile(path, []byte(sameToDifferentTriggerBase), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	p, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func TestSameFromToDifferentTriggerIsNotADuplicate(t *testing.T) {
+	sameToDifferentTriggerProfile(t) // Load must not fail
+}
+
+func TestFindPrefersTheManualTransition(t *testing.T) {
+	p := sameToDifferentTriggerProfile(t)
+	w := p.Workflows["w"]
+	tr, ok := w.Find("review", "accepted")
+	if !ok || tr.Name != "accept" {
+		t.Errorf("Find(review, accepted) = %+v, ok=%v, want the manual transition \"accept\"", tr, ok)
+	}
+}
+
+func TestFindFallsBackToATriggeredTransition(t *testing.T) {
+	p, err := Load("../../examples/personal/profile.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := p.Workflows["delivery"]
+	tr, ok := w.Find("review", "done")
+	if !ok || tr.On == "" {
+		t.Errorf("Find(review, done) = %+v, ok=%v, want the only, triggered transition there", tr, ok)
+	}
+}
+
+func TestTriggeredFromOrdersByOrderThenName(t *testing.T) {
+	const src = `
+profile: t
+task_types: {feature: w}
+triggers:
+  a: {probe: a.sh}
+  b: {probe: b.sh}
+workflows:
+  w:
+    statuses:
+      review: {category: active, owner: human}
+      x:      {category: done, final: true}
+      y:      {category: done, final: true}
+    transitions:
+      to-y: {from: review, to: y, on: b}
+      to-x: {from: review, to: x, on: a, order: 1}
+`
+	dir := t.TempDir()
+	for _, name := range []string{"a.sh", "b.sh"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	path := filepath.Join(dir, "profile.yaml")
+	if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	p, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := p.Workflows["w"]
+	got := w.TriggeredFrom("review")
+	if len(got) != 2 || got[0].Name != "to-x" || got[1].Name != "to-y" {
+		t.Fatalf("TriggeredFrom(review) = %v, want [to-x (order 1), to-y (default order, name breaks the tie)]", got)
+	}
+
+	// Two default-order transitions: the name breaks the tie.
+	src2 := strings.Replace(src, "on: a, order: 1", "on: a", 1)
+	if err := os.WriteFile(path, []byte(src2), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	p, err = Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got = p.Workflows["w"].TriggeredFrom("review")
+	if len(got) != 2 || got[0].Name != "to-x" || got[1].Name != "to-y" {
+		t.Fatalf("TriggeredFrom(review), same order = %v, want [to-x, to-y] (alphabetical)", got)
+	}
+}
+
 const base = `
 profile: t
 agents: {dev: {model: sonnet}}
@@ -114,6 +320,32 @@ workflows:
     transitions:
       - {from: new, to: done, restrict: dev}
 `
+
+// baseMap is [base], with transitions: in the current map form: a name
+// pattern violation can only be tested this way, since a transition from
+// the deprecated list form always gets a generated, already-valid name.
+const baseMap = `
+profile: t
+agents: {dev: {model: sonnet}}
+task_types: {feature: w}
+workflows:
+  w:
+    statuses:
+      new:  {category: todo, owner: dev}
+      done: {category: done, final: true}
+    transitions:
+      finish: {from: new, to: done, restrict: dev}
+`
+
+// baseFor returns [baseMap] for a test case that targets a transition name,
+// [base] (the deprecated list form) otherwise, so most cases keep exercising
+// the form most profiles still use.
+func baseFor(from string) string {
+	if strings.Contains(from, "finish:") {
+		return baseMap
+	}
+	return base
+}
 
 func TestInvalidProfiles(t *testing.T) {
 	cases := []struct {
@@ -141,14 +373,16 @@ func TestInvalidProfiles(t *testing.T) {
 		{"unknown scope", "model: sonnet}}", "model: sonnet, scope: whenever}}", `scope "whenever" is not known`},
 		{"unknown cwd", "model: sonnet}}", "model: sonnet, cwd: everywhere}}", `cwd "everywhere" is not known`},
 		{"undeclared trigger", "restrict: dev}", "restrict: dev, on: ghost}", `on "ghost" is not a declared trigger`},
+		{"bad transition name", "finish:", "Finish:", "a transition name must be lower case, digits or hyphens"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			src := strings.Replace(base, c.from, c.to, 1)
-			if src == base {
+			src := baseFor(c.from)
+			replaced := strings.Replace(src, c.from, c.to, 1)
+			if replaced == src {
 				t.Fatalf("the replacement %q did not match", c.from)
 			}
-			_, err := Parse([]byte(src))
+			_, err := Parse([]byte(replaced))
 			if err == nil || !strings.Contains(err.Error(), c.want) {
 				t.Errorf("error = %v, want it to contain %q", err, c.want)
 			}
@@ -265,8 +499,8 @@ func TestMermaid(t *testing.T) {
 	for _, want := range []string{
 		"stateDiagram-v2",
 		"[*] --> new",
-		"new --> in_planning : coordinator [approval]",
-		"human_review --> ready : on approved",
+		"new --> in_planning : propose: coordinator [approval]",
+		"human_review --> ready : approve-on-review: on approved",
 		"done --> [*]",
 	} {
 		if !strings.Contains(m, want) {
@@ -396,7 +630,7 @@ func TestNullWorkflowAndDuplicateTransitions(t *testing.T) {
 	}
 	dup := strings.Replace(base, "      - {from: new, to: done, restrict: dev}",
 		"      - {from: new, to: done, restrict: dev}\n      - {from: new, to: done, restrict: human}", 1)
-	if _, err := Parse([]byte(dup)); err == nil || !strings.Contains(err.Error(), "same statuses") {
+	if _, err := Parse([]byte(dup)); err == nil || !strings.Contains(err.Error(), "has the same from, to and trigger") {
 		t.Errorf("duplicate transition: err = %v", err)
 	}
 }

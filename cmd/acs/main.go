@@ -62,6 +62,7 @@ func init() {
 		{"poll", "", "Run each task's triggers once, and move a task whose probe fired", runPoll},
 		{"workflow", "[TASK-TYPE]", "Show a workflow as a Mermaid state diagram", runWorkflow},
 		{"check", "[PROFILE-FILE]", "Validate a profile, and the log against the profile", runCheck},
+		{"profile", "migrate FILE", "Rewrite a profile's deprecated transitions list into the current, named map", runProfile},
 		{"repair", "", "Remove a partial last line from the log", runRepair},
 		{"whoami", "", "Show the actor that acs sees", runWhoami},
 		{"hook", "EVENT", "Record a harness hook event on the current task, for the hook dispatcher", runHook},

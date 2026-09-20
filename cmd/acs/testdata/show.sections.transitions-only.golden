@@ -1,8 +1,8 @@
 transitions for developer:
-  -> review  (developer)
+  in-progress-to-review: -> review  (developer)
        check: true runs at the time of the move
-  -> blocked  (developer, coordinator)
-  -> dropped  (human)
-       not now: only human can move a task to dropped; you are developer
+  in-progress-to-blocked: -> blocked  (developer, coordinator)
+  in-progress-to-dropped: -> dropped  (human)
+       not now: only human can do in-progress-to-dropped (move to dropped); you are developer
   ask -> awaiting-decision  (developer)
   ask --blocked-by -> awaiting-task  (developer)

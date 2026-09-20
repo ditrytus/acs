@@ -244,7 +244,7 @@ func (p *Project) MoveTask(a Actor, m Move) (*Task, error) {
 			return added, nil
 		}
 		e, err := p.event(a, TypeTaskMoved, t.ID, TaskMoved{
-			From: t.Status, To: m.To, Note: m.Note, Override: override, Forced: m.Force,
+			From: t.Status, To: m.To, Transition: tr.Name, Note: m.Note, Override: override, Forced: m.Force,
 			On: m.On, Evidence: m.Evidence,
 		})
 		if err != nil {
@@ -818,10 +818,19 @@ func checkRestrict(a Actor, tr profile.Transition) (override bool, err error) {
 	if a.IsHuman() {
 		return true, nil
 	}
-	if len(tr.Restrict) == 0 {
-		return false, fmt.Errorf("the transition to %s fires on %q; only a human, or the engine when the trigger fires, can move a task there (you are %s)", tr.To, tr.On, a.Name)
+	// tr.Name is empty for the synthetic ask/answer options ([askOption]),
+	// which are not profile-declared transitions and so have no name to
+	// give the refusal.
+	if tr.Name == "" {
+		if len(tr.Restrict) == 0 {
+			return false, fmt.Errorf("the transition to %s fires on %q; only a human, or the engine when the trigger fires, can move a task there (you are %s)", tr.To, tr.On, a.Name)
+		}
+		return false, fmt.Errorf("only %s can move a task to %s; you are %s", strings.Join(tr.Restrict, " or "), tr.To, a.Name)
 	}
-	return false, fmt.Errorf("only %s can move a task to %s; you are %s", strings.Join(tr.Restrict, " or "), tr.To, a.Name)
+	if len(tr.Restrict) == 0 {
+		return false, fmt.Errorf("%s (move to %s) fires on %q; only a human, or the engine when the trigger fires, can do it (you are %s)", tr.Name, tr.To, tr.On, a.Name)
+	}
+	return false, fmt.Errorf("only %s can do %s (move to %s); you are %s", strings.Join(tr.Restrict, " or "), tr.Name, tr.To, a.Name)
 }
 
 // checkTransition does a check of each validator of tr, and refuses each

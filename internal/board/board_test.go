@@ -2,6 +2,7 @@ package board
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -188,6 +189,26 @@ func TestRestrict(t *testing.T) {
 	}
 	if last.Actor != "human" {
 		t.Errorf("actor = %q", last.Actor)
+	}
+}
+
+// TestMoveTaskRecordsTheTransitionName checks the task.moved event's own
+// data, not just [Describe]'s rendering of it, so a regression in the
+// summary text alone would not hide a missing Transition field.
+func TestMoveTaskRecordsTheTransitionName(t *testing.T) {
+	p := personal(t)
+	task := mustCreate(t, p, "work")
+	moved, err := p.MoveTask(coordinator, Move{ID: task.ID, To: "in-progress"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	last := moved.Events[len(moved.Events)-1]
+	var d TaskMoved
+	if err := last.DecodeData(&d); err != nil {
+		t.Fatal(err)
+	}
+	if d.Transition != "start" {
+		t.Errorf("Transition = %q, want %q", d.Transition, "start")
 	}
 }
 
@@ -863,12 +884,12 @@ func TestRenderIsDeterministicAndGroupsByCategory(t *testing.T) {
 		"# ACS board: test",
 		"## Needs you\n\nCommands run in `" + p.Root + "`, or with `ACS_BOARD=" + p.Root + "`.\n\n" +
 			"### T-1 pipe \\| in title\n`review` since 2026-09-18 12:00Z\n\n> ready for a look\n\n" +
-			"- `acs move T-1 in-progress --note \"...\"`\n- `acs move T-1 done`\n",
+			"- accept-on-merge: `acs move T-1 done`\n- send-back-on-review: `acs move T-1 in-progress --note \"...\"`\n",
 		"## Active (1)",
 		"## To do (1)",
 		"| T-2 | none | waits | new |  | coordinator | 2026-09-18 12:00Z | T-1 |  |",
 		"| T-1 | pipe \\| in title | review |  | human | 2026-09-18 12:00Z |  | ready for a look |",
-		"moved **T-1** in-progress → review",
+		"moved **T-1** in-progress → review (hand-over)",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the board has no %q:\n%s", want, out)
@@ -923,6 +944,26 @@ func TestFoldRejectsAnInconsistentMove(t *testing.T) {
 	moved, _ := eventlog.New(TypeTaskMoved, "T-1", TaskMoved{From: "review", To: "done"})
 	if _, err := Fold([]eventlog.Event{created, moved}); err == nil {
 		t.Error("a move from the wrong status must be an error")
+	}
+}
+
+// TestFoldReadsATaskMovedEventFromBeforeTransitionsHadNames folds a
+// task.moved event with the exact JSON shape an acs before this feature
+// wrote: no "transition" field at all, not even an empty one. A BOARD.log
+// from an earlier version must continue to fold.
+func TestFoldReadsATaskMovedEventFromBeforeTransitionsHadNames(t *testing.T) {
+	created, _ := eventlog.New(TypeTaskCreated, "T-1", TaskCreated{ID: "T-1", Title: "x", Workflow: "delivery", Status: "new"})
+	moved := eventlog.Event{Type: eventlog.TypePrefix + TypeTaskMoved, Subject: "T-1",
+		Data: json.RawMessage(`{"from":"new","to":"in-progress"}`)}
+	s, err := Fold([]eventlog.Event{created, moved})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Tasks["T-1"].Status; got != "in-progress" {
+		t.Errorf("Status = %q, want in-progress", got)
+	}
+	if summary := Describe(moved); strings.Contains(summary, "()") {
+		t.Errorf("Describe = %q, must not print an empty (transition)", summary)
 	}
 }
 

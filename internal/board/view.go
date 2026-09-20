@@ -68,8 +68,11 @@ type SessionView struct {
 
 // A TransitionView is one transition open from a task's current status, for
 // the actor that asked for the view, with the reasons that stop it now.
-// Verb is empty for a plain move, or "ask", "ask --blocked-by" or "answer".
+// Name is empty for the synthetic ask/answer options, which are not a
+// profile-declared transition. Verb is empty for a plain move, or "ask",
+// "ask --blocked-by" or "answer".
 type TransitionView struct {
+	Name     string   `json:"name,omitempty" yaml:"name,omitempty"`
 	Verb     string   `json:"verb,omitempty" yaml:"verb,omitempty"`
 	To       string   `json:"to" yaml:"to"`
 	Restrict []string `json:"restrict,omitempty" yaml:"restrict,omitempty"`
@@ -126,6 +129,7 @@ func transitionViews(opts []Option) []TransitionView {
 	out := make([]TransitionView, 0, len(opts))
 	for _, o := range opts {
 		out = append(out, TransitionView{
+			Name:     o.Transition.Name,
 			Verb:     o.Verb,
 			To:       o.Transition.To,
 			Restrict: append([]string(nil), o.Transition.Restrict...),

@@ -166,7 +166,7 @@ workflows:
 		t.Fatal(err)
 	}
 	out := p.RenderState(s)
-	want := fmt.Sprintf("- `acs move %s done` — not now: blocker %s is not done", task.ID, blocker.ID)
+	want := fmt.Sprintf("- new-to-done: `acs move %s done` — not now: blocker %s is not done", task.ID, blocker.ID)
 	if !strings.Contains(out, want) {
 		t.Errorf("the board has no %q:\n%s", want, out)
 	}

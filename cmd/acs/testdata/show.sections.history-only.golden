@@ -1,6 +1,6 @@
 history:
   #9 2026-01-02 09:00Z human created **T-3** Add the "quote" parser, and comma handling
-  #11 2026-01-02 09:05Z coordinator moved **T-3** new → in-progress
+  #11 2026-01-02 09:05Z coordinator moved **T-3** new → in-progress (new-to-in-progress)
   #12 2026-01-02 09:10Z developer started a session on **T-3**: /work/T-3
   #13 2026-01-02 09:20Z developer waits for input on **T-3**, in its own window: Claude needs your permission
   #14 2026-01-02 09:30Z developer finished a turn on **T-3**: implemented the tokenizer

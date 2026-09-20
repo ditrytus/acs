@@ -44,10 +44,11 @@ type PollResult struct {
 
 // Poll makes one run on every task that existed when it started. For each
 // task, it finds the transitions from the current status of the task that
-// fire `on:` a trigger. It takes them in the order the profile declares
-// them, and runs their probes until one exits 0. It then makes that move as
-// the actor [profile.ActorSystem]. Validators and limits apply as for any
-// move. A refusal writes nothing.
+// fire `on:` a trigger. It takes them in [profile.Workflow.TriggeredFrom]'s
+// priority order — the lowest `order:` first, then the name — and runs
+// their probes until one exits 0. It then makes that move as the actor
+// [profile.ActorSystem]. Validators and limits apply as for any move. A
+// refusal writes nothing.
 //
 // Before it runs the probes of a task, Poll reads the status of the task.
 // It reads the status of the task again right after, to make sure that no
@@ -69,10 +70,7 @@ func (p *Project) Poll() (PollResult, error) {
 			continue
 		}
 		w := p.Profile.Workflows[t.Workflow]
-		for _, tr := range w.From(t.Status) {
-			if tr.On == "" {
-				continue
-			}
+		for _, tr := range w.TriggeredFrom(t.Status) {
 			happened, evidence, perr := p.runProbe(t, tr.On)
 			if perr != nil {
 				res.Errors = append(res.Errors, fmt.Errorf("%s: trigger %s: %w", id, tr.On, perr))

@@ -120,6 +120,9 @@ func Describe(e eventlog.Event) string {
 		var d TaskMoved
 		_ = e.DecodeData(&d)
 		s := fmt.Sprintf("%s moved **%s** %s → %s", head, e.Subject, d.From, d.To)
+		if d.Transition != "" {
+			s += fmt.Sprintf(" (%s)", d.Transition)
+		}
 		if d.Override {
 			s += " (override)"
 		}

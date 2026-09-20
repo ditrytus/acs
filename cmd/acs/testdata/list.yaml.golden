@@ -18,17 +18,19 @@
   blocks:
     - T-3
   transitions:
-    - to: in-progress
+    - name: new-to-in-progress
+      to: in-progress
       restrict:
         - coordinator
         - human
       blocked:
-        - only coordinator or human can move a task to in-progress; you are developer
-    - to: dropped
+        - only coordinator or human can do new-to-in-progress (move to in-progress); you are developer
+    - name: new-to-dropped
+      to: dropped
       restrict:
         - human
       blocked:
-        - only human can move a task to dropped; you are developer
+        - only human can do new-to-dropped (move to dropped); you are developer
 - id: T-3
   title: Add the "quote" parser, and comma handling
   type: feature
@@ -55,20 +57,23 @@
       state_since: 2026-01-02T09:30:00Z
       message: implemented the tokenizer
   transitions:
-    - to: review
+    - name: in-progress-to-review
+      to: review
       restrict:
         - developer
       info:
         - 'check: true runs at the time of the move'
-    - to: blocked
+    - name: in-progress-to-blocked
+      to: blocked
       restrict:
         - developer
         - coordinator
-    - to: dropped
+    - name: in-progress-to-dropped
+      to: dropped
       restrict:
         - human
       blocked:
-        - only human can move a task to dropped; you are developer
+        - only human can do in-progress-to-dropped (move to dropped); you are developer
     - verb: ask
       to: awaiting-decision
       restrict:
@@ -90,14 +95,16 @@
   waits_for:
     - T-3
   transitions:
-    - to: in-progress
+    - name: new-to-in-progress
+      to: in-progress
       restrict:
         - coordinator
         - human
       blocked:
-        - only coordinator or human can move a task to in-progress; you are developer
-    - to: dropped
+        - only coordinator or human can do new-to-in-progress (move to in-progress); you are developer
+    - name: new-to-dropped
+      to: dropped
       restrict:
         - human
       blocked:
-        - only human can move a task to dropped; you are developer
+        - only human can do new-to-dropped (move to dropped); you are developer

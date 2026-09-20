@@ -53,18 +53,22 @@ type TaskCreated struct {
 }
 
 // TaskMoved is the data of a task.moved event.
+// Transition is the name of the [profile.Transition] that the move used.
+// It is empty for an event that an earlier version of acs recorded, from
+// before transitions had names.
 // Override is `true` if the restrict list of the transition does not name
 // the human that did it. Forced is `true` if a human skipped the validators.
 // On and Evidence are set only when [Project.Poll] made the move: the
 // trigger that fired, and the evidence its probe printed.
 type TaskMoved struct {
-	From     string `json:"from"`
-	To       string `json:"to"`
-	Note     string `json:"note,omitempty"`
-	Override bool   `json:"override,omitempty"`
-	Forced   bool   `json:"forced,omitempty"`
-	On       string `json:"on,omitempty"`
-	Evidence string `json:"evidence,omitempty"`
+	From       string `json:"from"`
+	To         string `json:"to"`
+	Transition string `json:"transition,omitempty"`
+	Note       string `json:"note,omitempty"`
+	Override   bool   `json:"override,omitempty"`
+	Forced     bool   `json:"forced,omitempty"`
+	On         string `json:"on,omitempty"`
+	Evidence   string `json:"evidence,omitempty"`
 }
 
 // TaskNoted is the data of a task.noted event.

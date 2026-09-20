@@ -138,11 +138,15 @@ func showTransitionsSection(p *board.Project, s *board.State, t *board.Task, a b
 		if o.Verb != "" {
 			verb = o.Verb + " ->"
 		}
+		label := fmt.Sprintf("%s %s", verb, o.Transition.To)
+		if o.Transition.Name != "" {
+			label = fmt.Sprintf("%s: %s", o.Transition.Name, label)
+		}
 		color := ansiGreen
 		if len(o.Blocked) > 0 {
 			color = ansiRed
 		}
-		fmt.Fprintln(&b, paint.paint(color, fmt.Sprintf("  %s %s  (%s)", verb, o.Transition.To, who)))
+		fmt.Fprintln(&b, paint.paint(color, fmt.Sprintf("  %s  (%s)", label, who)))
 		for _, reason := range o.Blocked {
 			fmt.Fprintln(&b, paint.paint(color, "       not now: "+reason))
 		}

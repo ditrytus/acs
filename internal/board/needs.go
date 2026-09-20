@@ -114,7 +114,11 @@ func (p *Project) writeNeedsBlock(b *strings.Builder, s *State, t *Task) {
 		if isBackward(w, t.Status, o.Transition.To) {
 			cmd += ` --note "..."`
 		}
-		fmt.Fprintf(b, "- `%s`", cmd)
+		if o.Transition.Name != "" {
+			fmt.Fprintf(b, "- %s: `%s`", o.Transition.Name, cmd)
+		} else {
+			fmt.Fprintf(b, "- `%s`", cmd)
+		}
 		if len(o.Blocked) > 0 {
 			fmt.Fprintf(b, " — not now: %s", strings.Join(o.Blocked, "; "))
 		}
