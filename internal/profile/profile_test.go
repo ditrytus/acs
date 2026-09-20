@@ -307,6 +307,27 @@ func TestTriggerProbePath(t *testing.T) {
 	}
 }
 
+func TestCheckCommand(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "check.sh"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	p := &Profile{Path: filepath.Join(dir, "profile.yaml")}
+
+	if got, want := p.CheckCommand("check.sh"), filepath.Join(dir, "check.sh"); got != want {
+		t.Errorf("a script beside the profile: got %q, want %q", got, want)
+	}
+	if got, want := p.CheckCommand("check.sh --flag"), filepath.Join(dir, "check.sh")+" --flag"; got != want {
+		t.Errorf("a script with arguments: got %q, want %q", got, want)
+	}
+	if got, want := p.CheckCommand("make check"), "make check"; got != want {
+		t.Errorf("a plain shell command whose first word is not a file: got %q, want %q", got, want)
+	}
+	if got, want := p.CheckCommand(""), ""; got != want {
+		t.Errorf("an empty command: got %q, want %q", got, want)
+	}
+}
+
 func TestOnRefusesATriggerWithAMissingProbe(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "profile.yaml")

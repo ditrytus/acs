@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"unicode"
 
 	"gopkg.in/yaml.v3"
 
@@ -662,6 +663,35 @@ func (p *Profile) TriggerProbePath(name string) (string, error) {
 		return "", fmt.Errorf("%q is not a declared trigger (known: %s)", name, strings.Join(p.TriggerNames(), ", "))
 	}
 	return p.resolve(tr.Probe), nil
+}
+
+// CheckCommand resolves a check validator's command for execution. If the
+// first word of command names a file, resolved relative to the directory of
+// the profile file the same way [Profile.TriggerProbePath] resolves a
+// probe, CheckCommand returns command with that word replaced by the
+// resolved path. Otherwise it returns command unchanged, for a plain shell
+// command such as "make check".
+func (p *Profile) CheckCommand(command string) string {
+	first, rest := cutFirstWord(command)
+	if first == "" {
+		return command
+	}
+	path := p.resolve(first)
+	if _, err := os.Stat(path); err != nil {
+		return command
+	}
+	return path + rest
+}
+
+// cutFirstWord splits s at its first run of white space, returning the word
+// before it and the remainder starting at that white space. rest is empty
+// if s has no white space.
+func cutFirstWord(s string) (first, rest string) {
+	i := strings.IndexFunc(s, unicode.IsSpace)
+	if i < 0 {
+		return s, ""
+	}
+	return s[:i], s[i:]
 }
 
 // Resolve returns the path of the profile that ref names.

@@ -278,7 +278,9 @@ A note on the task, after the approval, can make the approval stale.
 - `acs move` and `acs show` name the stale approval and the note that canceled it.
 - Give the approval again to clear the staleness.
 
-A `check` validator names a shell command, for example `check: make check`. `acs move` runs the command through `sh -c`. The command gets the environment of the caller, plus `ACS_TASK` and `ACS_BOARD`. `acs` finds the directory for the command in this order:
+A `check` validator names a shell command, for example `check: make check`. `acs move` runs the command through `sh -c`. The command gets the environment of the caller. It also gets the same environment as the probe of a trigger, above: `ACS_TASK`, `ACS_BOARD`, `ACS_STATUS`, `ACS_STATUS_SINCE`, and one `ACS_LINK_<KIND>` for each link of the task.
+
+The first word of the command can name a file. `acs` resolves it against the directory of the profile file, the same procedure as a probe path. If that file is there, `acs` runs it. If not, `acs` runs the command as a shell command, as before, for example `make check`. `acs` finds the directory for the command in this order:
 
 - the workdir of the task, when `worktree.create` makes it.
 - the directory of the caller, when it is a git worktree of the same repository as the workdir of the project.
