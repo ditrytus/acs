@@ -370,17 +370,24 @@ func TestRefuseStopWritesABlockDecision(t *testing.T) {
 	}
 }
 
-func TestRefuseStopDetectsAContinuationAndWritesNoOutput(t *testing.T) {
+func TestRefuseStopWritesABlockDecisionOnAContinuationToo(t *testing.T) {
 	stdin := readTestdata(t, "stop-hook-input-continuation.json")
 	output, continuation, err := New().RefuseStop(stdin, "arm your wait")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !continuation {
-		t.Error("a Stop hook with stop_hook_active: true must be a continuation")
+		t.Error("a Stop hook with stop_hook_active: true must report continuation true")
 	}
-	if output != nil {
-		t.Errorf("output = %q, want nil: refusing a continuation would loop", output)
+	var decision struct {
+		Decision string `json:"decision"`
+		Reason   string `json:"reason"`
+	}
+	if err := json.Unmarshal(output, &decision); err != nil {
+		t.Fatalf("output is not JSON: %v (%s)", err, output)
+	}
+	if decision.Decision != "block" || decision.Reason != "arm your wait" {
+		t.Errorf("decision = %+v, want decision=block, reason=%q: the caller, not this harness, decides when a session has refused enough", decision, "arm your wait")
 	}
 }
 

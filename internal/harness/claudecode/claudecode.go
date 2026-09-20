@@ -7,7 +7,7 @@ package claudecode
 import (
 	"bufio"
 	"bytes"
-	_ "embed"
+	"embed"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	"github.com/ditrytus/acs/internal/harness"
+	"github.com/ditrytus/acs/internal/promptkind"
 )
 
 // Name is the harness name that this package registers.
@@ -72,6 +73,37 @@ func (claudeCode) Launch(plan harness.LaunchPlan) ([]harness.Arg, error) {
 		val(plan.Message),
 	)
 	return argv, nil
+}
+
+// promptSections embeds this harness's own contribution to a composed
+// prompt, one file per [promptkind.Kind]: what is true of Claude Code and
+// not of ACS itself.
+//
+//go:embed prompt_coordinator.md prompt_task.md prompt_project.md
+var promptSections embed.FS
+
+// promptSectionFiles maps a [promptkind.Kind] to its file in
+// [promptSections].
+var promptSectionFiles = map[promptkind.Kind]string{
+	promptkind.Coordinator:  "prompt_coordinator.md",
+	promptkind.TaskAgent:    "prompt_task.md",
+	promptkind.ProjectAgent: "prompt_project.md",
+}
+
+// PromptSection returns this harness's own prompt section for kind: how to
+// message and list sessions, how to keep a command running in the
+// background, and the fact that a task session has no in-window question
+// tool.
+func (claudeCode) PromptSection(kind promptkind.Kind) (string, error) {
+	name, ok := promptSectionFiles[kind]
+	if !ok {
+		return "", fmt.Errorf("prompt section: kind %q is not known", kind)
+	}
+	data, err := promptSections.ReadFile(name)
+	if err != nil {
+		return "", err
+	}
+	return string(data), nil
 }
 
 // ValidateModel always accepts model: claude accepts any model name or
@@ -231,11 +263,13 @@ func (claudeCode) ParseHook(kind harness.HookKind, stdin []byte) (harness.HookDa
 }
 
 // stopHookContinuation is the subset of the Stop hook's own JSON input that
-// [claudeCode.RefuseStop] reads: whether this stop is already a
-// continuation after an earlier refusal on the same turn, confirmed by
-// capturing a real payload from a Stop hook that exited 2 and the payload
-// of the Stop hook that followed it (testdata/stop-hook-input.json and
-// testdata/stop-hook-input-continuation.json).
+// [claudeCode.RefuseStop] reads: whether this stop already follows an
+// earlier refusal on the same turn, confirmed by capturing a real payload
+// from a Stop hook that exited 2 and the payload of the Stop hook that
+// followed it (testdata/stop-hook-input.json and
+// testdata/stop-hook-input-continuation.json). RefuseStop reports the flag
+// back as continuation, for the caller's own bookkeeping; it does not
+// change what RefuseStop writes.
 type stopHookContinuation struct {
 	StopHookActive bool `json:"stop_hook_active"`
 }
@@ -249,24 +283,21 @@ type stopDecision struct {
 	Reason   string `json:"reason"`
 }
 
-// RefuseStop reads stdin's own stop_hook_active field. When it is true,
-// RefuseStop reports that this stop is already a continuation after an
-// earlier refusal, and returns no output: refusing it again would loop.
-// Otherwise it returns the JSON that Claude Code's Stop hook reads as a
-// block decision.
+// RefuseStop returns the JSON that Claude Code's Stop hook reads as a block
+// decision, with reason as its own text. It writes this every time it is
+// asked, including when stdin's own stop_hook_active is already true: the
+// caller owns the decision of when a session has refused enough, from its
+// own bookkeeping, not this harness.
 func (claudeCode) RefuseStop(stdin []byte, reason string) ([]byte, bool, error) {
 	var in stopHookContinuation
 	if err := json.Unmarshal(stdin, &in); err != nil {
 		return nil, false, fmt.Errorf("decoding the Stop hook input: %w", err)
 	}
-	if in.StopHookActive {
-		return nil, true, nil
-	}
 	output, err := json.Marshal(stopDecision{Decision: "block", Reason: reason})
 	if err != nil {
 		return nil, false, err
 	}
-	return output, false, nil
+	return output, in.StopHookActive, nil
 }
 
 // transcriptEntry is one line of a Claude Code transcript file: a JSONL

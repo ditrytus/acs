@@ -82,8 +82,11 @@ agents:
 	if _, ok := p.Agents["qa"]; !ok {
 		t.Error("agents: the child's new entry must be there")
 	}
-	if len(p.Agents) != 2 {
-		t.Errorf("agents: got %v, want dev and qa only", p.AgentNames())
+	if _, ok := p.Agents[ActorCoordinator]; !ok {
+		t.Error("agents: the built-in root's coordinator must still be there")
+	}
+	if len(p.Agents) != 3 {
+		t.Errorf("agents: got %v, want dev, qa and the built-in coordinator only", p.AgentNames())
 	}
 }
 
@@ -298,11 +301,12 @@ description: from the child
 	if _, ok := p.Agents["qa"]; !ok {
 		t.Error("an entry from the parent must survive to the child")
 	}
-	if got := p.Chain(); len(got) != 3 ||
-		got[0] != filepath.Join(dir, "grandparent.yaml") ||
-		got[1] != filepath.Join(dir, "parent.yaml") ||
-		got[2] != filepath.Join(dir, "child.yaml") {
-		t.Errorf("Chain() = %v, want grandparent, parent, child in that order", got)
+	if got := p.Chain(); len(got) != 4 ||
+		got[0] != "builtin" ||
+		got[1] != filepath.Join(dir, "grandparent.yaml") ||
+		got[2] != filepath.Join(dir, "parent.yaml") ||
+		got[3] != filepath.Join(dir, "child.yaml") {
+		t.Errorf("Chain() = %v, want the built-in root, then grandparent, parent, child in that order", got)
 	}
 }
 

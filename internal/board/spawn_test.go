@@ -12,6 +12,7 @@ import (
 
 	"github.com/ditrytus/acs/internal/harness"
 	_ "github.com/ditrytus/acs/internal/harness/claudecode" // registers the harness these tests spawn
+	"github.com/ditrytus/acs/internal/promptkind"
 )
 
 // fakeHarnessName is a harness registered only by this test file, so that
@@ -58,6 +59,8 @@ func (fakeHarness) DetectSession(getenv func(string) string) (string, bool) {
 	return id, true
 }
 
+func (fakeHarness) PromptSection(promptkind.Kind) (string, error) { return "", nil }
+
 func (fakeHarness) HookDir(harness.HookKind) (string, error)    { return "", nil }
 func (fakeHarness) HookScriptName() string                      { return "" }
 func (fakeHarness) DefaultHookDir() (string, error)             { return "", nil }
@@ -87,8 +90,11 @@ func (fakeHarness) ParseHook(kind harness.HookKind, stdin []byte) (harness.HookD
 const fakeStopRefusalOutput = "fake-harness refuses: "
 
 // RefuseStop reads stdin the same way [fakeHarness.ParseHook] does:
-// no_refusal_support stands in for a harness with no way to refuse a stop,
-// and stop_hook_active for a harness's own re-entry flag.
+// no_refusal_support stands in for a harness with no way to refuse a stop
+// at all. Otherwise it always writes the refusal, whatever stop_hook_active
+// says: [Project.stopGuard], not the harness, decides when a session has
+// refused enough. It reports stop_hook_active back as continuation, purely
+// for a test to inspect.
 func (fakeHarness) RefuseStop(stdin []byte, reason string) ([]byte, bool, error) {
 	var in fakeHookInput
 	if err := json.Unmarshal(stdin, &in); err != nil {
@@ -97,10 +103,7 @@ func (fakeHarness) RefuseStop(stdin []byte, reason string) ([]byte, bool, error)
 	if in.NoRefusalSupport {
 		return nil, false, harness.ErrStopRefusalNotSupported
 	}
-	if in.StopHookActive {
-		return nil, true, nil
-	}
-	return []byte(fakeStopRefusalOutput + reason), false, nil
+	return []byte(fakeStopRefusalOutput + reason), in.StopHookActive, nil
 }
 
 func init() {
@@ -205,8 +208,8 @@ func TestPlanSpawn(t *testing.T) {
 	if plan.PermissionMode != DefaultPermissionMode() {
 		t.Errorf("PermissionMode = %q, want the default", plan.PermissionMode)
 	}
-	if plan.PromptText != "developer prose\n" {
-		t.Errorf("PromptText = %q", plan.PromptText)
+	if !strings.Contains(plan.PromptText, "developer prose") {
+		t.Errorf("PromptText = %q, want the developer's own agent prose", plan.PromptText)
 	}
 	if plan.Message != "You are the developer of T-1. Start with: acs show T-1" {
 		t.Errorf("Message = %q", plan.Message)
@@ -410,8 +413,8 @@ func TestSpawnWritesThePromptAndTheLauncherScript(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(prompt) != "developer prose\n" {
-		t.Errorf("prompt file = %q", prompt)
+	if !strings.Contains(string(prompt), "developer prose") {
+		t.Errorf("prompt file = %q, want the developer's own agent prose", prompt)
 	}
 
 	script, err := os.ReadFile(res.Plan.ScriptFile)

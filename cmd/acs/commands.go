@@ -387,15 +387,35 @@ func assumptionState(a *board.Assumption) string {
 }
 
 func runPrompt(dir string, args []string) error {
-	pos, err := parse(newFlags("prompt"), args)
+	const usage = "acs prompt ID | acs prompt --role TYPE [--status S]"
+	fs := newFlags("prompt")
+	role := fs.String("role", "", "print the composed prompt for this agent type or the coordinator, instead of a task's owner")
+	status := fs.String("status", "", "with --role, limit the generated entries to this status, as a preview")
+	pos, err := parse(fs, args)
 	if err != nil {
 		return err
 	}
-	if err := exactly(1, pos, "acs prompt ID"); err != nil {
-		return err
-	}
+
 	p, err := load(dir)
 	if err != nil {
+		return err
+	}
+
+	if *role != "" {
+		if err := exactly(0, pos, usage); err != nil {
+			return err
+		}
+		c, err := p.ComposePrompt(*role, *status)
+		if err != nil {
+			return err
+		}
+		fmt.Print(c.Text)
+		return nil
+	}
+	if *status != "" {
+		return errors.New("usage: --status needs --role: " + usage)
+	}
+	if err := exactly(1, pos, usage); err != nil {
 		return err
 	}
 	s, err := p.State()
@@ -410,7 +430,7 @@ func runPrompt(dir string, args []string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Print(pr.Text())
+	fmt.Print(pr.Text)
 	return nil
 }
 

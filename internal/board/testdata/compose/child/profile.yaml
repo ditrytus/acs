@@ -1,0 +1,5 @@
+# The leaf of the fixture chain: root (implicit), parent, child.
+
+extends: ../parent/profile.yaml
+profile: compose-child
+description: the project's own profile

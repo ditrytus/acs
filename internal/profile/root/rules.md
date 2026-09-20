@@ -1,0 +1,9 @@
+## When a status changes
+
+Three rules cover most of what happens on the board, keyed on who owns the
+status a task just entered. When a human owns it, tell the human and point
+at "Needs you"; do not carry the command for them. When an agent type owns
+it and its spawn found a live session, wake that session. When you own it
+yourself, that is your move: the entry below names what you may do from
+here. The entries below name the owner of each status, so you look the
+rule up instead of guessing it.

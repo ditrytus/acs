@@ -15,6 +15,8 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+
+	"github.com/ditrytus/acs/internal/promptkind"
 )
 
 // A LaunchPlan is what [Harness.Launch] needs to build the command line that
@@ -119,16 +121,28 @@ type Harness interface {
 	// gives on standard input for kind.
 	ParseHook(kind HookKind, stdin []byte) (HookData, error)
 
+	// PromptSection returns the harness-specific part of a composed
+	// prompt for an agent of the given kind: what is true of this
+	// harness and not of ACS itself, such as how to message and list
+	// sessions, how to keep a command running in the background, and a
+	// tool the harness removes from a task session. It is empty, with
+	// no error, for a kind this harness has nothing to add for.
+	PromptSection(kind promptkind.Kind) (string, error)
+
 	// RefuseStop examines a Stop hook's own raw JSON input, from the
-	// session's standard input, and tells whether this stop is already a
-	// continuation after an earlier refusal on the same turn, from the
-	// harness's own re-entry flag. When it is not, output is the bytes the
-	// hook must write to its own standard output to refuse the stop and
-	// make the session continue, with reason as the text that tells the
-	// agent what to do next; output is nil when continuation is true, or
-	// when a non-nil error means the refusal did not happen.
-	// RefuseStop returns [ErrStopRefusalNotSupported] for a harness that
-	// has no way to refuse a stop.
+	// session's standard input, and returns the bytes the hook must write
+	// to its own standard output to refuse the stop and make the session
+	// continue, with reason as the text that tells the agent what to do
+	// next. It does this every time it is asked, whether or not this is
+	// the first time this turn: the caller is the one that decides, from
+	// its own bookkeeping, when a session has refused enough and must be
+	// let to stop. continuation reports whether the input already marks
+	// this stop as a re-entry after an earlier refusal, from the
+	// harness's own flag, for the caller's own use; it does not change
+	// what RefuseStop does. output is nil only when a non-nil error means
+	// the refusal did not happen. RefuseStop returns
+	// [ErrStopRefusalNotSupported] for a harness that has no way to refuse
+	// a stop at all.
 	RefuseStop(stdin []byte, reason string) (output []byte, continuation bool, err error)
 }
 
