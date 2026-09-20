@@ -434,6 +434,12 @@ If the backend fails to start the session, `acs spawn` records a `session.closed
 
 `acs spawn` picks its backend by machine: cmux if the machine has cmux on its PATH, a new Terminal.app window if not. `--permission-mode` sets the mode of the new session. The default is `auto`: a spawned session can speak to the coordinator, or to a human. It is not necessary to disable all permission checks.
 
+`ACS_BACKEND` overrides this selection: `cmux`, `terminal` or `none`. A different value is an error.
+
+`none` starts no session, and returns the reference `none:<n>`. `acs spawn` and the `agent.spawn` action then print and record `not started (ACS_BACKEND=none)`. Set `ACS_BACKEND=none` for a trial, so that a move on a throwaway board does not open a window.
+
+In a Go test binary, with `ACS_BACKEND` not set, `acs spawn` and `agent.spawn` use a backend that refuses each call. The message is `a test reached the real spawn backend; set a fake backend or ACS_BACKEND=none`. A test must set a fake backend, or `ACS_BACKEND=none`, before it moves a task into a status with `agent.spawn`.
+
 ## Harnesses
 
 A harness is the program that runs an agent session, for example Claude Code. A backend is where its window opens: see `acs spawn` above. Every harness can run in every backend.

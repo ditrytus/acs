@@ -439,7 +439,10 @@ func runSpawn(dir string, args []string) error {
 		return err
 	}
 	spawnCwd := p.SpawnCwd(t, t.Status, *cwd)
-	backend := board.DefaultBackend()
+	backend, err := board.DefaultBackend()
+	if err != nil {
+		return err
+	}
 	res, err := p.Spawn(context.Background(), a, backend, t, spawnCwd, *mode, *forceNew)
 	if err != nil {
 		return err
@@ -448,7 +451,11 @@ func runSpawn(dir string, args []string) error {
 		fmt.Printf("%s: reused %s on %s (harness %s)\n", res.Plan.SessionName, res.Ref, res.Backend, res.Plan.Harness)
 		return nil
 	}
-	fmt.Printf("%s: started %s on %s (harness %s, %s)\n", res.Plan.SessionName, res.Ref, res.Backend, res.Plan.Harness, res.Plan.Cwd)
+	verb := "started"
+	if res.Backend == board.NoneBackendName {
+		verb = "not started (ACS_BACKEND=none)"
+	}
+	fmt.Printf("%s: %s %s on %s (harness %s, %s)\n", res.Plan.SessionName, verb, res.Ref, res.Backend, res.Plan.Harness, res.Plan.Cwd)
 	if !res.Confirmed {
 		if res.ConfirmError != nil {
 			fmt.Fprintf(os.Stderr, "acs spawn: warning: could not confirm the session: %v\n", res.ConfirmError)

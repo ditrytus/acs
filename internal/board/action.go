@@ -352,9 +352,9 @@ func (p *Project) agentsClose(a Actor, t *Task) (ActionRan, []actionExtra, error
 }
 
 // resolveBackend returns the [Backend] named name, for [Project.agentsClose]:
-// "cmux" and "terminal" resolve to the real backends, unless
-// [Project.backendByName] overrides the lookup, which a test does to reach a
-// fake instead.
+// "cmux", "terminal" and [NoneBackendName] resolve to the real backends,
+// unless [Project.backendByName] overrides the lookup, which a test does to
+// reach a fake instead.
 func (p *Project) resolveBackend(name string) (Backend, error) {
 	if p.backendByName != nil {
 		return p.backendByName(name)
@@ -364,6 +364,8 @@ func (p *Project) resolveBackend(name string) (Backend, error) {
 		return NewCmuxBackend(), nil
 	case "terminal":
 		return NewTerminalBackend(), nil
+	case NoneBackendName:
+		return NewNoneBackend(), nil
 	default:
 		return nil, fmt.Errorf("backend %q is not known", name)
 	}
@@ -387,9 +389,10 @@ func (p *Project) resolveBackend(name string) (Backend, error) {
 // the time it returns, a session it started is already recorded, under the
 // same per-task, per-agent lock that a concurrent acs spawn of the same task
 // would also wait on. It only adds the result to its own action.ran event,
-// naming the session as "started" or "found", with its reference, so a
-// human or the coordinator reading the task's history knows to wake it
-// themselves: this action never does.
+// naming the session as "started", "found" or, on [NoneBackend], "not
+// started (ACS_BACKEND=none)", with its reference, so a human or the
+// coordinator reading the task's history knows to wake it themselves: this
+// action never does.
 func (p *Project) agentSpawnAction(a Actor, t *Task, to string) (ActionRan, []actionExtra, error) {
 	w := p.Profile.Workflows[t.Workflow]
 	owner := w.Statuses[to].Owner
@@ -402,14 +405,22 @@ func (p *Project) agentSpawnAction(a Actor, t *Task, to string) (ActionRan, []ac
 	target.Status = to
 	cwd := p.SpawnCwd(t, to, "")
 
-	res, err := p.spawnSession(context.Background(), a, p.chooseSpawnBackend(), &target, cwd, "", false)
+	b, err := p.chooseSpawnBackend()
+	if err != nil {
+		return ActionRan{}, nil, err
+	}
+	res, err := p.spawnSession(context.Background(), a, b, &target, cwd, "", false)
 	if err != nil {
 		return ActionRan{}, nil, err
 	}
 	if res.Reused {
 		return ActionRan{Spawned: "found", SpawnRef: res.Ref}, nil, nil
 	}
-	return ActionRan{Spawned: "started", SpawnRef: res.Ref}, nil, nil
+	spawned := "started"
+	if res.Backend == NoneBackendName {
+		spawned = "not started (ACS_BACKEND=none)"
+	}
+	return ActionRan{Spawned: spawned, SpawnRef: res.Ref}, nil, nil
 }
 
 // idParts splits a task ID into its lower-case prefix and its number, for
