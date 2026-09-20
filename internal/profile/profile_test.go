@@ -138,6 +138,7 @@ func TestInvalidProfiles(t *testing.T) {
 		{"unknown agent harness", "model: sonnet}}", "model: sonnet, harness: not-a-harness}}", `harness "not-a-harness" is not known`},
 		{"unknown excerpt", "owner: dev}", "owner: dev, excerpt: comment}", `excerpt "comment"`},
 		{"limit below 1", "model: sonnet}}", "model: sonnet, limit: 0}}", "limit must be 1 or more"},
+		{"unknown scope", "model: sonnet}}", "model: sonnet, scope: whenever}}", `scope "whenever" is not known`},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -191,6 +192,34 @@ func TestAgentLevelHarnessOverridesTheProfile(t *testing.T) {
 	}
 	if p.AgentHarnessName("dev") != "stub-harness" {
 		t.Errorf("AgentHarnessName(dev) = %q, want %q", p.AgentHarnessName("dev"), "stub-harness")
+	}
+}
+
+func TestAgentScopeDefaultsToTask(t *testing.T) {
+	p, err := Parse([]byte(base))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Agents["dev"].IsProjectScope() {
+		t.Error("an agent type with no scope field must not be project-scope")
+	}
+	if want := []string{"dev"}; !slices.Equal(p.TaskScopeAgentNames(), want) {
+		t.Errorf("TaskScopeAgentNames() = %v, want %v", p.TaskScopeAgentNames(), want)
+	}
+}
+
+func TestAgentScopeProjectExcludesItFromTaskScopeAgentNames(t *testing.T) {
+	src := strings.Replace(base, "agents: {dev: {model: sonnet}}",
+		"agents: {dev: {model: sonnet}, coord: {model: opus, scope: project}}", 1)
+	p, err := Parse([]byte(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !p.Agents["coord"].IsProjectScope() {
+		t.Error("scope: project must make IsProjectScope true")
+	}
+	if want := []string{"dev"}; !slices.Equal(p.TaskScopeAgentNames(), want) {
+		t.Errorf("TaskScopeAgentNames() = %v, want %v (coord is project-scope)", p.TaskScopeAgentNames(), want)
 	}
 }
 

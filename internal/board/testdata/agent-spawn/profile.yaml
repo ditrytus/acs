@@ -1,13 +1,14 @@
 # A workflow for action_spawn_test.go: "in-progress" is owned by an agent
 # type (instance: reuse, so a returning task finds its session instead of
-# starting another), "review" is owned by a human, and developer has a limit
-# of 1, so a second task moving into in-progress at the same time is refused
+# starting another), "review" is owned by a human, "new" is owned by
+# coordinator, a project-scope agent type, and developer has a limit of 1,
+# so a second task moving into in-progress at the same time is refused
 # before agent.spawn ever runs.
 profile: agent-spawn
 harness: fake-harness
 
 agents:
-  coordinator: {model: ""}
+  coordinator: {model: "", scope: project}
   developer: {model: "", limit: 1}
 
 task_types:
@@ -25,4 +26,5 @@ workflows:
       - {from: new, to: review, restrict: [coordinator, human], actions: [agent.spawn]}
       - {from: in-progress, to: review, restrict: [developer, human]}
       - {from: review, to: in-progress, restrict: human, actions: [agent.spawn]}
+      - {from: review, to: new, restrict: human, actions: [agent.spawn]}
       - {from: in-progress, to: done, restrict: [developer, human]}

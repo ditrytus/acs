@@ -163,6 +163,54 @@ func TestAgentSpawnActionDoesNothingForAHumanOwnedStatus(t *testing.T) {
 	}
 }
 
+// TestAgentSpawnActionDoesNothingForAProjectScopeOwnedStatus moves a task
+// into "new", owned by coordinator, a project-scope agent type: agent.spawn
+// must pass and start nothing, the same as it does for a human-owned
+// status, so that a move can never start a second coordinator.
+func TestAgentSpawnActionDoesNothingForAProjectScopeOwnedStatus(t *testing.T) {
+	p := agentSpawnProject(t)
+	b := &fakeBackend{name: "fake", startRef: "workspace:1"}
+	p.spawnBackend = b
+	task := mustCreate(t, p, "work")
+	mustMove(t, p, coordinator, task.ID, "review")
+
+	b.findCalled, b.startCalled = false, false
+	moved, err := p.MoveTask(human, Move{ID: task.ID, To: "new"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b.findCalled || b.startCalled {
+		t.Error("agent.spawn must do nothing when the target status is owned by a project-scope agent type")
+	}
+	if len(moved.Sessions) != 0 {
+		t.Errorf("Sessions = %+v, want none", moved.Sessions)
+	}
+
+	var found bool
+	for _, e := range moved.Events {
+		if e.ShortType() == TypeSessionSpawned {
+			t.Error("no session.spawned event must be recorded")
+		}
+		if e.ShortType() != TypeActionRan {
+			continue
+		}
+		var d ActionRan
+		if err := e.DecodeData(&d); err != nil {
+			t.Fatal(err)
+		}
+		if d.Action != "agent.spawn" {
+			continue
+		}
+		found = true
+		if !d.Pass || d.Spawned != "" || d.SpawnRef != "" {
+			t.Errorf("action.ran = %+v, want a passing no-op", d)
+		}
+	}
+	if !found {
+		t.Error("no action.ran event for agent.spawn")
+	}
+}
+
 func TestAgentSpawnActionSkipsWhenWipLimitRefusesTheMove(t *testing.T) {
 	p := agentSpawnProject(t)
 	b := &fakeBackend{name: "fake", startRef: "workspace:1"}

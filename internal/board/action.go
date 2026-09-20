@@ -373,22 +373,24 @@ func (p *Project) resolveBackend(name string) (Backend, error) {
 // the transition's target status, to, and starts, or finds, that owner's
 // session, the same as acs spawn does for a task already in that status. It
 // uses to, not t.Status, because every action runs before the move it
-// belongs to is written. If to's owner is not an agent type — human,
-// coordinator, system, or a status with no owner — the action passes and
-// does nothing: spawning is only ever for an agent type's own session. The
-// working directory is t.Workdir, or the project's own workdir (or its root,
-// if that is unset too) when the task has none. Starting a new session
-// returns its session.spawned event as an actionExtra, so it commits
-// atomically with the action.ran event and the move, the same as
-// agents.close's session.closed events; finding one records no such event,
-// the same as [Project.Spawn] does not, but the action.ran event itself
-// names the session as "found", with its reference, so a human or the
-// coordinator reading the task's history knows to wake it themselves: this
-// action never does.
+// belongs to is written. If to's owner is not a task-scope agent type —
+// human, coordinator, system, a project-scope agent type, or a status with
+// no owner — the action passes and does nothing: spawning is only ever for
+// a task-scope agent type's own session, never the coordinator's or the
+// architect's. The working directory is t.Workdir, or the project's own
+// workdir (or its root, if that is unset too) when the task has none.
+// Starting a new session returns its session.spawned event as an
+// actionExtra, so it commits atomically with the action.ran event and the
+// move, the same as agents.close's session.closed events; finding one
+// records no such event, the same as [Project.Spawn] does not, but the
+// action.ran event itself names the session as "found", with its
+// reference, so a human or the coordinator reading the task's history knows
+// to wake it themselves: this action never does.
 func (p *Project) agentSpawnAction(_ Actor, t *Task, to string) (ActionRan, []actionExtra, error) {
 	w := p.Profile.Workflows[t.Workflow]
 	owner := w.Statuses[to].Owner
-	if _, ok := p.Profile.Agents[owner]; !ok {
+	agent, ok := p.Profile.Agents[owner]
+	if !ok || agent.IsProjectScope() {
 		return ActionRan{}, nil, nil
 	}
 

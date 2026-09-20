@@ -201,8 +201,51 @@ func TestPlanSpawnRefusesAnUnknownPermissionMode(t *testing.T) {
 
 func TestPlanSpawnRefusesAStatusOwnedByAHuman(t *testing.T) {
 	p := spawnProject(t)
-	if _, err := p.PlanSpawn(&Task{ID: "T-1", Workflow: "delivery", Status: "review"}, t.TempDir(), ""); err == nil {
-		t.Error("a status owned by human must be an error, because there is nothing to spawn")
+	_, err := p.PlanSpawn(&Task{ID: "T-1", Workflow: "delivery", Status: "review"}, t.TempDir(), "")
+	if err == nil {
+		t.Fatal("a status owned by human must be an error, because there is nothing to spawn")
+	}
+	want := "T-1 is in 'review', which the human owns; acs spawn starts only task agents (developer, tester)"
+	if err.Error() != want {
+		t.Errorf("error = %q, want %q", err.Error(), want)
+	}
+}
+
+func TestPlanSpawnRefusesAProjectScopeOwner(t *testing.T) {
+	p := spawnProject(t)
+	_, err := p.PlanSpawn(&Task{ID: "T-1", Workflow: "delivery", Status: "new"}, t.TempDir(), "")
+	if err == nil {
+		t.Fatal("a status owned by a project-scope agent type must be an error: acs spawn never starts a second coordinator")
+	}
+	want := "T-1 is in 'new', which the coordinator owns; acs spawn starts only task agents (developer, tester)"
+	if err.Error() != want {
+		t.Errorf("error = %q, want %q", err.Error(), want)
+	}
+}
+
+func TestPlanSpawnRefusesAStatusWithNoOwner(t *testing.T) {
+	p := spawnProject(t)
+	_, err := p.PlanSpawn(&Task{ID: "T-1", Workflow: "delivery", Status: "done"}, t.TempDir(), "")
+	if err == nil {
+		t.Fatal("a status with no owner must be an error, because there is nothing to spawn")
+	}
+	want := "T-1 is in 'done', which nobody owns; acs spawn starts only task agents (developer, tester)"
+	if err.Error() != want {
+		t.Errorf("error = %q, want %q", err.Error(), want)
+	}
+}
+
+// TestPlanSpawnRefusesWriteNothing proves that a refused PlanSpawn writes no
+// prompt or launcher file: [Project.doSpawn] calls PlanSpawn before it ever
+// calls writeSpawnFiles, so a refusal here means nothing under [PromptDir]
+// exists yet.
+func TestPlanSpawnRefusesWriteNothing(t *testing.T) {
+	p := spawnProject(t)
+	if _, err := p.PlanSpawn(&Task{ID: "T-1", Workflow: "delivery", Status: "new"}, t.TempDir(), ""); err == nil {
+		t.Fatal("want a refusal")
+	}
+	if _, err := os.Stat(filepath.Join(p.Root, PromptDir)); !os.IsNotExist(err) {
+		t.Errorf("PromptDir must not exist after a refused spawn, got err = %v", err)
 	}
 }
 
