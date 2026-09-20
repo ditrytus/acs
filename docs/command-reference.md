@@ -18,18 +18,33 @@ the command list; `acs` with no arguments prints the same list and exits
 ## `acs init`
 
 ```
-acs init --name N --prefix P --profile REF [--workdir D] [--worktrees D] [--checkpoint push|local|off]
+acs init --name N --prefix P --profile REF [--workdir D] [--knowledge D] [--worktrees D] [--checkpoint push|local|off]
 ```
 
 Makes `DIR` (or the current directory) a project root: writes `acs.yaml`
-and starts an empty `BOARD.log`. Every flag but `--workdir`,
-`--worktrees` and `--checkpoint` is required. See
+and starts an empty `BOARD.log`. `--name` and `--prefix` are always
+required. See
 [The project file, acs.yaml](profile-reference.md#the-project-file-acsyaml)
 for each flag's field.
 
+With `--profile`, and no `profile.yaml` in the project root yet, it also
+writes one: a fresh profile that extends `REF` (see
+[Finding a profile](profile-reference.md#finding-a-profile)), and
+`agents/coordinator.md` with the project's own facts — where the code is,
+from `--workdir`, and where its design notes and decisions live, from
+`--knowledge` — filled in, or left as a `<<FILL: ...>>` placeholder for
+`acs check` to report. It never overwrites a `profile.yaml` that is
+already there. With no `--profile`, `acs.yaml`'s own `profile:` field
+stays `profile.yaml`: today's behaviour, for a project that already has
+a profile file of its own. See
+[Start a new project](start-a-project.md) for the full walkthrough, run
+for real.
+
 ```
 $ acs -C /tmp/demo init --name demo --prefix DEMO --profile ~/src/acs/examples/personal/profile.yaml
+wrote profile.yaml (extends ~/src/acs/examples/personal/profile.yaml) and agents/coordinator.md
 project demo in /tmp/demo, profile personal
+2 placeholder(s) left to fill in; run `acs check` to see them
 ```
 
 ## `acs create`
