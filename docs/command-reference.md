@@ -419,7 +419,7 @@ $ acs log -n 2
 ## `acs wait`
 
 ```
-acs wait [--after SEQ] [--timeout DURATION] [--poll DURATION]
+acs wait [--after SEQ] [--timeout DURATION] [--poll DURATION] [--full]
 acs wait --cursor
 acs wait --reset-cursor[=SEQ]
 ```
@@ -432,6 +432,16 @@ match, and exits 3. `--poll DURATION` (30 seconds minimum) also runs an
 `acs poll` pass at that interval while it waits. `--cursor` prints the
 caller's stored cursor and how many events follow it, then exits;
 `--reset-cursor` (human only) sets or clears it.
+
+By default, `acs wait` prints one short line for each event. It cuts
+free text — a note, a question, an answer, or another piece a line has
+— to 200 characters. It cuts a `task.asked` question, or the last words
+of a stopped or a waiting session (`session.stopped`,
+`session.waiting`), to 500. A cut piece ends with ` … (acs show ID)`.
+
+A body edit prints which fields changed, not the values. A created task
+prints its title only. `--full` prints each event as `acs log` does,
+with no cut.
 
 `acs` keeps one cursor per project and agent type, in a file under
 `prompts/cursors` in the project root. A fresh session of the same
