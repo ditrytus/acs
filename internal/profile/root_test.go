@@ -2,6 +2,7 @@ package profile
 
 import (
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -286,5 +287,101 @@ workflows:
 	}
 	if want := []string{"new", "in-progress", "awaiting-decision", "done"}; !slices.Equal(leadNames, want) {
 		t.Errorf("RoleStatuses(lead) = %v, want every status (a project-scope role)", leadNames)
+	}
+}
+
+// rootProseFiles is every hand-written file of the built-in root: the
+// coordinator's own prose, the generic bases for a task-scope and a
+// project-scope agent type, and the three ownership rules. It excludes the
+// harness section, which is [harness.Harness]'s own prose, not the root's.
+var rootProseFiles = []string{
+	"root/agents/coordinator.md",
+	"root/base/task-agent.md",
+	"root/base/project-agent.md",
+	"root/rules.md",
+}
+
+// wholeWord matches name as a whole token: neither side may touch a letter,
+// a digit or a hyphen. Plain \b treats a hyphen as a boundary on its own,
+// which would wrongly catch "blocked" inside the unrelated CLI flag
+// `--blocked-by`; this pattern does not, so "blockers" still does not match
+// "block", but neither does the flag match the status name "blocked".
+func wholeWord(name string) *regexp.Regexp {
+	edge := `(?:[^A-Za-z0-9-]|^|$)`
+	return regexp.MustCompile(edge + regexp.QuoteMeta(name) + edge)
+}
+
+// TestRootProseNamesNothingProfileSpecific proves acceptance criterion 1 of
+// ACS-65: the root's own prose does not depend on how one profile happens
+// to name its statuses, its task-scope agent types or its transitions. It
+// checks every one of those names in examples/personal against every root
+// prose file. "start" is left out of the transition names: it is the
+// ordinary word for beginning a task, not a name the root prose could avoid
+// without becoming unnatural, and the root text itself, agreed with the
+// human, uses it that way ("start ready work"). The coordinator is the one
+// agent type the root is allowed to name, since the root declares it, so
+// [Profile.TaskScopeAgentNames] is the right source: it never includes the
+// coordinator.
+func TestRootProseNamesNothingProfileSpecific(t *testing.T) {
+	p, err := Load("../../examples/personal/profile.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var banned []string
+	for _, w := range p.Workflows {
+		for name := range w.Statuses {
+			banned = append(banned, name)
+		}
+		for _, tr := range w.AllTransitions() {
+			if tr.Name == "start" {
+				continue
+			}
+			banned = append(banned, tr.Name)
+		}
+	}
+	banned = append(banned, p.TaskScopeAgentNames()...)
+
+	for _, rel := range rootProseFiles {
+		data, err := rootFS.ReadFile(rel)
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := string(data)
+		for _, name := range banned {
+			if wholeWord(name).MatchString(text) {
+				t.Errorf("%s: names %q, a status, task-scope agent type or transition of examples/personal; the root must stay generic", rel, name)
+			}
+		}
+	}
+}
+
+// claudeCodeToolNames are identifiers of Claude Code's own tools: names
+// that only the harness section, not the generic root prose, may carry.
+// Left out on purpose: "Read", "Write", "Edit" and "Task" — ordinary
+// English words an instruction needs regardless of any tool, so a match on
+// them would not show that the root prose leaked a harness's tool, only
+// that it used a common verb or noun.
+var claudeCodeToolNames = []string{
+	"Bash", "Glob", "Grep", "TodoWrite", "WebFetch", "WebSearch",
+	"NotebookEdit", "ExitPlanMode", "EnterPlanMode", "ListAgents", "SendMessage",
+}
+
+// TestRootProseNamesNoHarnessTool proves the other half of acceptance
+// criterion 1: the generic root prose — as opposed to a harness's own
+// [harness.Harness.PromptSection], which does name Claude Code's tools —
+// carries no tool name of any coding-agent harness.
+func TestRootProseNamesNoHarnessTool(t *testing.T) {
+	for _, rel := range rootProseFiles {
+		data, err := rootFS.ReadFile(rel)
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := string(data)
+		for _, name := range claudeCodeToolNames {
+			if wholeWord(name).MatchString(text) {
+				t.Errorf("%s: names the tool %q; only a harness section may name a coding-agent tool", rel, name)
+			}
+		}
 	}
 }
