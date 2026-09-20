@@ -101,6 +101,17 @@ there is one:
   own `activity:` field names. The file at the default path is optional.
   A path that `activity:` names must exist.
 
+## Frontmatter
+
+Every prose file this page names can double as something else — a wiki
+page, or an Agent Skill's own SKILL.md — and so can start with a YAML
+frontmatter block of its own. `acs prompt` strips that block wherever it
+reads a file this way: a first line that is exactly `---`, through the
+next line that is exactly `---`, plus the blank lines right after it. This
+covers every source above, the built-in root's own files and the harness
+section included, so a composed prompt never carries one; a `---` that is
+not a file's first line, a horizontal rule in the body, is left alone.
+
 ## Project facts
 
 A composed prompt is deterministic. Where its prose needs a project fact,
