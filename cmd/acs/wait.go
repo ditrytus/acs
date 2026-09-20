@@ -55,6 +55,7 @@ func runWait(dir string, args []string) error {
 	after := fs.Int("after", -1, "sequence to wait after (default: your agent type's stored cursor, or the log's last sequence if it has none)")
 	timeout := fs.Duration("timeout", 0, "give up with no match after this duration, and exit 3 (default: wait with no limit)")
 	poll := fs.Duration("poll", 0, "run acs poll's pass at this interval while waiting, "+minWaitPoll.String()+" minimum (default: do not poll triggers)")
+	full := fs.Bool("full", false, "print each event's free text in full, as acs log does, instead of cutting it")
 	showCursor := fs.Bool("cursor", false, "print your agent type's stored cursor and how many events wait after it, then exit")
 	var resetCursor resetCursorFlag
 	fs.Var(&resetCursor, "reset-cursor", "set your agent type's stored cursor to N, or clear it with no value (humans only); exits without waiting")
@@ -125,8 +126,12 @@ func runWait(dir string, args []string) error {
 	if err != nil {
 		return err
 	}
+	describe := board.DescribeWait
+	if *full {
+		describe = board.Describe
+	}
 	for _, e := range res.Events {
-		fmt.Println(board.Describe(e))
+		fmt.Println(describe(e))
 	}
 	if err := p.WriteCursor(a.Name, res.Last); err != nil {
 		return err

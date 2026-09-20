@@ -17,6 +17,15 @@ const (
 	doneShown    = 10
 )
 
+// waitCutDefault is the length [DescribeWait] cuts a summary's free text
+// to, for every event type except the three below.
+const waitCutDefault = 200
+
+// waitCutExtended is the length [DescribeWait] cuts a task.asked,
+// session.stopped or session.waiting summary to: the caller acts on this
+// text itself, so it keeps more of it than a note or any other event.
+const waitCutExtended = 500
+
 // Render writes the board file from the current state. It holds a shared
 // lock on the log until the file is written, so that a slow render cannot
 // replace a newer board with an older one.
@@ -100,8 +109,47 @@ func (p *Project) RenderState(s *State) string {
 	return b.String()
 }
 
-// Describe returns a one-line summary of an event.
+// Describe returns a one-line summary of an event, with its free text
+// printed in full. acs log, the board and acs wait --full use it.
 func Describe(e eventlog.Event) string {
+	return describe(e, noCut)
+}
+
+// DescribeWait returns the same summary as [Describe], but cuts each piece
+// of free text with a [cutter], at [waitCutExtended] for a task.asked,
+// session.stopped or session.waiting event, [waitCutDefault] otherwise.
+// acs wait uses this by default; --full switches to [Describe].
+func DescribeWait(e eventlog.Event) string {
+	max := waitCutDefault
+	switch e.ShortType() {
+	case TypeTaskAsked, TypeSessionStopped, TypeSessionWaiting:
+		max = waitCutExtended
+	}
+	return describe(e, cutter(max, e.Subject))
+}
+
+// noCut is the cut function [Describe] passes to [describe]: it returns
+// its argument unchanged.
+func noCut(s string) string { return s }
+
+// cutter returns a cut function that leaves a string of maxLen characters
+// or less unchanged, and otherwise cuts it to maxLen and appends a pointer
+// at id's full text, so the reader knows the line was cut and how to read
+// the rest.
+func cutter(maxLen int, id string) func(string) string {
+	return func(s string) string {
+		r := []rune(s)
+		if len(r) <= maxLen {
+			return s
+		}
+		return strings.TrimRight(string(r[:maxLen]), " ") + " … (acs show " + id + ")"
+	}
+}
+
+// describe builds [Describe]'s summary, running each piece of free text
+// through cut before it appends it. [Describe] passes [noCut]; [DescribeWait]
+// passes a [cutter].
+func describe(e eventlog.Event, cut func(string) string) string {
 	actor := e.Actor
 	if actor == profile.ActorHuman && e.ActorSession != "" {
 		actor += " (session " + shortSession(e.ActorSession) + ")"
@@ -115,7 +163,7 @@ func Describe(e eventlog.Event) string {
 	case TypeTaskCreated:
 		var d TaskCreated
 		_ = e.DecodeData(&d)
-		return fmt.Sprintf("%s created **%s** %s", head, d.ID, cell(d.Title))
+		return fmt.Sprintf("%s created **%s** %s", head, d.ID, cut(cell(d.Title)))
 	case TypeTaskMoved:
 		var d TaskMoved
 		_ = e.DecodeData(&d)
@@ -130,16 +178,16 @@ func Describe(e eventlog.Event) string {
 			s += " (forced)"
 		}
 		if d.On != "" {
-			s += fmt.Sprintf(" (on %s: %s)", d.On, cell(d.Evidence))
+			s += fmt.Sprintf(" (on %s: %s)", d.On, cut(cell(d.Evidence)))
 		}
 		if d.Note != "" {
-			s += ": " + cell(d.Note)
+			s += ": " + cut(cell(d.Note))
 		}
 		return s
 	case TypeTaskNoted:
 		var d TaskNoted
 		_ = e.DecodeData(&d)
-		return fmt.Sprintf("%s noted on **%s**: %s", head, e.Subject, cell(d.Text))
+		return fmt.Sprintf("%s noted on **%s**: %s", head, e.Subject, cut(cell(d.Text)))
 	case TypeTaskAsked:
 		var d TaskAsked
 		_ = e.DecodeData(&d)
@@ -151,7 +199,7 @@ func Describe(e eventlog.Event) string {
 			s += ", waits for " + d.BlockedBy
 		}
 		if d.Question != "" {
-			s += ": " + cell(d.Question)
+			s += ": " + cut(cell(d.Question))
 		}
 		return s
 	case TypeTaskAnswered:
@@ -165,7 +213,7 @@ func Describe(e eventlog.Event) string {
 			s += " (override)"
 		}
 		if d.Answer != "" {
-			s += ": " + cell(d.Answer)
+			s += ": " + cut(cell(d.Answer))
 		}
 		return s
 	case TypeTaskEdited:
@@ -192,7 +240,7 @@ func Describe(e eventlog.Event) string {
 	case TypeTaskAssumed:
 		var d TaskAssumed
 		_ = e.DecodeData(&d)
-		return fmt.Sprintf("%s assumed on **%s**: %s", head, e.Subject, cell(d.Text))
+		return fmt.Sprintf("%s assumed on **%s**: %s", head, e.Subject, cut(cell(d.Text)))
 	case TypeTaskAssumptionAcked:
 		var d TaskAssumptionAcked
 		_ = e.DecodeData(&d)
@@ -202,7 +250,7 @@ func Describe(e eventlog.Event) string {
 		_ = e.DecodeData(&d)
 		s := fmt.Sprintf("%s approved **%s**", head, e.Subject)
 		if d.Note != "" {
-			s += ": " + cell(d.Note)
+			s += ": " + cut(cell(d.Note))
 		}
 		return s
 	case TypeCheckRan:
@@ -229,7 +277,7 @@ func Describe(e eventlog.Event) string {
 			s += fmt.Sprintf(": %s %s", d.Spawned, d.SpawnRef)
 		}
 		if d.Error != "" {
-			s += ": " + cell(d.Error)
+			s += ": " + cut(cell(d.Error))
 		}
 		return s
 	case TypeSessionSpawned:
@@ -237,7 +285,7 @@ func Describe(e eventlog.Event) string {
 		_ = e.DecodeData(&d)
 		s := fmt.Sprintf("%s spawned %s's session on **%s**: %s on %s (%s)", head, d.Agent, e.Subject, d.Name, d.Backend, d.Ref)
 		if d.Cwd != "" {
-			s += ": " + d.Cwd
+			s += ": " + cut(d.Cwd)
 		}
 		return s
 	case TypeSessionClosed:
@@ -252,7 +300,7 @@ func Describe(e eventlog.Event) string {
 		_ = e.DecodeData(&d)
 		s := fmt.Sprintf("%s started a session on **%s**", head, e.Subject)
 		if d.Cwd != "" {
-			s += ": " + d.Cwd
+			s += ": " + cut(d.Cwd)
 		}
 		return s
 	case TypeSessionStopped:
@@ -260,7 +308,7 @@ func Describe(e eventlog.Event) string {
 		_ = e.DecodeData(&d)
 		s := fmt.Sprintf("%s finished a turn on **%s**", head, e.Subject)
 		if d.MessageTail != "" {
-			s += ": " + cell(d.MessageTail)
+			s += ": " + cut(cell(d.MessageTail))
 		}
 		return s
 	case TypeSessionEnded:
@@ -268,7 +316,7 @@ func Describe(e eventlog.Event) string {
 		_ = e.DecodeData(&d)
 		s := fmt.Sprintf("%s ended a session on **%s**", head, e.Subject)
 		if d.Reason != "" {
-			s += " (" + d.Reason + ")"
+			s += " (" + cut(d.Reason) + ")"
 		}
 		return s
 	case TypeSessionWaiting:
@@ -276,7 +324,7 @@ func Describe(e eventlog.Event) string {
 		_ = e.DecodeData(&d)
 		s := fmt.Sprintf("%s waits for input on **%s**, in its own window", head, e.Subject)
 		if d.Message != "" {
-			s += ": " + cell(d.Message)
+			s += ": " + cut(cell(d.Message))
 		}
 		return s
 	case TypeTaskLinked:
