@@ -107,7 +107,7 @@ func (s *Server) handleTaskDetail(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, s.proj.TaskView(st, t, &board.Actor{Name: profile.ActorHuman}))
+	writeJSON(w, http.StatusOK, newTaskDetailView(s.proj.TaskView(st, t, &board.Actor{Name: profile.ActorHuman})))
 }
 
 // handleEvents serves `GET /api/events?after=&task=&actor=&type=&limit=`:

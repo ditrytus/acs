@@ -10,10 +10,25 @@ import (
 // A NeedsYouView is the structured shape of the board's "Needs you" section:
 // see [Project.NeedsYouView].
 type NeedsYouView struct {
+	Waiting     []WaitingView    `json:"waiting,omitempty"`
 	Unwatched   []UnwatchedView  `json:"unwatched,omitempty"`
 	Needs       []NeedsTaskView  `json:"needs,omitempty"`
 	Questions   []QuestionView   `json:"questions,omitempty"`
 	Assumptions []AssumptionView `json:"assumptions,omitempty"`
+}
+
+// A WaitingView is one active task whose most recent session reported that
+// it waits for a human in its own window — a permission prompt, for
+// example — and has reported nothing since: see [Task.WaitingSince]. This
+// is not the same as [UnwatchedView]: here a wait is armed and live, but it
+// blocks in a window of its own that the board cannot reach; the human must
+// go to that window, not to the board, to clear it.
+type WaitingView struct {
+	ID      string    `json:"id"`
+	Title   string    `json:"title"`
+	Agent   string    `json:"agent"`
+	Since   time.Time `json:"since"`
+	Message string    `json:"message,omitempty"`
 }
 
 // An UnwatchedView is one watching agent type with no wait armed now: see
@@ -54,14 +69,27 @@ type AssumptionView struct {
 }
 
 // NeedsYouView returns the structured shape of the "Needs you" section of
-// the board for state s: the same content [Project.needsYou] renders as
-// markdown, so that a client such as the dashboard's API can show it without
-// parsing text. The ordering matches the markdown: [NeedsTaskView.Moves]
-// entries are the [Project.Options] a human can do from the task's status
-// (excluding the ask/answer verbs and a triggered transition, which a human
-// does not do by hand); [Unwatched] is sorted by agent name.
+// the board for state s: mostly the same content [Project.needsYou] renders
+// as markdown, so that a client such as the dashboard's API can show it
+// without parsing text, plus [NeedsYouView.Waiting] — a task whose session
+// waits for a human in its own window has nowhere to go in the board table
+// alone (D23, ACS-74), so this is the one part of the view the markdown does
+// not carry. Where the two do overlap, the ordering matches: [NeedsTaskView.
+// Moves] entries are the [Project.Options] a human can do from the task's
+// status (excluding the ask/answer verbs and a triggered transition, which
+// a human does not do by hand); [Unwatched] is sorted by agent name.
 func (p *Project) NeedsYouView(s *State) NeedsYouView {
 	var v NeedsYouView
+
+	for _, id := range s.Order {
+		t := s.Tasks[id]
+		if p.Status(t).Category == profile.CategoryActive && !t.WaitingSince.IsZero() {
+			v.Waiting = append(v.Waiting, WaitingView{
+				ID: t.ID, Title: t.Title, Agent: t.WaitingAgent,
+				Since: t.WaitingSince, Message: t.WaitingMessage,
+			})
+		}
+	}
 
 	since := p.unwatchedSince(s)
 	agents := make([]string, 0, len(since))

@@ -1,6 +1,7 @@
 package board
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -39,6 +40,43 @@ func mustHookOnly(t *testing.T) *Task {
 		t.Fatal(err)
 	}
 	return tt
+}
+
+// TestHistoryViewsCarriesCheckOutput checks that a check.ran event's own
+// command output reaches [HistoryEntry.Output], which [Describe]'s summary
+// never carries: past the refusal message a failed check gives at the time
+// of the move, this is the only place that output is ever shown again.
+func TestHistoryViewsCarriesCheckOutput(t *testing.T) {
+	p := personal(t)
+	task := mustCreate(t, p, "checked")
+	mustRawEvent(t, p, coordinator, time.Date(2026, 1, 1, 9, 0, 0, 0, time.UTC), TypeCheckRan, task.ID, CheckRan{
+		Command: "make check", Pass: false, ExitCode: 1, Duration: "1.2s", Output: "FAIL: something broke\n",
+	})
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tt, err := s.Task(task.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	views := historyViews(tt.Events)
+	var found bool
+	for _, v := range views {
+		if v.Type != TypeCheckRan {
+			continue
+		}
+		found = true
+		if v.Output != "FAIL: something broke\n" {
+			t.Errorf("Output = %q, want the check's own output", v.Output)
+		}
+		if strings.Contains(v.Summary, "something broke") {
+			t.Error("Summary must not repeat the full output; that belongs to Output alone")
+		}
+	}
+	if !found {
+		t.Fatal("no check.ran entry in history")
+	}
 }
 
 func TestTaskViewIncludesLinks(t *testing.T) {

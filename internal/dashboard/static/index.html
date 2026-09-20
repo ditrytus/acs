@@ -15,7 +15,6 @@
     </div>
   </div>
   <div id="counts" class="counts"></div>
-  <div id="unwatched" class="unwatched" hidden></div>
   <div class="controls">
     <label class="all-deps">
       <input type="checkbox" id="all-deps-toggle">
@@ -29,9 +28,17 @@
   <div id="legend" class="legend"></div>
 </header>
 
-<main id="graphs"></main>
+<div id="layout">
+  <main id="graphs"></main>
+  <aside id="needs-you" aria-label="Needs you"></aside>
+</div>
 
 <svg id="dependency-overlay" aria-hidden="true"></svg>
+
+<div id="drawer-backdrop" hidden></div>
+<aside id="drawer" hidden aria-label="task details">
+  <div id="drawer-content"></div>
+</aside>
 
 <template id="chip-template">
   <button type="button" class="chip">

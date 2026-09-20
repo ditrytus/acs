@@ -16,6 +16,11 @@ import (
 // picture must draw at least once: a shelf status, both interrupt kinds, a
 // send-back (a back edge), a triggered transition, and a work-in-progress
 // limit. It mirrors the shape of ACS's own project profile, generically.
+// "abandon" carries a check validator that always fails ("false"), unused
+// by any move [bigFixture] itself makes: it is the one live way to click a
+// button in the dev server and see the engine's own refusal in place
+// (ACS-74's acceptance criterion 1), since every other move this fixture
+// leaves open for a human to click passes.
 const bigFixtureProfileYAML = `
 profile: bigfixture
 agents:
@@ -49,7 +54,7 @@ workflows:
       hand-over:    {from: in-progress, to: review, restrict: developer}
       block:        {from: in-progress, to: blocked, restrict: [developer, coordinator]}
       unblock:      {from: blocked, to: in-progress, restrict: [coordinator, human]}
-      abandon:      {from: in-progress, to: dropped, restrict: human}
+      abandon:      {from: in-progress, to: dropped, restrict: human, validate: [check: "false"]}
       accept:            {from: review, to: done, restrict: human}
       accept-on-merge:   {from: review, to: done, on: pr-merged, order: 1}
       send-back:         {from: review, to: in-progress, restrict: human}
@@ -253,6 +258,12 @@ func bigFixture(t *testing.T) (*board.Project, string) {
 	hook(developer1, stopped.ID, harness.HookSessionStart, harness.HookData{SessionID: "sess-3", Cwd: root})
 	hook(developer1, stopped.ID, harness.HookStop, harness.HookData{SessionID: "sess-3", MessageTail: "took the 1600x1000 screenshot"})
 
+	stuckOnPermission := create(human, board.NewTask{Title: "add the force confirmation to the drawer", Type: "feature"})
+	move(coordinator, stuckOnPermission.ID, "new")
+	move(coordinator, stuckOnPermission.ID, "in-progress")
+	hook(developer1, stuckOnPermission.ID, harness.HookSessionStart, harness.HookData{SessionID: "sess-4", Cwd: root})
+	hook(developer1, stuckOnPermission.ID, harness.HookWaiting, harness.HookData{SessionID: "sess-4", WaitMessage: "Claude needs your permission to run a shell command"})
+
 	sentBack := create(human, board.NewTask{Title: "reduce the shelf connector's curve", Type: "bug"})
 	move(coordinator, sentBack.ID, "new")
 	move(coordinator, sentBack.ID, "in-progress")
@@ -296,6 +307,13 @@ func bigFixture(t *testing.T) (*board.Project, string) {
 	opsDropped := create(coordinator, board.NewTask{Title: "roll out a config format that never shipped", Type: "ops"})
 	move(human, opsDropped.ID, "dropped")
 	_ = opsNew
+
+	// The coordinator watches (bigFixtureProfileYAML sets watch: true) but
+	// has no wait armed: the one way "Needs you" shows an Unwatched entry.
+	tick()
+	if err := p.RecordUnwatched(coordinator); err != nil {
+		t.Fatal(err)
+	}
 
 	return p, root
 }

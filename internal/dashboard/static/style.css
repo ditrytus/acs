@@ -177,16 +177,6 @@ html, body {
 
 .counts .count-pill strong { color: var(--text); }
 
-.unwatched {
-  margin-top: 0.5em;
-  padding: 0.35em 0.7em;
-  border-radius: 0.4em;
-  background: color-mix(in srgb, var(--warn) 18%, var(--surface));
-  border: 1px solid var(--warn);
-  color: var(--text);
-  font-size: 0.85em;
-}
-
 .controls {
   display: flex;
   align-items: center;
@@ -247,7 +237,14 @@ html, body {
 .swatch.owner-project-role-swatch { background: var(--owner-project-bg); border-color: var(--owner-project-border); color: var(--owner-project-text); }
 .swatch.owner-none-swatch { background: var(--owner-none-bg); border-color: var(--owner-none-border); color: var(--owner-none-text); }
 
+#layout {
+  display: flex;
+  align-items: flex-start;
+}
+
 #graphs {
+  flex: 1 1 auto;
+  min-width: 0;
   padding: 1em;
   display: flex;
   flex-direction: column;
@@ -528,4 +525,479 @@ svg.transitions-overlay text.edge-label {
 
 @media (max-width: 900px) {
   .graph .lanes { flex-wrap: wrap; }
+}
+
+/* Acting (ACS-74): buttons on the chip, the note box, force, the drawer and
+   the "Needs you" column. */
+
+#needs-you {
+  flex: 0 0 320px;
+  width: 320px;
+  max-height: calc(100vh - 1em);
+  overflow-y: auto;
+  position: sticky;
+  top: 0;
+  padding: 1em;
+  border-left: 1px solid var(--border);
+  background: var(--bg);
+  font-size: 0.85em;
+}
+
+.needs-you-heading {
+  margin: 0 0 0.6em;
+  font-size: 1em;
+}
+
+.needs-you-empty {
+  color: var(--text-muted);
+}
+
+.needs-section {
+  margin-bottom: 1.2em;
+}
+
+.needs-section-heading {
+  margin: 0 0 0.5em;
+  font-size: 0.78em;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.needs-item {
+  margin-bottom: 0.8em;
+  padding: 0.5em 0.6em;
+  border: 1px solid var(--border);
+  border-radius: 0.4em;
+  background: var(--surface);
+}
+
+.needs-item.waiting-item { border-color: var(--warn); }
+.needs-item.question-item { border-color: var(--danger); }
+
+.needs-task-link {
+  display: block;
+  background: none;
+  border: none;
+  padding: 0;
+  margin-bottom: 0.3em;
+  font: inherit;
+  font-weight: 600;
+  color: var(--accent);
+  cursor: pointer;
+  text-align: left;
+}
+
+.needs-item-detail {
+  color: var(--text-muted);
+  margin-bottom: 0.3em;
+}
+
+.needs-item-needs {
+  margin-bottom: 0.3em;
+}
+
+.needs-item-excerpt {
+  margin: 0.3em 0;
+  padding-left: 0.6em;
+  border-left: 2px solid var(--border-strong);
+  color: var(--text-muted);
+  white-space: pre-wrap;
+}
+
+.assumption-group {
+  margin-bottom: 0.8em;
+  padding: 0.5em 0.6em;
+  border: 1px solid var(--border);
+  border-radius: 0.4em;
+  background: var(--surface);
+}
+
+.assumption-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5em;
+  margin: 0.3em 0;
+}
+
+.assumption-text {
+  color: var(--text-muted);
+}
+
+.ack-all-btn {
+  margin-top: 0.3em;
+}
+
+/* Move buttons: shared by the chip action panel, the drawer and the Needs
+   you column. */
+
+.move-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5em;
+}
+
+.move-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25em;
+}
+
+.move-btn-row {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+  flex-wrap: wrap;
+}
+
+.move-btn {
+  padding: 0.25em 0.7em;
+  border-radius: 0.4em;
+  border: 1px solid var(--accent);
+  background: var(--surface);
+  color: var(--accent);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.85em;
+}
+
+.move-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+}
+
+.move-btn:disabled {
+  border-color: var(--border-strong);
+  color: var(--text-muted);
+  cursor: not-allowed;
+}
+
+.add-note-toggle,
+.force-toggle {
+  border: none;
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.8em;
+  text-decoration: underline;
+  padding: 0;
+}
+
+.move-triggered {
+  color: var(--text-muted);
+  font-size: 0.85em;
+  font-style: italic;
+}
+
+.move-reason,
+.move-info {
+  font-size: 0.78em;
+  color: var(--text-muted);
+}
+
+.move-error {
+  font-size: 0.8em;
+  color: var(--danger);
+}
+
+.move-empty {
+  color: var(--text-muted);
+  font-size: 0.85em;
+}
+
+.note-box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3em;
+  margin-top: 0.2em;
+}
+
+.note-box textarea {
+  font: inherit;
+  font-size: 0.85em;
+  padding: 0.3em;
+  border-radius: 0.3em;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+  resize: vertical;
+}
+
+.note-box-actions {
+  display: flex;
+  gap: 0.4em;
+}
+
+.note-box-actions button {
+  font: inherit;
+  font-size: 0.8em;
+  padding: 0.2em 0.6em;
+  cursor: pointer;
+}
+
+.force-confirm {
+  margin-top: 0.2em;
+  padding: 0.4em 0.5em;
+  border: 1px solid var(--warn);
+  border-radius: 0.4em;
+  background: color-mix(in srgb, var(--warn) 12%, var(--surface));
+}
+
+.force-confirm-text {
+  margin: 0 0 0.4em;
+  font-size: 0.8em;
+}
+
+.force-confirm-actions {
+  display: flex;
+  gap: 0.4em;
+}
+
+.force-confirm-btn {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.answer-row textarea {
+  width: 100%;
+  font: inherit;
+  font-size: 0.85em;
+  padding: 0.3em;
+  border-radius: 0.3em;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+}
+
+/* The chip action panel: a sibling of the selected chip, inside its own
+   status box's .chips flex container, wrapping onto its own line. */
+
+.chip-actions {
+  flex-basis: 100%;
+  padding: 0.5em;
+  border: 1px solid var(--accent);
+  border-radius: 0.4em;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.chip-actions-loading {
+  color: var(--text-muted);
+  font-size: 0.85em;
+}
+
+.open-drawer-btn {
+  margin-top: 0.4em;
+  border: none;
+  background: none;
+  color: var(--accent);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.8em;
+  text-decoration: underline;
+  padding: 0;
+}
+
+/* The drawer. */
+
+#drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.35);
+  z-index: 9;
+}
+
+#drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(480px, 100vw);
+  overflow-y: auto;
+  background: var(--surface);
+  border-left: 1px solid var(--border);
+  box-shadow: -4px 0 16px rgba(0, 0, 0, 0.2);
+  z-index: 10;
+  padding: 1.2em;
+}
+
+.drawer-close {
+  position: absolute;
+  top: 0.8em;
+  right: 0.9em;
+  border: none;
+  background: none;
+  font-size: 1.4em;
+  line-height: 1;
+  cursor: pointer;
+  color: var(--text-muted);
+}
+
+.drawer-head {
+  margin-bottom: 0.8em;
+  padding-right: 1.5em;
+}
+
+.drawer-title {
+  margin: 0 0 0.2em;
+  font-size: 1.1em;
+}
+
+.drawer-meta {
+  color: var(--text-muted);
+  font-size: 0.85em;
+}
+
+.drawer-body-human {
+  margin-bottom: 0.8em;
+  padding: 0.6em 0.8em;
+  border-radius: 0.4em;
+  background: var(--owner-human-bg);
+  color: var(--owner-human-text);
+}
+
+.drawer-body-human p:first-child,
+.drawer-body p:first-child {
+  margin-top: 0;
+}
+
+.drawer-body {
+  margin-bottom: 1em;
+}
+
+.drawer-body pre,
+.drawer-body-human pre {
+  overflow-x: auto;
+  background: var(--surface-alt);
+  padding: 0.5em;
+  border-radius: 0.3em;
+}
+
+.drawer-links {
+  margin-bottom: 0.8em;
+  font-size: 0.85em;
+}
+
+.drawer-links a {
+  color: var(--accent);
+}
+
+.drawer-relations {
+  margin-bottom: 0.8em;
+  font-size: 0.85em;
+}
+
+.relation-row {
+  margin-bottom: 0.2em;
+}
+
+.relation-label {
+  color: var(--text-muted);
+}
+
+.relation-link {
+  border: none;
+  background: none;
+  color: var(--accent);
+  cursor: pointer;
+  font: inherit;
+  padding: 0;
+  text-decoration: underline;
+}
+
+.drawer-sessions {
+  margin-bottom: 0.8em;
+}
+
+.session-row {
+  font-size: 0.85em;
+  margin-bottom: 0.2em;
+}
+
+.drawer-section-heading {
+  margin: 1em 0 0.5em;
+  font-size: 0.82em;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.drawer-priority {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+}
+
+.drawer-priority input {
+  width: 4em;
+  font: inherit;
+  padding: 0.2em 0.4em;
+  border-radius: 0.3em;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.drawer-priority button,
+.drawer-note button {
+  font: inherit;
+  font-size: 0.85em;
+  padding: 0.2em 0.6em;
+  cursor: pointer;
+}
+
+.drawer-note textarea {
+  width: 100%;
+  margin: 0.4em 0;
+  font: inherit;
+  font-size: 0.85em;
+  padding: 0.3em;
+  border-radius: 0.3em;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+  resize: vertical;
+}
+
+.drawer-last-note {
+  color: var(--text-muted);
+  font-size: 0.85em;
+}
+
+.history-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 0.8em;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3em;
+  max-height: 22em;
+  overflow-y: auto;
+}
+
+.history-entry summary {
+  cursor: pointer;
+}
+
+.history-output {
+  margin: 0.3em 0 0;
+  padding: 0.4em;
+  background: var(--surface-alt);
+  border-radius: 0.3em;
+  overflow-x: auto;
+  white-space: pre-wrap;
+}
+
+@media (max-width: 900px) {
+  #layout { flex-direction: column; }
+  #needs-you {
+    position: static;
+    width: auto;
+    max-height: none;
+    border-left: none;
+    border-top: 1px solid var(--border);
+  }
+  #drawer { width: 100vw; }
 }

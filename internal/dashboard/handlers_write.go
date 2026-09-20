@@ -137,7 +137,7 @@ func (s *Server) respondTask(w http.ResponseWriter, id string) {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, s.proj.TaskView(st, t, &board.Actor{Name: profile.ActorHuman}))
+	writeJSON(w, http.StatusOK, newTaskDetailView(s.proj.TaskView(st, t, &board.Actor{Name: profile.ActorHuman})))
 }
 
 // afterWrite renders the board and, if checkpoint is true, checkpoints it,
