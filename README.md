@@ -126,7 +126,7 @@ The board lists each open assumption in its "Needs you" section, in a list named
 
 ## Output formats
 
-`acs show ID -o FORMAT` prints one task. FORMAT is `text` (the default), `yaml` or `json`. `acs list -o FORMAT [--full]` prints all tasks. FORMAT is `table` (the default), `yaml`, `json` or `csv`. An unknown FORMAT is an error, and it lists the known formats.
+`acs show ID -o FORMAT` prints one task. FORMAT is `text` (the default), `yaml` or `json`. `acs list -o FORMAT [--full] [--all]` prints all tasks. FORMAT is `table` (the default), `yaml`, `json`, `csv` or `mermaid`. An unknown FORMAT is an error, and it lists the known formats.
 
 `text` and `table` are the formats of today. Their output does not change.
 
@@ -151,6 +151,12 @@ The board lists each open assumption in its "Needs you" section, in a list named
 
 `acs show --history-full` also expands each `history` entry's `summary` field in `yaml` and `json`, the same as it does in text.
 
+`acs list -o mermaid` prints a Mermaid flowchart of what blocks what. Each task is one node, in the shape `ID: TITLE (STATUS)`, with the title cut to 40 characters. The node color shows the status category of the task. An arrow points from a blocker to the task that it blocks. A task in a task-kind interrupt (`ask --blocked-by`) gets a dotted arrow from the task that it waits for.
+
+By default, the diagram does not show a task with the category `done`. It keeps a done task only when that task continues to block a task that is not done. This stops an arrow that points at nothing. `--all` shows each task with the category `done` too.
+
+The command sorts the nodes and the arrows by task ID. The output is thus the same each time you run it. Paste it into a Markdown viewer that renders Mermaid, or into the wiki.
+
 ## Filters
 
 `acs list --where KEY=VALUE` keeps only the tasks where KEY has VALUE. `--where KEY!=VALUE` keeps the tasks where it does not. `--where KEY~TEXT` keeps the tasks where KEY contains TEXT. A comma in VALUE gives an OR. `--where status=draft,proposed` keeps a task with status draft or with status proposed. Give `--where` more than one time to AND the filters.
@@ -164,7 +170,7 @@ The keys are fields of the output formats above, in lower_snake_case:
 - `has_link`: a list of link kinds. No task has a link, so `=` and `~` match no task, and `!=` matches each task.
 - `open_blockers=true` or `open_blockers=false`: `open_blockers=true` when the task has a blocker, from `blocked_by`, that is not done. Use only `=` and `!=` with it.
 
-An unknown key is an error, and it lists the known keys. The filter operates before the format, so it acts the same with `table`, `yaml`, `json` and `csv`. An empty result is an empty list in `yaml`, `json` and `csv` (the header row only), and `no tasks match` in `table`. The exit code is 0 in both cases.
+An unknown key is an error, and it lists the known keys. The filter operates before the format, so it acts the same with `table`, `yaml`, `json`, `csv` and `mermaid`. An empty result is an empty list in `yaml`, `json` and `csv` (the header row only), `no tasks match` in `table`, and `flowchart LR` alone in `mermaid`. The exit code is 0 for every format.
 
 ## Profiles
 

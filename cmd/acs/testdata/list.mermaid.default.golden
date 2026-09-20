@@ -1,0 +1,11 @@
+flowchart LR
+    T_1["T-1: Ship the base that others build on (done)"]:::done
+    T_3["T-3: Build on the shipped base (new)"]:::todo
+    T_4["T-4: Support the #quot;wiki#quot; export [and import] p (new)"]:::todo
+    T_5["T-5: Needed before the wait can continue (new)"]:::todo
+    T_6["T-6: Wait for the other task to finish (awaiting-task)"]:::frozen
+    classDef todo fill:#f3f4f6,stroke:#6b7280,color:#111827
+    classDef frozen fill:#ede9fe,stroke:#7c3aed,color:#111827
+    classDef done fill:#dcfce7,stroke:#16a34a,color:#111827
+    T_1 --> T_3
+    T_5 -.-> T_6
