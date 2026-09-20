@@ -172,6 +172,12 @@ type Project struct {
 	// move logs. Nil (the default) reads the real environment; a test sets
 	// it to control ACS_AGENT without mutating the process's own.
 	getenv func(string) string
+
+	// now overrides [time.Now] for [Project.Wait]'s own settle window and
+	// quiet-backlog timing. Nil (the default) reads the real clock; a test
+	// sets it to a clock that advances on its own terms, so a scenario that
+	// spans minutes runs in milliseconds.
+	now func() time.Time
 }
 
 // Source returns the CloudEvents source of the events of the project.

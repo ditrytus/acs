@@ -141,7 +141,7 @@ func TestRunWaitPollEndsTheWaitOnATriggerMove(t *testing.T) {
 	done := make(chan result, 1)
 	go func() {
 		out, err := captureStdout(t, func() error {
-			return runWait(root, []string{"--after", strconv.Itoa(after), "--poll", minWaitPoll.String()})
+			return runWait(root, []string{"--after", strconv.Itoa(after), "--poll", minWaitPoll.String(), "--settle", "0"})
 		})
 		done <- result{out, err}
 	}()

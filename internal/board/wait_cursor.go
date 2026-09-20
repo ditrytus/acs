@@ -79,19 +79,26 @@ func (p *Project) WriteCursor(agent string, seq int) error {
 	return nil
 }
 
-// CursorStatus returns agent's stored wait cursor and how many events in
-// the log follow it. ok is false, with no error, when agent has no cursor
-// stored yet; waiting is then meaningless.
-func (p *Project) CursorStatus(agent string) (seq int, ok bool, waiting int, err error) {
+// CursorStatus returns agent's stored wait cursor, how many events in the
+// log follow it, and how many of those are waking events for agent
+// ([Project.classifyEvent]) rather than quiet ones. ok is false, with no
+// error, when agent has no cursor stored yet; waiting and waking are then
+// meaningless.
+func (p *Project) CursorStatus(agent string) (seq int, ok bool, waiting int, waking int, err error) {
 	seq, ok, err = p.ReadCursor(agent)
 	if err != nil || !ok {
-		return seq, ok, 0, err
+		return seq, ok, 0, 0, err
 	}
 	events, err := p.Log.ReadAll()
 	if err != nil {
-		return 0, false, 0, p.explain(err)
+		return 0, false, 0, 0, p.explain(err)
 	}
-	return seq, true, len(eventsAfter(events, seq)), nil
+	tail := eventsAfter(events, seq)
+	n, err := p.countWaking(events, tail, agent)
+	if err != nil {
+		return 0, false, 0, 0, p.explain(err)
+	}
+	return seq, true, len(tail), n, nil
 }
 
 // ResetCursor sets a's own wait cursor to seq, or, with clear true, removes

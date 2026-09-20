@@ -60,12 +60,56 @@ command that clears it, and an "Unwatched" line for any agent type with
 ## `acs wait`
 
 The coordinator is the one session that must always be watching. It runs
-`acs wait` in the background: the command blocks until the log has an
-event from a different actor, prints it, then returns — so nothing in
-ACS polls on its own. `acs wait --poll DURATION` also runs an `acs poll`
-pass at that interval while it waits, so a trigger firing (below) ends
-the wait too. Every other session can safely end its turn the moment it
-has nothing left to do: the coordinator's wait is what wakes the next one.
+`acs wait` in the background: the command blocks until the log has a
+**waking** event from a different actor, prints every event since it
+last ran, then returns — so nothing in ACS polls on its own.
+`acs wait --poll DURATION` also runs an `acs poll` pass at that
+interval while it waits, so a trigger firing (below) ends the wait
+too. Every other session can safely end its turn the moment it has
+nothing left to do: the coordinator's wait is what wakes the next one.
+
+Not every event needs the coordinator's attention. A wait sleeps
+through events that cannot need it, and prints them at the coordinator's
+next wake-up instead of ringing the bell for each one on its own. An
+event is **waking** when it is one of these, and its actor is not the
+caller itself:
+
+- a task moved, by anyone, the system included;
+- a question asked or answered;
+- a task created;
+- `session.waiting` (a session waits for a human in its own window);
+- `session.ended` on a task whose status is active, or with no task at
+  all (a project-scope session's own end);
+- a `check.ran` or an `action.ran` that failed;
+- an `action.ran` of `agent.spawn` whose result is `found`: the
+  coordinator must wake that session itself, since spawning never does;
+- a note on a task whose status is active, or is an interrupt;
+- `session.unwatched`, and every other event with no task at all;
+- `session.stopped`, but only if, once `--settle` (below) has passed,
+  the task is still in a status the stopped session's own agent type
+  owns, and no move or question by that same agent type landed on the
+  task after the stop. A session that stops right after handing its
+  task on is quiet: the hand-over's own move already woke the
+  coordinator. A session that stops mid-task, with nothing else having
+  moved it, stays waking.
+
+Every other event is quiet: `session.started`, a passed `check.ran` or
+`action.ran`, `task.linked`, `task.assumed`, an assumption
+acknowledgement, a prompt acknowledgement, `task.edited`, and a note on
+a task in a `todo`, a `done`, or a frozen non-interrupt status.
+
+Once the first waking event lands, `acs wait` does not return at once:
+it keeps reading the log for `--settle DURATION` more (20 seconds by
+default), so that a burst of events — the check, the link, the move
+and the stopped session a hand-over makes, all within a few seconds —
+reaches the coordinator as one wake-up, not several.
+`acs wait --settle 0` turns this off, and returns on the first waking
+event, the way it always did. A run with no waking event at all still
+cannot wait forever: 50 events, or 30 minutes since the first of them,
+also ends the wait. `acs wait --every-event` drops waking events
+altogether and restores the plain rule `acs wait` used before it told
+one kind of event from another: the first event of any kind, from a
+different actor, ends the wait.
 
 ## Triggers
 

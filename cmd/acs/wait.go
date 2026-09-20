@@ -19,6 +19,11 @@ var errWaitTimeout = errors.New("wait: timeout, no match")
 // run real commands (for example `gh`), so it must not run too often.
 const minWaitPoll = 30 * time.Second
 
+// defaultWaitSettle is `acs wait --settle`'s own default: long enough for a
+// hand-over's burst of events (a check, a link, a move, a stopped session)
+// to land within it, short against a 60-second poll interval.
+const defaultWaitSettle = 20 * time.Second
+
 // resetCursorFlag is the value of `--reset-cursor`, given with no value
 // (clear the cursor) or `--reset-cursor=N` (set it to N). IsBoolFlag makes
 // the standard flag package accept the bare form, the same way it does for
@@ -56,7 +61,9 @@ func runWait(dir string, args []string) error {
 	timeout := fs.Duration("timeout", 0, "give up with no match after this duration, and exit 3 (default: wait with no limit)")
 	poll := fs.Duration("poll", 0, "run acs poll's pass at this interval while waiting, "+minWaitPoll.String()+" minimum (default: do not poll triggers)")
 	full := fs.Bool("full", false, "print each event's free text in full, as acs log does, instead of cutting it")
-	showCursor := fs.Bool("cursor", false, "print your agent type's stored cursor and how many events wait after it, then exit")
+	settle := fs.Duration("settle", -1, "keep collecting after the first waking event for this long, then print the whole batch ("+defaultWaitSettle.String()+" default, 0 turns it off)")
+	everyEvent := fs.Bool("every-event", false, "end on the first event from a different actor, whatever its kind, as acs wait always did before it told a waking event from a quiet one")
+	showCursor := fs.Bool("cursor", false, "print your agent type's stored cursor, how many events wait after it, and how many of those are waking, then exit")
 	var resetCursor resetCursorFlag
 	fs.Var(&resetCursor, "reset-cursor", "set your agent type's stored cursor to N, or clear it with no value (humans only); exits without waiting")
 	if err := parseNone(fs, args); err != nil {
@@ -68,11 +75,14 @@ func runWait(dir string, args []string) error {
 	if *poll > 0 && *poll < minWaitPoll {
 		return fmt.Errorf("--poll must be at least %s", minWaitPoll)
 	}
+	if *settle < -1 {
+		return errors.New("--settle must be 0 or more")
+	}
 	if *showCursor && resetCursor.given {
 		return errors.New("give --cursor or --reset-cursor, not both")
 	}
-	if (*showCursor || resetCursor.given) && (*after >= 0 || *timeout > 0 || *poll > 0) {
-		return errors.New("--cursor and --reset-cursor stand alone; they do not combine with --after, --timeout or --poll")
+	if (*showCursor || resetCursor.given) && (*after >= 0 || *timeout > 0 || *poll > 0 || *settle >= 0 || *everyEvent) {
+		return errors.New("--cursor and --reset-cursor stand alone; they do not combine with --after, --timeout, --poll, --settle or --every-event")
 	}
 
 	p, a, err := loadWithActor(dir)
@@ -81,7 +91,7 @@ func runWait(dir string, args []string) error {
 	}
 
 	if *showCursor {
-		seq, ok, waiting, err := p.CursorStatus(a.Name)
+		seq, ok, waiting, waking, err := p.CursorStatus(a.Name)
 		if err != nil {
 			return err
 		}
@@ -89,7 +99,7 @@ func runWait(dir string, args []string) error {
 			fmt.Println("no cursor")
 			return nil
 		}
-		fmt.Printf("cursor: %d (%d event(s) waiting)\n", seq, waiting)
+		fmt.Printf("cursor: %d (%d event(s) waiting, %d waking)\n", seq, waiting, waking)
 		return nil
 	}
 	if resetCursor.given {
@@ -104,7 +114,14 @@ func runWait(dir string, args []string) error {
 		return nil
 	}
 
-	opts := board.WaitOptions{Timeout: *timeout, TriggerPoll: *poll, Errors: os.Stderr}
+	resolvedSettle := *settle
+	if resolvedSettle < 0 {
+		resolvedSettle = defaultWaitSettle
+	}
+	opts := board.WaitOptions{
+		Timeout: *timeout, TriggerPoll: *poll, Errors: os.Stderr,
+		Settle: resolvedSettle, EveryEvent: *everyEvent,
+	}
 	switch {
 	case *after >= 0:
 		opts.After, opts.AfterSet = *after, true
@@ -142,6 +159,9 @@ func runWait(dir string, args []string) error {
 	}
 	if *timeout > 0 {
 		next += " --timeout " + timeout.String()
+	}
+	if *everyEvent {
+		next += " --every-event"
 	}
 	fmt.Printf("next: %s\n", next)
 	if !res.Matched {

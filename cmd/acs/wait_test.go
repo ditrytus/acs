@@ -58,6 +58,10 @@ func TestRunWaitPrintsEventsAndNextLineOnMatch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Active: a note here is a waking event.
+	if _, err := p.MoveTask(board.Actor{Name: "human"}, board.Move{ID: task.ID, To: "in-progress"}); err != nil {
+		t.Fatal(err)
+	}
 	s, err := p.State()
 	if err != nil {
 		t.Fatal(err)
@@ -69,7 +73,7 @@ func TestRunWaitPrintsEventsAndNextLineOnMatch(t *testing.T) {
 
 	t.Setenv("ACS_AGENT", "developer")
 	out, runErr := captureStdout(t, func() error {
-		return runWait(root, []string{"--after", strconv.Itoa(after)})
+		return runWait(root, []string{"--after", strconv.Itoa(after), "--settle", "0"})
 	})
 	if runErr != nil {
 		t.Fatalf("runWait err = %v", runErr)
@@ -268,8 +272,11 @@ func TestRunWaitWithNoAfterContinuesFromTheStoredCursor(t *testing.T) {
 
 	// A second, unrelated plain wait of the same agent type (no --after)
 	// must return at once with the event that landed between the two.
+	// --every-event: this checks cursor continuity, not waking
+	// classification, and the note lands on a task still in its initial
+	// (todo) status, which a note alone does not wake a wait for.
 	out2, err2 := captureStdout(t, func() error {
-		return runWait(root, []string{"--timeout", "2s"})
+		return runWait(root, []string{"--timeout", "2s", "--every-event"})
 	})
 	if err2 != nil {
 		t.Fatalf("second wait err = %v", err2)
@@ -304,8 +311,11 @@ func TestRunWaitAfterOverridesTheStoredCursor(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// --every-event: this checks --after itself, not waking classification,
+	// and the note lands on a task still in its initial (todo) status,
+	// which a note alone does not wake a wait for.
 	out, runErr := captureStdout(t, func() error {
-		return runWait(root, []string{"--after", "0"})
+		return runWait(root, []string{"--after", "0", "--every-event"})
 	})
 	if runErr != nil {
 		t.Fatalf("runWait err = %v", runErr)
@@ -362,7 +372,7 @@ func TestRunWaitCursorPrintsTheStoredCursorAndWaitingCount(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "cursor: " + strconv.Itoa(cursor) + " (1 event(s) waiting)\n"
+	want := "cursor: " + strconv.Itoa(cursor) + " (1 event(s) waiting, 0 waking)\n"
 	if out != want {
 		t.Errorf("output = %q, want %q", out, want)
 	}

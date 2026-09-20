@@ -141,7 +141,7 @@ func (p *Project) stopGuard(h harness.Harness, a Actor, stdin []byte) (output []
 		return nil, false, p.clearRefusalRecord(a.Session)
 	}
 
-	seq, hasCursor, waiting, err := p.CursorStatus(a.Name)
+	seq, hasCursor, waiting, _, err := p.CursorStatus(a.Name)
 	if err != nil {
 		return nil, false, err
 	}

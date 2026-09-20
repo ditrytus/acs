@@ -453,19 +453,49 @@ $ acs log -n 2
 ## `acs wait`
 
 ```
-acs wait [--after SEQ] [--timeout DURATION] [--poll DURATION] [--full]
+acs wait [--after SEQ] [--timeout DURATION] [--poll DURATION] [--settle DURATION] [--every-event] [--full]
 acs wait --cursor
 acs wait --reset-cursor[=SEQ]
 ```
 
-Blocks until the log has an event from an actor other than the caller.
-The start point is `SEQ`, or the caller's own stored cursor if `--after`
-is not given. On a match, `acs wait` prints each new event and a
-`next: acs wait ...` line. `--timeout` gives up after `DURATION` with no
-match, and exits 3. `--poll DURATION` (30 seconds minimum) also runs an
-`acs poll` pass at that interval while it waits. `--cursor` prints the
-caller's stored cursor and how many events follow it, then exits;
-`--reset-cursor` (human only) sets or clears it.
+Blocks until the log has a **waking** event from an actor other than
+the caller: a kind that can need the caller's attention, such as a
+task moved, a question asked or answered, a task created, or a failed
+check. A **quiet** event, such as a passed check or a note on a task
+in its `todo` status, does not end the wait by itself; it still prints
+once a waking event does end the wait, in its own place in the order.
+See [`acs wait`](running-a-project.md#acs-wait) for the full list of
+waking and quiet kinds.
+
+The start point is `SEQ`, or the caller's own stored cursor if
+`--after` is not given. `--timeout` gives up after `DURATION` with no
+match, and exits 3. `--poll DURATION` (30 seconds minimum) also runs
+an `acs poll` pass at that interval while it waits, so a trigger's own
+move can end the wait too. `--cursor` prints the caller's stored
+cursor, how many events follow it, and how many of those are waking,
+then exits; `--reset-cursor` (human only) sets or clears it.
+
+```
+$ acs wait --cursor
+cursor: 42 (3 event(s) waiting, 1 waking)
+```
+
+On a match, `acs wait` prints every event since the start point,
+waking and quiet alike, in log order, then a `next: acs wait ...`
+line. It does not print on the first waking event it finds: it keeps
+reading the log for `--settle DURATION` more (20 seconds by default),
+so that a burst of events — a check, a link, a move, and a stopped
+session, all from one hand-over — lands in one printed batch instead
+of several. `--settle 0` turns this off: `acs wait` then prints as
+soon as it finds one waking event, with nothing more collected. A run
+that gets no waking event at all still cannot wait forever: 50 events,
+or 30 minutes since the first of them, also ends the wait and prints
+what came in.
+
+`--every-event` restores the plain rule `acs wait` used before it told
+a waking event from a quiet one: the first event of any kind, from an
+actor other than the caller, ends the wait at once, with no settling
+and no limit on how long a quiet run of events can wait.
 
 By default, `acs wait` prints one short line for each event. It cuts
 free text — a note, a question, an answer, or another piece a line has
