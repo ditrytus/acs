@@ -93,6 +93,28 @@ func TestComposePromptCoversEveryTransitionAndStatus(t *testing.T) {
 	}
 }
 
+// TestComposePromptSharedNotePrintedOnce proves that a note two workflows
+// share by status name — testdata/compose/shared-note declares "blocked" in
+// both its workflows a and b, both owned by human, so both resolve the same
+// notes/blocked/coordinator.md — appears once in the coordinator's own
+// composed prompt, not once per workflow: the second entry points at the
+// first instead of repeating it.
+func TestComposePromptSharedNotePrintedOnce(t *testing.T) {
+	p := newProject(t, "testdata/compose/shared-note/profile.yaml")
+	c, err := p.ComposePrompt("coordinator", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	const note = "the one note for blocked, shared by workflow a and workflow b"
+	if n := strings.Count(c.Text, note); n != 1 {
+		t.Errorf("the shared note appears %d times in the composed prompt, want 1:\n%s", n, c.Text)
+	}
+	if !strings.Contains(c.Text, "Note: as for blocked (a) above.") {
+		t.Errorf("the second entry must point at the first instead of repeating the note:\n%s", c.Text)
+	}
+}
+
 // TestComposePromptUnknownPlaceholder proves that a placeholder the
 // generator does not know is an error naming it, not a token left in the
 // text a session would see.

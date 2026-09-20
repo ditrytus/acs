@@ -67,6 +67,12 @@ func (p *Project) ComposePromptParts(role, status string) ([]ComposedPart, error
 // entries: the shared core of [Project.ComposePrompt], which resolves refs
 // by name, and [Project.Prompt], which already has the one, workflow-exact
 // [profile.StatusRef] of a task.
+//
+// [profile.Profile.Note] is keyed by status and role, not by workflow, so
+// two workflows that share a status name get the same note. compose prints
+// it in full under the first of them and points the later ones at it
+// instead of repeating it, since the transitions above the note still
+// differ and stay per workflow.
 func (p *Project) compose(role string, refs []profile.StatusRef) (Composed, error) {
 	parts, err := p.composeParts(role, refs)
 	if err != nil {
@@ -118,6 +124,7 @@ func (p *Project) composeParts(role string, refs []profile.StatusRef) ([]Compose
 		addPart("rules", rules)
 	}
 
+	noteShownAt := map[string]string{}
 	for _, ref := range refs {
 		entry, err := p.Profile.StatusEntry(ref.Workflow, ref.Status)
 		if err != nil {
@@ -128,6 +135,11 @@ func (p *Project) composeParts(role string, refs []profile.StatusRef) ([]Compose
 			return nil, err
 		}
 		if ok {
+			if first, dup := noteShownAt[ref.Status]; dup {
+				note = fmt.Sprintf("Note: as for %s (%s) above.", ref.Status, first)
+			} else {
+				noteShownAt[ref.Status] = ref.Workflow
+			}
 			entry = strings.TrimRight(entry, "\n") + "\n\n" + note
 		}
 		addPart(fmt.Sprintf("%s (%s)", ref.Status, ref.Workflow), entry)

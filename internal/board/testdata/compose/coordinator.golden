@@ -117,7 +117,7 @@ rule up instead of guessing it.
 
 ### new (w)
 Owner: coordinator.
-- start, to in-progress, open to coordinator, human: needs every blocker done, starts or finds the next session, starts or finds the session that owns developer
+- start, to in-progress, open to coordinator, human: needs every blocker done, starts or finds the developer session
 
 ### in-progress (w)
 Owner: developer. developer's limit: 2 at a time.

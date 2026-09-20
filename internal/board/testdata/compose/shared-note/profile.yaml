@@ -1,0 +1,34 @@
+# Fixture for TestComposePromptSharedNotePrintedOnce: two workflows, a and
+# b, that each declare a status named "blocked", both owned by human, so
+# both resolve the same notes/blocked/coordinator.md note.
+
+profile: shared-note
+description: two workflows sharing a status name, for the coordinator's own
+  composed prompt
+
+agents:
+  dev: {model: sonnet}
+
+task_types:
+  feature: a
+  chore: b
+
+workflows:
+  a:
+    initial: new
+    statuses:
+      new:     {category: todo,   owner: dev}
+      blocked: {category: frozen, owner: human}
+      done:    {category: done,   final: true}
+    transitions:
+      start:  {from: new, to: blocked, restrict: dev}
+      finish: {from: blocked, to: done, restrict: human}
+  b:
+    initial: new
+    statuses:
+      new:     {category: todo,   owner: dev}
+      blocked: {category: frozen, owner: human}
+      done:    {category: done,   final: true}
+    transitions:
+      start:  {from: new, to: blocked, restrict: dev}
+      finish: {from: blocked, to: done, restrict: human}
