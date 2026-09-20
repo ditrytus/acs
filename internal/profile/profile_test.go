@@ -139,6 +139,7 @@ func TestInvalidProfiles(t *testing.T) {
 		{"unknown excerpt", "owner: dev}", "owner: dev, excerpt: comment}", `excerpt "comment"`},
 		{"limit below 1", "model: sonnet}}", "model: sonnet, limit: 0}}", "limit must be 1 or more"},
 		{"unknown scope", "model: sonnet}}", "model: sonnet, scope: whenever}}", `scope "whenever" is not known`},
+		{"unknown cwd", "model: sonnet}}", "model: sonnet, cwd: everywhere}}", `cwd "everywhere" is not known`},
 		{"undeclared trigger", "restrict: dev}", "restrict: dev, on: ghost}", `on "ghost" is not a declared trigger`},
 	}
 	for _, c := range cases {
@@ -221,6 +222,28 @@ func TestAgentScopeProjectExcludesItFromTaskScopeAgentNames(t *testing.T) {
 	}
 	if want := []string{"dev"}; !slices.Equal(p.TaskScopeAgentNames(), want) {
 		t.Errorf("TaskScopeAgentNames() = %v, want %v (coord is project-scope)", p.TaskScopeAgentNames(), want)
+	}
+}
+
+func TestAgentCwdModeDefaultsToTask(t *testing.T) {
+	p, err := Parse([]byte(base))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := p.Agents["dev"].CwdMode(); got != CwdTask {
+		t.Errorf("CwdMode() = %q, want %q for an agent type with no cwd field", got, CwdTask)
+	}
+}
+
+func TestAgentCwdRootParses(t *testing.T) {
+	src := strings.Replace(base, "agents: {dev: {model: sonnet}}",
+		"agents: {dev: {model: sonnet, cwd: root}}", 1)
+	p, err := Parse([]byte(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := p.Agents["dev"].CwdMode(); got != CwdRoot {
+		t.Errorf("CwdMode() = %q, want %q", got, CwdRoot)
 	}
 }
 

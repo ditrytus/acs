@@ -303,6 +303,16 @@ A task-scope agent type works on one task at one time, for example `developer`. 
 
 `agent.spawn` examines the owner of the status that the transition moves the task into. For an owner that is not a task-scope agent type, `agent.spawn` does nothing, the same as it does for a human owner.
 
+### Where a session works
+
+An agent type can set `cwd:`, `task` or `root`, for example `agents: {deployer: {model: opus, cwd: root}}`. With no `cwd:` field, the agent type has `cwd: task`.
+
+`cwd: task` is the default. `acs spawn` and `agent.spawn` start the session in the task's own worktree. If the task has no worktree, they use the project's own workdir. If the project names no workdir, they use the project root.
+
+`cwd: root` always starts the session in the project root. A task's own worktree does not change this. Use `cwd: root` for an agent type that must use the project's board and profile, not a task's code.
+
+`acs spawn ID --cwd DIR` overrides `cwd: task` and `cwd: root` alike. `agent.spawn` has no `--cwd` flag of its own: it always follows the target status owner's `cwd` field.
+
 ### Actions
 
 The actions of a transition run in list order, after each validator is correct. They run before `acs` appends the move. `acs move` does not hold the log lock while the actions run, the same as a check. Then `acs move` gets the log lock, and makes sure that the status of the task did not change. If the status changed, `acs move` refuses the move.
@@ -317,9 +327,9 @@ Five actions are built:
 - `worktree.create` adds a git worktree for the branch of the task, at `<worktrees>/<TASK-ID>`. A branch for the task must be there before it runs. `branch.create` makes it, earlier in the same list, or the branch is there from a different source. `worktrees` is an optional field of `acs.yaml`. The default value is the workdir, with `-worktrees` added after it, adjacent to the workdir.
 - `worktree.remove` removes the worktree of the task, and deletes its branch with `-D`. It refuses, and removes nothing, if the worktree has changes that are not committed, or files that are not tracked. It also refuses if `origin` has no branch of the same name, or if the local branch has commits that `origin`'s branch does not have. With no worktree, it passes. When it removes the worktree and the branch, it clears them from the task too.
 - `agents.close` closes each session.spawned session of the task, except the one that runs the move: closing that one would stop the move before it finished. For each session, it appends a `session.closed` event with the result: `closed`, `gone` (the session was not there anymore) or `cannot-close` (the backend cannot close a session by reference). None of the three is an error.
-- `agent.spawn` starts, or finds, the session that owns the status the transition moves the task into. It uses that target status, not the current status of the task, because actions run before the move. If the owner of the target status is not a task-scope agent type, `agent.spawn` does nothing. See Agent scope, above. If it is, `agent.spawn` does the same work as `acs spawn`, below, for a task in that status: the same live-session check in the log first, the backend's own search second, `instance: reuse` or `instance: new`, the harness, the backend, the `session.spawned` record. It uses the workdir of the task, or the project's own workdir when the task has none. `agent.spawn` does not wake a session that it finds. The `action.ran` event names the result, `started` or `found`, with the reference of the session, so a human or the coordinator knows to wake it. `agent.spawn` must be the last action of the list. Profile validation refuses a list where it is not.
+- `agent.spawn` starts, or finds, the session that owns the status the transition moves the task into. It uses that target status, not the current status of the task, because actions run before the move. If the owner of the target status is not a task-scope agent type, `agent.spawn` does nothing. See Agent scope, above. If it is, `agent.spawn` does the same work as `acs spawn`, below, for a task in that status: the same live-session check in the log first, the backend's own search second, `instance: reuse` or `instance: new`, the harness, the backend, the `session.spawned` record. Its directory follows the target status owner's `cwd` field. See "Where a session works", above. `agent.spawn` does not wake a session that it finds. The `action.ran` event names the result, `started` or `found`, with the reference of the session, so a human or the coordinator knows to wake it. `agent.spawn` must be the last action of the list. Profile validation refuses a list where it is not. The `session.spawned` event records the directory of the session it started.
 
-An `action.ran` event can name a workdir or a branch for the task. The task keeps the latest value of each. `acs show` prints the workdir and the branch, when the task has them. Directory rule 1 of the check validator, above, uses the workdir of the task. `acs spawn ID` uses the workdir too, without `--cwd`. But `--cwd` is necessary for `acs spawn ID`, when the task has no workdir.
+An `action.ran` event can name a workdir or a branch for the task. The task keeps the latest value of each. `acs show` prints the workdir and the branch, when the task has them. Directory rule 1 of the check validator, above, uses the workdir of the task. `acs spawn ID`, without `--cwd`, follows the same `cwd` field. See "Where a session works", above.
 
 The profile schema also knows `pr.create` and `pr.merge`. These actions are not built at this time. A transition that uses one of them stops with the message "not implemented yet", the same as an unbuilt validator.
 
@@ -329,7 +339,7 @@ A status can set `activity`, the path of its activity prose file. The default pa
 
 `acs prompt ID` prints the agent prose and the activity prose for the current status of a task.
 
-`acs spawn` starts the session that owns the current status of a task: its model, its prompt, and ACS_BOARD, ACS_TASK and ACS_AGENT in its environment. It refuses when the owner is not a task-scope agent type. See Agent scope, above. `--cwd` gives it a worktree. Without `--cwd`, `acs spawn` uses the workdir of the task, and it stops with an error if there is no `--cwd` value and no workdir. `acs spawn` does not make the worktree itself.
+`acs spawn` starts the session that owns the current status of a task: its model, its prompt, and ACS_BOARD, ACS_TASK and ACS_AGENT in its environment. It refuses when the owner is not a task-scope agent type. See Agent scope, above. `--cwd` gives it a directory, and overrides the owner's own `cwd` field. Without `--cwd`, the owner's own `cwd` field gives it. See "Where a session works", above. `acs spawn` does not make the worktree itself.
 
 `acs spawn` never starts a second session for the same task and agent type while one is live. Before it starts a session, `acs spawn` folds the log and looks there first.
 

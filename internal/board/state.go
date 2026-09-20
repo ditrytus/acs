@@ -218,13 +218,15 @@ type SessionWaiting struct {
 // SessionSpawned is the data of a session.spawned event: [Project.Spawn]
 // started a session for the task, as opposed to finding one that already
 // runs. Agent is the agent type that owns the session, Name is its
-// [SpawnPlan.SessionName], and Backend and Ref identify it the way its
-// [Backend] does.
+// [SpawnPlan.SessionName], Backend and Ref identify it the way its
+// [Backend] does, and Cwd is the directory it started in, from
+// [Project.SpawnCwd].
 type SessionSpawned struct {
 	Agent   string `json:"agent"`
 	Name    string `json:"name"`
 	Backend string `json:"backend"`
 	Ref     string `json:"ref"`
+	Cwd     string `json:"cwd,omitempty"`
 }
 
 // SessionClosed is the data of a session.closed event: the agents.close

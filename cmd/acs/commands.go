@@ -398,7 +398,7 @@ func runPrompt(dir string, args []string) error {
 
 func runSpawn(dir string, args []string) error {
 	fs := newFlags("spawn")
-	cwd := fs.String("cwd", "", "the task's worktree: the directory to start the session in (default: the task's workdir)")
+	cwd := fs.String("cwd", "", "the directory to start the session in (default: the owner's own cwd mode decides it)")
 	mode := fs.String("permission-mode", "", "permission mode for the session (default "+board.DefaultPermissionMode()+"; known: "+strings.Join(board.PermissionModes(), ", ")+")")
 	forceNew := fs.Bool("force-new", false, "start a session although the log shows one is live (humans only, for a session that hangs)")
 	pos, err := parse(fs, args)
@@ -420,10 +420,7 @@ func runSpawn(dir string, args []string) error {
 	if err != nil {
 		return err
 	}
-	spawnCwd := *cwd
-	if spawnCwd == "" {
-		spawnCwd = t.Workdir
-	}
+	spawnCwd := p.SpawnCwd(t, t.Status, *cwd)
 	backend := board.DefaultBackend()
 	res, err := p.Spawn(context.Background(), a, backend, t, spawnCwd, *mode, *forceNew)
 	if err != nil {
