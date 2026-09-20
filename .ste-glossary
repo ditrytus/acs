@@ -103,3 +103,5 @@ sections
 palette
 terminal
 priority
+cursor
+cursors

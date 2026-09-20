@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"os/exec"
+	"strings"
 	"testing"
 )
 
@@ -116,6 +117,61 @@ func TestLiveWaitTreatsAGoneProcessAsAbsent(t *testing.T) {
 	if live {
 		t.Error("a record whose process is gone must count as absent")
 	}
+}
+
+// TestRecordWaitRefusesASecondConcurrentWaitOfTheSameAgentType covers the
+// reason RecordWait now checks the registry before it writes: two waits of
+// one agent type could both read the stored WaitCursor and then both write
+// it back, and whichever write lands second would silently discard what the
+// first was about to see.
+func TestRecordWaitRefusesASecondConcurrentWaitOfTheSameAgentType(t *testing.T) {
+	p := personal(t)
+	a1 := Actor{Name: "coordinator", Session: "s-conc-a"}
+	a2 := Actor{Name: "coordinator", Session: "s-conc-b"}
+
+	stop1, err := p.RecordWait(a1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stop1()
+
+	_, err = p.RecordWait(a2)
+	if err == nil {
+		t.Fatal("a second concurrent wait of the same agent type must be refused")
+	}
+	if !strings.Contains(err.Error(), "s-conc-a") {
+		t.Errorf("err = %v, want it to name the session that already runs", err)
+	}
+
+	// The first wait's own record must be untouched by the refused attempt.
+	live, err := p.LiveWait(a1.Session)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !live {
+		t.Error("the first wait's record must still be live after the refusal")
+	}
+}
+
+// TestRecordWaitAllowsADifferentAgentTypeConcurrently checks that the new
+// refusal is scoped to one agent type: a coordinator wait and a developer
+// wait can run at the same time, because they do not share a cursor.
+func TestRecordWaitAllowsADifferentAgentTypeConcurrently(t *testing.T) {
+	p := personal(t)
+	a1 := Actor{Name: "coordinator", Session: "s-conc-c"}
+	a2 := Actor{Name: "developer", Session: "s-conc-d"}
+
+	stop1, err := p.RecordWait(a1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stop1()
+
+	stop2, err := p.RecordWait(a2)
+	if err != nil {
+		t.Fatalf("a different agent type must not be refused: %v", err)
+	}
+	defer stop2()
 }
 
 func TestLiveWaitForAgentScansEverySession(t *testing.T) {

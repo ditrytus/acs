@@ -97,7 +97,9 @@ func TestStopWithNoLiveWaitRefusesWithTheArmCommand(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := fakeStopRefusalOutput + "Arm your wait before you end the turn: acs wait --after " + strconv.Itoa(lastBefore)
+	// No sequence number: a stored cursor, not this hook, tells the next
+	// plain `acs wait` where to continue.
+	want := fakeStopRefusalOutput + "Arm your wait before you end the turn: acs wait"
 	if string(output) != want {
 		t.Errorf("output = %q, want %q", output, want)
 	}

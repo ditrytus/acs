@@ -119,11 +119,7 @@ func (p *Project) stopGuard(h harness.Harness, a Actor, stdin []byte) (output []
 	if live {
 		return nil, false, nil
 	}
-	reason, err := p.armWaitReason()
-	if err != nil {
-		return nil, false, err
-	}
-	out, continuation, err := h.RefuseStop(stdin, reason)
+	out, continuation, err := h.RefuseStop(stdin, p.armWaitReason())
 	switch {
 	case errors.Is(err, harness.ErrStopRefusalNotSupported):
 		return nil, true, nil
@@ -137,20 +133,18 @@ func (p *Project) stopGuard(h harness.Harness, a Actor, stdin []byte) (output []
 }
 
 // armWaitReason returns the text that tells a watching session what to run
-// before it ends its turn: the log's last sequence, so the wait it arms
-// misses nothing, and --poll only when the profile has a trigger for it to
+// before it ends its turn. It names no sequence: the session's stored
+// [WaitCursor] (see [Project.ReadCursor]) already tells a plain `acs wait`
+// where to continue, and proposing the log's current end here would be
+// wrong the moment an event lands between this hook and the session's next
+// wait. --poll is suggested only when the profile has a trigger for it to
 // poll for.
-func (p *Project) armWaitReason() (string, error) {
-	events, err := p.Log.ReadAll()
-	if err != nil {
-		return "", p.explain(err)
-	}
+func (p *Project) armWaitReason() string {
 	cmd := "acs wait"
 	if len(p.Profile.Triggers) > 0 {
 		cmd += " --poll " + recommendedWaitPoll
 	}
-	cmd += fmt.Sprintf(" --after %d", lastSeq(events))
-	return "Arm your wait before you end the turn: " + cmd, nil
+	return "Arm your wait before you end the turn: " + cmd
 }
 
 // RecordHook appends the ACS event that kind maps to, from data. With task

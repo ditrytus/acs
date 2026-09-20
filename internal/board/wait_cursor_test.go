@@ -1,0 +1,156 @@
+package board
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestReadCursorWithNoneStoredIsNotOK(t *testing.T) {
+	p := personal(t)
+	seq, ok, err := p.ReadCursor("coordinator")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ok || seq != 0 {
+		t.Errorf("seq, ok = %d, %v; want 0, false", seq, ok)
+	}
+}
+
+func TestWriteCursorThenReadCursorRoundTrips(t *testing.T) {
+	p := personal(t)
+	if err := p.WriteCursor("coordinator", 42); err != nil {
+		t.Fatal(err)
+	}
+	seq, ok, err := p.ReadCursor("coordinator")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !ok || seq != 42 {
+		t.Errorf("seq, ok = %d, %v; want 42, true", seq, ok)
+	}
+}
+
+func TestWriteCursorOverwritesAnEarlierValue(t *testing.T) {
+	p := personal(t)
+	if err := p.WriteCursor("coordinator", 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.WriteCursor("coordinator", 2); err != nil {
+		t.Fatal(err)
+	}
+	seq, ok, err := p.ReadCursor("coordinator")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !ok || seq != 2 {
+		t.Errorf("seq, ok = %d, %v; want 2, true", seq, ok)
+	}
+}
+
+func TestWriteCursorKeepsAgentTypesSeparate(t *testing.T) {
+	p := personal(t)
+	if err := p.WriteCursor("coordinator", 5); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.WriteCursor("developer", 9); err != nil {
+		t.Fatal(err)
+	}
+	if seq, ok, err := p.ReadCursor("coordinator"); err != nil || !ok || seq != 5 {
+		t.Fatalf("coordinator: seq, ok, err = %d, %v, %v; want 5, true, nil", seq, ok, err)
+	}
+	if seq, ok, err := p.ReadCursor("developer"); err != nil || !ok || seq != 9 {
+		t.Fatalf("developer: seq, ok, err = %d, %v, %v; want 9, true, nil", seq, ok, err)
+	}
+}
+
+// TestWriteCursorLeavesNoTemporaryFileBehind checks the atomic-write side of
+// [Project.WriteCursor]: only the final file remains, never its temporary.
+func TestWriteCursorLeavesNoTemporaryFileBehind(t *testing.T) {
+	p := personal(t)
+	if err := p.WriteCursor("coordinator", 7); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(p.Root, PromptDir, CursorDir)
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Name() != "coordinator.json" {
+		t.Errorf("entries = %v, want only coordinator.json", entries)
+	}
+}
+
+func TestCursorStatusCountsEventsAfterTheCursor(t *testing.T) {
+	p := personal(t)
+	task := mustCreate(t, p, "work")
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cursor := s.Events[len(s.Events)-1].Seq()
+	if err := p.WriteCursor("coordinator", cursor); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.NoteTask(developer, task.ID, "one"); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.NoteTask(developer, task.ID, "two"); err != nil {
+		t.Fatal(err)
+	}
+
+	seq, ok, waiting, err := p.CursorStatus("coordinator")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !ok || seq != cursor || waiting != 2 {
+		t.Errorf("seq, ok, waiting = %d, %v, %d; want %d, true, 2", seq, ok, waiting, cursor)
+	}
+}
+
+func TestCursorStatusWithNoneStoredIsNotOK(t *testing.T) {
+	p := personal(t)
+	_, ok, _, err := p.CursorStatus("coordinator")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ok {
+		t.Error("want not ok with no cursor stored")
+	}
+}
+
+func TestResetCursorRefusesANonHuman(t *testing.T) {
+	p := personal(t)
+	if err := p.WriteCursor("coordinator", 3); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.ResetCursor(Actor{Name: "coordinator"}, 0, true); err == nil {
+		t.Fatal("a non-human resetting a cursor must be refused")
+	}
+	if seq, ok, err := p.ReadCursor("coordinator"); err != nil || !ok || seq != 3 {
+		t.Errorf("cursor changed despite the refusal: seq, ok, err = %d, %v, %v", seq, ok, err)
+	}
+}
+
+func TestResetCursorClearsTheCallersOwnCursor(t *testing.T) {
+	p := personal(t)
+	if err := p.WriteCursor(human.Name, 3); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.ResetCursor(human, 0, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := p.ReadCursor(human.Name); err != nil || ok {
+		t.Errorf("ok, err = %v, %v; want false, nil: the cursor must be cleared", ok, err)
+	}
+}
+
+func TestResetCursorSetsTheCallersOwnCursor(t *testing.T) {
+	p := personal(t)
+	if err := p.ResetCursor(human, 17, false); err != nil {
+		t.Fatal(err)
+	}
+	if seq, ok, err := p.ReadCursor(human.Name); err != nil || !ok || seq != 17 {
+		t.Errorf("seq, ok, err = %d, %v, %v; want 17, true, nil", seq, ok, err)
+	}
+}
