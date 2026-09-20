@@ -79,6 +79,13 @@ type SessionView struct {
 	PromptHash  string     `json:"prompt_hash,omitempty" yaml:"prompt_hash,omitempty"`
 	PromptSince *time.Time `json:"prompt_since,omitempty" yaml:"prompt_since,omitempty"`
 
+	// CanFocus is true when Backend implements [Focuser], so [Project.Focus]
+	// can bring this session's own window to the front: the dashboard's own
+	// signal to show, or hide, its "jump to a window" button (D23, ACS-75).
+	// False for a session with no backend recorded, or one whose backend
+	// cannot ([TerminalBackend], [NoneBackend]). See [Project.CanFocus].
+	CanFocus bool `json:"can_focus,omitempty" yaml:"can_focus,omitempty"`
+
 	// promptAgent and promptAcked carry what [sessionViews] already knows
 	// about this entry's own spawn record, for [Project.TaskView]'s later
 	// prompt pass; they are not part of the view's own JSON or YAML.
@@ -149,6 +156,9 @@ func (p *Project) TaskView(s *State, t *Task, a *Actor) TaskView {
 		History:   historyViews(t.Events),
 	}
 	p.fillPromptStates(v.Sessions, t.Status)
+	for i := range v.Sessions {
+		v.Sessions[i].CanFocus = p.CanFocus(v.Sessions[i].Backend)
+	}
 	if a != nil {
 		v.Transitions = transitionViews(p.Options(s, t, *a))
 	}

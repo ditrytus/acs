@@ -4,7 +4,9 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/ditrytus/acs/internal/board"
@@ -110,11 +112,20 @@ func (s *Server) handleTaskDetail(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, newTaskDetailView(s.proj.TaskView(st, t, &board.Actor{Name: profile.ActorHuman})))
 }
 
-// handleEvents serves `GET /api/events?after=&task=&actor=&type=&limit=`:
-// events after sequence number after (default 0), matching every given
-// exact filter, oldest first, cut to limit entries (default: no cut) — the
-// same order and shape [handleStream] streams, so a client can back-fill
-// with this endpoint and then follow the stream from where it left off.
+// handleEvents serves `GET
+// /api/events?after=&before=&task=&actor=&type=&q=&limit=`: events between
+// after (exclusive, default 0) and before (exclusive, default: unbounded),
+// oldest first. task, actor and type each take one or more comma-separated
+// exact values, an OR — the same convention `GET /api/tasks`'s own query
+// filters use ([queryWhereFilters]) — and q matches a case-insensitive
+// substring of the event's own summary: together, the event panel's own
+// filters and text search. limit cuts the result: with no before, it keeps
+// the first limit (the same order and shape [handleStream] streams, so a
+// client can back-fill with this endpoint and then follow the stream from
+// where it left off); with before, it keeps the last limit instead, so the
+// event panel's own "load older events on scroll" gets the events
+// immediately before what it already has, not the project's very first
+// ones.
 func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 	st, err := s.state()
 	if err != nil {
@@ -127,31 +138,54 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
+	before, err := queryInt(q, "before", 0)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
 	limit, err := queryInt(q, "limit", 0)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	task, actor, typ := q.Get("task"), q.Get("actor"), q.Get("type")
+	tasks, actors, types := splitCSV(q.Get("task")), splitCSV(q.Get("actor")), splitCSV(q.Get("type"))
+	search := strings.ToLower(q.Get("q"))
 
 	out := make([]eventView, 0)
-	for _, v := range eventViews(st, 0) {
+	for _, v := range eventViews(s.proj, st, 0) {
 		switch {
 		case v.Sequence <= after:
 			continue
-		case task != "" && v.Task != task:
+		case before > 0 && v.Sequence >= before:
 			continue
-		case actor != "" && v.Actor != actor:
+		case len(tasks) > 0 && !slices.Contains(tasks, v.Task):
 			continue
-		case typ != "" && v.Type != typ:
+		case len(actors) > 0 && !slices.Contains(actors, v.Actor):
+			continue
+		case len(types) > 0 && !slices.Contains(types, v.Type):
+			continue
+		case search != "" && !strings.Contains(strings.ToLower(v.Summary), search):
 			continue
 		}
 		out = append(out, v)
-		if limit > 0 && len(out) >= limit {
-			break
+	}
+	if limit > 0 && len(out) > limit {
+		if before > 0 {
+			out = out[len(out)-limit:]
+		} else {
+			out = out[:limit]
 		}
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// splitCSV splits s on commas, for a query parameter that takes one or more
+// comma-separated values; "" returns nil (no filter), never [""].
+func splitCSV(s string) []string {
+	if s == "" {
+		return nil
+	}
+	return strings.Split(s, ",")
 }
 
 // queryInt parses q's key as an integer, or returns def if it is absent.

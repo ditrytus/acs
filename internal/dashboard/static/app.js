@@ -70,6 +70,13 @@ const SESSION_LABEL = {
   closed: "closed",
 };
 
+// sessionIsLive mirrors the engine's own board.sessionIsLive: a session
+// could still be running unless its own state is "ended" or "closed". The
+// jump-to-a-window button only ever shows for a live session.
+function sessionIsLive(state) {
+  return state !== "ended" && state !== "closed";
+}
+
 function applyThemeOverride() {
   const theme = new URLSearchParams(location.search).get("theme");
   if (theme === "dark" || theme === "light") {
@@ -99,6 +106,173 @@ function applyDeepLinkOverride() {
     state.drawerOpen = true;
   }
   rerenderSelectionUI();
+}
+
+// applyEventDeepLinkOverride is [applyDeepLinkOverride] for the event panel:
+// &events=1 opens it, the same as a click on the collapsed bar; with it,
+// &expand_event=SEQ also opens that event's own output details, as if its
+// summary had been clicked (a reproducible screenshot of a check or an
+// action event's own output). Run once the panel's first page of events has
+// loaded ([reloadEvents]), so the row to expand already exists.
+function applyEventDeepLinkOverride() {
+  const q = new URLSearchParams(location.search);
+  if (q.get("events") !== "1") return;
+  eventPanel.open = true;
+  const panel = document.getElementById("event-panel");
+  if (panel) panel.hidden = false;
+  renderEventBar();
+  renderEventList();
+  const expand = q.get("expand_event");
+  if (!expand) return;
+  const details = document.querySelector(`.event-row[data-sequence="${expand}"] details`);
+  if (details) details.open = true;
+}
+
+// --- attention: the tab count and the favicon (D23, ACS-75) ---------------
+
+const DEFAULT_TITLE = document.title;
+
+// needsYouCount is the count [renderHeader] puts in the tab title: every
+// item the "Needs you" column shows, across its five kinds.
+function needsYouCount() {
+  const n = state.needsYou;
+  if (!n) return 0;
+  return (
+    (n.waiting || []).length +
+    (n.unwatched || []).length +
+    (n.needs || []).length +
+    (n.questions || []).length +
+    (n.assumptions || []).length
+  );
+}
+
+// faviconMarkHref is the small canvas-drawn dot [updateAttention] switches
+// the favicon to once the count is not zero; built once, since a canvas
+// data URL never changes.
+let faviconMarkHref = null;
+
+function faviconMark() {
+  if (faviconMarkHref) return faviconMarkHref;
+  const canvas = document.createElement("canvas");
+  canvas.width = 32;
+  canvas.height = 32;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  ctx.fillStyle = "#3860c9";
+  ctx.beginPath();
+  ctx.arc(16, 16, 15, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#ffffff";
+  ctx.beginPath();
+  ctx.arc(16, 16, 6, 0, Math.PI * 2);
+  ctx.fill();
+  faviconMarkHref = canvas.toDataURL("image/png");
+  return faviconMarkHref;
+}
+
+// updateAttention sets the tab title's own count prefix and the favicon's
+// own mark, from the current "Needs you" count: the dashboard interrupts
+// the human so they need not watch it (D23).
+function updateAttention() {
+  const count = needsYouCount();
+  document.title = count > 0 ? `(${count}) ${DEFAULT_TITLE}` : DEFAULT_TITLE;
+  const favicon = document.getElementById("favicon");
+  if (!favicon) return;
+  const mark = count > 0 ? faviconMark() : null;
+  favicon.href = mark || "data:,";
+}
+
+// --- notifications (D23, ACS-75) -------------------------------------------
+//
+// The page never asks for the browser's own permission on load — only a
+// click on the header's own control does, and that control also turns
+// notifications back off; the choice is kept in the browser
+// (localStorage), never sent anywhere. Which event notifies, and what it
+// says, is decided entirely on the server (eventView.notify/notify_title/
+// notify_text — see internal/dashboard/views.go): this file only asks
+// whether the human turned the feature on, and whether the browser has
+// granted it.
+
+const NOTIFY_STORAGE_KEY = "acs-dashboard-notify";
+
+function notifyWanted() {
+  try {
+    return localStorage.getItem(NOTIFY_STORAGE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function setNotifyWanted(v) {
+  try {
+    localStorage.setItem(NOTIFY_STORAGE_KEY, v ? "1" : "0");
+  } catch {
+    // a private window or blocked storage: the choice just does not survive a reload.
+  }
+}
+
+function notifySupported() {
+  return typeof Notification !== "undefined";
+}
+
+// renderNotifyToggle draws the header's own control from two facts: what
+// the human asked for (notifyWanted), and what the browser has actually
+// granted (Notification.permission) — the two can disagree, for example
+// right after the browser denies the request.
+function renderNotifyToggle() {
+  const btn = document.getElementById("notify-toggle");
+  if (!btn) return;
+  if (!notifySupported()) {
+    btn.hidden = true;
+    return;
+  }
+  const denied = Notification.permission === "denied";
+  const on = notifyWanted() && Notification.permission === "granted";
+  btn.dataset.state = denied ? "denied" : on ? "on" : "off";
+  btn.textContent = denied ? "notifications: blocked" : on ? "notifications: on" : "notifications: off";
+  btn.title = denied ? "the browser has blocked notifications for this page" : "";
+}
+
+// onNotifyToggleClick is the header control's only way to ask for
+// permission: never on load, only from this click, per the acceptance
+// criteria.
+async function onNotifyToggleClick() {
+  if (!notifySupported() || Notification.permission === "denied") return;
+  if (notifyWanted()) {
+    setNotifyWanted(false);
+    renderNotifyToggle();
+    return;
+  }
+  if (Notification.permission !== "granted") {
+    const permission = await Notification.requestPermission();
+    if (permission !== "granted") {
+      renderNotifyToggle();
+      return;
+    }
+  }
+  setNotifyWanted(true);
+  renderNotifyToggle();
+}
+
+// maybeNotify raises a browser Notification for ev if, and only if, the
+// server marked it notify: true, the human turned notifications on, and
+// the browser has granted permission. Clicking it focuses the page and
+// selects the event's own task.
+function maybeNotify(ev) {
+  if (!ev || !ev.notify) return;
+  if (!notifySupported() || Notification.permission !== "granted" || !notifyWanted()) return;
+  let n;
+  try {
+    n = new Notification(ev.notify_title || "acs dashboard", { body: ev.notify_text || "" });
+  } catch (err) {
+    console.error("acs dashboard: could not show a notification", err);
+    return;
+  }
+  n.onclick = () => {
+    window.focus();
+    if (ev.task) focusTask(ev.task);
+    n.close();
+  };
 }
 
 async function fetchJSON(url) {
@@ -171,6 +345,7 @@ function render() {
   redrawGraphArea();
   renderNeedsYou();
   renderDrawer();
+  renderEventFilters();
   playFlip(oldRects);
 }
 
@@ -230,6 +405,7 @@ function renderHeader() {
   }
 
   renderLegend();
+  updateAttention();
 }
 
 function renderLegend() {
@@ -443,6 +619,9 @@ function renderChip(task, status, compact) {
   badges.appendChild(makeBadge(task.type, "type"));
   for (const s of task.sessions || []) {
     badges.appendChild(makeBadge(SESSION_LABEL[s.state] || s.state, `session-${s.state}`));
+    if (s.can_focus && s.ref && sessionIsLive(s.state)) {
+      badges.appendChild(renderFocusControl(task.id, s.agent, "span"));
+    }
   }
   if (task.open_assumptions) {
     const b = makeBadge(`\u25b3${task.open_assumptions}`, "assumptions");
@@ -473,6 +652,54 @@ function makeBadge(text, cls) {
   span.className = `badge ${cls}`;
   span.textContent = text;
   return span;
+}
+
+// renderFocusControl builds the "jump to a window" button (D23, ACS-75)
+// for taskID's own live session of agent: POST /api/sessions/focus {task,
+// agent}. tag is "span" for the chip's own badge — a real <button> cannot
+// nest inside the chip, which is itself a <button> — or "button" for the
+// drawer's own session row, which is not inside one.
+function renderFocusControl(taskID, agent, tag) {
+  const el = document.createElement(tag);
+  if (tag === "button") {
+    el.type = "button";
+  } else {
+    el.setAttribute("role", "button");
+    el.tabIndex = 0;
+  }
+  el.className = "focus-btn";
+  el.textContent = tag === "button" ? "jump to window" : "↗";
+  el.title = `jump to ${agent}'s window`;
+  const run = (e) => {
+    e.stopPropagation();
+    sendFocus(taskID, agent, el);
+  };
+  el.addEventListener("click", run);
+  if (tag !== "button") {
+    el.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        run(e);
+      }
+    });
+  }
+  return el;
+}
+
+// sendFocus runs the backend's own focus operation through the API. It
+// changes nothing on the board, so unlike every move in this file it never
+// calls loadAll(): only the target window's own front-most state changes.
+async function sendFocus(taskID, agent, el) {
+  const original = el.textContent;
+  const isButton = el.tagName === "BUTTON";
+  el.setAttribute("aria-disabled", "true");
+  el.textContent = isButton ? "jumping…" : "…";
+  const { ok, body } = await postJSON("/api/sessions/focus", { task: taskID, agent });
+  el.removeAttribute("aria-disabled");
+  el.textContent = original;
+  if (!ok) {
+    console.error("acs dashboard: could not jump to the window", body.error);
+  }
 }
 
 // --- selection, keyboard nav & the drawer ---------------------------------
@@ -1073,7 +1300,7 @@ function renderDrawer() {
   if (rel) content.appendChild(rel);
 
   if (task.sessions && task.sessions.length) {
-    content.appendChild(renderDrawerSessions(task.sessions));
+    content.appendChild(renderDrawerSessions(task.id, task.sessions));
   }
 
   content.appendChild(textEl("h3", "Actions", "drawer-section-heading"));
@@ -1127,7 +1354,7 @@ function relationRow(label, ids) {
   return row;
 }
 
-function renderDrawerSessions(sessions) {
+function renderDrawerSessions(taskID, sessions) {
   const box = document.createElement("div");
   box.className = "drawer-sessions";
   box.appendChild(textEl("h3", "Sessions", "drawer-section-heading"));
@@ -1136,7 +1363,10 @@ function renderDrawerSessions(sessions) {
     row.className = "session-row";
     let text = `${s.agent}: ${SESSION_LABEL[s.state] || s.state}`;
     if (s.message) text += ` \u2014 ${s.message}`;
-    row.textContent = text;
+    row.appendChild(document.createTextNode(text));
+    if (s.can_focus && s.ref && sessionIsLive(s.state)) {
+      row.appendChild(renderFocusControl(taskID, s.agent, "button"));
+    }
     box.appendChild(row);
   }
   return box;
@@ -1505,6 +1735,345 @@ function renderNoteBoxStandalone(taskID, to, key, mandatory, onChange) {
   return box;
 }
 
+// --- the event panel (D23, ACS-75) -----------------------------------------
+//
+// One line at the bottom with the latest event; pulled up, a list that
+// fills live, newest first, with filters for task, actor and kind (several
+// values each, an OR — GET /api/events's own comma convention), a text
+// search in the summaries, and a pause that holds the view while events
+// keep arriving. The decision behind every field this file reads —
+// notify, output, the summary itself — is made once, on the server
+// (internal/dashboard/views.go); this file only draws it.
+
+// EVENT_KINDS is the fixed vocabulary of event types the kind filter offers:
+// a static list, not a rule — the same reasoning SESSION_LABEL above
+// already uses for a fixed, small set of engine-defined names.
+const EVENT_KINDS = [
+  "project.created", "task.created", "task.moved", "task.noted", "task.asked",
+  "task.answered", "task.edited", "task.assumed", "task.assumption-acked",
+  "approval.given", "check.ran", "action.ran", "task.linked",
+  "session.spawned", "session.started", "session.waiting", "session.stopped",
+  "session.ended", "session.closed", "session.unwatched", "session.prompt-acked",
+];
+
+const EVENTS_PAGE_SIZE = 50;
+// EVENTS_MEMORY_CAP bounds eventPanel.events for a dashboard left open for
+// a long time: a live event past this count drops the oldest one already
+// held, rather than growing the list forever.
+const EVENTS_MEMORY_CAP = 2000;
+// EVENTS_SENTINEL is larger than any real sequence number: "before" it means
+// "the newest events there are," for the panel's own first load.
+const EVENTS_SENTINEL = Number.MAX_SAFE_INTEGER;
+
+const eventPanel = {
+  open: false,
+  paused: false,
+  pendingCount: 0,
+  loadingMore: false,
+  events: [], // newest first
+  oldestLoaded: null,
+  hasMore: true,
+  latest: null, // the very latest event, regardless of the filters below
+  filters: { task: [], actor: [], kind: [] },
+  search: "",
+};
+
+function eventActorOptions() {
+  const set = new Set(["human", "coordinator", "system"]);
+  for (const a of (state.project && state.project.agents) || []) set.add(a.name);
+  return [...set].sort();
+}
+
+function eventsQueryURL(extra) {
+  const params = new URLSearchParams();
+  if (eventPanel.filters.task.length) params.set("task", eventPanel.filters.task.join(","));
+  if (eventPanel.filters.actor.length) params.set("actor", eventPanel.filters.actor.join(","));
+  if (eventPanel.filters.kind.length) params.set("type", eventPanel.filters.kind.join(","));
+  if (eventPanel.search.trim()) params.set("q", eventPanel.search.trim());
+  for (const [k, v] of Object.entries(extra)) params.set(k, String(v));
+  return `/api/events?${params.toString()}`;
+}
+
+function matchesEventFilters(ev) {
+  const f = eventPanel.filters;
+  if (f.task.length && !f.task.includes(ev.task)) return false;
+  if (f.actor.length && !f.actor.includes(ev.actor)) return false;
+  if (f.kind.length && !f.kind.includes(ev.type)) return false;
+  const search = eventPanel.search.trim().toLowerCase();
+  if (search && !(ev.summary || "").toLowerCase().includes(search)) return false;
+  return true;
+}
+
+// reloadEvents replaces the displayed list with the newest page that
+// matches the current filters: the panel's first load, and every filter or
+// search change after that.
+async function reloadEvents() {
+  const rows = await fetchJSON(eventsQueryURL({ before: EVENTS_SENTINEL, limit: EVENTS_PAGE_SIZE }));
+  eventPanel.events = rows.slice().reverse();
+  eventPanel.oldestLoaded = rows.length ? rows[0].sequence : null;
+  eventPanel.hasMore = rows.length === EVENTS_PAGE_SIZE;
+  if (eventPanel.events.length) eventPanel.latest = eventPanel.events[0];
+  renderEventBar();
+  renderEventList();
+}
+
+// loadOlderEvents is "it loads older events on scroll": the events
+// immediately before what is already loaded, appended without disturbing
+// the rows already on screen or the human's own scroll position.
+async function loadOlderEvents() {
+  if (!eventPanel.hasMore || eventPanel.oldestLoaded == null || eventPanel.loadingMore) return;
+  eventPanel.loadingMore = true;
+  updateEventListFooter();
+  try {
+    const rows = await fetchJSON(eventsQueryURL({ before: eventPanel.oldestLoaded, limit: EVENTS_PAGE_SIZE }));
+    const older = rows.slice().reverse();
+    eventPanel.events = eventPanel.events.concat(older);
+    eventPanel.oldestLoaded = rows.length ? rows[0].sequence : eventPanel.oldestLoaded;
+    eventPanel.hasMore = rows.length === EVENTS_PAGE_SIZE;
+    appendEventRows(older);
+  } catch (err) {
+    console.error("acs dashboard: could not load older events", err);
+  } finally {
+    eventPanel.loadingMore = false;
+    updateEventListFooter();
+  }
+}
+
+// onStreamEvent is every SSE frame, parsed: it always updates the
+// collapsed bar's own "latest event" line and runs the notify decision
+// (maybeNotify), whether or not the panel is open. While paused, it only
+// counts; unpaused and open, a matching event is prepended live, with no
+// full list rebuild — the same reasoning [loadOlderEvents] appends rather
+// than reloads.
+function onStreamEvent(ev) {
+  eventPanel.latest = ev;
+  maybeNotify(ev);
+  if (eventPanel.paused) {
+    eventPanel.pendingCount++;
+    renderEventBar();
+    return;
+  }
+  renderEventBar();
+  if (!matchesEventFilters(ev)) return;
+  eventPanel.events.unshift(ev);
+  if (eventPanel.events.length > EVENTS_MEMORY_CAP) {
+    eventPanel.events.length = EVENTS_MEMORY_CAP;
+    eventPanel.hasMore = true; // there is more than what is kept in memory now
+  }
+  if (eventPanel.open) {
+    const list = document.getElementById("event-list");
+    if (list) list.prepend(renderEventRow(ev));
+  }
+}
+
+function formatEventTime(iso) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+}
+
+// renderEventRow builds one row of the event list: time, kind, summary, and
+// — for a check.ran event, or a failed action.ran event, both of which
+// carry an output tail the summary never does in full — an expandable
+// output block. Clicking the row selects its own task, unless the click
+// came from inside the expand control.
+function renderEventRow(ev) {
+  const li = document.createElement("li");
+  li.className = "event-row";
+  li.dataset.sequence = String(ev.sequence);
+  li.appendChild(textEl("span", formatEventTime(ev.time), "event-row-time"));
+  li.appendChild(textEl("span", ev.type, "event-row-kind"));
+
+  if (ev.output) {
+    const details = document.createElement("details");
+    details.className = "event-row-summary";
+    details.appendChild(textEl("summary", ev.summary));
+    const pre = document.createElement("pre");
+    pre.className = "event-row-output";
+    pre.textContent = ev.output;
+    details.appendChild(pre);
+    li.appendChild(details);
+  } else if (ev.type === "check.ran" || ev.type === "action.ran") {
+    const details = document.createElement("details");
+    details.className = "event-row-summary";
+    details.appendChild(textEl("summary", ev.summary));
+    li.appendChild(details);
+  } else {
+    li.appendChild(textEl("span", ev.summary, "event-row-summary"));
+  }
+
+  if (ev.task) {
+    li.addEventListener("click", (e) => {
+      if (e.target.closest("details")) return; // let the expand control toggle on its own
+      focusTask(ev.task);
+    });
+  } else {
+    li.classList.add("event-row-no-task");
+  }
+  return li;
+}
+
+function appendEventRows(rows) {
+  const list = document.getElementById("event-list");
+  if (!list) return;
+  const footer = list.querySelector(".event-list-load-more");
+  if (footer) footer.remove();
+  for (const ev of rows) list.appendChild(renderEventRow(ev));
+  updateEventListFooter();
+}
+
+function updateEventListFooter() {
+  const list = document.getElementById("event-list");
+  if (!list) return;
+  let footer = list.querySelector(".event-list-load-more");
+  if (eventPanel.hasMore) {
+    if (!footer) {
+      footer = document.createElement("li");
+      footer.className = "event-list-load-more";
+      list.appendChild(footer);
+    }
+    footer.textContent = eventPanel.loadingMore ? "loading…" : "scroll for more";
+  } else if (footer) {
+    footer.remove();
+  }
+}
+
+function renderEventList() {
+  const list = document.getElementById("event-list");
+  if (!list) return;
+  list.innerHTML = "";
+  if (!eventPanel.events.length) {
+    list.appendChild(textEl("li", "no events match.", "event-list-empty"));
+    return;
+  }
+  for (const ev of eventPanel.events) list.appendChild(renderEventRow(ev));
+  updateEventListFooter();
+}
+
+function renderEventBar() {
+  const latest = document.getElementById("event-bar-latest");
+  if (latest) {
+    latest.textContent = (eventPanel.latest && eventPanel.latest.summary) || "no events yet";
+  }
+  const bar = document.getElementById("event-bar");
+  if (bar) bar.setAttribute("aria-expanded", String(eventPanel.open));
+
+  let pending = document.getElementById("event-bar-pending");
+  if (eventPanel.paused && eventPanel.pendingCount > 0) {
+    if (!pending && bar) {
+      pending = document.createElement("span");
+      pending.id = "event-bar-pending";
+      pending.className = "event-bar-pending";
+      bar.appendChild(pending);
+    }
+    if (pending) pending.textContent = `+${eventPanel.pendingCount} new`;
+  } else if (pending) {
+    pending.remove();
+  }
+}
+
+// populateMultiSelect rebuilds select's own <option>s only when the option
+// set itself changed, so choosing a value does not fight the browser's own
+// scroll position inside an open multi-select.
+function populateMultiSelect(select, options, selectedValues) {
+  const selectedSet = new Set(selectedValues);
+  const current = Array.from(select.options).map((o) => o.value);
+  const same = current.length === options.length && current.every((v, i) => v === options[i].value);
+  if (!same) {
+    select.innerHTML = "";
+    for (const opt of options) {
+      const o = document.createElement("option");
+      o.value = opt.value;
+      o.textContent = opt.label;
+      select.appendChild(o);
+    }
+  }
+  for (const o of select.options) o.selected = selectedSet.has(o.value);
+}
+
+function getSelectedValues(select) {
+  return Array.from(select.selectedOptions).map((o) => o.value);
+}
+
+// renderEventFilters refreshes the three filter selects' own options from
+// what is already loaded — the project's own tasks and agent types, plus
+// the fixed EVENT_KINDS vocabulary — never a request of its own.
+function renderEventFilters() {
+  const taskSelect = document.getElementById("event-filter-task");
+  const actorSelect = document.getElementById("event-filter-actor");
+  const kindSelect = document.getElementById("event-filter-kind");
+  if (!taskSelect || !actorSelect || !kindSelect) return;
+  populateMultiSelect(
+    taskSelect,
+    (state.tasks || []).map((t) => ({ value: t.id, label: `${t.id} — ${t.title}` })),
+    eventPanel.filters.task
+  );
+  populateMultiSelect(
+    actorSelect,
+    eventActorOptions().map((a) => ({ value: a, label: a })),
+    eventPanel.filters.actor
+  );
+  populateMultiSelect(
+    kindSelect,
+    EVENT_KINDS.map((k) => ({ value: k, label: k })),
+    eventPanel.filters.kind
+  );
+}
+
+function toggleEventPanel() {
+  eventPanel.open = !eventPanel.open;
+  const panel = document.getElementById("event-panel");
+  if (panel) panel.hidden = !eventPanel.open;
+  renderEventBar();
+  if (eventPanel.open) {
+    renderEventList();
+  }
+}
+
+function wireEventPanel() {
+  const bar = document.getElementById("event-bar");
+  if (bar) bar.addEventListener("click", toggleEventPanel);
+
+  const onFilterChange = (key) => (e) => {
+    eventPanel.filters[key] = getSelectedValues(e.target);
+    reloadEvents().catch((err) => console.error("acs dashboard: could not load events", err));
+  };
+  document.getElementById("event-filter-task")?.addEventListener("change", onFilterChange("task"));
+  document.getElementById("event-filter-actor")?.addEventListener("change", onFilterChange("actor"));
+  document.getElementById("event-filter-kind")?.addEventListener("change", onFilterChange("kind"));
+
+  const search = document.getElementById("event-search");
+  search?.addEventListener(
+    "input",
+    debounce((e) => {
+      eventPanel.search = e.target.value;
+      reloadEvents().catch((err) => console.error("acs dashboard: could not load events", err));
+    }, 300)
+  );
+
+  document.getElementById("event-pause-toggle")?.addEventListener("change", (e) => {
+    eventPanel.paused = e.target.checked;
+    if (!eventPanel.paused) {
+      eventPanel.pendingCount = 0;
+      reloadEvents().catch((err) => console.error("acs dashboard: could not load events", err));
+    }
+    renderEventBar();
+  });
+
+  document.getElementById("event-filter-clear")?.addEventListener("click", () => {
+    eventPanel.filters = { task: [], actor: [], kind: [] };
+    eventPanel.search = "";
+    if (search) search.value = "";
+    renderEventFilters();
+    reloadEvents().catch((err) => console.error("acs dashboard: could not load events", err));
+  });
+
+  document.getElementById("event-list")?.addEventListener("scroll", (e) => {
+    const el = e.target;
+    if (el.scrollTop + el.clientHeight >= el.scrollHeight - 40) loadOlderEvents();
+  });
+}
+
 // --- live stream -----------------------------------------------------------
 
 function setLiveState(s) {
@@ -1515,7 +2084,14 @@ function connectStream() {
   const es = new EventSource("/api/stream");
   es.onopen = () => setLiveState("live");
   es.onerror = () => setLiveState("lost");
-  es.onmessage = () => {
+  es.onmessage = (msg) => {
+    let ev = null;
+    try {
+      ev = JSON.parse(msg.data);
+    } catch (err) {
+      console.error("acs dashboard: could not parse a stream event", err);
+    }
+    if (ev) onStreamEvent(ev);
     loadAll().catch((err) => console.error("acs dashboard: refresh failed", err));
   };
 }
@@ -1589,6 +2165,11 @@ function wireControls() {
     drawDependencyOverlay();
   }, 150));
   wireKeyboard();
+
+  document.getElementById("notify-toggle")?.addEventListener("click", () => {
+    onNotifyToggleClick().catch((err) => console.error("acs dashboard: notification permission failed", err));
+  });
+  wireEventPanel();
 }
 
 function debounce(fn, ms) {
@@ -1602,9 +2183,12 @@ function debounce(fn, ms) {
 applyThemeOverride();
 ensureMarkers();
 wireControls();
+renderNotifyToggle();
 loadAll()
   .then(applyDeepLinkOverride)
   .then(connectStream)
+  .then(reloadEvents)
+  .then(applyEventDeepLinkOverride)
   .catch((err) => {
     console.error("acs dashboard: initial load failed", err);
     setLiveState("lost");

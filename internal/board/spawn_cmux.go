@@ -189,6 +189,13 @@ func (c CmuxBackend) Find(ctx context.Context, title string) (string, bool, erro
 	return "", false, nil
 }
 
+// Focus selects ref's own workspace, bringing it to the front: cmux's own
+// window comes forward with it. See [Focuser].
+func (c CmuxBackend) Focus(ctx context.Context, ref string) error {
+	_, err := c.run(ctx, "select-workspace", "--workspace", ref)
+	return err
+}
+
 // Confirm reads ref's screen, retrying a few times: a workspace that was
 // just created is not always ready right away.
 func (c CmuxBackend) Confirm(ctx context.Context, ref string) (bool, error) {

@@ -58,6 +58,34 @@ func TestCmuxBackendFind(t *testing.T) {
 	}
 }
 
+func TestCmuxBackendFocus(t *testing.T) {
+	var gotArgs []string
+	b := CmuxBackend{run: func(_ context.Context, args ...string) (string, error) {
+		gotArgs = args
+		return "", nil
+	}}
+	if err := b.Focus(context.Background(), "workspace:12"); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"select-workspace", "--workspace", "workspace:12"}
+	if strings.Join(gotArgs, " ") != strings.Join(want, " ") {
+		t.Errorf("Focus ran %v, want %v", gotArgs, want)
+	}
+}
+
+func TestCmuxBackendFocusPropagatesAnError(t *testing.T) {
+	b := CmuxBackend{run: func(context.Context, ...string) (string, error) {
+		return "", errors.New("no such workspace")
+	}}
+	if err := b.Focus(context.Background(), "workspace:99"); err == nil {
+		t.Error("Focus must propagate the backend's own error")
+	}
+}
+
+// A [CmuxBackend] must implement [Focuser]: it is what makes the dashboard's
+// "jump to a window" button appear for a cmux-backed session.
+var _ Focuser = CmuxBackend{}
+
 func TestCmuxBackendCallerRef(t *testing.T) {
 	b := CmuxBackend{getenv: func(k string) string {
 		if k == "CMUX_WORKSPACE_ID" {

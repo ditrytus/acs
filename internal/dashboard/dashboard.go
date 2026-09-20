@@ -25,6 +25,11 @@ type Server struct {
 	origin   string
 	http     *http.Server
 	hub      *hub
+
+	// focus is [board.Project.Focus] by default; a test overrides it to
+	// exercise [Server.handleFocus] without a real [board.Backend] — the
+	// same reasoning [board.Project]'s own backendByName test seam uses.
+	focus func(ctx context.Context, t *board.Task, agent string) error
 }
 
 // New returns a dashboard for p, listening on 127.0.0.1:port. Port 0 asks
@@ -53,6 +58,7 @@ func newServer(p *board.Project, ln net.Listener) (*Server, error) {
 		origin:   fmt.Sprintf("http://127.0.0.1:%d", addr.Port),
 		hub:      h,
 	}
+	s.focus = p.Focus
 	s.http = &http.Server{Handler: guard(s.origin)(s.routes())}
 	return s, nil
 }
@@ -100,6 +106,7 @@ func (s *Server) routes() *http.ServeMux {
 	mux.HandleFunc("POST /api/tasks/{id}/ack", s.handleAck)
 	mux.HandleFunc("POST /api/tasks/{id}/note", s.handleNote)
 	mux.HandleFunc("POST /api/tasks/{id}/priority", s.handlePriority)
+	mux.HandleFunc("POST /api/sessions/focus", s.handleFocus)
 	return mux
 }
 
