@@ -172,7 +172,11 @@ type Tracker struct {
 // wait` armed at the end of every turn; the default is false. PromptMode is
 // [PromptModeReplace] or empty; empty means a level's own prose appends to
 // its composed prompt, the same as every other level's. See
-// [Profile.AgentProse].
+// [Profile.AgentProse]. CompactAt is a whole number from 1 to 100, or nil
+// for a type whose sessions compact on their harness's own schedule; a
+// session's harness lowers its own auto-compact threshold to this percent
+// of its context, if it has a way to at all — see
+// [harness.Harness.CompactAtEnv].
 type Agent struct {
 	Model      string `yaml:"model"`
 	Prompt     string `yaml:"prompt"`
@@ -182,6 +186,7 @@ type Agent struct {
 	Scope      string `yaml:"scope"`
 	Cwd        string `yaml:"cwd"`
 	Watch      bool   `yaml:"watch"`
+	CompactAt  *int   `yaml:"compact_at"`
 
 	// dir is the directory of the profile file, among an extends chain,
 	// that last set this agent type: [Profile.AgentPromptPath] resolves
@@ -625,6 +630,9 @@ func (p *Profile) Validate() error {
 		}
 		if a.PromptMode != "" && a.PromptMode != PromptModeReplace {
 			add("agents.%s: prompt_mode %q is not known (known: %s)", name, a.PromptMode, PromptModeReplace)
+		}
+		if a.CompactAt != nil && (*a.CompactAt < 1 || *a.CompactAt > 100) {
+			add("agents.%s: compact_at must be a whole number from 1 to 100", name)
 		}
 	}
 	if _, ok := p.Agents[ActorCoordinator]; !ok {

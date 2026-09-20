@@ -7,7 +7,43 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/ditrytus/acs/internal/harness"
+	"github.com/ditrytus/acs/internal/promptkind"
 )
+
+// noCompactHarness is a second, fully inert [harness.Harness], registered
+// only so [TestCheckWarnsAboutAnUnsupportedCompactAt] can prove `acs
+// check`'s own warning for a profile that sets compact_at on an agent type
+// whose harness has no way to act on it.
+type noCompactHarness struct{}
+
+func (noCompactHarness) Name() string                                     { return "no-compact-harness" }
+func (noCompactHarness) Launch(harness.LaunchPlan) ([]harness.Arg, error) { return nil, nil }
+func (noCompactHarness) ValidateModel(string) error                       { return nil }
+func (noCompactHarness) PermissionModes() []string                        { return []string{"auto"} }
+func (noCompactHarness) DefaultPermissionMode() string                    { return "auto" }
+func (noCompactHarness) ValidatePermissionMode(string) error              { return nil }
+func (noCompactHarness) DetectSession(func(string) string) (string, bool) {
+	return "", false
+}
+func (noCompactHarness) HookDir(harness.HookKind) (string, error)    { return "", nil }
+func (noCompactHarness) HookScriptName() string                      { return "" }
+func (noCompactHarness) DefaultHookDir() (string, error)             { return "", nil }
+func (noCompactHarness) HookScript(harness.HookKind) ([]byte, error) { return nil, nil }
+func (noCompactHarness) IsHookScript([]byte) bool                    { return false }
+func (noCompactHarness) ParseHook(harness.HookKind, []byte) (harness.HookData, error) {
+	return harness.HookData{}, nil
+}
+func (noCompactHarness) PromptSection(promptkind.Kind) (string, error) { return "", nil }
+func (noCompactHarness) RefuseStop(stdin []byte, reason string) ([]byte, bool, error) {
+	return nil, false, nil
+}
+func (noCompactHarness) CompactAtEnv(int) (string, string, bool) { return "", "", false }
+
+func init() {
+	harness.Register("no-compact-harness", noCompactHarness{})
+}
 
 // captureStderr runs fn with os.Stderr redirected, and returns what it wrote.
 func captureStderr(t *testing.T, fn func() error) (string, error) {
@@ -88,6 +124,44 @@ func TestCheckPrintsNoWarningForTheMapForm(t *testing.T) {
 	}
 	if errOut != "" {
 		t.Errorf("stderr = %q, want no warning: examples/personal/profile.yaml is already the map form", errOut)
+	}
+}
+
+// TestCheckWarnsAboutAnUnsupportedCompactAt proves the behaviour the profile
+// reference documents: compact_at for an agent type whose harness cannot
+// act on it is a warning, not a validation error — the profile still loads,
+// but `acs check` names the agent type and its harness.
+func TestCheckWarnsAboutAnUnsupportedCompactAt(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "profile.yaml")
+	body := `
+profile: no-compact-test
+harness: no-compact-harness
+agents:
+  dev: {model: x, compact_at: 50}
+task_types: {feature: w}
+workflows:
+  w:
+    statuses:
+      new:  {category: todo, owner: dev}
+      done: {category: done, final: true}
+    transitions:
+      finish: {from: new, to: done, restrict: dev}
+`
+	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	errOut, runErr := captureStderr(t, func() error {
+		_, err := captureStdout(t, func() error { return runCheck("", []string{path}) })
+		return err
+	})
+	if runErr != nil {
+		t.Fatal(runErr)
+	}
+	want := `agents.dev: harness "no-compact-harness" has no compact_at control`
+	if !strings.Contains(errOut, want) {
+		t.Errorf("stderr = %q, want it to contain %q", errOut, want)
 	}
 }
 

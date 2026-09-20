@@ -55,6 +55,26 @@ Code, `AskUserQuestion`, with a `--disallowedTools` flag. The only way
 such a session can ask a human anything is `acs ask`, which the board
 shows; see [Interrupts](concepts.md#interrupts).
 
+## Early compaction
+
+`compact_at:` in the [Agent](profile-reference.md#agents) fields, a whole
+number from 1 to 100, makes an agent type's own sessions compact their
+context well before they would on the harness's own schedule: `acs spawn`,
+the `agent.spawn` action and `acs start` all set it, at launch, for the
+session they start. For Claude Code, this becomes
+`CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=<N>` in the session's own environment,
+which can only lower the threshold, never raise it. A harness with no such
+control ignores the field; `acs check` warns about it, as a warning, not an
+error, naming the agent type and its harness.
+
+This exists for an agent type whose session costs more the longer it runs
+and does not need its own history — the coordinator, in a personal profile,
+since the board already holds the state, and [the session-start
+hook](#after-a-compaction-a-resume-or-a-clear) hands a resumed or
+compacted session its current instructions back. Triggering a compaction
+from outside a session is not possible; a lower threshold is the one lever
+there is.
+
 ## Workspace groups
 
 On the cmux backend, every session a project spawns opens under one

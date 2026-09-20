@@ -106,6 +106,10 @@ func (fakeHarness) RefuseStop(stdin []byte, reason string) ([]byte, bool, error)
 	return []byte(fakeStopRefusalOutput + reason), in.StopHookActive, nil
 }
 
+// CompactAtEnv reports that fakeHarness has no compact-at control at all,
+// standing in for a harness with none.
+func (fakeHarness) CompactAtEnv(int) (string, string, bool) { return "", "", false }
+
 func init() {
 	harness.Register(fakeHarnessName, fakeHarness{})
 }
@@ -224,6 +228,9 @@ func TestPlanSpawn(t *testing.T) {
 	}
 	if plan.Message != "You are the developer of T-1. Start with: acs show T-1" {
 		t.Errorf("Message = %q", plan.Message)
+	}
+	if plan.CompactAt != 42 {
+		t.Errorf("CompactAt = %d, want 42, the developer's own compact_at", plan.CompactAt)
 	}
 	want := map[string]string{"ACS_AGENT": "developer", "ACS_TASK": "T-1", "ACS_BOARD": p.Root}
 	for k, v := range want {
@@ -408,6 +415,42 @@ func TestSpawnRecordsASessionSpawnedEvent(t *testing.T) {
 	}
 }
 
+// TestSpawnRecordsTheSessionSpawnedCompactAt proves that the session.spawned
+// event carries the agent type's own compact_at (testdata/spawn/profile.yaml
+// gives developer 42), the same fact [SpawnPlan.CompactAt] resolved for the
+// launcher script.
+func TestSpawnRecordsTheSessionSpawnedCompactAt(t *testing.T) {
+	p := spawnProject(t)
+	task := spawnableTask(t, p, "in-progress")
+	b := &fakeBackend{name: "fake", startRef: "workspace:23", confirmOK: true}
+
+	if _, err := p.Spawn(context.Background(), developer, b, task, t.TempDir(), "", false); err != nil {
+		t.Fatal(err)
+	}
+
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var found bool
+	for _, e := range s.Tasks[task.ID].Events {
+		if e.ShortType() != TypeSessionSpawned {
+			continue
+		}
+		var d SessionSpawned
+		if err := e.DecodeData(&d); err != nil {
+			t.Fatal(err)
+		}
+		found = true
+		if d.CompactAt != 42 {
+			t.Errorf("session.spawned CompactAt = %d, want 42", d.CompactAt)
+		}
+	}
+	if !found {
+		t.Fatal("no session.spawned event")
+	}
+}
+
 // TestSpawnRecordsTheGroupTheBackendReports proves the wiring end to end:
 // [Project.decideAndSpawn] hands the backend a plan with the project's
 // default group name (no backends section at all, in testdata/spawn's
@@ -556,6 +599,33 @@ func TestSpawnWritesThePromptAndTheLauncherScript(t *testing.T) {
 	}
 	if !strings.Contains(string(ignore), "/"+PromptDir+"\n") {
 		t.Errorf(".gitignore = %q, want it to ignore /%s", ignore, PromptDir)
+	}
+}
+
+// TestSpawnLauncherScriptOmitsCompactAtWhenTheProfileSetsNone is
+// [TestSpawnWritesThePromptAndTheLauncherScript]'s own negative case: the
+// golden file it checks proves the launcher script has the harness's
+// compact-at variable when testdata/spawn/profile.yaml's developer sets
+// compact_at: 42; this test proves the same script has no such variable at
+// all for tester, whose entry sets none.
+func TestSpawnLauncherScriptOmitsCompactAtWhenTheProfileSetsNone(t *testing.T) {
+	p := spawnProject(t)
+	b := &fakeBackend{name: "fake", startRef: "workspace:14"}
+
+	res, err := p.Spawn(context.Background(), developer, b, spawnableTask(t, p, "in-testing"), t.TempDir(), "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Plan.CompactAt != 0 {
+		t.Errorf("Plan.CompactAt = %d, want 0: tester's own profile entry sets no compact_at", res.Plan.CompactAt)
+	}
+
+	script, err := os.ReadFile(res.Plan.ScriptFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(script), "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE") {
+		t.Errorf("script = %q, want no compact-at variable at all", script)
 	}
 }
 
