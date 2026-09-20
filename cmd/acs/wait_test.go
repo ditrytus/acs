@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -78,7 +77,7 @@ func TestRunWaitPrintsEventsAndNextLineOnMatch(t *testing.T) {
 	if !strings.Contains(out, "go ahead") {
 		t.Errorf("output = %q, want the coordinator's note", out)
 	}
-	want := fmt.Sprintf("next: acs wait --after %d\n", after+1)
+	want := "next: acs wait\n"
 	if !strings.HasSuffix(out, want) {
 		t.Errorf("output = %q, want it to end with %q", out, want)
 	}
@@ -106,18 +105,14 @@ func TestRunWaitIgnoresTheCallersOwnEvent(t *testing.T) {
 	if !errors.Is(runErr, errWaitTimeout) {
 		t.Fatalf("err = %v, want errWaitTimeout: the caller's own note must not match", runErr)
 	}
-	if out != "next: acs wait --after "+strconv.Itoa(after+1)+"\n" {
+	if out != "next: acs wait --timeout 20ms\n" {
 		t.Errorf("output = %q", out)
 	}
 }
 
 func TestRunWaitTimesOutAndPrintsOnlyTheNextLine(t *testing.T) {
-	p, root := newWaitProject(t)
-	s, err := p.State()
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := fmt.Sprintf("next: acs wait --after %d\n", s.Events[len(s.Events)-1].Seq())
+	_, root := newWaitProject(t)
+	want := "next: acs wait --timeout 20ms\n"
 
 	t.Setenv("ACS_AGENT", "developer")
 	out, runErr := captureStdout(t, func() error {
@@ -199,6 +194,264 @@ func TestRunWaitRefusesANegativeAfter(t *testing.T) {
 	if err := runWait(root, []string{"--after", "-2"}); err == nil {
 		t.Error("a negative --after must be an error")
 	}
+}
+
+// TestRunWaitWithNoCursorAndNoAfterUsesTheLogsEnd covers the first-run case:
+// with nothing stored yet, a plain `acs wait` behaves as it always has — an
+// event already in the log does not match — and it then creates the cursor
+// for next time.
+func TestRunWaitWithNoCursorAndNoAfterUsesTheLogsEnd(t *testing.T) {
+	p, root := newWaitProject(t)
+	task, err := p.CreateTask(board.Actor{Name: "human"}, board.NewTask{Title: "work", Type: "feature"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := p.NoteTask(board.Actor{Name: "developer"}, task.ID, "already there"); err != nil {
+		t.Fatal(err)
+	}
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	logEnd := s.Events[len(s.Events)-1].Seq()
+
+	if _, ok, err := p.ReadCursor("coordinator"); err != nil || ok {
+		t.Fatalf("no cursor must be stored yet: ok=%v err=%v", ok, err)
+	}
+
+	t.Setenv("ACS_AGENT", "coordinator")
+	out, runErr := captureStdout(t, func() error {
+		return runWait(root, []string{"--timeout", "20ms"})
+	})
+	if !errors.Is(runErr, errWaitTimeout) {
+		t.Fatalf("err = %v, want errWaitTimeout", runErr)
+	}
+	if strings.Contains(out, "already there") {
+		t.Errorf("output = %q, an event already in the log before the first wait must not match", out)
+	}
+
+	seq, ok, err := p.ReadCursor("coordinator")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !ok || seq != logEnd {
+		t.Errorf("cursor = %d, %v; want %d, true: the first wait must create the cursor at the log's end", seq, ok, logEnd)
+	}
+}
+
+// TestRunWaitWithNoAfterContinuesFromTheStoredCursor is the core of ACS-67:
+// a plain `acs wait`, run again for the same agent type — a fresh process,
+// as after a coordinator restart — picks up an event that landed while
+// nothing watched, instead of starting from the log's new end.
+func TestRunWaitWithNoAfterContinuesFromTheStoredCursor(t *testing.T) {
+	p, root := newWaitProject(t)
+	task, err := p.CreateTask(board.Actor{Name: "human"}, board.NewTask{Title: "work", Type: "feature"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv("ACS_AGENT", "coordinator")
+	out1, err1 := captureStdout(t, func() error {
+		return runWait(root, []string{"--timeout", "20ms"})
+	})
+	if !errors.Is(err1, errWaitTimeout) {
+		t.Fatalf("first wait err = %v, want errWaitTimeout", err1)
+	}
+	if strings.Contains(out1, "go ahead") {
+		t.Fatalf("first wait must see nothing yet: %q", out1)
+	}
+
+	// An event lands with nobody watching.
+	if err := p.NoteTask(board.Actor{Name: "developer"}, task.ID, "go ahead"); err != nil {
+		t.Fatal(err)
+	}
+
+	// A second, unrelated plain wait of the same agent type (no --after)
+	// must return at once with the event that landed between the two.
+	out2, err2 := captureStdout(t, func() error {
+		return runWait(root, []string{"--timeout", "2s"})
+	})
+	if err2 != nil {
+		t.Fatalf("second wait err = %v", err2)
+	}
+	if !strings.Contains(out2, "go ahead") {
+		t.Errorf("second wait output = %q, want the note that landed between the two waits", out2)
+	}
+}
+
+// TestRunWaitAfterOverridesTheStoredCursor checks that an explicit --after
+// still wins over a stored cursor, and that the wait still updates the
+// cursor once it is done.
+func TestRunWaitAfterOverridesTheStoredCursor(t *testing.T) {
+	p, root := newWaitProject(t)
+	task, err := p.CreateTask(board.Actor{Name: "human"}, board.NewTask{Title: "work", Type: "feature"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := p.NoteTask(board.Actor{Name: "developer"}, task.ID, "before the cursor"); err != nil {
+		t.Fatal(err)
+	}
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	pastEvent := s.Events[len(s.Events)-1].Seq()
+
+	t.Setenv("ACS_AGENT", "coordinator")
+	// A stored cursor that is already past the note above, so a plain wait
+	// would not see it.
+	if err := p.WriteCursor("coordinator", pastEvent); err != nil {
+		t.Fatal(err)
+	}
+
+	out, runErr := captureStdout(t, func() error {
+		return runWait(root, []string{"--after", "0"})
+	})
+	if runErr != nil {
+		t.Fatalf("runWait err = %v", runErr)
+	}
+	if !strings.Contains(out, "before the cursor") {
+		t.Errorf("output = %q, want --after 0 to reach past the stored cursor", out)
+	}
+
+	seq, ok, err := p.ReadCursor("coordinator")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !ok || seq != pastEvent {
+		t.Errorf("cursor = %d, %v; want %d, true: the wait must still update the cursor", seq, ok, pastEvent)
+	}
+}
+
+func TestRunWaitCursorPrintsNoCursorWhenNoneStored(t *testing.T) {
+	_, root := newWaitProject(t)
+	t.Setenv("ACS_AGENT", "coordinator")
+	out, err := captureStdout(t, func() error {
+		return runWait(root, []string{"--cursor"})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out != "no cursor\n" {
+		t.Errorf("output = %q, want %q", out, "no cursor\n")
+	}
+}
+
+func TestRunWaitCursorPrintsTheStoredCursorAndWaitingCount(t *testing.T) {
+	p, root := newWaitProject(t)
+	task, err := p.CreateTask(board.Actor{Name: "human"}, board.NewTask{Title: "work", Type: "feature"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cursor := s.Events[len(s.Events)-1].Seq()
+	if err := p.WriteCursor("coordinator", cursor); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.NoteTask(board.Actor{Name: "developer"}, task.ID, "waiting"); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv("ACS_AGENT", "coordinator")
+	out, err := captureStdout(t, func() error {
+		return runWait(root, []string{"--cursor"})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "cursor: " + strconv.Itoa(cursor) + " (1 event(s) waiting)\n"
+	if out != want {
+		t.Errorf("output = %q, want %q", out, want)
+	}
+}
+
+// TestRunWaitResetCursorClearsAsAHuman also covers the "for a human"
+// restriction: no ACS_AGENT and no harness make the caller human.
+func TestRunWaitResetCursorClearsAsAHuman(t *testing.T) {
+	p, root := newWaitProject(t)
+	if err := p.WriteCursor("human", 5); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("ACS_AGENT", "")
+	t.Setenv("CLAUDECODE", "")
+
+	out, err := captureStdout(t, func() error {
+		return runWait(root, []string{"--reset-cursor"})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out != "cursor cleared\n" {
+		t.Errorf("output = %q", out)
+	}
+	if _, ok, err := p.ReadCursor("human"); err != nil || ok {
+		t.Errorf("ok, err = %v, %v; want false, nil", ok, err)
+	}
+}
+
+func TestRunWaitResetCursorSetsAsAHuman(t *testing.T) {
+	p, root := newWaitProject(t)
+	t.Setenv("ACS_AGENT", "")
+	t.Setenv("CLAUDECODE", "")
+
+	out, err := captureStdout(t, func() error {
+		return runWait(root, []string{"--reset-cursor=99"})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out != "cursor set to 99\n" {
+		t.Errorf("output = %q", out)
+	}
+	if seq, ok, err := p.ReadCursor("human"); err != nil || !ok || seq != 99 {
+		t.Errorf("seq, ok, err = %d, %v, %v; want 99, true, nil", seq, ok, err)
+	}
+}
+
+func TestRunWaitResetCursorRefusesAnAgent(t *testing.T) {
+	_, root := newWaitProject(t)
+	t.Setenv("ACS_AGENT", "coordinator")
+	if err := runWait(root, []string{"--reset-cursor"}); err == nil {
+		t.Error("an agent type resetting a cursor must be refused")
+	}
+}
+
+// TestRunWaitRefusesASecondConcurrentWaitOfTheSameAgentType is the CLI end
+// of [board.Project.RecordWait]'s new refusal: two `acs wait` sessions of
+// the same agent type could each read and overwrite the shared cursor.
+func TestRunWaitRefusesASecondConcurrentWaitOfTheSameAgentType(t *testing.T) {
+	p, root := newWaitProject(t)
+
+	t.Setenv("ACS_AGENT", "coordinator")
+	t.Setenv("CLAUDECODE", "1")
+	t.Setenv("CLAUDE_CODE_SESSION_ID", "s-conc-1")
+
+	done := make(chan struct{})
+	go func() {
+		captureStdout(t, func() error {
+			return runWait(root, []string{"--timeout", "500ms"})
+		})
+		close(done)
+	}()
+
+	waitUntil(t, func() bool {
+		live, err := p.LiveWait("s-conc-1")
+		return err == nil && live
+	})
+
+	t.Setenv("CLAUDE_CODE_SESSION_ID", "s-conc-2")
+	err := runWait(root, []string{"--timeout", "20ms"})
+	if err == nil {
+		t.Fatal("a second concurrent wait of the same agent type must be refused")
+	}
+	if !strings.Contains(err.Error(), "s-conc-1") {
+		t.Errorf("err = %v, want it to name the session that already runs", err)
+	}
+
+	<-done
 }
 
 func TestExitCode(t *testing.T) {

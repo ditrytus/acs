@@ -96,19 +96,29 @@ Only one machine can write to a project at a time. To move a project, make a che
 
 `acs wait [--after SEQ] [--timeout DURATION]` stops when the log has a new event from an actor that is not the caller. It prints the new events, then it stops.
 
-A match is an event with a sequence number more than SEQ, from an actor that is not the caller. An event from the actor `system` is always a match. Without `--after`, SEQ is the last sequence number in the log when the command starts. Give the last sequence number that you read as SEQ. Then no event can fall between two waits.
+A match is an event with a sequence number more than SEQ, from an actor that is not the caller. An event from the actor `system` is always a match. Without `--after`, SEQ comes from the stored cursor of the agent type of the caller. With no stored cursor, SEQ is the last sequence number in the log when the command starts.
+
+`acs wait` stores this cursor itself. A sequence number in the memory of the caller is not necessary. It keeps one cursor for each agent type of each project, in a file in `prompts/cursors` in the project root.
+
+Each time `acs wait` stops, it stores the last sequence number that it saw as the new cursor: after a match, after a timeout, and after a run with `--after`. Thus a subsequent plain `acs wait` of the same agent type continues from that point, in a new session too. `--after SEQ` overrides the cursor for that one run only.
 
 If the log has a match when `acs wait` starts, it stops immediately.
 
-On a match, `acs wait` prints each event with a sequence number more than SEQ, in the format of `acs log`. This list can include events from the caller. Then it prints one more line: `next: acs wait --after N`. N is the last sequence number that it printed. The exit code is 0.
+On a match, `acs wait` prints each event with a sequence number more than SEQ, in the format of `acs log`. This list can include events from the caller. Then it prints one more line: `next: acs wait`, plus `--poll` or `--timeout` when the command used them. The exit code is 0.
 
-With `--timeout`, if no match comes before the time ends, `acs wait` prints only the `next:` line. N is then the last sequence number in the log. The exit code is 3. Without `--timeout`, `acs wait` waits with no limit.
+With `--timeout`, if no match comes before the time ends, `acs wait` prints only the `next:` line: `next: acs wait`, plus `--poll` or `--timeout` when the command used them. The exit code is 3. Without `--timeout`, `acs wait` waits with no limit.
 
 `acs wait` reads the log. It does not write to it. It refuses a root with no log, like the other commands.
 
 With `--poll DURATION`, `acs wait` also makes one run of `acs poll` at that interval, while it waits. The minimum value is 30 seconds. A move that a run makes is an event of the actor `system`. Thus, it ends the wait like a match from a different actor. A run with an error does not end the wait. The same error can come from many runs. `acs wait` prints it to stderr one time only.
 
 While it runs inside a harness session, `acs wait` records itself: a file under `prompts/waits` in the project root, named after the session, with the project, the session, the process ID and the start time. It removes the file when it stops. A record whose process no longer runs counts as absent. This is how a Stop hook (below) tells whether a watching session still has a wait armed. Outside a harness session, `acs wait` records nothing.
+
+Two waits of the same agent type cannot operate at the same time. The two waits read and write the same cursor. Thus `acs wait` refuses the second one, and the refusal names the session of the first one, from its wait record.
+
+`acs wait --cursor` prints the stored cursor of the agent type of the caller and how many events follow it, then stops. With no stored cursor, it prints `no cursor`.
+
+`acs wait --reset-cursor` clears the stored cursor of the agent type of the caller. `acs wait --reset-cursor=N` sets it to N. Only a human can do this.
 
 ## acs edit
 
@@ -434,7 +444,7 @@ A new harness is a new package. It implements the interface. It registers itself
 An agent type with `watch: true` (see "Watching", above) must keep a live `acs wait` armed while its session runs: nothing else in ACS reacts to an event on its own, so a watching session that stops with no wait armed goes deaf to the board until a human notices. `acs hook stop` enforces this, for a session whose agent type watches:
 
 - With a live wait recorded for the session (see `acs wait`, above), `acs hook stop` records `session.stopped` as usual, and nothing else happens.
-- With no live wait, `acs hook stop` asks the harness to refuse the stop, with the reason `Arm your wait before you end the turn: acs wait --poll 60s --after N` (N is the log's last sequence; `--poll 60s` is left out when the profile has no triggers). A harness that can refuse a stop makes the session continue instead of ending its turn, and writes nothing else: no event is recorded, because the turn does not really end. A harness that cannot refuse a stop is treated the same as the next point.
+- With no live wait, `acs hook stop` asks the harness to refuse the stop, with the reason `Arm your wait before you end the turn: acs wait --poll 60s` (`--poll 60s` is left out when the profile has no triggers). It names no sequence number: the stored cursor of the session (see `acs wait`, above) tells the next plain `acs wait` where to continue. A harness that can refuse a stop makes the session continue instead of ending its turn, and writes nothing else: no event is recorded, because the turn does not really end. A harness that cannot refuse a stop is treated the same as the next point.
 - If the stop is already a continuation after such a refusal, and there is still no live wait, `acs hook stop` does not refuse it again — that would loop forever. It records `session.stopped` as usual, and also a `session.unwatched` event, with the project as its subject.
 
 `acs show` and `acs list` are not affected by `session.unwatched`. The board's "Needs you" gets an "Unwatched" line instead: "The `AGENT` runs with no wait armed since `TIME`: it reacts to nothing. Wake it, or start it again." The line is not stored: each render checks whether a live wait now exists for that agent type, from any of its sessions, and leaves the line out the moment one does.

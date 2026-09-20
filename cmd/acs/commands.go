@@ -11,7 +11,6 @@ import (
 	"strconv"
 	"strings"
 	"text/tabwriter"
-	"time"
 
 	"github.com/ditrytus/acs/internal/board"
 	"github.com/ditrytus/acs/internal/profile"
@@ -748,57 +747,6 @@ func runLog(dir string, args []string) error {
 	start := max(0, len(events)-*n)
 	for _, e := range events[start:] {
 		fmt.Println(board.Describe(e))
-	}
-	return nil
-}
-
-// errWaitTimeout means that acs wait ended because --timeout elapsed with no
-// match, not because of a failure. main treats it as exit code 3, with no
-// "acs wait: ..." message, because runWait already printed the outcome.
-var errWaitTimeout = errors.New("wait: timeout, no match")
-
-// minWaitPoll is the least interval `acs wait --poll` accepts: a probe can
-// run real commands (for example `gh`), so it must not run too often.
-const minWaitPoll = 30 * time.Second
-
-func runWait(dir string, args []string) error {
-	fs := newFlags("wait")
-	after := fs.Int("after", -1, "sequence to wait after (default: the log's last sequence when the command starts)")
-	timeout := fs.Duration("timeout", 0, "give up with no match after this duration, and exit 3 (default: wait with no limit)")
-	poll := fs.Duration("poll", 0, "run acs poll's pass at this interval while waiting, "+minWaitPoll.String()+" minimum (default: do not poll triggers)")
-	if err := parseNone(fs, args); err != nil {
-		return err
-	}
-	if *after < -1 {
-		return errors.New("--after must be 0 or more")
-	}
-	if *poll > 0 && *poll < minWaitPoll {
-		return fmt.Errorf("--poll must be at least %s", minWaitPoll)
-	}
-	p, a, err := loadWithActor(dir)
-	if err != nil {
-		return err
-	}
-	stopRecordingWait, err := p.RecordWait(a)
-	if err != nil {
-		return err
-	}
-	defer stopRecordingWait()
-
-	opts := board.WaitOptions{Timeout: *timeout, TriggerPoll: *poll, Errors: os.Stderr}
-	if *after >= 0 {
-		opts.After, opts.AfterSet = *after, true
-	}
-	res, err := p.Wait(a, opts)
-	if err != nil {
-		return err
-	}
-	for _, e := range res.Events {
-		fmt.Println(board.Describe(e))
-	}
-	fmt.Printf("next: acs wait --after %d\n", res.Last)
-	if !res.Matched {
-		return errWaitTimeout
 	}
 	return nil
 }
