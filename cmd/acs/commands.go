@@ -779,6 +779,12 @@ func runWait(dir string, args []string) error {
 	if err != nil {
 		return err
 	}
+	stopRecordingWait, err := p.RecordWait(a)
+	if err != nil {
+		return err
+	}
+	defer stopRecordingWait()
+
 	opts := board.WaitOptions{Timeout: *timeout, TriggerPoll: *poll, Errors: os.Stderr}
 	if *after >= 0 {
 		opts.After, opts.AfterSet = *after, true

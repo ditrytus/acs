@@ -1,6 +1,7 @@
 package claudecode
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"slices"
@@ -329,6 +330,62 @@ func TestParseHookStopLeavesTheTailEmptyWhenNeitherSourceHasIt(t *testing.T) {
 
 func TestParseHookRefusesInvalidJSON(t *testing.T) {
 	if _, err := New().ParseHook(harness.HookSessionStart, []byte("not json")); err == nil {
+		t.Error("invalid JSON must be an error")
+	}
+}
+
+// readTestdata reads testdata/name, for the Stop hook payloads that
+// [TestRefuseStop...] tests use: two real captures, from a temporary
+// project whose Stop hook script exited 2 the first time and 0 the second,
+// forcing Claude Code to fire a second Stop with stop_hook_active true
+// (testdata/stop-hook-input.json and
+// testdata/stop-hook-input-continuation.json).
+func readTestdata(t *testing.T, name string) []byte {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join("testdata", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
+func TestRefuseStopWritesABlockDecision(t *testing.T) {
+	stdin := readTestdata(t, "stop-hook-input.json")
+	output, continuation, err := New().RefuseStop(stdin, "arm your wait")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if continuation {
+		t.Error("a fresh Stop hook (stop_hook_active: false) must not be a continuation")
+	}
+	var decision struct {
+		Decision string `json:"decision"`
+		Reason   string `json:"reason"`
+	}
+	if err := json.Unmarshal(output, &decision); err != nil {
+		t.Fatalf("output is not JSON: %v (%s)", err, output)
+	}
+	if decision.Decision != "block" || decision.Reason != "arm your wait" {
+		t.Errorf("decision = %+v, want decision=block, reason=%q", decision, "arm your wait")
+	}
+}
+
+func TestRefuseStopDetectsAContinuationAndWritesNoOutput(t *testing.T) {
+	stdin := readTestdata(t, "stop-hook-input-continuation.json")
+	output, continuation, err := New().RefuseStop(stdin, "arm your wait")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !continuation {
+		t.Error("a Stop hook with stop_hook_active: true must be a continuation")
+	}
+	if output != nil {
+		t.Errorf("output = %q, want nil: refusing a continuation would loop", output)
+	}
+}
+
+func TestRefuseStopRefusesInvalidJSON(t *testing.T) {
+	if _, _, err := New().RefuseStop([]byte("not json"), "x"); err == nil {
 		t.Error("invalid JSON must be an error")
 	}
 }

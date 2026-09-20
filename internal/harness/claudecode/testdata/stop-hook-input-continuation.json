@@ -1,0 +1,13 @@
+{
+	"session_id": "f5a77be7-0a0e-48d2-9fbe-d2d6ec2b15af",
+	"transcript_path": "/tmp/does-not-matter.jsonl",
+	"cwd": "/private/tmp/acs66-stopcapture",
+	"prompt_id": "68fbf10a-67cd-4a8b-ac37-115a8e2b66db",
+	"permission_mode": "auto",
+	"effort": {"level": "xhigh"},
+	"hook_event_name": "Stop",
+	"stop_hook_active": true,
+	"last_assistant_message": "pong",
+	"background_tasks": [],
+	"session_crons": []
+}

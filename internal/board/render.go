@@ -283,6 +283,8 @@ func Describe(e eventlog.Event) string {
 		var d TaskLinked
 		_ = e.DecodeData(&d)
 		return fmt.Sprintf("%s linked **%s** %s: %s", head, e.Subject, d.Kind, d.URL)
+	case TypeSessionUnwatched:
+		return fmt.Sprintf("%s ended a turn with no wait armed, after a refused stop", head)
 	}
 	return fmt.Sprintf("%s %s %s", head, e.ShortType(), e.Subject)
 }

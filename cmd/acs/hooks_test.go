@@ -48,14 +48,14 @@ func TestParseHookKind(t *testing.T) {
 
 func TestDoHookDoesNothingWithoutEnvironment(t *testing.T) {
 	clearHookEnv(t)
-	if err := doHook("", "session-start", []byte(`{}`)); err != nil {
+	if _, err := doHook("", "session-start", []byte(`{}`)); err != nil {
 		t.Errorf("err = %v, want nil", err)
 	}
 }
 
 func TestDoHookRejectsAnUnknownEvent(t *testing.T) {
 	clearHookEnv(t)
-	if err := doHook("", "not-an-event", []byte(`{}`)); err == nil {
+	if _, err := doHook("", "not-an-event", []byte(`{}`)); err == nil {
 		t.Error("an unknown event must be an error")
 	}
 }
@@ -77,7 +77,7 @@ func TestDoHookRecordsAnEventEndToEnd(t *testing.T) {
 	t.Setenv("CLAUDE_CODE_SESSION_ID", "s-cli-1")
 
 	stdin := `{"session_id":"s-cli-1","cwd":"/work","hook_event_name":"SessionStart","source":"startup"}`
-	if err := doHook(root, "session-start", []byte(stdin)); err != nil {
+	if _, err := doHook(root, "session-start", []byte(stdin)); err != nil {
 		t.Fatal(err)
 	}
 

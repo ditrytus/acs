@@ -230,6 +230,45 @@ func (claudeCode) ParseHook(kind harness.HookKind, stdin []byte) (harness.HookDa
 	return data, nil
 }
 
+// stopHookContinuation is the subset of the Stop hook's own JSON input that
+// [claudeCode.RefuseStop] reads: whether this stop is already a
+// continuation after an earlier refusal on the same turn, confirmed by
+// capturing a real payload from a Stop hook that exited 2 and the payload
+// of the Stop hook that followed it (testdata/stop-hook-input.json and
+// testdata/stop-hook-input-continuation.json).
+type stopHookContinuation struct {
+	StopHookActive bool `json:"stop_hook_active"`
+}
+
+// stopDecision is the JSON that [claudeCode.RefuseStop] writes to its own
+// standard output to refuse a Stop hook: confirmed, against a real session,
+// that Claude Code then continues the turn and acts on Reason as its next
+// input.
+type stopDecision struct {
+	Decision string `json:"decision"`
+	Reason   string `json:"reason"`
+}
+
+// RefuseStop reads stdin's own stop_hook_active field. When it is true,
+// RefuseStop reports that this stop is already a continuation after an
+// earlier refusal, and returns no output: refusing it again would loop.
+// Otherwise it returns the JSON that Claude Code's Stop hook reads as a
+// block decision.
+func (claudeCode) RefuseStop(stdin []byte, reason string) ([]byte, bool, error) {
+	var in stopHookContinuation
+	if err := json.Unmarshal(stdin, &in); err != nil {
+		return nil, false, fmt.Errorf("decoding the Stop hook input: %w", err)
+	}
+	if in.StopHookActive {
+		return nil, true, nil
+	}
+	output, err := json.Marshal(stopDecision{Decision: "block", Reason: reason})
+	if err != nil {
+		return nil, false, err
+	}
+	return output, false, nil
+}
+
 // transcriptEntry is one line of a Claude Code transcript file: a JSONL
 // file where each line is either an assistant or a user turn. An assistant
 // turn's content is an array of blocks; only "text" blocks hold the

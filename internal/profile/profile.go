@@ -132,7 +132,8 @@ type Tracker struct {
 // the type at once, across every workflow; nil means no limit. Scope is
 // [ScopeTask] or [ScopeProject]; the empty value means [ScopeTask]. Cwd is
 // [CwdTask] or [CwdRoot]; the empty value means [CwdTask]. See
-// [Agent.CwdMode].
+// [Agent.CwdMode]. Watch marks a type whose session must keep a live `acs
+// wait` armed at the end of every turn; the default is false.
 type Agent struct {
 	Model   string `yaml:"model"`
 	Prompt  string `yaml:"prompt"`
@@ -140,6 +141,7 @@ type Agent struct {
 	Limit   *int   `yaml:"limit"`
 	Scope   string `yaml:"scope"`
 	Cwd     string `yaml:"cwd"`
+	Watch   bool   `yaml:"watch"`
 }
 
 // IsProjectScope reports whether a serves the whole project rather than one
