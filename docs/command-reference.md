@@ -119,7 +119,8 @@ acs show ID [-o text|yaml|json] [--history-full] [--sections LIST] [--color auto
 ```
 
 Shows one task, and the transitions the caller can do from it now, with
-the reason beside each one that is blocked. `-o` defaults to `text`.
+the reason beside each one that is blocked. `-o` (or `--output`) defaults
+to `text`.
 `--history-full` also prints the old and the new value of each field an
 edit changed, and the full old body. `--sections` picks, and orders, the
 sections the text or structured output prints — see
@@ -242,6 +243,31 @@ otherwise pick by machine. See [Agents](agents.md#spawning-a-session).
 ```
 $ ACS_BACKEND=none acs spawn DEMO-1
 acs-demo-DEMO-1-developer: not started (ACS_BACKEND=none) none:1 on none (harness claude-code, /tmp/demo)
+```
+
+## `acs start`
+
+```
+acs start TYPE [--permission-mode MODE] [--force-new]
+```
+
+Starts the session for a project-scope agent type: the coordinator,
+always, or a different one the profile declares, such as an architect.
+Human only, and only from a real terminal — refuses when the calling
+shell belongs to an agent session. Refuses a task-scope agent type too,
+since there is no task for it to own. Unlike `acs spawn`, it never finds
+and reuses a live session silently: a second `acs start TYPE` refuses,
+naming the session it already recorded. `--permission-mode` picks the
+session's permission mode; the default depends on the harness.
+`--force-new` skips the live-session check, for a session that hangs.
+`ACS_BACKEND=cmux|terminal|none` overrides the backend `acs start` would
+otherwise pick by machine, the way it does for `acs spawn`. See
+[Start a new project](start-a-project.md#start-the-coordinator) and
+[Agents](agents.md#starting-the-coordinator).
+
+```
+$ ACS_BACKEND=none acs start coordinator
+acs-demo-coordinator: not started (ACS_BACKEND=none) none:1 on none (harness claude-code)
 ```
 
 ## `acs dashboard`
@@ -700,7 +726,7 @@ once is an AND. `--status`, `--owner` and `--type` are shortcuts for
 | `id`, `title`, `type`, `workflow`, `status`, `category`, `owner` | One value; `=`/`!=` match it in full, `~` matches part of it. |
 | `priority` | As text; `priority=1` keeps priority 1, `priority=none` keeps a task with none. |
 | `blocked_by`, `blocks`, `waits_for` | A list of task IDs; `=`/`~` match if one element matches, `!=` if none does. |
-| `has_link` | The kinds of a task's links; `=`/`~` match if one kind matches. |
+| `has_link` | The kinds of a task's links; `=`/`~` match if one kind matches, `!=` if none does. |
 | `open_blockers` | `true` or `false`, with `=`/`!=` only: whether the task has an undone blocker. |
 
 An unknown key is an error that lists the known ones. The filter runs

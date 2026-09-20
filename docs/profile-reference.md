@@ -3,24 +3,29 @@
 A profile is a YAML file. It is parsed strictly: an unknown field is an
 error, so a typo cannot pass silently. This chapter names every field the
 engine reads. `internal/profile/testdata/full.yaml`, in the repository,
-uses every one of them in one file, including the fields the engine
-parses but does not run yet (below).
+uses most of them in one file, including the fields the engine parses
+but does not run yet (below).
 
 ## Finding a profile
 
-`acs init --profile REF` writes a fresh project profile whose own
-`extends: REF` line resolves the reference the same way a profile's own
-`extends: NAME` always does:
+A reference that is a path resolves the same way everywhere it appears —
+`acs.yaml`'s own `profile:` field, a profile's own `extends: NAME`, and
+the `REF` of `acs init --profile REF` (which only ever writes `REF`
+into the new profile's own `extends:` line; `acs init` does not resolve
+it itself):
 
 | Form of the reference | Resolves to |
 |---|---|
 | Starts with `~/` | That path, under the caller's home directory. |
-| Contains a `/`, or ends in `.yaml` | That path, relative to the directory of the file that named it (the current directory, for `acs init`). |
-| Anything else, a bare name | `~/.config/acs/profiles/NAME/profile.yaml`. |
+| Contains a `/`, or ends in `.yaml` | That path, relative to the directory of the file that named it (the project root, for `acs.yaml`'s own `profile:` field). |
 
-An `extends:` chain can also search `ACS_PROFILE_PATH`, a colon-separated
-list of directories, each tried as `DIR/NAME/profile.yaml` or
-`DIR/NAME.yaml`, for a bare name that is not under `~/.config/acs/profiles`.
+A bare name — anything else — resolves differently in the two places
+that accept one:
+
+| Reference | Resolves to |
+|---|---|
+| `acs.yaml`'s own `profile:` field | Always `~/.config/acs/profiles/NAME/profile.yaml`. |
+| A profile's own `extends: NAME` | The first of `NAME/profile.yaml` or `NAME.yaml` that exists, tried in this order of directory: the directory of the file that named it (the project root, for the profile `acs init --profile REF` writes); then `~/.config/acs/profiles`; then each directory `ACS_PROFILE_PATH` lists, colon-separated. |
 
 ## Top-level fields
 

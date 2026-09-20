@@ -38,6 +38,7 @@ The exit code is 1 in every case, printed as `acs COMMAND: message`; see
 | `give at least one of the title, the body, the blockers or the priority to edit` | `acs edit` was called with no field flag. | Give at least one of `--title`, `--body`/`--body-file`, `--blocked-by`/`--add-blocker`/`--remove-blocker`, or `--priority`. |
 | `--blocked-by replaces the list; it cannot be combined with --add-blocker or --remove-blocker` | Two incompatible blocker flags were given together. | Use `--blocked-by` alone, or `--add-blocker`/`--remove-blocker` alone. |
 | `a task cannot block on itself` / `blocked by: a cycle: A -> B -> A` | The new blocker list is not correct. | Name a different task, or break the cycle. |
+| `the edit changes nothing` | Every field `acs edit` was given already has that value. | Nothing to do. |
 
 ## Asking and answering
 
@@ -55,8 +56,22 @@ The exit code is 1 in every case, printed as `acs COMMAND: message`; see
 | `TASK is in 'STATUS', which OWNER owns; acs spawn starts only task agents (...)` | The status's owner is not a task-scope agent type. | Nothing to spawn; a human, the coordinator, or `system` does not get a session this way. See [Agent scope](profile-reference.md#agent-scope). |
 | `the directory "DIR" does not exist; create the task's worktree first` | The session's working directory is missing. | Run the transition's `worktree.create` action, or create the directory by hand. |
 | `a wait for agent type "NAME" already runs, in session S (pid P); only one wait per agent type runs at a time` | A second `acs wait` of the same agent type tried to start. | Use the session named in the message; do not run a second wait. |
+| `only a human can reset a wait cursor; you are ACTOR` | An agent tried `acs wait --reset-cursor`. | Ask a human to run it. |
 | `--force-new is for a human only: it starts a session although the log shows one is live` | An agent tried `--force-new`. | Ask a human to run it, for a session that has hung. |
+| `acs start is for a human only; an agent's own shell must not start a project session` | An agent's own shell tried `acs start`. | Ask a human to run it. See [Starting the coordinator](agents.md#starting-the-coordinator). |
+| `NAME already has a live session (REF); pass --force-new to start another` | A second `acs start NAME` found the agent type's session already recorded live. | Use the session named in the message, or pass `--force-new` for one that has hung. |
 | `a test reached the real spawn backend; set a fake backend or ACS_BACKEND=none` | A Go test called `acs spawn` or `agent.spawn` with no fake backend and no `ACS_BACKEND` set. | Set `ACS_BACKEND=none` for a trial against a throwaway board, so a move never opens a real window; a test in the repository's own suite sets a fake backend instead. |
+
+## Notes, links and assumptions
+
+| Message | Meaning | Do this |
+|---|---|---|
+| `the note is empty` | `acs note` was called with no text. | Give the note some text. |
+| `link kind "KIND" must be a lower-case word matching PATTERN` | `acs link`'s `KIND` is not a bare lower-case word (letters, digits and hyphens, starting with a letter). | Use a word like that, for example `pr`. |
+| `the link has no URL` | `acs link` was called with no URL. | Give the link a URL. |
+| `only a human can acknowledge an assumption; you are ACTOR` | `acs ack` is human only. | Ask a human to run it. |
+| `TASK has no open assumption` | `acs ack ID`, with no `SEQ`, found no open assumption on the task. | Nothing to acknowledge; check `acs show ID`. |
+| `TASK has no open assumption #N` | `acs ack ID N` named a sequence that is not an open assumption on the task. | Check `acs show ID` for the open ones. |
 
 ## Checkpoints and restore
 

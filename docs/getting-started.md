@@ -88,10 +88,12 @@ history:
 ```
 
 `acs show` names the transitions the caller can do from the task's
-current status. This session ran inside a Claude Code window with no
-`ACS_AGENT` set, so `acs` took it for a human — but a human working
-inside a coding-agent's own session is unusual, so the board names the
-session anyway. See [Actors](concepts.md#actors).
+current status. This session ran inside a Claude Code window, with
+`ACS_AGENT=human` set by hand — a harness session refuses an empty
+`ACS_AGENT`, since an agent that has not named its type must not be
+recorded as a human by accident — but a human working inside a
+coding-agent's own session is unusual, so the board names the session
+anyway. See [Actors](concepts.md#actors).
 
 ## Move the task, and record its progress
 

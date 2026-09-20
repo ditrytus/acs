@@ -75,8 +75,10 @@ commit. Each checkpoint carries the previous checkpoint as its parent, so
 the ref only grows; a log that is shorter, or a different history,
 refuses the checkpoint.
 
-By default, `acs` makes a checkpoint, and pushes it, after every
-`create` and every `move`. `acs.yaml`'s `checkpoint:` field changes
+By default, `acs` makes a checkpoint, and pushes it, after `acs start`,
+`create`, `edit`, `spawn`, `move`, `ask` and `answer`, and after `poll`
+when it moves a task; `note`, `assume`, `ack`, `link` and `approve` do
+not checkpoint. `acs.yaml`'s `checkpoint:` field changes
 this: `push` (the default), `local` (checkpoint, but do not push), or
 `off`. `acs checkpoint --push=false` does one checkpoint locally, for
 example when there is no remote yet:

@@ -140,9 +140,9 @@ an `acs answer`, the moment the blocking task reaches a `done` status).
 ## Approvals and staleness
 
 An `approval: human` validator (only `human` is a known approval actor
-today) passes when the log has an `acs approve` from that actor,
-recorded after the task entered its current status. A note on the task,
-after the approval, can cancel it:
+today) passes when the log has an `approval.given` event, from
+`acs approve`, from that actor, recorded after the task entered its
+current status. A note on the task, after the approval, can cancel it:
 
 - A note from an actor **other than** the approver makes the approval
   stale.
