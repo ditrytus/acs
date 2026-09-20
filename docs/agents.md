@@ -130,9 +130,13 @@ from standard input. It does nothing unless `ACS_BOARD` and `ACS_AGENT`
 are both set. `ACS_TASK` is optional: with it set, the event is about
 that task, as usual; without it, the caller is a project-scope session
 (the coordinator, say, working the project rather than one task), and
-the event's subject is the project instead. It never prints anything,
-and always exits 0, because a hook must never stop or slow the session
-that calls it; an error goes to `~/.cache/acs/hook.log` instead.
+the event's subject is the project instead. It always exits 0, because a
+hook must never stop or slow the session that calls it; an error goes to
+`~/.cache/acs/hook.log` instead. It prints nothing to its own standard
+output in almost every case — the two exceptions are a watching
+session's refused stop (see [Watching](#watching)) and a `session-start`
+hook that continues a conversation the session already had (see
+[After a compaction, a resume or a clear](#after-a-compaction-a-resume-or-a-clear)).
 
 `acs hooks install [--dir DIR]` writes the harness's drop-in scripts into
 `DIR`, the harness's own dispatcher directory by default. With a project
@@ -159,6 +163,42 @@ session end instead, and records a `session.unwatched` event. The
 board's "Needs you" shows a line for this, checked fresh at every
 render, so it clears the moment any session of that agent type arms a
 wait again.
+
+## After a compaction, a resume or a clear
+
+A session's own system prompt is fixed for its whole life: nothing
+re-reads it from disk. What is not fixed is everything the session
+*read as conversation* — `acs prompt --diff`'s own output, a note on
+the board — and a harness's context compaction, or a `/clear`, keeps
+only its own summary of that, or none of it at all, while the stale
+text the session started with still reads as current.
+
+The `session-start` hook catches this right after it happens. A
+harness reports why a session started — a fresh session, a resume, a
+compaction or a clear — and `acs hook session-start` prints nothing for
+a fresh one (there is nothing yet to be stale about), but for the other
+three prints, to the session's own standard output:
+
+1. What happened, and since when the session's system prompt has stood:
+   `Your context was compacted. Your system prompt is the one from
+   2026-09-20 18:50Z.` (a resume or a clear get their own first line the
+   same way).
+2. What changed in its prompt since then — the same text `acs prompt
+   --diff` gives, or `Your prompt is current.` A diff longer than 200
+   lines is replaced by the names of the parts that changed, and the
+   command that still shows it in full.
+3. For an agent type with `watch: true`, whether a wait is currently
+   armed for this session, and, if not, its stored cursor and the
+   command to arm one — the same fact and the same command a refused
+   stop already gives.
+4. For a task session, a reminder that the board is the source of
+   truth, not the session's own summary of it: `Run acs show ID: the
+   board is the truth, your summary is not.`
+
+This does not change when a session should acknowledge a prompt change
+(`acs prompt --ack`, see [Stale prompts](prompt-composition.md#stale-prompts)):
+the hook only shows the session what changed, on the one occasion it is
+most likely to have lost track of it.
 
 ## Sessions waiting for input
 

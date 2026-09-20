@@ -260,18 +260,62 @@ func (p *Project) CheckStalePrompt(getenv func(string) string, now time.Time) St
 	}
 }
 
-// promptSessionEnv reads the four environment variables `acs prompt --diff`
-// and `acs prompt --ack` need from the running session: ACS_AGENT,
-// ACS_TASK and ACS_PROMPT_FILE. It is an error, naming what a real session
-// would have, if any is empty: a session started by hand, or by a version
-// of acs before this feature, has no prompt reference to diff or
-// acknowledge.
+// promptSessionEnv reads the environment variables `acs prompt --diff` and
+// `acs prompt --ack` need from the running session: ACS_AGENT and
+// ACS_PROMPT_FILE always, ACS_TASK only for a task session — empty for a
+// project session, which [Project.promptStatusFor] then reads as "cover
+// every status this role owns" rather than one task's own status. It is an
+// error, naming what a real session would have, if ACS_AGENT or
+// ACS_PROMPT_FILE is empty: a session started by hand, or by a version of
+// acs before this feature (or, for a project session, before ACS-62 gave
+// `acs start` the same prompt-reference files a task session's spawn
+// already had), has no prompt reference to diff or acknowledge.
 func promptSessionEnv(getenv func(string) string) (agent, taskID, promptFile string, err error) {
 	agent, taskID, promptFile = getenv("ACS_AGENT"), getenv("ACS_TASK"), getenv("ACS_PROMPT_FILE")
-	if agent == "" || taskID == "" || promptFile == "" {
+	if agent == "" || promptFile == "" {
 		return "", "", "", errors.New("this session has no recorded prompt: it was started by hand, or by a version of acs before acs prompt --diff/--ack existed")
 	}
 	return agent, taskID, promptFile, nil
+}
+
+// promptStatusFor returns the status to compose a prompt for, given the
+// task a session's ACS_TASK names: t's own current status for a task
+// session, or "" for a project session (empty taskID), which
+// [Project.ComposePromptParts] reads as "every status this role owns," a
+// project-scope role's own prompt having no one task or status to prefer.
+func (p *Project) promptStatusFor(taskID string) (string, error) {
+	if taskID == "" {
+		return "", nil
+	}
+	s, err := p.State()
+	if err != nil {
+		return "", err
+	}
+	t, err := s.Task(taskID)
+	if err != nil {
+		return "", err
+	}
+	return t.Status, nil
+}
+
+// refFileModTime returns when promptFile's own [promptRefPath] file was
+// last written — at spawn time, or, if `acs prompt --ack` has run since, at
+// the last ack — or, with no such file (a session from before this
+// mechanism), when promptFile itself was written. It is the zero time, not
+// an error, if neither exists: [Project.sessionStartBlock]'s own headline
+// then names no time rather than fail the hook over a fact that is only
+// ever a nicety.
+func refFileModTime(promptFile string) time.Time {
+	if promptFile == "" {
+		return time.Time{}
+	}
+	if info, err := os.Stat(promptRefPath(promptFile)); err == nil {
+		return info.ModTime()
+	}
+	if info, err := os.Stat(promptFile); err == nil {
+		return info.ModTime()
+	}
+	return time.Time{}
 }
 
 // referenceParts returns the parts a session's [promptRefPath] file
@@ -296,30 +340,41 @@ func referenceParts(promptFile string) ([]ComposedPart, error) {
 	return []ComposedPart{{Name: "prompt", Text: string(text)}}, nil
 }
 
+// promptDiffParts resolves the calling session's own environment (see
+// [promptSessionEnv]) into the two [ComposedPart] lists a diff needs: the
+// session's own reference (its [promptRefPath] file, or ACS_PROMPT_FILE's
+// own content if that is missing) and the prompt composed for its role and
+// its task's current status now (every status its role owns, for a project
+// session). It is the shared first step of [Project.PromptDiff] and
+// [Project.sessionStartPromptStatus], which also needs promptFile's own
+// name, for its "since" time.
+func (p *Project) promptDiffParts(getenv func(string) string) (oldParts, newParts []ComposedPart, promptFile string, err error) {
+	agent, taskID, promptFile, err := promptSessionEnv(getenv)
+	if err != nil {
+		return nil, nil, "", err
+	}
+	status, err := p.promptStatusFor(taskID)
+	if err != nil {
+		return nil, nil, "", err
+	}
+	oldParts, err = referenceParts(promptFile)
+	if err != nil {
+		return nil, nil, "", err
+	}
+	newParts, err = p.ComposePromptParts(agent, status)
+	if err != nil {
+		return nil, nil, "", err
+	}
+	return oldParts, newParts, promptFile, nil
+}
+
 // PromptDiff returns a unified diff, grouped by the composition's own named
 // parts (see [ComposedPart]), between the calling session's prompt
 // reference — its [promptRefPath] file, or ACS_PROMPT_FILE's own content if
 // that is missing — and the prompt composed for its role and its task's
 // current status now. It is empty, with no error, if nothing changed.
 func (p *Project) PromptDiff(getenv func(string) string) (string, error) {
-	agent, taskID, promptFile, err := promptSessionEnv(getenv)
-	if err != nil {
-		return "", err
-	}
-	s, err := p.State()
-	if err != nil {
-		return "", err
-	}
-	t, err := s.Task(taskID)
-	if err != nil {
-		return "", err
-	}
-
-	oldParts, err := referenceParts(promptFile)
-	if err != nil {
-		return "", err
-	}
-	newParts, err := p.ComposePromptParts(agent, t.Status)
+	oldParts, newParts, _, err := p.promptDiffParts(getenv)
 	if err != nil {
 		return "", err
 	}
@@ -339,16 +394,12 @@ func (p *Project) PromptAck(a Actor, getenv func(string) string) (ok bool, err e
 	if err != nil {
 		return false, err
 	}
-	s, err := p.State()
-	if err != nil {
-		return false, err
-	}
-	t, err := s.Task(taskID)
+	status, err := p.promptStatusFor(taskID)
 	if err != nil {
 		return false, err
 	}
 
-	newParts, err := p.ComposePromptParts(agent, t.Status)
+	newParts, err := p.ComposePromptParts(agent, status)
 	if err != nil {
 		return false, err
 	}
@@ -372,8 +423,10 @@ func (p *Project) PromptAck(a Actor, getenv func(string) string) (ok bool, err e
 		if err != nil {
 			return nil, err
 		}
-		if _, err := st.Task(taskID); err != nil {
-			return nil, err
+		if taskID != "" {
+			if _, err := st.Task(taskID); err != nil {
+				return nil, err
+			}
 		}
 		e, err := p.event(a, TypeSessionPromptAcked, taskID, SessionPromptAcked{
 			Agent: agent, OldHash: oldHash, NewHash: newHash,
@@ -393,44 +446,62 @@ func (p *Project) PromptAck(a Actor, getenv func(string) string) (ok bool, err e
 	return true, nil
 }
 
+// partsByName returns parts' own Text, keyed by Name, for [diffParts] and
+// [changedPartNames].
+func partsByName(parts []ComposedPart) map[string]string {
+	m := make(map[string]string, len(parts))
+	for _, pt := range parts {
+		m[pt.Name] = pt.Text
+	}
+	return m
+}
+
+// partOrder returns every name oldParts or newParts carries, oldParts in
+// its own order first, then any of newParts' names oldParts does not have,
+// in newParts' own order, for [diffParts] and [changedPartNames].
+func partOrder(oldParts, newParts []ComposedPart) []string {
+	var order []string
+	seen := map[string]bool{}
+	add := func(parts []ComposedPart) {
+		for _, pt := range parts {
+			if !seen[pt.Name] {
+				seen[pt.Name] = true
+				order = append(order, pt.Name)
+			}
+		}
+	}
+	add(oldParts)
+	add(newParts)
+	return order
+}
+
+// changedPartNames returns the name of every part whose text differs
+// between oldParts and newParts, in [partOrder]'s order: the parts
+// [diffParts] would print a hunk for, without building the diff text
+// itself. [sessionStartBlock] falls back to this, instead of the diff
+// itself, when the diff is too long for its own line limit.
+func changedPartNames(oldParts, newParts []ComposedPart) []string {
+	oldByName, newByName := partsByName(oldParts), partsByName(newParts)
+	var names []string
+	for _, name := range partOrder(oldParts, newParts) {
+		if oldByName[name] != newByName[name] {
+			names = append(names, name)
+		}
+	}
+	return names
+}
+
 // diffParts returns a unified diff between oldParts and newParts, one part
 // at a time: oldParts in their own order, then any of newParts' names
 // oldParts does not have, appended in newParts' own order. A part whose
 // text did not change contributes nothing. It returns "" if no part
 // differs.
 func diffParts(oldParts, newParts []ComposedPart) string {
-	byName := func(parts []ComposedPart) map[string]string {
-		m := make(map[string]string, len(parts))
-		for _, pt := range parts {
-			m[pt.Name] = pt.Text
-		}
-		return m
-	}
-	oldByName, newByName := byName(oldParts), byName(newParts)
-
-	var order []string
-	seen := map[string]bool{}
-	for _, pt := range oldParts {
-		if !seen[pt.Name] {
-			seen[pt.Name] = true
-			order = append(order, pt.Name)
-		}
-	}
-	for _, pt := range newParts {
-		if !seen[pt.Name] {
-			seen[pt.Name] = true
-			order = append(order, pt.Name)
-		}
-	}
-
+	oldByName, newByName := partsByName(oldParts), partsByName(newParts)
 	var b strings.Builder
-	for _, name := range order {
-		oldText, newText := oldByName[name], newByName[name]
-		if oldText == newText {
-			continue
-		}
+	for _, name := range changedPartNames(oldParts, newParts) {
 		fmt.Fprintf(&b, "--- %s\n+++ %s\n", name, name)
-		b.WriteString(unifiedDiff(splitLines(oldText), splitLines(newText)))
+		b.WriteString(unifiedDiff(splitLines(oldByName[name]), splitLines(newByName[name])))
 	}
 	return b.String()
 }

@@ -262,6 +262,44 @@ func TestParseHookSessionStart(t *testing.T) {
 	if data.SessionID != "c347961e-17b8-4561-b3a1-dfe7c8ddf4e8" || data.Cwd != "/private/tmp/hook-probe" {
 		t.Errorf("data = %+v", data)
 	}
+	if data.StartReason != harness.StartNew {
+		t.Errorf("StartReason = %q, want %q (source: startup)", data.StartReason, harness.StartNew)
+	}
+}
+
+// TestParseHookSessionStartMapsSource covers every source value ParseHook
+// maps, for [harness.HookSessionStart]. "resume" and "compact" are real
+// payloads (testdata/session-start-resume.json, .../session-start-compact.json),
+// captured from the same headless `claude -p --resume` run through
+// `/compact` that proved ACS-68's own premise: the appended system prompt
+// survives a real compaction, and SessionStart fires again afterward with
+// source "compact". "clear" is not captured for real (see [startReasons]);
+// it is spelled out here as the architect's own scope decision on ACS-68,
+// a fourth reason rather than folded into "new". An unrecognized source
+// leaves StartReason at its zero value, which the engine treats as
+// [harness.StartNew] (see [harness.HookData]).
+func TestParseHookSessionStartMapsSource(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		stdin  []byte
+		reason harness.StartReason
+	}{
+		{"resume, real capture", readTestdata(t, "session-start-resume.json"), harness.StartResumed},
+		{"compact, real capture", readTestdata(t, "session-start-compact.json"), harness.StartCompacted},
+		{"fork, documented not captured", []byte(`{"session_id":"s-1","hook_event_name":"SessionStart","source":"fork"}`), harness.StartResumed},
+		{"clear, documented not captured", []byte(`{"session_id":"s-1","hook_event_name":"SessionStart","source":"clear"}`), harness.StartCleared},
+		{"unrecognized source", []byte(`{"session_id":"s-1","hook_event_name":"SessionStart","source":"something-new"}`), harness.StartReason("")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			data, err := New().ParseHook(harness.HookSessionStart, tc.stdin)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if data.StartReason != tc.reason {
+				t.Errorf("StartReason = %q, want %q", data.StartReason, tc.reason)
+			}
+		})
+	}
 }
 
 func TestParseHookWaitingClassifiesAPermissionPromptAsNeedingAHuman(t *testing.T) {

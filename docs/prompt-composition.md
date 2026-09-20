@@ -208,7 +208,16 @@ composed prompt's own SHA-256 hash.
 - **A session started by hand**, with no `ACS_PROMPT_HASH`, gets no
   notice, and `acs show` marks nothing: there is no reference to compare
   against.
+- **`acs prompt --diff` and `acs prompt --ack` work for a project session
+  too** (the coordinator, or another project-scope agent type), the same
+  as for a task session, once its environment carries `ACS_PROMPT_FILE`:
+  today only a task session's spawn writes one, so a project session
+  started by hand still has no reference, exactly like the point above.
 
 Recomposing is cheap — the same files and merged profile every `acs`
 command already loads — so this check adds no daemon and no separate
 cache of its own.
+
+See [After a compaction, a resume or a clear](agents.md#after-a-compaction-a-resume-or-a-clear)
+for how a `SessionStart` hook uses this same diff to catch a session up
+right after its own context stops being a reliable record of it.

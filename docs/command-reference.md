@@ -590,9 +590,14 @@ acs hook EVENT
 
 Records one harness hook event — `session-start`, `stop`, `session-end`
 or `waiting` — reading the harness's own JSON from standard input. Meant
-to run from a hook dispatcher's drop-in, never by hand: it prints
-nothing, and always exits 0, so that a hook never stops or slows the
-session that calls it. See [Hooks](agents.md#hooks).
+to run from a hook dispatcher's drop-in, never by hand: it always exits
+0, so that a hook never stops or slows the session that calls it, and
+prints nothing in almost every case. The two exceptions: a watching
+session's refused stop, and a `session-start` for a session that
+continues a conversation it already had (a resume, a compaction or a
+clear), which prints what changed in its prompt since, and its wait
+status if it watches. See [Hooks](agents.md#hooks) and
+[After a compaction, a resume or a clear](agents.md#after-a-compaction-a-resume-or-a-clear).
 
 ## `acs hooks`
 
