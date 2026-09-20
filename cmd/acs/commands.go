@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -944,17 +945,27 @@ func runWorkflow(dir string, args []string) error {
 	return nil
 }
 
-// runCheck implements `acs check [FILE | DIR...]`. With no argument, it
-// checks the current project, found the way -C or ACS_BOARD would. One
-// argument that names an existing file, not a directory, validates that
-// file alone as a profile: no project, no log. Otherwise, every argument
-// names a project directory, found from there the way -C would, and
-// runCheck checks each one in turn: this is the check across projects that
-// a change to a shared library profile runs before it lands.
+// runCheck implements `acs check [FILE | DIR...]` and `acs check --event
+// SEQ`. With no argument, it checks the current project, found the way -C
+// or ACS_BOARD would. One argument that names an existing file, not a
+// directory, validates that file alone as a profile: no project, no log.
+// Otherwise, every argument names a project directory, found from there the
+// way -C would, and runCheck checks each one in turn: this is the check
+// across projects that a change to a shared library profile runs before it
+// lands. --event SEQ takes no other argument; it prints the one event at
+// that sequence number, whatever the rest of the log folds to.
 func runCheck(dir string, args []string) error {
-	pos, err := parse(newFlags("check"), args)
+	fs := newFlags("check")
+	event := fs.Int("event", 0, "print the whole event at this sequence number, straight from BOARD.log, even if the fold refuses it")
+	pos, err := parse(fs, args)
 	if err != nil {
 		return err
+	}
+	if *event > 0 {
+		if len(pos) > 0 {
+			return errors.New("--event takes no other argument")
+		}
+		return checkEvent(dir, *event)
 	}
 	switch {
 	case len(pos) == 1 && !isDir(pos[0]):
@@ -964,6 +975,38 @@ func runCheck(dir string, args []string) error {
 	default:
 		return checkProjects(pos)
 	}
+}
+
+// checkEvent implements `acs check --event SEQ`: it prints the whole event
+// at that sequence number, straight from BOARD.log, whether or not the
+// project's fold succeeds. [checkProject] cannot get past a line the fold
+// refuses; this is the escape hatch that lets a human read that one line
+// anyway, the case the engine itself never repairs or skips.
+func checkEvent(dir string, seq int) error {
+	p, err := load(dir)
+	if err != nil {
+		return err
+	}
+	events, err := p.Log.ReadAll()
+	if err != nil {
+		return err
+	}
+	for _, e := range events {
+		if e.Seq() != seq {
+			continue
+		}
+		if line, err := p.Log.LineNumber(seq); err == nil {
+			fmt.Printf("BOARD.log line %d:\n", line)
+		}
+		fmt.Println(board.Describe(e))
+		data, err := json.MarshalIndent(e, "", "  ")
+		if err != nil {
+			return err
+		}
+		fmt.Println(string(data))
+		return nil
+	}
+	return fmt.Errorf("no event with sequence %d in %s", seq, p.Log.Path())
 }
 
 // isDir reports whether path exists and is a directory.

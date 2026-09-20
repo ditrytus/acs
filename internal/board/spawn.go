@@ -630,11 +630,7 @@ func (p *Project) decideAndSpawn(ctx context.Context, a Actor, b Backend, t *Tas
 // recordSpawned appends the session.spawned event for the session that
 // [Project.decideAndSpawn] just started.
 func (p *Project) recordSpawned(a Actor, taskID string, plan SpawnPlan, res SpawnResult) error {
-	_, err := p.Log.Transact(func(events []eventlog.Event) ([]eventlog.Event, error) {
-		s, err := p.fold(events)
-		if err != nil {
-			return nil, err
-		}
+	_, err := p.transact(func(s *State) ([]eventlog.Event, error) {
 		if _, err := s.Task(taskID); err != nil {
 			return nil, err
 		}
@@ -656,11 +652,7 @@ func (p *Project) recordSpawned(a Actor, taskID string, plan SpawnPlan, res Spaw
 // only trace in the log, and it leaves [liveSession] with nothing to find,
 // so the next spawn is not blocked by it.
 func (p *Project) recordSpawnFailed(a Actor, taskID, backend string) error {
-	_, err := p.Log.Transact(func(events []eventlog.Event) ([]eventlog.Event, error) {
-		s, err := p.fold(events)
-		if err != nil {
-			return nil, err
-		}
+	_, err := p.transact(func(s *State) ([]eventlog.Event, error) {
 		if _, err := s.Task(taskID); err != nil {
 			return nil, err
 		}

@@ -63,7 +63,7 @@ func init() {
 		{"wait", "[--after SEQ] [--timeout DURATION] [--poll DURATION]", "Block until a different actor's event, then print it", runWait},
 		{"poll", "", "Run each task's triggers once, and move a task whose probe fired", runPoll},
 		{"workflow", "[TASK-TYPE]", "Show a workflow as a Mermaid state diagram", runWorkflow},
-		{"check", "[FILE | DIR...]", "Validate a profile file, or a project's log against its profile, one or several projects at once", runCheck},
+		{"check", "[FILE | DIR...] | --event SEQ", "Validate a profile file, or a project's log against its profile, one or several projects at once; --event prints one event whole, even if the fold refuses it", runCheck},
 		{"profile", "migrate FILE | show [--merged] [--origin]", "Rewrite a profile's deprecated transitions list, or show it merged over its extends chain", runProfile},
 		{"repair", "", "Remove a partial last line from the log", runRepair},
 		{"whoami", "", "Show the actor that acs sees", runWhoami},

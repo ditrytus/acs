@@ -154,7 +154,7 @@ func (p *Project) decideAndStart(ctx context.Context, a Actor, b Backend, plan S
 // session that [Project.decideAndStart] just started: [Project.recordSpawned]'s
 // own analogue, with no task subject.
 func (p *Project) recordProjectSpawned(a Actor, plan SpawnPlan, res SpawnResult) error {
-	_, err := p.Log.Transact(func(events []eventlog.Event) ([]eventlog.Event, error) {
+	_, err := p.transact(func(s *State) ([]eventlog.Event, error) {
 		e, err := p.event(a, TypeSessionSpawned, "", SessionSpawned{
 			Agent: plan.Agent, Name: plan.SessionName, Backend: res.Backend, Ref: res.Ref, Cwd: plan.Cwd, Group: res.Group,
 			PromptHash: plan.PromptHash, CompactAt: plan.CompactAt,
@@ -171,7 +171,7 @@ func (p *Project) recordProjectSpawned(a Actor, plan SpawnPlan, res SpawnResult)
 // [CloseFailed] after b.Start returned an error for a project session:
 // [Project.recordSpawnFailed]'s own analogue, with no task subject.
 func (p *Project) recordProjectSpawnFailed(a Actor, backend string) error {
-	_, err := p.Log.Transact(func(events []eventlog.Event) ([]eventlog.Event, error) {
+	_, err := p.transact(func(s *State) ([]eventlog.Event, error) {
 		e, err := p.event(a, TypeSessionClosed, "", SessionClosed{Backend: backend, Result: CloseFailed})
 		if err != nil {
 			return nil, err

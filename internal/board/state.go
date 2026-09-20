@@ -547,15 +547,56 @@ func (s *State) Blocks(id string) []string {
 	return out
 }
 
+// A FoldError is what [Fold] returns when an event does not agree with the
+// state that the events before it made. Seq is the event's 1-based
+// position in log order, the same number [eventlog.Event.Seq] gives once
+// the log holds it, and Type is its short type: enough for a caller to
+// name the line without re-parsing the message, and what
+// [Project.explainFold] adds the physical BOARD.log line number to.
+type FoldError struct {
+	Seq  int
+	Type string
+	Err  error
+}
+
+// Error returns "event SEQ (TYPE): ERR".
+func (e *FoldError) Error() string {
+	return fmt.Sprintf("event %d (%s): %v", e.Seq, e.Type, e.Err)
+}
+
+// Unwrap returns the error that applying the event gave.
+func (e *FoldError) Unwrap() error { return e.Err }
+
 // Fold returns the state that the events make, in log order.
 func Fold(events []eventlog.Event) (*State, error) {
 	s := &State{Tasks: map[string]*Task{}, Events: events}
-	for _, e := range events {
+	for i, e := range events {
 		if err := s.apply(e); err != nil {
-			return nil, fmt.Errorf("event %s (%s): %w", e.Sequence, e.ShortType(), err)
+			return nil, &FoldError{Seq: i + 1, Type: e.ShortType(), Err: err}
 		}
 	}
 	return s, nil
+}
+
+// checkAppend applies each event of added to s, in order, exactly as [Fold]
+// would once BOARD.log held them, and returns the same kind of
+// [*FoldError] that [Fold] would give if one of them does not agree with
+// the state before it. It is the guard that stops a command from writing a
+// line that the fold itself would refuse: [Project.transact] and
+// [Project.transactTimeout] call it on every event a write builds, right
+// before the log would otherwise hold it.
+//
+// s is spent by the check: apply mutates it, and by design nothing reads it
+// again afterward in the same transaction.
+func checkAppend(s *State, added []eventlog.Event) ([]eventlog.Event, error) {
+	base := len(s.Events)
+	for i, e := range added {
+		e.Sequence = eventlog.FormatSeq(base + i + 1)
+		if err := s.apply(e); err != nil {
+			return nil, &FoldError{Seq: base + i + 1, Type: e.ShortType(), Err: err}
+		}
+	}
+	return added, nil
 }
 
 func (s *State) apply(e eventlog.Event) error {

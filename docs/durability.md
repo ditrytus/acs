@@ -10,7 +10,13 @@ Each line of `BOARD.log` is one event, in the CloudEvents 1.0 JSON
 format. A write locks the file, reads every earlier event, checks the
 new event's rule against the state that folding them gives, and appends
 — one step, so two writers can never both pass a check and then both
-write.
+write. Before it appends, `acs` also applies the event to that same
+folded state, exactly as reading the log back would, and refuses to
+write it if that application itself fails: no `acs` command can put a
+line into the log that the same binary's fold would then refuse to
+read. The one way a line like that can still exist is a hand edit, or a
+different version of `acs`; the fold stays strict about it rather than
+skip it, because a skipped event is a board that is silently wrong.
 
 ```json
 {"specversion":"1.0","id":"d9de62fe5aa83b65045f5e16ddbe4c7f","source":"/acs/demo","type":"io.github.ditrytus.acs.project.created","time":"2026-09-20T17:07:09.549485Z","datacontenttype":"application/json","sequence":"0000000001","actor":"human","actorsession":"77982911-3758-4cf2-a230-8667f4e3ac3b","data":{"name":"demo","profile":"personal"}}
@@ -42,6 +48,22 @@ a profile file alone, with no project. `acs check DIR...` runs the same
 check across several project directories, and names each one that
 fails — the check to run across every project that shares a library
 profile before a change to that profile lands.
+
+If the log holds one event the fold refuses, folding stops there, and
+every command that needs the current state — `acs check` among them —
+fails, naming the event's sequence, its type, and the line of
+`BOARD.log` it sits on. `acs check --event SEQ` still prints that one
+event whole, straight from the log, so a human can read it without a
+successful fold:
+
+```
+$ acs check
+acs check: event 42 (task.moved): task DEMO-7 does not exist (BOARD.log line 42)
+$ acs check --event 42
+BOARD.log line 42:
+#42 2026-09-20 22:02Z human moved **DEMO-7** new → done
+{...}
+```
 
 ## Checkpoints
 

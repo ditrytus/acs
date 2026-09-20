@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/ditrytus/acs/internal/eventlog"
 	"github.com/ditrytus/acs/internal/profile"
@@ -32,7 +33,7 @@ func (p *Project) State() (*State, error) {
 func (p *Project) fold(events []eventlog.Event) (*State, error) {
 	s, err := Fold(events)
 	if err != nil {
-		return nil, err
+		return nil, p.explainFold(err)
 	}
 	var errs []error
 	for _, id := range s.Order {
@@ -52,12 +53,71 @@ func (p *Project) fold(events []eventlog.Event) (*State, error) {
 	return s, nil
 }
 
+// explainFold adds the physical BOARD.log line number to a [*FoldError]
+// that [Fold] returned, by looking up its Seq, so a human can jump straight
+// to the line that broke the fold instead of only reading its sequence
+// number. It returns err unchanged if it is not a [*FoldError], or if the
+// line number cannot be found: the sequence and the type it already names
+// still say why.
+func (p *Project) explainFold(err error) error {
+	var fe *FoldError
+	if !errors.As(err, &fe) {
+		return err
+	}
+	line, lerr := p.Log.LineNumber(fe.Seq)
+	if lerr != nil {
+		return err
+	}
+	return fmt.Errorf("%w (BOARD.log line %d)", err, line)
+}
+
 // explain adds the command that fixes a missing log.
 func (p *Project) explain(err error) error {
 	if errors.Is(err, eventlog.ErrNoLog) {
 		return fmt.Errorf("%w; use acs init to start a project, or acs restore to get its log", err)
 	}
 	return err
+}
+
+// transact wraps [Log.Transact]: it folds the log itself with [Project.fold]
+// and calls fn with the resulting state, so fn does not fold the same
+// events again. Once fn returns the events to append, transact applies each
+// of them, in order, to that same state — the same check [Fold] would make
+// once BOARD.log held the line, run before the line exists — and refuses to
+// write anything that does not agree with it. This is the one place that
+// guarantee lives: every write in this package goes through transact or
+// [Project.transactTimeout], so no acs command can put a line into the log
+// that the same binary's fold would refuse.
+func (p *Project) transact(fn func(s *State) ([]eventlog.Event, error)) ([]eventlog.Event, error) {
+	return p.Log.Transact(func(events []eventlog.Event) ([]eventlog.Event, error) {
+		s, err := p.fold(events)
+		if err != nil {
+			return nil, err
+		}
+		added, err := fn(s)
+		if err != nil || len(added) == 0 {
+			return added, err
+		}
+		return checkAppend(s, added)
+	})
+}
+
+// transactTimeout behaves like [Project.transact], but gives up with
+// [eventlog.ErrLockTimeout] instead of waiting forever for the log's
+// exclusive lock: [Project.RecordHook] and [Project.RecordUnwatched] use it,
+// so a slow writer elsewhere cannot hang the session a hook runs in.
+func (p *Project) transactTimeout(timeout time.Duration, fn func(s *State) ([]eventlog.Event, error)) ([]eventlog.Event, error) {
+	return p.Log.TransactTimeout(timeout, func(events []eventlog.Event) ([]eventlog.Event, error) {
+		s, err := p.fold(events)
+		if err != nil {
+			return nil, err
+		}
+		added, err := fn(s)
+		if err != nil || len(added) == 0 {
+			return added, err
+		}
+		return checkAppend(s, added)
+	})
 }
 
 // nextID returns the next free task ID: the project prefix and a number that
@@ -109,11 +169,7 @@ func (p *Project) CreateTask(a Actor, nt NewTask) (*Task, error) {
 		return nil, err
 	}
 	var id string
-	_, err = p.Log.Transact(func(events []eventlog.Event) ([]eventlog.Event, error) {
-		s, err := p.fold(events)
-		if err != nil {
-			return nil, err
-		}
+	_, err = p.transact(func(s *State) ([]eventlog.Event, error) {
 		id = nt.ID
 		if id == "" {
 			id = p.nextID(s)
@@ -216,11 +272,7 @@ func (p *Project) MoveTask(a Actor, m Move) (*Task, error) {
 		}
 	}
 	sinceSeq := t.SinceSeq
-	_, err = p.Log.Transact(func(events []eventlog.Event) ([]eventlog.Event, error) {
-		s, err := p.fold(events)
-		if err != nil {
-			return nil, err
-		}
+	_, err = p.transact(func(s *State) ([]eventlog.Event, error) {
 		t, err := s.Task(m.ID)
 		if err != nil {
 			return nil, err
@@ -366,11 +418,7 @@ func (p *Project) NoteTask(a Actor, id, text string) error {
 	if strings.TrimSpace(text) == "" {
 		return errors.New("the note is empty")
 	}
-	_, err := p.Log.Transact(func(events []eventlog.Event) ([]eventlog.Event, error) {
-		s, err := p.fold(events)
-		if err != nil {
-			return nil, err
-		}
+	_, err := p.transact(func(s *State) ([]eventlog.Event, error) {
 		if _, err := s.Task(id); err != nil {
 			return nil, err
 		}
@@ -432,11 +480,7 @@ func (p *Project) EditTask(a Actor, e Edit) (*Task, error) {
 		return nil, errors.New("priority must be 1 or more")
 	}
 	touchesOther := e.SetTitle || e.SetBody || e.SetBlockedBy || len(e.AddBlockedBy) > 0 || len(e.RemoveBlockedBy) > 0
-	_, err := p.Log.Transact(func(events []eventlog.Event) ([]eventlog.Event, error) {
-		s, err := p.fold(events)
-		if err != nil {
-			return nil, err
-		}
+	_, err := p.transact(func(s *State) ([]eventlog.Event, error) {
 		t, err := s.Task(e.ID)
 		if err != nil {
 			return nil, err
@@ -587,11 +631,7 @@ func (p *Project) LinkTask(a Actor, id, kind, url string) error {
 	if strings.TrimSpace(url) == "" {
 		return errors.New("the link has no URL")
 	}
-	_, err := p.Log.Transact(func(events []eventlog.Event) ([]eventlog.Event, error) {
-		s, err := p.fold(events)
-		if err != nil {
-			return nil, err
-		}
+	_, err := p.transact(func(s *State) ([]eventlog.Event, error) {
 		if _, err := s.Task(id); err != nil {
 			return nil, err
 		}
@@ -629,11 +669,7 @@ func (p *Project) AskTask(a Actor, ak Ask) (*Task, error) {
 	if kind == profile.InterruptDecision && strings.TrimSpace(ak.Text) == "" {
 		return nil, errors.New("a decision needs a question")
 	}
-	_, err := p.Log.Transact(func(events []eventlog.Event) ([]eventlog.Event, error) {
-		s, err := p.fold(events)
-		if err != nil {
-			return nil, err
-		}
+	_, err := p.transact(func(s *State) ([]eventlog.Event, error) {
 		t, err := s.Task(ak.ID)
 		if err != nil {
 			return nil, err
@@ -683,11 +719,7 @@ func (p *Project) AskTask(a Actor, ak Ask) (*Task, error) {
 // The task must wait for an answer. Only the coordinator can answer.
 // A human can always answer, and then the event records an override.
 func (p *Project) AnswerTask(a Actor, id, text string) (*Task, error) {
-	_, err := p.Log.Transact(func(events []eventlog.Event) ([]eventlog.Event, error) {
-		s, err := p.fold(events)
-		if err != nil {
-			return nil, err
-		}
+	_, err := p.transact(func(s *State) ([]eventlog.Event, error) {
 		t, err := s.Task(id)
 		if err != nil {
 			return nil, err
@@ -723,11 +755,7 @@ func (p *Project) AssumeTask(a Actor, id, text string) error {
 	if strings.TrimSpace(text) == "" {
 		return errors.New("the assumption is empty")
 	}
-	_, err := p.Log.Transact(func(events []eventlog.Event) ([]eventlog.Event, error) {
-		s, err := p.fold(events)
-		if err != nil {
-			return nil, err
-		}
+	_, err := p.transact(func(s *State) ([]eventlog.Event, error) {
 		if _, err := s.Task(id); err != nil {
 			return nil, err
 		}
@@ -744,11 +772,7 @@ func (p *Project) AckTask(a Actor, id string, seqs []int) error {
 	if !a.IsHuman() {
 		return fmt.Errorf("only a human can acknowledge an assumption; you are %s", a.Name)
 	}
-	_, err := p.Log.Transact(func(events []eventlog.Event) ([]eventlog.Event, error) {
-		s, err := p.fold(events)
-		if err != nil {
-			return nil, err
-		}
+	_, err := p.transact(func(s *State) ([]eventlog.Event, error) {
 		t, err := s.Task(id)
 		if err != nil {
 			return nil, err
@@ -781,11 +805,7 @@ func (p *Project) AckTask(a Actor, id string, seqs []int) error {
 // the approval kind. Each actor can give an approval, but an `approval: kind`
 // validator counts only the approvals whose actor is kind.
 func (p *Project) ApproveTask(a Actor, id, note string) error {
-	_, err := p.Log.Transact(func(events []eventlog.Event) ([]eventlog.Event, error) {
-		s, err := p.fold(events)
-		if err != nil {
-			return nil, err
-		}
+	_, err := p.transact(func(s *State) ([]eventlog.Event, error) {
 		if _, err := s.Task(id); err != nil {
 			return nil, err
 		}

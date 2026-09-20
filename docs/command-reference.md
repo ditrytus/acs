@@ -567,6 +567,7 @@ stateDiagram-v2
 acs check
 acs check FILE
 acs check DIR...
+acs check --event SEQ
 ```
 
 With no argument, validates the current project: its profile, and its
@@ -578,6 +579,20 @@ several projects before a change to a shared library profile lands.
 ```
 $ acs check
 project demo, profile personal (/src/acs/examples/personal/profile.yaml): valid, 1 tasks agree with it
+```
+
+No `acs` command writes an event that its own fold would refuse; the
+only way the log can hold one anyway is a hand edit or a different `acs`
+version. `acs check` then fails, naming the event's sequence, its type,
+and the `BOARD.log` line it is on. `--event SEQ` prints that one event
+whole, straight from the log, even though the fold itself cannot get
+past it:
+
+```
+$ acs check --event 42
+BOARD.log line 42:
+#42 2026-09-20 22:02Z human moved **DEMO-7** new → done
+{"specversion":"1.0", ...}
 ```
 
 ## `acs profile`
