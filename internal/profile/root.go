@@ -10,19 +10,40 @@ import (
 	"slices"
 	"sort"
 	"strings"
-	"sync"
 
 	"gopkg.in/yaml.v3"
 
 	"github.com/ditrytus/acs/internal/promptkind"
 )
 
-// rootFS embeds the built-in root profile: root.yaml, the coordinator's own
-// prose, the generic base prose for a task-scope and a project-scope agent
-// type, and the three ownership rules. See [builtinRootLevel].
+// embeddedRootFS embeds the built-in root profile: root.yaml, the
+// coordinator's own prose, the generic base prose for a task-scope and a
+// project-scope agent type, and the three ownership rules. See
+// [builtinRootLevel].
 //
 //go:embed root
-var rootFS embed.FS
+var embeddedRootFS embed.FS
+
+// rootFS is where [ReadProse], [ProseExists] and [builtinRootLevel] read
+// the built-in root profile's own files from: [embeddedRootFS] by default,
+// swappable with [SetRootFS]. A composed prompt's own [Project.CheckStalePrompt]
+// notice, in internal/board, needs a way to simulate what a binary upgrade
+// that changes the embedded root would look like to a session that
+// composed its prompt before the upgrade, without a second copy of the
+// root embedded in this repository just for that.
+var rootFS fs.FS = embeddedRootFS
+
+// SetRootFS replaces the built-in root profile's own filesystem: every
+// call this package makes to read it, from then on, reads fsys instead of
+// the one the binary actually embeds. It returns a restore func that puts
+// the previous one back; a caller that leaves it unrestored changes every
+// later composed prompt in the same process, so a test defers it, or calls
+// it through t.Cleanup.
+func SetRootFS(fsys fs.FS) (restore func()) {
+	prev := rootFS
+	rootFS = fsys
+	return func() { rootFS = prev }
+}
 
 // builtinDir marks a resolved path as coming from [rootFS] rather than the
 // filesystem: [ReadProse] and [ProseExists] read from rootFS when a path
@@ -57,7 +78,7 @@ func builtinRel(path string) string {
 // resolved against [builtinDir], or from disk otherwise.
 func ReadProse(path string) (string, error) {
 	if isBuiltinPath(path) {
-		data, err := rootFS.ReadFile(builtinRel(path))
+		data, err := fs.ReadFile(rootFS, builtinRel(path))
 		if err != nil {
 			return "", err
 		}
@@ -81,34 +102,23 @@ func ProseExists(path string) bool {
 	return err == nil
 }
 
-// rootLevel and rootLevelErr cache the root's own chainLevel:
-// [builtinRootLevel] parses [rootFS]'s root.yaml once.
-var (
-	rootOnce     sync.Once
-	rootLevel    chainLevel
-	rootLevelErr error
-)
-
 // builtinRootLevel returns the built-in root's own chainLevel: its
 // document, and [rootChainPath] as its path, so that [profileDir] resolves
 // its own entries' paths to [builtinDir]. Every call to [parse] prepends
 // it to the chain it climbs from data, so that the root is the implicit
-// parent of every profile that names no [Profile.Extends] of its own.
+// parent of every profile that names no [Profile.Extends] of its own. It
+// reads [rootFS] fresh every call, not cached: root.yaml is small, and a
+// cache would have to know when [SetRootFS] changed the answer.
 func builtinRootLevel() (chainLevel, error) {
-	rootOnce.Do(func() {
-		data, err := rootFS.ReadFile("root/root.yaml")
-		if err != nil {
-			rootLevelErr = err
-			return
-		}
-		node, err := unmarshalRoot(data)
-		if err != nil {
-			rootLevelErr = err
-			return
-		}
-		rootLevel = chainLevel{path: rootChainPath, node: node}
-	})
-	return rootLevel, rootLevelErr
+	data, err := fs.ReadFile(rootFS, "root/root.yaml")
+	if err != nil {
+		return chainLevel{}, err
+	}
+	node, err := unmarshalRoot(data)
+	if err != nil {
+		return chainLevel{}, err
+	}
+	return chainLevel{path: rootChainPath, node: node}, nil
 }
 
 // RootRules returns the three ownership rules paragraph: the root's own

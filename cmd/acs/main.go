@@ -84,6 +84,16 @@ func main() {
 		}
 		return
 	}
+	os.Exit(runCommand(dir, args))
+}
+
+// runCommand finds the command named args[0], runs it with args[1:], and
+// returns the process exit code: main's own body, pulled out of main so a
+// test can call it without os.Exit ending the test binary. Past the
+// command's own error, it prints this session's stale-prompt notice, if
+// one is due — never on stdout, and never a reason to change the exit
+// code it already decided.
+func runCommand(dir string, args []string) int {
 	for _, c := range commands {
 		if c.name == args[0] {
 			err := c.run(dir, args[1:])
@@ -91,15 +101,29 @@ func main() {
 			if message {
 				fmt.Fprintf(os.Stderr, "acs %s: %v\n", c.name, err)
 			}
-			if code != 0 {
-				os.Exit(code)
-			}
-			return
+			printStalePromptNotice(dir)
+			return code
 		}
 	}
 	fmt.Fprintf(os.Stderr, "acs: the command %q is not known\n\n", args[0])
 	usage()
-	os.Exit(2)
+	return 2
+}
+
+// printStalePromptNotice prints, to stderr only, the one-line notice
+// [board.Project.CheckStalePrompt] gives when this session's own prompt
+// changed since it started and the notice is due now. It never fails or
+// changes the command that just ran: a project dir does not load, or the
+// check itself errors, means it silently prints nothing.
+func printStalePromptNotice(dir string) {
+	p, err := load(dir)
+	if err != nil {
+		return
+	}
+	notice := p.CheckStalePrompt(os.Getenv, p.Log.Now())
+	if notice.Message != "" {
+		fmt.Fprintln(os.Stderr, notice.Message)
+	}
 }
 
 // exitCode returns the process exit code for the error that a command

@@ -12,20 +12,48 @@ import (
 // `acs prompt ID` prints, and the one `acs spawn` and the agent.spawn
 // action hand a new session.
 func (p *Project) Prompt(t *Task) (Composed, error) {
-	w, ok := p.Profile.Workflows[t.Workflow]
-	if !ok {
-		return Composed{}, fmt.Errorf("task %s: workflow %q does not exist", t.ID, t.Workflow)
+	role, ref, err := p.taskPromptRef(t)
+	if err != nil {
+		return Composed{}, err
 	}
-	st, ok := w.Statuses[t.Status]
-	if !ok {
-		return Composed{}, fmt.Errorf("task %s: status %q does not exist", t.ID, t.Status)
-	}
-	if st.Owner == "" {
-		return Composed{}, fmt.Errorf("task %s, status %s: the status has no owner", t.ID, t.Status)
-	}
-	c, err := p.compose(st.Owner, []profile.StatusRef{{Workflow: t.Workflow, Status: t.Status}})
+	c, err := p.compose(role, []profile.StatusRef{ref})
 	if err != nil {
 		return Composed{}, fmt.Errorf("task %s, status %s: %w", t.ID, t.Status, err)
 	}
 	return c, nil
+}
+
+// PromptParts returns the same composed prompt as [Project.Prompt], as its
+// own named [ComposedPart]s, for [Project.PlanSpawn] (which needs both the
+// joined text and the parts, to keep the session's stale-prompt reference)
+// and for `acs prompt --diff` and `acs prompt --ack`, which compare a
+// session's own role and status this same way.
+func (p *Project) PromptParts(t *Task) ([]ComposedPart, error) {
+	role, ref, err := p.taskPromptRef(t)
+	if err != nil {
+		return nil, err
+	}
+	parts, err := p.composeParts(role, []profile.StatusRef{ref})
+	if err != nil {
+		return nil, fmt.Errorf("task %s, status %s: %w", t.ID, t.Status, err)
+	}
+	return parts, nil
+}
+
+// taskPromptRef resolves task t's current status to the role that owns it
+// and the one [profile.StatusRef] that names it, the shared first step of
+// [Project.Prompt] and [Project.PromptParts].
+func (p *Project) taskPromptRef(t *Task) (role string, ref profile.StatusRef, err error) {
+	w, ok := p.Profile.Workflows[t.Workflow]
+	if !ok {
+		return "", profile.StatusRef{}, fmt.Errorf("task %s: workflow %q does not exist", t.ID, t.Workflow)
+	}
+	st, ok := w.Statuses[t.Status]
+	if !ok {
+		return "", profile.StatusRef{}, fmt.Errorf("task %s: status %q does not exist", t.ID, t.Status)
+	}
+	if st.Owner == "" {
+		return "", profile.StatusRef{}, fmt.Errorf("task %s, status %s: the status has no owner", t.ID, t.Status)
+	}
+	return st.Owner, profile.StatusRef{Workflow: t.Workflow, Status: t.Status}, nil
 }

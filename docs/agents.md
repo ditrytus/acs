@@ -102,8 +102,11 @@ task's own title first, for one a human started by hand; if it finds
 one, `acs spawn` starts nothing, and records no event. Otherwise it
 writes the session's prompt and a launcher script under `prompts/` in
 the project root (added to `.gitignore`), and starts a new session, named
-`acs-<project>-<task-id>-<owner>`, with `ACS_BOARD`, `ACS_TASK` and
-`ACS_AGENT` in its environment.
+`acs-<project>-<task-id>-<owner>`, with `ACS_BOARD`, `ACS_TASK`,
+`ACS_AGENT`, `ACS_PROMPT_HASH` and `ACS_PROMPT_FILE` in its environment.
+The `session.spawned` event carries the same hash, as `prompt_hash`. See
+[Stale prompts](prompt-composition.md#stale-prompts) for what the hash is
+for.
 
 `acs spawn` refuses for a status whose owner is not a task-scope agent
 type — see [Agent scope](profile-reference.md#agent-scope). `--force-new`

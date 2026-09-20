@@ -165,7 +165,7 @@ fields, in `lower_snake_case`, whether the task comes from `show` or
 | `waits_for` | The blockers that are not done yet, plus the task an `ask --blocked-by` interrupt names. |
 | `last_note` | The task's last note. |
 | `links` | The task's outside references, by kind, from `acs link`. |
-| `sessions` | One entry per session on the task. Each has `agent`, `session_id`, `name`, `backend`, `ref`, `started`, `state` (`spawned`, `started`, `waiting`, `stopped`, `ended` or `closed`), `state_since` and `message`. `session_id`, `started` and `message` stay empty until a hook fires. |
+| `sessions` | One entry per session on the task. Each has `agent`, `session_id`, `name`, `backend`, `ref`, `started`, `state` (`spawned`, `started`, `waiting`, `stopped`, `ended` or `closed`), `state_since` and `message`. `session_id`, `started` and `message` stay empty until a hook fires. `prompt` is `current`, `acked` or `stale`, empty for a session with no recorded prompt hash; `prompt_hash` and `prompt_since` go with it. See [Stale prompts](prompt-composition.md#stale-prompts). |
 | `transitions` | The transitions open from the task's current status, for the caller. Each has `name` (empty for the synthetic `ask`/`answer` options), `verb`, `to`, `restrict`, `on`, `blocked` (why the caller cannot do it now) and `info` (a check or an action that runs at the time of the move). |
 | `body` | The task's own text. |
 | `history` | One entry per event on the task: `sequence`, `time`, `actor`, `type` and `summary` — the same line `acs log` prints. |
@@ -180,6 +180,8 @@ carries them — in text, `yaml` and `json` alike.
 ```
 acs prompt ID
 acs prompt --role TYPE [--status S]
+acs prompt --diff
+acs prompt --ack
 ```
 
 `acs prompt ID` prints the composed prompt of the owner of task `ID`'s
@@ -194,6 +196,17 @@ You are the coordinator of a project that ACS runs. `ACS_AGENT` names your
 agent type; `ACS_BOARD` names the project root. You never act as the human:
 only a human uses `--force`.
 ```
+
+`acs prompt --diff` and `acs prompt --ack` act on the calling session's own
+prompt, from its `ACS_AGENT`, `ACS_TASK`, `ACS_PROMPT_HASH` and
+`ACS_PROMPT_FILE` environment — the ones `acs spawn` and `agent.spawn` set;
+neither takes `--role` or `--status`, or any argument. `--diff` prints a
+unified diff, grouped by the composition's own named parts, between the
+session's own reference and the prompt composed now; empty, it says so
+instead. `--ack` records that the session has read the change: a
+`session.prompt-acked` event with the old and the new hash, and a new
+reference for the next `--diff`. See
+[Stale prompts](prompt-composition.md#stale-prompts).
 
 ## `acs spawn`
 

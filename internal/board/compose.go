@@ -23,6 +23,19 @@ type Composed struct {
 	Text string
 }
 
+// A ComposedPart is one named section of a composed prompt: [Project.compose]
+// joins their Text, in order, with a blank line between two that are both
+// non-empty, into a [Composed.Text]. [Project.CheckStalePrompt]'s notice
+// compares whole prompts by hash; `acs prompt --diff` compares the parts of
+// two composed prompts by name instead, so that it can name which one
+// changed. Name is "what you are", "harness", "rules" (the coordinator
+// only), or "STATUS (WORKFLOW)" for a generated entry, the same text
+// [profile.Profile.StatusEntry]'s own heading uses.
+type ComposedPart struct {
+	Name string `json:"name"`
+	Text string `json:"text"`
+}
+
 // ComposePrompt builds the composed prompt for role: an agent type name,
 // or [profile.ActorCoordinator]. With status empty, it covers every status
 // [profile.Profile.RoleStatuses] gives role. With status set, it covers
@@ -40,62 +53,105 @@ func (p *Project) ComposePrompt(role, status string) (Composed, error) {
 	return p.compose(role, refs)
 }
 
+// ComposePromptParts builds the same composed prompt as [Project.ComposePrompt],
+// as its own named [ComposedPart]s, for `acs prompt --diff`.
+func (p *Project) ComposePromptParts(role, status string) ([]ComposedPart, error) {
+	refs, err := p.entryRefs(role, status)
+	if err != nil {
+		return nil, err
+	}
+	return p.composeParts(role, refs)
+}
+
 // compose builds the composed prompt for role, with refs as its generated
 // entries: the shared core of [Project.ComposePrompt], which resolves refs
 // by name, and [Project.Prompt], which already has the one, workflow-exact
 // [profile.StatusRef] of a task.
 func (p *Project) compose(role string, refs []profile.StatusRef) (Composed, error) {
-	kind, err := p.Profile.AgentKind(role)
+	parts, err := p.composeParts(role, refs)
 	if err != nil {
 		return Composed{}, err
+	}
+	return Composed{Role: role, Text: joinParts(parts)}, nil
+}
+
+// composeParts builds the named parts of the composed prompt for role, with
+// refs as its generated entries: the shared core of [Project.compose] and
+// [Project.ComposePromptParts]. Every placeholder is filled in before
+// composeParts returns, so a caller never sees one, whether it reads the
+// parts individually or joined by [joinParts].
+func (p *Project) composeParts(role string, refs []profile.StatusRef) ([]ComposedPart, error) {
+	kind, err := p.Profile.AgentKind(role)
+	if err != nil {
+		return nil, err
 	}
 
 	whatYouAre, err := p.Profile.AgentProse(role)
 	if err != nil {
-		return Composed{}, err
+		return nil, err
 	}
 
 	h, err := harness.Get(p.Profile.AgentHarnessName(role))
 	if err != nil {
-		return Composed{}, err
+		return nil, err
 	}
 	harnessSection, err := h.PromptSection(kind)
 	if err != nil {
-		return Composed{}, err
+		return nil, err
 	}
 
-	var b strings.Builder
-	writeSection(&b, whatYouAre)
-	writeSection(&b, harnessSection)
+	var parts []ComposedPart
+	addPart := func(name, text string) {
+		if text == "" {
+			return
+		}
+		parts = append(parts, ComposedPart{Name: name, Text: text})
+	}
+	addPart("what you are", whatYouAre)
+	addPart("harness", harnessSection)
 
 	if kind == promptkind.Coordinator {
 		rules, err := profile.RootRules()
 		if err != nil {
-			return Composed{}, err
+			return nil, err
 		}
-		writeSection(&b, rules)
+		addPart("rules", rules)
 	}
 
 	for _, ref := range refs {
 		entry, err := p.Profile.StatusEntry(ref.Workflow, ref.Status)
 		if err != nil {
-			return Composed{}, err
+			return nil, err
 		}
 		note, ok, err := p.Profile.Note(ref.Workflow, ref.Status, role)
 		if err != nil {
-			return Composed{}, err
+			return nil, err
 		}
 		if ok {
 			entry = strings.TrimRight(entry, "\n") + "\n\n" + note
 		}
-		writeSection(&b, entry)
+		addPart(fmt.Sprintf("%s (%s)", ref.Status, ref.Workflow), entry)
 	}
 
-	text, err := fillPlaceholders(b.String(), p.promptFacts())
-	if err != nil {
-		return Composed{}, err
+	facts := p.promptFacts()
+	for i := range parts {
+		text, err := fillPlaceholders(parts[i].Text, facts)
+		if err != nil {
+			return nil, err
+		}
+		parts[i].Text = text
 	}
-	return Composed{Role: role, Text: text}, nil
+	return parts, nil
+}
+
+// joinParts returns parts' Text, in order, as one composed prompt: a blank
+// line between two parts that are both there, nothing for an empty one.
+func joinParts(parts []ComposedPart) string {
+	var b strings.Builder
+	for _, pt := range parts {
+		writeSection(&b, pt.Text)
+	}
+	return b.String()
 }
 
 // writeSection appends text to b as one more section: a blank line before

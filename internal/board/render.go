@@ -336,6 +336,10 @@ func describe(e eventlog.Event, cut func(string) string) string {
 		return fmt.Sprintf("%s linked **%s** %s: %s", head, e.Subject, d.Kind, d.URL)
 	case TypeSessionUnwatched:
 		return fmt.Sprintf("%s ended a turn with no wait armed, after a refused stop", head)
+	case TypeSessionPromptAcked:
+		var d SessionPromptAcked
+		_ = e.DecodeData(&d)
+		return fmt.Sprintf("%s acked %s's prompt on **%s**: %s → %s", head, d.Agent, e.Subject, shortHash(d.OldHash), shortHash(d.NewHash))
 	}
 	return fmt.Sprintf("%s %s %s", head, e.ShortType(), e.Subject)
 }

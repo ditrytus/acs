@@ -134,3 +134,47 @@ then the project's own developer prose, then the harness section. Its
 entries are `in-progress`, the developer's own status, and each
 workflow's interrupt statuses. The developer's own note appends inside
 the `in-progress` entry.
+
+## Stale prompts
+
+A binary install, a profile change or a prose edit can leave a running
+session's own composed prompt out of date. A session started through
+`acs spawn` or the `agent.spawn` action learns this by itself, from the
+composed prompt's own SHA-256 hash.
+
+- **At spawn time**, the session's environment carries `ACS_PROMPT_HASH`
+  (the hash) and `ACS_PROMPT_FILE` (the prompt file's own path), and its
+  `session.spawned` event records the hash too, as `prompt_hash`.
+- **Every `acs` command that runs with `ACS_PROMPT_HASH` set** recomposes
+  the prompt for the session's own role and its task's current status,
+  and compares the hash. If it differs, the command prints one line to
+  stderr — never stdout, and never a reason its own exit code changes —
+  at most once every 10 minutes for that session, tracked in a small
+  state file under `prompts/`:
+
+  ```
+  your prompt changed since this session started; run: acs prompt --diff
+  ```
+
+- **`acs prompt --diff`** shows what changed, as a unified diff grouped
+  by the composition's own named parts (what you are, harness, rules, or
+  one generated entry, by name) — against the prompt the session started
+  with, or, once acknowledged, the version `acs prompt --ack` last
+  recorded.
+- **`acs prompt --ack`** records that the session has read the change:
+  it appends a `session.prompt-acked` event, with the old and the new
+  hash, and makes that new version the session's own reference, so the
+  notice stops until something changes again.
+- **`acs show`** marks each live session's own prompt `current`, `acked`
+  (acknowledged, and still matching), or `stale`, recomposed the same way
+  at render time — not folded into the log, so a line clears the moment
+  a session's reference catches up. A task whose live session has run on
+  a stale prompt for more than 30 minutes gets its own line in the
+  board's "Needs you" section, under "Stale prompts".
+- **A session started by hand**, with no `ACS_PROMPT_HASH`, gets no
+  notice, and `acs show` marks nothing: there is no reference to compare
+  against.
+
+Recomposing is cheap — the same files and merged profile every `acs`
+command already loads — so this check adds no daemon and no separate
+cache of its own.

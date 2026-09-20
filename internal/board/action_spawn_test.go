@@ -41,9 +41,12 @@ func TestAgentSpawnActionStartsASessionAndRecordsIt(t *testing.T) {
 		t.Errorf("Start got Agent = %q, want developer", b.startPlan.Agent)
 	}
 
-	want := Session{Agent: "developer", Name: b.startPlan.SessionName, Backend: "fake", Ref: "workspace:1"}
+	want := Session{Agent: "developer", Name: b.startPlan.SessionName, Backend: "fake", Ref: "workspace:1", PromptHash: b.startPlan.PromptHash}
 	if len(moved.Sessions) != 1 || moved.Sessions[0] != want {
 		t.Errorf("Sessions = %+v, want exactly %+v", moved.Sessions, want)
+	}
+	if b.startPlan.PromptHash == "" {
+		t.Error("Start's own plan carries no PromptHash")
 	}
 
 	var sawAction, sawSpawned bool

@@ -54,6 +54,16 @@ type TaskView struct {
 // or the close result (closed, gone or cannot-close) once closed. Name,
 // Backend and Ref come from the spawn record and stay empty without one;
 // SessionID, Started and Message stay empty without a hook event.
+//
+// Prompt is one of [PromptCurrent], [PromptAcked] or [PromptStale] — empty
+// for a session with no [SessionSpawned.PromptHash] at all: one a human
+// started by hand, or one a version of acs before the stale-prompt notice
+// recorded. [Project.TaskView] fills it in, and PromptHash and PromptSince
+// with it, by recomposing the prompt for Agent and the task's own current
+// status; [sessionViews] itself, which only reads events, cannot.
+// PromptHash is the session's own current reference: the most recent
+// session.prompt-acked event's NewHash for Agent, or the spawn record's own
+// PromptHash with none. PromptSince is when that reference was set.
 type SessionView struct {
 	Agent      string     `json:"agent" yaml:"agent"`
 	SessionID  string     `json:"session_id,omitempty" yaml:"session_id,omitempty"`
@@ -64,7 +74,24 @@ type SessionView struct {
 	State      string     `json:"state" yaml:"state"`
 	StateSince time.Time  `json:"state_since" yaml:"state_since"`
 	Message    string     `json:"message,omitempty" yaml:"message,omitempty"`
+
+	Prompt      string     `json:"prompt,omitempty" yaml:"prompt,omitempty"`
+	PromptHash  string     `json:"prompt_hash,omitempty" yaml:"prompt_hash,omitempty"`
+	PromptSince *time.Time `json:"prompt_since,omitempty" yaml:"prompt_since,omitempty"`
+
+	// promptAgent and promptAcked carry what [sessionViews] already knows
+	// about this entry's own spawn record, for [Project.TaskView]'s later
+	// prompt pass; they are not part of the view's own JSON or YAML.
+	promptAgent string
+	promptAcked bool
 }
+
+// The three states [SessionView.Prompt] can name.
+const (
+	PromptCurrent = "current" // matches its reference; never acknowledged, or acknowledged and unchanged since
+	PromptAcked   = "acked"   // matches its reference, which `acs prompt --ack` set
+	PromptStale   = "stale"   // does not match its reference
+)
 
 // A TransitionView is one transition open from a task's current status, for
 // the actor that asked for the view, with the reasons that stop it now.
@@ -117,10 +144,47 @@ func (p *Project) TaskView(s *State, t *Task, a *Actor) TaskView {
 		Body:      t.Body,
 		History:   historyViews(t.Events),
 	}
+	p.fillPromptStates(v.Sessions, t.Status)
 	if a != nil {
 		v.Transitions = transitionViews(p.Options(s, t, *a))
 	}
 	return v
+}
+
+// fillPromptStates sets each session's own [SessionView.Prompt], by
+// recomposing the prompt for its agent and status (the task's current one,
+// the same status every live session of it works in), and comparing the
+// result's hash to the session's own PromptHash, already resolved by
+// [sessionViews] from its spawn record and any session.prompt-acked event.
+// A session with no PromptHash at all (promptAgent left empty) is not
+// touched: nothing to check, per [Project.CheckStalePrompt]'s own rule.
+// composeCache avoids recomposing once per session of the same agent, since
+// every live session on one task shares the one current status.
+func (p *Project) fillPromptStates(sessions []SessionView, status string) {
+	composeCache := map[string]string{}
+	for i := range sessions {
+		v := &sessions[i]
+		if v.promptAgent == "" {
+			continue
+		}
+		hash, ok := composeCache[v.promptAgent]
+		if !ok {
+			current, err := p.ComposePrompt(v.promptAgent, status)
+			if err != nil {
+				continue
+			}
+			hash = hashText(current.Text)
+			composeCache[v.promptAgent] = hash
+		}
+		switch {
+		case hash != v.PromptHash:
+			v.Prompt = PromptStale
+		case v.promptAcked:
+			v.Prompt = PromptAcked
+		default:
+			v.Prompt = PromptCurrent
+		}
+	}
 }
 
 // transitionViews converts [Option]s, as `acs show` prints them in text,
@@ -234,8 +298,12 @@ type spawnRecord struct {
 	closedAt  time.Time
 }
 
-// spawnRecords folds a task's session.spawned and session.closed events, in
-// the order each session.spawned event appears.
+// spawnRecords folds a task's session.spawned, session.closed and
+// session.prompt-acked events, in the order each session.spawned event
+// appears. A session.prompt-acked event, like [State.apply]'s own fold of
+// it, updates the last spawnRecord of its own agent, whether or not that
+// one has closed since: an ack of a session that has already ended still
+// belongs to the record of the session it acked.
 func spawnRecords(events []eventlog.Event) []*spawnRecord {
 	var out []*spawnRecord
 	for _, e := range events {
@@ -244,9 +312,18 @@ func spawnRecords(events []eventlog.Event) []*spawnRecord {
 			var d SessionSpawned
 			_ = e.DecodeData(&d)
 			out = append(out, &spawnRecord{
-				Session:   Session{Agent: d.Agent, Name: d.Name, Backend: d.Backend, Ref: d.Ref},
+				Session:   Session{Agent: d.Agent, Name: d.Name, Backend: d.Backend, Ref: d.Ref, PromptHash: d.PromptHash},
 				spawnedAt: e.Time,
 			})
+		case TypeSessionPromptAcked:
+			var d SessionPromptAcked
+			_ = e.DecodeData(&d)
+			for i := len(out) - 1; i >= 0; i-- {
+				if out[i].Agent == d.Agent {
+					out[i].AckedHash, out[i].AckedAt = d.NewHash, e.Time
+					break
+				}
+			}
 		case TypeSessionClosed:
 			var d SessionClosed
 			_ = e.DecodeData(&d)
@@ -328,6 +405,11 @@ func sessionViews(t *Task) []SessionView {
 				}
 				if sp.Closed {
 					v.State, v.StateSince, v.Message = "closed", sp.closedAt, sp.Result
+				}
+				if hash, ok := sp.Session.ReferenceHash(); ok {
+					v.promptAgent, v.PromptHash, v.promptAcked = agent, hash, sp.AckedHash != ""
+					since := sp.Session.ReferenceSince(sp.spawnedAt)
+					v.PromptSince = &since
 				}
 			}
 			all = append(all, ordered{v, order})
