@@ -231,11 +231,13 @@ func (claudeCode) ParseHook(kind harness.HookKind, stdin []byte) (harness.HookDa
 }
 
 // stopHookContinuation is the subset of the Stop hook's own JSON input that
-// [claudeCode.RefuseStop] reads: whether this stop is already a
-// continuation after an earlier refusal on the same turn, confirmed by
-// capturing a real payload from a Stop hook that exited 2 and the payload
-// of the Stop hook that followed it (testdata/stop-hook-input.json and
-// testdata/stop-hook-input-continuation.json).
+// [claudeCode.RefuseStop] reads: whether this stop already follows an
+// earlier refusal on the same turn, confirmed by capturing a real payload
+// from a Stop hook that exited 2 and the payload of the Stop hook that
+// followed it (testdata/stop-hook-input.json and
+// testdata/stop-hook-input-continuation.json). RefuseStop reports the flag
+// back as continuation, for the caller's own bookkeeping; it does not
+// change what RefuseStop writes.
 type stopHookContinuation struct {
 	StopHookActive bool `json:"stop_hook_active"`
 }
@@ -249,24 +251,21 @@ type stopDecision struct {
 	Reason   string `json:"reason"`
 }
 
-// RefuseStop reads stdin's own stop_hook_active field. When it is true,
-// RefuseStop reports that this stop is already a continuation after an
-// earlier refusal, and returns no output: refusing it again would loop.
-// Otherwise it returns the JSON that Claude Code's Stop hook reads as a
-// block decision.
+// RefuseStop returns the JSON that Claude Code's Stop hook reads as a block
+// decision, with reason as its own text. It writes this every time it is
+// asked, including when stdin's own stop_hook_active is already true: the
+// caller owns the decision of when a session has refused enough, from its
+// own bookkeeping, not this harness.
 func (claudeCode) RefuseStop(stdin []byte, reason string) ([]byte, bool, error) {
 	var in stopHookContinuation
 	if err := json.Unmarshal(stdin, &in); err != nil {
 		return nil, false, fmt.Errorf("decoding the Stop hook input: %w", err)
 	}
-	if in.StopHookActive {
-		return nil, true, nil
-	}
 	output, err := json.Marshal(stopDecision{Decision: "block", Reason: reason})
 	if err != nil {
 		return nil, false, err
 	}
-	return output, false, nil
+	return output, in.StopHookActive, nil
 }
 
 // transcriptEntry is one line of a Claude Code transcript file: a JSONL
