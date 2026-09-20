@@ -407,7 +407,13 @@ exit 0`
 	}
 }
 
+// TestPollWithNoLinkLeavesTheEnvironmentVariableEmpty proves that a probe
+// does not see a stray ACS_LINK_PR that the caller's own environment
+// happens to carry — for example, from a different task, when acs runs
+// inside a session that acs itself started — for a task that has no pr
+// link of its own.
 func TestPollWithNoLinkLeavesTheEnvironmentVariableEmpty(t *testing.T) {
+	t.Setenv("ACS_LINK_PR", "https://example.com/pr/leaked-from-caller")
 	probe := `if [ -n "${ACS_LINK_PR:-}" ]; then echo "unexpected: $ACS_LINK_PR"; exit 0; fi
 exit 1`
 	p := pollProject(t, probe, "exit 1")
@@ -419,5 +425,31 @@ exit 1`
 	}
 	if len(res.Moved) != 0 {
 		t.Fatalf("Moved = %+v, want none: ACS_LINK_PR must be unset with no link", res.Moved)
+	}
+}
+
+// TestPollUsesTheTasksOwnLinkNotOneLeakedFromTheCaller proves that a probe
+// sees the task's own pr link, not a different value that the caller's own
+// environment happens to carry.
+func TestPollUsesTheTasksOwnLinkNotOneLeakedFromTheCaller(t *testing.T) {
+	t.Setenv("ACS_LINK_PR", "https://example.com/pr/leaked-from-caller")
+	probe := `printf 'LINK=%s\n' "$ACS_LINK_PR"
+exit 0`
+	p := pollProject(t, probe, "exit 1")
+	task := mustCreate(t, p, "work")
+	if err := p.LinkTask(human, task.ID, "pr", "https://example.com/pr/9"); err != nil {
+		t.Fatal(err)
+	}
+
+	res, err := p.Poll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Moved) != 1 {
+		t.Fatalf("Moved = %+v", res.Moved)
+	}
+	want := "LINK=https://example.com/pr/9"
+	if res.Moved[0].Evidence != want {
+		t.Errorf("evidence = %q, want %q", res.Moved[0].Evidence, want)
 	}
 }

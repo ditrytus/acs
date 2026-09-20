@@ -48,10 +48,11 @@ func (p *Project) runChecks(t *Task, tr profile.Transition) (ran []CheckRan, fai
 	return ran, nil
 }
 
-// runCheck runs command through sh -c, in dir, with the environment of the
-// caller plus the environment of a probe (ACS_TASK, ACS_BOARD, ACS_STATUS,
-// ACS_STATUS_SINCE and one ACS_LINK_<KIND> per link of t; see [probeEnv]).
-// If the first word of command names a file beside profileDir — tr.Dir()
+// runCheck runs command through sh -c, in dir, with the caller's own
+// environment plus the environment of a probe (ACS_TASK, ACS_BOARD,
+// ACS_STATUS, ACS_STATUS_SINCE and one ACS_LINK_<KIND> per link of t; see
+// [callerEnviron] and [Project.probeEnv]). If the first word of command
+// names a file beside profileDir — tr.Dir()
 // of the transition the validator belongs to — [profile.Profile.CheckCommand]
 // resolves it there, the same as a probe path. If the command does not
 // finish within the time limit, runCheck kills its whole process group, and
@@ -77,7 +78,7 @@ func (p *Project) runCheck(t *Task, command, dir, profileDir string) CheckRan {
 
 	cmd := exec.CommandContext(ctx, "sh", "-c", p.Profile.CheckCommand(profileDir, command))
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), p.probeEnv(t)...)
+	cmd.Env = append(callerEnviron(), p.probeEnv(t)...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.WaitDelay = checkKillDelay
 	cmd.Cancel = func() error {

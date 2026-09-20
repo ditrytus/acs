@@ -109,7 +109,10 @@ when the trigger's probe finds it correct.
 A `check` validator's shell command gets a 10-minute time limit, and its
 own environment: `ACS_TASK`, `ACS_BOARD`, `ACS_STATUS`,
 `ACS_STATUS_SINCE`, and one `ACS_LINK_<KIND>` per link the task carries.
-Its exit code, and the tail of its output, are recorded in a
+Before it adds these, `acs` removes any `ACS_STATUS`, `ACS_STATUS_SINCE`
+or `ACS_LINK_<KIND>` variable that its own process already has. Thus a
+check with no link of its own never sees a stray value from a different
+task. Its exit code, and the tail of its output, are recorded in a
 `check.ran` event whether it passes or not.
 
 Only a human can pass `--force` to `acs move`, to skip every validator
