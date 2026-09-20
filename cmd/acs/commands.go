@@ -852,23 +852,48 @@ func runWorkflow(dir string, args []string) error {
 	return nil
 }
 
+// runCheck implements `acs check [FILE | DIR...]`. With no argument, it
+// checks the current project, found the way -C or ACS_BOARD would. One
+// argument that names an existing file, not a directory, validates that
+// file alone as a profile: no project, no log. Otherwise, every argument
+// names a project directory, found from there the way -C would, and
+// runCheck checks each one in turn: this is the check across projects that
+// a change to a shared library profile runs before it lands.
 func runCheck(dir string, args []string) error {
 	pos, err := parse(newFlags("check"), args)
 	if err != nil {
 		return err
 	}
-	if len(pos) == 1 {
-		prof, err := profile.Load(pos[0])
-		if err != nil {
-			return err
-		}
-		fmt.Printf("profile %s: valid\n", prof.Name)
-		warnLegacyTransitions(prof, pos[0])
-		return nil
+	switch {
+	case len(pos) == 1 && !isDir(pos[0]):
+		return checkProfileFile(pos[0])
+	case len(pos) == 0:
+		return checkProject(dir)
+	default:
+		return checkProjects(pos)
 	}
-	if len(pos) > 1 {
-		return errors.New("usage: acs check [PROFILE-FILE]")
+}
+
+// isDir reports whether path exists and is a directory.
+func isDir(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.IsDir()
+}
+
+// checkProfileFile validates path alone as a profile: no project, no log.
+func checkProfileFile(path string) error {
+	prof, err := profile.Load(path)
+	if err != nil {
+		return err
 	}
+	fmt.Printf("profile %s: valid\n", prof.Name)
+	warnLegacyTransitions(prof, path)
+	return nil
+}
+
+// checkProject validates the project found from dir: its profile, and its
+// log against the profile.
+func checkProject(dir string) error {
 	p, err := load(dir)
 	if err != nil {
 		return err
@@ -879,6 +904,23 @@ func runCheck(dir string, args []string) error {
 	}
 	fmt.Printf("project %s, profile %s (%s): valid, %d tasks agree with it\n", p.Config.Name, p.Profile.Name, p.Profile.Path, len(s.Order))
 	warnLegacyTransitions(p.Profile, p.Profile.Path)
+	return nil
+}
+
+// checkProjects checks every one of dirs, even after one fails, so that one
+// bad project does not hide a report on the others; it returns an error
+// naming each one that failed.
+func checkProjects(dirs []string) error {
+	var failed []string
+	for _, d := range dirs {
+		if err := checkProject(d); err != nil {
+			fmt.Printf("project %s: FAILS: %v\n", d, err)
+			failed = append(failed, d)
+		}
+	}
+	if len(failed) > 0 {
+		return fmt.Errorf("%d of %d project(s) failed: %s", len(failed), len(dirs), strings.Join(failed, ", "))
+	}
 	return nil
 }
 
@@ -893,15 +935,44 @@ func warnLegacyTransitions(prof *profile.Profile, path string) {
 
 func runProfile(dir string, args []string) error {
 	if len(args) == 0 {
-		return errors.New("usage: acs profile migrate FILE")
+		return errors.New("usage: acs profile migrate FILE | acs profile show [--merged] [--origin]")
 	}
 	sub, rest := args[0], args[1:]
 	switch sub {
 	case "migrate":
 		return runProfileMigrate(rest)
+	case "show":
+		return runProfileShow(dir, rest)
 	default:
-		return fmt.Errorf("acs profile: %q is not a known sub-command (known: migrate)", sub)
+		return fmt.Errorf("acs profile: %q is not a known sub-command (known: migrate, show)", sub)
 	}
+}
+
+// runProfileShow implements `acs profile show [--merged] [--origin]`: the
+// project's profile, this profile's own content merged over its extends
+// chain (see [profile.Profile.MergedYAML]). --merged is accepted for the
+// documented command line, but changes nothing: the merged document is
+// what acs profile show always prints. --origin marks each entry that
+// [profile.Profile.Origin] tracks with a trailing comment naming the
+// profile file that last set it, so that a surprise in the merge can be
+// traced to the level of the chain that caused it.
+func runProfileShow(dir string, args []string) error {
+	fs := newFlags("profile show")
+	fs.Bool("merged", false, "print the merged document (the default, and the only one there is)")
+	origin := fs.Bool("origin", false, "mark each entry with the profile file that last set it")
+	if err := parseNone(fs, args); err != nil {
+		return err
+	}
+	p, err := load(dir)
+	if err != nil {
+		return err
+	}
+	out, err := p.Profile.MergedYAML(*origin)
+	if err != nil {
+		return err
+	}
+	_, err = os.Stdout.Write(out)
+	return err
 }
 
 // runProfileMigrate implements `acs profile migrate FILE`: it rewrites

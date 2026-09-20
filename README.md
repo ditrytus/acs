@@ -25,6 +25,7 @@ These parts work:
 - `acs spawn`: it starts, or finds, the session that owns the current status of a task. It records a session.spawned event for each session it starts.
 - Actions: `branch.create`, `worktree.create`, `worktree.remove`, `agents.close` and `agent.spawn`. The first two give a task its workdir and its branch. The next two remove them and close the task's sessions. The last one starts, or finds, the session that owns the status the task moves into.
 - Triggers: `acs poll` runs the probe of each `on:` transition, and moves a task when one probe exits 0. `acs link` records an outside reference of a task, such as its pull request.
+- Profile inheritance: `extends: NAME`, one merge rule, `acs profile show [--merged] [--origin]`, and `acs check` across many projects at the same time.
 
 A profile can also contain a resource interrupt (for leases), and the actions `pr.create` and `pr.merge`. The engine parses these fields, but it does not do them at this time. If a transition uses one of them, `acs` stops with the message "not implemented yet". The engine does not skip a rule without a message. A human can use `--force` to do the transition.
 
@@ -313,7 +314,31 @@ Each run of a check adds a `check.ran` event to the log, with the exit code of t
 
 `acs show` cannot know the result of a check before the move. For a check validator, it shows only that the command runs at the time of the move.
 
-`acs workflow` shows a workflow as a Mermaid state diagram. `acs check FILE` validates a profile.
+`acs workflow` shows a workflow as a Mermaid state diagram.
+
+### Profile inheritance
+
+A profile can extend one other profile with `extends: NAME`. A project with a profile that is different from its library profile keeps its own small profile. The small profile extends the library profile, and changes only the parts that are different.
+
+`acs` finds NAME in this order:
+
+- the directory of the profile that names it (the project root, for the profile of a project).
+- `~/.config/acs/profiles/<NAME>/profile.yaml`.
+- each directory in the environment variable `ACS_PROFILE_PATH`, in order.
+
+In each position, NAME can be a directory with `profile.yaml` in it, or a file `NAME.yaml`. A chain of profiles can have many levels. A profile has one parent only. A cycle is a load error.
+
+The merge follows one rule, at each level of the document: a map merges by key. `acs` replaces a scalar or a list in full. A null value removes the entry. The engine applies this rule with no knowledge of a status or a change between statuses. `acs` validates the full merged result.
+
+A transition can continue to point to a status after the removal of that status. This is a validation error.
+
+A path in a profile can resolve against the directory of the profile file that set it last. Examples are the probe of a trigger, the prompt of an agent, the activity of a status, and the script of a check validator. The probe of a parent stays in the directory of the parent. This is correct when a child profile changes a different part of the same transition.
+
+`acs profile show [--merged] [--origin]` prints the merged profile. With `--origin`, each top-level entry, status and transition gets a comment that names the profile file that set it last. Use this command to trace a surprise in the merge back to its source.
+
+`acs check` validates a profile file, a project, or many projects at the same time. `acs check FILE` validates a profile file alone. `acs check` with no argument validates the current project. It examines its profile, and its log against the profile.
+
+`acs check DIR...` examines each project directory in turn, and names each project that is not correct. Run `acs check DIR...` before you apply a change to a shared library profile. Examine each project that uses that profile first.
 
 ### Work-in-progress limits
 

@@ -115,8 +115,36 @@ type Profile struct {
 	Triggers    map[string]Trigger   `yaml:"triggers"`
 	Workflows   map[string]*Workflow `yaml:"workflows"`
 
+	// Extends names this profile's one parent, resolved through the
+	// search path (see [resolveExtends]) before the document merges with
+	// it. It is read from the raw document during that merge, not from
+	// this field, which [Load] and [Parse] leave at the leaf's own,
+	// unresolved value; it exists so that strict decoding of the merged
+	// document, which still carries it, does not refuse it as unknown.
+	Extends string `yaml:"extends"`
+
 	// Path is the file that the profile came from.
 	Path string `yaml:"-"`
+
+	// chain lists the paths of this profile's extends chain, root-most
+	// ancestor first, Path itself last. It has the one entry, Path, for a
+	// profile that names no Extends.
+	chain []string
+
+	// origin maps a document entry that [recordOrigin] tracks — a
+	// top-level scalar, "agents.NAME", "resources.NAME", "task_types.NAME",
+	// "triggers.NAME", "workflows.WORKFLOW.statuses.STATUS" or
+	// "workflows.WORKFLOW.transitions.TRANSITION" — to the path, among
+	// chain, of the level whose own content last set it. It is used both
+	// to resolve a path inside the profile (a probe, a prompt, an
+	// activity, a check command) against the right level's directory, and
+	// to answer `acs profile show --origin`.
+	origin map[string]string
+
+	// merged is the document this profile decoded from: its own content
+	// merged over its extends chain. [Profile.MergedYAML] marshals it for
+	// `acs profile show`.
+	merged *yaml.Node
 }
 
 // A Tracker names a remote issue tracker.
@@ -142,6 +170,11 @@ type Agent struct {
 	Scope   string `yaml:"scope"`
 	Cwd     string `yaml:"cwd"`
 	Watch   bool   `yaml:"watch"`
+
+	// dir is the directory of the profile file, among an extends chain,
+	// that last set this agent type: [Profile.AgentPromptPath] resolves
+	// Prompt against it.
+	dir string
 }
 
 // IsProjectScope reports whether a serves the whole project rather than one
@@ -169,8 +202,12 @@ type Resource struct {
 // trigger's probe and treats an exit of 0 as the event having happened.
 type Trigger struct {
 	// Probe is the path of the probe script, resolved relative to the
-	// directory of the profile file.
+	// directory of the profile file that last set this trigger.
 	Probe string `yaml:"probe"`
+
+	// dir is that directory: the one [Profile.TriggerProbePath] resolves
+	// Probe against, among an extends chain.
+	dir string
 }
 
 // A Workflow is the lifecycle of one task type.
@@ -194,6 +231,11 @@ type Status struct {
 	Activity  string   `yaml:"activity"`
 	Needs     string   `yaml:"needs"`
 	Excerpt   string   `yaml:"excerpt"`
+
+	// dir is the directory of the profile file, among an extends chain,
+	// that last set this status: [Profile.ActivityPath] resolves Activity
+	// against it.
+	dir string
 }
 
 // A Transition is one permitted move between two statuses.
@@ -217,7 +259,17 @@ type Transition struct {
 	// generated from From, To and On for a transition that the deprecated
 	// transitions: list declared. It is never read from YAML directly.
 	Name string `yaml:"-"`
+
+	// dir is the directory of the profile file, among an extends chain,
+	// that last set this transition: [Transition.Dir] exposes it, for a
+	// path inside a validator, such as a check command's script.
+	dir string
 }
+
+// Dir returns the directory that a path inside t — a check validator's
+// script, for example — resolves against: the directory of the profile
+// file, among an extends chain, that last set t.
+func (t Transition) Dir() string { return t.dir }
 
 // defaultTransitionOrder is a triggered transition's priority when it
 // declares no order: field.
@@ -396,29 +448,46 @@ func Load(path string) (*Profile, error) {
 }
 
 // Parse parses and validates a profile with no file of its own: a probe
-// path, or any other reference that [Profile.resolve] would resolve
-// relative to the profile file, resolves relative to the current directory
-// instead.
+// path, an extends: name, or any other reference that would otherwise
+// resolve relative to the profile file, resolves relative to the current
+// directory instead.
 // An unknown field is an error, so that a typo cannot go through without
 // an error.
 func Parse(data []byte) (*Profile, error) {
 	return parse(data, "")
 }
 
-// parse decodes data into a profile, sets its Path to path before it
-// validates, so that a validation rule that resolves a path (a trigger's
-// probe) resolves it against the profile's own directory, and validates it.
+// parse climbs data's extends chain (see [loadChain]), merges it (see
+// [mergeChain]), decodes the merged document into a profile, sets its
+// Path to path and records where each entry the merge tracks came from,
+// before it validates, so that a validation rule that resolves a path (a
+// trigger's probe) resolves it against the right level's own directory.
 func parse(data []byte, path string) (*Profile, error) {
+	chain, err := loadChain(data, path)
+	if err != nil {
+		return nil, err
+	}
+	merged, origin := mergeChain(chain)
+
+	mergedData, err := yaml.Marshal(merged)
+	if err != nil {
+		return nil, err
+	}
 	var p Profile
-	dec := yaml.NewDecoder(bytes.NewReader(data))
+	dec := yaml.NewDecoder(bytes.NewReader(mergedData))
 	dec.KnownFields(true)
 	if err := dec.Decode(&p); err != nil {
 		return nil, err
 	}
 	p.Path = path
-	if err := p.readStatusOrder(data); err != nil {
-		return nil, err
+	p.merged = merged
+	p.origin = origin
+	p.chain = make([]string, len(chain))
+	for i, l := range chain {
+		p.chain[i] = l.path
 	}
+	p.readStatusOrder(merged)
+	p.applyOrigin()
 	if err := p.Validate(); err != nil {
 		return nil, err
 	}
@@ -426,16 +495,11 @@ func parse(data []byte, path string) (*Profile, error) {
 }
 
 // readStatusOrder records the declared order of statuses, which a Go map
-// does not keep.
-func (p *Profile) readStatusOrder(data []byte) error {
-	var doc yaml.Node
-	if err := yaml.Unmarshal(data, &doc); err != nil {
-		return err
-	}
-	root := mappingValue(&doc, "")
+// does not keep, from the merged document root.
+func (p *Profile) readStatusOrder(root *yaml.Node) {
 	workflows := mappingValue(root, "workflows")
 	if workflows == nil {
-		return nil
+		return
 	}
 	for i := 0; i+1 < len(workflows.Content); i += 2 {
 		w := p.Workflows[workflows.Content[i].Value]
@@ -447,7 +511,41 @@ func (p *Profile) readStatusOrder(data []byte) error {
 			w.Order = append(w.Order, statuses.Content[j].Value)
 		}
 	}
-	return nil
+}
+
+// applyOrigin sets dir on every agent type, trigger, status and transition,
+// from p.origin: the directory of the profile file, among an extends
+// chain, that last set that entry, or the directory of p.Path if the entry
+// carries no origin (a profile with no [Profile.Extends]).
+func (p *Profile) applyOrigin() {
+	def := profileDir(p.Path)
+	dirFor := func(key string) string {
+		if o, ok := p.origin[key]; ok {
+			return profileDir(o)
+		}
+		return def
+	}
+	for name, a := range p.Agents {
+		a.dir = dirFor("agents." + name)
+		p.Agents[name] = a
+	}
+	for name, tr := range p.Triggers {
+		tr.dir = dirFor("triggers." + name)
+		p.Triggers[name] = tr
+	}
+	for wname, w := range p.Workflows {
+		if w == nil {
+			continue
+		}
+		for sname, s := range w.Statuses {
+			s.dir = dirFor("workflows." + wname + ".statuses." + sname)
+			w.Statuses[sname] = s
+		}
+		for tname, t := range w.Transitions.ByName {
+			t.dir = dirFor("workflows." + wname + ".transitions." + tname)
+			w.Transitions.ByName[tname] = t
+		}
+	}
 }
 
 // mappingValue returns the value node of key in the mapping n.
@@ -614,7 +712,7 @@ func (p *Profile) validateWorkflow(name string, w *Workflow) []error {
 		if t.On != "" {
 			if trig, ok := p.Triggers[t.On]; !ok {
 				add("%s: on %q is not a declared trigger (known: %s)", where, t.On, strings.Join(p.TriggerNames(), ", "))
-			} else if path := p.resolve(trig.Probe); trig.Probe != "" {
+			} else if path := resolveInDir(trig.dir, trig.Probe); trig.Probe != "" {
 				if _, err := os.Stat(path); err != nil {
 					add("%s: trigger %q probe %q does not exist", where, t.On, path)
 				}
@@ -785,8 +883,9 @@ func (p *Profile) AgentHarnessName(name string) string {
 }
 
 // AgentPromptPath returns the path of the prose file of the agent type name,
-// resolved relative to the directory of the profile file. The default path
-// is agents/name.md; [Agent.Prompt] overrides it.
+// resolved relative to the directory of the profile file that last set that
+// agent type, among an extends chain. The default path is agents/name.md;
+// [Agent.Prompt] overrides it.
 func (p *Profile) AgentPromptPath(name string) (string, error) {
 	if name == "" {
 		return "", errors.New("the status has no owner")
@@ -799,27 +898,18 @@ func (p *Profile) AgentPromptPath(name string) (string, error) {
 	if ref == "" {
 		ref = filepath.Join("agents", name+".md")
 	}
-	return p.resolve(ref), nil
+	return resolveInDir(a.dir, ref), nil
 }
 
 // ActivityPath returns the path of the activity prose file of the status
-// named name, resolved relative to the directory of the profile file, and
-// whether the path came from [Status.Activity] rather than the default,
-// activities/name/SKILL.md.
+// named name, resolved relative to the directory of the profile file that
+// last set that status, among an extends chain, and whether the path came
+// from [Status.Activity] rather than the default, activities/name/SKILL.md.
 func (p *Profile) ActivityPath(name string, s Status) (path string, explicit bool) {
 	if s.Activity != "" {
-		return p.resolve(s.Activity), true
+		return resolveInDir(s.dir, s.Activity), true
 	}
-	return p.resolve(filepath.Join("activities", name, "SKILL.md")), false
-}
-
-// resolve returns ref as a path relative to the directory of the profile
-// file. An absolute ref is returned unchanged.
-func (p *Profile) resolve(ref string) string {
-	if filepath.IsAbs(ref) {
-		return ref
-	}
-	return filepath.Join(filepath.Dir(p.Path), ref)
+	return resolveInDir(s.dir, filepath.Join("activities", name, "SKILL.md")), false
 }
 
 // AgentNames returns the agent type names in sorted order.
@@ -872,29 +962,31 @@ func (p *Profile) LegacyWorkflows() []string {
 }
 
 // TriggerProbePath returns the resolved path of the probe of the trigger
-// named name, relative to the directory of the profile file.
-// [Profile.Validate] guarantees that this succeeds, and that the file
-// exists, for every trigger that a transition's `on:` names.
+// named name, relative to the directory of the profile file that last set
+// that trigger, among an extends chain. [Profile.Validate] guarantees that
+// this succeeds, and that the file exists, for every trigger that a
+// transition's `on:` names.
 func (p *Profile) TriggerProbePath(name string) (string, error) {
 	tr, ok := p.Triggers[name]
 	if !ok {
 		return "", fmt.Errorf("%q is not a declared trigger (known: %s)", name, strings.Join(p.TriggerNames(), ", "))
 	}
-	return p.resolve(tr.Probe), nil
+	return resolveInDir(tr.dir, tr.Probe), nil
 }
 
-// CheckCommand resolves a check validator's command for execution. If the
-// first word of command names a file, resolved relative to the directory of
-// the profile file the same way [Profile.TriggerProbePath] resolves a
-// probe, CheckCommand returns command with that word replaced by the
-// resolved path. Otherwise it returns command unchanged, for a plain shell
-// command such as "make check".
-func (p *Profile) CheckCommand(command string) string {
+// CheckCommand resolves a check validator's command for execution, dir the
+// directory of the profile file that last set the transition the validator
+// belongs to (see [Transition.Dir]), among an extends chain. If the first
+// word of command names a file, resolved relative to dir the same way
+// [Profile.TriggerProbePath] resolves a probe, CheckCommand returns command
+// with that word replaced by the resolved path. Otherwise it returns
+// command unchanged, for a plain shell command such as "make check".
+func (p *Profile) CheckCommand(dir, command string) string {
 	first, rest := cutFirstWord(command)
 	if first == "" {
 		return command
 	}
-	path := p.resolve(first)
+	path := resolveInDir(dir, first)
 	if _, err := os.Stat(path); err != nil {
 		return command
 	}
@@ -937,4 +1029,35 @@ func Resolve(dir, ref string) (string, error) {
 		return "", err
 	}
 	return filepath.Join(home, ".config", "acs", "profiles", ref, "profile.yaml"), nil
+}
+
+// Chain returns the paths of this profile's extends chain, root-most
+// ancestor first, this profile's own [Profile.Path] last. It has that one
+// entry for a profile that names no [Profile.Extends].
+func (p *Profile) Chain() []string {
+	return slices.Clone(p.chain)
+}
+
+// Origin returns the path, among [Profile.Chain], of the profile file
+// whose own content last set the document entry named by key: a top-level
+// scalar ("profile", "description", "harness" or "tracker"),
+// "agents.NAME", "resources.NAME", "task_types.NAME", "triggers.NAME",
+// "workflows.WORKFLOW.statuses.STATUS" or
+// "workflows.WORKFLOW.transitions.TRANSITION". The second result is false
+// if key names no entry that carries an origin.
+func (p *Profile) Origin(key string) (string, bool) {
+	v, ok := p.origin[key]
+	return v, ok
+}
+
+// MergedYAML marshals this profile's merged document — its own content
+// merged over its extends chain — as YAML. If origin, each entry that
+// [Profile.Origin] tracks carries a trailing comment naming the profile
+// file that last set it.
+func (p *Profile) MergedYAML(origin bool) ([]byte, error) {
+	node := p.merged
+	if origin {
+		node = annotateOrigin(cloneNode(node), p.origin)
+	}
+	return yaml.Marshal(node)
 }

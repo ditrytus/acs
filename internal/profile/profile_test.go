@@ -40,7 +40,7 @@ func init() {
 }
 
 func TestLoadValidProfiles(t *testing.T) {
-	for _, path := range []string{"../../examples/personal/profile.yaml", "testdata/full.yaml"} {
+	for _, path := range []string{"../../examples/personal/profile.yaml", "../../examples/child.yaml", "testdata/full.yaml"} {
 		t.Run(path, func(t *testing.T) {
 			p, err := Load(path)
 			if err != nil {
@@ -596,16 +596,16 @@ func TestCheckCommand(t *testing.T) {
 	}
 	p := &Profile{Path: filepath.Join(dir, "profile.yaml")}
 
-	if got, want := p.CheckCommand("check.sh"), filepath.Join(dir, "check.sh"); got != want {
+	if got, want := p.CheckCommand(dir, "check.sh"), filepath.Join(dir, "check.sh"); got != want {
 		t.Errorf("a script beside the profile: got %q, want %q", got, want)
 	}
-	if got, want := p.CheckCommand("check.sh --flag"), filepath.Join(dir, "check.sh")+" --flag"; got != want {
+	if got, want := p.CheckCommand(dir, "check.sh --flag"), filepath.Join(dir, "check.sh")+" --flag"; got != want {
 		t.Errorf("a script with arguments: got %q, want %q", got, want)
 	}
-	if got, want := p.CheckCommand("make check"), "make check"; got != want {
+	if got, want := p.CheckCommand(dir, "make check"), "make check"; got != want {
 		t.Errorf("a plain shell command whose first word is not a file: got %q, want %q", got, want)
 	}
-	if got, want := p.CheckCommand(""), ""; got != want {
+	if got, want := p.CheckCommand(dir, ""), ""; got != want {
 		t.Errorf("an empty command: got %q, want %q", got, want)
 	}
 }

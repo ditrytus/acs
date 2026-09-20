@@ -1,0 +1,15 @@
+# The documented example of a child profile: a project that needs to
+# differ from a library profile does not copy it; it extends it. This one
+# extends "personal" (found beside this file, in examples/personal/) and
+# adds one status, "triaged", that only this project's workflow needs.
+# Everything else — the agents, the other statuses, the transitions, the
+# triggers — comes from "personal" unchanged. See d20 in the design pages.
+
+extends: personal
+profile: personal-with-triage
+description: The personal profile, with one extra status a project of its own needed.
+
+workflows:
+  delivery:
+    statuses:
+      triaged: {category: todo, owner: human}
