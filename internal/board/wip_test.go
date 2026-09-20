@@ -132,23 +132,59 @@ func TestWIPLimitMoveWithinTheSameOwnerIsNotAnEntry(t *testing.T) {
 	mustMove(t, p, developer, a.ID, "in-progress")
 }
 
-func TestWIPLimitForceByAHumanPasses(t *testing.T) {
+func TestWIPLimitNeverRefusesAHuman(t *testing.T) {
 	p := wipProject(t)
 	a, b, c := mustCreate(t, p, "a"), mustCreate(t, p, "b"), mustCreate(t, p, "c")
 	mustMove(t, p, coordinator, a.ID, "in-progress")
 	mustMove(t, p, coordinator, b.ID, "in-progress")
 
-	if _, err := p.MoveTask(human, Move{ID: c.ID, To: "in-progress"}); err == nil {
-		t.Fatal("a human without force must still be refused")
-	}
-	moved, err := p.MoveTask(human, Move{ID: c.ID, To: "in-progress", Force: true})
+	moved, err := p.MoveTask(human, Move{ID: c.ID, To: "in-progress"})
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("a human's move must skip the work-in-progress limit, no --force needed: %v", err)
 	}
 	var d TaskMoved
 	moved.Events[len(moved.Events)-1].DecodeData(&d)
-	if !d.Forced {
-		t.Error("the event does not record the force")
+	if d.Override {
+		t.Error("skipping the limit is not an override: the rule is for agents, not for the human")
+	}
+	if d.Forced {
+		t.Error("the move needed no --force")
+	}
+}
+
+func TestWIPLimitCountCanExceedTheLimitAfterAHumanMove(t *testing.T) {
+	p := wipProject(t)
+	a, b, c, d := mustCreate(t, p, "a"), mustCreate(t, p, "b"), mustCreate(t, p, "c"), mustCreate(t, p, "d")
+	mustMove(t, p, coordinator, a.ID, "in-progress")
+	mustMove(t, p, coordinator, b.ID, "in-progress")
+	mustMove(t, p, human, c.ID, "in-progress")
+
+	_, err := p.MoveTask(coordinator, Move{ID: d.ID, To: "in-progress"})
+	want := fmt.Sprintf("developer is at its limit (3 of 2): %s, %s, %s", a.ID, b.ID, c.ID)
+	if err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("err = %v, want it to contain %q", err, want)
+	}
+}
+
+func TestWIPLimitOptionsNameNoReasonForAHuman(t *testing.T) {
+	p := wipProject(t)
+	a, b, c := mustCreate(t, p, "a"), mustCreate(t, p, "b"), mustCreate(t, p, "c")
+	mustMove(t, p, coordinator, a.ID, "in-progress")
+	mustMove(t, p, coordinator, b.ID, "in-progress")
+
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, o := range p.Options(s, s.Tasks[c.ID], human) {
+		if o.Transition.To != "in-progress" {
+			continue
+		}
+		for _, blocked := range o.Blocked {
+			if strings.Contains(blocked, "developer is at its limit") {
+				t.Error("acs show must not tell a human about a limit that never refuses their move")
+			}
+		}
 	}
 }
 

@@ -23,7 +23,10 @@ func (p *Project) wipOwner(t *Task) string {
 // wipLimit refuses a move of task t into status to when to.Owner already has
 // as many tasks counting against it as its agent type's limit, across every
 // workflow. A move that keeps the same owner is not an entry, and is never
-// refused; neither is a move into a status with no owner or no limit.
+// refused; neither is a move into a status with no owner or no limit. The
+// limit applies to the actors coordinator, system and the agent types; a
+// human's move always skips it, so [Project.checkTransition] does not call
+// wipLimit for a human actor.
 func (p *Project) wipLimit(s *State, t *Task, to profile.Status) error {
 	if to.Owner == "" || to.Owner == p.wipOwner(t) {
 		return nil
