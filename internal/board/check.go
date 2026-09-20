@@ -49,9 +49,12 @@ func (p *Project) runChecks(t *Task, tr profile.Transition) (ran []CheckRan, fai
 }
 
 // runCheck runs command through sh -c, in dir, with the environment of the
-// caller plus ACS_TASK and ACS_BOARD. If the command does not finish within
-// the time limit, runCheck kills its whole process group, and the check
-// fails.
+// caller plus the environment of a probe (ACS_TASK, ACS_BOARD, ACS_STATUS,
+// ACS_STATUS_SINCE and one ACS_LINK_<KIND> per link of t; see [probeEnv]).
+// If the first word of command names a file beside the profile,
+// [profile.Profile.CheckCommand] resolves it there, the same as a probe
+// path. If the command does not finish within the time limit, runCheck
+// kills its whole process group, and the check fails.
 func (p *Project) runCheck(t *Task, command, dir string) CheckRan {
 	start := time.Now()
 	if _, err := os.Stat(dir); errors.Is(err, os.ErrNotExist) {
@@ -71,9 +74,9 @@ func (p *Project) runCheck(t *Task, command, dir string) CheckRan {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 
-	cmd := exec.CommandContext(ctx, "sh", "-c", command)
+	cmd := exec.CommandContext(ctx, "sh", "-c", p.Profile.CheckCommand(command))
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "ACS_TASK="+t.ID, "ACS_BOARD="+p.Root)
+	cmd.Env = append(os.Environ(), p.probeEnv(t)...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.WaitDelay = checkKillDelay
 	cmd.Cancel = func() error {

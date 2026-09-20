@@ -59,8 +59,8 @@ func checkProjectWithWorkdir(t *testing.T, cmd, workdir string) *Project {
 	return p
 }
 
-// checkRanDir returns the Dir of the first check.ran event of task id.
-func checkRanDir(t *testing.T, p *Project, id string) string {
+// checkRanEvent returns the data of the first check.ran event of task id.
+func checkRanEvent(t *testing.T, p *Project, id string) CheckRan {
 	t.Helper()
 	s, err := p.State()
 	if err != nil {
@@ -72,11 +72,17 @@ func checkRanDir(t *testing.T, p *Project, id string) string {
 			if err := e.DecodeData(&d); err != nil {
 				t.Fatal(err)
 			}
-			return d.Dir
+			return d
 		}
 	}
 	t.Fatal("no check.ran event")
-	return ""
+	return CheckRan{}
+}
+
+// checkRanDir returns the Dir of the first check.ran event of task id.
+func checkRanDir(t *testing.T, p *Project, id string) string {
+	t.Helper()
+	return checkRanEvent(t, p, id).Dir
 }
 
 func TestCheckValidatorPassPermitsMoveAndOrdersEvents(t *testing.T) {
@@ -141,6 +147,55 @@ func TestCheckValidatorFailRefusesMoveAndRecordsTheRun(t *testing.T) {
 	}
 	if !found {
 		t.Error("no check.ran event was written")
+	}
+}
+
+// TestCheckEnvironmentHasStatusSinceAndLinks proves that a check validator's
+// command sees the same environment as a trigger's probe (d13): ACS_STATUS,
+// ACS_STATUS_SINCE and one ACS_LINK_<KIND> per link, in addition to
+// ACS_TASK and ACS_BOARD.
+func TestCheckEnvironmentHasStatusSinceAndLinks(t *testing.T) {
+	cmd := `printf 'PR=%s SINCE=%s STATUS=%s TASK=%s BOARD=%s\n' "$ACS_LINK_PR" "$ACS_STATUS_SINCE" "$ACS_STATUS" "$ACS_TASK" "$ACS_BOARD"`
+	p := checkProject(t, cmd)
+	task := mustCreate(t, p, "work")
+	if err := p.LinkTask(human, task.ID, "pr", "https://example.com/pr/9"); err != nil {
+		t.Fatal(err)
+	}
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	since := s.Tasks[task.ID].Since.UTC().Format(time.RFC3339)
+
+	if _, err := p.MoveTask(coordinator, Move{ID: task.ID, To: "done"}); err != nil {
+		t.Fatal(err)
+	}
+	want := fmt.Sprintf("PR=https://example.com/pr/9 SINCE=%s STATUS=new TASK=%s BOARD=%s", since, task.ID, p.Root)
+	if got := checkRanEvent(t, p, task.ID).Output; got != want {
+		t.Errorf("check output = %q, want %q", got, want)
+	}
+}
+
+// TestCheckCommandPathBesideTheProfileResolves proves that a check
+// command's first word, when it names a file relative to the directory of
+// the profile file, resolves there, the same as a trigger's probe path —
+// even though the check itself runs in a different directory (the caller's
+// worktree or the project workdir).
+func TestCheckCommandPathBesideTheProfileResolves(t *testing.T) {
+	dir := t.TempDir()
+	script := filepath.Join(dir, "ok.sh")
+	if err := os.WriteFile(script, []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "profile.yaml")
+	if err := os.WriteFile(path, []byte(checkProfileYAML("ok.sh")), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	p := newProject(t, path)
+	task := mustCreate(t, p, "work")
+
+	if _, err := p.MoveTask(coordinator, Move{ID: task.ID, To: "done"}); err != nil {
+		t.Fatal(err)
 	}
 }
 
