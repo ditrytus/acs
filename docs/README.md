@@ -7,20 +7,23 @@ the installed `acs` command does, chapter by chapter:
 1. [Introduction](introduction.md) — what ACS is, and is not.
 2. [Getting started](getting-started.md) — install `acs`, start a
    project, and take one task from creation to its end.
-3. [Concepts](concepts.md) — tasks, statuses, workflows, transitions,
+3. [Start a new project](start-a-project.md) — `acs init` and
+   `acs start`, from a bare directory to a running coordinator, in two
+   commands.
+4. [Concepts](concepts.md) — tasks, statuses, workflows, transitions,
    interrupts, approvals, assumptions, limits and actors.
-4. [The profile reference](profile-reference.md) — every field of a
+5. [The profile reference](profile-reference.md) — every field of a
    profile, the project file `acs.yaml`, and the user config file.
-5. [The command reference](command-reference.md) — every `acs` command,
+6. [The command reference](command-reference.md) — every `acs` command,
    its flags, its output formats, and its exit codes.
-6. [Agents](agents.md) — agent prose, the harness, spawning a session,
+7. [Agents](agents.md) — agent prose, the harness, spawning a session,
    hooks, and how to write a brief.
-7. [Running a project](running-a-project.md) — roles, the board,
+8. [Running a project](running-a-project.md) — roles, the board,
    `acs wait`, and triggers, with a worked GitHub example.
-8. [Durability](durability.md) — the log format, checkpoints, restore
+9. [Durability](durability.md) — the log format, checkpoints, restore
    and repair.
-9. [Troubleshooting](troubleshooting.md) — every refusal message of the
-   engine, what it means, and what to do about it.
+10. [Troubleshooting](troubleshooting.md) — every refusal message of the
+    engine, what it means, and what to do about it.
 
 [Prompt composition](prompt-composition.md) is a reference page that
 [Agents](agents.md) and [Concepts](concepts.md) both point to: the exact

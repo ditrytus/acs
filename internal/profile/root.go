@@ -255,6 +255,9 @@ func (p *Profile) AgentProse(name string) (string, error) {
 		default:
 			return "", fmt.Errorf("agent prose for %s: %w", name, err)
 		}
+		if err := checkFilled(path, text); err != nil {
+			return "", err
+		}
 		if lvl.mode == PromptModeReplace {
 			parts = []string{text}
 		} else {
@@ -519,7 +522,13 @@ func (p *Profile) Note(wname, sname, role string) (text string, ok bool, err err
 		path := resolveInDir(dir, ref)
 		if ProseExists(path) {
 			text, err := ReadProse(path)
-			return text, true, err
+			if err != nil {
+				return "", false, err
+			}
+			if err := checkFilled(path, text); err != nil {
+				return "", false, err
+			}
+			return text, true, nil
 		}
 	}
 
@@ -534,5 +543,11 @@ func (p *Profile) Note(wname, sname, role string) (text string, ok bool, err err
 		return "", false, nil
 	}
 	text, err = ReadProse(actPath)
-	return text, err == nil, err
+	if err != nil {
+		return "", false, err
+	}
+	if err := checkFilled(actPath, text); err != nil {
+		return "", false, err
+	}
+	return text, true, nil
 }

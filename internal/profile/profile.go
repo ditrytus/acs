@@ -962,6 +962,21 @@ func (p *Profile) TaskScopeAgentNames() []string {
 	return names
 }
 
+// ProjectScopeAgentNames returns, in sorted order, the names of the agent
+// types whose scope is [ScopeProject]: the coordinator, always, and any
+// other project-wide agent type the profile declares, such as an
+// architect. acs start is the only command that ever spawns one of them.
+func (p *Profile) ProjectScopeAgentNames() []string {
+	names := make([]string, 0, len(p.Agents))
+	for name, a := range p.Agents {
+		if a.IsProjectScope() {
+			names = append(names, name)
+		}
+	}
+	slices.Sort(names)
+	return names
+}
+
 // TriggerNames returns the declared trigger names in sorted order.
 func (p *Profile) TriggerNames() []string {
 	names := make([]string, 0, len(p.Triggers))

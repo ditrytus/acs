@@ -119,6 +119,29 @@ actions — see [Actions](profile-reference.md#actions). It never wakes a
 session it finds: waking one stays a human's or the coordinator's job,
 from the `found` result the `action.ran` event records.
 
+## Starting the coordinator
+
+`acs spawn` never starts a project-scope agent type: there is no task to
+own. `acs start TYPE` does that instead, for the coordinator, always, or
+a different project-scope type the profile declares, such as an
+architect — see [Agent scope](profile-reference.md#agent-scope). It is
+for a human only, and refuses when the calling shell belongs to an
+agent.
+
+Unlike `acs spawn`, `acs start` never finds and reuses a session
+silently: if the log already has one recorded live for that agent type,
+it refuses, naming the reference, so that a human never starts a second
+coordinator by mistake. `--force-new` skips that check, for one that
+hangs. The session starts in the project root, named
+`acs-<project>-<type>`, with `ACS_AGENT`, `ACS_BOARD`,
+`ACS_PROMPT_HASH` and `ACS_PROMPT_FILE` in its environment — no
+`ACS_TASK`, since a project session works on no one task — and its first
+message is always the same, `Start: read the board.`: the composed
+prompt itself already says what the start of a session does. See
+[Start a new project](start-a-project.md) for a full, real walkthrough,
+and [Prompt composition](prompt-composition.md) for what "composed"
+means.
+
 ## Hooks
 
 A **hook** is a point in a harness's own lifecycle: a session starting, a

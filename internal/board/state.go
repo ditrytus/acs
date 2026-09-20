@@ -748,6 +748,9 @@ func (s *State) apply(e eventlog.Event) error {
 		t.Links[d.Kind] = d.URL
 		t.Events = append(t.Events, e)
 	case TypeSessionSpawned:
+		if e.Subject == "" {
+			break // a project session's own spawn: nothing to fold onto a task
+		}
 		var d SessionSpawned
 		if err := e.DecodeData(&d); err != nil {
 			return err
@@ -775,6 +778,9 @@ func (s *State) apply(e eventlog.Event) error {
 		}
 		t.Events = append(t.Events, e)
 	case TypeSessionClosed:
+		if e.Subject == "" {
+			break // a project session's own close: nothing to fold onto a task
+		}
 		var d SessionClosed
 		if err := e.DecodeData(&d); err != nil {
 			return err

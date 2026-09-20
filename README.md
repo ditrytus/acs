@@ -28,13 +28,19 @@ make check       # formats, vets and tests
 
 ```sh
 acs -C path/to/project init --name demo --prefix DEMO --profile ~/src/acs/examples/personal/profile.yaml
+acs start coordinator
 acs create --title "Write the parser"
 acs show DEMO-1
 acs move DEMO-1 in-progress
 acs checkpoint
 ```
 
-See [docs/getting-started.md](docs/getting-started.md) for this same walkthrough in full, with real output copied from each command.
+`acs init` writes a project profile that extends the one it names, and
+`acs start` runs the coordinator from it: from nothing to a running
+coordinator, in two commands. See
+[docs/start-a-project.md](docs/start-a-project.md) for that walkthrough
+in full, and [docs/getting-started.md](docs/getting-started.md) for the
+rest, with real output copied from each command.
 
 ## Contributing
 

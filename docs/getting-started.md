@@ -25,7 +25,9 @@ with agents. Point `acs init` at it to start a new project:
 
 ```
 $ acs -C /tmp/demo init --name demo --prefix DEMO --profile ~/src/acs/examples/personal/profile.yaml
+wrote profile.yaml (extends ~/src/acs/examples/personal/profile.yaml) and agents/coordinator.md
 project demo in /tmp/demo, profile personal
+2 placeholder(s) left to fill in; run `acs check` to see them
 ```
 
 - `--name` is the project's name. It becomes part of the checkpoint ref
@@ -33,15 +35,20 @@ project demo in /tmp/demo, profile personal
   case, digits, hyphens and underscores.
 - `--prefix` is the prefix of every task ID this project creates, for
   example `DEMO-1`.
-- `--profile` is a path to a profile file, or the name of a profile under
-  `~/.config/acs/profiles/`. See
+- `--profile` names a library profile — a path, or a name the profile
+  search path resolves. See
   [The profile reference](profile-reference.md#finding-a-profile).
 
-`acs init` makes two files in the project root: `acs.yaml`, the project's
-own small configuration, and `BOARD.log`, an empty event log. It adds both
-board files to `.gitignore`. See
+`acs init` makes `acs.yaml`, the project's own small configuration, and
+starts an empty `BOARD.log`, adding both to `.gitignore`. With
+`--profile`, it also writes the project's own `profile.yaml`, which
+extends it, and `agents/coordinator.md`, with the project's own facts
+filled in or left as a placeholder for `acs check` to find. See
 [The project file, acs.yaml](profile-reference.md#the-project-file-acsyaml)
-for what `acs.yaml` holds.
+for what `acs.yaml` holds, and
+[Start a new project](start-a-project.md) for the rest of this
+walkthrough: filling in the placeholders and starting the coordinator
+with `acs start`.
 
 `-C DIR` tells `acs` where the project root is. The rest of this chapter
 leaves it out and works from inside the project directory instead; the

@@ -8,8 +8,9 @@ parses but does not run yet (below).
 
 ## Finding a profile
 
-`acs init --profile REF`, and a profile's own `extends: NAME`, resolve a
-reference the same way:
+`acs init --profile REF` writes a fresh project profile whose own
+`extends: REF` line resolves the reference the same way a profile's own
+`extends: NAME` always does:
 
 | Form of the reference | Resolves to |
 |---|---|

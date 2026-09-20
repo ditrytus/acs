@@ -50,13 +50,25 @@ func afterWrite(p *board.Project, checkpoint bool) error {
 	return nil
 }
 
+// runInit implements `acs init`. With --profile, and no profile.yaml in
+// root yet, it first runs [board.Bootstrap]: a project's own profile.yaml,
+// extending --profile, and agents/coordinator.md, with the project's facts
+// filled in from --workdir and --knowledge, or left as a placeholder `acs
+// check` later reports. Either way, cfg.Profile then names that
+// profile.yaml, so board.Init only ever loads a file that is already
+// there — its own, or one this run just wrote.
+//
+// With no --profile, cfg.Profile defaults to "profile.yaml" unchanged:
+// today's behaviour, for a project that already has a profile file of its
+// own.
 func runInit(dir string, args []string) error {
 	fs := newFlags("init")
 	var cfg board.Config
 	fs.StringVar(&cfg.Name, "name", "", "project name, part of the checkpoint ref")
 	fs.StringVar(&cfg.Prefix, "prefix", "", "prefix of task IDs, for example ACS")
-	fs.StringVar(&cfg.Profile, "profile", "", "profile path, or a profile name in ~/.config/acs/profiles")
+	fs.StringVar(&cfg.Profile, "profile", "", "a library profile, resolved through the profile search path, that a fresh project profile.yaml extends")
 	fs.StringVar(&cfg.Workdir, "workdir", "", "directory of the project's code")
+	knowledge := fs.String("knowledge", "", "where the project's design notes and decisions live")
 	fs.StringVar(&cfg.Worktrees, "worktrees", "", "directory for task worktrees (default: workdir-worktrees)")
 	fs.StringVar(&cfg.Checkpoint, "checkpoint", "", "push, local or off (default push)")
 	if err := parseNone(fs, args); err != nil {
@@ -69,12 +81,73 @@ func runInit(dir string, args []string) error {
 	if err != nil {
 		return err
 	}
+
+	ref := cfg.Profile
+	cfg.Profile = "profile.yaml"
+	if ref != "" {
+		wrote, err := board.Bootstrap(root, ref, cfg.Workdir, *knowledge)
+		if err != nil {
+			return err
+		}
+		if wrote {
+			fmt.Printf("wrote profile.yaml (extends %s) and agents/coordinator.md\n", ref)
+		}
+	}
+
 	p, err := board.Init(root, cfg, os.Getenv)
 	if err != nil {
 		return err
 	}
 	fmt.Printf("project %s in %s, profile %s\n", p.Config.Name, p.Root, p.Profile.Name)
+	if refs, err := board.ScanPlaceholders(root); err == nil && len(refs) > 0 {
+		fmt.Printf("%d placeholder(s) left to fill in; run `acs check` to see them\n", len(refs))
+	}
 	return nil
+}
+
+// runStart implements `acs start TYPE`: the second of the two commands
+// that take a project from nothing to a running coordinator. TYPE is an
+// agent type of scope project in the merged profile — the coordinator,
+// always, or a different one the profile declares, such as an architect.
+func runStart(dir string, args []string) error {
+	fs := newFlags("start")
+	mode := fs.String("permission-mode", "", "permission mode for the session (default "+board.DefaultPermissionMode()+"; known: "+strings.Join(board.PermissionModes(), ", ")+")")
+	forceNew := fs.Bool("force-new", false, "start a session although the log shows one is live (for one that hangs)")
+	pos, err := parse(fs, args)
+	if err != nil {
+		return err
+	}
+	if err := exactly(1, pos, "acs start TYPE [--permission-mode MODE] [--force-new]"); err != nil {
+		return err
+	}
+	p, a, err := loadWithActor(dir)
+	if err != nil {
+		return err
+	}
+	backend, err := board.DefaultBackend()
+	if err != nil {
+		return err
+	}
+	res, err := p.Start(context.Background(), a, backend, pos[0], *mode, *forceNew)
+	if err != nil {
+		return err
+	}
+	verb := "started"
+	if res.Backend == board.NoneBackendName {
+		verb = "not started (ACS_BACKEND=none)"
+	}
+	fmt.Printf("%s: %s %s on %s (harness %s)\n", res.Plan.SessionName, verb, res.Ref, res.Backend, res.Plan.Harness)
+	if res.Warning != "" {
+		fmt.Fprintf(os.Stderr, "acs start: warning: %s\n", res.Warning)
+	}
+	if !res.Confirmed {
+		if res.ConfirmError != nil {
+			fmt.Fprintf(os.Stderr, "acs start: warning: could not confirm the session: %v\n", res.ConfirmError)
+		} else {
+			fmt.Fprintln(os.Stderr, "acs start: warning: could not confirm the session; check it by hand")
+		}
+	}
+	return afterWrite(p, true)
 }
 
 func runCreate(dir string, args []string) error {
@@ -922,6 +995,9 @@ func checkProject(dir string) error {
 	}
 	fmt.Printf("project %s, profile %s (%s): valid, %d tasks agree with it\n", p.Config.Name, p.Profile.Name, p.Profile.Path, len(s.Order))
 	warnLegacyTransitions(p.Profile, p.Profile.Path)
+	if err := warnPlaceholders(p.Root); err != nil {
+		return err
+	}
 	return nil
 }
 
@@ -949,6 +1025,20 @@ func warnLegacyTransitions(prof *profile.Profile, path string) {
 	for _, w := range prof.LegacyWorkflows() {
 		fmt.Fprintf(os.Stderr, "acs check: warning: workflow %s uses the deprecated transitions list; run `acs profile migrate %s` to update it\n", w, path)
 	}
+}
+
+// warnPlaceholders prints one warning to stderr for each [board.PlaceholderRef]
+// that [board.ScanPlaceholders] finds under root: a fact acs init left
+// unfilled, or a human's own TODO, named by its file and its line.
+func warnPlaceholders(root string) error {
+	refs, err := board.ScanPlaceholders(root)
+	if err != nil {
+		return err
+	}
+	for _, r := range refs {
+		fmt.Fprintf(os.Stderr, "acs check: warning: %s:%d: unfilled placeholder %s\n", r.Path, r.Line, r.Text)
+	}
+	return nil
 }
 
 func runProfile(dir string, args []string) error {
