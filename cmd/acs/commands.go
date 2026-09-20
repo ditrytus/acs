@@ -175,9 +175,10 @@ func runEdit(dir string, args []string) error {
 func runList(dir string, args []string) error {
 	fs := newFlags("list")
 	var output string
-	fs.StringVar(&output, "o", "", "output format: table (default), yaml, json or csv")
+	fs.StringVar(&output, "o", "", "output format: table (default), yaml, json, csv or mermaid")
 	fs.StringVar(&output, "output", "", "same as -o")
 	full := fs.Bool("full", false, "yaml and json only: also include each task's body and history")
+	all := fs.Bool("all", false, "mermaid only: also show tasks whose category is done")
 	var where repeated
 	fs.Var(&where, "where", "filter: KEY=VALUE, KEY!=VALUE or KEY~TEXT (contains); repeatable (AND), a comma in VALUE means OR")
 	var status, owner, typ string
@@ -187,7 +188,7 @@ func runList(dir string, args []string) error {
 	if err := parseNone(fs, args); err != nil {
 		return err
 	}
-	format, err := parseFormat(output, "table", "yaml", "json", "csv")
+	format, err := parseFormat(output, "table", "yaml", "json", "csv", "mermaid")
 	if err != nil {
 		return err
 	}
@@ -238,6 +239,15 @@ func runList(dir string, args []string) error {
 	}
 	if format == "csv" {
 		return writeListCSV(os.Stdout, views)
+	}
+	if format == "mermaid" {
+		waitingOn := map[string]string{}
+		for id, t := range s.Tasks {
+			if t.WaitingOn != "" {
+				waitingOn[id] = t.WaitingOn
+			}
+		}
+		return writeListMermaid(os.Stdout, views, waitingOn, *all)
 	}
 	return writeStructured(os.Stdout, format, views)
 }
