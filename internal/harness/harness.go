@@ -154,6 +154,18 @@ type Harness interface {
 	// no error, for a kind this harness has nothing to add for.
 	PromptSection(kind promptkind.Kind) (string, error)
 
+	// CompactAtEnv returns the environment variable name and value that
+	// lower a session's own auto-compact threshold to at (a whole
+	// number from 1 to 100), and true, for a harness that has such a
+	// control at all. It returns "", "", false for a harness that has
+	// none; the caller then leaves the session to compact on the
+	// harness's own schedule, and `acs check` warns about it, as a
+	// warning rather than an error. This method is not part of
+	// [Harness.Launch]: it is a matter of the session's own
+	// environment, set the same way every other ACS_* variable is, not
+	// of its command line.
+	CompactAtEnv(at int) (name, value string, ok bool)
+
 	// RefuseStop examines a Stop hook's own raw JSON input, from the
 	// session's standard input, and returns the bytes the hook must write
 	// to its own standard output to refuse the stop and make the session

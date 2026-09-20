@@ -5,7 +5,7 @@ profile: spawn-test
 
 agents:
   coordinator: {model: opus, scope: project, watch: true}
-  developer: {model: sonnet}
+  developer: {model: sonnet, compact_at: 42}
   tester: {model: ""}
 
 task_types:

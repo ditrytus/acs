@@ -13,6 +13,7 @@ import (
 	"text/tabwriter"
 
 	"github.com/ditrytus/acs/internal/board"
+	"github.com/ditrytus/acs/internal/harness"
 	"github.com/ditrytus/acs/internal/profile"
 )
 
@@ -979,6 +980,7 @@ func checkProfileFile(path string) error {
 	}
 	fmt.Printf("profile %s: valid\n", prof.Name)
 	warnLegacyTransitions(prof, path)
+	warnUnsupportedCompactAt(prof)
 	return nil
 }
 
@@ -995,6 +997,7 @@ func checkProject(dir string) error {
 	}
 	fmt.Printf("project %s, profile %s (%s): valid, %d tasks agree with it\n", p.Config.Name, p.Profile.Name, p.Profile.Path, len(s.Order))
 	warnLegacyTransitions(p.Profile, p.Profile.Path)
+	warnUnsupportedCompactAt(p.Profile)
 	if err := warnPlaceholders(p.Root); err != nil {
 		return err
 	}
@@ -1024,6 +1027,26 @@ func checkProjects(dirs []string) error {
 func warnLegacyTransitions(prof *profile.Profile, path string) {
 	for _, w := range prof.LegacyWorkflows() {
 		fmt.Fprintf(os.Stderr, "acs check: warning: workflow %s uses the deprecated transitions list; run `acs profile migrate %s` to update it\n", w, path)
+	}
+}
+
+// warnUnsupportedCompactAt prints one warning to stderr for each agent type
+// whose profile sets compact_at but whose harness reports, through
+// [harness.Harness.CompactAtEnv], that it has no way to act on it: the
+// field is not an error, only a lowered threshold that never takes effect.
+func warnUnsupportedCompactAt(prof *profile.Profile) {
+	for _, name := range prof.AgentNames() {
+		a := prof.Agents[name]
+		if a.CompactAt == nil {
+			continue
+		}
+		h, err := harness.Get(prof.AgentHarnessName(name))
+		if err != nil {
+			continue // profile.Validate already reports an unknown harness
+		}
+		if _, _, ok := h.CompactAtEnv(*a.CompactAt); !ok {
+			fmt.Fprintf(os.Stderr, "acs check: warning: agents.%s: harness %q has no compact_at control; the field is ignored\n", name, h.Name())
+		}
 	}
 }
 

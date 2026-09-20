@@ -138,6 +138,23 @@ func TestDefaultPermissionModeIsAuto(t *testing.T) {
 	}
 }
 
+// TestCompactAtEnv proves Claude Code always reports it has this control,
+// and names the variable and value it lowers the threshold with: see the
+// proof in ACS-80's pull request description for confirmation that the
+// installed version actually honors it.
+func TestCompactAtEnv(t *testing.T) {
+	name, value, ok := New().CompactAtEnv(35)
+	if !ok {
+		t.Fatal("Claude Code must report that it has a compact-at control")
+	}
+	if name != "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE" {
+		t.Errorf("name = %q, want CLAUDE_AUTOCOMPACT_PCT_OVERRIDE", name)
+	}
+	if value != "35" {
+		t.Errorf("value = %q, want \"35\"", value)
+	}
+}
+
 func TestHookDirNamesTheFourClaudeCodeEvents(t *testing.T) {
 	h := New()
 	want := map[harness.HookKind]string{

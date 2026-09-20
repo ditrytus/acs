@@ -57,7 +57,7 @@ The engine parses this field, but does not sync a tracker yet. See
 
 ```yaml
 agents:
-  coordinator: {model: opus, watch: true}
+  coordinator: {model: opus, watch: true, compact_at: 35}
   developer: {model: sonnet, limit: 2}
   deployer: {model: opus, cwd: root}
 ```
@@ -72,6 +72,7 @@ agents:
 | `scope` | `task` or `project` | `task` | `task`: the type works one task at a time, for example `developer`. `project`: it serves the whole project, for example `coordinator` or an architect. See [Agent scope](#agent-scope). |
 | `cwd` | `task` or `root` | `task` | Where a session starts. See [Where a session works](#where-a-session-works). |
 | `watch` | boolean | `false` | The type's session must keep a live `acs wait` armed at all times. See [Watching](agents.md#watching). |
+| `compact_at` | whole number, 1 to 100 | none | The percent of its context at which the type's own sessions compact early. See [Early compaction](agents.md#early-compaction). |
 
 `coordinator` is mandatory: the built-in root profile declares it, and no
 profile, at any level of an `extends:` chain, can remove it. `human` and

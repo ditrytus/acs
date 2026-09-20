@@ -255,6 +255,8 @@ type SessionUnwatched struct {
 // joined, empty if it started ungrouped. PromptHash is the SHA-256 (hex)
 // of the composed prompt the session started with, empty only for an
 // event a version of acs before the stale-prompt notice recorded.
+// CompactAt is the agent type's own compact_at at the moment of the spawn,
+// 0 if the profile set none.
 type SessionSpawned struct {
 	Agent      string `json:"agent"`
 	Name       string `json:"name"`
@@ -263,6 +265,7 @@ type SessionSpawned struct {
 	Cwd        string `json:"cwd,omitempty"`
 	Group      string `json:"group,omitempty"`
 	PromptHash string `json:"prompt_hash,omitempty"`
+	CompactAt  int    `json:"compact_at,omitempty"`
 }
 
 // SessionPromptAcked is the data of a session.prompt-acked event: `acs

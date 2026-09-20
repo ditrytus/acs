@@ -32,6 +32,7 @@ func (stubHarness) PromptSection(promptkind.Kind) (string, error) { return "", n
 func (stubHarness) RefuseStop(stdin []byte, reason string) ([]byte, bool, error) {
 	return nil, false, nil
 }
+func (stubHarness) CompactAtEnv(int) (string, string, bool) { return "", "", false }
 
 func TestGetUnknownNameListsTheKnownNames(t *testing.T) {
 	Register("harness-test-a", stubHarness{name: "harness-test-a"})

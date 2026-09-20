@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/ditrytus/acs/internal/frontmatter"
@@ -121,6 +122,21 @@ func readSection(fsys fs.ReadFileFS, name string) (string, error) {
 		return "", fmt.Errorf("%s: %w", name, err)
 	}
 	return text, nil
+}
+
+// compactAtEnvVar is the environment variable that lowers Claude Code's own
+// auto-compact threshold below its default, confirmed against the installed
+// version by a throwaway session (see ACS-80's pull request description):
+// with it set low, the session's own SessionStart hook reported source
+// "compact" far earlier than an ordinary session ever fills its context.
+// Claude Code documents it as one that can only lower the threshold, never
+// raise it past the built-in default.
+const compactAtEnvVar = "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE"
+
+// CompactAtEnv returns [compactAtEnvVar] and at itself, formatted as a
+// plain decimal string, and true: Claude Code always has this control.
+func (claudeCode) CompactAtEnv(at int) (name, value string, ok bool) {
+	return compactAtEnvVar, strconv.Itoa(at), true
 }
 
 // ValidateModel always accepts model: claude accepts any model name or

@@ -310,6 +310,57 @@ description: from the child
 	}
 }
 
+// TestExtendsCompactAtIsInheritedThenOverridden proves that compact_at
+// merges the same way any other agent field does: a child that never
+// mentions it keeps the parent's own value, and a child that sets its own
+// replaces it, not merges with it.
+func TestExtendsCompactAtIsInheritedThenOverridden(t *testing.T) {
+	sandboxHome(t)
+	dir := t.TempDir()
+	writeProfile(t, filepath.Join(dir, "parent.yaml"), `
+profile: parent
+agents:
+  dev: {model: sonnet, compact_at: 40}
+task_types: {feature: w}
+workflows:
+  w:
+    statuses:
+      new:  {category: todo, owner: dev}
+      done: {category: done, final: true}
+    transitions:
+      finish: {from: new, to: done, restrict: dev}
+`)
+	writeProfile(t, filepath.Join(dir, "inherits.yaml"), `
+extends: parent
+profile: inherits
+`)
+	writeProfile(t, filepath.Join(dir, "overrides.yaml"), `
+extends: parent
+profile: overrides
+agents:
+  dev: {compact_at: 20}
+`)
+
+	inherited, err := Load(filepath.Join(dir, "inherits.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := inherited.Agents["dev"].CompactAt; got == nil || *got != 40 {
+		t.Errorf("a child that names no compact_at: got %v, want the parent's own 40", got)
+	}
+
+	overridden, err := Load(filepath.Join(dir, "overrides.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := overridden.Agents["dev"].CompactAt; got == nil || *got != 20 {
+		t.Errorf("a child that sets its own compact_at: got %v, want its own 20, not merged with the parent's 40", got)
+	}
+	if got := overridden.Agents["dev"].Model; got != "sonnet" {
+		t.Errorf("the sibling field model: got %q, want the parent's own %q, untouched by the child's compact_at override", got, "sonnet")
+	}
+}
+
 // TestExtendsProbeResolvesInTheParentDirectory proves that a trigger the
 // child never mentions keeps resolving its probe against the parent's own
 // directory, not the child's: [Profile.TriggerProbePath] must find it

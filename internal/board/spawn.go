@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -70,6 +71,7 @@ type SpawnPlan struct {
 	PromptHash     string         // SHA-256 (hex) of PromptText; see ACS_PROMPT_HASH
 	Message        string
 	Env            map[string]string
+	CompactAt      int // the agent type's own compact_at, 0 if the profile sets none
 
 	// Group is the name of the workspace group this session's spawn should
 	// join, from [Config.GroupName]; "" if grouping is off for the chosen
@@ -185,7 +187,18 @@ func (p *Project) PlanSpawn(t *Task, cwd, permissionMode string) (SpawnPlan, err
 			"ACS_PROMPT_HASH": hash,
 			"ACS_PROMPT_FILE": promptFile,
 		},
+		CompactAt: compactAt(agent),
 	}, nil
+}
+
+// compactAt returns a's own CompactAt, or 0 if it sets none: the sentinel
+// [SpawnPlan.CompactAt] uses for "the profile sets no compact_at", since
+// its own valid range, 1 to 100, never includes zero.
+func compactAt(a profile.Agent) int {
+	if a.CompactAt == nil {
+		return 0
+	}
+	return *a.CompactAt
 }
 
 // spawnRefusal returns the error [Project.PlanSpawn] gives for a status
@@ -555,7 +568,7 @@ func (p *Project) recordSpawned(a Actor, taskID string, plan SpawnPlan, res Spaw
 		}
 		e, err := p.event(a, TypeSessionSpawned, taskID, SessionSpawned{
 			Agent: plan.Agent, Name: plan.SessionName, Backend: res.Backend, Ref: res.Ref, Cwd: plan.Cwd, Group: res.Group,
-			PromptHash: plan.PromptHash,
+			PromptHash: plan.PromptHash, CompactAt: plan.CompactAt,
 		})
 		if err != nil {
 			return nil, err
@@ -617,6 +630,12 @@ func writeSpawnFiles(root string, plan SpawnPlan) error {
 // describes: it exports plan's environment, then runs the argv that plan's
 // harness returns for it. A flag or a program name (a [harness.Arg] with
 // Literal set) is written as-is; a value is quoted.
+//
+// When plan.CompactAt is set, launcherScript asks the harness for the
+// environment variable that lowers its own auto-compact threshold to it
+// ([harness.Harness.CompactAtEnv]) and exports that too, alongside plan's
+// own Env; a harness with no such control (ok false) leaves the script
+// unchanged, and the session compacts on its own schedule.
 func launcherScript(plan SpawnPlan) (string, error) {
 	h, err := harness.Get(plan.Harness)
 	if err != nil {
@@ -635,10 +654,19 @@ func launcherScript(plan SpawnPlan) (string, error) {
 		return "", err
 	}
 
+	env := plan.Env
+	if plan.CompactAt != 0 {
+		if name, value, ok := h.CompactAtEnv(plan.CompactAt); ok {
+			env = make(map[string]string, len(plan.Env)+1)
+			maps.Copy(env, plan.Env)
+			env[name] = value
+		}
+	}
+
 	var b strings.Builder
 	b.WriteString("#!/bin/sh\n")
-	for _, k := range sortedKeys(plan.Env) {
-		fmt.Fprintf(&b, "export %s=%s\n", k, shQuote(plan.Env[k]))
+	for _, k := range sortedKeys(env) {
+		fmt.Fprintf(&b, "export %s=%s\n", k, shQuote(env[k]))
 	}
 	b.WriteString("exec")
 	for _, a := range argv {

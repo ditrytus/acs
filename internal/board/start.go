@@ -72,6 +72,7 @@ func (p *Project) PlanStart(name, permissionMode string) (SpawnPlan, error) {
 			"ACS_PROMPT_HASH": hash,
 			"ACS_PROMPT_FILE": promptFile,
 		},
+		CompactAt: compactAt(agent),
 	}, nil
 }
 
@@ -156,7 +157,7 @@ func (p *Project) recordProjectSpawned(a Actor, plan SpawnPlan, res SpawnResult)
 	_, err := p.Log.Transact(func(events []eventlog.Event) ([]eventlog.Event, error) {
 		e, err := p.event(a, TypeSessionSpawned, "", SessionSpawned{
 			Agent: plan.Agent, Name: plan.SessionName, Backend: res.Backend, Ref: res.Ref, Cwd: plan.Cwd, Group: res.Group,
-			PromptHash: plan.PromptHash,
+			PromptHash: plan.PromptHash, CompactAt: plan.CompactAt,
 		})
 		if err != nil {
 			return nil, err

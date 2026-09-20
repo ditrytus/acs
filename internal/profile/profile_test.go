@@ -36,6 +36,7 @@ func (stubHarness) ParseHook(harness.HookKind, []byte) (harness.HookData, error)
 func (stubHarness) RefuseStop(stdin []byte, reason string) ([]byte, bool, error) {
 	return nil, false, nil
 }
+func (stubHarness) CompactAtEnv(int) (string, string, bool) { return "", "", false }
 
 func init() {
 	harness.Register("stub-harness", stubHarness{name: "stub-harness"})
@@ -376,6 +377,8 @@ func TestInvalidProfiles(t *testing.T) {
 		{"unknown agent harness", "model: sonnet}}", "model: sonnet, harness: not-a-harness}}", `harness "not-a-harness" is not known`},
 		{"unknown excerpt", "owner: dev}", "owner: dev, excerpt: comment}", `excerpt "comment"`},
 		{"limit below 1", "model: sonnet}}", "model: sonnet, limit: 0}}", "limit must be 1 or more"},
+		{"compact_at below 1", "model: sonnet}}", "model: sonnet, compact_at: 0}}", "compact_at must be a whole number from 1 to 100"},
+		{"compact_at above 100", "model: sonnet}}", "model: sonnet, compact_at: 101}}", "compact_at must be a whole number from 1 to 100"},
 		{"unknown scope", "model: sonnet}}", "model: sonnet, scope: whenever}}", `scope "whenever" is not known`},
 		{"unknown cwd", "model: sonnet}}", "model: sonnet, cwd: everywhere}}", `cwd "everywhere" is not known`},
 		{"undeclared trigger", "restrict: dev}", "restrict: dev, on: ghost}", `on "ghost" is not a declared trigger`},
