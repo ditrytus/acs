@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"github.com/ditrytus/acs/internal/harness"
 )
@@ -18,6 +19,37 @@ func TestRegistersItselfAsTheDefault(t *testing.T) {
 	}
 	if h.Name() != Name {
 		t.Errorf("the default harness is %q, want %q", h.Name(), Name)
+	}
+}
+
+// TestReadSectionStripsFrontmatter proves that readSection removes a
+// section file's own leading frontmatter block — the wiring
+// [claudeCode.PromptSection] shares with
+// [github.com/ditrytus/acs/internal/profile.ReadProse] — using an
+// in-memory fstest.MapFS rather than the real embedded prompt_*.md files.
+func TestReadSectionStripsFrontmatter(t *testing.T) {
+	fsys := fstest.MapFS{
+		"section.md": {Data: []byte("---\ntype: Prompt\n---\n\nsection body\n")},
+	}
+	got, err := readSection(fsys, "section.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != "section body\n" {
+		t.Errorf("readSection = %q, want the frontmatter stripped", got)
+	}
+}
+
+// TestReadSectionUnclosedFrontmatterNamesFile proves that a leading "---"
+// with no closing line is an error naming the file, not a silent
+// pass-through of a broken block into a composed prompt.
+func TestReadSectionUnclosedFrontmatterNamesFile(t *testing.T) {
+	fsys := fstest.MapFS{
+		"section.md": {Data: []byte("---\ntype: Prompt\nsection body\n")},
+	}
+	_, err := readSection(fsys, "section.md")
+	if err == nil || !strings.Contains(err.Error(), "section.md") {
+		t.Errorf("readSection = %v, want an error naming %q", err, "section.md")
 	}
 }
 

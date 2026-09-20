@@ -128,6 +128,38 @@ agents:
 	}
 }
 
+// TestReadProseStripsFrontmatter proves that ReadProse removes a prose
+// file's own leading frontmatter block — the header that makes the same
+// file a wiki page, or an Agent Skill's own SKILL.md — before a composed
+// prompt ever sees it.
+func TestReadProseStripsFrontmatter(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "agents", "dev.md")
+	writeProfile(t, path, "---\ntype: Prompt\ntitle: dev\n---\n\ndev prose\n")
+
+	got, err := ReadProse(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "dev prose\n"; got != want {
+		t.Errorf("ReadProse(%s) = %q, want %q", path, got, want)
+	}
+}
+
+// TestReadProseUnclosedFrontmatterNamesFile proves that a leading "---"
+// with no closing line is an error naming the file, not a silent
+// pass-through of a broken block into a composed prompt.
+func TestReadProseUnclosedFrontmatterNamesFile(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "agents", "dev.md")
+	writeProfile(t, path, "---\ntype: Prompt\ndev prose\n")
+
+	_, err := ReadProse(path)
+	if err == nil || !strings.Contains(err.Error(), path) {
+		t.Errorf("ReadProse(%s) = %v, want an error naming the file", path, err)
+	}
+}
+
 // TestAgentProseAppendsAcrossLevels proves the default behavior, the
 // opposite of prompt_mode: replace: each level's own prose, root to leaf,
 // appends to what came before it. dev is a task-scope type, so the root's

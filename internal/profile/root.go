@@ -13,6 +13,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/ditrytus/acs/internal/frontmatter"
 	"github.com/ditrytus/acs/internal/promptkind"
 )
 
@@ -75,20 +76,36 @@ func builtinRel(path string) string {
 // ReadProse reads the file at path — a prompt, an activity, or a note,
 // resolved against a chain level's own directory by a function such as
 // [Profile.AgentPromptPath] or [resolveInDir] — from [rootFS] if path was
-// resolved against [builtinDir], or from disk otherwise.
+// resolved against [builtinDir], or from disk otherwise, with its own
+// leading frontmatter block removed (see [frontmatter.Strip]). Every prose
+// file is also a wiki page, or an Agent Skill's own SKILL.md, and neither
+// format's frontmatter belongs in a composed prompt.
 func ReadProse(path string) (string, error) {
+	var data []byte
+	var err error
 	if isBuiltinPath(path) {
-		data, err := fs.ReadFile(rootFS, builtinRel(path))
-		if err != nil {
-			return "", err
-		}
-		return string(data), nil
+		data, err = fs.ReadFile(rootFS, builtinRel(path))
+	} else {
+		data, err = os.ReadFile(path)
 	}
-	data, err := os.ReadFile(path)
 	if err != nil {
 		return "", err
 	}
-	return string(data), nil
+	text, err := frontmatter.Strip(string(data))
+	if err != nil {
+		return "", fmt.Errorf("%s: %w", displayPath(path), err)
+	}
+	return text, nil
+}
+
+// displayPath returns path in a form fit for an error message a human
+// reads: [rootChainPath] in place of [builtinDir] for a builtin path
+// (the same name [Profile.Chain] gives it), or path unchanged otherwise.
+func displayPath(path string) string {
+	if isBuiltinPath(path) {
+		return rootChainPath + strings.TrimPrefix(path, builtinDir)
+	}
+	return path
 }
 
 // ProseExists reports whether the file at path — resolved the same way

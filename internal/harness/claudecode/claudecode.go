@@ -10,11 +10,13 @@ import (
 	"embed"
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 
+	"github.com/ditrytus/acs/internal/frontmatter"
 	"github.com/ditrytus/acs/internal/harness"
 	"github.com/ditrytus/acs/internal/promptkind"
 )
@@ -93,17 +95,32 @@ var promptSectionFiles = map[promptkind.Kind]string{
 // PromptSection returns this harness's own prompt section for kind: how to
 // message and list sessions, how to keep a command running in the
 // background, and the fact that a task session has no in-window question
-// tool.
+// tool, with its own leading frontmatter block removed (see
+// [frontmatter.Strip]).
 func (claudeCode) PromptSection(kind promptkind.Kind) (string, error) {
 	name, ok := promptSectionFiles[kind]
 	if !ok {
 		return "", fmt.Errorf("prompt section: kind %q is not known", kind)
 	}
-	data, err := promptSections.ReadFile(name)
+	return readSection(promptSections, name)
+}
+
+// readSection reads name from fsys and removes its own leading
+// frontmatter block: the same rule
+// [github.com/ditrytus/acs/internal/profile.ReadProse] applies to a prose
+// file on disk or in the built-in root, so that one reader — not two
+// reimplementations of the same rule — serves every source a composed
+// prompt draws from.
+func readSection(fsys fs.ReadFileFS, name string) (string, error) {
+	data, err := fsys.ReadFile(name)
 	if err != nil {
 		return "", err
 	}
-	return string(data), nil
+	text, err := frontmatter.Strip(string(data))
+	if err != nil {
+		return "", fmt.Errorf("%s: %w", name, err)
+	}
+	return text, nil
 }
 
 // ValidateModel always accepts model: claude accepts any model name or
