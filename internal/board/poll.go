@@ -47,7 +47,9 @@ type PollResult struct {
 // fire `on:` a trigger. It takes them in [profile.Workflow.TriggeredFrom]'s
 // priority order — the lowest `order:` first, then the name — and runs
 // their probes until one exits 0. It then makes that move as the actor
-// [profile.ActorSystem]. Validators and limits apply as for any move. A
+// [profile.ActorSystem], naming the transition whose probe fired, so
+// [Project.MoveTask] uses exactly that one even when another transition
+// shares its from and to. Validators and limits apply as for any move. A
 // refusal writes nothing.
 //
 // Before it runs the probes of a task, Poll reads the status of the task.
@@ -91,7 +93,7 @@ func (p *Project) Poll() (PollResult, error) {
 			if cur.SinceSeq != t.SinceSeq {
 				break // the task moved while the probe ran. A later run tries again.
 			}
-			_, merr := p.MoveTask(Actor{Name: profile.ActorSystem}, Move{ID: id, To: tr.To, On: tr.On, Evidence: evidence})
+			_, merr := p.MoveTask(Actor{Name: profile.ActorSystem}, Move{ID: id, To: tr.To, Transition: tr.Name, On: tr.On, Evidence: evidence})
 			if merr != nil {
 				res.Errors = append(res.Errors, fmt.Errorf("%s: %w", id, merr))
 			} else {

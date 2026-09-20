@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/ditrytus/acs/internal/profile"
 )
 
 // pollProfileYAML is a small workflow with two `on:` transitions from
@@ -240,14 +242,29 @@ func TestPollFirstTransitionInProfileOrderWins(t *testing.T) {
 	}
 }
 
+// mergedOnlyFor is a "merged" probe body that reports true only for the
+// task named id, so a test can aim a poll pass at one task in "review"
+// without also completing another that shares the status.
+func mergedOnlyFor(id string) string {
+	return fmt.Sprintf(`[ "$ACS_TASK" = %q ] && { echo c; exit 0; }; exit 1`, id)
+}
+
 func TestPollRefusedValidatorWritesNothingAndTheNextPassTries(t *testing.T) {
-	p := pollProject(t, "echo c; exit 0", "exit 1")
+	dir := t.TempDir()
+	pollScript(t, dir, "merged.sh", "exit 1")
+	pollScript(t, dir, "reviewed.sh", "exit 1")
+	path := filepath.Join(dir, "profile.yaml")
+	if err := os.WriteFile(path, []byte(pollProfileYAML), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	p := newProject(t, path)
+
 	blocker := mustCreate(t, p, "blocker")
-	// Move the blocker out of "review", so this pass's probe (true for every
-	// task in "review") does not also complete it.
-	mustMove(t, p, human, blocker.ID, "back")
 	task := mustCreate(t, p, "work", blocker.ID)
 
+	// The probe reports "merged" for the work task only, so the blocker (also
+	// in review) stays put and the work task's blockers validator refuses it.
+	pollScript(t, dir, "merged.sh", mergedOnlyFor(task.ID))
 	res, err := p.Poll()
 	if err != nil {
 		t.Fatal(err)
@@ -266,9 +283,18 @@ func TestPollRefusedValidatorWritesNothingAndTheNextPassTries(t *testing.T) {
 		t.Fatal("a refused validator must leave the task where it was")
 	}
 
+	// The blocker's own probe finds it merged: a pass moves it, since it has
+	// no blocker of its own.
+	pollScript(t, dir, "merged.sh", mergedOnlyFor(blocker.ID))
+	if _, err := p.Poll(); err != nil {
+		t.Fatal(err)
+	}
+	if s, err = p.State(); err != nil || s.Tasks[blocker.ID].Status != "done" {
+		t.Fatalf("blocker = %+v, %v, want it moved to done", s.Tasks[blocker.ID], err)
+	}
+
 	// Once the blocker is done, the next pass moves the task.
-	mustMove(t, p, coordinator, blocker.ID, "review")
-	mustMove(t, p, human, blocker.ID, "done")
+	pollScript(t, dir, "merged.sh", mergedOnlyFor(task.ID))
 	res, err = p.Poll()
 	if err != nil {
 		t.Fatal(err)
@@ -319,7 +345,13 @@ func TestPollRefusesWhenTheStatusChangesWhileTheProbeRuns(t *testing.T) {
 		pollDone <- res
 	}()
 	time.Sleep(50 * time.Millisecond)
-	mustMove(t, p, human, task.ID, "back")
+	// Simulate the "reviewed" trigger firing and the task coming back, the
+	// same two moves a poll pass would make, while the "merged" probe above
+	// still sleeps on its own, earlier pass.
+	sys := Actor{Name: profile.ActorSystem}
+	if _, err := p.MoveTask(sys, Move{ID: task.ID, To: "back", Transition: "review-to-back-on-reviewed"}); err != nil {
+		t.Fatal(err)
+	}
 	mustMove(t, p, coordinator, task.ID, "review")
 
 	res := <-pollDone

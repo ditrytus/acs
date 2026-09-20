@@ -144,6 +144,49 @@ func TestRunShowLinksSection(t *testing.T) {
 	}
 }
 
+// TestRunShowTransitionsSectionMarksATriggeredOneByTriggerNotByMove is
+// ACS-71's acceptance criterion 3: a triggered transition (review -> done
+// in the shipped example profile, on: pr-merged) prints as "by trigger
+// pr-merged", with a "not now" reason, never as a plain "->" move a human
+// could type.
+func TestRunShowTransitionsSectionMarksATriggeredOneByTriggerNotByMove(t *testing.T) {
+	abs, err := filepath.Abs("../../examples/personal/profile.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	cfg := board.Config{Name: "test", Prefix: "T", Profile: abs, Checkpoint: board.CheckpointOff}
+	p, err := board.Init(root, cfg, func(string) string { return "" })
+	if err != nil {
+		t.Fatal(err)
+	}
+	human := board.Actor{Name: "human"}
+	task, err := p.CreateTask(human, board.NewTask{Title: "work", Type: "feature"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.MoveTask(board.Actor{Name: "coordinator"}, board.Move{ID: task.ID, To: "in-progress"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.MoveTask(board.Actor{Name: "developer"}, board.Move{ID: task.ID, To: "review"}); err != nil {
+		t.Fatal(err)
+	}
+
+	out, err := captureStdout(t, func() error { return runShow(root, []string{task.ID}) })
+	if err != nil {
+		t.Fatalf("runShow err = %v", err)
+	}
+	if !strings.Contains(out, "accept-on-merge: by trigger pr-merged -> done") {
+		t.Errorf("output has no by-trigger label for accept-on-merge:\n%s", out)
+	}
+	if !strings.Contains(out, "not now:") || !strings.Contains(out, "fires by trigger pr-merged") {
+		t.Errorf("output has no refusal reason naming the trigger:\n%s", out)
+	}
+	if strings.Contains(out, "accept-on-merge: -> done") {
+		t.Errorf("a triggered transition must not print as a plain move:\n%s", out)
+	}
+}
+
 // TestRunShowSectionsGoldenFiles checks each named section choice: the
 // literal example from the task's own spec, a removal from the default,
 // and one section alone.

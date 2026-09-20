@@ -141,27 +141,38 @@ func (p *Project) CreateTask(a Actor, nt NewTask) (*Task, error) {
 }
 
 // A Move is the input to [Project.MoveTask].
-// On and Evidence are set only by [Project.Poll]: the trigger that fired,
-// and the evidence its probe printed. A caller other than Poll leaves them
-// empty.
+// Transition, On and Evidence are set only by [Project.Poll]: the name of
+// the transition whose probe fired, the trigger that fired it, and the
+// evidence the probe printed. A caller other than Poll leaves them empty,
+// and MoveTask picks the transition itself; see [Project.MoveTask].
 type Move struct {
-	ID       string
-	To       string
-	Note     string
-	Force    bool
-	On       string
-	Evidence string
+	ID         string
+	To         string
+	Note       string
+	Force      bool
+	Transition string
+	On         string
+	Evidence   string
 }
 
 // MoveTask does the transition of task m.ID to status m.To.
 //
-// The workflow must have a transition between the two statuses. The actor
-// must be in the restrict list of the transition. A human can do each
-// declared transition. If the restrict list does not name the human, the
-// event records an override. Each validator must find no problem, except
-// the work-in-progress limit, which never refuses a human's move. Only a
-// human can set m.Force. It skips the validators and the features that the
-// engine does not do at this time.
+// With m.Transition set, MoveTask uses exactly that transition: [Project.Poll]
+// is the only caller that sets it, naming the transition whose probe it
+// found true. Otherwise the move is manual, and MoveTask picks among the
+// transitions from the task's status to m.To that have no On — a triggered
+// transition is never used for a manual move, whatever its restrict says,
+// because only a poll of its trigger can make that move. None of them: the
+// refusal names the transition that does fire there, and its trigger. One:
+// it is used. More than one: the first, by name, whose restrict admits a;
+// if none does, the refusal is the first one's.
+//
+// The actor must be in the restrict list of the chosen transition. A human
+// can do each declared transition. If the restrict list does not name the
+// human, the event records an override. Each validator must find no
+// problem, except the work-in-progress limit, which never refuses a
+// human's move. Only a human can set m.Force. It skips the validators and
+// the features that the engine does not do at this time.
 //
 // MoveTask runs each check validator's command, then each action, before it
 // takes the log lock, so a long check or action does not stop other agents
@@ -181,10 +192,9 @@ func (p *Project) MoveTask(a Actor, m Move) (*Task, error) {
 		return nil, err
 	}
 	w := p.Profile.Workflows[t.Workflow]
-	tr, ok := w.Find(t.Status, m.To)
-	if !ok {
-		return nil, fmt.Errorf("%s is in %s, and the workflow has no transition to %s (possible: %s)",
-			t.ID, t.Status, m.To, strings.Join(targets(w.From(t.Status)), ", "))
+	tr, err := p.selectTransition(w, t, m, a)
+	if err != nil {
+		return nil, err
 	}
 	override, err := checkRestrict(a, tr)
 	if err != nil {
@@ -274,6 +284,59 @@ func (p *Project) MoveTask(a Actor, m Move) (*Task, error) {
 		return nil, err
 	}
 	return s.Task(m.ID)
+}
+
+// selectTransition resolves the transition that move m does from task t's
+// current status, for actor a; see [Project.MoveTask].
+func (p *Project) selectTransition(w *profile.Workflow, t *Task, m Move, a Actor) (profile.Transition, error) {
+	if m.Transition != "" {
+		tr, ok := w.Transitions.ByName[m.Transition]
+		if !ok || tr.From != t.Status || tr.To != m.To {
+			return profile.Transition{}, fmt.Errorf("%s: transition %q does not move %s to %s", t.ID, m.Transition, t.Status, m.To)
+		}
+		return tr, nil
+	}
+	candidates := w.ManualFrom(t.Status, m.To)
+	if len(candidates) == 0 {
+		if triggered := triggeredBetween(w, t.Status, m.To); len(triggered) > 0 {
+			return profile.Transition{}, fmt.Errorf("%s is in %s: %s", t.ID, t.Status, triggerOnlyReason(triggered[0]))
+		}
+		return profile.Transition{}, fmt.Errorf("%s is in %s, and the workflow has no transition to %s (possible: %s)",
+			t.ID, t.Status, m.To, strings.Join(targets(w.From(t.Status)), ", "))
+	}
+	var firstErr error
+	for _, tr := range candidates {
+		if _, err := checkRestrict(a, tr); err != nil {
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
+		}
+		return tr, nil
+	}
+	return profile.Transition{}, firstErr
+}
+
+// triggeredBetween returns the transitions from status from to status to
+// that fire on a trigger, in [profile.Workflow.TriggeredFrom]'s priority
+// order.
+func triggeredBetween(w *profile.Workflow, from, to string) []profile.Transition {
+	var out []profile.Transition
+	for _, tr := range w.TriggeredFrom(from) {
+		if tr.To == to {
+			out = append(out, tr)
+		}
+	}
+	return out
+}
+
+// triggerOnlyReason explains that tr, which fires on a trigger, is not a
+// move that `acs move` can make: only a poll of the trigger, through
+// [Project.Poll], makes it. tr is always profile-declared here, so it
+// always has a Name (unlike the synthetic ask/answer options; see
+// [checkRestrict]).
+func triggerOnlyReason(tr profile.Transition) string {
+	return fmt.Sprintf("%s (move to %s) fires by trigger %s; only a poll of that trigger makes this move, not acs move", tr.Name, tr.To, tr.On)
 }
 
 // returnWaitersOn returns one task.answered event for each task in state s
@@ -745,13 +808,20 @@ type Option struct {
 }
 
 // Options returns the transitions from the current status of task t, and for
-// each one the causes that stop actor a at this time. It also returns the
-// [Project.AskTask] and [Project.AnswerTask] options for that status, which
-// the workflow does not declare as transitions.
+// each one the causes that stop actor a at this time. A triggered
+// transition (On set) is always blocked, for every actor: it names the
+// trigger that makes the move, since a poll of that trigger is the only way
+// this move happens, never `acs move` ([Project.selectTransition]). Options
+// also returns the [Project.AskTask] and [Project.AnswerTask] options for
+// that status, which the workflow does not declare as transitions.
 func (p *Project) Options(s *State, t *Task, a Actor) []Option {
 	w := p.Profile.Workflows[t.Workflow]
 	var out []Option
 	for _, tr := range w.From(t.Status) {
+		if tr.On != "" {
+			out = append(out, Option{Transition: tr, Blocked: []string{triggerOnlyReason(tr)}})
+			continue
+		}
 		o := Option{Transition: tr}
 		if _, err := checkRestrict(a, tr); err != nil {
 			o.Blocked = append(o.Blocked, err.Error())
@@ -804,31 +874,32 @@ func askOption(a Actor, to, restrictedTo, verb string) Option {
 	return o
 }
 
+// checkRestrict reports whether actor a may do transition tr, and whether
+// doing it is an override: a human outside tr's restrict list.
+//
+// a is admitted when tr's restrict list names a, when a is the system
+// doing a triggered transition ([Project.Poll] is the only caller that
+// asks about one, after its trigger's probe found true — this is the
+// transition's normal way to fire, not an override), or when a is human: a
+// human can do each declared transition. [Project.selectTransition] never
+// gives a triggered transition to a non-system actor, so a refusal here
+// never needs to mention a trigger.
+//
+// tr.Name is empty for the synthetic ask/answer options ([askOption]),
+// which are not profile-declared transitions and so have no name to give
+// the refusal.
 func checkRestrict(a Actor, tr profile.Transition) (override bool, err error) {
 	if slices.Contains(tr.Restrict, a.Name) {
 		return false, nil
 	}
-	// A transition with `on:` needs no restrict ([profile.Profile.Validate]
-	// guarantees this): the system does it when [Project.Poll] finds the
-	// trigger's probe true, and this is the transition's normal way to fire,
-	// not an override.
 	if a.Name == profile.ActorSystem && tr.On != "" {
 		return false, nil
 	}
 	if a.IsHuman() {
 		return true, nil
 	}
-	// tr.Name is empty for the synthetic ask/answer options ([askOption]),
-	// which are not profile-declared transitions and so have no name to
-	// give the refusal.
 	if tr.Name == "" {
-		if len(tr.Restrict) == 0 {
-			return false, fmt.Errorf("the transition to %s fires on %q; only a human, or the engine when the trigger fires, can move a task there (you are %s)", tr.To, tr.On, a.Name)
-		}
 		return false, fmt.Errorf("only %s can move a task to %s; you are %s", strings.Join(tr.Restrict, " or "), tr.To, a.Name)
-	}
-	if len(tr.Restrict) == 0 {
-		return false, fmt.Errorf("%s (move to %s) fires on %q; only a human, or the engine when the trigger fires, can do it (you are %s)", tr.Name, tr.To, tr.On, a.Name)
 	}
 	return false, fmt.Errorf("only %s can do %s (move to %s); you are %s", strings.Join(tr.Restrict, " or "), tr.Name, tr.To, a.Name)
 }

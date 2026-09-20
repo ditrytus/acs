@@ -135,7 +135,10 @@ func showTransitionsSection(p *board.Project, s *board.State, t *board.Task, a b
 			who = strings.TrimPrefix(who+", on "+o.Transition.On, ", ")
 		}
 		verb := "->"
-		if o.Verb != "" {
+		switch {
+		case o.Transition.On != "":
+			verb = "by trigger " + o.Transition.On + " ->"
+		case o.Verb != "":
 			verb = o.Verb + " ->"
 		}
 		label := fmt.Sprintf("%s %s", verb, o.Transition.To)
