@@ -9,7 +9,7 @@
 
 ACS uses `acs` to coordinate its own development; this repository's own board lives outside it, in the owner's private wiki.
 
-`acs dashboard` opens the picture: the project's workflows as layered graphs, every task a chip in its status, live.
+`acs dashboard` opens the picture: the project's workflows as layered graphs, every task a chip in its status, live. Select a chip for its move buttons, open the drawer for the full detail of a task, and see everything that needs you in one column.
 
 ![The dashboard's picture: two workflows, each a layered graph of status boxes with task chips inside them, a shelf of frozen statuses below the path, and collapsed done/dropped counts.](docs/img/dashboard-picture-light-1600.png)
 

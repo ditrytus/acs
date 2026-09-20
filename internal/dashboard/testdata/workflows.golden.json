@@ -69,7 +69,8 @@
         "to": "dropped",
         "restrict": [
           "human"
-        ]
+        ],
+        "note_mandatory": true
       },
       {
         "name": "hand-over",
@@ -89,7 +90,8 @@
         ],
         "validators": [
           "check: true"
-        ]
+        ],
+        "note_mandatory": true
       },
       {
         "name": "unblock",
@@ -117,7 +119,8 @@
         "to": "in-progress",
         "restrict": [
           "human"
-        ]
+        ],
+        "note_mandatory": true
       },
       {
         "name": "abandon",
@@ -125,7 +128,8 @@
         "to": "dropped",
         "restrict": [
           "human"
-        ]
+        ],
+        "note_mandatory": true
       }
     ],
     "layers": [

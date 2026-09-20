@@ -109,13 +109,17 @@ type TransitionView struct {
 }
 
 // A HistoryEntry is one event of a task's history. Summary is the same text
-// that the text format and the board show for the event.
+// that the text format and the board show for the event. Output is a
+// check.ran event's own command output, which Summary never carries (D23,
+// ACS-74): the dashboard's drawer is the first place that shows it once the
+// event is logged, past the refusal message the move itself already got.
 type HistoryEntry struct {
 	Sequence int       `json:"sequence" yaml:"sequence"`
 	Time     time.Time `json:"time" yaml:"time"`
 	Actor    string    `json:"actor" yaml:"actor"`
 	Type     string    `json:"type" yaml:"type"`
 	Summary  string    `json:"summary" yaml:"summary"`
+	Output   string    `json:"output,omitempty" yaml:"output,omitempty"`
 }
 
 // TaskView returns the complete, structured view of task t within state s.
@@ -211,13 +215,20 @@ func transitionViews(opts []Option) []TransitionView {
 func historyViews(events []eventlog.Event) []HistoryEntry {
 	out := make([]HistoryEntry, 0, len(events))
 	for _, e := range events {
-		out = append(out, HistoryEntry{
+		v := HistoryEntry{
 			Sequence: e.Seq(),
 			Time:     e.Time,
 			Actor:    e.Actor,
 			Type:     e.ShortType(),
 			Summary:  Describe(e),
-		})
+		}
+		if e.ShortType() == TypeCheckRan {
+			var d CheckRan
+			if err := e.DecodeData(&d); err == nil {
+				v.Output = d.Output
+			}
+		}
+		out = append(out, v)
 	}
 	return out
 }

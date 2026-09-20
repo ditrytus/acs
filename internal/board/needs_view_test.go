@@ -79,6 +79,45 @@ func TestNeedsYouViewMatchesTheMarkdown(t *testing.T) {
 	}
 }
 
+// TestNeedsYouViewWaiting checks that a task whose session waits for input
+// in its own window shows up in Waiting while the wait stands, and drops
+// out once a later event on the same session clears it ([Task.clearWaiting],
+// [render.go]'s own waitsFor): a category the markdown "Needs you" section
+// does not render at all, since [Project.needsYou] never had to before the
+// dashboard needed it (ACS-74).
+func TestNeedsYouViewWaiting(t *testing.T) {
+	p := newYamlProject(t, needsYouTestProfile)
+
+	task := mustCreate(t, p, "Build the parser")
+	mustMove(t, p, human, task.ID, "new")
+	mustMove(t, p, coordinator, task.ID, "in-progress")
+	mustWait(t, p, developer, task.ID, "Claude needs your permission")
+
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := p.NeedsYouView(s)
+	if len(v.Waiting) != 1 || v.Waiting[0].ID != task.ID {
+		t.Fatalf("Waiting = %+v, want one entry for %s", v.Waiting, task.ID)
+	}
+	if v.Waiting[0].Agent != developer.Name || v.Waiting[0].Message != "Claude needs your permission" {
+		t.Errorf("Waiting[0] = %+v, want agent %s and the wait message", v.Waiting[0], developer.Name)
+	}
+
+	if err := p.NoteTask(developer, task.ID, "still working on it"); err != nil {
+		t.Fatal(err)
+	}
+	s, err = p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	v = p.NeedsYouView(s)
+	if len(v.Waiting) != 0 {
+		t.Errorf("Waiting = %+v, want none once a later event clears the wait", v.Waiting)
+	}
+}
+
 // TestNeedsYouViewUnwatched checks the Unwatched list against the same
 // scenario [TestNeedsYouShowsAnUnwatchedLineUntilALaterWaitClearsIt] drives
 // through the hook and wait plumbing.

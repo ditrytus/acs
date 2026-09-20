@@ -167,7 +167,7 @@ func (p *Project) writeNeedsBlock(b *strings.Builder, s *State, t *Task) {
 			continue // a triggered transition; a poll of it moves the task, not this command
 		}
 		cmd := fmt.Sprintf("acs move %s %s", t.ID, o.Transition.To)
-		if isBackward(w, t.Status, o.Transition.To) {
+		if IsBackward(w, t.Status, o.Transition.To) {
 			cmd += ` --note "..."`
 		}
 		if o.Transition.Name != "" {
@@ -208,10 +208,12 @@ func lastAsk(t *Task) (actor, question string) {
 	return "", ""
 }
 
-// isBackward reports whether to comes at or before from in the declared
+// IsBackward reports whether to comes at or before from in the declared
 // order of w's statuses: a move that usually carries a note that says what
-// to change.
-func isBackward(w *profile.Workflow, from, to string) bool {
+// to change. [Project.writeNeedsBlock] uses it for the board's own `--note
+// "..."` hint; the dashboard's API reuses it for the same reason (D23,
+// ACS-74).
+func IsBackward(w *profile.Workflow, from, to string) bool {
 	fi, ti := slices.Index(w.Order, from), slices.Index(w.Order, to)
 	return fi >= 0 && ti >= 0 && ti < fi
 }

@@ -90,6 +90,12 @@ type transitionView struct {
 	Order      *int     `json:"order,omitempty"`
 	Validators []string `json:"validators,omitempty"`
 	Actions    []string `json:"actions,omitempty"`
+
+	// NoteMandatory is true for a transition the page does not send until
+	// the human types a note: see [noteMandatoryTransitions]. A task
+	// endpoint's own [board.TransitionView] carries no such field; the page
+	// looks this one up by workflow and transition name.
+	NoteMandatory bool `json:"note_mandatory,omitempty"`
 }
 
 // A workflowView is one workflow of `GET /api/workflows`.
@@ -134,16 +140,18 @@ func workflowsView(p *board.Project) []workflowView {
 				Needs:     st.Needs,
 			})
 		}
+		mandatory := noteMandatoryTransitions(w)
 		for _, tr := range w.AllTransitions() {
 			wv.Transitions = append(wv.Transitions, transitionView{
-				Name:       tr.Name,
-				From:       tr.From,
-				To:         tr.To,
-				Restrict:   []string(tr.Restrict),
-				Trigger:    tr.On,
-				Order:      tr.Order,
-				Validators: validatorWords(tr.Validate),
-				Actions:    tr.Actions,
+				Name:          tr.Name,
+				From:          tr.From,
+				To:            tr.To,
+				Restrict:      []string(tr.Restrict),
+				Trigger:       tr.On,
+				Order:         tr.Order,
+				Validators:    validatorWords(tr.Validate),
+				Actions:       tr.Actions,
+				NoteMandatory: mandatory[tr.Name],
 			})
 		}
 		wv.Layers, wv.Shelf = layoutWorkflow(w)
@@ -205,6 +213,27 @@ type taskListItem struct {
 	// instead (see [layoutWorkflow]'s own doc comment on where an interrupt
 	// status goes). The page never computes this itself.
 	Column string `json:"column"`
+}
+
+// A taskDetailView is the response of `GET /api/tasks/{id}` and of every
+// write endpoint that returns a task: a [board.TaskView] plus its body
+// rendered as safe HTML for the drawer, split at its own leading "For the
+// human" section, if it has one (see [humanHeaderAndRest], [renderMarkdown]
+// — ACS-74). The page never renders Markdown itself.
+type taskDetailView struct {
+	board.TaskView
+	BodyHumanHTML string `json:"body_human_html,omitempty"`
+	BodyHTML      string `json:"body_html,omitempty"`
+}
+
+// newTaskDetailView wraps v as the response body of a task endpoint.
+func newTaskDetailView(v board.TaskView) taskDetailView {
+	header, rest := humanHeaderAndRest(v.Body)
+	d := taskDetailView{TaskView: v, BodyHTML: renderMarkdown(rest)}
+	if header != "" {
+		d.BodyHumanHTML = renderMarkdown(header)
+	}
+	return d
 }
 
 // taskColumn returns the status name a taskListItem belongs under: status,

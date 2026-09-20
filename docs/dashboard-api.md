@@ -2,9 +2,11 @@
 
 `acs dashboard [--port N] [--open]` starts a small HTTP server for one project. It is for the human only. This page lists the API in full. See [the command reference](command-reference.md#acs-dashboard) for the command itself.
 
-`GET /` serves the picture: the workflow drawn as a layered graph, each task a chip inside its status, live over one event stream. See [img/dashboard-picture-light-1600.png](img/dashboard-picture-light-1600.png).
+`GET /` serves the page: the workflow drawn as a layered graph, each task a chip inside its status, live over one event stream. Selecting a chip shows the moves open from its status as buttons beside it; the drawer opens the full detail of a task, with every action on it; a column on the right, "Needs you", lists what wants the human across the whole project. See [img/dashboard-picture-light-1600.png](img/dashboard-picture-light-1600.png) for the picture alone, and [img/dashboard-acting-light-1600.png](img/dashboard-acting-light-1600.png) for a task selected with its buttons open.
 
 ![The dashboard's picture: two workflows, each a layered graph of status boxes with task chips inside them, a shelf of frozen statuses below the path, and collapsed done/dropped counts.](img/dashboard-picture-light-1600.png)
+
+![The dashboard acting on a task: a selected chip with its move buttons open, one of them showing a note box with a refusal from a failed check underneath it.](img/dashboard-acting-light-1600.png)
 
 ## Bind and start
 
@@ -34,7 +36,7 @@ One entry for each workflow of the merged profile: `name`, `initial` (the name o
 
 Each status has `name`, `category`, `owner`, `owner_kind` (`human`, `agent`, `project-role`, or `none`), `interrupt` (given only for an interrupt status), `initial` (correct for the initial status of the workflow), `final`, and `needs`.
 
-Each transition has `name`, `from`, `to`, `restrict`, `trigger` (the name of an `on:` trigger, when it has one), `order` (the declared value, or 100 for a triggered transition with none), `validators` (one short entry for each validator, for example `"blockers: done"`, `"approval: human"`, `"check: make check"`), and `actions`.
+Each transition has `name`, `from`, `to`, `restrict`, `trigger` (the name of an `on:` trigger, when it has one), `order` (the declared value, or 100 for a triggered transition with none), `validators` (one short entry for each validator, for example `"blockers: done"`, `"approval: human"`, `"check: make check"`), `actions`, and `note_mandatory`: true for a transition the page does not send until the human types a note — a send-back (a move backward in the profile's own declared status order), a move that freezes the task (its target status is frozen), or a drop (its target is a status more than one other status also flows into, the workflow's own shared "abandoned" sink, as against the one status that finishes the main path). Every other transition's note is optional. The page looks this up by workflow and transition name; a task's own transitions (`GET /api/tasks/{id}`) carry no such field.
 
 `layers` and `shelf` are the picture's own layered graph, computed from the transitions between statuses (never stored): `layers` is a list of layers, left to right, each one a list of status names, top to bottom in the profile's own declared order — every todo, active or done status is in exactly one layer, placed one past the longest chain of forward transitions from the initial status; a transition whose target's layer is not strictly greater than its source's layer is a back edge (a send-back), and does not decide layers. `shelf` lists the frozen, non-interrupt statuses instead, in the profile's own declared order; an interrupt status is in neither — a task there draws in the status it returns to (see `column` below).
 
@@ -50,13 +52,15 @@ This is smaller than the full `--where` grammar of the CLI. It has no `!=` and n
 
 The full view of `acs show -o json`. It has the fields of the task, its body, and its full history. It also has the transitions a human can do at this time, with the cause of each one a validator stops. A missing task gives status 404.
 
+Two fields past `acs show -o json`'s own shape, for the drawer: `body_html`, the task's body rendered as safe HTML (a deliberately small subset of Markdown — paragraphs, headings, fenced code blocks, lists, and the inline spans `` `code` ``, `**bold**` and `*italic*`; raw HTML in the body never passes through, only ever reaches the page as escaped text), and `body_human_html`, given only when the body's own first paragraph is the literal line "For the human", rendered the same way, so the drawer can show that part first, set apart from the rest. A `history` entry of type `check.ran` also carries `output`, the check's own command output, which its `summary` line never does.
+
 ### `GET /api/events`
 
 Query parameters: `after` (a sequence number, default 0), `task`, `actor`, `type` (each an exact match), and `limit` (a count, default: no limit). The result is the events after `after` that match each given filter, oldest first, cut to `limit` entries. Each entry has `sequence`, `time`, `task`, `actor`, `type`, and `summary`: the same line `acs log` prints.
 
 ### `GET /api/needs-you`
 
-The structured shape of the "Needs you" section of the board: `unwatched` (an agent type that must watch, with no wait armed, and the time since), `needs` (one entry for each task whose status a human owns, with `needs`, `excerpt`, and `moves`, the transitions a human can do at this time), `questions` (a task in a decision interrupt), and `assumptions` (an open assumption, from any task).
+The structured shape of the "Needs you" section of the board, in the order the page's own column shows them: `waiting` (an active task whose most recent session reported that it waits for a human in its own window — a permission prompt, for example — and has reported nothing since; this is not in the board's own markdown, since a table row alone had nowhere to put it), `unwatched` (an agent type that must watch, with no wait armed, and the time since), `needs` (one entry for each task whose status a human owns, with `needs`, `excerpt`, and `moves`, the transitions a human can do at this time), `questions` (a task in a decision interrupt), and `assumptions` (an open assumption, from any task).
 
 ### `GET /api/stream`
 
@@ -64,7 +68,21 @@ A stream of server-sent events. One `data: ...` line for each new log event, in 
 
 ### `GET /`
 
-The picture: the project's own workflows, each drawn as a layered graph, with every task a chip inside its status box (see `layers` and `shelf` above, and `column` on `GET /api/tasks`). Read-only; it holds the stream of `GET /api/stream` open and redraws what changed. Plain HTML, CSS and one ES module (`/app.js`, `/style.css`), embedded in the binary; no build step and no vendored library. `?theme=dark` or `?theme=light` overrides the browser's own light/dark preference.
+The page: the project's own workflows, each drawn as a layered graph, with every task a chip inside its status box (see `layers` and `shelf` above, and `column` on `GET /api/tasks`), the moves a selected task can do, the drawer, and the "Needs you" column — see [Acting on the page](#acting-on-the-page). It holds the stream of `GET /api/stream` open and redraws what changed. Plain HTML, CSS and one ES module (`/app.js`, `/style.css`), embedded in the binary; no build step and no vendored library.
+
+Three query parameters, each read-only — none of them ever sends a request on their own, only a human's own later click does:
+
+- `?theme=dark` or `?theme=light` overrides the browser's own light/dark preference.
+- `?select=ID` selects a task once the first load finishes, as if its chip had been clicked.
+- `&drawer=1`, with `select`, also opens the drawer; `&open_move=NAME`, with `select`, opens the note box of transition `NAME` of the selected task, as if its "+ note" or "note…" control had been clicked.
+
+## Acting on the page
+
+Selecting a chip (a click, or the arrow keys) shows the moves open from the task's status as buttons beside it, named by their transition, in the profile's own declared order; a blocked one is disabled, with the engine's own reason shown under it. A triggered transition is never a button: it shows as "happens by itself: TRIGGER" instead, since only a poll of its trigger makes that move. A task in a decision interrupt gets an answer box instead of a move button; asking is not a human action from the dashboard, so an `ask` or `ask --blocked-by` option is never shown.
+
+A move whose `note_mandatory` is true (see `GET /api/workflows` above) opens its note box the moment its button is clicked, and does not send until the box has text. Every other move can still take an optional note, behind a small "+ note" control. Enter opens the drawer on the selected task; Escape closes it. The drawer repeats the same buttons, plus the priority control, the note box, the task's open assumptions with "acknowledge", and — the drawer only — a "force…" control beside each button, which opens a confirmation naming exactly what force skips (the move's own `validators` and `actions`, by name, from `GET /api/workflows`) before it sends `{"force": true}`.
+
+A write's own answer decides what the page shows: success reloads every list and redraws; a refusal (status 409) shows the engine's own text in place, under the button that was clicked, unchanged.
 
 ## Write endpoints
 
