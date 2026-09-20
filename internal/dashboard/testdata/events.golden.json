@@ -29,7 +29,9 @@
     "task": "D-1",
     "actor": "developer",
     "type": "task.moved",
-    "summary": "#5 2026-01-01 10:10Z developer moved **D-1** in-progress → review (hand-over)"
+    "summary": "#5 2026-01-01 10:10Z developer moved **D-1** in-progress → review (hand-over)",
+    "notify": true,
+    "notify_title": "D-1 — prep task"
   },
   {
     "sequence": 6,
@@ -77,7 +79,10 @@
     "task": "<parser-id>",
     "actor": "developer",
     "type": "session.waiting",
-    "summary": "#11 2026-01-02 09:20Z developer waits for input on **<parser-id>**, in its own window: Claude needs your permission"
+    "summary": "#11 2026-01-02 09:20Z developer waits for input on **<parser-id>**, in its own window: Claude needs your permission",
+    "notify": true,
+    "notify_title": "<parser-id> — Add the \"quote\" parser, and comma handling",
+    "notify_text": "Claude needs your permission"
   },
   {
     "sequence": 12,
@@ -125,7 +130,9 @@
     "task": "<parser-id>",
     "actor": "developer",
     "type": "task.moved",
-    "summary": "#17 2026-01-02 09:50Z developer moved **<parser-id>** in-progress → review (hand-over)"
+    "summary": "#17 2026-01-02 09:50Z developer moved **<parser-id>** in-progress → review (hand-over)",
+    "notify": true,
+    "notify_title": "<parser-id> — Add the \"quote\" parser, and comma handling"
   },
   {
     "sequence": 18,
@@ -149,6 +156,9 @@
     "task": "D-4",
     "actor": "developer",
     "type": "task.asked",
-    "summary": "#20 2026-01-02 10:10Z developer asked on **D-4** (decision) in-progress → awaiting-decision: Use library A or library B?"
+    "summary": "#20 2026-01-02 10:10Z developer asked on **D-4** (decision) in-progress → awaiting-decision: Use library A or library B?",
+    "notify": true,
+    "notify_title": "D-4 — pick the auth library",
+    "notify_text": "Use library A or library B?"
   }
 ]

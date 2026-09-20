@@ -4,14 +4,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>acs dashboard</title>
+<link rel="icon" id="favicon" href="data:,">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
 <header id="header">
   <div class="header-row">
     <h1 id="project-name">acs dashboard</h1>
-    <div id="live-status" class="live-status" data-state="connecting">
-      <span class="dot"></span><span class="live-label">connecting&hellip;</span>
+    <div class="header-row-right">
+      <button id="notify-toggle" type="button" class="notify-toggle" data-state="off">notifications: off</button>
+      <div id="live-status" class="live-status" data-state="connecting">
+        <span class="dot"></span><span class="live-label">connecting&hellip;</span>
+      </div>
     </div>
   </div>
   <div id="counts" class="counts"></div>
@@ -47,6 +51,33 @@
     <span class="chip-badges"></span>
   </button>
 </template>
+
+<div id="event-dock">
+  <button type="button" id="event-bar" class="event-bar" aria-expanded="false">
+    <span class="event-bar-chevron">&#9650;</span>
+    <span id="event-bar-latest" class="event-bar-latest">no events yet</span>
+  </button>
+  <section id="event-panel" class="event-panel" hidden aria-label="event stream">
+    <div class="event-panel-controls">
+      <label class="event-filter">task
+        <select id="event-filter-task" multiple size="4"></select>
+      </label>
+      <label class="event-filter">actor
+        <select id="event-filter-actor" multiple size="4"></select>
+      </label>
+      <label class="event-filter">kind
+        <select id="event-filter-kind" multiple size="4"></select>
+      </label>
+      <input type="search" id="event-search" placeholder="search summaries&hellip;" class="event-search">
+      <label class="event-pause">
+        <input type="checkbox" id="event-pause-toggle">
+        pause
+      </label>
+      <button type="button" id="event-filter-clear" class="event-filter-clear">clear filters</button>
+    </div>
+    <ul id="event-list" class="event-list"></ul>
+  </section>
+</div>
 
 <script type="module" src="/app.js"></script>
 </body>

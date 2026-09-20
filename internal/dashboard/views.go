@@ -279,28 +279,141 @@ type eventView struct {
 	Actor    string    `json:"actor,omitempty"`
 	Type     string    `json:"type"`
 	Summary  string    `json:"summary"`
+
+	// Output is a check.ran event's own command output, or a failed
+	// action.ran event's own error tail — a "check or action event expands
+	// to its output tail" in the event panel (D23, ACS-75), which Summary
+	// never carries in full. See [eventOutput].
+	Output string `json:"output,omitempty"`
+
+	// Notify, NotifyTitle and NotifyText are [eventNotify]'s own decision:
+	// whether the browser raises a Notification for this event, and what it
+	// reads. The page never decides this itself.
+	Notify      bool   `json:"notify,omitempty"`
+	NotifyTitle string `json:"notify_title,omitempty"`
+	NotifyText  string `json:"notify_text,omitempty"`
 }
 
 // eventViews returns one [eventView] for each event of st.Events from index
 // from onward, in log order. Reading through the index, rather than taking
 // a slice of events as a parameter, keeps this package from ever having to
 // name the log's own event type.
-func eventViews(st *board.State, from int) []eventView {
+func eventViews(p *board.Project, st *board.State, from int) []eventView {
 	if from >= len(st.Events) {
 		return nil
 	}
 	out := make([]eventView, 0, len(st.Events)-from)
 	for _, e := range st.Events[from:] {
-		out = append(out, eventView{
+		v := eventView{
 			Sequence: e.Seq(),
 			Time:     e.Time,
 			Task:     e.Subject,
 			Actor:    e.Actor,
 			Type:     e.ShortType(),
 			Summary:  board.Describe(e),
-		})
+			Output:   eventOutput(e.ShortType(), e.DecodeData),
+		}
+		v.Notify, v.NotifyTitle, v.NotifyText = eventNotify(p, st, e.ShortType(), e.Subject, e.Actor, e.DecodeData)
+		out = append(out, v)
 	}
 	return out
+}
+
+// eventOutput returns a check.ran event's own command output, or a failed
+// action.ran event's own error tail — both already cut to a tail by the
+// engine ([board.CheckRan.Output], [board.ActionRan.Error]) — "" for every
+// other event type, or one decode fails to read. decode is the event's own
+// [eventlog.Event.DecodeData], passed as a plain function value so this
+// package never has to name that type (see [TestPackageDoesNotImportEventlog]).
+func eventOutput(typ string, decode func(any) error) string {
+	switch typ {
+	case board.TypeCheckRan:
+		var d board.CheckRan
+		if decode(&d) == nil {
+			return d.Output
+		}
+	case board.TypeActionRan:
+		var d board.ActionRan
+		if decode(&d) == nil {
+			return d.Error
+		}
+	}
+	return ""
+}
+
+// eventNotify decides whether one event notifies the human in the browser,
+// and what a Notification for it reads (D23, ACS-75). typ, subject and
+// actor are the event's own fields; decode reads its own data, the same
+// way [eventOutput] does. p and st resolve the profile fact a decision
+// needs: the status a task.moved event's own new status is, and whether an
+// agent type marked watch: true.
+//
+// It notifies on exactly four kinds of event, and nothing else — in
+// particular never a task.assumed event:
+//
+//   - task.moved, when its own new status is one a human owns: the title
+//     is the task, the text is that status's own needs line.
+//   - task.asked, when it opens a new decision interrupt: the title is the
+//     task, the text is the question.
+//   - session.waiting: the title is the task, the text is the session's own
+//     wait message.
+//   - session.unwatched, for an agent type the profile marks watch: true:
+//     the title is the agent type, the text says it has no wait armed.
+func eventNotify(p *board.Project, st *board.State, typ, subject, actor string, decode func(any) error) (notify bool, title, text string) {
+	switch typ {
+	case board.TypeTaskMoved:
+		var d board.TaskMoved
+		if decode(&d) != nil {
+			return false, "", ""
+		}
+		t := st.Tasks[subject]
+		if t == nil {
+			return false, "", ""
+		}
+		status := p.Profile.Workflows[t.Workflow].Statuses[d.To]
+		if status.Owner != profile.ActorHuman {
+			return false, "", ""
+		}
+		return true, taskLabel(t), status.Needs
+
+	case board.TypeTaskAsked:
+		var d board.TaskAsked
+		if decode(&d) != nil || d.Kind != profile.InterruptDecision {
+			return false, "", ""
+		}
+		t := st.Tasks[subject]
+		if t == nil {
+			return false, "", ""
+		}
+		return true, taskLabel(t), d.Question
+
+	case board.TypeSessionWaiting:
+		var d board.SessionWaiting
+		if decode(&d) != nil {
+			return false, "", ""
+		}
+		t := st.Tasks[subject]
+		if t == nil {
+			return false, "", ""
+		}
+		text := d.Message
+		if text == "" {
+			text = actor + " waits for input"
+		}
+		return true, taskLabel(t), text
+
+	case board.TypeSessionUnwatched:
+		if !p.Profile.Agents[actor].Watch {
+			return false, "", ""
+		}
+		return true, actor, "no wait armed: it reacts to nothing"
+	}
+	return false, "", ""
+}
+
+// taskLabel is the title [eventNotify] gives a task-bound Notification.
+func taskLabel(t *board.Task) string {
+	return t.ID + " — " + t.Title
 }
 
 // sseFrame renders v as one `data: ...` SSE frame, ready to write to a

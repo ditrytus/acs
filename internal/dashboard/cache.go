@@ -135,7 +135,7 @@ func (h *hub) loop(ctx context.Context) {
 			if err != nil || state == nil || from >= len(state.Events) {
 				continue
 			}
-			for _, v := range eventViews(state, from) {
+			for _, v := range eventViews(h.proj, state, from) {
 				h.broadcast(sseFrame(v))
 			}
 		}

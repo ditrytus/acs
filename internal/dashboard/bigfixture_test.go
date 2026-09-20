@@ -16,11 +16,13 @@ import (
 // picture must draw at least once: a shelf status, both interrupt kinds, a
 // send-back (a back edge), a triggered transition, and a work-in-progress
 // limit. It mirrors the shape of ACS's own project profile, generically.
-// "abandon" carries a check validator that always fails ("false"), unused
-// by any move [bigFixture] itself makes: it is the one live way to click a
-// button in the dev server and see the engine's own refusal in place
-// (ACS-74's acceptance criterion 1), since every other move this fixture
-// leaves open for a human to click passes.
+// "abandon" carries a check validator that always fails, with multi-line
+// output: it is the one live way to click a button in the dev server and
+// see the engine's own refusal in place (ACS-74's acceptance criterion 1),
+// since every other move this fixture leaves open for a human to click
+// passes. [bigFixture] itself also attempts it once, on [richTitle], so the
+// event panel (ACS-75's acceptance criterion 1) has a real check.ran event
+// with an output tail to expand, with no click needed for a screenshot.
 const bigFixtureProfileYAML = `
 profile: bigfixture
 agents:
@@ -54,7 +56,7 @@ workflows:
       hand-over:    {from: in-progress, to: review, restrict: developer}
       block:        {from: in-progress, to: blocked, restrict: [developer, coordinator]}
       unblock:      {from: blocked, to: in-progress, restrict: [coordinator, human]}
-      abandon:      {from: in-progress, to: dropped, restrict: human, validate: [check: "false"]}
+      abandon:      {from: in-progress, to: dropped, restrict: human, validate: [check: "echo 'go build ./...'; echo 'cmd/dashboard/main.go:42: undefined: renderPanel'; exit 1"]}
       accept:            {from: review, to: done, restrict: human}
       accept-on-merge:   {from: review, to: done, on: pr-merged, order: 1}
       send-back:         {from: review, to: in-progress, restrict: human}
@@ -237,6 +239,14 @@ func bigFixture(t *testing.T) (*board.Project, string) {
 	note(developer1, richTitle.ID, "wiring the SVG overlay")
 	assume(developer1, richTitle.ID, "assuming the profile never nests a workflow inside another, because the schema does not allow it")
 
+	// A cmux-backed session, so richTitle's own chip and drawer show the
+	// "jump to a window" button (D23, ACS-75): this pairs, by agent and
+	// position, with the hook session started above.
+	tick()
+	appendRawEvent(t, p, board.TypeSessionSpawned, richTitle.ID, "developer", board.SessionSpawned{
+		Agent: "developer", Name: "acs-bigboard-" + richTitle.ID + "-developer", Backend: "cmux", Ref: "workspace:12",
+	})
+
 	waiting := create(human, board.NewTask{Title: "pick the layering algorithm: Sugiyama or longest-path", Type: "feature"})
 	move(coordinator, waiting.ID, "new")
 	move(coordinator, waiting.ID, "in-progress")
@@ -313,6 +323,15 @@ func bigFixture(t *testing.T) (*board.Project, string) {
 	tick()
 	if err := p.RecordUnwatched(coordinator); err != nil {
 		t.Fatal(err)
+	}
+
+	// abandon always fails its own check, with multi-line output: attempting
+	// it here, last, on a task that stays in-progress either way, gives the
+	// event panel's own default (most recent) page a real check.ran event
+	// to expand, with no click needed for a screenshot.
+	tick()
+	if _, err := p.MoveTask(human, board.Move{ID: richTitle.ID, To: "dropped"}); err == nil {
+		t.Fatal("abandon must fail its own check")
 	}
 
 	return p, root

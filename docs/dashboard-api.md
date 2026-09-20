@@ -2,7 +2,7 @@
 
 `acs dashboard [--port N] [--open]` starts a small HTTP server for one project. It is for the human only. This page lists the API in full. See [the command reference](command-reference.md#acs-dashboard) for the command itself.
 
-`GET /` serves the page: the workflow drawn as a layered graph, each task a chip inside its status, live over one event stream. Selecting a chip shows the moves open from its status as buttons beside it; the drawer opens the full detail of a task, with every action on it; a column on the right, "Needs you", lists what wants the human across the whole project. See [img/dashboard-picture-light-1600.png](img/dashboard-picture-light-1600.png) for the picture alone, and [img/dashboard-acting-light-1600.png](img/dashboard-acting-light-1600.png) for a task selected with its buttons open.
+`GET /` serves the page: the workflow drawn as a layered graph, each task a chip inside its status, live over one event stream. Selecting a chip shows the moves open from its status as buttons beside it; the drawer opens the full detail of a task, with every action on it; a column on the right, "Needs you", lists what wants the human across the whole project. It also gets the human's attention: a count on the tab, a notification, and a panel with the full event stream — see [Attention and the stream](#attention-and-the-stream). See [img/dashboard-picture-light-1600.png](img/dashboard-picture-light-1600.png) for the picture alone, and [img/dashboard-acting-light-1600.png](img/dashboard-acting-light-1600.png) for a task selected with its buttons open.
 
 ![The dashboard's picture: two workflows, each a layered graph of status boxes with task chips inside them, a shelf of frozen statuses below the path, and collapsed done/dropped counts.](img/dashboard-picture-light-1600.png)
 
@@ -54,9 +54,13 @@ The full view of `acs show -o json`. It has the fields of the task, its body, an
 
 Two fields past `acs show -o json`'s own shape, for the drawer: `body_html`, the task's body rendered as safe HTML (a deliberately small subset of Markdown — paragraphs, headings, fenced code blocks, lists, and the inline spans `` `code` ``, `**bold**` and `*italic*`; raw HTML in the body never passes through, only ever reaches the page as escaped text), and `body_human_html`, given only when the body's own first paragraph is the literal line "For the human", rendered the same way, so the drawer can show that part first, set apart from the rest. A `history` entry of type `check.ran` also carries `output`, the check's own command output, which its `summary` line never does.
 
+Each entry of `sessions` also carries `can_focus`: true when its own `backend` can bring its window to the front (see [`POST /api/sessions/focus`](#post-apisessionsfocus)), the fact that shows, or hides, a "jump to a window" button beside it.
+
 ### `GET /api/events`
 
-Query parameters: `after` (a sequence number, default 0), `task`, `actor`, `type` (each an exact match), and `limit` (a count, default: no limit). The result is the events after `after` that match each given filter, oldest first, cut to `limit` entries. Each entry has `sequence`, `time`, `task`, `actor`, `type`, and `summary`: the same line `acs log` prints.
+Query parameters: `after` and `before` (each a sequence number; the result keeps an event strictly between the two — `after` defaults to 0, `before` defaults to unbounded), `task`, `actor` and `type` (each one or more comma-separated exact values, an OR — the same convention `GET /api/tasks`'s own filters use), `q` (a case-insensitive match of part of the summary), and `limit` (a count, default: no limit). With no `before`, `limit` keeps the first matching events, oldest first — the same order `GET /api/stream` sends; with `before`, it keeps the last matching events instead, so a client can page backward through history from a point it already has, for the event panel's own "loads older events on scroll".
+
+Each entry has `sequence`, `time`, `task`, `actor`, `type`, and `summary`: the same line `acs log` prints. Two more fields, both often empty: `output` is a `check.ran` event's own command output, or a failed `action.ran` event's own error text — what the event panel's own expanded row shows, since `summary` never carries either in full; `notify` is true for an event the page raises a browser notification for, with `notify_title` and `notify_text` the words it uses — see [Notifications](#notifications).
 
 ### `GET /api/needs-you`
 
@@ -64,17 +68,24 @@ The structured shape of the "Needs you" section of the board, in the order the p
 
 ### `GET /api/stream`
 
-A stream of server-sent events. One `data: ...` line for each new log event, in the same shape as one entry of `GET /api/events`. A comment line (`: keep-alive`) every 20 seconds keeps the connection open when it has no event to send. The stream gives a new event about one second after it enters the log, from any process.
+A stream of server-sent events. One `data: ...` line for each new log event, in the same shape as one entry of `GET /api/events` (including `output`, `notify`, `notify_title` and `notify_text`). A comment line (`: keep-alive`) every 20 seconds keeps the connection open when it has no event to send. The stream gives a new event about one second after it enters the log, from any process.
+
+### `POST /api/sessions/focus`
+
+Body: `{"task", "agent"}`. It runs the backend's own focus operation for that task's own live session of that agent — cmux selects its workspace, so the human's window comes to the front — and answers `{"ok": true}` on success. It changes nothing on the board: no event, no lock.
+
+A refusal gives status 409 with `{"error": "..."}`, the same as a write endpoint: no live session for that agent, or a backend with no way to bring a window to the front at all — a plain terminal window, or `ACS_BACKEND=none`, always refuses this way. `can_focus` on the session (`GET /api/tasks/{id}`) is false for such a backend, so the page never shows the button in the first place.
 
 ### `GET /`
 
 The page: the project's own workflows, each drawn as a layered graph, with every task a chip inside its status box (see `layers` and `shelf` above, and `column` on `GET /api/tasks`), the moves a selected task can do, the drawer, and the "Needs you" column — see [Acting on the page](#acting-on-the-page). It holds the stream of `GET /api/stream` open and redraws what changed. Plain HTML, CSS and one ES module (`/app.js`, `/style.css`), embedded in the binary; no build step and no vendored library.
 
-Three query parameters, each read-only — none of them ever sends a request on their own, only a human's own later click does:
+A handful of query parameters, each read-only — none of them ever sends a write of its own, only a human's own later click does:
 
 - `?theme=dark` or `?theme=light` overrides the browser's own light/dark preference.
 - `?select=ID` selects a task once the first load finishes, as if its chip had been clicked.
 - `&drawer=1`, with `select`, also opens the drawer; `&open_move=NAME`, with `select`, opens the note box of transition `NAME` of the selected task, as if its "+ note" or "note…" control had been clicked.
+- `&events=1` opens the event panel, as if the bar at the bottom had been clicked; `&expand_event=SEQ`, with it, also opens that event's own output, as if its own row had been clicked.
 
 ## Acting on the page
 
@@ -87,6 +98,41 @@ A write's own answer decides what the page shows: success reloads every list and
 ![The "Needs you" column: a session waiting for input in its own window, an unwatched agent, two open questions with answer boxes, tasks in the human's own statuses with their move buttons, and an open assumption with "acknowledge".](img/dashboard-needs-you-light-1600.png)
 
 ![The drawer open on a task: its body, a blocked-by link, its session, its move buttons, an open assumption, the priority control, notes, and its history.](img/dashboard-drawer-light-1600.png)
+
+## Attention and the stream
+
+The dashboard interrupts the human, so that a browser tab open in the background is enough: a count on the tab, a notification, and a panel with the full event stream, pulled up from the bottom.
+
+### The tab and the favicon
+
+While "Needs you" has at least one item (the sum of its five kinds), the tab title starts with that count in parentheses, and the favicon changes to a plain mark. A screenshot of the page cannot show a browser's own tab strip. Open the page and watch the tab itself to see it.
+
+### Notifications
+
+A small control in the header, "notifications: off", asks the browser's own permission the first time a human clicks it, never on load. A second click turns notifications back off; the choice stays in the browser (`localStorage`), never sent to the server.
+
+Once on, and once the browser has granted permission, an event with `notify: true` (see `GET /api/events` above) raises a browser notification with `notify_title` and `notify_text`. The decision — which event notifies, and what it says — is made once, on the server, never in the page:
+
+- a task that enters a status a human owns: the title is the task, the text is that status's own needs line;
+- a task that opens a new decision interrupt (a new open question): the title is the task, the text is the question;
+- `session.waiting`: the title is the task, the text is the session's own wait message;
+- `session.unwatched`, for an agent type the profile marks `watch: true`: the title is the agent type, the text says it has no wait armed.
+
+Nothing else notifies — in particular, never a `task.assumed` event. Clicking a notification focuses the page and selects the event's own task.
+
+A headless browser cannot show a notification. This part of the page has no screenshot; tests that run under `go test` cover the decision above instead.
+
+### The event panel
+
+One line at the bottom shows the latest event, live. Clicking it pulls up a panel: a list that fills live, newest first. It has filters for task, actor and kind, each one taking more than one value, an OR; a text search of the summaries; and a pause that holds the list still while events keep arriving in the background. Clicking an event selects its own task; a `check.ran` event, or a failed `action.ran` event, expands to its own output. Scrolling down loads older events.
+
+![The event panel pulled up, with its filters, and a check.ran event expanded to its own output.](img/dashboard-events-panel-light-1600.png)
+
+### Jump to a window
+
+A live session with a recorded backend reference gets a "jump to a window" button, on its own badge and in the drawer's own session row (see `can_focus`, `GET /api/tasks/{id}` above, and `POST /api/sessions/focus` above). Clicking it brings that session's own window to the front, on this machine, and changes nothing on the board.
+
+![The drawer's own session row, with the "jump to window" button next to a live, cmux-backed session.](img/dashboard-focus-button-light-1600.png)
 
 ## Write endpoints
 

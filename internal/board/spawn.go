@@ -245,6 +245,78 @@ type Backend interface {
 	CallerRef() (ref string, ok bool)
 }
 
+// A Focuser is the optional part of a [Backend] that can bring an existing
+// session's own window to the front, for the dashboard's "jump to a
+// window" button (D23, ACS-75). [CmuxBackend] implements it, by selecting
+// the session's own workspace; [TerminalBackend] and [NoneBackend] do not,
+// since neither has a way to bring a window to the front by reference — the
+// same reason neither can [Backend.Find] by title. [Project.Focus] and
+// [Project.CanFocus] type-assert a resolved [Backend] for this interface,
+// rather than adding it to [Backend] itself, so a backend that cannot focus
+// need not carry a method that always fails.
+type Focuser interface {
+	// Focus brings ref's own window or workspace to the front.
+	Focus(ctx context.Context, ref string) error
+}
+
+// ErrNoLiveSession is what [Project.Focus] returns when agent has no live
+// session on the task: no session.spawned for it at all, or its own
+// [SessionView.State] is already "ended" or "closed".
+var ErrNoLiveSession = errors.New("no live session for that agent")
+
+// ErrCannotFocus is what [Project.Focus] returns when the live session's
+// own backend does not implement [Focuser].
+var ErrCannotFocus = errors.New("this backend cannot bring a window to the front")
+
+// Focus runs the backend's own focus operation for t's own live session of
+// agent: the dashboard's "jump to a window" button (D23, ACS-75). It
+// changes nothing on the board — no event, no lock — since bringing a
+// window to the front is a convenience for the human at the keyboard, not
+// a fact about the task.
+func (p *Project) Focus(ctx context.Context, t *Task, agent string) error {
+	sess, ok := liveSessionView(t, agent)
+	if !ok {
+		return ErrNoLiveSession
+	}
+	b, err := p.resolveBackend(sess.Backend)
+	if err != nil {
+		return err
+	}
+	f, ok := b.(Focuser)
+	if !ok {
+		return ErrCannotFocus
+	}
+	return f.Focus(ctx, sess.Ref)
+}
+
+// CanFocus reports whether backend implements [Focuser]: [Project.TaskView]
+// uses it to fill each [SessionView.CanFocus], the dashboard's own signal
+// to show, or hide, the "jump to a window" button. An empty name, or one
+// [Project.resolveBackend] does not know, reports false, never an error:
+// unknown or absent is the same as "cannot" here.
+func (p *Project) CanFocus(backend string) bool {
+	if backend == "" {
+		return false
+	}
+	b, err := p.resolveBackend(backend)
+	if err != nil {
+		return false
+	}
+	_, ok := b.(Focuser)
+	return ok
+}
+
+// liveSessionView returns t's own live session of agent type agent — one
+// whose [SessionView.State] is not "ended" or "closed" — for [Project.Focus].
+func liveSessionView(t *Task, agent string) (SessionView, bool) {
+	for _, sess := range sessionViews(t) {
+		if sess.Agent == agent && sessionIsLive(sess.State) {
+			return sess, true
+		}
+	}
+	return SessionView{}, false
+}
+
 // A StartResult is what [Backend.Start] returns for a session it started.
 type StartResult struct {
 	Ref     string // the backend's own reference for the new session
