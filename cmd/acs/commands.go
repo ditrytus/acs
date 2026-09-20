@@ -857,6 +857,7 @@ func runCheck(dir string, args []string) error {
 			return err
 		}
 		fmt.Printf("profile %s: valid\n", prof.Name)
+		warnLegacyTransitions(prof, pos[0])
 		return nil
 	}
 	if len(pos) > 1 {
@@ -871,6 +872,59 @@ func runCheck(dir string, args []string) error {
 		return err
 	}
 	fmt.Printf("project %s, profile %s (%s): valid, %d tasks agree with it\n", p.Config.Name, p.Profile.Name, p.Profile.Path, len(s.Order))
+	warnLegacyTransitions(p.Profile, p.Profile.Path)
+	return nil
+}
+
+// warnLegacyTransitions prints one warning to stderr for each workflow of
+// prof that still declares transitions: as the deprecated list, naming the
+// acs profile migrate command that rewrites path to the current map form.
+func warnLegacyTransitions(prof *profile.Profile, path string) {
+	for _, w := range prof.LegacyWorkflows() {
+		fmt.Fprintf(os.Stderr, "acs check: warning: workflow %s uses the deprecated transitions list; run `acs profile migrate %s` to update it\n", w, path)
+	}
+}
+
+func runProfile(dir string, args []string) error {
+	if len(args) == 0 {
+		return errors.New("usage: acs profile migrate FILE")
+	}
+	sub, rest := args[0], args[1:]
+	switch sub {
+	case "migrate":
+		return runProfileMigrate(rest)
+	default:
+		return fmt.Errorf("acs profile: %q is not a known sub-command (known: migrate)", sub)
+	}
+}
+
+// runProfileMigrate implements `acs profile migrate FILE`: it rewrites
+// FILE's deprecated transitions: lists into the current map form, in
+// place. See [profile.Migrate].
+func runProfileMigrate(args []string) error {
+	pos, err := parse(newFlags("profile migrate"), args)
+	if err != nil {
+		return err
+	}
+	if err := exactly(1, pos, "acs profile migrate FILE"); err != nil {
+		return err
+	}
+	path := pos[0]
+	res, err := profile.Migrate(path)
+	if err != nil {
+		return err
+	}
+	if res.Workflows == 0 {
+		fmt.Printf("%s: no deprecated transitions list found; nothing to migrate\n", path)
+		return nil
+	}
+	if err := os.WriteFile(path, res.Data, 0o644); err != nil {
+		return err
+	}
+	fmt.Printf("%s: named %d transition(s) across %d workflow(s)\n", path, res.Transitions, res.Workflows)
+	for _, w := range res.LostComments {
+		fmt.Fprintf(os.Stderr, "acs profile migrate: warning: workflow %s: a comment inside the transitions list was not kept\n", w)
+	}
 	return nil
 }
 

@@ -1,0 +1,45 @@
+# A small personal workflow: no tracker, no shared resources, a human
+# review at the end. ACS uses it for its own development while the engine
+# grows. Each feature that the engine gets can make this profile richer.
+
+profile: personal
+description: Solo work with agents. A human starts each task and reviews it.
+
+agents:
+  coordinator: {model: opus}
+  developer: {model: sonnet}
+
+task_types:
+  feature: delivery
+  bug: delivery
+  chore: delivery
+
+# Triggers are probes: a script, beside this profile, that exits 0 when an
+# outside event has happened. The engine gives the name and the script no
+# meaning of its own; these two happen to read GitHub through the `gh` CLI,
+# but a trigger on CI, a file, or another forge is just a different script
+# and a line here.
+triggers:
+  pr-merged:        {probe: triggers/github-pr-merged.sh}
+  review-submitted: {probe: triggers/github-review-submitted.sh}
+
+workflows:
+  delivery:
+    statuses:
+      new:               {category: todo,   owner: coordinator}
+      in-progress:       {category: active, owner: developer, instance: reuse}
+      review:            {category: active, owner: human}
+      blocked:           {category: frozen, owner: human}
+      awaiting-decision: {category: frozen, interrupt: decision}
+      awaiting-task:     {category: frozen, interrupt: task}
+      done:              {category: done,   final: true}
+      dropped:           {category: done,   final: true}
+    transitions:
+      - {from: new, to: in-progress, restrict: [coordinator, human], validate: [blockers: done]}
+      - {from: new, to: dropped, restrict: human}
+      - {from: in-progress, to: review, restrict: developer}
+      - {from: in-progress, to: blocked, restrict: [developer, coordinator]}
+      - {from: blocked, to: in-progress, restrict: [coordinator, human]}
+      - {from: review, to: in-progress, restrict: human, on: review-submitted}
+      - {from: review, to: done, restrict: human, on: pr-merged}
+      - {from: in-progress, to: dropped, restrict: human}

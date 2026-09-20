@@ -155,7 +155,7 @@ The board lists each open assumption in its "Needs you" section, in a list named
 - `last_note`: the last note on the task.
 - `links`: the outside references of the task, by kind, from `acs link`.
 - `sessions`: one entry for each session on the task, folded from its `session.*` events, matched with `acs spawn`'s own record of the session by agent type. Each entry has `agent`, `session_id`, `name`, `backend`, `ref`, `started`, `state` (`spawned`, `started`, `waiting`, `stopped`, `ended` or `closed`), `state_since` and `message`. `session_id`, `started` and `message` are empty until a hook fires; `name`, `backend` and `ref` are empty where the task has no spawn record; `state` is `spawned` for a spawn record with no hook event yet, and `closed` once `agents.close` closes it.
-- `transitions`: the transitions open from the task's current status, for the caller. Each entry has `verb`, `to`, `restrict`, `on`, `blocked` (the reasons that stop the caller now) and `info` (a check or an action that runs at the time of the move).
+- `transitions`: the transitions open from the task's current status, for the caller. Each entry has `name` (empty for the synthetic ask/answer options, which are not a profile-declared transition), `verb`, `to`, `restrict`, `on`, `blocked` (the reasons that stop the caller now) and `info` (a check or an action that runs at the time of the move).
 - `body`: the task's own text.
 - `history`: one entry for each event on the task. Each entry has `sequence`, `time`, `actor`, `type` and `summary`, the same line that the text format prints.
 
@@ -229,9 +229,9 @@ triggers:
   review-submitted: {probe: triggers/github-review-submitted.sh}
 ```
 
-`probe` is a path, relative to the profile file. A transition names a trigger with `on:`. An example is `{from: review, to: done, on: pr-merged}`. `on:` must name a declared trigger. The probe file of that trigger must be there too. If not, this is a profile error. A `restrict:` value is not necessary on a transition with `on:`. A human can do it by hand. Then the event records an override.
+`probe` is a path, relative to the profile file. A transition names a trigger with `on:`. An example is `accept: {from: review, to: done, on: pr-merged}`. `on:` must name a declared trigger. The probe file of that trigger must be there too. If not, this is a profile error. A `restrict:` value is not necessary on a transition with `on:`. A human can do it by hand. Then the event records an override.
 
-`acs poll` makes one run on all tasks. For each task, it finds the transitions from the current status of the task that have `on:`. It examines them in the order the profile lists them, and runs their probes until one exits 0:
+`acs poll` makes one run on all tasks. For each task, it finds the transitions from the current status of the task that have `on:`. It examines them in priority order — the lowest `order:` first, then the name (see "Transitions" below) — and runs their probes until one exits 0:
 
 - Exit 0: the trigger fired. The first line of stdout is the evidence. `acs poll` moves the task, as the actor `system`. It records the trigger and the evidence with the move.
 - Exit 1: the event did not occur. `acs poll` tries the next transition, if there is one.
@@ -262,6 +262,25 @@ Each status has a category: `todo`, `active`, `frozen` or `done`. The board grou
 A status can set `needs:`, one line of text that tells the human what to do. A status can also set `excerpt:`, `body` or `note`. The board uses these two fields in its "Needs you" section, for each status that a human owns.
 
 With `excerpt: body`, the board shows the first paragraph of the current body of the task, cut to eight lines. With `excerpt: note`, the board shows the last note. With no `excerpt:` field, the board shows the last note too.
+
+### Transitions
+
+`transitions:` is a map from a name to a transition, for example:
+
+```yaml
+transitions:
+  accept: {from: review, to: accepted, restrict: human}
+```
+
+A name is lower case, digits and hyphens. Two transitions with the same `from`, `to` and `on` (both empty counts as one value) are a profile error. A `from`/`to` pair can have more than one transition between them, as long as their `on:` differs: for example, a human-restricted `accept` next to an `accept-on-merge` that fires `on: pr-merged`. `acs move` always picks the transition with no `on:` for a target status, if there is one. It falls back to a transition with `on:` only when that is the only way there — the same as before transitions had names.
+
+A transition with `on:` can set `order: N`, a whole number. Among the transitions with `on:` from one status whose probes are correct at the same poll, the lowest `order:` wins, then the name. With no `order:`, a transition's number is 100.
+
+The name shows up in each place the transition matters: on the `task.moved` event, in `acs show`'s list of the moves you can do, in a refusal ("only human can do accept (move to accepted); you are developer"), on the board's "Needs you" commands ("accept: `acs move ACS-7 accepted`"), and on the edges of `acs workflow`'s diagram.
+
+`transitions:` also accepts a list, with no names, as it did before names existed. This deprecated form is still read for one release. Each transition gets a generated name, `<from>-to-<to>` (`<from>-to-<to>-on-<on>` if it has an `on:`), and its position in the list (1 first) as its `order:`. A profile that relied on "the first one listed wins" keeps working the same way.
+
+`acs check` prints one warning for each workflow that still uses the list. The warning names `acs profile migrate FILE`, which rewrites the file in place: the map form, with the same generated names. A comment above the `transitions:` line is kept. A comment attached to one transition inside the list is not kept, and `acs profile migrate` reports each workflow where this happened.
 
 A transition has these parts:
 

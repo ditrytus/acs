@@ -23,7 +23,7 @@ func (w *Workflow) Mermaid() string {
 			fmt.Fprintf(&b, "    %s --> [*]\n", mermaidID(name))
 		}
 	}
-	for _, t := range w.Transitions {
+	for _, t := range w.AllTransitions() {
 		var parts []string
 		if len(t.Restrict) > 0 {
 			parts = append(parts, strings.Join(t.Restrict, "|"))
@@ -34,7 +34,11 @@ func (w *Workflow) Mermaid() string {
 		for _, v := range t.Validate {
 			parts = append(parts, "["+v.Kind()+"]")
 		}
-		fmt.Fprintf(&b, "    %s --> %s : %s\n", mermaidID(t.From), mermaidID(t.To), strings.Join(parts, " "))
+		label := t.Name
+		if len(parts) > 0 {
+			label += ": " + strings.Join(parts, " ")
+		}
+		fmt.Fprintf(&b, "    %s --> %s : %s\n", mermaidID(t.From), mermaidID(t.To), label)
 	}
 	return b.String()
 }

@@ -12,7 +12,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
+	"sort"
 	"strings"
 	"unicode"
 
@@ -173,7 +175,7 @@ type Trigger struct {
 type Workflow struct {
 	Initial     string            `yaml:"initial"`
 	Statuses    map[string]Status `yaml:"statuses"`
-	Transitions []Transition      `yaml:"transitions"`
+	Transitions Transitions       `yaml:"transitions"`
 
 	// Order is the status names in the sequence that the file declares them.
 	Order []string `yaml:"-"`
@@ -201,6 +203,31 @@ type Transition struct {
 	Actions  []string    `yaml:"actions"`
 	Carries  string      `yaml:"carries"`
 	On       string      `yaml:"on"`
+
+	// Order settles which of the triggered transitions from one status
+	// wins, when more than one of their probes is true at once: the
+	// lowest order wins, then the name. Nil means the transition declared
+	// no order:; [Transition.EffectiveOrder] gives its value either way.
+	// It has no effect on a transition with no On.
+	Order *int `yaml:"order"`
+
+	// Name is the transition's key in [Workflow.Transitions], or a name
+	// generated from From, To and On for a transition that the deprecated
+	// transitions: list declared. It is never read from YAML directly.
+	Name string `yaml:"-"`
+}
+
+// defaultTransitionOrder is a triggered transition's priority when it
+// declares no order: field.
+const defaultTransitionOrder = 100
+
+// EffectiveOrder returns t.Order, or [defaultTransitionOrder] if t declares
+// none.
+func (t Transition) EffectiveOrder() int {
+	if t.Order == nil {
+		return defaultTransitionOrder
+	}
+	return *t.Order
 }
 
 // A Validator is one condition that must be correct before a transition.
@@ -253,6 +280,104 @@ func (a *Actors) UnmarshalYAML(n *yaml.Node) error {
 		return nil
 	}
 	return fmt.Errorf("line %d: restrict must be an actor name or a list of actor names", n.Line)
+}
+
+// transitionNamePattern accepts a transition name: lower case, digits and
+// hyphens.
+var transitionNamePattern = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
+
+// Transitions holds a workflow's transitions, keyed by name.
+//
+// In YAML, transitions: accepts a map from a name to a [Transition] (the
+// current form), or a list of transitions with no names (the deprecated
+// form, read for one release after names arrived). A list transition gets
+// a generated name, "<from>-to-<to>" or, if it has an On,
+// "<from>-to-<to>-on-<on>", disambiguated with a "-2", "-3", ... suffix if
+// two would collide, and its list position (1 first) as its Order.
+type Transitions struct {
+	ByName map[string]Transition
+
+	// Order is the transition names in the order the file declares them:
+	// the sequence for a list, or the map's key order for a map.
+	Order []string
+
+	// Legacy is true if the file declared transitions: as the deprecated
+	// list, rather than the current map keyed by name.
+	Legacy bool
+}
+
+// UnmarshalYAML accepts a map from a transition name to a [Transition], or
+// the deprecated list form; see [Transitions].
+func (t *Transitions) UnmarshalYAML(n *yaml.Node) error {
+	t.ByName = map[string]Transition{}
+	switch n.Kind {
+	case yaml.MappingNode:
+		var m map[string]Transition
+		if err := strictDecode(n, &m); err != nil {
+			return err
+		}
+		for i := 0; i+1 < len(n.Content); i += 2 {
+			t.Order = append(t.Order, n.Content[i].Value)
+		}
+		for name, tr := range m {
+			tr.Name = name
+			t.ByName[name] = tr
+		}
+		return nil
+	case yaml.SequenceNode:
+		var list []Transition
+		if err := strictDecode(n, &list); err != nil {
+			return err
+		}
+		t.Legacy = true
+		taken := func(name string) bool { _, dup := t.ByName[name]; return dup }
+		for i, tr := range list {
+			order := i + 1
+			tr.Order = &order
+			tr.Name = uniqueTransitionName(taken, generatedTransitionName(tr))
+			t.ByName[tr.Name] = tr
+			t.Order = append(t.Order, tr.Name)
+		}
+		return nil
+	}
+	return fmt.Errorf("line %d: transitions must be a map of names to transitions, or a list", n.Line)
+}
+
+// generatedTransitionName returns the name a transition from the
+// deprecated list form gets: see [Transitions].
+func generatedTransitionName(t Transition) string {
+	name := t.From + "-to-" + t.To
+	if t.On != "" {
+		name += "-on-" + t.On
+	}
+	return name
+}
+
+// uniqueTransitionName returns base, or base with a "-2", "-3", ...
+// suffix if taken reports that base, and then each suffixed form in turn,
+// is already in use.
+func uniqueTransitionName(taken func(string) bool, base string) string {
+	name := base
+	for i := 2; taken(name); i++ {
+		name = fmt.Sprintf("%s-%d", base, i)
+	}
+	return name
+}
+
+// strictDecode decodes n into out with the same unknown-field checking that
+// [yaml.Decoder.KnownFields] gives the profile's own top-level decode.
+// [yaml.Node.Decode] does not carry that setting into a value nested behind
+// a [yaml.Unmarshaler] such as [Transitions]: it always decodes leniently.
+// strictDecode asks for it again by re-encoding n and decoding it with a
+// decoder of its own.
+func strictDecode(n *yaml.Node, out any) error {
+	data, err := yaml.Marshal(n)
+	if err != nil {
+		return err
+	}
+	dec := yaml.NewDecoder(bytes.NewReader(data))
+	dec.KnownFields(true)
+	return dec.Decode(out)
 }
 
 // Load reads, parses and validates the profile at path.
@@ -464,13 +589,17 @@ func (p *Profile) validateWorkflow(name string, w *Workflow) []error {
 		}
 	}
 
-	seen := map[[2]string]int{}
-	for i, t := range w.Transitions {
-		where := fmt.Sprintf("transitions[%d] %s -> %s", i, t.From, t.To)
-		if first, dup := seen[[2]string{t.From, t.To}]; dup {
-			add("%s: transitions[%d] has the same statuses; put all its actors in one restrict list", where, first)
+	seen := map[[3]string]string{}
+	for _, t := range w.AllTransitions() {
+		where := fmt.Sprintf("transitions.%s", t.Name)
+		if !w.Transitions.Legacy && !transitionNamePattern.MatchString(t.Name) {
+			add("%s: a transition name must be lower case, digits or hyphens", where)
 		}
-		seen[[2]string{t.From, t.To}] = i
+		key := [3]string{t.From, t.To, t.On}
+		if other, dup := seen[key]; dup {
+			add("%s: has the same from, to and trigger as %q", where, other)
+		}
+		seen[key] = t.Name
 		if _, ok := w.Statuses[t.From]; !ok {
 			add("%s: status %q does not exist", where, t.From)
 		}
@@ -556,14 +685,45 @@ func (p *Profile) WorkflowName(w *Workflow) string {
 	return ""
 }
 
-// From returns the transitions that start at the status from.
+// AllTransitions returns every transition of w, in the order the profile
+// declares them: the sequence for the deprecated list form, or the map's
+// key order for the current form.
+func (w *Workflow) AllTransitions() []Transition {
+	out := make([]Transition, 0, len(w.Transitions.Order))
+	for _, name := range w.Transitions.Order {
+		out = append(out, w.Transitions.ByName[name])
+	}
+	return out
+}
+
+// From returns the transitions that start at the status from, in the order
+// the profile declares them.
 func (w *Workflow) From(from string) []Transition {
 	var out []Transition
-	for _, t := range w.Transitions {
+	for _, t := range w.AllTransitions() {
 		if t.From == from {
 			out = append(out, t)
 		}
 	}
+	return out
+}
+
+// TriggeredFrom returns the transitions that start at the status from and
+// fire On a trigger, in the priority order [Project.Poll] tries their
+// probes: the lowest [Transition.EffectiveOrder] first, then the name.
+func (w *Workflow) TriggeredFrom(from string) []Transition {
+	var out []Transition
+	for _, t := range w.From(from) {
+		if t.On != "" {
+			out = append(out, t)
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if oi, oj := out[i].EffectiveOrder(), out[j].EffectiveOrder(); oi != oj {
+			return oi < oj
+		}
+		return out[i].Name < out[j].Name
+	})
 	return out
 }
 
@@ -579,15 +739,29 @@ func (w *Workflow) Interrupt(kind string) (string, bool) {
 	return "", false
 }
 
-// Find returns the transition from one status to a different status.
-// The second result is `false` if the workflow has no such transition.
+// Find returns the transition that a manual move from one status to
+// another uses: the one with no On, since a triggered transition is never
+// chosen by a manual move (`acs move` still names a target status, not a
+// transition). Find falls back to a transition with an On when from and to
+// have no such manual transition between them. A human can then still do
+// it by hand, and the event records an override. The second result is
+// `false` if the workflow has no transition at all between the two
+// statuses.
 func (w *Workflow) Find(from, to string) (Transition, bool) {
-	for _, t := range w.Transitions {
-		if t.From == from && t.To == to {
+	var triggered Transition
+	foundTriggered := false
+	for _, t := range w.From(from) {
+		if t.To != to {
+			continue
+		}
+		if t.On == "" {
 			return t, true
 		}
+		if !foundTriggered {
+			triggered, foundTriggered = t, true
+		}
 	}
-	return Transition{}, false
+	return triggered, foundTriggered
 }
 
 // HarnessName returns the harness name that the profile uses by default: its
@@ -675,6 +849,21 @@ func (p *Profile) TriggerNames() []string {
 	names := make([]string, 0, len(p.Triggers))
 	for n := range p.Triggers {
 		names = append(names, n)
+	}
+	slices.Sort(names)
+	return names
+}
+
+// LegacyWorkflows returns the names, sorted, of the workflows whose profile
+// declares transitions: as the deprecated list rather than the current map
+// keyed by name. acs check warns about each one, naming the acs profile
+// migrate command that rewrites the file.
+func (p *Profile) LegacyWorkflows() []string {
+	var names []string
+	for name, w := range p.Workflows {
+		if w != nil && w.Transitions.Legacy {
+			names = append(names, name)
+		}
 	}
 	slices.Sort(names)
 	return names

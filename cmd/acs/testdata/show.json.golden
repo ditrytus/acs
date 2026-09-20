@@ -32,6 +32,7 @@
   ],
   "transitions": [
     {
+      "name": "in-progress-to-review",
       "to": "review",
       "restrict": [
         "developer"
@@ -41,6 +42,7 @@
       ]
     },
     {
+      "name": "in-progress-to-blocked",
       "to": "blocked",
       "restrict": [
         "developer",
@@ -48,12 +50,13 @@
       ]
     },
     {
+      "name": "in-progress-to-dropped",
       "to": "dropped",
       "restrict": [
         "human"
       ],
       "blocked": [
-        "only human can move a task to dropped; you are developer"
+        "only human can do in-progress-to-dropped (move to dropped); you are developer"
       ]
     },
     {
@@ -85,7 +88,7 @@
       "time": "2026-01-02T09:05:00Z",
       "actor": "coordinator",
       "type": "task.moved",
-      "summary": "#11 2026-01-02 09:05Z coordinator moved **T-3** new → in-progress"
+      "summary": "#11 2026-01-02 09:05Z coordinator moved **T-3** new → in-progress (new-to-in-progress)"
     },
     {
       "sequence": 12,

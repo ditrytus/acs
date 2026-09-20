@@ -35,11 +35,14 @@ workflows:
       done:              {category: done,   final: true}
       dropped:           {category: done,   final: true}
     transitions:
-      - {from: new, to: in-progress, restrict: [coordinator, human], validate: [blockers: done]}
-      - {from: new, to: dropped, restrict: human}
-      - {from: in-progress, to: review, restrict: developer}
-      - {from: in-progress, to: blocked, restrict: [developer, coordinator]}
-      - {from: blocked, to: in-progress, restrict: [coordinator, human]}
-      - {from: review, to: in-progress, restrict: human, on: review-submitted}
-      - {from: review, to: done, restrict: human, on: pr-merged}
-      - {from: in-progress, to: dropped, restrict: human}
+      start:      {from: new, to: in-progress, restrict: [coordinator, human], validate: [blockers: done]}
+      drop:       {from: new, to: dropped, restrict: human}
+      hand-over:  {from: in-progress, to: review, restrict: developer}
+      block:      {from: in-progress, to: blocked, restrict: [developer, coordinator]}
+      unblock:    {from: blocked, to: in-progress, restrict: [coordinator, human]}
+      # Both fire from review: accept-on-merge wins if a PR is merged and
+      # also has a fresh comment at once, because its order is the lower
+      # of the two.
+      accept-on-merge:     {from: review, to: done, restrict: human, on: pr-merged, order: 1}
+      send-back-on-review: {from: review, to: in-progress, restrict: human, on: review-submitted, order: 2}
+      abandon:    {from: in-progress, to: dropped, restrict: human}

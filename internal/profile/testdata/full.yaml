@@ -35,15 +35,22 @@ workflows:
       awaiting-decision: {category: frozen, interrupt: decision}
       awaiting-env:      {category: frozen, interrupt: resource}
     transitions:
-      - {from: new, to: in-planning, restrict: coordinator,
-         validate: [approval: human], actions: [branch.create, worktree.create]}
-      - {from: in-planning, to: in-development, restrict: planner, validate: [blockers: done]}
-      - {from: in-development, to: in-review, restrict: developer, validate: [check: make check]}
-      - {from: in-review, to: in-development, restrict: reviewer, carries: comments}
-      - {from: in-review, to: in-testing, restrict: reviewer}
-      - {from: in-testing, to: in-planning, restrict: tester, carries: findings}
-      - {from: in-testing, to: in-development, restrict: tester, carries: errors}
-      - {from: in-testing, to: human-review, restrict: tester, actions: [pr.create]}
-      - {from: human-review, to: in-development, on: changes-requested}
-      - {from: human-review, to: ready, on: approved}
-      - {from: ready, to: done, restrict: system, actions: [pr.merge, agents.close, worktree.remove]}
+      propose:
+        from: new
+        to: in-planning
+        restrict: coordinator
+        validate: [approval: human]
+        actions: [branch.create, worktree.create]
+      start-development: {from: in-planning, to: in-development, restrict: planner, validate: [blockers: done]}
+      send-for-review:   {from: in-development, to: in-review, restrict: developer, validate: [check: make check]}
+      send-back:                {from: in-review, to: in-development, restrict: reviewer, carries: comments}
+      send-to-testing:          {from: in-review, to: in-testing, restrict: reviewer}
+      send-back-to-planning:    {from: in-testing, to: in-planning, restrict: tester, carries: findings}
+      send-back-to-development: {from: in-testing, to: in-development, restrict: tester, carries: errors}
+      request-human-review:     {from: in-testing, to: human-review, restrict: tester, actions: [pr.create]}
+      # Both fire from human-review: approve-on-review wins if a reviewer
+      # both approves and requests changes at once, because its order is
+      # the lower of the two.
+      approve-on-review:    {from: human-review, to: ready,           on: approved, order: 1}
+      send-back-on-review:  {from: human-review, to: in-development,  on: changes-requested, order: 2}
+      finish: {from: ready, to: done, restrict: system, actions: [pr.merge, agents.close, worktree.remove]}

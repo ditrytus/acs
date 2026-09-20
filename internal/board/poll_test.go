@@ -171,6 +171,55 @@ func TestPollTimeLimitIsAnErrorAndChangesNothing(t *testing.T) {
 	}
 }
 
+// orderedPollProfileYAML is the map form of [pollProfileYAML], with the
+// names reversed against their declaration order and an explicit order:
+// on each: "reviewed" is declared first but has the higher order number, so
+// [Project.Poll] must still prefer "merged" when both probes are true.
+const orderedPollProfileYAML = `
+profile: poll
+task_types: {feature: delivery}
+triggers:
+  merged: {probe: merged.sh}
+  reviewed: {probe: reviewed.sh}
+workflows:
+  delivery:
+    statuses:
+      review: {category: active, owner: human}
+      back:   {category: active, owner: coordinator}
+      done:   {category: done, final: true}
+    transitions:
+      reviewed: {from: review, to: back, on: reviewed, order: 2}
+      merged:   {from: review, to: done, on: merged, order: 1, validate: [blockers: done]}
+      back-to-review: {from: back, to: review, restrict: coordinator}
+`
+
+func TestPollOrderFieldDecidesBetweenTwoTrueProbes(t *testing.T) {
+	dir := t.TempDir()
+	pollScript(t, dir, "merged.sh", "echo m; exit 0")
+	pollScript(t, dir, "reviewed.sh", "echo r; exit 0")
+	path := filepath.Join(dir, "profile.yaml")
+	if err := os.WriteFile(path, []byte(orderedPollProfileYAML), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	p := newProject(t, path)
+	task := mustCreate(t, p, "work")
+
+	res, err := p.Poll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Moved) != 1 || res.Moved[0].To != "done" || res.Moved[0].On != "merged" {
+		t.Fatalf("Moved = %+v, want the order: 1 transition (merged) to win over order: 2 (reviewed)", res.Moved)
+	}
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Tasks[task.ID].Status != "done" {
+		t.Errorf("status = %s, want done", s.Tasks[task.ID].Status)
+	}
+}
+
 func TestPollFirstTransitionInProfileOrderWins(t *testing.T) {
 	p := pollProject(t, "echo m; exit 0", "echo r; exit 0")
 	task := mustCreate(t, p, "work")
