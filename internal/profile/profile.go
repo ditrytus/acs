@@ -61,6 +61,19 @@ const (
 // Excerpts lists the known excerpt kinds.
 var Excerpts = []string{ExcerptBody, ExcerptNote}
 
+// Scope values that an [Agent] can declare. ScopeTask is the default: the
+// agent type works on one task at a time. ScopeProject marks an agent type,
+// such as the coordinator or the architect, that serves the whole project
+// instead: [Profile.TaskScopeAgentNames] leaves it out, and acs spawn never
+// starts it for a task.
+const (
+	ScopeTask    = "task"
+	ScopeProject = "project"
+)
+
+// Scopes lists the known agent scopes.
+var Scopes = []string{ScopeTask, ScopeProject}
+
 // KnownActions lists the action names the engine parses. Some of them run
 // now; the others parse but refuse with "not implemented yet" until their
 // own task builds them.
@@ -99,12 +112,20 @@ type Tracker struct {
 }
 
 // An Agent is one agent type. Limit caps how many tasks may count against
-// the type at once, across every workflow; nil means no limit.
+// the type at once, across every workflow; nil means no limit. Scope is
+// [ScopeTask] or [ScopeProject]; the empty value means [ScopeTask].
 type Agent struct {
 	Model   string `yaml:"model"`
 	Prompt  string `yaml:"prompt"`
 	Harness string `yaml:"harness"`
 	Limit   *int   `yaml:"limit"`
+	Scope   string `yaml:"scope"`
+}
+
+// IsProjectScope reports whether a serves the whole project rather than one
+// task at a time: its Scope is [ScopeProject].
+func (a Agent) IsProjectScope() bool {
+	return a.Scope == ScopeProject
 }
 
 // A Resource is one shared resource type.
@@ -300,6 +321,9 @@ func (p *Profile) Validate() error {
 		}
 		if a.Limit != nil && *a.Limit < 1 {
 			add("agents.%s: limit must be 1 or more", name)
+		}
+		if a.Scope != "" && !slices.Contains(Scopes, a.Scope) {
+			add("agents.%s: scope %q is not known (known: %s)", name, a.Scope, strings.Join(Scopes, ", "))
 		}
 	}
 	for name, r := range p.Resources {
@@ -565,6 +589,20 @@ func (p *Profile) AgentNames() []string {
 	names := make([]string, 0, len(p.Agents))
 	for a := range p.Agents {
 		names = append(names, a)
+	}
+	slices.Sort(names)
+	return names
+}
+
+// TaskScopeAgentNames returns, in sorted order, the names of the agent
+// types whose scope is [ScopeTask]: the ones acs spawn and the agent.spawn
+// action ever start a session for.
+func (p *Profile) TaskScopeAgentNames() []string {
+	names := make([]string, 0, len(p.Agents))
+	for name, a := range p.Agents {
+		if !a.IsProjectScope() {
+			names = append(names, name)
+		}
 	}
 	slices.Sort(names)
 	return names

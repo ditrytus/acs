@@ -1,9 +1,10 @@
 # A small workflow for spawn_test.go: one status per case the tests need to
-# tell apart (instance: reuse, instance: new, a human owner).
+# tell apart (instance: reuse, instance: new, a human owner, a project-scope
+# owner, and a final status with no owner at all).
 profile: spawn-test
 
 agents:
-  coordinator: {model: opus}
+  coordinator: {model: opus, scope: project}
   developer: {model: sonnet}
   tester: {model: ""}
 

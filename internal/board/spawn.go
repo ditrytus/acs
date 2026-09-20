@@ -78,12 +78,8 @@ func (p *Project) PlanSpawn(t *Task, cwd, permissionMode string) (SpawnPlan, err
 	w := p.Profile.Workflows[t.Workflow]
 	st := w.Statuses[t.Status]
 	agent, ok := p.Profile.Agents[st.Owner]
-	if !ok {
-		owner := st.Owner
-		if owner == "" {
-			owner = "none"
-		}
-		return SpawnPlan{}, fmt.Errorf("status %s is owned by %q, which is not an agent type; there is nothing to spawn", t.Status, owner)
+	if !ok || agent.IsProjectScope() {
+		return SpawnPlan{}, p.spawnRefusal(t.ID, t.Status, st.Owner)
 	}
 
 	h, err := harness.Get(p.Profile.AgentHarnessName(st.Owner))
@@ -124,6 +120,20 @@ func (p *Project) PlanSpawn(t *Task, cwd, permissionMode string) (SpawnPlan, err
 			"ACS_BOARD": p.Root,
 		},
 	}, nil
+}
+
+// spawnRefusal returns the error [Project.PlanSpawn] gives for a status
+// whose owner is not a task-scope agent type: a human, the coordinator, the
+// system, a project-scope agent type, or no owner at all. acs spawn starts
+// only a task-scope agent's own session; starting the coordinator or the
+// architect this way would give a project a second one.
+func (p *Project) spawnRefusal(id, status, owner string) error {
+	who := "nobody"
+	if owner != "" {
+		who = "the " + owner
+	}
+	return fmt.Errorf("%s is in '%s', which %s owns; acs spawn starts only task agents (%s)",
+		id, status, who, strings.Join(p.Profile.TaskScopeAgentNames(), ", "))
 }
 
 // A Backend starts and locates agent sessions on this machine. cmux backs it
