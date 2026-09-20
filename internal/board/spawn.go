@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+	"testing"
 	"time"
 
 	"github.com/ditrytus/acs/internal/eventlog"
@@ -20,6 +21,10 @@ import (
 // lookPath is [exec.LookPath], as a variable so that [chooseBackend] can
 // take a fake in tests.
 var lookPath = exec.LookPath
+
+// backendEnvVar overrides acs's automatic choice of [Backend]. See
+// [chooseBackend].
+const backendEnvVar = "ACS_BACKEND"
 
 // PromptDir is the directory, relative to the project root, where Spawn
 // writes the prompt and launcher files it hands to a new session. It is
@@ -531,24 +536,52 @@ func sortedKeys(m map[string]string) []string {
 	return keys
 }
 
-// DefaultBackend returns the [Backend] for this machine: cmux if it has cmux
-// on its PATH, a plain terminal otherwise.
-func DefaultBackend() Backend {
-	return chooseBackend(lookPath)
+// DefaultBackend returns the [Backend] for this machine. [backendEnvVar]
+// (ACS_BACKEND), when set, picks it directly: "cmux", "terminal" or "none"
+// (see [NoneBackend]); any other value is an error. With it unset,
+// DefaultBackend chooses cmux if it is on PATH, a plain terminal otherwise —
+// except inside a test binary ([testing.Testing]), where it returns a
+// backend that refuses every operation with a clear message, so that a test
+// which forgot to set a fake [Backend] or ACS_BACKEND=none fails loudly
+// instead of opening a real window. acs spawn and agent.spawn share this
+// choice.
+func DefaultBackend() (Backend, error) {
+	return chooseBackend(lookPath, os.Getenv, testing.Testing)
 }
 
 // chooseSpawnBackend returns [Project.spawnBackend] if a test set it,
 // [DefaultBackend] otherwise, for the agent.spawn action.
-func (p *Project) chooseSpawnBackend() Backend {
+func (p *Project) chooseSpawnBackend() (Backend, error) {
 	if p.spawnBackend != nil {
-		return p.spawnBackend
+		return p.spawnBackend, nil
 	}
 	return DefaultBackend()
 }
 
-func chooseBackend(lookPath func(string) (string, error)) Backend {
-	if _, err := lookPath("cmux"); err == nil {
-		return NewCmuxBackend()
+// chooseBackend is [DefaultBackend]'s implementation, with lookPath, getenv
+// and isTest as parameters so that a test can fake each of them. getenv's
+// [backendEnvVar] value wins outright when it is one of "cmux", "terminal"
+// or [NoneBackendName]; any other non-empty value is an error. With it
+// empty, isTest() (ordinarily [testing.Testing]) picks a [guardBackend]
+// over the machine's own automatic choice.
+func chooseBackend(lookPath func(string) (string, error), getenv func(string) string, isTest func() bool) (Backend, error) {
+	switch v := getenv(backendEnvVar); v {
+	case "":
+		// no override: choose automatically, below.
+	case "cmux":
+		return NewCmuxBackend(), nil
+	case "terminal":
+		return NewTerminalBackend(), nil
+	case NoneBackendName:
+		return NewNoneBackend(), nil
+	default:
+		return nil, fmt.Errorf("%s=%q is not known (known: cmux, terminal, %s)", backendEnvVar, v, NoneBackendName)
 	}
-	return NewTerminalBackend()
+	if isTest() {
+		return guardBackend{}, nil
+	}
+	if _, err := lookPath("cmux"); err == nil {
+		return NewCmuxBackend(), nil
+	}
+	return NewTerminalBackend(), nil
 }

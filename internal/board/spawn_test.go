@@ -442,6 +442,43 @@ func TestSpawnWritesThePromptAndTheLauncherScript(t *testing.T) {
 	}
 }
 
+// TestSpawnWithNoneBackendRecordsANotStartedSessionSpawnedEvent proves the
+// acceptance criterion behind ACS_BACKEND=none: [Project.Spawn] on
+// [NoneBackend] still folds the log, still records a session.spawned event
+// (Backend "none", a "none:<n>" reference), and starts no real session —
+// there is no backend call left that could have opened a real window.
+func TestSpawnWithNoneBackendRecordsANotStartedSessionSpawnedEvent(t *testing.T) {
+	p := spawnProject(t)
+	task := spawnableTask(t, p, "in-progress")
+
+	res, err := p.Spawn(context.Background(), developer, NewNoneBackend(), task, t.TempDir(), "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Reused {
+		t.Fatal("NoneBackend never finds an existing session: Spawn must not report Reused")
+	}
+	if res.Backend != NoneBackendName {
+		t.Errorf("Backend = %q, want %q", res.Backend, NoneBackendName)
+	}
+	if !strings.HasPrefix(res.Ref, "none:") {
+		t.Errorf("Ref = %q, want a none: prefix", res.Ref)
+	}
+
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tt := s.Tasks[task.ID]
+	if len(tt.Sessions) != 1 {
+		t.Fatalf("Sessions = %+v, want one recorded session", tt.Sessions)
+	}
+	want := Session{Agent: "developer", Name: res.Plan.SessionName, Backend: NoneBackendName, Ref: res.Ref}
+	if tt.Sessions[0] != want {
+		t.Errorf("recorded session = %+v, want %+v", tt.Sessions[0], want)
+	}
+}
+
 func TestShQuoteRoundTripsThroughARealShell(t *testing.T) {
 	cases := []string{
 		"",
@@ -504,14 +541,133 @@ func TestDetectActorAsksEveryRegisteredHarness(t *testing.T) {
 	}
 }
 
+// notATest and isATest stand in for [testing.Testing] in
+// [chooseBackend]'s own tests, so that a test can choose the answer instead
+// of depending on its own status as a test binary.
+func notATest() bool { return false }
+func isATest() bool  { return true }
+
+// noBackendEnv stands in for [os.Getenv] with ACS_BACKEND unset.
+func noBackendEnv(string) string { return "" }
+
 func TestChooseBackend(t *testing.T) {
 	found := func(string) (string, error) { return "/usr/local/bin/cmux", nil }
 	notFound := func(string) (string, error) { return "", errors.New("not found") }
 
-	if _, ok := chooseBackend(found).(CmuxBackend); !ok {
+	b, err := chooseBackend(found, noBackendEnv, notATest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := b.(CmuxBackend); !ok {
 		t.Error("chooseBackend must return a CmuxBackend when cmux is on PATH")
 	}
-	if _, ok := chooseBackend(notFound).(TerminalBackend); !ok {
+
+	b, err = chooseBackend(notFound, noBackendEnv, notATest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := b.(TerminalBackend); !ok {
 		t.Error("chooseBackend must return a TerminalBackend when cmux is not on PATH")
+	}
+}
+
+// TestChooseBackendACSBackendOverridesThePathChoice proves that
+// [backendEnvVar] picks the backend directly, whatever lookPath would have
+// said, and that a value that names none of the three known backends is an
+// error.
+func TestChooseBackendACSBackendOverridesThePathChoice(t *testing.T) {
+	foundCmux := func(string) (string, error) { return "/usr/local/bin/cmux", nil }
+	envOf := func(v string) func(string) string {
+		return func(string) string { return v }
+	}
+
+	b, err := chooseBackend(foundCmux, envOf("terminal"), notATest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := b.(TerminalBackend); !ok {
+		t.Errorf("ACS_BACKEND=terminal must win over cmux on PATH, got %T", b)
+	}
+
+	b, err = chooseBackend(foundCmux, envOf(NoneBackendName), notATest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := b.(NoneBackend); !ok {
+		t.Errorf("ACS_BACKEND=none must select NoneBackend, got %T", b)
+	}
+
+	if _, err := chooseBackend(foundCmux, envOf("bogus"), notATest); err == nil {
+		t.Error("an unknown ACS_BACKEND value must be an error")
+	}
+}
+
+// TestChooseBackendGuardsATestThatSetNoBackend proves that a test binary
+// (isTest reporting true) with ACS_BACKEND unset gets a backend that
+// refuses every operation, and never even consults lookPath: the real
+// backend must not be reachable at all, not merely unlikely to be reached.
+func TestChooseBackendGuardsATestThatSetNoBackend(t *testing.T) {
+	lookPathCalled := false
+	lookPath := func(string) (string, error) {
+		lookPathCalled = true
+		return "/usr/local/bin/cmux", nil
+	}
+
+	b, err := chooseBackend(lookPath, noBackendEnv, isATest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := b.(guardBackend); !ok {
+		t.Fatalf("chooseBackend = %T, want guardBackend", b)
+	}
+	if lookPathCalled {
+		t.Error("chooseBackend must not consult lookPath once isTest reports true")
+	}
+
+	if _, _, err := b.Find(context.Background(), "title"); !errors.Is(err, errRealSpawnBackendInTest) {
+		t.Errorf("Find err = %v, want errRealSpawnBackendInTest", err)
+	}
+	if _, err := b.Start(context.Background(), SpawnPlan{}); !errors.Is(err, errRealSpawnBackendInTest) {
+		t.Errorf("Start err = %v, want errRealSpawnBackendInTest", err)
+	}
+	if _, err := b.Confirm(context.Background(), "ref"); !errors.Is(err, errRealSpawnBackendInTest) {
+		t.Errorf("Confirm err = %v, want errRealSpawnBackendInTest", err)
+	}
+	if _, err := b.Close(context.Background(), "ref"); !errors.Is(err, errRealSpawnBackendInTest) {
+		t.Errorf("Close err = %v, want errRealSpawnBackendInTest", err)
+	}
+}
+
+// TestNoneBackendStartsNothingAndReturnsAFreshReference proves
+// [NoneBackend]'s own shape: it never finds a session, it hands back a
+// distinct "none:<n>" reference on each Start, and it reports every close as
+// already gone.
+func TestNoneBackendStartsNothingAndReturnsAFreshReference(t *testing.T) {
+	b := NewNoneBackend()
+
+	if _, found, err := b.Find(context.Background(), "any title"); found || err != nil {
+		t.Errorf("Find = %v, %v, want false, nil", found, err)
+	}
+
+	ref1, err := b.Start(context.Background(), SpawnPlan{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref2, err := b.Start(context.Background(), SpawnPlan{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ref1 == ref2 {
+		t.Errorf("Start returned the same reference twice: %q", ref1)
+	}
+	if !strings.HasPrefix(ref1, "none:") || !strings.HasPrefix(ref2, "none:") {
+		t.Errorf("references = %q, %q, want a none: prefix", ref1, ref2)
+	}
+
+	if confirmed, err := b.Confirm(context.Background(), ref1); !confirmed || err != nil {
+		t.Errorf("Confirm = %v, %v, want true, nil", confirmed, err)
+	}
+	if result, err := b.Close(context.Background(), ref1); result != CloseGone || err != nil {
+		t.Errorf("Close = %q, %v, want %q, nil", result, err, CloseGone)
 	}
 }

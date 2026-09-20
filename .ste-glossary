@@ -105,6 +105,8 @@ terminal
 priority
 cursor
 cursors
+trial
+throwaway
 compose
 composes
 composed

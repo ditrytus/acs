@@ -73,6 +73,53 @@ func TestAgentSpawnActionStartsASessionAndRecordsIt(t *testing.T) {
 	}
 }
 
+// TestAgentSpawnActionWithNoneBackendRecordsNotStarted is ACS-76's own
+// acceptance criterion: with ACS_BACKEND=none (stood in for here by setting
+// [Project.spawnBackend] to [NoneBackend] directly, the same way a real
+// ACS_BACKEND=none would resolve through [DefaultBackend]), agent.spawn
+// starts no real session, and its action.ran event says so in words, not
+// only through the backend name a reader would have to already know the
+// meaning of.
+func TestAgentSpawnActionWithNoneBackendRecordsNotStarted(t *testing.T) {
+	p := agentSpawnProject(t)
+	p.spawnBackend = NewNoneBackend()
+	task := mustCreate(t, p, "work")
+
+	moved, err := p.MoveTask(coordinator, Move{ID: task.ID, To: "in-progress"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(moved.Sessions) != 1 || moved.Sessions[0].Backend != NoneBackendName {
+		t.Errorf("Sessions = %+v, want one recorded session on backend %q", moved.Sessions, NoneBackendName)
+	}
+
+	var sawAction, sawSpawned bool
+	for _, e := range moved.Events {
+		switch e.ShortType() {
+		case TypeActionRan:
+			var d ActionRan
+			if err := e.DecodeData(&d); err != nil {
+				t.Fatal(err)
+			}
+			if d.Action != "agent.spawn" {
+				continue
+			}
+			sawAction = true
+			if !d.Pass || d.Spawned != "not started (ACS_BACKEND=none)" || d.SpawnRef == "" {
+				t.Errorf("action.ran = %+v, want a passing, not-started result naming the reference", d)
+			}
+		case TypeSessionSpawned:
+			sawSpawned = true
+		}
+	}
+	if !sawAction {
+		t.Error("no action.ran event for agent.spawn")
+	}
+	if !sawSpawned {
+		t.Error("no session.spawned event")
+	}
+}
+
 // TestAgentSpawnActionFindsAnExistingSessionAndStartsNothing proves the
 // second check, for a session a human started by hand: the developer's
 // first session ends (a session.ended hook), so the log no longer shows a
@@ -372,6 +419,7 @@ func TestAgentSpawnActionCwdRootIgnoresTheTaskWorkdir(t *testing.T) {
 // root.
 func TestSpawnCwdExplicitOverridesEitherMode(t *testing.T) {
 	p, _ := agentSpawnGitProject(t)
+	p.spawnBackend = &fakeBackend{name: "fake", startRef: "workspace:1"}
 	task := mustCreate(t, p, "work")
 	moved, err := p.MoveTask(coordinator, Move{ID: task.ID, To: "started"})
 	if err != nil {
