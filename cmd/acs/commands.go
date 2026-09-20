@@ -281,11 +281,15 @@ func runShow(dir string, args []string) error {
 	fs.StringVar(&output, "o", "", "output format: text (default), yaml or json")
 	fs.StringVar(&output, "output", "", "same as -o")
 	full := fs.Bool("history-full", false, "print the old and the new value of each field an edit changed, including the full old body")
+	var sectionsFlag string
+	fs.StringVar(&sectionsFlag, "sections", "", "sections to print, in order, or -NAME to remove one from the default: "+strings.Join(showSections, ", "))
+	var colorFlag string
+	fs.StringVar(&colorFlag, "color", "", "color the text output: auto (default), always or never")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
 	}
-	if err := exactly(1, pos, "acs show ID [-o text|yaml|json] [--history-full]"); err != nil {
+	if err := exactly(1, pos, "acs show ID [-o text|yaml|json] [--history-full] [--sections LIST] [--color auto|always|never]"); err != nil {
 		return err
 	}
 	format, err := parseFormat(output, "text", "yaml", "json")
@@ -318,76 +322,41 @@ func runShow(dir string, args []string) error {
 		for i := range v.History {
 			v.History[i].Summary = describe(t.Events[i])
 		}
-		return writeStructured(os.Stdout, format, v)
-	}
-	st := p.Profile.Workflows[t.Workflow].Statuses[t.Status]
-	fmt.Printf("%s  %s\n", t.ID, t.Title)
-	fmt.Printf("type %s, workflow %s\n", t.Type, t.Workflow)
-	fmt.Printf("status %s (%s, owner %s) since %s\n", t.Status, st.Category, orNone(st.Owner), t.Since.UTC().Format("2006-01-02 15:04Z"))
-	if t.Workdir != "" {
-		fmt.Printf("workdir %s\n", t.Workdir)
-	}
-	if t.Branch != "" {
-		fmt.Printf("branch %s\n", t.Branch)
-	}
-	for _, sess := range t.Sessions {
-		state := "open"
-		if sess.Closed {
-			state = sess.Result
+		if sectionsFlag == "" {
+			return writeStructured(os.Stdout, format, v)
 		}
-		fmt.Printf("session %s: %s %s (%s, %s)\n", sess.Agent, sess.Backend, sess.Ref, sess.Name, state)
-	}
-	if !t.WaitingSince.IsZero() {
-		fmt.Printf("waits for input in its window, since %s: %s\n", t.WaitingSince.UTC().Format("2006-01-02 15:04Z"), t.WaitingMessage)
-	}
-	if len(t.BlockedBy) > 0 {
-		fmt.Printf("blocked by %s\n", strings.Join(t.BlockedBy, ", "))
-	}
-	if len(t.Links) > 0 {
-		fmt.Printf("links %s\n", strings.Join(linkList(t.Links), ", "))
-	}
-	if t.Body != "" {
-		fmt.Printf("\n%s\n", t.Body)
-	}
-	if t.LastNote != "" {
-		fmt.Printf("\nlast note: %s\n", t.LastNote)
-	}
-	fmt.Println()
-	if aerr != nil {
-		fmt.Printf("transitions: %v\n", aerr)
-	} else {
-		fmt.Printf("transitions for %s:\n", a)
-		opts := p.Options(s, t, a)
-		if len(opts) == 0 {
-			fmt.Println("  none: this status has no transitions")
+		sections, err := resolveSections(sectionsFlag, showSections)
+		if err != nil {
+			return err
 		}
-		for _, o := range opts {
-			who := strings.Join(o.Transition.Restrict, ", ")
-			if o.Transition.On != "" {
-				who = strings.TrimPrefix(who+", on "+o.Transition.On, ", ")
-			}
-			verb := "->"
-			if o.Verb != "" {
-				verb = o.Verb + " ->"
-			}
-			fmt.Printf("  %s %s  (%s)\n", verb, o.Transition.To, who)
-			for _, b := range o.Blocked {
-				fmt.Printf("       not now: %s\n", b)
-			}
-			for _, i := range o.Info {
-				fmt.Printf("       %s\n", i)
-			}
+		filtered, err := filterView(v, sections)
+		if err != nil {
+			return err
+		}
+		return writeStructured(os.Stdout, format, filtered)
+	}
+
+	terminal := isTerminalFunc(os.Stdout)
+	var cfg userConfig
+	if terminal {
+		if cfg, err = loadUserConfig(); err != nil {
+			return err
 		}
 	}
-	fmt.Println("\nhistory:")
-	for _, e := range t.Events {
-		line := describe(e)
-		if e.ShortType() == board.TypeTaskAssumed {
-			line += " (" + assumptionState(t.Assumption(e.Seq())) + ")"
-		}
-		fmt.Printf("  %s\n", line)
+	defaultSections := showSections
+	if len(cfg.Show.Sections) > 0 {
+		defaultSections = cfg.Show.Sections
 	}
-	return nil
+	sections, err := resolveSections(sectionsFlag, defaultSections)
+	if err != nil {
+		return err
+	}
+	_, noColor := os.LookupEnv("NO_COLOR")
+	colorOn, err := resolveColor(colorFlag, cfg.Show.Color, terminal, noColor)
+	if err != nil {
+		return err
+	}
+	return renderShowText(os.Stdout, p, s, t, a, aerr, describe, sections, painter(colorOn))
 }
 
 // assumptionState reports whether an assumption is open or acknowledged,
