@@ -273,7 +273,7 @@ type SpawnResult struct {
 // spawn forever over a session that never got anywhere.
 const sessionLiveTimeout = 10 * time.Minute
 
-// liveSession reports whether task t already has a live session of agent
+// liveSession reports whether events already has a live session of agent
 // type agent: the log has a session.spawned record for it, with no later
 // session.ended (a hook) or session.closed (agents.close, or a spawn
 // [Project.recordSpawnFailed]) for that same session. A session.spawned
@@ -285,14 +285,19 @@ const sessionLiveTimeout = 10 * time.Minute
 // attempt never got one (a fresh session.spawned with no hook event yet, or
 // [Project.recordSpawnFailed]'s own record, which is not live anyway).
 //
+// events is a task's own t.Events for a task-scope agent, or
+// [projectEvents] of the whole log for a project-scope one ([Project.Start]
+// shares this same fold, since the log records the same two event pairs
+// for a project session, only with an empty subject).
+//
 // The match between a session.spawned record and its hook events is by
 // agent type and position, the same reasoning [sessionViews] uses: the
-// workflow never runs two sessions of one agent type on one task at once,
-// so the nth spawn record for an agent and the nth hook session for it are
-// the same session.
-func liveSession(t *Task, agent string, now time.Time) (ref string, live bool) {
+// workflow never runs two sessions of one agent type at once, so the nth
+// spawn record for an agent and the nth hook session for it are the same
+// session.
+func liveSession(events []eventlog.Event, agent string, now time.Time) (ref string, live bool) {
 	var spawns []*spawnRecord
-	for _, sp := range spawnRecords(t.Events) {
+	for _, sp := range spawnRecords(events) {
 		if sp.Agent == agent {
 			spawns = append(spawns, sp)
 		}
@@ -306,7 +311,7 @@ func liveSession(t *Task, agent string, now time.Time) (ref string, live bool) {
 	}
 
 	var hooks []*hookSession
-	for _, hs := range hookSessions(t.Events) {
+	for _, hs := range hookSessions(events) {
 		if hs.agent == agent {
 			hooks = append(hooks, hs)
 		}
@@ -321,6 +326,20 @@ func liveSession(t *Task, agent string, now time.Time) (ref string, live bool) {
 		return last.Ref, true
 	}
 	return "", false
+}
+
+// projectEvents returns the events of events whose subject is empty: a
+// project-scope agent's own history, folded the same way a task's own
+// t.Events already is. [Project.Start] uses it wherever [Project.Spawn]'s
+// own machinery reads a task's events.
+func projectEvents(events []eventlog.Event) []eventlog.Event {
+	var out []eventlog.Event
+	for _, e := range events {
+		if e.Subject == "" {
+			out = append(out, e)
+		}
+	}
+	return out
 }
 
 // liveSessionRefs returns the backend references of every live session in s
@@ -346,7 +365,7 @@ func liveSessionRefs(s *State, backend string, now time.Time) []string {
 			if lastByAgent[agent].Backend != backend {
 				continue
 			}
-			if ref, live := liveSession(t, agent, now); live {
+			if ref, live := liveSession(t.Events, agent, now); live {
 				refs = append(refs, ref)
 			}
 		}
@@ -485,7 +504,7 @@ func (p *Project) decideAndSpawn(ctx context.Context, a Actor, b Backend, t *Tas
 
 	if !forceNew {
 		if task, err := s.Task(t.ID); err == nil {
-			if ref, live := liveSession(task, plan.Agent, p.Log.Now()); live {
+			if ref, live := liveSession(task.Events, plan.Agent, p.Log.Now()); live {
 				res.Reused, res.Ref = true, ref
 				return res, nil
 			}

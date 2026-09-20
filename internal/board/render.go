@@ -146,6 +146,16 @@ func cutter(maxLen int, id string) func(string) string {
 	}
 }
 
+// onSubject returns "on **subject**" for a task's own event, or "for the
+// project" for one with no subject: a session.spawned or session.closed
+// event for a project-scope agent's own session (see [Project.Start]).
+func onSubject(subject string) string {
+	if subject == "" {
+		return "for the project"
+	}
+	return fmt.Sprintf("on **%s**", subject)
+}
+
 // describe builds [Describe]'s summary, running each piece of free text
 // through cut before it appends it. [Describe] passes [noCut]; [DescribeWait]
 // passes a [cutter].
@@ -283,7 +293,7 @@ func describe(e eventlog.Event, cut func(string) string) string {
 	case TypeSessionSpawned:
 		var d SessionSpawned
 		_ = e.DecodeData(&d)
-		s := fmt.Sprintf("%s spawned %s's session on **%s**: %s on %s (%s)", head, d.Agent, e.Subject, d.Name, d.Backend, d.Ref)
+		s := fmt.Sprintf("%s spawned %s's session %s: %s on %s (%s)", head, d.Agent, onSubject(e.Subject), d.Name, d.Backend, d.Ref)
 		if d.Group != "" {
 			s += fmt.Sprintf(" in group %q", d.Group)
 		}
@@ -295,9 +305,9 @@ func describe(e eventlog.Event, cut func(string) string) string {
 		var d SessionClosed
 		_ = e.DecodeData(&d)
 		if d.Result == CloseFailed {
-			return fmt.Sprintf("%s could not start a session on **%s**: %s", head, e.Subject, d.Backend)
+			return fmt.Sprintf("%s could not start a session %s: %s", head, onSubject(e.Subject), d.Backend)
 		}
-		return fmt.Sprintf("%s closed a session on **%s**: %s (%s)", head, e.Subject, d.Ref, d.Result)
+		return fmt.Sprintf("%s closed a session %s: %s (%s)", head, onSubject(e.Subject), d.Ref, d.Result)
 	case TypeSessionStarted:
 		var d SessionStarted
 		_ = e.DecodeData(&d)
