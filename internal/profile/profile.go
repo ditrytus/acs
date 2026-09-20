@@ -127,9 +127,17 @@ type Profile struct {
 	Path string `yaml:"-"`
 
 	// chain lists the paths of this profile's extends chain, root-most
-	// ancestor first, Path itself last. It has the one entry, Path, for a
-	// profile that names no Extends.
+	// ancestor first, Path itself last. Its first entry is always
+	// [rootChainPath], the built-in root that every profile extends
+	// whether or not it names its own Extends (see [builtinRootLevel]).
 	chain []string
+
+	// levels holds the same chain, but each level's own raw document
+	// too, not just its path: [Profile.AgentProse] and [Profile.Note]
+	// walk it to find each level's own contribution, which the merged
+	// document and origin no longer distinguish once two levels both
+	// touch the same agent type.
+	levels []chainLevel
 
 	// origin maps a document entry that [recordOrigin] tracks — a
 	// top-level scalar, "agents.NAME", "resources.NAME", "task_types.NAME",
@@ -161,21 +169,31 @@ type Tracker struct {
 // [ScopeTask] or [ScopeProject]; the empty value means [ScopeTask]. Cwd is
 // [CwdTask] or [CwdRoot]; the empty value means [CwdTask]. See
 // [Agent.CwdMode]. Watch marks a type whose session must keep a live `acs
-// wait` armed at the end of every turn; the default is false.
+// wait` armed at the end of every turn; the default is false. PromptMode is
+// [PromptModeReplace] or empty; empty means a level's own prose appends to
+// its composed prompt, the same as every other level's. See
+// [Profile.AgentProse].
 type Agent struct {
-	Model   string `yaml:"model"`
-	Prompt  string `yaml:"prompt"`
-	Harness string `yaml:"harness"`
-	Limit   *int   `yaml:"limit"`
-	Scope   string `yaml:"scope"`
-	Cwd     string `yaml:"cwd"`
-	Watch   bool   `yaml:"watch"`
+	Model      string `yaml:"model"`
+	Prompt     string `yaml:"prompt"`
+	PromptMode string `yaml:"prompt_mode"`
+	Harness    string `yaml:"harness"`
+	Limit      *int   `yaml:"limit"`
+	Scope      string `yaml:"scope"`
+	Cwd        string `yaml:"cwd"`
+	Watch      bool   `yaml:"watch"`
 
 	// dir is the directory of the profile file, among an extends chain,
 	// that last set this agent type: [Profile.AgentPromptPath] resolves
 	// Prompt against it.
 	dir string
 }
+
+// PromptModeReplace is the one known value of [Agent.PromptMode]: this
+// level's own prose replaces everything a composed prompt accumulated for
+// this agent type so far, instead of appending to it. See
+// [Profile.AgentProse].
+const PromptModeReplace = "replace"
 
 // IsProjectScope reports whether a serves the whole project rather than one
 // task at a time: its Scope is [ScopeProject].
@@ -467,6 +485,12 @@ func parse(data []byte, path string) (*Profile, error) {
 	if err != nil {
 		return nil, err
 	}
+	root, err := builtinRootLevel()
+	if err != nil {
+		return nil, fmt.Errorf("built-in root profile: %w", err)
+	}
+	chain = append([]chainLevel{root}, chain...)
+
 	merged, origin := mergeChain(chain)
 
 	mergedData, err := yaml.Marshal(merged)
@@ -482,6 +506,7 @@ func parse(data []byte, path string) (*Profile, error) {
 	p.Path = path
 	p.merged = merged
 	p.origin = origin
+	p.levels = chain
 	p.chain = make([]string, len(chain))
 	for i, l := range chain {
 		p.chain[i] = l.path
@@ -598,6 +623,12 @@ func (p *Profile) Validate() error {
 		if a.Cwd != "" && !slices.Contains(CwdModes, a.Cwd) {
 			add("agents.%s: cwd %q is not known (known: %s)", name, a.Cwd, strings.Join(CwdModes, ", "))
 		}
+		if a.PromptMode != "" && a.PromptMode != PromptModeReplace {
+			add("agents.%s: prompt_mode %q is not known (known: %s)", name, a.PromptMode, PromptModeReplace)
+		}
+	}
+	if _, ok := p.Agents[ActorCoordinator]; !ok {
+		add("agents: %q is mandatory; the built-in root profile declares it, and a profile cannot remove it", ActorCoordinator)
 	}
 	for name, r := range p.Resources {
 		if r.Policy != "exclusive" {

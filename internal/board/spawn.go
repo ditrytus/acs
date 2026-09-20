@@ -146,7 +146,7 @@ func (p *Project) PlanSpawn(t *Task, cwd, permissionMode string) (SpawnPlan, err
 		Harness:        h.Name(),
 		PromptFile:     filepath.Join(p.Root, PromptDir, session+".md"),
 		ScriptFile:     filepath.Join(p.Root, PromptDir, session+".sh"),
-		PromptText:     pr.Text(),
+		PromptText:     pr.Text,
 		Message:        fmt.Sprintf("You are the %s of %s. Start with: acs show %s", st.Owner, t.ID, t.ID),
 		Env: map[string]string{
 			"ACS_AGENT": st.Owner,

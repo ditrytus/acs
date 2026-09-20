@@ -93,13 +93,18 @@ func orStdin(path string) string {
 }
 
 // profileDir returns the directory that a profile at path resolves its own
-// extends: and other paths against: the directory of path, or "." for a
-// profile with no path of its own.
+// extends: and other paths against: [builtinDir] for [rootChainPath], the
+// built-in root's own synthetic path (see [Root]), the directory of path,
+// or "." for a profile with no path of its own.
 func profileDir(path string) string {
-	if path == "" {
+	switch path {
+	case rootChainPath:
+		return builtinDir
+	case "":
 		return "."
+	default:
+		return filepath.Dir(path)
 	}
-	return filepath.Dir(path)
 }
 
 // unmarshalRoot parses data as a YAML document and returns its root

@@ -21,7 +21,7 @@ These parts work:
 - Interrupts: `acs ask` moves a task to wait for a decision or for a different task. `acs answer` returns the task to its previous status.
 - Assumptions: `acs assume` records a default that an actor took instead of asking. `acs ack` marks it as reviewed.
 - The board, and checkpoints with restore.
-- `acs prompt`: it prints the agent and activity prose for a task.
+- `acs prompt`: it prints a role's composed prompt, built along a profile's extends chain from the built-in root down.
 - `acs spawn`: it starts, or finds, the session that owns the current status of a task. It records a session.spawned event for each session it starts.
 - Actions: `branch.create`, `worktree.create`, `worktree.remove`, `agents.close` and `agent.spawn`. The first two give a task its workdir and its branch. The next two remove them and close the task's sessions. The last one starts, or finds, the session that owns the status the task moves into.
 - Triggers: `acs poll` runs the probe of each `on:` transition, and moves a task when one probe exits 0. `acs link` records an outside reference of a task, such as its pull request.
@@ -354,6 +354,8 @@ A path in a profile can resolve against the directory of the profile file that s
 
 `acs check DIR...` examines each project directory in turn, and names each project that is not correct. Run `acs check DIR...` before you apply a change to a shared library profile. Examine each project that uses that profile first.
 
+The binary carries a built-in root profile. A profile that names no `extends:` of its own still gets the root as its parent, the same as a named parent would give it. An extends chain thus always has the root at its top. The root declares the agent type `coordinator`, with scope `project`. The coordinator is mandatory: a merged profile without it is an error, and a profile cannot remove it. `acs profile show --origin` names the root's own entries `builtin`. See "Prompt composition", below, for the prose it holds.
+
 ### Work-in-progress limits
 
 An agent type can set `limit:`, the most tasks that can count against it at one time, for example `agents: {developer: {model: sonnet, limit: 2}}`. With no `limit:` field, the agent type has no limit. The limit must be 1 or more.
@@ -408,13 +410,20 @@ An `action.ran` event can name a workdir or a branch for the task. The task keep
 
 The profile schema also knows `pr.create` and `pr.merge`. These actions are not built at this time. A transition that uses one of them stops with the message "not implemented yet", the same as an unbuilt validator.
 
-An agent type can set `prompt`, the path of its prose file. The default path is `agents/NAME.md`, relative to the profile file.
+### Prompt composition
 
-A status can set `activity`, the path of its activity prose file. The default path is `activities/STATUS/SKILL.md`. The file at the default path is optional. `acs prompt` skips it if it does not exist. If `activity` names a path, that file must exist, or `acs prompt` stops with an error.
+`acs prompt ID` and `acs prompt --role TYPE [--status S]` print a role's **composed prompt**: text built, in order, from four parts. See "Profile inheritance", above, for the built-in root profile that supplies part of it.
 
-`acs prompt ID` prints the agent prose and the activity prose for the current status of a task.
+1. **What the role is.** For a task-scope agent type or a different project-scope type, this starts with the root's own generic prose for that kind. The coordinator has none of its own here, because it is a kind of one. Then, for each level of the chain, root to leaf, that declares the agent type, its own prose file appends: `agents/NAME.md` by default, or the path that `prompt:` names. A level's own file is optional, except an explicit `prompt:` path, and the last level that declares the type, which must exist. An agent entry with `prompt_mode: replace` drops what came before it at that point, instead of appending to it.
+2. **The harness section.** What is true of the coding agent, not of ACS: how to message and list sessions, how to keep a command running, and the fact that a task session has no in-window question tool.
+3. **The three ownership rules**, one paragraph, from the root — the coordinator only. When a status passes to a human, tell the human. When it passes to an agent and a spawn found a live session, wake it. When it passes to a status the role owns, that is the role's move.
+4. **One generated entry for each status the role's prompt covers**: its owner and the owner's limit, then every transition from it. Each transition's own words give its name, its target, who may do it, its validators and its actions, and whether it starts or finds a session. The coordinator's prompt, and a different project-scope role's, covers every status of every workflow. A task-scope role's prompt covers only the statuses its own type owns, plus each workflow's interrupt statuses. Inside each entry, the **note** for that (status, role) pair appends: the file `notes/STATUS/ROLE.md` at the nearest chain level, leaf to root, that has one. The status's own owner gets a fallback when no chain level has such a file: its own activity prose stands in as the note. That path is `activities/STATUS/SKILL.md` by default, or the path that `activity:` names. The default file is optional, but a named path must exist.
 
-`acs spawn` starts the session that owns the current status of a task: its model, its prompt, and ACS_BOARD, ACS_TASK and ACS_AGENT in its environment. It refuses when the owner is not a task-scope agent type. See Agent scope, above. `--cwd` gives it a directory, and overrides the owner's own `cwd` field. Without `--cwd`, the owner's own `cwd` field gives it. See "Where a session works", above. `acs spawn` does not make the worktree itself.
+A composed prompt is deterministic. Project facts that the text needs, for example the project name, come from a `{{fact.name}}` placeholder that the generator fills in. A placeholder it does not know is an error.
+
+`acs prompt ID` prints the composed prompt of the owner of a task's current status, for that one status alone: the prompt a session already has when it starts on that task. `acs prompt --role TYPE` prints the full composed prompt of the agent type TYPE, or of the coordinator: every entry its kind covers, the shape a new session gets when spawned. `--status S` limits the entries to status S, across every workflow that has one, as a preview. A status a task-scope role's own type does not own can be looked at this way too.
+
+`acs spawn` starts the session that owns the current status of a task: its model, its composed prompt, and ACS_BOARD, ACS_TASK and ACS_AGENT in its environment. It refuses when the owner is not a task-scope agent type. See Agent scope, above. `--cwd` gives it a directory, and overrides the owner's own `cwd` field. Without `--cwd`, the owner's own `cwd` field gives it. See "Where a session works", above. `acs spawn` does not make the worktree itself. `agent.spawn`, an action of a transition, hands a new session the same composed prompt.
 
 `acs spawn` never starts a second session for the same task and agent type while one is live. Before it starts a session, `acs spawn` folds the log and looks there first.
 

@@ -1,0 +1,448 @@
+package profile
+
+import (
+	"embed"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"sort"
+	"strings"
+	"sync"
+
+	"gopkg.in/yaml.v3"
+
+	"github.com/ditrytus/acs/internal/promptkind"
+)
+
+// rootFS embeds the built-in root profile: root.yaml, the coordinator's own
+// prose, the generic base prose for a task-scope and a project-scope agent
+// type, and the three ownership rules. See [builtinRootLevel].
+//
+//go:embed root
+var rootFS embed.FS
+
+// builtinDir marks a resolved path as coming from [rootFS] rather than the
+// filesystem: [ReadProse] and [ProseExists] read from rootFS when a path
+// has this prefix. It is not a real directory; nothing outside this
+// package ever passes it to an os call, so it need not look like a path a
+// real project could have. See [isBuiltinPath] and [builtinRel].
+const builtinDir = "\x00acs-builtin-root"
+
+// rootChainPath is the synthetic path of the root's own chainLevel: its
+// directory, by [profileDir], is [builtinDir], but the path itself is a
+// short, readable name, because it is what [Profile.Chain] and `acs
+// profile show --origin` print for it.
+const rootChainPath = "builtin"
+
+// isBuiltinPath reports whether path was resolved against [builtinDir],
+// and so names a file inside [rootFS] rather than on disk.
+func isBuiltinPath(path string) bool {
+	return path == builtinDir || strings.HasPrefix(path, builtinDir+string(filepath.Separator))
+}
+
+// builtinRel returns path, resolved against [builtinDir], as a path inside
+// rootFS: rootFS's own top-level directory is "root", because
+// [rootFS]'s embed directive embeds the root directory by name.
+func builtinRel(path string) string {
+	rel := strings.TrimPrefix(path, builtinDir+string(filepath.Separator))
+	return "root/" + filepath.ToSlash(rel)
+}
+
+// ReadProse reads the file at path — a prompt, an activity, or a note,
+// resolved against a chain level's own directory by a function such as
+// [Profile.AgentPromptPath] or [resolveInDir] — from [rootFS] if path was
+// resolved against [builtinDir], or from disk otherwise.
+func ReadProse(path string) (string, error) {
+	if isBuiltinPath(path) {
+		data, err := rootFS.ReadFile(builtinRel(path))
+		if err != nil {
+			return "", err
+		}
+		return string(data), nil
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return "", err
+	}
+	return string(data), nil
+}
+
+// ProseExists reports whether the file at path — resolved the same way
+// [ReadProse] resolves one — is there.
+func ProseExists(path string) bool {
+	if isBuiltinPath(path) {
+		_, err := fs.Stat(rootFS, builtinRel(path))
+		return err == nil
+	}
+	_, err := os.Stat(path)
+	return err == nil
+}
+
+// rootLevel and rootLevelErr cache the root's own chainLevel:
+// [builtinRootLevel] parses [rootFS]'s root.yaml once.
+var (
+	rootOnce     sync.Once
+	rootLevel    chainLevel
+	rootLevelErr error
+)
+
+// builtinRootLevel returns the built-in root's own chainLevel: its
+// document, and [rootChainPath] as its path, so that [profileDir] resolves
+// its own entries' paths to [builtinDir]. Every call to [parse] prepends
+// it to the chain it climbs from data, so that the root is the implicit
+// parent of every profile that names no [Profile.Extends] of its own.
+func builtinRootLevel() (chainLevel, error) {
+	rootOnce.Do(func() {
+		data, err := rootFS.ReadFile("root/root.yaml")
+		if err != nil {
+			rootLevelErr = err
+			return
+		}
+		node, err := unmarshalRoot(data)
+		if err != nil {
+			rootLevelErr = err
+			return
+		}
+		rootLevel = chainLevel{path: rootChainPath, node: node}
+	})
+	return rootLevel, rootLevelErr
+}
+
+// RootRules returns the three ownership rules paragraph: the root's own
+// prose for part (3) of a composed prompt, from [rootFS]'s rules.md. It
+// applies only to the coordinator; see [Profile.AgentKind].
+func RootRules() (string, error) {
+	return ReadProse(resolveInDir(builtinDir, "rules.md"))
+}
+
+// rootKindBase returns the root's generic "what you are" base for kind: a
+// task-scope or a project-scope agent type. The coordinator has none of
+// its own, because it is a kind of one: its base is its own agents/
+// prose, the same mechanism as any other agent type, starting from the
+// root level. See [Profile.AgentProse].
+func rootKindBase(kind promptkind.Kind) (string, error) {
+	var rel string
+	switch kind {
+	case promptkind.TaskAgent:
+		rel = "base/task-agent.md"
+	case promptkind.ProjectAgent:
+		rel = "base/project-agent.md"
+	default:
+		return "", fmt.Errorf("no root base prose for kind %q", kind)
+	}
+	return ReadProse(resolveInDir(builtinDir, rel))
+}
+
+// AgentKind returns the kind of role that the agent type name is, for a
+// composed prompt: [promptkind.Coordinator] for
+// [ActorCoordinator], [promptkind.ProjectAgent] for a different
+// project-scope agent type, or [promptkind.TaskAgent] otherwise.
+func (p *Profile) AgentKind(name string) (promptkind.Kind, error) {
+	a, ok := p.Agents[name]
+	if !ok {
+		return "", fmt.Errorf("%q is not an agent type (known: %s)", name, strings.Join(p.AgentNames(), ", "))
+	}
+	if name == ActorCoordinator {
+		return promptkind.Coordinator, nil
+	}
+	if a.IsProjectScope() {
+		return promptkind.ProjectAgent, nil
+	}
+	return promptkind.TaskAgent, nil
+}
+
+// agentLevelRef is one chain level's own contribution to an agent type's
+// "what you are" prose: the directory to resolve it against, and that
+// level's own raw prompt: and prompt_mode: values (empty if it set
+// neither).
+type agentLevelRef struct {
+	dir    string
+	prompt string
+	mode   string
+}
+
+// agentLevelRefs returns, root to leaf, the chain levels whose own
+// document declares the agent type name, each with its own directory and
+// its own raw prompt: and prompt_mode: values.
+func (p *Profile) agentLevelRefs(name string) []agentLevelRef {
+	var out []agentLevelRef
+	for _, lvl := range p.levels {
+		agents := mappingValue(lvl.node, "agents")
+		av := mappingValue(agents, name)
+		if av == nil || av.Kind != yaml.MappingNode {
+			continue
+		}
+		out = append(out, agentLevelRef{
+			dir:    profileDir(lvl.path),
+			prompt: stringValue(av, "prompt"),
+			mode:   stringValue(av, "prompt_mode"),
+		})
+	}
+	return out
+}
+
+// AgentProse returns the composed "what you are" text for the agent type
+// name: the root's generic base prose for its kind (nothing extra for the
+// coordinator, which is a kind of one), then each chain level's own prose
+// file for name, root to leaf, appended — or replacing everything that
+// came before it, if that level's own agent entry sets
+// prompt_mode: replace.
+//
+// Every level's own file is optional, and silently skipped if it is not
+// there, except: a level whose own entry sets an explicit prompt: path,
+// which is a deliberate claim that the file is there; and the last level
+// that declares name, the one [Profile.AgentPromptPath] resolves, whose
+// file must exist, the same rule [Profile.ActivityPath]'s sibling, d05,
+// gives the agent prose today.
+func (p *Profile) AgentProse(name string) (string, error) {
+	kind, err := p.AgentKind(name)
+	if err != nil {
+		return "", err
+	}
+	var parts []string
+	if kind != promptkind.Coordinator {
+		base, err := rootKindBase(kind)
+		if err != nil {
+			return "", err
+		}
+		parts = []string{base}
+	}
+
+	levels := p.agentLevelRefs(name)
+	for i, lvl := range levels {
+		last := i == len(levels)-1
+		ref := lvl.prompt
+		explicit := ref != ""
+		if ref == "" {
+			ref = filepath.Join("agents", name+".md")
+		}
+		path := resolveInDir(lvl.dir, ref)
+		text, err := ReadProse(path)
+		switch {
+		case err == nil:
+		case !last && !explicit && errors.Is(err, os.ErrNotExist):
+			continue
+		default:
+			return "", fmt.Errorf("agent prose for %s: %w", name, err)
+		}
+		if lvl.mode == PromptModeReplace {
+			parts = []string{text}
+		} else {
+			parts = append(parts, text)
+		}
+	}
+	return strings.Join(parts, "\n\n"), nil
+}
+
+// A StatusRef names one status of one workflow, for [Profile.RoleStatuses].
+type StatusRef struct {
+	Workflow string
+	Status   string
+}
+
+// RoleStatuses returns the statuses whose generated entry a role's
+// composed prompt covers: every status of every workflow for the
+// coordinator or a different project-scope agent type, which work on the
+// whole project; only the statuses that name's own agent type owns, plus
+// each workflow's interrupt statuses, for a task-scope agent type. The
+// order is deterministic: workflow names sorted, then each workflow's own
+// declared status order.
+func (p *Profile) RoleStatuses(name string) ([]StatusRef, error) {
+	kind, err := p.AgentKind(name)
+	if err != nil {
+		return nil, err
+	}
+	wnames := make([]string, 0, len(p.Workflows))
+	for w := range p.Workflows {
+		wnames = append(wnames, w)
+	}
+	sort.Strings(wnames)
+
+	var out []StatusRef
+	for _, wname := range wnames {
+		w := p.Workflows[wname]
+		if w == nil {
+			continue
+		}
+		for _, sname := range w.statusOrder() {
+			s := w.Statuses[sname]
+			if kind == promptkind.TaskAgent && s.Owner != name && s.Interrupt == "" {
+				continue
+			}
+			out = append(out, StatusRef{Workflow: wname, Status: sname})
+		}
+	}
+	return out, nil
+}
+
+// statusOrder returns w's status names in the order [Profile.readStatusOrder]
+// recorded, or sorted order if w carries none (a workflow built directly in
+// Go, not decoded from YAML).
+func (w *Workflow) statusOrder() []string {
+	if len(w.Order) > 0 {
+		return w.Order
+	}
+	names := make([]string, 0, len(w.Statuses))
+	for n := range w.Statuses {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	return names
+}
+
+// StatusEntry returns the generated text for one status of one workflow:
+// its owner and the owning agent type's limit, then every transition from
+// it — its name, its target, who may do it, its validators and its
+// actions in words, and whether it starts or finds a session — regardless
+// of which role reads the entry, so that every transition of a merged
+// profile shows up somewhere in the coordinator's own composed prompt,
+// which covers every status.
+func (p *Profile) StatusEntry(wname, sname string) (string, error) {
+	w, ok := p.Workflows[wname]
+	if !ok || w == nil {
+		return "", fmt.Errorf("workflow %q does not exist", wname)
+	}
+	st, ok := w.Statuses[sname]
+	if !ok {
+		return "", fmt.Errorf("status %q does not exist in workflow %q", sname, wname)
+	}
+
+	var b strings.Builder
+	fmt.Fprintf(&b, "### %s (%s)\n", sname, wname)
+	switch {
+	case st.Interrupt != "":
+		fmt.Fprintf(&b, "This is the %s interrupt. A task returns from it on its own, or with `acs answer`.\n", st.Interrupt)
+	case st.Final:
+		b.WriteString("This is a final status. Nothing moves from it.\n")
+	case st.Owner == "":
+		b.WriteString("This status has no owner.\n")
+	default:
+		fmt.Fprintf(&b, "Owner: %s.%s\n", st.Owner, p.limitNote(st.Owner))
+	}
+
+	trs := w.From(sname)
+	if len(trs) == 0 {
+		b.WriteString("No transition leaves this status.\n")
+		return b.String(), nil
+	}
+	for _, t := range trs {
+		b.WriteString("- ")
+		b.WriteString(describeTransition(t, t.To, w.Statuses[t.To]))
+		b.WriteString("\n")
+	}
+	return b.String(), nil
+}
+
+// limitNote returns ", <owner>'s limit: N at a time." for the agent type
+// owner if it declares a [Agent.Limit], or "" if it does not.
+func (p *Profile) limitNote(owner string) string {
+	a, ok := p.Agents[owner]
+	if !ok || a.Limit == nil {
+		return ""
+	}
+	return fmt.Sprintf(" %s's limit: %d at a time.", owner, *a.Limit)
+}
+
+// describeTransition renders one transition of a [Profile.StatusEntry] in
+// words: its name, its target, who may do it, its validators and its
+// actions, and whether it starts or finds a session.
+func describeTransition(t Transition, toName string, to Status) string {
+	var who string
+	switch {
+	case t.On != "":
+		who = fmt.Sprintf("fires on the %s trigger", t.On)
+	case len(t.Restrict) > 0:
+		who = "open to " + strings.Join(t.Restrict, ", ")
+	default:
+		who = "open to any actor"
+	}
+
+	var parts []string
+	for _, v := range t.Validate {
+		switch v.Kind() {
+		case "approval":
+			parts = append(parts, "needs a human approval")
+		case "blockers":
+			parts = append(parts, "needs every blocker done")
+		case "check":
+			parts = append(parts, fmt.Sprintf("runs the check %q", v.Check))
+		}
+	}
+	for _, act := range t.Actions {
+		parts = append(parts, describeAction(act))
+	}
+	if slices.Contains(t.Actions, "agent.spawn") {
+		if to.Owner != "" {
+			parts = append(parts, fmt.Sprintf("starts or finds the session that owns %s", to.Owner))
+		}
+	}
+
+	detail := ""
+	if len(parts) > 0 {
+		detail = ": " + strings.Join(parts, ", ")
+	}
+	return fmt.Sprintf("%s, to %s, %s%s", t.Name, toName, who, detail)
+}
+
+// describeAction renders one action name in words.
+func describeAction(act string) string {
+	switch act {
+	case "branch.create":
+		return "creates the branch"
+	case "worktree.create":
+		return "creates the worktree"
+	case "worktree.remove":
+		return "removes the worktree"
+	case "agents.close":
+		return "closes the task's other sessions"
+	case "agent.spawn":
+		return "starts or finds the next session"
+	case "pr.create", "pr.merge":
+		return act + " (not implemented yet)"
+	default:
+		return act
+	}
+}
+
+// Note returns the (status, role) note: notes/<status>/<role>.md, from the
+// nearest chain level, leaf to root, that has one; or, if role is the
+// status's own owner and no chain level has one, the status's own
+// activity prose (see [Profile.ActivityPath]) — today's
+// activities/<status>/SKILL.md stays valid as the owner's note. ok is
+// false if neither exists.
+func (p *Profile) Note(wname, sname, role string) (text string, ok bool, err error) {
+	w, exists := p.Workflows[wname]
+	if !exists || w == nil {
+		return "", false, fmt.Errorf("workflow %q does not exist", wname)
+	}
+	st, exists := w.Statuses[sname]
+	if !exists {
+		return "", false, fmt.Errorf("status %q does not exist in workflow %q", sname, wname)
+	}
+
+	ref := filepath.Join("notes", sname, role+".md")
+	for i := len(p.levels) - 1; i >= 0; i-- {
+		dir := profileDir(p.levels[i].path)
+		path := resolveInDir(dir, ref)
+		if ProseExists(path) {
+			text, err := ReadProse(path)
+			return text, true, err
+		}
+	}
+
+	if role != st.Owner {
+		return "", false, nil
+	}
+	actPath, explicit := p.ActivityPath(sname, st)
+	if !ProseExists(actPath) {
+		if explicit {
+			return "", false, fmt.Errorf("activity prose for %s: %s: %w", sname, actPath, os.ErrNotExist)
+		}
+		return "", false, nil
+	}
+	text, err = ReadProse(actPath)
+	return text, err == nil, err
+}
