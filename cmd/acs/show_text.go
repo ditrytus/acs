@@ -61,7 +61,9 @@ func showHeaderSection(t *board.Task, st profile.Status, paint painter) string {
 // it: its sessions, whether one waits for input in its own window, and
 // the tasks that block it. It carries blocked-by, not [showHeaderSection],
 // because that is where it already printed, right after a session's own
-// lines, in the text `acs show` always printed.
+// lines, in the text `acs show` always printed. [showLinksSection] follows
+// it the same way, with no blank line, since a link printed right after
+// blocked-by too.
 func showSessionsSection(t *board.Task, paint painter) string {
 	var b strings.Builder
 	for _, sess := range t.Sessions {

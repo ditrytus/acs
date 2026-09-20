@@ -100,6 +100,50 @@ func TestRunShowSessionAndBlockedByKeepLegacyOrder(t *testing.T) {
 	}
 }
 
+// TestRunShowLinksSection checks that a task's real links print in text,
+// right after its blocked-by line with no blank line, and that --sections
+// links keeps only the links field in -o json.
+func TestRunShowLinksSection(t *testing.T) {
+	p, root, id := outputFixture(t)
+	t.Setenv("ACS_AGENT", "developer")
+	if err := p.LinkTask(board.Actor{Name: "developer"}, id, "pr", "https://example.com/pr/1"); err != nil {
+		t.Fatal(err)
+	}
+
+	out, err := captureStdout(t, func() error { return runShow(root, []string{id}) })
+	if err != nil {
+		t.Fatalf("runShow err = %v", err)
+	}
+	blockedLine := "blocked by T-1, T-2"
+	linksLine := "links pr https://example.com/pr/1"
+	bi := strings.Index(out, blockedLine)
+	li := strings.Index(out, linksLine)
+	if bi < 0 || li < 0 {
+		t.Fatalf("expected both %q and %q in output:\n%s", blockedLine, linksLine, out)
+	}
+	if li != bi+len(blockedLine)+1 {
+		t.Errorf("links must follow blocked-by directly, with no blank line in between:\n%s", out)
+	}
+
+	jsonOut, err := captureStdout(t, func() error {
+		return runShow(root, []string{id, "-o", "json", "--sections", "links"})
+	})
+	if err != nil {
+		t.Fatalf("runShow err = %v", err)
+	}
+	var m map[string]any
+	if err := json.Unmarshal([]byte(jsonOut), &m); err != nil {
+		t.Fatalf("output did not parse as json: %v\n%s", err, jsonOut)
+	}
+	links, ok := m["links"].(map[string]any)
+	if !ok || links["pr"] != "https://example.com/pr/1" {
+		t.Errorf("links filtered json = %v, want the pr link", m)
+	}
+	if _, ok := m["id"]; ok {
+		t.Errorf("id must not be in a json view filtered to links: %s", jsonOut)
+	}
+}
+
 // TestRunShowSectionsGoldenFiles checks each named section choice: the
 // literal example from the task's own spec, a removal from the default,
 // and one section alone.
