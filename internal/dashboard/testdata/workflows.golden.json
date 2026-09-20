@@ -127,6 +127,24 @@
           "human"
         ]
       }
+    ],
+    "layers": [
+      [
+        "new"
+      ],
+      [
+        "in-progress"
+      ],
+      [
+        "review",
+        "dropped"
+      ],
+      [
+        "done"
+      ]
+    ],
+    "shelf": [
+      "blocked"
     ]
   }
 ]

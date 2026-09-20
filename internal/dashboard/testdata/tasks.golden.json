@@ -9,7 +9,8 @@
     "since": "2026-01-01T10:20:00Z",
     "blocks": [
       "<parser-id>"
-    ]
+    ],
+    "column": "done"
   },
   {
     "id": "D-2",
@@ -22,7 +23,8 @@
     "since": "2026-01-01T10:00:00Z",
     "blocks": [
       "<parser-id>"
-    ]
+    ],
+    "column": "new"
   },
   {
     "id": "<parser-id>",
@@ -57,7 +59,8 @@
         "message": "implemented the tokenizer"
       }
     ],
-    "open_assumptions": 1
+    "open_assumptions": 1,
+    "column": "review"
   },
   {
     "id": "D-4",
@@ -69,6 +72,7 @@
     "since": "2026-01-02T10:10:00Z",
     "last_note": "Use library A or library B?",
     "return_to": "in-progress",
-    "open_question": "Use library A or library B?"
+    "open_question": "Use library A or library B?",
+    "column": "in-progress"
   }
 ]

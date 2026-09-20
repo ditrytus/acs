@@ -2,6 +2,10 @@
 
 `acs dashboard [--port N] [--open]` starts a small HTTP server for one project. It is for the human only. This page lists the API in full. See [the command reference](command-reference.md#acs-dashboard) for the command itself.
 
+`GET /` serves the picture: the workflow drawn as a layered graph, each task a chip inside its status, live over one event stream. See [img/dashboard-picture.png](img/dashboard-picture.png).
+
+![The dashboard's picture: two workflows, each a layered graph of status boxes with task chips inside them, a shelf of frozen statuses below the path, and collapsed done/dropped counts.](img/dashboard-picture.png)
+
 ## Bind and start
 
 - The server listens on `127.0.0.1` only, on one port.
@@ -22,19 +26,21 @@ Every read endpoint returns JSON. The server keeps one cached, folded copy of th
 
 ### `GET /api/project`
 
-The facts of the project: `name`, `prefix`, `root`, `profile_chain`, and `agents`. `profile_chain` is the profile's own extends chain, root first: it always starts with `builtin`, the engine's own built-in root profile that every profile extends, whether or not it names its own `extends:`. Each entry of `agents` has `name`, `scope` (`task` or `project`), `limit` (missing when the type has none), and `count`: how many tasks count against it at this time.
+The facts of the project: `name`, `prefix`, `root`, `profile_chain`, `agents`, and `task_types`. `profile_chain` is the profile's own extends chain, root first: it always starts with `builtin`, the engine's own built-in root profile that every profile extends, whether or not it names its own `extends:`. Each entry of `agents` has `name`, `scope` (`task` or `project`), `limit` (missing when the type has none), and `count`: how many tasks count against it at this time. Each entry of `task_types` has `type` and `workflow`: the profile's own `task_types` map, one entry per type. The picture uses it to pick which workflow draws as the main graph: the one the most task types create into.
 
 ### `GET /api/workflows`
 
-One entry for each workflow of the merged profile: `name`, `initial` (the name of the initial status), `statuses`, and `transitions`.
+One entry for each workflow of the merged profile: `name`, `initial` (the name of the initial status), `statuses`, `transitions`, `layers`, and `shelf`.
 
 Each status has `name`, `category`, `owner`, `owner_kind` (`human`, `agent`, `project-role`, or `none`), `interrupt` (given only for an interrupt status), `initial` (correct for the initial status of the workflow), `final`, and `needs`.
 
 Each transition has `name`, `from`, `to`, `restrict`, `trigger` (the name of an `on:` trigger, when it has one), `order` (the declared value, or 100 for a triggered transition with none), `validators` (one short entry for each validator, for example `"blockers: done"`, `"approval: human"`, `"check: make check"`), and `actions`.
 
+`layers` and `shelf` are the picture's own layered graph, computed from the transitions between statuses (never stored): `layers` is a list of layers, left to right, each one a list of status names, top to bottom in the profile's own declared order — every todo, active or done status is in exactly one layer, placed one past the longest chain of forward transitions from the initial status; a transition whose target's layer is not strictly greater than its source's layer is a back edge (a send-back), and does not decide layers. `shelf` lists the frozen, non-interrupt statuses instead, in the profile's own declared order; an interrupt status is in neither — a task there draws in the status it returns to (see `column` below).
+
 ### `GET /api/tasks`
 
-One entry for each task, in the shape `acs list -o json` gives without `--full`. It has three more fields than the plain list view: `return_to` (the status a task returns to once its interrupt ends), `open_assumptions` (a count), and `open_question` (the question, given only for a task in a decision interrupt).
+One entry for each task, in the shape `acs list -o json` gives without `--full`. It has four more fields than the plain list view: `return_to` (the status a task returns to once its interrupt ends), `open_assumptions` (a count), `open_question` (the question, given only for a task in a decision interrupt), and `column` (the status the picture draws this task's chip under: `status` itself, unless `return_to` names one, for a task that waits in an interrupt).
 
 A query parameter narrows the list. Its key must be one of the keys of `acs list --where`. Its value matches an exact value, the same way `acs list --status VALUE` does. A comma between values gives an OR.
 
@@ -58,7 +64,7 @@ A stream of server-sent events. One `data: ...` line for each new log event, in 
 
 ### `GET /`
 
-A placeholder page: it says the API runs, and it lists the endpoints. A subsequent step builds the complete page.
+The picture: the project's own workflows, each drawn as a layered graph, with every task a chip inside its status box (see `layers` and `shelf` above, and `column` on `GET /api/tasks`). Read-only; it holds the stream of `GET /api/stream` open and redraws what changed. Plain HTML, CSS and one ES module (`/app.js`, `/style.css`), embedded in the binary; no build step and no vendored library. `?theme=dark` or `?theme=light` overrides the browser's own light/dark preference.
 
 ## Write endpoints
 

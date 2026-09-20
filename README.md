@@ -9,6 +9,10 @@
 
 ACS uses `acs` to coordinate its own development; this repository's own board lives outside it, in the owner's private wiki.
 
+`acs dashboard` opens the picture: the project's workflows as layered graphs, every task a chip in its status, live.
+
+![The dashboard's picture: two workflows, each a layered graph of status boxes with task chips inside them, a shelf of frozen statuses below the path, and collapsed done/dropped counts.](docs/img/dashboard-picture.png)
+
 ## The manual
 
 [docs/](docs/README.md) is the full user manual: install, start a project, every profile field, every command, agents and hooks, running a project day to day, durability, and troubleshooting.
