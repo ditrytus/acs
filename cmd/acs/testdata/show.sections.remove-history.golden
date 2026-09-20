@@ -1,0 +1,21 @@
+T-3  Add the "quote" parser, and comma handling
+type feature, workflow delivery
+status in-progress (active, owner developer) since 2026-01-02 09:05Z
+workdir /work/T-3
+branch t-3-add-the-quote-parser
+blocked by T-1, T-2
+
+Implement the LL(1) parser.
+
+See the design doc.
+
+last note: working on the tokenizer
+
+transitions for developer:
+  -> review  (developer)
+       check: true runs at the time of the move
+  -> blocked  (developer, coordinator)
+  -> dropped  (human)
+       not now: only human can move a task to dropped; you are developer
+  ask -> awaiting-decision  (developer)
+  ask --blocked-by -> awaiting-task  (developer)

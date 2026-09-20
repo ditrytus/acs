@@ -131,7 +131,7 @@ The board lists each open assumption in its "Needs you" section, in a list named
 
 `acs show ID -o FORMAT` prints one task. FORMAT is `text` (the default), `yaml` or `json`. `acs list -o FORMAT [--full] [--all]` prints all tasks. FORMAT is `table` (the default), `yaml`, `json`, `csv` or `mermaid`. An unknown FORMAT is an error, and it lists the known formats.
 
-`text` and `table` are the formats of today. Their output does not change.
+`text` and `table` are the formats of today. Their output does not change, with no terminal and no flags. See "`acs show` for a human", below, for `acs show`'s color and sections.
 
 `--full` adds a task's body and history to `yaml` and `json` in `acs list`. Without `--full`, `acs list` leaves them out.
 
@@ -160,6 +160,38 @@ The board lists each open assumption in its "Needs you" section, in a list named
 By default, the diagram does not show a task with the category `done`. It keeps a done task only when that task continues to block a task that is not done. This stops an arrow that points at nothing. `--all` shows each task with the category `done` too.
 
 The command sorts the nodes and the arrows by task ID. The output is thus the same each time you run it. Paste it into a Markdown viewer that renders Mermaid, or into the wiki.
+
+## `acs show` for a human
+
+`acs show`'s text output has seven sections, in this default order: `header`, `sessions`, `links`, `body`, `notes`, `transitions` and `history`. `links` prints the outside references of the task, by kind, from `acs link`.
+
+`--sections LIST` picks which sections `acs show` prints, and in which order. `--sections header,transitions` prints only those two sections, in that order. `--sections -history` removes one section from the default list, and keeps the remaining sections in their default order. Do not mix the two styles in one `--sections` value. An unknown section name is an error that lists the known ones.
+
+`-o yaml|json` also uses `--sections`. It then keeps only the fields of the chosen sections. Without `--sections`, `-o yaml|json` prints the full view, the same as before. `-o yaml|json` does not color its output.
+
+`acs show` colors its text output, and only when that output is a terminal. A pipe or a script sees plain text, the same as always. `--color auto|always|never` picks the mode. The default is `auto`.
+
+`NO_COLOR` turns color off. Each value has the same effect. A `--color` flag selects the mode, not `NO_COLOR`. See https://no-color.org for more on it.
+
+The palette:
+
+- The status of a task: one color for each category (`todo`, `active`, `frozen` or `done`).
+- A transition you can do at this time: one color. A transition that stops you at this time: a different color, with the cause in that same color.
+- The `transitions` and `history` headings: bold text.
+- The ID of a task, and each blocked-by ID: a third color.
+- The history: dim text.
+
+The color adds emphasis only. The words do not change.
+
+`~/.config/acs/config.yaml` holds the display defaults of a human. It is not part of a project:
+
+```yaml
+show:
+  sections: [header, transitions, body]
+  color: always
+```
+
+`acs show` reads this file only when its own output is a terminal. Thus, this file has no effect on the output that an agent reads. A `--sections` or `--color` flag selects the mode, not the file.
 
 ## Filters
 

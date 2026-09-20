@@ -43,7 +43,7 @@ func init() {
 		{"create", "--title T [--type T] [--blocked-by IDS] [--body TEXT]", "Record a new task", runCreate},
 		{"edit", "ID [--title T] [--body B | --body-file F] [--blocked-by IDS | --add-blocker ID | --remove-blocker ID]", "Change the title, the body or the blockers of a task that has not started", runEdit},
 		{"list", "[-o table|yaml|json|csv|mermaid] [--full] [--all]", "Show all the tasks and their statuses", runList},
-		{"show", "ID [-o text|yaml|json] [--history-full]", "Show one task and the transitions that you can do", runShow},
+		{"show", "ID [-o text|yaml|json] [--history-full] [--sections LIST] [--color auto|always|never]", "Show one task and the transitions that you can do", runShow},
 		{"prompt", "ID", "Print the agent and activity prose for a task's current status", runPrompt},
 		{"spawn", "ID [--cwd DIR] [--permission-mode MODE]", "Start, or reuse, the session that owns a task's current status", runSpawn},
 		{"move", "ID STATUS [--note TEXT] [--force]", "Move a task to a different status", runMove},

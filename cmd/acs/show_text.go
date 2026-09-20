@@ -1,0 +1,166 @@
+package main
+
+import (
+	"fmt"
+	"io"
+	"strings"
+
+	"github.com/ditrytus/acs/internal/board"
+	"github.com/ditrytus/acs/internal/eventlog"
+	"github.com/ditrytus/acs/internal/profile"
+)
+
+// renderShowText writes `acs show`'s text format: the sections named in
+// sections, in that order, colored through paint. A section that has
+// nothing to show, for example an empty body, contributes no text and no
+// blank line of its own; the default sections and order reproduce the
+// exact text `acs show` always printed.
+func renderShowText(w io.Writer, p *board.Project, s *board.State, t *board.Task, a board.Actor, aerr error, describe func(eventlog.Event) string, sections []string, paint painter) error {
+	st := p.Status(t)
+	var out strings.Builder
+	for _, name := range sections {
+		switch name {
+		case "header":
+			out.WriteString(showHeaderSection(t, st, paint))
+		case "sessions":
+			out.WriteString(showSessionsSection(t, paint))
+		case "body":
+			out.WriteString(showBodySection(t))
+		case "notes":
+			out.WriteString(showNotesSection(t))
+		case "links":
+			out.WriteString(showLinksSection(t))
+		case "transitions":
+			out.WriteString(showTransitionsSection(p, s, t, a, aerr, paint))
+		case "history":
+			out.WriteString(showHistorySection(t, describe, paint))
+		}
+	}
+	_, err := io.WriteString(w, strings.TrimPrefix(out.String(), "\n"))
+	return err
+}
+
+// showHeaderSection is the task's own facts: its ID and title, its type
+// and workflow, its status, and its workdir and branch, when it has them.
+func showHeaderSection(t *board.Task, st profile.Status, paint painter) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "%s  %s\n", paint.paint(ansiCyan, t.ID), t.Title)
+	fmt.Fprintf(&b, "type %s, workflow %s\n", t.Type, t.Workflow)
+	status := paint.paint(categoryColor(st.Category), t.Status)
+	fmt.Fprintf(&b, "status %s (%s, owner %s) since %s\n", status, st.Category, orNone(st.Owner), t.Since.UTC().Format("2006-01-02 15:04Z"))
+	if t.Workdir != "" {
+		fmt.Fprintf(&b, "workdir %s\n", t.Workdir)
+	}
+	if t.Branch != "" {
+		fmt.Fprintf(&b, "branch %s\n", t.Branch)
+	}
+	return b.String()
+}
+
+// showSessionsSection is what currently keeps the task moving, or stops
+// it: its sessions, whether one waits for input in its own window, and
+// the tasks that block it. It carries blocked-by, not [showHeaderSection],
+// because that is where it already printed, right after a session's own
+// lines, in the text `acs show` always printed.
+func showSessionsSection(t *board.Task, paint painter) string {
+	var b strings.Builder
+	for _, sess := range t.Sessions {
+		state := "open"
+		if sess.Closed {
+			state = sess.Result
+		}
+		fmt.Fprintf(&b, "session %s: %s %s (%s, %s)\n", sess.Agent, sess.Backend, sess.Ref, sess.Name, state)
+	}
+	if !t.WaitingSince.IsZero() {
+		fmt.Fprintf(&b, "waits for input in its window, since %s: %s\n", t.WaitingSince.UTC().Format("2006-01-02 15:04Z"), t.WaitingMessage)
+	}
+	if len(t.BlockedBy) > 0 {
+		ids := make([]string, len(t.BlockedBy))
+		for i, id := range t.BlockedBy {
+			ids[i] = paint.paint(ansiCyan, id)
+		}
+		fmt.Fprintf(&b, "blocked by %s\n", strings.Join(ids, ", "))
+	}
+	return b.String()
+}
+
+// showBodySection is the task's own body text, with a blank line before
+// it, or nothing when the task has no body.
+func showBodySection(t *board.Task) string {
+	if t.Body == "" {
+		return ""
+	}
+	return "\n" + t.Body + "\n"
+}
+
+// showNotesSection is the task's last note, with a blank line before it,
+// or nothing when the task has none.
+func showNotesSection(t *board.Task) string {
+	if t.LastNote == "" {
+		return ""
+	}
+	return "\nlast note: " + t.LastNote + "\n"
+}
+
+// showLinksSection is the task's outside references, by kind, from
+// `acs link`, or nothing when the task has none.
+func showLinksSection(t *board.Task) string {
+	if len(t.Links) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("links %s\n", strings.Join(linkList(t.Links), ", "))
+}
+
+// showTransitionsSection is the transitions open from the task's current
+// status, for actor a: a green line for one the actor can do now, a red
+// line and its reason for one that stops the actor at this time.
+func showTransitionsSection(p *board.Project, s *board.State, t *board.Task, a board.Actor, aerr error, paint painter) string {
+	var b strings.Builder
+	b.WriteString("\n")
+	if aerr != nil {
+		fmt.Fprintf(&b, "transitions: %v\n", aerr)
+		return b.String()
+	}
+	fmt.Fprintf(&b, "%s\n", paint.paint(ansiBold, fmt.Sprintf("transitions for %s:", a)))
+	opts := p.Options(s, t, a)
+	if len(opts) == 0 {
+		b.WriteString("  none: this status has no transitions\n")
+	}
+	for _, o := range opts {
+		who := strings.Join(o.Transition.Restrict, ", ")
+		if o.Transition.On != "" {
+			who = strings.TrimPrefix(who+", on "+o.Transition.On, ", ")
+		}
+		verb := "->"
+		if o.Verb != "" {
+			verb = o.Verb + " ->"
+		}
+		color := ansiGreen
+		if len(o.Blocked) > 0 {
+			color = ansiRed
+		}
+		fmt.Fprintln(&b, paint.paint(color, fmt.Sprintf("  %s %s  (%s)", verb, o.Transition.To, who)))
+		for _, reason := range o.Blocked {
+			fmt.Fprintln(&b, paint.paint(color, "       not now: "+reason))
+		}
+		for _, i := range o.Info {
+			fmt.Fprintf(&b, "       %s\n", i)
+		}
+	}
+	return b.String()
+}
+
+// showHistorySection is one dimmed line for each event of the task, in
+// the format [board.Describe] or [board.DescribeFull] gives it.
+func showHistorySection(t *board.Task, describe func(eventlog.Event) string, paint painter) string {
+	var b strings.Builder
+	b.WriteString("\nhistory:\n")
+	for _, e := range t.Events {
+		line := describe(e)
+		if e.ShortType() == board.TypeTaskAssumed {
+			line += " (" + assumptionState(t.Assumption(e.Seq())) + ")"
+		}
+		fmt.Fprintln(&b, paint.paint(ansiDim, "  "+line))
+	}
+	return b.String()
+}
