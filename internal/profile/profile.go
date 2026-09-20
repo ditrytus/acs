@@ -75,6 +75,19 @@ const (
 // Scopes lists the known agent scopes.
 var Scopes = []string{ScopeTask, ScopeProject}
 
+// Cwd values that an [Agent] can declare. CwdTask is the default: a session
+// starts in the task's own worktree. CwdRoot is for an agent type, such as a
+// deployer, whose session must reach the project root instead — where the
+// board, the profile and the briefs are — even for a task that has a
+// worktree of its own.
+const (
+	CwdTask = "task"
+	CwdRoot = "root"
+)
+
+// CwdModes lists the known agent cwd values.
+var CwdModes = []string{CwdTask, CwdRoot}
+
 // KnownActions lists the action names the engine parses. Some of them run
 // now; the others parse but refuse with "not implemented yet" until their
 // own task builds them.
@@ -115,19 +128,30 @@ type Tracker struct {
 
 // An Agent is one agent type. Limit caps how many tasks may count against
 // the type at once, across every workflow; nil means no limit. Scope is
-// [ScopeTask] or [ScopeProject]; the empty value means [ScopeTask].
+// [ScopeTask] or [ScopeProject]; the empty value means [ScopeTask]. Cwd is
+// [CwdTask] or [CwdRoot]; the empty value means [CwdTask]. See
+// [Agent.CwdMode].
 type Agent struct {
 	Model   string `yaml:"model"`
 	Prompt  string `yaml:"prompt"`
 	Harness string `yaml:"harness"`
 	Limit   *int   `yaml:"limit"`
 	Scope   string `yaml:"scope"`
+	Cwd     string `yaml:"cwd"`
 }
 
 // IsProjectScope reports whether a serves the whole project rather than one
 // task at a time: its Scope is [ScopeProject].
 func (a Agent) IsProjectScope() bool {
 	return a.Scope == ScopeProject
+}
+
+// CwdMode returns a's cwd value, or [CwdTask] if a names none.
+func (a Agent) CwdMode() string {
+	if a.Cwd == "" {
+		return CwdTask
+	}
+	return a.Cwd
 }
 
 // A Resource is one shared resource type.
@@ -345,6 +369,9 @@ func (p *Profile) Validate() error {
 		}
 		if a.Scope != "" && !slices.Contains(Scopes, a.Scope) {
 			add("agents.%s: scope %q is not known (known: %s)", name, a.Scope, strings.Join(Scopes, ", "))
+		}
+		if a.Cwd != "" && !slices.Contains(CwdModes, a.Cwd) {
+			add("agents.%s: cwd %q is not known (known: %s)", name, a.Cwd, strings.Join(CwdModes, ", "))
 		}
 	}
 	for name, r := range p.Resources {

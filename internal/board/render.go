@@ -232,7 +232,11 @@ func Describe(e eventlog.Event) string {
 	case TypeSessionSpawned:
 		var d SessionSpawned
 		_ = e.DecodeData(&d)
-		return fmt.Sprintf("%s spawned %s's session on **%s**: %s on %s (%s)", head, d.Agent, e.Subject, d.Name, d.Backend, d.Ref)
+		s := fmt.Sprintf("%s spawned %s's session on **%s**: %s on %s (%s)", head, d.Agent, e.Subject, d.Name, d.Backend, d.Ref)
+		if d.Cwd != "" {
+			s += ": " + d.Cwd
+		}
+		return s
 	case TypeSessionClosed:
 		var d SessionClosed
 		_ = e.DecodeData(&d)

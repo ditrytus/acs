@@ -14,6 +14,7 @@ import (
 
 	"github.com/ditrytus/acs/internal/eventlog"
 	"github.com/ditrytus/acs/internal/harness"
+	"github.com/ditrytus/acs/internal/profile"
 )
 
 // lookPath is [exec.LookPath], as a variable so that [chooseBackend] can
@@ -64,11 +65,42 @@ type SpawnPlan struct {
 	Env            map[string]string
 }
 
+// SpawnCwd resolves the working directory for the session that owns the
+// status named status, for the --cwd flag of [Project.Spawn] and for
+// [Project.agentSpawnAction], which share this decision.
+//
+// explicit, when it is not empty, always wins: an --cwd flag on the CLI.
+// Without it, the status owner's agent type decides.
+//
+// [profile.CwdRoot] always gives the project root. A worktree that t
+// already has does not change this: a deployer must reach the project's
+// own board and profile, not a task's code.
+//
+// [profile.CwdTask], the default, gives, in this order:
+//
+//  1. t's own Workdir.
+//  2. the project's own configured workdir, [Project.workdirOrRoot].
+//  3. the project root, if the project names no workdir either.
+func (p *Project) SpawnCwd(t *Task, status, explicit string) string {
+	if explicit != "" {
+		return explicit
+	}
+	owner := p.Profile.Workflows[t.Workflow].Statuses[status].Owner
+	if p.Profile.Agents[owner].CwdMode() == profile.CwdRoot {
+		return p.Root
+	}
+	if t.Workdir != "" {
+		return t.Workdir
+	}
+	return p.workdirOrRoot()
+}
+
 // PlanSpawn resolves the session that owns task t's current status: its
 // name, its model, its prompt, and the environment it must start with. cwd
-// is the task's worktree, and it must already exist; PlanSpawn does not
-// create it. permissionMode defaults to the harness's own default if it is
-// empty, and it must otherwise be one the harness accepts.
+// is the session's working directory, resolved by [Project.SpawnCwd], and it
+// must already exist; PlanSpawn does not create it. permissionMode defaults
+// to the harness's own default if it is empty, and it must otherwise be one
+// the harness accepts.
 func (p *Project) PlanSpawn(t *Task, cwd, permissionMode string) (SpawnPlan, error) {
 	if cwd == "" {
 		return SpawnPlan{}, errors.New("spawn needs a working directory: the task's worktree")
@@ -389,7 +421,7 @@ func (p *Project) recordSpawned(a Actor, taskID string, plan SpawnPlan, res Spaw
 			return nil, err
 		}
 		e, err := p.event(a, TypeSessionSpawned, taskID, SessionSpawned{
-			Agent: plan.Agent, Name: plan.SessionName, Backend: res.Backend, Ref: res.Ref,
+			Agent: plan.Agent, Name: plan.SessionName, Backend: res.Backend, Ref: res.Ref, Cwd: plan.Cwd,
 		})
 		if err != nil {
 			return nil, err

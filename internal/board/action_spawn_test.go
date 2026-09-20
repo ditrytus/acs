@@ -244,19 +244,25 @@ func TestAgentSpawnActionSkipsWhenWipLimitRefusesTheMove(t *testing.T) {
 // agent.spawn on the same transition, so a test can check that agent.spawn,
 // last in the list, sees the workdir that worktree.create made earlier in
 // it, before any move event exists to fold it onto the task the usual way.
+// "rollout" is owned by deployer, a cwd: root agent type, reached from
+// "started" while the task still carries the workdir "started" made: a
+// test can then prove that cwd: root ignores it.
 const agentSpawnGitProfileYAML = `
 profile: agent-spawn-git
 harness: fake-harness
 agents:
   developer: {model: ""}
+  deployer:  {model: "", cwd: root}
 task_types: {feature: delivery}
 workflows:
   delivery:
     statuses:
       new:     {category: todo,   owner: coordinator}
       started: {category: active, owner: developer, instance: new}
+      rollout: {category: active, owner: deployer,  instance: new}
     transitions:
       - {from: new, to: started, restrict: [coordinator, human], actions: [branch.create, worktree.create, agent.spawn]}
+      - {from: started, to: rollout, restrict: [developer, human], actions: [agent.spawn]}
 `
 
 // agentSpawnGitProject is [actionProject], with a profile that also spawns
@@ -286,6 +292,9 @@ func agentSpawnGitProject(t *testing.T) (p *Project, repo string) {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(profileDir, "agents", "developer.md"), []byte("developer prose\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(profileDir, "agents", "deployer.md"), []byte("deployer prose\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	abs, err := filepath.Abs(path)
@@ -320,5 +329,60 @@ func TestAgentSpawnActionUsesTheWorkdirWorktreeCreateMadeInTheSameList(t *testin
 	}
 	if b.startPlan.Cwd != moved.Workdir {
 		t.Errorf("Start got Cwd = %q, want the workdir worktree.create made in the same list: %q", b.startPlan.Cwd, moved.Workdir)
+	}
+}
+
+// TestAgentSpawnActionCwdRootIgnoresTheTaskWorkdir is the ACS-56 regression:
+// a task moving from "started" (developer, cwd: task) into "rollout"
+// (deployer, cwd: root) already carries the workdir "started" made. A
+// deployer must reach the project root, where the board and the profile
+// are, not that leftover code worktree.
+func TestAgentSpawnActionCwdRootIgnoresTheTaskWorkdir(t *testing.T) {
+	p, _ := agentSpawnGitProject(t)
+	b := &fakeBackend{name: "fake", startRef: "workspace:1"}
+	p.spawnBackend = b
+	task := mustCreate(t, p, "work")
+
+	moved, err := p.MoveTask(coordinator, Move{ID: task.ID, To: "started"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if moved.Workdir == "" || moved.Workdir == p.Root {
+		t.Fatalf("want a task workdir distinct from the project root %q, got %q", p.Root, moved.Workdir)
+	}
+
+	b.startCalled = false
+	moved, err = p.MoveTask(developer, Move{ID: task.ID, To: "rollout"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !b.startCalled {
+		t.Fatal("agent.spawn did not start a session")
+	}
+	if b.startPlan.Cwd != p.Root {
+		t.Errorf("Start got Cwd = %q, want the project root %q: cwd: root must win although the task has a workdir", b.startPlan.Cwd, p.Root)
+	}
+	if moved.Workdir == "" {
+		t.Error("the task's own workdir must stay recorded; cwd: root only changes where the session starts")
+	}
+}
+
+// TestSpawnCwdExplicitOverridesEitherMode proves that an explicit cwd (acs
+// spawn --cwd) wins over both an agent type's own cwd: task and its cwd:
+// root.
+func TestSpawnCwdExplicitOverridesEitherMode(t *testing.T) {
+	p, _ := agentSpawnGitProject(t)
+	task := mustCreate(t, p, "work")
+	moved, err := p.MoveTask(coordinator, Move{ID: task.ID, To: "started"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	explicit := t.TempDir()
+	if got := p.SpawnCwd(moved, "started", explicit); got != explicit {
+		t.Errorf("cwd: task with an explicit cwd = %q, want %q", got, explicit)
+	}
+	if got := p.SpawnCwd(moved, "rollout", explicit); got != explicit {
+		t.Errorf("cwd: root with an explicit cwd = %q, want %q", got, explicit)
 	}
 }

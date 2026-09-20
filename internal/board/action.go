@@ -377,8 +377,11 @@ func (p *Project) resolveBackend(name string) (Backend, error) {
 // human, coordinator, system, a project-scope agent type, or a status with
 // no owner — the action passes and does nothing: spawning is only ever for
 // a task-scope agent type's own session, never the coordinator's or the
-// architect's. The working directory is t.Workdir, or the project's own
-// workdir (or its root, if that is unset too) when the task has none.
+// architect's. The working directory comes from [Project.SpawnCwd], with no
+// explicit override: to's owner decides it, by its own cwd mode, not
+// whatever t.Workdir happens to hold — a task can carry a code worktree
+// from an earlier status and still move into one a root-cwd agent type
+// owns.
 //
 // agentSpawnAction shares [Project.spawnSession] with [Project.Spawn]: by
 // the time it returns, a session it started is already recorded, under the
@@ -397,10 +400,7 @@ func (p *Project) agentSpawnAction(a Actor, t *Task, to string) (ActionRan, []ac
 
 	target := *t
 	target.Status = to
-	cwd := t.Workdir
-	if cwd == "" {
-		cwd = p.workdirOrRoot()
-	}
+	cwd := p.SpawnCwd(t, to, "")
 
 	res, err := p.spawnSession(context.Background(), a, p.chooseSpawnBackend(), &target, cwd, "", false)
 	if err != nil {
