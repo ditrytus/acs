@@ -92,6 +92,15 @@ message only rings the bell. If the session is gone, start a fresh
 session instead, and say so: it begins with no context, so point it at
 the board to read the task's full history.
 
+## Your prompt over time
+
+If an `acs` command tells you that your prompt changed, run `acs prompt
+--diff`, read it, then `acs prompt --ack`.
+
+After a compaction the engine prints what changed in your prompt since
+you started, and where your wait stands. Trust that message and the
+board over your summary.
+
 
 This workflow adds nothing of its own to the root's coordinator prose: a
 human starts and reviews every task directly, with no separate approval

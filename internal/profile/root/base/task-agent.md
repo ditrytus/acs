@@ -27,3 +27,7 @@ board for the fact.
 
 If an `acs` command tells you that your prompt changed, run `acs prompt
 --diff`, read it, then `acs prompt --ack`.
+
+After a compaction the engine prints what changed in your prompt since
+you started, and where your wait stands. Trust that message and the
+board over your summary.
