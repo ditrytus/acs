@@ -39,13 +39,14 @@ var commands []command
 
 func init() {
 	commands = []command{
-		{"init", "--name N --prefix P --profile REF", "Make a directory a project root and start its log", runInit},
+		{"init", "--name N --prefix P --profile REF [--workdir DIR] [--knowledge DIR]", "Make a directory a project root, and, with --profile, a project profile that extends it", runInit},
 		{"create", "--title T [--type T] [--blocked-by IDS] [--body TEXT] [--priority N]", "Record a new task", runCreate},
 		{"edit", "ID [--title T] [--body B | --body-file F] [--blocked-by IDS | --add-blocker ID | --remove-blocker ID] [--priority N]", "Change the title, the body, the blockers or the priority of a task", runEdit},
 		{"list", "[-o table|yaml|json|csv|mermaid] [--full] [--all]", "Show all the tasks and their statuses", runList},
 		{"show", "ID [-o text|yaml|json] [--history-full] [--sections LIST] [--color auto|always|never]", "Show one task and the transitions that you can do", runShow},
 		{"prompt", "ID | --role TYPE [--status S]", "Print the composed prompt of a task's owner, or of a role", runPrompt},
 		{"spawn", "ID [--cwd DIR] [--permission-mode MODE]", "Start, or reuse, the session that owns a task's current status", runSpawn},
+		{"start", "TYPE [--permission-mode MODE] [--force-new]", "Start the coordinator, or another project-scope agent type, from the composed prompt (a human only)", runStart},
 		{"dashboard", "[--port N] [--open]", "Serve the project as a web page and a JSON API, for the human only", runDashboard},
 		{"move", "ID STATUS [--note TEXT] [--force]", "Move a task to a different status", runMove},
 		{"ask", "ID [--blocked-by OTHER-ID] [TEXT]", "Wait on a decision, or on another task", runAsk},
