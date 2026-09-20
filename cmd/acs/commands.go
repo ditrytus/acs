@@ -476,6 +476,9 @@ func runSpawn(dir string, args []string) error {
 		verb = "not started (ACS_BACKEND=none)"
 	}
 	fmt.Printf("%s: %s %s on %s (harness %s, %s)\n", res.Plan.SessionName, verb, res.Ref, res.Backend, res.Plan.Harness, res.Plan.Cwd)
+	if res.Warning != "" {
+		fmt.Fprintf(os.Stderr, "acs spawn: warning: %s\n", res.Warning)
+	}
 	if !res.Confirmed {
 		if res.ConfirmError != nil {
 			fmt.Fprintf(os.Stderr, "acs spawn: warning: could not confirm the session: %v\n", res.ConfirmError)

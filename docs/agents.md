@@ -55,6 +55,38 @@ Code, `AskUserQuestion`, with a `--disallowedTools` flag. The only way
 such a session can ask a human anything is `acs ask`, which the board
 shows; see [Interrupts](concepts.md#interrupts).
 
+## Workspace groups
+
+On the cmux backend, every session a project spawns opens under one
+workspace group in the sidebar. A project's sessions then sit together,
+instead of scattering among everything else cmux has open. `acs.yaml`
+names the group: `backends: {cmux: {group: NAME}}`. With no `backends`
+section at all, the group is the project's own name; `group: ""` turns
+grouping off. The Terminal.app backend ignores this option.
+
+A group needs an anchor workspace to be made from — in cmux, a group's
+header is its anchor's own sidebar row. `acs` picks the anchor from the
+caller's own place. Only a session of a project-scope agent type with
+`watch: true` (the coordinator, in a personal profile) can anchor a
+group: the session running the `acs spawn` call itself, or the
+`agent.spawn` action behind it. A human running `acs spawn` by hand, or a
+task-scope agent's own session, never anchors a group.
+
+With this in place, spawning works like this:
+
+- A group of that name already exists: the new session joins it.
+- No group of that name exists, but the caller can anchor one: `acs`
+  creates it from the caller's own workspace, adds the project's other
+  live sessions to it, then adds the new one too.
+- No group, and no anchor: the session starts ungrouped, with a warning
+  on stderr; the spawn itself still succeeds.
+- Any cmux command along the way that fails is the same case: a warning,
+  never a failed spawn.
+
+`acs` never deletes a group, and never moves the coordinator's or the
+architect's own workspace into one by any means other than becoming an
+anchor.
+
 ## Spawning a session
 
 `acs spawn ID` starts, or finds, the session that owns task `ID`'s

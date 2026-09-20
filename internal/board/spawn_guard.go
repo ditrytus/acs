@@ -26,8 +26,8 @@ func (guardBackend) Find(context.Context, string) (string, bool, error) {
 }
 
 // Start always fails with [errRealSpawnBackendInTest].
-func (guardBackend) Start(context.Context, SpawnPlan) (string, error) {
-	return "", errRealSpawnBackendInTest
+func (guardBackend) Start(context.Context, SpawnPlan) (StartResult, error) {
+	return StartResult{}, errRealSpawnBackendInTest
 }
 
 // Confirm always fails with [errRealSpawnBackendInTest].
@@ -38,4 +38,13 @@ func (guardBackend) Confirm(context.Context, string) (bool, error) {
 // Close always fails with [errRealSpawnBackendInTest].
 func (guardBackend) Close(context.Context, string) (string, error) {
 	return "", errRealSpawnBackendInTest
+}
+
+// CallerRef always reports that it cannot tell: unlike the other methods,
+// this is not itself a real backend call to guard against, since it never
+// starts, finds or closes anything — a caller that reached only this one
+// gets a harmless "no anchor" answer, and the guard still catches it the
+// moment it calls Start.
+func (guardBackend) CallerRef() (string, bool) {
+	return "", false
 }

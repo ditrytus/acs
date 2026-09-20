@@ -152,13 +152,17 @@ func spawnableTask(t *testing.T, p *Project, status string) *Task {
 type fakeBackend struct {
 	name string
 
-	findRef, startRef       string
-	findFound, confirmOK    bool
-	findErr, startErr       error
-	confirmErr              error
-	findCalled, startCalled bool
-	confirmCalled           bool
-	startPlan               SpawnPlan
+	findRef, startRef        string
+	startGroup, startWarning string
+	findFound, confirmOK     bool
+	findErr, startErr        error
+	confirmErr               error
+	findCalled, startCalled  bool
+	confirmCalled            bool
+	startPlan                SpawnPlan
+
+	callerRef string
+	callerOK  bool
 
 	closeResult string
 	closeErr    error
@@ -173,9 +177,12 @@ func (f *fakeBackend) Find(context.Context, string) (string, bool, error) {
 	return f.findRef, f.findFound, f.findErr
 }
 
-func (f *fakeBackend) Start(_ context.Context, plan SpawnPlan) (string, error) {
+func (f *fakeBackend) Start(_ context.Context, plan SpawnPlan) (StartResult, error) {
 	f.startCalled, f.startPlan = true, plan
-	return f.startRef, f.startErr
+	if f.startErr != nil {
+		return StartResult{}, f.startErr
+	}
+	return StartResult{Ref: f.startRef, Group: f.startGroup, Warning: f.startWarning}, nil
 }
 
 func (f *fakeBackend) Confirm(context.Context, string) (bool, error) {
@@ -186,6 +193,10 @@ func (f *fakeBackend) Confirm(context.Context, string) (bool, error) {
 func (f *fakeBackend) Close(_ context.Context, ref string) (string, error) {
 	f.closeCalled, f.closeRef = true, ref
 	return f.closeResult, f.closeErr
+}
+
+func (f *fakeBackend) CallerRef() (string, bool) {
+	return f.callerRef, f.callerOK
 }
 
 func TestPlanSpawn(t *testing.T) {
@@ -219,6 +230,68 @@ func TestPlanSpawn(t *testing.T) {
 		if plan.Env[k] != v {
 			t.Errorf("Env[%s] = %q, want %q", k, plan.Env[k], v)
 		}
+	}
+}
+
+// TestGroupPlanFillsTheAnchorOnlyForAWatchingProjectScopeCaller is the
+// acceptance criterion for the anchor: [Project.groupPlan] asks the
+// backend's own [Backend.CallerRef] for it only when the process actually
+// running is a session of a project-scope agent type with watch: true
+// (testdata/spawn/profile.yaml's coordinator) — not for a task-scope
+// agent, not for a human (empty ACS_AGENT), and not for an agent type the
+// profile does not know at all. It reads this fresh from ACS_AGENT
+// ([Project.getenv]), not from any Actor value, because a triggered move
+// always logs "system" regardless of who ran the poll that fired it.
+func TestGroupPlanFillsTheAnchorOnlyForAWatchingProjectScopeCaller(t *testing.T) {
+	p := spawnProject(t)
+	b := &fakeBackend{name: "fake", callerRef: "workspace:1", callerOK: true}
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	cases := []struct {
+		name     string
+		acsAgent string
+		want     string
+	}{
+		{"a watching project-scope agent gets the anchor", "coordinator", "workspace:1"},
+		{"a task-scope agent gets none", "developer", ""},
+		{"a human (no ACS_AGENT) gets none", "", ""},
+		{"an agent type the profile does not know gets none", "nobody", ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			p.getenv = func(k string) string {
+				if k == "ACS_AGENT" {
+					return c.acsAgent
+				}
+				return ""
+			}
+			_, anchor, _ := p.groupPlan(b, s)
+			if anchor != c.want {
+				t.Errorf("anchor = %q, want %q", anchor, c.want)
+			}
+		})
+	}
+}
+
+// TestGroupPlanSkipsEverythingWhenGroupingIsOff proves that group == ""
+// (acs.yaml's group: "") short-circuits groupPlan entirely: no anchor, no
+// members, and no call to the backend's CallerRef at all.
+func TestGroupPlanSkipsEverythingWhenGroupingIsOff(t *testing.T) {
+	p := spawnProject(t)
+	p.Config.Backends = map[string]map[string]string{"fake": {"group": ""}}
+	b := &fakeBackend{name: "fake", callerRef: "workspace:1", callerOK: true}
+	p.getenv = func(string) string { return "coordinator" }
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	group, anchor, members := p.groupPlan(b, s)
+	if group != "" || anchor != "" || members != nil {
+		t.Errorf("groupPlan = %q, %q, %v, want all empty", group, anchor, members)
 	}
 }
 
@@ -329,6 +402,46 @@ func TestSpawnRecordsASessionSpawnedEvent(t *testing.T) {
 	want := Session{Agent: "developer", Name: res.Plan.SessionName, Backend: "fake", Ref: "workspace:20"}
 	if tt.Sessions[0] != want {
 		t.Errorf("recorded session = %+v, want %+v", tt.Sessions[0], want)
+	}
+}
+
+// TestSpawnRecordsTheGroupTheBackendReports proves the wiring end to end:
+// [Project.decideAndSpawn] hands the backend a plan with the project's
+// default group name (no backends section at all, in testdata/spawn's
+// acs.yaml), and once the backend reports back which group the session
+// actually joined, the session.spawned event records it.
+func TestSpawnRecordsTheGroupTheBackendReports(t *testing.T) {
+	p := spawnProject(t)
+	task := spawnableTask(t, p, "in-progress")
+	b := &fakeBackend{name: "fake", startRef: "workspace:22", startGroup: "test", confirmOK: true}
+
+	if _, err := p.Spawn(context.Background(), developer, b, task, t.TempDir(), "", false); err != nil {
+		t.Fatal(err)
+	}
+	if b.startPlan.Group != "test" {
+		t.Errorf("Start got Group = %q, want the project's own name (no backends section is configured)", b.startPlan.Group)
+	}
+
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var found bool
+	for _, e := range s.Tasks[task.ID].Events {
+		if e.ShortType() != TypeSessionSpawned {
+			continue
+		}
+		var d SessionSpawned
+		if err := e.DecodeData(&d); err != nil {
+			t.Fatal(err)
+		}
+		found = true
+		if d.Group != "test" {
+			t.Errorf("session.spawned Group = %q, want %q", d.Group, "test")
+		}
+	}
+	if !found {
+		t.Fatal("no session.spawned event")
 	}
 }
 
@@ -630,6 +743,9 @@ func TestChooseBackendGuardsATestThatSetNoBackend(t *testing.T) {
 	if _, err := b.Start(context.Background(), SpawnPlan{}); !errors.Is(err, errRealSpawnBackendInTest) {
 		t.Errorf("Start err = %v, want errRealSpawnBackendInTest", err)
 	}
+	if _, ok := b.CallerRef(); ok {
+		t.Error("CallerRef must report false for guardBackend")
+	}
 	if _, err := b.Confirm(context.Background(), "ref"); !errors.Is(err, errRealSpawnBackendInTest) {
 		t.Errorf("Confirm err = %v, want errRealSpawnBackendInTest", err)
 	}
@@ -649,14 +765,15 @@ func TestNoneBackendStartsNothingAndReturnsAFreshReference(t *testing.T) {
 		t.Errorf("Find = %v, %v, want false, nil", found, err)
 	}
 
-	ref1, err := b.Start(context.Background(), SpawnPlan{})
+	started1, err := b.Start(context.Background(), SpawnPlan{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	ref2, err := b.Start(context.Background(), SpawnPlan{})
+	started2, err := b.Start(context.Background(), SpawnPlan{})
 	if err != nil {
 		t.Fatal(err)
 	}
+	ref1, ref2 := started1.Ref, started2.Ref
 	if ref1 == ref2 {
 		t.Errorf("Start returned the same reference twice: %q", ref1)
 	}

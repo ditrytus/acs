@@ -284,6 +284,9 @@ func describe(e eventlog.Event, cut func(string) string) string {
 		var d SessionSpawned
 		_ = e.DecodeData(&d)
 		s := fmt.Sprintf("%s spawned %s's session on **%s**: %s on %s (%s)", head, d.Agent, e.Subject, d.Name, d.Backend, d.Ref)
+		if d.Group != "" {
+			s += fmt.Sprintf(" in group %q", d.Group)
+		}
 		if d.Cwd != "" {
 			s += ": " + cut(d.Cwd)
 		}

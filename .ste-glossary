@@ -120,3 +120,7 @@ project-scope
 task-scope
 generator
 leaf
+anchor
+anchors
+workspace
+workspaces

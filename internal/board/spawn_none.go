@@ -41,8 +41,14 @@ func (NoneBackend) Find(context.Context, string) (string, bool, error) {
 }
 
 // Start starts nothing, and returns a fresh reference, "none:<n>".
-func (NoneBackend) Start(context.Context, SpawnPlan) (string, error) {
-	return fmt.Sprintf("none:%d", noneRefCounter.Add(1)), nil
+func (NoneBackend) Start(context.Context, SpawnPlan) (StartResult, error) {
+	return StartResult{Ref: fmt.Sprintf("none:%d", noneRefCounter.Add(1))}, nil
+}
+
+// CallerRef always reports that it cannot tell: [NoneBackend] never really
+// runs inside any place of its own.
+func (NoneBackend) CallerRef() (string, bool) {
+	return "", false
 }
 
 // Confirm always reports true: [NoneBackend.Start] never really starts

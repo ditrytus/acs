@@ -68,6 +68,24 @@ type SpawnPlan struct {
 	PromptText     string
 	Message        string
 	Env            map[string]string
+
+	// Group is the name of the workspace group this session's spawn should
+	// join, from [Config.GroupName]; "" if grouping is off for the chosen
+	// backend. A backend with no notion of a workspace group ignores it.
+	Group string
+
+	// Anchor is the chosen backend's own reference for the caller's own
+	// place ([Backend.CallerRef]), filled only when the real caller is a
+	// session of a project-scope agent type with watch: true; empty for
+	// any other caller, or when the backend cannot tell. See
+	// [Project.groupPlan].
+	Anchor string
+
+	// GroupMembers are the backend references of the project's other live
+	// sessions with the same backend, for a backend that must create Group
+	// fresh from Anchor and wants its existing sessions in it too. Empty
+	// when Group is "".
+	GroupMembers []string
 }
 
 // SpawnCwd resolves the working directory for the session that owns the
@@ -185,9 +203,9 @@ type Backend interface {
 	// Find looks for a running session titled title. found is false if the
 	// backend found no match, or if it cannot search at all.
 	Find(ctx context.Context, title string) (ref string, found bool, err error)
-	// Start launches the session that plan describes and returns a
-	// reference to it. The reference's form is backend-specific.
-	Start(ctx context.Context, plan SpawnPlan) (ref string, err error)
+	// Start launches the session that plan describes. The reference's form
+	// is backend-specific.
+	Start(ctx context.Context, plan SpawnPlan) (StartResult, error)
 	// Confirm checks, best-effort, that ref is running. confirmed is false
 	// if the backend could not tell, which is not by itself an error that
 	// [Project.Spawn] returns: the session may still be starting, or the
@@ -197,6 +215,19 @@ type Backend interface {
 	// [CloseClosed], [CloseGone] or [CloseCannotClose]; none of the three is
 	// itself an error, only a genuine failure to ask the backend is.
 	Close(ctx context.Context, ref string) (result string, err error)
+	// CallerRef reports the backend's own reference for the calling
+	// process's own place (the workspace, window or session it runs
+	// inside), if it can tell at all. ok is false when it cannot: a
+	// backend with no such notion, or a caller that is not itself running
+	// inside one of the backend's own places.
+	CallerRef() (ref string, ok bool)
+}
+
+// A StartResult is what [Backend.Start] returns for a session it started.
+type StartResult struct {
+	Ref     string // the backend's own reference for the new session
+	Group   string // the workspace group name the session actually joined, "" if it started ungrouped
+	Warning string // a non-fatal warning about starting it, "" if there is none
 }
 
 // CloseResult values that a session.closed event records. [Backend.Close]
@@ -220,6 +251,8 @@ type SpawnResult struct {
 	Backend      string
 	Reused       bool
 	Ref          string
+	Group        string // the workspace group name the session joined, "" if none
+	Warning      string // a non-fatal warning from starting the session, "" if there is none
 	Confirmed    bool
 	ConfirmError error
 }
@@ -279,6 +312,67 @@ func liveSession(t *Task, agent string, now time.Time) (ref string, live bool) {
 		return last.Ref, true
 	}
 	return "", false
+}
+
+// liveSessionRefs returns the backend references of every live session in s
+// whose last recorded backend is named backend, across every task: the
+// siblings a backend that must create a workspace group fresh adds to it
+// alongside the caller's own anchor. See [liveSession] for what "live"
+// means. The result is ordered by task, then by agent type, so it is the
+// same from one call to the next.
+func liveSessionRefs(s *State, backend string, now time.Time) []string {
+	var refs []string
+	for _, id := range s.Order {
+		t := s.Tasks[id]
+		lastByAgent := map[string]*spawnRecord{}
+		var agents []string
+		for _, sp := range spawnRecords(t.Events) {
+			if _, ok := lastByAgent[sp.Agent]; !ok {
+				agents = append(agents, sp.Agent)
+			}
+			lastByAgent[sp.Agent] = sp
+		}
+		slices.Sort(agents)
+		for _, agent := range agents {
+			if lastByAgent[agent].Backend != backend {
+				continue
+			}
+			if ref, live := liveSession(t, agent, now); live {
+				refs = append(refs, ref)
+			}
+		}
+	}
+	return refs
+}
+
+// groupPlan resolves the [SpawnPlan.Group], [SpawnPlan.Anchor] and
+// [SpawnPlan.GroupMembers] fields that b.Start uses to keep every session
+// of the project under one workspace group in the backend b names. group
+// comes from [Config.GroupName]; "" turns grouping off, and skips the rest.
+//
+// anchor is b's own reference for the caller's own place
+// ([Backend.CallerRef]), filled only when the process actually running
+// this call is a session of a project-scope agent type with watch: true —
+// read fresh from ACS_AGENT in the environment, not from the actor a
+// triggered move logs (always "system", regardless of who ran the poll
+// that fired it): acs wait --poll runs [Project.Poll] in the same process,
+// never a subprocess, so ACS_AGENT in the environment still names the real
+// caller even then.
+func (p *Project) groupPlan(b Backend, s *State) (group, anchor string, members []string) {
+	group = p.Config.GroupName(b.Name())
+	if group == "" {
+		return "", "", nil
+	}
+	getenv := p.getenv
+	if getenv == nil {
+		getenv = os.Getenv
+	}
+	if ag, ok := p.Profile.Agents[getenv("ACS_AGENT")]; ok && ag.IsProjectScope() && ag.Watch {
+		if ref, ok := b.CallerRef(); ok {
+			anchor = ref
+		}
+	}
+	return group, anchor, liveSessionRefs(s, b.Name(), p.Log.Now())
 }
 
 // spawnLockPath returns the path of the advisory lock file that serializes
@@ -370,14 +464,18 @@ func (p *Project) spawnSession(ctx context.Context, a Actor, b Backend, t *Task,
 // log fresh (a task that is not in the log yet, built by a caller for a
 // dry run, simply has no live session), decides with [liveSession], asks b
 // to find one by title for a status with instance: reuse, and starts a new
-// session, recording it, only if both say no. forceNew skips both checks.
+// session, recording it, only if both say no. forceNew skips both checks,
+// but not the fold itself: [Project.groupPlan] needs it regardless.
 func (p *Project) decideAndSpawn(ctx context.Context, a Actor, b Backend, t *Task, plan SpawnPlan, forceNew bool) (SpawnResult, error) {
 	res := SpawnResult{Plan: plan, Backend: b.Name()}
 
+	s, err := p.State()
+	if err != nil {
+		return SpawnResult{}, err
+	}
+
 	if !forceNew {
-		if s, err := p.State(); err != nil {
-			return SpawnResult{}, err
-		} else if task, err := s.Task(t.ID); err == nil {
+		if task, err := s.Task(t.ID); err == nil {
 			if ref, live := liveSession(task, plan.Agent, p.Log.Now()); live {
 				res.Reused, res.Ref = true, ref
 				return res, nil
@@ -397,17 +495,19 @@ func (p *Project) decideAndSpawn(ctx context.Context, a Actor, b Backend, t *Tas
 		}
 	}
 
+	plan.Group, plan.Anchor, plan.GroupMembers = p.groupPlan(b, s)
+
 	if err := writeSpawnFiles(p.Root, plan); err != nil {
 		return SpawnResult{}, err
 	}
-	ref, startErr := b.Start(ctx, plan)
+	started, startErr := b.Start(ctx, plan)
 	if startErr != nil {
 		if err := p.recordSpawnFailed(a, t.ID, res.Backend); err != nil {
 			return SpawnResult{}, errors.Join(startErr, err)
 		}
 		return SpawnResult{}, startErr
 	}
-	res.Ref = ref
+	res.Ref, res.Group, res.Warning = started.Ref, started.Group, started.Warning
 	if err := p.recordSpawned(a, t.ID, plan, res); err != nil {
 		return SpawnResult{}, err
 	}
@@ -426,7 +526,7 @@ func (p *Project) recordSpawned(a Actor, taskID string, plan SpawnPlan, res Spaw
 			return nil, err
 		}
 		e, err := p.event(a, TypeSessionSpawned, taskID, SessionSpawned{
-			Agent: plan.Agent, Name: plan.SessionName, Backend: res.Backend, Ref: res.Ref, Cwd: plan.Cwd,
+			Agent: plan.Agent, Name: plan.SessionName, Backend: res.Backend, Ref: res.Ref, Cwd: plan.Cwd, Group: res.Group,
 		})
 		if err != nil {
 			return nil, err
