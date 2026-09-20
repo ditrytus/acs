@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
+	"time"
 
 	"github.com/ditrytus/acs/internal/eventlog"
 	"github.com/ditrytus/acs/internal/harness"
@@ -160,12 +162,19 @@ type Backend interface {
 	Close(ctx context.Context, ref string) (result string, err error)
 }
 
-// CloseResult values that [Backend.Close] reports, and that a session.closed
-// event records: none of the three is a failure.
+// CloseResult values that a session.closed event records. [Backend.Close]
+// reports [CloseClosed], [CloseGone] or [CloseCannotClose]; none of the
+// three is a failure. [Project.Spawn] and [Project.agentSpawnAction] record
+// [CloseFailed] themselves, without asking a [Backend], when [Backend.Start]
+// itself returns an error: the attempt is over, and the failure is real,
+// but the event still uses this shape, since it already says "a session
+// that this task had is no longer there" for the same reason the other
+// three do.
 const (
 	CloseClosed      = "closed"       // the backend closed the session now
 	CloseGone        = "gone"         // the session was already gone
 	CloseCannotClose = "cannot-close" // this backend has no way to close a session by reference
+	CloseFailed      = "failed"       // the backend could not start the session at all
 )
 
 // A SpawnResult tells what [Project.Spawn] did.
@@ -178,68 +187,198 @@ type SpawnResult struct {
 	ConfirmError error
 }
 
-// Spawn starts the session that owns task t's current status.
+// sessionLiveTimeout is how long a session.spawned event with no
+// session.started hook event yet still counts as live: the session may
+// simply still be starting up. Past it, with still no hook event at all,
+// [liveSession] counts the session as lost, so it does not block a new
+// spawn forever over a session that never got anywhere.
+const sessionLiveTimeout = 10 * time.Minute
+
+// liveSession reports whether task t already has a live session of agent
+// type agent: the log has a session.spawned record for it, with no later
+// session.ended (a hook) or session.closed (agents.close, or a spawn
+// [Project.recordSpawnFailed]) for that same session. A session.spawned
+// with no session.started hook event yet counts as live only within
+// [sessionLiveTimeout] of when it was recorded; a hook event of any other
+// kind (started, waiting or stopped) means the session did start, and it
+// stays live regardless of how long ago that was, until it ends or closes.
+// ref is the reference the log recorded for the session, "" if the spawn
+// attempt never got one (a fresh session.spawned with no hook event yet, or
+// [Project.recordSpawnFailed]'s own record, which is not live anyway).
 //
-// If the status has instance: reuse, Spawn first asks b to find a session
-// already titled with the plan's title; if it finds one, Spawn reports it as
-// reused and starts nothing, and records no event: nothing changed. Otherwise
-// Spawn writes the plan's prompt and launcher files under [PromptDir] and
-// asks b to start the session, records a session.spawned event, and asks b
-// to confirm it, best-effort: a confirmation failure is recorded on the
-// result, not returned as an error, because the session can still be
-// starting up.
-func (p *Project) Spawn(ctx context.Context, a Actor, b Backend, t *Task, cwd, permissionMode string) (SpawnResult, error) {
-	res, err := p.doSpawn(ctx, b, t, cwd, permissionMode)
-	if err != nil {
-		return SpawnResult{}, err
+// The match between a session.spawned record and its hook events is by
+// agent type and position, the same reasoning [sessionViews] uses: the
+// workflow never runs two sessions of one agent type on one task at once,
+// so the nth spawn record for an agent and the nth hook session for it are
+// the same session.
+func liveSession(t *Task, agent string, now time.Time) (ref string, live bool) {
+	var spawns []*spawnRecord
+	for _, sp := range spawnRecords(t.Events) {
+		if sp.Agent == agent {
+			spawns = append(spawns, sp)
+		}
 	}
-	if res.Reused {
-		return res, nil
+	if len(spawns) == 0 {
+		return "", false
 	}
-	if err := p.recordSpawned(a, t.ID, res.Plan, res); err != nil {
-		return SpawnResult{}, err
+	last := spawns[len(spawns)-1]
+	if last.Closed {
+		return "", false
 	}
-	res.Confirmed, res.ConfirmError = b.Confirm(ctx, res.Ref)
-	return res, nil
+
+	var hooks []*hookSession
+	for _, hs := range hookSessions(t.Events) {
+		if hs.agent == agent {
+			hooks = append(hooks, hs)
+		}
+	}
+	if i := len(spawns) - 1; i < len(hooks) {
+		if hooks[i].state == "ended" {
+			return "", false
+		}
+		return last.Ref, true
+	}
+	if now.Sub(last.spawnedAt) < sessionLiveTimeout {
+		return last.Ref, true
+	}
+	return "", false
 }
 
-// doSpawn does the work that starting or finding a session needs, without
-// recording the session.spawned event or confirming it. [Project.Spawn]
-// records the event itself, right after doSpawn returns, because it makes
-// its own log entry. [Project.agentSpawnAction] instead turns the result
-// into an actionExtra, so that the event commits atomically with the
-// action.ran event and the move, the same as agents.close's session.closed
-// events.
-func (p *Project) doSpawn(ctx context.Context, b Backend, t *Task, cwd, permissionMode string) (SpawnResult, error) {
+// spawnLockPath returns the path of the advisory lock file that serializes
+// every attempt to spawn task id's agent session: [Project.Spawn] and
+// [Project.agentSpawnAction] share it, so that two calls at the same moment
+// cannot both decide that no live session exists and both start one.
+func spawnLockPath(root, id, agent string) string {
+	return filepath.Join(root, PromptDir, "spawn-"+id+"-"+agent+".lock")
+}
+
+// withSpawnLock runs fn while holding the exclusive advisory lock at
+// [spawnLockPath] for id and agent, making it first if it is not there. The
+// lock is a plain file, separate from the event log's own lock, so that a
+// slow backend call inside fn (asking cmux to open a workspace, for
+// example) blocks only another spawn of the same task's agent, never a
+// different write to the log.
+func withSpawnLock(root, id, agent string, fn func() error) error {
+	dir := filepath.Dir(spawnLockPath(root, id, agent))
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	f, err := os.OpenFile(spawnLockPath(root, id, agent), os.O_CREATE|os.O_RDWR, 0o644)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
+		return fmt.Errorf("lock %s: %w", f.Name(), err)
+	}
+	defer syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
+	return fn()
+}
+
+// Spawn starts the session that owns task t's current status, or finds one
+// that already runs.
+//
+// Spawn first folds the log: if [liveSession] finds one already recorded for
+// the status's owner, Spawn reports it as found and starts nothing. Only if
+// none exists, and the status has instance: reuse, does Spawn ask b to find
+// a session already titled with the plan's title, for a session that a human
+// started by hand; if that finds one too, Spawn reports it and still starts
+// nothing. Otherwise Spawn writes the plan's prompt and launcher files under
+// [PromptDir] and asks b to start the session, records a session.spawned
+// event, and asks b to confirm it, best-effort: a confirmation failure is
+// recorded on the result, not returned as an error, because the session can
+// still be starting up. If b.Start itself fails, Spawn records a
+// session.closed event with the result [CloseFailed], so the next spawn is
+// not blocked by this one.
+//
+// forceNew skips both checks above and starts a session regardless: a human
+// restarting a session that hangs. Spawn refuses forceNew for anyone else.
+//
+// The whole decision, from the fold to the recorded event, runs under
+// [withSpawnLock], so that two calls to Spawn (or to [Project.agentSpawnAction],
+// which shares this code) at the same moment cannot both decide to start.
+func (p *Project) Spawn(ctx context.Context, a Actor, b Backend, t *Task, cwd, permissionMode string, forceNew bool) (SpawnResult, error) {
+	if forceNew && !a.IsHuman() {
+		return SpawnResult{}, errors.New("--force-new is for a human only: it starts a session although the log shows one is live")
+	}
+	return p.spawnSession(ctx, a, b, t, cwd, permissionMode, forceNew)
+}
+
+// spawnSession is [Project.Spawn]'s and [Project.agentSpawnAction]'s shared
+// implementation, without Spawn's forceNew authorization check: the action
+// never sets forceNew, so it needs none.
+func (p *Project) spawnSession(ctx context.Context, a Actor, b Backend, t *Task, cwd, permissionMode string, forceNew bool) (SpawnResult, error) {
 	plan, err := p.PlanSpawn(t, cwd, permissionMode)
 	if err != nil {
 		return SpawnResult{}, err
 	}
+
+	var res SpawnResult
+	err = withSpawnLock(p.Root, t.ID, plan.Agent, func() error {
+		var err error
+		res, err = p.decideAndSpawn(ctx, a, b, t, plan, forceNew)
+		return err
+	})
+	if err != nil {
+		return SpawnResult{}, err
+	}
+	if !res.Reused {
+		res.Confirmed, res.ConfirmError = b.Confirm(ctx, res.Ref)
+	}
+	return res, nil
+}
+
+// decideAndSpawn makes the found-or-start decision and, if it starts a
+// session, records it: the work [withSpawnLock] serializes. It folds the
+// log fresh (a task that is not in the log yet, built by a caller for a
+// dry run, simply has no live session), decides with [liveSession], asks b
+// to find one by title for a status with instance: reuse, and starts a new
+// session, recording it, only if both say no. forceNew skips both checks.
+func (p *Project) decideAndSpawn(ctx context.Context, a Actor, b Backend, t *Task, plan SpawnPlan, forceNew bool) (SpawnResult, error) {
 	res := SpawnResult{Plan: plan, Backend: b.Name()}
 
-	w := p.Profile.Workflows[t.Workflow]
-	if w.Statuses[t.Status].Instance == "reuse" {
-		ref, found, err := b.Find(ctx, plan.Title)
-		if err != nil {
-			return SpawnResult{}, fmt.Errorf("looking for an existing session: %w", err)
+	if !forceNew {
+		if s, err := p.State(); err != nil {
+			return SpawnResult{}, err
+		} else if task, err := s.Task(t.ID); err == nil {
+			if ref, live := liveSession(task, plan.Agent, p.Log.Now()); live {
+				res.Reused, res.Ref = true, ref
+				return res, nil
+			}
 		}
-		if found {
-			res.Reused, res.Ref = true, ref
-			return res, nil
+
+		w := p.Profile.Workflows[t.Workflow]
+		if w.Statuses[t.Status].Instance == "reuse" {
+			ref, found, err := b.Find(ctx, plan.Title)
+			if err != nil {
+				return SpawnResult{}, fmt.Errorf("looking for an existing session: %w", err)
+			}
+			if found {
+				res.Reused, res.Ref = true, ref
+				return res, nil
+			}
 		}
 	}
 
 	if err := writeSpawnFiles(p.Root, plan); err != nil {
 		return SpawnResult{}, err
 	}
-	if res.Ref, err = b.Start(ctx, plan); err != nil {
+	ref, startErr := b.Start(ctx, plan)
+	if startErr != nil {
+		if err := p.recordSpawnFailed(a, t.ID, res.Backend); err != nil {
+			return SpawnResult{}, errors.Join(startErr, err)
+		}
+		return SpawnResult{}, startErr
+	}
+	res.Ref = ref
+	if err := p.recordSpawned(a, t.ID, plan, res); err != nil {
 		return SpawnResult{}, err
 	}
 	return res, nil
 }
 
 // recordSpawned appends the session.spawned event for the session that
-// [Project.Spawn] just started.
+// [Project.decideAndSpawn] just started.
 func (p *Project) recordSpawned(a Actor, taskID string, plan SpawnPlan, res SpawnResult) error {
 	_, err := p.Log.Transact(func(events []eventlog.Event) ([]eventlog.Event, error) {
 		s, err := p.fold(events)
@@ -252,6 +391,29 @@ func (p *Project) recordSpawned(a Actor, taskID string, plan SpawnPlan, res Spaw
 		e, err := p.event(a, TypeSessionSpawned, taskID, SessionSpawned{
 			Agent: plan.Agent, Name: plan.SessionName, Backend: res.Backend, Ref: res.Ref,
 		})
+		if err != nil {
+			return nil, err
+		}
+		return []eventlog.Event{e}, nil
+	})
+	return p.explain(err)
+}
+
+// recordSpawnFailed appends a session.closed event with the result
+// [CloseFailed] after b.Start returned an error: [Project.decideAndSpawn]
+// never recorded a session.spawned event for the attempt, so this is its
+// only trace in the log, and it leaves [liveSession] with nothing to find,
+// so the next spawn is not blocked by it.
+func (p *Project) recordSpawnFailed(a Actor, taskID, backend string) error {
+	_, err := p.Log.Transact(func(events []eventlog.Event) ([]eventlog.Event, error) {
+		s, err := p.fold(events)
+		if err != nil {
+			return nil, err
+		}
+		if _, err := s.Task(taskID); err != nil {
+			return nil, err
+		}
+		e, err := p.event(a, TypeSessionClosed, taskID, SessionClosed{Backend: backend, Result: CloseFailed})
 		if err != nil {
 			return nil, err
 		}

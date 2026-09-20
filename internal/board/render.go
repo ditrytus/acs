@@ -220,6 +220,9 @@ func Describe(e eventlog.Event) string {
 	case TypeSessionClosed:
 		var d SessionClosed
 		_ = e.DecodeData(&d)
+		if d.Result == CloseFailed {
+			return fmt.Sprintf("%s could not start a session on **%s**: %s", head, e.Subject, d.Backend)
+		}
 		return fmt.Sprintf("%s closed a session on **%s**: %s (%s)", head, e.Subject, d.Ref, d.Result)
 	case TypeSessionStarted:
 		var d SessionStarted

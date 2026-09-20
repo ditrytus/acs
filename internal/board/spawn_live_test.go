@@ -1,0 +1,284 @@
+package board
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/ditrytus/acs/internal/harness"
+)
+
+// TestSpawnFindsALiveSessionFromTheLogBeforeAskingTheBackend proves the
+// primary check: a second spawn right after the first finds the live
+// session in the log, and never even asks the backend to look for one by
+// title, although the status has instance: reuse.
+func TestSpawnFindsALiveSessionFromTheLogBeforeAskingTheBackend(t *testing.T) {
+	p := spawnProject(t)
+	task := spawnableTask(t, p, "in-progress")
+	b := &fakeBackend{name: "fake", startRef: "workspace:30"}
+
+	first, err := p.Spawn(context.Background(), developer, b, task, t.TempDir(), "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.Reused {
+		t.Fatal("the first spawn must start a session, not find one")
+	}
+
+	b.findCalled, b.startCalled = false, false
+	second, err := p.Spawn(context.Background(), developer, b, task, t.TempDir(), "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b.findCalled {
+		t.Error("a live session from the log must not need the backend's Find")
+	}
+	if b.startCalled {
+		t.Error("a live session from the log must not start a second one")
+	}
+	if !second.Reused || second.Ref != first.Ref {
+		t.Errorf("second spawn = %+v, want it to reuse %q", second, first.Ref)
+	}
+}
+
+// TestSpawnStartsANewSessionAfterTheOldOneEnded proves that a session.ended
+// hook event ends the log's own liveness, so the next spawn starts instead
+// of finding the old one.
+func TestSpawnStartsANewSessionAfterTheOldOneEnded(t *testing.T) {
+	p := spawnProject(t)
+	task := spawnableTask(t, p, "in-progress")
+	b := &fakeBackend{name: "fake", startRef: "workspace:40"}
+	if _, err := p.Spawn(context.Background(), developer, b, task, t.TempDir(), "", false); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := p.RecordHook(developer, task.ID, harness.HookSessionEnd, harness.HookData{SessionID: "s-1"}); err != nil {
+		t.Fatal(err)
+	}
+
+	b.startRef = "workspace:41"
+	res, err := p.Spawn(context.Background(), developer, b, task, t.TempDir(), "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Reused || res.Ref != "workspace:41" {
+		t.Errorf("result = %+v, want a fresh start once the old session ended", res)
+	}
+}
+
+// TestSpawnStartsANewSessionAfterAgentsCloseClosedTheOldOne proves the other
+// event that ends liveness: a session.closed event, the same one
+// agents.close records.
+func TestSpawnStartsANewSessionAfterAgentsCloseClosedTheOldOne(t *testing.T) {
+	p := spawnProject(t)
+	task := spawnableTask(t, p, "in-progress")
+	b := &fakeBackend{name: "fake", startRef: "workspace:42"}
+	first, err := p.Spawn(context.Background(), developer, b, task, t.TempDir(), "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	mustRawEvent(t, p, coordinator, p.Log.Now(), TypeSessionClosed, task.ID, SessionClosed{Backend: "fake", Ref: first.Ref, Result: CloseClosed})
+
+	b.startRef = "workspace:43"
+	res, err := p.Spawn(context.Background(), developer, b, task, t.TempDir(), "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Reused || res.Ref != "workspace:43" {
+		t.Errorf("result = %+v, want a fresh start once agents.close closed the old session", res)
+	}
+}
+
+// TestSpawnStartsANewSessionAfterTheOldOneIsLost proves the 10-minute grace
+// period: a session.spawned event with no hook event yet still counts as
+// live within it, and no longer does once it passes, using a fake clock so
+// the test does not actually wait.
+func TestSpawnStartsANewSessionAfterTheOldOneIsLost(t *testing.T) {
+	p := spawnProject(t)
+	task := spawnableTask(t, p, "in-progress")
+	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	p.Log.Now = func() time.Time { return start }
+
+	b := &fakeBackend{name: "fake", startRef: "workspace:50"}
+	if _, err := p.Spawn(context.Background(), developer, b, task, t.TempDir(), "", false); err != nil {
+		t.Fatal(err)
+	}
+
+	p.Log.Now = func() time.Time { return start.Add(9 * time.Minute) }
+	stillLive, err := p.Spawn(context.Background(), developer, b, task, t.TempDir(), "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !stillLive.Reused {
+		t.Error("within 10 minutes, and with no hook event yet, the session must still count as live")
+	}
+
+	p.Log.Now = func() time.Time { return start.Add(11 * time.Minute) }
+	b.startRef = "workspace:51"
+	res, err := p.Spawn(context.Background(), developer, b, task, t.TempDir(), "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Reused || res.Ref != "workspace:51" {
+		t.Errorf("result = %+v, want a fresh start once the old spawn is lost", res)
+	}
+}
+
+// TestSpawnFailedStartRecordsSessionClosedFailed proves that a backend that
+// fails to start a session leaves a session.closed event with the result
+// "failed", and that this does not block the next spawn.
+func TestSpawnFailedStartRecordsSessionClosedFailed(t *testing.T) {
+	p := spawnProject(t)
+	task := spawnableTask(t, p, "in-progress")
+	startErr := errors.New("boom")
+	b := &fakeBackend{name: "fake", startErr: startErr}
+
+	if _, err := p.Spawn(context.Background(), developer, b, task, t.TempDir(), "", false); !errors.Is(err, startErr) {
+		t.Fatalf("err = %v, want it to wrap %v", err, startErr)
+	}
+
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tt := s.Tasks[task.ID]
+	if len(tt.Sessions) != 0 {
+		t.Errorf("Sessions = %+v, want none: a failed start records no session.spawned", tt.Sessions)
+	}
+	var sawFailed bool
+	for _, e := range tt.Events {
+		if e.ShortType() != TypeSessionClosed {
+			continue
+		}
+		var d SessionClosed
+		if err := e.DecodeData(&d); err != nil {
+			t.Fatal(err)
+		}
+		if d.Result == CloseFailed && d.Backend == "fake" {
+			sawFailed = true
+		}
+	}
+	if !sawFailed {
+		t.Error(`a failed start must leave a session.closed event with the result "failed"`)
+	}
+
+	b.startErr, b.startRef = nil, "workspace:60"
+	res, err := p.Spawn(context.Background(), developer, b, task, t.TempDir(), "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Reused || res.Ref != "workspace:60" {
+		t.Errorf("result = %+v, want the next spawn to start a fresh session", res)
+	}
+}
+
+// TestSpawnForceNewRefusesANonHuman proves that --force-new, in
+// [Project.Spawn], is refused for anyone but a human.
+func TestSpawnForceNewRefusesANonHuman(t *testing.T) {
+	p := spawnProject(t)
+	task := spawnableTask(t, p, "in-progress")
+	b := &fakeBackend{name: "fake", startRef: "workspace:70"}
+
+	if _, err := p.Spawn(context.Background(), developer, b, task, t.TempDir(), "", true); err == nil {
+		t.Fatal("--force-new must be refused for a non-human actor")
+	}
+	if b.startCalled {
+		t.Error("a refused --force-new must not start a session")
+	}
+}
+
+// TestSpawnForceNewStartsOverALiveSession proves that a human can start a
+// second session over a live one with --force-new, for a session that
+// hangs.
+func TestSpawnForceNewStartsOverALiveSession(t *testing.T) {
+	p := spawnProject(t)
+	task := spawnableTask(t, p, "in-progress")
+	b := &fakeBackend{name: "fake", startRef: "workspace:80"}
+	if _, err := p.Spawn(context.Background(), developer, b, task, t.TempDir(), "", false); err != nil {
+		t.Fatal(err)
+	}
+
+	b.startRef = "workspace:81"
+	res, err := p.Spawn(context.Background(), human, b, task, t.TempDir(), "", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Reused || res.Ref != "workspace:81" {
+		t.Errorf("result = %+v, want --force-new to start a second session for a human", res)
+	}
+}
+
+// countingBackend is a [Backend] safe for more than one goroutine to share:
+// [TestSpawnConcurrentCallsStartOnlyOneSession] needs one, unlike
+// [fakeBackend], whose fields are not synchronized.
+type countingBackend struct {
+	name   string
+	starts int32
+}
+
+func (b *countingBackend) Name() string { return b.name }
+
+func (b *countingBackend) Find(context.Context, string) (string, bool, error) {
+	return "", false, nil
+}
+
+// Start sleeps briefly before it returns, widening the window in which a
+// second, concurrent call could wrongly also decide to start.
+func (b *countingBackend) Start(context.Context, SpawnPlan) (string, error) {
+	n := atomic.AddInt32(&b.starts, 1)
+	time.Sleep(20 * time.Millisecond)
+	return fmt.Sprintf("workspace:%d", n), nil
+}
+
+func (b *countingBackend) Confirm(context.Context, string) (bool, error) { return true, nil }
+
+func (b *countingBackend) Close(context.Context, string) (string, error) { return CloseClosed, nil }
+
+// TestSpawnConcurrentCallsStartOnlyOneSession proves the hard case: two
+// spawns of the same task's agent at the same moment must not both pass the
+// check. [withSpawnLock] serializes them, so only one ever calls
+// [Backend.Start].
+func TestSpawnConcurrentCallsStartOnlyOneSession(t *testing.T) {
+	p := spawnProject(t)
+	task := spawnableTask(t, p, "in-progress")
+	b := &countingBackend{name: "fake"}
+	cwd := t.TempDir()
+
+	const n = 5
+	var wg sync.WaitGroup
+	results := make([]SpawnResult, n)
+	errs := make([]error, n)
+	for i := range n {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			results[i], errs[i] = p.Spawn(context.Background(), developer, b, task, cwd, "", false)
+		}(i)
+	}
+	wg.Wait()
+
+	for i, err := range errs {
+		if err != nil {
+			t.Fatalf("spawn %d: %v", i, err)
+		}
+	}
+	if got := atomic.LoadInt32(&b.starts); got != 1 {
+		t.Errorf("Backend.Start ran %d times, want exactly 1", got)
+	}
+	var started, reused int
+	for _, r := range results {
+		if r.Reused {
+			reused++
+		} else {
+			started++
+		}
+	}
+	if started != 1 || reused != n-1 {
+		t.Errorf("started = %d, reused = %d, want 1 and %d", started, reused, n-1)
+	}
+}

@@ -431,11 +431,12 @@ func runSpawn(dir string, args []string) error {
 	fs := newFlags("spawn")
 	cwd := fs.String("cwd", "", "the task's worktree: the directory to start the session in (default: the task's workdir)")
 	mode := fs.String("permission-mode", "", "permission mode for the session (default "+board.DefaultPermissionMode()+"; known: "+strings.Join(board.PermissionModes(), ", ")+")")
+	forceNew := fs.Bool("force-new", false, "start a session although the log shows one is live (humans only, for a session that hangs)")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
 	}
-	if err := exactly(1, pos, "acs spawn ID [--cwd DIR] [--permission-mode MODE]"); err != nil {
+	if err := exactly(1, pos, "acs spawn ID [--cwd DIR] [--permission-mode MODE] [--force-new]"); err != nil {
 		return err
 	}
 	p, a, err := loadWithActor(dir)
@@ -455,7 +456,7 @@ func runSpawn(dir string, args []string) error {
 		spawnCwd = t.Workdir
 	}
 	backend := board.DefaultBackend()
-	res, err := p.Spawn(context.Background(), a, backend, t, spawnCwd, *mode)
+	res, err := p.Spawn(context.Background(), a, backend, t, spawnCwd, *mode, *forceNew)
 	if err != nil {
 		return err
 	}

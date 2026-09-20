@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/ditrytus/acs/internal/harness"
 )
 
 // agentSpawnProject makes a project from testdata/agent-spawn/profile.yaml:
@@ -71,6 +73,11 @@ func TestAgentSpawnActionStartsASessionAndRecordsIt(t *testing.T) {
 	}
 }
 
+// TestAgentSpawnActionFindsAnExistingSessionAndStartsNothing proves the
+// second check, for a session a human started by hand: the developer's
+// first session ends (a session.ended hook), so the log no longer shows a
+// live one, and only then does agent.spawn fall back to asking the backend
+// to find one by title.
 func TestAgentSpawnActionFindsAnExistingSessionAndStartsNothing(t *testing.T) {
 	p := agentSpawnProject(t)
 	b := &fakeBackend{name: "fake", startRef: "workspace:1"}
@@ -79,6 +86,9 @@ func TestAgentSpawnActionFindsAnExistingSessionAndStartsNothing(t *testing.T) {
 
 	mustMove(t, p, coordinator, task.ID, "in-progress")
 	mustMove(t, p, developer, task.ID, "review")
+	if err := p.RecordHook(developer, task.ID, harness.HookSessionEnd, harness.HookData{SessionID: "s-1"}); err != nil {
+		t.Fatal(err)
+	}
 
 	b.findCalled, b.startCalled = false, false
 	b.findFound, b.findRef = true, "workspace:1"
