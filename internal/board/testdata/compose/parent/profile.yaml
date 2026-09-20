@@ -1,0 +1,24 @@
+# Fixture for TestComposePrompt*: a two-level chain (parent, child) over the
+# embedded root, exercising every part of a composed prompt: appended agent
+# prose across levels, a note the child overrides and one it inherits, and
+# every status and transition of a small workflow.
+
+profile: compose-parent
+description: the parent library profile
+
+agents:
+  coordinator: {model: opus}
+  developer:   {model: sonnet, limit: 2}
+
+task_types:
+  feature: w
+
+workflows:
+  w:
+    statuses:
+      new:         {category: todo,   owner: coordinator}
+      in-progress: {category: active, owner: developer}
+      done:        {category: done,   final: true}
+    transitions:
+      start:     {from: new, to: in-progress, restrict: [coordinator, human], validate: [{blockers: done}], actions: [agent.spawn]}
+      hand-over: {from: in-progress, to: done, restrict: developer, validate: [{check: make check}]}

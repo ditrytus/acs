@@ -1,0 +1,15 @@
+# The built-in root profile. Every profile that names no extends: gets this
+# one as its implicit parent (see [github.com/ditrytus/acs/internal/profile]
+# Root). It declares the one agent type every project needs, the
+# coordinator, and carries the prose that is true of the tooling in any
+# project, not of one workflow or one project's own facts.
+#
+# This is a skeleton: the real root prose is a later task
+# (acs/decisions/d20-profile-inheritance-and-layered-prompts.md,
+# acs/brief-layers.md).
+
+profile: root
+description: The built-in root that every profile extends by default.
+
+agents:
+  coordinator: {scope: project}

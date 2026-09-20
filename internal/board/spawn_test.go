@@ -12,6 +12,7 @@ import (
 
 	"github.com/ditrytus/acs/internal/harness"
 	_ "github.com/ditrytus/acs/internal/harness/claudecode" // registers the harness these tests spawn
+	"github.com/ditrytus/acs/internal/promptkind"
 )
 
 // fakeHarnessName is a harness registered only by this test file, so that
@@ -57,6 +58,8 @@ func (fakeHarness) DetectSession(getenv func(string) string) (string, bool) {
 	}
 	return id, true
 }
+
+func (fakeHarness) PromptSection(promptkind.Kind) (string, error) { return "", nil }
 
 func (fakeHarness) HookDir(harness.HookKind) (string, error)    { return "", nil }
 func (fakeHarness) HookScriptName() string                      { return "" }
@@ -205,8 +208,8 @@ func TestPlanSpawn(t *testing.T) {
 	if plan.PermissionMode != DefaultPermissionMode() {
 		t.Errorf("PermissionMode = %q, want the default", plan.PermissionMode)
 	}
-	if plan.PromptText != "developer prose\n" {
-		t.Errorf("PromptText = %q", plan.PromptText)
+	if !strings.Contains(plan.PromptText, "developer prose") {
+		t.Errorf("PromptText = %q, want the developer's own agent prose", plan.PromptText)
 	}
 	if plan.Message != "You are the developer of T-1. Start with: acs show T-1" {
 		t.Errorf("Message = %q", plan.Message)
@@ -410,8 +413,8 @@ func TestSpawnWritesThePromptAndTheLauncherScript(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(prompt) != "developer prose\n" {
-		t.Errorf("prompt file = %q", prompt)
+	if !strings.Contains(string(prompt), "developer prose") {
+		t.Errorf("prompt file = %q, want the developer's own agent prose", prompt)
 	}
 
 	script, err := os.ReadFile(res.Plan.ScriptFile)

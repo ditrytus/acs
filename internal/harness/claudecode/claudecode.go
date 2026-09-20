@@ -7,7 +7,7 @@ package claudecode
 import (
 	"bufio"
 	"bytes"
-	_ "embed"
+	"embed"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	"github.com/ditrytus/acs/internal/harness"
+	"github.com/ditrytus/acs/internal/promptkind"
 )
 
 // Name is the harness name that this package registers.
@@ -72,6 +73,37 @@ func (claudeCode) Launch(plan harness.LaunchPlan) ([]harness.Arg, error) {
 		val(plan.Message),
 	)
 	return argv, nil
+}
+
+// promptSections embeds this harness's own contribution to a composed
+// prompt, one file per [promptkind.Kind]: what is true of Claude Code and
+// not of ACS itself.
+//
+//go:embed prompt_coordinator.md prompt_task.md prompt_project.md
+var promptSections embed.FS
+
+// promptSectionFiles maps a [promptkind.Kind] to its file in
+// [promptSections].
+var promptSectionFiles = map[promptkind.Kind]string{
+	promptkind.Coordinator:  "prompt_coordinator.md",
+	promptkind.TaskAgent:    "prompt_task.md",
+	promptkind.ProjectAgent: "prompt_project.md",
+}
+
+// PromptSection returns this harness's own prompt section for kind: how to
+// message and list sessions, how to keep a command running in the
+// background, and the fact that a task session has no in-window question
+// tool.
+func (claudeCode) PromptSection(kind promptkind.Kind) (string, error) {
+	name, ok := promptSectionFiles[kind]
+	if !ok {
+		return "", fmt.Errorf("prompt section: kind %q is not known", kind)
+	}
+	data, err := promptSections.ReadFile(name)
+	if err != nil {
+		return "", err
+	}
+	return string(data), nil
 }
 
 // ValidateModel always accepts model: claude accepts any model name or

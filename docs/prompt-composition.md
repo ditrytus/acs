@@ -1,0 +1,136 @@
+# Prompt composition
+
+`acs prompt` builds the text a session reads at the start of its turn: a
+**composed prompt**. This page names each part, and each file path that
+feeds it. See the README for the command line, and `internal/profile/root`
+for the built-in root profile's own files.
+
+## The chain
+
+Every profile extends one parent, `extends: NAME` in its own file. The
+binary carries a built-in root profile. A profile that names no `extends:`
+of its own still gets the root as its parent, the same as a named one
+would be. So a chain always has three kinds of level, root first:
+
+1. **The built-in root**, inside the binary. It declares the agent type
+   `coordinator`, with scope `project`, and carries the prose that is true
+   of the tooling in any project. The coordinator is mandatory: a merged
+   profile without it is an error, and no level can remove it.
+2. **A library profile**, shared by more than one project.
+3. **The project's own profile**, where the project's own facts and rules
+   live.
+
+`acs profile show --origin` names the root's own entries `builtin`.
+
+## The four parts
+
+A composed prompt is four parts, in order. A blank line separates two
+parts that are both there. An empty part adds nothing.
+
+### 1. What the role is
+
+The role is an agent type name, or `coordinator`. Each agent type has a
+**kind**. `coordinator` is one kind. A different **project-scope** type,
+for example an architect, that works on the whole project is a second
+kind. A **task-scope** type, for example a developer, that works on one
+task is the third kind.
+
+- A task-scope or a different project-scope role starts with the root's
+  own generic prose for that kind: `base/task-agent.md` or
+  `base/project-agent.md`, inside the root. The coordinator has none of
+  its own here. It is a kind of one, not a kind that more than one agent
+  type can be.
+- Then, for each level of the chain, root to leaf, that declares the
+  agent type, that level's own prose file appends: `agents/NAME.md`,
+  relative to that level's own directory, or the path that its own
+  `prompt:` field names.
+
+A level's own file is optional. `acs prompt` skips it in silence if it is
+not there. Two levels are different. An explicit `prompt:` path is a
+deliberate claim that the file is there, so it must exist. The last level
+that declares the type must have a file too: the one `acs prompt ID`
+always needed, before composition existed.
+
+An agent entry can set `prompt_mode: replace`. It drops everything a
+composed prompt built for that type up to that level. Composition then
+starts again from that level's own file, in place of appending to what
+came before.
+
+### 2. The harness section
+
+This part is true of the coding agent that runs the session, not of ACS
+itself. It says how to message and list a different session, and how to
+keep a command running in the background. It also says that a task
+session has no in-window question tool. Each harness supplies its own
+text for each kind. See `internal/harness/claudecode/prompt_*.md` for
+Claude Code's own text.
+
+### 3. The three ownership rules
+
+One paragraph, from the root, for the coordinator only:
+
+- A status passes to a human: tell the human.
+- A status passes to an agent, and a spawn found a live session: wake it.
+- A status passes to a status the coordinator itself owns: that is its
+  move.
+
+### 4. The generated entries
+
+One entry for each status the role's prompt covers:
+
+- The coordinator's prompt, and a different project-scope role's, covers
+  each status of each workflow. A project-scope role works on the whole
+  project, not one task.
+- A task-scope role's prompt covers only the statuses its own type owns,
+  plus each workflow's interrupt statuses.
+
+Each entry names the status's owner and the owner's limit, then every
+transition from that status: its name, its target status, who may do it,
+its validators and its actions in words, and whether it starts or finds a
+session.
+
+Inside an entry, the **note** for that (status, role) pair appends, if
+there is one:
+
+- `notes/STATUS/ROLE.md`, at the nearest chain level, leaf to root, that
+  has one. A child's own note replaces the parent's. It does not merge
+  with it.
+- The status's own owner has a different rule when no such file is at
+  any level: the status's own activity prose stands in as the note.
+  The path is `activities/STATUS/SKILL.md` by default, or the path its
+  own `activity:` field names. The file at the default path is optional.
+  A path that `activity:` names must exist.
+
+## Project facts
+
+A composed prompt is deterministic. Where its prose needs a project fact,
+such as the project's own name, it names a placeholder,
+`{{project.name}}`, and the generator fills it in. A placeholder the
+generator does not know is an error that names it, not a token a session
+would see unfilled.
+
+## Worked example
+
+A project's own profile, with no `extends:` of its own, still composes
+against the root:
+
+```
+root (built-in)
+└── agents/coordinator.md, base/task-agent.md, base/project-agent.md, rules.md
+project/profile.yaml
+├── agents/coordinator.md      # appends after the root's own coordinator prose
+├── agents/developer.md        # the developer's only prose, no other level sets it
+└── notes/
+    └── in-progress/
+        └── developer.md       # the developer's note for its own status
+```
+
+`acs prompt --role coordinator` prints the root's coordinator prose, then
+the project's own. Next come the harness section and the three rules,
+then one entry for each status of each workflow.
+
+`acs prompt --role developer` prints the root's generic task-agent base,
+then the project's own developer prose, then the harness section. Its
+entries are `in-progress`, the developer's own status, and each
+workflow's interrupt statuses. The developer's own note appends inside
+the `in-progress` entry.

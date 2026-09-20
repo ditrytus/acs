@@ -9,6 +9,7 @@ import (
 
 	"github.com/ditrytus/acs/internal/harness"
 	"github.com/ditrytus/acs/internal/harness/claudecode"
+	"github.com/ditrytus/acs/internal/promptkind"
 )
 
 // stubHarness is a second, fully inert [harness.Harness], registered only so
@@ -28,6 +29,7 @@ func (stubHarness) HookScriptName() string                           { return ""
 func (stubHarness) DefaultHookDir() (string, error)                  { return "", nil }
 func (stubHarness) HookScript(harness.HookKind) ([]byte, error)      { return nil, nil }
 func (stubHarness) IsHookScript([]byte) bool                         { return false }
+func (stubHarness) PromptSection(promptkind.Kind) (string, error)    { return "", nil }
 func (stubHarness) ParseHook(harness.HookKind, []byte) (harness.HookData, error) {
 	return harness.HookData{}, nil
 }

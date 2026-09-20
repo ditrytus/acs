@@ -15,6 +15,8 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+
+	"github.com/ditrytus/acs/internal/promptkind"
 )
 
 // A LaunchPlan is what [Harness.Launch] needs to build the command line that
@@ -118,6 +120,14 @@ type Harness interface {
 	// ParseHook extracts a [HookData] from the JSON that this harness's hook
 	// gives on standard input for kind.
 	ParseHook(kind HookKind, stdin []byte) (HookData, error)
+
+	// PromptSection returns the harness-specific part of a composed
+	// prompt for an agent of the given kind: what is true of this
+	// harness and not of ACS itself, such as how to message and list
+	// sessions, how to keep a command running in the background, and a
+	// tool the harness removes from a task session. It is empty, with
+	// no error, for a kind this harness has nothing to add for.
+	PromptSection(kind promptkind.Kind) (string, error)
 
 	// RefuseStop examines a Stop hook's own raw JSON input, from the
 	// session's standard input, and returns the bytes the hook must write
