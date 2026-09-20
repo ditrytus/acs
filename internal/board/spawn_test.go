@@ -87,8 +87,11 @@ func (fakeHarness) ParseHook(kind harness.HookKind, stdin []byte) (harness.HookD
 const fakeStopRefusalOutput = "fake-harness refuses: "
 
 // RefuseStop reads stdin the same way [fakeHarness.ParseHook] does:
-// no_refusal_support stands in for a harness with no way to refuse a stop,
-// and stop_hook_active for a harness's own re-entry flag.
+// no_refusal_support stands in for a harness with no way to refuse a stop
+// at all. Otherwise it always writes the refusal, whatever stop_hook_active
+// says: [Project.stopGuard], not the harness, decides when a session has
+// refused enough. It reports stop_hook_active back as continuation, purely
+// for a test to inspect.
 func (fakeHarness) RefuseStop(stdin []byte, reason string) ([]byte, bool, error) {
 	var in fakeHookInput
 	if err := json.Unmarshal(stdin, &in); err != nil {
@@ -97,10 +100,7 @@ func (fakeHarness) RefuseStop(stdin []byte, reason string) ([]byte, bool, error)
 	if in.NoRefusalSupport {
 		return nil, false, harness.ErrStopRefusalNotSupported
 	}
-	if in.StopHookActive {
-		return nil, true, nil
-	}
-	return []byte(fakeStopRefusalOutput + reason), false, nil
+	return []byte(fakeStopRefusalOutput + reason), in.StopHookActive, nil
 }
 
 func init() {

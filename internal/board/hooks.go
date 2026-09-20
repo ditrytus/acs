@@ -17,10 +17,16 @@ const HookLockTimeout = 5 * time.Second
 // that a session.stopped event keeps.
 const hookMessageTailMax = 500
 
-// recommendedWaitPoll is the --poll value that [armWaitReason] suggests, as
-// the flag itself spells it: --poll parses "60s" as a duration, but
-// (60*time.Second).String() would print "1m0s" instead.
+// recommendedWaitPoll is the --poll value that [Project.armWaitReason]
+// suggests, as the flag itself spells it: --poll parses "60s" as a
+// duration, but (60*time.Second).String() would print "1m0s" instead.
 const recommendedWaitPoll = "60s"
+
+// maxConsecutiveRefusals is the most times in a row that [Project.stopGuard]
+// refuses one session's Stop hook. Real progress can keep it refusing past
+// a single try (see [Project.stopGuard]), but a ceiling stops a defect
+// elsewhere from turning that into a refusal that never ends.
+const maxConsecutiveRefusals = 10
 
 // Hook does everything that `acs hook KIND` needs, from the environment that
 // getenv reads and a harness hook's raw JSON on standard input: it detects
@@ -75,8 +81,8 @@ func Hook(getenv func(string) string, kind harness.HookKind, stdin []byte) ([]by
 // recordWatchedStop handles a Stop hook for a session whose agent type
 // watches: it asks [Project.stopGuard] whether to refuse the stop, and
 // either returns the refusal output with nothing recorded, or records the
-// stop normally and, if the session already tried once this turn and still
-// has no live wait, also records session.unwatched.
+// stop normally and, if stopGuard gave up on this session's lapse, also
+// records session.unwatched.
 func (p *Project) recordWatchedStop(h harness.Harness, a Actor, task string, data harness.HookData, stdin []byte) ([]byte, error) {
 	output, unwatched, err := p.stopGuard(h, a, stdin)
 	if err != nil {
@@ -100,49 +106,99 @@ func (p *Project) recordWatchedStop(h harness.Harness, a Actor, task string, dat
 // turn ending with no live wait armed.
 //
 // A live wait for a.Session passes the stop through untouched: output is
-// nil and unwatched is false.
+// nil and unwatched is false. It also clears any [RefusalRecord] a past
+// refusal of this session left behind, so a later lapse starts counting
+// fresh.
 //
-// With no live wait, stopGuard asks h to refuse the stop, with the reason
-// [armWaitReason] gives. A harness that refuses it ([harness.Harness.RefuseStop]
-// returns output and continuation false) makes stopGuard return that output,
-// so the caller prints it instead of recording anything: the turn does not
-// really end. Otherwise — h reports that this stop is already a continuation
-// after an earlier refusal, or [harness.ErrStopRefusalNotSupported] means it
-// never could refuse one — stopGuard returns unwatched true: the turn is
-// left to end, and the caller records session.unwatched alongside the
-// ordinary stop.
+// With no live wait, stopGuard reads a's stored [WaitCursor] and how many
+// events in the log follow it ([Project.CursorStatus]), and compares that
+// cursor against the [RefusalRecord] that a previous call for the same
+// session left, if any. No record at all means this is the first refusal of
+// a fresh lapse; a record whose Cursor differs from the one just read means
+// the session made real progress since then — it ran `acs wait`, even one
+// that returned at once because events were already pending. Either way,
+// stopGuard asks h to refuse the stop again, with the reason
+// [Project.armWaitReason] gives, and stores the cursor it just read as the
+// new RefusalRecord, with the count one more than before.
+//
+// A record whose Cursor did not move, or a count that would pass
+// [maxConsecutiveRefusals], is the real lapse the guard exists to catch:
+// stopGuard clears the record and returns unwatched true, so the caller
+// records session.unwatched alongside the ordinary stop. The same happens
+// when h cannot refuse a stop at all ([harness.ErrStopRefusalNotSupported]):
+// refusing is best-effort, going deaf silently is not acceptable.
 func (p *Project) stopGuard(h harness.Harness, a Actor, stdin []byte) (output []byte, unwatched bool, err error) {
 	live, err := p.LiveWait(a.Session)
 	if err != nil {
 		return nil, false, err
 	}
 	if live {
-		return nil, false, nil
+		return nil, false, p.clearRefusalRecord(a.Session)
 	}
-	out, continuation, err := h.RefuseStop(stdin, p.armWaitReason())
-	switch {
-	case errors.Is(err, harness.ErrStopRefusalNotSupported):
-		return nil, true, nil
-	case err != nil:
+
+	seq, hasCursor, waiting, err := p.CursorStatus(a.Name)
+	if err != nil {
 		return nil, false, err
-	case continuation:
-		return nil, true, nil
-	default:
-		return out, false, nil
 	}
+	prior, found, err := p.readRefusalRecord(a.Session)
+	if err != nil {
+		return nil, false, err
+	}
+
+	count := 1
+	if found {
+		if hasCursor == prior.HasCursor && seq == prior.Cursor {
+			if err := p.clearRefusalRecord(a.Session); err != nil {
+				return nil, false, err
+			}
+			return nil, true, nil
+		}
+		count = prior.Count + 1
+	}
+	if count > maxConsecutiveRefusals {
+		if err := p.clearRefusalRecord(a.Session); err != nil {
+			return nil, false, err
+		}
+		return nil, true, nil
+	}
+
+	out, _, err := h.RefuseStop(stdin, p.armWaitReason(waiting))
+	if errors.Is(err, harness.ErrStopRefusalNotSupported) {
+		if err := p.clearRefusalRecord(a.Session); err != nil {
+			return nil, false, err
+		}
+		return nil, true, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	rec := RefusalRecord{Session: a.Session, Cursor: seq, HasCursor: hasCursor, Count: count}
+	if err := p.writeRefusalRecord(rec); err != nil {
+		return nil, false, err
+	}
+	return out, false, nil
 }
 
 // armWaitReason returns the text that tells a watching session what to run
-// before it ends its turn. It names no sequence: the session's stored
+// before it ends its turn. With waiting events already behind the stored
+// cursor, it names the count and tells the session to run `acs wait` and
+// handle what comes back at once; with none, it gives the plain arm
+// command. Either way it names no sequence: the session's stored
 // [WaitCursor] (see [Project.ReadCursor]) already tells a plain `acs wait`
 // where to continue, and proposing the log's current end here would be
 // wrong the moment an event lands between this hook and the session's next
 // wait. --poll is suggested only when the profile has a trigger for it to
 // poll for.
-func (p *Project) armWaitReason() string {
+func (p *Project) armWaitReason(waiting int) string {
 	cmd := "acs wait"
 	if len(p.Profile.Triggers) > 0 {
 		cmd += " --poll " + recommendedWaitPoll
+	}
+	if waiting > 0 {
+		return fmt.Sprintf(
+			"%d events wait for you. Run: %s. It returns at once with them. Handle them, then run it again, and end your turn only when it keeps running.",
+			waiting, cmd,
+		)
 	}
 	return "Arm your wait before you end the turn: " + cmd
 }
