@@ -63,6 +63,7 @@ func TestWaitTriggerPollFailureDoesNotEndTheWaitAndReportsEachDistinctErrorOnce(
 func TestWaitReturnsWhenADifferentActorAppendsAnEvent(t *testing.T) {
 	p := personal(t)
 	task := mustCreate(t, p, "work")
+	mustMove(t, p, coordinator, task.ID, "in-progress") // active: a note here is waking
 
 	type outcome struct {
 		res WaitResult
@@ -106,6 +107,7 @@ func TestWaitReturnsWhenADifferentActorAppendsAnEvent(t *testing.T) {
 func TestWaitIgnoresTheCallersOwnEventButNotALaterOne(t *testing.T) {
 	p := personal(t)
 	task := mustCreate(t, p, "work")
+	mustMove(t, p, coordinator, task.ID, "in-progress") // active: a note here is waking
 
 	type outcome struct {
 		res WaitResult
@@ -154,6 +156,7 @@ func TestWaitIgnoresTheCallersOwnEventButNotALaterOne(t *testing.T) {
 func TestWaitWithAfterReturnsImmediatelyWhenAMatchAlreadyExists(t *testing.T) {
 	p := personal(t)
 	task := mustCreate(t, p, "work")
+	mustMove(t, p, coordinator, task.ID, "in-progress") // active: a note here is waking
 	if err := p.NoteTask(coordinator, task.ID, "already there"); err != nil {
 		t.Fatal(err)
 	}
@@ -222,6 +225,7 @@ func TestWaitRefusesARootWithoutALog(t *testing.T) {
 func TestWaitDuringConcurrentWritesDoesNotFailOnATornLine(t *testing.T) {
 	p := personal(t)
 	task := mustCreate(t, p, "work")
+	mustMove(t, p, coordinator, task.ID, "in-progress") // active: the flood of notes below is waking
 
 	type outcome struct {
 		res WaitResult

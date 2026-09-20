@@ -89,8 +89,8 @@ func TestRunWaitGoldenFiles(t *testing.T) {
 		name string
 		args []string
 	}{
-		{"short", []string{"--after", strconv.Itoa(after)}},
-		{"full", []string{"--after", strconv.Itoa(after), "--full"}},
+		{"short", []string{"--after", strconv.Itoa(after), "--settle", "0"}},
+		{"full", []string{"--after", strconv.Itoa(after), "--full", "--settle", "0"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			out, err := captureStdout(t, func() error { return runWait(root, tc.args) })

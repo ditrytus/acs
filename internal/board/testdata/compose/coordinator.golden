@@ -48,7 +48,8 @@ When `acs wait` returns, it prints every event since your last one, and
 a `next:` line to run again. Read what it printed, act on it, then arm
 it again the same way. Add `--poll` when the profile carries triggers.
 A wait then also checks them, and can move a task by itself when one
-fires.
+fires. A wait sleeps through events that cannot need you, and prints
+them at your next wake-up.
 
 A session that stops without a board event can go unnoticed: a
 question in its own window, or a crash. Hooks close that gap: the

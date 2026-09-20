@@ -120,7 +120,7 @@ func (p *Project) waitStatusLine(a Actor) string {
 	if live, err := p.LiveWait(a.Session); err == nil && live {
 		return "A wait is already armed for this session."
 	}
-	seq, hasCursor, waiting, err := p.CursorStatus(a.Name)
+	seq, hasCursor, waiting, _, err := p.CursorStatus(a.Name)
 	if err != nil {
 		hasCursor = false
 	}

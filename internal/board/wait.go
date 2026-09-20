@@ -6,11 +6,22 @@ import (
 	"time"
 
 	"github.com/ditrytus/acs/internal/eventlog"
+	"github.com/ditrytus/acs/internal/profile"
 )
 
 // defaultWaitPoll is the interval between log reads that [Project.Wait] uses
 // when [WaitOptions.Poll] does not set a shorter one.
 const defaultWaitPoll = 2 * time.Second
+
+// maxQuietBacklog and maxQuietBacklogAge bound how long [Project.Wait] keeps
+// collecting events with no waking one among them: a caller must see
+// something eventually, even if nothing that landed ever needed it. Once
+// either limit is reached, Wait ends and prints the backlog, the same as a
+// waking event's own settle window would.
+const (
+	maxQuietBacklog    = 50
+	maxQuietBacklogAge = 30 * time.Minute
+)
 
 // WaitOptions configures [Project.Wait].
 type WaitOptions struct {
@@ -36,6 +47,22 @@ type WaitOptions struct {
 	// Errors receives each distinct error that a TriggerPoll run returns,
 	// once, as a line of text. Nil discards them.
 	Errors io.Writer
+
+	// Settle is how long Wait keeps collecting events after the first
+	// waking one, so that a burst of events lands in one printed batch
+	// instead of ending the wait on the first of them. Zero turns settling
+	// off: a waking event ends the wait at once, with nothing more
+	// collected. It has no effect on [WaitOptions.EveryEvent], which never
+	// settles. `acs wait --settle` defaults this to 20 seconds; the zero
+	// value here, the type's own default, keeps the immediate behaviour,
+	// which is what a caller that does not mention settling at all wants.
+	Settle time.Duration
+
+	// EveryEvent restores the behaviour Wait had before it learned to tell
+	// a waking event from a quiet one: it ends on the first event from an
+	// actor other than the caller, whatever kind it is, with no settling
+	// and no quiet-backlog limit.
+	EveryEvent bool
 }
 
 // WaitResult is the outcome of [Project.Wait].
@@ -44,25 +71,39 @@ type WaitResult struct {
 	// After, in log order. It is set only when Matched is true.
 	Events []eventlog.Event
 
-	// Matched reports whether an event from an actor other than the caller
-	// ended the wait. It is false only when Timeout elapsed first.
+	// Matched reports whether the wait ended on events rather than on
+	// [WaitOptions.Timeout]. It is false only when Timeout elapsed first.
 	Matched bool
 
 	// Last is the last sequence in the log when Wait returned.
 	Last int
 }
 
-// Wait blocks until the log has an event with a sequence greater than
-// [WaitOptions.After] whose actor is not a, or until [WaitOptions.Timeout]
-// elapses. An event of the actor `system` is always such a match, because
-// a is never `system` ([DetectActor] refuses it). A match already in the
-// log when Wait starts ends the wait immediately.
+// Wait blocks until the log has a WAKING event whose actor is not a
+// ([Project.classifyEvent] decides which kind counts, per event and, for
+// session.stopped, per read — see there), or until [WaitOptions.Timeout]
+// elapses. An event of the actor `system` can be such a match, because a is
+// never `system` ([DetectActor] refuses it).
+//
+// With [WaitOptions.Settle] positive, Wait does not return on the first
+// waking event it finds: it keeps reading the log until Settle has passed
+// since that first one, then returns with every event since the start
+// point, waking and quiet alike, in one batch. A quiet stream that never
+// gets a waking event still cannot grow forever: [maxQuietBacklog] events,
+// or [maxQuietBacklogAge] since the first of them, ends the wait the same
+// way. With Settle zero (the type's own default), a waking event ends the
+// wait at once, as if there were no settling at all: a match already in the
+// log when Wait starts ends the wait immediately, exactly as it always has.
+//
+// [WaitOptions.EveryEvent] skips all of this and restores the plain rule
+// Wait had before: the first event of any kind from an actor other than a
+// ends the wait, with no settling and no quiet-backlog limit.
 //
 // With [WaitOptions.TriggerPoll] set, Wait also runs [Project.Poll]'s pass
 // at that interval while it waits. A move that a pass makes is an event of
-// `system`, so it ends the wait like any other match, at the next log read.
-// A pass that fails does not end the wait; each distinct error it returns
-// goes to [WaitOptions.Errors] once, no matter how many passes repeat it.
+// `system`, so it counts like any other. A pass that fails does not end the
+// wait; each distinct error it returns goes to [WaitOptions.Errors] once,
+// no matter how many passes repeat it.
 //
 // Wait polls the log; it never holds the log's lock between reads, so a
 // writer never waits on it. Each read takes the log's own shared lock, so a
@@ -81,6 +122,10 @@ func (p *Project) Wait(a Actor, opts WaitOptions) (WaitResult, error) {
 		}
 		after = lastSeq(events)
 	}
+	now := p.now
+	if now == nil {
+		now = time.Now
+	}
 	var deadline time.Time
 	if opts.Timeout > 0 {
 		deadline = time.Now().Add(opts.Timeout)
@@ -90,6 +135,8 @@ func (p *Project) Wait(a Actor, opts WaitOptions) (WaitResult, error) {
 	if opts.TriggerPoll > 0 {
 		nextTriggerPoll = time.Now()
 	}
+	var settleDeadline time.Time
+	var backlogSince time.Time
 	for {
 		if opts.TriggerPoll > 0 && !time.Now().Before(nextTriggerPoll) {
 			res, err := p.Poll()
@@ -106,9 +153,44 @@ func (p *Project) Wait(a Actor, opts WaitOptions) (WaitResult, error) {
 			return WaitResult{}, p.explain(err)
 		}
 		tail := eventsAfter(events, after)
-		if matches(tail, a.Name) {
-			return WaitResult{Events: tail, Matched: true, Last: lastSeq(events)}, nil
+
+		switch {
+		case opts.EveryEvent:
+			if matches(tail, a.Name) {
+				return WaitResult{Events: tail, Matched: true, Last: lastSeq(events)}, nil
+			}
+		case len(tail) == 0:
+			backlogSince, settleDeadline = time.Time{}, time.Time{}
+		default:
+			if backlogSince.IsZero() {
+				backlogSince = now()
+			}
+			n, werr := p.countWaking(events, tail, a.Name)
+			if werr != nil {
+				return WaitResult{}, p.explain(werr)
+			}
+			waking := n > 0
+			switch {
+			case waking && settleDeadline.IsZero() && opts.Settle <= 0:
+				return WaitResult{Events: tail, Matched: true, Last: lastSeq(events)}, nil
+			case waking && settleDeadline.IsZero():
+				settleDeadline = now().Add(opts.Settle)
+			case waking && !now().Before(settleDeadline):
+				return WaitResult{Events: tail, Matched: true, Last: lastSeq(events)}, nil
+			case !waking && !settleDeadline.IsZero() && !now().Before(settleDeadline):
+				// Whatever armed the window (a session.stopped whose
+				// hand-over then landed inside it) reclassified as quiet,
+				// and nothing else has taken its place: nothing here needs
+				// the caller right now. Un-arm the window, so a later,
+				// genuinely waking event starts a fresh one of its own,
+				// instead of flushing at once against a stale deadline.
+				settleDeadline = time.Time{}
+			}
+			if len(tail) >= maxQuietBacklog || now().Sub(backlogSince) >= maxQuietBacklogAge {
+				return WaitResult{Events: tail, Matched: true, Last: lastSeq(events)}, nil
+			}
 		}
+
 		if !deadline.IsZero() && !time.Now().Before(deadline) {
 			return WaitResult{Last: lastSeq(events)}, nil
 		}
@@ -141,7 +223,9 @@ func reportOnce(w io.Writer, seen map[string]bool, msg string) {
 	}
 }
 
-// matches reports whether events has one whose actor is not caller.
+// matches reports whether events has one whose actor is not caller. This is
+// [WaitOptions.EveryEvent]'s own rule: every event counts, not only a
+// waking one.
 func matches(events []eventlog.Event, caller string) bool {
 	for _, e := range events {
 		if e.Actor != caller {
@@ -149,6 +233,129 @@ func matches(events []eventlog.Event, caller string) bool {
 		}
 	}
 	return false
+}
+
+// countWaking returns how many of tail are waking events for the wait of
+// actor caller ([Project.classifyEvent]). events is the full log as of the
+// current read: classifying a note or a stopped session needs the state it
+// folds to, for the current status and ownership of the task the event
+// names.
+func (p *Project) countWaking(events, tail []eventlog.Event, caller string) (int, error) {
+	if len(tail) == 0 {
+		return 0, nil
+	}
+	s, err := p.fold(events)
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, e := range tail {
+		if p.classifyEvent(s, e, caller) {
+			n++
+		}
+	}
+	return n, nil
+}
+
+// classifyEvent reports whether e is a waking event: the kind of event that
+// ends a wait ([Project.Wait]) and counts toward the waking half of
+// [Project.CursorStatus]'s report. s is the state the full log folds to as
+// of the current read.
+//
+// An event whose actor is caller is never waking, whatever its kind: it is
+// caller's own last move, not something for caller to wake up to.
+//
+// Waking: a task moved; a question asked or answered; a task created;
+// session.waiting; session.ended on a task whose status category is active,
+// or with no task at all; a check.ran or action.ran that failed; an
+// action.ran of agent.spawn whose result is "found" — the caller must wake
+// that session itself, since agent.spawn never does; a note on a task whose
+// status category is active or whose status is an interrupt; a
+// session.stopped that [Project.stoppedIsWaking] finds so; session.unwatched
+// and every other event with no task at all. Every other kind is quiet:
+// session.started, a passed check.ran or action.ran (other than the
+// agent.spawn "found" case above), task.linked, task.assumed, an assumption
+// acknowledgement, a prompt acknowledgement, task.edited, approval.given,
+// and a note on a task in a todo, a done, or a frozen non-interrupt status.
+func (p *Project) classifyEvent(s *State, e eventlog.Event, caller string) bool {
+	if e.Actor == caller {
+		return false
+	}
+	switch e.ShortType() {
+	case TypeTaskMoved, TypeTaskAsked, TypeTaskAnswered, TypeTaskCreated,
+		TypeSessionWaiting, TypeSessionUnwatched:
+		return true
+	case TypeSessionEnded:
+		return e.Subject == "" || p.taskCategoryIs(s, e.Subject, profile.CategoryActive)
+	case TypeCheckRan:
+		var d CheckRan
+		if err := e.DecodeData(&d); err != nil {
+			return false
+		}
+		return !d.Pass
+	case TypeActionRan:
+		var d ActionRan
+		if err := e.DecodeData(&d); err != nil {
+			return false
+		}
+		return !d.Pass || (d.Action == "agent.spawn" && d.Spawned == "found")
+	case TypeTaskNoted:
+		t, ok := s.Tasks[e.Subject]
+		if !ok {
+			return false
+		}
+		st := p.Status(t)
+		return st.Category == profile.CategoryActive || st.Interrupt != ""
+	case TypeSessionStopped:
+		return p.stoppedIsWaking(s, e)
+	default:
+		return e.Subject == "" // every other event with no task: a project fact.
+	}
+}
+
+// taskCategoryIs reports whether the task named subject is, in s, in a
+// status of the given category. A subject that names no task is not.
+func (p *Project) taskCategoryIs(s *State, subject, category string) bool {
+	t, ok := s.Tasks[subject]
+	return ok && p.Status(t).Category == category
+}
+
+// stoppedIsWaking decides [Project.classifyEvent]'s one case that reads
+// more than the event itself: a session.stopped, e. With no task (a
+// project-scope session's own stop), it is waking outright, the same as any
+// other event with no task. On a task, it is waking only if the task is
+// still in a status that e's own actor — the stopped session's agent type —
+// owns, and no task.moved or task.asked by that same actor landed on the
+// task after e.
+//
+// A hand-over moves the task away from the agent type that owned it (or
+// into an interrupt status, which no agent type owns), so a session that
+// stops right after one is quiet: the move already woke the caller, and the
+// stop adds nothing. A session that stops mid-work, with nothing having
+// moved the task since, stays waking: nobody else has any reason to know
+// yet.
+//
+// s is folded from the log as of the current read, so this answer can
+// change between one read and the next: [Project.Wait] keeps collecting
+// during its settle window, and a hand-over landing inside it reclassifies
+// an e that first looked waking.
+func (p *Project) stoppedIsWaking(s *State, e eventlog.Event) bool {
+	if e.Subject == "" {
+		return true
+	}
+	t, ok := s.Tasks[e.Subject]
+	if !ok || p.Status(t).Owner != e.Actor {
+		return false
+	}
+	for _, later := range t.Events {
+		if later.Seq() <= e.Seq() || later.Actor != e.Actor {
+			continue
+		}
+		if typ := later.ShortType(); typ == TypeTaskMoved || typ == TypeTaskAsked {
+			return false
+		}
+	}
+	return true
 }
 
 // eventsAfter returns the events with a sequence greater than seq. Sequence

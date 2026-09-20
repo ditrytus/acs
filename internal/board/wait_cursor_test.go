@@ -99,18 +99,55 @@ func TestCursorStatusCountsEventsAfterTheCursor(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	seq, ok, waiting, err := p.CursorStatus("coordinator")
+	seq, ok, waiting, waking, err := p.CursorStatus("coordinator")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !ok || seq != cursor || waiting != 2 {
 		t.Errorf("seq, ok, waiting = %d, %v, %d; want %d, true, 2", seq, ok, waiting, cursor)
 	}
+	if waking != 0 {
+		t.Errorf("waking = %d, want 0: a note on a todo task (%s's status) is quiet", waking, task.Status)
+	}
+}
+
+func TestCursorStatusReportsHowManyOfTheWaitingEventsAreWaking(t *testing.T) {
+	p := personal(t)
+	task := mustCreate(t, p, "work")
+	mustMove(t, p, coordinator, task.ID, "in-progress")
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cursor := s.Events[len(s.Events)-1].Seq()
+	if err := p.WriteCursor("coordinator", cursor); err != nil {
+		t.Fatal(err)
+	}
+	// A note on the now-active task is waking, but not the coordinator's
+	// own: [Project.classifyEvent] excludes an event whose actor is the
+	// caller, whatever its kind.
+	if err := p.NoteTask(coordinator, task.ID, "own"); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.NoteTask(human, task.ID, "a human note on active work"); err != nil {
+		t.Fatal(err)
+	}
+
+	_, _, waiting, waking, err := p.CursorStatus("coordinator")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if waiting != 2 {
+		t.Errorf("waiting = %d, want 2", waiting)
+	}
+	if waking != 1 {
+		t.Errorf("waking = %d, want 1: only the human's note on the active task counts", waking)
+	}
 }
 
 func TestCursorStatusWithNoneStoredIsNotOK(t *testing.T) {
 	p := personal(t)
-	_, ok, _, err := p.CursorStatus("coordinator")
+	_, ok, _, _, err := p.CursorStatus("coordinator")
 	if err != nil {
 		t.Fatal(err)
 	}
