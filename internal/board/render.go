@@ -64,18 +64,31 @@ func (p *Project) RenderState(s *State) string {
 			b.WriteString("Nothing.\n\n")
 			continue
 		}
-		if cat == profile.CategoryDone {
+		switch cat {
+		case profile.CategoryDone:
 			slices.SortStableFunc(tasks, func(x, y *Task) int { return y.Since.Compare(x.Since) })
 			if len(tasks) > doneShown {
 				tasks = tasks[:doneShown]
 			}
+		case profile.CategoryTodo:
+			slices.SortStableFunc(tasks, comparePriority)
 		}
-		b.WriteString("| Task | Title | Status | Links | Owner | Since | Waits for | Last note |\n")
-		b.WriteString("|---|---|---|---|---|---|---|---|\n")
-		for _, t := range tasks {
-			fmt.Fprintf(&b, "| %s | %s | %s | %s | %s | %s | %s | %s |\n",
-				t.ID, cell(t.Title), t.Status, linksCell(t.Links), p.Status(t).Owner, stamp(t.Since),
-				strings.Join(p.waitsFor(s, t, cat), ", "), cell(t.LastNote))
+		if cat == profile.CategoryTodo {
+			b.WriteString("| Task | Priority | Title | Status | Links | Owner | Since | Waits for | Last note |\n")
+			b.WriteString("|---|---|---|---|---|---|---|---|---|\n")
+			for _, t := range tasks {
+				fmt.Fprintf(&b, "| %s | %s | %s | %s | %s | %s | %s | %s | %s |\n",
+					t.ID, PriorityLabel(t.Priority), cell(t.Title), t.Status, linksCell(t.Links), p.Status(t).Owner, stamp(t.Since),
+					strings.Join(p.waitsFor(s, t, cat), ", "), cell(t.LastNote))
+			}
+		} else {
+			b.WriteString("| Task | Title | Status | Links | Owner | Since | Waits for | Last note |\n")
+			b.WriteString("|---|---|---|---|---|---|---|---|\n")
+			for _, t := range tasks {
+				fmt.Fprintf(&b, "| %s | %s | %s | %s | %s | %s | %s | %s |\n",
+					t.ID, cell(t.Title), t.Status, linksCell(t.Links), p.Status(t).Owner, stamp(t.Since),
+					strings.Join(p.waitsFor(s, t, cat), ", "), cell(t.LastNote))
+			}
 		}
 		b.WriteString("\n")
 	}
@@ -164,6 +177,9 @@ func Describe(e eventlog.Event) string {
 		}
 		if d.BlockedBy != nil {
 			changed = append(changed, "blockers")
+		}
+		if d.Priority != nil {
+			changed = append(changed, "priority")
 		}
 		s := fmt.Sprintf("%s edited **%s**: %s changed", head, e.Subject, strings.Join(changed, ", "))
 		if d.Override {
@@ -285,6 +301,9 @@ func DescribeFull(e eventlog.Event) string {
 	}
 	if d.Body != nil {
 		fmt.Fprintf(&b, "\n      body:\n%s\n      ->\n%s", indent(d.Body.From), indent(d.Body.To))
+	}
+	if d.Priority != nil {
+		fmt.Fprintf(&b, "\n      priority: %s -> %s", PriorityLabel(d.Priority.From), PriorityLabel(d.Priority.To))
 	}
 	return b.String()
 }

@@ -82,11 +82,13 @@ func runCreate(dir string, args []string) error {
 	fs := newFlags("create")
 	var nt board.NewTask
 	var blocked string
+	var priority int
 	fs.StringVar(&nt.Title, "title", "", "task title")
 	fs.StringVar(&nt.Type, "type", "", "task type (can be empty if the profile has one task type)")
 	fs.StringVar(&nt.ID, "id", "", "task ID (default: the next free ID)")
 	fs.StringVar(&blocked, "blocked-by", "", "comma-separated IDs of the tasks that block this task")
 	fs.StringVar(&nt.Body, "body", "", "task description")
+	fs.IntVar(&priority, "priority", 0, "priority, a number where 1 is first")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
@@ -95,6 +97,11 @@ func runCreate(dir string, args []string) error {
 		nt.Title = strings.Join(pos, " ")
 	}
 	nt.BlockedBy = splitList(blocked)
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == "priority" {
+			nt.Priority = &priority
+		}
+	})
 	p, a, err := loadWithActor(dir)
 	if err != nil {
 		return err
@@ -121,7 +128,7 @@ func (r *repeated) Set(v string) error {
 func runEdit(dir string, args []string) error {
 	fs := newFlags("edit")
 	var e board.Edit
-	var body, bodyFile, blockedBy string
+	var body, bodyFile, blockedBy, priority string
 	var addBlockers, removeBlockers repeated
 	fs.StringVar(&e.Title, "title", "", "new title")
 	fs.StringVar(&body, "body", "", "new body")
@@ -129,11 +136,12 @@ func runEdit(dir string, args []string) error {
 	fs.StringVar(&blockedBy, "blocked-by", "", "comma-separated IDs that replace the blocker list (empty clears it)")
 	fs.Var(&addBlockers, "add-blocker", "ID to add to the blocker list (repeatable)")
 	fs.Var(&removeBlockers, "remove-blocker", "ID to remove from the blocker list (repeatable)")
+	fs.StringVar(&priority, "priority", "", "priority, a number where 1 is first ('none' clears it)")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
 	}
-	if err := exactly(1, pos, "acs edit ID [--title T] [--body B | --body-file F] [--blocked-by IDS | --add-blocker ID | --remove-blocker ID]"); err != nil {
+	if err := exactly(1, pos, "acs edit ID [--title T] [--body B | --body-file F] [--blocked-by IDS | --add-blocker ID | --remove-blocker ID] [--priority N]"); err != nil {
 		return err
 	}
 	e.ID = pos[0]
@@ -161,6 +169,16 @@ func runEdit(dir string, args []string) error {
 	}
 	e.AddBlockedBy = addBlockers
 	e.RemoveBlockedBy = removeBlockers
+	if given["priority"] {
+		e.SetPriority = true
+		if priority != "none" {
+			n, err := strconv.Atoi(priority)
+			if err != nil {
+				return fmt.Errorf("--priority: %q is not a number or \"none\"", priority)
+			}
+			e.Priority = &n
+		}
+	}
 
 	p, a, err := loadWithActor(dir)
 	if err != nil {
@@ -233,9 +251,10 @@ func runList(dir string, args []string) error {
 			fmt.Println("no tasks match")
 			return nil
 		}
+		board.SortTaskViewsForList(views)
 		tw := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
 		for _, v := range views {
-			fmt.Fprintf(tw, "%s\t%s\t%s\n", v.ID, v.Status, v.Title)
+			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", v.ID, board.PriorityLabel(v.Priority), v.Status, v.Title)
 		}
 		return tw.Flush()
 	}

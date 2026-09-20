@@ -1,5 +1,5 @@
-id,title,type,workflow,status,category,owner,since,blockers
-T-1,prep task,feature,delivery,done,done,,2026-01-01T10:20:00Z,
-T-2,stuck task,feature,delivery,new,todo,coordinator,2026-01-01T10:00:00Z,
-T-3,"Add the ""quote"" parser, and comma handling",feature,delivery,in-progress,active,developer,2026-01-02T09:05:00Z,T-1 T-2
-T-4,depends on the parser,feature,delivery,new,todo,coordinator,2026-01-02T09:00:00Z,T-3
+id,priority,title,type,workflow,status,category,owner,since,blockers
+T-1,none,prep task,feature,delivery,done,done,,2026-01-01T10:20:00Z,
+T-2,none,stuck task,feature,delivery,new,todo,coordinator,2026-01-01T10:00:00Z,
+T-3,none,"Add the ""quote"" parser, and comma handling",feature,delivery,in-progress,active,developer,2026-01-02T09:05:00Z,T-1 T-2
+T-4,none,depends on the parser,feature,delivery,new,todo,coordinator,2026-01-02T09:00:00Z,T-3

@@ -866,7 +866,7 @@ func TestRenderIsDeterministicAndGroupsByCategory(t *testing.T) {
 			"- `acs move T-1 in-progress --note \"...\"`\n- `acs move T-1 done`\n",
 		"## Active (1)",
 		"## To do (1)",
-		"| T-2 | waits | new |  | coordinator | 2026-09-18 12:00Z | T-1 |  |",
+		"| T-2 | none | waits | new |  | coordinator | 2026-09-18 12:00Z | T-1 |  |",
 		"| T-1 | pipe \\| in title | review |  | human | 2026-09-18 12:00Z |  | ready for a look |",
 		"moved **T-1** in-progress → review",
 	} {

@@ -44,7 +44,7 @@ func writeStructured(w io.Writer, format string, v any) error {
 }
 
 // csvHeader is the column order of `acs list -o csv`.
-var csvHeader = []string{"id", "title", "type", "workflow", "status", "category", "owner", "since", "blockers"}
+var csvHeader = []string{"id", "priority", "title", "type", "workflow", "status", "category", "owner", "since", "blockers"}
 
 // writeListCSV writes one row per view, in csvHeader's column order, with a
 // header row first. Blockers are space-separated, since commas already
@@ -56,7 +56,7 @@ func writeListCSV(w io.Writer, views []board.TaskView) error {
 	}
 	for _, v := range views {
 		row := []string{
-			v.ID, v.Title, v.Type, v.Workflow, v.Status, v.Category, v.Owner,
+			v.ID, board.PriorityLabel(v.Priority), v.Title, v.Type, v.Workflow, v.Status, v.Category, v.Owner,
 			v.Since.UTC().Format(time.RFC3339),
 			strings.Join(v.BlockedBy, " "),
 		}

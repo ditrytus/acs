@@ -226,6 +226,31 @@ func TestRunShowSectionsFilterJSON(t *testing.T) {
 	}
 }
 
+// TestRunShowSectionsHeaderIncludesPriority checks that the header section's
+// json fields carry a task's priority.
+func TestRunShowSectionsHeaderIncludesPriority(t *testing.T) {
+	p, root, id := outputFixture(t)
+	t.Setenv("ACS_AGENT", "developer")
+	n := 3
+	if _, err := p.EditTask(board.Actor{Name: "developer"}, board.Edit{ID: id, Priority: &n, SetPriority: true}); err != nil {
+		t.Fatal(err)
+	}
+
+	out, err := captureStdout(t, func() error {
+		return runShow(root, []string{id, "-o", "json", "--sections", "header"})
+	})
+	if err != nil {
+		t.Fatalf("runShow err = %v", err)
+	}
+	var m map[string]any
+	if err := json.Unmarshal([]byte(out), &m); err != nil {
+		t.Fatalf("output did not parse as json: %v\n%s", err, out)
+	}
+	if got, ok := m["priority"]; !ok || got != float64(3) {
+		t.Errorf("priority = %v, ok = %v, want 3: %s", got, ok, out)
+	}
+}
+
 // TestRunShowColorGoldenFile checks --color always's ANSI output against a
 // golden file.
 func TestRunShowColorGoldenFile(t *testing.T) {

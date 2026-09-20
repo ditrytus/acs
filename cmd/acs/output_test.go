@@ -303,7 +303,7 @@ func TestListCSVQuotesCommaAndQuote(t *testing.T) {
 		t.Fatalf("the csv output did not parse: %v", err)
 	}
 	header := rows[0]
-	wantHeader := []string{"id", "title", "type", "workflow", "status", "category", "owner", "since", "blockers"}
+	wantHeader := []string{"id", "priority", "title", "type", "workflow", "status", "category", "owner", "since", "blockers"}
 	if strings.Join(header, ",") != strings.Join(wantHeader, ",") {
 		t.Errorf("header = %v, want %v", header, wantHeader)
 	}
@@ -313,8 +313,8 @@ func TestListCSVQuotesCommaAndQuote(t *testing.T) {
 			continue
 		}
 		found = true
-		if row[1] != `Add the "quote" parser, and comma handling` {
-			t.Errorf("title = %q", row[1])
+		if row[2] != `Add the "quote" parser, and comma handling` {
+			t.Errorf("title = %q", row[2])
 		}
 	}
 	if !found {

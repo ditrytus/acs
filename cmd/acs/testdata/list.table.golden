@@ -1,4 +1,4 @@
-T-1  done         prep task
-T-2  new          stuck task
-T-3  in-progress  Add the "quote" parser, and comma handling
-T-4  new          depends on the parser
+T-3  none  in-progress  Add the "quote" parser, and comma handling
+T-2  none  new          stuck task
+T-4  none  new          depends on the parser
+T-1  none  done         prep task
