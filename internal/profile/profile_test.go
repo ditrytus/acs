@@ -74,17 +74,17 @@ func TestRestrictAcceptsScalarAndList(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tr, ok := p.Workflows["delivery"].Find("new", "in-planning")
-	if !ok || !slices.Equal(tr.Restrict, []string{"coordinator"}) {
-		t.Errorf("scalar restrict = %v", tr.Restrict)
+	cands := p.Workflows["delivery"].ManualFrom("new", "in-planning")
+	if len(cands) != 1 || !slices.Equal(cands[0].Restrict, []string{"coordinator"}) {
+		t.Errorf("scalar restrict = %v", cands)
 	}
 	p, err = Load("../../examples/personal/profile.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
-	tr, ok = p.Workflows["delivery"].Find("new", "in-progress")
-	if !ok || !slices.Equal(tr.Restrict, []string{"coordinator", "human"}) {
-		t.Errorf("list restrict = %v", tr.Restrict)
+	cands = p.Workflows["delivery"].ManualFrom("new", "in-progress")
+	if len(cands) != 1 || !slices.Equal(cands[0].Restrict, []string{"coordinator", "human"}) {
+		t.Errorf("list restrict = %v", cands)
 	}
 }
 
@@ -201,7 +201,8 @@ func TestDuplicateFromToTriggerRefused(t *testing.T) {
 
 // sameToDifferentTriggerBase gives review -> accepted two transitions: a
 // manual one and one that fires on a trigger. They differ by trigger
-// ([acs move] then prefers the manual one; see [TestFindPrefersTheManualTransition]).
+// (a manual move then uses the manual one; see
+// [TestManualFromExcludesTheTriggeredTransition]).
 const sameToDifferentTriggerBase = `
 profile: t
 task_types: {feature: w}
@@ -238,24 +239,24 @@ func TestSameFromToDifferentTriggerIsNotADuplicate(t *testing.T) {
 	sameToDifferentTriggerProfile(t) // Load must not fail
 }
 
-func TestFindPrefersTheManualTransition(t *testing.T) {
+func TestManualFromExcludesTheTriggeredTransition(t *testing.T) {
 	p := sameToDifferentTriggerProfile(t)
 	w := p.Workflows["w"]
-	tr, ok := w.Find("review", "accepted")
-	if !ok || tr.Name != "accept" {
-		t.Errorf("Find(review, accepted) = %+v, ok=%v, want the manual transition \"accept\"", tr, ok)
+	cands := w.ManualFrom("review", "accepted")
+	if len(cands) != 1 || cands[0].Name != "accept" {
+		t.Errorf("ManualFrom(review, accepted) = %+v, want only the manual transition \"accept\"", cands)
 	}
 }
 
-func TestFindFallsBackToATriggeredTransition(t *testing.T) {
+func TestManualFromIsEmptyWhenOnlyATriggeredTransitionExists(t *testing.T) {
 	p, err := Load("../../examples/personal/profile.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
 	w := p.Workflows["delivery"]
-	tr, ok := w.Find("review", "done")
-	if !ok || tr.On == "" {
-		t.Errorf("Find(review, done) = %+v, ok=%v, want the only, triggered transition there", tr, ok)
+	cands := w.ManualFrom("review", "done")
+	if len(cands) != 0 {
+		t.Errorf("ManualFrom(review, done) = %+v, want none: the only transition there fires on a trigger", cands)
 	}
 }
 

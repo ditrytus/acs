@@ -132,7 +132,8 @@ func writeAssumption(b *strings.Builder, oa openTaskAssumption) {
 // status and since when; the status's needs line, if it has one; its
 // excerpt, if it has one; and one command line for each transition a human
 // can do from t's status, with the reason beside it if a validator refuses
-// the move now.
+// the move now. A triggered transition names no command here: a poll of
+// its trigger makes that move, not a human.
 func (p *Project) writeNeedsBlock(b *strings.Builder, s *State, t *Task) {
 	st := p.Status(t)
 	fmt.Fprintf(b, "### %s %s\n", t.ID, cell(t.Title))
@@ -150,6 +151,9 @@ func (p *Project) writeNeedsBlock(b *strings.Builder, s *State, t *Task) {
 	for _, o := range p.Options(s, t, Actor{Name: profile.ActorHuman}) {
 		if o.Verb != "" {
 			continue // an ask or answer option, not a move
+		}
+		if o.Transition.On != "" {
+			continue // a triggered transition; a poll of it moves the task, not this command
 		}
 		cmd := fmt.Sprintf("acs move %s %s", t.ID, o.Transition.To)
 		if isBackward(w, t.Status, o.Transition.To) {

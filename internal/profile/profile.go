@@ -741,29 +741,24 @@ func (w *Workflow) Interrupt(kind string) (string, bool) {
 	return "", false
 }
 
-// Find returns the transition that a manual move from one status to
-// another uses: the one with no On, since a triggered transition is never
-// chosen by a manual move (`acs move` still names a target status, not a
-// transition). Find falls back to a transition with an On when from and to
-// have no such manual transition between them. A human can then still do
-// it by hand, and the event records an override. The second result is
-// `false` if the workflow has no transition at all between the two
-// statuses.
-func (w *Workflow) Find(from, to string) (Transition, bool) {
-	var triggered Transition
-	foundTriggered := false
+// ManualFrom returns the candidates a manual move (`acs move`, which names
+// a target status, not a transition) chooses among for a move from status
+// from to status to: the transitions between them with no On, in the order
+// it tries them when more than one shares this from/to pair — by name. A
+// triggered transition (On set) is never among them, whatever its restrict
+// says: only a poll of the trigger can make that move, by naming it.
+// ManualFrom is empty when the workflow's only transition, or transitions,
+// between the two statuses fire on a trigger; see [Workflow.TriggeredFrom]
+// for those.
+func (w *Workflow) ManualFrom(from, to string) []Transition {
+	var out []Transition
 	for _, t := range w.From(from) {
-		if t.To != to {
-			continue
-		}
-		if t.On == "" {
-			return t, true
-		}
-		if !foundTriggered {
-			triggered, foundTriggered = t, true
+		if t.To == to && t.On == "" {
+			out = append(out, t)
 		}
 	}
-	return triggered, foundTriggered
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out
 }
 
 // HarnessName returns the harness name that the profile uses by default: its

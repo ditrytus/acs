@@ -86,8 +86,7 @@ func TestEditRefusesAnActiveFrozenOrDoneStatus(t *testing.T) {
 	}
 
 	mustMove(t, p, coordinator, task.ID, "in-progress")
-	mustMove(t, p, developer, task.ID, "review")
-	mustMove(t, p, human, task.ID, "done")
+	mustMove(t, p, human, task.ID, "dropped")
 	if _, err := p.EditTask(human, Edit{ID: task.ID, Title: "x", SetTitle: true}); err == nil || !strings.Contains(err.Error(), "a started task is not edited") {
 		t.Fatalf("done: err = %v", err)
 	}

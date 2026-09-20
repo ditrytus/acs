@@ -131,10 +131,11 @@ func TestActionsMakeTheBranchAndTheWorktree(t *testing.T) {
 
 	// A second run of the same actions is idempotent: it passes, and it
 	// changes nothing (acceptance criterion 1).
-	tr, ok := p.Profile.Workflows["delivery"].Find("new", "started")
-	if !ok {
-		t.Fatal("no new -> started transition")
+	cands := p.Profile.Workflows["delivery"].ManualFrom("new", "started")
+	if len(cands) != 1 {
+		t.Fatalf("no new -> started transition: %+v", cands)
 	}
+	tr := cands[0]
 	ran, _, failed, err := p.runActions(coordinator, moved, tr)
 	if err != nil || failed != nil {
 		t.Fatalf("second run: ran=%+v failed=%+v err=%v", ran, failed, err)

@@ -69,7 +69,7 @@ The `ACS_AGENT` variable names the actor.
 
 - An agent sets `ACS_AGENT` to its agent type from the profile, or to `coordinator`.
 - A human does not set `ACS_AGENT`. But in a Claude Code session, `acs` refuses to operate if `ACS_AGENT` is not set, because Claude Code sets `CLAUDECODE` in the shells of its agents.
-- A human can do each transition that the workflow declares. If the `restrict` list of the transition does not name `human`, the event records an override.
+- A human can do each declared transition that has no `on:`. If the `restrict` list of the transition does not name `human`, the event records an override. A transition with `on:` fires only by its trigger, through `acs poll` — see Triggers, below.
 
 The environment is a convention, not a security boundary.
 
@@ -231,7 +231,7 @@ triggers:
   review-submitted: {probe: triggers/github-review-submitted.sh}
 ```
 
-`probe` is a path, relative to the profile file. A transition names a trigger with `on:`. An example is `accept: {from: review, to: done, on: pr-merged}`. `on:` must name a declared trigger. The probe file of that trigger must be there too. If not, this is a profile error. A `restrict:` value is not necessary on a transition with `on:`. A human can do it by hand. Then the event records an override.
+`probe` is a path, relative to the profile file. A transition names a trigger with `on:`. An example is `accept-on-merge: {from: review, to: done, on: pr-merged}`. `on:` must name a declared trigger. The probe file of that trigger must be there too. If not, this is a profile error. A `restrict:` value is not necessary on a transition with `on:`, because `acs move` never uses that transition, whatever `restrict:` says. Only `acs poll` does, when the trigger's probe finds it correct.
 
 `acs poll` makes one run on all tasks. For each task, it finds the transitions from the current status of the task that have `on:`. It examines them in priority order — the lowest `order:` first, then the name (see "Transitions" below) — and runs their probes until one exits 0:
 
@@ -274,7 +274,11 @@ transitions:
   accept: {from: review, to: accepted, restrict: human}
 ```
 
-A name is lower case, digits and hyphens. Two transitions with the same `from`, `to` and `on` (both empty counts as one value) are a profile error. A `from`/`to` pair can have more than one transition between them, as long as their `on:` differs: for example, a human-restricted `accept` next to an `accept-on-merge` that fires `on: pr-merged`. `acs move` always picks the transition with no `on:` for a target status, if there is one. It falls back to a transition with `on:` only when that is the only way there — the same as before transitions had names.
+A name is lower case, digits and hyphens. Two transitions with the same `from`, `to` and `on` (both empty counts as one value) are a profile error. A `from`/`to` pair can have more than one transition between them, as long as their `on:` differs: for example, a human-restricted `accept` next to an `accept-on-merge` that fires `on: pr-merged`.
+
+`acs move ID STATUS` names a target status, not a transition. It picks among the transitions from the current status to `STATUS` that have no `on:`. A triggered transition never does this move, whatever its `restrict:` says. With none of them, `acs move` refuses, and names the transition and the trigger that does move a task there instead. With one, it uses it. With more than one, it uses the first, by name, whose `restrict:` admits the actor. If none does, the refusal is the first one's.
+
+A triggered transition fires only through `acs poll`, when its trigger's probe finds it correct. `acs poll` names the transition whose probe fired, so the engine uses that same one, even when a different transition shares its `from` and `to`.
 
 A transition with `on:` can set `order: N`, a whole number. Among the transitions with `on:` from one status whose probes are correct at the same poll, the lowest `order:` wins, then the name. With no `order:`, a transition's number is 100.
 

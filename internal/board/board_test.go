@@ -173,12 +173,10 @@ func TestRestrict(t *testing.T) {
 		t.Fatalf("developer start: err = %v", err)
 	}
 	mustMove(t, p, coordinator, task.ID, "in-progress")
-	mustMove(t, p, developer, task.ID, "review")
 
 	// A human can do a declared transition that restrict does not name, and
 	// the event records the override.
-	mustMove(t, p, human, task.ID, "in-progress")
-	moved, err := p.MoveTask(human, Move{ID: task.ID, To: "review"})
+	moved, err := p.MoveTask(human, Move{ID: task.ID, To: "blocked"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -231,8 +229,7 @@ func TestBlockersValidator(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 	mustMove(t, p, coordinator, blocker.ID, "in-progress")
-	mustMove(t, p, developer, blocker.ID, "review")
-	mustMove(t, p, human, blocker.ID, "done")
+	mustMove(t, p, human, blocker.ID, "dropped") // abandon: done category, with no need for review
 	mustMove(t, p, coordinator, task.ID, "in-progress")
 }
 
@@ -591,8 +588,7 @@ func TestAskBlockedByTaskAutoReturnsWhenTheBlockerIsDone(t *testing.T) {
 	}
 
 	mustMove(t, p, coordinator, blocker.ID, "in-progress")
-	mustMove(t, p, developer, blocker.ID, "review")
-	if _, err := p.MoveTask(human, Move{ID: blocker.ID, To: "done"}); err != nil {
+	if _, err := p.MoveTask(human, Move{ID: blocker.ID, To: "dropped"}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -628,8 +624,7 @@ func TestAskBlockedByRefusesSelfMissingAndDoneTasks(t *testing.T) {
 
 	done := mustCreate(t, p, "already done")
 	mustMove(t, p, coordinator, done.ID, "in-progress")
-	mustMove(t, p, developer, done.ID, "review")
-	mustMove(t, p, human, done.ID, "done")
+	mustMove(t, p, human, done.ID, "dropped")
 	if _, err := p.AskTask(developer, Ask{ID: task.ID, BlockedBy: done.ID}); err == nil || !strings.Contains(err.Error(), "already done") {
 		t.Errorf("blocked by a done task: err = %v", err)
 	}
@@ -798,8 +793,7 @@ func TestOpenAssumptionsOfADoneTaskStayOnTheBoard(t *testing.T) {
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress")
-	mustMove(t, p, developer, task.ID, "review")
-	if _, err := p.MoveTask(human, Move{ID: task.ID, To: "done"}); err != nil {
+	if _, err := p.MoveTask(human, Move{ID: task.ID, To: "dropped"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := p.AssumeTask(developer, task.ID, "rollout: the binary needs no profile change"); err != nil {
@@ -882,9 +876,10 @@ func TestRenderIsDeterministicAndGroupsByCategory(t *testing.T) {
 	}
 	for _, want := range []string{
 		"# ACS board: test",
+		// Both transitions from review fire on a trigger; a poll of that
+		// trigger moves the task, not a command here, so the block names none.
 		"## Needs you\n\nCommands run in `" + p.Root + "`, or with `ACS_BOARD=" + p.Root + "`.\n\n" +
-			"### T-1 pipe \\| in title\n`review` since 2026-09-18 12:00Z\n\n> ready for a look\n\n" +
-			"- accept-on-merge: `acs move T-1 done`\n- send-back-on-review: `acs move T-1 in-progress --note \"...\"`\n",
+			"### T-1 pipe \\| in title\n`review` since 2026-09-18 12:00Z\n\n> ready for a look\n\n",
 		"## Active (1)",
 		"## To do (1)",
 		"| T-2 | none | waits | new |  | coordinator | 2026-09-18 12:00Z | T-1 |  |",
@@ -926,8 +921,7 @@ func TestRenderDoesNotMarkADoneTaskWaitingForInput(t *testing.T) {
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress")
 	mustWait(t, p, developer, task.ID, "Claude needs your permission to use Bash")
-	mustMove(t, p, developer, task.ID, "review")
-	mustMove(t, p, human, task.ID, "done")
+	mustMove(t, p, human, task.ID, "dropped")
 
 	s, err := p.State()
 	if err != nil {
