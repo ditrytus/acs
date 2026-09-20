@@ -1,0 +1,194 @@
+# Concepts
+
+This chapter names every idea a profile and the engine work with. See
+[The profile reference](profile-reference.md) for the exact fields that
+declare each one, and [The command reference](command-reference.md) for
+the commands that act on them.
+
+## Tasks
+
+A task is one piece of work. It has an ID (`DEMO-1`), a title, a body, a
+task type, and a status. `acs create` makes one; `acs edit` changes its
+title, body, blockers or priority, but only while its status has the
+`todo` category, and only for the owner of that status or a human. A
+different status category refuses the edit: "a started task is not
+edited; write a scope change: note or create a follow-up." An edit by a
+human is allowed regardless, and records an override.
+
+A task also carries:
+
+- **Blockers**, other task IDs that must reach a `done` status before a
+  `blockers: done` validator lets this task move. A task cannot block on
+  itself, and a chain of blockers cannot cycle back to the task it
+  started from.
+- **A priority**, a whole number where 1 is first. `acs create --priority
+  N` and `acs edit --priority N` set it (`--priority none` clears it); it
+  is the one field an edit can change in a status that is not `done`. The
+  board, and `acs list`'s table, sort by it; a task with none sorts last.
+  A task from before this field existed bridges its priority from the
+  last `priority: N` note in its history, a convention that stops
+  mattering the moment a field or an edit sets the field itself.
+- **Links**, outside references such as a pull request, from `acs link ID
+  KIND URL`. `KIND` is a free lower-case word: the engine gives it no
+  meaning, but a trigger's probe or a check's script can read it back
+  from an `ACS_LINK_<KIND>` environment variable. A later link of the
+  same kind replaces the earlier one.
+
+## Statuses and categories
+
+A **status** is one stop in a task's workflow, for example `new` or
+`in-progress`. Every status has a **category**:
+
+| Category | Meaning |
+|---|---|
+| `todo` | Not started. |
+| `active` | Being worked on. |
+| `frozen` | Waiting — an interrupt, most of the time. |
+| `done` | Finished. A status with this category must also be `final`. |
+
+The engine knows no status names. It groups the board, and applies
+work-in-progress limits, by category alone, so any profile's workflow
+renders the same way.
+
+A status also names an **owner**: the actor whose turn it is while a task
+sits there. The owner is a human, `coordinator`, `system`, or an agent
+type from the profile. A status with no owner must be `final` or an
+interrupt: nobody's turn ever begins there, because a task only visits it
+on the way to somewhere else, or leaves the workflow entirely.
+
+## Workflows and task types
+
+A **workflow** is the full set of statuses and transitions for one kind
+of task. A **task type**, for example `feature` or `bug`, names the
+workflow it uses; more than one task type can share one workflow.
+`acs create --type T` picks the type; a profile with exactly one task
+type does not need the flag.
+
+## Actors
+
+An **actor** is who does an operation: a human, `coordinator`, `system`,
+or an agent type. `acs` detects the caller's actor from the `ACS_AGENT`
+environment variable. An empty value means a human, unless the current
+shell belongs to a session a registered harness recognizes as its own —
+Claude Code sets `CLAUDECODE`, for example. In that case `acs` refuses,
+because an agent that has not named its type must not be recorded as a
+human by accident. This is a convention, not a security boundary:
+nothing stops a caller from setting `ACS_AGENT` to a name that is not
+its own.
+
+A human's own actor keeps the session ID too, when one is found, because
+a human working inside a coding-agent's own session is unusual enough
+that the board should say so: `acs show` then prints
+"human (from session 77982911)" rather than plain "human".
+
+## Transitions
+
+A **transition** is one correct move from one status to another. It has:
+
+- **restrict**, the actors that may do it: a human, `coordinator`,
+  `system`, or an agent type. A human may always do a transition that
+  does not name `human`; the event then records an override. `system`
+  never moves a task except through a trigger (below).
+- **validate**, the conditions that must be true first: an `approval`
+  from a named actor, a `blockers: done` check, or a `check` shell
+  command that must exit 0.
+- **actions**, the effects that run after every validator passes and
+  before the move is written: make a git branch or worktree, start the
+  next agent's session, and so on. See
+  [Actions](profile-reference.md#actions) for the five the engine builds.
+- **on**, the name of a trigger, in place of a human or an agent choosing
+  the move: see [Triggers](running-a-project.md#triggers).
+
+`acs move ID STATUS` names a target status, not a transition by name. It
+looks among the transitions from the task's current status to that
+target that have no `on:`, and uses the first one, in profile order,
+whose `restrict` admits the caller. A transition with `on:` never fires
+this way, however its `restrict` reads: only `acs poll` can do that move,
+when the trigger's probe finds it correct.
+
+A `check` validator's shell command gets a 10-minute time limit, and its
+own environment: `ACS_TASK`, `ACS_BOARD`, `ACS_STATUS`,
+`ACS_STATUS_SINCE`, and one `ACS_LINK_<KIND>` per link the task carries.
+Its exit code, and the tail of its output, are recorded in a
+`check.ran` event whether it passes or not.
+
+Only a human can pass `--force` to `acs move`, to skip every validator
+and action.
+
+## Interrupts
+
+An **interrupt** is a status a task visits to wait, then returns from to
+where it was. A workflow declares at most one status of each interrupt
+kind:
+
+| Kind | Started by | Carries |
+|---|---|---|
+| `decision` | `acs ask ID TEXT` | The question. |
+| `task` | `acs ask ID --blocked-by OTHER-ID` | The task it waits for. |
+| `resource` | — | Not built yet; see [Not implemented yet](profile-reference.md#fields-the-engine-parses-but-does-not-run). |
+
+`acs ask` works only from a status of category `active`. `acs answer ID
+TEXT` records the answer and returns the task to the status it was in
+before the interrupt — this is a synthetic move, not a profile-declared
+transition, so no `restrict` governs it beyond the interrupt kind's own
+owner (the task-kind interrupt also clears itself automatically, without
+an `acs answer`, the moment the blocking task reaches a `done` status).
+
+## Approvals and staleness
+
+An `approval: human` validator (only `human` is a known approval actor
+today) passes when the log has an `acs approve` from that actor,
+recorded after the task entered its current status. A note on the task,
+after the approval, can cancel it:
+
+- A note from an actor **other than** the approver makes the approval
+  stale.
+- A note from the approver itself does not cancel its own approval.
+- `acs move` and `acs show` name a stale approval, and the note that
+  made it stale.
+- Approve again to clear the staleness.
+
+An edit that changes the title, the body or the blockers is a content
+event, so it makes an earlier approval stale the same way a note does.
+A priority change alone, a link, and an assumption do not.
+
+## Assumptions
+
+"Every question carries a default." `acs assume ID TEXT` records that an
+actor met a question with a safe default, took it, and wrote why, instead
+of stopping to ask. Any actor that can note a task can assume on it.
+`acs ack ID [SEQ...]` records that a human reviewed an assumption; with
+no `SEQ`, it acknowledges every open one on the task. The board lists
+every open assumption, across every task, in its "Needs you" section,
+with the `acs ack` command that clears it — even for a task that is
+already `done`.
+
+## Work-in-progress limits
+
+An agent type can set `limit:` in the profile: the most tasks that may
+count against it at one time, across every workflow. A move into a
+status that agent type owns is refused once its tasks reach the limit,
+naming them: "developer is at its limit (2 of 2): ACS-4, ACS-17." A move
+between two statuses the same owner holds does not change the count. The
+limit never refuses a human's move — a human can push the count over the
+limit, and no `--force` is necessary for that.
+
+## Prompt composition
+
+A status's owner, when it is an agent type, gets prose built from the
+profile: what its role is, notes for its own status, and every
+transition it can do from there. See [Agents](agents.md) and
+[Prompt composition](prompt-composition.md) for how that text is built.
+
+## The rollout idea
+
+ACS coordinates its own development. A task there is `done` only once the
+project actually uses the change: between review and done, a `rollout`
+status lets a deployer session install the new binary and update the
+profile and the prose before the task closes. This is a convention a
+profile's own workflow chooses to build, with the fields this chapter
+already named — no separate mechanism exists for it. A deployer of this
+kind is a task-scope agent type with `cwd: root` (see
+[Where a session works](profile-reference.md#where-a-session-works)), so
+its session always reaches the project's own board and profile, never a
+task's worktree.

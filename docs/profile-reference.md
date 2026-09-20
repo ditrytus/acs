@@ -1,0 +1,368 @@
+# The profile reference
+
+A profile is a YAML file. It is parsed strictly: an unknown field is an
+error, so a typo cannot pass silently. This chapter names every field the
+engine reads. `internal/profile/testdata/full.yaml`, in the repository,
+uses every one of them in one file, including the fields the engine
+parses but does not run yet (below).
+
+## Finding a profile
+
+`acs init --profile REF`, and a profile's own `extends: NAME`, resolve a
+reference the same way:
+
+| Form of the reference | Resolves to |
+|---|---|
+| Starts with `~/` | That path, under the caller's home directory. |
+| Contains a `/`, or ends in `.yaml` | That path, relative to the directory of the file that named it (the current directory, for `acs init`). |
+| Anything else, a bare name | `~/.config/acs/profiles/NAME/profile.yaml`. |
+
+An `extends:` chain can also search `ACS_PROFILE_PATH`, a colon-separated
+list of directories, each tried as `DIR/NAME/profile.yaml` or
+`DIR/NAME.yaml`, for a bare name that is not under `~/.config/acs/profiles`.
+
+## Top-level fields
+
+| Field | Type | Meaning |
+|---|---|---|
+| `profile` | string, required | The profile's own name. |
+| `description` | string | One line, for a human reading the file. |
+| `extends` | string | The name of one parent profile. See [Profile inheritance](#profile-inheritance). |
+| `harness` | string | The harness every session in this profile uses, unless an agent type names its own. Default: `claude-code`. |
+| `tracker` | [Tracker](#tracker) | A remote issue tracker. Parsed, not used yet: see [Fields the engine parses but does not run](#fields-the-engine-parses-but-does-not-run). |
+| `agents` | map of name to [Agent](#agents) | The agent types this profile declares. |
+| `resources` | map of name to [Resource](#resources) | The shared resource types this profile declares. |
+| `task_types` | map of task type to workflow name | Which [workflow](#workflows) each task type uses. |
+| `triggers` | map of name to [Trigger](#triggers) | The outside events a transition can fire `on:`. See [Running a project](running-a-project.md#triggers). |
+| `workflows` | map of name to [Workflow](#workflows) | The workflows this profile declares. |
+
+## Tracker
+
+```yaml
+tracker: {kind: jira, project: XX, task_ids: tracker, sync: push}
+```
+
+| Field | Meaning |
+|---|---|
+| `kind` | The tracker's kind, for example `jira`. |
+| `project` | The tracker's own project key. |
+| `task_ids` | Where a task's tracker ID comes from. |
+| `sync` | The sync direction. |
+
+The engine parses this field, but does not sync a tracker yet. See
+[Fields the engine parses but does not run](#fields-the-engine-parses-but-does-not-run).
+
+## Agents
+
+```yaml
+agents:
+  coordinator: {model: opus, watch: true}
+  developer: {model: sonnet, limit: 2}
+  deployer: {model: opus, cwd: root}
+```
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `model` | string | — | The model name the harness starts the session with. An empty value is always valid; the harness validates a non-empty one when a session actually starts. |
+| `prompt` | path | `agents/NAME.md` | The agent type's own prose file, relative to the directory of the profile file that sets this field. See [Agents](agents.md#agent-prose). |
+| `prompt_mode` | `replace` | — | With `replace`, this level's own prose drops everything a composed prompt built for the type so far, in place of appending. See [Prompt composition](prompt-composition.md). |
+| `harness` | string | The profile's own `harness` | The harness this agent type's sessions use. |
+| `limit` | whole number, 1 or more | none | The most tasks that may count against this agent type at once, across every workflow. See [Work-in-progress limits](concepts.md#work-in-progress-limits). |
+| `scope` | `task` or `project` | `task` | `task`: the type works one task at a time, for example `developer`. `project`: it serves the whole project, for example `coordinator` or an architect. See [Agent scope](#agent-scope). |
+| `cwd` | `task` or `root` | `task` | Where a session starts. See [Where a session works](#where-a-session-works). |
+| `watch` | boolean | `false` | The type's session must keep a live `acs wait` armed at all times. See [Watching](agents.md#watching). |
+
+`coordinator` is mandatory: the built-in root profile declares it, and no
+profile, at any level of an `extends:` chain, can remove it. `human` and
+`system` are reserved names: a profile cannot declare an agent type under
+either one.
+
+### Agent scope
+
+A **task-scope** agent type (`scope: task`, the default) works on one
+task at a time, for example `developer`. A **project-scope** type
+(`scope: project`) serves the whole project instead, for example
+`coordinator` or an architect that plans work across every task.
+
+`acs spawn` starts a session only for the owner of a status that is a
+task-scope agent type. It refuses for a different owner — a human, the
+system, a project-scope type, or no owner — naming the task, the status,
+the owner, and the task-scope agent types the profile declares, for
+example: "ACS-50 is in 'new', which the coordinator owns; acs spawn
+starts only task agents (developer, deployer)." The `agent.spawn` action
+treats a non-task-scope owner the same way: it does nothing, without an
+error.
+
+### Where a session works
+
+`cwd: task`, the default, starts a session in the task's own worktree, if
+`worktree.create` made one, else the project's own workdir, else the
+project root. `cwd: root` always starts a session in the project root,
+whatever the task's own worktree is — the setting for an agent type, such
+as a deployer, whose session must reach the project's board and profile,
+not one task's own code. `acs spawn ID --cwd DIR` overrides either
+setting for that one run; `agent.spawn`, an action, has no such
+override, and always follows the target status owner's own `cwd` field.
+
+## Resources
+
+```yaml
+resources:
+  test-env: {policy: exclusive, prompt: resources/test-env.md}
+```
+
+| Field | Meaning |
+|---|---|
+| `policy` | The sharing rule. `exclusive` is the only known value: one holder at a time. |
+| `prompt` | Prose that tells a session how to use the resource. |
+
+A status can name resources it needs with `holds:` (below). Holding a
+resource — a lease with a queue, a heartbeat and a sweep — is not built
+yet: see [Fields the engine parses but does not run](#fields-the-engine-parses-but-does-not-run).
+
+## Task types
+
+```yaml
+task_types: {feature: delivery, bug: delivery, chore: delivery}
+```
+
+A flat map from a task type name to the name of the [workflow](#workflows)
+it uses. `acs create --type T` must name a key of this map; a profile
+with exactly one task type lets `acs create` leave `--type` out.
+
+## Triggers
+
+```yaml
+triggers:
+  pr-merged:        {probe: triggers/github-pr-merged.sh}
+  review-submitted: {probe: triggers/github-review-submitted.sh}
+```
+
+| Field | Meaning |
+|---|---|
+| `probe` | The path of a script, relative to the directory of the profile file that sets this trigger, that exits 0 when the event happened. |
+
+A trigger's name is a label only: the engine gives it no meaning of its
+own beyond running its probe. A transition names a trigger with `on:`
+(below). See [Running a project](running-a-project.md#triggers) for how
+`acs poll` uses a trigger, with a worked GitHub example.
+
+## Workflows
+
+```yaml
+workflows:
+  delivery:
+    initial: new
+    statuses: { ... }
+    transitions: { ... }
+```
+
+| Field | Meaning |
+|---|---|
+| `initial` | The status a new task of a type using this workflow starts in. Default: the first status the file declares. It must not be an interrupt or a final status. |
+| `statuses` | Map of status name to [Status](#statuses). |
+| `transitions` | Map of transition name to [Transition](#transitions). See also the deprecated list form, below. |
+
+### Statuses
+
+```yaml
+statuses:
+  new:         {category: todo,   owner: coordinator}
+  in-progress: {category: active, owner: developer, instance: reuse}
+  review:      {category: active, owner: human, needs: "Review the PR.", excerpt: note}
+  in-testing:  {category: active, owner: tester, instance: new, holds: [test-env]}
+  done:        {category: done,   final: true}
+  awaiting-decision: {category: frozen, interrupt: decision}
+```
+
+| Field | Type | Meaning |
+|---|---|---|
+| `category` | `todo`, `active`, `frozen` or `done`, required | See [Statuses and categories](concepts.md#statuses-and-categories). |
+| `owner` | actor name | Who acts while a task is here: a human, `coordinator`, `system`, or an agent type. Required unless the status is `final` or an interrupt. |
+| `instance` | `reuse` or `new` | Whether `acs spawn` and `agent.spawn` reuse the owner's existing session for this task, or start a fresh one. Default: engine and backend decide (see [Agents](agents.md)). |
+| `holds` | list of resource names | The resources this status needs. Not enforced yet: see [Fields the engine parses but does not run](#fields-the-engine-parses-but-does-not-run). |
+| `interrupt` | `decision`, `resource` or `task` | Marks this status as the workflow's interrupt of that kind. Its category must be `frozen`. A workflow has at most one status of each kind. See [Interrupts](concepts.md#interrupts). |
+| `final` | boolean | True if and only if the category is `done`. |
+| `activity` | path | The status's own activity prose, relative to the directory of the profile file that sets this status. Default: `activities/NAME/SKILL.md`. See [Agents](agents.md#activity-prose). |
+| `needs` | string | One line the board's "Needs you" section shows for a human-owned status. |
+| `excerpt` | `body` or `note` | Which text the board shows beside `needs`: the task's current body (cut to eight lines), or its last note. Default: the last note. |
+
+### Transitions
+
+```yaml
+transitions:
+  start: {from: new, to: in-progress, restrict: [coordinator, human], validate: [blockers: done]}
+```
+
+| Field | Type | Meaning |
+|---|---|---|
+| `from`, `to` | status names, required | The move this transition permits. |
+| `restrict` | one actor name, or a list | Who may do this transition through `acs move`. See [Transitions](concepts.md#transitions). |
+| `validate` | list of [Validator](#validators) | Conditions that must all pass first. |
+| `actions` | list of action names | Effects that run after validation, before the move is written. See [Actions](#actions). |
+| `on` | trigger name | Fires this transition through `acs poll` instead of `acs move`. See [Triggers](running-a-project.md#triggers). |
+| `order` | whole number | Among the transitions with `on:` from one status whose probes are correct at the same poll, the lowest `order:` wins, then the name. Default: 100. Has no effect on a transition with no `on:`. |
+| `carries` | string | A free label a project's own prose can read; the engine gives it no meaning. |
+
+A transition's own name is lower case, digits and hyphens. Two
+transitions cannot share the same `from`, `to` and `on` (empty counting
+as one value); a `from`/`to` pair can have more than one transition
+between them as long as their `on:` differs, for example a
+human-restricted `accept` next to an `accept-on-merge` that fires
+`on: pr-merged`. A transition needs `restrict`, `on`, or both: one with
+neither is a profile error.
+
+`transitions:` also accepts a list, with no names — the form the schema
+used before transitions had names, read for one release for backward
+compatibility. Each list entry gets a generated name,
+`<from>-to-<to>` (`<from>-to-<to>-on-<on>` if it has an `on:`), and its
+position in the list as its `order:`. `acs check` warns about a workflow
+that still uses this form; `acs profile migrate FILE` rewrites the file
+in place, to the current map form, keeping a comment above the
+`transitions:` line but not one attached to a single list entry.
+
+### Validators
+
+```yaml
+validate: [approval: human, blockers: done, check: make check]
+```
+
+Each entry sets exactly one field:
+
+| Field | Value | Meaning |
+|---|---|---|
+| `approval` | `human` (the only known value) | Passes when the log has an approval from that actor, recorded after the task entered its current status. See [Approvals and staleness](concepts.md#approvals-and-staleness). |
+| `blockers` | `done` (the only known value) | Passes when every task this task is blocked by has reached a `done` status. |
+| `check` | a shell command | Passes when the command exits 0. See [Transitions](concepts.md#transitions) for its environment and time limit. |
+
+If a `check` command's first word names a file that exists, resolved the
+way [Finding a profile](#finding-a-profile) resolves a probe path, `acs`
+runs that file directly, in place of the word; otherwise the whole
+string runs as a shell command, for example `check: make check`. `acs`
+picks the directory the command runs in, in this order: the task's own
+workdir, if `worktree.create` gave it one; the caller's own directory, if
+it is a git worktree of the project's repository; the project's own
+workdir, or the project root if the project names none. `acs show`
+cannot know a check's result before the move runs it, so it shows only
+that the command runs at the time of the move.
+
+## Actions
+
+Five actions are built. A transition runs its own `actions:` list, in
+order, after every validator passes:
+
+| Action | Effect |
+|---|---|
+| `branch.create` | Fetches `origin`, then makes the branch `<prefix in lower case>-<number>-<slug>` from `origin/<default branch>` (the slug: the task's title, lower case, `a-z0-9-` only, cut to 30 characters at a word boundary). Reuses a matching branch if one already exists. |
+| `worktree.create` | Adds a git worktree for the task's branch at `<worktrees>/<TASK-ID>` (`worktrees` in `acs.yaml`; default the workdir with `-worktrees` appended, next to it). Needs a branch from `branch.create`, earlier in the list, or from elsewhere. |
+| `worktree.remove` | Removes the task's worktree and deletes its branch with `-D`. Refuses, and removes nothing, if the worktree has uncommitted or untracked files, or if the local branch has commits its `origin` branch does not, or no `origin` branch at all. Passes with no error if the task has no worktree. |
+| `agents.close` | Closes every session this task has spawned, except the one running the current move. Each session gets a `session.closed` event with `closed`, `gone`, or `cannot-close` — none of the three is an error. |
+| `agent.spawn` | Starts, or finds, the session that owns the status the transition moves the task *into*. Does nothing for an owner that is not a task-scope agent type. Never wakes a session it finds. Must be the last action in the list — profile validation refuses a list where it is not. |
+
+`pr.create` and `pr.merge` are also known action names, but not built
+yet: see [Fields the engine parses but does not run](#fields-the-engine-parses-but-does-not-run).
+
+Each action is idempotent: if what it would produce is already there and
+correct, it succeeds without redoing the work, so a move an action
+refused before is safe to try again. `acs move` records an `action.ran`
+event for each action it runs, with its name, how long it took, and its
+error text if it failed. A failed action refuses the move; the task's
+status does not change.
+
+## Fields the engine parses but does not run
+
+`tracker:`, a status's `holds:` (leases on a shared resource), and the
+actions `pr.create` and `pr.merge` are all part of the schema: a profile
+using them is valid. A transition that would actually need one of them
+at run time stops instead, with the message "not implemented yet" — the
+same message an unbuilt validator would give. A human can use `--force`
+to move past it anyway.
+
+## Profile inheritance
+
+A profile can extend one other profile, with `extends: NAME`, resolved
+the way [Finding a profile](#finding-a-profile) describes, above. Every
+profile gets the engine's built-in root profile as its ultimate parent,
+even one with no `extends:` of its own. The root declares the
+`coordinator` agent type, and the prose every role's prompt starts
+from. See [Prompt composition](prompt-composition.md).
+
+The merge follows one rule, applied to the whole document, with no
+knowledge of what a status or a transition is: a map merges key by key; a
+scalar or a list is replaced whole; a `null` value removes the entry. The
+merged result is validated as a whole, so a removal that leaves a
+transition pointing at a status the child just removed is a validation
+error.
+
+A path inside a profile — a trigger's probe, an agent's prompt, a
+status's activity, a check's script — resolves against the directory of
+the profile file that last set the field that names it. This is why a
+parent's own probe stays found in the parent's own directory, even
+after a child changes a different field of the same transition.
+
+```yaml
+# examples/child.yaml
+extends: personal
+profile: personal-with-triage
+description: The personal profile, with one extra status a project of its own needed.
+
+workflows:
+  delivery:
+    statuses:
+      triaged: {category: todo, owner: human}
+```
+
+`acs profile show [--merged] [--origin]` prints the merged document that
+results. `--origin` marks each top-level entry, status and transition
+with a comment naming the profile file, among the chain, that last set
+it — the way to trace a surprise in a merge back to its source.
+`acs check DIR...` validates several project directories at once, the
+check to run across every project before a change to a shared library
+profile lands.
+
+## The project file, `acs.yaml`
+
+Every project root has one `acs.yaml`, made by `acs init` and tracked in
+git. It is not a profile: it names the project, and the one profile the
+project uses.
+
+```yaml
+name: acs
+prefix: ACS
+profile: examples/personal/profile.yaml
+workdir: ~/src/acs
+worktrees: ~/src/acs-worktrees
+checkpoint: push
+remote: origin
+```
+
+| Field | Required | Meaning |
+|---|---|---|
+| `name` | yes | The project's name: lower case, digits, hyphens and underscores, with a dot only between two other characters, because it is part of a git ref. |
+| `prefix` | yes | The prefix of every task ID, for example `ACS`: upper-case letters and digits, starting with a letter. |
+| `profile` | yes | The profile this project uses, resolved the way [Finding a profile](#finding-a-profile) describes. |
+| `workdir` | no | The directory of the project's own code, if different from the project root. A leading `~` expands to the caller's home directory. |
+| `worktrees` | no | The directory `worktree.create` makes task worktrees under. Default: `workdir` with `-worktrees` appended, next to it. |
+| `checkpoint` | no | `push` (default), `local`, or `off`. See [Durability](durability.md#checkpoints). |
+| `remote` | no | The git remote checkpoints push to. Default: `origin`. |
+
+## The user config file
+
+`~/.config/acs/config.yaml` holds a human's own display defaults for
+`acs show`. It is a personal file, not part of any project, and `acs`
+reads it only when `acs show`'s own output goes to a terminal — so it
+never changes what an agent, or a script, reads.
+
+```yaml
+show:
+  sections: [header, transitions, body]
+  color: always
+```
+
+| Field | Meaning |
+|---|---|
+| `show.sections` | The default section list for `acs show`'s text output. See [`acs show`](command-reference.md#acs-show). |
+| `show.color` | The default color mode: `auto`, `always` or `never`. |
+
+A `--sections` or `--color` flag on the command line always overrides
+the file.
