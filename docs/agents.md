@@ -1,0 +1,163 @@
+# Agents
+
+This chapter covers everything about a session: the prose it reads, the
+program that runs it, where its window opens, and how it tells the
+engine what happened.
+
+## Agent prose
+
+An agent type's own prose file says what its role is. The default path is
+`agents/NAME.md`, relative to the directory of the profile file that
+declares the type; `prompt:` in the [Agent](profile-reference.md#agents)
+fields names a different path. Write it as procedure: what the role does
+with its time. Do not write a condition a command could check instead. A
+condition that `acs` can examine belongs in the profile, as a
+`validate:` or a `check:`, not as a sentence that tells an agent to
+check it by hand. See [Concepts](concepts.md#transitions) for
+validators.
+
+`acs prompt` builds a full **composed prompt** for a role from this file,
+plus three more parts: the harness section, the coordinator's ownership
+rules, and one generated entry per status, each with its own note. See
+[Prompt composition](prompt-composition.md) for the complete rule, with a
+worked example.
+
+## Activity prose
+
+A status's own activity prose tells its owner what to do while a task
+sits there. The default path is `activities/STATUS/SKILL.md`, relative
+to the directory of the profile file that declares the status;
+`activity:` in the [Status](profile-reference.md#statuses) fields names a
+different path. A composed prompt falls back to this file as the note
+for a (status, role) pair when no `notes/STATUS/ROLE.md` file, at any
+level of the profile's `extends:` chain, gives one instead.
+
+## The harness
+
+A **harness** is the program that runs an agent session — Claude Code
+today, the only one built. A **backend** is where its window opens: a
+cmux workspace, or a new Terminal.app window. Every harness can run in
+every backend.
+
+A profile picks a harness with `harness:`, at the top level or per agent
+type; the default is `claude-code`. `acs spawn` picks the backend by
+machine: cmux, if the machine has it on its `PATH`; a new Terminal.app
+window if not. The `ACS_BACKEND` environment variable overrides this
+choice: `cmux`, `terminal` or `none`; a different value is an error.
+`none` starts no session, and returns the reference `none:<n>` — set it
+for a trial, so a move on a throwaway board does not open a window. `acs
+spawn` and the `agent.spawn` action then print, and record, `not started
+(ACS_BACKEND=none)`.
+
+Every session `acs spawn` starts owns one task, and the launch step
+always removes the harness's own in-window question tool — for Claude
+Code, `AskUserQuestion`, with a `--disallowedTools` flag. The only way
+such a session can ask a human anything is `acs ask`, which the board
+shows; see [Interrupts](concepts.md#interrupts).
+
+## Spawning a session
+
+`acs spawn ID` starts, or finds, the session that owns task `ID`'s
+current status. Before it starts anything, it folds the log and looks
+for a session already live there — a `session.spawned` event with no
+later `session.ended` or `session.closed`, or one still within 10 minutes
+of starting with no hook event yet. If it finds one, it reports it as
+found, and starts nothing new.
+
+Only with no live session does `acs spawn` fall back to the backend. A
+status with `instance: reuse` looks for an existing session with the
+task's own title first, for one a human started by hand; if it finds
+one, `acs spawn` starts nothing, and records no event. Otherwise it
+writes the session's prompt and a launcher script under `prompts/` in
+the project root (added to `.gitignore`), and starts a new session, named
+`acs-<project>-<task-id>-<owner>`, with `ACS_BOARD`, `ACS_TASK` and
+`ACS_AGENT` in its environment.
+
+`acs spawn` refuses for a status whose owner is not a task-scope agent
+type — see [Agent scope](profile-reference.md#agent-scope). `--force-new`
+(human only) starts a session although the log shows one is live, for a
+session that hangs.
+
+A transition's `agent.spawn` action does this same work automatically,
+for the status the transition moves the task *into*, as one of its
+actions — see [Actions](profile-reference.md#actions). It never wakes a
+session it finds: waking one stays a human's or the coordinator's job,
+from the `found` result the `action.ran` event records.
+
+## Hooks
+
+A **hook** is a point in a harness's own lifecycle: a session starting, a
+turn ending, a session ending, or a session waiting for a human inside
+its own window, for example at a permission prompt. `acs hook EVENT`
+records the matching ACS event — `session.started`, `session.stopped`,
+`session.ended` or `session.waiting` — reading the harness's own JSON
+from standard input. It does nothing unless `ACS_BOARD` and `ACS_AGENT`
+are both set. `ACS_TASK` is optional: with it set, the event is about
+that task, as usual; without it, the caller is a project-scope session
+(the coordinator, say, working the project rather than one task), and
+the event's subject is the project instead. It never prints anything,
+and always exits 0, because a hook must never stop or slow the session
+that calls it; an error goes to `~/.cache/acs/hook.log` instead.
+
+`acs hooks install [--dir DIR]` writes the harness's drop-in scripts into
+`DIR`, the harness's own dispatcher directory by default. With a project
+root, it also links each executable under that project's own `hooks/`
+directory next to them, so a project can add its own hook behavior.
+`acs hooks status` shows what is installed; `acs hooks uninstall` removes
+only what `install` put there.
+
+## Watching
+
+An agent type with `watch: true` must keep a live `acs wait` armed for
+as long as its session runs. Nothing else in ACS reacts to a new event
+on its own, so a watching session that stops with no wait armed goes
+deaf to the board until a human notices. For such a session, `acs hook
+stop` refuses the stop when it finds no live wait recorded, and asks
+the harness to make the session continue instead, with the reason
+`Arm your wait before you end the turn: acs wait`.
+
+The count resets once real progress happens since the last refusal — a
+fresh `acs wait` run, even one that returned at once because events
+were already pending. Past 10 refusals in a row with no progress, or a
+harness that cannot refuse a stop at all, `acs hook stop` lets the
+session end instead, and records a `session.unwatched` event. The
+board's "Needs you" shows a line for this, checked fresh at every
+render, so it clears the moment any session of that agent type arms a
+wait again.
+
+## Sessions waiting for input
+
+A `session.waiting` event marks a session that is stuck at a prompt
+inside its own window — not a question on the board, but a permission
+prompt or similar. No other hook catches this, because the session's
+turn never ends while it waits. A harness decides which of its own
+notifications mean this, and gives its own message for it. A
+notification that does not need a human — Claude Code's own idle
+notification, for example — records nothing, because `session.stopped`
+already reports every ordinary end of a turn.
+
+`acs show` prints "waiting since" for such a task, and the board's
+Active table marks it. This lasts until a `session.stopped`, a
+`session.ended`, or any other event from that same agent on the task
+clears it, or until the task moves to a different status.
+
+## How to write a brief
+
+An agent type's own prose file, and a status's activity file, are both
+procedure: what the role does, and how. Keep out anything a command
+could check instead. A condition `acs` can examine belongs in the
+profile, as a validator, because a mechanical check is the one layer an
+agent cannot forget or misread.
+
+A brief a session reads at spawn time works; a rule buried where
+nothing ever loads it does not. Entering a status is itself the trigger
+that puts the right activity file in front of the session. Write each
+file to stand on its own, for the one status or the one role it covers,
+rather than assume that an earlier file's content still applies.
+
+`notes/STATUS/ROLE.md`, at the nearest level of a profile's `extends:`
+chain that has one, appends inside a composed prompt's entry for that
+(status, role) pair — the place to add words for one role's turn in one
+status, without touching that role's own general prose file. See
+[Prompt composition](prompt-composition.md#the-four-parts) for exactly
+where this text lands.

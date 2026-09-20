@@ -1,0 +1,96 @@
+# Troubleshooting
+
+Every message here is a refusal: `acs` stopped before changing anything.
+The exit code is 1 in every case, printed as `acs COMMAND: message`; see
+[Exit codes](command-reference.md#exit-codes) for the other two codes.
+
+## Identity
+
+| Message | Meaning | Do this |
+|---|---|---|
+| `this command runs in a NAME session, but ACS_AGENT is not set; set it to your agent type (...)` | The shell belongs to a harness's own session (Claude Code sets `CLAUDECODE`, for example), with no `ACS_AGENT`. `acs` refuses to record an agent as a human by accident. | Set `ACS_AGENT` to the session's own agent type. |
+| `ACS_AGENT "NAME" is not known (known: ...)` | `ACS_AGENT` names something the profile has no agent type for. | Fix the value, or add the agent type to the profile. |
+| `ACS_AGENT cannot be "system", because only the engine acts as the system` | `system` is reserved for moves `acs poll` makes on its own. | Do not set `ACS_AGENT=system`. |
+
+## Moving a task
+
+| Message | Meaning | Do this |
+|---|---|---|
+| `only X or Y can do NAME (move to STATUS); you are Z` | The transition's `restrict` does not admit the caller. | Ask an actor on the list to do it, or use a human session, which may always do it (recorded as an override). |
+| `TASK is in STATUS, and the workflow has no transition to STATUS2 (possible: ...)` | No transition, with no `on:`, connects those two statuses. | Move to one of the statuses the message lists instead. |
+| `TASK is in STATUS: NAME (move to TARGET) fires by trigger TRIGGER; only a poll of that trigger makes this move, not acs move` | The only transition between the two statuses fires `on:` a trigger; `acs move` never uses it, whatever its `restrict` says. | Wait for `acs poll` to find the trigger's probe correct, or use a different transition, if one exists. |
+| `blocker ID is not done` | A `blockers: done` validator found a blocker that has not reached a `done` status. | Finish, or drop, the blocker first. |
+| `the approval from ACTOR (#N) is stale: ACTOR2 ACTION on FIELD after it (#M); approve again` | A note or an edit, from an actor other than the approver, landed after the approval. | Run `acs approve` again. |
+| `no ACTOR approval since the task entered STATUS; use acs approve` | An `approval:` validator found no approval recorded since the task's current status began. | Run `acs approve ID`. |
+| `ACTOR is at its limit (N of N): ID, ID, ...` | The target status's owner already holds its `limit:` of tasks. | Wait for one of the listed tasks to leave that status, or raise the profile's `limit:`. A human's own move is never refused this way. |
+| `validator "KIND": not implemented yet` / `action "NAME": not implemented yet` | The profile names a validator or action the engine parses but does not run — see [Fields the engine parses but does not run](profile-reference.md#fields-the-engine-parses-but-does-not-run). | A human can `acs move --force` past it; otherwise wait for the feature. |
+| `TASK moved to STATUS while a check or an action ran; the move is refused, try again` | A different actor moved the task while this move's check or action was still running. | Run the move again. |
+| `only a human can force a transition` | `--force` is human-only. | Ask a human to run it, or drop `--force`. |
+| A `check:` command exits non-zero | The validator's shell command failed. `acs` shows its exit code and the last 20 lines (2 KB) of its output. | Fix what the command reports, then move again. |
+
+## Editing a task
+
+| Message | Meaning | Do this |
+|---|---|---|
+| `a started task is not edited; write a scope change: note or create a follow-up` | The task's status category is not `todo`. | Record a note, or create a follow-up task, instead of editing. |
+| `only OWNER or a human can edit TASK; you are ACTOR` | The caller is neither the status's owner nor a human. | Ask the owner, or use a human session. |
+| `a done task's priority is not edited` | A `done` task's priority is fixed. | Nothing to do; priority no longer matters once a task is done. |
+| `give at least one of the title, the body, the blockers or the priority to edit` | `acs edit` was called with no field flag. | Give at least one of `--title`, `--body`/`--body-file`, `--blocked-by`/`--add-blocker`/`--remove-blocker`, or `--priority`. |
+| `--blocked-by replaces the list; it cannot be combined with --add-blocker or --remove-blocker` | Two incompatible blocker flags were given together. | Use `--blocked-by` alone, or `--add-blocker`/`--remove-blocker` alone. |
+| `a task cannot block on itself` / `blocked by: a cycle: A -> B -> A` | The new blocker list is not correct. | Name a different task, or break the cycle. |
+
+## Asking and answering
+
+| Message | Meaning | Do this |
+|---|---|---|
+| `TASK is in STATUS, which is not active; only an active status can ask` | `acs ask` works only from a status of category `active`. | Move the task to an active status first. |
+| `workflow WORKFLOW has no interrupt status of kind "KIND"` | The workflow declares no `decision` (or `task`) interrupt. | Add one to the profile, or use the interrupt kind the workflow does declare. |
+| `TASK is not waiting for an answer` | `acs answer` was called on a task that is not in an interrupt. | Nothing to answer; check `acs show TASK`. |
+| `blocked by: OTHER-ID is already done; there is nothing to wait for` | `acs ask --blocked-by` named a task that is already `done`. | Nothing to wait for; continue the task directly. |
+
+## Spawning a session
+
+| Message | Meaning | Do this |
+|---|---|---|
+| `TASK is in 'STATUS', which OWNER owns; acs spawn starts only task agents (...)` | The status's owner is not a task-scope agent type. | Nothing to spawn; a human, the coordinator, or `system` does not get a session this way. See [Agent scope](profile-reference.md#agent-scope). |
+| `the directory "DIR" does not exist; create the task's worktree first` | The session's working directory is missing. | Run the transition's `worktree.create` action, or create the directory by hand. |
+| `a wait for agent type "NAME" already runs, in session S (pid P); only one wait per agent type runs at a time` | A second `acs wait` of the same agent type tried to start. | Use the session named in the message; do not run a second wait. |
+| `--force-new is for a human only: it starts a session although the log shows one is live` | An agent tried `--force-new`. | Ask a human to run it, for a session that has hung. |
+| `a test reached the real spawn backend; set a fake backend or ACS_BACKEND=none` | A Go test called `acs spawn` or `agent.spawn` with no fake backend and no `ACS_BACKEND` set. | Set `ACS_BACKEND=none` for a trial against a throwaway board, so a move never opens a real window; a test in the repository's own suite sets a fake backend instead. |
+
+## Checkpoints and restore
+
+| Message | Meaning | Do this |
+|---|---|---|
+| `the log does not continue the last checkpoint ...: the log is shorter or it is a different history; examine it, or use acs restore` | The local log and the last checkpoint disagree. | Examine the log, or run `acs restore`. |
+| `the local ref ... and the remote ref ... have different histories` | The two checkpoint refs cannot be reconciled automatically. | Examine both by hand; this needs a person's judgment. |
+| `the checkpoint ... is local, but the push failed: ...` | The commit succeeded; the push to the remote did not. | Fix the remote (for example, add `origin`), then checkpoint again — the same checkpoint pushes cleanly once the remote works. |
+
+## The log itself
+
+| Message | Meaning | Do this |
+|---|---|---|
+| `no acs.yaml in DIR or its parents; set ACS_BOARD or use -C` | No project root was found. | Run inside a project, or set `-C`/`ACS_BOARD`. |
+| `PATH: the log file is not there; use acs init to start a project, or acs restore to get its log` | Every command but `acs init` and `acs restore` refuses a project root with no `BOARD.log` yet. | Run `acs init`, or `acs restore` from a checkpoint. |
+| `the log ends in a partial line` | A write stopped part way through, most often a crash. | Run `acs repair`. |
+| `sequence "N", expected "M": the log is not contiguous` | The log has a gap or is out of order — a sign of manual editing or corruption. | Restore from a checkpoint instead of editing the file by hand. |
+| `timed out waiting for the log lock` | Another process held the log lock too long. | Run the command again. |
+
+## Profiles
+
+A profile error names the exact field. A few common ones:
+
+| Message | Meaning |
+|---|---|
+| `agents: "coordinator" is mandatory; the built-in root profile declares it, and a profile cannot remove it` | Every merged profile needs the coordinator; see [Profile inheritance](profile-reference.md#profile-inheritance). |
+| `harness "NAME" is not known (known: ...)` | `harness:` names a harness that is not registered. |
+| `agents.NAME: limit must be 1 or more` | `limit:` was 0 or negative. |
+| `statuses.NAME: the status has no owner` | A status with no `owner:` must be `final` or an interrupt. |
+| `statuses.NAME: an interrupt status must have category frozen` | An `interrupt:` status's `category:` was not `frozen`. |
+| `transitions.NAME: the transition has no restrict and no on` | Every transition needs at least one of `restrict:` or `on:`. |
+| `transitions.NAME: action "agent.spawn" must be the last action of the list` | `agent.spawn` is only correct as the final entry of `actions:`. |
+
+`acs check FILE` validates a profile file on its own, with no project;
+run it after editing a profile, before trying it against a real project.
+See [The profile reference](profile-reference.md) for every field and
+its constraints.

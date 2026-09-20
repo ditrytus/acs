@@ -1,0 +1,597 @@
+# The command reference
+
+Every command takes an optional `-C DIR` before its name, naming the
+project root; without it, `acs` uses `ACS_BOARD`, then the current
+directory and its parents. `acs -h`, `acs --help` or `acs help` prints
+the command list; `acs` with no arguments prints the same list and exits
+2.
+
+## Exit codes
+
+| Code | Meaning |
+|---|---|
+| 0 | Success. |
+| 1 | The command refused, or failed. `acs` prints `acs COMMAND: reason` to standard error. See [Troubleshooting](troubleshooting.md). |
+| 2 | No command was given, or the command name is not known. |
+| 3 | Only from `acs wait --timeout`: the timeout elapsed with no match. `acs wait` already printed its own outcome, so nothing more goes to standard error. |
+
+## `acs init`
+
+```
+acs init --name N --prefix P --profile REF [--workdir D] [--worktrees D] [--checkpoint push|local|off]
+```
+
+Makes `DIR` (or the current directory) a project root: writes `acs.yaml`
+and starts an empty `BOARD.log`. Every flag but `--workdir`,
+`--worktrees` and `--checkpoint` is required. See
+[The project file, acs.yaml](profile-reference.md#the-project-file-acsyaml)
+for each flag's field.
+
+```
+$ acs -C /tmp/demo init --name demo --prefix DEMO --profile ~/src/acs/examples/personal/profile.yaml
+project demo in /tmp/demo, profile personal
+```
+
+## `acs create`
+
+```
+acs create --title T [--type T] [--id ID] [--blocked-by IDS] [--body TEXT] [--priority N]
+```
+
+Records a new task. `--type` names a task type; a profile with exactly
+one task type does not need it. `--id` picks a specific ID, instead of
+the next free one for the project's prefix. `--blocked-by` is a
+comma-separated list of task IDs. Text after the flags, with no
+`--title`, becomes the title.
+
+```
+$ acs create --title "Write the parser" --type feature
+DEMO-1 Write the parser (new)
+```
+
+## `acs edit`
+
+```
+acs edit ID [--title T] [--body B | --body-file F] [--blocked-by IDS | --add-blocker ID | --remove-blocker ID] [--priority N]
+```
+
+Changes the title, the body, the blockers or the priority of a task. Give
+at least one flag. `--body-file` reads the new body from a file.
+`--blocked-by` replaces the full blocker list (empty clears it);
+`--add-blocker` and `--remove-blocker` are repeatable and change the list
+instead — do not combine either with `--blocked-by`. `--priority none`
+clears the priority. See
+[Tasks](concepts.md#tasks) for when an edit is, and is not, allowed.
+
+```
+$ acs edit DEMO-1 --title "a new title"
+acs edit: a started task is not edited; write a scope change: note or create a follow-up
+```
+
+## `acs list`
+
+```
+acs list [-o table|yaml|json|csv|mermaid] [--full] [--all] [--where KEY=VALUE] [--status V] [--owner V] [--type V]
+```
+
+Shows every task. `-o` (or `--output`) picks the format; `table` is the
+default. `--full` adds each task's body and history to `yaml` and
+`json`. `--all` (mermaid only) also shows tasks whose category is
+`done`. See [Filters](#filters) for `--where`, `--status`, `--owner` and
+`--type`.
+
+```
+$ acs list
+DEMO-1  none  new  Write the parser
+```
+
+```
+$ acs list -o mermaid
+flowchart LR
+    DEMO_1["DEMO-1: Write the parser (in-progress)"]:::active
+    classDef active fill:#dbeafe,stroke:#2563eb,color:#111827
+```
+
+`acs list -o csv` writes a header row (`id,priority,title,type,workflow,
+status,category,owner,since,blockers`) then one row per task; `priority`
+is `none` for a task with none, and `blockers` lists blocked-by IDs
+separated by a space.
+
+## `acs show`
+
+```
+acs show ID [-o text|yaml|json] [--history-full] [--sections LIST] [--color auto|always|never]
+```
+
+Shows one task, and the transitions the caller can do from it now, with
+the reason beside each one that is blocked. `-o` defaults to `text`.
+`--history-full` also prints the old and the new value of each field an
+edit changed, and the full old body. `--sections` picks, and orders, the
+sections the text or structured output prints — see
+[`acs show`'s sections and color](#acs-shows-sections-and-color), below.
+
+```
+$ acs show DEMO-1
+DEMO-1  Write the parser
+type feature, workflow delivery
+status new (todo, owner coordinator) since 2026-09-20 17:07Z
+priority none
+
+transitions for human (from session 77982911):
+  start: -> in-progress  (coordinator, human)
+  drop: -> dropped  (human)
+
+history:
+  #2 2026-09-20 17:07Z human (session 77982911) created **DEMO-1** Write the parser
+```
+
+### `acs show`'s sections and color
+
+The text format has seven sections, in this default order: `header`,
+`sessions`, `links`, `body`, `notes`, `transitions`, `history`.
+`--sections header,transitions` prints only those two, in that order;
+`--sections -history` drops one section and keeps the rest in their
+default order — do not mix the two styles in one value. `-o yaml|json`
+uses the same flag as a field filter; with no `--sections`, it prints
+every field, the way it always did.
+
+`acs show` colors its text output only when standard output is a
+terminal: the status by category, an open transition in one color, a
+blocked one in a different color with its reason, the two headings
+`transitions` and `history` in bold, a task ID and each blocked-by ID in
+a third color, and the history dimmed. `--color auto|always|never` picks
+the mode; `NO_COLOR` (any value) turns color off, unless an explicit
+`--color` flag is given, which wins over both `NO_COLOR` and the config
+file. [The user config file](profile-reference.md#the-user-config-file)
+sets a human's own defaults for `sections` and `color` below both of
+those; it is read only on a terminal, so it never changes an agent's or
+a script's output.
+
+### Structured output: the `yaml` and `json` fields
+
+`acs show -o yaml|json` and `acs list -o yaml|json` print the same
+fields, in `lower_snake_case`, whether the task comes from `show` or
+`list`. Read these formats in a script; do not parse the text output.
+
+| Field | Meaning |
+|---|---|
+| `id`, `title`, `type`, `workflow`, `status` | The task's own values. |
+| `category`, `owner` | From the task's current status, in the profile. |
+| `priority` | A number where 1 is first; left out if the task has none. |
+| `since` | When the current status began, in RFC 3339. |
+| `workdir`, `branch` | Set by the `worktree.create` and `branch.create` actions, when the task has them. |
+| `blocked_by` | The task IDs this task names as its blockers. |
+| `blocks` | The task IDs that name this task as a blocker. |
+| `waits_for` | The blockers that are not done yet, plus the task an `ask --blocked-by` interrupt names. |
+| `last_note` | The task's last note. |
+| `links` | The task's outside references, by kind, from `acs link`. |
+| `sessions` | One entry per session on the task. Each has `agent`, `session_id`, `name`, `backend`, `ref`, `started`, `state` (`spawned`, `started`, `waiting`, `stopped`, `ended` or `closed`), `state_since` and `message`. `session_id`, `started` and `message` stay empty until a hook fires. |
+| `transitions` | The transitions open from the task's current status, for the caller. Each has `name` (empty for the synthetic `ask`/`answer` options), `verb`, `to`, `restrict`, `on`, `blocked` (why the caller cannot do it now) and `info` (a check or an action that runs at the time of the move). |
+| `body` | The task's own text. |
+| `history` | One entry per event on the task: `sequence`, `time`, `actor`, `type` and `summary` — the same line `acs log` prints. |
+
+`acs list -o yaml|json` leaves `body` and `history` out, unless
+`--full` is given. `acs show --history-full` expands each `history`
+entry's `summary` to its full form — old and new value, where the event
+carries them — in text, `yaml` and `json` alike.
+
+## `acs prompt`
+
+```
+acs prompt ID
+acs prompt --role TYPE [--status S]
+```
+
+`acs prompt ID` prints the composed prompt of the owner of task `ID`'s
+current status. `acs prompt --role TYPE` (or `--role coordinator`) prints
+that role's full composed prompt, every status it covers; `--status S`
+limits it to one status, as a preview. See
+[Prompt composition](prompt-composition.md).
+
+```
+$ acs prompt --role coordinator | head -3
+You are the coordinator of a project that ACS runs. `ACS_AGENT` names your
+agent type; `ACS_BOARD` names the project root. You never act as the human:
+only a human uses `--force`.
+```
+
+## `acs spawn`
+
+```
+acs spawn ID [--cwd DIR] [--permission-mode MODE] [--force-new]
+```
+
+Starts, or finds, the session that owns task `ID`'s current status.
+Refuses if that owner is not a task-scope agent type — see
+[Agent scope](profile-reference.md#agent-scope). `--cwd` overrides the
+owner's own `cwd` field; without it, [Where a session works](profile-reference.md#where-a-session-works)
+decides. `--permission-mode` picks the session's permission mode; the
+default depends on the harness. `--force-new`, human only, starts a
+session although the log shows one is live, for a session that hangs.
+`ACS_BACKEND=cmux|terminal|none` overrides the backend `acs spawn` would
+otherwise pick by machine. See [Agents](agents.md#spawning-a-session).
+
+```
+$ ACS_BACKEND=none acs spawn DEMO-1
+acs-demo-DEMO-1-developer: not started (ACS_BACKEND=none) none:1 on none (harness claude-code, /tmp/demo)
+```
+
+## `acs move`
+
+```
+acs move ID STATUS [--note TEXT] [--force]
+```
+
+Moves a task to `STATUS`, by resolving the one transition, among those
+from its current status with no `on:`, whose `restrict` admits the
+caller. `--note` records a note with the move. `--force`, human only,
+skips every validator and action. See
+[Transitions](concepts.md#transitions).
+
+```
+$ acs move DEMO-1 in-progress
+DEMO-1: new -> in-progress
+```
+
+## `acs ask`
+
+```
+acs ask ID [--blocked-by OTHER-ID] [TEXT]
+```
+
+Moves a task to its workflow's decision interrupt, with `TEXT` as the
+question, or to its task interrupt with `--blocked-by OTHER-ID` naming
+the task it waits for. Works only from a status of category `active`. See
+[Interrupts](concepts.md#interrupts).
+
+```
+$ acs ask DEMO-1 "which token format: text or binary?"
+DEMO-1: in-progress -> awaiting-decision
+```
+
+## `acs answer`
+
+```
+acs answer ID TEXT
+```
+
+Records the answer to a decision interrupt, and returns the task to the
+status it held before the interrupt.
+
+```
+$ acs answer DEMO-1 "text, it is easier to debug"
+DEMO-1: awaiting-decision -> in-progress
+```
+
+## `acs note`
+
+```
+acs note ID TEXT
+```
+
+Records a progress note on a task. Does not move it. A note from an
+actor other than an approval's own approver makes that approval stale —
+see [Approvals and staleness](concepts.md#approvals-and-staleness).
+
+```
+$ acs note DEMO-1 "started reading the grammar"
+```
+
+## `acs assume`
+
+```
+acs assume ID TEXT
+```
+
+Records a default the caller took instead of asking. Does not make an
+approval stale. See [Assumptions](concepts.md#assumptions).
+
+```
+$ acs assume DEMO-1 "use a hand-written recursive descent parser, because the grammar is small"
+```
+
+## `acs ack`
+
+```
+acs ack ID [SEQ...]
+```
+
+Human only. Acknowledges the assumptions named by `SEQ`, or every open
+assumption on the task with no `SEQ`.
+
+```
+$ acs ack DEMO-1
+DEMO-1: acknowledged by human (from session 77982911)
+```
+
+## `acs link`
+
+```
+acs link ID KIND URL
+```
+
+Records an outside reference of a task, for example its pull request.
+`KIND` is a free lower-case word; a later link of the same kind replaces
+the earlier one.
+
+```
+$ acs link DEMO-1 pr https://github.com/example/repo/pull/1
+DEMO-1: linked pr https://github.com/example/repo/pull/1
+```
+
+## `acs approve`
+
+```
+acs approve ID [--note TEXT]
+```
+
+Records an approval on a task, as the caller. See
+[Approvals and staleness](concepts.md#approvals-and-staleness) for what
+clears, and what cancels, one.
+
+```
+$ acs approve DEMO-7 --note "looks correct"
+DEMO-7: approved by human
+```
+
+## `acs render`
+
+```
+acs render
+```
+
+Writes `BOARD.md` from the log. Every command that changes the log also
+renders; run this by hand only to refresh `BOARD.md` with no other
+change, for example after a manual `acs restore`.
+
+```
+$ acs render
+/tmp/demo/BOARD.md
+```
+
+## `acs checkpoint`
+
+```
+acs checkpoint [--push=false]
+```
+
+Commits the log to `refs/acs/boards/<name>` in the project's git
+repository, and pushes it, unless `--push=false` or `acs.yaml` sets
+`checkpoint: local` or `checkpoint: off`. See
+[Durability](durability.md#checkpoints).
+
+```
+$ acs checkpoint --push=false
+refs/acs/boards/demo c25a625d01a9: 8 events, unchanged, not pushed
+```
+
+## `acs restore`
+
+```
+acs restore
+```
+
+Compares the local checkpoint ref against the remote, and writes the
+log from the newer one, if the local log does not already hold more.
+Refuses if the two are different histories. See
+[Durability](durability.md#restore).
+
+```
+$ acs restore
+restored 8 events from refs/acs/boards/demo
+```
+
+## `acs log`
+
+```
+acs log [-n N]
+```
+
+Prints the `N` most recent events (default 20), one line each, in the
+format `acs show`'s history uses.
+
+```
+$ acs log -n 2
+#8 2026-09-20 17:07Z human (session 77982911) answered **DEMO-1** awaiting-decision → in-progress (override): text, it is easier to debug
+#9 2026-09-20 17:07Z human (session 77982911) linked **DEMO-1** pr: https://github.com/example/repo/pull/1
+```
+
+## `acs wait`
+
+```
+acs wait [--after SEQ] [--timeout DURATION] [--poll DURATION]
+acs wait --cursor
+acs wait --reset-cursor[=SEQ]
+```
+
+Blocks until the log has an event from an actor other than the caller.
+The start point is `SEQ`, or the caller's own stored cursor if `--after`
+is not given. On a match, `acs wait` prints each new event and a
+`next: acs wait ...` line. `--timeout` gives up after `DURATION` with no
+match, and exits 3. `--poll DURATION` (30 seconds minimum) also runs an
+`acs poll` pass at that interval while it waits. `--cursor` prints the
+caller's stored cursor and how many events follow it, then exits;
+`--reset-cursor` (human only) sets or clears it.
+
+`acs` keeps one cursor per project and agent type, in a file under
+`prompts/cursors` in the project root. A fresh session of the same
+agent type thus picks up exactly where the last one stopped.
+`--after SEQ` overrides the cursor for that one run only, without
+losing it: the stored cursor still moves to where that run stopped.
+
+```
+$ acs wait --cursor
+no cursor
+```
+
+While it runs inside a harness session, `acs wait` also records itself
+in a file under `prompts/waits`, named after the session. That file
+holds the project, the session, the process ID and the start time; `acs
+wait` removes it when it stops, and a record whose process no longer
+runs counts as absent. Two waits of the same agent type cannot run at
+once: the second is refused, naming the session that already holds one.
+See [Watching](agents.md#watching) for what this record is for.
+
+## `acs poll`
+
+```
+acs poll
+```
+
+Runs the probe of every `on:` transition from every task's current
+status, and moves a task whose probe exits 0. See
+[Triggers](running-a-project.md#triggers).
+
+```
+$ acs poll
+```
+
+With nothing to move, `acs poll` prints nothing and exits 0.
+
+## `acs workflow`
+
+```
+acs workflow [TASK-TYPE...]
+```
+
+Prints a Mermaid state diagram of the named task types' workflows, or of
+every task type with none given.
+
+```
+$ acs workflow feature
+%% workflow delivery
+stateDiagram-v2
+    [*] --> new
+    new : new (todo, coordinator)
+    in_progress : in-progress (active, developer)
+    ...
+```
+
+## `acs check`
+
+```
+acs check
+acs check FILE
+acs check DIR...
+```
+
+With no argument, validates the current project: its profile, and its
+log against it. `acs check FILE` validates a profile file alone, with no
+project and no log. `acs check DIR...` validates each project directory
+in turn, and names every one that fails — the check to run across
+several projects before a change to a shared library profile lands.
+
+```
+$ acs check
+project demo, profile personal (/src/acs/examples/personal/profile.yaml): valid, 1 tasks agree with it
+```
+
+## `acs profile`
+
+```
+acs profile show [--merged] [--origin]
+acs profile migrate FILE
+```
+
+`acs profile show` prints the current project's profile, merged over its
+full `extends:` chain; `--origin` marks each entry with the profile file
+that last set it. `--merged` is accepted, because it is the documented
+form, but changes nothing: the merged document is the only one there is.
+`acs profile migrate FILE` rewrites `FILE`'s deprecated `transitions:`
+list into the current, named-map form, in place. See
+[Profile inheritance](profile-reference.md#profile-inheritance) and
+[Transitions](profile-reference.md#transitions).
+
+```
+$ acs profile show | head -5
+profile: personal
+description: Solo work with agents. A human starts each task and reviews it.
+agents:
+    coordinator: {scope: project, model: opus, watch: true}
+    developer: {model: sonnet}
+```
+
+## `acs repair`
+
+```
+acs repair
+```
+
+Removes a partial last line from the log, left behind by a write that
+stopped part way through, for example a crash.
+
+```
+$ acs repair
+the log has no partial line
+```
+
+## `acs whoami`
+
+```
+acs whoami
+```
+
+Prints the actor `acs` detects for the caller, and the project's name.
+
+```
+$ acs whoami
+human (from session 77982911) on project demo
+```
+
+## `acs hook`
+
+```
+acs hook EVENT
+```
+
+Records one harness hook event — `session-start`, `stop`, `session-end`
+or `waiting` — reading the harness's own JSON from standard input. Meant
+to run from a hook dispatcher's drop-in, never by hand: it prints
+nothing, and always exits 0, so that a hook never stops or slows the
+session that calls it. See [Hooks](agents.md#hooks).
+
+## `acs hooks`
+
+```
+acs hooks install [--dir DIR]
+acs hooks status [--dir DIR]
+acs hooks uninstall [--dir DIR]
+```
+
+Installs, inspects, or removes the harness's hook drop-ins in `DIR` (the
+harness's own drop-in directory, by default). With a project root, also
+links each executable in the project's own `hooks/` directory next to
+them.
+
+```
+$ acs hooks status
+hook directory ~/.claude/local/hooks
+project root /tmp/demo
+  SessionStart.d/50-acs.sh: installed
+  Stop.d/50-acs.sh: installed
+  SessionEnd.d/50-acs.sh: installed
+  Notification.d/50-acs.sh: installed
+```
+
+## Filters
+
+`acs list --where KEY=VALUE` keeps tasks where `KEY` has `VALUE`;
+`KEY!=VALUE` keeps the rest; `KEY~TEXT` keeps a task where `KEY`
+contains `TEXT`. A comma in `VALUE` is an OR; giving `--where` more than
+once is an AND. `--status`, `--owner` and `--type` are shortcuts for
+`--where status=`, `--where owner=` and `--where type=`.
+
+| Key | Matches |
+|---|---|
+| `id`, `title`, `type`, `workflow`, `status`, `category`, `owner` | One value; `=`/`!=` match it in full, `~` matches part of it. |
+| `priority` | As text; `priority=1` keeps priority 1, `priority=none` keeps a task with none. |
+| `blocked_by`, `blocks`, `waits_for` | A list of task IDs; `=`/`~` match if one element matches, `!=` if none does. |
+| `has_link` | The kinds of a task's links; `=`/`~` match if one kind matches. |
+| `open_blockers` | `true` or `false`, with `=`/`!=` only: whether the task has an undone blocker. |
+
+An unknown key is an error that lists the known ones. The filter runs
+before the output format, so every format (`table`, `yaml`, `json`,
+`csv`, `mermaid`) sees the same, filtered tasks. An empty result still
+exits 0: an empty list in `yaml`, `json` and `csv` (its header row
+alone), `no tasks match` in `table`, and `flowchart LR` alone in
+`mermaid`.

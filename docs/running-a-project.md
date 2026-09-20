@@ -1,0 +1,130 @@
+# Running a project
+
+This chapter follows a project through a day: who does what, how the
+board tells a human where to look, and how an outside event such as a
+pull request merging reaches it.
+
+## Roles
+
+The example profile, `examples/personal/profile.yaml`, declares two
+agent types: `coordinator`, project-scope, and `developer`, task-scope.
+A richer profile can add more agent types the same way. An architect
+can plan work across the whole project, also project-scope. A deployer
+can install a change once it is accepted, task-scope but with
+`cwd: root`, so its session always reaches the project's own board and
+profile, not one task's worktree.
+
+See [Agent scope](profile-reference.md#agent-scope) and
+[Where a session works](profile-reference.md#where-a-session-works) for
+the fields that make each kind of role work the way it does. The engine
+gives no role a meaning beyond those fields: a project's own profile
+decides which roles it needs, and what each one owns.
+
+A **task-scope** agent type, such as `developer`, is a session the
+coordinator starts, or wakes, per task: it works one task, hands it on,
+and its session ends or waits for the next one. A **project-scope**
+type, such as `coordinator` or an architect, keeps one running session
+for the whole project instead.
+
+## The board
+
+`acs render` — run automatically after most commands that change the
+log — writes `BOARD.md`: a header with the project's name and task
+count, a "Needs you" section, one section per status category, and a
+list of recent events. A human reads `BOARD.md` directly; it is never
+edited by hand.
+
+"Needs you" is the section a human actually acts on: one block per task
+whose current status a human owns, with that status's `needs:` line, an
+excerpt of the task (its body or its last note), and every transition
+open to a human as a command ready to copy and run:
+
+```
+### T-2 Fix the login bug
+`review` since 2026-09-18 12:00Z
+
+Review the PR and merge it. Then accept the task, or send it back with a note.
+
+> PR https://example.com/acs/pull/1
+
+- review-to-done: `acs move T-2 done`
+- review-to-in-progress: `acs move T-2 in-progress --note "..."`
+```
+
+Below the per-task blocks, "Needs you" also lists open questions (from
+`acs ask`) and open assumptions (from `acs assume`), each with the
+command that clears it, and an "Unwatched" line for any agent type with
+`watch: true` and no live `acs wait` right now — see
+[Watching](agents.md#watching).
+
+## `acs wait`
+
+The coordinator is the one session that must always be watching. It runs
+`acs wait` in the background: the command blocks until the log has an
+event from a different actor, prints it, then returns — so nothing in
+ACS polls on its own. `acs wait --poll DURATION` also runs an `acs poll`
+pass at that interval while it waits, so a trigger firing (below) ends
+the wait too. Every other session can safely end its turn the moment it
+has nothing left to do: the coordinator's wait is what wakes the next one.
+
+## Triggers
+
+A transition can fire on an outside event instead of an actor choosing
+to do it. The event is a **trigger**: a probe script the profile names
+under `triggers:`, that exits 0 when the event happened, 1 when it has
+not (yet), and any other code, or a probe that runs past its 30-second
+limit, as an error. A trigger's name is a label only — the engine gives
+it no meaning beyond running its probe.
+
+The example profile's two triggers read GitHub, through the `gh` CLI, on
+the task's own `pr` link (`acs link ID pr URL`):
+
+```yaml
+triggers:
+  pr-merged:        {probe: triggers/github-pr-merged.sh}
+  review-submitted: {probe: triggers/github-review-submitted.sh}
+
+# in workflows.delivery.transitions:
+accept-on-merge:     {from: review, to: done,        restrict: human, on: pr-merged,        order: 1}
+send-back-on-review: {from: review, to: in-progress, restrict: human, on: review-submitted,  order: 2}
+```
+
+`triggers/github-pr-merged.sh` reads the task's `ACS_LINK_PR` variable,
+asks `gh pr view` for the pull request's state, and prints the merge
+commit and exits 0 once GitHub reports it merged; with no `pr` link, it
+exits 1. `triggers/github-review-submitted.sh` reads the same link, and
+exits 0 once a review or a top-level comment lands after
+`ACS_STATUS_SINCE` while the pull request is still open, with the pull
+request's own URL as its evidence. `acs poll` runs both transitions'
+probes, in `order:` (the lower number first), and moves the task on
+whichever one exits 0 first, as the actor `system`, recording the
+evidence with the move. Every engine rule still applies: a validator
+that refuses the move leaves the task where it was, and the next poll
+tries again; so does a task whose status a different actor changed while
+its probe was still running.
+
+The engine knows no forge. A trigger on a CI run, a file appearing, or a
+different forge entirely is a different script and one line in
+`triggers:` — no change to the engine.
+
+## The daily flow of a human
+
+A human's day with ACS is mostly reading `BOARD.md` and running the
+commands "Needs you" already wrote out:
+
+1. Open the board. "Needs you" is the only section that asks for
+   attention; everything under it is a task, a question or an
+   assumption with a ready command.
+2. Answer a question with `acs answer ID TEXT`, or acknowledge an
+   assumption with `acs ack ID`.
+3. Move a task with the command the board printed — accept it, send it
+   back with `--note`, or do whatever else that status's transitions
+   allow.
+4. If "Unwatched" names an agent type, wake it, or start its session
+   again: nothing else reacts to new events on its own while its wait is
+   down.
+
+A human can also do any transition, even one whose profile does not
+name `human`: the `restrict` rule always lets a human through. `acs`
+records this as an override, so the board and the log both show that a
+person, not the role the profile expected, made that particular move.
