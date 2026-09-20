@@ -2,9 +2,9 @@
 
 `acs dashboard [--port N] [--open]` starts a small HTTP server for one project. It is for the human only. This page lists the API in full. See [the command reference](command-reference.md#acs-dashboard) for the command itself.
 
-`GET /` serves the picture: the workflow drawn as a layered graph, each task a chip inside its status, live over one event stream. See [img/dashboard-picture.png](img/dashboard-picture.png).
+`GET /` serves the picture: the workflow drawn as a layered graph, each task a chip inside its status, live over one event stream. See [img/dashboard-picture-light-1600.png](img/dashboard-picture-light-1600.png).
 
-![The dashboard's picture: two workflows, each a layered graph of status boxes with task chips inside them, a shelf of frozen statuses below the path, and collapsed done/dropped counts.](img/dashboard-picture.png)
+![The dashboard's picture: two workflows, each a layered graph of status boxes with task chips inside them, a shelf of frozen statuses below the path, and collapsed done/dropped counts.](img/dashboard-picture-light-1600.png)
 
 ## Bind and start
 
