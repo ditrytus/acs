@@ -1,0 +1,22 @@
+{
+  "name": "dashtest",
+  "prefix": "D",
+  "root": "<root>",
+  "profile_chain": [
+    "builtin",
+    "<profile>"
+  ],
+  "agents": [
+    {
+      "name": "coordinator",
+      "scope": "project",
+      "count": 1
+    },
+    {
+      "name": "developer",
+      "scope": "task",
+      "limit": 3,
+      "count": 1
+    }
+  ]
+}

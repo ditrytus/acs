@@ -1,0 +1,132 @@
+[
+  {
+    "name": "delivery",
+    "initial": "new",
+    "statuses": [
+      {
+        "name": "new",
+        "category": "todo",
+        "owner": "coordinator",
+        "owner_kind": "project-role",
+        "initial": true
+      },
+      {
+        "name": "in-progress",
+        "category": "active",
+        "owner": "developer",
+        "owner_kind": "agent"
+      },
+      {
+        "name": "review",
+        "category": "active",
+        "owner": "human",
+        "owner_kind": "human"
+      },
+      {
+        "name": "blocked",
+        "category": "frozen",
+        "owner": "human",
+        "owner_kind": "human"
+      },
+      {
+        "name": "awaiting-decision",
+        "category": "frozen",
+        "owner_kind": "none",
+        "interrupt": "decision"
+      },
+      {
+        "name": "awaiting-task",
+        "category": "frozen",
+        "owner_kind": "none",
+        "interrupt": "task"
+      },
+      {
+        "name": "done",
+        "category": "done",
+        "owner_kind": "none",
+        "final": true
+      },
+      {
+        "name": "dropped",
+        "category": "done",
+        "owner_kind": "none",
+        "final": true
+      }
+    ],
+    "transitions": [
+      {
+        "name": "start",
+        "from": "new",
+        "to": "in-progress",
+        "restrict": [
+          "coordinator",
+          "human"
+        ]
+      },
+      {
+        "name": "drop",
+        "from": "new",
+        "to": "dropped",
+        "restrict": [
+          "human"
+        ]
+      },
+      {
+        "name": "hand-over",
+        "from": "in-progress",
+        "to": "review",
+        "restrict": [
+          "developer"
+        ]
+      },
+      {
+        "name": "block",
+        "from": "in-progress",
+        "to": "blocked",
+        "restrict": [
+          "developer",
+          "coordinator"
+        ],
+        "validators": [
+          "check: true"
+        ]
+      },
+      {
+        "name": "unblock",
+        "from": "blocked",
+        "to": "in-progress",
+        "restrict": [
+          "coordinator",
+          "human"
+        ]
+      },
+      {
+        "name": "accept",
+        "from": "review",
+        "to": "done",
+        "restrict": [
+          "human"
+        ],
+        "validators": [
+          "approval: human"
+        ]
+      },
+      {
+        "name": "send-back",
+        "from": "review",
+        "to": "in-progress",
+        "restrict": [
+          "human"
+        ]
+      },
+      {
+        "name": "abandon",
+        "from": "in-progress",
+        "to": "dropped",
+        "restrict": [
+          "human"
+        ]
+      }
+    ]
+  }
+]

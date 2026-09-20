@@ -1,0 +1,154 @@
+[
+  {
+    "sequence": 2,
+    "time": "2026-01-01T10:00:00Z",
+    "task": "D-1",
+    "actor": "human",
+    "type": "task.created",
+    "summary": "#2 2026-01-01 10:00Z human created **D-1** prep task"
+  },
+  {
+    "sequence": 3,
+    "time": "2026-01-01T10:00:00Z",
+    "task": "D-2",
+    "actor": "human",
+    "type": "task.created",
+    "summary": "#3 2026-01-01 10:00Z human created **D-2** stuck task"
+  },
+  {
+    "sequence": 4,
+    "time": "2026-01-01T10:05:00Z",
+    "task": "D-1",
+    "actor": "human",
+    "type": "task.moved",
+    "summary": "#4 2026-01-01 10:05Z human moved **D-1** new → in-progress (start)"
+  },
+  {
+    "sequence": 5,
+    "time": "2026-01-01T10:10:00Z",
+    "task": "D-1",
+    "actor": "developer",
+    "type": "task.moved",
+    "summary": "#5 2026-01-01 10:10Z developer moved **D-1** in-progress → review (hand-over)"
+  },
+  {
+    "sequence": 6,
+    "time": "2026-01-01T10:15:00Z",
+    "task": "D-1",
+    "actor": "human",
+    "type": "approval.given",
+    "summary": "#6 2026-01-01 10:15Z human approved **D-1**"
+  },
+  {
+    "sequence": 7,
+    "time": "2026-01-01T10:20:00Z",
+    "task": "D-1",
+    "actor": "human",
+    "type": "task.moved",
+    "summary": "#7 2026-01-01 10:20Z human moved **D-1** review → done (accept)"
+  },
+  {
+    "sequence": 8,
+    "time": "2026-01-02T09:00:00Z",
+    "task": "<parser-id>",
+    "actor": "human",
+    "type": "task.created",
+    "summary": "#8 2026-01-02 09:00Z human created **<parser-id>** Add the \"quote\" parser, and comma handling"
+  },
+  {
+    "sequence": 9,
+    "time": "2026-01-02T09:05:00Z",
+    "task": "<parser-id>",
+    "actor": "coordinator",
+    "type": "task.moved",
+    "summary": "#9 2026-01-02 09:05Z coordinator moved **<parser-id>** new → in-progress (start)"
+  },
+  {
+    "sequence": 10,
+    "time": "2026-01-02T09:10:00Z",
+    "task": "<parser-id>",
+    "actor": "developer",
+    "type": "session.started",
+    "summary": "#10 2026-01-02 09:10Z developer started a session on **<parser-id>**: <root>"
+  },
+  {
+    "sequence": 11,
+    "time": "2026-01-02T09:20:00Z",
+    "task": "<parser-id>",
+    "actor": "developer",
+    "type": "session.waiting",
+    "summary": "#11 2026-01-02 09:20Z developer waits for input on **<parser-id>**, in its own window: Claude needs your permission"
+  },
+  {
+    "sequence": 12,
+    "time": "2026-01-02T09:30:00Z",
+    "task": "<parser-id>",
+    "actor": "developer",
+    "type": "session.stopped",
+    "summary": "#12 2026-01-02 09:30Z developer finished a turn on **<parser-id>**: implemented the tokenizer"
+  },
+  {
+    "sequence": 13,
+    "time": "2026-01-02T09:35:00Z",
+    "task": "<parser-id>",
+    "actor": "developer",
+    "type": "task.noted",
+    "summary": "#13 2026-01-02 09:35Z developer noted on **<parser-id>**: working on the tokenizer"
+  },
+  {
+    "sequence": 14,
+    "time": "2026-01-02T09:36:00Z",
+    "task": "<parser-id>",
+    "actor": "coordinator",
+    "type": "action.ran",
+    "summary": "#14 2026-01-02 09:36Z coordinator ran action on **<parser-id>**: `worktree.create` passed (90ms)"
+  },
+  {
+    "sequence": 15,
+    "time": "2026-01-02T09:40:00Z",
+    "task": "<parser-id>",
+    "actor": "developer",
+    "type": "task.assumed",
+    "summary": "#15 2026-01-02 09:40Z developer assumed on **<parser-id>**: assuming ASCII input, because the spec does not say otherwise"
+  },
+  {
+    "sequence": 16,
+    "time": "2026-01-02T09:45:00Z",
+    "task": "<parser-id>",
+    "actor": "developer",
+    "type": "task.linked",
+    "summary": "#16 2026-01-02 09:45Z developer linked **<parser-id>** pr: https://example.com/pr/1"
+  },
+  {
+    "sequence": 17,
+    "time": "2026-01-02T09:50:00Z",
+    "task": "<parser-id>",
+    "actor": "developer",
+    "type": "task.moved",
+    "summary": "#17 2026-01-02 09:50Z developer moved **<parser-id>** in-progress → review (hand-over)"
+  },
+  {
+    "sequence": 18,
+    "time": "2026-01-02T10:00:00Z",
+    "task": "D-4",
+    "actor": "human",
+    "type": "task.created",
+    "summary": "#18 2026-01-02 10:00Z human created **D-4** pick the auth library"
+  },
+  {
+    "sequence": 19,
+    "time": "2026-01-02T10:05:00Z",
+    "task": "D-4",
+    "actor": "coordinator",
+    "type": "task.moved",
+    "summary": "#19 2026-01-02 10:05Z coordinator moved **D-4** new → in-progress (start)"
+  },
+  {
+    "sequence": 20,
+    "time": "2026-01-02T10:10:00Z",
+    "task": "D-4",
+    "actor": "developer",
+    "type": "task.asked",
+    "summary": "#20 2026-01-02 10:10Z developer asked on **D-4** (decision) in-progress → awaiting-decision: Use library A or library B?"
+  }
+]

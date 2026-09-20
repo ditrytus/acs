@@ -1,0 +1,130 @@
+package board
+
+import (
+	"slices"
+	"time"
+
+	"github.com/ditrytus/acs/internal/profile"
+)
+
+// A NeedsYouView is the structured shape of the board's "Needs you" section:
+// see [Project.NeedsYouView].
+type NeedsYouView struct {
+	Unwatched   []UnwatchedView  `json:"unwatched,omitempty"`
+	Needs       []NeedsTaskView  `json:"needs,omitempty"`
+	Questions   []QuestionView   `json:"questions,omitempty"`
+	Assumptions []AssumptionView `json:"assumptions,omitempty"`
+}
+
+// An UnwatchedView is one watching agent type with no wait armed now: see
+// [Project.unwatchedSince].
+type UnwatchedView struct {
+	Agent string    `json:"agent"`
+	Since time.Time `json:"since"`
+}
+
+// A NeedsTaskView is one task whose current status a human owns: its needs
+// line and excerpt, if it has them, and the moves a human can make now, each
+// with the reasons that stop it, if any.
+type NeedsTaskView struct {
+	ID      string           `json:"id"`
+	Title   string           `json:"title"`
+	Status  string           `json:"status"`
+	Since   time.Time        `json:"since"`
+	Needs   string           `json:"needs,omitempty"`
+	Excerpt string           `json:"excerpt,omitempty"`
+	Moves   []TransitionView `json:"moves,omitempty"`
+}
+
+// A QuestionView is one task waiting in a decision interrupt: who asked it,
+// and the question.
+type QuestionView struct {
+	ID       string `json:"id"`
+	Actor    string `json:"actor"`
+	Question string `json:"question"`
+}
+
+// An AssumptionView is one open assumption, from any task, that a human has
+// not acknowledged yet.
+type AssumptionView struct {
+	ID       string `json:"id"`
+	Sequence int    `json:"sequence"`
+	Actor    string `json:"actor"`
+	Text     string `json:"text"`
+}
+
+// NeedsYouView returns the structured shape of the "Needs you" section of
+// the board for state s: the same content [Project.needsYou] renders as
+// markdown, so that a client such as the dashboard's API can show it without
+// parsing text. The ordering matches the markdown: [NeedsTaskView.Moves]
+// entries are the [Project.Options] a human can do from the task's status
+// (excluding the ask/answer verbs and a triggered transition, which a human
+// does not do by hand); [Unwatched] is sorted by agent name.
+func (p *Project) NeedsYouView(s *State) NeedsYouView {
+	var v NeedsYouView
+
+	since := p.unwatchedSince(s)
+	agents := make([]string, 0, len(since))
+	for agent := range since {
+		agents = append(agents, agent)
+	}
+	slices.Sort(agents)
+	for _, agent := range agents {
+		if live, _ := p.LiveWaitForAgent(agent); live {
+			continue
+		}
+		v.Unwatched = append(v.Unwatched, UnwatchedView{Agent: agent, Since: since[agent]})
+	}
+
+	var needs, asked []*Task
+	for _, id := range s.Order {
+		t := s.Tasks[id]
+		switch st := p.Status(t); {
+		case st.Owner == profile.ActorHuman:
+			needs = append(needs, t)
+		case st.Interrupt == profile.InterruptDecision:
+			asked = append(asked, t)
+		}
+	}
+	slices.SortStableFunc(needs, comparePriority)
+	for _, t := range needs {
+		st := p.Status(t)
+		v.Needs = append(v.Needs, NeedsTaskView{
+			ID:      t.ID,
+			Title:   t.Title,
+			Status:  t.Status,
+			Since:   t.Since,
+			Needs:   st.Needs,
+			Excerpt: p.excerpt(t, st),
+			Moves:   humanMoves(p.Options(s, t, Actor{Name: profile.ActorHuman})),
+		})
+	}
+
+	for _, t := range asked {
+		actor, question := lastAsk(t)
+		v.Questions = append(v.Questions, QuestionView{ID: t.ID, Actor: actor, Question: question})
+	}
+
+	for _, oa := range openAssumptions(s) {
+		v.Assumptions = append(v.Assumptions, AssumptionView{
+			ID: oa.Task.ID, Sequence: oa.Seq, Actor: oa.Actor, Text: oa.Text,
+		})
+	}
+
+	return v
+}
+
+// humanMoves returns the [TransitionView]s of the moves a human can make by
+// hand from opts: it drops the synthetic ask/answer options (Verb set) and a
+// triggered transition (On set), the same as [Project.writeNeedsBlock] does
+// for the board's own text.
+func humanMoves(opts []Option) []TransitionView {
+	var moves []Option
+	for _, o := range opts {
+		if o.Verb != "" || o.Transition.On != "" {
+			continue
+		}
+		moves = append(moves, o)
+	}
+	return transitionViews(moves)
+}

@@ -70,13 +70,7 @@ func (p *Project) needsYou(s *State) string {
 // folding the answer into [State]: a line goes away the moment a wait is
 // live again, with no new event needed.
 func (p *Project) unwatchedLines(s *State) string {
-	since := map[string]time.Time{}
-	for _, e := range s.Events {
-		if e.ShortType() != TypeSessionUnwatched || !p.Profile.Agents[e.Actor].Watch {
-			continue
-		}
-		since[e.Actor] = e.Time
-	}
+	since := p.unwatchedSince(s)
 	if len(since) == 0 {
 		return ""
 	}
@@ -98,6 +92,22 @@ func (p *Project) unwatchedLines(s *State) string {
 		return ""
 	}
 	return "### Unwatched\n\n" + b.String() + "\n"
+}
+
+// unwatchedSince maps each watching agent type ([profile.Agent.Watch]) that
+// has a session.unwatched event to the time of its most recent one.
+// [unwatchedLines] and [Project.NeedsYouView] both filter this by
+// [Project.LiveWaitForAgent] at render time, since a live wait is not folded
+// into [State].
+func (p *Project) unwatchedSince(s *State) map[string]time.Time {
+	since := map[string]time.Time{}
+	for _, e := range s.Events {
+		if e.ShortType() != TypeSessionUnwatched || !p.Profile.Agents[e.Actor].Watch {
+			continue
+		}
+		since[e.Actor] = e.Time
+	}
+	return since
 }
 
 // An openTaskAssumption pairs an open [Assumption] with the task it belongs

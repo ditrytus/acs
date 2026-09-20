@@ -1,0 +1,74 @@
+[
+  {
+    "id": "D-1",
+    "title": "prep task",
+    "type": "feature",
+    "workflow": "delivery",
+    "status": "done",
+    "category": "done",
+    "since": "2026-01-01T10:20:00Z",
+    "blocks": [
+      "<parser-id>"
+    ]
+  },
+  {
+    "id": "D-2",
+    "title": "stuck task",
+    "type": "feature",
+    "workflow": "delivery",
+    "status": "new",
+    "category": "todo",
+    "owner": "coordinator",
+    "since": "2026-01-01T10:00:00Z",
+    "blocks": [
+      "<parser-id>"
+    ]
+  },
+  {
+    "id": "<parser-id>",
+    "title": "Add the \"quote\" parser, and comma handling",
+    "type": "feature",
+    "workflow": "delivery",
+    "status": "review",
+    "category": "active",
+    "priority": 1,
+    "owner": "human",
+    "since": "2026-01-02T09:50:00Z",
+    "workdir": "<root>",
+    "branch": "d-3-add-the-quote-parser",
+    "blocked_by": [
+      "D-1",
+      "D-2"
+    ],
+    "waits_for": [
+      "D-2"
+    ],
+    "last_note": "working on the tokenizer",
+    "links": {
+      "pr": "https://example.com/pr/1"
+    },
+    "sessions": [
+      {
+        "agent": "developer",
+        "session_id": "sess-1",
+        "started": "2026-01-02T09:10:00Z",
+        "state": "stopped",
+        "state_since": "2026-01-02T09:30:00Z",
+        "message": "implemented the tokenizer"
+      }
+    ],
+    "open_assumptions": 1
+  },
+  {
+    "id": "D-4",
+    "title": "pick the auth library",
+    "type": "feature",
+    "workflow": "delivery",
+    "status": "awaiting-decision",
+    "category": "frozen",
+    "since": "2026-01-02T10:10:00Z",
+    "last_note": "Use library A or library B?",
+    "return_to": "in-progress",
+    "open_question": "Use library A or library B?"
+  }
+]
