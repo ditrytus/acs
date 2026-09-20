@@ -460,21 +460,23 @@ func TestRunListWhereOpenBlockers(t *testing.T) {
 	}
 }
 
-// TestRunListWhereHasLinkIsAlwaysEmptyForNow checks has_link end to end: it
-// is a known key, but no task has a link until ACS-34 builds `acs link`, so
-// = matches nothing and != matches everything.
-func TestRunListWhereHasLinkIsAlwaysEmptyForNow(t *testing.T) {
-	_, root, _ := outputFixture(t)
+// TestRunListWhereHasLink checks has_link end to end, against a link that
+// acs link records.
+func TestRunListWhereHasLink(t *testing.T) {
+	p, root, parserID := outputFixture(t)
 	t.Setenv("ACS_AGENT", "developer")
+	if err := p.LinkTask(board.Actor{Name: "developer"}, parserID, "pr", "https://example.com/pr/1"); err != nil {
+		t.Fatal(err)
+	}
 
 	all := mustListJSON(t, root, nil)
-	none := mustListJSON(t, root, []string{"--where", "has_link=pr"})
-	every := mustListJSON(t, root, []string{"--where", "has_link!=pr"})
-	if len(none) != 0 {
-		t.Errorf("has_link=pr must match no task today: %v", none)
+	linked := mustListJSON(t, root, []string{"--where", "has_link=pr"})
+	unlinked := mustListJSON(t, root, []string{"--where", "has_link!=pr"})
+	if !containsID(linked, parserID) || len(linked) != 1 {
+		t.Errorf("has_link=pr must keep only %s: %v", parserID, linked)
 	}
-	if len(every) != len(all) {
-		t.Errorf("has_link!=pr must match every task today: got %d, want %d", len(every), len(all))
+	if containsID(unlinked, parserID) || len(unlinked) != len(all)-1 {
+		t.Errorf("has_link!=pr must drop %s and keep the rest: %v", parserID, unlinked)
 	}
 }
 

@@ -172,9 +172,7 @@ func scalarField(key string, v TaskView) string {
 }
 
 // listField returns v's value for one of the whereList keys. has_link
-// always returns nil: nothing records a task's links until ACS-34 builds
-// `acs link`, so no task matches has_link=KIND today, and every task
-// matches has_link!=KIND.
+// returns the kinds of v's links, from acs link.
 func listField(key string, v TaskView) []string {
 	switch key {
 	case "blocked_by":
@@ -184,7 +182,11 @@ func listField(key string, v TaskView) []string {
 	case "waits_for":
 		return v.WaitsFor
 	case "has_link":
-		return nil
+		kinds := make([]string, 0, len(v.Links))
+		for k := range v.Links {
+			kinds = append(kinds, k)
+		}
+		return kinds
 	}
 	return nil
 }
