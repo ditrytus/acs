@@ -29,7 +29,7 @@ make check       # formats, vets and tests
 ```sh
 acs -C path/to/project init --name demo --prefix DEMO --profile ~/src/acs/examples/personal/profile.yaml
 acs start coordinator
-acs create --title "Write the parser"
+acs create --title "Write the parser" --type feature
 acs show DEMO-1
 acs move DEMO-1 in-progress
 acs checkpoint

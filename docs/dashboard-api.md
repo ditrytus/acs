@@ -18,13 +18,13 @@
 
 ## The guard
 
-A request with a method that is not GET or HEAD must carry the header `Content-Type: application/json`. If the request also carries an `Origin` header, that value must match the origin of the server (`http://127.0.0.1:PORT`). A GET or a HEAD request always passes, from one origin or another, with one header or none.
+A request with a method that is not GET or HEAD must carry the header `Content-Type: application/json`. If the request also carries an `Origin` header, that value must match the origin of the server (`http://127.0.0.1:PORT`). A GET or a HEAD request always passes, from one origin or another, with one header or none. A request the guard refuses gets status 403, in plain text, not the `{"error": "..."}` JSON shape a write endpoint's own refusal uses.
 
 There is no token and no login. The loopback address is the one boundary: a program on a different machine cannot reach the server at all.
 
 ## Read endpoints
 
-Every read endpoint returns JSON. The server keeps one cached, folded copy of the log. It checks the size and the change time of the log file at most one time each second. A read does not parse the log again unless the file changed.
+Every read endpoint returns JSON. The server keeps one cached, folded copy of the log, and checks the size and the change time of the log file on every read; it re-folds only when one of those changed. A background loop, for `GET /api/stream`, checks the same way once a second.
 
 ### `GET /api/project`
 
@@ -74,7 +74,7 @@ A stream of server-sent events. One `data: ...` line for each new log event, in 
 
 Body: `{"task", "agent"}`. It runs the backend's own focus operation for that task's own live session of that agent — cmux selects its workspace, so the human's window comes to the front — and answers `{"ok": true}` on success. It changes nothing on the board: no event, no lock.
 
-A refusal gives status 409 with `{"error": "..."}`, the same as a write endpoint: no live session for that agent, or a backend with no way to bring a window to the front at all — a plain terminal window, or `ACS_BACKEND=none`, always refuses this way. `can_focus` on the session (`GET /api/tasks/{id}`) is false for such a backend, so the page never shows the button in the first place.
+An unknown task gives status 404, the same as `GET /api/tasks/{id}`. A refusal past that gives status 409 with `{"error": "..."}`, the same as a write endpoint: no live session for that agent, or a backend with no way to bring a window to the front at all — a plain terminal window, or `ACS_BACKEND=none`, always refuses this way. `can_focus` on the session (`GET /api/tasks/{id}`) is false for such a backend, so the page never shows the button in the first place.
 
 ### `GET /`
 

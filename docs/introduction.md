@@ -37,8 +37,11 @@ program that runs an agent session, for example Claude Code — and it talks
 to that harness through hooks and a launcher script. See
 [Agents](agents.md) for the harness.
 
-ACS does not have a server, a database or a web page. A project is a
-directory. Its state is a file that a human, or a script, can read.
+ACS does not have a database. A project is a directory; its state is a
+file that a human, or a script, can read. `acs dashboard` does serve
+that same state as a web page and a JSON API, for a human to watch it
+live — see [The dashboard API](dashboard-api.md) — but nothing it shows
+comes from anywhere but the log.
 
 ## The log is the truth
 

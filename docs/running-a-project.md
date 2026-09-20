@@ -75,7 +75,7 @@ event is **waking** when it is one of these, and its actor is not the
 caller itself:
 
 - a task moved, by anyone, the system included;
-- a question asked or answered;
+- a question asked or answered (`task.asked`, `task.answered`);
 - a task created;
 - `session.waiting` (a session waits for a human in its own window);
 - `session.ended` on a task whose status is active, or with no task at
@@ -95,8 +95,9 @@ caller itself:
 
 Every other event is quiet: `session.started`, a passed `check.ran` or
 `action.ran`, `task.linked`, `task.assumed`, an assumption
-acknowledgement, a prompt acknowledgement, `task.edited`, and a note on
-a task in a `todo`, a `done`, or a frozen non-interrupt status.
+acknowledgement (`task.assumption-acked`), a prompt acknowledgement,
+`task.edited`, and a note on a task in a `todo`, a `done`, or a frozen
+non-interrupt status.
 
 Once the first waking event lands, `acs wait` does not return at once:
 it keeps reading the log for `--settle DURATION` more (20 seconds by
