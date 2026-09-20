@@ -227,6 +227,28 @@ type claudeHookInput struct {
 	LastAssistantMessage string `json:"last_assistant_message"`
 	Message              string `json:"message"`
 	NotificationType     string `json:"notification_type"`
+	Source               string `json:"source"`
+}
+
+// startReasons maps Claude Code's own SessionStart source values to
+// [harness.StartReason]. "startup", "resume" and "compact" were confirmed
+// by a real capture (a headless `claude -p --resume` run through `/compact`:
+// testdata/session-start-resume.json, testdata/session-start-compact.json,
+// and sessionStartPayload's own "startup" below); "clear" and "fork" are
+// documented in Claude Code's own hooks reference but were not captured for
+// real. A fork keeps the conversation it forked from, the same staleness
+// risk a resume carries, so it maps the same way; "clear" gets its own
+// [harness.StartCleared], not [harness.StartNew]: a cleared session keeps
+// the system prompt of its first start (nothing re-reads
+// --append-system-prompt-file), but has lost every word of the conversation
+// that told it about a prompt change since, so it is the compaction case,
+// only with no summary left at all.
+var startReasons = map[string]harness.StartReason{
+	"startup": harness.StartNew,
+	"resume":  harness.StartResumed,
+	"fork":    harness.StartResumed,
+	"compact": harness.StartCompacted,
+	"clear":   harness.StartCleared,
 }
 
 // notificationTypeNeedsHuman is the Notification hook's own notification_type
@@ -243,6 +265,11 @@ const notificationTypeNeedsHuman = "permission_prompt"
 
 // ParseHook decodes the JSON that Claude Code's SessionStart, Stop,
 // SessionEnd or Notification hook gives on standard input.
+//
+// For [harness.HookSessionStart], StartReason comes from the hook input's
+// own source field, through [startReasons]; a source ParseHook does not
+// recognize leaves StartReason at its zero value, which [harness.HookData]'s
+// own doc treats the same as [harness.StartNew].
 //
 // For [harness.HookStop], the last assistant message comes from the hook
 // input's own last_assistant_message field, confirmed present by capturing a
@@ -262,6 +289,8 @@ func (claudeCode) ParseHook(kind harness.HookKind, stdin []byte) (harness.HookDa
 	}
 	data := harness.HookData{SessionID: in.SessionID, Cwd: in.Cwd}
 	switch kind {
+	case harness.HookSessionStart:
+		data.StartReason = startReasons[in.Source]
 	case harness.HookSessionEnd:
 		data.Reason = in.Reason
 	case harness.HookStop:

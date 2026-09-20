@@ -1,0 +1,11 @@
+{
+	"session_id": "c80bfcb2-b885-4481-808f-bae69b411d64",
+	"transcript_path": "/tmp/does-not-matter.jsonl",
+	"cwd": "/private/tmp/acs68-compact-probe",
+	"hook_event_name": "SessionStart",
+	"source": "resume",
+	"seconds_since_last_response": 11,
+	"context_tokens": 36961,
+	"prompt_cache_likely_expired": false,
+	"estimated_cache_write_usd": 0.3696
+}

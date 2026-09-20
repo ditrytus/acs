@@ -33,8 +33,10 @@ const maxConsecutiveRefusals = 10
 // the harness, asks it to parse stdin for kind, and appends the ACS event
 // that kind maps to. output is the bytes, if any, that the caller must write
 // to its own standard output: nil in every case except a watching session's
-// Stop hook, which the caller must otherwise never print anything for (see
-// [Project.stopGuard]).
+// Stop hook that gets refused ([Project.stopGuard]), and a SessionStart hook
+// that continues a conversation the session already had
+// ([Project.recordSessionStart]) — the only two cases the caller must
+// otherwise never print anything for.
 //
 // Hook does nothing, and returns nil, nil, unless ACS_BOARD and ACS_AGENT
 // are both set. ACS_TASK is optional: with it set, the event's subject is
@@ -72,8 +74,11 @@ func Hook(getenv func(string) string, kind harness.HookKind, stdin []byte) ([]by
 	}
 	a := Actor{Name: agent, Session: data.SessionID}
 
-	if kind == harness.HookStop && p.Profile.Agents[agent].Watch {
+	switch {
+	case kind == harness.HookStop && p.Profile.Agents[agent].Watch:
 		return p.recordWatchedStop(h, a, task, data, stdin)
+	case kind == harness.HookSessionStart:
+		return p.recordSessionStart(getenv, a, task, data)
 	}
 	return nil, p.RecordHook(a, task, kind, data)
 }

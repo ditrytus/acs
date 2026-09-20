@@ -68,14 +68,39 @@ func HookKinds() []HookKind {
 // MessageTail only for [HookStop]. WaitMessage is set only for [HookWaiting],
 // and only when the harness's own notification means that the session needs
 // a human: an empty WaitMessage tells the engine to record nothing, because
-// the harness classified the notification as not that.
+// the harness classified the notification as not that. StartReason is set
+// only for [HookSessionStart], and empty, the zero value, for a harness
+// that reports a source [Harness.ParseHook] does not recognize: the engine
+// treats that the same as [StartNew], since printing nothing is the safe
+// default for a reason it cannot place.
 type HookData struct {
 	SessionID   string
 	Cwd         string
 	Reason      string
 	MessageTail string
 	WaitMessage string
+	StartReason StartReason
 }
+
+// A StartReason names why a [HookSessionStart] hook fired, in the engine's
+// own vocabulary; a harness's [Harness.ParseHook] maps its own source names
+// onto it. The engine only cares whether a session's own conversation
+// continues one it already had: [StartNew] never does, so nothing that
+// session read earlier can be stale, and the engine prints nothing for it,
+// as always; the other three do, each in a different way that a session's
+// next context needs to be told apart: [StartResumed] keeps every word of
+// what it read; [StartCompacted] keeps only the harness's own summary of it;
+// [StartCleared] keeps none of it at all, only the system prompt it started
+// with.
+type StartReason string
+
+// The four reasons a [HookSessionStart] hook can report.
+const (
+	StartNew       StartReason = "new"
+	StartResumed   StartReason = "resumed"
+	StartCompacted StartReason = "compacted"
+	StartCleared   StartReason = "cleared"
+)
 
 // A Harness is the program that runs an agent session, hidden behind the
 // operations the engine performs on it.
