@@ -188,6 +188,26 @@ func TestWIPLimitOptionsNameNoReasonForAHuman(t *testing.T) {
 	}
 }
 
+func TestAgentCountsIncludesAWaitingTasksReturnOwner(t *testing.T) {
+	p := wipProject(t)
+	a, b := mustCreate(t, p, "a"), mustCreate(t, p, "b")
+	mustMove(t, p, coordinator, a.ID, "in-progress")
+	mustMove(t, p, coordinator, b.ID, "in-progress")
+	mustAsk(t, p, developer, a.ID, "how should this work?")
+
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	counts := p.AgentCounts(s)
+	if counts["developer"] != 2 {
+		t.Errorf("developer count = %d, want 2 (a still holds its slot while it waits)", counts["developer"])
+	}
+	if counts["deployer"] != 0 {
+		t.Errorf("deployer count = %d, want 0", counts["deployer"])
+	}
+}
+
 func TestWIPLimitOptionsNameTheReasonAmongTheBlockedReasons(t *testing.T) {
 	p := wipProject(t)
 	a, b, c := mustCreate(t, p, "a"), mustCreate(t, p, "b"), mustCreate(t, p, "c")

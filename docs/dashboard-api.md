@@ -1,0 +1,77 @@
+# The dashboard API
+
+`acs dashboard [--port N] [--open]` starts a small HTTP server for one project. It is for the human only. This page lists the API in full. See the "acs dashboard" section of README.md for the command itself.
+
+## Bind and start
+
+- The server listens on `127.0.0.1` only, on one port.
+- The default port comes from a hash of the project name, into the range 7300-7999 (FNV-1a of the name, then mod 700, then plus 7300). The same name always gives the same port.
+- If the port is in use, the command names `--port N` as the fix.
+- The command refuses to start when `ACS_AGENT` is set. It also refuses when the shell belongs to a harness session. It cannot tell a human at an agent shell from an agent itself, so it refuses there too.
+- `Ctrl-C` (SIGINT) stops the server.
+
+## The guard
+
+A request with a method that is not GET or HEAD must carry the header `Content-Type: application/json`. If the request also carries an `Origin` header, that value must match the origin of the server (`http://127.0.0.1:PORT`). A GET or a HEAD request always passes, from one origin or another, with one header or none.
+
+There is no token and no login. The loopback address is the one boundary: a program on a different machine cannot reach the server at all.
+
+## Read endpoints
+
+Every read endpoint returns JSON. The server keeps one cached, folded copy of the log. It checks the size and the change time of the log file at most one time each second. A read does not parse the log again unless the file changed.
+
+### `GET /api/project`
+
+The facts of the project: `name`, `prefix`, `root`, `profile_chain` (given only when the profile extends a different one), and `agents`. Each entry of `agents` has `name`, `scope` (`task` or `project`), `limit` (missing when the type has none), and `count`: how many tasks count against it at this time.
+
+### `GET /api/workflows`
+
+One entry for each workflow of the merged profile: `name`, `initial` (the name of the initial status), `statuses`, and `transitions`.
+
+Each status has `name`, `category`, `owner`, `owner_kind` (`human`, `agent`, `project-role`, or `none`), `interrupt` (given only for an interrupt status), `initial` (correct for the initial status of the workflow), `final`, and `needs`.
+
+Each transition has `name`, `from`, `to`, `restrict`, `trigger` (the name of an `on:` trigger, when it has one), `order` (the declared value, or 100 for a triggered transition with none), `validators` (one short entry for each validator, for example `"blockers: done"`, `"approval: human"`, `"check: make check"`), and `actions`.
+
+### `GET /api/tasks`
+
+One entry for each task, in the shape `acs list -o json` gives without `--full`. It has three more fields than the plain list view: `return_to` (the status a task returns to once its interrupt ends), `open_assumptions` (a count), and `open_question` (the question, given only for a task in a decision interrupt).
+
+A query parameter narrows the list. Its key must be one of the keys of `acs list --where`. Its value matches an exact value, the same way `acs list --status VALUE` does. A comma between values gives an OR.
+
+This is smaller than the full `--where` grammar of the CLI. It has no `!=` and no `~`. A client that needs those reads the full list, and narrows it on its own side.
+
+### `GET /api/tasks/{id}`
+
+The full view of `acs show -o json`. It has the fields of the task, its body, and its full history. It also has the transitions a human can do at this time, with the cause of each one a validator stops. A missing task gives status 404.
+
+### `GET /api/events`
+
+Query parameters: `after` (a sequence number, default 0), `task`, `actor`, `type` (each an exact match), and `limit` (a count, default: no limit). The result is the events after `after` that match each given filter, oldest first, cut to `limit` entries. Each entry has `sequence`, `time`, `task`, `actor`, `type`, and `summary`: the same line `acs log` prints.
+
+### `GET /api/needs-you`
+
+The structured shape of the "Needs you" section of the board: `unwatched` (an agent type that must watch, with no wait armed, and the time since), `needs` (one entry for each task whose status a human owns, with `needs`, `excerpt`, and `moves`, the transitions a human can do at this time), `questions` (a task in a decision interrupt), and `assumptions` (an open assumption, from any task).
+
+### `GET /api/stream`
+
+A stream of server-sent events. One `data: ...` line for each new log event, in the same shape as one entry of `GET /api/events`. A comment line (`: keep-alive`) every 20 seconds keeps the connection open when it has no event to send. The stream gives a new event about one second after it enters the log, from any process.
+
+### `GET /`
+
+A placeholder page: it says the API runs, and it lists the endpoints. A subsequent step builds the complete page.
+
+## Write endpoints
+
+Every write endpoint acts as the actor `human`, through the same functions the CLI uses. On success, it returns status 200 with the full detail view of the task, the same shape as `GET /api/tasks/{id}`.
+
+A refusal from the engine gives status 409, with `{"error": "..."}`, the same text the CLI would print. Three examples of a refusal: a validator that does not pass, a status that does not exist, or a task that does not exist. A body that is not correct JSON gives status 400.
+
+| Method and path | Body | Engine call |
+|---|---|---|
+| `POST /api/tasks/{id}/move` | `{"to", "note", "force"}` | `acs move` |
+| `POST /api/tasks/{id}/answer` | `{"text"}` | `acs answer` |
+| `POST /api/tasks/{id}/ack` | `{"sequences"}` (a list of numbers. An empty list, or none, acknowledges each open assumption) | `acs ack` |
+| `POST /api/tasks/{id}/note` | `{"text"}` | `acs note` |
+| `POST /api/tasks/{id}/priority` | `{"priority"}` (a number, or `null` to clear it) | `acs edit --priority` |
+
+A move that runs a check validator, or an action, does not answer until the check or the action stops. The request waits as long as the move itself takes.

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>acs dashboard</title>
+<style>
+  body { font: 14px/1.5 -apple-system, BlinkMacSystemFont, sans-serif; max-width: 40em; margin: 3em auto; padding: 0 1em; color: #222; }
+  code { background: #f0f0f0; padding: 0.1em 0.3em; border-radius: 3px; }
+  li { margin: 0.3em 0; }
+</style>
+</head>
+<body>
+<h1>acs dashboard</h1>
+<p>The API is running. There is no page here yet: this step builds the API and the live event stream that a later page uses.</p>
+<h2>Read endpoints</h2>
+<ul>
+  <li><code>GET /api/project</code></li>
+  <li><code>GET /api/workflows</code></li>
+  <li><code>GET /api/tasks</code></li>
+  <li><code>GET /api/tasks/{id}</code></li>
+  <li><code>GET /api/events</code></li>
+  <li><code>GET /api/needs-you</code></li>
+  <li><code>GET /api/stream</code> (server-sent events)</li>
+</ul>
+<h2>Write endpoints</h2>
+<ul>
+  <li><code>POST /api/tasks/{id}/move</code></li>
+  <li><code>POST /api/tasks/{id}/answer</code></li>
+  <li><code>POST /api/tasks/{id}/ack</code></li>
+  <li><code>POST /api/tasks/{id}/note</code></li>
+  <li><code>POST /api/tasks/{id}/priority</code></li>
+</ul>
+<p>See <code>docs/dashboard-api.md</code> in the repository for the full reference.</p>
+</body>
+</html>

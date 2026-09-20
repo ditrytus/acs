@@ -1,0 +1,45 @@
+{
+  "needs": [
+    {
+      "id": "<parser-id>",
+      "title": "Add the \"quote\" parser, and comma handling",
+      "status": "review",
+      "since": "2026-01-02T09:50:00Z",
+      "excerpt": "working on the tokenizer",
+      "moves": [
+        {
+          "name": "accept",
+          "to": "done",
+          "restrict": [
+            "human"
+          ],
+          "blocked": [
+            "no human approval since the task entered review; use acs approve"
+          ]
+        },
+        {
+          "name": "send-back",
+          "to": "in-progress",
+          "restrict": [
+            "human"
+          ]
+        }
+      ]
+    }
+  ],
+  "questions": [
+    {
+      "id": "D-4",
+      "actor": "developer",
+      "question": "Use library A or library B?"
+    }
+  ],
+  "assumptions": [
+    {
+      "id": "<parser-id>",
+      "sequence": 15,
+      "actor": "developer",
+      "text": "assuming ASCII input, because the spec does not say otherwise"
+    }
+  ]
+}

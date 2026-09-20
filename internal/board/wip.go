@@ -20,6 +20,22 @@ func (p *Project) wipOwner(t *Task) string {
 	return w.Statuses[t.Status].Owner
 }
 
+// AgentCounts returns, for each agent type that owns at least one task in
+// state s, how many tasks count against it right now: the same count
+// [wipLimit] checks a move against, including a task that waits in an
+// interrupt, which keeps the slot of the owner it will return to
+// ([Project.wipOwner]). A task with no owner (a human status, or an
+// interrupt with no [Project.wipOwner]) is not counted.
+func (p *Project) AgentCounts(s *State) map[string]int {
+	counts := map[string]int{}
+	for _, id := range s.Order {
+		if owner := p.wipOwner(s.Tasks[id]); owner != "" {
+			counts[owner]++
+		}
+	}
+	return counts
+}
+
 // wipLimit refuses a move of task t into status to when to.Owner already has
 // as many tasks counting against it as its agent type's limit, across every
 // workflow. A move that keeps the same owner is not an entry, and is never

@@ -1,0 +1,114 @@
+// Package dashboard serves one ACS project as an HTTP JSON API, plus one
+// server-sent event stream, for `acs dashboard`. It is the human's own
+// window onto the project: every read and write goes through the same
+// exported functions of [github.com/ditrytus/acs/internal/board] that the
+// CLI uses, so the API and the CLI can never drift, and the dashboard never
+// reaches into the log or the fold directly. The wiki decision behind this
+// (D23) explains why the dashboard is a small server inside the acs binary,
+// on the loopback address, with no tokens, rather than a separate tool.
+package dashboard
+
+import (
+	"context"
+	"fmt"
+	"net"
+	"net/http"
+	"time"
+
+	"github.com/ditrytus/acs/internal/board"
+)
+
+// A Server is one dashboard, bound to one loopback port, for one project.
+type Server struct {
+	proj     *board.Project
+	listener net.Listener
+	origin   string
+	http     *http.Server
+	hub      *hub
+}
+
+// New returns a dashboard for p, listening on 127.0.0.1:port. Port 0 asks
+// the operating system for a free port, which the caller reads back from
+// [Server.URL].
+func New(p *board.Project, port int) (*Server, error) {
+	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
+	if err != nil {
+		return nil, err
+	}
+	return newServer(p, ln)
+}
+
+// newServer builds a [Server] around an already-bound listener, so a test
+// can hand it an ephemeral port and inspect its address.
+func newServer(p *board.Project, ln net.Listener) (*Server, error) {
+	h, err := newHub(p)
+	if err != nil {
+		ln.Close()
+		return nil, err
+	}
+	addr := ln.Addr().(*net.TCPAddr)
+	s := &Server{
+		proj:     p,
+		listener: ln,
+		origin:   fmt.Sprintf("http://127.0.0.1:%d", addr.Port),
+		hub:      h,
+	}
+	s.http = &http.Server{Handler: guard(s.origin)(s.routes())}
+	return s, nil
+}
+
+// URL returns the address the dashboard listens on: the line `acs
+// dashboard` prints for the human to open.
+func (s *Server) URL() string { return s.origin }
+
+// Run serves the dashboard until ctx is canceled, then shuts it down
+// gracefully. It returns nil on a clean shutdown, or the error that stopped
+// the server if it was not a clean shutdown.
+func (s *Server) Run(ctx context.Context) error {
+	go s.hub.loop(ctx)
+
+	errCh := make(chan error, 1)
+	go func() { errCh <- s.http.Serve(s.listener) }()
+
+	select {
+	case <-ctx.Done():
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		return s.http.Shutdown(shutdownCtx)
+	case err := <-errCh:
+		if err == http.ErrServerClosed {
+			return nil
+		}
+		return err
+	}
+}
+
+// routes builds the dashboard's route table: the placeholder page, the read
+// endpoints, and the write endpoints. [guard] wraps the whole table, in
+// [newServer].
+func (s *Server) routes() *http.ServeMux {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /{$}", s.handleIndex)
+	mux.HandleFunc("GET /api/project", s.handleProject)
+	mux.HandleFunc("GET /api/workflows", s.handleWorkflows)
+	mux.HandleFunc("GET /api/tasks", s.handleTaskList)
+	mux.HandleFunc("GET /api/tasks/{id}", s.handleTaskDetail)
+	mux.HandleFunc("GET /api/events", s.handleEvents)
+	mux.HandleFunc("GET /api/needs-you", s.handleNeedsYou)
+	mux.HandleFunc("GET /api/stream", s.handleStream)
+	mux.HandleFunc("POST /api/tasks/{id}/move", s.handleMove)
+	mux.HandleFunc("POST /api/tasks/{id}/answer", s.handleAnswer)
+	mux.HandleFunc("POST /api/tasks/{id}/ack", s.handleAck)
+	mux.HandleFunc("POST /api/tasks/{id}/note", s.handleNote)
+	mux.HandleFunc("POST /api/tasks/{id}/priority", s.handlePriority)
+	return mux
+}
+
+// state returns the cached, folded state of the project, refreshed if the
+// log file changed since the last read. Every read handler calls this
+// instead of [board.Project.State], so a burst of requests folds the log at
+// most once a second; see [hub].
+func (s *Server) state() (*board.State, error) {
+	st, _, err := s.hub.refresh()
+	return st, err
+}

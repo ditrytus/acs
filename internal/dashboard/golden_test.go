@@ -1,0 +1,125 @@
+package dashboard
+
+import (
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+)
+
+// goldenCompare compares got against the golden file at path, rewriting the
+// golden file when UPDATE_GOLDEN is set, the same convention cmd/acs's own
+// output tests use.
+func goldenCompare(t *testing.T, path, got string) {
+	t.Helper()
+	if os.Getenv("UPDATE_GOLDEN") != "" {
+		if err := os.WriteFile(path, []byte(got), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != string(want) {
+		t.Errorf("output differs from %s:\n%s", path, got)
+	}
+}
+
+// get performs a GET against handler for target and returns the body,
+// normalized so a fixture's temporary root directory reads as "<root>".
+func get(t *testing.T, s *Server, target string) (status int, body string) {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodGet, target, nil)
+	rec := httptest.NewRecorder()
+	s.http.Handler.ServeHTTP(rec, req)
+	raw, err := io.ReadAll(rec.Result().Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return rec.Code, strings.ReplaceAll(string(raw), s.proj.Root, "<root>")
+}
+
+func newFixtureServer(t *testing.T) (*Server, string) {
+	t.Helper()
+	p, _, id := fixture(t)
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := newServer(p, ln)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.listener.Close() })
+	return s, id
+}
+
+func TestHandlerGoldenFiles(t *testing.T) {
+	s, id := newFixtureServer(t)
+
+	cases := []struct {
+		name, target string
+	}{
+		{"project", "/api/project"},
+		{"workflows", "/api/workflows"},
+		{"tasks", "/api/tasks"},
+		{"task-detail", "/api/tasks/" + id},
+		{"events", "/api/events?after=1"}, // after=1 skips project.created, whose timestamp is the real wall clock at board.Init, not the fixture's fixed clock
+		{"needs-you", "/api/needs-you"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			status, body := get(t, s, c.target)
+			if status != http.StatusOK {
+				t.Fatalf("status = %d, body = %s", status, body)
+			}
+			body = strings.ReplaceAll(body, id, "<parser-id>")
+			goldenCompare(t, "testdata/"+c.name+".golden.json", body)
+		})
+	}
+}
+
+func TestHandlerTaskListFilter(t *testing.T) {
+	s, id := newFixtureServer(t)
+	status, body := get(t, s, "/api/tasks?status=review")
+	if status != http.StatusOK {
+		t.Fatalf("status = %d, body = %s", status, body)
+	}
+	if !strings.Contains(body, id) {
+		t.Errorf("status=review must keep %s:\n%s", id, body)
+	}
+	if strings.Contains(body, "stuck task") {
+		t.Errorf("status=review must drop a task with a different status:\n%s", body)
+	}
+}
+
+func TestHandlerTaskDetailNotFound(t *testing.T) {
+	s, _ := newFixtureServer(t)
+	status, body := get(t, s, "/api/tasks/D-999")
+	if status != http.StatusNotFound {
+		t.Fatalf("status = %d, want 404: %s", status, body)
+	}
+	if !strings.Contains(body, "error") {
+		t.Errorf("body = %s, want an error field", body)
+	}
+}
+
+func TestHandlerIndexServesHTML(t *testing.T) {
+	s, _ := newFixtureServer(t)
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	rec := httptest.NewRecorder()
+	s.http.Handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	if ct := rec.Header().Get("Content-Type"); !strings.HasPrefix(ct, "text/html") {
+		t.Errorf("Content-Type = %q, want text/html", ct)
+	}
+	if !strings.Contains(rec.Body.String(), "/api/tasks") {
+		t.Error("the placeholder page must list the API endpoints")
+	}
+}
