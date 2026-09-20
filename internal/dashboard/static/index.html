@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>acs dashboard</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header id="header">
+  <div class="header-row">
+    <h1 id="project-name">acs dashboard</h1>
+    <div id="live-status" class="live-status" data-state="connecting">
+      <span class="dot"></span><span class="live-label">connecting&hellip;</span>
+    </div>
+  </div>
+  <div id="counts" class="counts"></div>
+  <div id="unwatched" class="unwatched" hidden></div>
+  <div class="controls">
+    <label class="all-deps">
+      <input type="checkbox" id="all-deps-toggle">
+      all dependencies
+    </label>
+    <span id="selection-note" class="selection-note" hidden>
+      selected <strong id="selection-id"></strong>
+      <button id="clear-selection" type="button">clear</button>
+    </span>
+  </div>
+  <div id="legend" class="legend"></div>
+</header>
+
+<main id="graphs"></main>
+
+<svg id="dependency-overlay" aria-hidden="true"></svg>
+
+<template id="chip-template">
+  <button type="button" class="chip">
+    <span class="chip-id"></span>
+    <span class="chip-title"></span>
+    <span class="chip-badges"></span>
+  </button>
+</template>
+
+<script type="module" src="/app.js"></script>
+</body>
+</html>

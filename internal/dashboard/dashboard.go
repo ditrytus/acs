@@ -83,12 +83,11 @@ func (s *Server) Run(ctx context.Context) error {
 	}
 }
 
-// routes builds the dashboard's route table: the placeholder page, the read
-// endpoints, and the write endpoints. [guard] wraps the whole table, in
-// [newServer].
+// routes builds the dashboard's route table: the page, the read endpoints,
+// and the write endpoints. [guard] wraps the whole table, in [newServer].
 func (s *Server) routes() *http.ServeMux {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /{$}", s.handleIndex)
+	mux.Handle("GET /", http.FileServerFS(staticFS))
 	mux.HandleFunc("GET /api/project", s.handleProject)
 	mux.HandleFunc("GET /api/workflows", s.handleWorkflows)
 	mux.HandleFunc("GET /api/tasks", s.handleTaskList)

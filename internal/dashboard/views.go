@@ -17,13 +17,21 @@ type agentView struct {
 	Count int    `json:"count"`
 }
 
+// A taskTypeView is one entry of `GET /api/project`'s task_types: one task
+// type and the workflow it creates a task into.
+type taskTypeView struct {
+	Type     string `json:"type"`
+	Workflow string `json:"workflow"`
+}
+
 // A projectView is the response of `GET /api/project`.
 type projectView struct {
-	Name         string      `json:"name"`
-	Prefix       string      `json:"prefix"`
-	Root         string      `json:"root"`
-	ProfileChain []string    `json:"profile_chain,omitempty"`
-	Agents       []agentView `json:"agents,omitempty"`
+	Name         string         `json:"name"`
+	Prefix       string         `json:"prefix"`
+	Root         string         `json:"root"`
+	ProfileChain []string       `json:"profile_chain,omitempty"`
+	Agents       []agentView    `json:"agents,omitempty"`
+	TaskTypes    []taskTypeView `json:"task_types,omitempty"`
 }
 
 // projectView builds the response of `GET /api/project` from the current
@@ -51,6 +59,9 @@ func (s *Server) projectView(st *board.State) projectView {
 			scope = profile.ScopeTask
 		}
 		v.Agents = append(v.Agents, agentView{Name: name, Scope: scope, Limit: a.Limit, Count: counts[name]})
+	}
+	for _, typ := range p.Profile.TaskTypeNames() {
+		v.TaskTypes = append(v.TaskTypes, taskTypeView{Type: typ, Workflow: p.Profile.TaskTypes[typ]})
 	}
 	return v
 }
@@ -87,6 +98,13 @@ type workflowView struct {
 	Initial     string           `json:"initial"`
 	Statuses    []statusView     `json:"statuses"`
 	Transitions []transitionView `json:"transitions"`
+
+	// Layers is the picture's own layered graph of the path (todo, active
+	// and done statuses): left to right, each layer top to bottom in the
+	// profile's own declared order. Shelf is the frozen, non-interrupt
+	// statuses that sit below the path instead. See [layoutWorkflow].
+	Layers [][]string `json:"layers"`
+	Shelf  []string   `json:"shelf,omitempty"`
 }
 
 // workflowsView builds the response of `GET /api/workflows`: every workflow
@@ -128,6 +146,7 @@ func workflowsView(p *board.Project) []workflowView {
 				Actions:    tr.Actions,
 			})
 		}
+		wv.Layers, wv.Shelf = layoutWorkflow(w)
 		out = append(out, wv)
 	}
 	return out
@@ -180,6 +199,21 @@ type taskListItem struct {
 	ReturnTo        string `json:"return_to,omitempty"`
 	OpenAssumptions int    `json:"open_assumptions,omitempty"`
 	OpenQuestion    string `json:"open_question,omitempty"`
+
+	// Column is the status the picture draws this task's chip under: Status
+	// itself, unless the task waits in an interrupt, when it is ReturnTo
+	// instead (see [layoutWorkflow]'s own doc comment on where an interrupt
+	// status goes). The page never computes this itself.
+	Column string `json:"column"`
+}
+
+// taskColumn returns the status name a taskListItem belongs under: status,
+// unless returnTo names one, for a task that waits in an interrupt.
+func taskColumn(status, returnTo string) string {
+	if returnTo != "" {
+		return returnTo
+	}
+	return status
 }
 
 // openQuestion returns the question of the [board.TaskAsked] event that

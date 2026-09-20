@@ -18,5 +18,11 @@
       "limit": 3,
       "count": 1
     }
+  ],
+  "task_types": [
+    {
+      "type": "feature",
+      "workflow": "delivery"
+    }
   ]
 }

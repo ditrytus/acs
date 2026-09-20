@@ -68,6 +68,7 @@ func (s *Server) handleTaskList(w http.ResponseWriter, r *http.Request) {
 			ReturnTo:        t.ReturnTo,
 			OpenAssumptions: len(t.OpenAssumptions()),
 			OpenQuestion:    openQuestion(t),
+			Column:          taskColumn(v.Status, t.ReturnTo),
 		})
 	}
 	writeJSON(w, http.StatusOK, items)
@@ -175,12 +176,6 @@ func (s *Server) handleNeedsYou(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, s.proj.NeedsYouView(st))
-}
-
-// handleIndex serves `GET /`: the embedded placeholder page.
-func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	_, _ = w.Write(indexHTML)
 }
 
 // handleStream serves `GET /api/stream`: one server-sent event per new log
