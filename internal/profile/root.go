@@ -276,7 +276,7 @@ type StatusRef struct {
 // whole project; only the statuses that name's own agent type owns, plus
 // each workflow's interrupt statuses, for a task-scope agent type. The
 // order is deterministic: workflow names sorted, then each workflow's own
-// declared status order.
+// [Workflow.generatedStatusOrder].
 func (p *Profile) RoleStatuses(name string) ([]StatusRef, error) {
 	kind, err := p.AgentKind(name)
 	if err != nil {
@@ -294,7 +294,7 @@ func (p *Profile) RoleStatuses(name string) ([]StatusRef, error) {
 		if w == nil {
 			continue
 		}
-		for _, sname := range w.statusOrder() {
+		for _, sname := range w.generatedStatusOrder() {
 			s := w.Statuses[sname]
 			if kind == promptkind.TaskAgent && s.Owner != name && s.Interrupt == "" {
 				continue
@@ -307,7 +307,9 @@ func (p *Profile) RoleStatuses(name string) ([]StatusRef, error) {
 
 // statusOrder returns w's status names in the order [Profile.readStatusOrder]
 // recorded, or sorted order if w carries none (a workflow built directly in
-// Go, not decoded from YAML).
+// Go, not decoded from YAML). It is the order `acs profile show` and the
+// board use; [Workflow.generatedStatusOrder] is the one a composed prompt
+// uses instead.
 func (w *Workflow) statusOrder() []string {
 	if len(w.Order) > 0 {
 		return w.Order
@@ -318,6 +320,62 @@ func (w *Workflow) statusOrder() []string {
 	}
 	sort.Strings(names)
 	return names
+}
+
+// isDeferred reports whether name is an interrupt or a final status of w:
+// [Workflow.generatedStatusOrder] always places these last, since neither
+// is a step of the task's own path through the workflow.
+func (w *Workflow) isDeferred(name string) bool {
+	s := w.Statuses[name]
+	return s.Final || s.Interrupt != ""
+}
+
+// generatedStatusOrder returns w's status names in the order
+// [Profile.RoleStatuses] gives a composed prompt's generated entries: a
+// walk from w.Initial, along its transitions, so a status a child profile
+// inserts between two of its parent's own lands there too, rather than
+// after every status the merge happened to append last (see [mergeNode]:
+// a merged map keeps the parent's keys first, a child's own new keys
+// after them, and that order otherwise would leak into the prompt). An
+// interrupt or a final status always comes last, because the walk does
+// not step through either. [Workflow.statusOrder] — the profile's own
+// declared order — breaks a tie: it orders whatever the walk does not
+// reach on its own, and the deferred statuses among themselves.
+//
+// It leaves w.Order untouched: `acs profile show` and the board keep
+// reading statuses in the profile's own declared order.
+func (w *Workflow) generatedStatusOrder() []string {
+	declared := w.statusOrder()
+
+	visited := map[string]bool{}
+	var normal []string
+	if _, ok := w.Statuses[w.Initial]; ok && !w.isDeferred(w.Initial) {
+		queue := []string{w.Initial}
+		visited[w.Initial] = true
+		for len(queue) > 0 {
+			cur := queue[0]
+			queue = queue[1:]
+			normal = append(normal, cur)
+			for _, t := range w.From(cur) {
+				if visited[t.To] || w.isDeferred(t.To) {
+					continue
+				}
+				visited[t.To] = true
+				queue = append(queue, t.To)
+			}
+		}
+	}
+
+	var tail []string
+	for _, name := range declared {
+		switch {
+		case w.isDeferred(name):
+			tail = append(tail, name)
+		case !visited[name]:
+			normal = append(normal, name)
+		}
+	}
+	return append(normal, tail...)
 }
 
 // StatusEntry returns the generated text for one status of one workflow:
@@ -399,11 +457,16 @@ func describeTransition(t Transition, toName string, to Status) string {
 		}
 	}
 	for _, act := range t.Actions {
+		if act == "agent.spawn" {
+			continue
+		}
 		parts = append(parts, describeAction(act))
 	}
 	if slices.Contains(t.Actions, "agent.spawn") {
 		if to.Owner != "" {
-			parts = append(parts, fmt.Sprintf("starts or finds the session that owns %s", to.Owner))
+			parts = append(parts, fmt.Sprintf("starts or finds the %s session", to.Owner))
+		} else {
+			parts = append(parts, "starts or finds the next session")
 		}
 	}
 
@@ -414,7 +477,9 @@ func describeTransition(t Transition, toName string, to Status) string {
 	return fmt.Sprintf("%s, to %s, %s%s", t.Name, toName, who, detail)
 }
 
-// describeAction renders one action name in words.
+// describeAction renders one action name in words. agent.spawn has no case
+// here: [describeTransition] renders it on its own, as the one phrase that
+// names the agent type owning the transition's target status.
 func describeAction(act string) string {
 	switch act {
 	case "branch.create":
@@ -425,8 +490,6 @@ func describeAction(act string) string {
 		return "removes the worktree"
 	case "agents.close":
 		return "closes the task's other sessions"
-	case "agent.spawn":
-		return "starts or finds the next session"
 	case "pr.create", "pr.merge":
 		return act + " (not implemented yet)"
 	default:

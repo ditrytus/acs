@@ -84,6 +84,21 @@ One entry for each status the role's prompt covers:
 - A task-scope role's prompt covers only the statuses its own type owns,
   plus each workflow's interrupt statuses.
 
+Each workflow's own entries come in the order of a walk: from the
+workflow's initial status, along its transitions, one step at a time. The
+merge itself keeps the parent's own statuses first, and appends the
+child's own new statuses last. This walk is what keeps that fact out of
+the composed prompt: a status a child profile adds gets the place the
+walk finds for it, not the last place in the merge.
+
+An interrupt status and a final status always come last, since a task's
+own path does not step through either one. The profile's own declared
+order breaks a tie. It puts in order a status the walk does not find on
+its own. It also puts the interrupt and final statuses in order among
+themselves. This order is for the generated entries alone. `acs profile
+show` and the board still list statuses in the profile's own declared
+order.
+
 Each entry names the status's owner and the owner's limit, then every
 transition from that status: its name, its target status, who may do it,
 its validators and its actions in words, and whether it starts or finds a
@@ -100,6 +115,14 @@ there is one:
   The path is `activities/STATUS/SKILL.md` by default, or the path its
   own `activity:` field names. The file at the default path is optional.
   A path that `activity:` names must exist.
+
+A note's own file name gives its status and its role, not its workflow.
+Two workflows can declare a status of the same name, so both of their
+entries can point at the same note. The first of these entries prints the
+note in full. Each later entry points at the first one, instead of
+printing the note again: `Note: as for STATUS (WORKFLOW) above.` The
+transitions above the note stay in each entry, one set for each workflow,
+since these are not the same.
 
 ## Frontmatter
 

@@ -272,6 +272,23 @@ profile: child
 	}
 }
 
+// TestDescribeTransitionAgentSpawnOnePhrase proves that a transition whose
+// actions include agent.spawn yields exactly one phrase about starting or
+// finding a session, naming the agent type that owns the target status —
+// not that phrase plus a second, generic one from describeAction.
+func TestDescribeTransitionAgentSpawnOnePhrase(t *testing.T) {
+	tr := Transition{Name: "start", From: "new", To: "in-progress", Restrict: Actors{"coordinator"}, Actions: []string{"agent.spawn"}}
+	to := Status{Owner: "developer"}
+
+	got := describeTransition(tr, tr.To, to)
+	if n := strings.Count(got, "starts or finds"); n != 1 {
+		t.Errorf("describeTransition = %q, want exactly one %q phrase, got %d", got, "starts or finds", n)
+	}
+	if !strings.Contains(got, "starts or finds the developer session") {
+		t.Errorf("describeTransition = %q, want it to contain %q", got, "starts or finds the developer session")
+	}
+}
+
 // TestRoleStatusesScopesByKind proves that RoleStatuses covers every status
 // of every workflow for a project-scope role, and only the statuses a
 // task-scope agent type owns, plus every workflow's interrupt statuses,
@@ -320,6 +337,81 @@ workflows:
 	}
 	if want := []string{"new", "in-progress", "awaiting-decision", "done"}; !slices.Equal(leadNames, want) {
 		t.Errorf("RoleStatuses(lead) = %v, want every status (a project-scope role)", leadNames)
+	}
+}
+
+// TestRoleStatusesChildInsertionWalksFromInitial proves acceptance
+// criterion 3: a status a child profile adds between two of its parent's
+// own lands there in RoleStatuses's own order, rather than after every
+// status the parent already declared — the merged statuses map would
+// otherwise list it last, since [mergeNode] keeps the parent's keys first
+// and appends the child's own new keys after them. The child here inserts
+// "reviewing" between in-progress and done, by pointing the parent's own
+// finish transition at it and adding its own transition onward to done.
+// Interrupts and final statuses still come last.
+func TestRoleStatusesChildInsertionWalksFromInitial(t *testing.T) {
+	sandboxHome(t)
+	parentDir := t.TempDir()
+	writeProfile(t, filepath.Join(parentDir, "profile.yaml"), `
+profile: parent
+agents:
+  dev:  {model: sonnet}
+  lead: {model: opus, scope: project}
+task_types: {feature: w}
+workflows:
+  w:
+    initial: new
+    statuses:
+      new:               {category: todo,   owner: lead}
+      in-progress:       {category: active, owner: dev}
+      awaiting-decision: {category: frozen, interrupt: decision}
+      done:              {category: done,   final: true}
+    transitions:
+      start:  {from: new, to: in-progress, restrict: lead}
+      finish: {from: in-progress, to: done, restrict: dev}
+`)
+
+	childDir := t.TempDir()
+	writeProfile(t, filepath.Join(childDir, "profile.yaml"), `
+extends: `+filepath.Join(parentDir, "profile.yaml")+`
+profile: child
+workflows:
+  w:
+    statuses:
+      reviewing: {category: active, owner: dev}
+    transitions:
+      finish:  {to: reviewing}
+      advance: {from: reviewing, to: done, restrict: dev}
+`)
+
+	p, err := Load(filepath.Join(childDir, "profile.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	leadStatuses, err := p.RoleStatuses("lead")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var leadNames []string
+	for _, r := range leadStatuses {
+		leadNames = append(leadNames, r.Status)
+	}
+	want := []string{"new", "in-progress", "reviewing", "awaiting-decision", "done"}
+	if !slices.Equal(leadNames, want) {
+		t.Errorf("RoleStatuses(lead) = %v, want %v: reviewing between in-progress and done, interrupt and final last", leadNames, want)
+	}
+
+	devStatuses, err := p.RoleStatuses("dev")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var devNames []string
+	for _, r := range devStatuses {
+		devNames = append(devNames, r.Status)
+	}
+	if want := []string{"in-progress", "reviewing", "awaiting-decision"}; !slices.Equal(devNames, want) {
+		t.Errorf("RoleStatuses(dev) = %v, want %v", devNames, want)
 	}
 }
 
