@@ -32,6 +32,7 @@ const (
 	TypeSessionSpawned      = "session.spawned"
 	TypeSessionClosed       = "session.closed"
 	TypeSessionUnwatched    = "session.unwatched"
+	TypeSessionPromptAcked  = "session.prompt-acked"
 )
 
 // ProjectCreated is the data of a project.created event.
@@ -251,14 +252,30 @@ type SessionUnwatched struct {
 // [SpawnPlan.SessionName], Backend and Ref identify it the way its
 // [Backend] does, Cwd is the directory it started in, from
 // [Project.SpawnCwd], and Group is the workspace group name the session
-// joined, empty if it started ungrouped.
+// joined, empty if it started ungrouped. PromptHash is the SHA-256 (hex)
+// of the composed prompt the session started with, empty only for an
+// event a version of acs before the stale-prompt notice recorded.
 type SessionSpawned struct {
+	Agent      string `json:"agent"`
+	Name       string `json:"name"`
+	Backend    string `json:"backend"`
+	Ref        string `json:"ref"`
+	Cwd        string `json:"cwd,omitempty"`
+	Group      string `json:"group,omitempty"`
+	PromptHash string `json:"prompt_hash,omitempty"`
+}
+
+// SessionPromptAcked is the data of a session.prompt-acked event: `acs
+// prompt --ack`, run inside the session itself, recorded that it has read
+// its prompt's latest change. Agent is the session's own agent type.
+// OldHash is the reference hash before the acknowledgement (the
+// [SessionSpawned] hash, or an earlier ack's NewHash); NewHash is the
+// prompt composed at the moment of the acknowledgement, which becomes the
+// session's new reference.
+type SessionPromptAcked struct {
 	Agent   string `json:"agent"`
-	Name    string `json:"name"`
-	Backend string `json:"backend"`
-	Ref     string `json:"ref"`
-	Cwd     string `json:"cwd,omitempty"`
-	Group   string `json:"group,omitempty"`
+	OldHash string `json:"old_hash"`
+	NewHash string `json:"new_hash"`
 }
 
 // SessionClosed is the data of a session.closed event: the agents.close
@@ -277,13 +294,46 @@ type SessionClosed struct {
 // A Session is one agent session that [Project.Spawn] started for a task,
 // folded from its session.spawned event. Closed and Result come from a later
 // session.closed event that names the same Backend and Ref, if there is one.
+// PromptHash is the session.spawned event's own PromptHash, empty for one an
+// earlier version of acs recorded, or for a session a human started by
+// hand: [Project.CheckStalePrompt] and `acs show` treat that emptiness as
+// "nothing to check," not as staleness. AckedHash is the NewHash of the
+// most recent session.prompt-acked event that names this session's agent,
+// empty until `acs prompt --ack` runs once; while it is empty, PromptHash
+// is the session's own reference for comparison, and AckedHash afterward.
 type Session struct {
-	Agent   string
-	Name    string
-	Backend string
-	Ref     string
-	Closed  bool
-	Result  string
+	Agent      string
+	Name       string
+	Backend    string
+	Ref        string
+	Closed     bool
+	Result     string
+	PromptHash string
+	AckedHash  string
+	AckedAt    time.Time
+}
+
+// ReferenceHash returns the hash a live session of s must currently match:
+// AckedHash if `acs prompt --ack` has run at least once for it, PromptHash
+// otherwise. ok is false if s never got a PromptHash at all: a session a
+// human started by hand, or one a version of acs before the stale-prompt
+// notice started.
+func (s Session) ReferenceHash() (hash string, ok bool) {
+	if s.AckedHash != "" {
+		return s.AckedHash, true
+	}
+	return s.PromptHash, s.PromptHash != ""
+}
+
+// ReferenceSince returns when s's current [Session.ReferenceHash] was set:
+// AckedAt if it has one, the session's own spawnedAt otherwise. Callers
+// that need the spawn time pass it in, since [Session] itself does not
+// carry it (see [spawnRecord], which does, for the view layer).
+func (s Session) ReferenceSince(spawnedAt time.Time) time.Time {
+	if !s.AckedAt.IsZero() {
+		return s.AckedAt
+	}
+	return spawnedAt
 }
 
 // TaskLinked is the data of a task.linked event: an outside reference of the
@@ -706,7 +756,23 @@ func (s *State) apply(e eventlog.Event) error {
 		if err != nil {
 			return err
 		}
-		t.Sessions = append(t.Sessions, Session{Agent: d.Agent, Name: d.Name, Backend: d.Backend, Ref: d.Ref})
+		t.Sessions = append(t.Sessions, Session{Agent: d.Agent, Name: d.Name, Backend: d.Backend, Ref: d.Ref, PromptHash: d.PromptHash})
+		t.Events = append(t.Events, e)
+	case TypeSessionPromptAcked:
+		var d SessionPromptAcked
+		if err := e.DecodeData(&d); err != nil {
+			return err
+		}
+		t, err := s.Task(e.Subject)
+		if err != nil {
+			return err
+		}
+		for i := len(t.Sessions) - 1; i >= 0; i-- {
+			if t.Sessions[i].Agent == d.Agent {
+				t.Sessions[i].AckedHash, t.Sessions[i].AckedAt = d.NewHash, e.Time
+				break
+			}
+		}
 		t.Events = append(t.Events, e)
 	case TypeSessionClosed:
 		var d SessionClosed

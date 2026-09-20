@@ -1,6 +1,7 @@
 package profile
 
 import (
+	"io/fs"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -375,7 +376,7 @@ func TestRootProseNamesNothingProfileSpecific(t *testing.T) {
 	banned = append(banned, p.TaskScopeAgentNames()...)
 
 	for _, rel := range rootProseFiles {
-		data, err := rootFS.ReadFile(rel)
+		data, err := fs.ReadFile(rootFS, rel)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -405,7 +406,7 @@ var claudeCodeToolNames = []string{
 // carries no tool name of any coding-agent harness.
 func TestRootProseNamesNoHarnessTool(t *testing.T) {
 	for _, rel := range rootProseFiles {
-		data, err := rootFS.ReadFile(rel)
+		data, err := fs.ReadFile(rootFS, rel)
 		if err != nil {
 			t.Fatal(err)
 		}

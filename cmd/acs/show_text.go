@@ -23,7 +23,7 @@ func renderShowText(w io.Writer, p *board.Project, s *board.State, t *board.Task
 		case "header":
 			out.WriteString(showHeaderSection(t, st, paint))
 		case "sessions":
-			out.WriteString(showSessionsSection(t, paint))
+			out.WriteString(showSessionsSection(p, t, paint))
 		case "body":
 			out.WriteString(showBodySection(t))
 		case "notes":
@@ -65,14 +65,14 @@ func showHeaderSection(t *board.Task, st profile.Status, paint painter) string {
 // lines, in the text `acs show` always printed. [showLinksSection] follows
 // it the same way, with no blank line, since a link printed right after
 // blocked-by too.
-func showSessionsSection(t *board.Task, paint painter) string {
+func showSessionsSection(p *board.Project, t *board.Task, paint painter) string {
 	var b strings.Builder
 	for _, sess := range t.Sessions {
 		state := "open"
 		if sess.Closed {
 			state = sess.Result
 		}
-		fmt.Fprintf(&b, "session %s: %s %s (%s, %s)\n", sess.Agent, sess.Backend, sess.Ref, sess.Name, state)
+		fmt.Fprintf(&b, "session %s: %s %s (%s, %s)%s\n", sess.Agent, sess.Backend, sess.Ref, sess.Name, state, sessionPromptSuffix(p, t, sess))
 	}
 	if !t.WaitingSince.IsZero() {
 		fmt.Fprintf(&b, "waits for input in its window, since %s: %s\n", t.WaitingSince.UTC().Format("2006-01-02 15:04Z"), t.WaitingMessage)
@@ -85,6 +85,29 @@ func showSessionsSection(t *board.Task, paint painter) string {
 		fmt.Fprintf(&b, "blocked by %s\n", strings.Join(ids, ", "))
 	}
 	return b.String()
+}
+
+// sessionPromptSuffix returns ", prompt: current|acked|stale" for a session
+// that has a [board.Session.ReferenceHash] to compare against — recomposed
+// for sess's own agent and t's current status, the same comparison
+// [board.Project.CheckStalePrompt] makes — or "" for one that has none: a
+// session a human started by hand, or one from before this feature.
+func sessionPromptSuffix(p *board.Project, t *board.Task, sess board.Session) string {
+	ref, ok := sess.ReferenceHash()
+	if !ok {
+		return ""
+	}
+	current, err := p.ComposePrompt(sess.Agent, t.Status)
+	if err != nil {
+		return ""
+	}
+	if board.PromptHash(current.Text) != ref {
+		return ", prompt: stale"
+	}
+	if sess.AckedHash != "" {
+		return ", prompt: acked"
+	}
+	return ", prompt: current"
 }
 
 // showBodySection is the task's own body text, with a blank line before

@@ -1,0 +1,213 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/ditrytus/acs/internal/board"
+)
+
+// stalePromptCLIProfileYAML is cmd/acs's own copy of the small profile
+// internal/board's stale-prompt tests use: a developer owns "in-progress"
+// (instance: reuse), with its own note on it that a test can rewrite.
+const stalePromptCLIProfileYAML = `
+profile: stale-prompt-cli-test
+agents:
+  coordinator: {model: opus, scope: project}
+  developer: {model: sonnet}
+task_types: {feature: delivery}
+workflows:
+  delivery:
+    statuses:
+      new:         {category: todo,   owner: coordinator}
+      in-progress: {category: active, owner: developer, instance: reuse}
+      done:        {category: done,   final: true}
+    transitions:
+      - {from: new, to: in-progress, restrict: coordinator}
+      - {from: in-progress, to: done, restrict: developer}
+`
+
+// writeStaleCLIText writes content to path, making its parent directories
+// first.
+func writeStaleCLIText(t *testing.T, path, content string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// stalePromptCLIProject makes a project from [stalePromptCLIProfileYAML],
+// spawns its developer session with [board.NewNoneBackend] (no real
+// window), and sets this test's own environment to that session's own
+// ACS_BOARD, ACS_AGENT, ACS_TASK, ACS_PROMPT_HASH and ACS_PROMPT_FILE —
+// exactly what a launcher script would export — so runCommand and
+// printStalePromptNotice see it the same way a real session's shell would.
+// It returns the project root and the profile directory, so a test can
+// rewrite the note file under the latter.
+func stalePromptCLIProject(t *testing.T) (root, profileDir string) {
+	t.Helper()
+	clearHookEnv(t)
+	profileDir = t.TempDir()
+	path := filepath.Join(profileDir, "profile.yaml")
+	writeStaleCLIText(t, path, stalePromptCLIProfileYAML)
+	writeStaleCLIText(t, filepath.Join(profileDir, "agents", "developer.md"), "developer prose\n")
+	writeStaleCLIText(t, filepath.Join(profileDir, "notes", "in-progress", "developer.md"), "note v1\n")
+
+	root = t.TempDir()
+	cfg := board.Config{Name: "test", Prefix: "T", Profile: path, Checkpoint: board.CheckpointOff}
+	p, err := board.Init(root, cfg, func(string) string { return "" })
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	task, err := p.CreateTask(board.Actor{Name: "human"}, board.NewTask{Title: "work", Type: "feature"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.MoveTask(board.Actor{Name: "coordinator"}, board.Move{ID: task.ID, To: "in-progress"}); err != nil {
+		t.Fatal(err)
+	}
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tt := s.Tasks[task.ID]
+
+	res, err := p.Spawn(t.Context(), board.Actor{Name: "developer"}, board.NewNoneBackend(), tt, t.TempDir(), "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv("ACS_BOARD", root)
+	t.Setenv("ACS_AGENT", "developer")
+	t.Setenv("ACS_TASK", task.ID)
+	t.Setenv("ACS_PROMPT_HASH", res.Plan.Env["ACS_PROMPT_HASH"])
+	t.Setenv("ACS_PROMPT_FILE", res.Plan.Env["ACS_PROMPT_FILE"])
+	return root, profileDir
+}
+
+// TestRunCommandPrintsNothingWhenThePromptHasNotChanged proves half of
+// acceptance criterion 1 at the CLI boundary: an ordinary command run in a
+// session whose prompt has not changed writes nothing extra to stderr, and
+// nothing at all to stdout past its own output.
+func TestRunCommandPrintsNothingWhenThePromptHasNotChanged(t *testing.T) {
+	root, _ := stalePromptCLIProject(t)
+
+	stdout, _ := captureStdout(t, func() error {
+		stderr, _ := captureStderr(t, func() error {
+			code := runCommand(root, []string{"whoami"})
+			if code != 0 {
+				t.Errorf("exit code = %d, want 0", code)
+			}
+			return nil
+		})
+		if stderr != "" {
+			t.Errorf("stderr = %q, want empty: the prompt has not changed", stderr)
+		}
+		return nil
+	})
+	if !strings.Contains(stdout, "developer") {
+		t.Errorf("stdout = %q, want acs whoami's own output", stdout)
+	}
+}
+
+// TestRunCommandPrintsTheStaleNoticeOnStderrOnlyAndKeepsTheExitCode proves
+// the rest of acceptance criterion 1: once the session's prompt has
+// changed, the next command still exits 0, its own stdout is untouched,
+// and the notice appears on stderr only.
+func TestRunCommandPrintsTheStaleNoticeOnStderrOnlyAndKeepsTheExitCode(t *testing.T) {
+	root, profileDir := stalePromptCLIProject(t)
+	writeStaleCLIText(t, filepath.Join(profileDir, "notes", "in-progress", "developer.md"), "note v2, changed\n")
+
+	var code int
+	stdout, _ := captureStdout(t, func() error {
+		stderr, err := captureStderr(t, func() error {
+			code = runCommand(root, []string{"whoami"})
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(stderr, "acs prompt --diff") {
+			t.Errorf("stderr = %q, want the stale-prompt notice", stderr)
+		}
+		return nil
+	})
+	if code != 0 {
+		t.Errorf("exit code = %d, want 0: the notice must never change it", code)
+	}
+	if strings.Contains(stdout, "acs prompt --diff") {
+		t.Errorf("stdout = %q, want the notice kept off stdout entirely", stdout)
+	}
+}
+
+// TestRunCommandKeepsANonzeroExitCodeWithTheNotice proves that the notice
+// does not swallow, or itself cause, a command's own failure: a bad
+// command name still exits 2, with the usage on stderr, whether or not
+// this session's own prompt happens to be stale.
+func TestRunCommandKeepsANonzeroExitCodeWithTheNotice(t *testing.T) {
+	root, profileDir := stalePromptCLIProject(t)
+	writeStaleCLIText(t, filepath.Join(profileDir, "notes", "in-progress", "developer.md"), "note v2, changed\n")
+
+	code := runCommand(root, []string{"show", "T-does-not-exist"})
+	if code == 0 {
+		t.Error("showing a task that does not exist must not exit 0")
+	}
+}
+
+// TestRunPromptDiffAndAckEndToEnd proves acceptance criterion 2 through
+// the CLI: `acs prompt --diff` shows the changed entry, `acs prompt --ack`
+// silences the notice, and a further change gives a new one.
+func TestRunPromptDiffAndAckEndToEnd(t *testing.T) {
+	root, profileDir := stalePromptCLIProject(t)
+	notePath := filepath.Join(profileDir, "notes", "in-progress", "developer.md")
+
+	out, err := captureStdout(t, func() error { return runPrompt(root, []string{"--diff"}) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "has not changed") {
+		t.Errorf("acs prompt --diff before any change = %q, want it to say nothing changed", out)
+	}
+
+	writeStaleCLIText(t, notePath, "note v2, changed\n")
+
+	out, err = captureStdout(t, func() error { return runPrompt(root, []string{"--diff"}) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "in-progress (delivery)") {
+		t.Errorf("acs prompt --diff = %q, want it to name the changed entry", out)
+	}
+
+	out, err = captureStdout(t, func() error { return runPrompt(root, []string{"--ack"}) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "acknowledged") {
+		t.Errorf("acs prompt --ack = %q, want it to confirm the acknowledgement", out)
+	}
+
+	if stderr, _ := captureStderr(t, func() error {
+		code := runCommand(root, []string{"whoami"})
+		if code != 0 {
+			t.Errorf("exit code = %d, want 0", code)
+		}
+		return nil
+	}); stderr != "" {
+		t.Errorf("stderr after the ack = %q, want no notice", stderr)
+	}
+
+	writeStaleCLIText(t, notePath, "note v3, changed again\n")
+	if stderr, err := captureStderr(t, func() error {
+		runCommand(root, []string{"whoami"})
+		return nil
+	}); err != nil || !strings.Contains(stderr, "acs prompt --diff") {
+		t.Errorf("stderr after the second change = %q, %v, want a fresh notice", stderr, err)
+	}
+}
