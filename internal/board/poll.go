@@ -1,0 +1,222 @@
+package board
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"sort"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/ditrytus/acs/internal/profile"
+)
+
+// defaultProbeTimeout is the time limit for the probe command of a trigger.
+const defaultProbeTimeout = 30 * time.Second
+
+// A PollMove is one move that a run of [Project.Poll] made.
+type PollMove struct {
+	ID       string
+	From     string
+	To       string
+	On       string
+	Evidence string
+}
+
+// PollResult is the outcome of one run of [Project.Poll].
+type PollResult struct {
+	// Moved lists the tasks that a probe moved, in the order Poll moved
+	// them.
+	Moved []PollMove
+
+	// Errors lists what went wrong in the run: a probe with an exit code
+	// other than 0 or 1, a probe that ran longer than its time limit, or a
+	// move that a probe found correct but a validator then refused.
+	// None of these write anything. A later run tries again.
+	Errors []error
+}
+
+// Poll makes one run on every task that existed when it started. For each
+// task, it finds the transitions from the current status of the task that
+// fire `on:` a trigger. It takes them in the order the profile declares
+// them, and runs their probes until one exits 0. It then makes that move as
+// the actor [profile.ActorSystem]. Validators and limits apply as for any
+// move. A refusal writes nothing.
+//
+// Before it runs the probes of a task, Poll reads the status of the task.
+// It reads the status of the task again right after, to make sure that no
+// different actor moved the task while a probe ran. If one did, Poll makes
+// no move for that task in this run. A later run tries again.
+func (p *Project) Poll() (PollResult, error) {
+	first, err := p.State()
+	if err != nil {
+		return PollResult{}, p.explain(err)
+	}
+	var res PollResult
+	for _, id := range first.Order {
+		s, err := p.State()
+		if err != nil {
+			return res, p.explain(err)
+		}
+		t, err := s.Task(id)
+		if err != nil {
+			continue
+		}
+		w := p.Profile.Workflows[t.Workflow]
+		for _, tr := range w.From(t.Status) {
+			if tr.On == "" {
+				continue
+			}
+			happened, evidence, perr := p.runProbe(t, tr.On)
+			if perr != nil {
+				res.Errors = append(res.Errors, fmt.Errorf("%s: trigger %s: %w", id, tr.On, perr))
+				continue
+			}
+			if !happened {
+				continue
+			}
+			fresh, err := p.State()
+			if err != nil {
+				res.Errors = append(res.Errors, p.explain(err))
+				break
+			}
+			cur, err := fresh.Task(id)
+			if err != nil {
+				break
+			}
+			if cur.SinceSeq != t.SinceSeq {
+				break // the task moved while the probe ran. A later run tries again.
+			}
+			_, merr := p.MoveTask(Actor{Name: profile.ActorSystem}, Move{ID: id, To: tr.To, On: tr.On, Evidence: evidence})
+			if merr != nil {
+				res.Errors = append(res.Errors, fmt.Errorf("%s: %w", id, merr))
+			} else {
+				res.Moved = append(res.Moved, PollMove{ID: id, From: t.Status, To: tr.To, On: tr.On, Evidence: evidence})
+			}
+			break
+		}
+	}
+	return res, nil
+}
+
+// runProbe runs the probe of the trigger named on for task t: `sh PATH`, in
+// the project root, with a time limit of [defaultProbeTimeout]. Its
+// environment has ACS_TASK, ACS_BOARD, ACS_STATUS (the current status of
+// t), ACS_STATUS_SINCE (RFC 3339, when t entered that status), and one
+// ACS_LINK_<KIND> for each link of t. Exit 0 means the trigger fired: the
+// first line of stdout is the evidence. Exit 1 means the event did not
+// occur. Each other exit code, or the time limit, is an error. It changes
+// nothing.
+func (p *Project) runProbe(t *Task, on string) (happened bool, evidence string, err error) {
+	path, err := p.Profile.TriggerProbePath(on)
+	if err != nil {
+		return false, "", err
+	}
+
+	timeout := p.probeTimeout
+	if timeout <= 0 {
+		timeout = defaultProbeTimeout
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+
+	cmd := exec.CommandContext(ctx, "sh", path)
+	cmd.Dir = p.Root
+	cmd.Env = append(os.Environ(), p.probeEnv(t)...)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.WaitDelay = checkKillDelay
+	cmd.Cancel = func() error {
+		return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+	}
+	// combined takes the output of both streams, so it needs a lock: Cmd
+	// copies stdout and stderr in two different goroutines when they go to
+	// two different writers, unlike [runCheck], which gives both streams
+	// the very same writer and lets Cmd fold them into one goroutine.
+	var stdout bytes.Buffer
+	combined := &syncBuffer{}
+	cmd.Stdout = io.MultiWriter(&stdout, combined)
+	cmd.Stderr = combined
+
+	runErr := cmd.Run()
+	if ctx.Err() != nil {
+		return false, "", fmt.Errorf("probe %s timed out after %s", on, timeout)
+	}
+	var exitErr *exec.ExitError
+	switch {
+	case runErr == nil:
+		return true, firstLine(stdout.String()), nil
+	case errors.As(runErr, &exitErr) && exitErr.ExitCode() == 1:
+		return false, "", nil
+	case errors.As(runErr, &exitErr):
+		return false, "", probeError(on, exitErr.ExitCode(), combined.Bytes())
+	default:
+		return false, "", fmt.Errorf("probe %s: %w", on, runErr)
+	}
+}
+
+// syncBuffer is a [bytes.Buffer] that two goroutines can write to at the
+// same time.
+type syncBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *syncBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *syncBuffer) Bytes() []byte {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Bytes()
+}
+
+// probeEnv returns the extra environment of a run of a probe for task t, in
+// addition to ACS_TASK and ACS_BOARD.
+func (p *Project) probeEnv(t *Task) []string {
+	env := []string{
+		"ACS_TASK=" + t.ID,
+		"ACS_BOARD=" + p.Root,
+		"ACS_STATUS=" + t.Status,
+		"ACS_STATUS_SINCE=" + t.Since.UTC().Format(time.RFC3339),
+	}
+	kinds := make([]string, 0, len(t.Links))
+	for k := range t.Links {
+		kinds = append(kinds, k)
+	}
+	sort.Strings(kinds)
+	for _, k := range kinds {
+		env = append(env, "ACS_LINK_"+linkEnvName(k)+"="+t.Links[k])
+	}
+	return env
+}
+
+// linkEnvName returns the ACS_LINK_<KIND> suffix for a link kind, for
+// example "PR" for "pr".
+func linkEnvName(kind string) string {
+	return strings.ToUpper(strings.ReplaceAll(kind, "-", "_"))
+}
+
+// firstLine returns the first line of s, cut of white space, for the
+// evidence of a probe.
+func firstLine(s string) string {
+	line, _, _ := strings.Cut(s, "\n")
+	return strings.TrimSpace(line)
+}
+
+// probeError formats the failure of a probe: its exit code, and the tail of
+// the mixed output of the probe, if it printed one.
+func probeError(on string, code int, output []byte) error {
+	if out := tail(output, checkOutputLines, checkOutputBytes); out != "" {
+		return fmt.Errorf("probe %s: exit code %d: %s", on, code, out)
+	}
+	return fmt.Errorf("probe %s: exit code %d", on, code)
+}

@@ -96,6 +96,7 @@ type Profile struct {
 	Agents      map[string]Agent     `yaml:"agents"`
 	Resources   map[string]Resource  `yaml:"resources"`
 	TaskTypes   map[string]string    `yaml:"task_types"`
+	Triggers    map[string]Trigger   `yaml:"triggers"`
 	Workflows   map[string]*Workflow `yaml:"workflows"`
 
 	// Path is the file that the profile came from.
@@ -132,6 +133,15 @@ func (a Agent) IsProjectScope() bool {
 type Resource struct {
 	Policy string `yaml:"policy"`
 	Prompt string `yaml:"prompt"`
+}
+
+// A Trigger is one outside event that a transition can fire `on:`. The
+// engine gives the trigger's name no meaning of its own: it runs the
+// trigger's probe and treats an exit of 0 as the event having happened.
+type Trigger struct {
+	// Probe is the path of the probe script, resolved relative to the
+	// directory of the profile file.
+	Probe string `yaml:"probe"`
 }
 
 // A Workflow is the lifecycle of one task type.
@@ -226,24 +236,34 @@ func Load(path string) (*Profile, error) {
 	if err != nil {
 		return nil, err
 	}
-	p, err := Parse(data)
+	p, err := parse(data, path)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
-	p.Path = path
 	return p, nil
 }
 
-// Parse parses and validates a profile.
+// Parse parses and validates a profile with no file of its own: a probe
+// path, or any other reference that [Profile.resolve] would resolve
+// relative to the profile file, resolves relative to the current directory
+// instead.
 // An unknown field is an error, so that a typo cannot go through without
 // an error.
 func Parse(data []byte) (*Profile, error) {
+	return parse(data, "")
+}
+
+// parse decodes data into a profile, sets its Path to path before it
+// validates, so that a validation rule that resolves a path (a trigger's
+// probe) resolves it against the profile's own directory, and validates it.
+func parse(data []byte, path string) (*Profile, error) {
 	var p Profile
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)
 	if err := dec.Decode(&p); err != nil {
 		return nil, err
 	}
+	p.Path = path
 	if err := p.readStatusOrder(data); err != nil {
 		return nil, err
 	}
@@ -329,6 +349,11 @@ func (p *Profile) Validate() error {
 	for name, r := range p.Resources {
 		if r.Policy != "exclusive" {
 			add("resources.%s: policy %q is not known (known: exclusive)", name, r.Policy)
+		}
+	}
+	for name, tr := range p.Triggers {
+		if tr.Probe == "" {
+			add("triggers.%s: probe is empty", name)
 		}
 	}
 	if len(p.Workflows) == 0 {
@@ -426,6 +451,15 @@ func (p *Profile) validateWorkflow(name string, w *Workflow) []error {
 		}
 		if len(t.Restrict) == 0 && t.On == "" {
 			add("%s: the transition has no restrict and no on", where)
+		}
+		if t.On != "" {
+			if trig, ok := p.Triggers[t.On]; !ok {
+				add("%s: on %q is not a declared trigger (known: %s)", where, t.On, strings.Join(p.TriggerNames(), ", "))
+			} else if path := p.resolve(trig.Probe); trig.Probe != "" {
+				if _, err := os.Stat(path); err != nil {
+					add("%s: trigger %q probe %q does not exist", where, t.On, path)
+				}
+			}
 		}
 		for _, a := range t.Restrict {
 			if !p.IsActor(a) {
@@ -606,6 +640,28 @@ func (p *Profile) TaskScopeAgentNames() []string {
 	}
 	slices.Sort(names)
 	return names
+}
+
+// TriggerNames returns the declared trigger names in sorted order.
+func (p *Profile) TriggerNames() []string {
+	names := make([]string, 0, len(p.Triggers))
+	for n := range p.Triggers {
+		names = append(names, n)
+	}
+	slices.Sort(names)
+	return names
+}
+
+// TriggerProbePath returns the resolved path of the probe of the trigger
+// named name, relative to the directory of the profile file.
+// [Profile.Validate] guarantees that this succeeds, and that the file
+// exists, for every trigger that a transition's `on:` names.
+func (p *Profile) TriggerProbePath(name string) (string, error) {
+	tr, ok := p.Triggers[name]
+	if !ok {
+		return "", fmt.Errorf("%q is not a declared trigger (known: %s)", name, strings.Join(p.TriggerNames(), ", "))
+	}
+	return p.resolve(tr.Probe), nil
 }
 
 // Resolve returns the path of the profile that ref names.

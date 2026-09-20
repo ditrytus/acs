@@ -15,6 +15,51 @@ import (
 // wait a full 2-second interval to see a new event.
 const fastPoll = 5 * time.Millisecond
 
+func TestWaitEndsWhenATriggerPollPassMakesAMove(t *testing.T) {
+	p := pollProject(t, "echo abc; exit 0", "exit 1")
+	task := mustCreate(t, p, "work")
+
+	start := time.Now()
+	res, err := p.Wait(human, WaitOptions{Poll: fastPoll, TriggerPoll: fastPoll, Timeout: 2 * time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res.Matched {
+		t.Fatalf("wait must match once the trigger poll pass moves the task: %+v", res)
+	}
+	if elapsed := time.Since(start); elapsed > time.Second {
+		t.Errorf("wait took %s, want it to end soon after the pass moves the task", elapsed)
+	}
+	var found bool
+	for _, e := range res.Events {
+		if e.ShortType() == TypeTaskMoved && e.Subject == task.ID {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("events = %v, want the task.moved event that the trigger poll pass made", res.Events)
+	}
+}
+
+func TestWaitTriggerPollFailureDoesNotEndTheWaitAndReportsEachDistinctErrorOnce(t *testing.T) {
+	p := pollProject(t, "echo boom >&2; exit 2", "exit 1")
+	mustCreate(t, p, "work")
+
+	var errs strings.Builder
+	res, err := p.Wait(human, WaitOptions{
+		Poll: fastPoll, TriggerPoll: fastPoll, Timeout: 100 * time.Millisecond, Errors: &errs,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Matched {
+		t.Error("a failing trigger poll pass must not end the wait")
+	}
+	if n := strings.Count(errs.String(), "exit code 2"); n != 1 {
+		t.Errorf("the same probe error was reported %d times, want exactly once:\n%s", n, errs.String())
+	}
+}
+
 func TestWaitReturnsWhenADifferentActorAppendsAnEvent(t *testing.T) {
 	p := personal(t)
 	task := mustCreate(t, p, "work")

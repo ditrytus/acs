@@ -128,18 +128,26 @@ func TestWhereFilterMatchListFieldAgainstNoElements(t *testing.T) {
 	}
 }
 
-// TestWhereFilterHasLinkIsAlwaysEmpty documents that has_link is a
-// recognized key today, but nothing records a task's links until ACS-34
-// builds `acs link`: so it never matches for "=" or "~", and always matches
-// for "!=", for every task, regardless of the kind asked for.
-func TestWhereFilterHasLinkIsAlwaysEmpty(t *testing.T) {
-	v := TaskView{ID: "T-1"}
+// TestWhereFilterMatchesHasLinkAgainstTheKindsOfATasksLinks checks has_link
+// against the kinds of [Project.LinkTask]'s links, via [Project.TaskView].
+func TestWhereFilterMatchesHasLinkAgainstTheKindsOfATasksLinks(t *testing.T) {
+	linked := TaskView{ID: "T-1", Links: map[string]string{"pr": "https://example.com/pr/1"}}
+	unlinked := TaskView{ID: "T-2"}
 
-	if got, _ := mustParseWhere(t, "has_link=pr").Match(v); got {
-		t.Error("has_link=pr must not match: no task has a link yet")
+	if got, _ := mustParseWhere(t, "has_link=pr").Match(linked); !got {
+		t.Error("has_link=pr must match a task with a pr link")
 	}
-	if got, _ := mustParseWhere(t, "has_link!=pr").Match(v); !got {
-		t.Error("has_link!=pr must match: no task has a link yet")
+	if got, _ := mustParseWhere(t, "has_link=pr").Match(unlinked); got {
+		t.Error("has_link=pr must not match a task with no links")
+	}
+	if got, _ := mustParseWhere(t, "has_link=issue").Match(linked); got {
+		t.Error("has_link=issue must not match a task with only a pr link")
+	}
+	if got, _ := mustParseWhere(t, "has_link!=pr").Match(linked); got {
+		t.Error("has_link!=pr must not match a task with a pr link")
+	}
+	if got, _ := mustParseWhere(t, "has_link!=pr").Match(unlinked); !got {
+		t.Error("has_link!=pr must match a task with no links")
 	}
 }
 

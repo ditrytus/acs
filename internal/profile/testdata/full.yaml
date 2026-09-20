@@ -15,6 +15,10 @@ resources:
 
 task_types: {feature: delivery, bug: delivery}
 
+triggers:
+  changes-requested: {probe: triggers/changes-requested.sh}
+  approved: {probe: triggers/approved.sh}
+
 workflows:
   delivery:
     statuses:
@@ -40,6 +44,6 @@ workflows:
       - {from: in-testing, to: in-planning, restrict: tester, carries: findings}
       - {from: in-testing, to: in-development, restrict: tester, carries: errors}
       - {from: in-testing, to: human-review, restrict: tester, actions: [pr.create]}
-      - {from: human-review, to: in-development, on: github.review.changes_requested}
-      - {from: human-review, to: ready, on: github.review.approved}
+      - {from: human-review, to: in-development, on: changes-requested}
+      - {from: human-review, to: ready, on: approved}
       - {from: ready, to: done, restrict: system, actions: [pr.merge, agents.close, worktree.remove]}

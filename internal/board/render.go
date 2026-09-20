@@ -70,11 +70,11 @@ func (p *Project) RenderState(s *State) string {
 				tasks = tasks[:doneShown]
 			}
 		}
-		b.WriteString("| Task | Title | Status | Owner | Since | Waits for | Last note |\n")
-		b.WriteString("|---|---|---|---|---|---|---|\n")
+		b.WriteString("| Task | Title | Status | Links | Owner | Since | Waits for | Last note |\n")
+		b.WriteString("|---|---|---|---|---|---|---|---|\n")
 		for _, t := range tasks {
-			fmt.Fprintf(&b, "| %s | %s | %s | %s | %s | %s | %s |\n",
-				t.ID, cell(t.Title), t.Status, p.Status(t).Owner, stamp(t.Since),
+			fmt.Fprintf(&b, "| %s | %s | %s | %s | %s | %s | %s | %s |\n",
+				t.ID, cell(t.Title), t.Status, linksCell(t.Links), p.Status(t).Owner, stamp(t.Since),
 				strings.Join(p.waitsFor(s, t, cat), ", "), cell(t.LastNote))
 		}
 		b.WriteString("\n")
@@ -112,6 +112,9 @@ func Describe(e eventlog.Event) string {
 		}
 		if d.Forced {
 			s += " (forced)"
+		}
+		if d.On != "" {
+			s += fmt.Sprintf(" (on %s: %s)", d.On, cell(d.Evidence))
 		}
 		if d.Note != "" {
 			s += ": " + cell(d.Note)
@@ -250,6 +253,10 @@ func Describe(e eventlog.Event) string {
 			s += ": " + cell(d.Message)
 		}
 		return s
+	case TypeTaskLinked:
+		var d TaskLinked
+		_ = e.DecodeData(&d)
+		return fmt.Sprintf("%s linked **%s** %s: %s", head, e.Subject, d.Kind, d.URL)
 	}
 	return fmt.Sprintf("%s %s %s", head, e.ShortType(), e.Subject)
 }
@@ -345,6 +352,24 @@ func seqList(seqs []int) string {
 		out[i] = fmt.Sprintf("#%d", seq)
 	}
 	return strings.Join(out, ", ")
+}
+
+// linksCell renders a task's links for one table cell, sorted by kind, for
+// example "pr: https://example/1".
+func linksCell(links map[string]string) string {
+	if len(links) == 0 {
+		return ""
+	}
+	kinds := make([]string, 0, len(links))
+	for k := range links {
+		kinds = append(kinds, k)
+	}
+	slices.Sort(kinds)
+	parts := make([]string, len(kinds))
+	for i, k := range kinds {
+		parts[i] = k + ": " + links[k]
+	}
+	return cell(strings.Join(parts, ", "))
 }
 
 func writeAtomic(path string, data []byte) error {

@@ -142,6 +142,11 @@ type Project struct {
 	// Nil (the default) keeps the real machine choice; a test sets it to
 	// make agent.spawn reach a fake [Backend] instead.
 	spawnBackend Backend
+
+	// probeTimeout overrides [defaultProbeTimeout] for a trigger's probe
+	// command. Zero keeps the default; tests set it to run a short time
+	// limit.
+	probeTimeout time.Duration
 }
 
 // Source returns the CloudEvents source of the events of the project.

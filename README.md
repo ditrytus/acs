@@ -23,8 +23,9 @@ These parts work:
 - `acs prompt`: it prints the agent and activity prose for a task.
 - `acs spawn`: it starts, or finds, the session that owns the current status of a task. It records a session.spawned event for each session it starts.
 - Actions: `branch.create`, `worktree.create`, `worktree.remove`, `agents.close` and `agent.spawn`. The first two give a task its workdir and its branch. The next two remove them and close the task's sessions. The last one starts, or finds, the session that owns the status the task moves into.
+- Triggers: `acs poll` runs the probe of each `on:` transition, and moves a task when one probe exits 0. `acs link` records an outside reference of a task, such as its pull request.
 
-A profile can also contain a resource interrupt (for leases), transitions that an external event starts, and the actions `pr.create` and `pr.merge`. The engine parses these fields, but it does not do them at this time. If a transition uses one of them, `acs` stops with the message "not implemented yet". The engine does not skip a rule without a message. A human can use `--force` to do the transition.
+A profile can also contain a resource interrupt (for leases), and the actions `pr.create` and `pr.merge`. The engine parses these fields, but it does not do them at this time. If a transition uses one of them, `acs` stops with the message "not implemented yet". The engine does not skip a rule without a message. A human can use `--force` to do the transition.
 
 ## Install
 
@@ -104,6 +105,8 @@ With `--timeout`, if no match comes before the time ends, `acs wait` prints only
 
 `acs wait` reads the log. It does not write to it. It refuses a root with no log, like the other commands.
 
+With `--poll DURATION`, `acs wait` also makes one run of `acs poll` at that interval, while it waits. The minimum value is 30 seconds. A move that a run makes is an event of the actor `system`. Thus, it ends the wait like a match from a different actor. A run with an error does not end the wait. The same error can come from many runs. `acs wait` prints it to stderr one time only.
+
 ## acs edit
 
 `acs edit ID [--title T] [--body B | --body-file F] [--blocked-by IDS | --add-blocker ID | --remove-blocker ID]` changes the title, the body or the blockers of a task. Give one flag as a minimum. `--blocked-by` replaces the blocker list. An empty value clears it. `--add-blocker` and `--remove-blocker` change the list, and you can give each flag more than one time. Do not give `--blocked-by` together with `--add-blocker` or `--remove-blocker`.
@@ -142,6 +145,7 @@ The board lists each open assumption in its "Needs you" section, in a list named
 - `blocks`: the task IDs that name this task as a blocker.
 - `waits_for`: the blockers that are not done yet, plus the task that an `ask --blocked-by` interrupt names.
 - `last_note`: the last note on the task.
+- `links`: the outside references of the task, by kind, from `acs link`.
 - `sessions`: one entry for each session on the task, folded from its `session.*` events, matched with `acs spawn`'s own record of the session by agent type. Each entry has `agent`, `session_id`, `name`, `backend`, `ref`, `started`, `state` (`spawned`, `started`, `waiting`, `stopped`, `ended` or `closed`), `state_since` and `message`. `session_id`, `started` and `message` are empty until a hook fires; `name`, `backend` and `ref` are empty where the task has no spawn record; `state` is `spawned` for a spawn record with no hook event yet, and `closed` once `agents.close` closes it.
 - `transitions`: the transitions open from the task's current status, for the caller. Each entry has `verb`, `to`, `restrict`, `on`, `blocked` (the reasons that stop the caller now) and `info` (a check or an action that runs at the time of the move).
 - `body`: the task's own text.
@@ -167,10 +171,46 @@ The keys are fields of the output formats above, in lower_snake_case:
 
 - `id`, `title`, `type`, `workflow`, `status`, `category`, `owner`: one value. `=` and `!=` match the full value. `~` matches part of it.
 - `blocked_by`, `blocks`, `waits_for`: a list of task IDs. `=` and `~` match when one ID in the list matches. `!=` matches when no ID in the list matches.
-- `has_link`: a list of link kinds. No task has a link, so `=` and `~` match no task, and `!=` matches each task.
+- `has_link`: the kinds of the task's links, from `acs link`. `=` and `~` match when one kind in the list matches (`--where has_link=pr` keeps a task with a `pr` link). `!=` matches when no kind matches.
 - `open_blockers=true` or `open_blockers=false`: `open_blockers=true` when the task has a blocker, from `blocked_by`, that is not done. Use only `=` and `!=` with it.
 
 An unknown key is an error, and it lists the known keys. The filter operates before the format, so it acts the same with `table`, `yaml`, `json`, `csv` and `mermaid`. An empty result is an empty list in `yaml`, `json` and `csv` (the header row only), `no tasks match` in `table`, and `flowchart LR` alone in `mermaid`. The exit code is 0 for every format.
+
+## Triggers
+
+A transition can fire `on:` an external event, as an alternative to `restrict:`. The event is a **trigger**: a probe script that the profile names. A trigger name is only a label: the engine does not interpret it. The engine only runs the probe of the trigger, and examines the exit code.
+
+A profile names its triggers in a `triggers:` section, at the top level:
+
+```yaml
+triggers:
+  pr-merged:        {probe: triggers/github-pr-merged.sh}
+  review-submitted: {probe: triggers/github-review-submitted.sh}
+```
+
+`probe` is a path, relative to the profile file. A transition names a trigger with `on:`. An example is `{from: review, to: done, on: pr-merged}`. `on:` must name a declared trigger. The probe file of that trigger must be there too. If not, this is a profile error. A `restrict:` value is not necessary on a transition with `on:`. A human can do it by hand. Then the event records an override.
+
+`acs poll` makes one run on all tasks. For each task, it finds the transitions from the current status of the task that have `on:`. It examines them in the order the profile lists them, and runs their probes until one exits 0:
+
+- Exit 0: the trigger fired. The first line of stdout is the evidence. `acs poll` moves the task, as the actor `system`. It records the trigger and the evidence with the move.
+- Exit 1: the event did not occur. `acs poll` tries the next transition, if there is one.
+- Each other exit code, or a probe that runs longer than its time limit of 30 seconds, is an error. `acs poll` prints it to stderr and moves nothing. The next run tries again.
+
+Validators and limits apply to a move from a trigger like to a move from a different cause. If one validator refuses the move, `acs poll` writes nothing. The next run tries again. If the status of the task changes while a probe runs, `acs poll` also writes nothing for that task in this run.
+
+A probe runs with `sh`, in the project root, with this environment:
+
+| Variable | Value |
+|---|---|
+| `ACS_TASK` | the task ID |
+| `ACS_BOARD` | the project root |
+| `ACS_STATUS` | the current status of the task |
+| `ACS_STATUS_SINCE` | the time the task entered that status, in RFC 3339 |
+| `ACS_LINK_<KIND>` | one for each link of the task, with `<KIND>` in capital letters |
+
+`acs link ID KIND URL` records an external reference of a task, for example its pull request. An example is `acs link ACS-34 pr https://github.com/example/repo/pull/1`. `KIND` is a free lower-case word. It is only a label: the engine does not interpret it. A probe reads it from its own `ACS_LINK_<KIND>` variable. A link that comes after an earlier link of the same kind replaces it. `acs show` and the board show the links of a task. A link does not make an approval stale.
+
+`examples/personal/triggers/github-pr-merged.sh` and `github-review-submitted.sh` are example probes. They use the `gh` CLI and the `pr` link of a task. The first exits 0 when GitHub reports the pull request as merged, with the merge commit as the evidence. The second exits 0 when GitHub reports a new review, or a new top-level comment, after `ACS_STATUS_SINCE`, while the pull request stays open. Its evidence is the URL of the pull request. With no `pr` link, the two probes exit 1. All knowledge of GitHub is in these two scripts. The engine names no forge.
 
 ## Profiles
 
