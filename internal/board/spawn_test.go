@@ -399,9 +399,12 @@ func TestSpawnRecordsASessionSpawnedEvent(t *testing.T) {
 	if len(tt.Sessions) != 1 {
 		t.Fatalf("Sessions = %+v, want one recorded session", tt.Sessions)
 	}
-	want := Session{Agent: "developer", Name: res.Plan.SessionName, Backend: "fake", Ref: "workspace:20"}
+	want := Session{Agent: "developer", Name: res.Plan.SessionName, Backend: "fake", Ref: "workspace:20", PromptHash: res.Plan.PromptHash}
 	if tt.Sessions[0] != want {
 		t.Errorf("recorded session = %+v, want %+v", tt.Sessions[0], want)
+	}
+	if res.Plan.PromptHash == "" {
+		t.Error("the recorded plan carries no PromptHash")
 	}
 }
 
@@ -541,6 +544,7 @@ func TestSpawnWritesThePromptAndTheLauncherScript(t *testing.T) {
 	want := strings.NewReplacer(
 		"{{ROOT}}", shQuote(p.Root),
 		"{{PROMPT_FILE}}", shQuote(res.Plan.PromptFile),
+		"{{PROMPT_HASH}}", shQuote(res.Plan.PromptHash),
 	).Replace(string(golden))
 	if string(script) != want {
 		t.Errorf("script file =\n%q\nwant (from the golden file)\n%q", script, want)
@@ -586,7 +590,7 @@ func TestSpawnWithNoneBackendRecordsANotStartedSessionSpawnedEvent(t *testing.T)
 	if len(tt.Sessions) != 1 {
 		t.Fatalf("Sessions = %+v, want one recorded session", tt.Sessions)
 	}
-	want := Session{Agent: "developer", Name: res.Plan.SessionName, Backend: NoneBackendName, Ref: res.Ref}
+	want := Session{Agent: "developer", Name: res.Plan.SessionName, Backend: NoneBackendName, Ref: res.Ref, PromptHash: res.Plan.PromptHash}
 	if tt.Sessions[0] != want {
 		t.Errorf("recorded session = %+v, want %+v", tt.Sessions[0], want)
 	}

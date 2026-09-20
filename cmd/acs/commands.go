@@ -387,10 +387,12 @@ func assumptionState(a *board.Assumption) string {
 }
 
 func runPrompt(dir string, args []string) error {
-	const usage = "acs prompt ID | acs prompt --role TYPE [--status S]"
+	const usage = "acs prompt ID | acs prompt --role TYPE [--status S] | acs prompt --diff | acs prompt --ack"
 	fs := newFlags("prompt")
 	role := fs.String("role", "", "print the composed prompt for this agent type or the coordinator, instead of a task's owner")
 	status := fs.String("status", "", "with --role, limit the generated entries to this status, as a preview")
+	diff := fs.Bool("diff", false, "show what changed in this session's own prompt, grouped by part, since it started or was last acknowledged")
+	ack := fs.Bool("ack", false, "record that this session has read its prompt's latest change")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
@@ -399,6 +401,44 @@ func runPrompt(dir string, args []string) error {
 	p, err := load(dir)
 	if err != nil {
 		return err
+	}
+
+	if *diff || *ack {
+		if *diff && *ack {
+			return errors.New("usage: --diff and --ack are exclusive: " + usage)
+		}
+		if *role != "" || *status != "" {
+			return errors.New("usage: --diff and --ack take no --role or --status: " + usage)
+		}
+		if err := exactly(0, pos, usage); err != nil {
+			return err
+		}
+		if *diff {
+			out, err := p.PromptDiff(os.Getenv)
+			if err != nil {
+				return err
+			}
+			if out == "" {
+				fmt.Println("your prompt has not changed.")
+				return nil
+			}
+			fmt.Print(out)
+			return nil
+		}
+		a, err := board.DetectActor(p.Profile, os.Getenv)
+		if err != nil {
+			return err
+		}
+		acked, err := p.PromptAck(a, os.Getenv)
+		if err != nil {
+			return err
+		}
+		if !acked {
+			fmt.Println("your prompt has not changed; nothing to acknowledge.")
+			return nil
+		}
+		fmt.Println("acknowledged: your prompt's reference is now the version composed just now.")
+		return nil
 	}
 
 	if *role != "" {

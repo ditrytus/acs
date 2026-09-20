@@ -66,6 +66,8 @@ type SpawnPlan struct {
 	PromptFile     string // where the agent and activity prose is written
 	ScriptFile     string // where the launcher script is written
 	PromptText     string
+	PromptParts    []ComposedPart // PromptText's own parts, kept as the session's stale-prompt reference; see promptRefPath
+	PromptHash     string         // SHA-256 (hex) of PromptText; see ACS_PROMPT_HASH
 	Message        string
 	Env            map[string]string
 
@@ -153,12 +155,15 @@ func (p *Project) PlanSpawn(t *Task, cwd, permissionMode string) (SpawnPlan, err
 		return SpawnPlan{}, err
 	}
 
-	pr, err := p.Prompt(t)
+	parts, err := p.PromptParts(t)
 	if err != nil {
 		return SpawnPlan{}, err
 	}
+	text := joinParts(parts)
+	hash := hashText(text)
 
 	session := fmt.Sprintf("acs-%s-%s-%s", p.Config.Name, t.ID, st.Owner)
+	promptFile := filepath.Join(p.Root, PromptDir, session+".md")
 	return SpawnPlan{
 		Title:          t.ID + " " + st.Owner,
 		SessionName:    session,
@@ -167,14 +172,18 @@ func (p *Project) PlanSpawn(t *Task, cwd, permissionMode string) (SpawnPlan, err
 		Model:          agent.Model,
 		PermissionMode: permissionMode,
 		Harness:        h.Name(),
-		PromptFile:     filepath.Join(p.Root, PromptDir, session+".md"),
+		PromptFile:     promptFile,
 		ScriptFile:     filepath.Join(p.Root, PromptDir, session+".sh"),
-		PromptText:     pr.Text,
+		PromptText:     text,
+		PromptParts:    parts,
+		PromptHash:     hash,
 		Message:        fmt.Sprintf("You are the %s of %s. Start with: acs show %s", st.Owner, t.ID, t.ID),
 		Env: map[string]string{
-			"ACS_AGENT": st.Owner,
-			"ACS_TASK":  t.ID,
-			"ACS_BOARD": p.Root,
+			"ACS_AGENT":       st.Owner,
+			"ACS_TASK":        t.ID,
+			"ACS_BOARD":       p.Root,
+			"ACS_PROMPT_HASH": hash,
+			"ACS_PROMPT_FILE": promptFile,
 		},
 	}, nil
 }
@@ -527,6 +536,7 @@ func (p *Project) recordSpawned(a Actor, taskID string, plan SpawnPlan, res Spaw
 		}
 		e, err := p.event(a, TypeSessionSpawned, taskID, SessionSpawned{
 			Agent: plan.Agent, Name: plan.SessionName, Backend: res.Backend, Ref: res.Ref, Cwd: plan.Cwd, Group: res.Group,
+			PromptHash: plan.PromptHash,
 		})
 		if err != nil {
 			return nil, err
@@ -560,7 +570,9 @@ func (p *Project) recordSpawnFailed(a Actor, taskID, backend string) error {
 }
 
 // writeSpawnFiles writes plan's prompt and launcher script under root, and
-// makes sure [PromptDir] is ignored by git.
+// makes sure [PromptDir] is ignored by git. It also writes plan's own
+// prompt-reference file, at [promptRefPath] of plan.PromptFile: the
+// session's stale-prompt reference, until `acs prompt --ack` replaces it.
 func writeSpawnFiles(root string, plan SpawnPlan) error {
 	dir := filepath.Join(root, PromptDir)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -574,6 +586,9 @@ func writeSpawnFiles(root string, plan SpawnPlan) error {
 		return err
 	}
 	if err := os.WriteFile(plan.ScriptFile, []byte(script), 0o644); err != nil {
+		return err
+	}
+	if err := writePromptRef(promptRefPath(plan.PromptFile), plan.PromptHash, plan.PromptParts); err != nil {
 		return err
 	}
 	return ensureIgnored(root, PromptDir)

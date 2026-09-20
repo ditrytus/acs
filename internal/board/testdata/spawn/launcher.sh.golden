@@ -1,5 +1,7 @@
 #!/bin/sh
 export ACS_AGENT='developer'
 export ACS_BOARD={{ROOT}}
+export ACS_PROMPT_FILE={{PROMPT_FILE}}
+export ACS_PROMPT_HASH={{PROMPT_HASH}}
 export ACS_TASK='T-1'
 exec claude --name 'acs-test-T-1-developer' --model 'sonnet' --permission-mode 'auto' --disallowedTools 'AskUserQuestion' --append-system-prompt-file {{PROMPT_FILE}} 'You are the developer of T-1. Start with: acs show T-1'

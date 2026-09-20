@@ -23,6 +23,7 @@ func (p *Project) needsYou(s *State) string {
 	fmt.Fprintf(&b, "Commands run in `%s`, or with `ACS_BOARD=%s`.\n\n", p.Root, p.Root)
 
 	b.WriteString(p.unwatchedLines(s))
+	b.WriteString(p.stalePromptLines(s))
 
 	var needs, asked []*Task
 	for _, id := range s.Order {

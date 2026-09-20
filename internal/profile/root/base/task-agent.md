@@ -24,3 +24,6 @@ the exact command that a human must run.
 
 When you are woken, the message is a pointer, not the content: read the
 board for the fact.
+
+If an `acs` command tells you that your prompt changed, run `acs prompt
+--diff`, read it, then `acs prompt --ack`.
