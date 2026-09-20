@@ -138,3 +138,61 @@ func TestEngineNamesNoGitHub(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// cmuxAllowedFiles are the non-test .go files allowed to name cmux, each
+// relative to the module root: [board.CmuxBackend] itself, and the small
+// set of generic backend-selection files that pick among backends by name
+// ("cmux", "terminal", [board.NoneBackendName]) without knowing what any of
+// them actually does. A backend's name is not the backend-specific
+// knowledge this guard keeps out of the rest of the engine; the workspace
+// group procedure cmux alone runs is.
+var cmuxAllowedFiles = map[string]bool{
+	"internal/board/spawn_cmux.go":     true,
+	"internal/board/spawn.go":          true,
+	"internal/board/spawn_none.go":     true,
+	"internal/board/spawn_terminal.go": true,
+	"internal/board/project.go":        true,
+	"internal/board/action.go":         true,
+}
+
+// TestNoFileOutsideTheBackendFilesNamesCmux is the guard behind ACS-78: the
+// cmux backend's own workspace-group procedure (looking a group up,
+// creating one from an anchor, adding sibling sessions to it) stays inside
+// [board.CmuxBackend], never leaking into the generic spawn machinery the
+// same way [TestNoFileOutsideClaudeCodeNamesTheHarness] keeps Claude Code
+// out of the generic harness machinery. A _test.go file may always name
+// cmux, because a test needs a fake cmux runner, or fixtures that name a
+// real backend.
+func TestNoFileOutsideTheBackendFilesNamesCmux(t *testing.T) {
+	root := repoRoot(t)
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() || !strings.HasSuffix(path, ".go") {
+			return nil
+		}
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		rel = filepath.ToSlash(rel)
+		if strings.HasSuffix(rel, "_test.go") || cmuxAllowedFiles[rel] {
+			return nil
+		}
+
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		for i, line := range strings.Split(string(data), "\n") {
+			if strings.Contains(strings.ToLower(line), "cmux") {
+				t.Errorf("%s:%d: names cmux outside the backend selection files: %s", rel, i+1, strings.TrimSpace(line))
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}

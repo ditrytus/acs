@@ -4,7 +4,7 @@
 profile: spawn-test
 
 agents:
-  coordinator: {model: opus, scope: project}
+  coordinator: {model: opus, scope: project, watch: true}
   developer: {model: sonnet}
   tester: {model: ""}
 

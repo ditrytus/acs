@@ -44,6 +44,25 @@ type Config struct {
 	Worktrees  string `yaml:"worktrees,omitempty"`
 	Checkpoint string `yaml:"checkpoint,omitempty"`
 	Remote     string `yaml:"remote,omitempty"`
+
+	// Backends holds each backend's own options, by backend name, for
+	// example {"cmux": {"group": "ACS"}}. The engine passes a chosen
+	// backend its own entry unexamined, except "group" ([Config.GroupName]):
+	// any other key is that backend's own business, never the engine's.
+	Backends map[string]map[string]string `yaml:"backends,omitempty"`
+}
+
+// GroupName resolves the name of the workspace group a session's spawn
+// should join, for the backend named backend: the "group" option under
+// backends.<backend> in acs.yaml if the project sets one for it (an empty
+// value turns grouping off), the project's own name otherwise.
+func (c Config) GroupName(backend string) string {
+	if opts, ok := c.Backends[backend]; ok {
+		if g, ok := opts["group"]; ok {
+			return g
+		}
+	}
+	return c.Name
 }
 
 // namePattern accepts a name that is also a correct git ref component: a
@@ -147,6 +166,12 @@ type Project struct {
 	// command. Zero keeps the default; tests set it to run a short time
 	// limit.
 	probeTimeout time.Duration
+
+	// getenv overrides [os.Getenv] for [Project.groupPlan]'s own detection
+	// of the real caller (ACS_AGENT), independent of the actor a triggered
+	// move logs. Nil (the default) reads the real environment; a test sets
+	// it to control ACS_AGENT without mutating the process's own.
+	getenv func(string) string
 }
 
 // Source returns the CloudEvents source of the events of the project.

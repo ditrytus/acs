@@ -3,6 +3,7 @@ package board
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -24,11 +25,12 @@ const (
 type CmuxBackend struct {
 	run          func(ctx context.Context, args ...string) (string, error)
 	confirmDelay time.Duration
+	getenv       func(string) string
 }
 
 // NewCmuxBackend returns a [CmuxBackend] that runs the cmux binary on PATH.
 func NewCmuxBackend() CmuxBackend {
-	return CmuxBackend{run: runCmux, confirmDelay: cmuxConfirmDelay}
+	return CmuxBackend{run: runCmux, confirmDelay: cmuxConfirmDelay, getenv: os.Getenv}
 }
 
 // Name returns "cmux".
@@ -47,23 +49,127 @@ func runCmux(ctx context.Context, args ...string) (string, error) {
 	return strings.TrimSpace(stdout.String()), nil
 }
 
+// CallerRef reports CMUX_WORKSPACE_ID from the environment: the workspace
+// this process itself runs inside, when cmux set one. ok is false when the
+// variable is empty, for example a shell outside cmux entirely.
+func (c CmuxBackend) CallerRef() (string, bool) {
+	ref := c.getenv("CMUX_WORKSPACE_ID")
+	return ref, ref != ""
+}
+
 // Start creates a workspace at plan.Cwd titled plan.Title, and sends it the
 // command that runs plan's launcher script. cmux creates the workspace's
 // shell first and types the command in after, so the session takes a moment
-// to appear; [CmuxBackend.Confirm] allows for that.
-func (c CmuxBackend) Start(ctx context.Context, plan SpawnPlan) (string, error) {
-	out, err := c.run(ctx, "new-workspace",
+// to appear; [CmuxBackend.Confirm] allows for that. When plan.Group names a
+// group, Start resolves it first with [CmuxBackend.resolveGroup] and joins
+// the new workspace to it; any failure along the way is a warning on the
+// result, not an error: the workspace still starts, ungrouped.
+func (c CmuxBackend) Start(ctx context.Context, plan SpawnPlan) (StartResult, error) {
+	groupRef, group, warning := c.resolveGroup(ctx, plan)
+
+	args := []string{"new-workspace",
 		"--name", plan.Title,
 		"--cwd", plan.Cwd,
 		"--focus", "false",
-		"--command", "sh "+shQuote(plan.ScriptFile),
-	)
+		"--command", "sh " + shQuote(plan.ScriptFile),
+	}
+	if groupRef != "" {
+		args = append(args, "--group", groupRef, "--group-placement", "end")
+	}
+	out, err := c.run(ctx, args...)
+	if err != nil {
+		return StartResult{}, err
+	}
+	ref, ok := strings.CutPrefix(out, "OK ")
+	if !ok {
+		return StartResult{}, fmt.Errorf("cmux new-workspace: unexpected output %q", out)
+	}
+	return StartResult{Ref: ref, Group: group, Warning: warning}, nil
+}
+
+// resolveGroup resolves plan.Group to the workspace group it should join.
+// ref is "" when there is nothing to join: grouping is off (plan.Group ==
+// ""), or every attempt below failed, in which case warning explains why
+// and the new workspace starts ungrouped, never failing the spawn over it.
+// group is plan.Group when ref names a real group, "" otherwise, for the
+// caller to record as the group the session actually joined.
+//
+//   - plan.Group == "": nothing runs at all; grouping is off.
+//   - A group named plan.Group already exists (`cmux workspace-group
+//     list --json`): ref is its own reference.
+//   - No such group, and plan.Anchor names the caller's own workspace: a
+//     new group is created from it ([CmuxBackend.createGroup]), with
+//     plan.GroupMembers added alongside the anchor.
+//   - No such group, and no anchor: ref stays "", with a warning; there is
+//     nothing to create the group from.
+func (c CmuxBackend) resolveGroup(ctx context.Context, plan SpawnPlan) (ref, group, warning string) {
+	if plan.Group == "" {
+		return "", "", ""
+	}
+	groups, err := c.listGroups(ctx)
+	if err != nil {
+		return "", "", fmt.Sprintf("could not list workspace groups (%v); starting %q ungrouped", err, plan.Title)
+	}
+	for _, g := range groups {
+		if g.Name == plan.Group {
+			return g.Ref, plan.Group, ""
+		}
+	}
+	if plan.Anchor == "" {
+		return "", "", fmt.Sprintf("no workspace group %q, and no anchor to create one from; starting %q ungrouped", plan.Group, plan.Title)
+	}
+	ref, err = c.createGroup(ctx, plan.Group, plan.Anchor, plan.GroupMembers)
+	if err != nil {
+		return "", "", fmt.Sprintf("could not create workspace group %q (%v); starting %q ungrouped", plan.Group, err, plan.Title)
+	}
+	return ref, plan.Group, ""
+}
+
+// A cmuxWorkspaceGroup is one row of `cmux workspace-group list --json`.
+type cmuxWorkspaceGroup struct {
+	Ref  string
+	Name string
+}
+
+// listGroups parses `cmux workspace-group list --json`.
+func (c CmuxBackend) listGroups(ctx context.Context) ([]cmuxWorkspaceGroup, error) {
+	out, err := c.run(ctx, "workspace-group", "list", "--json")
+	if err != nil {
+		return nil, err
+	}
+	var parsed struct {
+		Groups []struct {
+			Ref  string `json:"ref"`
+			Name string `json:"name"`
+		} `json:"groups"`
+	}
+	if err := json.Unmarshal([]byte(out), &parsed); err != nil {
+		return nil, fmt.Errorf("workspace-group list --json: %w", err)
+	}
+	groups := make([]cmuxWorkspaceGroup, len(parsed.Groups))
+	for i, g := range parsed.Groups {
+		groups[i] = cmuxWorkspaceGroup{Ref: g.Ref, Name: g.Name}
+	}
+	return groups, nil
+}
+
+// createGroup creates a new workspace group named name, anchored on anchor,
+// then adds each of members to it: the project's other live sessions, so
+// they join the anchor under the same group the moment it exists. It
+// returns the new group's own reference.
+func (c CmuxBackend) createGroup(ctx context.Context, name, anchor string, members []string) (string, error) {
+	out, err := c.run(ctx, "workspace-group", "create", "--name", name, "--from", anchor)
 	if err != nil {
 		return "", err
 	}
 	ref, ok := strings.CutPrefix(out, "OK ")
 	if !ok {
-		return "", fmt.Errorf("cmux new-workspace: unexpected output %q", out)
+		return "", fmt.Errorf("workspace-group create: unexpected output %q", out)
+	}
+	for _, member := range members {
+		if _, err := c.run(ctx, "workspace-group", "add", "--group", ref, "--workspace", member); err != nil {
+			return "", err
+		}
 	}
 	return ref, nil
 }

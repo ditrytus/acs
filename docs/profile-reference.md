@@ -334,6 +334,9 @@ workdir: ~/src/acs
 worktrees: ~/src/acs-worktrees
 checkpoint: push
 remote: origin
+backends:
+  cmux:
+    group: ACS
 ```
 
 | Field | Required | Meaning |
@@ -345,6 +348,7 @@ remote: origin
 | `worktrees` | no | The directory `worktree.create` makes task worktrees under. Default: `workdir` with `-worktrees` appended, next to it. |
 | `checkpoint` | no | `push` (default), `local`, or `off`. See [Durability](durability.md#checkpoints). |
 | `remote` | no | The git remote checkpoints push to. Default: `origin`. |
+| `backends` | no | Each backend's own options, by backend name — see [Workspace groups](agents.md#workspace-groups) for the one option a backend defines today, `group`. |
 
 ## The user config file
 

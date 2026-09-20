@@ -213,6 +213,44 @@ func TestSpawnForceNewStartsOverALiveSession(t *testing.T) {
 	}
 }
 
+// TestLiveSessionRefsFiltersByBackendAndLiveness proves that
+// [liveSessionRefs] collects only the references of sessions whose last
+// recorded backend matches, and only while they are still live: a task
+// with two agent types, one on the requested backend and one on a
+// different one, and a session that has since ended.
+func TestLiveSessionRefsFiltersByBackendAndLiveness(t *testing.T) {
+	p := spawnProject(t)
+	live := spawnableTask(t, p, "in-progress")
+	b := &fakeBackend{name: "cmux", startRef: "workspace:1"}
+	if _, err := p.Spawn(context.Background(), developer, b, live, t.TempDir(), "", false); err != nil {
+		t.Fatal(err)
+	}
+
+	ended := spawnableTask(t, p, "in-progress")
+	be := &fakeBackend{name: "cmux", startRef: "workspace:2"}
+	if _, err := p.Spawn(context.Background(), developer, be, ended, t.TempDir(), "", false); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.RecordHook(developer, ended.ID, harness.HookSessionEnd, harness.HookData{SessionID: "s-1"}); err != nil {
+		t.Fatal(err)
+	}
+
+	other := spawnableTask(t, p, "in-progress")
+	bo := &fakeBackend{name: "terminal", startRef: "terminal:1"}
+	if _, err := p.Spawn(context.Background(), developer, bo, other, t.TempDir(), "", false); err != nil {
+		t.Fatal(err)
+	}
+
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := liveSessionRefs(s, "cmux", p.Log.Now())
+	if len(got) != 1 || got[0] != "workspace:1" {
+		t.Errorf("liveSessionRefs = %v, want exactly [workspace:1]", got)
+	}
+}
+
 // countingBackend is a [Backend] safe for more than one goroutine to share:
 // [TestSpawnConcurrentCallsStartOnlyOneSession] needs one, unlike
 // [fakeBackend], whose fields are not synchronized.
@@ -229,15 +267,17 @@ func (b *countingBackend) Find(context.Context, string) (string, bool, error) {
 
 // Start sleeps briefly before it returns, widening the window in which a
 // second, concurrent call could wrongly also decide to start.
-func (b *countingBackend) Start(context.Context, SpawnPlan) (string, error) {
+func (b *countingBackend) Start(context.Context, SpawnPlan) (StartResult, error) {
 	n := atomic.AddInt32(&b.starts, 1)
 	time.Sleep(20 * time.Millisecond)
-	return fmt.Sprintf("workspace:%d", n), nil
+	return StartResult{Ref: fmt.Sprintf("workspace:%d", n)}, nil
 }
 
 func (b *countingBackend) Confirm(context.Context, string) (bool, error) { return true, nil }
 
 func (b *countingBackend) Close(context.Context, string) (string, error) { return CloseClosed, nil }
+
+func (b *countingBackend) CallerRef() (string, bool) { return "", false }
 
 // TestSpawnConcurrentCallsStartOnlyOneSession proves the hard case: two
 // spawns of the same task's agent at the same moment must not both pass the

@@ -58,6 +58,23 @@ func TestCmuxBackendFind(t *testing.T) {
 	}
 }
 
+func TestCmuxBackendCallerRef(t *testing.T) {
+	b := CmuxBackend{getenv: func(k string) string {
+		if k == "CMUX_WORKSPACE_ID" {
+			return "workspace:7"
+		}
+		return ""
+	}}
+	if ref, ok := b.CallerRef(); !ok || ref != "workspace:7" {
+		t.Errorf("CallerRef = %q, %v, want %q, true", ref, ok, "workspace:7")
+	}
+
+	b = CmuxBackend{getenv: func(string) string { return "" }}
+	if _, ok := b.CallerRef(); ok {
+		t.Error("CallerRef must report false when CMUX_WORKSPACE_ID is empty")
+	}
+}
+
 func TestCmuxBackendFindPropagatesAnError(t *testing.T) {
 	b := CmuxBackend{run: func(context.Context, ...string) (string, error) {
 		return "", errors.New("cmux is not running")
@@ -75,12 +92,15 @@ func TestCmuxBackendStart(t *testing.T) {
 	}}
 	plan := SpawnPlan{Title: "T-1 developer", Cwd: "/work/T-1", ScriptFile: "/board/prompts/x.sh"}
 
-	ref, err := b.Start(context.Background(), plan)
+	started, err := b.Start(context.Background(), plan)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ref != "workspace:37" {
-		t.Errorf("ref = %q", ref)
+	if started.Ref != "workspace:37" {
+		t.Errorf("ref = %q", started.Ref)
+	}
+	if started.Group != "" || started.Warning != "" {
+		t.Errorf("Group = %q, Warning = %q, want both empty: plan.Group is unset", started.Group, started.Warning)
 	}
 	want := []string{"new-workspace", "--name", "T-1 developer", "--cwd", "/work/T-1", "--focus", "false", "--command", "sh " + shQuote("/board/prompts/x.sh")}
 	if strings.Join(gotArgs, "\x00") != strings.Join(want, "\x00") {
@@ -92,6 +112,214 @@ func TestCmuxBackendStartRefusesUnexpectedOutput(t *testing.T) {
 	b := CmuxBackend{run: func(context.Context, ...string) (string, error) { return "something odd", nil }}
 	if _, err := b.Start(context.Background(), SpawnPlan{}); err == nil {
 		t.Error("Start must refuse output that does not start with \"OK \"")
+	}
+}
+
+// cmuxCall is one call [scriptedCmux] recorded.
+type cmuxCall struct{ args []string }
+
+// scriptedCmux returns a [CmuxBackend] run func driven by responses, keyed
+// by the call's first two args (for example "workspace-group list"). A
+// response with a non-nil err is returned as an error instead of output. An
+// unscripted call fails the test outright, so a test only ever lists the
+// calls its scenario expects. *calls records every call, in order, so a
+// test can also check the exact sequence and the exact args of each one.
+func scriptedCmux(t *testing.T, calls *[]cmuxCall, responses map[string]struct {
+	out string
+	err error
+}) func(context.Context, ...string) (string, error) {
+	t.Helper()
+	return func(_ context.Context, args ...string) (string, error) {
+		*calls = append(*calls, cmuxCall{args: args})
+		key := strings.Join(args[:min(2, len(args))], " ")
+		r, ok := responses[key]
+		if !ok {
+			t.Fatalf("unscripted cmux call: %v", args)
+		}
+		return r.out, r.err
+	}
+}
+
+// TestCmuxBackendStartJoinsAnExistingGroup proves the "found" case: Start
+// looks the group up by name, finds it, and joins the new workspace to it
+// with no attempt to create anything.
+func TestCmuxBackendStartJoinsAnExistingGroup(t *testing.T) {
+	var calls []cmuxCall
+	b := CmuxBackend{run: scriptedCmux(t, &calls, map[string]struct {
+		out string
+		err error
+	}{
+		"workspace-group list": {out: `{"groups":[{"ref":"workspace_group:4","name":"ACS"},{"ref":"workspace_group:9","name":"Other"}]}`},
+		"new-workspace --name": {out: "OK workspace:99"},
+	})}
+	plan := SpawnPlan{Title: "T-1 developer", Cwd: "/work/T-1", ScriptFile: "/x.sh", Group: "ACS"}
+
+	started, err := b.Start(context.Background(), plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if started.Ref != "workspace:99" || started.Group != "ACS" || started.Warning != "" {
+		t.Errorf("started = %+v", started)
+	}
+	if len(calls) != 2 {
+		t.Fatalf("calls = %+v, want exactly 2: no create, no add", calls)
+	}
+	want := []string{"new-workspace", "--name", "T-1 developer", "--cwd", "/work/T-1", "--focus", "false",
+		"--command", "sh " + shQuote("/x.sh"), "--group", "workspace_group:4", "--group-placement", "end"}
+	if strings.Join(calls[1].args, "\x00") != strings.Join(want, "\x00") {
+		t.Errorf("new-workspace args = %#v, want %#v", calls[1].args, want)
+	}
+}
+
+// TestCmuxBackendStartCreatesAGroupFromTheAnchor proves the "not found, with
+// an anchor" case: Start creates the group from plan.Anchor, adds each of
+// plan.GroupMembers to it, and only then joins the new workspace to it.
+func TestCmuxBackendStartCreatesAGroupFromTheAnchor(t *testing.T) {
+	var calls []cmuxCall
+	b := CmuxBackend{run: scriptedCmux(t, &calls, map[string]struct {
+		out string
+		err error
+	}{
+		"workspace-group list":   {out: `{"groups":[]}`},
+		"workspace-group create": {out: "OK workspace_group:9"},
+		"workspace-group add":    {out: "OK"},
+		"new-workspace --name":   {out: "OK workspace:100"},
+	})}
+	plan := SpawnPlan{
+		Title: "T-1 developer", Cwd: "/work/T-1", ScriptFile: "/x.sh",
+		Group: "ACS", Anchor: "workspace:1", GroupMembers: []string{"workspace:5", "workspace:6"},
+	}
+
+	started, err := b.Start(context.Background(), plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if started.Ref != "workspace:100" || started.Group != "ACS" || started.Warning != "" {
+		t.Errorf("started = %+v", started)
+	}
+	if len(calls) != 5 {
+		t.Fatalf("calls = %+v, want list, create, two adds, new-workspace (5 calls)", calls)
+	}
+	wantCreate := []string{"workspace-group", "create", "--name", "ACS", "--from", "workspace:1"}
+	if strings.Join(calls[1].args, "\x00") != strings.Join(wantCreate, "\x00") {
+		t.Errorf("create args = %#v, want %#v", calls[1].args, wantCreate)
+	}
+	wantAdd1 := []string{"workspace-group", "add", "--group", "workspace_group:9", "--workspace", "workspace:5"}
+	if strings.Join(calls[2].args, "\x00") != strings.Join(wantAdd1, "\x00") {
+		t.Errorf("first add args = %#v, want %#v", calls[2].args, wantAdd1)
+	}
+	wantAdd2 := []string{"workspace-group", "add", "--group", "workspace_group:9", "--workspace", "workspace:6"}
+	if strings.Join(calls[3].args, "\x00") != strings.Join(wantAdd2, "\x00") {
+		t.Errorf("second add args = %#v, want %#v", calls[3].args, wantAdd2)
+	}
+}
+
+// TestCmuxBackendStartWithNoGroupAndNoAnchorWarnsAndStartsUngrouped proves
+// the fallback that needs no failure at all: no group of that name exists,
+// and there is no anchor to create one from, so Start starts the workspace
+// ungrouped and reports why, without failing the spawn.
+func TestCmuxBackendStartWithNoGroupAndNoAnchorWarnsAndStartsUngrouped(t *testing.T) {
+	var calls []cmuxCall
+	b := CmuxBackend{run: scriptedCmux(t, &calls, map[string]struct {
+		out string
+		err error
+	}{
+		"workspace-group list": {out: `{"groups":[]}`},
+		"new-workspace --name": {out: "OK workspace:1"},
+	})}
+	plan := SpawnPlan{Title: "T-1 developer", Cwd: "/work/T-1", ScriptFile: "/x.sh", Group: "ACS"}
+
+	started, err := b.Start(context.Background(), plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if started.Ref != "workspace:1" {
+		t.Errorf("Ref = %q, want the workspace to start anyway", started.Ref)
+	}
+	if started.Group != "" {
+		t.Errorf("Group = %q, want empty: it started ungrouped", started.Group)
+	}
+	if started.Warning == "" {
+		t.Error("Warning must explain why it started ungrouped")
+	}
+	for _, a := range calls[len(calls)-1].args {
+		if a == "--group" {
+			t.Error("new-workspace must not be given --group when nothing was found to join")
+		}
+	}
+}
+
+// TestCmuxBackendStartFallsBackWhenListingGroupsFails proves that a failing
+// group command is a warning, never a failed spawn.
+func TestCmuxBackendStartFallsBackWhenListingGroupsFails(t *testing.T) {
+	var calls []cmuxCall
+	b := CmuxBackend{run: scriptedCmux(t, &calls, map[string]struct {
+		out string
+		err error
+	}{
+		"workspace-group list": {err: errors.New("cmux is not running")},
+		"new-workspace --name": {out: "OK workspace:1"},
+	})}
+	plan := SpawnPlan{Title: "T-1 developer", Cwd: "/work/T-1", ScriptFile: "/x.sh", Group: "ACS", Anchor: "workspace:1"}
+
+	started, err := b.Start(context.Background(), plan)
+	if err != nil {
+		t.Fatalf("a failing group command must not fail the spawn: %v", err)
+	}
+	if started.Group != "" || started.Warning == "" {
+		t.Errorf("started = %+v, want ungrouped with a warning", started)
+	}
+}
+
+// TestCmuxBackendStartFallsBackWhenCreatingTheGroupFails covers the other
+// failing command: the group is not found, an anchor is given, but
+// creating it from that anchor fails.
+func TestCmuxBackendStartFallsBackWhenCreatingTheGroupFails(t *testing.T) {
+	b := CmuxBackend{run: func(_ context.Context, args ...string) (string, error) {
+		switch {
+		case args[0] == "workspace-group" && args[1] == "list":
+			return `{"groups":[]}`, nil
+		case args[0] == "workspace-group" && args[1] == "create":
+			return "", errors.New("workspace not found")
+		case args[0] == "new-workspace":
+			return "OK workspace:1", nil
+		}
+		t.Fatalf("unscripted cmux call: %v", args)
+		return "", nil
+	}}
+	plan := SpawnPlan{Title: "T-1 developer", Cwd: "/work/T-1", ScriptFile: "/x.sh", Group: "ACS", Anchor: "workspace:1"}
+
+	started, err := b.Start(context.Background(), plan)
+	if err != nil {
+		t.Fatalf("a failing group command must not fail the spawn: %v", err)
+	}
+	if started.Group != "" || started.Warning == "" {
+		t.Errorf("started = %+v, want ungrouped with a warning", started)
+	}
+}
+
+// TestCmuxBackendStartWithGroupOffNeverCallsAGroupCommand proves that
+// plan.Group == "" (acs.yaml's group: "") skips the whole group machinery:
+// only new-workspace ever runs.
+func TestCmuxBackendStartWithGroupOffNeverCallsAGroupCommand(t *testing.T) {
+	var calls []cmuxCall
+	b := CmuxBackend{run: scriptedCmux(t, &calls, map[string]struct {
+		out string
+		err error
+	}{
+		"new-workspace --name": {out: "OK workspace:1"},
+	})}
+	plan := SpawnPlan{Title: "T-1 developer", Cwd: "/work/T-1", ScriptFile: "/x.sh", Anchor: "workspace:1", GroupMembers: []string{"workspace:5"}}
+
+	started, err := b.Start(context.Background(), plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if started.Group != "" || started.Warning != "" {
+		t.Errorf("started = %+v, want no group and no warning", started)
+	}
+	if len(calls) != 1 {
+		t.Fatalf("calls = %+v, want exactly the one new-workspace call: group: \"\" must call no group command", calls)
 	}
 }
 

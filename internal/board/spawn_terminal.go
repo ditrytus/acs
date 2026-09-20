@@ -43,11 +43,20 @@ func (TerminalBackend) Find(context.Context, string) (string, bool, error) {
 }
 
 // Start opens a new Terminal.app window that runs plan's launcher script.
-func (t TerminalBackend) Start(ctx context.Context, plan SpawnPlan) (string, error) {
+// It ignores plan's group and anchor fields: a plain Terminal.app window
+// has no notion of either.
+func (t TerminalBackend) Start(ctx context.Context, plan SpawnPlan) (StartResult, error) {
 	if _, err := t.run(ctx, "-e", terminalAppleScript(plan.ScriptFile)); err != nil {
-		return "", err
+		return StartResult{}, err
 	}
-	return "terminal:" + plan.SessionName, nil
+	return StartResult{Ref: "terminal:" + plan.SessionName}, nil
+}
+
+// CallerRef always reports that it cannot tell: a plain Terminal.app window
+// carries nothing this backend can read its own place back from, the same
+// reason [TerminalBackend.Find] cannot search.
+func (TerminalBackend) CallerRef() (string, bool) {
+	return "", false
 }
 
 // Confirm always reports that it could not tell: a plain Terminal.app window

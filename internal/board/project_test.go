@@ -5,6 +5,30 @@ import (
 	"testing"
 )
 
+// TestConfigGroupName proves [Config.GroupName]'s three cases: no
+// backends section at all defaults to the project's own name, an explicit
+// group option wins, and an explicit empty string turns grouping off. A
+// different backend's own options never apply.
+func TestConfigGroupName(t *testing.T) {
+	c := Config{Name: "acs"}
+	if got := c.GroupName("cmux"); got != "acs" {
+		t.Errorf("GroupName with no backends section = %q, want the project name", got)
+	}
+
+	c.Backends = map[string]map[string]string{"cmux": {"group": "ACS"}}
+	if got := c.GroupName("cmux"); got != "ACS" {
+		t.Errorf("GroupName = %q, want the configured group", got)
+	}
+	if got := c.GroupName("terminal"); got != "acs" {
+		t.Errorf("GroupName(\"terminal\") = %q, want the project name: cmux's own option must not apply to it", got)
+	}
+
+	c.Backends["cmux"]["group"] = ""
+	if got := c.GroupName("cmux"); got != "" {
+		t.Errorf(`GroupName with group: "" = %q, want "": grouping is off`, got)
+	}
+}
+
 func TestExpandHome(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)

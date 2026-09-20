@@ -13,6 +13,13 @@ func TestTerminalBackendFindAlwaysReportsNoMatch(t *testing.T) {
 	}
 }
 
+func TestTerminalBackendCallerRefAlwaysReportsItCannotTell(t *testing.T) {
+	b := NewTerminalBackend()
+	if _, ok := b.CallerRef(); ok {
+		t.Error("CallerRef must report false: a Terminal.app window carries no reference to itself")
+	}
+}
+
 func TestTerminalBackendConfirmAlwaysReportsNotConfirmed(t *testing.T) {
 	b := NewTerminalBackend()
 	if ok, err := b.Confirm(context.Background(), "anything"); ok || err != nil {
@@ -26,12 +33,12 @@ func TestTerminalBackendStart(t *testing.T) {
 		gotArgs = args
 		return "", nil
 	}}
-	ref, err := b.Start(context.Background(), SpawnPlan{SessionName: "acs-test-T-1-developer", ScriptFile: "/board/prompts/x.sh"})
+	started, err := b.Start(context.Background(), SpawnPlan{SessionName: "acs-test-T-1-developer", ScriptFile: "/board/prompts/x.sh"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ref != "terminal:acs-test-T-1-developer" {
-		t.Errorf("ref = %q", ref)
+	if started.Ref != "terminal:acs-test-T-1-developer" {
+		t.Errorf("ref = %q", started.Ref)
 	}
 	if len(gotArgs) != 2 || gotArgs[0] != "-e" {
 		t.Fatalf("args = %#v", gotArgs)
