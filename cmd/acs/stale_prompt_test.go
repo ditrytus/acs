@@ -160,6 +160,90 @@ func TestRunCommandKeepsANonzeroExitCodeWithTheNotice(t *testing.T) {
 	}
 }
 
+// stalePromptCLIProjectProfileYAML is a small profile with one
+// project-scope agent type (coordinator), for a project-scope ack test:
+// unlike [stalePromptCLIProfileYAML], this one is never given a task, so
+// its own agent prose is the only prompt part that can go stale.
+const stalePromptCLIProjectProfileYAML = `
+profile: stale-prompt-cli-project-test
+agents:
+  coordinator: {model: opus, scope: project}
+task_types: {feature: delivery}
+workflows:
+  delivery:
+    statuses:
+      new:  {category: todo, owner: coordinator}
+      done: {category: done, final: true}
+    transitions:
+      - {from: new, to: done, restrict: coordinator}
+`
+
+// stalePromptCLIProjectProject makes a project from
+// [stalePromptCLIProjectProfileYAML], starts its coordinator session with
+// [board.NewNoneBackend] (no real window) via [board.Project.Start], and
+// sets this test's own environment to that session's own ACS_BOARD,
+// ACS_AGENT, ACS_PROMPT_HASH and ACS_PROMPT_FILE, with no ACS_TASK: a
+// project-scope session's own env, the same shape [board.Project.PlanStart]
+// gives a launcher script. It returns the project root and the profile
+// directory, so a test can rewrite the coordinator's prose under the
+// latter.
+func stalePromptCLIProjectProject(t *testing.T) (root, profileDir string) {
+	t.Helper()
+	clearHookEnv(t)
+	profileDir = t.TempDir()
+	path := filepath.Join(profileDir, "profile.yaml")
+	writeStaleCLIText(t, path, stalePromptCLIProjectProfileYAML)
+	writeStaleCLIText(t, filepath.Join(profileDir, "agents", "coordinator.md"), "coordinator prose v1\n")
+
+	root = t.TempDir()
+	cfg := board.Config{Name: "test", Prefix: "T", Profile: path, Checkpoint: board.CheckpointOff}
+	p, err := board.Init(root, cfg, func(string) string { return "" })
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	res, err := p.Start(t.Context(), board.Actor{Name: "human"}, board.NewNoneBackend(), "coordinator", "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv("ACS_BOARD", root)
+	t.Setenv("ACS_AGENT", "coordinator")
+	t.Setenv("ACS_PROMPT_HASH", res.Plan.Env["ACS_PROMPT_HASH"])
+	t.Setenv("ACS_PROMPT_FILE", res.Plan.Env["ACS_PROMPT_FILE"])
+	return root, profileDir
+}
+
+// TestRunPromptAckForAProjectScopeSessionEndToEnd proves acceptance
+// criterion 3 of ACS-92: a project-scope session's own `acs prompt --ack`
+// writes an event with no task subject, and that event does not break the
+// fold: `acs list` still exits 0 right after, and a further `acs prompt
+// --diff` reports no change, proving the ack itself still took effect.
+func TestRunPromptAckForAProjectScopeSessionEndToEnd(t *testing.T) {
+	root, profileDir := stalePromptCLIProjectProject(t)
+	writeStaleCLIText(t, filepath.Join(profileDir, "agents", "coordinator.md"), "coordinator prose v2, changed\n")
+
+	out, err := captureStdout(t, func() error { return runPrompt(root, []string{"--ack"}) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "acknowledged") {
+		t.Errorf("acs prompt --ack = %q, want it to confirm the acknowledgement", out)
+	}
+
+	if code := runCommand(root, []string{"list"}); code != 0 {
+		t.Errorf("acs list after a project-scope ack = %d, want 0: the ack's own event must not break the fold", code)
+	}
+
+	out, err = captureStdout(t, func() error { return runPrompt(root, []string{"--diff"}) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "has not changed") {
+		t.Errorf("acs prompt --diff after the ack = %q, want it to say nothing changed", out)
+	}
+}
+
 // TestRunPromptDiffAndAckEndToEnd proves acceptance criterion 2 through
 // the CLI: `acs prompt --diff` shows the changed entry, `acs prompt --ack`
 // silences the notice, and a further change gives a new one.

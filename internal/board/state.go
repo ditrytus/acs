@@ -765,6 +765,9 @@ func (s *State) apply(e eventlog.Event) error {
 		t.Sessions = append(t.Sessions, Session{Agent: d.Agent, Name: d.Name, Backend: d.Backend, Ref: d.Ref, PromptHash: d.PromptHash})
 		t.Events = append(t.Events, e)
 	case TypeSessionPromptAcked:
+		if e.Subject == "" {
+			break // a project session's own ack: nothing to fold onto a task
+		}
 		var d SessionPromptAcked
 		if err := e.DecodeData(&d); err != nil {
 			return err

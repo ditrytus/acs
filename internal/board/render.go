@@ -147,8 +147,9 @@ func cutter(maxLen int, id string) func(string) string {
 }
 
 // onSubject returns "on **subject**" for a task's own event, or "for the
-// project" for one with no subject: a session.spawned or session.closed
-// event for a project-scope agent's own session (see [Project.Start]).
+// project" for one with no subject: a session.spawned, session.closed or
+// session.prompt-acked event for a project-scope agent's own session (see
+// [Project.Start]).
 func onSubject(subject string) string {
 	if subject == "" {
 		return "for the project"
@@ -349,7 +350,7 @@ func describe(e eventlog.Event, cut func(string) string) string {
 	case TypeSessionPromptAcked:
 		var d SessionPromptAcked
 		_ = e.DecodeData(&d)
-		return fmt.Sprintf("%s acked %s's prompt on **%s**: %s → %s", head, d.Agent, e.Subject, shortHash(d.OldHash), shortHash(d.NewHash))
+		return fmt.Sprintf("%s acked %s's prompt %s: %s → %s", head, d.Agent, onSubject(e.Subject), shortHash(d.OldHash), shortHash(d.NewHash))
 	}
 	return fmt.Sprintf("%s %s %s", head, e.ShortType(), e.Subject)
 }
