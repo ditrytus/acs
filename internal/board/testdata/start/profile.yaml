@@ -1,0 +1,21 @@
+# A small workflow for start_test.go: two project-scope agent types
+# (coordinator and architect), and one task-scope type, so a test can prove
+# acs start works for a project-scope type that is not the coordinator, and
+# refuses a task-scope one.
+profile: start-test
+
+agents:
+  coordinator: {model: opus, scope: project, watch: true}
+  architect: {model: fable, scope: project}
+  developer: {model: sonnet}
+
+task_types:
+  feature: delivery
+
+workflows:
+  delivery:
+    statuses:
+      new:  {category: todo, owner: coordinator}
+      done: {category: done, final: true}
+    transitions:
+      - {from: new, to: done, restrict: coordinator}
