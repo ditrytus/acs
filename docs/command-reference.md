@@ -216,6 +216,26 @@ $ ACS_BACKEND=none acs spawn DEMO-1
 acs-demo-DEMO-1-developer: not started (ACS_BACKEND=none) none:1 on none (harness claude-code, /tmp/demo)
 ```
 
+## `acs dashboard`
+
+```
+acs dashboard [--port N] [--open]
+```
+
+Serves the project as an HTTP JSON API, plus one live event stream, on
+`127.0.0.1` only. It is for the human, never an agent: it refuses to
+start when `ACS_AGENT` is set, or the shell belongs to a harness
+session. Without `--port`, the port is a stable hash of the project
+name, into 7300-7999; if that port is taken, `acs` names `--port` as the
+fix. `--open` opens the URL in the browser. `Ctrl-C` stops it. `GET /`
+is a placeholder page for now — a later step gives it the real page. See
+[The dashboard API](dashboard-api.md) for every endpoint.
+
+```
+$ acs dashboard --port 7900
+http://127.0.0.1:7900
+```
+
 ## `acs move`
 
 ```

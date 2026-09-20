@@ -30,7 +30,11 @@ func goldenCompare(t *testing.T, path, got string) {
 }
 
 // get performs a GET against handler for target and returns the body,
-// normalized so a fixture's temporary root directory reads as "<root>".
+// normalized so a fixture's temporary root directory reads as "<root>" and
+// its temporary profile path reads as "<profile>" — both come from
+// t.TempDir(), a fresh, unique directory on every run, and every profile's
+// chain now always names its own path (see [board.Project.Profile]'s
+// implicit "builtin" root), so a golden file must not depend on either.
 func get(t *testing.T, s *Server, target string) (status int, body string) {
 	t.Helper()
 	req := httptest.NewRequest(http.MethodGet, target, nil)
@@ -40,7 +44,9 @@ func get(t *testing.T, s *Server, target string) (status int, body string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return rec.Code, strings.ReplaceAll(string(raw), s.proj.Root, "<root>")
+	body = strings.ReplaceAll(string(raw), s.proj.Root, "<root>")
+	body = strings.ReplaceAll(body, s.proj.Profile.Path, "<profile>")
+	return rec.Code, body
 }
 
 func newFixtureServer(t *testing.T) (*Server, string) {

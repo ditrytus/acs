@@ -1,6 +1,6 @@
 # The dashboard API
 
-`acs dashboard [--port N] [--open]` starts a small HTTP server for one project. It is for the human only. This page lists the API in full. See the "acs dashboard" section of README.md for the command itself.
+`acs dashboard [--port N] [--open]` starts a small HTTP server for one project. It is for the human only. This page lists the API in full. See [the command reference](command-reference.md#acs-dashboard) for the command itself.
 
 ## Bind and start
 
@@ -22,7 +22,7 @@ Every read endpoint returns JSON. The server keeps one cached, folded copy of th
 
 ### `GET /api/project`
 
-The facts of the project: `name`, `prefix`, `root`, `profile_chain` (given only when the profile extends a different one), and `agents`. Each entry of `agents` has `name`, `scope` (`task` or `project`), `limit` (missing when the type has none), and `count`: how many tasks count against it at this time.
+The facts of the project: `name`, `prefix`, `root`, `profile_chain`, and `agents`. `profile_chain` is the profile's own extends chain, root first: it always starts with `builtin`, the engine's own built-in root profile that every profile extends, whether or not it names its own `extends:`. Each entry of `agents` has `name`, `scope` (`task` or `project`), `limit` (missing when the type has none), and `count`: how many tasks count against it at this time.
 
 ### `GET /api/workflows`
 

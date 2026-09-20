@@ -27,9 +27,11 @@ type projectView struct {
 }
 
 // projectView builds the response of `GET /api/project` from the current
-// state st: the project's own fields, its profile's extends chain (only
-// when it has one), and each agent type with its scope, its limit and how
-// many tasks count against it now ([board.Project.AgentCounts]).
+// state st: the project's own fields, its profile's extends chain (root
+// first — every profile has at least the built-in root and its own path,
+// see [profile.Profile.Chain]), and each agent type with its scope, its
+// limit and how many tasks count against it now
+// ([board.Project.AgentCounts]).
 func (s *Server) projectView(st *board.State) projectView {
 	p := s.proj
 	v := projectView{Name: p.Config.Name, Prefix: p.Config.Prefix, Root: p.Root}
@@ -136,10 +138,10 @@ func workflowsView(p *board.Project) []workflowView {
 // that serves the whole project ([profile.ScopeProject]), or "agent" for a
 // task-scope agent type.
 func ownerKind(p *profile.Profile, owner string) string {
-	switch {
-	case owner == "":
+	switch owner {
+	case "":
 		return "none"
-	case owner == profile.ActorHuman:
+	case profile.ActorHuman:
 		return "human"
 	default:
 		if a, ok := p.Agents[owner]; ok && a.Scope == profile.ScopeProject {
