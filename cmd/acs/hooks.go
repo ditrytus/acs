@@ -13,18 +13,27 @@ import (
 	"github.com/ditrytus/acs/internal/harness"
 )
 
-// runHook implements `acs hook EVENT`. It never prints anything, on stdout
-// or on stderr, and it never fails the process that runs it: whatever
-// [board.Hook] returns goes to the hook log instead, and runHook always
+// runHook implements `acs hook EVENT`. It never prints anything on stderr,
+// and it never fails the process that runs it: whatever [board.Hook]
+// returns as an error goes to the hook log instead, and runHook always
 // returns nil. A hook must never stop or slow the session that runs it.
+//
+// The one exception to printing nothing is [board.Hook]'s own output: a
+// watching session's Stop hook that gets refused writes bytes to its own
+// standard output so the harness reads them as its refusal, the one case
+// d14 carves out of "a hook prints nothing".
 func runHook(dir string, args []string) error {
 	kindArg := ""
 	if len(args) > 0 {
 		kindArg = args[0]
 	}
 	stdin, _ := io.ReadAll(os.Stdin)
-	if err := doHook(dir, kindArg, stdin); err != nil {
+	output, err := doHook(dir, kindArg, stdin)
+	if err != nil {
 		logHookError(kindArg, err)
+	}
+	if len(output) > 0 {
+		os.Stdout.Write(output)
 	}
 	return nil
 }
@@ -32,10 +41,10 @@ func runHook(dir string, args []string) error {
 // doHook does the work that [runHook] must never let escape as an error to
 // the caller's stderr: it validates the event name, then calls [board.Hook]
 // with the environment that -C dir, if given, overrides ACS_BOARD in.
-func doHook(dir, kindArg string, stdin []byte) error {
+func doHook(dir, kindArg string, stdin []byte) ([]byte, error) {
 	kind, err := parseHookKind(kindArg)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	getenv := os.Getenv
 	if dir != "" {

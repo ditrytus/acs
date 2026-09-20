@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/ditrytus/acs/internal/eventlog"
 	"github.com/ditrytus/acs/internal/profile"
@@ -20,6 +21,8 @@ func (p *Project) needsYou(s *State) string {
 	var b strings.Builder
 	b.WriteString("## Needs you\n\n")
 	fmt.Fprintf(&b, "Commands run in `%s`, or with `ACS_BOARD=%s`.\n\n", p.Root, p.Root)
+
+	b.WriteString(p.unwatchedLines(s))
 
 	var needs, asked []*Task
 	for _, id := range s.Order {
@@ -57,6 +60,44 @@ func (p *Project) needsYou(s *State) string {
 	}
 
 	return b.String()
+}
+
+// unwatchedLines returns the "Unwatched" subsection of "Needs you": one
+// line for each watching agent type ([profile.Agent.Watch]) whose most
+// recent session.unwatched event has no live wait now. The log never
+// records a wait armed again — nothing un-happens in an append-only log —
+// so this checks [Project.LiveWaitForAgent] fresh at render time instead of
+// folding the answer into [State]: a line goes away the moment a wait is
+// live again, with no new event needed.
+func (p *Project) unwatchedLines(s *State) string {
+	since := map[string]time.Time{}
+	for _, e := range s.Events {
+		if e.ShortType() != TypeSessionUnwatched || !p.Profile.Agents[e.Actor].Watch {
+			continue
+		}
+		since[e.Actor] = e.Time
+	}
+	if len(since) == 0 {
+		return ""
+	}
+	agents := make([]string, 0, len(since))
+	for agent := range since {
+		agents = append(agents, agent)
+	}
+	slices.Sort(agents)
+
+	var b strings.Builder
+	for _, agent := range agents {
+		if live, _ := p.LiveWaitForAgent(agent); live {
+			continue
+		}
+		fmt.Fprintf(&b, "- The %s runs with no wait armed since %s: it reacts to nothing. Wake it, or start it again.\n",
+			agent, stamp(since[agent]))
+	}
+	if b.Len() == 0 {
+		return ""
+	}
+	return "### Unwatched\n\n" + b.String() + "\n"
 }
 
 // An openTaskAssumption pairs an open [Assumption] with the task it belongs

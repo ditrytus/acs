@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ditrytus/acs/internal/board"
 )
@@ -131,6 +132,64 @@ func TestRunWaitTimesOutAndPrintsOnlyTheNextLine(t *testing.T) {
 	code, message := exitCode(runErr)
 	if code != 3 || message {
 		t.Errorf("exitCode = %d, %v; want 3, false", code, message)
+	}
+}
+
+// TestRunWaitRecordsAndRemovesAWaitRecord covers the CLI end of
+// [board.Project.RecordWait]: while `acs wait` runs inside a harness
+// session, a live wait record exists for that session, and it is gone once
+// the command returns.
+func TestRunWaitRecordsAndRemovesAWaitRecord(t *testing.T) {
+	p, root := newWaitProject(t)
+
+	t.Setenv("ACS_AGENT", "coordinator")
+	t.Setenv("CLAUDECODE", "1")
+	t.Setenv("CLAUDE_CODE_SESSION_ID", "s-cli-wait")
+
+	live, err := p.LiveWait("s-cli-wait")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if live {
+		t.Fatal("no wait has run yet")
+	}
+
+	done := make(chan struct{})
+	var runErr error
+	go func() {
+		_, runErr = captureStdout(t, func() error {
+			return runWait(root, []string{"--timeout", "300ms"})
+		})
+		close(done)
+	}()
+
+	waitUntil(t, func() bool {
+		live, err := p.LiveWait("s-cli-wait")
+		return err == nil && live
+	})
+
+	<-done
+	if !errors.Is(runErr, errWaitTimeout) {
+		t.Fatalf("runWait err = %v, want errWaitTimeout", runErr)
+	}
+	live, err = p.LiveWait("s-cli-wait")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if live {
+		t.Error("the wait record must be gone once acs wait returns")
+	}
+}
+
+// waitUntil polls cond until it is true, failing the test if it never is.
+func waitUntil(t *testing.T, cond func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for !cond() {
+		if time.Now().After(deadline) {
+			t.Fatal("condition never became true")
+		}
+		time.Sleep(5 * time.Millisecond)
 	}
 }
 

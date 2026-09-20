@@ -11,6 +11,7 @@
 package harness
 
 import (
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -117,7 +118,25 @@ type Harness interface {
 	// ParseHook extracts a [HookData] from the JSON that this harness's hook
 	// gives on standard input for kind.
 	ParseHook(kind HookKind, stdin []byte) (HookData, error)
+
+	// RefuseStop examines a Stop hook's own raw JSON input, from the
+	// session's standard input, and tells whether this stop is already a
+	// continuation after an earlier refusal on the same turn, from the
+	// harness's own re-entry flag. When it is not, output is the bytes the
+	// hook must write to its own standard output to refuse the stop and
+	// make the session continue, with reason as the text that tells the
+	// agent what to do next; output is nil when continuation is true, or
+	// when a non-nil error means the refusal did not happen.
+	// RefuseStop returns [ErrStopRefusalNotSupported] for a harness that
+	// has no way to refuse a stop.
+	RefuseStop(stdin []byte, reason string) (output []byte, continuation bool, err error)
 }
+
+// ErrStopRefusalNotSupported means that a harness has no way to make a
+// session continue instead of ending its turn. The caller of
+// [Harness.RefuseStop] treats a stop it cannot refuse the same way it
+// treats a continuation: the turn is left to end.
+var ErrStopRefusalNotSupported = errors.New("this harness cannot refuse a stop")
 
 var (
 	registry    = map[string]Harness{}

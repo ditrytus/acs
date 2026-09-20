@@ -2,6 +2,7 @@ package board
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"os/exec"
@@ -62,8 +63,44 @@ func (fakeHarness) HookScriptName() string                      { return "" }
 func (fakeHarness) DefaultHookDir() (string, error)             { return "", nil }
 func (fakeHarness) HookScript(harness.HookKind) ([]byte, error) { return nil, nil }
 func (fakeHarness) IsHookScript([]byte) bool                    { return false }
-func (fakeHarness) ParseHook(harness.HookKind, []byte) (harness.HookData, error) {
-	return harness.HookData{}, nil
+
+// fakeHookInput is the shape of stdin that the hook tests in this package
+// give fakeHarness: enough to exercise [Project.Hook]'s own logic without
+// depending on Claude Code's exact JSON.
+type fakeHookInput struct {
+	SessionID        string `json:"session_id"`
+	StopHookActive   bool   `json:"stop_hook_active"`
+	NoRefusalSupport bool   `json:"no_refusal_support"`
+}
+
+func (fakeHarness) ParseHook(kind harness.HookKind, stdin []byte) (harness.HookData, error) {
+	var in fakeHookInput
+	if err := json.Unmarshal(stdin, &in); err != nil {
+		return harness.HookData{}, err
+	}
+	return harness.HookData{SessionID: in.SessionID}, nil
+}
+
+// fakeStopRefusalOutput is what [fakeHarness.RefuseStop] writes when it
+// refuses a stop, so a test can tell it apart from a real harness's own
+// JSON without depending on that shape.
+const fakeStopRefusalOutput = "fake-harness refuses: "
+
+// RefuseStop reads stdin the same way [fakeHarness.ParseHook] does:
+// no_refusal_support stands in for a harness with no way to refuse a stop,
+// and stop_hook_active for a harness's own re-entry flag.
+func (fakeHarness) RefuseStop(stdin []byte, reason string) ([]byte, bool, error) {
+	var in fakeHookInput
+	if err := json.Unmarshal(stdin, &in); err != nil {
+		return nil, false, err
+	}
+	if in.NoRefusalSupport {
+		return nil, false, harness.ErrStopRefusalNotSupported
+	}
+	if in.StopHookActive {
+		return nil, true, nil
+	}
+	return []byte(fakeStopRefusalOutput + reason), false, nil
 }
 
 func init() {

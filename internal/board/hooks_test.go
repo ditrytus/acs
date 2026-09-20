@@ -47,16 +47,16 @@ func lockLogForTest(t *testing.T, path string) func() {
 	}
 }
 
-func TestHookDoesNothingWithoutFullEnvironment(t *testing.T) {
+func TestHookDoesNothingWithoutBoardOrAgent(t *testing.T) {
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	full := fullHookEnv(p, task.ID, "coordinator")
 
-	for _, missing := range []string{"ACS_BOARD", "ACS_TASK", "ACS_AGENT"} {
+	for _, missing := range []string{"ACS_BOARD", "ACS_AGENT"} {
 		t.Run("missing "+missing, func(t *testing.T) {
 			env := maps.Clone(full)
 			delete(env, missing)
-			if err := Hook(hookEnv(env), harness.HookSessionStart, []byte(`{}`)); err != nil {
+			if _, err := Hook(hookEnv(env), harness.HookSessionStart, []byte(`{}`)); err != nil {
 				t.Errorf("err = %v, want nil", err)
 			}
 		})
@@ -71,10 +71,30 @@ func TestHookDoesNothingWithoutFullEnvironment(t *testing.T) {
 	}
 }
 
+// TestHookRecordsAProjectSessionWithNoTask covers a project-scope session
+// (the coordinator, with no ACS_TASK): the hook still records, with the
+// project as the event's subject, like [TypeProjectCreated].
+func TestHookRecordsAProjectSessionWithNoTask(t *testing.T) {
+	p := personal(t)
+	env := fullHookEnv(p, "", "coordinator")
+
+	if _, err := Hook(hookEnv(env), harness.HookSessionStart, []byte(`{"session_id":"s-hook-1","cwd":"/work"}`)); err != nil {
+		t.Fatal(err)
+	}
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	last := s.Events[len(s.Events)-1]
+	if last.ShortType() != TypeSessionStarted || last.Subject != "" || last.Actor != "coordinator" || last.ActorSession != "s-hook-1" {
+		t.Fatalf("last event = %+v", last)
+	}
+}
+
 func TestHookDoesNothingForATaskThatDoesNotExist(t *testing.T) {
 	p := personal(t)
 	env := fullHookEnv(p, "T-999", "coordinator")
-	if err := Hook(hookEnv(env), harness.HookSessionStart, []byte(`{"session_id":"s-1","cwd":"/tmp"}`)); err != nil {
+	if _, err := Hook(hookEnv(env), harness.HookSessionStart, []byte(`{"session_id":"s-1","cwd":"/tmp"}`)); err != nil {
 		t.Errorf("err = %v, want nil", err)
 	}
 	s, err := p.State()
@@ -90,7 +110,7 @@ func TestHookRefusesAnUnknownAgent(t *testing.T) {
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	env := fullHookEnv(p, task.ID, "not-an-agent-type")
-	if err := Hook(hookEnv(env), harness.HookSessionStart, []byte(`{"session_id":"s-1"}`)); err == nil {
+	if _, err := Hook(hookEnv(env), harness.HookSessionStart, []byte(`{"session_id":"s-1"}`)); err == nil {
 		t.Error("an unknown ACS_AGENT must be an error")
 	}
 }
@@ -99,7 +119,7 @@ func TestHookRefusesWhenNoHarnessRecognizesTheEnvironment(t *testing.T) {
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	env := map[string]string{"ACS_BOARD": p.Root, "ACS_TASK": task.ID, "ACS_AGENT": "coordinator"}
-	if err := Hook(hookEnv(env), harness.HookSessionStart, []byte(`{}`)); err == nil {
+	if _, err := Hook(hookEnv(env), harness.HookSessionStart, []byte(`{}`)); err == nil {
 		t.Error("an environment with no recognizable harness must be an error")
 	}
 }
@@ -111,7 +131,7 @@ func TestHookRecordsSessionStarted(t *testing.T) {
 	env := fullHookEnv(p, task.ID, "developer")
 
 	stdin := `{"session_id":"s-hook-1","cwd":"/work/dir","hook_event_name":"SessionStart","source":"startup"}`
-	if err := Hook(hookEnv(env), harness.HookSessionStart, []byte(stdin)); err != nil {
+	if _, err := Hook(hookEnv(env), harness.HookSessionStart, []byte(stdin)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -140,7 +160,7 @@ func TestHookRecordsSessionEndedWithReason(t *testing.T) {
 	env := fullHookEnv(p, task.ID, "developer")
 
 	stdin := `{"session_id":"s-hook-1","cwd":"/work/dir","hook_event_name":"SessionEnd","reason":"other"}`
-	if err := Hook(hookEnv(env), harness.HookSessionEnd, []byte(stdin)); err != nil {
+	if _, err := Hook(hookEnv(env), harness.HookSessionEnd, []byte(stdin)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -167,7 +187,7 @@ func TestHookRecordsSessionStoppedAndTruncatesTheMessageTail(t *testing.T) {
 
 	long := strings.Repeat("a", 600)
 	stdin := fmt.Sprintf(`{"session_id":"s-hook-1","cwd":"/work/dir","hook_event_name":"Stop","last_assistant_message":%q}`, long)
-	if err := Hook(hookEnv(env), harness.HookStop, []byte(stdin)); err != nil {
+	if _, err := Hook(hookEnv(env), harness.HookStop, []byte(stdin)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -204,7 +224,7 @@ func TestHookRecordsSessionWaitingForAPermissionPrompt(t *testing.T) {
 	mustMove(t, p, coordinator, task.ID, "in-progress")
 	env := fullHookEnv(p, task.ID, "developer")
 
-	if err := Hook(hookEnv(env), harness.HookWaiting, []byte(permissionPromptStdin)); err != nil {
+	if _, err := Hook(hookEnv(env), harness.HookWaiting, []byte(permissionPromptStdin)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -232,7 +252,7 @@ func TestHookFiltersAnIdlePromptEndToEnd(t *testing.T) {
 	mustMove(t, p, coordinator, task.ID, "in-progress")
 	env := fullHookEnv(p, task.ID, "developer")
 
-	if err := Hook(hookEnv(env), harness.HookWaiting, []byte(idlePromptStdin)); err != nil {
+	if _, err := Hook(hookEnv(env), harness.HookWaiting, []byte(idlePromptStdin)); err != nil {
 		t.Fatal(err)
 	}
 

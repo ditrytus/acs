@@ -31,6 +31,7 @@ const (
 	TypeSessionWaiting      = "session.waiting"
 	TypeSessionSpawned      = "session.spawned"
 	TypeSessionClosed       = "session.closed"
+	TypeSessionUnwatched    = "session.unwatched"
 )
 
 // ProjectCreated is the data of a project.created event.
@@ -229,6 +230,18 @@ type SessionWaiting struct {
 	SessionID string `json:"session_id,omitempty"`
 	Cwd       string `json:"cwd,omitempty"`
 	Message   string `json:"message,omitempty"`
+}
+
+// SessionUnwatched is the data of a session.unwatched event: a session
+// whose agent type watches ([profile.Agent.Watch]) had its Stop hook refuse
+// its stop once for having no live wait armed, and it ended its turn again
+// with still none. The event's own actor names the agent type and the
+// session, like every other session.* event; the project is its subject,
+// like [SessionStarted] and its siblings for a session with no task.
+// [Project.needsYou] shows a line for the agent type until a later live
+// wait, checked at render time, clears it.
+type SessionUnwatched struct {
+	SessionID string `json:"session_id,omitempty"`
 }
 
 // SessionSpawned is the data of a session.spawned event: [Project.Spawn]
@@ -709,6 +722,9 @@ func (s *State) apply(e eventlog.Event) error {
 		}
 		t.Events = append(t.Events, e)
 	case TypeSessionStarted:
+		if e.Subject == "" {
+			break // a project session's hook: nothing to fold onto a task
+		}
 		var d SessionStarted
 		if err := e.DecodeData(&d); err != nil {
 			return err
@@ -719,6 +735,9 @@ func (s *State) apply(e eventlog.Event) error {
 		}
 		t.Events = append(t.Events, e)
 	case TypeSessionStopped:
+		if e.Subject == "" {
+			break
+		}
 		var d SessionStopped
 		if err := e.DecodeData(&d); err != nil {
 			return err
@@ -729,6 +748,9 @@ func (s *State) apply(e eventlog.Event) error {
 		}
 		t.Events = append(t.Events, e)
 	case TypeSessionEnded:
+		if e.Subject == "" {
+			break
+		}
 		var d SessionEnded
 		if err := e.DecodeData(&d); err != nil {
 			return err
@@ -739,6 +761,9 @@ func (s *State) apply(e eventlog.Event) error {
 		}
 		t.Events = append(t.Events, e)
 	case TypeSessionWaiting:
+		if e.Subject == "" {
+			break
+		}
 		var d SessionWaiting
 		if err := e.DecodeData(&d); err != nil {
 			return err

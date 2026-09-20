@@ -108,6 +108,8 @@ With `--timeout`, if no match comes before the time ends, `acs wait` prints only
 
 With `--poll DURATION`, `acs wait` also makes one run of `acs poll` at that interval, while it waits. The minimum value is 30 seconds. A move that a run makes is an event of the actor `system`. Thus, it ends the wait like a match from a different actor. A run with an error does not end the wait. The same error can come from many runs. `acs wait` prints it to stderr one time only.
 
+While it runs inside a harness session, `acs wait` records itself: a file under `prompts/waits` in the project root, named after the session, with the project, the session, the process ID and the start time. It removes the file when it stops. A record whose process no longer runs counts as absent. This is how a Stop hook (below) tells whether a watching session still has a wait armed. Outside a harness session, `acs wait` records nothing.
+
 ## acs edit
 
 `acs edit ID [--title T] [--body B | --body-file F] [--blocked-by IDS | --add-blocker ID | --remove-blocker ID] [--priority N]` changes the title, the body, the blockers or the priority of a task. Give one flag as a minimum. `--blocked-by` replaces the blocker list. An empty value clears it. `--add-blocker` and `--remove-blocker` change the list, and you can give each flag more than one time. Do not give `--blocked-by` together with `--add-blocker` or `--remove-blocker`.
@@ -343,6 +345,10 @@ An agent type can set `cwd:`, `task` or `root`, for example `agents: {deployer: 
 
 `acs spawn ID --cwd DIR` overrides `cwd: task` and `cwd: root` alike. `agent.spawn` has no `--cwd` flag of its own: it always follows the target status owner's `cwd` field.
 
+### Watching
+
+An agent type can set `watch: true`, for example `agents: {coordinator: {model: opus, watch: true}}`. With no `watch:` field, the agent type does not watch. See "Hooks", below, for what this changes about its session's Stop hook.
+
 ### Actions
 
 The actions of a transition run in list order, after each validator is correct. They run before `acs` appends the move. `acs move` does not hold the log lock while the actions run, the same as a check. Then `acs move` gets the log lock, and makes sure that the status of the task did not change. If the status changed, `acs move` refuses the move.
@@ -410,9 +416,11 @@ A new harness is a new package. It implements the interface. It registers itself
 
 `acs hook EVENT` records one event in the log, from the hook of a harness. EVENT is one of `session-start`, `stop`, `session-end` or `waiting`. `acs hook` finds the harness of the current session from the environment, and reads the JSON of that harness on standard input.
 
-`acs hook` does nothing if `ACS_BOARD`, `ACS_TASK` or `ACS_AGENT` is not set: a session with no task is out of scope. `acs hook` prints nothing, on standard output or on standard error, and it always exits with code 0: a hook must not stop or slow a session. An error goes to `~/.cache/acs/hook.log`, not to standard error.
+`acs hook` does nothing if `ACS_BOARD` or `ACS_AGENT` is not set: a session with neither is out of scope. `ACS_TASK` is optional. With it set, `acs hook` records an event on the task it names, as before. Without it, the caller is a project session (a project-scope agent type, such as the coordinator, working the project rather than one task): `acs hook` records the same event with the project as its subject, not a task, the same way a `project.created` event has none.
 
-`acs hook` records these events, on the task that `ACS_TASK` names:
+`acs hook` prints nothing, on standard output or on standard error, and it always exits with code 0: a hook must not stop or slow a session. An error goes to `~/.cache/acs/hook.log`, not to standard error. The one exception is a refused `stop`, below: there, `acs hook` writes the harness's own refusal to standard output on purpose, because that is the one thing that makes the harness read it.
+
+`acs hook` records these events:
 
 - `session.started`, for `session-start`.
 - `session.stopped`, for `stop`. The data has the last 500 characters of the last assistant message.
@@ -420,6 +428,18 @@ A new harness is a new package. It implements the interface. It registers itself
 - `session.waiting`, for `waiting`: a session waits for a human in its own window, for example a permission prompt. This is what `acs hook session-start`, `stop` and `session-end` cannot catch: a prompt is a tool call in the middle of a turn, so the turn never ends and no other hook fires. A harness gives its own message for what it waits for, and it also decides which of its own notifications are this and which are not; a harness may give no message at all, and `acs hook` then records nothing, because the notification was not one that needs a human. Claude Code maps its `Notification` hook to `waiting` this way.
 
 `acs show` and `acs log` show these events. A `session.stopped` event shows the message on one line. A `session.waiting` event keeps the task's "waiting since" until a `session.stopped`, a `session.ended`, or any other event from the same agent on the task clears it — proof that the session is not stuck silently anymore — or until the task moves to a different status, whoever moves it. `acs show` prints it, and the board marks a waiting task in its Active table.
+
+### A watching session's stop
+
+An agent type with `watch: true` (see "Watching", above) must keep a live `acs wait` armed while its session runs: nothing else in ACS reacts to an event on its own, so a watching session that stops with no wait armed goes deaf to the board until a human notices. `acs hook stop` enforces this, for a session whose agent type watches:
+
+- With a live wait recorded for the session (see `acs wait`, above), `acs hook stop` records `session.stopped` as usual, and nothing else happens.
+- With no live wait, `acs hook stop` asks the harness to refuse the stop, with the reason `Arm your wait before you end the turn: acs wait --poll 60s --after N` (N is the log's last sequence; `--poll 60s` is left out when the profile has no triggers). A harness that can refuse a stop makes the session continue instead of ending its turn, and writes nothing else: no event is recorded, because the turn does not really end. A harness that cannot refuse a stop is treated the same as the next point.
+- If the stop is already a continuation after such a refusal, and there is still no live wait, `acs hook stop` does not refuse it again — that would loop forever. It records `session.stopped` as usual, and also a `session.unwatched` event, with the project as its subject.
+
+`acs show` and `acs list` are not affected by `session.unwatched`. The board's "Needs you" gets an "Unwatched" line instead: "The `AGENT` runs with no wait armed since `TIME`: it reacts to nothing. Wake it, or start it again." The line is not stored: each render checks whether a live wait now exists for that agent type, from any of its sessions, and leaves the line out the moment one does.
+
+`internal/harness.Harness` carries this as `RefuseStop`: given a Stop hook's own raw input and a reason, it returns the bytes to refuse the stop, and whether the input already marks the stop as a continuation. Claude Code implements it with the Stop hook's JSON block decision (`{"decision":"block","reason":"..."}` on standard output) and the hook input's own `stop_hook_active` field. A harness with no way to refuse a stop returns an error that `acs hook stop` reads as "go straight to the next point".
 
 `acs hooks install [--dir DIR]` writes the drop-in scripts of the harness into DIR, the drop-in directory of the hook dispatcher of the harness. DIR is the default directory of the harness if you do not give one. `acs hooks status` shows the state of these scripts. `acs hooks uninstall` removes them.
 

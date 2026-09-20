@@ -26,6 +26,9 @@ func (stubHarness) DefaultHookDir() (string, error)              { return "", ni
 func (stubHarness) HookScript(HookKind) ([]byte, error)          { return nil, nil }
 func (stubHarness) IsHookScript([]byte) bool                     { return false }
 func (stubHarness) ParseHook(HookKind, []byte) (HookData, error) { return HookData{}, nil }
+func (stubHarness) RefuseStop(stdin []byte, reason string) ([]byte, bool, error) {
+	return nil, false, nil
+}
 
 func TestGetUnknownNameListsTheKnownNames(t *testing.T) {
 	Register("harness-test-a", stubHarness{name: "harness-test-a"})

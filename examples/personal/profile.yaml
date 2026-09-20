@@ -6,7 +6,7 @@ profile: personal
 description: Solo work with agents. A human starts each task and reviews it.
 
 agents:
-  coordinator: {model: opus}
+  coordinator: {model: opus, watch: true}
   developer: {model: sonnet}
 
 task_types:

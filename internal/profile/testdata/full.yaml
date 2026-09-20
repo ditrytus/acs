@@ -4,7 +4,7 @@ profile: full
 tracker: {kind: jira, project: XX, task_ids: tracker, sync: push}
 
 agents:
-  coordinator: {model: opus}
+  coordinator: {model: opus, watch: true}
   planner: {model: opus, prompt: agents/planner.md}
   developer: {model: sonnet}
   reviewer: {model: opus}

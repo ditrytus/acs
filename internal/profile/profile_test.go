@@ -31,6 +31,9 @@ func (stubHarness) IsHookScript([]byte) bool                         { return fa
 func (stubHarness) ParseHook(harness.HookKind, []byte) (harness.HookData, error) {
 	return harness.HookData{}, nil
 }
+func (stubHarness) RefuseStop(stdin []byte, reason string) ([]byte, bool, error) {
+	return nil, false, nil
+}
 
 func init() {
 	harness.Register("stub-harness", stubHarness{name: "stub-harness"})
@@ -478,6 +481,28 @@ func TestAgentCwdRootParses(t *testing.T) {
 	}
 	if got := p.Agents["dev"].CwdMode(); got != CwdRoot {
 		t.Errorf("CwdMode() = %q, want %q", got, CwdRoot)
+	}
+}
+
+func TestAgentWatchDefaultsToFalse(t *testing.T) {
+	p, err := Parse([]byte(base))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Agents["dev"].Watch {
+		t.Error("an agent type with no watch field must not watch")
+	}
+}
+
+func TestAgentWatchParses(t *testing.T) {
+	src := strings.Replace(base, "agents: {dev: {model: sonnet}}",
+		"agents: {dev: {model: sonnet, watch: true}}", 1)
+	p, err := Parse([]byte(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !p.Agents["dev"].Watch {
+		t.Error("watch: true must set Agent.Watch")
 	}
 }
 
