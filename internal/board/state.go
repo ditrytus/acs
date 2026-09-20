@@ -228,9 +228,12 @@ type SessionSpawned struct {
 }
 
 // SessionClosed is the data of a session.closed event: the agents.close
-// action asked a session's [Backend] to close it. Result is one of
-// [CloseClosed], [CloseGone] or [CloseCannotClose]; none of the three is a
-// failure.
+// action asked a session's [Backend] to close it, or a spawn attempt's own
+// backend call failed before a session ever existed to close. Result is one
+// of [CloseClosed], [CloseGone] or [CloseCannotClose] for the former; none
+// of the three is a failure. It is [CloseFailed] for the latter, which is
+// how a failed spawn attempt is a failure. Ref is empty for [CloseFailed]:
+// the backend never returned one.
 type SessionClosed struct {
 	Backend string `json:"backend"`
 	Ref     string `json:"ref"`

@@ -253,7 +253,7 @@ func TestSpawnReusesAnExistingSession(t *testing.T) {
 	p := spawnProject(t)
 	b := &fakeBackend{name: "fake", findFound: true, findRef: "workspace:9"}
 
-	res, err := p.Spawn(context.Background(), developer, b, &Task{ID: "T-1", Workflow: "delivery", Status: "in-progress"}, t.TempDir(), "")
+	res, err := p.Spawn(context.Background(), developer, b, &Task{ID: "T-1", Workflow: "delivery", Status: "in-progress"}, t.TempDir(), "", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -273,7 +273,7 @@ func TestSpawnRecordsASessionSpawnedEvent(t *testing.T) {
 	task := spawnableTask(t, p, "in-progress")
 	b := &fakeBackend{name: "fake", startRef: "workspace:20", confirmOK: true}
 
-	res, err := p.Spawn(context.Background(), developer, b, task, t.TempDir(), "")
+	res, err := p.Spawn(context.Background(), developer, b, task, t.TempDir(), "", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -297,7 +297,7 @@ func TestSpawnReuseRecordsNoSession(t *testing.T) {
 	task := spawnableTask(t, p, "in-progress")
 	b := &fakeBackend{name: "fake", findFound: true, findRef: "workspace:21"}
 
-	if _, err := p.Spawn(context.Background(), developer, b, task, t.TempDir(), ""); err != nil {
+	if _, err := p.Spawn(context.Background(), developer, b, task, t.TempDir(), "", false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -315,7 +315,7 @@ func TestSpawnStartsWhenReuseFindsNothing(t *testing.T) {
 	b := &fakeBackend{name: "fake", findFound: false, startRef: "workspace:10", confirmOK: true}
 	cwd := t.TempDir()
 
-	res, err := p.Spawn(context.Background(), developer, b, spawnableTask(t, p, "in-progress"), cwd, "")
+	res, err := p.Spawn(context.Background(), developer, b, spawnableTask(t, p, "in-progress"), cwd, "", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -334,7 +334,7 @@ func TestSpawnSkipsFindWhenInstanceIsNotReuse(t *testing.T) {
 	p := spawnProject(t)
 	b := &fakeBackend{name: "fake", startRef: "workspace:11"}
 
-	res, err := p.Spawn(context.Background(), developer, b, spawnableTask(t, p, "in-testing"), t.TempDir(), "")
+	res, err := p.Spawn(context.Background(), developer, b, spawnableTask(t, p, "in-testing"), t.TempDir(), "", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -351,7 +351,7 @@ func TestSpawnConfirmFailureIsNotFatal(t *testing.T) {
 	confirmErr := errors.New("could not read the screen")
 	b := &fakeBackend{name: "fake", startRef: "workspace:12", confirmOK: false, confirmErr: confirmErr}
 
-	res, err := p.Spawn(context.Background(), developer, b, spawnableTask(t, p, "in-progress"), t.TempDir(), "")
+	res, err := p.Spawn(context.Background(), developer, b, spawnableTask(t, p, "in-progress"), t.TempDir(), "", false)
 	if err != nil {
 		t.Fatalf("a confirm failure must not fail Spawn: %v", err)
 	}
@@ -364,7 +364,7 @@ func TestSpawnWritesThePromptAndTheLauncherScript(t *testing.T) {
 	p := spawnProject(t)
 	b := &fakeBackend{name: "fake", startRef: "workspace:13"}
 
-	res, err := p.Spawn(context.Background(), developer, b, spawnableTask(t, p, "in-progress"), t.TempDir(), "")
+	res, err := p.Spawn(context.Background(), developer, b, spawnableTask(t, p, "in-progress"), t.TempDir(), "", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -427,7 +427,7 @@ func TestSpawnUsesTheHarnessTheProfileNames(t *testing.T) {
 	b := &fakeBackend{name: "fake-backend", startRef: "workspace:1"}
 	task := mustCreate(t, p, "work")
 
-	res, err := p.Spawn(context.Background(), developer, b, task, t.TempDir(), "")
+	res, err := p.Spawn(context.Background(), developer, b, task, t.TempDir(), "", false)
 	if err != nil {
 		t.Fatal(err)
 	}

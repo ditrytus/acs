@@ -379,14 +379,15 @@ func (p *Project) resolveBackend(name string) (Backend, error) {
 // a task-scope agent type's own session, never the coordinator's or the
 // architect's. The working directory is t.Workdir, or the project's own
 // workdir (or its root, if that is unset too) when the task has none.
-// Starting a new session returns its session.spawned event as an
-// actionExtra, so it commits atomically with the action.ran event and the
-// move, the same as agents.close's session.closed events; finding one
-// records no such event, the same as [Project.Spawn] does not, but the
-// action.ran event itself names the session as "found", with its
-// reference, so a human or the coordinator reading the task's history knows
-// to wake it themselves: this action never does.
-func (p *Project) agentSpawnAction(_ Actor, t *Task, to string) (ActionRan, []actionExtra, error) {
+//
+// agentSpawnAction shares [Project.spawnSession] with [Project.Spawn]: by
+// the time it returns, a session it started is already recorded, under the
+// same per-task, per-agent lock that a concurrent acs spawn of the same task
+// would also wait on. It only adds the result to its own action.ran event,
+// naming the session as "started" or "found", with its reference, so a
+// human or the coordinator reading the task's history knows to wake it
+// themselves: this action never does.
+func (p *Project) agentSpawnAction(a Actor, t *Task, to string) (ActionRan, []actionExtra, error) {
 	w := p.Profile.Workflows[t.Workflow]
 	owner := w.Statuses[to].Owner
 	agent, ok := p.Profile.Agents[owner]
@@ -401,17 +402,14 @@ func (p *Project) agentSpawnAction(_ Actor, t *Task, to string) (ActionRan, []ac
 		cwd = p.workdirOrRoot()
 	}
 
-	res, err := p.doSpawn(context.Background(), p.chooseSpawnBackend(), &target, cwd, "")
+	res, err := p.spawnSession(context.Background(), a, p.chooseSpawnBackend(), &target, cwd, "", false)
 	if err != nil {
 		return ActionRan{}, nil, err
 	}
 	if res.Reused {
 		return ActionRan{Spawned: "found", SpawnRef: res.Ref}, nil, nil
 	}
-	extra := []actionExtra{{Type: TypeSessionSpawned, Data: SessionSpawned{
-		Agent: res.Plan.Agent, Name: res.Plan.SessionName, Backend: res.Backend, Ref: res.Ref,
-	}}}
-	return ActionRan{Spawned: "started", SpawnRef: res.Ref}, extra, nil
+	return ActionRan{Spawned: "started", SpawnRef: res.Ref}, nil, nil
 }
 
 // idParts splits a task ID into its lower-case prefix and its number, for
