@@ -17,6 +17,10 @@ import (
 	"github.com/ditrytus/acs/internal/profile"
 )
 
+// acsLinkPrefix is the prefix of every per-kind link variable that
+// [Project.probeEnv] sets; see [callerEnviron].
+const acsLinkPrefix = "ACS_LINK_"
+
 // defaultProbeTimeout is the time limit for the probe command of a trigger.
 const defaultProbeTimeout = 30 * time.Second
 
@@ -109,10 +113,10 @@ func (p *Project) Poll() (PollResult, error) {
 // the project root, with a time limit of [defaultProbeTimeout]. Its
 // environment has ACS_TASK, ACS_BOARD, ACS_STATUS (the current status of
 // t), ACS_STATUS_SINCE (RFC 3339, when t entered that status), and one
-// ACS_LINK_<KIND> for each link of t. Exit 0 means the trigger fired: the
-// first line of stdout is the evidence. Exit 1 means the event did not
-// occur. Each other exit code, or the time limit, is an error. It changes
-// nothing.
+// ACS_LINK_<KIND> for each link of t — and nothing else of that shape: see
+// [callerEnviron]. Exit 0 means the trigger fired: the first line of
+// stdout is the evidence. Exit 1 means the event did not occur. Each other
+// exit code, or the time limit, is an error. It changes nothing.
 func (p *Project) runProbe(t *Task, on string) (happened bool, evidence string, err error) {
 	path, err := p.Profile.TriggerProbePath(on)
 	if err != nil {
@@ -128,7 +132,7 @@ func (p *Project) runProbe(t *Task, on string) (happened bool, evidence string, 
 
 	cmd := exec.CommandContext(ctx, "sh", path)
 	cmd.Dir = p.Root
-	cmd.Env = append(os.Environ(), p.probeEnv(t)...)
+	cmd.Env = append(callerEnviron(), p.probeEnv(t)...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.WaitDelay = checkKillDelay
 	cmd.Cancel = func() error {
@@ -179,6 +183,30 @@ func (b *syncBuffer) Bytes() []byte {
 	return b.buf.Bytes()
 }
 
+// callerEnviron returns the process's own environment, with every variable
+// [probeEnv] sets for a task removed: ACS_STATUS, ACS_STATUS_SINCE and each
+// ACS_LINK_<KIND>. runProbe and runCheck build a probe's or a check's
+// environment by appending probeEnv(t) to this, rather than to
+// [os.Environ] directly, so a variable this process happens to carry from
+// a task of its own — for example its own PR link, when acs runs inside a
+// session that acs itself started — cannot show through as a stray fact of
+// a different task: probeEnv sets ACS_LINK_<KIND> only for a link the task
+// actually has, so a kind the task lacks would otherwise keep whatever
+// value the caller's environment held, with nothing appended after it to
+// override that value.
+func callerEnviron() []string {
+	base := os.Environ()
+	env := make([]string, 0, len(base))
+	for _, kv := range base {
+		name, _, _ := strings.Cut(kv, "=")
+		if name == "ACS_STATUS" || name == "ACS_STATUS_SINCE" || strings.HasPrefix(name, acsLinkPrefix) {
+			continue
+		}
+		env = append(env, kv)
+	}
+	return env
+}
+
 // probeEnv returns the extra environment of a run of a probe for task t, in
 // addition to ACS_TASK and ACS_BOARD.
 func (p *Project) probeEnv(t *Task) []string {
@@ -194,7 +222,7 @@ func (p *Project) probeEnv(t *Task) []string {
 	}
 	sort.Strings(kinds)
 	for _, k := range kinds {
-		env = append(env, "ACS_LINK_"+linkEnvName(k)+"="+t.Links[k])
+		env = append(env, acsLinkPrefix+linkEnvName(k)+"="+t.Links[k])
 	}
 	return env
 }

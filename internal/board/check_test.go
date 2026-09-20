@@ -153,8 +153,10 @@ func TestCheckValidatorFailRefusesMoveAndRecordsTheRun(t *testing.T) {
 // TestCheckEnvironmentHasStatusSinceAndLinks proves that a check validator's
 // command sees the same environment as a trigger's probe (d13): ACS_STATUS,
 // ACS_STATUS_SINCE and one ACS_LINK_<KIND> per link, in addition to
-// ACS_TASK and ACS_BOARD.
+// ACS_TASK and ACS_BOARD — the task's own values, not a different value
+// that the caller's own environment happens to carry.
 func TestCheckEnvironmentHasStatusSinceAndLinks(t *testing.T) {
+	t.Setenv("ACS_LINK_PR", "https://example.com/pr/leaked-from-caller")
 	cmd := `printf 'PR=%s SINCE=%s STATUS=%s TASK=%s BOARD=%s\n' "$ACS_LINK_PR" "$ACS_STATUS_SINCE" "$ACS_STATUS" "$ACS_TASK" "$ACS_BOARD"`
 	p := checkProject(t, cmd)
 	task := mustCreate(t, p, "work")
@@ -171,6 +173,26 @@ func TestCheckEnvironmentHasStatusSinceAndLinks(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := fmt.Sprintf("PR=https://example.com/pr/9 SINCE=%s STATUS=new TASK=%s BOARD=%s", since, task.ID, p.Root)
+	if got := checkRanEvent(t, p, task.ID).Output; got != want {
+		t.Errorf("check output = %q, want %q", got, want)
+	}
+}
+
+// TestCheckWithNoLinkLeavesTheEnvironmentVariableEmpty proves that a check
+// validator's command does not see a stray ACS_LINK_PR that the caller's
+// own environment happens to carry — for example, from a different task,
+// when acs runs inside a session that acs itself started — for a task that
+// has no pr link of its own.
+func TestCheckWithNoLinkLeavesTheEnvironmentVariableEmpty(t *testing.T) {
+	t.Setenv("ACS_LINK_PR", "https://example.com/pr/leaked-from-caller")
+	cmd := `printf 'PR=%s\n' "$ACS_LINK_PR"`
+	p := checkProject(t, cmd)
+	task := mustCreate(t, p, "work")
+
+	if _, err := p.MoveTask(coordinator, Move{ID: task.ID, To: "done"}); err != nil {
+		t.Fatal(err)
+	}
+	want := "PR="
 	if got := checkRanEvent(t, p, task.ID).Output; got != want {
 		t.Errorf("check output = %q, want %q", got, want)
 	}
