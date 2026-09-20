@@ -84,6 +84,10 @@ A move whose `note_mandatory` is true (see `GET /api/workflows` above) opens its
 
 A write's own answer decides what the page shows: success reloads every list and redraws; a refusal (status 409) shows the engine's own text in place, under the button that was clicked, unchanged.
 
+![The "Needs you" column: a session waiting for input in its own window, an unwatched agent, two open questions with answer boxes, tasks in the human's own statuses with their move buttons, and an open assumption with "acknowledge".](img/dashboard-needs-you-light-1600.png)
+
+![The drawer open on a task: its body, a blocked-by link, its session, its move buttons, an open assumption, the priority control, notes, and its history.](img/dashboard-drawer-light-1600.png)
+
 ## Write endpoints
 
 Every write endpoint acts as the actor `human`, through the same functions the CLI uses. On success, it returns status 200 with the full detail view of the task, the same shape as `GET /api/tasks/{id}`.
