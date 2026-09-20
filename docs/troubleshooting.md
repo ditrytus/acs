@@ -75,6 +75,7 @@ The exit code is 1 in every case, printed as `acs COMMAND: message`; see
 | `the log ends in a partial line` | A write stopped part way through, most often a crash. | Run `acs repair`. |
 | `sequence "N", expected "M": the log is not contiguous` | The log has a gap or is out of order — a sign of manual editing or corruption. | Restore from a checkpoint instead of editing the file by hand. |
 | `timed out waiting for the log lock` | Another process held the log lock too long. | Run the command again. |
+| `event N (TYPE): ... (BOARD.log line L)` | Folding the log failed at event N: no `acs` command writes a line its own fold would refuse, so this means a hand edit or a different `acs` version put it there. Every command that needs the current state fails the same way until it is gone. | Run `acs check --event N` to read the whole event, then restore from a checkpoint from before it, or fix the log by hand with a text editor and validate with `acs check`. |
 
 ## Profiles
 

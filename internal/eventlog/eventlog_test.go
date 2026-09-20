@@ -255,3 +255,57 @@ func TestRepairRemovesOnlyAPartialLastLine(t *testing.T) {
 		t.Errorf("a second Repair = %q, %v; want nothing", cut, err)
 	}
 }
+
+// TestLineNumberMatchesSequenceWithNoBlankLines proves the ordinary case: a
+// log that only [Log.Transact] ever wrote to has no blank lines, so the
+// seq-th event sits on physical line seq.
+func TestLineNumberMatchesSequenceWithNoBlankLines(t *testing.T) {
+	l := newLog(t)
+	appendOne(t, l)
+	appendOne(t, l)
+	appendOne(t, l)
+	for seq := 1; seq <= 3; seq++ {
+		line, err := l.LineNumber(seq)
+		if err != nil {
+			t.Fatalf("LineNumber(%d): %v", seq, err)
+		}
+		if line != seq {
+			t.Errorf("LineNumber(%d) = %d, want %d", seq, line, seq)
+		}
+	}
+}
+
+// TestLineNumberSkipsAHandWrittenBlankLine proves that LineNumber names the
+// true physical line, not the event's own count, once a hand edit has left
+// a blank line among real ones: the two numbers then differ.
+func TestLineNumberSkipsAHandWrittenBlankLine(t *testing.T) {
+	l := newLog(t)
+	appendOne(t, l)
+	f, err := os.OpenFile(l.Path(), os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.WriteString("\n"); err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+	appendOne(t, l)
+
+	line, err := l.LineNumber(2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if line != 3 {
+		t.Errorf("LineNumber(2) = %d, want 3 (line 2 is the blank one)", line)
+	}
+}
+
+// TestLineNumberOfAnAbsentSequenceIsAnError proves LineNumber refuses a
+// sequence the log does not have, instead of returning a wrong line.
+func TestLineNumberOfAnAbsentSequenceIsAnError(t *testing.T) {
+	l := newLog(t)
+	appendOne(t, l)
+	if _, err := l.LineNumber(2); err == nil {
+		t.Error("LineNumber of a sequence past the end of the log must be an error")
+	}
+}

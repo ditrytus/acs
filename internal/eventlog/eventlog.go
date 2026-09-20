@@ -357,6 +357,42 @@ func Validate(data []byte) (int, error) {
 	return len(events), err
 }
 
+// LineNumber returns the 1-based physical line, in the log file, that holds
+// the seq-th event in log order (1-based, the same number [Event.Seq] gives
+// once [Log.ReadAll] returns the event). A blank line, which a hand edit
+// can leave behind, is still a physical line but never an event, so the
+// two numbers can differ; LineNumber re-reads the file to find the true
+// one instead of assuming they match.
+func (l *Log) LineNumber(seq int) (int, error) {
+	f, err := l.open()
+	if err != nil {
+		return 0, err
+	}
+	defer f.Close()
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_SH); err != nil {
+		return 0, fmt.Errorf("lock %s: %w", l.path, err)
+	}
+	defer syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
+
+	br := bufio.NewReader(f)
+	count := 0
+	for n := 1; ; n++ {
+		line, err := br.ReadBytes('\n')
+		if len(bytes.TrimSpace(line)) > 0 {
+			count++
+			if count == seq {
+				return n, nil
+			}
+		}
+		if err == io.EOF {
+			return 0, fmt.Errorf("%s: no event with sequence %d", l.path, seq)
+		}
+		if err != nil {
+			return 0, err
+		}
+	}
+}
+
 // FormatSeq returns the sequence string for the number n.
 func FormatSeq(n int) string {
 	return fmt.Sprintf("%010d", n)

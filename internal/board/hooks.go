@@ -223,11 +223,7 @@ func (p *Project) RecordHook(a Actor, task string, kind harness.HookKind, data h
 	if timeout <= 0 {
 		timeout = HookLockTimeout
 	}
-	_, err := p.Log.TransactTimeout(timeout, func(events []eventlog.Event) ([]eventlog.Event, error) {
-		s, err := p.fold(events)
-		if err != nil {
-			return nil, err
-		}
+	_, err := p.transactTimeout(timeout, func(s *State) ([]eventlog.Event, error) {
 		if task != "" {
 			if _, err := s.Task(task); err != nil {
 				return nil, nil
@@ -258,7 +254,7 @@ func (p *Project) RecordUnwatched(a Actor) error {
 	if timeout <= 0 {
 		timeout = HookLockTimeout
 	}
-	_, err := p.Log.TransactTimeout(timeout, func(events []eventlog.Event) ([]eventlog.Event, error) {
+	_, err := p.transactTimeout(timeout, func(s *State) ([]eventlog.Event, error) {
 		e, err := p.event(a, TypeSessionUnwatched, "", SessionUnwatched{SessionID: a.Session})
 		if err != nil {
 			return nil, err

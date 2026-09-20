@@ -418,11 +418,7 @@ func (p *Project) PromptAck(a Actor, getenv func(string) string) (ok bool, err e
 		return false, nil
 	}
 
-	_, err = p.Log.Transact(func(events []eventlog.Event) ([]eventlog.Event, error) {
-		st, err := p.fold(events)
-		if err != nil {
-			return nil, err
-		}
+	_, err = p.transact(func(st *State) ([]eventlog.Event, error) {
 		if taskID != "" {
 			if _, err := st.Task(taskID); err != nil {
 				return nil, err
