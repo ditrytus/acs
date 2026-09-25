@@ -1024,6 +1024,7 @@ func checkProfileFile(path string) error {
 	fmt.Printf("profile %s: valid\n", prof.Name)
 	warnLegacyTransitions(prof, path)
 	warnUnsupportedCompactAt(prof)
+	warnUnsupportedQuestionsWindow(prof)
 	return nil
 }
 
@@ -1041,6 +1042,7 @@ func checkProject(dir string) error {
 	fmt.Printf("project %s, profile %s (%s): valid, %d tasks agree with it\n", p.Config.Name, p.Profile.Name, p.Profile.Path, len(s.Order))
 	warnLegacyTransitions(p.Profile, p.Profile.Path)
 	warnUnsupportedCompactAt(p.Profile)
+	warnUnsupportedQuestionsWindow(p.Profile)
 	if err := warnPlaceholders(p.Root); err != nil {
 		return err
 	}
@@ -1089,6 +1091,27 @@ func warnUnsupportedCompactAt(prof *profile.Profile) {
 		}
 		if _, _, ok := h.CompactAtEnv(*a.CompactAt); !ok {
 			fmt.Fprintf(os.Stderr, "acs check: warning: agents.%s: harness %q has no compact_at control; the field is ignored\n", name, h.Name())
+		}
+	}
+}
+
+// warnUnsupportedQuestionsWindow prints one warning to stderr for each agent
+// type whose profile sets questions: window but whose harness reports,
+// through [harness.Harness.HasQuestionTool], that it has no in-window
+// question tool at all: the field is not an error, only a tool to keep that
+// was never there to remove.
+func warnUnsupportedQuestionsWindow(prof *profile.Profile) {
+	for _, name := range prof.AgentNames() {
+		a := prof.Agents[name]
+		if !a.KeepsWindowQuestions() {
+			continue
+		}
+		h, err := harness.Get(prof.AgentHarnessName(name))
+		if err != nil {
+			continue // profile.Validate already reports an unknown harness
+		}
+		if !h.HasQuestionTool() {
+			fmt.Fprintf(os.Stderr, "acs check: warning: agents.%s: harness %q has no question tool to keep; the field is ignored\n", name, h.Name())
 		}
 	}
 }

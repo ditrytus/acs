@@ -72,7 +72,8 @@ func (p *Project) PlanStart(name, permissionMode string) (SpawnPlan, error) {
 			"ACS_PROMPT_HASH": hash,
 			"ACS_PROMPT_FILE": promptFile,
 		},
-		CompactAt: compactAt(agent),
+		CompactAt:        compactAt(agent),
+		KeepQuestionTool: agent.KeepsWindowQuestions(),
 	}, nil
 }
 

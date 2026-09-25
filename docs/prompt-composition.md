@@ -60,10 +60,11 @@ came before.
 
 This part is true of the coding agent that runs the session, not of ACS
 itself. It says how to message and list a different session, and how to
-keep a command running in the background. It also says that a task
-session has no in-window question tool. Each harness supplies its own
-text for each kind. See `internal/harness/claudecode/prompt_*.md` for
-Claude Code's own text.
+keep a command running in the background. It also says whether the
+session keeps or loses its in-window question tool — the agent type's
+own `questions:` field decides which. Each harness supplies both
+variants of its own text, for each kind. See
+`internal/harness/claudecode/prompt_*.md` for Claude Code's own text.
 
 ### 3. The three ownership rules
 

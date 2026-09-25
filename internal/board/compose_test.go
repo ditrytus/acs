@@ -115,6 +115,39 @@ func TestComposePromptSharedNotePrintedOnce(t *testing.T) {
 	}
 }
 
+// TestComposePromptQuestionsWindowGivesTheWindowVariant (ACS-95) proves
+// acceptance criterion 2: a composed prompt's own harness section is the
+// window variant for an agent type that sets questions: window, and the
+// ordinary variant for one that does not — testdata/spawn/profile.yaml's
+// tester and developer, the same fixture
+// [TestSpawnLauncherScriptKeepsTheInWindowQuestionToolForQuestionsWindow]
+// exercises end to end through the launcher script.
+func TestComposePromptQuestionsWindowGivesTheWindowVariant(t *testing.T) {
+	p := newProject(t, "testdata/spawn/profile.yaml")
+
+	tester, err := p.ComposePrompt("tester", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(tester.Text, "keeps its in-window question tool") {
+		t.Errorf("tester's composed prompt = %q, want the window variant of the harness section", tester.Text)
+	}
+	if strings.Contains(tester.Text, "no in-window question tool") {
+		t.Errorf("tester's composed prompt = %q, want no trace of the board variant", tester.Text)
+	}
+
+	developer, err := p.ComposePrompt("developer", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(developer.Text, "no in-window question tool") {
+		t.Errorf("developer's composed prompt = %q, want the board variant of the harness section: developer sets no questions: field", developer.Text)
+	}
+	if strings.Contains(developer.Text, "keeps its in-window question tool") {
+		t.Errorf("developer's composed prompt = %q, want no trace of the window variant", developer.Text)
+	}
+}
+
 // TestComposePromptUnknownPlaceholder proves that a placeholder the
 // generator does not know is an error naming it, not a token left in the
 // text a session would see.

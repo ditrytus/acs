@@ -57,21 +57,22 @@ func PermissionModes() []string {
 // [Project.PlanSpawn] resolves it from a task and its profile; nothing in it
 // is derived later.
 type SpawnPlan struct {
-	Title          string // the session's human title, for example "ACS-6 developer"
-	SessionName    string // the session's --name, for example "acs-acs-ACS-6-developer"
-	Agent          string // the agent type that owns the session
-	Cwd            string
-	Model          string
-	PermissionMode string
-	Harness        string // the name of the harness that runs this session
-	PromptFile     string // where the agent and activity prose is written
-	ScriptFile     string // where the launcher script is written
-	PromptText     string
-	PromptParts    []ComposedPart // PromptText's own parts, kept as the session's stale-prompt reference; see promptRefPath
-	PromptHash     string         // SHA-256 (hex) of PromptText; see ACS_PROMPT_HASH
-	Message        string
-	Env            map[string]string
-	CompactAt      int // the agent type's own compact_at, 0 if the profile sets none
+	Title            string // the session's human title, for example "ACS-6 developer"
+	SessionName      string // the session's --name, for example "acs-acs-ACS-6-developer"
+	Agent            string // the agent type that owns the session
+	Cwd              string
+	Model            string
+	PermissionMode   string
+	Harness          string // the name of the harness that runs this session
+	PromptFile       string // where the agent and activity prose is written
+	ScriptFile       string // where the launcher script is written
+	PromptText       string
+	PromptParts      []ComposedPart // PromptText's own parts, kept as the session's stale-prompt reference; see promptRefPath
+	PromptHash       string         // SHA-256 (hex) of PromptText; see ACS_PROMPT_HASH
+	Message          string
+	Env              map[string]string
+	CompactAt        int  // the agent type's own compact_at, 0 if the profile sets none
+	KeepQuestionTool bool // the agent type's own questions: window; see [harness.LaunchPlan.KeepQuestionTool]
 
 	// Group is the name of the workspace group this session's spawn should
 	// join, from [Config.GroupName]; "" if grouping is off for the chosen
@@ -187,7 +188,8 @@ func (p *Project) PlanSpawn(t *Task, cwd, permissionMode string) (SpawnPlan, err
 			"ACS_PROMPT_HASH": hash,
 			"ACS_PROMPT_FILE": promptFile,
 		},
-		CompactAt: compactAt(agent),
+		CompactAt:        compactAt(agent),
+		KeepQuestionTool: agent.KeepsWindowQuestions(),
 	}, nil
 }
 
@@ -706,13 +708,14 @@ func launcherScript(plan SpawnPlan) (string, error) {
 		return "", err
 	}
 	argv, err := h.Launch(harness.LaunchPlan{
-		SessionName:    plan.SessionName,
-		Title:          plan.Title,
-		Cwd:            plan.Cwd,
-		Model:          plan.Model,
-		PermissionMode: plan.PermissionMode,
-		PromptFile:     plan.PromptFile,
-		Message:        plan.Message,
+		SessionName:      plan.SessionName,
+		Title:            plan.Title,
+		Cwd:              plan.Cwd,
+		Model:            plan.Model,
+		PermissionMode:   plan.PermissionMode,
+		PromptFile:       plan.PromptFile,
+		Message:          plan.Message,
+		KeepQuestionTool: plan.KeepQuestionTool,
 	})
 	if err != nil {
 		return "", err

@@ -59,7 +59,9 @@ func (fakeHarness) DetectSession(getenv func(string) string) (string, bool) {
 	return id, true
 }
 
-func (fakeHarness) PromptSection(promptkind.Kind) (string, error) { return "", nil }
+func (fakeHarness) PromptSection(promptkind.Kind, bool) (string, error) { return "", nil }
+
+func (fakeHarness) HasQuestionTool() bool { return true }
 
 func (fakeHarness) HookDir(harness.HookKind) (string, error)    { return "", nil }
 func (fakeHarness) HookScriptName() string                      { return "" }
@@ -626,6 +628,32 @@ func TestSpawnLauncherScriptOmitsCompactAtWhenTheProfileSetsNone(t *testing.T) {
 	}
 	if strings.Contains(string(script), "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE") {
 		t.Errorf("script = %q, want no compact-at variable at all", script)
+	}
+}
+
+// TestSpawnLauncherScriptKeepsTheInWindowQuestionToolForQuestionsWindow
+// (ACS-95) proves the launcher script end to end for an agent type that
+// sets questions: window: testdata/spawn/profile.yaml's tester does, and
+// [TestSpawnWritesThePromptAndTheLauncherScript]'s own golden file already
+// proves developer, which sets none, keeps the --disallowedTools flag.
+func TestSpawnLauncherScriptKeepsTheInWindowQuestionToolForQuestionsWindow(t *testing.T) {
+	p := spawnProject(t)
+	b := &fakeBackend{name: "fake", startRef: "workspace:15"}
+
+	res, err := p.Spawn(context.Background(), developer, b, spawnableTask(t, p, "in-testing"), t.TempDir(), "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res.Plan.KeepQuestionTool {
+		t.Error("Plan.KeepQuestionTool = false, want true: tester's own profile entry sets questions: window")
+	}
+
+	script, err := os.ReadFile(res.Plan.ScriptFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(script), "--disallowedTools") {
+		t.Errorf("script = %q, want no --disallowedTools flag: tester keeps its in-window question tool", script)
 	}
 }
 

@@ -101,7 +101,7 @@ func (p *Project) composeParts(role string, refs []profile.StatusRef) ([]Compose
 	if err != nil {
 		return nil, err
 	}
-	harnessSection, err := h.PromptSection(kind)
+	harnessSection, err := h.PromptSection(kind, p.Profile.Agents[role].KeepsWindowQuestions())
 	if err != nil {
 		return nil, err
 	}

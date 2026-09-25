@@ -22,13 +22,14 @@ func (s stubHarness) DetectSession(getenv func(string) string) (string, bool) {
 	}
 	return s.session, true
 }
-func (stubHarness) HookDir(kind HookKind) (string, error)         { return string(kind), nil }
-func (stubHarness) HookScriptName() string                        { return "50-acs.sh" }
-func (stubHarness) DefaultHookDir() (string, error)               { return "", nil }
-func (stubHarness) HookScript(HookKind) ([]byte, error)           { return nil, nil }
-func (stubHarness) IsHookScript([]byte) bool                      { return false }
-func (stubHarness) ParseHook(HookKind, []byte) (HookData, error)  { return HookData{}, nil }
-func (stubHarness) PromptSection(promptkind.Kind) (string, error) { return "", nil }
+func (stubHarness) HookDir(kind HookKind) (string, error)               { return string(kind), nil }
+func (stubHarness) HookScriptName() string                              { return "50-acs.sh" }
+func (stubHarness) DefaultHookDir() (string, error)                     { return "", nil }
+func (stubHarness) HookScript(HookKind) ([]byte, error)                 { return nil, nil }
+func (stubHarness) IsHookScript([]byte) bool                            { return false }
+func (stubHarness) ParseHook(HookKind, []byte) (HookData, error)        { return HookData{}, nil }
+func (stubHarness) PromptSection(promptkind.Kind, bool) (string, error) { return "", nil }
+func (stubHarness) HasQuestionTool() bool                               { return false }
 func (stubHarness) RefuseStop(stdin []byte, reason string) ([]byte, bool, error) {
 	return nil, false, nil
 }

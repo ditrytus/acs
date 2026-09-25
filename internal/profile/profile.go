@@ -90,6 +90,21 @@ const (
 // CwdModes lists the known agent cwd values.
 var CwdModes = []string{CwdTask, CwdRoot}
 
+// Questions values that an [Agent] can declare. QuestionsBoard is the
+// default and today's behaviour: a session loses the harness's own
+// in-window question tool at launch, and can ask a human only through `acs
+// ask`, which the board shows. QuestionsWindow keeps the tool instead, for
+// an agent type a human means to talk to directly in its own window, such
+// as a design partner or an investigator; `acs ask` still works for it
+// too, for a question the human is not there to answer.
+const (
+	QuestionsBoard  = "board"
+	QuestionsWindow = "window"
+)
+
+// QuestionsModes lists the known agent questions values.
+var QuestionsModes = []string{QuestionsBoard, QuestionsWindow}
+
 // KnownActions lists the action names the engine parses. Some of them run
 // now; the others parse but refuse with "not implemented yet" until their
 // own task builds them.
@@ -176,7 +191,9 @@ type Tracker struct {
 // for a type whose sessions compact on their harness's own schedule; a
 // session's harness lowers its own auto-compact threshold to this percent
 // of its context, if it has a way to at all — see
-// [harness.Harness.CompactAtEnv].
+// [harness.Harness.CompactAtEnv]. Questions is [QuestionsBoard] or
+// [QuestionsWindow]; the empty value means [QuestionsBoard]. See
+// [Agent.KeepsWindowQuestions].
 type Agent struct {
 	Model      string `yaml:"model"`
 	Prompt     string `yaml:"prompt"`
@@ -187,6 +204,7 @@ type Agent struct {
 	Cwd        string `yaml:"cwd"`
 	Watch      bool   `yaml:"watch"`
 	CompactAt  *int   `yaml:"compact_at"`
+	Questions  string `yaml:"questions"`
 
 	// dir is the directory of the profile file, among an extends chain,
 	// that last set this agent type: [Profile.AgentPromptPath] resolves
@@ -212,6 +230,13 @@ func (a Agent) CwdMode() string {
 		return CwdTask
 	}
 	return a.Cwd
+}
+
+// KeepsWindowQuestions reports whether a's session keeps the harness's own
+// in-window question tool instead of losing it at launch: a's Questions is
+// [QuestionsWindow].
+func (a Agent) KeepsWindowQuestions() bool {
+	return a.Questions == QuestionsWindow
 }
 
 // A Resource is one shared resource type.
@@ -633,6 +658,9 @@ func (p *Profile) Validate() error {
 		}
 		if a.CompactAt != nil && (*a.CompactAt < 1 || *a.CompactAt > 100) {
 			add("agents.%s: compact_at must be a whole number from 1 to 100", name)
+		}
+		if a.Questions != "" && !slices.Contains(QuestionsModes, a.Questions) {
+			add("agents.%s: questions %q is not known (known: %s)", name, a.Questions, strings.Join(QuestionsModes, ", "))
 		}
 	}
 	if _, ok := p.Agents[ActorCoordinator]; !ok {
