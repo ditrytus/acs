@@ -870,35 +870,6 @@ svg.transitions-overlay text.edge-label {
   color: var(--text);
 }
 
-/* The chip action panel: a sibling of the selected chip, inside its own
-   status box's .chips flex container, wrapping onto its own line. */
-
-.chip-actions {
-  flex-basis: 100%;
-  padding: 0.5em;
-  border: 1px solid var(--accent);
-  border-radius: 0.4em;
-  background: var(--surface);
-  box-shadow: var(--shadow);
-}
-
-.chip-actions-loading {
-  color: var(--text-muted);
-  font-size: 0.85em;
-}
-
-.open-drawer-btn {
-  margin-top: 0.4em;
-  border: none;
-  background: none;
-  color: var(--accent);
-  cursor: pointer;
-  font: inherit;
-  font-size: 0.8em;
-  text-decoration: underline;
-  padding: 0;
-}
-
 /* The drawer. */
 
 #drawer-backdrop {
