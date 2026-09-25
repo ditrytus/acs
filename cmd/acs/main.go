@@ -40,9 +40,9 @@ var commands []command
 func init() {
 	commands = []command{
 		{"init", "--name N --prefix P --profile REF [--workdir DIR] [--knowledge DIR]", "Make a directory a project root, and, with --profile, a project profile that extends it", runInit},
-		{"create", "--title T [--type T] [--blocked-by IDS] [--body TEXT] [--priority N]", "Record a new task", runCreate},
-		{"edit", "ID [--title T] [--body B | --body-file F] [--blocked-by IDS | --add-blocker ID | --remove-blocker ID] [--priority N]", "Change the title, the body, the blockers or the priority of a task", runEdit},
-		{"list", "[-o table|yaml|json|csv|mermaid] [--full] [--all]", "Show all the tasks and their statuses", runList},
+		{"create", "--title T [--type T] [--blocked-by IDS] [--body TEXT] [--priority N] [--label NAME=VALUE]", "Record a new task", runCreate},
+		{"edit", "ID [--title T] [--body B | --body-file F] [--blocked-by IDS | --add-blocker ID | --remove-blocker ID] [--priority N] [--label NAME=VALUE] [--unlabel NAME]", "Change the title, the body, the blockers, the priority or the labels of a task", runEdit},
+		{"list", "[-o table|yaml|json|csv|mermaid] [--full] [--all] [--label NAME=VALUE]", "Show all the tasks and their statuses", runList},
 		{"show", "ID [-o text|yaml|json] [--history-full] [--sections LIST] [--color auto|always|never]", "Show one task and the transitions that you can do", runShow},
 		{"prompt", "ID | --role TYPE [--status S]", "Print the composed prompt of a task's owner, or of a role", runPrompt},
 		{"spawn", "ID [--cwd DIR] [--permission-mode MODE]", "Start, or reuse, the session that owns a task's current status", runSpawn},

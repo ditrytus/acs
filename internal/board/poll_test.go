@@ -407,6 +407,30 @@ exit 0`
 	}
 }
 
+// TestPollEnvironmentHasLabels proves acceptance criterion 2: a probe's
+// command sees one ACS_LABEL_<NAME> per label of the task, next to
+// ACS_LINK_<KIND>.
+func TestPollEnvironmentHasLabels(t *testing.T) {
+	probe := `printf 'INITIATIVE=%s\n' "$ACS_LABEL_INITIATIVE"
+exit 0`
+	p := pollProject(t, probe, "exit 1")
+	if _, err := p.CreateTask(human, NewTask{Title: "work", Type: "feature", Labels: map[string]string{"initiative": "acs-96"}}); err != nil {
+		t.Fatal(err)
+	}
+
+	res, err := p.Poll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Moved) != 1 {
+		t.Fatalf("Moved = %+v", res.Moved)
+	}
+	want := "INITIATIVE=acs-96"
+	if res.Moved[0].Evidence != want {
+		t.Errorf("evidence = %q, want %q", res.Moved[0].Evidence, want)
+	}
+}
+
 // TestPollWithNoLinkLeavesTheEnvironmentVariableEmpty proves that a probe
 // does not see a stray ACS_LINK_PR that the caller's own environment
 // happens to carry — for example, from a different task, when acs runs

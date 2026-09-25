@@ -42,7 +42,7 @@ Each transition has `name`, `from`, `to`, `restrict`, `trigger` (the name of an 
 
 ### `GET /api/tasks`
 
-One entry for each task, in the shape `acs list -o json` gives without `--full`. It has four more fields than the plain list view: `return_to` (the status a task returns to once its interrupt ends), `open_assumptions` (a count), `open_question` (the question, given only for a task in a decision interrupt), and `column` (the status the picture draws this task's chip under: `status` itself, unless `return_to` names one, for a task that waits in an interrupt).
+One entry for each task, in the shape `acs list -o json` gives without `--full` — `labels` (a task's `name: value` map from `acs create`/`acs edit --label`) among them, which the page's own label filter bar reads. It has four more fields than the plain list view: `return_to` (the status a task returns to once its interrupt ends), `open_assumptions` (a count), `open_question` (the question, given only for a task in a decision interrupt), and `column` (the status the picture draws this task's chip under: `status` itself, unless `return_to` names one, for a task that waits in an interrupt).
 
 A query parameter narrows the list. Its key must be one of the keys of `acs list --where`. Its value matches an exact value, the same way `acs list --status VALUE` does. A comma between values gives an OR.
 
@@ -98,6 +98,12 @@ A write's own answer decides what the page shows: success reloads every list and
 ![The "Needs you" column: a session waiting for input in its own window, an unwatched agent, two open questions with answer boxes, tasks in the human's own statuses with their move buttons, and an open assumption with "acknowledge".](img/dashboard-needs-you-light-1600.png)
 
 ![The drawer open on a task: its body, a blocked-by link, its session, its move buttons, an open assumption, the priority control, notes, and its history.](img/dashboard-drawer-light-1600.png)
+
+## Label filter
+
+Under the header's own controls, a bar lists every distinct `name=value` label seen across the project's tasks (the union of every `labels` map from `GET /api/tasks`), one pill each; it stays hidden while no task carries a label at all. Clicking a pill toggles it into the selection — several pills combine as an AND, the same as repeating `acs list --label` does — and a "clear" pill, shown only with a selection, empties it. Nothing here ever sends a request: it only changes what the page already loaded shows.
+
+A non-empty selection hides every chip whose own task does not carry every selected label, from the layered graph alike, and a count beside the bar (`N hidden`) says how many; the "Needs you" column and the header's own category counts are unaffected; a task chip's own move buttons work as before. The same selection also filters the event panel (below): an event whose own task does not carry every selected label is left out, the same as a hidden chip, while an event with no task (a project-scope one, such as `session.started` for the coordinator) always shows. This is a client-side filter only — there is no `label` query parameter on `GET /api/tasks` or `GET /api/events` — since the page already holds every task's full view once `GET /api/tasks` loads.
 
 ## Attention and the stream
 

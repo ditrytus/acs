@@ -14,7 +14,7 @@ import (
 // the task's own prose lists the names, because that is where the fields
 // already print in today's text output: a task's default view must stay
 // byte-identical to it.
-var showSections = []string{"header", "sessions", "links", "body", "notes", "transitions", "history"}
+var showSections = []string{"header", "sessions", "links", "labels", "body", "notes", "transitions", "history"}
 
 // isKnownSection reports whether name is one of [showSections].
 func isKnownSection(name string) bool {
@@ -82,6 +82,7 @@ var sectionFields = map[string][]string{
 	"body":        {"body"},
 	"notes":       {"last_note"},
 	"links":       {"links"},
+	"labels":      {"labels"},
 	"sessions":    {"sessions"},
 	"transitions": {"transitions"},
 	"history":     {"history"},

@@ -157,12 +157,14 @@ func runCreate(dir string, args []string) error {
 	var nt board.NewTask
 	var blocked string
 	var priority int
+	var label repeated
 	fs.StringVar(&nt.Title, "title", "", "task title")
 	fs.StringVar(&nt.Type, "type", "", "task type (can be empty if the profile has one task type)")
 	fs.StringVar(&nt.ID, "id", "", "task ID (default: the next free ID)")
 	fs.StringVar(&blocked, "blocked-by", "", "comma-separated IDs of the tasks that block this task")
 	fs.StringVar(&nt.Body, "body", "", "task description")
 	fs.IntVar(&priority, "priority", 0, "priority, a number where 1 is first")
+	fs.Var(&label, "label", "label NAME=VALUE to set (repeatable)")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
@@ -171,6 +173,10 @@ func runCreate(dir string, args []string) error {
 		nt.Title = strings.Join(pos, " ")
 	}
 	nt.BlockedBy = splitList(blocked)
+	nt.Labels, err = parseLabelPairs(label)
+	if err != nil {
+		return err
+	}
 	fs.Visit(func(f *flag.Flag) {
 		if f.Name == "priority" {
 			nt.Priority = &priority
@@ -188,6 +194,23 @@ func runCreate(dir string, args []string) error {
 	return afterWrite(p, true)
 }
 
+// parseLabelPairs parses each "NAME=VALUE" of pairs into a map. A pair with
+// no "=" is an error naming the flag that built pairs.
+func parseLabelPairs(pairs []string) (map[string]string, error) {
+	if len(pairs) == 0 {
+		return nil, nil
+	}
+	labels := make(map[string]string, len(pairs))
+	for _, pair := range pairs {
+		name, value, ok := strings.Cut(pair, "=")
+		if !ok {
+			return nil, fmt.Errorf("--label %q: want NAME=VALUE", pair)
+		}
+		labels[name] = value
+	}
+	return labels, nil
+}
+
 // repeated is a flag.Value that appends each occurrence of the flag, so
 // that a flag, for example --add-blocker, can take more than one value.
 type repeated []string
@@ -203,7 +226,7 @@ func runEdit(dir string, args []string) error {
 	fs := newFlags("edit")
 	var e board.Edit
 	var body, bodyFile, blockedBy, priority string
-	var addBlockers, removeBlockers repeated
+	var addBlockers, removeBlockers, label, unlabel repeated
 	fs.StringVar(&e.Title, "title", "", "new title")
 	fs.StringVar(&body, "body", "", "new body")
 	fs.StringVar(&bodyFile, "body-file", "", "file with the new body")
@@ -211,11 +234,13 @@ func runEdit(dir string, args []string) error {
 	fs.Var(&addBlockers, "add-blocker", "ID to add to the blocker list (repeatable)")
 	fs.Var(&removeBlockers, "remove-blocker", "ID to remove from the blocker list (repeatable)")
 	fs.StringVar(&priority, "priority", "", "priority, a number where 1 is first ('none' clears it)")
+	fs.Var(&label, "label", "label NAME=VALUE to set (repeatable)")
+	fs.Var(&unlabel, "unlabel", "label NAME to remove (repeatable)")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
 	}
-	if err := exactly(1, pos, "acs edit ID [--title T] [--body B | --body-file F] [--blocked-by IDS | --add-blocker ID | --remove-blocker ID] [--priority N]"); err != nil {
+	if err := exactly(1, pos, "acs edit ID [--title T] [--body B | --body-file F] [--blocked-by IDS | --add-blocker ID | --remove-blocker ID] [--priority N] [--label NAME=VALUE] [--unlabel NAME]"); err != nil {
 		return err
 	}
 	e.ID = pos[0]
@@ -253,6 +278,11 @@ func runEdit(dir string, args []string) error {
 			e.Priority = &n
 		}
 	}
+	e.Label, err = parseLabelPairs(label)
+	if err != nil {
+		return err
+	}
+	e.Unlabel = unlabel
 
 	p, a, err := loadWithActor(dir)
 	if err != nil {
@@ -273,8 +303,9 @@ func runList(dir string, args []string) error {
 	fs.StringVar(&output, "output", "", "same as -o")
 	full := fs.Bool("full", false, "yaml and json only: also include each task's body and history")
 	all := fs.Bool("all", false, "mermaid only: also show tasks whose category is done")
-	var where repeated
+	var where, label repeated
 	fs.Var(&where, "where", "filter: KEY=VALUE, KEY!=VALUE or KEY~TEXT (contains); repeatable (AND), a comma in VALUE means OR")
+	fs.Var(&label, "label", "filter: NAME=VALUE (that value) or NAME (any value); repeatable (AND)")
 	var status, owner, typ string
 	fs.StringVar(&status, "status", "", "same as --where status=VALUE")
 	fs.StringVar(&owner, "owner", "", "same as --where owner=VALUE")
@@ -289,6 +320,14 @@ func runList(dir string, args []string) error {
 	filters, err := parseWhereFlags(where, status, owner, typ)
 	if err != nil {
 		return err
+	}
+	labelFilters := make([]board.LabelFilter, 0, len(label))
+	for _, raw := range label {
+		f, err := board.ParseLabelFilter(raw)
+		if err != nil {
+			return err
+		}
+		labelFilters = append(labelFilters, f)
 	}
 
 	p, err := load(dir)
@@ -311,7 +350,7 @@ func runList(dir string, args []string) error {
 		if err != nil {
 			return err
 		}
-		if !ok {
+		if !ok || !board.MatchesAllLabels(labelFilters, v) {
 			continue
 		}
 		if !*full {
@@ -1251,6 +1290,20 @@ func linkList(links map[string]string) []string {
 	out := make([]string, len(kinds))
 	for i, k := range kinds {
 		out[i] = k + " " + links[k]
+	}
+	return out
+}
+
+// labelList returns a task's labels as "name=value" pairs, sorted by name.
+func labelList(labels map[string]string) []string {
+	names := make([]string, 0, len(labels))
+	for n := range labels {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	out := make([]string, len(names))
+	for i, n := range names {
+		out[i] = n + "=" + labels[n]
 	}
 	return out
 }

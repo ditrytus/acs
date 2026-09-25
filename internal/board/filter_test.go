@@ -247,3 +247,67 @@ func TestMatchesAllWhereIsAnAND(t *testing.T) {
 		t.Fatal("want the third filter to fail the AND")
 	}
 }
+
+func mustParseLabelFilter(t *testing.T, raw string) LabelFilter {
+	t.Helper()
+	f, err := ParseLabelFilter(raw)
+	if err != nil {
+		t.Fatalf("ParseLabelFilter(%q) err = %v", raw, err)
+	}
+	return f
+}
+
+func TestParseLabelFilterSplitsNameAndValue(t *testing.T) {
+	f := mustParseLabelFilter(t, "initiative=acs-96")
+	if f.Name != "initiative" || f.Value != "acs-96" || f.Any {
+		t.Errorf("ParseLabelFilter = %+v", f)
+	}
+	f = mustParseLabelFilter(t, "initiative")
+	if f.Name != "initiative" || !f.Any {
+		t.Errorf("ParseLabelFilter = %+v, want Any", f)
+	}
+}
+
+func TestParseLabelFilterRejectsABadName(t *testing.T) {
+	for _, raw := range []string{"Bad=x", "1nit=x", ""} {
+		if _, err := ParseLabelFilter(raw); err == nil {
+			t.Errorf("ParseLabelFilter(%q) must be refused", raw)
+		}
+	}
+}
+
+func TestLabelFilterMatch(t *testing.T) {
+	v := TaskView{Labels: map[string]string{"initiative": "acs-96"}}
+	if !mustParseLabelFilter(t, "initiative=acs-96").Match(v) {
+		t.Error("NAME=VALUE must match the exact value")
+	}
+	if mustParseLabelFilter(t, "initiative=other").Match(v) {
+		t.Error("NAME=VALUE must not match a different value")
+	}
+	if !mustParseLabelFilter(t, "initiative").Match(v) {
+		t.Error("NAME alone must match any value")
+	}
+	if mustParseLabelFilter(t, "repo").Match(v) {
+		t.Error("a name the task does not carry must not match")
+	}
+}
+
+// TestMatchesAllLabelsIsAnAND proves acceptance criterion 1: a filter with
+// two labels lists only tasks that carry both.
+func TestMatchesAllLabelsIsAnAND(t *testing.T) {
+	v := TaskView{Labels: map[string]string{"initiative": "acs-96", "repo": "acs"}}
+	both := []LabelFilter{mustParseLabelFilter(t, "initiative=acs-96"), mustParseLabelFilter(t, "repo=acs")}
+	if !MatchesAllLabels(both, v) {
+		t.Fatal("want both labels to match")
+	}
+
+	oneWrong := []LabelFilter{mustParseLabelFilter(t, "initiative=acs-96"), mustParseLabelFilter(t, "repo=other")}
+	if MatchesAllLabels(oneWrong, v) {
+		t.Fatal("want the second filter to fail the AND")
+	}
+
+	onlyOneLabel := TaskView{Labels: map[string]string{"initiative": "acs-96"}}
+	if MatchesAllLabels(both, onlyOneLabel) {
+		t.Fatal("want a task with only one of the two labels excluded")
+	}
+}

@@ -144,6 +144,42 @@ func TestRunShowLinksSection(t *testing.T) {
 	}
 }
 
+// TestRunShowLabelsSection proves that `acs show` carries a task's labels,
+// in its text section and its structured output.
+func TestRunShowLabelsSection(t *testing.T) {
+	p, root, id := outputFixture(t)
+	t.Setenv("ACS_AGENT", "developer")
+	if _, err := p.EditTask(board.Actor{Name: "developer"}, board.Edit{ID: id, Label: map[string]string{"initiative": "acs-96"}}); err != nil {
+		t.Fatal(err)
+	}
+
+	out, err := captureStdout(t, func() error { return runShow(root, []string{id}) })
+	if err != nil {
+		t.Fatalf("runShow err = %v", err)
+	}
+	if !strings.Contains(out, "labels initiative=acs-96") {
+		t.Errorf("expected a labels line in output:\n%s", out)
+	}
+
+	jsonOut, err := captureStdout(t, func() error {
+		return runShow(root, []string{id, "-o", "json", "--sections", "labels"})
+	})
+	if err != nil {
+		t.Fatalf("runShow err = %v", err)
+	}
+	var m map[string]any
+	if err := json.Unmarshal([]byte(jsonOut), &m); err != nil {
+		t.Fatalf("output did not parse as json: %v\n%s", err, jsonOut)
+	}
+	labels, ok := m["labels"].(map[string]any)
+	if !ok || labels["initiative"] != "acs-96" {
+		t.Errorf("labels filtered json = %v, want the initiative label", m)
+	}
+	if _, ok := m["id"]; ok {
+		t.Errorf("id must not be in a json view filtered to labels: %s", jsonOut)
+	}
+}
+
 // TestRunShowTransitionsSectionMarksATriggeredOneByTriggerNotByMove is
 // ACS-71's acceptance criterion 3: a triggered transition (review -> done
 // in the shipped example profile, on: pr-merged) prints as "by trigger

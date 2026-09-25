@@ -20,6 +20,14 @@ const state = {
   selectedTask: null, // the full `GET /api/tasks/{id}` view of selectedId, once loaded
   allDeps: false,
   drawerOpen: false,
+
+  // selectedLabels is the label filter bar's own selection: "name=value"
+  // keys ([labelKey]) built from labels actually seen on a task, never
+  // parsed back apart, so a value that itself contains "=" is never
+  // ambiguous. Non-empty, it hides every chip, and filters every event of
+  // the event panel, whose own task does not carry every selected label
+  // (an AND, the same as `acs list --label` — see [taskMatchesLabelFilter]).
+  selectedLabels: new Set(),
 };
 
 // ui holds transient, per-interaction state that a data refresh must not
@@ -405,6 +413,7 @@ function renderHeader() {
   }
 
   renderLegend();
+  renderLabelFilter();
   updateAttention();
 }
 
@@ -419,6 +428,110 @@ function renderLegend() {
       `<span>${OWNER_KIND_LABEL[kind]}</span>`;
     legend.appendChild(item);
   }
+}
+
+// --- label filter ----------------------------------------------------
+
+// labelKey returns the composite key [state.selectedLabels] holds for one
+// task's label: built once, here, from an already-split name and value,
+// and never parsed back apart — so a value that itself contains "=" is
+// never ambiguous with the name.
+function labelKey(name, value) {
+  return `${name}=${value}`;
+}
+
+// taskLabelKeys returns task's own labels as [labelKey] strings.
+function taskLabelKeys(task) {
+  return Object.entries(task.labels || {}).map(([name, value]) => labelKey(name, value));
+}
+
+// allLabelKeys returns every distinct label key across state.tasks,
+// sorted: the filter bar's own pill list.
+function allLabelKeys() {
+  const set = new Set();
+  for (const t of state.tasks || []) {
+    for (const k of taskLabelKeys(t)) set.add(k);
+  }
+  return [...set].sort();
+}
+
+// taskMatchesLabelFilter reports whether task carries every label of
+// state.selectedLabels (an AND, the same as `acs list --label` repeated) —
+// true with no selection at all.
+function taskMatchesLabelFilter(task) {
+  if (!state.selectedLabels.size) return true;
+  const keys = new Set(taskLabelKeys(task));
+  for (const k of state.selectedLabels) {
+    if (!keys.has(k)) return false;
+  }
+  return true;
+}
+
+// toggleLabelFilter adds or removes key from the selection, then redraws
+// the picture and the event panel — the same "a selected set filters
+// every chip and the event panel" [taskMatchesLabelFilter] and
+// [matchesEventFilters] each apply on their own side.
+function toggleLabelFilter(key) {
+  if (state.selectedLabels.has(key)) {
+    state.selectedLabels.delete(key);
+  } else {
+    state.selectedLabels.add(key);
+  }
+  render();
+  reloadEvents().catch((err) => console.error("acs dashboard: could not load events", err));
+}
+
+// renderLabelFilter rebuilds the filter bar's own pills from the labels
+// actually seen on state.tasks; the bar itself stays hidden while the
+// project has no labels at all. [updateLabelFilterHiddenCount], called
+// from [renderGraphs], sets the hidden-count badge beside it.
+function renderLabelFilter() {
+  const bar = document.getElementById("label-filter");
+  const pillsEl = document.getElementById("label-filter-pills");
+  if (!bar || !pillsEl) return;
+  const keys = allLabelKeys();
+  bar.hidden = keys.length === 0;
+  if (bar.hidden) return;
+
+  pillsEl.innerHTML = "";
+  for (const key of keys) {
+    const pill = document.createElement("button");
+    pill.type = "button";
+    pill.className = "label-filter-pill";
+    pill.textContent = key;
+    const selected = state.selectedLabels.has(key);
+    pill.classList.toggle("selected", selected);
+    pill.setAttribute("aria-pressed", String(selected));
+    pill.addEventListener("click", () => toggleLabelFilter(key));
+    pillsEl.appendChild(pill);
+  }
+  if (state.selectedLabels.size) {
+    const clear = document.createElement("button");
+    clear.type = "button";
+    clear.className = "label-filter-pill label-filter-clear";
+    clear.textContent = "clear";
+    clear.addEventListener("click", () => {
+      state.selectedLabels.clear();
+      render();
+      reloadEvents().catch((err) => console.error("acs dashboard: could not load events", err));
+    });
+    pillsEl.appendChild(clear);
+  }
+}
+
+// updateLabelFilterHiddenCount shows how many tasks the current label
+// selection hides from the picture — every chip [renderGraph] leaves out
+// of tasksByColumn — or hides the badge with no selection.
+function updateLabelFilterHiddenCount() {
+  const el = document.getElementById("label-filter-hidden");
+  if (!el) return;
+  if (!state.selectedLabels.size) {
+    el.hidden = true;
+    return;
+  }
+  const hidden = (state.tasks || []).filter((t) => !taskMatchesLabelFilter(t)).length;
+  el.hidden = hidden === 0;
+  el.textContent = `${hidden} hidden`;
 }
 
 function formatSince(iso) {
@@ -469,6 +582,7 @@ function renderGraphs() {
   ordered.forEach((wf, i) => {
     root.appendChild(renderGraph(wf, i > 0));
   });
+  updateLabelFilterHiddenCount();
 }
 
 function renderGraph(wf, compact) {
@@ -476,6 +590,7 @@ function renderGraph(wf, compact) {
   const tasksByColumn = new Map();
   for (const t of state.tasks) {
     if (t.workflow !== wf.name) continue;
+    if (!taskMatchesLabelFilter(t)) continue;
     const bucket = tasksByColumn.get(t.column) || [];
     bucket.push(t);
     tasksByColumn.set(t.column, bucket);
@@ -1794,11 +1909,23 @@ function eventsQueryURL(extra) {
   return `/api/events?${params.toString()}`;
 }
 
+// matchesEventFilters also applies the label filter bar's own selection
+// (state.selectedLabels), on top of the panel's task/actor/kind/search
+// filters: an event whose own task does not carry every selected label is
+// filtered out, the same as a hidden chip; an event with no task (a
+// project-scope one) always passes this part, since it names no task to
+// check. There is no server-side label query, so [reloadEvents] and
+// [loadOlderEvents] run this over what the server already sent, in
+// addition to the live stream ([onStreamEvent]).
 function matchesEventFilters(ev) {
   const f = eventPanel.filters;
   if (f.task.length && !f.task.includes(ev.task)) return false;
   if (f.actor.length && !f.actor.includes(ev.actor)) return false;
   if (f.kind.length && !f.kind.includes(ev.type)) return false;
+  if (state.selectedLabels.size && ev.task) {
+    const t = state.tasksById.get(ev.task);
+    if (!t || !taskMatchesLabelFilter(t)) return false;
+  }
   const search = eventPanel.search.trim().toLowerCase();
   if (search && !(ev.summary || "").toLowerCase().includes(search)) return false;
   return true;
@@ -1809,7 +1936,7 @@ function matchesEventFilters(ev) {
 // search change after that.
 async function reloadEvents() {
   const rows = await fetchJSON(eventsQueryURL({ before: EVENTS_SENTINEL, limit: EVENTS_PAGE_SIZE }));
-  eventPanel.events = rows.slice().reverse();
+  eventPanel.events = rows.filter(matchesEventFilters).reverse();
   eventPanel.oldestLoaded = rows.length ? rows[0].sequence : null;
   eventPanel.hasMore = rows.length === EVENTS_PAGE_SIZE;
   if (eventPanel.events.length) eventPanel.latest = eventPanel.events[0];
@@ -1826,7 +1953,7 @@ async function loadOlderEvents() {
   updateEventListFooter();
   try {
     const rows = await fetchJSON(eventsQueryURL({ before: eventPanel.oldestLoaded, limit: EVENTS_PAGE_SIZE }));
-    const older = rows.slice().reverse();
+    const older = rows.filter(matchesEventFilters).reverse();
     eventPanel.events = eventPanel.events.concat(older);
     eventPanel.oldestLoaded = rows.length ? rows[0].sequence : eventPanel.oldestLoaded;
     eventPanel.hasMore = rows.length === EVENTS_PAGE_SIZE;

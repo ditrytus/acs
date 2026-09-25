@@ -35,6 +35,9 @@ type TaskView struct {
 	// Links is the task's outside references, by kind, from acs link.
 	Links map[string]string `json:"links,omitempty" yaml:"links,omitempty"`
 
+	// Labels is the task's labels, by name, from acs create/edit --label.
+	Labels map[string]string `json:"labels,omitempty" yaml:"labels,omitempty"`
+
 	Sessions    []SessionView    `json:"sessions,omitempty" yaml:"sessions,omitempty"`
 	Transitions []TransitionView `json:"transitions,omitempty" yaml:"transitions,omitempty"`
 
@@ -151,6 +154,7 @@ func (p *Project) TaskView(s *State, t *Task, a *Actor) TaskView {
 		WaitsFor:  p.openBlockers(s, t),
 		LastNote:  t.LastNote,
 		Links:     t.Links,
+		Labels:    t.Labels,
 		Sessions:  sessionViews(t),
 		Body:      t.Body,
 		History:   historyViews(t.Events),

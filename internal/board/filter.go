@@ -222,3 +222,45 @@ func MatchesAllWhere(filters []WhereFilter, v TaskView) (bool, error) {
 	}
 	return true, nil
 }
+
+// A LabelFilter is one `acs list --label` clause: NAME=VALUE matches a task
+// whose label NAME is exactly VALUE; NAME alone matches a task that carries
+// NAME with any value.
+type LabelFilter struct {
+	Name  string
+	Value string
+	Any   bool // true if the clause named no value: NAME alone
+}
+
+// ParseLabelFilter parses one --label clause: NAME=VALUE or NAME. name must
+// match [labelNamePattern].
+func ParseLabelFilter(raw string) (LabelFilter, error) {
+	name, value, hasValue := strings.Cut(raw, "=")
+	if !labelNamePattern.MatchString(name) {
+		return LabelFilter{}, fmt.Errorf("label name %q must be a lower-case word matching %s", name, labelNamePattern)
+	}
+	if !hasValue {
+		return LabelFilter{Name: name, Any: true}, nil
+	}
+	return LabelFilter{Name: name, Value: value}, nil
+}
+
+// Match reports whether v carries f's label: any value if f.Any, else
+// exactly f.Value.
+func (f LabelFilter) Match(v TaskView) bool {
+	got, ok := v.Labels[f.Name]
+	if !ok {
+		return false
+	}
+	return f.Any || got == f.Value
+}
+
+// MatchesAllLabels reports whether v carries every label of filters (AND).
+func MatchesAllLabels(filters []LabelFilter, v TaskView) bool {
+	for _, f := range filters {
+		if !f.Match(v) {
+			return false
+		}
+	}
+	return true
+}

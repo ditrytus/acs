@@ -74,6 +74,7 @@ var eventTypeSubjectRules = map[string]eventTypeSubjectRule{
 	TypeCheckRan:            {needsSubject: true},
 	TypeActionRan:           {needsSubject: true},
 	TypeTaskLinked:          {needsSubject: true},
+	TypeTaskLabeled:         {needsSubject: true},
 
 	// project.created and session.unwatched have no case in State.apply at
 	// all, so any subject folds.

@@ -198,6 +198,45 @@ func TestCheckWithNoLinkLeavesTheEnvironmentVariableEmpty(t *testing.T) {
 	}
 }
 
+// TestCheckEnvironmentHasLabels proves acceptance criterion 2: a check
+// validator's command sees one ACS_LABEL_<NAME> per label of the task, next
+// to ACS_LINK_<KIND>.
+func TestCheckEnvironmentHasLabels(t *testing.T) {
+	cmd := `printf 'INITIATIVE=%s\n' "$ACS_LABEL_INITIATIVE"`
+	p := checkProject(t, cmd)
+	task, err := p.CreateTask(human, NewTask{Title: "work", Type: "feature", Labels: map[string]string{"initiative": "acs-96"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := p.MoveTask(coordinator, Move{ID: task.ID, To: "done"}); err != nil {
+		t.Fatal(err)
+	}
+	want := "INITIATIVE=acs-96"
+	if got := checkRanEvent(t, p, task.ID).Output; got != want {
+		t.Errorf("check output = %q, want %q", got, want)
+	}
+}
+
+// TestCheckWithNoLabelLeavesTheEnvironmentVariableEmpty proves acceptance
+// criterion 2's other half: a check validator's command never sees a stray
+// ACS_LABEL_INITIATIVE that the caller's own environment happens to carry,
+// for a task with no such label of its own.
+func TestCheckWithNoLabelLeavesTheEnvironmentVariableEmpty(t *testing.T) {
+	t.Setenv("ACS_LABEL_INITIATIVE", "leaked-from-a-different-task")
+	cmd := `printf 'INITIATIVE=%s\n' "$ACS_LABEL_INITIATIVE"`
+	p := checkProject(t, cmd)
+	task := mustCreate(t, p, "work")
+
+	if _, err := p.MoveTask(coordinator, Move{ID: task.ID, To: "done"}); err != nil {
+		t.Fatal(err)
+	}
+	want := "INITIATIVE="
+	if got := checkRanEvent(t, p, task.ID).Output; got != want {
+		t.Errorf("check output = %q, want %q", got, want)
+	}
+}
+
 // TestCheckCommandPathBesideTheProfileResolves proves that a check
 // command's first word, when it names a file relative to the directory of
 // the profile file, resolves there, the same as a trigger's probe path —

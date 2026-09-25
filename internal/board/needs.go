@@ -162,7 +162,7 @@ func writeAssumption(b *strings.Builder, oa openTaskAssumption) {
 // its trigger makes that move, not a human.
 func (p *Project) writeNeedsBlock(b *strings.Builder, s *State, t *Task) {
 	st := p.Status(t)
-	fmt.Fprintf(b, "### %s %s\n", t.ID, cell(t.Title))
+	fmt.Fprintf(b, "### %s %s%s\n", t.ID, cell(t.Title), labelsSuffix(t.Labels))
 	fmt.Fprintf(b, "`%s` since %s\n\n", t.Status, stamp(t.Since))
 	if st.Needs != "" {
 		fmt.Fprintf(b, "%s\n\n", st.Needs)

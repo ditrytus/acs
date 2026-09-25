@@ -21,6 +21,10 @@ import (
 // [Project.probeEnv] sets; see [callerEnviron].
 const acsLinkPrefix = "ACS_LINK_"
 
+// acsLabelPrefix is the prefix of every per-name label variable that
+// [Project.probeEnv] sets; see [callerEnviron].
+const acsLabelPrefix = "ACS_LABEL_"
+
 // defaultProbeTimeout is the time limit for the probe command of a trigger.
 const defaultProbeTimeout = 30 * time.Second
 
@@ -112,11 +116,12 @@ func (p *Project) Poll() (PollResult, error) {
 // runProbe runs the probe of the trigger named on for task t: `sh PATH`, in
 // the project root, with a time limit of [defaultProbeTimeout]. Its
 // environment has ACS_TASK, ACS_BOARD, ACS_STATUS (the current status of
-// t), ACS_STATUS_SINCE (RFC 3339, when t entered that status), and one
-// ACS_LINK_<KIND> for each link of t — and nothing else of that shape: see
-// [callerEnviron]. Exit 0 means the trigger fired: the first line of
-// stdout is the evidence. Exit 1 means the event did not occur. Each other
-// exit code, or the time limit, is an error. It changes nothing.
+// t), ACS_STATUS_SINCE (RFC 3339, when t entered that status), one
+// ACS_LINK_<KIND> for each link of t, and one ACS_LABEL_<NAME> for each
+// label of t — and nothing else of either shape: see [callerEnviron]. Exit
+// 0 means the trigger fired: the first line of stdout is the evidence.
+// Exit 1 means the event did not occur. Each other exit code, or the time
+// limit, is an error. It changes nothing.
 func (p *Project) runProbe(t *Task, on string) (happened bool, evidence string, err error) {
 	path, err := p.Profile.TriggerProbePath(on)
 	if err != nil {
@@ -184,22 +189,24 @@ func (b *syncBuffer) Bytes() []byte {
 }
 
 // callerEnviron returns the process's own environment, with every variable
-// [probeEnv] sets for a task removed: ACS_STATUS, ACS_STATUS_SINCE and each
-// ACS_LINK_<KIND>. runProbe and runCheck build a probe's or a check's
-// environment by appending probeEnv(t) to this, rather than to
-// [os.Environ] directly, so a variable this process happens to carry from
-// a task of its own — for example its own PR link, when acs runs inside a
-// session that acs itself started — cannot show through as a stray fact of
-// a different task: probeEnv sets ACS_LINK_<KIND> only for a link the task
-// actually has, so a kind the task lacks would otherwise keep whatever
-// value the caller's environment held, with nothing appended after it to
-// override that value.
+// [probeEnv] sets for a task removed: ACS_STATUS, ACS_STATUS_SINCE, each
+// ACS_LINK_<KIND> and each ACS_LABEL_<NAME>. runProbe and runCheck build a
+// probe's or a check's environment by appending probeEnv(t) to this, rather
+// than to [os.Environ] directly, so a variable this process happens to
+// carry from a task of its own — for example its own PR link, when acs
+// runs inside a session that acs itself started — cannot show through as a
+// stray fact of a different task: probeEnv sets ACS_LINK_<KIND> and
+// ACS_LABEL_<NAME> only for a link or a label the task actually has, so a
+// kind or a name the task lacks would otherwise keep whatever value the
+// caller's environment held, with nothing appended after it to override
+// that value.
 func callerEnviron() []string {
 	base := os.Environ()
 	env := make([]string, 0, len(base))
 	for _, kv := range base {
 		name, _, _ := strings.Cut(kv, "=")
-		if name == "ACS_STATUS" || name == "ACS_STATUS_SINCE" || strings.HasPrefix(name, acsLinkPrefix) {
+		if name == "ACS_STATUS" || name == "ACS_STATUS_SINCE" ||
+			strings.HasPrefix(name, acsLinkPrefix) || strings.HasPrefix(name, acsLabelPrefix) {
 			continue
 		}
 		env = append(env, kv)
@@ -224,11 +231,19 @@ func (p *Project) probeEnv(t *Task) []string {
 	for _, k := range kinds {
 		env = append(env, acsLinkPrefix+linkEnvName(k)+"="+t.Links[k])
 	}
+	names := make([]string, 0, len(t.Labels))
+	for n := range t.Labels {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	for _, n := range names {
+		env = append(env, acsLabelPrefix+linkEnvName(n)+"="+t.Labels[n])
+	}
 	return env
 }
 
-// linkEnvName returns the ACS_LINK_<KIND> suffix for a link kind, for
-// example "PR" for "pr".
+// linkEnvName returns the ACS_LINK_<KIND> or ACS_LABEL_<NAME> suffix for a
+// link kind or a label name, for example "PR" for "pr".
 func linkEnvName(kind string) string {
 	return strings.ToUpper(strings.ReplaceAll(kind, "-", "_"))
 }
