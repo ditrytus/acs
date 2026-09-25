@@ -63,13 +63,13 @@ func (p *Project) needsYou(s *State) string {
 	return b.String()
 }
 
-// unwatchedLines returns the "Unwatched" subsection of "Needs you": one
-// line for each watching agent type ([profile.Agent.Watch]) whose most
-// recent session.unwatched event has no live wait now. The log never
-// records a wait armed again — nothing un-happens in an append-only log —
-// so this checks [Project.LiveWaitForAgent] fresh at render time instead of
-// folding the answer into [State]: a line goes away the moment a wait is
-// live again, with no new event needed.
+// unwatchedLines returns the "Unwatched" subsection of "Needs you": one line
+// for each watching agent type ([profile.Agent.Watch]) whose last turn ended
+// with no wait armed ([Project.unwatchedSince]) and has no live wait now.
+// The log never records a wait armed again — nothing un-happens in an
+// append-only log — so this checks [Project.LiveWaitForAgent] fresh at
+// render time instead of folding the answer into [State]: a line goes away
+// the moment a wait is live again, with no new event needed.
 func (p *Project) unwatchedLines(s *State) string {
 	since := p.unwatchedSince(s)
 	if len(since) == 0 {
@@ -95,18 +95,33 @@ func (p *Project) unwatchedLines(s *State) string {
 	return "### Unwatched\n\n" + b.String() + "\n"
 }
 
-// unwatchedSince maps each watching agent type ([profile.Agent.Watch]) that
-// has a session.unwatched event to the time of its most recent one.
-// [unwatchedLines] and [Project.NeedsYouView] both filter this by
+// unwatchedSince maps each watching agent type ([profile.Agent.Watch]) whose
+// most recent turn-end event — session.started, session.stopped,
+// session.ended or session.unwatched — is a session.unwatched, to that
+// event's time: the moment its last turn ended with no wait armed. A later
+// session.stopped clears the entry: paired with no session.unwatched, it
+// means the turn it ended had a wait armed. A later session.ended clears it
+// too: the session itself is gone, with nothing left to watch for. A later
+// session.started also clears it: a new session starts with no history.
+// [unwatchedLines] and [Project.NeedsYouView] both filter this further by
 // [Project.LiveWaitForAgent] at render time, since a live wait is not folded
 // into [State].
 func (p *Project) unwatchedSince(s *State) map[string]time.Time {
 	since := map[string]time.Time{}
 	for _, e := range s.Events {
-		if e.ShortType() != TypeSessionUnwatched || !p.Profile.Agents[e.Actor].Watch {
+		switch e.ShortType() {
+		case TypeSessionStarted, TypeSessionStopped, TypeSessionEnded, TypeSessionUnwatched:
+		default:
 			continue
 		}
-		since[e.Actor] = e.Time
+		if !p.Profile.Agents[e.Actor].Watch {
+			continue
+		}
+		if e.ShortType() == TypeSessionUnwatched {
+			since[e.Actor] = e.Time
+		} else {
+			delete(since, e.Actor)
+		}
 	}
 	return since
 }
