@@ -72,7 +72,7 @@ A stream of server-sent events. One `data: ...` line for each new log event, in 
 
 ### `POST /api/sessions/focus`
 
-Body: `{"task", "agent"}`. It runs the backend's own focus operation for that task's own live session of that agent — cmux selects its workspace, so the human's window comes to the front — and answers `{"ok": true}` on success. It changes nothing on the board: no event, no lock.
+Body: `{"task", "agent"}`. It runs the backend's own focus operation for that task's own live session of that agent — cmux selects its workspace, then raises its own window, so it comes to the front for the human — and answers `{"ok": true}` on success. It changes nothing on the board: no event, no lock.
 
 An unknown task gives status 404, the same as `GET /api/tasks/{id}`. A refusal past that gives status 409 with `{"error": "..."}`, the same as a write endpoint: no live session for that agent, or a backend with no way to bring a window to the front at all — a plain terminal window, or `ACS_BACKEND=none`, always refuses this way. `can_focus` on the session (`GET /api/tasks/{id}`) is false for such a backend, so the page never shows the button in the first place.
 
@@ -136,7 +136,7 @@ One line at the bottom shows the latest event, live. Clicking it pulls up a pane
 
 ### Jump to a window
 
-A live session with a recorded backend reference gets a "jump to a window" button, on its own badge and in the drawer's own session row (see `can_focus`, `GET /api/tasks/{id}` above, and `POST /api/sessions/focus` above). Clicking it brings that session's own window to the front, on this machine, and changes nothing on the board.
+A live session with a recorded backend reference gets a "jump to a window" button, on its own badge and in the drawer's own session row (see `can_focus`, `GET /api/tasks/{id}` above, and `POST /api/sessions/focus` above). Clicking it brings that session's own window to the front, on this machine, and changes nothing on the board. A refusal (status 409) shows the engine's own text beside the button that was clicked, the same as a refused move, but clears itself after a few seconds instead of waiting for the next click — nothing else about a focus button ever revisits it.
 
 ![The drawer's own session row, with the "jump to window" button next to a live, cmux-backed session.](img/dashboard-focus-button-light-1600.png)
 

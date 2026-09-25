@@ -250,7 +250,8 @@ type Backend interface {
 // A Focuser is the optional part of a [Backend] that can bring an existing
 // session's own window to the front, for the dashboard's "jump to a
 // window" button (D23, ACS-75). [CmuxBackend] implements it, by selecting
-// the session's own workspace; [TerminalBackend] and [NoneBackend] do not,
+// the session's own workspace and raising cmux's own window with it;
+// [TerminalBackend] and [NoneBackend] do not,
 // since neither has a way to bring a window to the front by reference — the
 // same reason neither can [Backend.Find] by title. [Project.Focus] and
 // [Project.CanFocus] type-assert a resolved [Backend] for this interface,

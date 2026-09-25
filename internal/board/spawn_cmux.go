@@ -189,10 +189,22 @@ func (c CmuxBackend) Find(ctx context.Context, title string) (string, bool, erro
 	return "", false, nil
 }
 
-// Focus selects ref's own workspace, bringing it to the front: cmux's own
-// window comes forward with it. See [Focuser].
+// Focus selects ref's own workspace, then raises the window that holds it
+// (ACS-97): selecting alone changes cmux's own data but leaves the human
+// looking at whatever else was frontmost. --json on the select itself names
+// the window, so the raise never needs a listing of its own. See [Focuser].
 func (c CmuxBackend) Focus(ctx context.Context, ref string) error {
-	_, err := c.run(ctx, "select-workspace", "--workspace", ref)
+	out, err := c.run(ctx, "select-workspace", "--workspace", ref, "--json")
+	if err != nil {
+		return err
+	}
+	var selected struct {
+		WindowRef string `json:"window_ref"`
+	}
+	if err := json.Unmarshal([]byte(out), &selected); err != nil {
+		return fmt.Errorf("select-workspace --json: %w", err)
+	}
+	_, err = c.run(ctx, "focus-window", "--window", selected.WindowRef)
 	return err
 }
 

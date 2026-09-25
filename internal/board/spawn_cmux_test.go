@@ -59,26 +59,66 @@ func TestCmuxBackendFind(t *testing.T) {
 }
 
 func TestCmuxBackendFocus(t *testing.T) {
-	var gotArgs []string
+	var calls [][]string
 	b := CmuxBackend{run: func(_ context.Context, args ...string) (string, error) {
-		gotArgs = args
+		calls = append(calls, args)
+		if args[0] == "select-workspace" {
+			return `{"window_ref":"window:1","workspace_ref":"workspace:12"}`, nil
+		}
 		return "", nil
 	}}
 	if err := b.Focus(context.Background(), "workspace:12"); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"select-workspace", "--workspace", "workspace:12"}
-	if strings.Join(gotArgs, " ") != strings.Join(want, " ") {
-		t.Errorf("Focus ran %v, want %v", gotArgs, want)
+	want := [][]string{
+		{"select-workspace", "--workspace", "workspace:12", "--json"},
+		{"focus-window", "--window", "window:1"},
+	}
+	if len(calls) != len(want) {
+		t.Fatalf("Focus ran %d cmux calls, want %d: %v", len(calls), len(want), calls)
+	}
+	for i := range want {
+		if strings.Join(calls[i], " ") != strings.Join(want[i], " ") {
+			t.Errorf("call %d = %v, want %v", i, calls[i], want[i])
+		}
 	}
 }
 
-func TestCmuxBackendFocusPropagatesAnError(t *testing.T) {
-	b := CmuxBackend{run: func(context.Context, ...string) (string, error) {
-		return "", errors.New("no such workspace")
+// TestCmuxBackendFocusStopsAtARefusedSelect checks that a select-workspace
+// failure comes back as Focus's own error, in cmux's own text, and that
+// Focus never goes on to raise a window over a workspace it could not even
+// select.
+func TestCmuxBackendFocusStopsAtARefusedSelect(t *testing.T) {
+	raised := false
+	b := CmuxBackend{run: func(_ context.Context, args ...string) (string, error) {
+		if args[0] == "select-workspace" {
+			return "", errors.New("no such workspace")
+		}
+		raised = true
+		return "", nil
 	}}
-	if err := b.Focus(context.Background(), "workspace:99"); err == nil {
-		t.Error("Focus must propagate the backend's own error")
+	err := b.Focus(context.Background(), "workspace:99")
+	if err == nil || !strings.Contains(err.Error(), "no such workspace") {
+		t.Errorf("Focus err = %v, want it to name the select's own error", err)
+	}
+	if raised {
+		t.Error("Focus must not raise a window once the select itself failed")
+	}
+}
+
+// TestCmuxBackendFocusPropagatesTheRaisesError checks that a selected
+// workspace whose window will not raise still reports cmux's own error
+// text, not a generic one.
+func TestCmuxBackendFocusPropagatesTheRaisesError(t *testing.T) {
+	b := CmuxBackend{run: func(_ context.Context, args ...string) (string, error) {
+		if args[0] == "select-workspace" {
+			return `{"window_ref":"window:1"}`, nil
+		}
+		return "", errors.New("no such window")
+	}}
+	err := b.Focus(context.Background(), "workspace:12")
+	if err == nil || !strings.Contains(err.Error(), "no such window") {
+		t.Errorf("Focus err = %v, want it to name the raise's own error", err)
 	}
 }
 
