@@ -2,11 +2,11 @@
 
 `acs dashboard [--port N] [--open]` starts a small HTTP server for one project. It is for the human only. This page lists the API in full. See [the command reference](command-reference.md#acs-dashboard) for the command itself.
 
-`GET /` serves the page: the workflow drawn as a layered graph, each task a chip inside its status, live over one event stream. Selecting a chip shows the moves open from its status as buttons beside it; the drawer opens the full detail of a task, with every action on it; a column on the right, "Needs you", lists what wants the human across the whole project. It also gets the human's attention: a count on the tab, a notification, and a panel with the full event stream — see [Attention and the stream](#attention-and-the-stream). See [img/dashboard-picture-light-1600.png](img/dashboard-picture-light-1600.png) for the picture alone, and [img/dashboard-acting-light-1600.png](img/dashboard-acting-light-1600.png) for a task selected with its buttons open.
+`GET /` serves the page: the workflow drawn as a layered graph, each task a chip inside its status, live over one event stream. A click on a chip selects it and opens the drawer: the full detail of the task, with every action on it; a column on the right, "Needs you", lists what wants the human across the whole project. It also gets the human's attention: a count on the tab, a notification, and a panel with the full event stream — see [Attention and the stream](#attention-and-the-stream). See [img/dashboard-picture-light-1600.png](img/dashboard-picture-light-1600.png) for the picture alone, and [img/dashboard-acting-light-1600.png](img/dashboard-acting-light-1600.png) for a task selected with its drawer open.
 
 ![The dashboard's picture: two workflows, each a layered graph of status boxes with task chips inside them, a shelf of frozen statuses below the path, and collapsed done/dropped counts.](img/dashboard-picture-light-1600.png)
 
-![The dashboard acting on a task: a selected chip with its move buttons open, one of them showing a note box with a refusal from a failed check underneath it.](img/dashboard-acting-light-1600.png)
+![The dashboard acting on a task: the drawer open on a selected chip, with its move buttons, one of them showing a note box with a refusal from a failed check underneath it.](img/dashboard-acting-light-1600.png)
 
 ## Bind and start
 
@@ -83,15 +83,17 @@ The page: the project's own workflows, each drawn as a layered graph, with every
 A handful of query parameters, each read-only — none of them ever sends a write of its own, only a human's own later click does:
 
 - `?theme=dark` or `?theme=light` overrides the browser's own light/dark preference.
-- `?select=ID` selects a task once the first load finishes, as if its chip had been clicked.
-- `&drawer=1`, with `select`, also opens the drawer; `&open_move=NAME`, with `select`, opens the note box of transition `NAME` of the selected task, as if its "+ note" or "note…" control had been clicked.
+- `?select=ID` selects a task once the first load finishes and opens its drawer, as if its chip had been clicked; `&drawer=0`, with `select`, keeps the drawer closed instead.
+- `&open_move=NAME`, with `select`, opens the note box of transition `NAME` of the selected task, as if its "+ note" or "note…" control had been clicked.
 - `&events=1` opens the event panel, as if the bar at the bottom had been clicked; `&expand_event=SEQ`, with it, also opens that event's own output, as if its own row had been clicked.
 
 ## Acting on the page
 
-Selecting a chip (a click, or the arrow keys) shows the moves open from the task's status as buttons beside it, named by their transition, in the profile's own declared order; a blocked one is disabled, with the engine's own reason shown under it. A triggered transition is never a button: it shows as "happens by itself: TRIGGER" instead, since only a poll of its trigger makes that move. A task in a decision interrupt gets an answer box instead of a move button; asking is not a human action from the dashboard, so an `ask` or `ask --blocked-by` option is never shown.
+A click on a chip selects it and opens the drawer; a second click on the already-selected chip clears the selection and closes the drawer again. The arrow keys move the selection from chip to chip without opening the drawer, so paging through the graph never pulls it open on its own; Enter opens the drawer on the selected chip, and Escape closes it. The chips themselves never move when the selection changes — nothing beside a chip grows or shrinks to show it is selected.
 
-A move whose `note_mandatory` is true (see `GET /api/workflows` above) opens its note box the moment its button is clicked, and does not send until the box has text. Every other move can still take an optional note, behind a small "+ note" control. Enter opens the drawer on the selected task; Escape closes it. The drawer repeats the same buttons, plus the priority control, the note box, the task's open assumptions with "acknowledge", and — the drawer only — a "force…" control beside each button, which opens a confirmation naming exactly what force skips (the move's own `validators` and `actions`, by name, from `GET /api/workflows`) before it sends `{"force": true}`.
+However it opens, the drawer shows the moves open from the task's status as buttons, named by their transition, in the profile's own declared order; a blocked one is disabled, with the engine's own reason shown under it. A triggered transition is never a button: it shows as "happens by itself: TRIGGER" instead, since only a poll of its trigger makes that move. A task in a decision interrupt gets an answer box instead of a move button; asking is not a human action from the dashboard, so an `ask` or `ask --blocked-by` option is never shown.
+
+A move whose `note_mandatory` is true (see `GET /api/workflows` above) opens its note box the moment its button is clicked, and does not send until the box has text. Every other move can still take an optional note, behind a small "+ note" control. The drawer also carries the priority control, a note box of its own, the task's open assumptions with "acknowledge", and a "force…" control beside each move button, which opens a confirmation naming exactly what force skips (the move's own `validators` and `actions`, by name, from `GET /api/workflows`) before it sends `{"force": true}`.
 
 A write's own answer decides what the page shows: success reloads every list and redraws; a refusal (status 409) shows the engine's own text in place, under the button that was clicked, unchanged.
 
@@ -103,7 +105,7 @@ A write's own answer decides what the page shows: success reloads every list and
 
 Under the header's own controls, a bar lists every distinct `name=value` label seen across the project's tasks (the union of every `labels` map from `GET /api/tasks`), one pill each; it stays hidden while no task carries a label at all. Clicking a pill toggles it into the selection — several pills combine as an AND, the same as repeating `acs list --label` does — and a "clear" pill, shown only with a selection, empties it. Nothing here ever sends a request: it only changes what the page already loaded shows.
 
-A non-empty selection hides every chip whose own task does not carry every selected label, from the layered graph alike, and a count beside the bar (`N hidden`) says how many; the "Needs you" column and the header's own category counts are unaffected; a task chip's own move buttons work as before. The same selection also filters the event panel (below): an event whose own task does not carry every selected label is left out, the same as a hidden chip, while an event with no task (a project-scope one, such as `session.started` for the coordinator) always shows. This is a client-side filter only — there is no `label` query parameter on `GET /api/tasks` or `GET /api/events` — since the page already holds every task's full view once `GET /api/tasks` loads.
+A non-empty selection hides every chip whose own task does not carry every selected label, from the layered graph alike, and a count beside the bar (`N hidden`) says how many; the "Needs you" column and the header's own category counts are unaffected; a selected task's own drawer and its move buttons work as before. The same selection also filters the event panel (below): an event whose own task does not carry every selected label is left out, the same as a hidden chip, while an event with no task (a project-scope one, such as `session.started` for the coordinator) always shows. This is a client-side filter only — there is no `label` query parameter on `GET /api/tasks` or `GET /api/events` — since the page already holds every task's full view once `GET /api/tasks` loads.
 
 ## Attention and the stream
 

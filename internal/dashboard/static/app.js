@@ -8,6 +8,8 @@
 // could decide instead. Every write goes through the same JSON endpoints a
 // script could call; this file only builds the buttons.
 
+import { nextClickState } from "./selection.js";
+
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 const state = {
@@ -103,12 +105,12 @@ function applyThemeOverride() {
 // applyDeepLinkOverride reads the same kind of query parameter [applyThemeOverride]
 // does, for the same reason: a reproducible screenshot, or a link that opens
 // straight to one task. select names a task to select once the first load
-// finishes (as if its chip had been clicked); drawer=1 also opens the
-// drawer; open_move names a transition of the selected task whose note box
-// to open (as if its "+ note" or "note…" control had been clicked). None of
-// these ever sends a request on their own — only what a human's own later
-// click sends does — so a link that carries them is never more than a deep
-// link into a read state.
+// finishes (as if its chip had been clicked, which opens the drawer too —
+// drawer=0 keeps it closed instead); open_move names a transition of the
+// selected task whose note box to open (as if its "+ note" or "note…"
+// control had been clicked). None of these ever sends a request on their
+// own — only what a human's own later click sends does — so a link that
+// carries them is never more than a deep link into a read state.
 function applyDeepLinkOverride() {
   const q = new URLSearchParams(location.search);
   const select = q.get("select");
@@ -118,7 +120,7 @@ function applyDeepLinkOverride() {
     ui.noteFor = actionKey(select, q.get("open_move"));
     ui.noteText = "";
   }
-  if (q.get("drawer") === "1") {
+  if (q.get("drawer") !== "0") {
     state.drawerOpen = true;
   }
   rerenderSelectionUI();
@@ -687,9 +689,6 @@ function renderStatusBox(status, tasks, compact) {
     chips.className = "chips";
     for (const t of tasks) {
       chips.appendChild(renderChip(t, status, compact));
-      if (t.id === state.selectedId) {
-        chips.appendChild(renderChipActions(t));
-      }
     }
     box.appendChild(chips);
   }
@@ -766,9 +765,24 @@ function renderChip(task, status, compact) {
   }
   chip.appendChild(badges);
 
-  chip.addEventListener("click", () => selectTask(task.id));
+  chip.addEventListener("click", () => onChipClick(task.id));
 
   return chip;
+}
+
+// onChipClick is what a chip's click does: [nextClickState] decides
+// whether it selects id and opens the drawer, or — a second click on the
+// already-selected chip — clears the selection and closes it (ACS-99). It
+// never toggles through [selectTask] itself, so this mapping stays the one
+// place that decides it.
+function onChipClick(id) {
+  const next = nextClickState(state.selectedId, id);
+  selectTask(next.selectedId, { toggle: false });
+  if (next.drawerOpen) {
+    openDrawer();
+  } else {
+    closeDrawer();
+  }
 }
 
 function makeBadge(text, cls) {
@@ -1069,28 +1083,6 @@ function renderTransitionsOverlay(graphEl, wf) {
 }
 
 // --- moves: buttons, the note box, refusals and force ---------------------
-
-// renderChipActions builds the button strip that appears beside the
-// selected chip, right in the graph (ACS-74's acceptance criterion 1): one
-// button per transition open from the task's status, in workflow order,
-// each named by its transition. It has no force control — that is in the
-// drawer only.
-function renderChipActions(task) {
-  const panel = document.createElement("div");
-  panel.className = "chip-actions";
-  if (!state.selectedTask || state.selectedTask.id !== task.id) {
-    panel.appendChild(textEl("span", "loading\u2026", "chip-actions-loading"));
-    return panel;
-  }
-  panel.appendChild(renderMoveList(state.selectedTask, { allowForce: false }));
-  const openBtn = document.createElement("button");
-  openBtn.type = "button";
-  openBtn.className = "open-drawer-btn";
-  openBtn.textContent = "open \u2192";
-  openBtn.addEventListener("click", openDrawer);
-  panel.appendChild(openBtn);
-  return panel;
-}
 
 function textEl(tag, text, cls) {
   const el = document.createElement(tag);
