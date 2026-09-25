@@ -19,7 +19,8 @@ the installed `acs` command does, chapter by chapter:
 7. [Agents](agents.md) — agent prose, the harness, spawning a session,
    hooks, and how to write a brief.
 8. [Running a project](running-a-project.md) — roles, the board,
-   `acs wait`, and triggers, with a worked GitHub example.
+   `acs wait`, triggers with a worked GitHub example, and declared
+   actions with a worked tracker-push example.
 9. [Durability](durability.md) — the log format, checkpoints, restore
    and repair.
 10. [Troubleshooting](troubleshooting.md) — every refusal message of the

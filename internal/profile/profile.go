@@ -105,9 +105,11 @@ const (
 // QuestionsModes lists the known agent questions values.
 var QuestionsModes = []string{QuestionsBoard, QuestionsWindow}
 
-// KnownActions lists the action names the engine parses. Some of them run
-// now; the others parse but refuse with "not implemented yet" until their
-// own task builds them.
+// KnownActions lists the built-in action names the engine parses. Some of
+// them run now; the others parse but refuse with "not implemented yet"
+// until their own task builds them. A profile's own `actions:` (see
+// [Action]) declares more, script-backed ones; a name here cannot be
+// shadowed by one of those.
 var KnownActions = []string{
 	"branch.create",
 	"worktree.create",
@@ -128,6 +130,7 @@ type Profile struct {
 	Resources   map[string]Resource  `yaml:"resources"`
 	TaskTypes   map[string]string    `yaml:"task_types"`
 	Triggers    map[string]Trigger   `yaml:"triggers"`
+	Actions     map[string]Action    `yaml:"actions"`
 	Workflows   map[string]*Workflow `yaml:"workflows"`
 
 	// Extends names this profile's one parent, resolved through the
@@ -156,8 +159,8 @@ type Profile struct {
 
 	// origin maps a document entry that [recordOrigin] tracks — a
 	// top-level scalar, "agents.NAME", "resources.NAME", "task_types.NAME",
-	// "triggers.NAME", "workflows.WORKFLOW.statuses.STATUS" or
-	// "workflows.WORKFLOW.transitions.TRANSITION" — to the path, among
+	// "triggers.NAME", "actions.NAME", "workflows.WORKFLOW.statuses.STATUS"
+	// or "workflows.WORKFLOW.transitions.TRANSITION" — to the path, among
 	// chain, of the level whose own content last set it. It is used both
 	// to resolve a path inside the profile (a probe, a prompt, an
 	// activity, a check command) against the right level's directory, and
@@ -255,6 +258,21 @@ type Trigger struct {
 
 	// dir is that directory: the one [Profile.TriggerProbePath] resolves
 	// Probe against, among an extends chain.
+	dir string
+}
+
+// An Action is one script action a profile declares under `actions:`: a
+// transition names it in its own `actions:` list next to a built-in name
+// (see [KnownActions]). The engine gives the name no meaning of its own: it
+// runs the script and treats an exit of 0 as success, any other exit as a
+// refusal of the move, the same as a failed built-in action.
+type Action struct {
+	// Run is the path of the script, resolved relative to the directory
+	// of the profile file that last set this action.
+	Run string `yaml:"run"`
+
+	// dir is that directory: the one [Profile.ActionScriptPath] resolves
+	// Run against, among an extends chain.
 	dir string
 }
 
@@ -568,10 +586,11 @@ func (p *Profile) readStatusOrder(root *yaml.Node) {
 	}
 }
 
-// applyOrigin sets dir on every agent type, trigger, status and transition,
-// from p.origin: the directory of the profile file, among an extends
-// chain, that last set that entry, or the directory of p.Path if the entry
-// carries no origin (a profile with no [Profile.Extends]).
+// applyOrigin sets dir on every agent type, trigger, declared action,
+// status and transition, from p.origin: the directory of the profile
+// file, among an extends chain, that last set that entry, or the
+// directory of p.Path if the entry carries no origin (a profile with no
+// [Profile.Extends]).
 func (p *Profile) applyOrigin() {
 	def := profileDir(p.Path)
 	dirFor := func(key string) string {
@@ -587,6 +606,10 @@ func (p *Profile) applyOrigin() {
 	for name, tr := range p.Triggers {
 		tr.dir = dirFor("triggers." + name)
 		p.Triggers[name] = tr
+	}
+	for name, act := range p.Actions {
+		act.dir = dirFor("actions." + name)
+		p.Actions[name] = act
 	}
 	for wname, w := range p.Workflows {
 		if w == nil {
@@ -674,6 +697,14 @@ func (p *Profile) Validate() error {
 	for name, tr := range p.Triggers {
 		if tr.Probe == "" {
 			add("triggers.%s: probe is empty", name)
+		}
+	}
+	for name, act := range p.Actions {
+		if act.Run == "" {
+			add("actions.%s: run is empty", name)
+		}
+		if slices.Contains(KnownActions, name) {
+			add("actions.%s: %q is already a built-in action name; a declared action cannot use it (built-in: %s)", name, name, strings.Join(KnownActions, ", "))
 		}
 	}
 	if len(p.Workflows) == 0 {
@@ -801,8 +832,17 @@ func (p *Profile) validateWorkflow(name string, w *Workflow) []error {
 			}
 		}
 		for i, act := range t.Actions {
-			if !slices.Contains(KnownActions, act) {
-				add("%s: action %q is not known (known: %s)", where, act, strings.Join(KnownActions, ", "))
+			switch decl, declared := p.Actions[act]; {
+			case slices.Contains(KnownActions, act):
+				// A built-in name; nothing more to check here.
+			case declared:
+				if path := resolveInDir(decl.dir, decl.Run); decl.Run != "" {
+					if _, err := os.Stat(path); err != nil {
+						add("%s: action %q script %q does not exist", where, act, path)
+					}
+				}
+			default:
+				add("%s: action %q is not known (known: %s)", where, act, strings.Join(p.ActionNames(), ", "))
 			}
 			if act == "agent.spawn" && i != len(t.Actions)-1 {
 				add("%s: action agent.spawn must be the last action of the list", where)
@@ -1023,6 +1063,19 @@ func (p *Profile) TriggerNames() []string {
 	return names
 }
 
+// ActionNames returns every action name a transition's own `actions:`
+// list may use, sorted: the built-in names from [KnownActions] plus this
+// profile's own declared ones.
+func (p *Profile) ActionNames() []string {
+	names := make([]string, 0, len(KnownActions)+len(p.Actions))
+	names = append(names, KnownActions...)
+	for n := range p.Actions {
+		names = append(names, n)
+	}
+	slices.Sort(names)
+	return names
+}
+
 // LegacyWorkflows returns the names, sorted, of the workflows whose profile
 // declares transitions: as the deprecated list rather than the current map
 // keyed by name. acs check warns about each one, naming the acs profile
@@ -1049,6 +1102,20 @@ func (p *Profile) TriggerProbePath(name string) (string, error) {
 		return "", fmt.Errorf("%q is not a declared trigger (known: %s)", name, strings.Join(p.TriggerNames(), ", "))
 	}
 	return resolveInDir(tr.dir, tr.Probe), nil
+}
+
+// ActionScriptPath returns the resolved path of the script of the
+// profile-declared action named name, relative to the directory of the
+// profile file that last set that action, among an extends chain.
+// [Profile.Validate] guarantees that this succeeds, and that the file
+// exists, for every declared name a transition's own `actions:` list
+// uses.
+func (p *Profile) ActionScriptPath(name string) (string, error) {
+	act, ok := p.Actions[name]
+	if !ok {
+		return "", fmt.Errorf("%q is not a declared action (known: %s)", name, strings.Join(p.ActionNames(), ", "))
+	}
+	return resolveInDir(act.dir, act.Run), nil
 }
 
 // CheckCommand resolves a check validator's command for execution, dir the
@@ -1119,7 +1186,7 @@ func (p *Profile) Chain() []string {
 // whose own content last set the document entry named by key: a top-level
 // scalar ("profile", "description", "harness" or "tracker"),
 // "agents.NAME", "resources.NAME", "task_types.NAME", "triggers.NAME",
-// "workflows.WORKFLOW.statuses.STATUS" or
+// "actions.NAME", "workflows.WORKFLOW.statuses.STATUS" or
 // "workflows.WORKFLOW.transitions.TRANSITION". The second result is false
 // if key names no entry that carries an origin.
 func (p *Profile) Origin(key string) (string, bool) {

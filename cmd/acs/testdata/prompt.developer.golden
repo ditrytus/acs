@@ -44,7 +44,7 @@ in this window.
 
 ### in-progress (delivery)
 Owner: developer.
-- hand-over, to review, open to developer
+- hand-over, to review, open to developer: tracker-push
 - block, to blocked, open to developer, coordinator
 - abandon, to dropped, open to human
 

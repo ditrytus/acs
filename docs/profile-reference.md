@@ -40,6 +40,7 @@ that accept one:
 | `resources` | map of name to [Resource](#resources) | The shared resource types this profile declares. |
 | `task_types` | map of task type to workflow name | Which [workflow](#workflows) each task type uses. |
 | `triggers` | map of name to [Trigger](#triggers) | The outside events a transition can fire `on:`. See [Running a project](running-a-project.md#triggers). |
+| `actions` | map of name to [Action](#declared-actions) | The script actions a transition's own `actions:` list can name next to a built-in one. See [Declared actions](#declared-actions). |
 | `workflows` | map of name to [Workflow](#workflows) | The workflows this profile declares. |
 
 ## Tracker
@@ -170,6 +171,24 @@ own beyond running its probe. A transition names a trigger with `on:`
 (below). See [Running a project](running-a-project.md#triggers) for how
 `acs poll` uses a trigger, with a worked GitHub example.
 
+## Declared actions
+
+```yaml
+actions:
+  tracker-push: {run: actions/tracker-push.sh}
+```
+
+| Field | Meaning |
+|---|---|
+| `run` | The path of a script, relative to the directory of the profile file that sets this action, resolved the same way a trigger's `probe` is. |
+
+A declared action's name cannot be one of the built-in names in
+[Actions](#actions) below; a profile that tries is a validation error
+naming both. A transition names a declared action in its own `actions:`
+list (below) next to a built-in one, anywhere before `agent.spawn`. See
+[Running a project](running-a-project.md#actions) for a worked example, a
+tracker push.
+
 ## Workflows
 
 ```yaml
@@ -271,8 +290,8 @@ that the command runs at the time of the move.
 
 ## Actions
 
-Five actions are built. A transition runs its own `actions:` list, in
-order, after every validator passes:
+Five built-in actions are built. A transition runs its own `actions:`
+list, in order, after every validator passes:
 
 | Action | Effect |
 |---|---|
@@ -285,12 +304,24 @@ order, after every validator passes:
 `pr.create` and `pr.merge` are also known action names, but not built
 yet: see [Fields the engine parses but does not run](#fields-the-engine-parses-but-does-not-run).
 
-Each action is idempotent: if what it would produce is already there and
-correct, it succeeds without redoing the work, so a move an action
-refused before is safe to try again. `acs move` records an `action.ran`
-event for each action it runs, with its name, how long it took, and its
-error text if it failed. A failed action refuses the move; the task's
-status does not change.
+A transition's own `actions:` list can also name an action the profile
+itself declares under `actions:` — see [Declared actions](#declared-actions)
+— anywhere before `agent.spawn`. Its script runs the same way a check
+validator's command does: `sh PATH`, in the same directory, with the
+same environment (`ACS_TASK`, `ACS_BOARD`, `ACS_STATUS`,
+`ACS_STATUS_SINCE`, one `ACS_LINK_<KIND>` per link and one
+`ACS_LABEL_<NAME>` per label) plus `ACS_TO`, the transition's target
+status, and the same 10-minute time limit. Exit 0 succeeds; any other
+exit code refuses the move, the same as a failed built-in action.
+
+Each action is idempotent — a declared one by its own script's own duty,
+the five built ones by the engine: if what an action would produce is
+already there and correct, it succeeds without redoing the work, so a
+move an action refused before is safe to try again. `acs move` records
+an `action.ran` event for each action it runs, with its name, how long
+it took, and its error text if it failed — for a declared action's
+script, the exit code and the tail of its output. A failed action
+refuses the move; the task's status does not change.
 
 ## Fields the engine parses but does not run
 

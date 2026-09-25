@@ -106,8 +106,10 @@ A **transition** is one correct move from one status to another. It has:
   command that must exit 0.
 - **actions**, the effects that run after every validator passes and
   before the move is written: make a git branch or worktree, start the
-  next agent's session, and so on. See
-  [Actions](profile-reference.md#actions) for the five the engine builds.
+  next agent's session, run a script the profile declares, and so on. See
+  [Actions](profile-reference.md#actions) for the five the engine builds,
+  and [Declared actions](profile-reference.md#declared-actions) for a
+  profile's own script actions.
 - **on**, the name of a trigger, in place of a human or an agent choosing
   the move: see [Triggers](running-a-project.md#triggers).
 
