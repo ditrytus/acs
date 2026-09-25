@@ -226,14 +226,61 @@ func (c CmuxBackend) Confirm(ctx context.Context, ref string) (bool, error) {
 }
 
 // cmuxGoneMarkers are substrings of cmux's own error text for a
-// close-workspace whose target no longer exists. [CmuxBackend.Close] treats
-// a match as [CloseGone], not a failure.
-var cmuxGoneMarkers = []string{"not found", "no such", "does not exist", "unknown workspace"}
+// close-workspace whose target no longer exists: the second net,
+// [CmuxBackend.Close]'s own fallback for when [CmuxBackend.workspaceExists]
+// itself could not tell. A live probe against the real cmux binary (its
+// output is in this PR) found two different phrasings, depending on how a
+// reference is gone: "not_found: Workspace not found" for one cmux once
+// knew and has since closed, and "invalid_params: Missing or invalid
+// workspace_id" for one from before a cmux restart, which renumbers every
+// workspace and never allocated this run's reference at all — the text
+// D16 guessed at without trying, and the one that refused ACS-104's own
+// finish.
+var cmuxGoneMarkers = []string{"not found", "no such", "does not exist", "unknown workspace", "invalid workspace_id"}
 
-// Close closes ref's workspace. If cmux reports that ref no longer exists,
-// Close returns [CloseGone], not an error: a session that is already gone is
-// the same result, for agents.close, as closing it now.
+// cmuxWorkspaceListing is the shape of `cmux list-workspaces --json` that
+// [CmuxBackend.workspaceExists] needs: just the reference of each of the
+// caller's window's own workspaces.
+type cmuxWorkspaceListing struct {
+	Workspaces []struct {
+		Ref string `json:"ref"`
+	} `json:"workspaces"`
+}
+
+// workspaceExists asks cmux's own workspace listing, in JSON rather than
+// [parseWorkspaces]'s plain-text form, whether ref is one of the caller's
+// window's workspaces right now. ok is false when the listing itself could
+// not be asked or did not parse, so [CmuxBackend.Close] can fall back to
+// asking close-workspace directly instead of trusting an absence it never
+// actually confirmed.
+func (c CmuxBackend) workspaceExists(ctx context.Context, ref string) (exists, ok bool) {
+	out, err := c.run(ctx, "list-workspaces", "--json")
+	if err != nil {
+		return false, false
+	}
+	var listing cmuxWorkspaceListing
+	if err := json.Unmarshal([]byte(out), &listing); err != nil {
+		return false, false
+	}
+	for _, w := range listing.Workspaces {
+		if w.Ref == ref {
+			return true, true
+		}
+	}
+	return false, true
+}
+
+// Close closes ref's workspace. It first asks
+// [CmuxBackend.workspaceExists]; when the listing itself says ref is
+// simply not there, Close reports [CloseGone] straight away, without ever
+// running close-workspace on a reference cmux's own listing already
+// disowns. When the listing could not tell, Close runs close-workspace
+// anyway and falls back to [cmuxGoneMarkers] on its error text — a second
+// net, not the only one.
 func (c CmuxBackend) Close(ctx context.Context, ref string) (string, error) {
+	if exists, ok := c.workspaceExists(ctx, ref); ok && !exists {
+		return CloseGone, nil
+	}
 	_, err := c.run(ctx, "close-workspace", "--workspace", ref)
 	if err == nil {
 		return CloseClosed, nil

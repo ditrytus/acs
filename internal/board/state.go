@@ -186,7 +186,11 @@ type CheckRan struct {
 // started (ACS_BACKEND=none)", and SpawnRef is the backend's reference to
 // the session it started or found. Neither survives onto the task; a
 // session.spawned event, added alongside action.ran whenever Spawned is not
-// "found", does that.
+// "found", or when it is "found" under a reference the log did not already
+// have (SpawnPrevRef, below), does that. SpawnPrevRef is set only for that
+// last case: the reference the log had for the session before this run
+// found it under SpawnRef instead, for example once a backend that
+// restarted has renumbered every session it runs.
 type ActionRan struct {
 	Action       string `json:"action"`
 	Pass         bool   `json:"pass"`
@@ -198,6 +202,7 @@ type ActionRan struct {
 	ClearBranch  bool   `json:"clear_branch,omitempty"`
 	Spawned      string `json:"spawned,omitempty"`
 	SpawnRef     string `json:"spawn_ref,omitempty"`
+	SpawnPrevRef string `json:"spawn_prev_ref,omitempty"`
 }
 
 // SessionStarted is the data of a session.started event: a harness's hook
@@ -257,7 +262,14 @@ type SessionUnwatched struct {
 // of the composed prompt the session started with, empty only for an
 // event a version of acs before the stale-prompt notice recorded.
 // CompactAt is the agent type's own compact_at at the moment of the spawn,
-// 0 if the profile set none.
+// 0 if the profile set none. Reused is true when [Project.decideAndSpawn]'s
+// own instance: reuse path wrote this event, not because it started a new
+// session, but because [Backend.Find] found the task's already-recorded
+// session under a reference the log did not have yet — a backend that
+// restarted, for example, can renumber every session it runs. The fold of a
+// Reused event updates the reference of the session it already has for
+// Agent in place, rather than adding a second one; see [State.apply]'s own
+// TypeSessionSpawned case.
 type SessionSpawned struct {
 	Agent      string `json:"agent"`
 	Name       string `json:"name"`
@@ -267,6 +279,7 @@ type SessionSpawned struct {
 	Group      string `json:"group,omitempty"`
 	PromptHash string `json:"prompt_hash,omitempty"`
 	CompactAt  int    `json:"compact_at,omitempty"`
+	Reused     bool   `json:"reused,omitempty"`
 }
 
 // SessionPromptAcked is the data of a session.prompt-acked event: `acs
@@ -835,7 +848,19 @@ func (s *State) apply(e eventlog.Event) error {
 		if err != nil {
 			return err
 		}
-		t.Sessions = append(t.Sessions, Session{Agent: d.Agent, Name: d.Name, Backend: d.Backend, Ref: d.Ref, PromptHash: d.PromptHash})
+		updated := false
+		if d.Reused {
+			for i := len(t.Sessions) - 1; i >= 0; i-- {
+				if t.Sessions[i].Agent == d.Agent && !t.Sessions[i].Closed {
+					t.Sessions[i].Backend, t.Sessions[i].Ref = d.Backend, d.Ref
+					updated = true
+					break
+				}
+			}
+		}
+		if !updated {
+			t.Sessions = append(t.Sessions, Session{Agent: d.Agent, Name: d.Name, Backend: d.Backend, Ref: d.Ref, PromptHash: d.PromptHash})
+		}
 		t.Events = append(t.Events, e)
 	case TypeSessionPromptAcked:
 		if e.Subject == "" {
