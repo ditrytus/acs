@@ -119,6 +119,8 @@ While "Needs you" has at least one item (the sum of its five kinds), the tab tit
 
 A small control in the header, "notifications: off", asks the browser's own permission the first time a human clicks it, never on load. A second click turns notifications back off; the choice stays in the browser (`localStorage`), never sent to the server.
 
+Browser permission is not the whole chain: the browser can be granted permission for the page and still show nothing, because the operating system itself blocks that browser from raising any notification at all, silently, with no error on either side. On macOS, this is a per-browser setting under System Settings, Notifications. So the moment the control turns on, it fires one test notification of its own — "acs dashboard: notifications are on" — the only way for a human to see, at once and with their own eyes, whether the whole chain actually reaches the screen. If the browser instead reports an error building that notification, or the notification's own error event fires (a failure the page itself can see, unlike the silent system-level block above), the control shows "notifications: on, but the browser showed nothing" instead, naming the system's own notification setting as the likely cause.
+
 Once on, and once the browser has granted permission, an event with `notify: true` (see `GET /api/events` above) raises a browser notification with `notify_title` and `notify_text`. The decision — which event notifies, and what it says — is made once, on the server, never in the page:
 
 - a task that enters a status a human owns: the title is the task, the text is that status's own needs line;
@@ -128,7 +130,7 @@ Once on, and once the browser has granted permission, an event with `notify: tru
 
 Nothing else notifies — in particular, never a `task.assumed` event. Clicking a notification focuses the page and selects the event's own task.
 
-A headless browser cannot show a notification. This part of the page has no screenshot; tests that run under `go test` cover the decision above instead.
+A headless browser cannot show a notification. This part of the page has no screenshot; tests that run under `go test` cover the server's own decision above, and the toggle's own state (on, off, blocked, or on but showing nothing) from the stored choice and the browser's permission, instead.
 
 ### The event panel
 

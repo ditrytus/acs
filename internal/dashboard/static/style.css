@@ -177,6 +177,11 @@ body {
   cursor: not-allowed;
 }
 
+.notify-toggle[data-state="broken"] {
+  border-color: var(--warn);
+  color: var(--warn);
+}
+
 .live-status .dot {
   width: 0.6em;
   height: 0.6em;
