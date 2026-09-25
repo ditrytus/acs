@@ -207,10 +207,17 @@ The count resets once real progress happens since the last refusal — a
 fresh `acs wait` run, even one that returned at once because events
 were already pending. Past 10 refusals in a row with no progress, or a
 harness that cannot refuse a stop at all, `acs hook stop` lets the
-session end instead, and records a `session.unwatched` event. The
-board's "Needs you" shows a line for this, checked fresh at every
-render, so it clears the moment any session of that agent type arms a
-wait again.
+session end instead, and records a `session.unwatched` event.
+
+The board's "Needs you" section shows a line for this only while it is
+still true. The agent type's last turn must end with
+`session.unwatched`, and no later event must change that. A later
+turn that ends with `session.stopped` or `session.ended` clears the
+line by itself. A `session.started` event also clears the line,
+because a new session starts with no history. A live `acs wait`,
+checked fresh at every render, clears the line too, the moment one
+arms again. The line names the time of the `session.unwatched` event,
+not the time of the render.
 
 ## After a compaction, a resume or a clear
 
