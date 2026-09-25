@@ -58,9 +58,10 @@ func init() {
 func (claudeCode) Name() string { return Name }
 
 // Launch returns the argv that runs claude with plan's flags and initial
-// message. It always adds a --disallowedTools flag for [removedTools]: every
-// session that Launch starts owns a task, so the in-window question tool is
-// never available to it.
+// message. It adds a --disallowedTools flag for [removedTools], so the
+// in-window question tool is never available to the session, unless
+// plan.KeepQuestionTool is true: the session's own agent type sets
+// questions: window, and keeps it instead.
 func (claudeCode) Launch(plan harness.LaunchPlan) ([]harness.Arg, error) {
 	lit := func(s string) harness.Arg { return harness.Arg{Value: s, Literal: true} }
 	val := func(s string) harness.Arg { return harness.Arg{Value: s} }
@@ -69,37 +70,60 @@ func (claudeCode) Launch(plan harness.LaunchPlan) ([]harness.Arg, error) {
 	if plan.Model != "" {
 		argv = append(argv, lit("--model"), val(plan.Model))
 	}
+	argv = append(argv, lit("--permission-mode"), val(plan.PermissionMode))
+	if !plan.KeepQuestionTool {
+		argv = append(argv, lit("--disallowedTools"), val(strings.Join(removedTools, ",")))
+	}
 	argv = append(argv,
-		lit("--permission-mode"), val(plan.PermissionMode),
-		lit("--disallowedTools"), val(strings.Join(removedTools, ",")),
 		lit("--append-system-prompt-file"), val(plan.PromptFile),
 		val(plan.Message),
 	)
 	return argv, nil
 }
 
+// HasQuestionTool reports true: Claude Code always has an in-window
+// question tool, [removedTools].
+func (claudeCode) HasQuestionTool() bool { return true }
+
 // promptSections embeds this harness's own contribution to a composed
-// prompt, one file per [promptkind.Kind]: what is true of Claude Code and
-// not of ACS itself.
+// prompt, two files per [promptkind.Kind] — one for a session that loses
+// the in-window question tool, one for a session that keeps it — what is
+// true of Claude Code and not of ACS itself.
 //
 //go:embed prompt_coordinator.md prompt_task.md prompt_project.md
+//go:embed prompt_coordinator_window.md prompt_task_window.md prompt_project_window.md
 var promptSections embed.FS
 
 // promptSectionFiles maps a [promptkind.Kind] to its file in
-// [promptSections].
+// [promptSections], for a session whose in-window question tool Launch
+// removes.
 var promptSectionFiles = map[promptkind.Kind]string{
 	promptkind.Coordinator:  "prompt_coordinator.md",
 	promptkind.TaskAgent:    "prompt_task.md",
 	promptkind.ProjectAgent: "prompt_project.md",
 }
 
+// promptSectionFilesWindow is [promptSectionFiles]'s counterpart for a
+// session whose agent type sets questions: window: Launch keeps its
+// in-window question tool instead of removing it.
+var promptSectionFilesWindow = map[promptkind.Kind]string{
+	promptkind.Coordinator:  "prompt_coordinator_window.md",
+	promptkind.TaskAgent:    "prompt_task_window.md",
+	promptkind.ProjectAgent: "prompt_project_window.md",
+}
+
 // PromptSection returns this harness's own prompt section for kind: how to
 // message and list sessions, how to keep a command running in the
-// background, and the fact that a task session has no in-window question
-// tool, with its own leading frontmatter block removed (see
-// [frontmatter.Strip]).
-func (claudeCode) PromptSection(kind promptkind.Kind) (string, error) {
-	name, ok := promptSectionFiles[kind]
+// background, and whether the session keeps or loses its in-window
+// question tool — keepQuestionTool selects which of
+// [promptSectionFiles] and [promptSectionFilesWindow] it reads from — with
+// its own leading frontmatter block removed (see [frontmatter.Strip]).
+func (claudeCode) PromptSection(kind promptkind.Kind, keepQuestionTool bool) (string, error) {
+	files := promptSectionFiles
+	if keepQuestionTool {
+		files = promptSectionFilesWindow
+	}
+	name, ok := files[kind]
 	if !ok {
 		return "", fmt.Errorf("prompt section: kind %q is not known", kind)
 	}

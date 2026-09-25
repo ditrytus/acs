@@ -50,10 +50,15 @@ spawn` and the `agent.spawn` action then print, and record, `not started
 (ACS_BACKEND=none)`.
 
 Every session `acs spawn` starts owns one task, and the launch step
-always removes the harness's own in-window question tool — for Claude
-Code, `AskUserQuestion`, with a `--disallowedTools` flag. The only way
-such a session can ask a human anything is `acs ask`, which the board
-shows; see [Interrupts](concepts.md#interrupts).
+removes the harness's own in-window question tool — for Claude Code,
+`AskUserQuestion`, with a `--disallowedTools` flag — unless the agent
+type sets `questions: window`. The only way an ordinary session can ask
+a human anything is `acs ask`, which the board shows; see
+[Interrupts](concepts.md#interrupts). A type with `questions: window`
+keeps the tool instead, for a role a human means to talk to directly in
+its own window; `acs ask` still works for it too, for a question the
+human is not there to answer. See [In-window
+questions](profile-reference.md#in-window-questions).
 
 ## Early compaction
 

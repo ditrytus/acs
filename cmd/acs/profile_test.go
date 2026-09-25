@@ -13,9 +13,10 @@ import (
 )
 
 // noCompactHarness is a second, fully inert [harness.Harness], registered
-// only so [TestCheckWarnsAboutAnUnsupportedCompactAt] can prove `acs
-// check`'s own warning for a profile that sets compact_at on an agent type
-// whose harness has no way to act on it.
+// so [TestCheckWarnsAboutAnUnsupportedCompactAt] and
+// [TestCheckWarnsAboutAnUnsupportedQuestionsWindow] can each prove `acs
+// check`'s own warning for a profile that sets a field on an agent type
+// whose harness has no way to act on it: compact_at, or questions: window.
 type noCompactHarness struct{}
 
 func (noCompactHarness) Name() string                                     { return "no-compact-harness" }
@@ -35,7 +36,8 @@ func (noCompactHarness) IsHookScript([]byte) bool                    { return fa
 func (noCompactHarness) ParseHook(harness.HookKind, []byte) (harness.HookData, error) {
 	return harness.HookData{}, nil
 }
-func (noCompactHarness) PromptSection(promptkind.Kind) (string, error) { return "", nil }
+func (noCompactHarness) PromptSection(promptkind.Kind, bool) (string, error) { return "", nil }
+func (noCompactHarness) HasQuestionTool() bool                               { return false }
 func (noCompactHarness) RefuseStop(stdin []byte, reason string) ([]byte, bool, error) {
 	return nil, false, nil
 }
@@ -160,6 +162,45 @@ workflows:
 		t.Fatal(runErr)
 	}
 	want := `agents.dev: harness "no-compact-harness" has no compact_at control`
+	if !strings.Contains(errOut, want) {
+		t.Errorf("stderr = %q, want it to contain %q", errOut, want)
+	}
+}
+
+// TestCheckWarnsAboutAnUnsupportedQuestionsWindow (ACS-95) proves the
+// behaviour the profile reference documents: questions: window for an
+// agent type whose harness has no in-window question tool to keep is a
+// warning, not a validation error — the profile still loads, but `acs
+// check` names the agent type and its harness.
+func TestCheckWarnsAboutAnUnsupportedQuestionsWindow(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "profile.yaml")
+	body := `
+profile: no-question-tool-test
+harness: no-compact-harness
+agents:
+  dev: {model: x, questions: window}
+task_types: {feature: w}
+workflows:
+  w:
+    statuses:
+      new:  {category: todo, owner: dev}
+      done: {category: done, final: true}
+    transitions:
+      finish: {from: new, to: done, restrict: dev}
+`
+	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	errOut, runErr := captureStderr(t, func() error {
+		_, err := captureStdout(t, func() error { return runCheck("", []string{path}) })
+		return err
+	})
+	if runErr != nil {
+		t.Fatal(runErr)
+	}
+	want := `agents.dev: harness "no-compact-harness" has no question tool to keep`
 	if !strings.Contains(errOut, want) {
 		t.Errorf("stderr = %q, want it to contain %q", errOut, want)
 	}

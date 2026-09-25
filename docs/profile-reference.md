@@ -78,6 +78,7 @@ agents:
 | `cwd` | `task` or `root` | `task` | Where a session starts. See [Where a session works](#where-a-session-works). |
 | `watch` | boolean | `false` | The type's session must keep a live `acs wait` armed at all times. See [Watching](agents.md#watching). |
 | `compact_at` | whole number, 1 to 100 | none | The percent of its context at which the type's own sessions compact early. See [Early compaction](agents.md#early-compaction). |
+| `questions` | `board` or `window` | `board` | `board`: a session loses the harness's own in-window question tool at launch. `window`: it keeps the tool instead. See [In-window questions](#in-window-questions). |
 
 `coordinator` is mandatory: the built-in root profile declares it, and no
 profile, at any level of an `extends:` chain, can remove it. `human` and
@@ -110,6 +111,21 @@ as a deployer, whose session must reach the project's board and profile,
 not one task's own code. `acs spawn ID --cwd DIR` overrides either
 setting for that one run; `agent.spawn`, an action, has no such
 override, and always follows the target status owner's own `cwd` field.
+
+### In-window questions
+
+`questions: board`, the default, is today's behaviour: `acs spawn`, the
+`agent.spawn` action and `acs start` remove the harness's own in-window
+question tool at launch, so the only way such a session can ask a human
+anything is `acs ask`, which the board shows. `questions: window` keeps
+the tool instead, for an agent type a human means to talk to directly in
+its own window, such as a design partner or an investigator; `acs ask`
+still works for it too, for a question the human is not there to
+answer. See [The harness](agents.md#the-harness).
+
+A harness that has no in-window question tool at all has nothing for
+`questions: window` to keep; `acs check` warns about it, as a warning,
+not an error, naming the agent type and its harness.
 
 ## Resources
 

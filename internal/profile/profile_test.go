@@ -17,19 +17,20 @@ import (
 // [claudecode.Name].
 type stubHarness struct{ name string }
 
-func (s stubHarness) Name() string                                   { return s.name }
-func (stubHarness) Launch(harness.LaunchPlan) ([]harness.Arg, error) { return nil, nil }
-func (stubHarness) ValidateModel(string) error                       { return nil }
-func (stubHarness) PermissionModes() []string                        { return nil }
-func (stubHarness) DefaultPermissionMode() string                    { return "" }
-func (stubHarness) ValidatePermissionMode(string) error              { return nil }
-func (stubHarness) DetectSession(func(string) string) (string, bool) { return "", false }
-func (stubHarness) HookDir(harness.HookKind) (string, error)         { return "", nil }
-func (stubHarness) HookScriptName() string                           { return "" }
-func (stubHarness) DefaultHookDir() (string, error)                  { return "", nil }
-func (stubHarness) HookScript(harness.HookKind) ([]byte, error)      { return nil, nil }
-func (stubHarness) IsHookScript([]byte) bool                         { return false }
-func (stubHarness) PromptSection(promptkind.Kind) (string, error)    { return "", nil }
+func (s stubHarness) Name() string                                      { return s.name }
+func (stubHarness) Launch(harness.LaunchPlan) ([]harness.Arg, error)    { return nil, nil }
+func (stubHarness) ValidateModel(string) error                          { return nil }
+func (stubHarness) PermissionModes() []string                           { return nil }
+func (stubHarness) DefaultPermissionMode() string                       { return "" }
+func (stubHarness) ValidatePermissionMode(string) error                 { return nil }
+func (stubHarness) DetectSession(func(string) string) (string, bool)    { return "", false }
+func (stubHarness) HookDir(harness.HookKind) (string, error)            { return "", nil }
+func (stubHarness) HookScriptName() string                              { return "" }
+func (stubHarness) DefaultHookDir() (string, error)                     { return "", nil }
+func (stubHarness) HookScript(harness.HookKind) ([]byte, error)         { return nil, nil }
+func (stubHarness) IsHookScript([]byte) bool                            { return false }
+func (stubHarness) PromptSection(promptkind.Kind, bool) (string, error) { return "", nil }
+func (stubHarness) HasQuestionTool() bool                               { return false }
 func (stubHarness) ParseHook(harness.HookKind, []byte) (harness.HookData, error) {
 	return harness.HookData{}, nil
 }
@@ -381,6 +382,7 @@ func TestInvalidProfiles(t *testing.T) {
 		{"compact_at above 100", "model: sonnet}}", "model: sonnet, compact_at: 101}}", "compact_at must be a whole number from 1 to 100"},
 		{"unknown scope", "model: sonnet}}", "model: sonnet, scope: whenever}}", `scope "whenever" is not known`},
 		{"unknown cwd", "model: sonnet}}", "model: sonnet, cwd: everywhere}}", `cwd "everywhere" is not known`},
+		{"unknown questions", "model: sonnet}}", "model: sonnet, questions: shout}}", `agents.dev: questions "shout" is not known`},
 		{"undeclared trigger", "restrict: dev}", "restrict: dev, on: ghost}", `on "ghost" is not a declared trigger`},
 		{"bad transition name", "finish:", "Finish:", "a transition name must be lower case, digits or hyphens"},
 	}
@@ -396,6 +398,27 @@ func TestInvalidProfiles(t *testing.T) {
 				t.Errorf("error = %v, want it to contain %q", err, c.want)
 			}
 		})
+	}
+}
+
+// TestKeepsWindowQuestionsDefaultsToBoard proves that an agent type with no
+// questions: field, or with questions: board, loses its in-window question
+// tool like every type did before ACS-95, and that only questions: window
+// keeps it.
+func TestKeepsWindowQuestionsDefaultsToBoard(t *testing.T) {
+	src := strings.Replace(base, "agents: {dev: {model: sonnet}}", "agents: {dev: {model: sonnet}, partner: {model: sonnet, questions: window}, boarded: {model: sonnet, questions: board}}", 1)
+	p, err := Parse([]byte(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Agents["dev"].KeepsWindowQuestions() {
+		t.Error("an agent type with no questions: field must not keep the in-window question tool")
+	}
+	if p.Agents["boarded"].KeepsWindowQuestions() {
+		t.Error("questions: board must not keep the in-window question tool")
+	}
+	if !p.Agents["partner"].KeepsWindowQuestions() {
+		t.Error("questions: window must keep the in-window question tool")
 	}
 }
 

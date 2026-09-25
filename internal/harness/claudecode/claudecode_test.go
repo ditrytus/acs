@@ -10,6 +10,7 @@ import (
 	"testing/fstest"
 
 	"github.com/ditrytus/acs/internal/harness"
+	"github.com/ditrytus/acs/internal/promptkind"
 )
 
 func TestRegistersItselfAsTheDefault(t *testing.T) {
@@ -50,6 +51,34 @@ func TestReadSectionUnclosedFrontmatterNamesFile(t *testing.T) {
 	_, err := readSection(fsys, "section.md")
 	if err == nil || !strings.Contains(err.Error(), "section.md") {
 		t.Errorf("readSection = %v, want an error naming %q", err, "section.md")
+	}
+}
+
+// TestPromptSectionKeepQuestionToolSelectsTheWindowVariant proves that
+// keepQuestionTool picks the window variant of the harness section, for
+// every kind, and that the two variants read differently.
+func TestPromptSectionKeepQuestionToolSelectsTheWindowVariant(t *testing.T) {
+	h := New()
+	for _, kind := range []promptkind.Kind{promptkind.Coordinator, promptkind.TaskAgent, promptkind.ProjectAgent} {
+		t.Run(string(kind), func(t *testing.T) {
+			board, err := h.PromptSection(kind, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			window, err := h.PromptSection(kind, true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(board, "no in-window question tool") {
+				t.Errorf("PromptSection(%s, false) = %q, want it to say the tool is gone", kind, board)
+			}
+			if !strings.Contains(window, "keeps its in-window question tool") {
+				t.Errorf("PromptSection(%s, true) = %q, want it to say the tool is kept", kind, window)
+			}
+			if board == window {
+				t.Errorf("PromptSection(%s, false) and (%s, true) must differ", kind, kind)
+			}
+		})
 	}
 }
 
@@ -99,10 +128,11 @@ func TestLaunchOmitsTheModelWhenItIsEmpty(t *testing.T) {
 	}
 }
 
-// TestLaunchAlwaysRemovesTheInWindowQuestionTool covers the prevent half of
-// ACS-38: every session Launch starts owns a task, so the only way it can
-// ask a human anything is `acs ask`, which the board shows.
-func TestLaunchAlwaysRemovesTheInWindowQuestionTool(t *testing.T) {
+// TestLaunchRemovesTheInWindowQuestionToolByDefault covers the prevent half
+// of ACS-38: every session Launch starts owns a task, so, unless its agent
+// type sets questions: window (ACS-95), the only way it can ask a human
+// anything is `acs ask`, which the board shows.
+func TestLaunchRemovesTheInWindowQuestionToolByDefault(t *testing.T) {
 	got, err := New().Launch(harness.LaunchPlan{SessionName: "s", PermissionMode: "auto", PromptFile: "p", Message: "m"})
 	if err != nil {
 		t.Fatal(err)
@@ -119,6 +149,28 @@ func TestLaunchAlwaysRemovesTheInWindowQuestionTool(t *testing.T) {
 	}
 	if got[i+1].Value != "AskUserQuestion" || got[i+1].Literal {
 		t.Errorf("--disallowedTools value = %+v, want the quoted value %q", got[i+1], "AskUserQuestion")
+	}
+}
+
+// TestLaunchKeepsTheInWindowQuestionToolWhenThePlanSaysSo proves the ACS-95
+// exception: a plan with KeepQuestionTool true, for a session whose agent
+// type sets questions: window, gets no --disallowedTools flag at all.
+func TestLaunchKeepsTheInWindowQuestionToolWhenThePlanSaysSo(t *testing.T) {
+	got, err := New().Launch(harness.LaunchPlan{SessionName: "s", PermissionMode: "auto", PromptFile: "p", Message: "m", KeepQuestionTool: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if slices.Contains(argv(got), "--disallowedTools") {
+		t.Errorf("argv = %v, want no --disallowedTools flag", argv(got))
+	}
+}
+
+// TestHasQuestionTool proves Claude Code reports that it has an in-window
+// question tool to keep at all, so an agent type's questions: window is
+// never ignored for it.
+func TestHasQuestionTool(t *testing.T) {
+	if !New().HasQuestionTool() {
+		t.Error("Claude Code must report that it has an in-window question tool")
 	}
 }
 

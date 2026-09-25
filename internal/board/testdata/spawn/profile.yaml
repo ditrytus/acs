@@ -1,12 +1,14 @@
 # A small workflow for spawn_test.go: one status per case the tests need to
 # tell apart (instance: reuse, instance: new, a human owner, a project-scope
-# owner, and a final status with no owner at all).
+# owner, and a final status with no owner at all). tester's own
+# questions: window lets a test prove that a launcher it starts keeps the
+# in-window question tool, unlike developer's.
 profile: spawn-test
 
 agents:
   coordinator: {model: opus, scope: project, watch: true}
   developer: {model: sonnet, compact_at: 42}
-  tester: {model: ""}
+  tester: {model: "", questions: window}
 
 task_types:
   feature: delivery

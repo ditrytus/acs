@@ -24,13 +24,14 @@ import (
 // session's environment, and quotes each word before writing it into the
 // script; Launch returns only the argv.
 type LaunchPlan struct {
-	SessionName    string
-	Title          string
-	Cwd            string
-	Model          string
-	PermissionMode string
-	PromptFile     string
-	Message        string
+	SessionName      string
+	Title            string
+	Cwd              string
+	Model            string
+	PermissionMode   string
+	PromptFile       string
+	Message          string
+	KeepQuestionTool bool // true for an agent type whose Questions is "window"; see [Harness.HasQuestionTool]
 }
 
 // An Arg is one word of the argv that [Harness.Launch] returns. Literal is
@@ -149,10 +150,13 @@ type Harness interface {
 	// PromptSection returns the harness-specific part of a composed
 	// prompt for an agent of the given kind: what is true of this
 	// harness and not of ACS itself, such as how to message and list
-	// sessions, how to keep a command running in the background, and a
-	// tool the harness removes from a task session. It is empty, with
-	// no error, for a kind this harness has nothing to add for.
-	PromptSection(kind promptkind.Kind) (string, error)
+	// sessions, how to keep a command running in the background, and
+	// whether the session keeps or loses its in-window question tool.
+	// keepQuestionTool selects which of the two it says, the same way
+	// [LaunchPlan.KeepQuestionTool] selects what Launch does. It is
+	// empty, with no error, for a kind this harness has nothing to add
+	// for.
+	PromptSection(kind promptkind.Kind, keepQuestionTool bool) (string, error)
 
 	// CompactAtEnv returns the environment variable name and value that
 	// lower a session's own auto-compact threshold to at (a whole
@@ -165,6 +169,14 @@ type Harness interface {
 	// environment, set the same way every other ACS_* variable is, not
 	// of its command line.
 	CompactAtEnv(at int) (name, value string, ok bool)
+
+	// HasQuestionTool reports whether this harness has an in-window
+	// question tool at all, one [Harness.Launch] can be told to keep
+	// with [LaunchPlan.KeepQuestionTool] rather than remove. A harness
+	// that has none reports false; an agent type's questions: window
+	// then has nothing to do for it, and `acs check` warns about it,
+	// the same way an unsupported compact_at does.
+	HasQuestionTool() bool
 
 	// RefuseStop examines a Stop hook's own raw JSON input, from the
 	// session's standard input, and returns the bytes the hook must write
