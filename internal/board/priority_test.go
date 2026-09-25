@@ -101,7 +101,7 @@ func TestEditPriorityChangesInAnyStatusThatIsNotDone(t *testing.T) {
 	mustMove(t, p, human, task.ID, "dropped") // done
 	four := 4
 	if _, err := p.EditTask(human, Edit{ID: task.ID, Priority: &four, SetPriority: true}); err == nil ||
-		!strings.Contains(err.Error(), "a done task's priority is not edited") {
+		!strings.Contains(err.Error(), "a done task's priority or labels are not edited") {
 		t.Fatalf("done: err = %v", err)
 	}
 }

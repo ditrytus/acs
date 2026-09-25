@@ -25,6 +25,7 @@ const (
 	TypeCheckRan            = "check.ran"
 	TypeActionRan           = "action.ran"
 	TypeTaskLinked          = "task.linked"
+	TypeTaskLabeled         = "task.labeled"
 	TypeSessionStarted      = "session.started"
 	TypeSessionStopped      = "session.stopped"
 	TypeSessionEnded        = "session.ended"
@@ -348,6 +349,21 @@ type TaskLinked struct {
 	URL  string `json:"url"`
 }
 
+// TaskLabeled is the data of a task.labeled event: [Project.CreateTask] or
+// [Project.EditTask] set or removed one or more labels of a task. Labels is
+// the task's full label map after the change, not a delta: a task has at
+// most one value per name, so the event that changes any name carries every
+// other name unchanged. The engine gives a label no meaning of its own, but
+// a trigger's probe or a check's script can read one back from an
+// ACS_LABEL_<NAME> environment variable (see [Project.probeEnv]). A label
+// is not a content event: it does not make an approval stale.
+// Override is `true` if the owner of the status of the task did not make
+// the change, and a human did.
+type TaskLabeled struct {
+	Labels   map[string]string `json:"labels,omitempty"`
+	Override bool              `json:"override,omitempty"`
+}
+
 // contentEventVerbs names the verb that a stale-approval message uses for
 // each content event: an event that changes what a task says. An approval,
 // a check result, a link, a session event, and an ask or its answer are not
@@ -436,6 +452,7 @@ type Task struct {
 	Workdir     string            // the task's git worktree, from the worktree.create action
 	Branch      string            // the task's git branch, from the branch.create action
 	Links       map[string]string // outside references of the task, by kind, from acs link
+	Labels      map[string]string // the task's labels, name to value, from acs create/edit --label
 	Approvals   map[string]*taskApproval
 	Sessions    []Session // the task's spawned sessions, folded from session.spawned and session.closed
 	Assumptions []*Assumption
@@ -614,6 +631,7 @@ func (s *State) apply(e eventlog.Event) error {
 			Status: d.Status, BlockedBy: d.BlockedBy, Body: d.Body, Priority: d.Priority,
 			Created: e.Time, Since: e.Time, SinceSeq: e.Seq(),
 			Links:     map[string]string{},
+			Labels:    map[string]string{},
 			Approvals: map[string]*taskApproval{}, Events: []eventlog.Event{e},
 			priorityTouched: d.Priority != nil,
 		}
@@ -790,6 +808,20 @@ func (s *State) apply(e eventlog.Event) error {
 			return err
 		}
 		t.Links[d.Kind] = d.URL
+		t.Events = append(t.Events, e)
+	case TypeTaskLabeled:
+		var d TaskLabeled
+		if err := e.DecodeData(&d); err != nil {
+			return err
+		}
+		t, err := s.Task(e.Subject)
+		if err != nil {
+			return err
+		}
+		t.Labels = d.Labels
+		if t.Labels == nil {
+			t.Labels = map[string]string{}
+		}
 		t.Events = append(t.Events, e)
 	case TypeSessionSpawned:
 		if e.Subject == "" {

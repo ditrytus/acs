@@ -50,14 +50,15 @@ project demo in /tmp/demo, profile personal
 ## `acs create`
 
 ```
-acs create --title T [--type T] [--id ID] [--blocked-by IDS] [--body TEXT] [--priority N]
+acs create --title T [--type T] [--id ID] [--blocked-by IDS] [--body TEXT] [--priority N] [--label NAME=VALUE]
 ```
 
 Records a new task. `--type` names a task type; a profile with exactly
 one task type does not need it. `--id` picks a specific ID, instead of
 the next free one for the project's prefix. `--blocked-by` is a
-comma-separated list of task IDs. Text after the flags, with no
-`--title`, becomes the title.
+comma-separated list of task IDs. `--label NAME=VALUE` (repeatable) sets
+a label; see [Tasks](concepts.md#tasks) for the name and value rules.
+Text after the flags, with no `--title`, becomes the title.
 
 ```
 $ acs create --title "Write the parser" --type feature
@@ -67,15 +68,16 @@ DEMO-1 Write the parser (new)
 ## `acs edit`
 
 ```
-acs edit ID [--title T] [--body B | --body-file F] [--blocked-by IDS | --add-blocker ID | --remove-blocker ID] [--priority N]
+acs edit ID [--title T] [--body B | --body-file F] [--blocked-by IDS | --add-blocker ID | --remove-blocker ID] [--priority N] [--label NAME=VALUE] [--unlabel NAME]
 ```
 
-Changes the title, the body, the blockers or the priority of a task. Give
-at least one flag. `--body-file` reads the new body from a file.
-`--blocked-by` replaces the full blocker list (empty clears it);
+Changes the title, the body, the blockers, the priority or the labels of
+a task. Give at least one flag. `--body-file` reads the new body from a
+file. `--blocked-by` replaces the full blocker list (empty clears it);
 `--add-blocker` and `--remove-blocker` are repeatable and change the list
 instead — do not combine either with `--blocked-by`. `--priority none`
-clears the priority. See
+clears the priority. `--label NAME=VALUE` and `--unlabel NAME` are each
+repeatable, and can be combined, but not on the same name. See
 [Tasks](concepts.md#tasks) for when an edit is, and is not, allowed.
 
 ```
@@ -86,14 +88,14 @@ acs edit: a started task is not edited; write a scope change: note or create a f
 ## `acs list`
 
 ```
-acs list [-o table|yaml|json|csv|mermaid] [--full] [--all] [--where KEY=VALUE] [--status V] [--owner V] [--type V]
+acs list [-o table|yaml|json|csv|mermaid] [--full] [--all] [--where KEY=VALUE] [--status V] [--owner V] [--type V] [--label NAME=VALUE]
 ```
 
 Shows every task. `-o` (or `--output`) picks the format; `table` is the
 default. `--full` adds each task's body and history to `yaml` and
 `json`. `--all` (mermaid only) also shows tasks whose category is
-`done`. See [Filters](#filters) for `--where`, `--status`, `--owner` and
-`--type`.
+`done`. See [Filters](#filters) for `--where`, `--status`, `--owner`,
+`--type` and `--label`.
 
 ```
 $ acs list
@@ -143,8 +145,8 @@ history:
 
 ### `acs show`'s sections and color
 
-The text format has seven sections, in this default order: `header`,
-`sessions`, `links`, `body`, `notes`, `transitions`, `history`.
+The text format has eight sections, in this default order: `header`,
+`sessions`, `links`, `labels`, `body`, `notes`, `transitions`, `history`.
 `--sections header,transitions` prints only those two, in that order;
 `--sections -history` drops one section and keeps the rest in their
 default order — do not mix the two styles in one value. `-o yaml|json`
@@ -181,6 +183,7 @@ fields, in `lower_snake_case`, whether the task comes from `show` or
 | `waits_for` | The blockers that are not done yet, plus the task an `ask --blocked-by` interrupt names. |
 | `last_note` | The task's last note. |
 | `links` | The task's outside references, by kind, from `acs link`. |
+| `labels` | The task's labels, by name, from `acs create`/`acs edit --label`. |
 | `sessions` | One entry per session on the task. Each has `agent`, `session_id`, `name`, `backend`, `ref`, `started`, `state` (`spawned`, `started`, `waiting`, `stopped`, `ended` or `closed`), `state_since`, `message` and `can_focus` (true when `backend` can bring its window to the front, for the dashboard's own "jump to a window" button). `session_id`, `started` and `message` stay empty until a hook fires. `prompt` is `current`, `acked` or `stale`, empty for a session with no recorded prompt hash; `prompt_hash` and `prompt_since` go with it. See [Stale prompts](prompt-composition.md#stale-prompts). |
 | `transitions` | The transitions open from the task's current status, for the caller. Each has `name` (empty for the synthetic `ask`/`answer` options), `verb`, `to`, `restrict`, `on`, `blocked` (why the caller cannot do it now) and `info` (a check or an action that runs at the time of the move). |
 | `body` | The task's own text. |
@@ -735,3 +738,9 @@ before the output format, so every format (`table`, `yaml`, `json`,
 exits 0: an empty list in `yaml`, `json` and `csv` (its header row
 alone), `no tasks match` in `table`, and `flowchart LR` alone in
 `mermaid`.
+
+`acs list --label NAME=VALUE` keeps a task whose label `NAME` is exactly
+`VALUE`; `acs list --label NAME` (no `=`) keeps a task that carries
+`NAME` with any value. `--label` is repeatable; every clause must match
+(AND) — unlike `--where`, a `--label` clause takes no comma-separated OR.
+`NAME` must match the label name rules (see [Tasks](concepts.md#tasks)).

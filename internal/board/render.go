@@ -86,16 +86,16 @@ func (p *Project) RenderState(s *State) string {
 			b.WriteString("| Task | Priority | Title | Status | Links | Owner | Since | Waits for | Last note |\n")
 			b.WriteString("|---|---|---|---|---|---|---|---|---|\n")
 			for _, t := range tasks {
-				fmt.Fprintf(&b, "| %s | %s | %s | %s | %s | %s | %s | %s | %s |\n",
-					t.ID, PriorityLabel(t.Priority), cell(t.Title), t.Status, linksCell(t.Links), p.Status(t).Owner, stamp(t.Since),
+				fmt.Fprintf(&b, "| %s | %s | %s%s | %s | %s | %s | %s | %s | %s |\n",
+					t.ID, PriorityLabel(t.Priority), cell(t.Title), labelsSuffix(t.Labels), t.Status, linksCell(t.Links), p.Status(t).Owner, stamp(t.Since),
 					strings.Join(p.waitsFor(s, t, cat), ", "), cell(t.LastNote))
 			}
 		} else {
 			b.WriteString("| Task | Title | Status | Links | Owner | Since | Waits for | Last note |\n")
 			b.WriteString("|---|---|---|---|---|---|---|---|\n")
 			for _, t := range tasks {
-				fmt.Fprintf(&b, "| %s | %s | %s | %s | %s | %s | %s | %s |\n",
-					t.ID, cell(t.Title), t.Status, linksCell(t.Links), p.Status(t).Owner, stamp(t.Since),
+				fmt.Fprintf(&b, "| %s | %s%s | %s | %s | %s | %s | %s | %s |\n",
+					t.ID, cell(t.Title), labelsSuffix(t.Labels), t.Status, linksCell(t.Links), p.Status(t).Owner, stamp(t.Since),
 					strings.Join(p.waitsFor(s, t, cat), ", "), cell(t.LastNote))
 			}
 		}
@@ -345,6 +345,14 @@ func describe(e eventlog.Event, cut func(string) string) string {
 		var d TaskLinked
 		_ = e.DecodeData(&d)
 		return fmt.Sprintf("%s linked **%s** %s: %s", head, e.Subject, d.Kind, d.URL)
+	case TypeTaskLabeled:
+		var d TaskLabeled
+		_ = e.DecodeData(&d)
+		s := fmt.Sprintf("%s labeled **%s**: %s", head, e.Subject, labelsList(d.Labels))
+		if d.Override {
+			s += " (override)"
+		}
+		return s
 	case TypeSessionUnwatched:
 		return fmt.Sprintf("%s ended a turn with no wait armed, after a refused stop", head)
 	case TypeSessionPromptAcked:
@@ -467,6 +475,42 @@ func linksCell(links map[string]string) string {
 		parts[i] = k + ": " + links[k]
 	}
 	return cell(strings.Join(parts, ", "))
+}
+
+// labelsList formats a task's labels as "name=value", sorted by name, for a
+// task.labeled event's own summary line.
+func labelsList(labels map[string]string) string {
+	if len(labels) == 0 {
+		return "none"
+	}
+	return strings.Join(labelPairs(labels), ", ")
+}
+
+// labelsSuffix renders a task's labels to print right after its title in
+// the board's tables, sorted by name, or "" if it has none.
+func labelsSuffix(labels map[string]string) string {
+	if len(labels) == 0 {
+		return ""
+	}
+	pairs := labelPairs(labels)
+	for i, p := range pairs {
+		pairs[i] = "`" + p + "`"
+	}
+	return " " + strings.Join(pairs, " ")
+}
+
+// labelPairs returns a task's labels as "name=value" pairs, sorted by name.
+func labelPairs(labels map[string]string) []string {
+	names := make([]string, 0, len(labels))
+	for n := range labels {
+		names = append(names, n)
+	}
+	slices.Sort(names)
+	pairs := make([]string, len(names))
+	for i, n := range names {
+		pairs[i] = n + "=" + labels[n]
+	}
+	return pairs
 }
 
 func writeAtomic(path string, data []byte) error {

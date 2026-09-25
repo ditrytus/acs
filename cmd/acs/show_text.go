@@ -30,6 +30,8 @@ func renderShowText(w io.Writer, p *board.Project, s *board.State, t *board.Task
 			out.WriteString(showNotesSection(t))
 		case "links":
 			out.WriteString(showLinksSection(t))
+		case "labels":
+			out.WriteString(showLabelsSection(t))
 		case "transitions":
 			out.WriteString(showTransitionsSection(p, s, t, a, aerr, paint))
 		case "history":
@@ -135,6 +137,15 @@ func showLinksSection(t *board.Task) string {
 		return ""
 	}
 	return fmt.Sprintf("links %s\n", strings.Join(linkList(t.Links), ", "))
+}
+
+// showLabelsSection is the task's labels, by name, from acs create/edit
+// --label, or nothing when the task has none.
+func showLabelsSection(t *board.Task) string {
+	if len(t.Labels) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("labels %s\n", strings.Join(labelList(t.Labels), ", "))
 }
 
 // showTransitionsSection is the transitions open from the task's current

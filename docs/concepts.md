@@ -33,6 +33,18 @@ A task also carries:
   meaning, but a trigger's probe or a check's script can read it back
   from an `ACS_LINK_<KIND>` environment variable. A later link of the
   same kind replaces the earlier one.
+- **Labels**, `name=value` pairs, from `acs create --label NAME=VALUE`
+  and `acs edit --label NAME=VALUE` / `--unlabel NAME` (each repeatable).
+  A name is a lower-case word of letters, digits and hyphens; a value is
+  free text with no whitespace. A task has at most one value per name; a
+  later `--label` of the same name replaces it. Like the priority, a
+  label change is allowed in any status that is not `done`, and it does
+  not make an approval stale — the engine gives a label no meaning of
+  its own, but a trigger's probe or a check's script can read one back
+  from an `ACS_LABEL_<NAME>` environment variable. `acs list --label
+  NAME=VALUE` (repeatable, every clause must match) and `acs list
+  --label NAME` (any value) filter by label; see
+  [Filters](command-reference.md#filters).
 
 ## Statuses and categories
 
@@ -108,12 +120,13 @@ when the trigger's probe finds it correct.
 
 A `check` validator's shell command gets a 10-minute time limit, and its
 own environment: `ACS_TASK`, `ACS_BOARD`, `ACS_STATUS`,
-`ACS_STATUS_SINCE`, and one `ACS_LINK_<KIND>` per link the task carries.
-Before it adds these, `acs` removes any `ACS_STATUS`, `ACS_STATUS_SINCE`
-or `ACS_LINK_<KIND>` variable that its own process already has. Thus a
-check with no link of its own never sees a stray value from a different
-task. Its exit code, and the tail of its output, are recorded in a
-`check.ran` event whether it passes or not.
+`ACS_STATUS_SINCE`, one `ACS_LINK_<KIND>` per link the task carries, and
+one `ACS_LABEL_<NAME>` per label it carries. Before it adds these, `acs`
+removes any `ACS_STATUS`, `ACS_STATUS_SINCE`, `ACS_LINK_<KIND>` or
+`ACS_LABEL_<NAME>` variable that its own process already has. Thus a
+check with no link or label of its own never sees a stray value from a
+different task. Its exit code, and the tail of its output, are recorded
+in a `check.ran` event whether it passes or not.
 
 Only a human can pass `--force` to `acs move`, to skip every validator
 and action.

@@ -3,11 +3,13 @@ package board
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/ditrytus/acs/internal/eventlog"
 	"github.com/ditrytus/acs/internal/profile"
@@ -136,7 +138,8 @@ func (p *Project) nextID(s *State) string {
 }
 
 // A NewTask is the input to [Project.CreateTask]. Priority is nil if the
-// task gets no priority.
+// task gets no priority. Labels is the task's initial labels, by name, from
+// `acs create --label` (repeatable); nil or empty means none.
 type NewTask struct {
 	ID        string
 	Title     string
@@ -144,18 +147,25 @@ type NewTask struct {
 	BlockedBy []string
 	Body      string
 	Priority  *int
+	Labels    map[string]string
 }
 
 // CreateTask records a new task in the initial status of its workflow.
 // Each actor can make a task. If nt.ID is empty, the task gets the next
 // free ID: the project prefix and a number. If nt.Priority is set, it must
-// be 1 or more.
+// be 1 or more. If nt.Labels is set, it records a task.labeled event right
+// after task.created; see [Project.EditTask] for the label rules.
 func (p *Project) CreateTask(a Actor, nt NewTask) (*Task, error) {
 	if strings.TrimSpace(nt.Title) == "" {
 		return nil, errors.New("the title is empty")
 	}
 	if nt.Priority != nil && *nt.Priority < 1 {
 		return nil, errors.New("priority must be 1 or more")
+	}
+	for name, value := range nt.Labels {
+		if err := validateLabel(name, value); err != nil {
+			return nil, err
+		}
 	}
 	if nt.Type == "" {
 		names := p.Profile.TaskTypeNames()
@@ -184,7 +194,18 @@ func (p *Project) CreateTask(a Actor, nt NewTask) (*Task, error) {
 			ID: id, Title: nt.Title, Type: nt.Type, Workflow: p.Profile.WorkflowName(w),
 			Status: w.Initial, BlockedBy: nt.BlockedBy, Body: nt.Body, Priority: nt.Priority,
 		})
-		return []eventlog.Event{e}, err
+		if err != nil {
+			return nil, err
+		}
+		events := []eventlog.Event{e}
+		if len(nt.Labels) > 0 {
+			le, err := p.event(a, TypeTaskLabeled, id, TaskLabeled{Labels: nt.Labels})
+			if err != nil {
+				return nil, err
+			}
+			events = append(events, le)
+		}
+		return events, nil
 	})
 	if err != nil {
 		return nil, p.explain(err)
@@ -437,6 +458,9 @@ func (p *Project) NoteTask(a Actor, id, text string) error {
 // RemoveBlockedBy removes IDs from it. You can set AddBlockedBy and
 // RemoveBlockedBy at the same time, but not together with SetBlockedBy.
 // SetPriority, when set, gives Priority as the new value; nil clears it.
+// Label gives labels to set, by name, from `acs edit --label` (repeatable);
+// Unlabel names labels to remove, from `acs edit --unlabel` (repeatable). A
+// name cannot be in both.
 type Edit struct {
 	ID              string
 	Title           string
@@ -449,26 +473,33 @@ type Edit struct {
 	RemoveBlockedBy []string
 	Priority        *int
 	SetPriority     bool
+	Label           map[string]string
+	Unlabel         []string
 }
 
-// EditTask changes the title, the body, the blockers or the priority of
-// task e.ID. It records a task.edited event with the old and the new value
-// of each field that changed. A change of title, body or blockers is a
-// content event ([isContentEvent]); a priority change alone is not, because
-// it does not change what the task says. A later content event from a
-// different actor makes an earlier approval stale.
+// EditTask changes the title, the body, the blockers, the priority or the
+// labels of task e.ID. A change of the title, the body or the blockers
+// records a task.edited event with the old and the new value of each field
+// that changed; it is a content event ([isContentEvent]). A change of the
+// labels records a task.labeled event carrying the task's full label map
+// after the change ([TaskLabeled]); like a priority change alone, it is not
+// a content event, so it does not make an approval stale. A single call to
+// EditTask can record both events, or just one, depending on what changed.
 //
 // The title, the body and the blockers change only while the status of the
-// task has the todo category. The priority can change in any status that
-// is not done, because the order of reviews and rollouts can matter too.
-// Only the owner of the status, or a human, can edit. An edit by a human
-// records an override. EditTask examines the new blockers the same as
-// [Project.CreateTask] does: each must name a task, the task cannot be its
-// own blocker, and no chain of blockers can return to it. If e.Priority is
-// set, it must be 1 or more.
+// task has the todo category. The priority and the labels can change in
+// any status that is not done, because the order of reviews and rollouts
+// can matter too. Only the owner of the status, or a human, can edit. An
+// edit by a human records an override. EditTask examines the new blockers
+// the same as [Project.CreateTask] does: each must name a task, the task
+// cannot be its own blocker, and no chain of blockers can return to it. If
+// e.Priority is set, it must be 1 or more. Each name in e.Label or
+// e.Unlabel must match [labelNamePattern], and each value in e.Label must
+// have no whitespace.
 func (p *Project) EditTask(a Actor, e Edit) (*Task, error) {
-	if !e.SetTitle && !e.SetBody && !e.SetBlockedBy && len(e.AddBlockedBy) == 0 && len(e.RemoveBlockedBy) == 0 && !e.SetPriority {
-		return nil, errors.New("give at least one of the title, the body, the blockers or the priority to edit")
+	touchesLabels := len(e.Label) > 0 || len(e.Unlabel) > 0
+	if !e.SetTitle && !e.SetBody && !e.SetBlockedBy && len(e.AddBlockedBy) == 0 && len(e.RemoveBlockedBy) == 0 && !e.SetPriority && !touchesLabels {
+		return nil, errors.New("give at least one of the title, the body, the blockers, the priority or the labels to edit")
 	}
 	if e.SetBlockedBy && (len(e.AddBlockedBy) > 0 || len(e.RemoveBlockedBy) > 0) {
 		return nil, errors.New("--blocked-by replaces the list; it cannot be combined with --add-blocker or --remove-blocker")
@@ -479,7 +510,21 @@ func (p *Project) EditTask(a Actor, e Edit) (*Task, error) {
 	if e.SetPriority && e.Priority != nil && *e.Priority < 1 {
 		return nil, errors.New("priority must be 1 or more")
 	}
+	for name, value := range e.Label {
+		if err := validateLabel(name, value); err != nil {
+			return nil, err
+		}
+	}
+	for _, name := range e.Unlabel {
+		if !labelNamePattern.MatchString(name) {
+			return nil, fmt.Errorf("label name %q must be a lower-case word matching %s", name, labelNamePattern)
+		}
+		if _, dup := e.Label[name]; dup {
+			return nil, fmt.Errorf("label %q is both set and unlabeled", name)
+		}
+	}
 	touchesOther := e.SetTitle || e.SetBody || e.SetBlockedBy || len(e.AddBlockedBy) > 0 || len(e.RemoveBlockedBy) > 0
+	touchesPriorityOrLabels := e.SetPriority || touchesLabels
 	_, err := p.transact(func(s *State) ([]eventlog.Event, error) {
 		t, err := s.Task(e.ID)
 		if err != nil {
@@ -490,14 +535,15 @@ func (p *Project) EditTask(a Actor, e Edit) (*Task, error) {
 		switch {
 		case touchesOther && st.Category != profile.CategoryTodo:
 			return nil, errors.New("a started task is not edited; write a scope change: note or create a follow-up")
-		case !touchesOther && st.Category == profile.CategoryDone:
-			return nil, errors.New("a done task's priority is not edited")
+		case !touchesOther && touchesPriorityOrLabels && st.Category == profile.CategoryDone:
+			return nil, errors.New("a done task's priority or labels are not edited")
 		}
 		override := a.Name != st.Owner
 		if override && !a.IsHuman() {
 			return nil, fmt.Errorf("only %s or a human can edit %s; you are %s", st.Owner, t.ID, a.Name)
 		}
 
+		var events []eventlog.Event
 		d := TaskEdited{Override: override}
 		if e.SetTitle && e.Title != t.Title {
 			d.Title = &TaskEditText{From: t.Title, To: e.Title}
@@ -520,14 +566,36 @@ func (p *Project) EditTask(a Actor, e Edit) (*Task, error) {
 		if e.SetPriority && !equalPriority(t.Priority, e.Priority) {
 			d.Priority = &TaskEditPriority{From: t.Priority, To: e.Priority}
 		}
-		if d.Title == nil && d.Body == nil && d.BlockedBy == nil && d.Priority == nil {
+		if d.Title != nil || d.Body != nil || d.BlockedBy != nil || d.Priority != nil {
+			ev, err := p.event(a, TypeTaskEdited, t.ID, d)
+			if err != nil {
+				return nil, err
+			}
+			events = append(events, ev)
+		}
+
+		if touchesLabels {
+			labels := maps.Clone(t.Labels)
+			if labels == nil {
+				labels = map[string]string{}
+			}
+			maps.Copy(labels, e.Label)
+			for _, name := range e.Unlabel {
+				delete(labels, name)
+			}
+			if !maps.Equal(labels, t.Labels) {
+				lv, err := p.event(a, TypeTaskLabeled, t.ID, TaskLabeled{Labels: labels, Override: override})
+				if err != nil {
+					return nil, err
+				}
+				events = append(events, lv)
+			}
+		}
+
+		if len(events) == 0 {
 			return nil, errors.New("the edit changes nothing")
 		}
-		ev, err := p.event(a, TypeTaskEdited, t.ID, d)
-		if err != nil {
-			return nil, err
-		}
-		return []eventlog.Event{ev}, nil
+		return events, nil
 	})
 	if err != nil {
 		return nil, p.explain(err)
@@ -618,6 +686,26 @@ func blockerCycle(s *State, id string, want []string) (chain []string, ok bool) 
 
 // linkKindPattern accepts a link kind: a lower-case word, for example "pr".
 var linkKindPattern = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
+
+// labelNamePattern accepts a label name: a lower-case word of letters,
+// digits and hyphens, for example "initiative".
+var labelNamePattern = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
+
+// validateLabel checks a label's name and value against the label rules:
+// name is a lower-case word of letters, digits and hyphens, and value is
+// free text with no whitespace.
+func validateLabel(name, value string) error {
+	if !labelNamePattern.MatchString(name) {
+		return fmt.Errorf("label name %q must be a lower-case word matching %s", name, labelNamePattern)
+	}
+	if value == "" {
+		return fmt.Errorf("label %q has no value", name)
+	}
+	if strings.IndexFunc(value, unicode.IsSpace) >= 0 {
+		return fmt.Errorf("label %q: value %q must not contain whitespace", name, value)
+	}
+	return nil
+}
 
 // LinkTask records an outside reference of task id, for example its pull
 // request: a task.linked event. kind is a free lower-case word; the engine

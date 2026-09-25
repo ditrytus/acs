@@ -270,6 +270,50 @@ body {
 .swatch.owner-project-role-swatch { background: var(--owner-project-bg); border-color: var(--owner-project-border); color: var(--owner-project-text); }
 .swatch.owner-none-swatch { background: var(--owner-none-bg); border-color: var(--owner-none-border); color: var(--owner-none-text); }
 
+.label-filter {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5em;
+  margin-top: 0.5em;
+  font-size: 0.8em;
+}
+
+.label-filter-title {
+  color: var(--text-muted);
+}
+
+.label-filter-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4em;
+}
+
+.label-filter-pill {
+  font-size: 0.95em;
+  padding: 0.15em 0.65em;
+  border-radius: 1em;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-alt);
+  color: var(--text-muted);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.label-filter-pill.selected {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+}
+
+.label-filter-clear {
+  color: var(--text-muted);
+}
+
+.label-filter-hidden {
+  color: var(--text-muted);
+}
+
 #layout {
   display: flex;
   align-items: flex-start;

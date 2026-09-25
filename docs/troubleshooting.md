@@ -34,8 +34,10 @@ The exit code is 1 in every case, printed as `acs COMMAND: message`; see
 |---|---|---|
 | `a started task is not edited; write a scope change: note or create a follow-up` | The task's status category is not `todo`. | Record a note, or create a follow-up task, instead of editing. |
 | `only OWNER or a human can edit TASK; you are ACTOR` | The caller is neither the status's owner nor a human. | Ask the owner, or use a human session. |
-| `a done task's priority is not edited` | A `done` task's priority is fixed. | Nothing to do; priority no longer matters once a task is done. |
-| `give at least one of the title, the body, the blockers or the priority to edit` | `acs edit` was called with no field flag. | Give at least one of `--title`, `--body`/`--body-file`, `--blocked-by`/`--add-blocker`/`--remove-blocker`, or `--priority`. |
+| `a done task's priority or labels are not edited` | A `done` task's priority and labels are fixed. | Nothing to do; neither matters once a task is done. |
+| `give at least one of the title, the body, the blockers, the priority or the labels to edit` | `acs edit` was called with no field flag. | Give at least one of `--title`, `--body`/`--body-file`, `--blocked-by`/`--add-blocker`/`--remove-blocker`, `--priority`, or `--label`/`--unlabel`. |
+| `label name "NAME" must be a lower-case word matching ...` / `label "NAME" has no value` / `label "NAME": value "VALUE" must not contain whitespace` | A label's name or value did not match the label rules. | Use a lower-case name of letters, digits and hyphens, and a value with no whitespace. |
+| `label "NAME" is both set and unlabeled` | The same name was given to both `--label` and `--unlabel`. | Give the name to one flag, not both. |
 | `--blocked-by replaces the list; it cannot be combined with --add-blocker or --remove-blocker` | Two incompatible blocker flags were given together. | Use `--blocked-by` alone, or `--add-blocker`/`--remove-blocker` alone. |
 | `a task cannot block on itself` / `blocked by: a cycle: A -> B -> A` | The new blocker list is not correct. | Name a different task, or break the cycle. |
 | `the edit changes nothing` | Every field `acs edit` was given already has that value. | Nothing to do. |
