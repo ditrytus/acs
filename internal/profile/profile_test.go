@@ -385,6 +385,8 @@ func TestInvalidProfiles(t *testing.T) {
 		{"unknown questions", "model: sonnet}}", "model: sonnet, questions: shout}}", `agents.dev: questions "shout" is not known`},
 		{"undeclared trigger", "restrict: dev}", "restrict: dev, on: ghost}", `on "ghost" is not a declared trigger`},
 		{"bad transition name", "finish:", "Finish:", "a transition name must be lower case, digits or hyphens"},
+		{"declared action shadows a built-in", "profile: t", "profile: t\nactions: {branch.create: {run: x.sh}}", "already a built-in action name"},
+		{"declared action with empty run", "profile: t", "profile: t\nactions: {notify: {}}", "actions.notify: run is empty"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -618,6 +620,25 @@ func TestTriggerProbePath(t *testing.T) {
 	}
 }
 
+func TestActionScriptPath(t *testing.T) {
+	p, err := Load("testdata/full.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Dir(p.Path)
+	if got, err := p.ActionScriptPath("notify-tracker"); err != nil || got != filepath.Join(dir, "actions/notify-tracker.sh") {
+		t.Errorf("ActionScriptPath(notify-tracker) = %q, %v", got, err)
+	}
+	if _, err := p.ActionScriptPath("ghost"); err == nil || !strings.Contains(err.Error(), "not a declared action") {
+		t.Errorf("unknown action: err = %v", err)
+	}
+	want := append(slices.Clone(KnownActions), "notify-tracker")
+	slices.Sort(want)
+	if got := p.ActionNames(); !slices.Equal(got, want) {
+		t.Errorf("ActionNames() = %v, want %v", got, want)
+	}
+}
+
 func TestCheckCommand(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "check.sh"), []byte("#!/bin/sh\n"), 0o755); err != nil {
@@ -658,6 +679,32 @@ func TestOnRefusesATriggerWithAMissingProbe(t *testing.T) {
 	}
 	if _, err := Load(path); err != nil {
 		t.Errorf("err = %v, want the profile to load once the probe file exists", err)
+	}
+}
+
+// TestDeclaredActionScriptMustExist mirrors
+// [TestOnRefusesATriggerWithAMissingProbe] for a declared action: a
+// transition's actions: list naming a declared action whose script does not
+// exist is a profile error, resolved the same way a trigger's probe is.
+func TestDeclaredActionScriptMustExist(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "profile.yaml")
+	src := strings.Replace(base, "profile: t", "profile: t\nactions: {notify: {run: no-such-script.sh}}", 1)
+	src = strings.Replace(src, "restrict: dev}", "restrict: dev, actions: [notify]}", 1)
+	if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, err := Load(path)
+	if err == nil || !strings.Contains(err.Error(), "does not exist") || !strings.Contains(err.Error(), "no-such-script.sh") {
+		t.Errorf("err = %v, want it to name the missing script file", err)
+	}
+
+	// The same declared action, with its script present, must load.
+	if err := os.WriteFile(filepath.Join(dir, "no-such-script.sh"), []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(path); err != nil {
+		t.Errorf("err = %v, want the profile to load once the script file exists", err)
 	}
 }
 

@@ -150,6 +150,16 @@ func TestMigrateOnAProfileWithNoLegacyWorkflowChangesNothing(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	if err := os.MkdirAll(filepath.Join(dir, "actions"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	data, err = os.ReadFile(filepath.Join("testdata/actions", "notify-tracker.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "actions", "notify-tracker.sh"), data, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	res, err := Migrate(path)
 	if err != nil {
 		t.Fatal(err)

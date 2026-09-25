@@ -264,7 +264,7 @@ func mergeNode(parent, child *yaml.Node) *yaml.Node {
 // documentSections lists the profile's top-level maps whose entries
 // [recordOrigin] and [annotateOrigin] track one by one: a top-level entry,
 // in the vocabulary of `acs profile show --origin`.
-var documentSections = []string{"agents", "resources", "task_types", "triggers"}
+var documentSections = []string{"agents", "resources", "task_types", "triggers", "actions"}
 
 // topLevelScalars lists the profile's top-level scalar fields that
 // [recordOrigin] and [annotateOrigin] track as one entry each.
@@ -287,9 +287,9 @@ func mergeChain(chain []chainLevel) (*yaml.Node, map[string]string) {
 // recordOrigin updates origin for the entries that node — one level's own,
 // raw content, not the merged result — itself declares: a top-level
 // scalar, one agent type, one resource type, one task type, one trigger,
-// one status of one workflow, or one transition of one workflow. path
-// becomes their origin; an entry set to null is removed from origin
-// instead, since the merge removes it too.
+// one declared action, one status of one workflow, or one transition of
+// one workflow. path becomes their origin; an entry set to null is
+// removed from origin instead, since the merge removes it too.
 func recordOrigin(origin map[string]string, node *yaml.Node, path string) {
 	if node == nil || node.Kind != yaml.MappingNode {
 		return

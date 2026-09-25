@@ -23,6 +23,15 @@ triggers:
   pr-merged:        {probe: triggers/github-pr-merged.sh}
   review-submitted: {probe: triggers/github-review-submitted.sh}
 
+# Actions can be declared too: a script, beside this profile, that a
+# transition's own actions: list names next to a built-in name such as
+# branch.create. Exit 0 succeeds; any other exit refuses the move, the
+# same as a failed built-in action. This one stands in for a real tracker
+# push — a real integration would call the tracker's API instead of
+# printing.
+actions:
+  tracker-push: {run: actions/tracker-push.sh}
+
 workflows:
   delivery:
     statuses:
@@ -37,7 +46,7 @@ workflows:
     transitions:
       start:      {from: new, to: in-progress, restrict: [coordinator, human], validate: [blockers: done]}
       drop:       {from: new, to: dropped, restrict: human}
-      hand-over:  {from: in-progress, to: review, restrict: developer}
+      hand-over:  {from: in-progress, to: review, restrict: developer, actions: [tracker-push]}
       block:      {from: in-progress, to: blocked, restrict: [developer, coordinator]}
       unblock:    {from: blocked, to: in-progress, restrict: [coordinator, human]}
       # Both fire from review: accept-on-merge wins if a PR is merged and

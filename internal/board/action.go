@@ -1,6 +1,7 @@
 package board
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -10,6 +11,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/ditrytus/acs/internal/profile"
@@ -23,12 +25,14 @@ type actionExtra struct {
 	Data any
 }
 
-// builtActions are the action names the engine can run. A name from
-// [profile.KnownActions] that is not a key here still parses, but
-// [Project.runAction] refuses it with [ErrNotImplemented]. Each function
-// takes the transition's target status too, [profile.Transition.To], because
-// an action runs before the move it belongs to is written: agent.spawn needs
-// the status the task is entering, not the one it still has.
+// builtActions are the built-in action names the engine can run. A name
+// from [profile.KnownActions] that is not a key here still parses, but
+// [Project.runAction] refuses it with [ErrNotImplemented] unless the
+// profile itself declares it under `actions:` (see [Project.runScriptAction]).
+// Each function takes the transition's target status too,
+// [profile.Transition.To], because an action runs before the move it
+// belongs to is written: agent.spawn needs the status the task is
+// entering, not the one it still has.
 var builtActions = map[string]func(*Project, Actor, *Task, string) (ActionRan, []actionExtra, error){
 	"branch.create": func(p *Project, _ Actor, t *Task, _ string) (ActionRan, []actionExtra, error) {
 		r, err := p.branchCreate(t)
@@ -47,10 +51,26 @@ var builtActions = map[string]func(*Project, Actor, *Task, string) (ActionRan, [
 	"agent.spawn": (*Project).agentSpawnAction,
 }
 
-// allBuilt reports whether [builtActions] knows every name in names.
-func allBuilt(names []string) bool {
+// actionKnown reports whether name is an action the engine can actually run
+// at this time: a [builtActions] entry, or a script action p's own profile
+// declares under `actions:`. A name [profile.KnownActions] lists but
+// builtActions does not implement (pr.create, pr.merge) is not known here,
+// even though profile validation accepts it: [Project.checkTransition]
+// uses this to refuse such a transition with [ErrNotImplemented] before it
+// runs anything.
+func (p *Project) actionKnown(name string) bool {
+	if _, ok := builtActions[name]; ok {
+		return true
+	}
+	_, ok := p.Profile.Actions[name]
+	return ok
+}
+
+// allKnown reports whether [Project.actionKnown] is true of every name in
+// names.
+func (p *Project) allKnown(names []string) bool {
 	for _, name := range names {
-		if _, ok := builtActions[name]; !ok {
+		if !p.actionKnown(name) {
 			return false
 		}
 	}
@@ -94,19 +114,18 @@ func applyActionResult(t *Task, r ActionRan) {
 }
 
 // runAction runs the action named name for task t and times it. to is the
-// transition's target status. An action that [builtActions] does not know
-// fails with [ErrNotImplemented].
+// transition's target status. An action that [Project.actionKnown] does not
+// know fails with [ErrNotImplemented].
 func (p *Project) runAction(a Actor, t *Task, name, to string) (ActionRan, []actionExtra, error) {
 	start := time.Now()
-	fn, ok := builtActions[name]
-	if !ok {
-		err := fmt.Errorf("action %q: %w", name, ErrNotImplemented)
+	run, err := p.actionRunner(name)
+	if err != nil {
 		return ActionRan{Action: name, Duration: elapsed(start), Error: tail([]byte(err.Error()), checkOutputLines, checkOutputBytes)}, nil, err
 	}
 	if p.actionDelay > 0 {
 		time.Sleep(p.actionDelay)
 	}
-	r, extra, err := fn(p, a, t, to)
+	r, extra, err := run(a, t, to)
 	r.Action = name
 	r.Duration = elapsed(start)
 	if err != nil {
@@ -116,6 +135,83 @@ func (p *Project) runAction(a Actor, t *Task, name, to string) (ActionRan, []act
 	}
 	r.Pass = true
 	return r, extra, nil
+}
+
+// actionRunner returns the function that runs the action named name: a
+// built one from [builtActions], or, for a name p's own profile declares
+// under `actions:`, [Project.runScriptAction] wrapped to the same shape. An
+// unknown name — refused already by [Project.checkTransition] before a
+// move ever reaches here — fails with [ErrNotImplemented].
+func (p *Project) actionRunner(name string) (func(Actor, *Task, string) (ActionRan, []actionExtra, error), error) {
+	if fn, ok := builtActions[name]; ok {
+		return func(a Actor, t *Task, to string) (ActionRan, []actionExtra, error) {
+			return fn(p, a, t, to)
+		}, nil
+	}
+	if _, ok := p.Profile.Actions[name]; ok {
+		return func(_ Actor, t *Task, to string) (ActionRan, []actionExtra, error) {
+			r, err := p.runScriptAction(t, name, to)
+			return r, nil, err
+		}, nil
+	}
+	return nil, fmt.Errorf("action %q: %w", name, ErrNotImplemented)
+}
+
+// runScriptAction runs the script of the profile-declared action named
+// name — `sh PATH`, PATH resolved by [profile.Profile.ActionScriptPath] —
+// for task t moving into status to. It runs in the same directory a check
+// validator's command would ([Project.checkDir]), with the same
+// environment a check gets ([Project.probeEnv]) plus ACS_TO, the
+// transition's target status, and the same [defaultCheckTimeout] limit,
+// overridable the same way ([Project.checkTimeout]). Exit 0 succeeds; any
+// other exit code refuses the move, with the exit code and the tail of the
+// script's combined output as the error.
+func (p *Project) runScriptAction(t *Task, name, to string) (ActionRan, error) {
+	path, err := p.Profile.ActionScriptPath(name)
+	if err != nil {
+		return ActionRan{}, err
+	}
+
+	timeout := p.checkTimeout
+	if timeout <= 0 {
+		timeout = defaultCheckTimeout
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+
+	cmd := exec.CommandContext(ctx, "sh", path)
+	cmd.Dir = p.checkDir(t)
+	cmd.Env = append(callerEnviron(), append(p.probeEnv(t), "ACS_TO="+to)...)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.WaitDelay = checkKillDelay
+	cmd.Cancel = func() error {
+		return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+	}
+	var out bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &out
+
+	runErr := cmd.Run()
+	if ctx.Err() != nil {
+		return ActionRan{}, fmt.Errorf("timed out after %s", timeout)
+	}
+	var exitErr *exec.ExitError
+	switch {
+	case runErr == nil:
+		return ActionRan{}, nil
+	case errors.As(runErr, &exitErr):
+		return ActionRan{}, actionScriptError(exitErr.ExitCode(), out.Bytes())
+	default:
+		return ActionRan{}, runErr
+	}
+}
+
+// actionScriptError formats the failure of a script action's command: its
+// exit code, and the tail of its combined output, if it printed one.
+func actionScriptError(code int, output []byte) error {
+	if out := tail(output, checkOutputLines, checkOutputBytes); out != "" {
+		return fmt.Errorf("exit code %d: %s", code, out)
+	}
+	return fmt.Errorf("exit code %d", code)
 }
 
 // elapsed returns the time since start, for an action.ran event's Duration.

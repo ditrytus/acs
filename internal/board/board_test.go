@@ -63,6 +63,22 @@ func writeStubTriggers(t *testing.T, dir string) {
 	}
 }
 
+// writeStubActions writes the script that
+// ../../examples/personal/profile.yaml's declared action names, in
+// dir/actions, so that a copy of the profile's YAML into a different
+// directory still validates. Its content does not matter: nothing in these
+// tests runs it.
+func writeStubActions(t *testing.T, dir string) {
+	t.Helper()
+	actions := filepath.Join(dir, "actions")
+	if err := os.MkdirAll(actions, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(actions, "tracker-push.sh"), []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // approvalProfile isolates an `approval: human` validator from the other
 // features that `testdata/full.yaml` also puts on the same transition, so a
 // test can check its own behavior alone.
@@ -1208,6 +1224,7 @@ func TestAProfileEditThatRemovesAWorkflowIsAnErrorNotAPanic(t *testing.T) {
 	path := filepath.Join(dir, "profile.yaml")
 	os.WriteFile(path, src, 0o644)
 	writeStubTriggers(t, dir)
+	writeStubActions(t, dir)
 	p := newProject(t, path)
 	mustCreate(t, p, "work")
 	edited := strings.Replace(string(src), "  delivery:\n    statuses:", "  flow:\n    statuses:", 1)

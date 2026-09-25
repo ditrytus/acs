@@ -152,6 +152,35 @@ The engine knows no forge. A trigger on a CI run, a file appearing, or a
 different forge entirely is a different script and one line in
 `triggers:` — no change to the engine.
 
+## Actions
+
+A transition's own `actions:` list can also run a script the profile
+declares under `actions:`, next to a built-in name such as
+`branch.create`. This is for a side effect no built-in action does —
+pushing the task's status to an issue tracker, labeling a pull request,
+posting a comment — that prose would otherwise ask a session to
+remember by hand.
+
+The example profile declares one, `tracker-push`, and runs it on
+`hand-over`, the move from `in-progress` to `review`:
+
+```yaml
+actions:
+  tracker-push: {run: actions/tracker-push.sh}
+
+# in workflows.delivery.transitions:
+hand-over: {from: in-progress, to: review, restrict: developer, actions: [tracker-push]}
+```
+
+`actions/tracker-push.sh` reads `ACS_TASK` and `ACS_TO`, the transition's
+target status, and prints what it would push. A real integration would
+call the tracker's own API there instead. Exit 0 succeeds; any other
+exit code refuses the move, the same as a failed built-in action, with
+the exit code and the tail of the script's output in the `action.ran`
+event that records it. Idempotence is the script's own duty: a move an
+action refused before must be safe to try again, so a real tracker push
+should check what is already there before it writes.
+
 ## The daily flow of a human
 
 A human's day with ACS is mostly reading `BOARD.md` and running the

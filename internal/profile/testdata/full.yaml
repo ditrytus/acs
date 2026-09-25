@@ -19,6 +19,9 @@ triggers:
   changes-requested: {probe: triggers/changes-requested.sh}
   approved: {probe: triggers/approved.sh}
 
+actions:
+  notify-tracker: {run: actions/notify-tracker.sh}
+
 workflows:
   delivery:
     statuses:
@@ -41,7 +44,7 @@ workflows:
         restrict: coordinator
         validate: [approval: human]
         actions: [branch.create, worktree.create]
-      start-development: {from: in-planning, to: in-development, restrict: planner, validate: [blockers: done]}
+      start-development: {from: in-planning, to: in-development, restrict: planner, validate: [blockers: done], actions: [notify-tracker]}
       send-for-review:   {from: in-development, to: in-review, restrict: developer, validate: [check: make check]}
       send-back:                {from: in-review, to: in-development, restrict: reviewer, carries: comments}
       send-to-testing:          {from: in-review, to: in-testing, restrict: reviewer}

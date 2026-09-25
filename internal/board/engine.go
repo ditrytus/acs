@@ -944,7 +944,7 @@ func (p *Project) Options(s *State, t *Task, a Actor) []Option {
 				o.Info = append(o.Info, fmt.Sprintf("check: %s runs at the time of the move", v.Check))
 			}
 		}
-		if len(tr.Actions) > 0 && allBuilt(tr.Actions) {
+		if len(tr.Actions) > 0 && p.allKnown(tr.Actions) {
 			o.Info = append(o.Info, fmt.Sprintf("actions: %s run at the time of the move", strings.Join(tr.Actions, ", ")))
 		}
 		out = append(out, o)
@@ -1013,9 +1013,11 @@ func checkRestrict(a Actor, tr profile.Transition) (override bool, err error) {
 }
 
 // checkTransition does a check of each validator of tr, and refuses each
-// action of tr that [builtActions] does not know. It refuses the other
-// features that the engine does not do at this time. It does not enforce
-// the work-in-progress limit for a human actor: a limit applies to the
+// action of tr that [Project.actionKnown] does not know: a built-in name
+// [builtActions] does not implement (pr.create, pr.merge), never a
+// profile-declared script action. It refuses the other features that the
+// engine does not do at this time. It does not enforce the
+// work-in-progress limit for a human actor: a limit applies to the
 // coordinator, the system and the agent types, never to a human.
 func (p *Project) checkTransition(s *State, t *Task, tr profile.Transition, to profile.Status, a Actor) error {
 	var errs []error
@@ -1043,7 +1045,7 @@ func (p *Project) checkTransition(s *State, t *Task, tr profile.Transition, to p
 		}
 	}
 	for _, name := range tr.Actions {
-		if _, ok := builtActions[name]; !ok {
+		if !p.actionKnown(name) {
 			errs = append(errs, fmt.Errorf("action %q: %w", name, ErrNotImplemented))
 		}
 	}
