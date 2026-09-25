@@ -100,6 +100,71 @@ func TestRunShowSessionAndBlockedByKeepLegacyOrder(t *testing.T) {
 	}
 }
 
+// TestRunShowHeaderPrintsTheResolvedRepo checks that `acs show`'s header
+// names a task's own resolved repository (ACS-103) once acs.yaml declares
+// repos:: the entry a "repo" label names, or "(default)" for a task with
+// no such label. A project with no repos: at all keeps printing no repo
+// line, the same header it always printed.
+func TestRunShowHeaderPrintsTheResolvedRepo(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "profile.yaml")
+	if err := os.WriteFile(path, []byte(outputProfileYAML), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	otherWorkdir := t.TempDir()
+	cfg := board.Config{
+		Name: "test", Prefix: "T", Profile: abs, Checkpoint: board.CheckpointOff,
+		Repos: map[string]board.RepoConfig{"other": {Workdir: otherWorkdir}},
+	}
+	p, err := board.Init(root, cfg, func(string) string { return "" })
+	if err != nil {
+		t.Fatal(err)
+	}
+	human := board.Actor{Name: "human"}
+	labeled, err := p.CreateTask(human, board.NewTask{Title: "work", Type: "feature", Labels: map[string]string{"repo": "other"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	unlabeled, err := p.CreateTask(human, board.NewTask{Title: "other work", Type: "feature"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	out, err := captureStdout(t, func() error { return runShow(root, []string{labeled.ID}) })
+	if err != nil {
+		t.Fatalf("runShow err = %v", err)
+	}
+	if want := "repo other (workdir " + otherWorkdir + ")"; !strings.Contains(out, want) {
+		t.Errorf("expected %q in output:\n%s", want, out)
+	}
+
+	out, err = captureStdout(t, func() error { return runShow(root, []string{unlabeled.ID}) })
+	if err != nil {
+		t.Fatalf("runShow err = %v", err)
+	}
+	if !strings.Contains(out, "repo (default) (workdir "+root+")") {
+		t.Errorf("expected a default repo line naming the project root in output:\n%s", out)
+	}
+}
+
+// TestRunShowHeaderHasNoRepoLineWithNoReposSection checks that a project
+// with no repos: in acs.yaml prints no repo line at all: today's header,
+// byte for byte, for every project this field does not touch (ACS-103).
+func TestRunShowHeaderHasNoRepoLineWithNoReposSection(t *testing.T) {
+	_, root, id := outputFixture(t)
+	out, err := captureStdout(t, func() error { return runShow(root, []string{id}) })
+	if err != nil {
+		t.Fatalf("runShow err = %v", err)
+	}
+	if strings.Contains(out, "\nrepo ") {
+		t.Errorf("a project with no repos: must print no repo line:\n%s", out)
+	}
+}
+
 // TestRunShowLinksSection checks that a task's real links print in text,
 // right after its blocked-by line with no blank line, and that --sections
 // links keeps only the links field in -o json.

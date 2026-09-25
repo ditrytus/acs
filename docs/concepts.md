@@ -41,8 +41,11 @@ A task also carries:
   label change is allowed in any status that is not `done`, and it does
   not make an approval stale — the engine gives a label no meaning of
   its own, but a trigger's probe or a check's script can read one back
-  from an `ACS_LABEL_<NAME>` environment variable. `acs list --label
-  NAME=VALUE` (repeatable, every clause must match) and `acs list
+  from an `ACS_LABEL_<NAME>` environment variable. One name is the one
+  exception: `repo`, for a project whose acs.yaml declares `repos:`,
+  selects which repository the task works in. See [Multiple
+  repositories](profile-reference.md#multiple-repositories). `acs list
+  --label NAME=VALUE` (repeatable, every clause must match) and `acs list
   --label NAME` (any value) filter by label; see
   [Filters](command-reference.md#filters).
 

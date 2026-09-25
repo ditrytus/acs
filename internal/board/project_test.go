@@ -2,6 +2,7 @@ package board
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -74,5 +75,49 @@ func TestLoadExpandsHomeInWorktreesToo(t *testing.T) {
 	}
 	if q.WorktreesDir() != want {
 		t.Errorf("WorktreesDir() = %q, want %q", q.WorktreesDir(), want)
+	}
+}
+
+// TestLoadExpandsHomeInRepoPaths checks that a repos: entry's own Workdir
+// and Worktrees, like the project's own, are expanded when the
+// configuration loads (ACS-103).
+func TestLoadExpandsHomeInRepoPaths(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	profilePath, _ := filepath.Abs("../../examples/personal/profile.yaml")
+	root := t.TempDir()
+	cfg := Config{
+		Name: "test", Prefix: "T", Profile: profilePath, Checkpoint: CheckpointOff,
+		Repos: map[string]RepoConfig{"other": {Workdir: "~/other", Worktrees: "~/other-worktrees"}},
+	}
+	if _, err := Init(root, cfg, noEnv); err != nil {
+		t.Fatal(err)
+	}
+
+	q, err := Load(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := q.Config.Repos["other"]
+	if want := filepath.Join(home, "other"); r.Workdir != want {
+		t.Errorf("Repos[other].Workdir = %q, want %q", r.Workdir, want)
+	}
+	if want := filepath.Join(home, "other-worktrees"); r.Worktrees != want {
+		t.Errorf("Repos[other].Worktrees = %q, want %q", r.Worktrees, want)
+	}
+}
+
+// TestConfigValidateRefusesARepoWithNoWorkdir checks that a repos: entry
+// with an empty workdir is a validation error naming the repository, since
+// [RepoConfig.Workdir] has no fallback the way the project's own does
+// (ACS-103).
+func TestConfigValidateRefusesARepoWithNoWorkdir(t *testing.T) {
+	c := Config{Name: "test", Prefix: "T", Profile: "profile.yaml", Repos: map[string]RepoConfig{"other": {}}}
+	err := c.Validate()
+	if err == nil {
+		t.Fatal("Validate must refuse a repos: entry with an empty workdir")
+	}
+	if got := err.Error(); !strings.Contains(got, "other") || !strings.Contains(got, "workdir") {
+		t.Errorf("err = %q, want it to name the repository %q and the empty field", got, "other")
 	}
 }

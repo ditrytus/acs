@@ -612,7 +612,10 @@ func runSpawn(dir string, args []string) error {
 	if err != nil {
 		return err
 	}
-	spawnCwd := p.SpawnCwd(t, t.Status, *cwd)
+	spawnCwd, err := p.SpawnCwd(t, t.Status, *cwd)
+	if err != nil {
+		return err
+	}
 	backend, err := board.DefaultBackend()
 	if err != nil {
 		return err

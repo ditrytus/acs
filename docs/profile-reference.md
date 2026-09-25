@@ -105,8 +105,11 @@ error.
 ### Where a session works
 
 `cwd: task`, the default, starts a session in the task's own worktree, if
-`worktree.create` made one, else the project's own workdir, else the
-project root. `cwd: root` always starts a session in the project root,
+`worktree.create` made one, else the workdir of the task's own resolved
+repository (the project's own workdir with no `repo` label, or the
+`repos:` entry the label names — see [Multiple
+repositories](#multiple-repositories)), else the project root. `cwd: root`
+always starts a session in the project root,
 whatever the task's own worktree is — the setting for an agent type, such
 as a deployer, whose session must reach the project's board and profile,
 not one task's own code. `acs spawn ID --cwd DIR` overrides either
@@ -283,10 +286,11 @@ runs that file directly, in place of the word; otherwise the whole
 string runs as a shell command, for example `check: make check`. `acs`
 picks the directory the command runs in, in this order: the task's own
 workdir, if `worktree.create` gave it one; the caller's own directory, if
-it is a git worktree of the project's repository; the project's own
-workdir, or the project root if the project names none. `acs show`
-cannot know a check's result before the move runs it, so it shows only
-that the command runs at the time of the move.
+it is a git worktree of the same repository; the workdir of the task's
+own resolved repository ([Multiple repositories](#multiple-repositories)),
+or the project root if that repository names none. `acs show` cannot
+know a check's result before the move runs it, so it shows only that the
+command runs at the time of the move.
 
 ## Actions
 
@@ -295,9 +299,9 @@ list, in order, after every validator passes:
 
 | Action | Effect |
 |---|---|
-| `branch.create` | Fetches `origin`, then makes the branch `<prefix in lower case>-<number>-<slug>` from `origin/<default branch>` (the slug: the task's title, lower case, `a-z0-9-` only, cut to 30 characters at a word boundary). Reuses a matching branch if one already exists. |
-| `worktree.create` | Adds a git worktree for the task's branch at `<worktrees>/<TASK-ID>` (`worktrees` in `acs.yaml`; default the workdir with `-worktrees` appended, next to it). Needs a branch from `branch.create`, earlier in the list, or from elsewhere. |
-| `worktree.remove` | Removes the task's worktree and deletes its branch with `-D`. Refuses, and removes nothing, if the worktree has uncommitted or untracked files, or if the local branch has commits its `origin` branch does not, or no `origin` branch at all. Passes with no error if the task has no worktree. |
+| `branch.create` | Fetches `origin`, then makes the branch `<prefix in lower case>-<number>-<slug>` from `origin/<default branch>` (the slug: the task's title, lower case, `a-z0-9-` only, cut to 30 characters at a word boundary), in the workdir of the task's own resolved repository ([Multiple repositories](#multiple-repositories)). Reuses a matching branch if one already exists. |
+| `worktree.create` | Adds a git worktree for the task's branch at `<worktrees>/<TASK-ID>`, in the task's own resolved repository (`worktrees` there; default the repository's own workdir with `-worktrees` appended, next to it). Needs a branch from `branch.create`, earlier in the list, or from elsewhere. |
+| `worktree.remove` | Removes the task's worktree and deletes its branch with `-D`. Refuses, and removes nothing, if the worktree has uncommitted or untracked files, or if the local branch has commits its `origin` branch does not, or no `origin` branch at all. Passes with no error if the task has no worktree. It finds the worktree by its own recorded path, not by the task's current `repo` label, so a label change since `worktree.create` never stops it. |
 | `agents.close` | Closes every session this task has spawned, except the one running the current move. Each session gets a `session.closed` event with `closed`, `gone`, or `cannot-close` — none of the three is an error. A session whose recorded reference the backend reports gone is looked up again by its own title before `agents.close` gives up on it, for a session that survived a backend restart with no `acs spawn` in between to notice the new reference; found under a different one, that is the reference it closes. |
 | `agent.spawn` | Starts, or finds, the session that owns the status the transition moves the task *into*. Does nothing for an owner that is not a task-scope agent type. Never wakes a session it finds. Must be the last action in the list — profile validation refuses a list where it is not. |
 
@@ -402,7 +406,50 @@ backends:
 | `worktrees` | no | The directory `worktree.create` makes task worktrees under. Default: `workdir` with `-worktrees` appended, next to it. |
 | `checkpoint` | no | `push` (default), `local`, or `off`. See [Durability](durability.md#checkpoints). |
 | `remote` | no | The git remote checkpoints push to. Default: `origin`. |
+| `repos` | no | A map of repository name to its own `workdir` and `worktrees`, for a project whose work spans more than one repository. See [Multiple repositories](#multiple-repositories) below. |
 | `backends` | no | Each backend's own options, by backend name — see [Workspace groups](agents.md#workspace-groups) for the one option a backend defines today, `group`. |
+
+### Multiple repositories
+
+A project's work can span more than one repository: a monorepo, an
+infrastructure repository, a library, a documentation repository. Each
+one gets an entry under `repos:`, by name:
+
+```yaml
+repos:
+  web:
+    workdir: ~/src/web
+  infra:
+    workdir: ~/src/infra
+    worktrees: ~/src/infra-worktrees
+```
+
+Each entry's `workdir` is required. `worktrees` defaults to `workdir`
+with `-worktrees` appended, next to it, the same default the project's
+own `workdir`/`worktrees` have. A leading `~` expands the same way it
+does above. `acs init` does not write `repos:`; add it to `acs.yaml` by
+hand.
+
+A task selects an entry with its own `repo` label: `acs create --label
+repo=infra` at creation, or `acs edit ID --label repo=infra` later. `acs`
+resolves the task's own repository once per command:
+
+- the `repo` label's own entry, when the label names one;
+- the project's own `workdir`/`worktrees` above, when the task carries no
+  `repo` label at all, or the project declares no `repos:`;
+- a refusal, naming the label's own value and the entries `acs.yaml`
+  does know, when the label names none of them.
+
+`branch.create`, `worktree.create`, `worktree.remove`, the directory a
+`check:` validator runs in, and `cwd: task` all resolve a task's
+repository this way — see [Where a session
+works](#where-a-session-works) and [Validators](#validators) below.
+`acs show` prints the resolved repository in its header once a project
+declares `repos:`.
+
+`worktree.remove` removes the worktree it made, by path, even if a
+task's `repo` label changed since: it never re-resolves the repository
+by label at that point.
 
 ## The user config file
 

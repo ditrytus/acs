@@ -482,10 +482,10 @@ func TestSpawnCwdExplicitOverridesEitherMode(t *testing.T) {
 	}
 
 	explicit := t.TempDir()
-	if got := p.SpawnCwd(moved, "started", explicit); got != explicit {
-		t.Errorf("cwd: task with an explicit cwd = %q, want %q", got, explicit)
+	if got, err := p.SpawnCwd(moved, "started", explicit); err != nil || got != explicit {
+		t.Errorf("cwd: task with an explicit cwd = %q, %v, want %q, nil", got, err, explicit)
 	}
-	if got := p.SpawnCwd(moved, "rollout", explicit); got != explicit {
-		t.Errorf("cwd: root with an explicit cwd = %q, want %q", got, explicit)
+	if got, err := p.SpawnCwd(moved, "rollout", explicit); err != nil || got != explicit {
+		t.Errorf("cwd: root with an explicit cwd = %q, %v, want %q, nil", got, err, explicit)
 	}
 }

@@ -181,6 +181,41 @@ event that records it. Idempotence is the script's own duty: a move an
 action refused before must be safe to try again, so a real tracker push
 should check what is already there before it writes.
 
+## Multiple repositories
+
+A project's own board can carry work across more than one repository — a
+web application, an infrastructure repository, and a library it depends
+on, for example. `acs.yaml` maps each one under `repos:`:
+
+```yaml
+workdir: ~/src/web
+repos:
+  infra:
+    workdir: ~/src/infra
+  lib:
+    workdir: ~/src/lib
+    worktrees: ~/src/lib-worktrees
+```
+
+A task with no `repo` label works in the project's own default,
+`~/src/web` above — a task in the web application needs no label at all.
+A task in the infrastructure repository gets one at creation:
+
+```
+acs create --title "Add the new queue" --type feature --label repo=infra
+```
+
+From there, `acs` treats that task the same as any other: `branch.create`
+and `worktree.create` make its branch and its worktree in
+`~/src/infra`, not `~/src/web`; a `check:` validator on its transitions
+runs in that worktree; and its session, `cwd: task` by default, starts
+there too. `acs show ID` names the resolved repository in its header.
+
+A `repo` label that names no entry — a typo, or a repository the project
+does not map yet — refuses the move, naming the label and the entries
+`acs.yaml` does know, so the mistake shows at the move that needs the
+repository, not later as a session lost in the wrong directory.
+
 ## The daily flow of a human
 
 A human's day with ACS is mostly reading `BOARD.md` and running the
