@@ -49,6 +49,14 @@ const ui = {
   // check) shows that it runs, not a button that looks like nothing is
   // happening.
   pendingFor: null,
+
+  // focusErrorFor/focusErrorText hold a "jump to a window" refusal
+  // (ACS-97), keyed by [actionKey] the same as errorFor/errorText. Unlike a
+  // move's own error box, nothing else ever revisits a focus button to
+  // clear it, so sendFocus times it out for itself instead of leaving it
+  // until the next click.
+  focusErrorFor: null,
+  focusErrorText: "",
 };
 
 // markPending disables btn and sets its own label to "running…" while
@@ -736,6 +744,7 @@ function renderChip(task, status, compact) {
     badges.appendChild(makeBadge(SESSION_LABEL[s.state] || s.state, `session-${s.state}`));
     if (s.can_focus && s.ref && sessionIsLive(s.state)) {
       badges.appendChild(renderFocusControl(task.id, s.agent, "span"));
+      appendFocusError(badges, task.id, s.agent);
     }
   }
   if (task.open_assumptions) {
@@ -801,20 +810,55 @@ function renderFocusControl(taskID, agent, tag) {
   return el;
 }
 
+// appendFocusError appends taskID/agent's own focus refusal, if one is
+// showing, right after its button — the same "move-error" box a refused
+// move shows (see sendMove), beside the control it belongs to rather than
+// only in the console.
+function appendFocusError(parent, taskID, agent) {
+  if (ui.focusErrorFor === actionKey(taskID, agent)) {
+    parent.appendChild(textEl("div", ui.focusErrorText, "move-error"));
+  }
+}
+
+// FOCUS_ERROR_MS is how long a focus refusal stays beside its own button.
+// A move's own error box waits for the next click on that same move to
+// clear it; a focus button has no such follow-up, so it clears itself.
+const FOCUS_ERROR_MS = 4000;
+let focusErrorTimer = null;
+
 // sendFocus runs the backend's own focus operation through the API. It
 // changes nothing on the board, so unlike every move in this file it never
-// calls loadAll(): only the target window's own front-most state changes.
+// calls loadAll(): a plain success touches nothing else either, only a
+// refusal — or clearing one a prior click left up — redraws.
 async function sendFocus(taskID, agent, el) {
   const original = el.textContent;
   const isButton = el.tagName === "BUTTON";
   el.setAttribute("aria-disabled", "true");
   el.textContent = isButton ? "jumping…" : "…";
+  const key = actionKey(taskID, agent);
   const { ok, body } = await postJSON("/api/sessions/focus", { task: taskID, agent });
   el.removeAttribute("aria-disabled");
   el.textContent = original;
-  if (!ok) {
-    console.error("acs dashboard: could not jump to the window", body.error);
+  if (ok) {
+    if (ui.focusErrorFor !== key) return;
+    clearTimeout(focusErrorTimer);
+    ui.focusErrorFor = null;
+    ui.focusErrorText = "";
+    redrawGraphArea();
+    renderDrawer();
+    return;
   }
+  clearTimeout(focusErrorTimer);
+  ui.focusErrorFor = key;
+  ui.focusErrorText = body.error || "could not jump to the window.";
+  redrawGraphArea();
+  renderDrawer();
+  focusErrorTimer = setTimeout(() => {
+    ui.focusErrorFor = null;
+    ui.focusErrorText = "";
+    redrawGraphArea();
+    renderDrawer();
+  }, FOCUS_ERROR_MS);
 }
 
 // --- selection, keyboard nav & the drawer ---------------------------------
@@ -1481,6 +1525,7 @@ function renderDrawerSessions(taskID, sessions) {
     row.appendChild(document.createTextNode(text));
     if (s.can_focus && s.ref && sessionIsLive(s.state)) {
       row.appendChild(renderFocusControl(taskID, s.agent, "button"));
+      appendFocusError(row, taskID, s.agent);
     }
     box.appendChild(row);
   }
