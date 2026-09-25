@@ -123,6 +123,17 @@ func (p *Project) SpawnCwd(t *Task, status, explicit string) string {
 	return p.workdirOrRoot()
 }
 
+// sessionTitle returns the human title of taskID's own session of agent,
+// for example "ACS-6 developer": [SpawnPlan.Title], the same title
+// [CmuxBackend.Start] gives `new-workspace --name` and a human already
+// reads in the cmux sidebar. [Project.PlanSpawn] and [Project.agentsClose]
+// share it, so that a session [Backend.Find] locates by title, on a
+// reference the log has lost, is looked up under the very title it was
+// started with.
+func sessionTitle(taskID, agent string) string {
+	return taskID + " " + agent
+}
+
 // PlanSpawn resolves the session that owns task t's current status: its
 // name, its model, its prompt, and the environment it must start with. cwd
 // is the session's working directory, resolved by [Project.SpawnCwd], and it
@@ -168,7 +179,7 @@ func (p *Project) PlanSpawn(t *Task, cwd, permissionMode string) (SpawnPlan, err
 	session := fmt.Sprintf("acs-%s-%s-%s", p.Config.Name, t.ID, st.Owner)
 	promptFile := filepath.Join(p.Root, PromptDir, session+".md")
 	return SpawnPlan{
-		Title:          t.ID + " " + st.Owner,
+		Title:          sessionTitle(t.ID, st.Owner),
 		SessionName:    session,
 		Agent:          st.Owner,
 		Cwd:            cwd,
@@ -352,6 +363,12 @@ type SpawnResult struct {
 	Warning      string // a non-fatal warning from starting the session, "" if there is none
 	Confirmed    bool
 	ConfirmError error
+
+	// PrevRef is the reference the log had for this agent's own open
+	// session before this Spawn found it under Ref instead, "" unless
+	// [Project.decideAndSpawn]'s own instance: reuse path just recorded a
+	// Reused [SessionSpawned] event over it. See [lastOpenSessionRef].
+	PrevRef string
 }
 
 // sessionLiveTimeout is how long a session.spawned event with no
@@ -582,6 +599,14 @@ func (p *Project) spawnSession(ctx context.Context, a Actor, b Backend, t *Task,
 // to find one by title for a status with instance: reuse, and starts a new
 // session, recording it, only if both say no. forceNew skips both checks,
 // but not the fold itself: [Project.groupPlan] needs it regardless.
+//
+// When b.Find is the one that found the session, and it found it under a
+// reference the log's own record for plan.Agent does not have — a cmux
+// restart, for example, renumbers every workspace — decideAndSpawn records
+// that too, with [Project.recordReused], instead of quietly reporting a
+// reference the log would otherwise never learn: agents.close, later, would
+// still ask the backend to close the stale one and refuse the move.
+// See [lastOpenSessionRef].
 func (p *Project) decideAndSpawn(ctx context.Context, a Actor, b Backend, t *Task, plan SpawnPlan, forceNew bool) (SpawnResult, error) {
 	res := SpawnResult{Plan: plan, Backend: b.Name()}
 
@@ -606,6 +631,12 @@ func (p *Project) decideAndSpawn(ctx context.Context, a Actor, b Backend, t *Tas
 			}
 			if found {
 				res.Reused, res.Ref = true, ref
+				if prev := lastOpenSessionRef(s, t.ID, plan.Agent); prev != "" && prev != ref {
+					res.PrevRef = prev
+					if err := p.recordReused(a, t.ID, plan, res); err != nil {
+						return SpawnResult{}, err
+					}
+				}
 				return res, nil
 			}
 		}
@@ -640,6 +671,56 @@ func (p *Project) recordSpawned(a Actor, taskID string, plan SpawnPlan, res Spaw
 		e, err := p.event(a, TypeSessionSpawned, taskID, SessionSpawned{
 			Agent: plan.Agent, Name: plan.SessionName, Backend: res.Backend, Ref: res.Ref, Cwd: plan.Cwd, Group: res.Group,
 			PromptHash: plan.PromptHash, CompactAt: plan.CompactAt,
+		})
+		if err != nil {
+			return nil, err
+		}
+		return []eventlog.Event{e}, nil
+	})
+	return p.explain(err)
+}
+
+// lastOpenSessionRef returns the reference [Backend.Close] would use for
+// task id's own last recorded, still-open session of agent, "" if it has
+// none: either nothing was ever recorded, or the last record is already
+// closed. [Project.decideAndSpawn]'s instance: reuse path compares
+// [Backend.Find]'s own result against it, to tell a session the log already
+// knows, just under a reference it has not recorded yet, from one nothing
+// has recorded at all — a session a human started by hand, which
+// [Project.recordReused] leaves alone, matching d09's own decision that
+// finding such a session by title records nothing.
+func lastOpenSessionRef(s *State, id, agent string) string {
+	task, err := s.Task(id)
+	if err != nil {
+		return ""
+	}
+	for i := len(task.Sessions) - 1; i >= 0; i-- {
+		if task.Sessions[i].Agent != agent {
+			continue
+		}
+		if task.Sessions[i].Closed {
+			return ""
+		}
+		return task.Sessions[i].Ref
+	}
+	return ""
+}
+
+// recordReused appends a session.spawned event with Reused set, when
+// [Project.decideAndSpawn]'s instance: reuse path finds the task's session
+// already recorded, but under a reference the log does not have yet: a cmux
+// restart, for example, renumbers every workspace. Unlike [recordSpawned],
+// its fold ([State.apply]'s own TypeSessionSpawned case) updates the
+// existing open session of plan.Agent in place, rather than adding a second
+// one.
+func (p *Project) recordReused(a Actor, taskID string, plan SpawnPlan, res SpawnResult) error {
+	_, err := p.transact(func(s *State) ([]eventlog.Event, error) {
+		if _, err := s.Task(taskID); err != nil {
+			return nil, err
+		}
+		e, err := p.event(a, TypeSessionSpawned, taskID, SessionSpawned{
+			Agent: plan.Agent, Name: plan.SessionName, Backend: res.Backend, Ref: res.Ref, Cwd: plan.Cwd,
+			PromptHash: plan.PromptHash, CompactAt: plan.CompactAt, Reused: true,
 		})
 		if err != nil {
 			return nil, err

@@ -622,6 +622,10 @@ func runSpawn(dir string, args []string) error {
 		return err
 	}
 	if res.Reused {
+		if res.PrevRef != "" {
+			fmt.Printf("%s: found %s (was %s) on %s (harness %s)\n", res.Plan.SessionName, res.Ref, res.PrevRef, res.Backend, res.Plan.Harness)
+			return afterWrite(p, true)
+		}
 		fmt.Printf("%s: reused %s on %s (harness %s)\n", res.Plan.SessionName, res.Ref, res.Backend, res.Plan.Harness)
 		return nil
 	}

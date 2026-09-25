@@ -70,6 +70,80 @@ func TestSpawnStartsANewSessionAfterTheOldOneEnded(t *testing.T) {
 	}
 }
 
+// TestSpawnRecordsAFoundSessionUnderANewReference is ACS-104's own
+// acceptance criterion: once the log's own liveness check says no (a
+// session.ended hook event, here, the same as
+// [TestSpawnStartsANewSessionAfterTheOldOneEnded]), instance: reuse asks
+// the backend to find one by title, and if it finds the very session the
+// log already had for the agent — just under a reference nothing has
+// recorded, the way a backend that restarts can renumber every session it
+// runs — Spawn records that too, instead of silently reporting a reference
+// the log would otherwise never learn. The fold updates the task's
+// existing session in place: still exactly one, now under the new
+// reference, not a second one alongside it.
+func TestSpawnRecordsAFoundSessionUnderANewReference(t *testing.T) {
+	p := spawnProject(t)
+	task := spawnableTask(t, p, "in-progress")
+	b := &fakeBackend{name: "fake", startRef: "workspace:44"}
+	first, err := p.Spawn(context.Background(), developer, b, task, t.TempDir(), "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := p.RecordHook(developer, task.ID, harness.HookSessionEnd, harness.HookData{SessionID: "s-1"}); err != nil {
+		t.Fatal(err)
+	}
+
+	b.findFound, b.findRef = true, "workspace:6"
+	res, err := p.Spawn(context.Background(), developer, b, task, t.TempDir(), "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res.Reused || res.Ref != "workspace:6" || res.PrevRef != first.Ref {
+		t.Errorf("result = %+v, want it to reuse workspace:6 with PrevRef %q", res, first.Ref)
+	}
+
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sessions := s.Tasks[task.ID].Sessions
+	if len(sessions) != 1 {
+		t.Fatalf("Sessions = %+v, want exactly one: the fold must update it in place, not add a second", sessions)
+	}
+	if sessions[0].Ref != "workspace:6" || sessions[0].Closed {
+		t.Errorf("Sessions[0] = %+v, want Ref workspace:6, not closed", sessions[0])
+	}
+}
+
+// TestSpawnReuseWithNoPriorSessionRecordsNothing proves the other half:
+// when the backend finds a session by title but the log never recorded one
+// for this agent at all — a human started it by hand, matching d09's own
+// decision — Spawn reports it found without recording anything, the same
+// as [TestSpawnReuseRecordsNoSession]. There is no reference for "found
+// under a new one" to differ from.
+func TestSpawnReuseWithNoPriorSessionRecordsNothing(t *testing.T) {
+	p := spawnProject(t)
+	task := spawnableTask(t, p, "in-progress")
+	b := &fakeBackend{name: "fake", findFound: true, findRef: "workspace:7"}
+
+	res, err := p.Spawn(context.Background(), developer, b, task, t.TempDir(), "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res.Reused || res.Ref != "workspace:7" || res.PrevRef != "" {
+		t.Errorf("result = %+v, want it found with no PrevRef", res)
+	}
+
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sessions := s.Tasks[task.ID].Sessions; len(sessions) != 0 {
+		t.Errorf("Sessions = %+v, want none recorded", sessions)
+	}
+}
+
 // TestSpawnStartsANewSessionAfterAgentsCloseClosedTheOldOne proves the other
 // event that ends liveness: a session.closed event, the same one
 // agents.close records.

@@ -123,10 +123,18 @@ found, and starts nothing new.
 
 Only with no live session does `acs spawn` fall back to the backend. A
 status with `instance: reuse` looks for an existing session with the
-task's own title first, for one a human started by hand; if it finds
-one, `acs spawn` starts nothing, and records no event. Otherwise it
-writes the session's prompt and a launcher script under `prompts/` in
-the project root (added to `.gitignore`), and starts a new session, named
+task's own title first, for one a human started by hand, or one the log
+already knew about under a reference it no longer has — a restarted
+backend can renumber every session it runs, with no `acs spawn` in
+between to notice. If it finds one under the very reference the log
+already had, or the log had none recorded at all, `acs spawn` starts
+nothing, and records no event. If it finds the reference changed, `acs
+spawn` starts nothing either, but does record it — a `session.spawned`
+event with `reused: true`, which updates the task's existing session in
+place rather than adding a second one — and prints, for example, `found
+workspace:6 (was workspace:44)`. Otherwise it writes the session's
+prompt and a launcher script under `prompts/` in the project root
+(added to `.gitignore`), and starts a new session, named
 `acs-<project>-<task-id>-<owner>`, with `ACS_BOARD`, `ACS_TASK`,
 `ACS_AGENT`, `ACS_PROMPT_HASH` and `ACS_PROMPT_FILE` in its environment.
 The `session.spawned` event carries the same hash, as `prompt_hash`. See
@@ -142,7 +150,9 @@ A transition's `agent.spawn` action does this same work automatically,
 for the status the transition moves the task *into*, as one of its
 actions — see [Actions](profile-reference.md#actions). It never wakes a
 session it finds: waking one stays a human's or the coordinator's job,
-from the `found` result the `action.ran` event records.
+from the `found` result the `action.ran` event records, alongside the
+old reference too, as `spawn_prev_ref`, when finding it changed what the
+log had.
 
 ## Starting the coordinator
 

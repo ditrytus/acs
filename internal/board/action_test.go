@@ -548,6 +548,106 @@ func TestAgentsCloseRecordsGoneAndCannotClose(t *testing.T) {
 	}
 }
 
+// TestAgentsCloseFindsByTitleWhenTheReferenceIsGone is ACS-104's own
+// acceptance criterion: the restart case, where a backend that restarted
+// renumbered the session's own reference and no acs spawn ran in between to
+// notice and record the new one. The first Close, on the log's own stale
+// reference, reports gone; agents.close then asks Find by the session's own
+// title ([sessionTitle]) before giving up, and, finding it under a
+// different reference, closes that one instead. The session still ends up
+// recorded as closed under the log's own reference (workspace:44): that is
+// the row [State.apply]'s own TypeSessionClosed fold can actually match.
+func TestAgentsCloseFindsByTitleWhenTheReferenceIsGone(t *testing.T) {
+	p := closeProject(t)
+	task := mustCreate(t, p, "work")
+	recordTestSession(t, p, task.ID, "developer", "n-dev", "fake", "workspace:44")
+
+	fb := &fakeBackend{
+		name:         "fake",
+		closeResult:  CloseGone,
+		closeResults: map[string]string{"workspace:6": CloseClosed},
+		findFound:    true,
+		findRef:      "workspace:6",
+	}
+	p.backendByName = func(string) (Backend, error) { return fb, nil }
+
+	moved, err := p.MoveTask(Actor{Name: "deployer", Session: "sess"}, Move{ID: task.ID, To: "done"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	wantRefs := []string{"workspace:44", "workspace:6"}
+	if len(fb.closeRefs) != len(wantRefs) || fb.closeRefs[0] != wantRefs[0] || fb.closeRefs[1] != wantRefs[1] {
+		t.Errorf("closeRefs = %v, want %v", fb.closeRefs, wantRefs)
+	}
+	if fb.findTitle != sessionTitle(task.ID, "developer") {
+		t.Errorf("Find title = %q, want %q", fb.findTitle, sessionTitle(task.ID, "developer"))
+	}
+
+	var closedEvents []SessionClosed
+	for _, e := range moved.Events {
+		if e.ShortType() != TypeSessionClosed {
+			continue
+		}
+		var d SessionClosed
+		if err := e.DecodeData(&d); err != nil {
+			t.Fatal(err)
+		}
+		closedEvents = append(closedEvents, d)
+	}
+	if len(closedEvents) != 1 || closedEvents[0].Ref != "workspace:44" || closedEvents[0].Result != CloseClosed {
+		t.Errorf("session.closed events = %+v, want exactly one, for workspace:44, closed", closedEvents)
+	}
+	if len(moved.Sessions) != 1 || !moved.Sessions[0].Closed || moved.Sessions[0].Result != CloseClosed {
+		t.Errorf("session = %+v, want closed", moved.Sessions[0])
+	}
+}
+
+// TestAgentsCloseSkipsFindWhenTheFirstCloseIsNotGone proves the fast path:
+// Find only ever runs once a close already reported gone, never after one
+// that closed, or could not close, outright.
+func TestAgentsCloseSkipsFindWhenTheFirstCloseIsNotGone(t *testing.T) {
+	p := closeProject(t)
+	task := mustCreate(t, p, "work")
+	recordTestSession(t, p, task.ID, "developer", "n-dev", "fake", "workspace:44")
+
+	fb := &fakeBackend{name: "fake", closeResult: CloseClosed}
+	p.backendByName = func(string) (Backend, error) { return fb, nil }
+
+	if _, err := p.MoveTask(Actor{Name: "deployer", Session: "sess"}, Move{ID: task.ID, To: "done"}); err != nil {
+		t.Fatal(err)
+	}
+	if fb.findCalled {
+		t.Error("agents.close must not ask Find when the first Close already succeeded")
+	}
+}
+
+// TestAgentsCloseKeepsGoneWhenFindDoesNotHelp proves that a gone reference
+// stays gone when Find cannot do better: nothing under that title at all,
+// matching [Backend.Find]'s own "not found" answer.
+func TestAgentsCloseKeepsGoneWhenFindDoesNotHelp(t *testing.T) {
+	p := closeProject(t)
+	task := mustCreate(t, p, "work")
+	recordTestSession(t, p, task.ID, "developer", "n-dev", "fake", "workspace:44")
+
+	fb := &fakeBackend{name: "fake", closeResult: CloseGone}
+	p.backendByName = func(string) (Backend, error) { return fb, nil }
+
+	moved, err := p.MoveTask(Actor{Name: "deployer", Session: "sess"}, Move{ID: task.ID, To: "done"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !fb.findCalled {
+		t.Error("agents.close must ask Find before giving up on a gone reference")
+	}
+	if len(fb.closeRefs) != 1 {
+		t.Errorf("closeRefs = %v, want exactly one call: Find found nothing new", fb.closeRefs)
+	}
+	if len(moved.Sessions) != 1 || !moved.Sessions[0].Closed || moved.Sessions[0].Result != CloseGone {
+		t.Errorf("session = %+v, want gone", moved.Sessions[0])
+	}
+}
+
 func TestAgentsCloseSkipsAlreadyClosedSessions(t *testing.T) {
 	p := closeProject(t)
 	fb := &fakeBackend{name: "fake", closeResult: CloseClosed}

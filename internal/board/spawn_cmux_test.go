@@ -424,3 +424,136 @@ func TestCmuxBackendConfirmGivesUpAfterItsAttemptBudget(t *testing.T) {
 		t.Errorf("attempts = %d, want %d", attempts, cmuxConfirmAttempts)
 	}
 }
+
+func TestCmuxBackendWorkspaceExists(t *testing.T) {
+	b := CmuxBackend{run: func(_ context.Context, args ...string) (string, error) {
+		if len(args) != 2 || args[0] != "list-workspaces" || args[1] != "--json" {
+			t.Fatalf("workspaceExists ran %v, want [list-workspaces --json]", args)
+		}
+		return `{"workspaces":[{"ref":"workspace:1"},{"ref":"workspace:9"}]}`, nil
+	}}
+	if exists, ok := b.workspaceExists(context.Background(), "workspace:9"); !exists || !ok {
+		t.Errorf("workspaceExists(workspace:9) = %v, %v, want true, true", exists, ok)
+	}
+	if exists, ok := b.workspaceExists(context.Background(), "workspace:44"); exists || !ok {
+		t.Errorf("workspaceExists(workspace:44) = %v, %v, want false, true", exists, ok)
+	}
+}
+
+// TestCmuxBackendWorkspaceExistsFailsOpenWhenTheListingErrors proves ok is
+// false, not just exists, when the listing itself could not be asked:
+// [CmuxBackend.Close] uses ok to tell "confirmed absent" from "could not
+// tell", and must not treat the latter as gone.
+func TestCmuxBackendWorkspaceExistsFailsOpenWhenTheListingErrors(t *testing.T) {
+	b := CmuxBackend{run: func(context.Context, ...string) (string, error) {
+		return "", errors.New("boom")
+	}}
+	if exists, ok := b.workspaceExists(context.Background(), "workspace:1"); exists || ok {
+		t.Errorf("workspaceExists = %v, %v, want false, false", exists, ok)
+	}
+}
+
+func TestCmuxBackendCloseClosesAReferenceTheListingHas(t *testing.T) {
+	b := CmuxBackend{run: func(_ context.Context, args ...string) (string, error) {
+		switch args[0] {
+		case "list-workspaces":
+			return `{"workspaces":[{"ref":"workspace:44"}]}`, nil
+		case "close-workspace":
+			return "OK workspace:44", nil
+		default:
+			t.Fatalf("unexpected command %v", args)
+			return "", nil
+		}
+	}}
+	result, err := b.Close(context.Background(), "workspace:44")
+	if err != nil || result != CloseClosed {
+		t.Errorf("Close = %q, %v, want %q", result, err, CloseClosed)
+	}
+}
+
+// TestCmuxBackendCloseReportsGoneWhenTheListingDoesNotHaveTheReference is
+// ACS-104's own acceptance criterion: Close asks the listing first, and a
+// reference the listing does not have is [CloseGone] without ever running
+// close-workspace on it.
+func TestCmuxBackendCloseReportsGoneWhenTheListingDoesNotHaveTheReference(t *testing.T) {
+	var closeCalled bool
+	b := CmuxBackend{run: func(_ context.Context, args ...string) (string, error) {
+		switch args[0] {
+		case "list-workspaces":
+			return `{"workspaces":[{"ref":"workspace:1"}]}`, nil
+		case "close-workspace":
+			closeCalled = true
+			return "OK workspace:44", nil
+		default:
+			t.Fatalf("unexpected command %v", args)
+			return "", nil
+		}
+	}}
+	result, err := b.Close(context.Background(), "workspace:44")
+	if err != nil || result != CloseGone {
+		t.Errorf("Close = %q, %v, want %q", result, err, CloseGone)
+	}
+	if closeCalled {
+		t.Error("Close must not run close-workspace once the listing already says the reference is not there")
+	}
+}
+
+// TestCmuxBackendCloseFallsBackToTheErrorTextWhenTheListingFails proves the
+// second net: when the listing itself cannot be asked, Close still asks
+// close-workspace and classifies a "gone" answer from its error text.
+// Both error strings here are copied verbatim from a live cmux, closing a
+// workspace already closed and a reference from before a restart, that
+// this PR's own description records: "not_found: Workspace not found" and
+// "invalid_params: Missing or invalid workspace_id", the text D16 guessed
+// at without ever trying it for real.
+func TestCmuxBackendCloseFallsBackToTheErrorTextWhenTheListingFails(t *testing.T) {
+	cases := []struct {
+		name    string
+		errText string
+	}{
+		{"already closed", "cmux close-workspace: exit status 1: Error: not_found: Workspace not found"},
+		{"from before a restart", "cmux close-workspace: exit status 1: Error: invalid_params: Missing or invalid workspace_id"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			b := CmuxBackend{run: func(_ context.Context, args ...string) (string, error) {
+				switch args[0] {
+				case "list-workspaces":
+					return "", errors.New("cmux: connection refused")
+				case "close-workspace":
+					return "", errors.New(c.errText)
+				default:
+					t.Fatalf("unexpected command %v", args)
+					return "", nil
+				}
+			}}
+			result, err := b.Close(context.Background(), "workspace:44")
+			if err != nil || result != CloseGone {
+				t.Errorf("Close = %q, %v, want %q from the error text", result, err, CloseGone)
+			}
+		})
+	}
+}
+
+// TestCmuxBackendClosePropagatesAGenuineFailure proves that an error
+// close-workspace gives that matches none of [cmuxGoneMarkers] still
+// refuses: only a confirmed absence, from the listing or from the error
+// text, is not a failure.
+func TestCmuxBackendClosePropagatesAGenuineFailure(t *testing.T) {
+	failure := errors.New("internal_error: something else entirely")
+	b := CmuxBackend{run: func(_ context.Context, args ...string) (string, error) {
+		switch args[0] {
+		case "list-workspaces":
+			return `{"workspaces":[{"ref":"workspace:44"}]}`, nil
+		case "close-workspace":
+			return "", failure
+		default:
+			t.Fatalf("unexpected command %v", args)
+			return "", nil
+		}
+	}}
+	_, err := b.Close(context.Background(), "workspace:44")
+	if !errors.Is(err, failure) {
+		t.Errorf("err = %v, want it to wrap %v", err, failure)
+	}
+}

@@ -181,6 +181,58 @@ func TestAgentSpawnActionFindsAnExistingSessionAndStartsNothing(t *testing.T) {
 	}
 }
 
+// TestAgentSpawnActionRecordsAFoundSessionUnderANewReference is ACS-104's
+// own acceptance criterion for agent.spawn: unlike
+// [TestAgentSpawnActionFindsAnExistingSessionAndStartsNothing], where Find
+// answers with the very reference the log already had, here it answers
+// with a different one — a backend that restarted, for example, can
+// renumber every session it runs. agent.spawn records that reference, and
+// its own action.ran names the old one too (SpawnPrevRef), so a human or
+// the coordinator reading the task's history sees the whole story, not
+// just the newest fact.
+func TestAgentSpawnActionRecordsAFoundSessionUnderANewReference(t *testing.T) {
+	p := agentSpawnProject(t)
+	b := &fakeBackend{name: "fake", startRef: "workspace:1"}
+	p.spawnBackend = b
+	task := mustCreate(t, p, "work")
+
+	mustMove(t, p, coordinator, task.ID, "in-progress")
+	mustMove(t, p, developer, task.ID, "review")
+	if err := p.RecordHook(developer, task.ID, harness.HookSessionEnd, harness.HookData{SessionID: "s-1"}); err != nil {
+		t.Fatal(err)
+	}
+
+	b.findFound, b.findRef = true, "workspace:9"
+
+	moved, err := p.MoveTask(human, Move{ID: task.ID, To: "in-progress"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(moved.Sessions) != 1 || moved.Sessions[0].Ref != "workspace:9" {
+		t.Errorf("Sessions = %+v, want exactly one, under the new reference", moved.Sessions)
+	}
+
+	var last *ActionRan
+	for _, e := range moved.Events {
+		if e.ShortType() != TypeActionRan {
+			continue
+		}
+		var d ActionRan
+		if err := e.DecodeData(&d); err != nil {
+			t.Fatal(err)
+		}
+		if d.Action == "agent.spawn" {
+			last = &d
+		}
+	}
+	if last == nil {
+		t.Fatal("no action.ran event for agent.spawn")
+	}
+	if !last.Pass || last.Spawned != "found" || last.SpawnRef != "workspace:9" || last.SpawnPrevRef != "workspace:1" {
+		t.Errorf("action.ran = %+v, want found workspace:9 (was workspace:1)", last)
+	}
+}
+
 func TestAgentSpawnActionDoesNothingForAHumanOwnedStatus(t *testing.T) {
 	p := agentSpawnProject(t)
 	b := &fakeBackend{name: "fake", startRef: "workspace:1"}

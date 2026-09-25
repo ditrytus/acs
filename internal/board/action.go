@@ -329,6 +329,12 @@ func branchAheadOfOrigin(dir, branch string) (ahead int, hasRemote bool, err err
 // what makes the action idempotent. A reference the backend reports gone, or
 // a backend that cannot close at all, both pass; only a genuine failure to
 // ask the backend refuses the move.
+//
+// [Project.closeSession] does the closing itself, per session: a reference
+// the backend reports gone is not final by itself, since the log's own
+// reference can simply be stale — a cmux restart, with no acs spawn in
+// between to notice and record the new one ([Project.decideAndSpawn]'s own
+// instance: reuse path does that when there was one).
 func (p *Project) agentsClose(a Actor, t *Task) (ActionRan, []actionExtra, error) {
 	var extra []actionExtra
 	for _, sess := range t.Sessions {
@@ -342,13 +348,36 @@ func (p *Project) agentsClose(a Actor, t *Task) (ActionRan, []actionExtra, error
 		if err != nil {
 			return ActionRan{}, extra, err
 		}
-		result, err := b.Close(context.Background(), sess.Ref)
+		result, err := p.closeSession(context.Background(), b, t.ID, sess)
 		if err != nil {
 			return ActionRan{}, extra, fmt.Errorf("closing %s's session (%s %s): %w", sess.Agent, sess.Backend, sess.Ref, err)
 		}
 		extra = append(extra, actionExtra{Type: TypeSessionClosed, Data: SessionClosed{Backend: sess.Backend, Ref: sess.Ref, Result: result}})
 	}
 	return ActionRan{}, extra, nil
+}
+
+// closeSession asks b to close sess's own reference. A [CloseGone] result is
+// not taken as final: before giving up on the session as gone, closeSession
+// asks b to find it by its own title instead ([sessionTitle] of taskID and
+// sess.Agent) — the restart case, where the log's reference is stale but the
+// session itself is still there, just under a reference nothing has
+// recorded. If that finds the session under a different reference,
+// closeSession closes that one instead and reports its result; the session
+// this reports closed is still sess's own, so the result stays keyed to
+// sess.Ref, the reference [State.apply]'s own TypeSessionClosed fold
+// actually matches against, whichever reference cmux itself was actually
+// asked to close.
+func (p *Project) closeSession(ctx context.Context, b Backend, taskID string, sess Session) (result string, err error) {
+	result, err = b.Close(ctx, sess.Ref)
+	if err != nil || result != CloseGone {
+		return result, err
+	}
+	ref, found, err := b.Find(ctx, sessionTitle(taskID, sess.Agent))
+	if err != nil || !found || ref == sess.Ref {
+		return result, nil
+	}
+	return b.Close(ctx, ref)
 }
 
 // resolveBackend returns the [Backend] named name, for [Project.agentsClose]:
@@ -386,13 +415,15 @@ func (p *Project) resolveBackend(name string) (Backend, error) {
 // owns.
 //
 // agentSpawnAction shares [Project.spawnSession] with [Project.Spawn]: by
-// the time it returns, a session it started is already recorded, under the
-// same per-task, per-agent lock that a concurrent acs spawn of the same task
-// would also wait on. It only adds the result to its own action.ran event,
-// naming the session as "started", "found" or, on [NoneBackend], "not
-// started (ACS_BACKEND=none)", with its reference, so a human or the
-// coordinator reading the task's history knows to wake it themselves: this
-// action never does.
+// the time it returns, a session it started, or found under a new
+// reference, is already recorded, under the same per-task, per-agent lock
+// that a concurrent acs spawn of the same task would also wait on. It only
+// adds the result to its own action.ran event, naming the session as
+// "started", "found" or, on [NoneBackend], "not started
+// (ACS_BACKEND=none)", with its reference — and, when a found session's own
+// reference just replaced a stale one the log had, that stale reference
+// too (SpawnPrevRef) — so a human or the coordinator reading the task's
+// history knows to wake it themselves: this action never does.
 func (p *Project) agentSpawnAction(a Actor, t *Task, to string) (ActionRan, []actionExtra, error) {
 	w := p.Profile.Workflows[t.Workflow]
 	owner := w.Statuses[to].Owner
@@ -414,7 +445,7 @@ func (p *Project) agentSpawnAction(a Actor, t *Task, to string) (ActionRan, []ac
 		return ActionRan{}, nil, err
 	}
 	if res.Reused {
-		return ActionRan{Spawned: "found", SpawnRef: res.Ref}, nil, nil
+		return ActionRan{Spawned: "found", SpawnRef: res.Ref, SpawnPrevRef: res.PrevRef}, nil, nil
 	}
 	spawned := "started"
 	if res.Backend == NoneBackendName {

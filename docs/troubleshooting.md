@@ -64,6 +64,21 @@ The exit code is 1 in every case, printed as `acs COMMAND: message`; see
 | `NAME already has a live session (REF); pass --force-new to start another` | A second `acs start NAME` found the agent type's session already recorded live. | Use the session named in the message, or pass `--force-new` for one that has hung. |
 | `a test reached the real spawn backend; set a fake backend or ACS_BACKEND=none` | A Go test called `acs spawn` or `agent.spawn` with no fake backend and no `ACS_BACKEND` set. | Set `ACS_BACKEND=none` for a trial against a throwaway board, so a move never opens a real window; a test in the repository's own suite sets a fake backend instead. |
 
+## Closing sessions
+
+A restarted backend can renumber every session it runs, leaving the log
+holding a reference that no longer means anything — until the next `acs
+spawn` or `agent.spawn` notices and records the new one (see [Spawning a
+session](agents.md#spawning-a-session)). `agents.close` copes with this
+itself, without waiting for that: a session whose recorded reference the
+backend reports gone is looked up again by its own title before
+`agents.close` gives up on it, and closed under whatever reference that
+finds instead. The case below is what is left once that also fails.
+
+| Message | Meaning | Do this |
+|---|---|---|
+| `closing AGENT's session (BACKEND REF): ERROR` | `agents.close` asked the backend to close the session, and, once its reference alone did not work, asked it to find the session by its own title too; neither one got past a genuine backend error. | Check the session by hand on that backend — a live workspace listing, for cmux. Once it is confirmed closed already, or gone, a human can `acs move --force` past it: it skips every action, including `agents.close`, and the worktree, if any, stays; close it by hand too. |
+
 ## Notes, links and assumptions
 
 | Message | Meaning | Do this |

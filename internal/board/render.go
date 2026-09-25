@@ -286,6 +286,9 @@ func describe(e eventlog.Event, cut func(string) string) string {
 		s := fmt.Sprintf("%s ran action on **%s**: `%s` %s (%s)", head, e.Subject, d.Action, verb, d.Duration)
 		if d.Spawned != "" {
 			s += fmt.Sprintf(": %s %s", d.Spawned, d.SpawnRef)
+			if d.SpawnPrevRef != "" {
+				s += fmt.Sprintf(" (was %s)", d.SpawnPrevRef)
+			}
 		}
 		if d.Error != "" {
 			s += ": " + cut(cell(d.Error))
@@ -294,7 +297,11 @@ func describe(e eventlog.Event, cut func(string) string) string {
 	case TypeSessionSpawned:
 		var d SessionSpawned
 		_ = e.DecodeData(&d)
-		s := fmt.Sprintf("%s spawned %s's session %s: %s on %s (%s)", head, d.Agent, onSubject(e.Subject), d.Name, d.Backend, d.Ref)
+		verb := "spawned"
+		if d.Reused {
+			verb = "found"
+		}
+		s := fmt.Sprintf("%s %s %s's session %s: %s on %s (%s)", head, verb, d.Agent, onSubject(e.Subject), d.Name, d.Backend, d.Ref)
 		if d.Group != "" {
 			s += fmt.Sprintf(" in group %q", d.Group)
 		}

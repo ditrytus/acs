@@ -165,6 +165,7 @@ type fakeBackend struct {
 	confirmErr               error
 	findCalled, startCalled  bool
 	confirmCalled            bool
+	findTitle                string
 	startPlan                SpawnPlan
 
 	callerRef string
@@ -174,12 +175,18 @@ type fakeBackend struct {
 	closeErr    error
 	closeCalled bool
 	closeRef    string
+	closeRefs   []string // every ref Close was called with, in order
+
+	// closeResults, keyed by ref, overrides closeResult for that one ref, for
+	// a test where [Project.closeSession] closes two different references
+	// in the same run and each must report its own result.
+	closeResults map[string]string
 }
 
 func (f *fakeBackend) Name() string { return f.name }
 
-func (f *fakeBackend) Find(context.Context, string) (string, bool, error) {
-	f.findCalled = true
+func (f *fakeBackend) Find(_ context.Context, title string) (string, bool, error) {
+	f.findCalled, f.findTitle = true, title
 	return f.findRef, f.findFound, f.findErr
 }
 
@@ -198,6 +205,10 @@ func (f *fakeBackend) Confirm(context.Context, string) (bool, error) {
 
 func (f *fakeBackend) Close(_ context.Context, ref string) (string, error) {
 	f.closeCalled, f.closeRef = true, ref
+	f.closeRefs = append(f.closeRefs, ref)
+	if result, ok := f.closeResults[ref]; ok {
+		return result, f.closeErr
+	}
 	return f.closeResult, f.closeErr
 }
 
