@@ -33,19 +33,28 @@ const (
 
 // runChecks runs each check validator of tr, in the order that the profile
 // declares, and stops at the first one that fails. It holds no lock on the
-// log, so a long check does not stop other agents from working.
-func (p *Project) runChecks(t *Task, tr profile.Transition) (ran []CheckRan, failed *CheckRan) {
-	dir := p.checkDir(t)
+// log, so a long check does not stop other agents from working. It
+// resolves the directory to run in, [Project.checkDir], only if tr has at
+// least one check validator: a transition with none never needs the
+// task's own repository, so a task with an unresolvable repo label
+// ([Project.ResolveRepo]) is not refused by a move that never reads it.
+func (p *Project) runChecks(t *Task, tr profile.Transition) (ran []CheckRan, failed *CheckRan, err error) {
+	var dir string
 	for _, v := range tr.Validate {
 		if v.Kind() != "check" {
 			continue
 		}
+		if dir == "" {
+			if dir, err = p.checkDir(t); err != nil {
+				return nil, nil, err
+			}
+		}
 		ran = append(ran, p.runCheck(t, v.Check, dir, tr.Dir()))
 		if !ran[len(ran)-1].Pass {
-			return ran, &ran[len(ran)-1]
+			return ran, &ran[len(ran)-1], nil
 		}
 	}
-	return ran, nil
+	return ran, nil, nil
 }
 
 // runCheck runs command through sh -c, in dir, with the caller's own
@@ -116,30 +125,41 @@ func (p *Project) runCheck(t *Task, command, dir, profileDir string) CheckRan {
 //
 //  1. the workdir that t records, once worktree.create has made it.
 //  2. the caller's current directory, if it is a git worktree of the same
-//     repository as the project's workdir.
-//  3. the project's workdir, or the project root if the project names no
-//     workdir.
-func (p *Project) checkDir(t *Task) string {
+//     repository as t's own resolved repository, [Project.ResolveRepo].
+//  3. that repository's own workdir: the entry of repos: that t's own
+//     repo label names, or the project's workdir (the project root, if it
+//     names none) with no such label.
+func (p *Project) checkDir(t *Task) (string, error) {
 	if t.Workdir != "" {
-		return t.Workdir
+		return t.Workdir, nil
 	}
-	target := p.workdirOrRoot()
-	if caller, err := os.Getwd(); err == nil && sameRepository(caller, target) {
-		return caller
+	repo, err := p.ResolveRepo(t)
+	if err != nil {
+		return "", err
 	}
-	return target
+	if caller, err := os.Getwd(); err == nil && sameRepository(caller, repo.Workdir) {
+		return caller, nil
+	}
+	return repo.Workdir, nil
 }
 
 // workdirOrRoot returns the project's configured workdir, resolved against
 // the project root, or the project root if the project names no workdir.
 func (p *Project) workdirOrRoot() string {
-	if p.Config.Workdir == "" {
-		return p.Root
+	return resolvePath(p.Root, p.Config.Workdir)
+}
+
+// resolvePath resolves path, a workdir-shaped field of [Config] or
+// [RepoConfig], against root: root itself if path is empty, path
+// unchanged if it is already absolute, or path joined to root.
+func resolvePath(root, path string) string {
+	if path == "" {
+		return root
 	}
-	if filepath.IsAbs(p.Config.Workdir) {
-		return p.Config.Workdir
+	if filepath.IsAbs(path) {
+		return path
 	}
-	return filepath.Join(p.Root, p.Config.Workdir)
+	return filepath.Join(root, path)
 }
 
 // sameRepository reports whether a and b are directories of the same git

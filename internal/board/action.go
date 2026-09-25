@@ -171,6 +171,10 @@ func (p *Project) runScriptAction(t *Task, name, to string) (ActionRan, error) {
 	if err != nil {
 		return ActionRan{}, err
 	}
+	dir, err := p.checkDir(t)
+	if err != nil {
+		return ActionRan{}, err
+	}
 
 	timeout := p.checkTimeout
 	if timeout <= 0 {
@@ -180,7 +184,7 @@ func (p *Project) runScriptAction(t *Task, name, to string) (ActionRan, error) {
 	defer cancel()
 
 	cmd := exec.CommandContext(ctx, "sh", path)
-	cmd.Dir = p.checkDir(t)
+	cmd.Dir = dir
 	cmd.Env = append(callerEnviron(), append(p.probeEnv(t), "ACS_TO="+to)...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.WaitDelay = checkKillDelay
@@ -219,12 +223,17 @@ func elapsed(start time.Time) string {
 	return time.Since(start).Round(time.Millisecond).String()
 }
 
-// branchCreate makes the task's branch in the project workdir: the lower
-// case task prefix, the task number, and a slug of the title, made from
-// origin/<default branch>. It is idempotent: a branch that already matches
-// the task, of any slug, is reused.
+// branchCreate makes the task's branch in the workdir of t's own resolved
+// repository ([Project.ResolveRepo]): the lower case task prefix, the task
+// number, and a slug of the title, made from origin/<default branch>. It
+// is idempotent: a branch that already matches the task, of any slug, is
+// reused.
 func (p *Project) branchCreate(t *Task) (ActionRan, error) {
-	dir := p.workdirOrRoot()
+	repo, err := p.ResolveRepo(t)
+	if err != nil {
+		return ActionRan{}, err
+	}
+	dir := repo.Workdir
 	if _, err := runGit(dir, "fetch", "origin"); err != nil {
 		return ActionRan{}, err
 	}
@@ -247,12 +256,17 @@ func (p *Project) branchCreate(t *Task) (ActionRan, error) {
 	return ActionRan{Branch: name}, nil
 }
 
-// worktreeCreate makes a git worktree for the task's branch at
-// [Project.WorktreesDir]/<TASK-ID>. It needs branch.create before it in the
-// same list, or an existing branch for the task. It is idempotent: a
-// worktree that already checks out the branch, at any path, is reused.
+// worktreeCreate makes a git worktree for the task's branch at t's own
+// resolved repository's own worktrees directory ([Project.ResolveRepo]),
+// <worktrees>/<TASK-ID>. It needs branch.create before it in the same
+// list, or an existing branch for the task. It is idempotent: a worktree
+// that already checks out the branch, at any path, is reused.
 func (p *Project) worktreeCreate(t *Task) (ActionRan, error) {
-	dir := p.workdirOrRoot()
+	repo, err := p.ResolveRepo(t)
+	if err != nil {
+		return ActionRan{}, err
+	}
+	dir := repo.Workdir
 	branch, err := existingBranch(dir, branchPattern(t.ID))
 	if err != nil {
 		return ActionRan{}, err
@@ -265,7 +279,7 @@ func (p *Project) worktreeCreate(t *Task) (ActionRan, error) {
 	} else if existing != "" {
 		return ActionRan{Workdir: existing}, nil
 	}
-	target := filepath.Join(p.WorktreesDir(), t.ID)
+	target := filepath.Join(repo.Worktrees, t.ID)
 	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 		return ActionRan{}, err
 	}
@@ -292,11 +306,20 @@ func (p *Project) worktreeCreate(t *Task) (ActionRan, error) {
 // remote. With no Workdir, it passes: there is nothing to remove. It is
 // idempotent: a worktree or a branch already gone is treated the same as one
 // it just removed.
+//
+// It finds the repository to run its git commands in from t.Workdir
+// itself ([worktreeRepo]), not from [Project.ResolveRepo]: a task's own
+// "repo" label can change after worktree.create made this worktree, and
+// worktreeRemove still removes the worktree it recorded, by path,
+// ignoring the label then.
 func (p *Project) worktreeRemove(_ Actor, t *Task) (ActionRan, []actionExtra, error) {
 	if t.Workdir == "" {
 		return ActionRan{}, nil, nil
 	}
-	dir := p.workdirOrRoot()
+	dir, err := p.worktreeRemoveDir(t)
+	if err != nil {
+		return ActionRan{}, nil, err
+	}
 
 	present, err := worktreePresent(dir, t.Workdir)
 	if err != nil {
@@ -344,6 +367,35 @@ func (p *Project) worktreeRemove(_ Actor, t *Task) (ActionRan, []actionExtra, er
 		}
 	}
 	return ActionRan{ClearWorkdir: true, ClearBranch: t.Branch != ""}, nil, nil
+}
+
+// worktreeRemoveDir returns the repository directory [Project.worktreeRemove]
+// runs its git commands in: [worktreeRepo] of t.Workdir, when that worktree
+// still exists on disk, so the result never depends on t's own "repo"
+// label. It falls back to [Project.ResolveRepo] only when t.Workdir is
+// already gone — a human removed it by hand, outside acs — since then
+// there is no worktree left to derive a repository from.
+func (p *Project) worktreeRemoveDir(t *Task) (string, error) {
+	if dir, err := worktreeRepo(t.Workdir); err == nil {
+		return dir, nil
+	}
+	repo, err := p.ResolveRepo(t)
+	if err != nil {
+		return "", err
+	}
+	return repo.Workdir, nil
+}
+
+// worktreeRepo returns the main repository directory that owns the git
+// worktree at path: the parent of its own git common directory, since a
+// linked worktree's --git-common-dir always resolves to
+// <main worktree>/.git.
+func worktreeRepo(path string) (string, error) {
+	common, err := gitCommonDir(path)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Dir(common), nil
 }
 
 // worktreePresent reports whether dir's repository still has a worktree at
@@ -530,7 +582,10 @@ func (p *Project) agentSpawnAction(a Actor, t *Task, to string) (ActionRan, []ac
 
 	target := *t
 	target.Status = to
-	cwd := p.SpawnCwd(t, to, "")
+	cwd, err := p.SpawnCwd(t, to, "")
+	if err != nil {
+		return ActionRan{}, nil, err
+	}
 
 	b, err := p.chooseSpawnBackend()
 	if err != nil {

@@ -287,7 +287,10 @@ func (p *Project) MoveTask(a Actor, m Move) (*Task, error) {
 		if err := p.checkTransition(s, t, tr, w.Statuses[tr.To], a); err != nil {
 			return nil, err
 		}
-		ran, failed = p.runChecks(t, tr)
+		ran, failed, err = p.runChecks(t, tr)
+		if err != nil {
+			return nil, err
+		}
 		if failed == nil {
 			actionsRan, actionExtras, actionFailed, actionErr = p.runActions(a, t, tr)
 		}

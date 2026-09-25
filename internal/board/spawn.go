@@ -107,20 +107,29 @@ type SpawnPlan struct {
 // [profile.CwdTask], the default, gives, in this order:
 //
 //  1. t's own Workdir.
-//  2. the project's own configured workdir, [Project.workdirOrRoot].
-//  3. the project root, if the project names no workdir either.
-func (p *Project) SpawnCwd(t *Task, status, explicit string) string {
+//  2. t's own resolved repository's own workdir, [Project.ResolveRepo]:
+//     the entry of repos: that t's own repo label names, or the project's
+//     own configured workdir with no such label.
+//  3. the project root, if that repository names no workdir either.
+//
+// An unresolvable repo label ([Project.ResolveRepo]) is returned as an
+// error, since there is then no directory to start the session in.
+func (p *Project) SpawnCwd(t *Task, status, explicit string) (string, error) {
 	if explicit != "" {
-		return explicit
+		return explicit, nil
 	}
 	owner := p.Profile.Workflows[t.Workflow].Statuses[status].Owner
 	if p.Profile.Agents[owner].CwdMode() == profile.CwdRoot {
-		return p.Root
+		return p.Root, nil
 	}
 	if t.Workdir != "" {
-		return t.Workdir
+		return t.Workdir, nil
 	}
-	return p.workdirOrRoot()
+	repo, err := p.ResolveRepo(t)
+	if err != nil {
+		return "", err
+	}
+	return repo.Workdir, nil
 }
 
 // sessionTitle returns the human title of taskID's own session of agent,

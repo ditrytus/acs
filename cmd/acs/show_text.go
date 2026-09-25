@@ -21,7 +21,7 @@ func renderShowText(w io.Writer, p *board.Project, s *board.State, t *board.Task
 	for _, name := range sections {
 		switch name {
 		case "header":
-			out.WriteString(showHeaderSection(t, st, paint))
+			out.WriteString(showHeaderSection(p, t, st, paint))
 		case "sessions":
 			out.WriteString(showSessionsSection(p, t, paint))
 		case "body":
@@ -43,14 +43,17 @@ func renderShowText(w io.Writer, p *board.Project, s *board.State, t *board.Task
 }
 
 // showHeaderSection is the task's own facts: its ID and title, its type
-// and workflow, its status, and its workdir and branch, when it has them.
-func showHeaderSection(t *board.Task, st profile.Status, paint painter) string {
+// and workflow, its status, its workdir and branch when it has them, and,
+// for a project that declares acs.yaml's repos:, the task's own resolved
+// repository ([showRepoLine]).
+func showHeaderSection(p *board.Project, t *board.Task, st profile.Status, paint painter) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s  %s\n", paint.paint(ansiCyan, t.ID), t.Title)
 	fmt.Fprintf(&b, "type %s, workflow %s\n", t.Type, t.Workflow)
 	status := paint.paint(categoryColor(st.Category), t.Status)
 	fmt.Fprintf(&b, "status %s (%s, owner %s) since %s\n", status, st.Category, orNone(st.Owner), t.Since.UTC().Format("2006-01-02 15:04Z"))
 	fmt.Fprintf(&b, "priority %s\n", board.PriorityLabel(t.Priority))
+	b.WriteString(showRepoLine(p, t))
 	if t.Workdir != "" {
 		fmt.Fprintf(&b, "workdir %s\n", t.Workdir)
 	}
@@ -58,6 +61,28 @@ func showHeaderSection(t *board.Task, st profile.Status, paint painter) string {
 		fmt.Fprintf(&b, "branch %s\n", t.Branch)
 	}
 	return b.String()
+}
+
+// showRepoLine prints the task's own resolved repository
+// ([board.Project.ResolveRepo]) when p's own acs.yaml declares repos:, or
+// nothing for a project that names none — a project with no repos: keeps
+// today's header, with no repo line at all. name is "(default)" for a
+// task that resolves to the project's own workdir/worktrees with no repo
+// label of its own; a label acs.yaml's repos: does not know prints
+// instead of a directory, since ResolveRepo itself refuses to resolve one.
+func showRepoLine(p *board.Project, t *board.Task) string {
+	if len(p.Config.Repos) == 0 {
+		return ""
+	}
+	repo, err := p.ResolveRepo(t)
+	if err != nil {
+		return fmt.Sprintf("repo %s (not in acs.yaml)\n", t.Labels[board.RepoLabel])
+	}
+	name := repo.Name
+	if name == "" {
+		name = "(default)"
+	}
+	return fmt.Sprintf("repo %s (workdir %s)\n", name, repo.Workdir)
 }
 
 // showSessionsSection is what currently keeps the task moving, or stops

@@ -45,11 +45,44 @@ type Config struct {
 	Checkpoint string `yaml:"checkpoint,omitempty"`
 	Remote     string `yaml:"remote,omitempty"`
 
+	// Repos maps a repository name to its own workdir and worktrees
+	// directory, for a project whose work spans more than one repository. A
+	// task selects an entry with its own "repo" label ([RepoLabel]); see
+	// [Project.ResolveRepo]. A task with no such label, or a project with
+	// no Repos at all, uses Workdir/Worktrees above, exactly as before this
+	// field existed.
+	Repos map[string]RepoConfig `yaml:"repos,omitempty"`
+
 	// Backends holds each backend's own options, by backend name, for
 	// example {"cmux": {"group": "ACS"}}. The engine passes a chosen
 	// backend its own entry unexamined, except "group" ([Config.GroupName]):
 	// any other key is that backend's own business, never the engine's.
 	Backends map[string]map[string]string `yaml:"backends,omitempty"`
+}
+
+// A RepoConfig is one entry of [Config.Repos]: a repository's own workdir,
+// required, and worktrees directory, defaulted the same way
+// [Project.WorktreesDir] defaults the project's own: Workdir with
+// "-worktrees" appended, next to it. A leading '~' in either field expands
+// the same way [Config.Workdir] does.
+type RepoConfig struct {
+	Workdir   string `yaml:"workdir"`
+	Worktrees string `yaml:"worktrees,omitempty"`
+}
+
+// workdirResolved returns c's own Workdir, resolved against root the same
+// way [Config.Workdir] is.
+func (c RepoConfig) workdirResolved(root string) string {
+	return resolvePath(root, c.Workdir)
+}
+
+// worktreesResolved returns c's own Worktrees, resolved against root the
+// same way [Project.WorktreesDir] resolves the project's own.
+func (c RepoConfig) worktreesResolved(root string) string {
+	if c.Worktrees == "" {
+		return c.workdirResolved(root) + "-worktrees"
+	}
+	return resolvePath(root, c.Worktrees)
 }
 
 // GroupName resolves the name of the workspace group a session's spawn
@@ -84,6 +117,11 @@ func (c Config) Validate() error {
 	}
 	if !slices.Contains([]string{"", CheckpointPush, CheckpointLocal, CheckpointOff}, c.Checkpoint) {
 		errs = append(errs, fmt.Errorf("checkpoint %q is not known (known: push, local, off)", c.Checkpoint))
+	}
+	for name, r := range c.Repos {
+		if r.Workdir == "" {
+			errs = append(errs, fmt.Errorf("repos.%s.workdir is empty", name))
+		}
 	}
 	return errors.Join(errs...)
 }
@@ -192,10 +230,7 @@ func (p *Project) WorktreesDir() string {
 	if p.Config.Worktrees == "" {
 		return p.workdirOrRoot() + "-worktrees"
 	}
-	if filepath.IsAbs(p.Config.Worktrees) {
-		return p.Config.Worktrees
-	}
-	return filepath.Join(p.Root, p.Config.Worktrees)
+	return resolvePath(p.Root, p.Config.Worktrees)
 }
 
 // BoardPath returns the path of the rendered board.
@@ -249,6 +284,15 @@ func Load(root string) (*Project, error) {
 	}
 	if cfg.Worktrees, err = expandHome(cfg.Worktrees); err != nil {
 		return nil, fmt.Errorf("%s: worktrees: %w", ConfigFile, err)
+	}
+	for name, r := range cfg.Repos {
+		if r.Workdir, err = expandHome(r.Workdir); err != nil {
+			return nil, fmt.Errorf("%s: repos.%s.workdir: %w", ConfigFile, name, err)
+		}
+		if r.Worktrees, err = expandHome(r.Worktrees); err != nil {
+			return nil, fmt.Errorf("%s: repos.%s.worktrees: %w", ConfigFile, name, err)
+		}
+		cfg.Repos[name] = r
 	}
 	path, err := profile.Resolve(root, cfg.Profile)
 	if err != nil {
