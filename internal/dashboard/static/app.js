@@ -9,6 +9,7 @@
 // script could call; this file only builds the buttons.
 
 import { nextClickState } from "./selection.js";
+import { notifyToggleView } from "./notify_toggle.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -200,7 +201,7 @@ function updateAttention() {
   favicon.href = mark || "data:,";
 }
 
-// --- notifications (D23, ACS-75) -------------------------------------------
+// --- notifications (D23, ACS-75, ACS-100) -----------------------------------
 //
 // The page never asks for the browser's own permission on load — only a
 // click on the header's own control does, and that control also turns
@@ -210,6 +211,15 @@ function updateAttention() {
 // notify_text — see internal/dashboard/views.go): this file only asks
 // whether the human turned the feature on, and whether the browser has
 // granted it.
+//
+// Granted permission does not guarantee a notification reaches the screen:
+// the operating system can still block the browser itself from showing one,
+// silently, with no error either side of the page can see (the usual case
+// on macOS — see docs/dashboard-api.md). So the moment the toggle turns on,
+// it fires one test notification, the only way the human can confirm the
+// whole chain with their own eyes; a construction error or the
+// notification's own error event, when the browser does report one, turns
+// the toggle to "on, but the browser showed nothing" instead.
 
 const NOTIFY_STORAGE_KEY = "acs-dashboard-notify";
 
@@ -233,10 +243,14 @@ function notifySupported() {
   return typeof Notification !== "undefined";
 }
 
-// renderNotifyToggle draws the header's own control from two facts: what
-// the human asked for (notifyWanted), and what the browser has actually
-// granted (Notification.permission) — the two can disagree, for example
-// right after the browser denies the request.
+// notifyBroken is set once, by showTestNotification, when the browser itself
+// reports that the toggle's own test notification failed; it is reset every
+// time the toggle turns on again.
+let notifyBroken = false;
+
+// renderNotifyToggle draws the header's own control from [notifyToggleView],
+// fed by what the human asked for (notifyWanted), what the browser has
+// actually granted (Notification.permission), and notifyBroken.
 function renderNotifyToggle() {
   const btn = document.getElementById("notify-toggle");
   if (!btn) return;
@@ -244,11 +258,10 @@ function renderNotifyToggle() {
     btn.hidden = true;
     return;
   }
-  const denied = Notification.permission === "denied";
-  const on = notifyWanted() && Notification.permission === "granted";
-  btn.dataset.state = denied ? "denied" : on ? "on" : "off";
-  btn.textContent = denied ? "notifications: blocked" : on ? "notifications: on" : "notifications: off";
-  btn.title = denied ? "the browser has blocked notifications for this page" : "";
+  const view = notifyToggleView(notifyWanted(), Notification.permission, notifyBroken);
+  btn.dataset.state = view.state;
+  btn.textContent = view.text;
+  btn.title = view.title;
 }
 
 // onNotifyToggleClick is the header control's only way to ask for
@@ -258,6 +271,7 @@ async function onNotifyToggleClick() {
   if (!notifySupported() || Notification.permission === "denied") return;
   if (notifyWanted()) {
     setNotifyWanted(false);
+    notifyBroken = false;
     renderNotifyToggle();
     return;
   }
@@ -269,7 +283,32 @@ async function onNotifyToggleClick() {
     }
   }
   setNotifyWanted(true);
+  notifyBroken = false;
   renderNotifyToggle();
+  showTestNotification();
+}
+
+// showTestNotification fires once, right after the toggle turns on, so the
+// human sees at once whether a notification really reaches the screen. It
+// sets notifyBroken, and redraws the toggle, only for a failure the page can
+// actually observe: the constructor throwing, or the notification's own
+// error event. A system-level block that the browser never reports leaves
+// notifyBroken false — the human's own eyes are the only proof either way.
+function showTestNotification() {
+  let n;
+  try {
+    n = new Notification("acs dashboard: notifications are on");
+  } catch (err) {
+    console.error("acs dashboard: the test notification could not be constructed", err);
+    notifyBroken = true;
+    renderNotifyToggle();
+    return;
+  }
+  n.onerror = () => {
+    console.error("acs dashboard: the browser reported an error showing the test notification");
+    notifyBroken = true;
+    renderNotifyToggle();
+  };
 }
 
 // maybeNotify raises a browser Notification for ev if, and only if, the
