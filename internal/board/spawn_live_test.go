@@ -349,7 +349,9 @@ func (b *countingBackend) Start(context.Context, SpawnPlan) (StartResult, error)
 
 func (b *countingBackend) Confirm(context.Context, string) (bool, error) { return true, nil }
 
-func (b *countingBackend) Close(context.Context, string) (string, error) { return CloseClosed, nil }
+func (b *countingBackend) Close(context.Context, string, string) (string, error) {
+	return CloseClosed, nil
+}
 
 func (b *countingBackend) CallerRef() (string, bool) { return "", false }
 

@@ -255,10 +255,14 @@ type Backend interface {
 	// [Project.Spawn] returns: the session may still be starting, or the
 	// backend may simply have no way to check.
 	Confirm(ctx context.Context, ref string) (confirmed bool, err error)
-	// Close closes ref's session, for agents.close. result is one of
+	// Close closes ref's session, for agents.close, but only when ref still
+	// names it: a backend that can tell verifies ref against title first
+	// (see [CmuxBackend.Close]), rather than closing whatever session a
+	// reused reference now belongs to. A backend with no way to verify
+	// ignores title and answers as it always did. result is one of
 	// [CloseClosed], [CloseGone] or [CloseCannotClose]; none of the three is
 	// itself an error, only a genuine failure to ask the backend is.
-	Close(ctx context.Context, ref string) (result string, err error)
+	Close(ctx context.Context, ref, title string) (result string, err error)
 	// CallerRef reports the backend's own reference for the calling
 	// process's own place (the workspace, window or session it runs
 	// inside), if it can tell at all. ok is false when it cannot: a
@@ -269,7 +273,9 @@ type Backend interface {
 
 // A Focuser is the optional part of a [Backend] that can bring an existing
 // session's own window to the front, for the dashboard's "jump to a
-// window" button (D23, ACS-75). [CmuxBackend] implements it, by selecting
+// window" button (D23, ACS-75). [CmuxBackend] implements it, by checking
+// ref against title (the same reason [Backend.Close] takes title: a reused
+// reference must never raise a different session's window), then selecting
 // the session's own workspace and raising cmux's own window with it;
 // [TerminalBackend] and [NoneBackend] do not,
 // since neither has a way to bring a window to the front by reference — the
@@ -278,8 +284,9 @@ type Backend interface {
 // rather than adding it to [Backend] itself, so a backend that cannot focus
 // need not carry a method that always fails.
 type Focuser interface {
-	// Focus brings ref's own window or workspace to the front.
-	Focus(ctx context.Context, ref string) error
+	// Focus brings ref's own window or workspace to the front, but only
+	// when ref still carries title; see [CmuxBackend.Focus].
+	Focus(ctx context.Context, ref, title string) error
 }
 
 // ErrNoLiveSession is what [Project.Focus] returns when agent has no live
@@ -290,6 +297,17 @@ var ErrNoLiveSession = errors.New("no live session for that agent")
 // ErrCannotFocus is what [Project.Focus] returns when the live session's
 // own backend does not implement [Focuser].
 var ErrCannotFocus = errors.New("this backend cannot bring a window to the front")
+
+// ErrNotThisSession is what [CmuxBackend.Focus] gives when ref no longer
+// carries the session's own title: cmux reuses a closed workspace's number,
+// so raising ref by its reference alone, with no title check, could bring a
+// different session's window to the front instead. [CmuxBackend.Close]
+// checks the same listing for the same reason, but looks title up under a
+// new reference instead of simply refusing — closing is final either way,
+// so finding the session's actual workspace is strictly safer than leaving
+// a stale reference marked open forever; focusing has no such asymmetry, so
+// it just refuses.
+var ErrNotThisSession = errors.New("this reference no longer names the session's own workspace")
 
 // Focus runs the backend's own focus operation for t's own live session of
 // agent: the dashboard's "jump to a window" button (D23, ACS-75). It
@@ -309,7 +327,7 @@ func (p *Project) Focus(ctx context.Context, t *Task, agent string) error {
 	if !ok {
 		return ErrCannotFocus
 	}
-	return f.Focus(ctx, sess.Ref)
+	return f.Focus(ctx, sess.Ref, sessionTitle(t.ID, agent))
 }
 
 // CanFocus reports whether backend implements [Focuser]: [Project.TaskView]

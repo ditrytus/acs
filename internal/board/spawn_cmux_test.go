@@ -62,15 +62,19 @@ func TestCmuxBackendFocus(t *testing.T) {
 	var calls [][]string
 	b := CmuxBackend{run: func(_ context.Context, args ...string) (string, error) {
 		calls = append(calls, args)
-		if args[0] == "select-workspace" {
+		switch args[0] {
+		case "list-workspaces":
+			return `{"workspaces":[{"ref":"workspace:12","custom_title":"T-1 developer"}]}`, nil
+		case "select-workspace":
 			return `{"window_ref":"window:1","workspace_ref":"workspace:12"}`, nil
 		}
 		return "", nil
 	}}
-	if err := b.Focus(context.Background(), "workspace:12"); err != nil {
+	if err := b.Focus(context.Background(), "workspace:12", "T-1 developer"); err != nil {
 		t.Fatal(err)
 	}
 	want := [][]string{
+		{"list-workspaces", "--json"},
 		{"select-workspace", "--workspace", "workspace:12", "--json"},
 		{"focus-window", "--window", "window:1"},
 	}
@@ -84,6 +88,41 @@ func TestCmuxBackendFocus(t *testing.T) {
 	}
 }
 
+// TestCmuxBackendFocusRefusesAMismatchedTitle is ACS-107's own acceptance
+// criterion for focus: a reference cmux has since retitled, or reused for
+// an unrelated session, must never be raised as if it were still this
+// session's own. Focus never even reaches select-workspace once the
+// listing's own title does not match.
+func TestCmuxBackendFocusRefusesAMismatchedTitle(t *testing.T) {
+	cases := []struct {
+		name    string
+		listing string
+	}{
+		{"another title at the reference", `{"workspaces":[{"ref":"workspace:12","custom_title":"someone else's session"}]}`},
+		{"no custom title at all", `{"workspaces":[{"ref":"workspace:12","custom_title":null}]}`},
+		{"no row for the reference", `{"workspaces":[]}`},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			var selected bool
+			b := CmuxBackend{run: func(_ context.Context, args ...string) (string, error) {
+				if args[0] == "list-workspaces" {
+					return c.listing, nil
+				}
+				selected = true
+				return "", nil
+			}}
+			err := b.Focus(context.Background(), "workspace:12", "T-1 developer")
+			if !errors.Is(err, ErrNotThisSession) {
+				t.Errorf("Focus err = %v, want ErrNotThisSession", err)
+			}
+			if selected {
+				t.Error("Focus must not select a workspace whose title does not match")
+			}
+		})
+	}
+}
+
 // TestCmuxBackendFocusStopsAtARefusedSelect checks that a select-workspace
 // failure comes back as Focus's own error, in cmux's own text, and that
 // Focus never goes on to raise a window over a workspace it could not even
@@ -91,13 +130,16 @@ func TestCmuxBackendFocus(t *testing.T) {
 func TestCmuxBackendFocusStopsAtARefusedSelect(t *testing.T) {
 	raised := false
 	b := CmuxBackend{run: func(_ context.Context, args ...string) (string, error) {
-		if args[0] == "select-workspace" {
+		switch args[0] {
+		case "list-workspaces":
+			return `{"workspaces":[{"ref":"workspace:99","custom_title":"T-1 developer"}]}`, nil
+		case "select-workspace":
 			return "", errors.New("no such workspace")
 		}
 		raised = true
 		return "", nil
 	}}
-	err := b.Focus(context.Background(), "workspace:99")
+	err := b.Focus(context.Background(), "workspace:99", "T-1 developer")
 	if err == nil || !strings.Contains(err.Error(), "no such workspace") {
 		t.Errorf("Focus err = %v, want it to name the select's own error", err)
 	}
@@ -111,12 +153,15 @@ func TestCmuxBackendFocusStopsAtARefusedSelect(t *testing.T) {
 // text, not a generic one.
 func TestCmuxBackendFocusPropagatesTheRaisesError(t *testing.T) {
 	b := CmuxBackend{run: func(_ context.Context, args ...string) (string, error) {
-		if args[0] == "select-workspace" {
+		switch args[0] {
+		case "list-workspaces":
+			return `{"workspaces":[{"ref":"workspace:12","custom_title":"T-1 developer"}]}`, nil
+		case "select-workspace":
 			return `{"window_ref":"window:1"}`, nil
 		}
 		return "", errors.New("no such window")
 	}}
-	err := b.Focus(context.Background(), "workspace:12")
+	err := b.Focus(context.Background(), "workspace:12", "T-1 developer")
 	if err == nil || !strings.Contains(err.Error(), "no such window") {
 		t.Errorf("Focus err = %v, want it to name the raise's own error", err)
 	}
@@ -425,62 +470,76 @@ func TestCmuxBackendConfirmGivesUpAfterItsAttemptBudget(t *testing.T) {
 	}
 }
 
-func TestCmuxBackendWorkspaceExists(t *testing.T) {
-	b := CmuxBackend{run: func(_ context.Context, args ...string) (string, error) {
-		if len(args) != 2 || args[0] != "list-workspaces" || args[1] != "--json" {
-			t.Fatalf("workspaceExists ran %v, want [list-workspaces --json]", args)
-		}
-		return `{"workspaces":[{"ref":"workspace:1"},{"ref":"workspace:9"}]}`, nil
-	}}
-	if exists, ok := b.workspaceExists(context.Background(), "workspace:9"); !exists || !ok {
-		t.Errorf("workspaceExists(workspace:9) = %v, %v, want true, true", exists, ok)
-	}
-	if exists, ok := b.workspaceExists(context.Background(), "workspace:44"); exists || !ok {
-		t.Errorf("workspaceExists(workspace:44) = %v, %v, want false, true", exists, ok)
-	}
-}
-
-// TestCmuxBackendWorkspaceExistsFailsOpenWhenTheListingErrors proves ok is
-// false, not just exists, when the listing itself could not be asked:
-// [CmuxBackend.Close] uses ok to tell "confirmed absent" from "could not
-// tell", and must not treat the latter as gone.
-func TestCmuxBackendWorkspaceExistsFailsOpenWhenTheListingErrors(t *testing.T) {
-	b := CmuxBackend{run: func(context.Context, ...string) (string, error) {
-		return "", errors.New("boom")
-	}}
-	if exists, ok := b.workspaceExists(context.Background(), "workspace:1"); exists || ok {
-		t.Errorf("workspaceExists = %v, %v, want false, false", exists, ok)
-	}
-}
-
-func TestCmuxBackendCloseClosesAReferenceTheListingHas(t *testing.T) {
+// TestCmuxBackendCloseClosesWhenTheTitleMatches is ACS-107's own first
+// acceptance criterion: ref's own row in the listing carries title, so
+// Close closes ref directly.
+func TestCmuxBackendCloseClosesWhenTheTitleMatches(t *testing.T) {
+	var closeArgs []string
 	b := CmuxBackend{run: func(_ context.Context, args ...string) (string, error) {
 		switch args[0] {
 		case "list-workspaces":
-			return `{"workspaces":[{"ref":"workspace:44"}]}`, nil
+			return `{"workspaces":[{"ref":"workspace:44","custom_title":"T-1 developer"}]}`, nil
 		case "close-workspace":
+			closeArgs = args
 			return "OK workspace:44", nil
 		default:
 			t.Fatalf("unexpected command %v", args)
 			return "", nil
 		}
 	}}
-	result, err := b.Close(context.Background(), "workspace:44")
+	result, err := b.Close(context.Background(), "workspace:44", "T-1 developer")
 	if err != nil || result != CloseClosed {
 		t.Errorf("Close = %q, %v, want %q", result, err, CloseClosed)
 	}
+	want := []string{"close-workspace", "--workspace", "workspace:44"}
+	if strings.Join(closeArgs, " ") != strings.Join(want, " ") {
+		t.Errorf("close-workspace args = %v, want %v", closeArgs, want)
+	}
 }
 
-// TestCmuxBackendCloseReportsGoneWhenTheListingDoesNotHaveTheReference is
-// ACS-104's own acceptance criterion: Close asks the listing first, and a
-// reference the listing does not have is [CloseGone] without ever running
-// close-workspace on it.
-func TestCmuxBackendCloseReportsGoneWhenTheListingDoesNotHaveTheReference(t *testing.T) {
+// TestCmuxBackendCloseFindsTheTitleUnderAnotherReference is ACS-107's own
+// second acceptance criterion: ref's own row carries another title (cmux
+// reused the number for an unrelated session), but title is still in the
+// listing, under a different reference — the restart case ACS-104 built,
+// now settled inside Close itself. Close closes that other reference
+// instead, never ref.
+func TestCmuxBackendCloseFindsTheTitleUnderAnotherReference(t *testing.T) {
+	var closeArgs []string
+	b := CmuxBackend{run: func(_ context.Context, args ...string) (string, error) {
+		switch args[0] {
+		case "list-workspaces":
+			return `{"workspaces":[
+				{"ref":"workspace:44","custom_title":"someone else's session"},
+				{"ref":"workspace:6","custom_title":"T-1 developer"}
+			]}`, nil
+		case "close-workspace":
+			closeArgs = args
+			return "OK workspace:6", nil
+		default:
+			t.Fatalf("unexpected command %v", args)
+			return "", nil
+		}
+	}}
+	result, err := b.Close(context.Background(), "workspace:44", "T-1 developer")
+	if err != nil || result != CloseClosed {
+		t.Errorf("Close = %q, %v, want %q", result, err, CloseClosed)
+	}
+	want := []string{"close-workspace", "--workspace", "workspace:6"}
+	if strings.Join(closeArgs, " ") != strings.Join(want, " ") {
+		t.Errorf("close-workspace args = %v, want %v (workspace:44 must never be closed)", closeArgs, want)
+	}
+}
+
+// TestCmuxBackendCloseReportsGoneWhenTheTitleIsNowhere is ACS-107's own
+// third acceptance criterion: ref's own row carries another title, and
+// title is not in the listing at all, so Close gives up as gone without
+// ever running close-workspace.
+func TestCmuxBackendCloseReportsGoneWhenTheTitleIsNowhere(t *testing.T) {
 	var closeCalled bool
 	b := CmuxBackend{run: func(_ context.Context, args ...string) (string, error) {
 		switch args[0] {
 		case "list-workspaces":
-			return `{"workspaces":[{"ref":"workspace:1"}]}`, nil
+			return `{"workspaces":[{"ref":"workspace:44","custom_title":"someone else's session"}]}`, nil
 		case "close-workspace":
 			closeCalled = true
 			return "OK workspace:44", nil
@@ -489,24 +548,69 @@ func TestCmuxBackendCloseReportsGoneWhenTheListingDoesNotHaveTheReference(t *tes
 			return "", nil
 		}
 	}}
-	result, err := b.Close(context.Background(), "workspace:44")
+	result, err := b.Close(context.Background(), "workspace:44", "T-1 developer")
 	if err != nil || result != CloseGone {
 		t.Errorf("Close = %q, %v, want %q", result, err, CloseGone)
 	}
 	if closeCalled {
-		t.Error("Close must not run close-workspace once the listing already says the reference is not there")
+		t.Error("Close must not run close-workspace once title is nowhere in the listing")
 	}
 }
 
-// TestCmuxBackendCloseFallsBackToTheErrorTextWhenTheListingFails proves the
-// second net: when the listing itself cannot be asked, Close still asks
-// close-workspace and classifies a "gone" answer from its error text.
-// Both error strings here are copied verbatim from a live cmux, closing a
-// workspace already closed and a reference from before a restart, that
-// this PR's own description records: "not_found: Workspace not found" and
-// "invalid_params: Missing or invalid workspace_id", the text D16 guessed
-// at without ever trying it for real.
-func TestCmuxBackendCloseFallsBackToTheErrorTextWhenTheListingFails(t *testing.T) {
+// TestCmuxBackendCloseNeverClosesARowWithNoCustomTitle is ACS-107's own
+// fourth acceptance criterion: ref's own row carries no custom title at
+// all (cmux gave it none), which is a mismatch like any other — Close must
+// not treat an untitled row as "this session's own" just because it is the
+// only row for ref.
+func TestCmuxBackendCloseNeverClosesARowWithNoCustomTitle(t *testing.T) {
+	var closeCalled bool
+	b := CmuxBackend{run: func(_ context.Context, args ...string) (string, error) {
+		switch args[0] {
+		case "list-workspaces":
+			return `{"workspaces":[{"ref":"workspace:44","custom_title":null}]}`, nil
+		case "close-workspace":
+			closeCalled = true
+			return "OK workspace:44", nil
+		default:
+			t.Fatalf("unexpected command %v", args)
+			return "", nil
+		}
+	}}
+	result, err := b.Close(context.Background(), "workspace:44", "T-1 developer")
+	if err != nil || result != CloseGone {
+		t.Errorf("Close = %q, %v, want %q", result, err, CloseGone)
+	}
+	if closeCalled {
+		t.Error("Close must not close a row with no custom title")
+	}
+}
+
+// TestCmuxBackendClosePropagatesAListingFailure proves that Close, unable
+// to verify title at all, refuses rather than closing blind: only a
+// confirmed match, from the listing, ever reaches close-workspace.
+func TestCmuxBackendClosePropagatesAListingFailure(t *testing.T) {
+	failure := errors.New("cmux: connection refused")
+	b := CmuxBackend{run: func(_ context.Context, args ...string) (string, error) {
+		if args[0] == "close-workspace" {
+			t.Fatal("Close must not run close-workspace once the listing itself failed")
+		}
+		return "", failure
+	}}
+	_, err := b.Close(context.Background(), "workspace:44", "T-1 developer")
+	if !errors.Is(err, failure) {
+		t.Errorf("err = %v, want it to wrap %v", err, failure)
+	}
+}
+
+// TestCmuxBackendCloseFallsBackToTheErrorTextForARaceAfterTheListing proves
+// the second net: the listing and the close-workspace call are two
+// separate cmux calls, and the workspace can close in between; that race is
+// still [CloseGone], not a failure. Both error strings here are copied
+// verbatim from a live cmux, closing a workspace already closed and a
+// reference from before a restart, that this PR's own description records:
+// "not_found: Workspace not found" and "invalid_params: Missing or invalid
+// workspace_id", the text D16 guessed at without ever trying it for real.
+func TestCmuxBackendCloseFallsBackToTheErrorTextForARaceAfterTheListing(t *testing.T) {
 	cases := []struct {
 		name    string
 		errText string
@@ -519,7 +623,7 @@ func TestCmuxBackendCloseFallsBackToTheErrorTextWhenTheListingFails(t *testing.T
 			b := CmuxBackend{run: func(_ context.Context, args ...string) (string, error) {
 				switch args[0] {
 				case "list-workspaces":
-					return "", errors.New("cmux: connection refused")
+					return `{"workspaces":[{"ref":"workspace:44","custom_title":"T-1 developer"}]}`, nil
 				case "close-workspace":
 					return "", errors.New(c.errText)
 				default:
@@ -527,7 +631,7 @@ func TestCmuxBackendCloseFallsBackToTheErrorTextWhenTheListingFails(t *testing.T
 					return "", nil
 				}
 			}}
-			result, err := b.Close(context.Background(), "workspace:44")
+			result, err := b.Close(context.Background(), "workspace:44", "T-1 developer")
 			if err != nil || result != CloseGone {
 				t.Errorf("Close = %q, %v, want %q from the error text", result, err, CloseGone)
 			}
@@ -544,7 +648,7 @@ func TestCmuxBackendClosePropagatesAGenuineFailure(t *testing.T) {
 	b := CmuxBackend{run: func(_ context.Context, args ...string) (string, error) {
 		switch args[0] {
 		case "list-workspaces":
-			return `{"workspaces":[{"ref":"workspace:44"}]}`, nil
+			return `{"workspaces":[{"ref":"workspace:44","custom_title":"T-1 developer"}]}`, nil
 		case "close-workspace":
 			return "", failure
 		default:
@@ -552,7 +656,7 @@ func TestCmuxBackendClosePropagatesAGenuineFailure(t *testing.T) {
 			return "", nil
 		}
 	}}
-	_, err := b.Close(context.Background(), "workspace:44")
+	_, err := b.Close(context.Background(), "workspace:44", "T-1 developer")
 	if !errors.Is(err, failure) {
 		t.Errorf("err = %v, want it to wrap %v", err, failure)
 	}

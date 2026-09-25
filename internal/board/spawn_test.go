@@ -175,12 +175,8 @@ type fakeBackend struct {
 	closeErr    error
 	closeCalled bool
 	closeRef    string
+	closeTitle  string
 	closeRefs   []string // every ref Close was called with, in order
-
-	// closeResults, keyed by ref, overrides closeResult for that one ref, for
-	// a test where [Project.closeSession] closes two different references
-	// in the same run and each must report its own result.
-	closeResults map[string]string
 }
 
 func (f *fakeBackend) Name() string { return f.name }
@@ -203,12 +199,9 @@ func (f *fakeBackend) Confirm(context.Context, string) (bool, error) {
 	return f.confirmOK, f.confirmErr
 }
 
-func (f *fakeBackend) Close(_ context.Context, ref string) (string, error) {
-	f.closeCalled, f.closeRef = true, ref
+func (f *fakeBackend) Close(_ context.Context, ref, title string) (string, error) {
+	f.closeCalled, f.closeRef, f.closeTitle = true, ref, title
 	f.closeRefs = append(f.closeRefs, ref)
-	if result, ok := f.closeResults[ref]; ok {
-		return result, f.closeErr
-	}
 	return f.closeResult, f.closeErr
 }
 
@@ -862,7 +855,7 @@ func TestChooseBackendGuardsATestThatSetNoBackend(t *testing.T) {
 	if _, err := b.Confirm(context.Background(), "ref"); !errors.Is(err, errRealSpawnBackendInTest) {
 		t.Errorf("Confirm err = %v, want errRealSpawnBackendInTest", err)
 	}
-	if _, err := b.Close(context.Background(), "ref"); !errors.Is(err, errRealSpawnBackendInTest) {
+	if _, err := b.Close(context.Background(), "ref", "title"); !errors.Is(err, errRealSpawnBackendInTest) {
 		t.Errorf("Close err = %v, want errRealSpawnBackendInTest", err)
 	}
 }
@@ -897,7 +890,7 @@ func TestNoneBackendStartsNothingAndReturnsAFreshReference(t *testing.T) {
 	if confirmed, err := b.Confirm(context.Background(), ref1); !confirmed || err != nil {
 		t.Errorf("Confirm = %v, %v, want true, nil", confirmed, err)
 	}
-	if result, err := b.Close(context.Background(), ref1); result != CloseGone || err != nil {
+	if result, err := b.Close(context.Background(), ref1, "any title"); result != CloseGone || err != nil {
 		t.Errorf("Close = %q, %v, want %q, nil", result, err, CloseGone)
 	}
 }

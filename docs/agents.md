@@ -154,6 +154,30 @@ from the `found` result the `action.ran` event records, alongside the
 old reference too, as `spawn_prev_ref`, when finding it changed what the
 log had.
 
+## Closing a session
+
+A transition's `agents.close` action closes every session the task's own
+`session.spawned` events recorded, except the one that runs the move
+itself: closing that one would end the move before it could record
+anything. Each session gets a `session.closed` event with `closed`,
+`gone`, or `cannot-close`; none of the three is an error, only a genuine
+backend failure refuses the move.
+
+cmux gives each workspace a title when it starts it — the same title
+`instance: reuse` looks a session up by (see [Spawning a
+session](#spawning-a-session)). `agents.close` names both the reference
+and this title, and cmux closes a workspace only when its own row still
+carries the title. A different title, or no title at all, means the
+reference is not this session any more. A restarted backend renumbers
+every workspace it runs. cmux also gives a closed workspace's old number
+to an unrelated session. Either way, `agents.close` looks the title up
+again in cmux's own workspace list. Found there, under a new reference:
+cmux closes that reference instead. Found nowhere: the result is `gone`.
+
+The dashboard's own "jump to a window" button runs the same check before
+it raises a window: it never raises one whose title is not the session's
+own.
+
 ## Starting the coordinator
 
 `acs spawn` never starts a project-scope agent type: there is no task to

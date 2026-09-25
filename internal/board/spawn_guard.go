@@ -36,7 +36,7 @@ func (guardBackend) Confirm(context.Context, string) (bool, error) {
 }
 
 // Close always fails with [errRealSpawnBackendInTest].
-func (guardBackend) Close(context.Context, string) (string, error) {
+func (guardBackend) Close(context.Context, string, string) (string, error) {
 	return "", errRealSpawnBackendInTest
 }
 

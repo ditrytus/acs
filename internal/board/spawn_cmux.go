@@ -192,8 +192,21 @@ func (c CmuxBackend) Find(ctx context.Context, title string) (string, bool, erro
 // Focus selects ref's own workspace, then raises the window that holds it
 // (ACS-97): selecting alone changes cmux's own data but leaves the human
 // looking at whatever else was frontmost. --json on the select itself names
-// the window, so the raise never needs a listing of its own. See [Focuser].
-func (c CmuxBackend) Focus(ctx context.Context, ref string) error {
+// the window, so the raise never needs a listing of its own for that part.
+// Focus does still ask cmux's own workspace listing first, the same one
+// [CmuxBackend.Close] reads, and refuses with [ErrNotThisSession] when
+// ref's own row does not carry title: cmux reuses a closed workspace's
+// number, and raising ref by reference alone could otherwise bring a
+// different session's window to the front. See [Focuser].
+func (c CmuxBackend) Focus(ctx context.Context, ref, title string) error {
+	listing, err := c.listWorkspacesJSON(ctx)
+	if err != nil {
+		return err
+	}
+	if !titleMatches(listing.titleAt(ref), title) {
+		return ErrNotThisSession
+	}
+
 	out, err := c.run(ctx, "select-workspace", "--workspace", ref, "--json")
 	if err != nil {
 		return err
@@ -227,9 +240,10 @@ func (c CmuxBackend) Confirm(ctx context.Context, ref string) (bool, error) {
 
 // cmuxGoneMarkers are substrings of cmux's own error text for a
 // close-workspace whose target no longer exists: the second net,
-// [CmuxBackend.Close]'s own fallback for when [CmuxBackend.workspaceExists]
-// itself could not tell. A live probe against the real cmux binary (its
-// output is in this PR) found two different phrasings, depending on how a
+// [CmuxBackend.Close]'s own fallback for the race between its own listing
+// call and the close-workspace call that follows it — the workspace can
+// close in between. A live probe against the real cmux binary (its output
+// is in this PR) found two different phrasings, depending on how a
 // reference is gone: "not_found: Workspace not found" for one cmux once
 // knew and has since closed, and "invalid_params: Missing or invalid
 // workspace_id" for one from before a cmux restart, which renumbers every
@@ -239,59 +253,104 @@ func (c CmuxBackend) Confirm(ctx context.Context, ref string) (bool, error) {
 var cmuxGoneMarkers = []string{"not found", "no such", "does not exist", "unknown workspace", "invalid workspace_id"}
 
 // cmuxWorkspaceListing is the shape of `cmux list-workspaces --json` that
-// [CmuxBackend.workspaceExists] needs: just the reference of each of the
-// caller's window's own workspaces.
+// [CmuxBackend.Close] and [CmuxBackend.Focus] both need: each row's own
+// reference and its custom title. A row cmux gave no custom title to comes
+// back with CustomTitle "" — a JSON null unmarshals to the field's zero
+// value, without error.
 type cmuxWorkspaceListing struct {
 	Workspaces []struct {
-		Ref string `json:"ref"`
+		Ref         string `json:"ref"`
+		CustomTitle string `json:"custom_title"`
 	} `json:"workspaces"`
 }
 
-// workspaceExists asks cmux's own workspace listing, in JSON rather than
-// [parseWorkspaces]'s plain-text form, whether ref is one of the caller's
-// window's workspaces right now. ok is false when the listing itself could
-// not be asked or did not parse, so [CmuxBackend.Close] can fall back to
-// asking close-workspace directly instead of trusting an absence it never
-// actually confirmed.
-func (c CmuxBackend) workspaceExists(ctx context.Context, ref string) (exists, ok bool) {
+// listWorkspacesJSON asks cmux's own workspace listing, in JSON form —
+// unlike [parseWorkspaces]'s plain-text one, which [CmuxBackend.Find] reads
+// instead, this carries each row's custom_title separately from whatever
+// title cmux falls back to displaying for a row that has none.
+func (c CmuxBackend) listWorkspacesJSON(ctx context.Context) (cmuxWorkspaceListing, error) {
 	out, err := c.run(ctx, "list-workspaces", "--json")
 	if err != nil {
-		return false, false
+		return cmuxWorkspaceListing{}, err
 	}
 	var listing cmuxWorkspaceListing
 	if err := json.Unmarshal([]byte(out), &listing); err != nil {
-		return false, false
+		return cmuxWorkspaceListing{}, fmt.Errorf("list-workspaces --json: %w", err)
 	}
-	for _, w := range listing.Workspaces {
-		if w.Ref == ref {
-			return true, true
-		}
-	}
-	return false, true
+	return listing, nil
 }
 
-// Close closes ref's workspace. It first asks
-// [CmuxBackend.workspaceExists]; when the listing itself says ref is
-// simply not there, Close reports [CloseGone] straight away, without ever
-// running close-workspace on a reference cmux's own listing already
-// disowns. When the listing could not tell, Close runs close-workspace
-// anyway and falls back to [cmuxGoneMarkers] on its error text — a second
-// net, not the only one.
-func (c CmuxBackend) Close(ctx context.Context, ref string) (string, error) {
-	if exists, ok := c.workspaceExists(ctx, ref); ok && !exists {
-		return CloseGone, nil
+// titleAt returns the custom title of l's own row for ref, "" if there is
+// no such row, or the row has none of its own.
+func (l cmuxWorkspaceListing) titleAt(ref string) string {
+	for _, w := range l.Workspaces {
+		if w.Ref == ref {
+			return w.CustomTitle
+		}
 	}
-	_, err := c.run(ctx, "close-workspace", "--workspace", ref)
-	if err == nil {
-		return CloseClosed, nil
+	return ""
+}
+
+// refByTitle returns the reference of the first row in l whose custom title
+// is title, "" if none carries it; see [titleMatches] for how "carries it"
+// is decided.
+func (l cmuxWorkspaceListing) refByTitle(title string) string {
+	for _, w := range l.Workspaces {
+		if titleMatches(w.CustomTitle, title) {
+			return w.Ref
+		}
 	}
-	msg := strings.ToLower(err.Error())
-	for _, marker := range cmuxGoneMarkers {
-		if strings.Contains(msg, marker) {
+	return ""
+}
+
+// titleMatches reports whether rowTitle, a row's own custom_title from
+// cmux's listing, is title. A row with no custom title of its own
+// (rowTitle == "") never matches, even against an empty title: a workspace
+// cmux gave no title to is never "this session's own", the one case
+// [CmuxBackend.Close] and [CmuxBackend.Focus] must both refuse to treat as
+// a match regardless of what title happens to be.
+func titleMatches(rowTitle, title string) bool {
+	return rowTitle != "" && rowTitle == title
+}
+
+// Close closes ref's workspace, but only the one that still carries title.
+// It first asks [CmuxBackend.listWorkspacesJSON]: when ref's own row
+// carries title, Close closes ref directly. Otherwise — another title, no
+// title at all, or no row for ref at all — ref is not this session any
+// more, whether cmux renumbered it after a restart (ACS-104) or simply
+// reused the number for an unrelated session (ACS-107): Close looks title
+// up in the same listing instead. Finding it there, under a different
+// reference, Close closes that reference instead. Finding it nowhere,
+// Close reports [CloseGone] without ever running close-workspace on a
+// reference the listing never actually confirmed as this session's own.
+//
+// Once Close has settled on a reference, close-workspace can still fail
+// with cmux's own "gone" text: the listing and the close are two separate
+// calls, and the workspace can close in between. That text is classified
+// through [cmuxGoneMarkers], a second net, not the only one; any other
+// close-workspace failure is a genuine error.
+func (c CmuxBackend) Close(ctx context.Context, ref, title string) (string, error) {
+	listing, err := c.listWorkspacesJSON(ctx)
+	if err != nil {
+		return "", err
+	}
+	target := ref
+	if !titleMatches(listing.titleAt(ref), title) {
+		target = listing.refByTitle(title)
+		if target == "" {
 			return CloseGone, nil
 		}
 	}
-	return "", err
+	if _, err := c.run(ctx, "close-workspace", "--workspace", target); err != nil {
+		msg := strings.ToLower(err.Error())
+		for _, marker := range cmuxGoneMarkers {
+			if strings.Contains(msg, marker) {
+				return CloseGone, nil
+			}
+		}
+		return "", err
+	}
+	return CloseClosed, nil
 }
 
 // A cmuxWorkspace is one row of `cmux list-workspaces`.

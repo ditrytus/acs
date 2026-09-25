@@ -12,11 +12,12 @@ type fakeFocusBackend struct {
 	fakeBackend
 	focusCalled bool
 	focusRef    string
+	focusTitle  string
 	focusErr    error
 }
 
-func (f *fakeFocusBackend) Focus(_ context.Context, ref string) error {
-	f.focusCalled, f.focusRef = true, ref
+func (f *fakeFocusBackend) Focus(_ context.Context, ref, title string) error {
+	f.focusCalled, f.focusRef, f.focusTitle = true, ref, title
 	return f.focusErr
 }
 
@@ -51,6 +52,9 @@ func TestFocusRunsTheBackendsFocusOperation(t *testing.T) {
 	}
 	if !fb.focusCalled || fb.focusRef != "ref-dev" {
 		t.Errorf("Focus was not run with the session's own ref: called=%v ref=%q", fb.focusCalled, fb.focusRef)
+	}
+	if fb.focusTitle != sessionTitle(task.ID, "developer") {
+		t.Errorf("Focus was not run with the session's own title: title=%q, want %q", fb.focusTitle, sessionTitle(task.ID, "developer"))
 	}
 }
 

@@ -66,18 +66,18 @@ The exit code is 1 in every case, printed as `acs COMMAND: message`; see
 
 ## Closing sessions
 
-A restarted backend can renumber every session it runs, leaving the log
-holding a reference that no longer means anything — until the next `acs
-spawn` or `agent.spawn` notices and records the new one (see [Spawning a
-session](agents.md#spawning-a-session)). `agents.close` copes with this
-itself, without waiting for that: a session whose recorded reference the
-backend reports gone is looked up again by its own title before
-`agents.close` gives up on it, and closed under whatever reference that
-finds instead. The case below is what is left once that also fails.
+`agents.close` names both the session's own reference and its title, and
+the backend closes a workspace only when it still carries that title (see
+[Closing a session](agents.md#closing-a-session)). This copes with two
+different backend changes on its own, with no wait for the next `acs
+spawn` or `agent.spawn` to notice. A restarted backend renumbers every
+session it runs. cmux also gives a closed workspace's old reference to
+an unrelated session, a plain reused number. The case below is what is
+left once the title is nowhere in the backend's own list either.
 
 | Message | Meaning | Do this |
 |---|---|---|
-| `closing AGENT's session (BACKEND REF): ERROR` | `agents.close` asked the backend to close the session, and, once its reference alone did not work, asked it to find the session by its own title too; neither one got past a genuine backend error. | Check the session by hand on that backend — a live workspace listing, for cmux. Once it is confirmed closed already, or gone, a human can `acs move --force` past it: it skips every action, including `agents.close`, and the worktree, if any, stays; close it by hand too. |
+| `closing AGENT's session (BACKEND REF): ERROR` | `agents.close` asked the backend to close the session, by its reference and its own title together. The answer was a genuine backend error, not a plain "gone" or "not this session" one. | Check the session by hand on that backend — a live workspace listing, for cmux. Once it is confirmed closed already, or gone, a human can `acs move --force` past it: it skips every action, including `agents.close`, and the worktree, if any, stays; close it by hand too. |
 
 ## Notes, links and assumptions
 
