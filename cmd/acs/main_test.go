@@ -1,9 +1,47 @@
 package main
 
 import (
+	"os"
 	"slices"
 	"testing"
+
+	"github.com/ditrytus/acs/internal/board"
+	"github.com/ditrytus/acs/internal/harness/claudecode"
+	"github.com/ditrytus/acs/internal/testenv"
 )
+
+// TestMain clears every ACS_* variable and every variable that identifies
+// a harness session ([testenv.ClearACS], [testenv.Clear]), before any test
+// in this package runs. This package's own commands detect the actor and
+// the harness session from the real environment (os.Getenv). Without this
+// clear, a test run inside one of this repository's own agent sessions
+// would inherit that session's own ACS_AGENT, CLAUDECODE and the rest, not
+// the environment the test itself sets up. A test that needs a specific
+// actor or session sets it itself with [testing.T.Setenv], as
+// TestRunShowSectionsGoldenFiles does.
+func TestMain(m *testing.M) {
+	testenv.ClearACS()
+	testenv.Clear(claudecode.SessionEnvVars)
+	os.Exit(m.Run())
+}
+
+// TestDetectActorSeesAPlainHumanRegardlessOfTheRealShell locks in
+// TestMain's own guarantee. This test sets neither an actor nor a harness
+// session itself, so [board.DetectActor], reading the real environment
+// (os.Getenv), must find a plain human. It must never find whatever
+// ACS_AGENT or CLAUDECODE this test binary's own process inherited from
+// the shell that ran "go test" — this repository's own agent sessions
+// always set both.
+func TestDetectActorSeesAPlainHumanRegardlessOfTheRealShell(t *testing.T) {
+	p, _ := newWaitProject(t)
+	a, err := board.DetectActor(p.Profile, os.Getenv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !a.IsHuman() {
+		t.Errorf("actor = %+v, want a plain human", a)
+	}
+}
 
 func TestParse(t *testing.T) {
 	fs := newFlags("t")
