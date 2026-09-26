@@ -251,6 +251,8 @@ func TestRunShowLabelsSection(t *testing.T) {
 // pr-merged", with a "not now" reason, never as a plain "->" move a human
 // could type.
 func TestRunShowTransitionsSectionMarksATriggeredOneByTriggerNotByMove(t *testing.T) {
+	t.Setenv("ACS_AGENT", "developer")
+
 	abs, err := filepath.Abs("../../examples/personal/profile.yaml")
 	if err != nil {
 		t.Fatal(err)

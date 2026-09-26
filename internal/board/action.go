@@ -478,11 +478,16 @@ func branchAheadOfOrigin(dir, branch string) (ahead int, hasRemote bool, err err
 // a backend that cannot close at all, both pass; only a genuine failure to
 // ask the backend refuses the move.
 //
-// [Project.closeSession] does the closing itself, per session: a reference
-// the backend reports gone is not final by itself, since the log's own
-// reference can simply be stale — a cmux restart, with no acs spawn in
-// between to notice and record the new one ([Project.decideAndSpawn]'s own
-// instance: reuse path does that when there was one).
+// b.Close is given sess's own title ([sessionTitle] of t.ID and sess.Agent)
+// alongside sess.Ref, so a backend that can tell (cmux; see
+// [CmuxBackend.Close]) closes only the workspace that still carries it —
+// never a different session's, should cmux's own reference numbers have
+// been reused since sess.Ref was recorded, whether by a restart (ACS-104)
+// or simply by cmux reusing a closed workspace's number for an unrelated
+// session (ACS-107). The session.closed event this records still keys to
+// sess.Ref, the reference [State.apply]'s own TypeSessionClosed fold
+// matches against, whichever reference the backend actually closed
+// underneath.
 func (p *Project) agentsClose(a Actor, t *Task) (ActionRan, []actionExtra, error) {
 	var extra []actionExtra
 	for _, sess := range t.Sessions {
@@ -496,36 +501,13 @@ func (p *Project) agentsClose(a Actor, t *Task) (ActionRan, []actionExtra, error
 		if err != nil {
 			return ActionRan{}, extra, err
 		}
-		result, err := p.closeSession(context.Background(), b, t.ID, sess)
+		result, err := b.Close(context.Background(), sess.Ref, sessionTitle(t.ID, sess.Agent))
 		if err != nil {
 			return ActionRan{}, extra, fmt.Errorf("closing %s's session (%s %s): %w", sess.Agent, sess.Backend, sess.Ref, err)
 		}
 		extra = append(extra, actionExtra{Type: TypeSessionClosed, Data: SessionClosed{Backend: sess.Backend, Ref: sess.Ref, Result: result}})
 	}
 	return ActionRan{}, extra, nil
-}
-
-// closeSession asks b to close sess's own reference. A [CloseGone] result is
-// not taken as final: before giving up on the session as gone, closeSession
-// asks b to find it by its own title instead ([sessionTitle] of taskID and
-// sess.Agent) — the restart case, where the log's reference is stale but the
-// session itself is still there, just under a reference nothing has
-// recorded. If that finds the session under a different reference,
-// closeSession closes that one instead and reports its result; the session
-// this reports closed is still sess's own, so the result stays keyed to
-// sess.Ref, the reference [State.apply]'s own TypeSessionClosed fold
-// actually matches against, whichever reference cmux itself was actually
-// asked to close.
-func (p *Project) closeSession(ctx context.Context, b Backend, taskID string, sess Session) (result string, err error) {
-	result, err = b.Close(ctx, sess.Ref)
-	if err != nil || result != CloseGone {
-		return result, err
-	}
-	ref, found, err := b.Find(ctx, sessionTitle(taskID, sess.Agent))
-	if err != nil || !found || ref == sess.Ref {
-		return result, nil
-	}
-	return b.Close(ctx, ref)
 }
 
 // resolveBackend returns the [Backend] named name, for [Project.agentsClose]:
