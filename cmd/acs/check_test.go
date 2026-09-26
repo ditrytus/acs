@@ -1,9 +1,14 @@
 package main
 
 import (
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ditrytus/acs/internal/board"
 	"github.com/ditrytus/acs/internal/eventlog"
@@ -85,6 +90,41 @@ func TestRunCheckEventReadsTheLineTheFoldRefuses(t *testing.T) {
 	}
 	if !strings.Contains(out, "task.moved") || !strings.Contains(out, "not-the-real-status") {
 		t.Errorf("output = %q, want the whole refused event", out)
+	}
+}
+
+// TestRunCheckWarnsAboutAStaleWaitRecord covers acceptance criterion 4's
+// diagnostic: `acs check` reports a stale wait record left in
+// prompts/waits, naming its file, and removes it the same way any other
+// reader of the directory would.
+func TestRunCheckWarnsAboutAStaleWaitRecord(t *testing.T) {
+	_, root := newWaitProject(t)
+
+	dir := filepath.Join(root, board.PromptDir, board.WaitDir)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// A pid far past any real process table's range: it is stale on any
+	// machine, with no fake process table needed.
+	rec := board.WaitRecord{Project: "test", Agent: "coordinator", Session: "s-stale", PID: 999999999, Started: time.Now().UTC()}
+	data, err := json.Marshal(rec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	recordPath := filepath.Join(dir, "s-stale.json")
+	if err := os.WriteFile(recordPath, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	stderr, runErr := captureStderr(t, func() error { return runCheck(root, nil) })
+	if runErr != nil {
+		t.Fatalf("runCheck = %v", runErr)
+	}
+	if !strings.Contains(stderr, "s-stale.json") {
+		t.Errorf("stderr = %q, want it to name the stale record's file", stderr)
+	}
+	if _, err := os.Stat(recordPath); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the stale record must be removed, got err = %v", err)
 	}
 }
 
