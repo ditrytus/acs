@@ -227,9 +227,10 @@ func bigFixture(t *testing.T) (*board.Project, string) {
 
 	priority := 1
 	richTitle := create(human, board.NewTask{
-		Title:     `Draw the picture: layered graph, tinted status boxes, chips with every badge, and the "quote" in a title to prove escaping`,
-		Type:      "feature",
-		Body:      "The long title above must end in an ellipsis, not a hard cut.",
+		Title: `Draw the picture: layered graph, tinted status boxes, chips with every badge, and the "quote" in a title to prove escaping`,
+		Type:  "feature",
+		Body: "The long title above must end in an ellipsis, not a hard cut. See the design " +
+			"notes at https://example.com/acs-73-design-notes, and " + blocker.ID + " for the layout algorithm it blocks on.",
 		BlockedBy: []string{blocker.ID},
 		Priority:  &priority,
 	})
@@ -237,7 +238,9 @@ func bigFixture(t *testing.T) (*board.Project, string) {
 	move(coordinator, richTitle.ID, "in-progress")
 	hook(developer1, richTitle.ID, harness.HookSessionStart, harness.HookData{SessionID: "sess-1", Cwd: root})
 	note(developer1, richTitle.ID, "wiring the SVG overlay")
-	assume(developer1, richTitle.ID, "assuming the profile never nests a workflow inside another, because the schema does not allow it")
+	// A URL here also renders as a link in the event panel's own
+	// task.assumed summary, not only in the drawer's own assumption row.
+	assume(developer1, richTitle.ID, "assuming the profile never nests a workflow inside another, per https://example.com/acs-profile-schema")
 
 	// A cmux-backed session, so richTitle's own chip and drawer show the
 	// "jump to a window" button (D23, ACS-75): this pairs, by agent and

@@ -109,7 +109,7 @@ func (s *Server) handleTaskDetail(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, newTaskDetailView(s.proj.TaskView(st, t, &board.Actor{Name: profile.ActorHuman})))
+	writeJSON(w, http.StatusOK, newTaskDetailView(s.proj.TaskView(st, t, &board.Actor{Name: profile.ActorHuman}), newLinker(s.proj, st)))
 }
 
 // handleEvents serves `GET
@@ -209,7 +209,7 @@ func (s *Server) handleNeedsYou(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, s.proj.NeedsYouView(st))
+	writeJSON(w, http.StatusOK, newNeedsYouView(s.proj.NeedsYouView(st), newLinker(s.proj, st)))
 }
 
 // handleStream serves `GET /api/stream`: one server-sent event per new log

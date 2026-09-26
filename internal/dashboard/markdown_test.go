@@ -42,7 +42,7 @@ func TestRenderMarkdownBasics(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			got := renderMarkdown(c.src)
+			got := renderMarkdown(c.src, linker{})
 			if got != c.want {
 				t.Errorf("renderMarkdown(%q) = %q, want %q", c.src, got, c.want)
 			}
@@ -84,7 +84,7 @@ func TestRenderMarkdownNeverPassesHTMLThrough(t *testing.T) {
 	for _, payload := range dangerous {
 		for _, w := range wrap {
 			src := w(payload)
-			got := renderMarkdown(src)
+			got := renderMarkdown(src, linker{})
 			if reLiveTag.MatchString(got) {
 				t.Errorf("renderMarkdown(%q) let raw HTML through: %q", src, got)
 			}
@@ -113,6 +113,90 @@ func TestHumanHeaderAndRestWithNoHeader(t *testing.T) {
 	}
 	if rest != body {
 		t.Errorf("rest = %q, want the body unchanged", rest)
+	}
+}
+
+// TestLinkify is ACS-106's own acceptance criterion 1: every kind of link
+// [linkify] must find, and the two ways it must leave text alone — a
+// scheme it does not link, and an ID that is not one of the board's own
+// tasks.
+func TestLinkify(t *testing.T) {
+	acsOne := linker{prefix: "ACS", exists: func(id string) bool { return id == "ACS-1" }}
+	cases := []struct {
+		name, src, want string
+		l               linker
+	}{
+		{
+			"bare URL", "see http://example.com now",
+			`see <a href="http://example.com" target="_blank" rel="noopener noreferrer">http://example.com</a> now`,
+			linker{},
+		},
+		{
+			"markdown link", "see [docs](http://example.com) now",
+			`see <a href="http://example.com" target="_blank" rel="noopener noreferrer">docs</a> now`,
+			linker{},
+		},
+		{
+			"a trailing period is not part of the URL", "see http://example.com.",
+			`see <a href="http://example.com" target="_blank" rel="noopener noreferrer">http://example.com</a>.`,
+			linker{},
+		},
+		{
+			"a URL inside parentheses", "(http://example.com)",
+			`(<a href="http://example.com" target="_blank" rel="noopener noreferrer">http://example.com</a>)`,
+			linker{},
+		},
+		{
+			"an https URL with a query string", "https://example.com/search?q=a&b=2",
+			`<a href="https://example.com/search?q=a&amp;b=2" target="_blank" rel="noopener noreferrer">https://example.com/search?q=a&amp;b=2</a>`,
+			linker{},
+		},
+		{
+			"a javascript: URL stays text", "javascript:alert(1)",
+			"javascript:alert(1)",
+			linker{},
+		},
+		{
+			"HTML in the text is escaped", "<b>hi</b>",
+			"&lt;b&gt;hi&lt;/b&gt;",
+			linker{},
+		},
+		{
+			"a task ID that exists", "see ACS-1 now",
+			`see <a href="#task=ACS-1" class="task-link">ACS-1</a> now`,
+			acsOne,
+		},
+		{
+			"a task ID that does not exist", "see ACS-2 now",
+			"see ACS-2 now",
+			acsOne,
+		},
+		{
+			"a task ID glued to other characters is not a task ID", "xACS-1y",
+			"xACS-1y",
+			acsOne,
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := linkify(c.src, c.l); got != c.want {
+				t.Errorf("linkify(%q) = %q, want %q", c.src, got, c.want)
+			}
+		})
+	}
+}
+
+// TestRenderMarkdownLinkifiesBody checks that a task's own body — not just
+// the plain-text fields [linkify] renders alone — also gets a link for a
+// bare URL and for a task ID, alongside the Markdown [renderMarkdown]
+// already renders (ACS-106).
+func TestRenderMarkdownLinkifiesBody(t *testing.T) {
+	l := linker{prefix: "ACS", exists: func(id string) bool { return id == "ACS-1" }}
+	src := "See **ACS-1** at http://example.com for the design."
+	want := `<p>See <strong><a href="#task=ACS-1" class="task-link">ACS-1</a></strong> at ` +
+		`<a href="http://example.com" target="_blank" rel="noopener noreferrer">http://example.com</a> for the design.</p>` + "\n"
+	if got := renderMarkdown(src, l); got != want {
+		t.Errorf("renderMarkdown(%q) = %q, want %q", src, got, want)
 	}
 }
 

@@ -219,21 +219,49 @@ type taskListItem struct {
 // write endpoint that returns a task: a [board.TaskView] plus its body
 // rendered as safe HTML for the drawer, split at its own leading "For the
 // human" section, if it has one (see [humanHeaderAndRest], [renderMarkdown]
-// — ACS-74). The page never renders Markdown itself.
+// — ACS-74), and every other free-text field the drawer shows, each beside
+// its own rendered "_html" twin (ACS-106): the last note and each history
+// entry's own summary. History shadows [board.TaskView.History] with its
+// own rendered copy, [historyEntryView]. The page never renders Markdown,
+// or looks for a link in plain text, itself.
 type taskDetailView struct {
 	board.TaskView
-	BodyHumanHTML string `json:"body_human_html,omitempty"`
-	BodyHTML      string `json:"body_html,omitempty"`
+	BodyHumanHTML string             `json:"body_human_html,omitempty"`
+	BodyHTML      string             `json:"body_html,omitempty"`
+	LastNoteHTML  string             `json:"last_note_html,omitempty"`
+	History       []historyEntryView `json:"history,omitempty"`
 }
 
-// newTaskDetailView wraps v as the response body of a task endpoint.
-func newTaskDetailView(v board.TaskView) taskDetailView {
+// A historyEntryView is one [board.HistoryEntry], with its own summary
+// rendered as safe HTML beside its plain text (ACS-106).
+type historyEntryView struct {
+	board.HistoryEntry
+	SummaryHTML string `json:"summary_html,omitempty"`
+}
+
+// newTaskDetailView wraps v as the response body of a task endpoint, its
+// own free-text fields rendered through l (see [linkify], [renderMarkdown]).
+func newTaskDetailView(v board.TaskView, l linker) taskDetailView {
 	header, rest := humanHeaderAndRest(v.Body)
-	d := taskDetailView{TaskView: v, BodyHTML: renderMarkdown(rest)}
+	d := taskDetailView{
+		TaskView:     v,
+		BodyHTML:     renderMarkdown(rest, l),
+		LastNoteHTML: linkify(v.LastNote, l),
+		History:      historyEntryViews(v.History, l),
+	}
 	if header != "" {
-		d.BodyHumanHTML = renderMarkdown(header)
+		d.BodyHumanHTML = renderMarkdown(header, l)
 	}
 	return d
+}
+
+// historyEntryViews renders each of entries' own summary through l.
+func historyEntryViews(entries []board.HistoryEntry, l linker) []historyEntryView {
+	out := make([]historyEntryView, 0, len(entries))
+	for _, e := range entries {
+		out = append(out, historyEntryView{HistoryEntry: e, SummaryHTML: linkify(e.Summary, l)})
+	}
+	return out
 }
 
 // taskColumn returns the status name a taskListItem belongs under: status,
@@ -280,6 +308,10 @@ type eventView struct {
 	Type     string    `json:"type"`
 	Summary  string    `json:"summary"`
 
+	// SummaryHTML is Summary rendered as safe HTML (ACS-106): the one field
+	// the event panel and the stream ever set as innerHTML.
+	SummaryHTML string `json:"summary_html,omitempty"`
+
 	// Output is a check.ran event's own command output, or a failed
 	// action.ran event's own error tail — a "check or action event expands
 	// to its output tail" in the event panel (D23, ACS-75), which Summary
@@ -302,16 +334,19 @@ func eventViews(p *board.Project, st *board.State, from int) []eventView {
 	if from >= len(st.Events) {
 		return nil
 	}
+	l := newLinker(p, st)
 	out := make([]eventView, 0, len(st.Events)-from)
 	for _, e := range st.Events[from:] {
+		summary := board.Describe(e)
 		v := eventView{
-			Sequence: e.Seq(),
-			Time:     e.Time,
-			Task:     e.Subject,
-			Actor:    e.Actor,
-			Type:     e.ShortType(),
-			Summary:  board.Describe(e),
-			Output:   eventOutput(e.ShortType(), e.DecodeData),
+			Sequence:    e.Seq(),
+			Time:        e.Time,
+			Task:        e.Subject,
+			Actor:       e.Actor,
+			Type:        e.ShortType(),
+			Summary:     summary,
+			SummaryHTML: linkify(summary, l),
+			Output:      eventOutput(e.ShortType(), e.DecodeData),
 		}
 		v.Notify, v.NotifyTitle, v.NotifyText = eventNotify(p, st, e.ShortType(), e.Subject, e.Actor, e.DecodeData)
 		out = append(out, v)
@@ -414,6 +449,69 @@ func eventNotify(p *board.Project, st *board.State, typ, subject, actor string, 
 // taskLabel is the title [eventNotify] gives a task-bound Notification.
 func taskLabel(t *board.Task) string {
 	return t.ID + " — " + t.Title
+}
+
+// A needsYouView is the response of `GET /api/needs-you`: [board.NeedsYouView]
+// with a rendered "_html" twin beside each field the column shows as text
+// (ACS-106).
+type needsYouView struct {
+	Waiting     []waitingView         `json:"waiting,omitempty"`
+	Unwatched   []board.UnwatchedView `json:"unwatched,omitempty"`
+	Needs       []needsTaskView       `json:"needs,omitempty"`
+	Questions   []questionItemView    `json:"questions,omitempty"`
+	Assumptions []assumptionItemView  `json:"assumptions,omitempty"`
+}
+
+// A waitingView is one [board.WaitingView], with its own wait message
+// rendered as safe HTML beside its plain text.
+type waitingView struct {
+	board.WaitingView
+	MessageHTML string `json:"message_html,omitempty"`
+}
+
+// A needsTaskView is one [board.NeedsTaskView], with its own needs line and
+// excerpt each rendered as safe HTML beside their plain text.
+type needsTaskView struct {
+	board.NeedsTaskView
+	NeedsHTML   string `json:"needs_html,omitempty"`
+	ExcerptHTML string `json:"excerpt_html,omitempty"`
+}
+
+// A questionItemView is one [board.QuestionView], with its own question
+// rendered as safe HTML beside its plain text.
+type questionItemView struct {
+	board.QuestionView
+	QuestionHTML string `json:"question_html,omitempty"`
+}
+
+// An assumptionItemView is one [board.AssumptionView], with its own text
+// rendered as safe HTML beside its plain text.
+type assumptionItemView struct {
+	board.AssumptionView
+	TextHTML string `json:"text_html,omitempty"`
+}
+
+// newNeedsYouView wraps v as the response body of `GET /api/needs-you`, its
+// own free-text fields rendered through l (see [linkify]).
+func newNeedsYouView(v board.NeedsYouView, l linker) needsYouView {
+	out := needsYouView{Unwatched: v.Unwatched}
+	for _, w := range v.Waiting {
+		out.Waiting = append(out.Waiting, waitingView{WaitingView: w, MessageHTML: linkify(w.Message, l)})
+	}
+	for _, n := range v.Needs {
+		out.Needs = append(out.Needs, needsTaskView{
+			NeedsTaskView: n,
+			NeedsHTML:     linkify(n.Needs, l),
+			ExcerptHTML:   linkify(n.Excerpt, l),
+		})
+	}
+	for _, q := range v.Questions {
+		out.Questions = append(out.Questions, questionItemView{QuestionView: q, QuestionHTML: linkify(q.Question, l)})
+	}
+	for _, a := range v.Assumptions {
+		out.Assumptions = append(out.Assumptions, assumptionItemView{AssumptionView: a, TextHTML: linkify(a.Text, l)})
+	}
+	return out
 }
 
 // sseFrame renders v as one `data: ...` SSE frame, ready to write to a

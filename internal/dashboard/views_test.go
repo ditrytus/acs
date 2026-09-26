@@ -1,6 +1,33 @@
 package dashboard
 
-import "testing"
+import (
+	"strings"
+	"testing"
+
+	"github.com/ditrytus/acs/internal/board"
+)
+
+// TestNewTaskDetailViewRendersLastNoteAndHistory is the rest of ACS-106's
+// own acceptance criterion 2 for `GET /api/tasks/{id}`: the last note and
+// each history entry's own summary each have their own _html twin,
+// rendered through [linkify] — a task ID here, since [renderMarkdown]'s own
+// integration with it is [TestRenderMarkdownLinkifiesBody]'s job.
+func TestNewTaskDetailViewRendersLastNoteAndHistory(t *testing.T) {
+	l := linker{prefix: "ACS", exists: func(id string) bool { return id == "ACS-1" }}
+	v := board.TaskView{
+		LastNote: "see ACS-1",
+		History:  []board.HistoryEntry{{Sequence: 1, Summary: "did something, see ACS-1"}},
+	}
+	d := newTaskDetailView(v, l)
+
+	wantLink := `<a href="#task=ACS-1" class="task-link">ACS-1</a>`
+	if !strings.Contains(d.LastNoteHTML, wantLink) {
+		t.Errorf("LastNoteHTML = %q, want it to contain %q", d.LastNoteHTML, wantLink)
+	}
+	if len(d.History) != 1 || !strings.Contains(d.History[0].SummaryHTML, wantLink) {
+		t.Errorf("History[0].SummaryHTML = %+v, want it to contain %q", d.History, wantLink)
+	}
+}
 
 // TestTaskColumnDrawsAnInterruptedTaskWhereItReturns checks where the
 // picture draws a task's chip (taskListItem.Column): its own status,
