@@ -10,6 +10,7 @@
 
 import { nextClickState } from "./selection.js";
 import { notifyToggleView } from "./notify_toggle.js";
+import { clampDrawerWidth, defaultDrawerWidth } from "./drawer_resize.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -1417,7 +1418,107 @@ async function sendPriority(taskID, priority) {
   await loadAll();
 }
 
-// --- the drawer -------------------------------------------------------
+// --- the drawer ---------------------------------------------------------
+//
+// The drawer's width is kept in localStorage, like the notifications
+// choice (ACS-105): only a pixel number the human chose by dragging, never
+// sent to the server. Every read and write is guarded, the same as
+// notifyWanted/setNotifyWanted above; a blocked storage just means the
+// default width every time. [clampDrawerWidth] and [defaultDrawerWidth]
+// (drawer_resize.js) hold the actual limits, so they can be tested without
+// a browser.
+
+const DRAWER_WIDTH_STORAGE_KEY = "acs-dashboard-drawer-width";
+
+// DRAWER_PHONE_BREAKPOINT must match the max-width in style.css's own
+// phone-width rule: below it, the drawer is full-width with no handle, so
+// no stored or dragged width ever applies.
+const DRAWER_PHONE_BREAKPOINT = 900;
+
+function storedDrawerWidth() {
+  try {
+    const raw = localStorage.getItem(DRAWER_WIDTH_STORAGE_KEY);
+    const n = raw === null ? NaN : Number(raw);
+    return Number.isFinite(n) && n > 0 ? n : null;
+  } catch {
+    return null;
+  }
+}
+
+function setStoredDrawerWidth(px) {
+  try {
+    localStorage.setItem(DRAWER_WIDTH_STORAGE_KEY, String(px));
+  } catch {
+    // a private window or blocked storage: the width just does not survive a reload.
+  }
+}
+
+function clearStoredDrawerWidth() {
+  try {
+    localStorage.removeItem(DRAWER_WIDTH_STORAGE_KEY);
+  } catch {
+    // blocked storage: nothing was stored to begin with.
+  }
+}
+
+// applyDrawerWidth sets the drawer's own width from the remembered choice,
+// clamped to the current window, or the default with none; at phone width
+// it clears any inline width instead, so style.css's own 100vw rule shows.
+function applyDrawerWidth() {
+  const drawerEl = document.getElementById("drawer");
+  if (!drawerEl) return;
+  if (window.innerWidth <= DRAWER_PHONE_BREAKPOINT) {
+    drawerEl.style.width = "";
+    return;
+  }
+  const stored = storedDrawerWidth();
+  const width = stored != null ? clampDrawerWidth(stored, window.innerWidth) : defaultDrawerWidth(window.innerWidth);
+  drawerEl.style.width = `${width}px`;
+}
+
+// wireDrawerResize wires the drawer's left-edge handle: a pointer drag sets
+// the width live, clamped to the limits, and remembers it on release; a
+// double-click resets to the default instead. Pointer events, so a touch
+// drag works the same as a mouse (ACS-105).
+function wireDrawerResize() {
+  const handle = document.getElementById("drawer-resize-handle");
+  const drawerEl = document.getElementById("drawer");
+  if (!handle || !drawerEl) return;
+
+  let dragging = false;
+  let dragStartX = 0;
+  let dragStartWidth = 0;
+
+  handle.addEventListener("pointerdown", (e) => {
+    if (window.innerWidth <= DRAWER_PHONE_BREAKPOINT) return; // no handle at phone width
+    dragging = true;
+    dragStartX = e.clientX;
+    dragStartWidth = drawerEl.getBoundingClientRect().width;
+    handle.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  });
+
+  handle.addEventListener("pointermove", (e) => {
+    if (!dragging) return;
+    // the drawer's right edge is pinned to the window's own right edge, so
+    // moving the pointer left (a negative delta) widens it.
+    const requested = dragStartWidth - (e.clientX - dragStartX);
+    drawerEl.style.width = `${clampDrawerWidth(requested, window.innerWidth)}px`;
+  });
+
+  const endDrag = () => {
+    if (!dragging) return;
+    dragging = false;
+    setStoredDrawerWidth(Math.round(drawerEl.getBoundingClientRect().width));
+  };
+  handle.addEventListener("pointerup", endDrag);
+  handle.addEventListener("pointercancel", endDrag);
+
+  handle.addEventListener("dblclick", () => {
+    clearStoredDrawerWidth();
+    applyDrawerWidth();
+  });
+}
 
 function openDrawer() {
   if (!state.selectedId) return;
@@ -1433,12 +1534,17 @@ function closeDrawer() {
   document.getElementById("drawer-backdrop").hidden = true;
 }
 
+// renderDrawer is the drawer's one draw path, reached from a chip click, a
+// deep link (?select=), the keyboard, and every data refresh alike — so
+// applyDrawerWidth lives here, not in openDrawer alone, and a refresh that
+// leaves the drawer open never drops the human's own chosen width.
 function renderDrawer() {
   const drawerEl = document.getElementById("drawer");
   const backdropEl = document.getElementById("drawer-backdrop");
   drawerEl.hidden = !state.drawerOpen;
   backdropEl.hidden = !state.drawerOpen;
   if (!state.drawerOpen) return;
+  applyDrawerWidth();
 
   const content = document.getElementById("drawer-content");
   content.innerHTML = "";
@@ -2366,8 +2472,10 @@ function wireControls() {
   window.addEventListener("resize", debounce(() => {
     renderAllTransitionOverlays();
     drawDependencyOverlay();
+    if (state.drawerOpen) applyDrawerWidth();
   }, 150));
   wireKeyboard();
+  wireDrawerResize();
 
   document.getElementById("notify-toggle")?.addEventListener("click", () => {
     onNotifyToggleClick().catch((err) => console.error("acs dashboard: notification permission failed", err));

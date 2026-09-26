@@ -898,6 +898,26 @@ svg.transitions-overlay text.edge-label {
   padding: 1.2em;
 }
 
+/* The drawer's left edge, a drag handle the whole height of the drawer
+   (ACS-105); it sits inside the drawer's own left padding, so it never
+   overlaps the drawer's text. Hidden at phone width, with #drawer below. */
+.drawer-resize-handle {
+  position: absolute;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: 8px;
+  cursor: col-resize;
+  touch-action: none;
+  z-index: 1;
+}
+
+.drawer-resize-handle:hover,
+.drawer-resize-handle:active {
+  background: var(--accent);
+  opacity: 0.35;
+}
+
 .drawer-close {
   position: absolute;
   top: 0.8em;
@@ -1076,6 +1096,7 @@ svg.transitions-overlay text.edge-label {
     border-top: 1px solid var(--border);
   }
   #drawer { width: 100vw; }
+  .drawer-resize-handle { display: none; }
 }
 
 /* The event panel (D23, ACS-75): one line at the bottom with the latest
