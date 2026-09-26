@@ -184,14 +184,32 @@ func (claudeCode) ValidatePermissionMode(mode string) error {
 	return nil
 }
 
+// envClaudeCode and envSessionID are the two environment variables
+// [claudeCode.DetectSession] reads.
+const (
+	envClaudeCode = "CLAUDECODE"
+	envSessionID  = "CLAUDE_CODE_SESSION_ID"
+)
+
+// envEntrypoint is set alongside [envClaudeCode] and [envSessionID] in
+// every real Claude Code shell, including this repository's own agent
+// sessions, even though DetectSession does not read it.
+const envEntrypoint = "CLAUDE_CODE_ENTRYPOINT"
+
+// SessionEnvVars lists every environment variable a real Claude Code shell
+// sets to identify one of its own sessions, whether or not [DetectSession]
+// reads it. A test that wants a clean environment clears these by name,
+// not by hand.
+var SessionEnvVars = []string{envClaudeCode, envSessionID, envEntrypoint}
+
 // DetectSession reports whether CLAUDECODE is set in the environment that
 // getenv reads, and CLAUDE_CODE_SESSION_ID if so. Claude Code sets
 // CLAUDECODE in the shells of its agents.
 func (claudeCode) DetectSession(getenv func(string) string) (string, bool) {
-	if getenv("CLAUDECODE") == "" {
+	if getenv(envClaudeCode) == "" {
 		return "", false
 	}
-	return getenv("CLAUDE_CODE_SESSION_ID"), true
+	return getenv(envSessionID), true
 }
 
 // hookDirs maps acs's own hook kinds to Claude Code's own hook event names.

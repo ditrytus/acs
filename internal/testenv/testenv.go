@@ -20,3 +20,16 @@ func ClearACS() {
 		}
 	}
 }
+
+// Clear unsets every environment variable named in names. testenv names
+// none of these itself; a package's TestMain passes in the names a
+// registered harness exports for this purpose. A test then starts as if
+// no harness found its own session in the environment, not with whatever
+// this process inherited — this repository's own tasks run inside real
+// sessions, which already carry these variables. A test that needs a
+// harness session sets the variables itself with [testing.T.Setenv].
+func Clear(names []string) {
+	for _, name := range names {
+		os.Unsetenv(name)
+	}
+}
