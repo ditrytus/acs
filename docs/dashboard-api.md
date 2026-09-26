@@ -121,7 +121,7 @@ The dashboard interrupts the human, so that a browser tab open in the background
 
 ### The tab and the favicon
 
-While "Needs you" has at least one item (the sum of its five kinds), the tab title starts with that count in parentheses, and the favicon changes to a plain mark. A screenshot of the page cannot show a browser's own tab strip. Open the page and watch the tab itself to see it.
+The tab title is the project's name (`GET /api/project`'s own `name`) alone, or the name followed by the "Needs you" count (the sum of its five kinds) once that count is not zero — `acs`, or `acs 3`. The page's own `<title>`, `acs dashboard`, is only the fallback shown before the first load answers. The favicon changes to a plain mark whenever the count is not zero. A screenshot of the page cannot show a browser's own tab strip. Open the page and watch the tab itself to see it.
 
 ### Notifications
 
