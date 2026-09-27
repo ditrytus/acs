@@ -170,6 +170,8 @@ A live session with a recorded backend reference gets a "jump to a window" butto
 
 The header carries the same button for each project-scope session, `sessions` on `GET /api/project` above: "coordinator ↗", and one more for each other project-scope agent type the profile declares that also has a live, focusable session, in that same order. An agent type that is not live, or cannot focus, gets no button at all, never a disabled one; the header redraws on every stream event, so a coordinator session that starts, ends, or changes backend updates it with no reload.
 
+![The header's own "coordinator ↗" button, top right, on a fixture with a live, cmux-backed coordinator session.](img/dashboard-coordinator-button-light-1600.png)
+
 ## Write endpoints
 
 Every write endpoint acts as the actor `human`, through the same functions the CLI uses. On success, it returns status 200 with the full detail view of the task, the same shape as `GET /api/tasks/{id}`.
