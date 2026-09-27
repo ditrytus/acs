@@ -871,6 +871,45 @@ func TestDetectActor(t *testing.T) {
 	}
 }
 
+// TestDetectActorOrRecord covers [DetectActorOrRecord]'s own fallback: a
+// harness session with no ACS_AGENT acts as a [SessionRecord]'s own agent
+// when one exists for its session ID, and defers to [DetectActor] entirely
+// otherwise — with no ACS_AGENT and no record, with ACS_AGENT set, and with
+// no harness session at all.
+func TestDetectActorOrRecord(t *testing.T) {
+	p := personal(t)
+	if err := p.writeSessionRecord(Actor{Name: "developer", Session: "s-hand"}, ""); err != nil {
+		t.Fatal(err)
+	}
+
+	cases := []struct {
+		name        string
+		env         map[string]string
+		wantName    string
+		wantFromRec bool
+		wantErr     string
+	}{
+		{"a record for the harness session", map[string]string{"CLAUDECODE": "1", "CLAUDE_CODE_SESSION_ID": "s-hand"}, "developer", true, ""},
+		{"no record for this session", map[string]string{"CLAUDECODE": "1", "CLAUDE_CODE_SESSION_ID": "s-other"}, "", false, "ACS_AGENT is not set"},
+		{"ACS_AGENT set wins over any record", map[string]string{"CLAUDECODE": "1", "CLAUDE_CODE_SESSION_ID": "s-hand", "ACS_AGENT": "coordinator"}, "coordinator", false, ""},
+		{"no harness session at all", map[string]string{}, "human", false, ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			a, fromRecord, err := DetectActorOrRecord(p, hookEnv(c.env))
+			if c.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), c.wantErr) {
+					t.Errorf("err = %v, want %q", err, c.wantErr)
+				}
+				return
+			}
+			if err != nil || a.Name != c.wantName || fromRecord != c.wantFromRec {
+				t.Errorf("actor = %v, fromRecord %v, err %v; want %s, %v", a, fromRecord, err, c.wantName, c.wantFromRec)
+			}
+		})
+	}
+}
+
 func TestRenderIsDeterministicAndGroupsByCategory(t *testing.T) {
 	p := personal(t)
 	fixed := time.Date(2026, 9, 18, 12, 0, 0, 0, time.UTC)

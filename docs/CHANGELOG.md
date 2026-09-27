@@ -8,6 +8,26 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-09-27) — ACS-134: a hook without the environment finds its session by id
+
+A `session-start` hook, with `ACS_BOARD` and `ACS_AGENT` present, now
+writes a small record of itself under `prompts/sessions`: its agent
+type, its board, its task, and the project's own name, one file per
+session ID. A later hook of the same session, resumed by hand with
+either variable missing, reads that record instead. It then records the
+event as before. `session-end` removes the record again, and `acs
+check` sweeps one that a session left behind, one that ended but did not
+remove its own.
+
+The drop-in scripts `acs hooks install` writes no longer guard on the
+environment themselves. They always run `acs hook EVENT`, and let it
+decide. `acs hooks status` reports an old-shape drop-in as `outdated`,
+and `install` rewrites it the same way it writes a missing one. `acs
+whoami`, with `ACS_AGENT` unset in a harness session that has a record,
+acts as that record's own agent, and says so in its own line.
+
+Adopt: run acs hooks install again.
+
 ## 9f5e5e0 (2026-09-27) — ACS-113: the binary carries a version, and a project adopts it
 
 The binary now carries a version, set at build time from `git describe

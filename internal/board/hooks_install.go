@@ -1,6 +1,7 @@
 package board
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -14,6 +15,7 @@ import (
 const (
 	HookMissing   = "missing"   // nothing is there
 	HookInstalled = "installed" // an acs-managed script, or a link to root's own hook, is there
+	HookOutdated  = "outdated"  // an acs-managed script is there, but not the one HookScript writes today
 	HookForeign   = "foreign"   // something else is there; acs leaves it alone
 )
 
@@ -23,7 +25,7 @@ type HookScriptState struct {
 	Kind     harness.HookKind
 	EventDir string // the harness's own event name, for example "SessionStart"
 	Path     string
-	State    string // one of [HookMissing], [HookInstalled], [HookForeign]
+	State    string // one of [HookMissing], [HookInstalled], [HookOutdated], [HookForeign]
 	Links    []HookLink
 }
 
@@ -47,7 +49,11 @@ func ScanHooks(h harness.Harness, dir, root string) ([]HookScriptState, error) {
 			return nil, err
 		}
 		scriptPath := filepath.Join(dir, eventDir+".d", h.HookScriptName())
-		state := HookScriptState{Kind: kind, EventDir: eventDir, Path: scriptPath, State: scanScript(h, scriptPath)}
+		scriptState, err := scanScript(h, kind, scriptPath)
+		if err != nil {
+			return nil, err
+		}
+		state := HookScriptState{Kind: kind, EventDir: eventDir, Path: scriptPath, State: scriptState}
 		if root != "" {
 			links, err := scanLinks(dir, root, eventDir)
 			if err != nil {
@@ -62,10 +68,13 @@ func ScanHooks(h harness.Harness, dir, root string) ([]HookScriptState, error) {
 
 // InstallHooks writes the harness's own drop-in script into dir's event
 // directories, and links each executable under root's own hooks directory
-// next to them, when root is not empty. It never touches a file or link
-// that is neither an acs-managed script nor a link into root's hooks
-// directory. It refuses if dir does not exist: dir belongs to the existing
-// hook dispatcher, and install does not create it.
+// next to them, when root is not empty. It rewrites a script that is
+// missing or [HookOutdated] — an earlier version of acs installed it — the
+// same as one already current, so a project's drop-ins always end up on
+// today's shape; it never touches a file or link that is neither an
+// acs-managed script nor a link into root's hooks directory. It refuses if
+// dir does not exist: dir belongs to the existing hook dispatcher, and
+// install does not create it.
 func InstallHooks(h harness.Harness, dir, root string) ([]HookScriptState, error) {
 	info, err := os.Stat(dir)
 	if err != nil || !info.IsDir() {
@@ -81,7 +90,11 @@ func InstallHooks(h harness.Harness, dir, root string) ([]HookScriptState, error
 			return nil, err
 		}
 		scriptPath := filepath.Join(eventPath, h.HookScriptName())
-		if scanScript(h, scriptPath) != HookForeign {
+		scriptState, err := scanScript(h, kind, scriptPath)
+		if err != nil {
+			return nil, err
+		}
+		if scriptState != HookForeign {
 			content, err := h.HookScript(kind)
 			if err != nil {
 				return nil, err
@@ -112,8 +125,9 @@ func InstallHooks(h harness.Harness, dir, root string) ([]HookScriptState, error
 }
 
 // UninstallHooks removes the harness's own drop-in script from dir's event
-// directories, and the project hook links next to them when root is not
-// empty. Like [InstallHooks], it never touches a foreign file or link.
+// directories — [HookInstalled] or [HookOutdated] alike — and the project
+// hook links next to them when root is not empty. Like [InstallHooks], it
+// never touches a foreign file or link.
 func UninstallHooks(h harness.Harness, dir, root string) ([]HookScriptState, error) {
 	for _, kind := range harness.HookKinds() {
 		eventDir, err := h.HookDir(kind)
@@ -122,7 +136,11 @@ func UninstallHooks(h harness.Harness, dir, root string) ([]HookScriptState, err
 		}
 		eventPath := filepath.Join(dir, eventDir+".d")
 		scriptPath := filepath.Join(eventPath, h.HookScriptName())
-		if scanScript(h, scriptPath) == HookInstalled {
+		scriptState, err := scanScript(h, kind, scriptPath)
+		if err != nil {
+			return nil, err
+		}
+		if scriptState == HookInstalled || scriptState == HookOutdated {
 			if err := os.Remove(scriptPath); err != nil {
 				return nil, err
 			}
@@ -144,23 +162,32 @@ func UninstallHooks(h harness.Harness, dir, root string) ([]HookScriptState, err
 	return ScanHooks(h, dir, root)
 }
 
-// scanScript reports the state of the drop-in script at path: [HookMissing]
-// if nothing is there, [HookInstalled] if it is a regular file that
-// [harness.Harness.IsHookScript] recognizes, [HookForeign] otherwise (a
-// symlink, or content that this harness did not write).
-func scanScript(h harness.Harness, path string) string {
+// scanScript reports the state of the drop-in script at path, for kind:
+// [HookMissing] if nothing is there, [HookForeign] if it is a symlink or
+// content that [harness.Harness.IsHookScript] does not recognize as this
+// harness's own, [HookOutdated] if it does recognize it but its exact bytes
+// are not what [harness.Harness.HookScript] writes for kind today (an
+// earlier version of acs installed it), and [HookInstalled] otherwise.
+func scanScript(h harness.Harness, kind harness.HookKind, path string) (string, error) {
 	info, err := os.Lstat(path)
 	if err != nil {
-		return HookMissing
+		return HookMissing, nil
 	}
 	if info.Mode()&os.ModeSymlink != 0 {
-		return HookForeign
+		return HookForeign, nil
 	}
 	data, err := os.ReadFile(path)
 	if err != nil || !h.IsHookScript(data) {
-		return HookForeign
+		return HookForeign, nil
 	}
-	return HookInstalled
+	want, err := h.HookScript(kind)
+	if err != nil {
+		return "", err
+	}
+	if !bytes.Equal(data, want) {
+		return HookOutdated, nil
+	}
+	return HookInstalled, nil
 }
 
 // scanLinks reports, for each executable file in root's own hooks directory

@@ -1,0 +1,176 @@
+package board
+
+import (
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+// SessionRecordDir is the directory, relative to [PromptDir], where a
+// session started with its environment present records itself: one
+// [SessionRecord] file named after its own harness session ID.
+const SessionRecordDir = "sessions"
+
+// A SessionRecord is what a session's SessionStart hook writes about
+// itself while its environment (ACS_BOARD, ACS_AGENT, and ACS_TASK if it
+// runs on a task) is present, so that a later hook of the same session,
+// resumed by hand with none of that environment, can still find out who it
+// is. Board is the ACS_BOARD value the session actually started with, an
+// absolute path a later hook loads directly, rather than whatever directory
+// a walk from its own cwd happens to land on first — the two need not agree
+// once a worktree moves, or is reached through a different path than the
+// one the session started from. Name is the project's own [Config.Name],
+// kept only so a hook that must give up on Board itself (the record names a
+// project that no longer loads) can still say which project it meant.
+type SessionRecord struct {
+	Agent string `json:"agent"`
+	Board string `json:"board"`
+	Task  string `json:"task,omitempty"`
+	Name  string `json:"name"`
+}
+
+// sessionRecordPath returns the file that records session under root, an
+// existing project's own root.
+func sessionRecordPath(root, session string) string {
+	return filepath.Join(root, PromptDir, SessionRecordDir, session+".json")
+}
+
+// readSessionRecord returns the [SessionRecord] stored under root for
+// session. ok is false, with no error, when session is empty or has none
+// stored: a session no version of acs ever started with its environment
+// present, or one whose record [Project.removeSessionRecord] already
+// cleared.
+func readSessionRecord(root, session string) (rec SessionRecord, ok bool, err error) {
+	if session == "" {
+		return SessionRecord{}, false, nil
+	}
+	data, err := os.ReadFile(sessionRecordPath(root, session))
+	if errors.Is(err, os.ErrNotExist) {
+		return SessionRecord{}, false, nil
+	}
+	if err != nil {
+		return SessionRecord{}, false, err
+	}
+	if err := json.Unmarshal(data, &rec); err != nil {
+		return SessionRecord{}, false, err
+	}
+	return rec, true, nil
+}
+
+// findRecordedSession resolves a project root the same way a hook with its
+// full environment already has one — from boardDir if that much of it is
+// present, or otherwise from cwd, the hook's own, read from its harness
+// input — walked up to an acs.yaml the way [FindRoot] always does, and
+// returns that root's own [SessionRecord] for session. ok is false, with no
+// error, once no acs.yaml is reachable at all, or the root it finds has no
+// record for session: a session no version of acs ever started with its
+// environment present, the case [Hook] must stay quiet for, the same as it
+// always has for a hook with nothing to go on.
+func findRecordedSession(getenv func(string) string, boardDir, cwd, session string) (rec SessionRecord, ok bool, err error) {
+	if session == "" {
+		return SessionRecord{}, false, nil
+	}
+	seed := boardDir
+	if seed == "" {
+		seed = cwd
+	}
+	root, err := FindRoot(seed, getenv)
+	if err != nil {
+		return SessionRecord{}, false, nil
+	}
+	return readSessionRecord(root, session)
+}
+
+// writeSessionRecord stores a's own [SessionRecord] under p.Root, keyed by
+// a.Session: Agent is a.Name, Board is p.Root, Task is the caller's own
+// ACS_TASK (empty for a project session), and Name is [Config.Name]. It
+// does nothing when a.Session is empty: there is no session for a later
+// hook to ever look this up by.
+func (p *Project) writeSessionRecord(a Actor, task string) error {
+	if a.Session == "" {
+		return nil
+	}
+	dir := filepath.Join(p.Root, PromptDir, SessionRecordDir)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	if err := ensureIgnored(p.Root, PromptDir); err != nil {
+		return err
+	}
+	rec := SessionRecord{Agent: a.Name, Board: p.Root, Task: task, Name: p.Config.Name}
+	data, err := json.Marshal(rec)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(sessionRecordPath(p.Root, a.Session), data, 0o644)
+}
+
+// removeSessionRecord removes session's own [SessionRecord] under p.Root,
+// if there is one. [Project.recordSessionEnd] calls it once a session's
+// SessionEnd hook records the ordinary event, so that a session resumed by
+// hand after this point finds none, and stays quiet, the same as one that
+// was never started through acs at all. An empty session does nothing.
+func (p *Project) removeSessionRecord(session string) error {
+	if session == "" {
+		return nil
+	}
+	err := os.Remove(sessionRecordPath(p.Root, session))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	return err
+}
+
+// PruneSessionRecords removes every [SessionRecord] under
+// [SessionRecordDir] whose own session already has a session.ended event in
+// s: [Project.recordSessionEnd] should have removed it already, so one
+// still on disk only means its session ended without ever reaching that
+// point — a crash, a kill, a machine that slept between the event and the
+// file. It returns the file names it removed, in directory order, the way
+// [Project.PruneWaitRecords] does for its own records, for `acs check` to
+// report them the same way.
+func (p *Project) PruneSessionRecords(s *State) ([]string, error) {
+	dir := filepath.Join(p.Root, PromptDir, SessionRecordDir)
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	ended := endedSessionIDs(s)
+	var removed []string
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		session := strings.TrimSuffix(entry.Name(), ".json")
+		if !ended[session] {
+			continue
+		}
+		if err := os.Remove(filepath.Join(dir, entry.Name())); err != nil {
+			return nil, err
+		}
+		removed = append(removed, entry.Name())
+	}
+	return removed, nil
+}
+
+// endedSessionIDs returns the session ID of every session.ended event s
+// carries, for [Project.PruneSessionRecords].
+func endedSessionIDs(s *State) map[string]bool {
+	ended := map[string]bool{}
+	for _, e := range s.Events {
+		if e.ShortType() != TypeSessionEnded {
+			continue
+		}
+		var d SessionEnded
+		if err := e.DecodeData(&d); err != nil || d.SessionID == "" {
+			continue
+		}
+		ended[d.SessionID] = true
+	}
+	return ended
+}

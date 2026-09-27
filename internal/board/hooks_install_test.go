@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/ditrytus/acs/internal/harness"
 	"github.com/ditrytus/acs/internal/harness/claudecode"
 )
 
@@ -82,6 +83,69 @@ func TestInstallIsIdempotent(t *testing.T) {
 	}
 	if !reflect.DeepEqual(first, second) {
 		t.Errorf("state changed: %+v vs %+v", first, second)
+	}
+}
+
+// TestStatusReportsAnOutdatedScript covers the drop-ins `acs hooks install`
+// wrote before the hook script stopped guarding on the environment itself
+// (ACS-134): the marker is still there, so it is acs's own, but its exact
+// bytes are not what [claudecode.claudeCode.HookScript] writes today.
+func TestStatusReportsAnOutdatedScript(t *testing.T) {
+	h := claudecode.New()
+	dir := t.TempDir()
+	eventPath := filepath.Join(dir, "SessionStart.d")
+	if err := os.MkdirAll(eventPath, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	scriptPath := filepath.Join(eventPath, h.HookScriptName())
+	old := "#!/bin/sh\n# managed by acs hooks install; see acs hooks status and acs hooks uninstall.\nif [ -z \"$ACS_AGENT\" ] || [ -z \"$ACS_BOARD\" ]; then\n\tcat >/dev/null\n\texit 0\nfi\nacs hook session-start\nexit 0\n"
+	if err := os.WriteFile(scriptPath, []byte(old), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	states, err := ScanHooks(h, dir, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := stateOf(states, "SessionStart"); s.State != HookOutdated {
+		t.Errorf("state = %q, want outdated", s.State)
+	}
+}
+
+// TestInstallRewritesAnOutdatedScript proves that `acs hooks install`
+// treats [HookOutdated] the same as [HookMissing]: it overwrites the old
+// drop-in with today's shape, rather than leaving it in place the way it
+// leaves a genuinely foreign script.
+func TestInstallRewritesAnOutdatedScript(t *testing.T) {
+	h := claudecode.New()
+	dir := t.TempDir()
+	eventPath := filepath.Join(dir, "SessionStart.d")
+	if err := os.MkdirAll(eventPath, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	scriptPath := filepath.Join(eventPath, h.HookScriptName())
+	old := "#!/bin/sh\n# managed by acs hooks install; see acs hooks status and acs hooks uninstall.\nif [ -z \"$ACS_AGENT\" ] || [ -z \"$ACS_BOARD\" ]; then\n\tcat >/dev/null\n\texit 0\nfi\nacs hook session-start\nexit 0\n"
+	if err := os.WriteFile(scriptPath, []byte(old), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	states, err := InstallHooks(h, dir, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := stateOf(states, "SessionStart"); s.State != HookInstalled {
+		t.Errorf("state = %q, want installed after install rewrites it", s.State)
+	}
+	got, err := os.ReadFile(scriptPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := h.HookScript(harness.HookSessionStart)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != string(want) {
+		t.Errorf("install did not rewrite the outdated script:\n%s", got)
 	}
 }
 

@@ -61,6 +61,29 @@ func DetectActor(p *profile.Profile, getenv func(string) string) (Actor, error) 
 	return a, nil
 }
 
+// DetectActorOrRecord returns the same [Actor] as [DetectActor], unless
+// ACS_AGENT is empty and the environment that getenv reads belongs to a
+// harness session ([harness.Detect]): a session resumed by hand, outside
+// the launcher that exports ACS_AGENT, for which [DetectActor] alone would
+// only ever refuse. In that case it looks for p's own [SessionRecord] for
+// the harness's session ID — the one a fresh start of the same session
+// already wrote while its own environment was present — and, if it finds
+// one, returns that record's own agent as the actor and fromRecord true,
+// in place of the environment. With no such record, or with ACS_AGENT set,
+// or no harness session at all, it defers to [DetectActor] entirely, and
+// fromRecord is false.
+func DetectActorOrRecord(p *Project, getenv func(string) string) (a Actor, fromRecord bool, err error) {
+	if getenv("ACS_AGENT") == "" {
+		if _, session, found := harness.Detect(getenv); found && session != "" {
+			if rec, ok, err := readSessionRecord(p.Root, session); err == nil && ok {
+				return Actor{Name: rec.Agent, Session: session}, true, nil
+			}
+		}
+	}
+	a, err = DetectActor(p.Profile, getenv)
+	return a, false, err
+}
+
 func knownActors(p *profile.Profile) string {
 	names := []string{profile.ActorHuman, profile.ActorCoordinator}
 	for n := range p.Agents {
