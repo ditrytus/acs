@@ -2,6 +2,7 @@
   "name": "dashtest",
   "prefix": "D",
   "root": "<root>",
+  "started": "<started>",
   "profile_chain": [
     "builtin",
     "<profile>"

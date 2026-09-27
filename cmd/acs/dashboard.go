@@ -11,13 +11,14 @@ import (
 	"github.com/ditrytus/acs/internal/dashboard"
 )
 
-// runDashboard implements `acs dashboard [--port N] [--open]`: it serves
-// the project as an HTTP JSON API and one live event stream, for the human
-// only (see [dashboard.RefuseAgentShell]).
+// runDashboard implements `acs dashboard [--port N] [--open] [--no-reexec]`:
+// it serves the project as an HTTP JSON API and one live event stream, for
+// the human only (see [dashboard.RefuseAgentShell]).
 func runDashboard(dir string, args []string) error {
 	fs := newFlags("dashboard")
 	port := fs.Int("port", 0, "port to listen on (default: derived from the project name)")
 	open := fs.Bool("open", false, "open the URL in the browser")
+	noReexec := fs.Bool("no-reexec", false, "do not restart when the installed binary changes")
 	if err := parseNone(fs, args); err != nil {
 		return err
 	}
@@ -44,6 +45,9 @@ func runDashboard(dir string, args []string) error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
+	if !*noReexec {
+		go dashboard.WatchExecutable(ctx)
+	}
 	return srv.Run(ctx)
 }
 

@@ -26,6 +26,11 @@ type Server struct {
 	http     *http.Server
 	hub      *hub
 
+	// started is when this Server was built: a new, later time after
+	// [WatchExecutable] restarts the process, until the binary carries a
+	// version a running dashboard can show instead (see [Server.projectView]).
+	started time.Time
+
 	// focus is [board.Project.Focus] by default; a test overrides it to
 	// exercise [Server.handleFocus] without a real [board.Backend] — the
 	// same reasoning [board.Project]'s own backendByName test seam uses.
@@ -57,6 +62,7 @@ func newServer(p *board.Project, ln net.Listener) (*Server, error) {
 		listener: ln,
 		origin:   fmt.Sprintf("http://127.0.0.1:%d", addr.Port),
 		hub:      h,
+		started:  time.Now(),
 	}
 	s.focus = p.Focus
 	s.http = &http.Server{Handler: guard(s.origin)(s.routes())}

@@ -447,6 +447,10 @@ function playFlip(oldRects) {
 
 function renderHeader() {
   document.getElementById("project-name").textContent = state.project.name;
+  if (state.project.started) {
+    const started = new Date(state.project.started);
+    document.getElementById("process-started").textContent = `started ${started.toLocaleTimeString()}`;
+  }
 
   const countsByCategory = { active: 0, todo: 0, frozen: 0, done: 0 };
   for (const t of state.tasks) {
