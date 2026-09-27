@@ -29,7 +29,7 @@ import {
 import { dashboardTitle } from "./tab_title.js";
 import { dependencyPath } from "./dependency_overlay.js";
 import { readCollapsedWorkflows, isWorkflowCollapsed, toggleCollapsedWorkflow } from "./workflow_collapse.js";
-import { chipSessionLines } from "./chip_sessions.js";
+import { chipSessionLines, sessionIsLive } from "./chip_sessions.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
