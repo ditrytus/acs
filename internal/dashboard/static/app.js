@@ -16,6 +16,7 @@
 import { nextClickState } from "./selection.js";
 import { notifyToggleView } from "./notify_toggle.js";
 import { clampDrawerWidth, defaultDrawerWidth } from "./drawer_resize.js";
+import { dashboardTitle } from "./tab_title.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -172,9 +173,7 @@ function applyTaskHashSelection() {
   focusTask(id);
 }
 
-// --- attention: the tab count and the favicon (D23, ACS-75) ---------------
-
-const DEFAULT_TITLE = document.title;
+// --- attention: the tab title and the favicon (D23, ACS-75, ACS-110) ------
 
 // needsYouCount is the count [renderHeader] puts in the tab title: every
 // item the "Needs you" column shows, across its five kinds.
@@ -214,12 +213,12 @@ function faviconMark() {
   return faviconMarkHref;
 }
 
-// updateAttention sets the tab title's own count prefix and the favicon's
-// own mark, from the current "Needs you" count: the dashboard interrupts
-// the human so they need not watch it (D23).
+// updateAttention sets the tab's own title and the favicon's own mark,
+// from the project's name and the current "Needs you" count: the
+// dashboard interrupts the human so they need not watch it (D23, ACS-110).
 function updateAttention() {
   const count = needsYouCount();
-  document.title = count > 0 ? `(${count}) ${DEFAULT_TITLE}` : DEFAULT_TITLE;
+  document.title = dashboardTitle(state.project.name, count);
   const favicon = document.getElementById("favicon");
   if (!favicon) return;
   const mark = count > 0 ? faviconMark() : null;
