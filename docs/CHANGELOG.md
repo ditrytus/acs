@@ -226,3 +226,27 @@ guessing which window is the session's own. `docs/agents.md`,
 fallback and its two remaining refusals.
 
 Adopt: nothing
+
+## PLACEHOLDER_VERSION (2026-09-27) — ACS-133: the tab title drops the project emoji; a task's emoji moves beside its number
+
+An emoji showed twice for the same thing: `acs dashboard`'s tab title
+carried the project's own `emoji` in front of its name, and the favicon
+drew the same emoji beside it. The tab title is back to ACS-110's own
+rule, the name alone or with the "Needs you" count — `acs` or `acs 3`,
+never `🦊 acs`. The favicon still carries the emoji; the page's own
+header, above the graph, still shows it before the project's name.
+
+A task's own emoji moved too: from the chip's title line to its first
+line, before the ID, in the ID's own size, with the title on its own
+line below with none. The drawer's header reads the same way, its own
+emoji-then-ID line above the title. The "Needs you" column's own items
+and a task ID an event turns into a link keep the emoji where ACS-126
+put it, before the task reference.
+
+`internal/dashboard/static/emoji_prefix.js` carries the one rule
+(emoji, then a space, or nothing at all) that a chip, a drawer header,
+a "Needs you" item and an event reference all now share.
+
+Adopt: nothing
+
+Adopt: nothing

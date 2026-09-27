@@ -1210,6 +1210,12 @@ svg.transitions-overlay text.edge-label {
   padding-right: 1.5em;
 }
 
+.drawer-id {
+  font-size: 0.85em;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
 .drawer-title {
   margin: 0 0 0.2em;
   font-size: 1.1em;

@@ -52,7 +52,7 @@ Each transition has `name`, `from`, `to`, `restrict`, `trigger` (the name of an 
 
 One entry for each task, in the shape `acs list -o json` gives without `--full` — `labels` (a task's `name: value` map from `acs create`/`acs edit --label`) among them, which the page's own label filter bar reads, and `emoji` beside it: the value of the task's own `emoji` label, when it is exactly one emoji, else a stable pick from a fixed list of about 80 by a hash of the task's own ID, so the same task always shows the same emoji and every project agrees on it. It has four more fields than the plain list view: `return_to` (the status a task returns to once its interrupt ends), `open_assumptions` (a count), `open_question` (the question, given only for a task in a decision interrupt), and `column` (the status the picture draws this task's chip under: `status` itself, unless `return_to` names one, for a task that waits in an interrupt).
 
-![Two chips: B-28's own emoji picked by a hash of its ID, B-29's own "emoji" label, 🚀, shown first on its own title line, above its two session lines.](img/dashboard-emoji-chips-light-1042.png)
+![Two chips: B-28's own emoji picked by a hash of its ID, B-29's own "emoji" label, 🚀, each on the chip's first line before its own ID, above the title with none.](img/dashboard-emoji-chips-light-1042.png)
 
 A query parameter narrows the list. Its key must be one of the keys of `acs list --where`. Its value matches an exact value, the same way `acs list --status VALUE` does. A comma between values gives an OR.
 
@@ -110,7 +110,7 @@ A handful of query parameters, each read-only — none of them ever sends a writ
 
 A click on a chip selects it and opens the drawer; a second click on the already-selected chip clears the selection and closes the drawer again. The arrow keys move the selection from chip to chip without opening the drawer, so paging through the graph never pulls it open on its own; Enter opens the drawer on the selected chip, and Escape closes it. The chips themselves never move when the selection changes — nothing beside a chip grows or shrinks to show it is selected.
 
-A chip carries the task's own ID and title (the title wraps up to two lines before it is cut, with an ellipsis), then a meta row of small badges — priority, type, an open-assumptions count, an interrupt icon — and, below that, one line per session (ACS-125), in the order the task's own `sessions` lists them: `<agent> · <state>`. A task with a single session still gets its own line, now naming the agent; a task with several tells them apart the same way, each on its own line. The drawer's own "Sessions" section (below) reads the same wording, one row per session.
+A chip's own first line is the task's own `emoji` before its ID, in the same size as the ID (ACS-133) — the value of the task's own `emoji` label, when it is exactly one emoji, else a stable pick from a fixed list of about 80 by a hash of the task's own ID, so the same task always shows the same emoji. Its title comes next, on its own, with no emoji before it (the title wraps up to two lines before it is cut, with an ellipsis), then a meta row of small badges — priority, type, an open-assumptions count, an interrupt icon — and, below that, one line per session (ACS-125), in the order the task's own `sessions` lists them: `<agent> · <state>`. A task with a single session still gets its own line, now naming the agent; a task with several tells them apart the same way, each on its own line. The drawer's own "Sessions" section (below) reads the same wording, one row per session.
 
 ![A chip with a long title wrapped to two lines, and two session lines telling a developer and a reviewer apart, only the developer's own line with a "jump to a window" control.](img/dashboard-chip-sessions-after-light.png)
 
@@ -120,7 +120,11 @@ The "Needs you" column's own inner edge, the one that faces the graph, is a resi
 
 A task ID inside a body, a note, an assumption, a history entry or an event's own summary is a link too (see the `_html` fields above): clicking it selects that task and opens its drawer, the same as clicking its chip. It works through the URL: the link's own `href` is `#task=ID`, and the page reads that from the URL on every change, with no request and no reload — the same read-only convention `?select=ID` already uses (see `GET /` below).
 
-However it opens, the drawer shows the moves open from the task's status as buttons, named by their transition, in the profile's own declared order; a blocked one is disabled, with the engine's own reason shown under it. A triggered transition is never a button: it shows as "happens by itself: TRIGGER" instead, since only a poll of its trigger makes that move. A task in a decision interrupt gets an answer box instead of a move button; asking is not a human action from the dashboard, so an `ask` or `ask --blocked-by` option is never shown.
+However it opens, the drawer's own header reads the same way the chip's first line does: the task's own `emoji` before its ID, above the title, with no emoji on the title itself (ACS-133).
+
+![The drawer's own header: the task's own emoji before its ID, above the title.](img/dashboard-emoji-drawer-light-1042.png)
+
+The drawer shows the moves open from the task's status as buttons, named by their transition, in the profile's own declared order; a blocked one is disabled, with the engine's own reason shown under it. A triggered transition is never a button: it shows as "happens by itself: TRIGGER" instead, since only a poll of its trigger makes that move. A task in a decision interrupt gets an answer box instead of a move button; asking is not a human action from the dashboard, so an `ask` or `ask --blocked-by` option is never shown.
 
 A move whose `note_mandatory` is true (see `GET /api/workflows` above) opens its note box the moment its button is clicked, and does not send until the box has text. Every other move can still take an optional note, behind a small "+ note" control. The drawer also carries the priority control, a note box of its own, the task's open assumptions with "acknowledge", and a "force…" control beside each move button, which opens a confirmation naming exactly what force skips (the move's own `validators` and `actions`, by name, from `GET /api/workflows`) before it sends `{"force": true}`.
 
@@ -160,11 +164,13 @@ The dashboard interrupts the human, so that a browser tab open in the background
 
 ### The tab and the favicon
 
-The tab title is the project's name (`GET /api/project`'s own `name`), with its own `emoji` before it when the project declares one, followed by the "Needs you" count (the sum of its five kinds) once that count is not zero — `acs`, `🦊 acs`, or `🦊 acs 3`. The page's own `<title>`, `acs dashboard`, is only the fallback shown before the first load answers.
+The tab title is the project's name (`GET /api/project`'s own `name`) alone, or with the "Needs you" count (the sum of its five kinds) appended once that count is not zero — `acs`, or `acs 3` (ACS-110). It never repeats the project's own `emoji`: the favicon already carries it, so the title does not say it twice (ACS-133). The page's own `<title>`, `acs dashboard`, is only the fallback shown before the first load answers.
+
+The page's own header, above the graph, keeps the project's `emoji` before its name.
 
 ![The header, its own emoji before the project's name.](img/dashboard-emoji-header-light-1042.png)
 
-The favicon follows the same fact. With no project `emoji`, it stays exactly as before this field existed: blank, then a plain mark once the count is not zero. With one, the page draws it on a 64-pixel canvas, centered, in the system's own emoji font, and keeps that as the favicon regardless of the count; once the count is not zero, the same plain mark draws again on top of it, in one corner, so the emoji still shows through. A screenshot of the page cannot show a browser's own tab strip. Open the page and watch the tab itself to see it.
+The favicon carries the project's own `emoji` fact instead of the tab title. With no project `emoji`, it stays exactly as before this field existed: blank, then a plain mark once the count is not zero. With one, the page draws it on a 64-pixel canvas, centered, in the system's own emoji font, and keeps that as the favicon regardless of the count; once the count is not zero, the same plain mark draws again on top of it, in one corner, so the emoji still shows through. A screenshot of the page cannot show a browser's own tab strip. Open the page and watch the tab itself to see it.
 
 ![The favicon a project's own emoji draws, plain.](img/dashboard-emoji-favicon-plain-64.png)
 ![The same favicon with the count mark drawn over its own corner, once "Needs you" is not zero.](img/dashboard-emoji-favicon-marked-64.png)

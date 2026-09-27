@@ -27,6 +27,7 @@ import {
   NEEDS_YOU_DEFAULT_WIDTH,
 } from "./drawer_resize.js";
 import { dashboardTitle } from "./tab_title.js";
+import { emojiPrefix } from "./emoji_prefix.js";
 import { dependencyPath } from "./dependency_overlay.js";
 import { readCollapsedWorkflows, isWorkflowCollapsed, toggleCollapsedWorkflow } from "./workflow_collapse.js";
 import { chipSessionLines, sessionIsLive } from "./chip_sessions.js";
@@ -281,13 +282,15 @@ function projectFavicon(emoji, withMark) {
   return href;
 }
 
-// updateAttention sets the tab's own title and the favicon, from the
-// project's name and emoji and the current "Needs you" count: the
-// dashboard interrupts the human so they need not watch it (D23, ACS-110,
-// ACS-126).
+// updateAttention sets the tab's own title, from the project's name and
+// the current "Needs you" count (D23, ACS-110), and the favicon, from the
+// project's own emoji, if it has one, and that same count (ACS-126): the
+// dashboard interrupts the human so they need not watch it. The title
+// never repeats the project's emoji — the favicon already carries it
+// (ACS-133).
 function updateAttention() {
   const count = needsYouCount();
-  document.title = dashboardTitle(state.project.name, count, state.project.emoji);
+  document.title = dashboardTitle(state.project.name, count);
   const favicon = document.getElementById("favicon");
   if (!favicon) return;
   if (state.project.emoji) {
@@ -1243,13 +1246,13 @@ function renderChip(task, status, compact) {
 
   const id = document.createElement("span");
   id.className = "chip-id";
-  id.textContent = task.id;
+  id.textContent = `${emojiPrefix(task.emoji)}${task.id}`;
   chip.appendChild(id);
 
   if (!compact) {
     const title = document.createElement("span");
     title.className = "chip-title";
-    title.textContent = task.emoji ? `${task.emoji} ${task.title}` : task.title;
+    title.textContent = task.title;
     title.title = task.title;
     chip.appendChild(title);
   }
@@ -1625,12 +1628,6 @@ function renderTransitionsOverlay(graphEl, wf) {
 }
 
 // --- moves: buttons, the note box, refusals and force ---------------------
-
-// emojiPrefix returns emoji followed by one space, or "" for a task with
-// none, ready to sit in front of a task reference's own plain text (ACS-126).
-function emojiPrefix(emoji) {
-  return emoji ? `${emoji} ` : "";
-}
 
 function textEl(tag, text, cls) {
   const el = document.createElement(tag);
@@ -2019,7 +2016,8 @@ function renderDrawer() {
 
   const head = document.createElement("div");
   head.className = "drawer-head";
-  head.appendChild(textEl("h2", `${task.id} \u2014 ${task.title}`, "drawer-title"));
+  head.appendChild(textEl("div", `${emojiPrefix(task.emoji)}${task.id}`, "drawer-id"));
+  head.appendChild(textEl("h2", task.title, "drawer-title"));
   head.appendChild(
     textEl(
       "div",
