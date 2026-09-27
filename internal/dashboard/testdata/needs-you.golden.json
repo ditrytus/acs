@@ -3,6 +3,7 @@
     {
       "id": "<parser-id>",
       "title": "Add the \"quote\" parser, and comma handling",
+      "emoji": "🐹",
       "status": "review",
       "since": "2026-01-02T09:50:00Z",
       "excerpt": "working on the tokenizer",
@@ -31,6 +32,7 @@
   "questions": [
     {
       "id": "D-4",
+      "emoji": "🐓",
       "actor": "developer",
       "question": "Use library A or library B?",
       "question_html": "Use library A or library B?"
@@ -39,6 +41,7 @@
   "assumptions": [
     {
       "id": "<parser-id>",
+      "emoji": "🐹",
       "sequence": 15,
       "actor": "developer",
       "text": "assuming ASCII input, because the spec does not say otherwise",

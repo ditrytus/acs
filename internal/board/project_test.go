@@ -121,3 +121,28 @@ func TestConfigValidateRefusesARepoWithNoWorkdir(t *testing.T) {
 		t.Errorf("err = %q, want it to name the repository %q and the empty field", got, "other")
 	}
 }
+
+// TestConfigValidateChecksEmoji checks [Config.Validate]'s own rule for
+// Emoji (ACS-126): empty is valid (a project that declares none), exactly
+// one emoji is valid, and anything else — plain text, more than one
+// emoji — is refused.
+func TestConfigValidateChecksEmoji(t *testing.T) {
+	base := Config{Name: "test", Prefix: "T", Profile: "profile.yaml"}
+
+	base.Emoji = ""
+	if err := base.Validate(); err != nil {
+		t.Errorf("Validate() with no emoji = %v, want nil", err)
+	}
+
+	base.Emoji = "🦊"
+	if err := base.Validate(); err != nil {
+		t.Errorf("Validate() with a valid emoji = %v, want nil", err)
+	}
+
+	for _, bad := range []string{"fox", "🦊🦊", "f"} {
+		base.Emoji = bad
+		if err := base.Validate(); err == nil {
+			t.Errorf("Validate() with emoji %q = nil, want a refusal", bad)
+		}
+	}
+}

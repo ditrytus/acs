@@ -9,7 +9,8 @@
     "since": "2026-01-01T10:20:00Z",
     "blocks": [
       "T-3"
-    ]
+    ],
+    "emoji": "🐳"
   },
   {
     "id": "T-2",
@@ -23,6 +24,7 @@
     "blocks": [
       "T-3"
     ],
+    "emoji": "🦚",
     "transitions": [
       {
         "name": "new-to-in-progress",
@@ -69,6 +71,7 @@
       "T-2"
     ],
     "last_note": "working on the tokenizer",
+    "emoji": "🦂",
     "sessions": [
       {
         "agent": "developer",
@@ -139,6 +142,7 @@
     "waits_for": [
       "T-3"
     ],
+    "emoji": "🐤",
     "transitions": [
       {
         "name": "new-to-in-progress",

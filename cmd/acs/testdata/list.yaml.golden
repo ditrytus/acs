@@ -7,6 +7,7 @@
   since: 2026-01-01T10:20:00Z
   blocks:
     - T-3
+  emoji: "\U0001F433"
 - id: T-2
   title: stuck task
   type: feature
@@ -17,6 +18,7 @@
   since: 2026-01-01T10:00:00Z
   blocks:
     - T-3
+  emoji: "\U0001F99A"
   transitions:
     - name: new-to-in-progress
       to: in-progress
@@ -49,6 +51,7 @@
   waits_for:
     - T-2
   last_note: working on the tokenizer
+  emoji: "\U0001F982"
   sessions:
     - agent: developer
       session_id: sess-1
@@ -94,6 +97,7 @@
     - T-3
   waits_for:
     - T-3
+  emoji: "\U0001F424"
   transitions:
     - name: new-to-in-progress
       to: in-progress

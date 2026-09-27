@@ -10,6 +10,7 @@
     "blocks": [
       "<parser-id>"
     ],
+    "emoji": "🐸",
     "column": "done"
   },
   {
@@ -24,6 +25,7 @@
     "blocks": [
       "<parser-id>"
     ],
+    "emoji": "🐙",
     "column": "new"
   },
   {
@@ -49,6 +51,7 @@
     "links": {
       "pr": "https://example.com/pr/1"
     },
+    "emoji": "🐹",
     "sessions": [
       {
         "agent": "developer",
@@ -71,6 +74,7 @@
     "category": "frozen",
     "since": "2026-01-02T10:10:00Z",
     "last_note": "Use library A or library B?",
+    "emoji": "🐓",
     "return_to": "in-progress",
     "open_question": "Use library A or library B?",
     "column": "in-progress"

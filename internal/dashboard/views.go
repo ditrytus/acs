@@ -49,9 +49,12 @@ func newProjectSessionView(v board.SessionView) projectSessionView {
 // [Server]'s own start time — a later one, once [WatchExecutable] restarts
 // the process. Version is the running binary's own [version.Version];
 // AdoptedVersion is the project's own [board.State.AdoptedVersion], "" for
-// a project with no adoption record at all.
+// a project with no adoption record at all. Emoji is the project's own
+// [board.Config.Emoji], "" when it declares none — the page then draws no
+// emoji in the header, the tab title or the favicon.
 type projectView struct {
 	Name           string               `json:"name"`
+	Emoji          string               `json:"emoji,omitempty"`
 	Prefix         string               `json:"prefix"`
 	Root           string               `json:"root"`
 	Started        time.Time            `json:"started"`
@@ -75,7 +78,7 @@ type projectView struct {
 func (s *Server) projectView(st *board.State) projectView {
 	p := s.proj
 	v := projectView{
-		Name: p.Config.Name, Prefix: p.Config.Prefix, Root: p.Root, Started: s.started,
+		Name: p.Config.Name, Emoji: p.Config.Emoji, Prefix: p.Config.Prefix, Root: p.Root, Started: s.started,
 		Version: version.Version, AdoptedVersion: st.AdoptedVersion(),
 	}
 	if chain := p.Profile.Chain(); len(chain) > 1 {

@@ -121,7 +121,12 @@ func TestHumanHeaderAndRestWithNoHeader(t *testing.T) {
 // scheme it does not link, and an ID that is not one of the board's own
 // tasks.
 func TestLinkify(t *testing.T) {
-	acsOne := linker{prefix: "ACS", exists: func(id string) bool { return id == "ACS-1" }}
+	acsOne := linker{prefix: "ACS", taskEmoji: func(id string) (string, bool) {
+		if id == "ACS-1" {
+			return "🐶", true
+		}
+		return "", false
+	}}
 	cases := []struct {
 		name, src, want string
 		l               linker
@@ -163,7 +168,7 @@ func TestLinkify(t *testing.T) {
 		},
 		{
 			"a task ID that exists", "see ACS-1 now",
-			`see <a href="#task=ACS-1" class="task-link">ACS-1</a> now`,
+			`see <a href="#task=ACS-1" class="task-link">🐶 ACS-1</a> now`,
 			acsOne,
 		},
 		{
@@ -191,9 +196,14 @@ func TestLinkify(t *testing.T) {
 // bare URL and for a task ID, alongside the Markdown [renderMarkdown]
 // already renders (ACS-106).
 func TestRenderMarkdownLinkifiesBody(t *testing.T) {
-	l := linker{prefix: "ACS", exists: func(id string) bool { return id == "ACS-1" }}
+	l := linker{prefix: "ACS", taskEmoji: func(id string) (string, bool) {
+		if id == "ACS-1" {
+			return "🐶", true
+		}
+		return "", false
+	}}
 	src := "See **ACS-1** at http://example.com for the design."
-	want := `<p>See <strong><a href="#task=ACS-1" class="task-link">ACS-1</a></strong> at ` +
+	want := `<p>See <strong><a href="#task=ACS-1" class="task-link">🐶 ACS-1</a></strong> at ` +
 		`<a href="http://example.com" target="_blank" rel="noopener noreferrer">http://example.com</a> for the design.</p>` + "\n"
 	if got := renderMarkdown(src, l); got != want {
 		t.Errorf("renderMarkdown(%q) = %q, want %q", src, got, want)

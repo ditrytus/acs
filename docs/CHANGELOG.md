@@ -94,3 +94,23 @@ badge per session. The status boxes and the layers grow to fit. The
 drawer's own "Sessions" section reads the same wording.
 
 Adopt: nothing
+
+## PLACEHOLDER_VERSION (2026-09-27) — ACS-126: an emoji per task and per project, in the chips, the header, the tab title and the favicon
+
+A task now carries an `emoji`: the value of its own `emoji` label, when it
+is exactly one emoji, else a stable pick from a fixed list of about 80 by
+a hash of its own ID. The same task always shows the same one. `acs
+dashboard` shows it before the title on a chip, in the drawer's header,
+in the "Needs you" column's own items, and before a task ID the event
+panel turns into a link.
+
+A project's own `acs.yaml` gains an optional `emoji:` field, with the
+same rule. `acs check` refuses one that is not exactly one emoji. `GET
+/api/project` and `GET /api/tasks` carry the new field. With a project
+emoji, the dashboard's header, tab title and favicon show it too. The
+favicon draws it on a 64-pixel canvas, with the existing count mark over
+its own corner once "Needs you" is not zero. With no project emoji, the
+header, the tab title and the favicon stay unchanged.
+
+Adopt: set emoji: in acs.yaml if you want one; label tasks emoji=… if you
+want to pick them.

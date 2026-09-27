@@ -38,6 +38,11 @@ type TaskView struct {
 	// Labels is the task's labels, by name, from acs create/edit --label.
 	Labels map[string]string `json:"labels,omitempty" yaml:"labels,omitempty"`
 
+	// Emoji is the task's own [TaskEmoji]: its "emoji" label when valid,
+	// else a stable pick by a hash of its ID. Always set; never the label
+	// map's own raw, possibly invalid, value.
+	Emoji string `json:"emoji" yaml:"emoji"`
+
 	Sessions    []SessionView    `json:"sessions,omitempty" yaml:"sessions,omitempty"`
 	Transitions []TransitionView `json:"transitions,omitempty" yaml:"transitions,omitempty"`
 
@@ -155,6 +160,7 @@ func (p *Project) TaskView(s *State, t *Task, a *Actor) TaskView {
 		LastNote:  t.LastNote,
 		Links:     t.Links,
 		Labels:    t.Labels,
+		Emoji:     TaskEmoji(t.ID, t.Labels),
 		Sessions:  sessionViews(t),
 		Body:      t.Body,
 		History:   historyViews(t.Events),
