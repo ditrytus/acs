@@ -36,6 +36,7 @@ that accept one:
 | `extends` | string | The name of one parent profile. See [Profile inheritance](#profile-inheritance). |
 | `harness` | string | The harness every session in this profile uses, unless an agent type names its own. Default: `claude-code`. |
 | `tracker` | [Tracker](#tracker) | A remote issue tracker. Parsed, not used yet: see [Fields the engine parses but does not run](#fields-the-engine-parses-but-does-not-run). |
+| `project` | [Project](#project) | Facts about the project as a whole, rather than about any one workflow. |
 | `agents` | map of name to [Agent](#agents) | The agent types this profile declares. |
 | `resources` | map of name to [Resource](#resources) | The shared resource types this profile declares. |
 | `task_types` | map of task type to workflow name | Which [workflow](#workflows) each task type uses. |
@@ -58,6 +59,23 @@ tracker: {kind: jira, project: XX, task_ids: tracker, sync: push}
 
 The engine parses this field, but does not sync a tracker yet. See
 [Fields the engine parses but does not run](#fields-the-engine-parses-but-does-not-run).
+
+## Project
+
+Facts about the full project, not one workflow.
+
+```yaml
+project:
+  adopt: {restrict: [deployer, human]}
+```
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `adopt.restrict` | one agent type or a list | `human` | Who can run `acs adopt`. This field has the same rule as `restrict` on a transition: a human not on the list can run it too, and the log records that as an override. See [Adoption](running-a-project.md#adoption). |
+
+`acs check` validates this list the same as it validates `restrict` on a
+transition: each name must be an agent type that this profile declares,
+or a known actor (`human`, `coordinator`).
 
 ## Agents
 

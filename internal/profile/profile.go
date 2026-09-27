@@ -125,6 +125,7 @@ type Profile struct {
 	Name        string               `yaml:"profile"`
 	Description string               `yaml:"description"`
 	Tracker     *Tracker             `yaml:"tracker"`
+	Project     Project              `yaml:"project"`
 	Harness     string               `yaml:"harness"`
 	Agents      map[string]Agent     `yaml:"agents"`
 	Resources   map[string]Resource  `yaml:"resources"`
@@ -180,6 +181,22 @@ type Tracker struct {
 	Project string `yaml:"project"`
 	TaskIDs string `yaml:"task_ids"`
 	Sync    string `yaml:"sync"`
+}
+
+// A Project block holds facts about the project as a whole, rather than
+// about any one workflow. Adopt is the first: who may run `acs adopt`. See
+// [Profile.AdoptRestrict].
+type Project struct {
+	Adopt Adopt `yaml:"adopt"`
+}
+
+// An Adopt is a [Project]'s own `adopt:` block. Restrict has the same
+// semantics as a [Transition]'s own Restrict: an agent type or
+// [ActorHuman], admitting a human even when the list does not name one.
+// The empty list means [ActorHuman] alone; [Profile.AdoptRestrict] gives
+// the effective list either way.
+type Adopt struct {
+	Restrict Actors `yaml:"restrict"`
 }
 
 // An Agent is one agent type. Limit caps how many tasks may count against
@@ -689,6 +706,11 @@ func (p *Profile) Validate() error {
 	if _, ok := p.Agents[ActorCoordinator]; !ok {
 		add("agents: %q is mandatory; the built-in root profile declares it, and a profile cannot remove it", ActorCoordinator)
 	}
+	for _, a := range p.Project.Adopt.Restrict {
+		if !p.IsActor(a) {
+			add("project.adopt.restrict: %q is not an agent type or a known actor", a)
+		}
+	}
 	for name, r := range p.Resources {
 		if r.Policy != "exclusive" {
 			add("resources.%s: policy %q is not known (known: exclusive)", name, r.Policy)
@@ -861,6 +883,16 @@ func (p *Profile) IsActor(name string) bool {
 	}
 	_, ok := p.Agents[name]
 	return ok
+}
+
+// AdoptRestrict returns who may run `acs adopt`: p's own
+// project.adopt.restrict list, or [ActorHuman] alone when the profile
+// names none.
+func (p *Profile) AdoptRestrict() Actors {
+	if len(p.Project.Adopt.Restrict) == 0 {
+		return Actors{ActorHuman}
+	}
+	return p.Project.Adopt.Restrict
 }
 
 // Workflow returns the workflow for the task type t.

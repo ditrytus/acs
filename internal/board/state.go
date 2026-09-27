@@ -50,10 +50,12 @@ type ProjectCreated struct {
 
 // ProjectAdopted is the data of a project.adopted event: `acs adopt`
 // recorded that this project now adopts Version, [version.Version] with
-// no VERSION argument. Anyone may run it; the event's own actor is
-// whoever did.
+// no VERSION argument. Only an actor the profile's own
+// [profile.Profile.AdoptRestrict] names may run it; Override is `true` if
+// that list does not name the human who did it anyway.
 type ProjectAdopted struct {
-	Version string `json:"version"`
+	Version  string `json:"version"`
+	Override bool   `json:"override,omitempty"`
 }
 
 // TaskCreated is the data of a task.created event. Priority is nil if the
