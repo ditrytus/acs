@@ -979,6 +979,20 @@ svg.transitions-overlay text.edge-label {
   color: var(--accent);
 }
 
+/* A link the server renders into a body, a note, an assumption, a history
+   entry or an event's own summary (ACS-106): a task-link (in-page, selects
+   the task) wherever it appears, and a URL wherever the surrounding text
+   is small enough to need it. */
+.task-link,
+.needs-item-detail a,
+.needs-item-needs a,
+.needs-item-excerpt a,
+.assumption-text a,
+.event-row-summary a,
+.history-entry a {
+  color: var(--accent);
+}
+
 .drawer-relations {
   margin-bottom: 0.8em;
   font-size: 0.85em;

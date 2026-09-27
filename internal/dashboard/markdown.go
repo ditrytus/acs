@@ -4,18 +4,22 @@ import (
 	"fmt"
 	"html"
 	"strings"
+
+	"github.com/ditrytus/acs/internal/board"
 )
 
 // renderMarkdown renders src as safe HTML: a deliberately small subset of
 // Markdown — paragraphs, headings (# through ######), fenced code blocks,
-// bulleted and numbered lists, and the inline spans `code`, **bold** and
-// *italic* — enough for a task's own body and notes. Every byte of src
-// reaches the page only after [html.EscapeString]; renderMarkdown never
-// writes a byte of src itself into the output, only literal tags of its
-// own, so raw HTML in a body — a <script> tag, an event handler attribute,
-// a bare "javascript:" — never renders as anything but escaped text. This
-// is the drawer's only source of "no HTML passed through" (ACS-74).
-func renderMarkdown(src string) string {
+// bulleted and numbered lists, and the inline spans `code`, **bold**,
+// *italic*, a bare http(s) URL, a markdown [text](url) link and a task ID
+// of l's own project (see [linkify]) — enough for a task's own body and
+// notes. Every byte of src reaches the page only after [html.EscapeString];
+// renderMarkdown never writes a byte of src itself into the output, only
+// literal tags of its own — its own generated anchors included — so raw
+// HTML in a body — a <script> tag, an event handler attribute, a bare
+// "javascript:" — never renders as anything but escaped text. This is the
+// drawer's only source of "no HTML passed through" (ACS-74, ACS-106).
+func renderMarkdown(src string, l linker) string {
 	lines := strings.Split(strings.ReplaceAll(src, "\r\n", "\n"), "\n")
 	var b strings.Builder
 	i := 0
@@ -39,7 +43,7 @@ func renderMarkdown(src string) string {
 		case headingLevel(trimmed) > 0:
 			level := headingLevel(trimmed)
 			text := strings.TrimSpace(trimmed[level:])
-			fmt.Fprintf(&b, "<h%d>%s</h%d>\n", level, renderInline(text), level)
+			fmt.Fprintf(&b, "<h%d>%s</h%d>\n", level, renderInline(text, l), level)
 			i++
 		case isListItem(trimmed):
 			ordered := isOrderedItem(trimmed)
@@ -53,7 +57,7 @@ func renderMarkdown(src string) string {
 				if !isListItem(t) || isOrderedItem(t) != ordered {
 					break
 				}
-				fmt.Fprintf(&b, "<li>%s</li>\n", renderInline(itemText(t)))
+				fmt.Fprintf(&b, "<li>%s</li>\n", renderInline(itemText(t), l))
 				i++
 			}
 			fmt.Fprintf(&b, "</%s>\n", tag)
@@ -67,18 +71,20 @@ func renderMarkdown(src string) string {
 				para = append(para, t)
 				i++
 			}
-			fmt.Fprintf(&b, "<p>%s</p>\n", renderInline(strings.Join(para, " ")))
+			fmt.Fprintf(&b, "<p>%s</p>\n", renderInline(strings.Join(para, " "), l))
 		}
 	}
 	return b.String()
 }
 
 // renderInline renders one line's worth of inline Markdown — `code`,
-// **bold** and *italic*, recursively inside bold and italic — escaping
-// every other byte with [html.EscapeString]. An unmatched `, * or **
-// degrades to its own literal, escaped character rather than eating the
-// rest of the line.
-func renderInline(s string) string {
+// **bold** and *italic*, recursively inside bold and italic — and, in every
+// other run of text, whatever [linkify] finds in it: a bare URL, a markdown
+// link or a task ID (ACS-106). A code span is never linkified: its content
+// reaches the page only through [html.EscapeString], literally. An
+// unmatched `, * or ** degrades to its own literal, escaped character
+// rather than eating the rest of the line.
+func renderInline(s string, l linker) string {
 	var b strings.Builder
 	for len(s) > 0 {
 		switch {
@@ -93,7 +99,7 @@ func renderInline(s string) string {
 		case strings.HasPrefix(s, "**"):
 			if end := strings.Index(s[2:], "**"); end >= 0 {
 				b.WriteString("<strong>")
-				b.WriteString(renderInline(s[2 : 2+end]))
+				b.WriteString(renderInline(s[2:2+end], l))
 				b.WriteString("</strong>")
 				s = s[2+end+2:]
 				continue
@@ -101,7 +107,7 @@ func renderInline(s string) string {
 		case strings.HasPrefix(s, "*"):
 			if end := strings.Index(s[1:], "*"); end >= 0 {
 				b.WriteString("<em>")
-				b.WriteString(renderInline(s[1 : 1+end]))
+				b.WriteString(renderInline(s[1:1+end], l))
 				b.WriteString("</em>")
 				s = s[1+end+1:]
 				continue
@@ -109,13 +115,13 @@ func renderInline(s string) string {
 		}
 		i := strings.IndexAny(s, "`*")
 		if i < 0 {
-			b.WriteString(html.EscapeString(s))
+			b.WriteString(linkify(s, l))
 			return b.String()
 		}
 		if i == 0 {
 			i = 1 // no matching close: this special char is its own literal text
 		}
-		b.WriteString(html.EscapeString(s[:i]))
+		b.WriteString(linkify(s[:i], l))
 		s = s[i:]
 	}
 	return b.String()
@@ -190,4 +196,178 @@ func humanHeaderAndRest(body string) (header, rest string) {
 		end++
 	}
 	return strings.Join(lines[start:end], "\n"), strings.Join(lines[end:], "\n")
+}
+
+// A linker is what [linkify] needs to recognize a task ID of this
+// project's own prefix, and to tell one that names a task on the board
+// apart from one that does not (ACS-106): a task ID that does not exist
+// stays plain text.
+type linker struct {
+	prefix string
+	exists func(id string) bool
+}
+
+// newLinker builds the [linker] for a response built from st, a state of
+// p's own project.
+func newLinker(p *board.Project, st *board.State) linker {
+	return linker{
+		prefix: p.Config.Prefix,
+		exists: func(id string) bool { return st.Tasks[id] != nil },
+	}
+}
+
+// linkify renders src as safe HTML, with no Markdown structure of its own
+// (see [renderMarkdown] for that): every byte reaches the page only through
+// [html.EscapeString], except for three constructs that become an anchor
+// instead — a bare http:// or https:// URL, a markdown [text](url) link
+// (again, only an http or https url; anything else stays text, unrendered),
+// and a task ID of l's own prefix — a dash, then digits — that l.exists
+// reports true for. Both kinds of link open in a new tab
+// (target="_blank" rel="noopener noreferrer"); a task ID instead becomes an
+// in-page #task=ID link, for the page's own click-to-select handling. This
+// is the one function behind every _html field the API adds beside its own
+// plain text (D23, ACS-106).
+func linkify(src string, l linker) string {
+	var b strings.Builder
+	boundary := true // true at the start of src, and right after any link
+	for len(src) > 0 {
+		if out, n, ok := matchMarkdownLink(src); ok {
+			b.WriteString(out)
+			src = src[n:]
+			boundary = true
+			continue
+		}
+		if out, n, ok := matchBareURL(src); ok {
+			b.WriteString(out)
+			src = src[n:]
+			boundary = true
+			continue
+		}
+		if boundary && l.prefix != "" {
+			if out, n, ok := matchTaskID(src, l); ok {
+				b.WriteString(out)
+				src = src[n:]
+				boundary = true
+				continue
+			}
+		}
+		b.WriteString(html.EscapeString(src[:1]))
+		boundary = !isWordByte(src[0])
+		src = src[1:]
+	}
+	return b.String()
+}
+
+// matchMarkdownLink reports whether src opens a markdown [text](url) link
+// whose url starts with http:// or https://: if so, it returns the link
+// rendered as a safe anchor and the number of bytes of src it consumes.
+// Anything else about the syntax — a url of another scheme, an unclosed
+// bracket or parenthesis — leaves ok false, so the caller falls back to
+// rendering src byte by byte, starting with its own literal "[".
+func matchMarkdownLink(src string) (out string, n int, ok bool) {
+	if !strings.HasPrefix(src, "[") {
+		return "", 0, false
+	}
+	closeBracket := strings.IndexByte(src, ']')
+	if closeBracket < 0 || closeBracket+1 >= len(src) || src[closeBracket+1] != '(' {
+		return "", 0, false
+	}
+	rest := src[closeBracket+2:]
+	closeParen := strings.IndexByte(rest, ')')
+	if closeParen < 0 {
+		return "", 0, false
+	}
+	text, url := src[1:closeBracket], rest[:closeParen]
+	if !isHTTPURL(url) {
+		return "", 0, false
+	}
+	total := closeBracket + 2 + closeParen + 1
+	href := html.EscapeString(url)
+	return fmt.Sprintf(`<a href="%s" target="_blank" rel="noopener noreferrer">%s</a>`, href, html.EscapeString(text)), total, true
+}
+
+// matchBareURL reports whether src opens a bare http:// or https:// URL: if
+// so, it returns the URL rendered as a safe anchor and the number of bytes
+// of src it consumes. A trailing '.', ',', ')' or ':' is never part of the
+// URL, so a sentence or a parenthetical can end right after it.
+func matchBareURL(src string) (out string, n int, ok bool) {
+	if !isHTTPURL(src) {
+		return "", 0, false
+	}
+	n = len(urlScheme(src))
+	for n < len(src) && !isURLStopByte(src[n]) {
+		n++
+	}
+	for n > 0 && strings.ContainsRune(".,):", rune(src[n-1])) {
+		n--
+	}
+	if n <= len(urlScheme(src)) {
+		return "", 0, false // the scheme alone, with no host, is not a URL
+	}
+	url := html.EscapeString(src[:n])
+	return fmt.Sprintf(`<a href="%s" target="_blank" rel="noopener noreferrer">%s</a>`, url, url), n, true
+}
+
+// matchTaskID reports whether src opens a task ID of l's own prefix — the
+// prefix, a dash, then one or more digits, on a word boundary on both sides
+// — that l.exists reports true for: if so, it returns the ID rendered as
+// an in-page link and the number of bytes of src it consumes. A syntactic
+// task ID that l.exists reports false for is not a match either, so the
+// caller renders it as plain text, byte by byte.
+func matchTaskID(src string, l linker) (out string, n int, ok bool) {
+	if !strings.HasPrefix(src, l.prefix) {
+		return "", 0, false
+	}
+	rest := src[len(l.prefix):]
+	if !strings.HasPrefix(rest, "-") {
+		return "", 0, false
+	}
+	rest = rest[1:]
+	digits := 0
+	for digits < len(rest) && rest[digits] >= '0' && rest[digits] <= '9' {
+		digits++
+	}
+	if digits == 0 || (digits < len(rest) && isWordByte(rest[digits])) {
+		return "", 0, false
+	}
+	total := len(l.prefix) + 1 + digits
+	id := src[:total]
+	if !l.exists(id) {
+		return "", 0, false
+	}
+	return fmt.Sprintf(`<a href="#task=%s" class="task-link">%s</a>`, id, id), total, true
+}
+
+// isHTTPURL reports whether s starts with the only two URL schemes
+// [linkify] ever turns into a link: any other scheme, "javascript:"
+// included, stays text.
+func isHTTPURL(s string) bool {
+	return strings.HasPrefix(s, "http://") || strings.HasPrefix(s, "https://")
+}
+
+// urlScheme returns the http(s) scheme s starts with, for a caller that
+// has already confirmed [isHTTPURL].
+func urlScheme(s string) string {
+	if strings.HasPrefix(s, "https://") {
+		return "https://"
+	}
+	return "http://"
+}
+
+// isURLStopByte reports whether b ends a bare URL [matchBareURL] scans:
+// whitespace, an HTML-significant byte, or a markdown delimiter, none of
+// which a raw URL ever legitimately contains in this renderer's own text.
+func isURLStopByte(b byte) bool {
+	switch b {
+	case ' ', '\t', '\n', '\r', '<', '>', '"', '\'', '`', '*', '[', ']':
+		return true
+	}
+	return false
+}
+
+// isWordByte reports whether b is a letter, a digit or an underscore: the
+// boundary [matchTaskID] requires on both sides of a task ID, so "ACS-97"
+// inside "XACS-97" or "ACS-970" never matches.
+func isWordByte(b byte) bool {
+	return b == '_' || ('a' <= b && b <= 'z') || ('A' <= b && b <= 'Z') || ('0' <= b && b <= '9')
 }

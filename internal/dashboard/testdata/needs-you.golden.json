@@ -24,14 +24,16 @@
             "human"
           ]
         }
-      ]
+      ],
+      "excerpt_html": "working on the tokenizer"
     }
   ],
   "questions": [
     {
       "id": "D-4",
       "actor": "developer",
-      "question": "Use library A or library B?"
+      "question": "Use library A or library B?",
+      "question_html": "Use library A or library B?"
     }
   ],
   "assumptions": [
@@ -39,7 +41,8 @@
       "id": "<parser-id>",
       "sequence": 15,
       "actor": "developer",
-      "text": "assuming ASCII input, because the spec does not say otherwise"
+      "text": "assuming ASCII input, because the spec does not say otherwise",
+      "text_html": "assuming ASCII input, because the spec does not say otherwise"
     }
   ]
 }

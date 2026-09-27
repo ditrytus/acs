@@ -2,11 +2,16 @@
 // module, no build step. This file draws only what the API already says —
 // which layer and shelf a status sits in (workflow.layers/.shelf), which
 // column a task's chip belongs under (task.column), whether a move needs a
-// note before it is sent (workflow.transitions[].note_mandatory), a task's
-// body as safe HTML (task.body_html/body_human_html) — all computed on the
-// server (internal/dashboard/*.go), so nothing here decides a rule the API
-// could decide instead. Every write goes through the same JSON endpoints a
-// script could call; this file only builds the buttons.
+// note before it is sent (workflow.transitions[].note_mandatory), every
+// free-text field rendered as safe HTML in its own "_html" twin (a URL or a
+// task ID in it is already a real link — task.body_html/body_human_html/
+// last_note_html, a history entry's summary_html, an event's summary_html,
+// and needs-you's own message_html/needs_html/excerpt_html/question_html/
+// text_html; see [htmlEl], ACS-106) — all computed on the server
+// (internal/dashboard/*.go), so nothing here decides a rule the API could
+// decide instead, and never looks for a link in plain text itself. Every
+// write goes through the same JSON endpoints a script could call; this
+// file only builds the buttons.
 
 import { nextClickState } from "./selection.js";
 import { notifyToggleView } from "./notify_toggle.js";
@@ -146,6 +151,25 @@ function applyEventDeepLinkOverride() {
   if (!expand) return;
   const details = document.querySelector(`.event-row[data-sequence="${expand}"] details`);
   if (details) details.open = true;
+}
+
+// applyTaskHashSelection reads a "#task=ID" URL hash and selects that task,
+// the same as clicking its own chip does (scrolls to it, opens the
+// drawer): what a click on a task-link anchor leaves behind, one the
+// server renders into a task's body, a note, an assumption, a history
+// entry or an event's own summary wherever it finds a task ID in that text
+// (ACS-106). The browser's own same-page navigation to a "#" URL already
+// sends no request and reloads nothing; this only reacts to the hash it
+// leaves behind, on the initial load and on every later "hashchange" (a
+// second click on a link already selected does not fire one, since the
+// hash does not change, but the task is already selected either way). An
+// ID the page has not loaded, or none at all, is left alone.
+function applyTaskHashSelection() {
+  const m = /^#task=(.+)$/.exec(location.hash);
+  if (!m) return;
+  const id = decodeURIComponent(m[1]);
+  if (!state.tasksById.has(id)) return;
+  focusTask(id);
 }
 
 // --- attention: the tab count and the favicon (D23, ACS-75) ---------------
@@ -1131,6 +1155,18 @@ function textEl(tag, text, cls) {
   return el;
 }
 
+// htmlEl is [textEl] for a server-rendered `_html` field: the page's own
+// one way to set innerHTML from the API, and never from plain text (D23,
+// ACS-106). html is one of those fields — already safe, escaped HTML, with
+// a real <a> for a URL or a task ID the server found in the plain text
+// beside it.
+function htmlEl(tag, html, cls) {
+  const el = document.createElement(tag);
+  if (cls) el.className = cls;
+  el.innerHTML = html || "";
+  return el;
+}
+
 // renderMoveList builds one row per move a human can make from task's
 // status: a button, named by the transition, disabled with its reason when
 // the engine refuses it now; a triggered transition instead shows "happens
@@ -1679,7 +1715,7 @@ function renderDrawerAssumptions(task) {
   for (const a of mine) {
     const row = document.createElement("div");
     row.className = "assumption-row";
-    row.appendChild(textEl("span", `#${a.sequence} ${a.actor}: ${a.text}`, "assumption-text"));
+    row.appendChild(renderAssumptionText(a));
     const ackBtn = document.createElement("button");
     ackBtn.type = "button";
     ackBtn.textContent = "acknowledge";
@@ -1733,7 +1769,11 @@ function renderDrawerNote(task) {
   box.className = "drawer-note";
   box.appendChild(textEl("h3", "Notes", "drawer-section-heading"));
   if (task.last_note) {
-    box.appendChild(textEl("div", `last: ${task.last_note}`, "drawer-last-note"));
+    const div = document.createElement("div");
+    div.className = "drawer-last-note";
+    div.appendChild(document.createTextNode("last: "));
+    div.appendChild(htmlEl("span", task.last_note_html));
+    box.appendChild(div);
   }
   const textarea = document.createElement("textarea");
   textarea.rows = 2;
@@ -1766,7 +1806,8 @@ function renderDrawerHistory(history) {
     if (e.output) {
       const details = document.createElement("details");
       const summary = document.createElement("summary");
-      summary.textContent = `#${e.sequence} ${e.summary}`;
+      summary.appendChild(document.createTextNode(`#${e.sequence} `));
+      summary.appendChild(htmlEl("span", e.summary_html));
       details.appendChild(summary);
       const pre = document.createElement("pre");
       pre.className = "history-output";
@@ -1776,11 +1817,13 @@ function renderDrawerHistory(history) {
     } else if (e.type === "check.ran" || e.type === "action.ran") {
       const details = document.createElement("details");
       const summary = document.createElement("summary");
-      summary.textContent = `#${e.sequence} ${e.summary}`;
+      summary.appendChild(document.createTextNode(`#${e.sequence} `));
+      summary.appendChild(htmlEl("span", e.summary_html));
       details.appendChild(summary);
       li.appendChild(details);
     } else {
-      li.textContent = `#${e.sequence} ${e.summary}`;
+      li.appendChild(document.createTextNode(`#${e.sequence} `));
+      li.appendChild(htmlEl("span", e.summary_html));
     }
     list.appendChild(li);
   }
@@ -1821,9 +1864,16 @@ function renderNeedsYou() {
       link.textContent = `${w.id} \u2014 ${w.title}`;
       link.addEventListener("click", () => focusTask(w.id));
       row.appendChild(link);
-      row.appendChild(
-        textEl("div", `${w.agent} waits in its own window, since ${formatSince(w.since)} ago${w.message ? ": " + w.message : ""}`, "needs-item-detail")
+      const detail = document.createElement("div");
+      detail.className = "needs-item-detail";
+      detail.appendChild(
+        document.createTextNode(`${w.agent} waits in its own window, since ${formatSince(w.since)} ago`)
       );
+      if (w.message) {
+        detail.appendChild(document.createTextNode(": "));
+        detail.appendChild(htmlEl("span", w.message_html));
+      }
+      row.appendChild(detail);
       section.appendChild(row);
     }
     aside.appendChild(section);
@@ -1882,7 +1932,7 @@ function renderNeedsYou() {
       for (const a of items) {
         const row = document.createElement("div");
         row.className = "assumption-row";
-        row.appendChild(textEl("span", `#${a.sequence} ${a.actor}: ${a.text}`, "assumption-text"));
+        row.appendChild(renderAssumptionText(a));
         const ackBtn = document.createElement("button");
         ackBtn.type = "button";
         ackBtn.textContent = "acknowledge";
@@ -1902,6 +1952,18 @@ function renderNeedsYou() {
     }
     aside.appendChild(section);
   }
+}
+
+// renderAssumptionText builds one open assumption's own line — "#N actor:
+// text", with a link for a URL or a task ID in text ([linkify], ACS-106) —
+// shared by the "Needs you" column's own assumptions section and the
+// drawer's.
+function renderAssumptionText(a) {
+  const span = document.createElement("span");
+  span.className = "assumption-text";
+  span.appendChild(document.createTextNode(`#${a.sequence} ${a.actor}: `));
+  span.appendChild(htmlEl("span", a.text_html));
+  return span;
 }
 
 // focusTask selects a task from the Needs you column and highlights its
@@ -1924,7 +1986,11 @@ function renderQuestionItem(q) {
   link.textContent = q.id;
   link.addEventListener("click", () => focusTask(q.id));
   box.appendChild(link);
-  box.appendChild(textEl("div", `${q.actor} asked: ${q.question}`, "needs-item-detail"));
+  const detail = document.createElement("div");
+  detail.className = "needs-item-detail";
+  detail.appendChild(document.createTextNode(`${q.actor} asked: `));
+  detail.appendChild(htmlEl("span", q.question_html));
+  box.appendChild(detail);
 
   const key = actionKey(q.id, "answer");
   const textarea = document.createElement("textarea");
@@ -1956,8 +2022,8 @@ function renderNeedsTaskItem(t) {
   link.addEventListener("click", () => focusTask(t.id));
   box.appendChild(link);
   box.appendChild(textEl("div", `${t.status} \u00b7 since ${formatSince(t.since)} ago`, "needs-item-detail"));
-  if (t.needs) box.appendChild(textEl("div", t.needs, "needs-item-needs"));
-  if (t.excerpt) box.appendChild(textEl("blockquote", t.excerpt, "needs-item-excerpt"));
+  if (t.needs) box.appendChild(htmlEl("div", t.needs_html, "needs-item-needs"));
+  if (t.excerpt) box.appendChild(htmlEl("blockquote", t.excerpt_html, "needs-item-excerpt"));
 
   for (const move of t.moves || []) {
     const row = document.createElement("div");
@@ -2196,7 +2262,7 @@ function renderEventRow(ev) {
   if (ev.output) {
     const details = document.createElement("details");
     details.className = "event-row-summary";
-    details.appendChild(textEl("summary", ev.summary));
+    details.appendChild(htmlEl("summary", ev.summary_html));
     const pre = document.createElement("pre");
     pre.className = "event-row-output";
     pre.textContent = ev.output;
@@ -2205,15 +2271,16 @@ function renderEventRow(ev) {
   } else if (ev.type === "check.ran" || ev.type === "action.ran") {
     const details = document.createElement("details");
     details.className = "event-row-summary";
-    details.appendChild(textEl("summary", ev.summary));
+    details.appendChild(htmlEl("summary", ev.summary_html));
     li.appendChild(details);
   } else {
-    li.appendChild(textEl("span", ev.summary, "event-row-summary"));
+    li.appendChild(htmlEl("span", ev.summary_html, "event-row-summary"));
   }
 
   if (ev.task) {
     li.addEventListener("click", (e) => {
       if (e.target.closest("details")) return; // let the expand control toggle on its own
+      if (e.target.closest(".task-link")) return; // let its own href select its own task instead
       focusTask(ev.task);
     });
   } else {
@@ -2262,7 +2329,11 @@ function renderEventList() {
 function renderEventBar() {
   const latest = document.getElementById("event-bar-latest");
   if (latest) {
-    latest.textContent = (eventPanel.latest && eventPanel.latest.summary) || "no events yet";
+    if (eventPanel.latest) {
+      latest.innerHTML = eventPanel.latest.summary_html || "";
+    } else {
+      latest.textContent = "no events yet";
+    }
   }
   const bar = document.getElementById("event-bar");
   if (bar) bar.setAttribute("aria-expanded", String(eventPanel.open));
@@ -2474,6 +2545,7 @@ function wireControls() {
     drawDependencyOverlay();
     if (state.drawerOpen) applyDrawerWidth();
   }, 150));
+  window.addEventListener("hashchange", applyTaskHashSelection);
   wireKeyboard();
   wireDrawerResize();
 
@@ -2497,6 +2569,7 @@ wireControls();
 renderNotifyToggle();
 loadAll()
   .then(applyDeepLinkOverride)
+  .then(applyTaskHashSelection)
   .then(connectStream)
   .then(reloadEvents)
   .then(applyEventDeepLinkOverride)
