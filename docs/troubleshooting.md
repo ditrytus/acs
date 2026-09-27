@@ -91,6 +91,15 @@ left once the title is nowhere in the backend's own list either.
 |---|---|---|
 | `closing AGENT's session (BACKEND REF): ERROR` | `agents.close` asked the backend to close the session, by its reference and its own title together. The answer was a genuine backend error, not a plain "gone" or "not this session" one. | Check the session by hand on that backend — a live workspace listing, for cmux. Once it is confirmed closed already, or gone, a human can `acs move --force` past it: it skips every action, including `agents.close`, and the worktree, if any, stays; close it by hand too. |
 
+## Jump to a window
+
+The dashboard's "jump to a window" button (see [Jump to a window](dashboard-api.md#jump-to-a-window)) checks the session's recorded reference against its own title the same way `agents.close` does, and falls back the same way once that reference has gone stale: cmux renumbered every session on a restart, or gave a closed workspace's old number to an unrelated session. Clicking the button still reaches the session's actual window either way. The messages below, shown beside the button that was clicked, are what is left once the title's own lookup in the backend's list cannot settle on one window to raise.
+
+| Message | Meaning | Do this |
+|---|---|---|
+| `this reference no longer names the session's own workspace: no workspace is titled TITLE` | The recorded reference does not carry the session's title any more, and no workspace in the backend's own list does either. | The session is gone from the backend, or was never given this title — check it by hand (a live workspace listing, for cmux). There is no window left to jump to. |
+| `this reference no longer names the session's own workspace: TITLE titles more than one workspace (REF, REF, ...)` | The recorded reference does not carry the session's title, and more than one workspace in the backend's own list does; the button refuses rather than guess which one is the session's own. | Rename the extra workspace, or close it, on the backend by hand (cmux), so the title is unique again, then click the button again. |
+
 ## Notes, links and assumptions
 
 | Message | Meaning | Do this |

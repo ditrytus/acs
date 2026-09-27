@@ -88,11 +88,11 @@ A stream of server-sent events. One `data: ...` line for each new log event, in 
 
 ### `POST /api/sessions/focus`
 
-Body: `{"task", "agent"}`. It runs the backend's own focus operation for that task's own live session of that agent — cmux selects its workspace, raises its own window, then, on macOS, activates the cmux application itself through Launch Services (`open -b`), since macOS refuses a window's own raise once a real click gave another application the focus — and answers `{"ok": true}` on success. It changes nothing on the board: no event, no lock.
+Body: `{"task", "agent"}`. It runs the backend's own focus operation for that task's own live session of that agent — cmux checks the session's recorded workspace against its own title first, falls back to a title lookup when cmux has since renumbered or reused that reference, selects whichever workspace the check settles on, raises its own window, then, on macOS, activates the cmux application itself through Launch Services (`open -b`), since macOS refuses a window's own raise once a real click gave another application the focus — and answers `{"ok": true}` on success. It changes nothing on the board: no event, no lock.
 
 With `task` empty (or left out), `agent` names a project-scope agent type instead (ACS-124): it runs the project's own live session of that agent the same way, with no task to check first. This is the header's own button (see `sessions` on `GET /api/project` above), not a task's.
 
-An unknown task gives status 404, the same as `GET /api/tasks/{id}`; this never applies with `task` empty. A refusal past that gives status 409 with `{"error": "..."}`, the same as a write endpoint: no live session for that agent, or a backend with no way to bring a window to the front at all — a plain terminal window, or `ACS_BACKEND=none`, always refuses this way. `can_focus` on the session (`GET /api/tasks/{id}`, or `sessions` on `GET /api/project`) is false for such a backend, so the page never shows the button in the first place.
+An unknown task gives status 404, the same as `GET /api/tasks/{id}`; this never applies with `task` empty. A refusal past that gives status 409 with `{"error": "..."}`, the same as a write endpoint: no live session for that agent, a backend with no way to bring a window to the front at all — a plain terminal window, or `ACS_BACKEND=none`, always refuses this way — or, for cmux, a title the workspace lookup could not settle on a single window for (nowhere in the list, or on more than one row at once); the error text names the title, and, for two rows, both references. `can_focus` on the session (`GET /api/tasks/{id}`, or `sessions` on `GET /api/project`) is false for a backend with no way to focus at all, so the page never shows the button in the first place; a title the fallback cannot settle is a 409 the button clears itself, same as any other refusal.
 
 ### `GET /`
 
@@ -194,7 +194,7 @@ One line at the bottom shows the latest event, live. Clicking it pulls up a pane
 
 ### Jump to a window
 
-A live session with a recorded backend reference gets a "jump to a window" button, at the end of its own line on the chip and in the drawer's own session row (see `can_focus`, `GET /api/tasks/{id}` above, and `POST /api/sessions/focus` above). Clicking it brings that session's own window to the front, on this machine, and changes nothing on the board. A refusal (status 409) shows the engine's own text beside the button that was clicked, the same as a refused move, but clears itself after a few seconds instead of waiting for the next click — nothing else about a focus button ever revisits it.
+A live session with a recorded backend reference gets a "jump to a window" button, at the end of its own line on the chip and in the drawer's own session row (see `can_focus`, `GET /api/tasks/{id}` above, and `POST /api/sessions/focus` above). Clicking it brings that session's own window to the front, on this machine, even once cmux has renumbered or reused the recorded reference and the button had to fall back to a title lookup to find it, and changes nothing on the board. A refusal (status 409) shows the engine's own text beside the button that was clicked, the same as a refused move, but clears itself after a few seconds instead of waiting for the next click — nothing else about a focus button ever revisits it.
 
 ![The drawer's own session row, with the "jump to window" button next to a live, cmux-backed session.](img/dashboard-focus-button-light-1600.png)
 

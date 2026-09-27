@@ -186,3 +186,23 @@ the URL's own `label=NAME:V1,V2` query parameters, one per name, instead
 of nowhere; a reload or a shared link keeps it.
 
 Adopt: nothing
+
+## PLACEHOLDER_VERSION (2026-09-27) — ACS-137: the jump button now falls back to the window title when its reference has gone stale
+
+`CmuxBackend.Focus`, the dashboard's "jump to a window" button, refused
+with "this reference no longer names the session's own workspace" once
+cmux renumbered or reused the session's recorded workspace reference,
+even though the session's own title still named a real window. Only
+`CmuxBackend.Close` had the fallback that looks the title up in cmux's
+own workspace list; Focus just refused.
+
+Focus now follows the same fallback: the recorded reference's own row
+still carries the title, Focus raises that window directly; otherwise it
+looks the title up in the listing, raising the one row that carries it.
+It still refuses, naming the title, once the lookup finds no row at all,
+or, naming every reference it found, once it finds more than one — never
+guessing which window is the session's own. `docs/agents.md`,
+`docs/dashboard-api.md` and `docs/troubleshooting.md` describe the
+fallback and its two remaining refusals.
+
+Adopt: nothing

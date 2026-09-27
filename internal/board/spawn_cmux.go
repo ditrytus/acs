@@ -209,32 +209,50 @@ func (c CmuxBackend) Find(ctx context.Context, title string) (string, bool, erro
 	return "", false, nil
 }
 
-// Focus selects ref's own workspace, raises the window that holds it
-// (ACS-97), then activates the cmux application itself through Launch
+// Focus selects the session's own workspace, raises the window that holds
+// it (ACS-97), then activates the cmux application itself through Launch
 // Services (ACS-111). Selecting alone changes cmux's own data but leaves
 // the human looking at whatever else was frontmost. Once a real click in
 // the browser gave it the focus, macOS also refuses cmux's own request to
 // raise itself, so focus-window alone is not enough either; "open -b" asks
 // Launch Services to activate cmux instead, which macOS grants even then.
 // --json on the select itself names the window, so the raise never needs a
-// listing of its own for that part. Focus does still ask cmux's own
-// workspace listing first, the same one [CmuxBackend.Close] reads, and
-// refuses with [ErrNotThisSession] when ref's own row does not carry
-// title: cmux reuses a closed workspace's number, and raising ref by
-// reference alone could otherwise bring a different session's window to
-// the front. On a platform with no Launch Services (anything but darwin),
-// Focus skips the activate step: the workspace still switches, only the
-// window does not come to the front on its own. See [Focuser].
+// listing of its own for that part.
+//
+// Focus asks cmux's own workspace listing first, the same one
+// [CmuxBackend.Close] reads, and follows the same fallback (ACS-137): when
+// ref's own row carries title, Focus selects ref directly. Otherwise it
+// looks title up in the same listing (see [cmuxWorkspaceListing.refsByTitle])
+// — cmux reuses a closed workspace's number, and a restart renumbers every
+// workspace, either way leaving title, not ref, as the session's actual
+// identity. One row carrying title: Focus selects that row instead of ref.
+// No row carries it: Focus refuses with [ErrNotThisSession], naming title.
+// More than one row carries it: Focus refuses the same way rather than
+// guess which one is the session's own, naming every reference it found.
+// Unlike [CmuxBackend.Close], a mismatch here is never final, so there is
+// no matching reason to guess.
+//
+// On a platform with no Launch Services (anything but darwin), Focus skips
+// the activate step: the workspace still switches, only the window does
+// not come to the front on its own. See [Focuser].
 func (c CmuxBackend) Focus(ctx context.Context, ref, title string) error {
 	listing, err := c.listWorkspacesJSON(ctx)
 	if err != nil {
 		return err
 	}
+	target := ref
 	if !titleMatches(listing.titleAt(ref), title) {
-		return ErrNotThisSession
+		switch matches := listing.refsByTitle(title); len(matches) {
+		case 0:
+			return fmt.Errorf("%w: no workspace is titled %q", ErrNotThisSession, title)
+		case 1:
+			target = matches[0]
+		default:
+			return fmt.Errorf("%w: %q titles more than one workspace (%s)", ErrNotThisSession, title, strings.Join(matches, ", "))
+		}
 	}
 
-	out, err := c.run(ctx, "select-workspace", "--workspace", ref, "--json")
+	out, err := c.run(ctx, "select-workspace", "--workspace", target, "--json")
 	if err != nil {
 		return err
 	}
@@ -335,14 +353,29 @@ func (l cmuxWorkspaceListing) titleAt(ref string) string {
 
 // refByTitle returns the reference of the first row in l whose custom title
 // is title, "" if none carries it; see [titleMatches] for how "carries it"
-// is decided.
+// is decided. [CmuxBackend.Close] takes the first match because closing is
+// final either way, so settling on one is strictly safer than leaving a
+// stale reference marked open forever. [CmuxBackend.Focus] instead uses
+// [cmuxWorkspaceListing.refsByTitle], since raising a window has no such
+// asymmetry: it can refuse instead of guessing.
 func (l cmuxWorkspaceListing) refByTitle(title string) string {
+	matches := l.refsByTitle(title)
+	if len(matches) == 0 {
+		return ""
+	}
+	return matches[0]
+}
+
+// refsByTitle returns the reference of every row in l whose custom title is
+// title, in listing order; see [titleMatches] for how a match is decided.
+func (l cmuxWorkspaceListing) refsByTitle(title string) []string {
+	var matches []string
 	for _, w := range l.Workspaces {
 		if titleMatches(w.CustomTitle, title) {
-			return w.Ref
+			matches = append(matches, w.Ref)
 		}
 	}
-	return ""
+	return matches
 }
 
 // titleMatches reports whether rowTitle, a row's own custom_title from

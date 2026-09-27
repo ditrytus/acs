@@ -283,17 +283,19 @@ type Backend interface {
 // session's own window to the front, for the dashboard's "jump to a
 // window" button (D23, ACS-75). [CmuxBackend] implements it, by checking
 // ref against title (the same reason [Backend.Close] takes title: a reused
-// reference must never raise a different session's window), then selecting
-// the session's own workspace and raising cmux's own window with it;
-// [TerminalBackend] and [NoneBackend] do not,
-// since neither has a way to bring a window to the front by reference — the
-// same reason neither can [Backend.Find] by title. [Project.Focus] and
-// [Project.CanFocus] type-assert a resolved [Backend] for this interface,
-// rather than adding it to [Backend] itself, so a backend that cannot focus
-// need not carry a method that always fails.
+// reference must never raise a different session's window), falling back to
+// title when ref no longer carries it (see [CmuxBackend.Focus]), then
+// selecting the session's own workspace and raising cmux's own window with
+// it; [TerminalBackend] and [NoneBackend] do not, since neither has a way
+// to bring a window to the front by reference — the same reason neither can
+// [Backend.Find] by title. [Project.Focus] and [Project.CanFocus]
+// type-assert a resolved [Backend] for this interface, rather than adding
+// it to [Backend] itself, so a backend that cannot focus need not carry a
+// method that always fails.
 type Focuser interface {
-	// Focus brings ref's own window or workspace to the front, but only
-	// when ref still carries title; see [CmuxBackend.Focus].
+	// Focus brings the window or workspace that carries title to the
+	// front, using ref directly when it still carries title itself; see
+	// [CmuxBackend.Focus].
 	Focus(ctx context.Context, ref, title string) error
 }
 
@@ -306,15 +308,14 @@ var ErrNoLiveSession = errors.New("no live session for that agent")
 // own backend does not implement [Focuser].
 var ErrCannotFocus = errors.New("this backend cannot bring a window to the front")
 
-// ErrNotThisSession is what [CmuxBackend.Focus] gives when ref no longer
-// carries the session's own title: cmux reuses a closed workspace's number,
-// so raising ref by its reference alone, with no title check, could bring a
-// different session's window to the front instead. [CmuxBackend.Close]
-// checks the same listing for the same reason, but looks title up under a
-// new reference instead of simply refusing — closing is final either way,
-// so finding the session's actual workspace is strictly safer than leaving
-// a stale reference marked open forever; focusing has no such asymmetry, so
-// it just refuses.
+// ErrNotThisSession is what [CmuxBackend.Focus] gives when title is nowhere
+// in the workspace listing, or sits on more than one row: cmux reuses a
+// closed workspace's number and a restart renumbers every workspace, either
+// way leaving title, not the recorded reference, as the session's actual
+// identity. [CmuxBackend.Focus] looks title up in the listing before giving
+// up, the same fallback [CmuxBackend.Close] uses; it only reaches this error
+// once that lookup itself found nothing to raise, or found more than one
+// candidate and declined to guess between them.
 var ErrNotThisSession = errors.New("this reference no longer names the session's own workspace")
 
 // Focus runs the backend's own focus operation for t's own live session of
