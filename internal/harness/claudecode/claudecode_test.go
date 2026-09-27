@@ -128,6 +128,42 @@ func TestLaunchOmitsTheModelWhenItIsEmpty(t *testing.T) {
 	}
 }
 
+// TestResumeAddsAResumeFlagRightAfterName proves Resume's own addition
+// over Launch: the same argv, with a --resume flag naming sessionID added
+// right after --name.
+func TestResumeAddsAResumeFlagRightAfterName(t *testing.T) {
+	got, err := New().Resume(harness.LaunchPlan{
+		SessionName:    "acs-test-coordinator",
+		Model:          "sonnet",
+		PermissionMode: "auto",
+		PromptFile:     "/prompts/x.md",
+		Message:        "start here",
+	}, "claude-session-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"claude", "--name", "acs-test-coordinator", "--resume", "claude-session-1", "--model", "sonnet",
+		"--permission-mode", "auto", "--disallowedTools", "AskUserQuestion",
+		"--append-system-prompt-file", "/prompts/x.md", "start here"}
+	if !slices.Equal(argv(got), want) {
+		t.Errorf("argv = %v, want %v", argv(got), want)
+	}
+	if i := slices.IndexFunc(got, func(a harness.Arg) bool { return a.Value == "--resume" }); i < 0 || !got[i].Literal {
+		t.Error("--resume must be a literal word")
+	} else if got[i+1].Value != "claude-session-1" || got[i+1].Literal {
+		t.Errorf("--resume value = %+v, want the quoted session ID", got[i+1])
+	}
+}
+
+// TestResumeNeverRefusesASessionID proves Claude Code always accepts
+// --resume: Resume never returns [harness.ErrResumeNotSupported].
+func TestResumeNeverRefusesASessionID(t *testing.T) {
+	_, err := New().Resume(harness.LaunchPlan{SessionName: "s", PermissionMode: "auto", PromptFile: "p", Message: "m"}, "any-id")
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 // TestLaunchRemovesTheInWindowQuestionToolByDefault covers the prevent half
 // of ACS-38: every session Launch starts owns a task, so, unless its agent
 // type sets questions: window (ACS-95), the only way it can ask a human

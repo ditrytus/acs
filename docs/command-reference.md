@@ -267,18 +267,40 @@ always, or a different one the profile declares, such as an architect.
 Human only, and only from a real terminal — refuses when the calling
 shell belongs to an agent session. Refuses a task-scope agent type too,
 since there is no task for it to own. Unlike `acs spawn`, it never finds
-and reuses a live session silently: a second `acs start TYPE` refuses,
-naming the session it already recorded. `--permission-mode` picks the
-session's permission mode; the default depends on the harness.
-`--force-new` skips the live-session check, for a session that hangs.
-`ACS_BACKEND=cmux|terminal|none` overrides the backend `acs start` would
-otherwise pick by machine, the way it does for `acs spawn`. See
-[Start a new project](start-a-project.md#start-the-coordinator) and
+and reuses a session silently while its window is still open: with a
+live session on record, and the backend still finding its workspace by
+title, a second `acs start TYPE` refuses outright, naming the session it
+already recorded.
+
+With no such workspace instead — its window is gone, but the log still
+calls the session live — `acs start` resumes it: with a harness session
+ID on record for it, it asks the harness to continue that session, in
+the same environment and cwd a fresh start would use, and reports
+`resumed`; with no such ID, it starts a wholly new session in its place,
+and reports a note on stderr saying why. A harness that cannot resume the
+recorded ID is a refusal instead, naming `--force-new` as the way past
+it. `--permission-mode` picks the session's permission mode; the default
+depends on the harness. `--force-new` skips the live check, the
+workspace check and the resume, and starts a session regardless, for one
+that hangs. `ACS_BACKEND=cmux|terminal|none` overrides the backend `acs
+start` would otherwise pick by machine, the way it does for `acs spawn`.
+See [Start a new project](start-a-project.md#start-the-coordinator) and
 [Agents](agents.md#starting-the-coordinator).
 
 ```
 $ ACS_BACKEND=none acs start coordinator
 acs-demo-coordinator: not started (ACS_BACKEND=none) none:1 on none (harness claude-code)
+```
+
+A later `acs start coordinator`, once that first session's own
+`session.started` hook event is on record, resumes it instead of
+starting a new one, since `ACS_BACKEND=none` never opens a real
+workspace for the backend to find:
+
+```
+$ ACS_BACKEND=none acs start coordinator
+acs-demo-coordinator: not resumed (ACS_BACKEND=none) none:1 on none (harness claude-code)
+acs start: resumed harness session 3f1a2b9c-...
 ```
 
 ## `acs dashboard`

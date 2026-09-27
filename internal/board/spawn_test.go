@@ -38,6 +38,28 @@ func (fakeHarness) Launch(plan harness.LaunchPlan) ([]harness.Arg, error) {
 	}, nil
 }
 
+// Resume returns [harness.ErrResumeNotSupported] for sessionID
+// "no-such-session", standing in for a harness that cannot resume a
+// particular session, and fakeHarness's usual argv, with a --resume flag
+// added, for any other sessionID.
+func (fakeHarness) Resume(plan harness.LaunchPlan, sessionID string) ([]harness.Arg, error) {
+	if sessionID == fakeHarnessUnresumableSession {
+		return nil, harness.ErrResumeNotSupported
+	}
+	return []harness.Arg{
+		{Value: "fake-agent", Literal: true},
+		{Value: "--session", Literal: true},
+		{Value: plan.SessionName},
+		{Value: "--resume", Literal: true},
+		{Value: sessionID},
+	}, nil
+}
+
+// fakeHarnessUnresumableSession is the sessionID [fakeHarness.Resume]
+// treats as one it cannot resume, for a test of [harness.ErrResumeNotSupported]'s
+// own path through [Project.Start].
+const fakeHarnessUnresumableSession = "no-such-session"
+
 func (fakeHarness) ValidateModel(string) error { return nil }
 
 func (fakeHarness) PermissionModes() []string { return []string{"only-mode"} }

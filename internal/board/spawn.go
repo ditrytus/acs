@@ -91,6 +91,15 @@ type SpawnPlan struct {
 	// fresh from Anchor and wants its existing sessions in it too. Empty
 	// when Group is "".
 	GroupMembers []string
+
+	// ResumeSessionID is the harness session ID that [Project.decideAndStart]
+	// found for a project-scope agent type's own live session with no
+	// workspace the backend can find by title (ACS-107): the harness
+	// launches the session plan describes through [harness.Harness.Resume]
+	// instead of [harness.Harness.Launch], continuing that session's own
+	// conversation. Empty for every other spawn, task or project, which
+	// always launches fresh.
+	ResumeSessionID string
 }
 
 // SpawnCwd resolves the working directory for the session that owns the
@@ -438,6 +447,21 @@ type SpawnResult struct {
 	// [Project.decideAndSpawn]'s own instance: reuse path just recorded a
 	// Reused [SessionSpawned] event over it. See [lastOpenSessionRef].
 	PrevRef string
+
+	// Resumed is true when [Project.decideAndStart] started this session
+	// over an existing harness session's own conversation instead of a
+	// wholly new one; SessionID is that harness session's own ID. Both are
+	// always zero for a task's own [Project.Spawn], which never resumes.
+	Resumed   bool
+	SessionID string
+
+	// Note is a non-fatal, informational message about how Start decided
+	// to start this session, "" when there is nothing to say: for example,
+	// the project's own live session has no workspace the backend can find
+	// by title, but the log holds no harness session ID to resume either,
+	// so Start began a wholly new session in its place. Unlike Warning,
+	// Note describes an ordinary, expected choice, not a problem.
+	Note string
 }
 
 // sessionLiveTimeout is how long a session.spawned event with no
@@ -848,6 +872,10 @@ func writeSpawnFiles(root string, plan SpawnPlan) error {
 // harness returns for it. A flag or a program name (a [harness.Arg] with
 // Literal set) is written as-is; a value is quoted.
 //
+// With plan.ResumeSessionID set, launcherScript asks the harness to
+// continue that session ([harness.Harness.Resume]) instead of starting a
+// wholly new one ([harness.Harness.Launch]); see [Project.decideAndStart].
+//
 // When plan.CompactAt is set, launcherScript asks the harness for the
 // environment variable that lowers its own auto-compact threshold to it
 // ([harness.Harness.CompactAtEnv]) and exports that too, alongside plan's
@@ -858,7 +886,7 @@ func launcherScript(plan SpawnPlan) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	argv, err := h.Launch(harness.LaunchPlan{
+	launchPlan := harness.LaunchPlan{
 		SessionName:      plan.SessionName,
 		Title:            plan.Title,
 		Cwd:              plan.Cwd,
@@ -867,7 +895,13 @@ func launcherScript(plan SpawnPlan) (string, error) {
 		PromptFile:       plan.PromptFile,
 		Message:          plan.Message,
 		KeepQuestionTool: plan.KeepQuestionTool,
-	})
+	}
+	var argv []harness.Arg
+	if plan.ResumeSessionID != "" {
+		argv, err = h.Resume(launchPlan, plan.ResumeSessionID)
+	} else {
+		argv, err = h.Launch(launchPlan)
+	}
 	if err != nil {
 		return "", err
 	}

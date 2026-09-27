@@ -17,20 +17,21 @@ import (
 // [claudecode.Name].
 type stubHarness struct{ name string }
 
-func (s stubHarness) Name() string                                      { return s.name }
-func (stubHarness) Launch(harness.LaunchPlan) ([]harness.Arg, error)    { return nil, nil }
-func (stubHarness) ValidateModel(string) error                          { return nil }
-func (stubHarness) PermissionModes() []string                           { return nil }
-func (stubHarness) DefaultPermissionMode() string                       { return "" }
-func (stubHarness) ValidatePermissionMode(string) error                 { return nil }
-func (stubHarness) DetectSession(func(string) string) (string, bool)    { return "", false }
-func (stubHarness) HookDir(harness.HookKind) (string, error)            { return "", nil }
-func (stubHarness) HookScriptName() string                              { return "" }
-func (stubHarness) DefaultHookDir() (string, error)                     { return "", nil }
-func (stubHarness) HookScript(harness.HookKind) ([]byte, error)         { return nil, nil }
-func (stubHarness) IsHookScript([]byte) bool                            { return false }
-func (stubHarness) PromptSection(promptkind.Kind, bool) (string, error) { return "", nil }
-func (stubHarness) HasQuestionTool() bool                               { return false }
+func (s stubHarness) Name() string                                           { return s.name }
+func (stubHarness) Launch(harness.LaunchPlan) ([]harness.Arg, error)         { return nil, nil }
+func (stubHarness) Resume(harness.LaunchPlan, string) ([]harness.Arg, error) { return nil, nil }
+func (stubHarness) ValidateModel(string) error                               { return nil }
+func (stubHarness) PermissionModes() []string                                { return nil }
+func (stubHarness) DefaultPermissionMode() string                            { return "" }
+func (stubHarness) ValidatePermissionMode(string) error                      { return nil }
+func (stubHarness) DetectSession(func(string) string) (string, bool)         { return "", false }
+func (stubHarness) HookDir(harness.HookKind) (string, error)                 { return "", nil }
+func (stubHarness) HookScriptName() string                                   { return "" }
+func (stubHarness) DefaultHookDir() (string, error)                          { return "", nil }
+func (stubHarness) HookScript(harness.HookKind) ([]byte, error)              { return nil, nil }
+func (stubHarness) IsHookScript([]byte) bool                                 { return false }
+func (stubHarness) PromptSection(promptkind.Kind, bool) (string, error)      { return "", nil }
+func (stubHarness) HasQuestionTool() bool                                    { return false }
 func (stubHarness) ParseHook(harness.HookKind, []byte) (harness.HookData, error) {
 	return harness.HookData{}, nil
 }

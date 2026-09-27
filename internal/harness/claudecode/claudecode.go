@@ -63,10 +63,29 @@ func (claudeCode) Name() string { return Name }
 // plan.KeepQuestionTool is true: the session's own agent type sets
 // questions: window, and keeps it instead.
 func (claudeCode) Launch(plan harness.LaunchPlan) ([]harness.Arg, error) {
+	return claudeArgv(plan, "")
+}
+
+// Resume returns the argv that runs claude with a --resume flag for
+// sessionID, otherwise identical to [claudeCode.Launch]'s own flags:
+// Claude Code continues sessionID's own conversation instead of starting
+// a new one. It always succeeds: Claude Code always accepts --resume, so
+// Resume never returns [harness.ErrResumeNotSupported].
+func (claudeCode) Resume(plan harness.LaunchPlan, sessionID string) ([]harness.Arg, error) {
+	return claudeArgv(plan, sessionID)
+}
+
+// claudeArgv is [claudeCode.Launch]'s and [claudeCode.Resume]'s shared
+// worker. resumeID is "" for a fresh session; otherwise it adds a
+// --resume flag right after --name, the session Resume continues.
+func claudeArgv(plan harness.LaunchPlan, resumeID string) ([]harness.Arg, error) {
 	lit := func(s string) harness.Arg { return harness.Arg{Value: s, Literal: true} }
 	val := func(s string) harness.Arg { return harness.Arg{Value: s} }
 
 	argv := []harness.Arg{lit("claude"), lit("--name"), val(plan.SessionName)}
+	if resumeID != "" {
+		argv = append(argv, lit("--resume"), val(resumeID))
+	}
 	if plan.Model != "" {
 		argv = append(argv, lit("--model"), val(plan.Model))
 	}

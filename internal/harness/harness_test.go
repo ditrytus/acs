@@ -10,12 +10,13 @@ import (
 
 type stubHarness struct{ name, session string }
 
-func (s stubHarness) Name() string                      { return s.name }
-func (stubHarness) Launch(LaunchPlan) ([]Arg, error)    { return nil, nil }
-func (stubHarness) ValidateModel(string) error          { return nil }
-func (stubHarness) PermissionModes() []string           { return nil }
-func (stubHarness) DefaultPermissionMode() string       { return "" }
-func (stubHarness) ValidatePermissionMode(string) error { return nil }
+func (s stubHarness) Name() string                           { return s.name }
+func (stubHarness) Launch(LaunchPlan) ([]Arg, error)         { return nil, nil }
+func (stubHarness) Resume(LaunchPlan, string) ([]Arg, error) { return nil, nil }
+func (stubHarness) ValidateModel(string) error               { return nil }
+func (stubHarness) PermissionModes() []string                { return nil }
+func (stubHarness) DefaultPermissionMode() string            { return "" }
+func (stubHarness) ValidatePermissionMode(string) error      { return nil }
 func (s stubHarness) DetectSession(getenv func(string) string) (string, bool) {
 	if getenv(s.name+"_SESSION") == "" {
 		return "", false

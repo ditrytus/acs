@@ -21,10 +21,13 @@ type noCompactHarness struct{}
 
 func (noCompactHarness) Name() string                                     { return "no-compact-harness" }
 func (noCompactHarness) Launch(harness.LaunchPlan) ([]harness.Arg, error) { return nil, nil }
-func (noCompactHarness) ValidateModel(string) error                       { return nil }
-func (noCompactHarness) PermissionModes() []string                        { return []string{"auto"} }
-func (noCompactHarness) DefaultPermissionMode() string                    { return "auto" }
-func (noCompactHarness) ValidatePermissionMode(string) error              { return nil }
+func (noCompactHarness) Resume(harness.LaunchPlan, string) ([]harness.Arg, error) {
+	return nil, nil
+}
+func (noCompactHarness) ValidateModel(string) error          { return nil }
+func (noCompactHarness) PermissionModes() []string           { return []string{"auto"} }
+func (noCompactHarness) DefaultPermissionMode() string       { return "auto" }
+func (noCompactHarness) ValidatePermissionMode(string) error { return nil }
 func (noCompactHarness) DetectSession(func(string) string) (string, bool) {
 	return "", false
 }
