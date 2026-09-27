@@ -39,19 +39,28 @@ const maxConsecutiveRefusals = 10
 // ([Project.recordSessionStart]) — the only two cases the caller must
 // otherwise never print anything for.
 //
-// Hook does nothing, and returns nil, nil, unless ACS_BOARD and ACS_AGENT
-// are both set. ACS_TASK is optional: with it set, the event's subject is
-// the task it names, and a stale one that no longer exists is quietly out
-// of scope, like before; with no ACS_TASK, the caller is a project session
-// (the coordinator, or another project-scope agent type), and the event's
-// subject is the project.
+// With ACS_BOARD and ACS_AGENT both set, the event's actor is ACS_AGENT and
+// its session the harness's own session ID, exactly as always; ACS_TASK is
+// optional, the same way it always was: set, the event's subject is the
+// task it names, and a stale one that no longer exists is quietly out of
+// scope; empty, the caller is a project session, and the event's subject is
+// the project.
+//
+// With either one unset — a session resumed by hand, outside the launcher
+// that exports them — Hook instead reads the session ID from the hook's own
+// input and looks for a [SessionRecord] that a fresh start of the same
+// session already wrote while its own environment was present
+// ([findRecordedSession]): found, Hook acts as that record's own agent and
+// task, against its own board, in place of the caller's environment; not
+// found, Hook does nothing and returns nil, nil, the same as it always has
+// for a hook with nothing to go on.
 func Hook(getenv func(string) string, kind harness.HookKind, stdin []byte) ([]byte, error) {
 	boardDir, task, agent := getenv("ACS_BOARD"), getenv("ACS_TASK"), getenv("ACS_AGENT")
-	if boardDir == "" || agent == "" {
-		return nil, nil
-	}
 	h, sessionID, found := harness.Detect(getenv)
 	if !found {
+		if boardDir == "" || agent == "" {
+			return nil, nil
+		}
 		return nil, fmt.Errorf("acs hook: no registered harness recognizes this session")
 	}
 	data, err := h.ParseHook(kind, stdin)
@@ -62,7 +71,20 @@ func Hook(getenv func(string) string, kind harness.HookKind, stdin []byte) ([]by
 		data.SessionID = sessionID
 	}
 
-	root, err := FindRoot(boardDir, getenv)
+	envPresent := boardDir != "" && agent != ""
+	root := boardDir
+	if !envPresent {
+		rec, ok, err := findRecordedSession(getenv, boardDir, data.Cwd, data.SessionID)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			return nil, nil
+		}
+		root, agent, task = rec.Board, rec.Agent, rec.Task
+	}
+
+	root, err = FindRoot(root, getenv)
 	if err != nil {
 		return nil, err
 	}
@@ -79,9 +101,24 @@ func Hook(getenv func(string) string, kind harness.HookKind, stdin []byte) ([]by
 	case kind == harness.HookStop && p.Profile.Agents[agent].Watch:
 		return p.recordWatchedStop(h, a, task, data, stdin)
 	case kind == harness.HookSessionStart:
-		return p.recordSessionStart(getenv, a, task, data)
+		return p.recordSessionStart(getenv, a, task, data, envPresent)
+	case kind == harness.HookSessionEnd:
+		return nil, p.recordSessionEnd(a, task, data)
 	}
 	return nil, p.RecordHook(a, task, kind, data)
+}
+
+// recordSessionEnd handles a SessionEnd hook: it records the ordinary
+// session.ended event first, exactly like any other hook kind, and then
+// removes a's own [SessionRecord], if [Project.recordSessionStart] wrote
+// one at this session's own start, so that a session resumed by hand after
+// this point finds none and stays quiet, the same as one that was never
+// started through acs at all.
+func (p *Project) recordSessionEnd(a Actor, task string, data harness.HookData) error {
+	if err := p.RecordHook(a, task, harness.HookSessionEnd, data); err != nil {
+		return err
+	}
+	return p.removeSessionRecord(a.Session)
 }
 
 // recordWatchedStop handles a Stop hook for a session whose agent type

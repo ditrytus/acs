@@ -12,6 +12,36 @@ The exit code is 1 in every case, printed as `acs COMMAND: message`; see
 | `ACS_AGENT "NAME" is not known (known: ...)` | `ACS_AGENT` names something the profile has no agent type for. | Fix the value, or add the agent type to the profile. |
 | `ACS_AGENT cannot be "system", because only the engine acts as the system` | `system` is reserved for moves `acs poll` makes on its own. | Do not set `ACS_AGENT=system`. |
 
+## A session resumed by hand
+
+A session resumed by hand does not go through `acs start` or a task's
+own spawn. It starts with no `ACS_AGENT` and no `ACS_BOARD` in its own
+environment. Only the launcher that starts a session sets them. A resume
+by hand goes straight to the harness instead.
+
+A human can set `ACS_AGENT` in the session's own shell. Its own `acs`
+commands then still work (see [Identity](#identity) above). A hook is
+different. It runs from the harness's own dispatcher, not from that
+shell. A variable set there by hand does not reach it.
+
+`acs hook` copes with this on its own. At a session's first start, with
+the environment present, it writes a small record of itself. The record
+goes under `prompts/sessions`, one file per session ID. It names the
+session's agent type, its board, its task, and the project's own name.
+
+A later hook of the same session, with `ACS_AGENT` or `ACS_BOARD`
+missing, reads that record instead. It then records again, exactly as
+before.
+
+`acs whoami` does the same. Run it with no `ACS_AGENT` set. It then
+names the record's own agent. It says so in its own line: `NAME on
+project PROJECT (from a session record; ACS_AGENT is not set in the
+environment)`.
+
+Nothing here helps a session that never started through `acs` at all.
+With no record and no environment, a hook still does nothing, as always.
+See [Hooks](agents.md#hooks).
+
 ## Moving a task
 
 | Message | Meaning | Do this |

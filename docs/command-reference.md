@@ -692,10 +692,15 @@ acs whoami
 ```
 
 Prints the actor `acs` detects for the caller, and the project's name.
+With `ACS_AGENT` empty in a harness session that has a session record
+(see [Hooks](agents.md#hooks)), it acts as that record's own agent
+instead, and says so.
 
 ```
 $ acs whoami
 human (from session 77982911) on project demo
+$ acs whoami
+developer on project demo (from a session record; ACS_AGENT is not set in the environment)
 ```
 
 ## `acs hook`
@@ -726,7 +731,9 @@ acs hooks uninstall [--dir DIR]
 Installs, inspects, or removes the harness's hook drop-ins in `DIR` (the
 harness's own drop-in directory, by default). With a project root, also
 links each executable in the project's own `hooks/` directory next to
-them.
+them. `status` reports `outdated` for a drop-in an earlier version of acs
+installed. `install` rewrites an `outdated` drop-in the same way it
+writes a missing one.
 
 ```
 $ acs hooks status

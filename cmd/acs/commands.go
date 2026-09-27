@@ -1106,6 +1106,9 @@ func checkProject(dir string) error {
 	if err := warnStaleWaitRecords(p); err != nil {
 		return err
 	}
+	if err := warnStaleSessionRecords(p, s); err != nil {
+		return err
+	}
 	return nil
 }
 
@@ -1238,6 +1241,22 @@ func warnStaleWaitRecords(p *board.Project) error {
 	return nil
 }
 
+// warnStaleSessionRecords prints one warning to stderr for each stale
+// [board.SessionRecord] that [board.Project.PruneSessionRecords] finds and
+// removes under prompts/sessions: a session that ended without ever
+// removing its own record, a version of `acs hook` that crashed between the
+// event and the file, or a machine that slept through it.
+func warnStaleSessionRecords(p *board.Project, s *board.State) error {
+	removed, err := p.PruneSessionRecords(s)
+	if err != nil {
+		return err
+	}
+	for _, name := range removed {
+		fmt.Fprintf(os.Stderr, "acs check: warning: %s/%s/%s: stale session record removed (its session already ended)\n", board.PromptDir, board.SessionRecordDir, name)
+	}
+	return nil
+}
+
 func runProfile(dir string, args []string) error {
 	if len(args) == 0 {
 		return errors.New("usage: acs profile migrate FILE | acs profile show [--merged] [--origin]")
@@ -1334,9 +1353,17 @@ func runWhoami(dir string, args []string) error {
 	if err := parseNone(newFlags("whoami"), args); err != nil {
 		return err
 	}
-	p, a, err := loadWithActor(dir)
+	p, err := load(dir)
 	if err != nil {
 		return err
+	}
+	a, fromRecord, err := board.DetectActorOrRecord(p, os.Getenv)
+	if err != nil {
+		return err
+	}
+	if fromRecord {
+		fmt.Printf("%s on project %s (from a session record; ACS_AGENT is not set in the environment)\n", a, p.Config.Name)
+		return nil
 	}
 	fmt.Printf("%s on project %s\n", a, p.Config.Name)
 	return nil

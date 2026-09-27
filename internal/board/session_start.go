@@ -133,15 +133,25 @@ func (p *Project) waitStatusLine(a Actor) string {
 
 // recordSessionStart handles a SessionStart hook: it always records the
 // ordinary session.started event first, exactly like any other hook kind,
-// and only then, for a start that continues a conversation the session
-// already had (a resume, a compaction or a clear — never a fresh start,
-// which has nothing to catch up on), returns [Project.sessionStartBlock]'s
-// own text for the caller to print: the second exception to "a hook prints
-// nothing" ([harness.RefuseStop]'s refusal, in [Project.stopGuard], is the
-// first).
-func (p *Project) recordSessionStart(getenv func(string) string, a Actor, task string, data harness.HookData) ([]byte, error) {
+// then, with envPresent true, writes a's own [SessionRecord] so that a
+// later hook of this same session, resumed by hand with no environment,
+// can still find out who it is ([findRecordedSession]) — envPresent false
+// means Hook itself only reached this point by way of an existing record,
+// which already holds the same facts, so writing it again would add
+// nothing. Only then, for a start that continues a conversation the
+// session already had (a resume, a compaction or a clear — never a fresh
+// start, which has nothing to catch up on), it returns
+// [Project.sessionStartBlock]'s own text for the caller to print: the
+// second exception to "a hook prints nothing" ([harness.RefuseStop]'s
+// refusal, in [Project.stopGuard], is the first).
+func (p *Project) recordSessionStart(getenv func(string) string, a Actor, task string, data harness.HookData, envPresent bool) ([]byte, error) {
 	if err := p.RecordHook(a, task, harness.HookSessionStart, data); err != nil {
 		return nil, err
+	}
+	if envPresent {
+		if err := p.writeSessionRecord(a, task); err != nil {
+			return nil, err
+		}
 	}
 	text, ok := p.sessionStartBlock(getenv, a, task, data.StartReason)
 	if !ok {

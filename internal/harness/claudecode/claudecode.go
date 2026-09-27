@@ -259,8 +259,10 @@ func (claudeCode) DefaultHookDir() (string, error) {
 }
 
 // HookScript renders the drop-in script for kind from [hookScriptTemplate]:
-// it swallows stdin and exits 0 if ACS_TASK is empty, and otherwise runs
-// `acs hook KIND`, silenced, and always exits 0.
+// it always runs `acs hook KIND`, whatever the environment, and always
+// exits 0. `acs hook` itself, not this script, decides whether it has
+// enough to act on — the environment, or a session record that a session
+// with its own environment already wrote — and stays quiet with neither.
 func (claudeCode) HookScript(kind harness.HookKind) ([]byte, error) {
 	if _, ok := hookDirs[kind]; !ok {
 		return nil, fmt.Errorf("hook kind %q is not known", kind)

@@ -244,6 +244,44 @@ func TestRunHooksInstallLinksAProjectsOwnHooksViaDashC(t *testing.T) {
 	}
 }
 
+// TestRunWhoamiActsFromASessionRecordWithNoACSAgent covers `acs whoami`'s
+// own side of acceptance criterion 4 (D14/ACS-134): once a SessionStart hook
+// has run with the environment present, a later `acs whoami` in the same
+// session, with ACS_AGENT and ACS_BOARD gone but the harness's own session
+// ID still there, acts as the record's own agent and says so.
+func TestRunWhoamiActsFromASessionRecordWithNoACSAgent(t *testing.T) {
+	clearHookEnv(t)
+	t.Setenv("HOME", t.TempDir())
+	_, root := newWaitProject(t)
+
+	t.Setenv("ACS_BOARD", root)
+	t.Setenv("ACS_AGENT", "coordinator")
+	t.Setenv("CLAUDECODE", "1")
+	t.Setenv("CLAUDE_CODE_SESSION_ID", "s-hand-1")
+	stdin := `{"session_id":"s-hand-1","cwd":"` + root + `","hook_event_name":"SessionStart","source":"startup"}`
+	if _, err := doHook("", "session-start", []byte(stdin)); err != nil {
+		t.Fatal(err)
+	}
+
+	// A resume by hand: the launcher's own variables are gone, but the
+	// harness still sets its own.
+	t.Setenv("ACS_BOARD", "")
+	t.Setenv("ACS_AGENT", "")
+
+	out, err := captureStdout(t, func() error {
+		if code := runCommand(root, []string{"whoami"}); code != 0 {
+			t.Errorf("exit code = %d, want 0", code)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "coordinator") || !strings.Contains(out, "from a session record") {
+		t.Errorf("stdout = %q, want the coordinator acting from a session record", out)
+	}
+}
+
 func TestRunHookLogsFailuresToTheHookLog(t *testing.T) {
 	clearHookEnv(t)
 	home := t.TempDir()

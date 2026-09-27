@@ -218,11 +218,12 @@ turn ending, a session ending, or a session waiting for a human inside
 its own window, for example at a permission prompt. `acs hook EVENT`
 records the matching ACS event — `session.started`, `session.stopped`,
 `session.ended` or `session.waiting` — reading the harness's own JSON
-from standard input. It does nothing unless `ACS_BOARD` and `ACS_AGENT`
-are both set. `ACS_TASK` is optional: with it set, the event is about
-that task, as usual; without it, the caller is a project-scope session
-(the coordinator, say, working the project rather than one task), and
-the event's subject is the project instead. It always exits 0, because a
+from standard input. With `ACS_BOARD` and `ACS_AGENT` both set, `acs
+hook` records the event exactly as before. `ACS_TASK` is optional: with
+it set, the event is about that task, as
+usual; without it, the caller is a project-scope session (the
+coordinator, say, working the project rather than one task), and the
+event's subject is the project instead. It always exits 0, because a
 hook must never stop or slow the session that calls it; an error goes to
 `~/.cache/acs/hook.log` instead. It prints nothing to its own standard
 output in almost every case — the two exceptions are a watching
@@ -234,8 +235,27 @@ hook that continues a conversation the session already had (see
 `DIR`, the harness's own dispatcher directory by default. With a project
 root, it also links each executable under that project's own `hooks/`
 directory next to them, so a project can add its own hook behavior.
-`acs hooks status` shows what is installed; `acs hooks uninstall` removes
-only what `install` put there.
+`acs hooks status` shows what is installed, and reports `outdated` for a
+drop-in an earlier version of acs installed. `acs hooks uninstall`
+removes only what `install` put there.
+
+A drop-in always calls `acs hook EVENT`, whatever its own environment.
+With `ACS_BOARD` or `ACS_AGENT` missing — a session resumed by hand,
+outside the launcher that sets them — `acs hook` takes a different
+path. It reads the session ID from the hook's own input. It then looks
+for a record of that session under `prompts/sessions`, next to the
+prompt references it already keeps.
+
+A `session-start` hook writes that record, one file per session ID,
+while its own environment is present. A `session-end` hook removes it
+again. Once it finds one, `acs hook` acts as the record's own agent and
+task. It uses these in place of the environment. With no record, it
+does nothing, the same as always with nothing to go on.
+
+`acs check` removes a record like this. It comes from a session that
+ended but did not remove its own record — a crash, a kill, or a machine
+that slept. It already sweeps a stale wait record the same way. See
+[A session resumed by hand](troubleshooting.md#a-session-resumed-by-hand).
 
 ## Watching
 

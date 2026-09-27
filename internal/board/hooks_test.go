@@ -436,3 +436,189 @@ func TestHookGivesUpWhenTheLockIsHeld(t *testing.T) {
 		t.Fatal("RecordHook must fail while the log is locked")
 	}
 }
+
+// noACSEnv builds a getenv function that carries the harness's own
+// variables but none of ACS_BOARD, ACS_AGENT or ACS_TASK: a session resumed
+// by hand, outside the launcher that exports them.
+func noACSEnv(session string) func(string) string {
+	return hookEnv(map[string]string{
+		"CLAUDECODE":             "1",
+		"CLAUDE_CODE_SESSION_ID": session,
+	})
+}
+
+// TestHookActsFromARecordWithNoEnvironment proves acceptance criterion 1: a
+// hook with no environment and a [SessionRecord] acts as the recorded
+// session, both its actor and its task. The record itself comes from a real
+// SessionStart hook run with the environment present, the same one
+// [Project.recordSessionStart] writes at a real session's own start.
+func TestHookActsFromARecordWithNoEnvironment(t *testing.T) {
+	p := personal(t)
+	task := mustCreate(t, p, "work")
+	mustMove(t, p, coordinator, task.ID, "in-progress")
+	full := fullHookEnv(p, task.ID, "developer")
+
+	startStdin := fmt.Sprintf(`{"session_id":"s-hook-1","cwd":%q,"hook_event_name":"SessionStart","source":"startup"}`, p.Root)
+	if _, err := Hook(hookEnv(full), harness.HookSessionStart, []byte(startStdin)); err != nil {
+		t.Fatal(err)
+	}
+
+	stopStdin := fmt.Sprintf(`{"session_id":"s-hook-1","cwd":%q,"hook_event_name":"Stop","last_assistant_message":"done"}`, p.Root)
+	if _, err := Hook(noACSEnv("s-hook-1"), harness.HookStop, []byte(stopStdin)); err != nil {
+		t.Fatal(err)
+	}
+
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tt, err := s.Task(task.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	last := tt.Events[len(tt.Events)-1]
+	if last.ShortType() != TypeSessionStopped || last.Actor != "developer" || last.ActorSession != "s-hook-1" {
+		t.Fatalf("last event = %+v, want a session.stopped for developer/s-hook-1", last)
+	}
+}
+
+// TestHookProjectSessionActsFromARecordWithNoEnvironment covers the same
+// fallback for a project-scope session (no ACS_TASK at all): the recorded
+// event's subject stays the project, exactly as it would with the
+// environment present.
+func TestHookProjectSessionActsFromARecordWithNoEnvironment(t *testing.T) {
+	p := personal(t)
+	full := fullHookEnv(p, "", "coordinator")
+
+	startStdin := fmt.Sprintf(`{"session_id":"s-hook-2","cwd":%q,"hook_event_name":"SessionStart","source":"startup"}`, p.Root)
+	if _, err := Hook(hookEnv(full), harness.HookSessionStart, []byte(startStdin)); err != nil {
+		t.Fatal(err)
+	}
+
+	endStdin := fmt.Sprintf(`{"session_id":"s-hook-2","cwd":%q,"hook_event_name":"SessionEnd","reason":"other"}`, p.Root)
+	if _, err := Hook(noACSEnv("s-hook-2"), harness.HookSessionEnd, []byte(endStdin)); err != nil {
+		t.Fatal(err)
+	}
+
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	last := s.Events[len(s.Events)-1]
+	if last.ShortType() != TypeSessionEnded || last.Subject != "" || last.Actor != "coordinator" || last.ActorSession != "s-hook-2" {
+		t.Fatalf("last event = %+v, want a session.ended for the project", last)
+	}
+}
+
+// TestHookWithNoEnvironmentAndNoRecordWritesNothing proves the other half
+// of acceptance criterion 1: with neither the environment nor a record, a
+// hook still does nothing, the same as it always has.
+func TestHookWithNoEnvironmentAndNoRecordWritesNothing(t *testing.T) {
+	p := personal(t)
+	stdin := fmt.Sprintf(`{"session_id":"s-never-started","cwd":%q}`, p.Root)
+	if _, err := Hook(noACSEnv("s-never-started"), harness.HookStop, []byte(stdin)); err != nil {
+		t.Errorf("err = %v, want nil", err)
+	}
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(s.Events) != 1 { // project.created only
+		t.Fatalf("got %d events, want no hook event with no record and no environment: %v", len(s.Events), s.Events)
+	}
+}
+
+// TestSessionStartWritesASessionRecord covers the write side of
+// [SessionRecord]: a SessionStart hook with the environment present writes
+// one under [SessionRecordDir], keyed by the session ID, naming its own
+// agent, board, task and project.
+func TestSessionStartWritesASessionRecord(t *testing.T) {
+	p := personal(t)
+	task := mustCreate(t, p, "work")
+	mustMove(t, p, coordinator, task.ID, "in-progress")
+	env := fullHookEnv(p, task.ID, "developer")
+
+	stdin := fmt.Sprintf(`{"session_id":"s-hook-3","cwd":%q,"hook_event_name":"SessionStart","source":"startup"}`, p.Root)
+	if _, err := Hook(hookEnv(env), harness.HookSessionStart, []byte(stdin)); err != nil {
+		t.Fatal(err)
+	}
+
+	rec, ok, err := readSessionRecord(p.Root, "s-hook-3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !ok {
+		t.Fatal("no session record was written")
+	}
+	if rec.Agent != "developer" || rec.Board != p.Root || rec.Task != task.ID || rec.Name != p.Config.Name {
+		t.Errorf("record = %+v, want agent developer, board %s, task %s, name %s", rec, p.Root, task.ID, p.Config.Name)
+	}
+}
+
+// TestSessionEndRemovesTheSessionRecord proves acceptance criterion 1's
+// third case: session-end removes the record a session-start wrote.
+func TestSessionEndRemovesTheSessionRecord(t *testing.T) {
+	p := personal(t)
+	task := mustCreate(t, p, "work")
+	mustMove(t, p, coordinator, task.ID, "in-progress")
+	env := fullHookEnv(p, task.ID, "developer")
+
+	startStdin := fmt.Sprintf(`{"session_id":"s-hook-4","cwd":%q,"hook_event_name":"SessionStart","source":"startup"}`, p.Root)
+	if _, err := Hook(hookEnv(env), harness.HookSessionStart, []byte(startStdin)); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := readSessionRecord(p.Root, "s-hook-4"); err != nil || !ok {
+		t.Fatalf("record not written before session-end: ok=%v err=%v", ok, err)
+	}
+
+	endStdin := fmt.Sprintf(`{"session_id":"s-hook-4","cwd":%q,"hook_event_name":"SessionEnd","reason":"other"}`, p.Root)
+	if _, err := Hook(hookEnv(env), harness.HookSessionEnd, []byte(endStdin)); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := readSessionRecord(p.Root, "s-hook-4"); err != nil || ok {
+		t.Fatalf("record still present after session-end: ok=%v err=%v", ok, err)
+	}
+}
+
+// TestPruneSessionRecordsRemovesOnlyEndedSessions covers `acs check`'s own
+// use of [Project.PruneSessionRecords]: a record whose session already has
+// a session.ended event in the log is stale and removed; a record whose
+// session has not ended is left alone.
+func TestPruneSessionRecordsRemovesOnlyEndedSessions(t *testing.T) {
+	p := personal(t)
+	task := mustCreate(t, p, "work")
+	mustMove(t, p, coordinator, task.ID, "in-progress")
+
+	if err := p.RecordHook(developer, task.ID, harness.HookSessionStart, harness.HookData{SessionID: "s-ended"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.writeSessionRecord(Actor{Name: "developer", Session: "s-ended"}, task.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.RecordHook(developer, task.ID, harness.HookSessionEnd, harness.HookData{SessionID: "s-ended"}); err != nil {
+		t.Fatal(err)
+	}
+	// A real session-end would have removed this itself; write it back to
+	// stand in for the crash this prune exists to clean up after.
+	if err := p.writeSessionRecord(Actor{Name: "developer", Session: "s-ended"}, task.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.writeSessionRecord(Actor{Name: "developer", Session: "s-live"}, task.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	removed, err := p.PruneSessionRecords(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(removed) != 1 || removed[0] != "s-ended.json" {
+		t.Fatalf("removed = %v, want only s-ended.json", removed)
+	}
+	if _, ok, _ := readSessionRecord(p.Root, "s-live"); !ok {
+		t.Error("PruneSessionRecords removed a record for a session that has not ended")
+	}
+}

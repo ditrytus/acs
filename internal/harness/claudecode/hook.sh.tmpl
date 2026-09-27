@@ -1,8 +1,4 @@
 #!/bin/sh
 # managed by acs hooks install; see acs hooks status and acs hooks uninstall.
-if [ -z "$ACS_AGENT" ] || [ -z "$ACS_BOARD" ]; then
-	cat >/dev/null
-	exit 0
-fi
 acs hook __EVENT__
 exit 0
