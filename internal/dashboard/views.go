@@ -7,6 +7,7 @@ import (
 
 	"github.com/ditrytus/acs/internal/board"
 	"github.com/ditrytus/acs/internal/profile"
+	"github.com/ditrytus/acs/internal/version"
 )
 
 // An agentView is one agent type of `GET /api/project`.
@@ -24,28 +25,37 @@ type taskTypeView struct {
 	Workflow string `json:"workflow"`
 }
 
-// A projectView is the response of `GET /api/project`.
+// A projectView is the response of `GET /api/project`. Started is this
+// [Server]'s own start time — a later one, once [WatchExecutable] restarts
+// the process. Version is the running binary's own [version.Version];
+// AdoptedVersion is the project's own [board.State.AdoptedVersion], "" for
+// a project with no adoption record at all.
 type projectView struct {
-	Name         string         `json:"name"`
-	Prefix       string         `json:"prefix"`
-	Root         string         `json:"root"`
-	Started      time.Time      `json:"started"`
-	ProfileChain []string       `json:"profile_chain,omitempty"`
-	Agents       []agentView    `json:"agents,omitempty"`
-	TaskTypes    []taskTypeView `json:"task_types,omitempty"`
+	Name           string         `json:"name"`
+	Prefix         string         `json:"prefix"`
+	Root           string         `json:"root"`
+	Started        time.Time      `json:"started"`
+	ProfileChain   []string       `json:"profile_chain,omitempty"`
+	Agents         []agentView    `json:"agents,omitempty"`
+	TaskTypes      []taskTypeView `json:"task_types,omitempty"`
+	Version        string         `json:"version"`
+	AdoptedVersion string         `json:"adopted_version"`
 }
 
 // projectView builds the response of `GET /api/project` from the current
 // state st: the project's own fields, its profile's extends chain (root
 // first — every profile has at least the built-in root and its own path,
-// see [profile.Profile.Chain]), each agent type with its scope, its limit
-// and how many tasks count against it now ([board.Project.AgentCounts]),
-// and this [Server]'s own start time — a later one, once
-// [WatchExecutable] restarts the process, until the binary carries a
-// version to show instead.
+// see [profile.Profile.Chain]), each agent type with its scope, its
+// limit and how many tasks count against it now
+// ([board.Project.AgentCounts]), this [Server]'s own start time, and the
+// running binary's own version beside the version this project adopted
+// ([board.State.AdoptedVersion]).
 func (s *Server) projectView(st *board.State) projectView {
 	p := s.proj
-	v := projectView{Name: p.Config.Name, Prefix: p.Config.Prefix, Root: p.Root, Started: s.started}
+	v := projectView{
+		Name: p.Config.Name, Prefix: p.Config.Prefix, Root: p.Root, Started: s.started,
+		Version: version.Version, AdoptedVersion: st.AdoptedVersion(),
+	}
 	if chain := p.Profile.Chain(); len(chain) > 1 {
 		v.ProfileChain = chain
 	}

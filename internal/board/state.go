@@ -34,12 +34,26 @@ const (
 	TypeSessionClosed       = "session.closed"
 	TypeSessionUnwatched    = "session.unwatched"
 	TypeSessionPromptAcked  = "session.prompt-acked"
+	TypeProjectAdopted      = "project.adopted"
 )
 
-// ProjectCreated is the data of a project.created event.
+// ProjectCreated is the data of a project.created event. Version is the
+// [version.Version] of the binary that ran [Init], empty for a project
+// from before this field existed; [State.AdoptedVersion] reads it as the
+// version this project adopted, until a later project.adopted event
+// replaces it.
 type ProjectCreated struct {
 	Name    string `json:"name"`
 	Profile string `json:"profile"`
+	Version string `json:"version,omitempty"`
+}
+
+// ProjectAdopted is the data of a project.adopted event: `acs adopt`
+// recorded that this project now adopts Version, [version.Version] with
+// no VERSION argument. Anyone may run it; the event's own actor is
+// whoever did.
+type ProjectAdopted struct {
+	Version string `json:"version"`
 }
 
 // TaskCreated is the data of a task.created event. Priority is nil if the
@@ -206,10 +220,13 @@ type ActionRan struct {
 }
 
 // SessionStarted is the data of a session.started event: a harness's hook
-// reported that a session on the task started.
+// reported that a session on the task started. Version is the running
+// binary's own [version.Version], empty for an event a version of acs
+// before this field existed recorded.
 type SessionStarted struct {
 	SessionID string `json:"session_id,omitempty"`
 	Cwd       string `json:"cwd,omitempty"`
+	Version   string `json:"version,omitempty"`
 }
 
 // SessionStopped is the data of a session.stopped event: a harness's hook

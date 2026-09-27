@@ -730,6 +730,37 @@ project root /tmp/demo
   Notification.d/50-acs.sh: installed
 ```
 
+## `acs version`
+
+```
+acs version
+```
+
+Prints the version of the running `acs` binary, and nothing else. `make
+install` sets it from `git describe --tags --always --dirty`; a binary
+built any other way prints `dev`. See
+[Adoption](running-a-project.md#adoption).
+
+```
+$ acs version
+a1b2c3d
+```
+
+## `acs adopt`
+
+```
+acs adopt [VERSION]
+```
+
+Records that this project now adopts `VERSION`, the running binary's own
+version by default. Any actor can run it. See
+[Adoption](running-a-project.md#adoption).
+
+```
+$ acs adopt
+adopted acs a1b2c3d
+```
+
 ## Filters
 
 `acs list --where KEY=VALUE` keeps tasks where `KEY` has `VALUE`;

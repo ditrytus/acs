@@ -7,6 +7,7 @@ import (
 
 	"github.com/ditrytus/acs/internal/eventlog"
 	"github.com/ditrytus/acs/internal/harness"
+	"github.com/ditrytus/acs/internal/version"
 )
 
 // HookLockTimeout is how long [Hook] waits for the log's exclusive lock
@@ -271,7 +272,7 @@ func (p *Project) RecordUnwatched(a Actor) error {
 func hookEvent(kind harness.HookKind, data harness.HookData) (string, any, error) {
 	switch kind {
 	case harness.HookSessionStart:
-		return TypeSessionStarted, SessionStarted{SessionID: data.SessionID, Cwd: data.Cwd}, nil
+		return TypeSessionStarted, SessionStarted{SessionID: data.SessionID, Cwd: data.Cwd, Version: version.Version}, nil
 	case harness.HookStop:
 		return TypeSessionStopped, SessionStopped{
 			SessionID:   data.SessionID,
