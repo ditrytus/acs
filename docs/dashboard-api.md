@@ -104,6 +104,7 @@ A handful of query parameters, each read-only — none of them ever sends a writ
 - `?select=ID` selects a task once the first load finishes and opens its drawer, as if its chip had been clicked; `&drawer=0`, with `select`, keeps the drawer closed instead.
 - `&open_move=NAME`, with `select`, opens the note box of transition `NAME` of the selected task, as if its "+ note" or "note…" control had been clicked.
 - `&events=1` opens the event panel, as if the bar at the bottom had been clicked; `&expand_event=SEQ`, with it, also opens that event's own output, as if its own row had been clicked.
+- `&label=NAME:V1,V2` (repeatable, one per name) is the label filter's own selection — see [Label filter](#label-filter) below. Unlike the others, the page writes it back to the URL itself, with `history.replaceState`, on every change the human makes to it; it is not a plain deep link, only its initial read is.
 
 ## Acting on the page
 
@@ -137,9 +138,21 @@ Each workflow's own graph sits under a heading bar (ACS-112): the workflow's nam
 
 ## Label filter
 
-Under the header's own controls, a bar lists every distinct `name=value` label seen across the project's tasks (the union of every `labels` map from `GET /api/tasks`), one pill each; it stays hidden while no task carries a label at all. Clicking a pill toggles it into the selection — several pills combine as an AND, the same as repeating `acs list --label` does — and a "clear" pill, shown only with a selection, empties it. Nothing here ever sends a request: it only changes what the page already loaded shows.
+Under the header's own controls, a bar filters the picture by label, one name at a time (ACS-131). A (+) button opens a menu of the label names seen across the project's tasks (the union of every `labels` map from `GET /api/tasks`) that the filter does not already carry; the bar itself stays hidden while the board carries no label at all and the filter is empty.
 
-A non-empty selection hides every chip whose own task does not carry every selected label, from the layered graph alike, and a count beside the bar (`N hidden`) says how many; the "Needs you" column and the header's own category counts are unaffected; a selected task's own drawer and its move buttons work as before. The same selection also filters the event panel (below): an event whose own task does not carry every selected label is left out, the same as a hidden chip, while an event with no task (a project-scope one, such as `session.started` for the coordinator) always shows. This is a client-side filter only — there is no `label` query parameter on `GET /api/tasks` or `GET /api/events` — since the page already holds every task's full view once `GET /api/tasks` loads.
+![The (+) menu open, listing the two label names ("area", "prio") this project's tasks carry.](img/dashboard-label-filter-add-light.jpg)
+
+Choosing a name from the menu adds it as a chip, "NAME: SUMMARY ▾", with every one of its own values, currently on the board, selected — the widest match a freshly added name can give. The summary reads "all" once every listed value is selected, the selected values themselves (sorted) once there are at most three, and "N of M" past that, including "0 of M" with nothing selected at all.
+
+A click on a chip's own toggle opens its dropdown: one checkbox per value of that name, sorted, each change applying live; a search box narrows the list once it carries more than ten values, and "select all"/"deselect all" act only on the values the search currently lists. A value that has since disappeared from the board stays in the list, checked and greyed, marked "(gone)", so a filter read from a shared link keeps its own meaning even once the board's labels have moved on. Esc, or a click outside the bar, closes whichever dropdown is open — at most one at a time. A chip's own × drops its name from the filter; a "clear" button, shown only with a non-empty filter, drops every name at once.
+
+![A chip's own dropdown, narrowed to the values that contain "a", with "select all" and "deselect all" above the list.](img/dashboard-label-filter-dropdown-light.jpg)
+
+![Two chips active at once, "area" and "prio", combined as an AND; the hidden count beside "clear" says how many tasks fail it.](img/dashboard-label-filter-chips-light.jpg)
+
+A task matches the filter when it carries, for every name the filter holds, one of that name's own selected values (an OR within the name, an AND across names — the same as repeating `acs list --label`); a name with nothing selected at all matches no task. A non-empty filter hides every chip of a task that fails it, from the layered graph alike, and a count beside the bar (`N hidden`) says how many; the "Needs you" column and the header's own category counts are unaffected, and a selected task's own drawer and its move buttons work as before. The same match also filters the event panel (below): an event whose own task fails it is left out, the same as a hidden chip, while an event with no task (a project-scope one, such as `session.started` for the coordinator) always shows. This is a client-side filter only — there is no `label` query parameter on `GET /api/tasks` or `GET /api/events` — since the page already holds every task's full view once `GET /api/tasks` loads.
+
+The filter itself lives in the URL, one `label=NAME:V1,V2` query parameter per name (see `GET /` above): the page reads it on the first load, and writes it back with `history.replaceState` on every change, so a reload or a link built from the current URL keeps exactly what was selected. Each value is `encodeURIComponent`-escaped before it joins its own name's list with a plain comma, so a value that itself carries a comma or a colon still round-trips.
 
 ## Attention and the stream
 

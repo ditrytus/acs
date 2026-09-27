@@ -170,3 +170,19 @@ already claimed. `docs/dashboard-api.md` says so next to `sessions`'s own
 field descriptions.
 
 Adopt: nothing
+
+## PLACEHOLDER_VERSION (2026-09-27) — ACS-131: the label filter: add a name with (+), pick its values in a dropdown, remove a name with ×
+
+`acs dashboard`'s label filter bar showed one pill per `name=value`
+label, so a project with many names or many values per name grew a wall
+of pills. It now shows one chip per label name: a (+) button adds a name
+from what the board carries, and the chip's own dropdown picks one or
+more of that name's values with checkboxes (a search box narrows the
+list past ten values; "select all"/"deselect all" act on what it lists).
+A task matches once it carries, for every name in the filter, one of
+that name's own selected values — an OR within the name, an AND across
+names, the same as repeating `acs list --label`. The filter now lives in
+the URL's own `label=NAME:V1,V2` query parameters, one per name, instead
+of nowhere; a reload or a shared link keeps it.
+
+Adopt: nothing
