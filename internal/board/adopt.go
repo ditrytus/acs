@@ -5,9 +5,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/ditrytus/acs/internal/eventlog"
+	"github.com/ditrytus/acs/internal/profile"
 	"github.com/ditrytus/acs/internal/version"
 )
 
@@ -39,14 +41,26 @@ func (s *State) AdoptedVersion() string {
 
 // Adopt records that this project now adopts ver as a project.adopted
 // event with no task subject, a as its actor, and returns ver. With ver
-// empty, it adopts the running binary's own [version.Version]. Anyone may
-// run it.
+// empty, it adopts the running binary's own [version.Version]. Only an
+// actor the profile's own [profile.Profile.AdoptRestrict] names may run
+// it; any other actor gets a refusal, and no event is written. A human
+// outside that list still gets through, the same as an unlisted human can
+// still do a restricted transition, and the event records an override.
 func (p *Project) Adopt(a Actor, ver string) (string, error) {
 	if ver == "" {
 		ver = version.Version
 	}
+	restrict := p.Profile.AdoptRestrict()
+	override := false
+	switch {
+	case slices.Contains(restrict, a.Name):
+	case a.IsHuman():
+		override = true
+	default:
+		return "", fmt.Errorf("only %s adopts; the notice is for them", strings.Join(restrict, " or "))
+	}
 	_, err := p.transact(func(s *State) ([]eventlog.Event, error) {
-		e, err := p.event(a, TypeProjectAdopted, "", ProjectAdopted{Version: ver})
+		e, err := p.event(a, TypeProjectAdopted, "", ProjectAdopted{Version: ver, Override: override})
 		return []eventlog.Event{e}, err
 	})
 	if err != nil {
@@ -66,9 +80,18 @@ type VersionNotice struct {
 }
 
 // versionNoticeMessage is [VersionNotice.Message]'s own text, running the
-// binary's own version and adopted the project's own [State.AdoptedVersion].
-func versionNoticeMessage(running, adopted string) string {
-	return fmt.Sprintf("acs is %s; this project adopted %s. Read docs/CHANGELOG.md from %s, then acs adopt.", running, adopted, adopted)
+// binary's own version and adopted the project's own [State.AdoptedVersion],
+// and ending with [adoptNoticeClause]'s own words on who adopts.
+func versionNoticeMessage(running, adopted string, restrict profile.Actors) string {
+	return fmt.Sprintf("acs is %s; this project adopted %s. Read docs/CHANGELOG.md from %s. %s",
+		running, adopted, adopted, adoptNoticeClause(restrict))
+}
+
+// adoptNoticeClause gives the closing sentence of the version notice: who
+// adopts, in the profile's own restrict list, not a fixed sentence the
+// engine names on its own ([profile.Profile.AdoptRestrict]).
+func adoptNoticeClause(restrict profile.Actors) string {
+	return fmt.Sprintf("Only %s adopts; if that is not you, do nothing.", strings.Join(restrict, " or "))
 }
 
 // versionNoticeMarkerPath returns the marker file [Project.CheckVersion]
@@ -143,5 +166,19 @@ func (p *Project) CheckVersion(getenv func(string) string) VersionNotice {
 	if err := recordVersionNoticeShown(marker); err != nil {
 		return VersionNotice{Stale: true}
 	}
-	return VersionNotice{Stale: true, Message: versionNoticeMessage(version.Version, adopted)}
+	return VersionNotice{Stale: true, Message: versionNoticeMessage(version.Version, adopted, p.Profile.AdoptRestrict())}
+}
+
+// VersionAdoptionWarning gives the same fact [Project.CheckVersion] warns
+// an agent's session about, once, for a caller such as `acs check` that
+// has no session marker to throttle it against and so must decide for
+// itself whether to print it, every time it runs. ok is false when there
+// is nothing to warn about: s's own [State.AdoptedVersion] already
+// matches the running binary, or names no version at all.
+func (p *Project) VersionAdoptionWarning(s *State) (message string, ok bool) {
+	adopted := s.AdoptedVersion()
+	if adopted == "" || adopted == version.Version {
+		return "", false
+	}
+	return versionNoticeMessage(version.Version, adopted, p.Profile.AdoptRestrict()), true
 }

@@ -754,9 +754,11 @@ a1b2c3d
 acs adopt [VERSION]
 ```
 
-Records that this project now adopts `VERSION`, the running binary's own
-version by default. Any actor can run it. See
-[Adoption](running-a-project.md#adoption).
+Records that this project adopts `VERSION`, the running binary's own
+version by default. Only an actor named in the profile's own
+`project.adopt.restrict` list can run it. A human not on the list can run
+it too, and the log records that as an override. A different actor gets a
+refusal. See [Adoption](running-a-project.md#adoption).
 
 ```
 $ acs adopt

@@ -267,8 +267,11 @@ func mergeNode(parent, child *yaml.Node) *yaml.Node {
 var documentSections = []string{"agents", "resources", "task_types", "triggers", "actions"}
 
 // topLevelScalars lists the profile's top-level scalar fields that
-// [recordOrigin] and [annotateOrigin] track as one entry each.
-var topLevelScalars = []string{"profile", "description", "harness", "tracker"}
+// [recordOrigin] and [annotateOrigin] track as one entry each. "project",
+// like "tracker", is a small nested block rather than a true scalar, but
+// gets the same whole-block tracking: nothing inside it needs its own
+// origin.
+var topLevelScalars = []string{"profile", "description", "harness", "tracker", "project"}
 
 // mergeChain merges every level of chain, root-most ancestor first, and
 // returns the merged document together with the origin of each entry it

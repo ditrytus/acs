@@ -30,3 +30,16 @@ click anywhere on the bar folds it down to its bar alone. `GET
 workflow; a client that does not read it is unaffected.
 
 Adopt: nothing
+
+## PLACEHOLDER_VERSION (2026-09-27) — ACS-123: only the profile's own list adopts a version
+
+`acs adopt` refuses an actor that the profile does not name. A profile's
+own `project.adopt.restrict` list gives who can run it: one agent type or
+a list, plus `human`. The default is `human` alone. An actor not on the
+list gets a refusal, and the event is not written.
+
+A human not on the list can also run it, and the event records that as
+an override. The version notice ends with who adopts, from that same
+list, instead of the same `acs adopt` words each time.
+
+Adopt: add the list to your profile if an agent other than the human adopts.

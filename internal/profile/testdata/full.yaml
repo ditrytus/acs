@@ -2,6 +2,8 @@
 # engine does not enforce yet.
 profile: full
 tracker: {kind: jira, project: XX, task_ids: tracker, sync: push}
+project:
+  adopt: {restrict: [developer, human]}
 
 agents:
   coordinator: {model: opus, watch: true}

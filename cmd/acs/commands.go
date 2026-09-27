@@ -1090,7 +1090,7 @@ func checkProject(dir string) error {
 	warnLegacyTransitions(p.Profile, p.Profile.Path)
 	warnUnsupportedCompactAt(p.Profile)
 	warnUnsupportedQuestionsWindow(p.Profile)
-	warnVersionAdoption(s)
+	warnVersionAdoption(p, s)
 	if err := warnPlaceholders(p.Root); err != nil {
 		return err
 	}
@@ -1100,20 +1100,14 @@ func checkProject(dir string) error {
 	return nil
 }
 
-// warnVersionAdoption prints a stderr warning naming s's own
-// [board.State.AdoptedVersion] whenever it differs from the running
-// binary's own [version.Version]: the same fact [board.Project.CheckVersion]
-// gives an agent's session once, but here every time `acs check` runs,
-// since a human running it by hand has no session marker to throttle it
-// against. A project with no adopted version recorded at all gets no
-// warning: nothing to compare against.
-func warnVersionAdoption(s *board.State) {
-	adopted := s.AdoptedVersion()
-	if adopted == "" || adopted == version.Version {
-		return
+// warnVersionAdoption prints p's own [board.Project.VersionAdoptionWarning]
+// to stderr, the same fact [board.Project.CheckVersion] gives an agent's
+// session once, but here every time `acs check` runs, since a human
+// running it by hand has no session marker to throttle it against.
+func warnVersionAdoption(p *board.Project, s *board.State) {
+	if message, ok := p.VersionAdoptionWarning(s); ok {
+		fmt.Fprintf(os.Stderr, "acs check: warning: %s\n", message)
 	}
-	fmt.Fprintf(os.Stderr, "acs check: warning: acs is %s; this project adopted %s. Read docs/CHANGELOG.md from %s, then acs adopt.\n",
-		version.Version, adopted, adopted)
 }
 
 // checkProjects checks every one of dirs, even after one fails, so that one

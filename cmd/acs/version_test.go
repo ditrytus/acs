@@ -37,6 +37,7 @@ func TestRunVersionPrintsTheRunningVersion(t *testing.T) {
 func TestRunAdoptRecordsTheRunningVersionByDefault(t *testing.T) {
 	withVersion(t, "v5.0.0")
 	root, _ := stalePromptCLIProject(t)
+	t.Setenv("ACS_AGENT", "") // acs adopt, unlike the rest of this fixture, runs as the human here: the default restrict list admits no other actor.
 
 	out, err := captureStdout(t, func() error { return runAdopt(root, nil) })
 	if err != nil {
@@ -63,6 +64,7 @@ func TestRunAdoptRecordsTheRunningVersionByDefault(t *testing.T) {
 // records VERSION, not the running binary's own version.
 func TestRunAdoptRecordsAnExplicitVersion(t *testing.T) {
 	root, _ := stalePromptCLIProject(t)
+	t.Setenv("ACS_AGENT", "") // the default restrict list admits only the human running acs adopt here.
 
 	out, err := captureStdout(t, func() error { return runAdopt(root, []string{"v1.0.0-explicit"}) })
 	if err != nil {

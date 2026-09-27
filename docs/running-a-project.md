@@ -223,14 +223,17 @@ repository, not later as a session lost in the wrong directory.
 version it adopted, as a fact on its own board. `acs init` records the
 version of the binary that made the project. `acs adopt [VERSION]`
 (see [`acs adopt`](command-reference.md#acs-adopt)) records a different
-version, default the running binary's own; any actor can run it.
+version, default the running binary's own. Only an actor named in the
+profile's own `project.adopt.restrict` list can run it, a human by
+default (see [Project](profile-reference.md#project)). A human not on
+the list can run it too, and the log records that as an override.
 
 When the running binary's version is not the version a project adopted,
 the first `acs` command of an agent's session prints one line to
-standard error:
+standard error, ending with who adopts, from that same restrict list:
 
 ```
-acs is v0.5.0; this project adopted v0.4.1. Read docs/CHANGELOG.md from v0.4.1, then acs adopt.
+acs is v0.5.0; this project adopted v0.4.1. Read docs/CHANGELOG.md from v0.4.1. Only human adopts; if that is not you, do nothing.
 ```
 
 It prints this line once for that session, never again, and never for

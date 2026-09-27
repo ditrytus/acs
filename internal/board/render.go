@@ -174,7 +174,11 @@ func describe(e eventlog.Event, cut func(string) string) string {
 	case TypeProjectAdopted:
 		var d ProjectAdopted
 		_ = e.DecodeData(&d)
-		return fmt.Sprintf("%s adopted acs %s", head, d.Version)
+		s := fmt.Sprintf("%s adopted acs %s", head, d.Version)
+		if d.Override {
+			s += " (override)"
+		}
+		return s
 	case TypeTaskCreated:
 		var d TaskCreated
 		_ = e.DecodeData(&d)

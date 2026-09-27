@@ -387,6 +387,7 @@ func TestInvalidProfiles(t *testing.T) {
 		{"bad transition name", "finish:", "Finish:", "a transition name must be lower case, digits or hyphens"},
 		{"declared action shadows a built-in", "profile: t", "profile: t\nactions: {branch.create: {run: x.sh}}", "already a built-in action name"},
 		{"declared action with empty run", "profile: t", "profile: t\nactions: {notify: {}}", "actions.notify: run is empty"},
+		{"unknown adopt restrict actor", "profile: t", "profile: t\nproject: {adopt: {restrict: [ghost]}}", `project.adopt.restrict: "ghost"`},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -421,6 +422,31 @@ func TestKeepsWindowQuestionsDefaultsToBoard(t *testing.T) {
 	}
 	if !p.Agents["partner"].KeepsWindowQuestions() {
 		t.Error("questions: window must keep the in-window question tool")
+	}
+}
+
+// TestAdoptRestrictDefaultsToHuman proves that a profile with no
+// project.adopt.restrict field restricts `acs adopt` to a human alone.
+func TestAdoptRestrictDefaultsToHuman(t *testing.T) {
+	p, err := Parse([]byte(base))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := p.AdoptRestrict(); !slices.Equal(got, Actors{ActorHuman}) {
+		t.Errorf("AdoptRestrict() = %v, want [%s]", got, ActorHuman)
+	}
+}
+
+// TestAdoptRestrictReadsTheProfilesOwnList proves that a declared
+// project.adopt.restrict list overrides the default.
+func TestAdoptRestrictReadsTheProfilesOwnList(t *testing.T) {
+	src := strings.Replace(base, "profile: t", "profile: t\nproject: {adopt: {restrict: [dev, human]}}", 1)
+	p, err := Parse([]byte(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := p.AdoptRestrict(); !slices.Equal(got, Actors{"dev", ActorHuman}) {
+		t.Errorf("AdoptRestrict() = %v, want [dev, %s]", got, ActorHuman)
 	}
 }
 

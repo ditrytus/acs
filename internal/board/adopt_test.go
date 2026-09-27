@@ -235,3 +235,146 @@ func TestAdoptedVersionKeepsReportingTheDrift(t *testing.T) {
 		}
 	}
 }
+
+// adoptRestrictedToDeveloperProfileYAML is [stalePromptProfileYAML] with a
+// project.adopt.restrict list of developer and human, for the restrict
+// tests below.
+var adoptRestrictedToDeveloperProfileYAML = strings.Replace(
+	stalePromptProfileYAML,
+	"profile: stale-prompt-test",
+	"profile: stale-prompt-test\nproject: {adopt: {restrict: [developer, human]}}",
+	1)
+
+// adoptRestrictedProject makes a project like [stalePromptProject], but
+// whose profile also restricts `acs adopt` to developer and human.
+func adoptRestrictedProject(t *testing.T) *Project {
+	t.Helper()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "profile.yaml")
+	writeText(t, path, adoptRestrictedToDeveloperProfileYAML)
+	writeText(t, filepath.Join(dir, "agents", "developer.md"), "developer prose\n")
+	writeText(t, filepath.Join(dir, "notes", "in-progress", "developer.md"), "note v1\n")
+	return newProject(t, path)
+}
+
+// TestAdoptByANonHumanActorRefusesUnderTheDefaultList proves that a
+// profile naming no project.adopt.restrict list restricts `acs adopt` to
+// a human alone: any other actor gets a refusal, and the event is not
+// written.
+func TestAdoptByANonHumanActorRefusesUnderTheDefaultList(t *testing.T) {
+	withVersion(t, "v1.0.0")
+	p, _ := stalePromptProject(t)
+	before, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = p.Adopt(developer, "v2.0.0")
+	if err == nil || !strings.Contains(err.Error(), "only human adopts") {
+		t.Fatalf("developer adopt = %v, want a refusal naming human", err)
+	}
+
+	after, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(after.Events) != len(before.Events) {
+		t.Errorf("event count = %d, want %d: the refused adopt must write nothing", len(after.Events), len(before.Events))
+	}
+	if got := after.AdoptedVersion(); got != "v1.0.0" {
+		t.Errorf("AdoptedVersion() = %q, want %q unchanged", got, "v1.0.0")
+	}
+}
+
+// TestAdoptByAListedActorWritesTheEvent proves that a profile's own
+// project.adopt.restrict list admits an agent type it names: the
+// project.adopted event carries that actor, with no override.
+func TestAdoptByAListedActorWritesTheEvent(t *testing.T) {
+	withVersion(t, "v1.0.0")
+	p := adoptRestrictedProject(t)
+
+	if _, err := p.Adopt(developer, "v2.0.0"); err != nil {
+		t.Fatal(err)
+	}
+
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := s.AdoptedVersion(); got != "v2.0.0" {
+		t.Errorf("AdoptedVersion() = %q, want %q", got, "v2.0.0")
+	}
+	var last eventlog.Event
+	for _, e := range s.Events {
+		if e.ShortType() == TypeProjectAdopted {
+			last = e
+		}
+	}
+	if last.Actor != developer.Name {
+		t.Errorf("project.adopted actor = %q, want %q", last.Actor, developer.Name)
+	}
+	var d ProjectAdopted
+	if err := last.DecodeData(&d); err != nil || d.Override {
+		t.Errorf("a listed actor's adopt must not record an override: %+v, %v", d, err)
+	}
+}
+
+// TestAdoptByAnActorNotOnTheListRefusesAndWritesNothing proves that a
+// declared project.adopt.restrict list still refuses an actor it does not
+// name, and writes no event.
+func TestAdoptByAnActorNotOnTheListRefusesAndWritesNothing(t *testing.T) {
+	withVersion(t, "v1.0.0")
+	p := adoptRestrictedProject(t)
+	before, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = p.Adopt(coordinator, "v2.0.0")
+	if err == nil || !strings.Contains(err.Error(), "only developer or human adopts") {
+		t.Fatalf("coordinator adopt = %v, want a refusal naming developer or human", err)
+	}
+
+	after, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(after.Events) != len(before.Events) {
+		t.Errorf("event count = %d, want %d: the refused adopt must write nothing", len(after.Events), len(before.Events))
+	}
+}
+
+// TestAdoptByHumanOutsideTheListRecordsAnOverride proves that a human
+// still gets through a project.adopt.restrict list that does not name
+// human, the same as an unlisted human can still do a restricted
+// transition, and that the event records it as an override.
+func TestAdoptByHumanOutsideTheListRecordsAnOverride(t *testing.T) {
+	withVersion(t, "v1.0.0")
+	dir := t.TempDir()
+	path := filepath.Join(dir, "profile.yaml")
+	src := strings.Replace(stalePromptProfileYAML, "profile: stale-prompt-test",
+		"profile: stale-prompt-test\nproject: {adopt: {restrict: [developer]}}", 1)
+	writeText(t, path, src)
+	writeText(t, filepath.Join(dir, "agents", "developer.md"), "developer prose\n")
+	writeText(t, filepath.Join(dir, "notes", "in-progress", "developer.md"), "note v1\n")
+	p := newProject(t, path)
+
+	if _, err := p.Adopt(human, "v2.0.0"); err != nil {
+		t.Fatal(err)
+	}
+
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var last eventlog.Event
+	for _, e := range s.Events {
+		if e.ShortType() == TypeProjectAdopted {
+			last = e
+		}
+	}
+	var d ProjectAdopted
+	if err := last.DecodeData(&d); err != nil || !d.Override {
+		t.Errorf("the override is not recorded: %+v, %v", d, err)
+	}
+}
