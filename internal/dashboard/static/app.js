@@ -17,7 +17,15 @@
 
 import { nextClickState } from "./selection.js";
 import { notifyToggleView } from "./notify_toggle.js";
-import { clampDrawerWidth, defaultDrawerWidth } from "./drawer_resize.js";
+import {
+  wireResize,
+  DRAWER_MIN_WIDTH,
+  DRAWER_MAX_WIDTH_RATIO,
+  DRAWER_DEFAULT_WIDTH,
+  NEEDS_YOU_MIN_WIDTH,
+  NEEDS_YOU_MAX_WIDTH_RATIO,
+  NEEDS_YOU_DEFAULT_WIDTH,
+} from "./drawer_resize.js";
 import { dashboardTitle } from "./tab_title.js";
 import { dependencyPath } from "./dependency_overlay.js";
 import { readCollapsedWorkflows, isWorkflowCollapsed, toggleCollapsedWorkflow } from "./workflow_collapse.js";
@@ -1606,107 +1614,41 @@ async function sendPriority(taskID, priority) {
   await loadAll();
 }
 
-// --- the drawer ---------------------------------------------------------
+// --- resizable panels: the drawer and the Needs you column --------------
 //
-// The drawer's width is kept in localStorage, like the notifications
-// choice (ACS-105): only a pixel number the human chose by dragging, never
-// sent to the server. Every read and write is guarded, the same as
-// notifyWanted/setNotifyWanted above; a blocked storage just means the
-// default width every time. [clampDrawerWidth] and [defaultDrawerWidth]
-// (drawer_resize.js) hold the actual limits, so they can be tested without
-// a browser.
+// Both the drawer (ACS-105) and the Needs you column (ACS-119) let the
+// human drag an edge to choose a width, kept in localStorage like the
+// notifications choice: only a pixel number, never sent to the server.
+// [wireResize] (drawer_resize.js) wires the drag, the double-click reset
+// and the guarded storage for both, at each panel's own limits; it also
+// applies each panel's own initial width, and hands back that same apply
+// function so a later window resize (below) or, the drawer's own case, a
+// refresh that redraws an already-open drawer (renderDrawer) can call it
+// again without dropping the human's chosen width.
 
 const DRAWER_WIDTH_STORAGE_KEY = "acs-dashboard-drawer-width";
+const NEEDS_YOU_WIDTH_STORAGE_KEY = "acs-dashboard-needs-you-width";
 
-// DRAWER_PHONE_BREAKPOINT must match the max-width in style.css's own
-// phone-width rule: below it, the drawer is full-width with no handle, so
-// no stored or dragged width ever applies.
-const DRAWER_PHONE_BREAKPOINT = 900;
+// PHONE_BREAKPOINT must match the max-width in style.css's own phone-width
+// rule: below it, both panels keep their stacked, full-width layout with
+// no handle, so no stored or dragged width ever applies to either.
+const PHONE_BREAKPOINT = 900;
 
-function storedDrawerWidth() {
-  try {
-    const raw = localStorage.getItem(DRAWER_WIDTH_STORAGE_KEY);
-    const n = raw === null ? NaN : Number(raw);
-    return Number.isFinite(n) && n > 0 ? n : null;
-  } catch {
-    return null;
-  }
-}
+const applyDrawerWidth = wireResize(document.getElementById("drawer-resize-handle"), document.getElementById("drawer"), {
+  min: DRAWER_MIN_WIDTH,
+  maxRatio: DRAWER_MAX_WIDTH_RATIO,
+  defaultPx: DRAWER_DEFAULT_WIDTH,
+  storageKey: DRAWER_WIDTH_STORAGE_KEY,
+  phoneBreakpoint: PHONE_BREAKPOINT,
+});
 
-function setStoredDrawerWidth(px) {
-  try {
-    localStorage.setItem(DRAWER_WIDTH_STORAGE_KEY, String(px));
-  } catch {
-    // a private window or blocked storage: the width just does not survive a reload.
-  }
-}
-
-function clearStoredDrawerWidth() {
-  try {
-    localStorage.removeItem(DRAWER_WIDTH_STORAGE_KEY);
-  } catch {
-    // blocked storage: nothing was stored to begin with.
-  }
-}
-
-// applyDrawerWidth sets the drawer's own width from the remembered choice,
-// clamped to the current window, or the default with none; at phone width
-// it clears any inline width instead, so style.css's own 100vw rule shows.
-function applyDrawerWidth() {
-  const drawerEl = document.getElementById("drawer");
-  if (!drawerEl) return;
-  if (window.innerWidth <= DRAWER_PHONE_BREAKPOINT) {
-    drawerEl.style.width = "";
-    return;
-  }
-  const stored = storedDrawerWidth();
-  const width = stored != null ? clampDrawerWidth(stored, window.innerWidth) : defaultDrawerWidth(window.innerWidth);
-  drawerEl.style.width = `${width}px`;
-}
-
-// wireDrawerResize wires the drawer's left-edge handle: a pointer drag sets
-// the width live, clamped to the limits, and remembers it on release; a
-// double-click resets to the default instead. Pointer events, so a touch
-// drag works the same as a mouse (ACS-105).
-function wireDrawerResize() {
-  const handle = document.getElementById("drawer-resize-handle");
-  const drawerEl = document.getElementById("drawer");
-  if (!handle || !drawerEl) return;
-
-  let dragging = false;
-  let dragStartX = 0;
-  let dragStartWidth = 0;
-
-  handle.addEventListener("pointerdown", (e) => {
-    if (window.innerWidth <= DRAWER_PHONE_BREAKPOINT) return; // no handle at phone width
-    dragging = true;
-    dragStartX = e.clientX;
-    dragStartWidth = drawerEl.getBoundingClientRect().width;
-    handle.setPointerCapture(e.pointerId);
-    e.preventDefault();
-  });
-
-  handle.addEventListener("pointermove", (e) => {
-    if (!dragging) return;
-    // the drawer's right edge is pinned to the window's own right edge, so
-    // moving the pointer left (a negative delta) widens it.
-    const requested = dragStartWidth - (e.clientX - dragStartX);
-    drawerEl.style.width = `${clampDrawerWidth(requested, window.innerWidth)}px`;
-  });
-
-  const endDrag = () => {
-    if (!dragging) return;
-    dragging = false;
-    setStoredDrawerWidth(Math.round(drawerEl.getBoundingClientRect().width));
-  };
-  handle.addEventListener("pointerup", endDrag);
-  handle.addEventListener("pointercancel", endDrag);
-
-  handle.addEventListener("dblclick", () => {
-    clearStoredDrawerWidth();
-    applyDrawerWidth();
-  });
-}
+const applyNeedsYouWidth = wireResize(document.getElementById("needs-you-resize-handle"), document.getElementById("needs-you"), {
+  min: NEEDS_YOU_MIN_WIDTH,
+  maxRatio: NEEDS_YOU_MAX_WIDTH_RATIO,
+  defaultPx: NEEDS_YOU_DEFAULT_WIDTH,
+  storageKey: NEEDS_YOU_WIDTH_STORAGE_KEY,
+  phoneBreakpoint: PHONE_BREAKPOINT,
+});
 
 function openDrawer() {
   if (!state.selectedId) return;
@@ -1986,7 +1928,7 @@ function renderDrawerHistory(history) {
 // --- the Needs you column --------------------------------------------------
 
 function renderNeedsYou() {
-  const aside = document.getElementById("needs-you");
+  const aside = document.getElementById("needs-you-content");
   aside.innerHTML = "";
   aside.appendChild(textEl("h2", "Needs you", "needs-you-heading"));
   const n = state.needsYou;
@@ -2696,10 +2638,10 @@ function wireControls() {
     renderAllTransitionOverlays();
     drawDependencyOverlay();
     if (state.drawerOpen) applyDrawerWidth();
+    applyNeedsYouWidth();
   }, 150));
   window.addEventListener("hashchange", applyTaskHashSelection);
   wireKeyboard();
-  wireDrawerResize();
 
   document.getElementById("notify-toggle")?.addEventListener("click", () => {
     onNotifyToggleClick().catch((err) => console.error("acs dashboard: notification permission failed", err));

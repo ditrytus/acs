@@ -5,12 +5,12 @@ import (
 	"testing"
 )
 
-// TestDrawerResize runs drawer_resize_test.mjs under node: it checks
-// [clampDrawerWidth] and [defaultDrawerWidth] (static/drawer_resize.js),
-// the task drawer's own pure width logic (ACS-105) — the clamp that a drag
-// and a window resize both apply, and the default a double-click reset
-// restores. Neither touches the DOM, so node runs them directly, with no
-// browser at all.
+// TestDrawerResize runs drawer_resize_test.mjs under node: it checks the
+// shared resize helper (static/drawer_resize.js) at both the task drawer's
+// own limits (ACS-105) and the Needs you column's own limits (ACS-119) —
+// the clamp that a drag and a window resize both apply, and the default a
+// double-click reset restores. None of it touches the DOM, so node runs it
+// directly, with no browser at all.
 func TestDrawerResize(t *testing.T) {
 	if _, err := exec.LookPath("node"); err != nil {
 		t.Skip("node not found on PATH")
