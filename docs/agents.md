@@ -176,7 +176,11 @@ cmux closes that reference instead. Found nowhere: the result is `gone`.
 
 The dashboard's own "jump to a window" button runs the same check before
 it raises a window: it never raises one whose title is not the session's
-own.
+own. On macOS, the button also activates the cmux application itself
+through Launch Services after raising the window, since macOS otherwise
+leaves whatever application a real click last touched in front; on any
+other platform there is no such step, and the workspace still switches
+without the window coming to the front on its own.
 
 ## Starting the coordinator
 

@@ -8,9 +8,14 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
+	"runtime"
 	"strings"
 	"time"
 )
+
+// cmuxDefaultBundleID is the bundle identifier [CmuxBackend.Focus] activates
+// through Launch Services when CMUX_BUNDLE_ID is unset.
+const cmuxDefaultBundleID = "com.cmuxterm.app"
 
 // cmuxConfirmAttempts and cmuxConfirmDelay bound how long [CmuxBackend.Confirm]
 // retries. A workspace that cmux just created is not always ready for
@@ -24,13 +29,14 @@ const (
 // cmux. The zero value is not usable; use [NewCmuxBackend].
 type CmuxBackend struct {
 	run          func(ctx context.Context, args ...string) (string, error)
+	activate     func(ctx context.Context, bundleID string) (string, error)
 	confirmDelay time.Duration
 	getenv       func(string) string
 }
 
 // NewCmuxBackend returns a [CmuxBackend] that runs the cmux binary on PATH.
 func NewCmuxBackend() CmuxBackend {
-	return CmuxBackend{run: runCmux, confirmDelay: cmuxConfirmDelay, getenv: os.Getenv}
+	return CmuxBackend{run: runCmux, activate: runOpen, confirmDelay: cmuxConfirmDelay, getenv: os.Getenv}
 }
 
 // Name returns "cmux".
@@ -45,6 +51,20 @@ func runCmux(ctx context.Context, args ...string) (string, error) {
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {
 		return "", fmt.Errorf("cmux %s: %w: %s", args[0], err, strings.TrimSpace(stderr.String()))
+	}
+	return strings.TrimSpace(stdout.String()), nil
+}
+
+// runOpen runs "open -b bundleID", the Launch Services request that brings
+// an already-running application to the front. Unlike cmux's own
+// focus-window (ACS-111), macOS grants this one even right after a real
+// click gave focus to another application.
+func runOpen(ctx context.Context, bundleID string) (string, error) {
+	cmd := exec.CommandContext(ctx, "open", "-b", bundleID)
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	if err := cmd.Run(); err != nil {
+		return "", fmt.Errorf("open -b %s: %w: %s", bundleID, err, strings.TrimSpace(stderr.String()))
 	}
 	return strings.TrimSpace(stdout.String()), nil
 }
@@ -189,15 +209,22 @@ func (c CmuxBackend) Find(ctx context.Context, title string) (string, bool, erro
 	return "", false, nil
 }
 
-// Focus selects ref's own workspace, then raises the window that holds it
-// (ACS-97): selecting alone changes cmux's own data but leaves the human
-// looking at whatever else was frontmost. --json on the select itself names
-// the window, so the raise never needs a listing of its own for that part.
-// Focus does still ask cmux's own workspace listing first, the same one
-// [CmuxBackend.Close] reads, and refuses with [ErrNotThisSession] when
-// ref's own row does not carry title: cmux reuses a closed workspace's
-// number, and raising ref by reference alone could otherwise bring a
-// different session's window to the front. See [Focuser].
+// Focus selects ref's own workspace, raises the window that holds it
+// (ACS-97), then activates the cmux application itself through Launch
+// Services (ACS-111). Selecting alone changes cmux's own data but leaves
+// the human looking at whatever else was frontmost. Once a real click in
+// the browser gave it the focus, macOS also refuses cmux's own request to
+// raise itself, so focus-window alone is not enough either; "open -b" asks
+// Launch Services to activate cmux instead, which macOS grants even then.
+// --json on the select itself names the window, so the raise never needs a
+// listing of its own for that part. Focus does still ask cmux's own
+// workspace listing first, the same one [CmuxBackend.Close] reads, and
+// refuses with [ErrNotThisSession] when ref's own row does not carry
+// title: cmux reuses a closed workspace's number, and raising ref by
+// reference alone could otherwise bring a different session's window to
+// the front. On a platform with no Launch Services (anything but darwin),
+// Focus skips the activate step: the workspace still switches, only the
+// window does not come to the front on its own. See [Focuser].
 func (c CmuxBackend) Focus(ctx context.Context, ref, title string) error {
 	listing, err := c.listWorkspacesJSON(ctx)
 	if err != nil {
@@ -217,8 +244,23 @@ func (c CmuxBackend) Focus(ctx context.Context, ref, title string) error {
 	if err := json.Unmarshal([]byte(out), &selected); err != nil {
 		return fmt.Errorf("select-workspace --json: %w", err)
 	}
-	_, err = c.run(ctx, "focus-window", "--window", selected.WindowRef)
+	if _, err := c.run(ctx, "focus-window", "--window", selected.WindowRef); err != nil {
+		return err
+	}
+	if runtime.GOOS != "darwin" {
+		return nil
+	}
+	_, err = c.activate(ctx, c.bundleID())
 	return err
+}
+
+// bundleID returns CMUX_BUNDLE_ID from the environment, or cmux's own
+// default bundle identifier when the variable is unset.
+func (c CmuxBackend) bundleID() string {
+	if id := c.getenv("CMUX_BUNDLE_ID"); id != "" {
+		return id
+	}
+	return cmuxDefaultBundleID
 }
 
 // Confirm reads ref's screen, retrying a few times: a workspace that was
