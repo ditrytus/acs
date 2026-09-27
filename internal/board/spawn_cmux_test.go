@@ -58,18 +58,36 @@ func TestCmuxBackendFind(t *testing.T) {
 	}
 }
 
+// newFocusFake returns a [CmuxBackend] whose run and activate steps all
+// succeed, recording every call — cmux's own and the final "open" activate
+// (ACS-111) alike — into one ordered list, and reading CMUX_BUNDLE_ID from
+// env.
+func newFocusFake(calls *[][]string, env map[string]string) CmuxBackend {
+	return CmuxBackend{
+		run: func(_ context.Context, args ...string) (string, error) {
+			*calls = append(*calls, args)
+			switch args[0] {
+			case "list-workspaces":
+				return `{"workspaces":[{"ref":"workspace:12","custom_title":"T-1 developer"}]}`, nil
+			case "select-workspace":
+				return `{"window_ref":"window:1","workspace_ref":"workspace:12"}`, nil
+			}
+			return "", nil
+		},
+		activate: func(_ context.Context, bundleID string) (string, error) {
+			*calls = append(*calls, []string{"open", "-b", bundleID})
+			return "", nil
+		},
+		getenv: func(k string) string { return env[k] },
+	}
+}
+
+// TestCmuxBackendFocus is ACS-111's own acceptance criterion 1: Focus runs
+// select-workspace, focus-window and open (ACS-111's activate step) in that
+// order, with the bundle id from CMUX_BUNDLE_ID when it is set.
 func TestCmuxBackendFocus(t *testing.T) {
 	var calls [][]string
-	b := CmuxBackend{run: func(_ context.Context, args ...string) (string, error) {
-		calls = append(calls, args)
-		switch args[0] {
-		case "list-workspaces":
-			return `{"workspaces":[{"ref":"workspace:12","custom_title":"T-1 developer"}]}`, nil
-		case "select-workspace":
-			return `{"window_ref":"window:1","workspace_ref":"workspace:12"}`, nil
-		}
-		return "", nil
-	}}
+	b := newFocusFake(&calls, map[string]string{"CMUX_BUNDLE_ID": "com.example.other"})
 	if err := b.Focus(context.Background(), "workspace:12", "T-1 developer"); err != nil {
 		t.Fatal(err)
 	}
@@ -77,14 +95,46 @@ func TestCmuxBackendFocus(t *testing.T) {
 		{"list-workspaces", "--json"},
 		{"select-workspace", "--workspace", "workspace:12", "--json"},
 		{"focus-window", "--window", "window:1"},
+		{"open", "-b", "com.example.other"},
 	}
 	if len(calls) != len(want) {
-		t.Fatalf("Focus ran %d cmux calls, want %d: %v", len(calls), len(want), calls)
+		t.Fatalf("Focus ran %d calls, want %d: %v", len(calls), len(want), calls)
 	}
 	for i := range want {
 		if strings.Join(calls[i], " ") != strings.Join(want[i], " ") {
 			t.Errorf("call %d = %v, want %v", i, calls[i], want[i])
 		}
+	}
+}
+
+// TestCmuxBackendFocusActivatesTheDefaultBundleWithNoEnv checks the other
+// half of ACS-111's first acceptance criterion: with no CMUX_BUNDLE_ID at
+// all, Focus activates cmux's own default bundle identifier.
+func TestCmuxBackendFocusActivatesTheDefaultBundleWithNoEnv(t *testing.T) {
+	var calls [][]string
+	b := newFocusFake(&calls, nil)
+	if err := b.Focus(context.Background(), "workspace:12", "T-1 developer"); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"open", "-b", cmuxDefaultBundleID}
+	if got := calls[len(calls)-1]; strings.Join(got, " ") != strings.Join(want, " ") {
+		t.Errorf("final call = %v, want %v", got, want)
+	}
+}
+
+// TestCmuxBackendFocusPropagatesTheActivateError checks that a failed
+// activate (ACS-111) — the request that raises cmux even after a real click
+// gave another application focus — comes back as Focus's own error, in its
+// own text.
+func TestCmuxBackendFocusPropagatesTheActivateError(t *testing.T) {
+	var calls [][]string
+	b := newFocusFake(&calls, nil)
+	b.activate = func(_ context.Context, bundleID string) (string, error) {
+		return "", errors.New("open: application not found")
+	}
+	err := b.Focus(context.Background(), "workspace:12", "T-1 developer")
+	if err == nil || !strings.Contains(err.Error(), "application not found") {
+		t.Errorf("Focus err = %v, want it to name the activate's own error", err)
 	}
 }
 

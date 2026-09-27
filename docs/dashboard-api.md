@@ -72,7 +72,7 @@ A stream of server-sent events. One `data: ...` line for each new log event, in 
 
 ### `POST /api/sessions/focus`
 
-Body: `{"task", "agent"}`. It runs the backend's own focus operation for that task's own live session of that agent — cmux selects its workspace, then raises its own window, so it comes to the front for the human — and answers `{"ok": true}` on success. It changes nothing on the board: no event, no lock.
+Body: `{"task", "agent"}`. It runs the backend's own focus operation for that task's own live session of that agent — cmux selects its workspace, raises its own window, then, on macOS, activates the cmux application itself through Launch Services (`open -b`), since macOS refuses a window's own raise once a real click gave another application the focus — and answers `{"ok": true}` on success. It changes nothing on the board: no event, no lock.
 
 An unknown task gives status 404, the same as `GET /api/tasks/{id}`. A refusal past that gives status 409 with `{"error": "..."}`, the same as a write endpoint: no live session for that agent, or a backend with no way to bring a window to the front at all — a plain terminal window, or `ACS_BACKEND=none`, always refuses this way. `can_focus` on the session (`GET /api/tasks/{id}`) is false for such a backend, so the page never shows the button in the first place.
 
