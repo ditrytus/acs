@@ -10,6 +10,56 @@ import (
 	"github.com/ditrytus/acs/internal/testenv"
 )
 
+// noSuchBoard is a directory that never exists, given to ACS_BOARD in the
+// -C tests below: if run mistakenly fell back to it instead of refusing,
+// the resulting error would name this path, not "-C needs a directory".
+const noSuchBoard = "/no/such/acs-board-for-the-dash-c-tests"
+
+func TestRunDashCWithEmptyValueRefusesBeforeOpeningABoard(t *testing.T) {
+	t.Setenv("ACS_BOARD", noSuchBoard)
+	var code int
+	stderr, _ := captureStderr(t, func() error {
+		code = run([]string{"-C", "", "list"})
+		return nil
+	})
+	if code != 2 {
+		t.Errorf("code = %d, want 2", code)
+	}
+	if stderr != "acs: -C needs a directory\n" {
+		t.Errorf("stderr = %q", stderr)
+	}
+}
+
+func TestRunDashCAsLastArgumentRefusesBeforeOpeningABoard(t *testing.T) {
+	t.Setenv("ACS_BOARD", noSuchBoard)
+	var code int
+	stderr, _ := captureStderr(t, func() error {
+		code = run([]string{"-C"})
+		return nil
+	})
+	if code != 2 {
+		t.Errorf("code = %d, want 2", code)
+	}
+	if stderr != "acs: -C needs a directory\n" {
+		t.Errorf("stderr = %q", stderr)
+	}
+}
+
+func TestRunDashCWithARealDirectoryWorksAsBefore(t *testing.T) {
+	_, root := newWaitProject(t)
+	var code int
+	stdout, err := captureStdout(t, func() error {
+		code = run([]string{"-C", root, "list"})
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code != 0 {
+		t.Errorf("code = %d, want 0; stdout = %q", code, stdout)
+	}
+}
+
 // TestMain acts as a plain `acs wait` process instead of running this
 // package's own test suite when [acsWaitHelperDirEnv] is set in its own
 // environment — TestWaitRemovesItsRecordOnSIGTERM's own real OS process for

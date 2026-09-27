@@ -2,9 +2,11 @@
 
 Every command takes an optional `-C DIR` before its name, naming the
 project root; without it, `acs` uses `ACS_BOARD`, then the current
-directory and its parents. `acs -h`, `acs --help` or `acs help` prints
-the command list; `acs` with no arguments prints the same list and exits
-2.
+directory and its parents. `-C` with no directory after it, or an empty
+one (`-C ""`), exits 2 with `acs: -C needs a directory`, without reading
+`ACS_BOARD` or opening any project. `acs -h`, `acs --help` or `acs help`
+prints the command list; `acs` with no arguments prints the same list and
+exits 2.
 
 ## Exit codes
 
