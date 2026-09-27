@@ -80,8 +80,11 @@ workflows:
 // bigFixture builds a board with at least 40 tasks, at least 12 of them
 // open (not done or dropped), spread across both workflows: enough to
 // check, by eye, that no chip overlaps another and no title is cut without
-// an ellipsis (working rule of ACS-73). It is used by TestDevServer, which
-// only runs when asked; see that test for how to open it in a browser.
+// an ellipsis (working rule of ACS-73). The project itself carries an
+// emoji, and richTitle its own "emoji" label, so a look at the picture
+// also covers both of a task's own emoji sources and the project's own
+// (ACS-126). It is used by TestDevServer, which only runs when asked; see
+// that test for how to open it in a browser.
 func bigFixture(t *testing.T) (*board.Project, string) {
 	t.Helper()
 	dir := t.TempDir()
@@ -97,7 +100,7 @@ func bigFixture(t *testing.T) (*board.Project, string) {
 		t.Fatal(err)
 	}
 	root := t.TempDir()
-	cfg := board.Config{Name: "bigboard", Prefix: "B", Profile: abs, Checkpoint: board.CheckpointOff, Fixture: true}
+	cfg := board.Config{Name: "bigboard", Prefix: "B", Profile: abs, Checkpoint: board.CheckpointOff, Fixture: true, Emoji: "🦊"}
 	p, err := board.Init(root, cfg, func(string) string { return "" })
 	if err != nil {
 		t.Fatal(err)
@@ -234,6 +237,7 @@ func bigFixture(t *testing.T) (*board.Project, string) {
 			"notes at https://example.com/acs-73-design-notes, and " + blocker.ID + " for the layout algorithm it blocks on.",
 		BlockedBy: []string{blocker.ID},
 		Priority:  &priority,
+		Labels:    map[string]string{"emoji": "🚀"},
 	})
 	move(coordinator, richTitle.ID, "new")
 	move(coordinator, richTitle.ID, "in-progress")

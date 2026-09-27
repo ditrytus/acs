@@ -26,6 +26,7 @@ type NeedsYouView struct {
 type WaitingView struct {
 	ID      string    `json:"id"`
 	Title   string    `json:"title"`
+	Emoji   string    `json:"emoji"`
 	Agent   string    `json:"agent"`
 	Since   time.Time `json:"since"`
 	Message string    `json:"message,omitempty"`
@@ -44,6 +45,7 @@ type UnwatchedView struct {
 type NeedsTaskView struct {
 	ID      string           `json:"id"`
 	Title   string           `json:"title"`
+	Emoji   string           `json:"emoji"`
 	Status  string           `json:"status"`
 	Since   time.Time        `json:"since"`
 	Needs   string           `json:"needs,omitempty"`
@@ -55,6 +57,7 @@ type NeedsTaskView struct {
 // and the question.
 type QuestionView struct {
 	ID       string `json:"id"`
+	Emoji    string `json:"emoji"`
 	Actor    string `json:"actor"`
 	Question string `json:"question"`
 }
@@ -63,6 +66,7 @@ type QuestionView struct {
 // not acknowledged yet.
 type AssumptionView struct {
 	ID       string `json:"id"`
+	Emoji    string `json:"emoji"`
 	Sequence int    `json:"sequence"`
 	Actor    string `json:"actor"`
 	Text     string `json:"text"`
@@ -85,7 +89,7 @@ func (p *Project) NeedsYouView(s *State) NeedsYouView {
 		t := s.Tasks[id]
 		if p.Status(t).Category == profile.CategoryActive && !t.WaitingSince.IsZero() {
 			v.Waiting = append(v.Waiting, WaitingView{
-				ID: t.ID, Title: t.Title, Agent: t.WaitingAgent,
+				ID: t.ID, Title: t.Title, Emoji: TaskEmoji(t.ID, t.Labels), Agent: t.WaitingAgent,
 				Since: t.WaitingSince, Message: t.WaitingMessage,
 			})
 		}
@@ -120,6 +124,7 @@ func (p *Project) NeedsYouView(s *State) NeedsYouView {
 		v.Needs = append(v.Needs, NeedsTaskView{
 			ID:      t.ID,
 			Title:   t.Title,
+			Emoji:   TaskEmoji(t.ID, t.Labels),
 			Status:  t.Status,
 			Since:   t.Since,
 			Needs:   st.Needs,
@@ -130,12 +135,12 @@ func (p *Project) NeedsYouView(s *State) NeedsYouView {
 
 	for _, t := range asked {
 		actor, question := lastAsk(t)
-		v.Questions = append(v.Questions, QuestionView{ID: t.ID, Actor: actor, Question: question})
+		v.Questions = append(v.Questions, QuestionView{ID: t.ID, Emoji: TaskEmoji(t.ID, t.Labels), Actor: actor, Question: question})
 	}
 
 	for _, oa := range openAssumptions(s) {
 		v.Assumptions = append(v.Assumptions, AssumptionView{
-			ID: oa.Task.ID, Sequence: oa.Seq, Actor: oa.Actor, Text: oa.Text,
+			ID: oa.Task.ID, Emoji: TaskEmoji(oa.Task.ID, oa.Task.Labels), Sequence: oa.Seq, Actor: oa.Actor, Text: oa.Text,
 		})
 	}
 

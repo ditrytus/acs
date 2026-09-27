@@ -201,10 +201,12 @@ func humanHeaderAndRest(body string) (header, rest string) {
 // A linker is what [linkify] needs to recognize a task ID of this
 // project's own prefix, and to tell one that names a task on the board
 // apart from one that does not (ACS-106): a task ID that does not exist
-// stays plain text.
+// stays plain text. taskEmoji looks up a task's own [board.TaskEmoji] by
+// ID, alongside whether it exists at all, so a task reference can carry
+// its emoji the same way a chip does (ACS-126).
 type linker struct {
-	prefix string
-	exists func(id string) bool
+	prefix    string
+	taskEmoji func(id string) (emoji string, ok bool)
 }
 
 // newLinker builds the [linker] for a response built from st, a state of
@@ -212,7 +214,13 @@ type linker struct {
 func newLinker(p *board.Project, st *board.State) linker {
 	return linker{
 		prefix: p.Config.Prefix,
-		exists: func(id string) bool { return st.Tasks[id] != nil },
+		taskEmoji: func(id string) (string, bool) {
+			t := st.Tasks[id]
+			if t == nil {
+				return "", false
+			}
+			return board.TaskEmoji(t.ID, t.Labels), true
+		},
 	}
 }
 
@@ -310,10 +318,11 @@ func matchBareURL(src string) (out string, n int, ok bool) {
 
 // matchTaskID reports whether src opens a task ID of l's own prefix — the
 // prefix, a dash, then one or more digits, on a word boundary on both sides
-// — that l.exists reports true for: if so, it returns the ID rendered as
-// an in-page link and the number of bytes of src it consumes. A syntactic
-// task ID that l.exists reports false for is not a match either, so the
-// caller renders it as plain text, byte by byte.
+// — that l.taskEmoji reports ok true for: if so, it returns the ID, with
+// its own emoji before it (ACS-126), rendered as an in-page link, and the
+// number of bytes of src it consumes. A syntactic task ID that l.taskEmoji
+// reports false for is not a match either, so the caller renders it as
+// plain text, byte by byte.
 func matchTaskID(src string, l linker) (out string, n int, ok bool) {
 	if !strings.HasPrefix(src, l.prefix) {
 		return "", 0, false
@@ -332,10 +341,11 @@ func matchTaskID(src string, l linker) (out string, n int, ok bool) {
 	}
 	total := len(l.prefix) + 1 + digits
 	id := src[:total]
-	if !l.exists(id) {
+	emoji, exists := l.taskEmoji(id)
+	if !exists {
 		return "", 0, false
 	}
-	return fmt.Sprintf(`<a href="#task=%s" class="task-link">%s</a>`, id, id), total, true
+	return fmt.Sprintf(`<a href="#task=%s" class="task-link">%s %s</a>`, id, html.EscapeString(emoji), id), total, true
 }
 
 // isHTTPURL reports whether s starts with the only two URL schemes

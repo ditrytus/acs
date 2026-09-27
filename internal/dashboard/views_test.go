@@ -13,14 +13,19 @@ import (
 // rendered through [linkify] — a task ID here, since [renderMarkdown]'s own
 // integration with it is [TestRenderMarkdownLinkifiesBody]'s job.
 func TestNewTaskDetailViewRendersLastNoteAndHistory(t *testing.T) {
-	l := linker{prefix: "ACS", exists: func(id string) bool { return id == "ACS-1" }}
+	l := linker{prefix: "ACS", taskEmoji: func(id string) (string, bool) {
+		if id == "ACS-1" {
+			return "🐶", true
+		}
+		return "", false
+	}}
 	v := board.TaskView{
 		LastNote: "see ACS-1",
 		History:  []board.HistoryEntry{{Sequence: 1, Summary: "did something, see ACS-1"}},
 	}
 	d := newTaskDetailView(v, l)
 
-	wantLink := `<a href="#task=ACS-1" class="task-link">ACS-1</a>`
+	wantLink := `<a href="#task=ACS-1" class="task-link">🐶 ACS-1</a>`
 	if !strings.Contains(d.LastNoteHTML, wantLink) {
 		t.Errorf("LastNoteHTML = %q, want it to contain %q", d.LastNoteHTML, wantLink)
 	}

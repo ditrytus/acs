@@ -195,9 +195,22 @@ function needsYouCount() {
   );
 }
 
-// faviconMarkHref is the small canvas-drawn dot [updateAttention] switches
-// the favicon to once the count is not zero; built once, since a canvas
-// data URL never changes.
+// drawCountMark paints [ACS-75]'s own count mark — a solid disc with a
+// white dot at its own center — on ctx, centered at (cx, cy) with radius r.
+function drawCountMark(ctx, cx, cy, r) {
+  ctx.fillStyle = "#3860c9";
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#ffffff";
+  ctx.beginPath();
+  ctx.arc(cx, cy, r * 0.4, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+// faviconMarkHref is the small canvas-drawn mark [updateAttention] switches
+// the favicon to, alone, once the count is not zero on a project with no
+// own emoji; built once, since a canvas data URL never changes.
 let faviconMarkHref = null;
 
 function faviconMark() {
@@ -207,26 +220,56 @@ function faviconMark() {
   canvas.height = 32;
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
-  ctx.fillStyle = "#3860c9";
-  ctx.beginPath();
-  ctx.arc(16, 16, 15, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = "#ffffff";
-  ctx.beginPath();
-  ctx.arc(16, 16, 6, 0, Math.PI * 2);
-  ctx.fill();
+  drawCountMark(ctx, 16, 16, 15);
   faviconMarkHref = canvas.toDataURL("image/png");
   return faviconMarkHref;
 }
 
-// updateAttention sets the tab's own title and the favicon's own mark,
-// from the project's name and the current "Needs you" count: the
-// dashboard interrupts the human so they need not watch it (D23, ACS-110).
+// projectFaviconHrefs caches the two favicon variants a project's own
+// emoji draws (ACS-126) — plain, and with [ACS-75]'s own count mark over
+// its own corner — keyed by emoji, since a project's emoji never changes
+// while the page runs.
+let projectFaviconHrefs = null;
+
+// projectFavicon draws emoji centered on a 64-pixel canvas, in the
+// system's own emoji font, with [drawCountMark] over its own bottom-right
+// corner when withMark is true — the favicon a project with its own
+// emoji shows, regardless of the "Needs you" count, with the mark added
+// only once that count is not zero.
+function projectFavicon(emoji, withMark) {
+  if (!projectFaviconHrefs || projectFaviconHrefs.emoji !== emoji) {
+    projectFaviconHrefs = { emoji };
+  }
+  const key = withMark ? "marked" : "plain";
+  if (projectFaviconHrefs[key]) return projectFaviconHrefs[key];
+  const canvas = document.createElement("canvas");
+  canvas.width = 64;
+  canvas.height = 64;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  ctx.font = '48px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(emoji, 32, 34);
+  if (withMark) drawCountMark(ctx, 50, 50, 13);
+  const href = canvas.toDataURL("image/png");
+  projectFaviconHrefs[key] = href;
+  return href;
+}
+
+// updateAttention sets the tab's own title and the favicon, from the
+// project's name and emoji and the current "Needs you" count: the
+// dashboard interrupts the human so they need not watch it (D23, ACS-110,
+// ACS-126).
 function updateAttention() {
   const count = needsYouCount();
-  document.title = dashboardTitle(state.project.name, count);
+  document.title = dashboardTitle(state.project.name, count, state.project.emoji);
   const favicon = document.getElementById("favicon");
   if (!favicon) return;
+  if (state.project.emoji) {
+    favicon.href = projectFavicon(state.project.emoji, count > 0) || "data:,";
+    return;
+  }
   const mark = count > 0 ? faviconMark() : null;
   favicon.href = mark || "data:,";
 }
@@ -476,7 +519,10 @@ function playFlip(oldRects) {
 }
 
 function renderHeader() {
-  document.getElementById("project-name").textContent = state.project.name;
+  const name = state.project.name;
+  document.getElementById("project-name").textContent = state.project.emoji
+    ? `${state.project.emoji} ${name}`
+    : name;
   if (state.project.started) {
     const started = new Date(state.project.started);
     document.getElementById("process-started").textContent = `started ${started.toLocaleTimeString()}`;
@@ -944,7 +990,7 @@ function renderChip(task, status, compact) {
   if (!compact) {
     const title = document.createElement("span");
     title.className = "chip-title";
-    title.textContent = task.title;
+    title.textContent = task.emoji ? `${task.emoji} ${task.title}` : task.title;
     title.title = task.title;
     chip.appendChild(title);
   }
@@ -1320,6 +1366,12 @@ function renderTransitionsOverlay(graphEl, wf) {
 }
 
 // --- moves: buttons, the note box, refusals and force ---------------------
+
+// emojiPrefix returns emoji followed by one space, or "" for a task with
+// none, ready to sit in front of a task reference's own plain text (ACS-126).
+function emojiPrefix(emoji) {
+  return emoji ? `${emoji} ` : "";
+}
 
 function textEl(tag, text, cls) {
   const el = document.createElement(tag);
@@ -1970,7 +2022,7 @@ function renderNeedsYou() {
       const link = document.createElement("button");
       link.type = "button";
       link.className = "needs-task-link";
-      link.textContent = `${w.id} \u2014 ${w.title}`;
+      link.textContent = `${emojiPrefix(w.emoji)}${w.id} \u2014 ${w.title}`;
       link.addEventListener("click", () => focusTask(w.id));
       row.appendChild(link);
       const detail = document.createElement("div");
@@ -2035,7 +2087,7 @@ function renderNeedsYou() {
       const link = document.createElement("button");
       link.type = "button";
       link.className = "needs-task-link";
-      link.textContent = taskID;
+      link.textContent = `${emojiPrefix(items[0].emoji)}${taskID}`;
       link.addEventListener("click", () => focusTask(taskID));
       group.appendChild(link);
       for (const a of items) {
@@ -2092,7 +2144,7 @@ function renderQuestionItem(q) {
   const link = document.createElement("button");
   link.type = "button";
   link.className = "needs-task-link";
-  link.textContent = q.id;
+  link.textContent = `${emojiPrefix(q.emoji)}${q.id}`;
   link.addEventListener("click", () => focusTask(q.id));
   box.appendChild(link);
   const detail = document.createElement("div");
@@ -2127,7 +2179,7 @@ function renderNeedsTaskItem(t) {
   const link = document.createElement("button");
   link.type = "button";
   link.className = "needs-task-link";
-  link.textContent = `${t.id} \u2014 ${t.title}`;
+  link.textContent = `${emojiPrefix(t.emoji)}${t.id} \u2014 ${t.title}`;
   link.addEventListener("click", () => focusTask(t.id));
   box.appendChild(link);
   box.appendChild(textEl("div", `${t.status} \u00b7 since ${formatSince(t.since)} ago`, "needs-item-detail"));
