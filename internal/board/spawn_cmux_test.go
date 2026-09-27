@@ -138,11 +138,11 @@ func TestCmuxBackendFocusPropagatesTheActivateError(t *testing.T) {
 	}
 }
 
-// TestCmuxBackendFocusRefusesAMismatchedTitle is ACS-107's own acceptance
-// criterion for focus: a reference cmux has since retitled, or reused for
-// an unrelated session, must never be raised as if it were still this
-// session's own. Focus never even reaches select-workspace once the
-// listing's own title does not match.
+// TestCmuxBackendFocusRefusesAMismatchedTitle covers ACS-137's own
+// acceptance criterion for a title the fallback still cannot find: a
+// reference cmux has since retitled, or reused for an unrelated session,
+// with title nowhere else in the listing either, so there is no window left
+// to raise. Focus never reaches select-workspace once both checks fail.
 func TestCmuxBackendFocusRefusesAMismatchedTitle(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -166,10 +166,85 @@ func TestCmuxBackendFocusRefusesAMismatchedTitle(t *testing.T) {
 			if !errors.Is(err, ErrNotThisSession) {
 				t.Errorf("Focus err = %v, want ErrNotThisSession", err)
 			}
+			if err == nil || !strings.Contains(err.Error(), "T-1 developer") {
+				t.Errorf("Focus err = %v, want it to name the title", err)
+			}
 			if selected {
 				t.Error("Focus must not select a workspace whose title does not match")
 			}
 		})
+	}
+}
+
+// TestCmuxBackendFocusFindsTheTitleUnderAnotherReference is ACS-137's own
+// acceptance criterion: ref's own row carries another title (cmux
+// renumbered, or reused ref for an unrelated session), but title is still
+// in the listing, under a different reference — the same fallback
+// [CmuxBackend.Close] already had. Focus selects that other reference
+// instead of ref, and the raise (focus-window, ACS-97) and the activate
+// (open -b, ACS-111) both follow through on it too.
+func TestCmuxBackendFocusFindsTheTitleUnderAnotherReference(t *testing.T) {
+	var calls [][]string
+	b := newFocusFake(&calls, nil)
+	b.run = func(ctx context.Context, args ...string) (string, error) {
+		calls = append(calls, args)
+		switch args[0] {
+		case "list-workspaces":
+			return `{"workspaces":[
+				{"ref":"workspace:12","custom_title":"someone else's session"},
+				{"ref":"workspace:6","custom_title":"T-1 developer"}
+			]}`, nil
+		case "select-workspace":
+			return `{"window_ref":"window:6"}`, nil
+		}
+		return "", nil
+	}
+	if err := b.Focus(context.Background(), "workspace:12", "T-1 developer"); err != nil {
+		t.Fatal(err)
+	}
+	want := [][]string{
+		{"list-workspaces", "--json"},
+		{"select-workspace", "--workspace", "workspace:6", "--json"},
+		{"focus-window", "--window", "window:6"},
+		{"open", "-b", cmuxDefaultBundleID},
+	}
+	if len(calls) != len(want) {
+		t.Fatalf("Focus ran %d calls, want %d: %v", len(calls), len(want), calls)
+	}
+	for i := range want {
+		if strings.Join(calls[i], " ") != strings.Join(want[i], " ") {
+			t.Errorf("call %d = %v, want %v (workspace:12 must never be selected or raised)", i, calls[i], want[i])
+		}
+	}
+}
+
+// TestCmuxBackendFocusRefusesTwoRowsWithTheSameTitle is ACS-137's own
+// acceptance criterion for an ambiguous fallback: ref's own row does not
+// carry title, and title sits on two rows of the listing at once. Focus
+// refuses rather than guess between them, naming both references, and
+// never reaches select-workspace.
+func TestCmuxBackendFocusRefusesTwoRowsWithTheSameTitle(t *testing.T) {
+	var selected bool
+	b := CmuxBackend{run: func(_ context.Context, args ...string) (string, error) {
+		if args[0] == "list-workspaces" {
+			return `{"workspaces":[
+				{"ref":"workspace:12","custom_title":"someone else's session"},
+				{"ref":"workspace:6","custom_title":"T-1 developer"},
+				{"ref":"workspace:9","custom_title":"T-1 developer"}
+			]}`, nil
+		}
+		selected = true
+		return "", nil
+	}}
+	err := b.Focus(context.Background(), "workspace:12", "T-1 developer")
+	if !errors.Is(err, ErrNotThisSession) {
+		t.Errorf("Focus err = %v, want ErrNotThisSession", err)
+	}
+	if err == nil || !strings.Contains(err.Error(), "workspace:6") || !strings.Contains(err.Error(), "workspace:9") {
+		t.Errorf("Focus err = %v, want it to name both workspace:6 and workspace:9", err)
+	}
+	if selected {
+		t.Error("Focus must not select either row once title is ambiguous")
 	}
 }
 

@@ -174,13 +174,19 @@ to an unrelated session. Either way, `agents.close` looks the title up
 again in cmux's own workspace list. Found there, under a new reference:
 cmux closes that reference instead. Found nowhere: the result is `gone`.
 
-The dashboard's own "jump to a window" button runs the same check before
-it raises a window: it never raises one whose title is not the session's
-own. On macOS, the button also activates the cmux application itself
-through Launch Services after raising the window, since macOS otherwise
-leaves whatever application a real click last touched in front; on any
-other platform there is no such step, and the workspace still switches
-without the window coming to the front on its own.
+The dashboard's own "jump to a window" button runs the same title check
+before it raises a window, and the same fallback: the recorded reference's
+own row still carries the title, the button raises that window directly;
+otherwise it looks the title up in cmux's own workspace list the same way,
+and raises the window it finds there instead. It refuses only once that
+lookup itself comes up empty (naming the title), or finds the title on more
+than one row (naming every reference it found) — a stale reference never
+by itself stops the button from reaching the session's actual window. On
+macOS, the button also activates the cmux application itself through
+Launch Services after raising the window, since macOS otherwise leaves
+whatever application a real click last touched in front; on any other
+platform there is no such step, and the workspace still switches without
+the window coming to the front on its own.
 
 ## Starting the coordinator
 
