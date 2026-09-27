@@ -338,6 +338,7 @@ body {
   flex-direction: column;
   gap: 2em;
   overflow-x: auto;
+  position: relative;
 }
 
 .graph {
@@ -345,6 +346,8 @@ body {
 }
 
 .graph h2 {
+  position: relative;
+  z-index: 2;
   font-size: 0.95em;
   margin: 0 0 0.6em;
   color: var(--text-muted);
@@ -608,13 +611,19 @@ svg.transitions-overlay text.edge-label {
   stroke-linejoin: round;
 }
 
+/* #dependency-overlay lives inside #graphs (see [createDependencyOverlay]
+   in app.js), sized in JS to that element's own scroll width and height,
+   so it scrolls and clips with the graph area instead of the viewport.
+   Its z-index sits under Needs you, the drawer, the event dock and the
+   workflow heading bars (.graph h2), but above the (non-positioned)
+   status boxes, which paint below any positioned element regardless. */
 #dependency-overlay {
-  position: fixed;
-  inset: 0;
-  width: 100vw;
-  height: 100vh;
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: hidden;
   pointer-events: none;
-  z-index: 4;
+  z-index: 1;
 }
 
 #dependency-overlay path {
@@ -648,6 +657,7 @@ svg.transitions-overlay text.edge-label {
   overflow-y: auto;
   position: sticky;
   top: 0;
+  z-index: 2;
   padding: 1em;
   border-left: 1px solid var(--border);
   background: var(--bg);
