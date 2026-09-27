@@ -225,7 +225,9 @@ func TestSessionViewsCloseOverridesHookState(t *testing.T) {
 
 // TestSessionViewsPairSequentialSessionsByOrder checks that two sessions of
 // the same agent, one after the other, become two entries, each paired with
-// its own spawn record by position, not collapsed or cross-matched.
+// its own spawn record by time, not collapsed or cross-matched: the case a
+// task-scope agent's own workflow always gives, one session at a time, where
+// pairing by time gives the same result pairing by position always gave.
 func TestSessionViewsPairSequentialSessionsByOrder(t *testing.T) {
 	p := personal(t)
 	task := mustCreate(t, p, "sequential")
@@ -255,5 +257,69 @@ func TestSessionViewsPairSequentialSessionsByOrder(t *testing.T) {
 	}
 	if views[1].Ref != "workspace:2" || views[1].SessionID != "sess-2" || views[1].State != "started" {
 		t.Errorf("second entry = %+v", views[1])
+	}
+}
+
+// TestSessionViewsSpawnWithNoLaterHookStandsAlone checks that a spawn record
+// pairs only with a hook session that started after it: a hook session that
+// started before the spawn is not its match merely because the two are the
+// only ones of their agent, the position-based bug this reproduces (the
+// board history behind ACS-136). The spawn stands alone, state spawned; the
+// earlier hook session stands alone too, with no backend.
+func TestSessionViewsSpawnWithNoLaterHookStandsAlone(t *testing.T) {
+	p := personal(t)
+	task := mustCreate(t, p, "spawn without a start")
+
+	mustRawEvent(t, p, developer, time.Date(2026, 1, 1, 8, 0, 0, 0, time.UTC), TypeSessionStarted, task.ID, SessionStarted{SessionID: "sess-early"})
+	mustRawEvent(t, p, coordinator, time.Date(2026, 1, 1, 9, 0, 0, 0, time.UTC), TypeSessionSpawned, task.ID, SessionSpawned{Agent: "developer", Name: "later", Backend: "cmux", Ref: "workspace:1"})
+
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tt, err := s.Task(task.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	views := sessionViews(tt)
+	if len(views) != 2 {
+		t.Fatalf("len(views) = %d, want 2, got %+v", len(views), views)
+	}
+	if views[0].SessionID != "sess-early" || views[0].Backend != "" || views[0].Ref != "" {
+		t.Errorf("the earlier hook session must stand alone, with no backend: %+v", views[0])
+	}
+	if views[1].Ref != "workspace:1" || views[1].SessionID != "" || views[1].State != "spawned" {
+		t.Errorf("the spawn with no later hook session must stand alone as spawned: %+v", views[1])
+	}
+}
+
+// TestProjectSessionViewsPairsByTimeNotPosition reproduces this board's own
+// history in miniature (ACS-136): two spawns and three hook sessions of one
+// project-scope agent, the last hook session after the last spawn, and one
+// hook session in between with no spawn of its own (a hand resume records a
+// hook session with no session.spawned event at all). Position would pair
+// the 2nd hook session with the 2nd spawn and leave the 3rd, live, hook
+// session with none; pairing by time instead gives the live session the
+// last spawn's own backend and reference.
+func TestProjectSessionViewsPairsByTimeNotPosition(t *testing.T) {
+	p := projectSessionsProject(t)
+
+	mustRawEvent(t, p, coordinator, time.Date(2026, 1, 1, 9, 0, 0, 0, time.UTC), TypeSessionSpawned, "", SessionSpawned{Agent: "coordinator", Name: "first", Backend: "cmux", Ref: "workspace:1"})
+	mustRawEvent(t, p, coordinator, time.Date(2026, 1, 1, 9, 1, 0, 0, time.UTC), TypeSessionStarted, "", SessionStarted{SessionID: "sess-1"})
+	mustRawEvent(t, p, coordinator, time.Date(2026, 1, 2, 9, 0, 0, 0, time.UTC), TypeSessionStarted, "", SessionStarted{SessionID: "sess-2"})
+	mustRawEvent(t, p, coordinator, time.Date(2026, 1, 3, 9, 0, 0, 0, time.UTC), TypeSessionSpawned, "", SessionSpawned{Agent: "coordinator", Name: "second", Backend: "cmux", Ref: "workspace:2"})
+	mustRawEvent(t, p, coordinator, time.Date(2026, 1, 3, 9, 1, 0, 0, time.UTC), TypeSessionStarted, "", SessionStarted{SessionID: "sess-3"})
+
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	views := ProjectSessionViews(s.Events)
+	if len(views) != 1 {
+		t.Fatalf("len(views) = %d, want 1, got %+v", len(views), views)
+	}
+	v := views[0]
+	if v.SessionID != "sess-3" || v.Backend != "cmux" || v.Ref != "workspace:2" || v.State != "started" {
+		t.Errorf("the live session = %+v, want sess-3 carrying the last spawn's own backend and reference", v)
 	}
 }

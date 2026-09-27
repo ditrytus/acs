@@ -53,8 +53,7 @@ type TaskView struct {
 // A SessionView is one session on a task: the fold of a session.spawned/
 // session.closed pair ([Session]) and the matching session.started/stopped/
 // ended/waiting hook events into one entry, matched by agent type and by
-// position (the nth spawn record for an agent pairs with the nth hook
-// session for that agent). State is spawned (a spawn record with no hook
+// time (see [sessionViewsOf]). State is spawned (a spawn record with no hook
 // event yet), started, waiting, stopped, ended, or closed (the entry's
 // spawn record has closed; this overrides whatever the hook events show,
 // since a closed backend session is final). Message is the hook's own text
@@ -425,17 +424,81 @@ func ProjectSessionViews(events []eventlog.Event) []SessionView {
 	return out
 }
 
+// matchHooksToSpawns pairs each of hooks with the spawn record of the same
+// agent it belongs to, or nil when none does: the latest spawn whose own
+// event time is no later than the hook session's first
+// ([hookSession.firstSeen]) — a spawn always causally precedes the session
+// it starts, so the two can share an instant under a fixture's own fixed
+// clock, but never invert — and not already claimed by a hook session that
+// started later. It resolves that by working backward from the most
+// recently started hook session, each one claiming the latest
+// still-unclaimed eligible spawn, so a spawn a later hook session has
+// already claimed is never reused by an earlier one. A spawn record no hook
+// claims stands on its own ([sessionViewsOf]'s own "spawned" entry); a hook
+// session no spawn precedes gets nil, its own entry with no backend. The
+// result is in hooks's own order.
+func matchHooksToSpawns(hooks []*hookSession, spawns []*spawnRecord) []*spawnRecord {
+	byRecency := make([]int, len(hooks))
+	for i := range byRecency {
+		byRecency[i] = i
+	}
+	sort.SliceStable(byRecency, func(a, b int) bool {
+		return hooks[byRecency[a]].firstSeen.After(hooks[byRecency[b]].firstSeen)
+	})
+	matched := make([]*spawnRecord, len(hooks))
+	claimed := make(map[*spawnRecord]bool, len(spawns))
+	for _, i := range byRecency {
+		when := hooks[i].firstSeen
+		var best *spawnRecord
+		for _, sp := range spawns {
+			if claimed[sp] || sp.spawnedAt.After(when) {
+				continue
+			}
+			if best == nil || sp.spawnedAt.After(best.spawnedAt) {
+				best = sp
+			}
+		}
+		if best != nil {
+			claimed[best] = true
+			matched[i] = best
+		}
+	}
+	return matched
+}
+
+// applySpawn copies sp's own fields onto v, the same way for a hook session
+// it pairs with and for a spawn record that stands on its own: Name,
+// Backend and Ref, and the prompt reference for [Project.fillPromptStates].
+// A closed spawn record always overrides State, StateSince and Message with
+// its own close result, since a closed backend session is final regardless
+// of what the hook events last showed, or whether the spawn has a hook
+// session at all.
+func applySpawn(v *SessionView, sp *spawnRecord, agent string) {
+	v.Name, v.Backend, v.Ref = sp.Name, sp.Backend, sp.Ref
+	if hash, ok := sp.Session.ReferenceHash(); ok {
+		v.promptAgent, v.PromptHash, v.promptAcked = agent, hash, sp.AckedHash != ""
+		since := sp.Session.ReferenceSince(sp.spawnedAt)
+		v.PromptSince = &since
+	}
+	if sp.Closed {
+		v.State, v.StateSince, v.Message = "closed", sp.closedAt, sp.Result
+	}
+}
+
 // sessionViewsOf is [sessionViews]'s own worker, over a raw event slice
 // rather than a [Task], so [ProjectSessionViews] can share it for a
 // project-scope agent's own events ([projectEvents]), with no task to hold
-// them. The two sources share no session identifier, so they are matched
-// by agent type and by position: the nth spawn record for an agent pairs
-// with the nth hook session for that agent, on the reasoning that the
-// workflow runs at most one session of a given agent type at a time, so the
-// two sequences advance together. A surplus on either side (a spawn record
-// with no hook event yet, or a hook session from before acs spawn recorded
-// sessions) becomes its own entry. It is pure derivation from events that
-// already exist: no new state.
+// them. The two sources share no session identifier, so they are matched by
+// agent type and by time ([matchHooksToSpawns]): a hook session pairs with
+// the latest spawn record of its own agent from before it, on the reasoning
+// that a spawn always precedes the session it starts, not with whichever
+// spawn record happens to share its position in the two sequences — the
+// workflow can spawn a task-scope agent's session at most once at a time,
+// but a project-scope one restarts and resumes across a log with no such
+// guarantee (a hand resume records a hook session with no spawn of its own
+// at all). A surplus on either side (a spawn record no later hook session
+// claims, or a hook session no spawn precedes) becomes its own entry. It is
+// pure derivation from events that already exist: no new state.
 func sessionViewsOf(events []eventlog.Event) []SessionView {
 	hooksByAgent := map[string][]*hookSession{}
 	for _, hs := range hookSessions(events) {
@@ -468,38 +531,32 @@ func sessionViewsOf(events []eventlog.Event) []SessionView {
 	var all []ordered
 	for _, agent := range agents {
 		hooks, spawns := hooksByAgent[agent], spawnsByAgent[agent]
-		n := len(hooks)
-		if len(spawns) > n {
-			n = len(spawns)
-		}
-		for i := 0; i < n; i++ {
-			v := SessionView{Agent: agent}
-			var order time.Time
-			if i < len(hooks) {
-				hs := hooks[i]
-				v.SessionID, v.Started = hs.id, hs.started
-				v.State, v.StateSince, v.Message = hs.state, hs.stateSince, hs.message
-				order = hs.firstSeen
+		matched := matchHooksToSpawns(hooks, spawns)
+		claimed := make(map[*spawnRecord]bool, len(matched))
+		for _, sp := range matched {
+			if sp != nil {
+				claimed[sp] = true
 			}
-			if i < len(spawns) {
-				sp := spawns[i]
-				v.Name, v.Backend, v.Ref = sp.Name, sp.Backend, sp.Ref
-				if order.IsZero() || sp.spawnedAt.Before(order) {
+		}
+		for i, hs := range hooks {
+			v := SessionView{Agent: agent, SessionID: hs.id, Started: hs.started}
+			v.State, v.StateSince, v.Message = hs.state, hs.stateSince, hs.message
+			order := hs.firstSeen
+			if sp := matched[i]; sp != nil {
+				applySpawn(&v, sp, agent)
+				if sp.spawnedAt.Before(order) {
 					order = sp.spawnedAt
-				}
-				if i >= len(hooks) {
-					v.State, v.StateSince = "spawned", sp.spawnedAt
-				}
-				if sp.Closed {
-					v.State, v.StateSince, v.Message = "closed", sp.closedAt, sp.Result
-				}
-				if hash, ok := sp.Session.ReferenceHash(); ok {
-					v.promptAgent, v.PromptHash, v.promptAcked = agent, hash, sp.AckedHash != ""
-					since := sp.Session.ReferenceSince(sp.spawnedAt)
-					v.PromptSince = &since
 				}
 			}
 			all = append(all, ordered{v, order})
+		}
+		for _, sp := range spawns {
+			if claimed[sp] {
+				continue
+			}
+			v := SessionView{Agent: agent, State: "spawned", StateSince: sp.spawnedAt}
+			applySpawn(&v, sp, agent)
+			all = append(all, ordered{v, sp.spawnedAt})
 		}
 	}
 	sort.SliceStable(all, func(i, j int) bool { return all[i].order.Before(all[j].order) })
