@@ -114,3 +114,15 @@ header, the tab title and the favicon stay unchanged.
 
 Adopt: set emoji: in acs.yaml if you want one; label tasks emoji=… if you
 want to pick them.
+
+## PLACEHOLDER_VERSION (2026-09-27) — ACS-128: TestWaitRemovesItsRecordOnSIGTERM is flaky under load and can fail make check
+
+`TestWaitRemovesItsRecordOnSIGTERM` used one fixed 2-second deadline for
+each condition it polled. One of those conditions was a real `acs wait`
+process's start and exit, and a busy machine can need more than 2
+seconds to start a new process. The test now uses two named deadlines:
+30 seconds for a real process's start or exit, and 2 seconds for a
+condition inside the test's own process. This is a test change only.
+`acs wait` itself does not change.
+
+Adopt: nothing

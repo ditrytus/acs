@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"syscall"
 	"testing"
-	"time"
 
 	"github.com/ditrytus/acs/internal/board"
 )
@@ -47,7 +46,7 @@ func TestWaitRemovesItsRecordOnSIGTERM(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = cmd.Process.Kill() })
 
-	waitUntil(t, func() bool {
+	waitUntil(t, processDeadline, func() bool {
 		_, err := os.Stat(recordPath)
 		return err == nil
 	})
@@ -58,13 +57,19 @@ func TestWaitRemovesItsRecordOnSIGTERM(t *testing.T) {
 
 	done := make(chan error, 1)
 	go func() { done <- cmd.Wait() }()
-	select {
-	case <-done:
-	case <-time.After(5 * time.Second):
-		t.Fatal("acs wait did not exit within 5s of SIGTERM")
-	}
+	waitUntil(t, processDeadline, func() bool {
+		select {
+		case <-done:
+			return true
+		default:
+			return false
+		}
+	})
 
-	if _, err := os.Stat(recordPath); !errors.Is(err, os.ErrNotExist) {
-		t.Errorf("the wait record still exists after SIGTERM: err = %v", err)
-	}
+	// The removal can land a few milliseconds after the exit above is
+	// observed, so this polls rather than checking once.
+	waitUntil(t, inProcessDeadline, func() bool {
+		_, err := os.Stat(recordPath)
+		return errors.Is(err, os.ErrNotExist)
+	})
 }

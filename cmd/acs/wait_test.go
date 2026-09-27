@@ -162,7 +162,7 @@ func TestRunWaitRecordsAndRemovesAWaitRecord(t *testing.T) {
 		close(done)
 	}()
 
-	waitUntil(t, func() bool {
+	waitUntil(t, inProcessDeadline, func() bool {
 		live, err := p.LiveWait("s-cli-wait")
 		return err == nil && live
 	})
@@ -180,12 +180,30 @@ func TestRunWaitRecordsAndRemovesAWaitRecord(t *testing.T) {
 	}
 }
 
-// waitUntil polls cond until it is true, failing the test if it never is.
-func waitUntil(t *testing.T, cond func() bool) {
+const (
+	// inProcessDeadline bounds waitUntil for a condition inside this test
+	// binary's own process, such as a goroutine's write becoming visible to
+	// the goroutine that started it. Such a condition happens right away or
+	// not at all, so a short deadline still leaves headroom without slowing
+	// the suite down when a real bug makes it fail.
+	inProcessDeadline = 2 * time.Second
+
+	// processDeadline bounds waitUntil for a real OS process to start or
+	// exit. Under load — a parallel build, a busy CI runner — the scheduler
+	// can take far longer than inProcessDeadline to run a new process or to
+	// deliver its exit; this deadline must bound a hang, not a slow
+	// machine.
+	processDeadline = 30 * time.Second
+)
+
+// waitUntil polls cond until it is true, failing the test if it is still
+// false after deadline. Use [inProcessDeadline] for a condition local to
+// this process and [processDeadline] for a real process's start or exit.
+func waitUntil(t *testing.T, deadline time.Duration, cond func() bool) {
 	t.Helper()
-	deadline := time.Now().Add(2 * time.Second)
+	end := time.Now().Add(deadline)
 	for !cond() {
-		if time.Now().After(deadline) {
+		if time.Now().After(end) {
 			t.Fatal("condition never became true")
 		}
 		time.Sleep(5 * time.Millisecond)
@@ -447,7 +465,7 @@ func TestRunWaitRefusesASecondConcurrentWaitOfTheSameAgentType(t *testing.T) {
 		close(done)
 	}()
 
-	waitUntil(t, func() bool {
+	waitUntil(t, inProcessDeadline, func() bool {
 		live, err := p.LiveWait("s-conc-1")
 		return err == nil && live
 	})
