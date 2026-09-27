@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"text/tabwriter"
+	"time"
 
 	"github.com/ditrytus/acs/internal/board"
 	"github.com/ditrytus/acs/internal/harness"
@@ -74,6 +75,7 @@ func runInit(dir string, args []string) error {
 	knowledge := fs.String("knowledge", "", "where the project's design notes and decisions live")
 	fs.StringVar(&cfg.Worktrees, "worktrees", "", "directory for task worktrees (default: workdir-worktrees)")
 	fs.StringVar(&cfg.Checkpoint, "checkpoint", "", "push, local or off (default push)")
+	live := fs.Bool("live", false, "a project a development build may still write to, although it carries no fixture: true")
 	if err := parseNone(fs, args); err != nil {
 		return err
 	}
@@ -83,6 +85,9 @@ func runInit(dir string, args []string) error {
 	root, err := filepath.Abs(dir)
 	if err != nil {
 		return err
+	}
+	if version.Build != version.Release && !*live {
+		cfg.Fixture = true
 	}
 
 	ref := cfg.Profile
@@ -102,6 +107,9 @@ func runInit(dir string, args []string) error {
 		return err
 	}
 	fmt.Printf("project %s in %s, profile %s\n", p.Config.Name, p.Root, p.Profile.Name)
+	if p.Config.Fixture {
+		fmt.Println("acs.yaml has fixture: true, so a development build may write to it; use --live for a project that is not a fixture")
+	}
 	if refs, err := board.ScanPlaceholders(root); err == nil && len(refs) > 0 {
 		fmt.Printf("%d placeholder(s) left to fill in; run `acs check` to see them\n", len(refs))
 	}
@@ -1091,6 +1099,7 @@ func checkProject(dir string) error {
 	warnUnsupportedCompactAt(p.Profile)
 	warnUnsupportedQuestionsWindow(p.Profile)
 	warnVersionAdoption(p, s)
+	warnFixtureOnRealProject(p)
 	if err := warnPlaceholders(p.Root); err != nil {
 		return err
 	}
@@ -1098,6 +1107,29 @@ func checkProject(dir string) error {
 		return err
 	}
 	return nil
+}
+
+// fixtureCheckTimeout bounds warnFixtureOnRealProject's own
+// [board.Project.HasRemoteCheckpoint] call, so a slow or unreachable
+// remote cannot make `acs check` hang.
+const fixtureCheckTimeout = 10 * time.Second
+
+// warnFixtureOnRealProject prints one warning to stderr when p's own
+// acs.yaml carries `fixture: true` ([board.Config.Fixture]) but its
+// checkpoint ref already exists on the configured remote
+// ([board.Project.HasRemoteCheckpoint]): a fixture is never pushed, so
+// this means the flag is lingering on a project that a development build
+// no longer needs protecting from itself.
+func warnFixtureOnRealProject(p *board.Project) {
+	if !p.Config.Fixture {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), fixtureCheckTimeout)
+	defer cancel()
+	if p.HasRemoteCheckpoint(ctx) {
+		fmt.Fprintf(os.Stderr, "acs check: warning: acs.yaml has fixture: true, but %s already has a checkpoint at %s; remove the flag, or a development build no longer protects this project\n",
+			p.Config.RemoteName(), p.CheckpointRef())
+	}
 }
 
 // warnVersionAdoption prints p's own [board.Project.VersionAdoptionWarning]
@@ -1311,12 +1343,15 @@ func runWhoami(dir string, args []string) error {
 }
 
 // runVersion implements `acs version`: it prints the running binary's own
-// version and nothing else, so a script can capture it directly.
+// version, so a script can capture it directly from the first line, then
+// its build kind ([version.Build]: `dev` or `release`) on a second line,
+// and nothing else.
 func runVersion(dir string, args []string) error {
 	if err := parseNone(newFlags("version"), args); err != nil {
 		return err
 	}
 	fmt.Println(version.Version)
+	fmt.Println(version.Build)
 	return nil
 }
 

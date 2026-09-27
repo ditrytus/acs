@@ -19,6 +19,16 @@ func withVersion(t *testing.T, v string) {
 	t.Cleanup(func() { version.Version = prev })
 }
 
+// withBuild sets [version.Build] to b for the duration of a test, and
+// restores it afterward, the same way [withVersion] does for
+// [version.Version].
+func withBuild(t *testing.T, b string) {
+	t.Helper()
+	prev := version.Build
+	version.Build = b
+	t.Cleanup(func() { version.Build = prev })
+}
+
 // legacyProjectNoAdoptionRecord makes a project whose own project.created
 // event predates this feature: no Version field at all, the shape a
 // project made before ACS-113 has. It seeds the log with that one event
@@ -50,7 +60,7 @@ func legacyProjectNoAdoptionRecord(t *testing.T) *Project {
 		t.Fatal(err)
 	}
 
-	p, err := Init(root, Config{Name: "legacy", Prefix: "T", Profile: abs, Checkpoint: CheckpointOff}, noEnv)
+	p, err := Init(root, Config{Name: "legacy", Prefix: "T", Profile: abs, Checkpoint: CheckpointOff, Fixture: true}, noEnv)
 	if err != nil {
 		t.Fatal(err)
 	}

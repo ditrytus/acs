@@ -55,3 +55,20 @@ an override. The version notice ends with who adopts, from that same
 list, instead of the same `acs adopt` words each time.
 
 Adopt: add the list to your profile if an agent other than the human adopts.
+
+## PLACEHOLDER_VERSION (2026-09-27) — ACS-121: a development build of acs refuses to write to a board that is not a fixture
+
+`acs` now also carries a build kind, `dev` for `make build`, `go build`
+or `go run`, `release` for `make install`; `acs version` prints it on a
+second line, after the version itself. A development build refuses
+every command that would write to the log of a project whose `acs.yaml`
+does not carry `fixture: true`, unless `ACS_ALLOW_LIVE_BOARD=1` is set
+for that one command; reading is unaffected, and a release build ignores
+all of it. `acs init` from a development build writes `fixture: true`
+into a fresh `acs.yaml` by default; `--live` skips this. `acs check`
+warns when `fixture: true` lingers on a project whose checkpoint ref
+already exists on the remote.
+
+Adopt: nothing for a release binary. A script that parses `acs version`
+and expects its output to be the version alone must read only its first
+line: a second line, the build kind, now follows it.

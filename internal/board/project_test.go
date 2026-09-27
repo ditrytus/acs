@@ -61,7 +61,7 @@ func TestLoadExpandsHomeInWorktreesToo(t *testing.T) {
 	t.Setenv("HOME", home)
 	profilePath, _ := filepath.Abs("../../examples/personal/profile.yaml")
 	root := t.TempDir()
-	if _, err := Init(root, Config{Name: "test", Prefix: "T", Profile: profilePath, Checkpoint: CheckpointOff, Worktrees: "~/worktrees"}, noEnv); err != nil {
+	if _, err := Init(root, Config{Name: "test", Prefix: "T", Profile: profilePath, Checkpoint: CheckpointOff, Worktrees: "~/worktrees", Fixture: true}, noEnv); err != nil {
 		t.Fatal(err)
 	}
 
@@ -87,7 +87,7 @@ func TestLoadExpandsHomeInRepoPaths(t *testing.T) {
 	profilePath, _ := filepath.Abs("../../examples/personal/profile.yaml")
 	root := t.TempDir()
 	cfg := Config{
-		Name: "test", Prefix: "T", Profile: profilePath, Checkpoint: CheckpointOff,
+		Name: "test", Prefix: "T", Profile: profilePath, Checkpoint: CheckpointOff, Fixture: true,
 		Repos: map[string]RepoConfig{"other": {Workdir: "~/other", Worktrees: "~/other-worktrees"}},
 	}
 	if _, err := Init(root, cfg, noEnv); err != nil {

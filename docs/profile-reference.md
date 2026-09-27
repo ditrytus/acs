@@ -424,6 +424,7 @@ backends:
 | `worktrees` | no | The directory `worktree.create` makes task worktrees under. Default: `workdir` with `-worktrees` appended, next to it. |
 | `checkpoint` | no | `push` (default), `local`, or `off`. See [Durability](durability.md#checkpoints). |
 | `remote` | no | The git remote checkpoints push to. Default: `origin`. |
+| `fixture` | no | `true` marks the project as a fixture, one a development build of `acs` may write to. Default: `false`. See [Fixtures and a development build](running-a-project.md#fixtures-and-a-development-build). |
 | `repos` | no | A map of repository name to its own `workdir` and `worktrees`, for a project whose work spans more than one repository. See [Multiple repositories](#multiple-repositories) below. |
 | `backends` | no | Each backend's own options, by backend name — see [Workspace groups](agents.md#workspace-groups) for the one option a backend defines today, `group`. |
 

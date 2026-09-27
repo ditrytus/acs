@@ -17,16 +17,27 @@ func withVersion(t *testing.T, v string) {
 	t.Cleanup(func() { version.Version = prev })
 }
 
+// withBuild sets [version.Build] to b for the duration of a test, and
+// restores it afterward.
+func withBuild(t *testing.T, b string) {
+	t.Helper()
+	prev := version.Build
+	version.Build = b
+	t.Cleanup(func() { version.Build = prev })
+}
+
 // TestRunVersionPrintsTheRunningVersion proves that `acs version` prints
-// [version.Version] and nothing else.
+// [version.Version] on its first line, so a script can still capture it
+// alone, then [version.Build] on a second line, and nothing else.
 func TestRunVersionPrintsTheRunningVersion(t *testing.T) {
 	withVersion(t, "v4.5.6")
+	withBuild(t, version.Release)
 	out, err := captureStdout(t, func() error { return runVersion("", nil) })
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.TrimSpace(out) != "v4.5.6" {
-		t.Errorf("acs version = %q, want %q", out, "v4.5.6")
+	if out != "v4.5.6\nrelease\n" {
+		t.Errorf("acs version = %q, want %q", out, "v4.5.6\nrelease\n")
 	}
 }
 

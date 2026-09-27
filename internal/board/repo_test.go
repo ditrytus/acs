@@ -48,7 +48,7 @@ func repoProject(t *testing.T) (p *Project, defaultRepo, otherRepo, otherWorktre
 		t.Fatal(err)
 	}
 	p, err = Init(t.TempDir(), Config{
-		Name: "test", Prefix: "T", Profile: abs, Checkpoint: CheckpointOff,
+		Name: "test", Prefix: "T", Profile: abs, Checkpoint: CheckpointOff, Fixture: true,
 		Workdir: defaultRepo, Worktrees: filepath.Join(base, "default-worktrees"),
 		Repos: map[string]RepoConfig{
 			"other": {Workdir: otherRepo, Worktrees: otherWorktrees},

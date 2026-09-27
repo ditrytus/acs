@@ -108,7 +108,7 @@ func TestComposedCoordinatorPromptHasProjectNameAndFacts(t *testing.T) {
 	if _, err := Bootstrap(root, libraryProfilePath(t), "/code/here", "/notes/here"); err != nil {
 		t.Fatal(err)
 	}
-	p, err := Init(root, Config{Name: "acme", Prefix: "AC", Profile: "profile.yaml", Checkpoint: CheckpointOff}, noEnv)
+	p, err := Init(root, Config{Name: "acme", Prefix: "AC", Profile: "profile.yaml", Checkpoint: CheckpointOff, Fixture: true}, noEnv)
 	if err != nil {
 		t.Fatal(err)
 	}
