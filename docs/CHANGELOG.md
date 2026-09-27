@@ -139,3 +139,16 @@ under `static/`. It fails on a name that a module calls but does not
 import or declare, so this defect cannot ship again.
 
 Adopt: nothing
+
+## PLACEHOLDER_VERSION (2026-09-27) — ACS-132: acs wait: a SIGTERM between RecordWait and arming the signal handler skips the record cleanup
+
+In `acs wait`, RecordWait wrote the wait record. Only then did the
+process arm SIGINT and SIGTERM. A signal in that space could stop the
+process by the OS default, with no cleanup. The record could then stay
+on disk.
+
+`acs wait` arms SIGINT and SIGTERM first. It writes the record and
+keeps the remove function for it, in the same lock that a signal must
+get before it removes anything. That space is no longer there.
+
+Adopt: nothing
