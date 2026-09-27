@@ -29,6 +29,7 @@ type projectView struct {
 	Name         string         `json:"name"`
 	Prefix       string         `json:"prefix"`
 	Root         string         `json:"root"`
+	Started      time.Time      `json:"started"`
 	ProfileChain []string       `json:"profile_chain,omitempty"`
 	Agents       []agentView    `json:"agents,omitempty"`
 	TaskTypes    []taskTypeView `json:"task_types,omitempty"`
@@ -37,12 +38,14 @@ type projectView struct {
 // projectView builds the response of `GET /api/project` from the current
 // state st: the project's own fields, its profile's extends chain (root
 // first — every profile has at least the built-in root and its own path,
-// see [profile.Profile.Chain]), and each agent type with its scope, its
-// limit and how many tasks count against it now
-// ([board.Project.AgentCounts]).
+// see [profile.Profile.Chain]), each agent type with its scope, its limit
+// and how many tasks count against it now ([board.Project.AgentCounts]),
+// and this [Server]'s own start time — a later one, once
+// [WatchExecutable] restarts the process, until the binary carries a
+// version to show instead.
 func (s *Server) projectView(st *board.State) projectView {
 	p := s.proj
-	v := projectView{Name: p.Config.Name, Prefix: p.Config.Prefix, Root: p.Root}
+	v := projectView{Name: p.Config.Name, Prefix: p.Config.Prefix, Root: p.Root, Started: s.started}
 	if chain := p.Profile.Chain(); len(chain) > 1 {
 		v.ProfileChain = chain
 	}

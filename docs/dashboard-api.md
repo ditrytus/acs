@@ -1,6 +1,6 @@
 # The dashboard API
 
-`acs dashboard [--port N] [--open]` starts a small HTTP server for one project. It is for the human only. This page lists the API in full. See [the command reference](command-reference.md#acs-dashboard) for the command itself.
+`acs dashboard [--port N] [--open] [--no-reexec]` starts a small HTTP server for one project. It is for the human only. This page lists the API in full. See [the command reference](command-reference.md#acs-dashboard) for the command itself.
 
 `GET /` serves the page: the workflow drawn as a layered graph, each task a chip inside its status, live over one event stream. A click on a chip selects it and opens the drawer: the full detail of the task, with every action on it; a column on the right, "Needs you", lists what wants the human across the whole project. It also gets the human's attention: a count on the tab, a notification, and a panel with the full event stream — see [Attention and the stream](#attention-and-the-stream). See [img/dashboard-picture-light-1600.png](img/dashboard-picture-light-1600.png) for the picture alone, and [img/dashboard-acting-light-1600.png](img/dashboard-acting-light-1600.png) for a task selected with its drawer open.
 
@@ -16,6 +16,10 @@
 - The command refuses to start when `ACS_AGENT` is set. It also refuses when the shell belongs to a harness session. It cannot tell a human at an agent shell from an agent itself, so it refuses there too.
 - `Ctrl-C` (SIGINT) stops the server.
 
+## Restart on a new binary
+
+The dashboard watches the binary it started from, resolved through symlinks, every 10 seconds, by its size and modification time. On a change, once the file has gone 2 seconds without changing again — an install still writing it — the dashboard logs one line and replaces itself in place: same arguments, same environment, same port. The page's own connection to `GET /api/stream` drops and reconnects on its own, the way it does after any other lost connection, and reloads the state. A failure to replace the process is logged and leaves the old one running; it is not retried until the file changes again. `--no-reexec` turns this off, for a binary under development that changes often.
+
 ## The guard
 
 A request with a method that is not GET or HEAD must carry the header `Content-Type: application/json`. If the request also carries an `Origin` header, that value must match the origin of the server (`http://127.0.0.1:PORT`). A GET or a HEAD request always passes, from one origin or another, with one header or none. A request the guard refuses gets status 403, in plain text, not the `{"error": "..."}` JSON shape a write endpoint's own refusal uses.
@@ -28,7 +32,7 @@ Every read endpoint returns JSON. The server keeps one cached, folded copy of th
 
 ### `GET /api/project`
 
-The facts of the project: `name`, `prefix`, `root`, `profile_chain`, `agents`, and `task_types`. `profile_chain` is the profile's own extends chain, root first: it always starts with `builtin`, the engine's own built-in root profile that every profile extends, whether or not it names its own `extends:`. Each entry of `agents` has `name`, `scope` (`task` or `project`), `limit` (missing when the type has none), and `count`: how many tasks count against it at this time. Each entry of `task_types` has `type` and `workflow`: the profile's own `task_types` map, one entry per type. The picture uses it to pick which workflow draws as the main graph: the one the most task types create into.
+The facts of the project: `name`, `prefix`, `root`, `started`, `profile_chain`, `agents`, and `task_types`. `started` is when the server process began: it moves to a later time when the dashboard restarts itself on an installed binary (see [Restart on a new binary](#restart-on-a-new-binary)). `profile_chain` is the profile's own extends chain, root first: it always starts with `builtin`, the engine's own built-in root profile that every profile extends, whether or not it names its own `extends:`. Each entry of `agents` has `name`, `scope` (`task` or `project`), `limit` (missing when the type has none), and `count`: how many tasks count against it at this time. Each entry of `task_types` has `type` and `workflow`: the profile's own `task_types` map, one entry per type. The picture uses it to pick which workflow draws as the main graph: the one the most task types create into.
 
 ### `GET /api/workflows`
 

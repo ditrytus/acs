@@ -276,7 +276,7 @@ acs-demo-coordinator: not started (ACS_BACKEND=none) none:1 on none (harness cla
 ## `acs dashboard`
 
 ```
-acs dashboard [--port N] [--open]
+acs dashboard [--port N] [--open] [--no-reexec]
 ```
 
 Serves the project as an HTTP JSON API, plus one live event stream, on
@@ -293,6 +293,13 @@ updated as it happens — see
 [img/dashboard-acting-light-1600.png](img/dashboard-acting-light-1600.png). See
 [The dashboard API](dashboard-api.md) for every endpoint, and what each
 button on the page sends.
+
+The dashboard watches the binary it started from. When a new install
+changes it on disk, and the file has stopped changing for 2 seconds, the
+dashboard logs one line and restarts itself in place, on the same port;
+the page's connection drops and reconnects on its own, the way it does
+after any other lost connection. `--no-reexec` turns this off, for a
+binary under development that changes often.
 
 ```
 $ acs dashboard --port 7900
