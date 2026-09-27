@@ -8,7 +8,7 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
-## PLACEHOLDER_VERSION (2026-09-27) — ACS-113: the binary carries a version, and a project adopts it
+## 9f5e5e0 (2026-09-27) — ACS-113: the binary carries a version, and a project adopts it
 
 The binary now carries a version, set at build time from `git describe
 --tags --always --dirty`. `acs init` records it as the version a project
