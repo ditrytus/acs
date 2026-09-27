@@ -72,3 +72,14 @@ already exists on the remote.
 Adopt: nothing for a release binary. A script that parses `acs version`
 and expects its output to be the version alone must read only its first
 line: a second line, the build kind, now follows it.
+
+## PLACEHOLDER_VERSION (2026-09-27) — ACS-119: the Needs you column is resizable by dragging its edge
+
+The "Needs you" column on `acs dashboard` now resizes the same way the
+task drawer already does: dragging its own inner edge, the one facing the
+graph, sets its width live, from 240px up to 60% of the window's own
+width, with a double-click resetting it to the default, 320px. The
+choice is kept in the browser, under its own key. `drawer_resize.js`
+(`internal/dashboard/static/`) is now a shared helper behind both panels.
+
+Adopt: nothing

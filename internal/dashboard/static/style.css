@@ -727,6 +727,27 @@ svg.transitions-overlay text.edge-label {
   font-size: 0.85em;
 }
 
+/* The column's own left edge, facing the graph — a drag handle the whole
+   height of the column (ACS-119), wired the same way as the drawer's own
+   (ACS-105). It sits inside the column's own left padding, so it never
+   overlaps its text. Hidden at phone width, with #needs-you below. */
+.needs-you-resize-handle {
+  position: absolute;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: 8px;
+  cursor: col-resize;
+  touch-action: none;
+  z-index: 1;
+}
+
+.needs-you-resize-handle:hover,
+.needs-you-resize-handle:active {
+  background: var(--accent);
+  opacity: 0.35;
+}
+
 .needs-you-heading {
   margin: 0 0 0.6em;
   font-size: 1em;
@@ -1190,6 +1211,7 @@ svg.transitions-overlay text.edge-label {
   }
   #drawer { width: 100vw; }
   .drawer-resize-handle { display: none; }
+  .needs-you-resize-handle { display: none; }
 }
 
 /* The event panel (D23, ACS-75): one line at the bottom with the latest
