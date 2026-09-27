@@ -25,21 +25,42 @@ type taskTypeView struct {
 	Workflow string `json:"workflow"`
 }
 
+// A projectSessionView is one entry of `GET /api/project`'s sessions: a
+// project-scope agent type's own recorded session (ACS-124, D29). It carries
+// only what the header's "jump to a window" button needs — unlike a task's
+// own [board.SessionView], no session ID, no hook message, no prompt
+// staleness.
+type projectSessionView struct {
+	Agent    string `json:"agent"`
+	Name     string `json:"name,omitempty"`
+	Backend  string `json:"backend,omitempty"`
+	Ref      string `json:"ref,omitempty"`
+	State    string `json:"state"`
+	CanFocus bool   `json:"can_focus,omitempty"`
+}
+
+// newProjectSessionView narrows v, [board.Project.ProjectSessions]'s own
+// full [board.SessionView], to [projectSessionView]'s smaller shape.
+func newProjectSessionView(v board.SessionView) projectSessionView {
+	return projectSessionView{Agent: v.Agent, Name: v.Name, Backend: v.Backend, Ref: v.Ref, State: v.State, CanFocus: v.CanFocus}
+}
+
 // A projectView is the response of `GET /api/project`. Started is this
 // [Server]'s own start time — a later one, once [WatchExecutable] restarts
 // the process. Version is the running binary's own [version.Version];
 // AdoptedVersion is the project's own [board.State.AdoptedVersion], "" for
 // a project with no adoption record at all.
 type projectView struct {
-	Name           string         `json:"name"`
-	Prefix         string         `json:"prefix"`
-	Root           string         `json:"root"`
-	Started        time.Time      `json:"started"`
-	ProfileChain   []string       `json:"profile_chain,omitempty"`
-	Agents         []agentView    `json:"agents,omitempty"`
-	TaskTypes      []taskTypeView `json:"task_types,omitempty"`
-	Version        string         `json:"version"`
-	AdoptedVersion string         `json:"adopted_version"`
+	Name           string               `json:"name"`
+	Prefix         string               `json:"prefix"`
+	Root           string               `json:"root"`
+	Started        time.Time            `json:"started"`
+	ProfileChain   []string             `json:"profile_chain,omitempty"`
+	Agents         []agentView          `json:"agents,omitempty"`
+	TaskTypes      []taskTypeView       `json:"task_types,omitempty"`
+	Sessions       []projectSessionView `json:"sessions,omitempty"`
+	Version        string               `json:"version"`
+	AdoptedVersion string               `json:"adopted_version"`
 }
 
 // projectView builds the response of `GET /api/project` from the current
@@ -47,7 +68,8 @@ type projectView struct {
 // first — every profile has at least the built-in root and its own path,
 // see [profile.Profile.Chain]), each agent type with its scope, its
 // limit and how many tasks count against it now
-// ([board.Project.AgentCounts]), this [Server]'s own start time, and the
+// ([board.Project.AgentCounts]), its project-scope sessions
+// ([board.Project.ProjectSessions]), this [Server]'s own start time, and the
 // running binary's own version beside the version this project adopted
 // ([board.State.AdoptedVersion]).
 func (s *Server) projectView(st *board.State) projectView {
@@ -75,6 +97,9 @@ func (s *Server) projectView(st *board.State) projectView {
 	}
 	for _, typ := range p.Profile.TaskTypeNames() {
 		v.TaskTypes = append(v.TaskTypes, taskTypeView{Type: typ, Workflow: p.Profile.TaskTypes[typ]})
+	}
+	for _, sess := range p.ProjectSessions(st) {
+		v.Sessions = append(v.Sessions, newProjectSessionView(sess))
 	}
 	return v
 }

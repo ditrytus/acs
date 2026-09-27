@@ -31,6 +31,18 @@ workflow; a client that does not read it is unaffected.
 
 Adopt: nothing
 
+## PLACEHOLDER_VERSION (2026-09-27) — ACS-124: a header button jumps to the coordinator's session
+
+`acs dashboard`'s header now carries a "coordinator ↗" button, and one
+more for each other project-scope agent type the profile declares with a
+live session, in that order. The fold keeps a project-scope session the
+same way it keeps a task's; `GET /api/project` gains a `sessions` field
+(`agent`, `name`, `backend`, `ref`, `state`, `can_focus`), and `POST
+/api/sessions/focus` accepts `{"agent"}` with no `task` to focus one. A
+client that does not read either is unaffected.
+
+Adopt: nothing
+
 ## PLACEHOLDER_VERSION (2026-09-27) — ACS-123: only the profile's own list adopts a version
 
 `acs adopt` refuses an actor that the profile does not name. A profile's

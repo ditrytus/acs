@@ -143,6 +143,14 @@ func sessionTitle(taskID, agent string) string {
 	return taskID + " " + agent
 }
 
+// projectSessionTitle returns the human title of the project's own session
+// of agent, for example "acs coordinator": [Project.PlanStart]'s own
+// [SpawnPlan.Title], which [Project.FocusProject] must match against, the
+// same reason [sessionTitle] exists for a task's.
+func (p *Project) projectSessionTitle(agent string) string {
+	return p.Config.Name + " " + agent
+}
+
 // PlanSpawn resolves the session that owns task t's current status: its
 // name, its model, its prompt, and the environment it must start with. cwd
 // is the session's working directory, resolved by [Project.SpawnCwd], and it
@@ -330,6 +338,26 @@ func (p *Project) Focus(ctx context.Context, t *Task, agent string) error {
 	return f.Focus(ctx, sess.Ref, sessionTitle(t.ID, agent))
 }
 
+// FocusProject runs the backend's own focus operation for the project's own
+// live session of agent: [Project.Focus]'s own analogue for a project-scope
+// agent type, which has no task (ACS-124). It changes nothing on the board,
+// the same reason [Project.Focus] does not.
+func (p *Project) FocusProject(ctx context.Context, s *State, agent string) error {
+	sess, ok := liveProjectSessionView(s, agent)
+	if !ok {
+		return ErrNoLiveSession
+	}
+	b, err := p.resolveBackend(sess.Backend)
+	if err != nil {
+		return err
+	}
+	f, ok := b.(Focuser)
+	if !ok {
+		return ErrCannotFocus
+	}
+	return f.Focus(ctx, sess.Ref, p.projectSessionTitle(agent))
+}
+
 // CanFocus reports whether backend implements [Focuser]: [Project.TaskView]
 // uses it to fill each [SessionView.CanFocus], the dashboard's own signal
 // to show, or hide, the "jump to a window" button. An empty name, or one
@@ -353,6 +381,19 @@ func liveSessionView(t *Task, agent string) (SessionView, bool) {
 	for _, sess := range sessionViews(t) {
 		if sess.Agent == agent && sessionIsLive(sess.State) {
 			return sess, true
+		}
+	}
+	return SessionView{}, false
+}
+
+// liveProjectSessionView returns s's own live project session of agent type
+// agent — one whose [SessionView.State] is not "ended" or "closed" — for
+// [Project.FocusProject]. [ProjectSessionViews] already keeps only the
+// latest session per agent, so there is at most one to find.
+func liveProjectSessionView(s *State, agent string) (SessionView, bool) {
+	for _, sess := range ProjectSessionViews(s.Events) {
+		if sess.Agent == agent {
+			return sess, sessionIsLive(sess.State)
 		}
 	}
 	return SessionView{}, false

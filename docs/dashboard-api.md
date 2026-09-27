@@ -32,7 +32,9 @@ Every read endpoint returns JSON. The server keeps one cached, folded copy of th
 
 ### `GET /api/project`
 
-The facts of the project: `name`, `prefix`, `root`, `started`, `profile_chain`, `agents`, and `task_types`. `started` is when the server process began: it moves to a later time when the dashboard restarts itself on an installed binary (see [Restart on a new binary](#restart-on-a-new-binary)). `profile_chain` is the profile's own extends chain, root first: it always starts with `builtin`, the engine's own built-in root profile that every profile extends, whether or not it names its own `extends:`. Each entry of `agents` has `name`, `scope` (`task` or `project`), `limit` (missing when the type has none), and `count`: how many tasks count against it at this time. Each entry of `task_types` has `type` and `workflow`: the profile's own `task_types` map, one entry per type. The picture uses it to pick which workflow draws as the main graph: the one the most task types create into.
+The facts of the project: `name`, `prefix`, `root`, `started`, `profile_chain`, `agents`, `task_types`, and `sessions`. `started` is when the server process began: it moves to a later time when the dashboard restarts itself on an installed binary (see [Restart on a new binary](#restart-on-a-new-binary)). `profile_chain` is the profile's own extends chain, root first: it always starts with `builtin`, the engine's own built-in root profile that every profile extends, whether or not it names its own `extends:`. Each entry of `agents` has `name`, `scope` (`task` or `project`), `limit` (missing when the type has none), and `count`: how many tasks count against it at this time. Each entry of `task_types` has `type` and `workflow`: the profile's own `task_types` map, one entry per type. The picture uses it to pick which workflow draws as the main graph: the one the most task types create into.
+
+`sessions` lists the project's own project-scope sessions (ACS-124): one entry for each project-scope agent type the log has a recorded session for, in the profile's own order with the coordinator first, so the coordinator's own button always shows leftmost. Each entry has `agent`, `name`, `backend`, `ref`, `state`, and `can_focus` — the same meaning as a task's own session (`GET /api/tasks/{id}` below), but no session ID, no hook message, and no prompt state: the header's own button needs none of them. An agent type with no recorded session at all is left out of the list, not given an empty entry.
 
 ### `GET /api/workflows`
 
@@ -84,7 +86,9 @@ A stream of server-sent events. One `data: ...` line for each new log event, in 
 
 Body: `{"task", "agent"}`. It runs the backend's own focus operation for that task's own live session of that agent — cmux selects its workspace, raises its own window, then, on macOS, activates the cmux application itself through Launch Services (`open -b`), since macOS refuses a window's own raise once a real click gave another application the focus — and answers `{"ok": true}` on success. It changes nothing on the board: no event, no lock.
 
-An unknown task gives status 404, the same as `GET /api/tasks/{id}`. A refusal past that gives status 409 with `{"error": "..."}`, the same as a write endpoint: no live session for that agent, or a backend with no way to bring a window to the front at all — a plain terminal window, or `ACS_BACKEND=none`, always refuses this way. `can_focus` on the session (`GET /api/tasks/{id}`) is false for such a backend, so the page never shows the button in the first place.
+With `task` empty (or left out), `agent` names a project-scope agent type instead (ACS-124): it runs the project's own live session of that agent the same way, with no task to check first. This is the header's own button (see `sessions` on `GET /api/project` above), not a task's.
+
+An unknown task gives status 404, the same as `GET /api/tasks/{id}`; this never applies with `task` empty. A refusal past that gives status 409 with `{"error": "..."}`, the same as a write endpoint: no live session for that agent, or a backend with no way to bring a window to the front at all — a plain terminal window, or `ACS_BACKEND=none`, always refuses this way. `can_focus` on the session (`GET /api/tasks/{id}`, or `sessions` on `GET /api/project`) is false for such a backend, so the page never shows the button in the first place.
 
 ### `GET /`
 
@@ -163,6 +167,10 @@ One line at the bottom shows the latest event, live. Clicking it pulls up a pane
 A live session with a recorded backend reference gets a "jump to a window" button, on its own badge and in the drawer's own session row (see `can_focus`, `GET /api/tasks/{id}` above, and `POST /api/sessions/focus` above). Clicking it brings that session's own window to the front, on this machine, and changes nothing on the board. A refusal (status 409) shows the engine's own text beside the button that was clicked, the same as a refused move, but clears itself after a few seconds instead of waiting for the next click — nothing else about a focus button ever revisits it.
 
 ![The drawer's own session row, with the "jump to window" button next to a live, cmux-backed session.](img/dashboard-focus-button-light-1600.png)
+
+The header carries the same button for each project-scope session, `sessions` on `GET /api/project` above: "coordinator ↗", and one more for each other project-scope agent type the profile declares that also has a live, focusable session, in that same order. An agent type that is not live, or cannot focus, gets no button at all, never a disabled one; the header redraws on every stream event, so a coordinator session that starts, ends, or changes backend updates it with no reload.
+
+![The header's own "coordinator ↗" button, top right, on a fixture with a live, cmux-backed coordinator session.](img/dashboard-coordinator-button-light-1600.png)
 
 ## Write endpoints
 

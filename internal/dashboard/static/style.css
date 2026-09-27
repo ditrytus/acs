@@ -142,6 +142,33 @@ body {
   gap: 0.8em;
 }
 
+/* The header's own project-scope session buttons (ACS-124): one per live,
+   focusable project session, the coordinator first. */
+.project-sessions {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5em;
+}
+
+.project-session {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4em;
+}
+
+.project-session-btn {
+  font-size: 0.78em;
+  padding: 0.2em 0.6em;
+  border-radius: 1em;
+  border: 1px solid var(--accent);
+  background: var(--surface);
+  color: var(--accent);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.project-session-btn:hover { background: var(--owner-agent-bg); }
+
 #project-name {
   font-size: 1.15em;
   margin: 0;

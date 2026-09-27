@@ -35,6 +35,11 @@ type Server struct {
 	// exercise [Server.handleFocus] without a real [board.Backend] — the
 	// same reasoning [board.Project]'s own backendByName test seam uses.
 	focus func(ctx context.Context, t *board.Task, agent string) error
+
+	// focusProject is [board.Project.FocusProject] by default: [Server.focus]'s
+	// own analogue for a project-scope agent type, which has no task
+	// (ACS-124).
+	focusProject func(ctx context.Context, s *board.State, agent string) error
 }
 
 // New returns a dashboard for p, listening on 127.0.0.1:port. Port 0 asks
@@ -65,6 +70,7 @@ func newServer(p *board.Project, ln net.Listener) (*Server, error) {
 		started:  time.Now(),
 	}
 	s.focus = p.Focus
+	s.focusProject = p.FocusProject
 	s.http = &http.Server{Handler: guard(s.origin)(s.routes())}
 	return s, nil
 }

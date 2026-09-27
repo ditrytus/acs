@@ -1085,6 +1085,22 @@ func (p *Profile) ProjectScopeAgentNames() []string {
 	return names
 }
 
+// ProjectScopeAgentOrder returns the same names as [Profile.ProjectScopeAgentNames],
+// with [ActorCoordinator] moved first: the order the dashboard's header
+// shows a project-scope session's own button in, so the coordinator's is
+// always leftmost.
+func (p *Profile) ProjectScopeAgentOrder() []string {
+	names := p.ProjectScopeAgentNames()
+	order := make([]string, 0, len(names))
+	order = append(order, ActorCoordinator)
+	for _, name := range names {
+		if name != ActorCoordinator {
+			order = append(order, name)
+		}
+	}
+	return order
+}
+
 // TriggerNames returns the declared trigger names in sorted order.
 func (p *Profile) TriggerNames() []string {
 	names := make([]string, 0, len(p.Triggers))
