@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
+	"sync"
 	"syscall"
 	"time"
 
@@ -57,23 +58,65 @@ func (f *resetCursorFlag) Set(s string) error {
 
 func (f *resetCursorFlag) IsBoolFlag() bool { return true }
 
-// removeRecordOnSignal arms SIGINT and SIGTERM so that, if either arrives
-// while `acs wait` blocks in [board.Project.Wait], remove runs and the
-// process exits at once: an unhandled signal kills a process with no
-// unwinding, so the caller's own deferred cleanup would never run without
-// this. The returned function disarms the signals; the caller defers it,
-// so a normal return leaves the ordinary deferred remove to do the work
-// instead.
-func removeRecordOnSignal(remove func()) func() {
+// removeRecordOnSignal arms SIGINT and SIGTERM before the caller writes
+// anything for a signal to remove. Once [signal.Notify] runs, the Go
+// runtime takes both signals. From that point on, no signal can stop the
+// process by the OS default (an immediate exit with no cleanup). If a
+// signal arrives while `acs wait` blocks in [board.Project.Wait], the
+// handler removes what the write function of withRecord last returned.
+// The process then exits. An unhandled signal would otherwise stop the
+// process with no cleanup, so the deferred remove of the caller would
+// never run.
+//
+// withRecord runs write under a lock. write must write the record of
+// the caller and return the function that removes it. The signal
+// handler takes the same lock before it reads what to remove. A signal
+// that arrives while write still runs must wait for that lock. This way
+// the handler always finds exactly what write leaves behind: the new
+// remove function once write returns it, or none at all if write still
+// runs or failed.
+//
+// Without this lock, two events could happen at different times: the
+// record exists, and a signal can remove it. A signal between those two
+// events could then find nothing to remove.
+//
+// disarm stops the signal watch. The caller defers it. A normal return
+// then leaves the ordinary deferred remove to do the work instead.
+func removeRecordOnSignal() (withRecord func(write func() (func(), error)) (func(), error), disarm func()) {
+	return removeRecordOnSignalWithExit(os.Exit)
+}
+
+// removeRecordOnSignalWithExit is [removeRecordOnSignal] with a
+// different exit function in place of os.Exit. A test can give its own
+// function here. The test can then send a real signal to this process
+// and watch the handler run. The test binary does not stop.
+func removeRecordOnSignalWithExit(exit func(int)) (withRecord func(write func() (func(), error)) (func(), error), disarm func()) {
 	sigs := make(chan os.Signal, 1)
 	signal.Notify(sigs, os.Interrupt, syscall.SIGTERM)
+	var mu sync.Mutex
+	var remove func()
 	go func() {
 		if _, ok := <-sigs; ok {
-			remove()
-			os.Exit(1)
+			mu.Lock()
+			r := remove
+			mu.Unlock()
+			if r != nil {
+				r()
+			}
+			exit(1)
 		}
 	}()
-	return func() { signal.Stop(sigs) }
+	withRecord = func(write func() (func(), error)) (func(), error) {
+		mu.Lock()
+		defer mu.Unlock()
+		r, err := write()
+		if err == nil {
+			remove = r
+		}
+		return r, err
+	}
+	disarm = func() { signal.Stop(sigs) }
+	return withRecord, disarm
 }
 
 func runWait(dir string, args []string) error {
@@ -154,12 +197,14 @@ func runWait(dir string, args []string) error {
 		}
 	}
 
-	stopRecordingWait, err := p.RecordWait(a)
+	withRecordOnSignal, disarmRemoveOnSignal := removeRecordOnSignal()
+	stopRecordingWait, err := withRecordOnSignal(func() (func(), error) { return p.RecordWait(a) })
 	if err != nil {
+		disarmRemoveOnSignal()
 		return err
 	}
 	defer stopRecordingWait()
-	defer removeRecordOnSignal(stopRecordingWait)()
+	defer disarmRemoveOnSignal()
 
 	res, err := p.Wait(a, opts)
 	if err != nil {
