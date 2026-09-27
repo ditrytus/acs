@@ -54,11 +54,11 @@ type Config struct {
 	Fixture bool `yaml:"fixture,omitempty"`
 
 	// Emoji is the one emoji the dashboard shows before the project's own
-	// name, in its header, its tab title and its favicon — a fact about
-	// the project, not about a workflow, so it lives here rather than in
-	// a profile. Empty leaves the dashboard exactly as it was before this
-	// field existed: no emoji in the header or the tab title, and the
-	// favicon unchanged.
+	// name in its header, and on its favicon — a fact about the project,
+	// not about a workflow, so it lives here rather than in a profile.
+	// The tab title never repeats it: the favicon already carries it
+	// (ACS-133). Empty leaves the dashboard exactly as it was before this
+	// field existed: no emoji in the header, and the favicon unchanged.
 	Emoji string `yaml:"emoji,omitempty"`
 
 	// Repos maps a repository name to its own workdir and worktrees
