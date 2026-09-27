@@ -105,6 +105,10 @@ A handful of query parameters, each read-only — none of them ever sends a writ
 
 A click on a chip selects it and opens the drawer; a second click on the already-selected chip clears the selection and closes the drawer again. The arrow keys move the selection from chip to chip without opening the drawer, so paging through the graph never pulls it open on its own; Enter opens the drawer on the selected chip, and Escape closes it. The chips themselves never move when the selection changes — nothing beside a chip grows or shrinks to show it is selected.
 
+A chip carries the task's own ID and title (the title wraps up to two lines before it is cut, with an ellipsis), then a meta row of small badges — priority, type, an open-assumptions count, an interrupt icon — and, below that, one line per session (ACS-125), in the order the task's own `sessions` lists them: `<agent> · <state>`. A task with a single session still gets its own line, now naming the agent; a task with several tells them apart the same way, each on its own line. The drawer's own "Sessions" section (below) reads the same wording, one row per session.
+
+![A chip with a long title wrapped to two lines, and two session lines telling a developer and a reviewer apart, only the developer's own line with a "jump to a window" control.](img/dashboard-chip-sessions-after-light.png)
+
 The drawer's whole left edge is a resize handle (`cursor: col-resize`, pointer events, so a touch drag works too). Dragging it sets the drawer's own width live, from 320px up to 90% of the window's own width. A double-click on the edge resets it to the default, `min(480px, 100vw)`. The chosen width is kept in the browser (localStorage), the same as the notifications choice, and never reaches the server. A blocked storage means the default width every time, and a window that shrinks below the remembered width clamps it down. At phone width (`#drawer`'s own 100vw rule) the drawer has no handle at all, and stays full-width.
 
 The "Needs you" column's own inner edge, the one that faces the graph, is a resize handle too, wired the same way (ACS-119): dragging it sets the column's own width live, from 240px up to 60% of the window's own width, and the graph beside it takes whatever space is left. A double-click on the edge resets it to the default, 320px. The chosen width is kept in the browser under its own key, the same guarded read/write as the drawer's own width. At phone width the column keeps its present, stacked layout and has no handle.
@@ -166,7 +170,7 @@ One line at the bottom shows the latest event, live. Clicking it pulls up a pane
 
 ### Jump to a window
 
-A live session with a recorded backend reference gets a "jump to a window" button, on its own badge and in the drawer's own session row (see `can_focus`, `GET /api/tasks/{id}` above, and `POST /api/sessions/focus` above). Clicking it brings that session's own window to the front, on this machine, and changes nothing on the board. A refusal (status 409) shows the engine's own text beside the button that was clicked, the same as a refused move, but clears itself after a few seconds instead of waiting for the next click — nothing else about a focus button ever revisits it.
+A live session with a recorded backend reference gets a "jump to a window" button, at the end of its own line on the chip and in the drawer's own session row (see `can_focus`, `GET /api/tasks/{id}` above, and `POST /api/sessions/focus` above). Clicking it brings that session's own window to the front, on this machine, and changes nothing on the board. A refusal (status 409) shows the engine's own text beside the button that was clicked, the same as a refused move, but clears itself after a few seconds instead of waiting for the next click — nothing else about a focus button ever revisits it.
 
 ![The drawer's own session row, with the "jump to window" button next to a live, cmux-backed session.](img/dashboard-focus-button-light-1600.png)
 

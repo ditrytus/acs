@@ -111,6 +111,7 @@ func bigFixture(t *testing.T) (*board.Project, string) {
 	coordinator := board.Actor{Name: "coordinator"}
 	developer1 := board.Actor{Name: "developer", Session: "sess-1"}
 	developer2 := board.Actor{Name: "developer", Session: "sess-2"}
+	reviewer1 := board.Actor{Name: "reviewer", Session: "sess-3"}
 
 	create := func(actor board.Actor, nt board.NewTask) *board.Task {
 		t.Helper()
@@ -249,6 +250,11 @@ func bigFixture(t *testing.T) (*board.Project, string) {
 	appendRawEvent(t, p, board.TypeSessionSpawned, richTitle.ID, "developer", board.SessionSpawned{
 		Agent: "developer", Name: "acs-bigboard-" + richTitle.ID + "-developer", Backend: "cmux", Ref: "workspace:12",
 	})
+
+	// A second, plain-terminal session of a different agent, with no
+	// recorded backend: richTitle's own chip and drawer show two session
+	// lines (ACS-125), only the first with a "jump to a window" button.
+	hook(reviewer1, richTitle.ID, harness.HookSessionStart, harness.HookData{SessionID: "sess-3", Cwd: root})
 
 	waiting := create(human, board.NewTask{Title: "pick the layering algorithm: Sugiyama or longest-path", Type: "feature"})
 	move(coordinator, waiting.ID, "new")
