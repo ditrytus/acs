@@ -111,6 +111,17 @@ type transitionView struct {
 	NoteMandatory bool `json:"note_mandatory,omitempty"`
 }
 
+// A workflowCountsView is one workflow's own live counts of
+// `GET /api/workflows` (ACS-112): Active, its own tasks whose current
+// status category is active; NeedsYou, its own "Needs you" items — see
+// [board.WorkflowCounts]. The page renders these numbers and computes
+// nothing; a label filter never changes them, since they are the
+// workflow's own, not the view's.
+type workflowCountsView struct {
+	Active   int `json:"active"`
+	NeedsYou int `json:"needs_you"`
+}
+
 // A workflowView is one workflow of `GET /api/workflows`.
 type workflowView struct {
 	Name        string           `json:"name"`
@@ -124,22 +135,29 @@ type workflowView struct {
 	// statuses that sit below the path instead. See [layoutWorkflow].
 	Layers [][]string `json:"layers"`
 	Shelf  []string   `json:"shelf,omitempty"`
+
+	// Counts is this workflow's own live counts, for the heading bar
+	// (ACS-112).
+	Counts workflowCountsView `json:"counts"`
 }
 
 // workflowsView builds the response of `GET /api/workflows`: every workflow
 // of the merged profile, sorted by name, with its statuses in the profile's
-// own declared order and its transitions in the profile's own order.
-func workflowsView(p *board.Project) []workflowView {
+// own declared order, its transitions in the profile's own order, and its
+// live counts from state st ([board.Project.WorkflowCounts]).
+func workflowsView(p *board.Project, st *board.State) []workflowView {
 	names := make([]string, 0, len(p.Profile.Workflows))
 	for name := range p.Profile.Workflows {
 		names = append(names, name)
 	}
 	sort.Strings(names)
 
+	counts := p.WorkflowCounts(st)
 	out := make([]workflowView, 0, len(names))
 	for _, name := range names {
 		w := p.Profile.Workflows[name]
 		wv := workflowView{Name: name, Initial: w.Initial}
+		wv.Counts = workflowCountsView{Active: counts[name].Active, NeedsYou: counts[name].NeedsYou}
 		for _, sname := range w.Order {
 			st := w.Statuses[sname]
 			wv.Statuses = append(wv.Statuses, statusView{

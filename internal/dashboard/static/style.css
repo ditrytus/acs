@@ -345,17 +345,53 @@ body {
   position: relative;
 }
 
-.graph h2 {
+/* The heading bar (ACS-112): the workflow's own name at about twice a
+   status title's size (.status-name is 0.88em), a filled background and a
+   bottom rule that set it apart from the graph above, and the live counts
+   on the same line. The chevron is a ::before on the bar itself, the same
+   convention .collapsed-status already uses below. Its own position:
+   relative and z-index:2 keep it above #dependency-overlay's z-index:1
+   below, the same way the graph's own h2 used to. */
+.workflow-bar {
   position: relative;
   z-index: 2;
-  font-size: 0.95em;
-  margin: 0 0 0.6em;
-  color: var(--text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  column-gap: 0.6em;
+  row-gap: 0.15em;
+  margin: 0 0 0.8em;
+  padding: 0.3em 0.7em;
+  background: var(--surface-alt);
+  border-bottom: 2px solid var(--border-strong);
+  border-radius: 0.4em 0.4em 0 0;
+  cursor: pointer;
+  list-style: none;
+}
+.workflow-bar::-webkit-details-marker { display: none; }
+.workflow-bar::before { content: "\25b8\2002"; color: var(--text-muted); }
+.graph[open] > .workflow-bar::before { content: "\25be\2002"; }
+.graph:not([open]) > .workflow-bar { margin-bottom: 0; border-radius: 0.4em; }
+
+.workflow-bar h2 {
+  font-size: 1.7em;
+  margin: 0;
+  color: var(--text);
+  font-weight: 700;
 }
 
-.graph.compact h2 { font-size: 0.8em; }
+.graph.compact .workflow-bar h2 { font-size: 1.35em; }
+
+.workflow-bar-counts {
+  font-size: 0.8em;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.workflow-bar-need-you.has-need-you {
+  color: var(--danger);
+  font-weight: 600;
+}
 
 .graph .lanes {
   display: flex;
@@ -615,7 +651,7 @@ svg.transitions-overlay text.edge-label {
    in app.js), sized in JS to that element's own scroll width and height,
    so it scrolls and clips with the graph area instead of the viewport.
    Its z-index sits under Needs you, the drawer, the event dock and the
-   workflow heading bars (.graph h2), but above the (non-positioned)
+   workflow heading bars (.workflow-bar), but above the (non-positioned)
    status boxes, which paint below any positioned element regardless. */
 #dependency-overlay {
   position: absolute;
