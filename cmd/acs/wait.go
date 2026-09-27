@@ -4,7 +4,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/signal"
 	"strconv"
+	"syscall"
 	"time"
 
 	"github.com/ditrytus/acs/internal/board"
@@ -54,6 +56,25 @@ func (f *resetCursorFlag) Set(s string) error {
 }
 
 func (f *resetCursorFlag) IsBoolFlag() bool { return true }
+
+// removeRecordOnSignal arms SIGINT and SIGTERM so that, if either arrives
+// while `acs wait` blocks in [board.Project.Wait], remove runs and the
+// process exits at once: an unhandled signal kills a process with no
+// unwinding, so the caller's own deferred cleanup would never run without
+// this. The returned function disarms the signals; the caller defers it,
+// so a normal return leaves the ordinary deferred remove to do the work
+// instead.
+func removeRecordOnSignal(remove func()) func() {
+	sigs := make(chan os.Signal, 1)
+	signal.Notify(sigs, os.Interrupt, syscall.SIGTERM)
+	go func() {
+		if _, ok := <-sigs; ok {
+			remove()
+			os.Exit(1)
+		}
+	}()
+	return func() { signal.Stop(sigs) }
+}
 
 func runWait(dir string, args []string) error {
 	fs := newFlags("wait")
@@ -138,6 +159,7 @@ func runWait(dir string, args []string) error {
 		return err
 	}
 	defer stopRecordingWait()
+	defer removeRecordOnSignal(stopRecordingWait)()
 
 	res, err := p.Wait(a, opts)
 	if err != nil {

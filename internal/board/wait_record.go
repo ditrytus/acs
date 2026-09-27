@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"syscall"
+	"strings"
 	"time"
 )
 
@@ -18,9 +18,13 @@ const WaitDir = "waits"
 // A WaitRecord is the fact that one `acs wait` process runs for a session.
 // [Project.RecordWait] writes it while the process runs and removes it when
 // the process ends. [Project.LiveWait] and [Project.LiveWaitForAgent] read
-// it back, and treat a record whose process no longer exists as absent: a
-// wait can die without removing its own record — a crash, a kill, a machine
-// that slept.
+// it back, and treat a record as absent once its process is gone or a
+// different one now holds its pid: a wait can die without removing its own
+// record — a crash, a kill, a machine that slept — and the pid it named can
+// then be given to an unrelated process. Started is not when RecordWait
+// wrote the record; it is what the OS reports as the pid's own start time,
+// read the same way when the record is read back, so a reused pid is never
+// mistaken for the process that wrote the record.
 type WaitRecord struct {
 	Project string    `json:"project"`
 	Agent   string    `json:"agent"`
@@ -62,12 +66,20 @@ func (p *Project) RecordWait(a Actor) (func(), error) {
 	if err := ensureIgnored(p.Root, PromptDir); err != nil {
 		return nil, err
 	}
+	pid := os.Getpid()
+	started, ok, err := p.processStartTime(pid)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return nil, fmt.Errorf("could not read this process's own start time (pid %d)", pid)
+	}
 	rec := WaitRecord{
 		Project: p.Config.Name,
 		Agent:   a.Name,
 		Session: a.Session,
-		PID:     os.Getpid(),
-		Started: time.Now().UTC(),
+		PID:     pid,
+		Started: started,
 	}
 	data, err := json.Marshal(rec)
 	if err != nil {
@@ -80,17 +92,15 @@ func (p *Project) RecordWait(a Actor) (func(), error) {
 }
 
 // LiveWait reports whether session has a live wait recorded: a
-// [WaitRecord] whose process still runs. A missing record, or one whose
-// process is gone, is absent.
+// [WaitRecord] whose process still runs, holding the same pid it was
+// written with ([Project.waitRecordLive]). A missing record is absent. A
+// record that exists but is not live is removed on the spot, silently.
 func (p *Project) LiveWait(session string) (bool, error) {
 	if session == "" {
 		return false, nil
 	}
-	rec, ok, err := readWaitRecord(p.waitRecordPath(session))
-	if err != nil || !ok {
-		return false, err
-	}
-	return processAlive(rec.PID), nil
+	_, live, _, err := p.readWaitRecordLive(p.waitRecordPath(session))
+	return live, err
 }
 
 // LiveWaitForAgent reports whether any session of agent type agent has a
@@ -117,18 +127,50 @@ func (p *Project) LiveWaitRecordForAgent(agent string) (WaitRecord, bool, error)
 		return WaitRecord{}, false, err
 	}
 	for _, entry := range entries {
-		if entry.IsDir() {
+		if entry.IsDir() || strings.HasSuffix(entry.Name(), refusalSuffix) {
 			continue
 		}
-		rec, ok, err := readWaitRecord(filepath.Join(dir, entry.Name()))
-		if err != nil || !ok {
+		rec, live, _, err := p.readWaitRecordLive(filepath.Join(dir, entry.Name()))
+		if err != nil {
 			continue
 		}
-		if rec.Agent == agent && processAlive(rec.PID) {
+		if live && rec.Agent == agent {
 			return rec, true, nil
 		}
 	}
 	return WaitRecord{}, false, nil
+}
+
+// PruneWaitRecords removes every [WaitRecord] under [WaitDir] whose
+// process is no longer the one that wrote it ([Project.waitRecordLive]),
+// and returns the file names it removed, in directory order.
+// [Project.LiveWait] and [Project.LiveWaitRecordForAgent] prune the one
+// record each happens to read, the same way, but silently; `acs check`
+// calls this instead, to sweep the whole directory in one pass and report
+// what a killed `acs wait` left behind.
+func (p *Project) PruneWaitRecords() ([]string, error) {
+	dir := filepath.Join(p.Root, PromptDir, WaitDir)
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var removed []string
+	for _, entry := range entries {
+		if entry.IsDir() || strings.HasSuffix(entry.Name(), refusalSuffix) {
+			continue
+		}
+		_, _, wasRemoved, err := p.readWaitRecordLive(filepath.Join(dir, entry.Name()))
+		if err != nil {
+			continue
+		}
+		if wasRemoved {
+			removed = append(removed, entry.Name())
+		}
+	}
+	return removed, nil
 }
 
 // readWaitRecord reads and decodes the [WaitRecord] at path. ok is false,
@@ -147,12 +189,50 @@ func readWaitRecord(path string) (rec WaitRecord, ok bool, err error) {
 	return rec, true, nil
 }
 
-// processAlive reports whether a process with pid still runs. Signal 0 is
-// delivered to nobody: the kernel only checks that the process exists and
-// is reachable.
-func processAlive(pid int) bool {
-	if pid <= 0 {
+// waitRecordLive reports whether rec's process is still the one that wrote
+// it: alive, and, per the OS, holding the pid since the same start time
+// RecordWait recorded. A bare "is the pid alive" check (a signal-0 kill)
+// cannot tell that process apart from an unrelated one the OS later gave
+// the same pid; comparing start times can. A record with no start time —
+// one an older version of `acs wait` wrote — is always stale: there is
+// nothing to compare it against.
+func (p *Project) waitRecordLive(rec WaitRecord) bool {
+	if rec.PID <= 0 || rec.Started.IsZero() {
 		return false
 	}
-	return syscall.Kill(pid, 0) == nil
+	started, ok, err := p.processStartTime(rec.PID)
+	if err != nil || !ok {
+		return false
+	}
+	return started.Equal(rec.Started)
+}
+
+// readWaitRecordLive reads the [WaitRecord] at path and reports whether it
+// is live ([Project.waitRecordLive]). A record that exists but is not live
+// is removed on the spot — this is the one place that happens — and
+// removed reports that. ok is false, with no error, when path names no
+// record.
+func (p *Project) readWaitRecordLive(path string) (rec WaitRecord, live, removed bool, err error) {
+	rec, ok, err := readWaitRecord(path)
+	if err != nil || !ok {
+		return WaitRecord{}, false, false, err
+	}
+	if p.waitRecordLive(rec) {
+		return rec, true, false, nil
+	}
+	os.Remove(path)
+	return rec, false, true, nil
+}
+
+// processStartTime returns the time the OS recorded as when the process
+// with pid started, so that a wait record's own Started can be compared
+// against it. A test overrides the lookup through
+// [Project.processStartTimeFunc]; the default, [osProcessStartTime], is
+// implemented per OS (see process_start_darwin.go, process_start_linux.go).
+// ok is false, with no error, once no such process exists.
+func (p *Project) processStartTime(pid int) (time.Time, bool, error) {
+	if p.processStartTimeFunc != nil {
+		return p.processStartTimeFunc(pid)
+	}
+	return osProcessStartTime(pid)
 }

@@ -216,6 +216,15 @@ type Project struct {
 	// sets it to a clock that advances on its own terms, so a scenario that
 	// spans minutes runs in milliseconds.
 	now func() time.Time
+
+	// processStartTimeFunc overrides [Project.processStartTime]'s own OS
+	// lookup of a pid's start time, which [Project.RecordWait] and
+	// [Project.waitRecordLive] use to tell a wait record's process apart
+	// from an unrelated one that later reused its pid. Nil (the default)
+	// reads the real process table ([osProcessStartTime]); a test sets it
+	// to a fake table it controls, so a reused pid can be simulated with no
+	// real process involved.
+	processStartTimeFunc func(pid int) (started time.Time, ok bool, err error)
 }
 
 // Source returns the CloudEvents source of the events of the project.

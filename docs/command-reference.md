@@ -605,6 +605,13 @@ project and no log. `acs check DIR...` validates each project directory
 in turn, and names every one that fails — the check to run across
 several projects before a change to a shared library profile lands.
 
+A check of the current project also examines `prompts/waits/` for a
+stale wait record. A stale record is one where the process is gone, or
+where a different process holds that pid at this time. `acs check`
+removes it, gives a warning about it, and names its file. See
+[Spawning a session](troubleshooting.md#spawning-a-session) for more
+information.
+
 ```
 $ acs check
 project demo, profile personal (/src/acs/examples/personal/profile.yaml): valid, 1 tasks agree with it

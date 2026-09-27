@@ -1092,6 +1092,9 @@ func checkProject(dir string) error {
 	if err := warnPlaceholders(p.Root); err != nil {
 		return err
 	}
+	if err := warnStaleWaitRecords(p); err != nil {
+		return err
+	}
 	return nil
 }
 
@@ -1172,6 +1175,21 @@ func warnPlaceholders(root string) error {
 	}
 	for _, r := range refs {
 		fmt.Fprintf(os.Stderr, "acs check: warning: %s:%d: unfilled placeholder %s\n", r.Path, r.Line, r.Text)
+	}
+	return nil
+}
+
+// warnStaleWaitRecords prints one warning to stderr for each stale
+// [board.WaitRecord] that [board.Project.PruneWaitRecords] finds and
+// removes under prompts/waits: a record a killed `acs wait` left behind,
+// with nobody there to remove it on the way out.
+func warnStaleWaitRecords(p *board.Project) error {
+	removed, err := p.PruneWaitRecords()
+	if err != nil {
+		return err
+	}
+	for _, name := range removed {
+		fmt.Fprintf(os.Stderr, "acs check: warning: %s/%s/%s: stale wait record removed (its process is gone, or a different one now holds its pid)\n", board.PromptDir, board.WaitDir, name)
 	}
 	return nil
 }

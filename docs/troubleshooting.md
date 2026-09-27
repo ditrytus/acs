@@ -53,11 +53,23 @@ The exit code is 1 in every case, printed as `acs COMMAND: message`; see
 
 ## Spawning a session
 
+A live `acs wait` keeps a pid record in `prompts/waits/`, with the start
+time of the process. A record is stale when the process is gone, or when
+a different process holds that pid at this time. Each reader of the
+directory removes a stale record the first time it reads it.
+
+A wait that stops without a clean exit does not remove its own record.
+This can occur after a crash, a `kill -9`, or a machine that goes to
+sleep. But nobody has to move a file by hand: the next `acs wait`, `acs
+check`, or Stop hook removes the record on its own. `acs check` also
+gives a warning about a stale record it finds and removes, with the file
+name.
+
 | Message | Meaning | Do this |
 |---|---|---|
 | `TASK is in 'STATUS', which OWNER owns; acs spawn starts only task agents (...)` | The status's owner is not a task-scope agent type. | Nothing to spawn; a human, the coordinator, or `system` does not get a session this way. See [Agent scope](profile-reference.md#agent-scope). |
 | `the directory "DIR" does not exist; create the task's worktree first` | The session's working directory is missing. | Run the transition's `worktree.create` action, or create the directory by hand. |
-| `a wait for agent type "NAME" already runs, in session S (pid P); only one wait per agent type runs at a time` | A second `acs wait` of the same agent type tried to start. | Use the session named in the message; do not run a second wait. |
+| `a wait for agent type "NAME" already runs, in session S (pid P); only one wait per agent type runs at a time` | A second `acs wait` of the same agent type tried to start, while a live one already runs. | Use the session named in the message; do not run a second wait. |
 | `only a human can reset a wait cursor; you are ACTOR` | An agent tried `acs wait --reset-cursor`. | Ask a human to run it. |
 | `--force-new is for a human only: it starts a session although the log shows one is live` | An agent tried `--force-new`. | Ask a human to run it, for a session that has hung. |
 | `acs start is for a human only; an agent's own shell must not start a project session` | An agent's own shell tried `acs start`. | Ask a human to run it. See [Starting the coordinator](agents.md#starting-the-coordinator). |
