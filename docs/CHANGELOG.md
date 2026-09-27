@@ -20,3 +20,13 @@ the same way every time. This file is new, and holds this entry and
 every later one.
 
 Adopt: nothing
+
+## PLACEHOLDER_VERSION (2026-09-27) — ACS-112: a heading bar per workflow, with live counts and a collapse
+
+Each workflow's own graph on `acs dashboard` now sits under a heading
+bar: its name, its own live counts (`N active · M need you`), and a
+click anywhere on the bar folds it down to its bar alone. `GET
+/api/workflows` gains a `counts: {active, needs_you}` field per
+workflow; a client that does not read it is unaffected.
+
+Adopt: nothing
