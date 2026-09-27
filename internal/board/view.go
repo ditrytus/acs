@@ -169,6 +169,28 @@ func (p *Project) TaskView(s *State, t *Task, a *Actor) TaskView {
 	return v
 }
 
+// ProjectSessions returns s's project-scope sessions (ACS-124): one
+// [SessionView] for each project-scope agent type the profile declares that
+// [ProjectSessionViews] has a recorded session for, in
+// [profile.Profile.ProjectScopeAgentOrder] — the coordinator first — with
+// each one's own CanFocus filled the same way [Project.TaskView] fills a
+// task's. An agent type the log never recorded a project session for is
+// left out entirely, not given an empty entry.
+func (p *Project) ProjectSessions(s *State) []SessionView {
+	byAgent := map[string]SessionView{}
+	for _, v := range ProjectSessionViews(s.Events) {
+		v.CanFocus = p.CanFocus(v.Backend)
+		byAgent[v.Agent] = v
+	}
+	var out []SessionView
+	for _, agent := range p.Profile.ProjectScopeAgentOrder() {
+		if v, ok := byAgent[agent]; ok {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
 // fillPromptStates sets each session's own [SessionView.Prompt], by
 // recomposing the prompt for its agent and status (the task's current one,
 // the same status every live session of it works in), and comparing the
@@ -366,21 +388,55 @@ func spawnRecords(events []eventlog.Event) []*spawnRecord {
 // sessionViews returns one [SessionView] per session on t, folding
 // [hookSessions] (the session.* hook events) and [spawnRecords] (acs spawn's
 // own session.spawned/session.closed events) into a single list: no second
-// list of sessions. The two sources share no session identifier, so they
-// are matched by agent type and by position: the nth spawn record for an
-// agent pairs with the nth hook session for that agent, on the reasoning
-// that the workflow runs at most one session of a given agent type on a
-// task at a time, so the two sequences advance together. A surplus on
-// either side (a spawn record with no hook event yet, or a hook session
-// from before acs spawn recorded sessions) becomes its own entry. It is
-// pure derivation from events that already exist: no new state.
+// list of sessions. It is [sessionViewsOf] of t's own events.
 func sessionViews(t *Task) []SessionView {
+	return sessionViewsOf(t.Events)
+}
+
+// ProjectSessionViews returns the latest [SessionView] for each
+// project-scope agent type that events ever recorded a session.spawned
+// event for with no task ([projectEvents]): [Project.Start]'s own history,
+// folded the same way [sessionViews] folds one task's. Unlike a task, which
+// keeps every session it ever had, only the most recently spawned session
+// per agent survives here — a second start replaces the fold's record of
+// the first, since a project-scope agent runs at most one session at a
+// time (D29). The result is sorted by agent name; [Project.ProjectSessions]
+// reorders it with the coordinator first.
+func ProjectSessionViews(events []eventlog.Event) []SessionView {
+	latest := map[string]SessionView{}
+	for _, v := range sessionViewsOf(projectEvents(events)) {
+		latest[v.Agent] = v
+	}
+	agents := make([]string, 0, len(latest))
+	for agent := range latest {
+		agents = append(agents, agent)
+	}
+	sort.Strings(agents)
+	out := make([]SessionView, 0, len(agents))
+	for _, agent := range agents {
+		out = append(out, latest[agent])
+	}
+	return out
+}
+
+// sessionViewsOf is [sessionViews]'s own worker, over a raw event slice
+// rather than a [Task], so [ProjectSessionViews] can share it for a
+// project-scope agent's own events ([projectEvents]), with no task to hold
+// them. The two sources share no session identifier, so they are matched
+// by agent type and by position: the nth spawn record for an agent pairs
+// with the nth hook session for that agent, on the reasoning that the
+// workflow runs at most one session of a given agent type at a time, so the
+// two sequences advance together. A surplus on either side (a spawn record
+// with no hook event yet, or a hook session from before acs spawn recorded
+// sessions) becomes its own entry. It is pure derivation from events that
+// already exist: no new state.
+func sessionViewsOf(events []eventlog.Event) []SessionView {
 	hooksByAgent := map[string][]*hookSession{}
-	for _, hs := range hookSessions(t.Events) {
+	for _, hs := range hookSessions(events) {
 		hooksByAgent[hs.agent] = append(hooksByAgent[hs.agent], hs)
 	}
 	spawnsByAgent := map[string][]*spawnRecord{}
-	for _, sp := range spawnRecords(t.Events) {
+	for _, sp := range spawnRecords(events) {
 		spawnsByAgent[sp.Agent] = append(spawnsByAgent[sp.Agent], sp)
 	}
 	agents := make([]string, 0, len(hooksByAgent))

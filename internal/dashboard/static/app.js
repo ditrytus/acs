@@ -480,6 +480,8 @@ function renderHeader() {
     document.getElementById("process-started").textContent = `started ${started.toLocaleTimeString()}`;
   }
 
+  renderProjectSessions();
+
   const countsByCategory = { active: 0, todo: 0, frozen: 0, done: 0 };
   for (const t of state.tasks) {
     if (t.category in countsByCategory) countsByCategory[t.category]++;
@@ -496,6 +498,38 @@ function renderHeader() {
   renderLegend();
   renderLabelFilter();
   updateAttention();
+}
+
+// renderProjectSessions draws the header's own project-scope session
+// buttons (ACS-124): one per entry of `GET /api/project`'s sessions that is
+// live and can be focused, coordinator first — the order the API already
+// gives them in. A session that is not live, or cannot focus, gets no
+// button at all, never a disabled one.
+function renderProjectSessions() {
+  const el = document.getElementById("project-sessions");
+  el.innerHTML = "";
+  for (const s of state.project.sessions || []) {
+    if (!s.can_focus || !s.ref || !sessionIsLive(s.state)) continue;
+    el.appendChild(renderProjectSessionButton(s.agent));
+  }
+}
+
+// renderProjectSessionButton builds one "<agent> ↗" button, wrapped
+// with its own refusal box (see [appendFocusError]): POST
+// /api/sessions/focus {agent}, with no task, so [sendFocus] runs
+// [board.Project.FocusProject] instead of a task's own [board.Project.Focus].
+function renderProjectSessionButton(agent) {
+  const wrap = document.createElement("span");
+  wrap.className = "project-session";
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "project-session-btn";
+  btn.textContent = `${agent} ↗`;
+  btn.title = `jump to ${agent}'s window`;
+  btn.addEventListener("click", () => sendFocus("", agent, btn));
+  wrap.appendChild(btn);
+  appendFocusError(wrap, "", agent);
+  return wrap;
 }
 
 function renderLegend() {
@@ -1041,6 +1075,7 @@ async function sendFocus(taskID, agent, el) {
     ui.focusErrorText = "";
     redrawGraphArea();
     renderDrawer();
+    renderProjectSessions();
     return;
   }
   clearTimeout(focusErrorTimer);
@@ -1048,11 +1083,13 @@ async function sendFocus(taskID, agent, el) {
   ui.focusErrorText = body.error || "could not jump to the window.";
   redrawGraphArea();
   renderDrawer();
+  renderProjectSessions();
   focusErrorTimer = setTimeout(() => {
     ui.focusErrorFor = null;
     ui.focusErrorText = "";
     redrawGraphArea();
     renderDrawer();
+    renderProjectSessions();
   }, FOCUS_ERROR_MS);
 }
 

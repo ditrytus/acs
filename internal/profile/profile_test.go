@@ -519,6 +519,22 @@ func TestAgentScopeProjectExcludesItFromTaskScopeAgentNames(t *testing.T) {
 	}
 }
 
+// TestProjectScopeAgentOrderPutsCoordinatorFirst proves ACS-124's ordering:
+// architect sorts before coordinator alphabetically, but the dashboard's
+// header must always show the coordinator's own button first.
+func TestProjectScopeAgentOrderPutsCoordinatorFirst(t *testing.T) {
+	src := strings.Replace(base, "agents: {dev: {model: sonnet}}",
+		"agents: {dev: {model: sonnet}, architect: {model: opus, scope: project}, coordinator: {model: opus, scope: project}}", 1)
+	p, err := Parse([]byte(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"coordinator", "architect"}
+	if got := p.ProjectScopeAgentOrder(); !slices.Equal(got, want) {
+		t.Errorf("ProjectScopeAgentOrder() = %v, want %v", got, want)
+	}
+}
+
 func TestAgentCwdModeDefaultsToTask(t *testing.T) {
 	p, err := Parse([]byte(base))
 	if err != nil {

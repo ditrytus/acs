@@ -53,7 +53,7 @@ func (p *Project) PlanStart(name, permissionMode string) (SpawnPlan, error) {
 	session := fmt.Sprintf("acs-%s-%s", p.Config.Name, name)
 	promptFile := filepath.Join(p.Root, PromptDir, session+".md")
 	return SpawnPlan{
-		Title:          p.Config.Name + " " + name,
+		Title:          p.projectSessionTitle(name),
 		SessionName:    session,
 		Agent:          name,
 		Cwd:            p.Root,

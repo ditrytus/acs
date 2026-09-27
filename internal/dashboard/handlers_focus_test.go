@@ -99,6 +99,54 @@ func TestHandleFocusSuccess(t *testing.T) {
 	}
 }
 
+// TestHandleFocusProjectSuccess checks the happy path for a project-scope
+// agent type: a body with no task runs [Server.focusProject], not
+// [Server.focus] (ACS-124).
+func TestHandleFocusProjectSuccess(t *testing.T) {
+	s, _ := newFixtureServer(t)
+	s.focus = func(context.Context, *board.Task, string) error {
+		t.Fatal("a body with no task must not run the task's own focus")
+		return nil
+	}
+	var gotAgent string
+	s.focusProject = func(_ context.Context, _ *board.State, agent string) error {
+		gotAgent = agent
+		return nil
+	}
+	status, body := postFocus(t, s, `{"agent":"coordinator"}`)
+	if status != http.StatusOK {
+		t.Fatalf("status = %d, want 200: %s", status, body)
+	}
+	if gotAgent != "coordinator" {
+		t.Errorf("focusProject ran with agent %q, want %q", gotAgent, "coordinator")
+	}
+	if !strings.Contains(body, `"ok": true`) {
+		t.Errorf("body = %s, want an ok:true acknowledgement", body)
+	}
+}
+
+// TestHandleFocusProjectRefusal checks that a refusal from
+// [Server.focusProject] — no live session, or a backend that cannot focus —
+// comes back as 409, the same convention [TestHandleFocusRefusal] checks
+// for a task's own focus.
+func TestHandleFocusProjectRefusal(t *testing.T) {
+	s, _ := newFixtureServer(t)
+	s.focusProject = func(context.Context, *board.State, string) error {
+		return board.ErrNoLiveSession
+	}
+	status, body := postFocus(t, s, `{"agent":"coordinator"}`)
+	if status != http.StatusConflict {
+		t.Fatalf("status = %d, want 409: %s", status, body)
+	}
+	var resp map[string]string
+	if err := json.Unmarshal([]byte(body), &resp); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(resp["error"], board.ErrNoLiveSession.Error()) {
+		t.Errorf("error = %q, want it to name why", resp["error"])
+	}
+}
+
 // TestFocusUnimplementedBackendsRefuseThroughTheRealEngine checks
 // [board.Project.Focus] itself, through the dashboard's own fixture, for a
 // backend the dashboard never fakes: "terminal" is a real [board.Backend]
