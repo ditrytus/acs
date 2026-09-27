@@ -126,3 +126,16 @@ condition inside the test's own process. This is a test change only.
 `acs wait` itself does not change.
 
 Adopt: nothing
+
+## PLACEHOLDER_VERSION (2026-09-27) — ACS-130: the dashboard no longer throws on its first render
+
+`acs dashboard`'s app.js called `sessionIsLive` with no import for it. The
+first render of a project with a recorded session hit that call and
+threw. It stopped before it drew the workflow charts or set the tab
+title, so the page stayed empty, with the static "acs dashboard" title
+still there. `app.js` now imports `sessionIsLive` from
+`chip_sessions.js`. A new test in `internal/dashboard` reads each module
+under `static/`. It fails on a name that a module calls but does not
+import or declare, so this defect cannot ship again.
+
+Adopt: nothing
