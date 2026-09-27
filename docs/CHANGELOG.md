@@ -152,3 +152,21 @@ keeps the remove function for it, in the same lock that a signal must
 get before it removes anything. That space is no longer there.
 
 Adopt: nothing
+
+## PLACEHOLDER_VERSION (2026-09-27) — ACS-136: a hook session pairs with the latest earlier spawn of its agent, not the nth
+
+The fold behind `GET /api/project` and `GET /api/tasks/{id}` matched a
+`session.spawned` record and a hook session of one agent type by
+position: the nth spawn with the nth hook session, on the reasoning that
+the workflow runs one session of an agent type at a time. True for a
+task, false for a project-scope agent across a week of restarts and hand
+resumes, where the hook sessions can outnumber the spawn records. A
+restarted coordinator could then show with no backend and no reference,
+and its header button had nothing to focus.
+
+The fold now matches by time: a hook session takes the latest spawn
+record of its own agent from before it, not one a later hook session has
+already claimed. `docs/dashboard-api.md` says so next to `sessions`'s own
+field descriptions.
+
+Adopt: nothing
