@@ -433,10 +433,10 @@ body {
   display: flex;
   flex-direction: column;
   gap: 0.9em;
-  min-width: 190px;
+  min-width: 300px;
 }
 
-.graph.compact .layer { min-width: 130px; }
+.graph.compact .layer { min-width: 210px; }
 
 .status-box {
   background: var(--surface);
@@ -497,7 +497,7 @@ body {
   flex-direction: column;
   align-items: flex-start;
   gap: 0.15em;
-  width: 118px;
+  width: 190px;
   background: var(--surface);
   color: var(--text);
   border: 1px solid var(--border-strong);
@@ -530,7 +530,9 @@ body {
 
 .chip-title {
   font-size: 0.78em;
-  white-space: nowrap;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
   overflow: hidden;
   text-overflow: ellipsis;
   max-width: 100%;
@@ -556,16 +558,37 @@ body {
 
 .badge.priority { border-color: var(--accent); color: var(--accent); }
 .badge.type { background: var(--surface-alt); }
-.badge.session-running { border-color: var(--ok); color: var(--ok); }
-.badge.session-waiting { border-color: var(--warn); color: var(--warn); }
-.badge.session-stopped { color: var(--text-muted); }
-.badge.session-ended, .badge.session-closed { color: var(--text-muted); }
 .badge.assumptions { border-color: var(--warn); color: var(--warn); }
 .badge.question { border-color: var(--danger); color: var(--danger); }
 
-/* The "jump to a window" button (D23, ACS-75): a small control beside a
-   live, focusable session's own badge, and repeated as a plain button in
-   the drawer's own session row. */
+.chip-sessions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15em;
+  width: 100%;
+  margin-top: 0.15em;
+}
+
+.chip-session-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.3em;
+  width: 100%;
+  font-size: 0.66em;
+  color: var(--text-muted);
+}
+
+.chip-session-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+/* The "jump to a window" button (D23, ACS-75): a small control at the end
+   of a live, focusable session's own line, on the chip and repeated as a
+   plain button in the drawer's own session row. */
 .focus-btn {
   font-size: 0.62em;
   line-height: 1.5;
@@ -579,6 +602,11 @@ body {
 }
 
 .focus-btn:hover { background: var(--owner-agent-bg); }
+
+.chip-session-line .focus-btn {
+  font-size: 1em;
+  flex-shrink: 0;
+}
 
 .drawer-sessions .focus-btn {
   font-size: 0.85em;
@@ -606,7 +634,7 @@ body {
   flex-wrap: wrap;
 }
 
-.shelf-items .status-box { min-width: 190px; }
+.shelf-items .status-box { min-width: 300px; }
 
 .collapsed-status {
   background: var(--surface);

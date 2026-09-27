@@ -29,6 +29,7 @@ import {
 import { dashboardTitle } from "./tab_title.js";
 import { dependencyPath } from "./dependency_overlay.js";
 import { readCollapsedWorkflows, isWorkflowCollapsed, toggleCollapsedWorkflow } from "./workflow_collapse.js";
+import { chipSessionLines } from "./chip_sessions.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -107,13 +108,6 @@ const SESSION_LABEL = {
   ended: "ended",
   closed: "closed",
 };
-
-// sessionIsLive mirrors the engine's own board.sessionIsLive: a session
-// could still be running unless its own state is "ended" or "closed". The
-// jump-to-a-window button only ever shows for a live session.
-function sessionIsLive(state) {
-  return state !== "ended" && state !== "closed";
-}
 
 function applyThemeOverride() {
   const theme = new URLSearchParams(location.search).get("theme");
@@ -962,13 +956,6 @@ function renderChip(task, status, compact) {
     badges.appendChild(makeBadge(`P${task.priority}`, "priority"));
   }
   badges.appendChild(makeBadge(task.type, "type"));
-  for (const s of task.sessions || []) {
-    badges.appendChild(makeBadge(SESSION_LABEL[s.state] || s.state, `session-${s.state}`));
-    if (s.can_focus && s.ref && sessionIsLive(s.state)) {
-      badges.appendChild(renderFocusControl(task.id, s.agent, "span"));
-      appendFocusError(badges, task.id, s.agent);
-    }
-  }
   if (task.open_assumptions) {
     const b = makeBadge(`\u25b3${task.open_assumptions}`, "assumptions");
     b.title = `${task.open_assumptions} open assumption(s)`;
@@ -988,9 +975,35 @@ function renderChip(task, status, compact) {
   }
   chip.appendChild(badges);
 
+  const lines = chipSessionLines(task.sessions);
+  if (lines.length) {
+    const sessions = document.createElement("div");
+    sessions.className = "chip-sessions";
+    for (const line of lines) {
+      const row = document.createElement("div");
+      row.className = "chip-session-line";
+      const text = document.createElement("span");
+      text.className = "chip-session-text";
+      text.textContent = sessionLineText(line);
+      row.appendChild(text);
+      if (line.showFocus) {
+        row.appendChild(renderFocusControl(task.id, line.agent, "span"));
+        appendFocusError(row, task.id, line.agent);
+      }
+      sessions.appendChild(row);
+    }
+    chip.appendChild(sessions);
+  }
+
   chip.addEventListener("click", () => onChipClick(task.id));
 
   return chip;
+}
+
+// sessionLineText is the wording one session's own line reads, on the chip
+// and in the drawer alike (ACS-125): "<agent> · <state>".
+function sessionLineText(line) {
+  return `${line.agent} · ${SESSION_LABEL[line.state] || line.state}`;
 }
 
 // onChipClick is what a chip's click does: [nextClickState] decides
@@ -1784,18 +1797,20 @@ function renderDrawerSessions(taskID, sessions) {
   const box = document.createElement("div");
   box.className = "drawer-sessions";
   box.appendChild(textEl("h3", "Sessions", "drawer-section-heading"));
-  for (const s of sessions) {
+  const lines = chipSessionLines(sessions);
+  sessions.forEach((s, i) => {
+    const line = lines[i];
     const row = document.createElement("div");
     row.className = "session-row";
-    let text = `${s.agent}: ${SESSION_LABEL[s.state] || s.state}`;
+    let text = sessionLineText(line);
     if (s.message) text += ` \u2014 ${s.message}`;
     row.appendChild(document.createTextNode(text));
-    if (s.can_focus && s.ref && sessionIsLive(s.state)) {
-      row.appendChild(renderFocusControl(taskID, s.agent, "button"));
-      appendFocusError(row, taskID, s.agent);
+    if (line.showFocus) {
+      row.appendChild(renderFocusControl(taskID, line.agent, "button"));
+      appendFocusError(row, taskID, line.agent);
     }
     box.appendChild(row);
-  }
+  });
   return box;
 }
 

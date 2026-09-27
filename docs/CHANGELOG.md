@@ -83,3 +83,14 @@ choice is kept in the browser, under its own key. `drawer_resize.js`
 (`internal/dashboard/static/`) is now a shared helper behind both panels.
 
 Adopt: nothing
+
+## PLACEHOLDER_VERSION (2026-09-27) — ACS-125: chips are wider and show more of the title
+
+A chip on `acs dashboard` is now about 1.6 times as wide, its title wraps
+up to two lines before it is cut, and each of its sessions gets its own
+line, `<agent> · <state>`, with the jump-to-a-window control at the end
+of a live, focusable one — in place of the old single "stopped"/"running"
+badge per session. The status boxes and the layers grow to fit. The
+drawer's own "Sessions" section reads the same wording.
+
+Adopt: nothing
