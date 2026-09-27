@@ -52,7 +52,7 @@ Each transition has `name`, `from`, `to`, `restrict`, `trigger` (the name of an 
 
 One entry for each task, in the shape `acs list -o json` gives without `--full` — `labels` (a task's `name: value` map from `acs create`/`acs edit --label`) among them, which the page's own label filter bar reads, and `emoji` beside it: the value of the task's own `emoji` label, when it is exactly one emoji, else a stable pick from a fixed list of about 80 by a hash of the task's own ID, so the same task always shows the same emoji and every project agrees on it. It has four more fields than the plain list view: `return_to` (the status a task returns to once its interrupt ends), `open_assumptions` (a count), `open_question` (the question, given only for a task in a decision interrupt), and `column` (the status the picture draws this task's chip under: `status` itself, unless `return_to` names one, for a task that waits in an interrupt).
 
-![Two chips: B-28's own emoji picked by a hash of its ID, B-29's own "emoji" label, 🚀, shown first on its own title line.](img/dashboard-emoji-chips-light-1042.png)
+![Two chips: B-28's own emoji picked by a hash of its ID, B-29's own "emoji" label, 🚀, shown first on its own title line, above its two session lines.](img/dashboard-emoji-chips-light-1042.png)
 
 A query parameter narrows the list. Its key must be one of the keys of `acs list --where`. Its value matches an exact value, the same way `acs list --status VALUE` does. A comma between values gives an OR.
 
