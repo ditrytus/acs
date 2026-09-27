@@ -6,7 +6,7 @@
 //
 // Usage:
 //
-//	acs [-C dir] <command> [flags] [arguments]
+//	acs [-C DIR] <command> [flags] [arguments]
 //
 // The project root is the directory that contains acs.yaml.
 // The -C flag or the ACS_BOARD variable gives the project root.
@@ -73,19 +73,34 @@ func init() {
 }
 
 func main() {
-	args := os.Args[1:]
+	os.Exit(run(os.Args[1:]))
+}
+
+// run implements the top-level argument handling that main itself would
+// otherwise do: the optional leading "-C DIR", "-h"/"--help"/"help", and
+// dispatch to runCommand. It returns the process exit code, pulled out of
+// main so a test can call it without os.Exit ending the test binary.
+//
+// "-C" with no directory after it, or an empty one, exits 2 before any
+// board is opened: dir must never fall back to ACS_BOARD or the current
+// directory just because the flag's own value was empty.
+func run(args []string) int {
 	dir := ""
-	if len(args) >= 2 && args[0] == "-C" {
+	if len(args) > 0 && args[0] == "-C" {
+		if len(args) < 2 || args[1] == "" {
+			fmt.Fprintln(os.Stderr, "acs: -C needs a directory")
+			return 2
+		}
 		dir, args = args[1], args[2:]
 	}
 	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" || args[0] == "help" {
 		usage()
 		if len(args) == 0 {
-			os.Exit(2)
+			return 2
 		}
-		return
+		return 0
 	}
-	os.Exit(runCommand(dir, args))
+	return runCommand(dir, args)
 }
 
 // runCommand finds the command named args[0], runs it with args[1:], and
@@ -142,7 +157,7 @@ func exitCode(err error) (code int, message bool) {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "Usage: acs [-C dir] <command> [flags] [arguments]")
+	fmt.Fprintln(os.Stderr, "Usage: acs [-C DIR] <command> [flags] [arguments]")
 	fmt.Fprintln(os.Stderr, "\nCommands:")
 	for _, c := range commands {
 		fmt.Fprintf(os.Stderr, "  %-10s %s\n", c.name, c.summary)
