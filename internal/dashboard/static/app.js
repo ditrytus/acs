@@ -17,6 +17,7 @@ import { nextClickState } from "./selection.js";
 import { notifyToggleView } from "./notify_toggle.js";
 import { clampDrawerWidth, defaultDrawerWidth } from "./drawer_resize.js";
 import { dashboardTitle } from "./tab_title.js";
+import { dependencyPath } from "./dependency_overlay.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -659,7 +660,44 @@ function renderGraphs() {
   ordered.forEach((wf, i) => {
     root.appendChild(renderGraph(wf, i > 0));
   });
+  // Appended last, so it paints above every status box (an opaque
+  // surface) — the same "above the gaps, never over a chip's own text"
+  // rule the .graph.h2 heading and the panels docked around #graphs take
+  // care of themselves, in style.css, with a higher z-index.
+  root.appendChild(createDependencyOverlay());
   updateLabelFilterHiddenCount();
+}
+
+// createDependencyOverlay returns a fresh, empty <svg id="dependency-overlay">
+// with its marker defs already in place — the graph area's own overlay
+// (ACS-122), rebuilt as part of #graphs on every [renderGraphs] so it
+// always ends up sized and positioned relative to the current graphs,
+// never the viewport. [drawDependencyOverlay] fills it with paths.
+function createDependencyOverlay() {
+  const svg = document.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("id", "dependency-overlay");
+  svg.setAttribute("aria-hidden", "true");
+  svg.appendChild(dependencyMarkerDefs());
+  return svg;
+}
+
+// dependencyMarkerDefs returns the <defs> shared by every dependency and
+// transition arrowhead (#dep-arrow, #edge-arrow) — kept alive across a
+// single [drawDependencyOverlay] call (which only replaces <path>
+// elements) so a marker reference from a transitions-overlay path, drawn
+// into a different <svg>, still resolves: an SVG marker URL looks it up
+// by id anywhere in the document, not only within its own <svg>.
+function dependencyMarkerDefs() {
+  const defs = document.createElementNS(SVG_NS, "defs");
+  defs.innerHTML = `
+    <marker id="dep-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="var(--accent)"></path>
+    </marker>
+    <marker id="edge-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="var(--border-strong)"></path>
+    </marker>
+  `;
+  return defs;
 }
 
 function renderGraph(wf, compact) {
@@ -1022,9 +1060,20 @@ function cssAttrEscape(value) {
   return window.CSS && CSS.escape ? CSS.escape(value) : value.replace(/["\\]/g, "\\$&");
 }
 
+// drawDependencyOverlay fills #graphs's own dependency-overlay: sized to
+// #graphs's scroll width and height (it can exceed the visible area, wide
+// graphs scroll within #graphs, tall ones scroll the whole page) and
+// drawn in #graphs's own coordinates via [dependencyPath], so the lines
+// scroll and clip with the graph area instead of the viewport (ACS-122).
+// Only the <path> elements are replaced, never the <defs> a marker
+// reference needs — see [dependencyMarkerDefs].
 function drawDependencyOverlay() {
+  const graphsEl = document.getElementById("graphs");
   const svg = document.getElementById("dependency-overlay");
-  svg.innerHTML = "";
+  svg.setAttribute("width", graphsEl.scrollWidth);
+  svg.setAttribute("height", graphsEl.scrollHeight);
+  svg.querySelectorAll("path").forEach((el) => el.remove());
+
   let pairs = [];
   if (state.allDeps) {
     for (const t of state.tasks) {
@@ -1039,38 +1088,25 @@ function drawDependencyOverlay() {
   }
   if (pairs.length === 0) return;
 
+  const areaRect = graphsEl.getBoundingClientRect();
+  const scrollLeft = graphsEl.scrollLeft;
+  const scrollTop = graphsEl.scrollTop;
+
   for (const [fromId, toId] of pairs) {
     const a = chipElementById(fromId);
     const b = chipElementById(toId);
     if (!a || !b) continue;
     const ra = a.getBoundingClientRect();
     const rb = b.getBoundingClientRect();
-    const x1 = ra.right, y1 = ra.top + ra.height / 2;
-    const x2 = rb.left, y2 = rb.top + rb.height / 2;
-    const mx = (x1 + x2) / 2;
     const path = document.createElementNS(SVG_NS, "path");
     path.setAttribute("class", toId === state.selectedId || state.allDeps ? "blocks" : "");
-    path.setAttribute("d", `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`);
+    path.setAttribute("d", dependencyPath(ra, rb, areaRect, scrollLeft, scrollTop));
     path.setAttribute("marker-end", "url(#dep-arrow)");
     svg.appendChild(path);
   }
 }
 
 // --- workflow transition arrows ------------------------------------------
-
-function ensureMarkers() {
-  const svg = document.getElementById("dependency-overlay");
-  const defs = document.createElementNS(SVG_NS, "defs");
-  defs.innerHTML = `
-    <marker id="dep-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M0,0 L10,5 L0,10 z" fill="var(--accent)"></path>
-    </marker>
-    <marker id="edge-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-      <path d="M0,0 L10,5 L0,10 z" fill="var(--border-strong)"></path>
-    </marker>
-  `;
-  svg.appendChild(defs);
-}
 
 function renderAllTransitionOverlays() {
   document.querySelectorAll(".graph").forEach((graphEl) => {
@@ -2567,7 +2603,6 @@ function debounce(fn, ms) {
 }
 
 applyThemeOverride();
-ensureMarkers();
 wireControls();
 renderNotifyToggle();
 loadAll()

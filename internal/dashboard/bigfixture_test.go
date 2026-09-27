@@ -306,7 +306,14 @@ func bigFixture(t *testing.T) (*board.Project, string) {
 	opsNew := create(coordinator, board.NewTask{Title: "adopt the new dashboard binary", Type: "ops"})
 	opsRollout := create(coordinator, board.NewTask{Title: "roll the profile change out to the live board", Type: "ops"})
 	move(coordinator, opsRollout.ID, "rollout")
-	opsBlocked := create(coordinator, board.NewTask{Title: "roll out the vendored layout library", Type: "ops"})
+	// blockedByTask (delivery) blocks opsBlocked (operations): a
+	// cross-workflow dependency, so the overlay's own lines-across-workflows
+	// case (ACS-122) has a real pair to draw, not only same-workflow ones.
+	opsBlocked := create(coordinator, board.NewTask{
+		Title:     "roll out the vendored layout library",
+		Type:      "ops",
+		BlockedBy: []string{blockedByTask.ID},
+	})
 	move(coordinator, opsBlocked.ID, "rollout")
 	move(coordinator, opsBlocked.ID, "blocked")
 	opsAsk := create(coordinator, board.NewTask{Title: "roll out the new default port range", Type: "ops"})
