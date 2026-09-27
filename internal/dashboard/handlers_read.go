@@ -23,15 +23,15 @@ func (s *Server) handleProject(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, s.projectView(st))
 }
 
-// handleWorkflows serves `GET /api/workflows`. The workflows come from the
-// profile alone, not from st, but reading it first keeps the same
-// not-found-log error path as every other endpoint.
+// handleWorkflows serves `GET /api/workflows`: the workflows of the
+// profile, each with its own live counts from the current state (ACS-112).
 func (s *Server) handleWorkflows(w http.ResponseWriter, r *http.Request) {
-	if _, err := s.state(); err != nil {
+	st, err := s.state()
+	if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, workflowsView(s.proj))
+	writeJSON(w, http.StatusOK, workflowsView(s.proj, st))
 }
 
 // handleTaskList serves `GET /api/tasks`: the list view of every task that

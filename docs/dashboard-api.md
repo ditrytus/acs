@@ -36,7 +36,9 @@ The facts of the project: `name`, `prefix`, `root`, `started`, `profile_chain`, 
 
 ### `GET /api/workflows`
 
-One entry for each workflow of the merged profile: `name`, `initial` (the name of the initial status), `statuses`, `transitions`, `layers`, and `shelf`.
+One entry for each workflow of the merged profile: `name`, `initial` (the name of the initial status), `statuses`, `transitions`, `layers`, `shelf`, and `counts`.
+
+`counts` is `{active, needs_you}`, the workflow's own live numbers for its heading bar (ACS-112): `active` is how many of the workflow's own tasks have a current status whose category is `active`; `needs_you` is how many of the "Needs you" column's own items (`waiting`, `needs`, `questions` and `assumptions` — see `GET /api/needs-you` below) name a task of this workflow. `unwatched` names an agent type, not a task, so it never counts toward any workflow. Both numbers are the workflow's own, not the current view's: a label filter (see [Label filter](#label-filter) below) never changes them. The page renders the two numbers as given and computes nothing.
 
 Each status has `name`, `category`, `owner`, `owner_kind` (`human`, `agent`, `project-role`, or `none`), `interrupt` (given only for an interrupt status), `initial` (correct for the initial status of the workflow), `final`, and `needs`.
 
@@ -112,6 +114,12 @@ A write's own answer decides what the page shows: success reloads every list and
 ![The "Needs you" column: a session waiting for input in its own window, an unwatched agent, two open questions with answer boxes, tasks in the human's own statuses with their move buttons, and an open assumption with "acknowledge".](img/dashboard-needs-you-light-1600.png)
 
 ![The drawer open on a task: its body, a blocked-by link, its session, its move buttons, an open assumption, the priority control, notes, and its history.](img/dashboard-drawer-light-1600.png)
+
+## Workflow headings
+
+Each workflow's own graph sits under a heading bar (ACS-112): the workflow's name, at about twice the size of a status title, and on the same line, `N active · M need you`, its own live `counts` from `GET /api/workflows` above. "need you" is highlighted once that number is not zero; a title on the two numbers says they are the workflow's own totals, unaffected by the label filter below. A click anywhere on the bar, or on its own chevron, folds the workflow down to its bar alone and expands it again; the collapsed state is kept in the browser (`localStorage`), per project and per workflow name, the same guarded read/write the notifications choice and the drawer width already use — a blocked storage just means every workflow stays expanded, the default. The bar's own numbers, and the fold itself, both update live, over the same stream a new chip or a "Needs you" entry does.
+
+![Two workflows, ops folded down to its bar alone; delivery's own heading shows "2 need you" highlighted.](img/dashboard-workflow-heading-light-1042.png)
 
 ## Label filter
 

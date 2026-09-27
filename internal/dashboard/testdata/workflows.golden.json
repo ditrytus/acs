@@ -149,6 +149,10 @@
     ],
     "shelf": [
       "blocked"
-    ]
+    ],
+    "counts": {
+      "active": 1,
+      "needs_you": 3
+    }
   }
 ]

@@ -1,8 +1,10 @@
 // acs dashboard: the picture (ACS-73) and acting on it (ACS-74). Plain ES
 // module, no build step. This file draws only what the API already says —
 // which layer and shelf a status sits in (workflow.layers/.shelf), which
-// column a task's chip belongs under (task.column), whether a move needs a
-// note before it is sent (workflow.transitions[].note_mandatory), every
+// column a task's chip belongs under (task.column), a workflow's own live
+// counts for its heading bar (workflow.counts.active/.needs_you, ACS-112),
+// whether a move needs a note before it is sent
+// (workflow.transitions[].note_mandatory), every
 // free-text field rendered as safe HTML in its own "_html" twin (a URL or a
 // task ID in it is already a real link — task.body_html/body_human_html/
 // last_note_html, a history entry's summary_html, an event's summary_html,
@@ -18,6 +20,7 @@ import { notifyToggleView } from "./notify_toggle.js";
 import { clampDrawerWidth, defaultDrawerWidth } from "./drawer_resize.js";
 import { dashboardTitle } from "./tab_title.js";
 import { dependencyPath } from "./dependency_overlay.js";
+import { readCollapsedWorkflows, isWorkflowCollapsed, toggleCollapsedWorkflow } from "./workflow_collapse.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -634,6 +637,47 @@ function transitionMeta(workflowName, transitionName) {
   return wf && wf.transitions.find((t) => t.name === transitionName);
 }
 
+// --- workflow collapse (ACS-112) ------------------------------------------
+//
+// Which workflows are folded to their bar alone is kept in localStorage,
+// per project and per workflow name, guarded the same way every other
+// stored choice is (notifyWanted/setNotifyWanted above): a blocked storage
+// just means every workflow stays expanded, the default.
+// [readCollapsedWorkflows], [isWorkflowCollapsed] and
+// [toggleCollapsedWorkflow] (workflow_collapse.js) hold the actual pure
+// logic, so it can be tested without a browser.
+
+const WORKFLOW_COLLAPSED_STORAGE_KEY = "acs-dashboard-collapsed-workflows";
+
+function storedCollapsedWorkflows() {
+  try {
+    return readCollapsedWorkflows(localStorage.getItem(WORKFLOW_COLLAPSED_STORAGE_KEY));
+  } catch {
+    return {};
+  }
+}
+
+function setStoredCollapsedWorkflows(collapsed) {
+  try {
+    localStorage.setItem(WORKFLOW_COLLAPSED_STORAGE_KEY, JSON.stringify(collapsed));
+  } catch {
+    // a private window or blocked storage: the choice just does not survive a reload.
+  }
+}
+
+function workflowCollapsed(name) {
+  return isWorkflowCollapsed(storedCollapsedWorkflows(), state.project.name, name);
+}
+
+// toggleWorkflowCollapse flips workflow name's own stored collapse choice,
+// then redraws the graph area: collapsing or expanding one workflow moves
+// every graph below it, so the transition arrows and the dependency
+// overlay need the same full redraw a new chip does ([redrawGraphArea]).
+function toggleWorkflowCollapse(name) {
+  setStoredCollapsedWorkflows(toggleCollapsedWorkflow(storedCollapsedWorkflows(), state.project.name, name));
+  redrawGraphArea();
+}
+
 // --- graphs --------------------------------------------------------------
 
 function orderedWorkflows() {
@@ -662,8 +706,8 @@ function renderGraphs() {
   });
   // Appended last, so it paints above every status box (an opaque
   // surface) — the same "above the gaps, never over a chip's own text"
-  // rule the .graph.h2 heading and the panels docked around #graphs take
-  // care of themselves, in style.css, with a higher z-index.
+  // rule the .workflow-bar heading and the panels docked around #graphs
+  // take care of themselves, in style.css, with a higher z-index.
   root.appendChild(createDependencyOverlay());
   updateLabelFilterHiddenCount();
 }
@@ -711,20 +755,52 @@ function renderGraph(wf, compact) {
     tasksByColumn.set(t.column, bucket);
   }
 
-  const section = document.createElement("section");
+  // A <details> element, so the heading bar's own chevron and click both
+  // fold the workflow to its bar alone with no bespoke show/hide logic:
+  // the browser hides every child but the <summary> the moment `open`
+  // is false ([workflowCollapsed]), including the transitions overlay
+  // below.
+  const section = document.createElement("details");
   section.className = "graph" + (compact ? " compact" : "");
   section.dataset.workflow = wf.name;
+  section.open = !workflowCollapsed(wf.name);
 
-  // The transitions overlay is the graph's first child, so it paints behind
-  // every status box (an opaque surface): an edge only shows in the gaps
-  // between boxes, never drawn over a chip's own text.
-  const overlay = document.createElementNS(SVG_NS, "svg");
-  overlay.setAttribute("class", "transitions-overlay");
-  section.appendChild(overlay);
+  const bar = document.createElement("summary");
+  bar.className = "workflow-bar";
+  // The default disclosure toggle is replaced with toggleWorkflowCollapse,
+  // which redraws from the stored choice instead — every render rebuilds
+  // this element from scratch, so there is no persistent DOM node for the
+  // native "toggle" event to stay in sync with. The chevron itself is
+  // style.css's own ::before, the same convention renderCollapsedStatus's
+  // <details> already uses.
+  bar.addEventListener("click", (e) => {
+    e.preventDefault();
+    toggleWorkflowCollapse(wf.name);
+  });
 
   const h2 = document.createElement("h2");
   h2.textContent = wf.name;
-  section.appendChild(h2);
+  bar.appendChild(h2);
+
+  const counts = document.createElement("span");
+  counts.className = "workflow-bar-counts";
+  counts.title = "the workflow's own totals: a label filter never changes them";
+  const activeCount = document.createElement("span");
+  activeCount.textContent = `${wf.counts.active} active`;
+  const needYouCount = document.createElement("span");
+  needYouCount.className = "workflow-bar-need-you" + (wf.counts.needs_you > 0 ? " has-need-you" : "");
+  needYouCount.textContent = `${wf.counts.needs_you} need you`;
+  counts.append(activeCount, " · ", needYouCount);
+  bar.appendChild(counts);
+
+  section.appendChild(bar);
+
+  // The transitions overlay is the graph's first non-summary child, so it
+  // paints behind every status box (an opaque surface): an edge only shows
+  // in the gaps between boxes, never drawn over a chip's own text.
+  const overlay = document.createElementNS(SVG_NS, "svg");
+  overlay.setAttribute("class", "transitions-overlay");
+  section.appendChild(overlay);
 
   const lanes = document.createElement("div");
   lanes.className = "lanes";
