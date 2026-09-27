@@ -46,6 +46,13 @@ type Config struct {
 	Checkpoint string `yaml:"checkpoint,omitempty"`
 	Remote     string `yaml:"remote,omitempty"`
 
+	// Fixture marks the project as a fixture: a scratch board, never
+	// checkpointed to a shared remote, that a development build may
+	// write to. A development build refuses to write to a project with
+	// Fixture false; a release build ignores it. See
+	// [Project.checkLiveBoard].
+	Fixture bool `yaml:"fixture,omitempty"`
+
 	// Repos maps a repository name to its own workdir and worktrees
 	// directory, for a project whose work spans more than one repository. A
 	// task selects an entry with its own "repo" label ([RepoLabel]); see

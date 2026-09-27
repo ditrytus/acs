@@ -20,7 +20,7 @@ exits 2.
 ## `acs init`
 
 ```
-acs init --name N --prefix P --profile REF [--workdir D] [--knowledge D] [--worktrees D] [--checkpoint push|local|off]
+acs init --name N --prefix P --profile REF [--workdir D] [--knowledge D] [--worktrees D] [--checkpoint push|local|off] [--live]
 ```
 
 Makes `DIR` (or the current directory) a project root: writes `acs.yaml`
@@ -28,6 +28,12 @@ and starts an empty `BOARD.log`. `--name` and `--prefix` are always
 required. See
 [The project file, acs.yaml](profile-reference.md#the-project-file-acsyaml)
 for each flag's field.
+
+A development build (`acs version`'s second line is `dev`) writes
+`fixture: true` into a fresh `acs.yaml`, unless `--live` is given: see
+[Fixtures and a development
+build](running-a-project.md#fixtures-and-a-development-build). A release
+build never writes it, and ignores `--live`.
 
 With `--profile`, and no `profile.yaml` in the project root yet, it also
 writes one: a fresh profile that extends `REF` (see
@@ -738,14 +744,19 @@ project root /tmp/demo
 acs version
 ```
 
-Prints the version of the running `acs` binary, and nothing else. `make
-install` sets it from `git describe --tags --always --dirty`; a binary
-built any other way prints `dev`. See
-[Adoption](running-a-project.md#adoption).
+Prints the version of the running `acs` binary on its first line, so a
+script can still capture it alone, then its build kind on a second line
+— `dev` or `release` — and nothing else. `make install` sets the version
+from `git describe --tags --always --dirty` and the build kind to
+`release`; `make build`, and a binary built any other way (`go build`,
+`go run`), print `dev` for both. See
+[Adoption](running-a-project.md#adoption) and
+[Fixtures and a development build](running-a-project.md#fixtures-and-a-development-build).
 
 ```
 $ acs version
 a1b2c3d
+release
 ```
 
 ## `acs adopt`

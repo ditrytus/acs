@@ -248,6 +248,34 @@ ops task, "adopt acs VERSION", and proposes it to the human. The task's
 own body is the `docs/CHANGELOG.md` entries from the old version to the
 new one. Once the task is done, its deployer runs `acs adopt`.
 
+## Fixtures and a development build
+
+`acs` also carries a build kind, `acs version`'s second line: `dev` for
+`make build`, `go build`, or `go run`, `release` for `make install`. A
+shell keeps whatever `ACS_BOARD` a developer's worktree inherits from it,
+so a development build run by hand can reach a real project by accident.
+A development build refuses every command that would write to the log
+unless the project's own `acs.yaml` carries `fixture: true`, or
+`ACS_ALLOW_LIVE_BOARD=1` is set for that one command (see
+[Troubleshooting](troubleshooting.md#the-log-itself)). Reading — `acs
+show`, `acs list`, `acs check`, and the rest — is unaffected. A release
+build ignores all of it.
+
+`acs init` from a development build writes `fixture: true` into a fresh
+`acs.yaml` by default, so a scratch project a developer makes to try
+something out is never mistaken for a real one; `acs init --live` skips
+this, for a project that is not a fixture. `--live` only changes what
+gets written: the init itself is still a write, so it also needs
+`ACS_ALLOW_LIVE_BOARD=1` to go through, the same as any other command
+against a project with no `fixture: true`. A release build's `acs init`
+never writes the field, and ignores `--live`.
+
+`acs check` warns when a project's own `acs.yaml` carries `fixture: true`
+but its checkpoint ref already exists on the configured remote: a
+fixture is never pushed, so this means either a real project was marked
+by mistake, or a fixture kept the flag after it started being pushed for
+real — either way, remove the line before it lingers.
+
 ## The daily flow of a human
 
 A human's day with ACS is mostly reading `BOARD.md` and running the

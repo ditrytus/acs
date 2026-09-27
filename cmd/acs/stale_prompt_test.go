@@ -59,7 +59,7 @@ func stalePromptCLIProject(t *testing.T) (root, profileDir string) {
 	writeStaleCLIText(t, filepath.Join(profileDir, "notes", "in-progress", "developer.md"), "note v1\n")
 
 	root = t.TempDir()
-	cfg := board.Config{Name: "test", Prefix: "T", Profile: path, Checkpoint: board.CheckpointOff}
+	cfg := board.Config{Name: "test", Prefix: "T", Profile: path, Checkpoint: board.CheckpointOff, Fixture: true}
 	p, err := board.Init(root, cfg, func(string) string { return "" })
 	if err != nil {
 		t.Fatal(err)
@@ -196,7 +196,7 @@ func stalePromptCLIProjectProject(t *testing.T) (root, profileDir string) {
 	writeStaleCLIText(t, filepath.Join(profileDir, "agents", "coordinator.md"), "coordinator prose v1\n")
 
 	root = t.TempDir()
-	cfg := board.Config{Name: "test", Prefix: "T", Profile: path, Checkpoint: board.CheckpointOff}
+	cfg := board.Config{Name: "test", Prefix: "T", Profile: path, Checkpoint: board.CheckpointOff, Fixture: true}
 	p, err := board.Init(root, cfg, func(string) string { return "" })
 	if err != nil {
 		t.Fatal(err)

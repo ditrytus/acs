@@ -404,7 +404,7 @@ func agentSpawnGitProject(t *testing.T) (p *Project, repo string) {
 		t.Fatal(err)
 	}
 	p, err = Init(t.TempDir(), Config{
-		Name: "test", Prefix: "T", Profile: abs, Checkpoint: CheckpointOff,
+		Name: "test", Prefix: "T", Profile: abs, Checkpoint: CheckpointOff, Fixture: true,
 		Workdir: repo, Worktrees: filepath.Join(base, "worktrees"),
 	}, noEnv)
 	if err != nil {

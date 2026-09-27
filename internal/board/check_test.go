@@ -52,7 +52,7 @@ func checkProjectWithWorkdir(t *testing.T, cmd, workdir string) *Project {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := Init(t.TempDir(), Config{Name: "test", Prefix: "T", Profile: abs, Checkpoint: CheckpointOff, Workdir: workdir}, noEnv)
+	p, err := Init(t.TempDir(), Config{Name: "test", Prefix: "T", Profile: abs, Checkpoint: CheckpointOff, Workdir: workdir, Fixture: true}, noEnv)
 	if err != nil {
 		t.Fatal(err)
 	}

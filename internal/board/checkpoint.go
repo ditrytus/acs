@@ -117,6 +117,19 @@ func (p *Project) Checkpoint(ctx context.Context, push bool) (CheckpointResult, 
 	return res, nil
 }
 
+// HasRemoteCheckpoint reports whether [Project.CheckpointRef] already
+// exists on the project's own configured remote. [Project.Checkpoint]
+// only ever pushes that ref, never removes it, so a project with one is
+// genuinely shared: `acs check` reads this to warn when [Config.Fixture]
+// lingers on a project that is no longer, or never was, a scratch board.
+// It reports false, with no error, for any failure — no remote, no
+// network, no git repository at all — because this is a best-effort
+// warning, not a check the caller should fail on.
+func (p *Project) HasRemoteCheckpoint(ctx context.Context) bool {
+	out, err := p.git(ctx, nil, "ls-remote", "--exit-code", p.Config.RemoteName(), p.CheckpointRef())
+	return err == nil && out != ""
+}
+
 // A RestoreResult tells what [Project.Restore] did.
 type RestoreResult struct {
 	Events     int

@@ -89,8 +89,13 @@ func (p *Project) explain(err error) error {
 // write anything that does not agree with it. This is the one place that
 // guarantee lives: every write in this package goes through transact or
 // [Project.transactTimeout], so no acs command can put a line into the log
-// that the same binary's fold would refuse.
+// that the same binary's fold would refuse. It is also the one place
+// [Project.checkLiveBoard] runs, ahead of the fold, so a development build
+// refuses the write before it even reads the log.
 func (p *Project) transact(fn func(s *State) ([]eventlog.Event, error)) ([]eventlog.Event, error) {
+	if err := p.checkLiveBoard(); err != nil {
+		return nil, err
+	}
 	return p.Log.Transact(func(events []eventlog.Event) ([]eventlog.Event, error) {
 		s, err := p.fold(events)
 		if err != nil {
@@ -109,6 +114,9 @@ func (p *Project) transact(fn func(s *State) ([]eventlog.Event, error)) ([]event
 // exclusive lock: [Project.RecordHook] and [Project.RecordUnwatched] use it,
 // so a slow writer elsewhere cannot hang the session a hook runs in.
 func (p *Project) transactTimeout(timeout time.Duration, fn func(s *State) ([]eventlog.Event, error)) ([]eventlog.Event, error) {
+	if err := p.checkLiveBoard(); err != nil {
+		return nil, err
+	}
 	return p.Log.TransactTimeout(timeout, func(events []eventlog.Event) ([]eventlog.Event, error) {
 		s, err := p.fold(events)
 		if err != nil {

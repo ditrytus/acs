@@ -35,7 +35,7 @@ func newProject(t *testing.T, profilePath string) *Project {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := Init(t.TempDir(), Config{Name: "test", Prefix: "T", Profile: abs, Checkpoint: CheckpointOff}, noEnv)
+	p, err := Init(t.TempDir(), Config{Name: "test", Prefix: "T", Profile: abs, Checkpoint: CheckpointOff, Fixture: true}, noEnv)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1014,7 +1014,7 @@ func gitProject(t *testing.T) (p *Project, remote string) {
 		t.Fatal(err)
 	}
 	abs, _ := filepath.Abs("../../examples/personal/profile.yaml")
-	p, err := Init(root, Config{Name: "proj", Prefix: "P", Profile: abs}, noEnv)
+	p, err := Init(root, Config{Name: "proj", Prefix: "P", Profile: abs, Fixture: true}, noEnv)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1101,7 +1101,7 @@ func TestRestoreOnADifferentClone(t *testing.T) {
 
 func TestInitRecordsTheActor(t *testing.T) {
 	abs, _ := filepath.Abs("../../examples/personal/profile.yaml")
-	cfg := Config{Name: "test", Prefix: "T", Profile: abs, Checkpoint: CheckpointOff}
+	cfg := Config{Name: "test", Prefix: "T", Profile: abs, Checkpoint: CheckpointOff, Fixture: true}
 	agent := func(k string) string {
 		return map[string]string{"CLAUDECODE": "1", "ACS_AGENT": "coordinator", "CLAUDE_CODE_SESSION_ID": "s-1"}[k]
 	}

@@ -53,7 +53,7 @@ func TestRunShowSessionAndBlockedByKeepLegacyOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 	root := t.TempDir()
-	cfg := board.Config{Name: "test2", Prefix: "S", Profile: abs, Checkpoint: board.CheckpointOff}
+	cfg := board.Config{Name: "test2", Prefix: "S", Profile: abs, Checkpoint: board.CheckpointOff, Fixture: true}
 	p, err := board.Init(root, cfg, func(string) string { return "" })
 	if err != nil {
 		t.Fatal(err)
@@ -117,7 +117,7 @@ func TestRunShowHeaderPrintsTheResolvedRepo(t *testing.T) {
 	root := t.TempDir()
 	otherWorkdir := t.TempDir()
 	cfg := board.Config{
-		Name: "test", Prefix: "T", Profile: abs, Checkpoint: board.CheckpointOff,
+		Name: "test", Prefix: "T", Profile: abs, Checkpoint: board.CheckpointOff, Fixture: true,
 		Repos: map[string]board.RepoConfig{"other": {Workdir: otherWorkdir}},
 	}
 	p, err := board.Init(root, cfg, func(string) string { return "" })
@@ -258,7 +258,7 @@ func TestRunShowTransitionsSectionMarksATriggeredOneByTriggerNotByMove(t *testin
 		t.Fatal(err)
 	}
 	root := t.TempDir()
-	cfg := board.Config{Name: "test", Prefix: "T", Profile: abs, Checkpoint: board.CheckpointOff}
+	cfg := board.Config{Name: "test", Prefix: "T", Profile: abs, Checkpoint: board.CheckpointOff, Fixture: true}
 	p, err := board.Init(root, cfg, func(string) string { return "" })
 	if err != nil {
 		t.Fatal(err)

@@ -42,7 +42,7 @@ func newPollProject(t *testing.T, body string) (*board.Project, string) {
 		t.Fatal(err)
 	}
 	root := t.TempDir()
-	cfg := board.Config{Name: "test", Prefix: "T", Profile: profilePath, Checkpoint: board.CheckpointOff}
+	cfg := board.Config{Name: "test", Prefix: "T", Profile: profilePath, Checkpoint: board.CheckpointOff, Fixture: true}
 	p, err := board.Init(root, cfg, func(string) string { return "" })
 	if err != nil {
 		t.Fatal(err)

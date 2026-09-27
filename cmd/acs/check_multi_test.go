@@ -37,7 +37,7 @@ func TestCheckAcrossProjectsReportsAProjectWhoseLogDisagreesWithItsProfile(t *te
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := board.Init(rootA, board.Config{Name: "a", Prefix: "A", Profile: profA, Checkpoint: board.CheckpointOff}, func(string) string { return "" }); err != nil {
+	if _, err := board.Init(rootA, board.Config{Name: "a", Prefix: "A", Profile: profA, Checkpoint: board.CheckpointOff, Fixture: true}, func(string) string { return "" }); err != nil {
 		t.Fatal(err)
 	}
 
@@ -53,7 +53,7 @@ func TestCheckAcrossProjectsReportsAProjectWhoseLogDisagreesWithItsProfile(t *te
 	if err := os.WriteFile(ownPath, []byte("extends: "+libPath+"\nprofile: b\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	pB, err := board.Init(rootB, board.Config{Name: "b", Prefix: "B", Profile: "profile.yaml", Checkpoint: board.CheckpointOff}, func(string) string { return "" })
+	pB, err := board.Init(rootB, board.Config{Name: "b", Prefix: "B", Profile: "profile.yaml", Checkpoint: board.CheckpointOff, Fixture: true}, func(string) string { return "" })
 	if err != nil {
 		t.Fatal(err)
 	}

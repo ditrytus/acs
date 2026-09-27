@@ -18,7 +18,7 @@ func TestProfileShowMergedIsUnchangedForAProfileWithNoExtends(t *testing.T) {
 		t.Fatal(err)
 	}
 	root := t.TempDir()
-	if _, err := board.Init(root, board.Config{Name: "t", Prefix: "T", Profile: abs, Checkpoint: board.CheckpointOff}, func(string) string { return "" }); err != nil {
+	if _, err := board.Init(root, board.Config{Name: "t", Prefix: "T", Profile: abs, Checkpoint: board.CheckpointOff, Fixture: true}, func(string) string { return "" }); err != nil {
 		t.Fatal(err)
 	}
 	out, err := captureStdout(t, func() error { return runProfile(root, []string{"show", "--merged"}) })
@@ -55,7 +55,7 @@ workflows:
 `), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := board.Init(root, board.Config{Name: "b", Prefix: "B", Profile: "profile.yaml", Checkpoint: board.CheckpointOff}, func(string) string { return "" }); err != nil {
+	if _, err := board.Init(root, board.Config{Name: "b", Prefix: "B", Profile: "profile.yaml", Checkpoint: board.CheckpointOff, Fixture: true}, func(string) string { return "" }); err != nil {
 		t.Fatal(err)
 	}
 

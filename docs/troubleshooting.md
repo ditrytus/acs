@@ -115,6 +115,7 @@ left once the title is nowhere in the backend's own list either.
 | Message | Meaning | Do this |
 |---|---|---|
 | `no acs.yaml in DIR or its parents; set ACS_BOARD or use -C` | No project root was found. | Run inside a project, or set `-C`/`ACS_BOARD`. |
+| `a development build refuses to write to a board that is not a fixture: PATH; add "fixture: true" to it, or set ACS_ALLOW_LIVE_BOARD=1 for this one command` | `acs version`'s second line is `dev`, and the project's `acs.yaml` does not carry `fixture: true`. | Add `fixture: true` to `acs.yaml` for a scratch project, or set `ACS_ALLOW_LIVE_BOARD=1` for one command against a real one; a release build (`make install`) never refuses this. See [Fixtures and a development build](running-a-project.md#fixtures-and-a-development-build). |
 | `PATH: the log file is not there; use acs init to start a project, or acs restore to get its log` | Every command but `acs init` and `acs restore` refuses a project root with no `BOARD.log` yet. | Run `acs init`, or `acs restore` from a checkpoint. |
 | `the log ends in a partial line` | A write stopped part way through, most often a crash. | Run `acs repair`. |
 | `sequence "N", expected "M": the log is not contiguous` | The log has a gap or is out of order — a sign of manual editing or corruption. | Restore from a checkpoint instead of editing the file by hand. |

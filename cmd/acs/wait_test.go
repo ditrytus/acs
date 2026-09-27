@@ -24,7 +24,7 @@ func newWaitProject(t *testing.T) (*board.Project, string) {
 		t.Fatal(err)
 	}
 	root := t.TempDir()
-	cfg := board.Config{Name: "test", Prefix: "T", Profile: abs, Checkpoint: board.CheckpointOff}
+	cfg := board.Config{Name: "test", Prefix: "T", Profile: abs, Checkpoint: board.CheckpointOff, Fixture: true}
 	p, err := board.Init(root, cfg, func(string) string { return "" })
 	if err != nil {
 		t.Fatal(err)

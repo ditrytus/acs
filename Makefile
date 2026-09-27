@@ -2,15 +2,20 @@
 
 BIN := bin/acs
 VERSION := $(shell git describe --tags --always --dirty)
-LDFLAGS := -X github.com/ditrytus/acs/internal/version.Version=$(VERSION)
+LDFLAGS_BUILD := -X github.com/ditrytus/acs/internal/version.Version=$(VERSION) -X github.com/ditrytus/acs/internal/version.Build=dev
+LDFLAGS_INSTALL := -X github.com/ditrytus/acs/internal/version.Version=$(VERSION) -X github.com/ditrytus/acs/internal/version.Build=release
 
 .PHONY: build install test test-claude-code vet fmt check clean
 
+# build makes a development build: bin/acs refuses to write to a board that
+# is not a fixture (see internal/board.Project.checkLiveBoard).
 build:
-	go build -ldflags "$(LDFLAGS)" -o $(BIN) ./cmd/acs
+	go build -ldflags "$(LDFLAGS_BUILD)" -o $(BIN) ./cmd/acs
 
+# install makes a release build, on the machine's own PATH, unaffected by
+# the development build's fixture guard.
 install:
-	go install -ldflags "$(LDFLAGS)" ./cmd/acs
+	go install -ldflags "$(LDFLAGS_INSTALL)" ./cmd/acs
 
 test:
 	go test ./...

@@ -95,7 +95,7 @@ func watchProject(t *testing.T) *board.Project {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg := board.Config{Name: "watchtest", Prefix: "W", Profile: abs, Checkpoint: board.CheckpointOff}
+	cfg := board.Config{Name: "watchtest", Prefix: "W", Profile: abs, Checkpoint: board.CheckpointOff, Fixture: true}
 	p, err := board.Init(t.TempDir(), cfg, func(string) string { return "" })
 	if err != nil {
 		t.Fatal(err)

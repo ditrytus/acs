@@ -64,7 +64,7 @@ func actionProject(t *testing.T) (p *Project, repo string) {
 		t.Fatal(err)
 	}
 	p, err = Init(t.TempDir(), Config{
-		Name: "test", Prefix: "T", Profile: abs, Checkpoint: CheckpointOff,
+		Name: "test", Prefix: "T", Profile: abs, Checkpoint: CheckpointOff, Fixture: true,
 		Workdir: repo, Worktrees: filepath.Join(base, "worktrees"),
 	}, noEnv)
 	if err != nil {
@@ -166,7 +166,7 @@ func TestActionFailureRefusesTheMoveAndRecordsTheError(t *testing.T) {
 		t.Fatal(err)
 	}
 	abs, _ := filepath.Abs(path)
-	p, err := Init(t.TempDir(), Config{Name: "test", Prefix: "T", Profile: abs, Checkpoint: CheckpointOff, Workdir: workdir}, noEnv)
+	p, err := Init(t.TempDir(), Config{Name: "test", Prefix: "T", Profile: abs, Checkpoint: CheckpointOff, Workdir: workdir, Fixture: true}, noEnv)
 	if err != nil {
 		t.Fatal(err)
 	}
