@@ -20,13 +20,6 @@ import (
 // receive a signal meant for a whole process, only the process itself can.
 const acsWaitHelperDirEnv = "ACS_TEST_WAIT_HELPER_DIR"
 
-func TestMain(m *testing.M) {
-	if dir := os.Getenv(acsWaitHelperDirEnv); dir != "" {
-		os.Exit(runCommand(dir, []string{"wait"}))
-	}
-	os.Exit(m.Run())
-}
-
 // TestWaitRemovesItsRecordOnSIGTERM covers the exit path a normal return
 // from runWait cannot reach: a real `acs wait` process, killed by SIGTERM
 // while it blocks in [board.Project.Wait], must still remove its own
