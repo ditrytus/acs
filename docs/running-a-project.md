@@ -216,6 +216,35 @@ does not map yet — refuses the move, naming the label and the entries
 `acs.yaml` does know, so the mistake shows at the move that needs the
 repository, not later as a session lost in the wrong directory.
 
+## Adoption
+
+`acs` carries its own version, set at build time (see
+[`acs version`](command-reference.md#acs-version)). A project records the
+version it adopted, as a fact on its own board. `acs init` records the
+version of the binary that made the project. `acs adopt [VERSION]`
+(see [`acs adopt`](command-reference.md#acs-adopt)) records a different
+version, default the running binary's own; any actor can run it.
+
+When the running binary's version is not the version a project adopted,
+the first `acs` command of an agent's session prints one line to
+standard error:
+
+```
+acs is v0.5.0; this project adopted v0.4.1. Read docs/CHANGELOG.md from v0.4.1, then acs adopt.
+```
+
+It prints this line once for that session, never again, and never for
+`acs version`, `acs adopt` or `acs hook`. `acs check` prints the same
+warning every time it runs, since a human at a terminal has no session of
+its own to remember. A project with no adopted version at all — one made
+before this feature existed, that has also never run `acs adopt` — gets
+no notice: there is nothing to compare.
+
+The coordinator reacts to this notice too. Once it sees one, it makes an
+ops task, "adopt acs VERSION", and proposes it to the human. The task's
+own body is the `docs/CHANGELOG.md` entries from the old version to the
+new one. Once the task is done, its deployer runs `acs adopt`.
+
 ## The daily flow of a human
 
 A human's day with ACS is mostly reading `BOARD.md` and running the

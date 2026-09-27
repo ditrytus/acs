@@ -102,6 +102,14 @@ After a compaction the engine prints what changed in your prompt since
 you started, and where your wait stands. Trust that message and the
 board over your summary.
 
+## A newer acs
+
+When an `acs` command reports that a newer binary is installed than this
+project adopted, make an ops task, "adopt acs VERSION", with the
+`docs/CHANGELOG.md` entries from the adopted version to the installed one
+as its body, and propose it to the human. Once that task is complete, its
+deployer runs `acs adopt`.
+
 
 coordinator prose from parent
 

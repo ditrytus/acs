@@ -69,6 +69,8 @@ func init() {
 		{"whoami", "", "Show the actor that acs sees", runWhoami},
 		{"hook", "EVENT", "Record a harness hook event on the current task, for the hook dispatcher", runHook},
 		{"hooks", "install|status|uninstall [--dir DIR]", "Install, inspect or remove the harness hook drop-ins", runHooks},
+		{"version", "", "Print the version of this acs binary", runVersion},
+		{"adopt", "[VERSION]", "Record the version of acs this project adopts, default the running binary's own", runAdopt},
 	}
 }
 
@@ -103,12 +105,18 @@ func run(args []string) int {
 	return runCommand(dir, args)
 }
 
+// versionNoticeExcluded names the commands [runCommand] never prints the
+// version notice after: `acs version` and `acs adopt`, which already tell
+// the caller what it would say, and `acs hook`, which must print nothing
+// on stderr at all.
+var versionNoticeExcluded = map[string]bool{"version": true, "adopt": true, "hook": true}
+
 // runCommand finds the command named args[0], runs it with args[1:], and
 // returns the process exit code: main's own body, pulled out of main so a
 // test can call it without os.Exit ending the test binary. Past the
-// command's own error, it prints this session's stale-prompt notice, if
-// one is due — never on stdout, and never a reason to change the exit
-// code it already decided.
+// command's own error, it prints this session's stale-prompt notice and
+// its version notice, if either is due — never on stdout, and never a
+// reason to change the exit code it already decided.
 func runCommand(dir string, args []string) int {
 	for _, c := range commands {
 		if c.name == args[0] {
@@ -118,6 +126,9 @@ func runCommand(dir string, args []string) int {
 				fmt.Fprintf(os.Stderr, "acs %s: %v\n", c.name, err)
 			}
 			printStalePromptNotice(dir)
+			if !versionNoticeExcluded[c.name] {
+				printVersionNotice(dir)
+			}
 			return code
 		}
 	}
@@ -137,6 +148,22 @@ func printStalePromptNotice(dir string) {
 		return
 	}
 	notice := p.CheckStalePrompt(os.Getenv, p.Log.Now())
+	if notice.Message != "" {
+		fmt.Fprintln(os.Stderr, notice.Message)
+	}
+}
+
+// printVersionNotice prints, to stderr only, the one-line notice
+// [board.Project.CheckVersion] gives the first time an agent session's own
+// command sees the running binary's version differ from the version this
+// project adopted. It never fails or changes the command that just ran: a
+// project dir does not load means it silently prints nothing.
+func printVersionNotice(dir string) {
+	p, err := load(dir)
+	if err != nil {
+		return
+	}
+	notice := p.CheckVersion(os.Getenv)
 	if notice.Message != "" {
 		fmt.Fprintln(os.Stderr, notice.Message)
 	}

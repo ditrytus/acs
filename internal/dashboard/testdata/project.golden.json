@@ -25,5 +25,7 @@
       "type": "feature",
       "workflow": "delivery"
     }
-  ]
+  ],
+  "version": "dev",
+  "adopted_version": "dev"
 }

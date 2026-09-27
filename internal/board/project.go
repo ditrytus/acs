@@ -19,6 +19,7 @@ import (
 
 	"github.com/ditrytus/acs/internal/eventlog"
 	"github.com/ditrytus/acs/internal/profile"
+	"github.com/ditrytus/acs/internal/version"
 )
 
 // Names of the files in a project root.
@@ -368,7 +369,7 @@ func Init(root string, cfg Config, getenv func(string) string) (*Project, error)
 		if len(s.Events) > 0 {
 			return nil, nil
 		}
-		e, err := eventlog.New(TypeProjectCreated, "", ProjectCreated{Name: p.Config.Name, Profile: p.Profile.Name})
+		e, err := eventlog.New(TypeProjectCreated, "", ProjectCreated{Name: p.Config.Name, Profile: p.Profile.Name, Version: version.Version})
 		if err != nil {
 			return nil, err
 		}

@@ -76,9 +76,10 @@ var eventTypeSubjectRules = map[string]eventTypeSubjectRule{
 	TypeTaskLinked:          {needsSubject: true},
 	TypeTaskLabeled:         {needsSubject: true},
 
-	// project.created and session.unwatched have no case in State.apply at
-	// all, so any subject folds.
+	// project.created, project.adopted and session.unwatched have no case
+	// in State.apply at all, so any subject folds.
 	TypeProjectCreated:   {data: ProjectCreated{Name: "test", Profile: "test"}},
+	TypeProjectAdopted:   {data: ProjectAdopted{Version: "v1"}},
 	TypeSessionUnwatched: {data: nil},
 
 	// The remaining session.* events are a project-scope session's own

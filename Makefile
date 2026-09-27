@@ -1,14 +1,16 @@
 # acs: the Agent Coordination System CLI.
 
 BIN := bin/acs
+VERSION := $(shell git describe --tags --always --dirty)
+LDFLAGS := -X github.com/ditrytus/acs/internal/version.Version=$(VERSION)
 
 .PHONY: build install test test-claude-code vet fmt check clean
 
 build:
-	go build -o $(BIN) ./cmd/acs
+	go build -ldflags "$(LDFLAGS)" -o $(BIN) ./cmd/acs
 
 install:
-	go install ./cmd/acs
+	go install -ldflags "$(LDFLAGS)" ./cmd/acs
 
 test:
 	go test ./...

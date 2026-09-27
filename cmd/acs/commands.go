@@ -16,6 +16,7 @@ import (
 	"github.com/ditrytus/acs/internal/board"
 	"github.com/ditrytus/acs/internal/harness"
 	"github.com/ditrytus/acs/internal/profile"
+	"github.com/ditrytus/acs/internal/version"
 )
 
 func load(dir string) (*board.Project, error) {
@@ -1089,6 +1090,7 @@ func checkProject(dir string) error {
 	warnLegacyTransitions(p.Profile, p.Profile.Path)
 	warnUnsupportedCompactAt(p.Profile)
 	warnUnsupportedQuestionsWindow(p.Profile)
+	warnVersionAdoption(s)
 	if err := warnPlaceholders(p.Root); err != nil {
 		return err
 	}
@@ -1096,6 +1098,22 @@ func checkProject(dir string) error {
 		return err
 	}
 	return nil
+}
+
+// warnVersionAdoption prints a stderr warning naming s's own
+// [board.State.AdoptedVersion] whenever it differs from the running
+// binary's own [version.Version]: the same fact [board.Project.CheckVersion]
+// gives an agent's session once, but here every time `acs check` runs,
+// since a human running it by hand has no session marker to throttle it
+// against. A project with no adopted version recorded at all gets no
+// warning: nothing to compare against.
+func warnVersionAdoption(s *board.State) {
+	adopted := s.AdoptedVersion()
+	if adopted == "" || adopted == version.Version {
+		return
+	}
+	fmt.Fprintf(os.Stderr, "acs check: warning: acs is %s; this project adopted %s. Read docs/CHANGELOG.md from %s, then acs adopt.\n",
+		version.Version, adopted, adopted)
 }
 
 // checkProjects checks every one of dirs, even after one fails, so that one
@@ -1296,6 +1314,42 @@ func runWhoami(dir string, args []string) error {
 	}
 	fmt.Printf("%s on project %s\n", a, p.Config.Name)
 	return nil
+}
+
+// runVersion implements `acs version`: it prints the running binary's own
+// version and nothing else, so a script can capture it directly.
+func runVersion(dir string, args []string) error {
+	if err := parseNone(newFlags("version"), args); err != nil {
+		return err
+	}
+	fmt.Println(version.Version)
+	return nil
+}
+
+// runAdopt implements `acs adopt [VERSION]`: it records that this project
+// now adopts VERSION, default the running binary's own version.
+func runAdopt(dir string, args []string) error {
+	pos, err := parse(newFlags("adopt"), args)
+	if err != nil {
+		return err
+	}
+	if len(pos) > 1 {
+		return errors.New("usage: acs adopt [VERSION]")
+	}
+	ver := ""
+	if len(pos) == 1 {
+		ver = pos[0]
+	}
+	p, a, err := loadWithActor(dir)
+	if err != nil {
+		return err
+	}
+	adopted, err := p.Adopt(a, ver)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("adopted acs %s\n", adopted)
+	return afterWrite(p, false)
 }
 
 func orNone(s string) string {

@@ -171,6 +171,10 @@ func describe(e eventlog.Event, cut func(string) string) string {
 		var d ProjectCreated
 		_ = e.DecodeData(&d)
 		return fmt.Sprintf("%s created the project with profile %s", head, d.Profile)
+	case TypeProjectAdopted:
+		var d ProjectAdopted
+		_ = e.DecodeData(&d)
+		return fmt.Sprintf("%s adopted acs %s", head, d.Version)
 	case TypeTaskCreated:
 		var d TaskCreated
 		_ = e.DecodeData(&d)

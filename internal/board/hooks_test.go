@@ -153,6 +153,38 @@ func TestHookRecordsSessionStarted(t *testing.T) {
 	}
 }
 
+// TestHookRecordsSessionStartedWithTheRunningVersion proves acceptance
+// criterion 1: a session.started event carries the running binary's own
+// [version.Version].
+func TestHookRecordsSessionStartedWithTheRunningVersion(t *testing.T) {
+	withVersion(t, "v7.7.7")
+	p := personal(t)
+	task := mustCreate(t, p, "work")
+	mustMove(t, p, coordinator, task.ID, "in-progress")
+	env := fullHookEnv(p, task.ID, "developer")
+
+	stdin := `{"session_id":"s-hook-2","cwd":"/work/dir","hook_event_name":"SessionStart","source":"startup"}`
+	if _, err := Hook(hookEnv(env), harness.HookSessionStart, []byte(stdin)); err != nil {
+		t.Fatal(err)
+	}
+
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tt, err := s.Task(task.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var d SessionStarted
+	if err := tt.Events[len(tt.Events)-1].DecodeData(&d); err != nil {
+		t.Fatal(err)
+	}
+	if d.Version != "v7.7.7" {
+		t.Errorf("session.started Version = %q, want %q", d.Version, "v7.7.7")
+	}
+}
+
 func TestHookRecordsSessionEndedWithReason(t *testing.T) {
 	p := personal(t)
 	task := mustCreate(t, p, "work")
