@@ -8,6 +8,16 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-09-28) — ACS-138: the dashboard renders every workflow the way it renders the first: no compact mode
+
+Every workflow's graph now renders the same way: the same heading size,
+and every chip with its own title, whether it is the first workflow on
+the page or not. The compact mode a second workflow used to draw in —
+a smaller heading, chips with no title, narrower columns and tighter
+lanes — is gone.
+
+Adopt: nothing; the page redraws on the next load.
+
 ## PLACEHOLDER_VERSION (2026-09-27) — ACS-134: a hook without the environment finds its session by id
 
 A `session-start` hook, with `ACS_BOARD` and `ACS_AGENT` present, now
