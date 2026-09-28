@@ -20,10 +20,16 @@ import (
 // touches nothing but the HTTP API the page's own buttons call.
 func e2eFixture(t *testing.T) (p *board.Project, ids map[string]string) {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "profile.yaml")
+	dir := t.TempDir()
+	path := filepath.Join(dir, "profile.yaml")
 	if err := os.WriteFile(path, []byte(fixtureProfileYAML), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	writeFixtureAgentProse(t, dir)
+	// developer's in-progress is instance: reuse, and ACS-140 now runs
+	// agent.spawn on every return from an interrupt; ACS_BACKEND=none keeps
+	// that a trial, never a real window.
+	t.Setenv("ACS_BACKEND", "none")
 	abs, err := filepath.Abs(path)
 	if err != nil {
 		t.Fatal(err)

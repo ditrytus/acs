@@ -268,15 +268,19 @@ func (p *Project) countWaking(events, tail []eventlog.Event, caller string) (int
 // Waking: a task moved; a question asked or answered; a task created;
 // session.waiting; session.ended on a task whose status category is active,
 // or with no task at all; a check.ran or action.ran that failed; an
-// action.ran of agent.spawn whose result is "found" — the caller must wake
-// that session itself, since agent.spawn never does; a note on a task whose
-// status category is active or whose status is an interrupt; a
+// action.ran of agent.spawn whose result is bare "found" — agent.spawn
+// (ACS-140) already tried to wake that session itself and either could not
+// (WakeError names why) or ran on a backend with no way to try at all, so
+// the caller still needs to notice and wake it by hand; a note on a task
+// whose status category is active or whose status is an interrupt; a
 // session.stopped that [Project.stoppedIsWaking] finds so; session.unwatched
 // and every other event with no task at all. Every other kind is quiet:
-// session.started, a passed check.ran or action.ran (other than the
-// agent.spawn "found" case above), task.linked, task.assumed, an assumption
-// acknowledgement, a prompt acknowledgement, task.edited, approval.given,
-// and a note on a task in a todo, a done, or a frozen non-interrupt status.
+// session.started, a passed check.ran or action.ran (including agent.spawn's
+// own "found and woken", and its "found, not woken (ACS_BACKEND=none)" on
+// [NoneBackend], which never has a real session for anyone to wake by
+// hand), task.linked, task.assumed, an assumption acknowledgement, a prompt
+// acknowledgement, task.edited, approval.given, and a note on a task in a
+// todo, a done, or a frozen non-interrupt status.
 func (p *Project) classifyEvent(s *State, e eventlog.Event, caller string) bool {
 	if e.Actor == caller {
 		return false

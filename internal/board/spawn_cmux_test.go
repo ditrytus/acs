@@ -296,6 +296,109 @@ func TestCmuxBackendFocusPropagatesTheRaisesError(t *testing.T) {
 // "jump to a window" button appear for a cmux-backed session.
 var _ Focuser = CmuxBackend{}
 
+// A [CmuxBackend] must implement [Waker]: it is what lets agent.spawn
+// deliver a wake to a session it only found (ACS-140).
+var _ Waker = CmuxBackend{}
+
+func TestCmuxBackendWake(t *testing.T) {
+	var calls [][]string
+	b := CmuxBackend{run: func(_ context.Context, args ...string) (string, error) {
+		calls = append(calls, args)
+		if args[0] == "list-workspaces" {
+			return `{"workspaces":[{"ref":"workspace:12","custom_title":"T-1 developer"}]}`, nil
+		}
+		return "", nil
+	}}
+	if err := b.Wake(context.Background(), "workspace:12", "T-1 developer", "T-1 is now in-progress: read acs show T-1"); err != nil {
+		t.Fatal(err)
+	}
+	want := [][]string{
+		{"list-workspaces", "--json"},
+		{"send", "--workspace", "workspace:12", `T-1 is now in-progress: read acs show T-1\n`},
+	}
+	if len(calls) != len(want) {
+		t.Fatalf("Wake ran %d calls, want %d: %v", len(calls), len(want), calls)
+	}
+	for i := range want {
+		if strings.Join(calls[i], " ") != strings.Join(want[i], " ") {
+			t.Errorf("call %d = %v, want %v", i, calls[i], want[i])
+		}
+	}
+}
+
+// TestCmuxBackendWakeFindsTheTitleUnderAnotherReference mirrors
+// [TestCmuxBackendFocusFindsTheTitleUnderAnotherReference]: ref's own row
+// carries another title, but title is still in the listing, under a
+// different reference, so Wake types into that reference instead of ref.
+func TestCmuxBackendWakeFindsTheTitleUnderAnotherReference(t *testing.T) {
+	var calls [][]string
+	b := CmuxBackend{run: func(_ context.Context, args ...string) (string, error) {
+		calls = append(calls, args)
+		if args[0] == "list-workspaces" {
+			return `{"workspaces":[
+				{"ref":"workspace:12","custom_title":"someone else's session"},
+				{"ref":"workspace:6","custom_title":"T-1 developer"}
+			]}`, nil
+		}
+		return "", nil
+	}}
+	if err := b.Wake(context.Background(), "workspace:12", "T-1 developer", "wake up"); err != nil {
+		t.Fatal(err)
+	}
+	want := [][]string{
+		{"list-workspaces", "--json"},
+		{"send", "--workspace", "workspace:6", `wake up\n`},
+	}
+	if len(calls) != len(want) {
+		t.Fatalf("Wake ran %d calls, want %d: %v", len(calls), len(want), calls)
+	}
+	for i := range want {
+		if strings.Join(calls[i], " ") != strings.Join(want[i], " ") {
+			t.Errorf("call %d = %v, want %v (workspace:12 must never be typed into)", i, calls[i], want[i])
+		}
+	}
+}
+
+// TestCmuxBackendWakeRefusesAMismatchedTitle mirrors
+// [TestCmuxBackendFocusRefusesAMismatchedTitle]: with title nowhere else in
+// the listing either, Wake never types into any workspace.
+func TestCmuxBackendWakeRefusesAMismatchedTitle(t *testing.T) {
+	var sent bool
+	b := CmuxBackend{run: func(_ context.Context, args ...string) (string, error) {
+		if args[0] == "list-workspaces" {
+			return `{"workspaces":[{"ref":"workspace:12","custom_title":"someone else's session"}]}`, nil
+		}
+		sent = true
+		return "", nil
+	}}
+	err := b.Wake(context.Background(), "workspace:12", "T-1 developer", "wake up")
+	if !errors.Is(err, ErrNotThisSession) {
+		t.Errorf("Wake err = %v, want ErrNotThisSession", err)
+	}
+	if err == nil || !strings.Contains(err.Error(), "T-1 developer") {
+		t.Errorf("Wake err = %v, want it to name the title", err)
+	}
+	if sent {
+		t.Error("Wake must not type into a workspace whose title does not match")
+	}
+}
+
+// TestCmuxBackendWakePropagatesTheSendError checks that a failed cmux send
+// comes back as Wake's own error, in its own text, so agent.spawn can record
+// it on WakeError without failing the move.
+func TestCmuxBackendWakePropagatesTheSendError(t *testing.T) {
+	b := CmuxBackend{run: func(_ context.Context, args ...string) (string, error) {
+		if args[0] == "list-workspaces" {
+			return `{"workspaces":[{"ref":"workspace:12","custom_title":"T-1 developer"}]}`, nil
+		}
+		return "", errors.New("cmux is not running")
+	}}
+	err := b.Wake(context.Background(), "workspace:12", "T-1 developer", "wake up")
+	if err == nil || !strings.Contains(err.Error(), "cmux is not running") {
+		t.Errorf("Wake err = %v, want it to name send's own error", err)
+	}
+}
+
 func TestCmuxBackendCallerRef(t *testing.T) {
 	b := CmuxBackend{getenv: func(k string) string {
 		if k == "CMUX_WORKSPACE_ID" {

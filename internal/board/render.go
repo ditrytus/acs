@@ -297,6 +297,9 @@ func describe(e eventlog.Event, cut func(string) string) string {
 			if d.SpawnPrevRef != "" {
 				s += fmt.Sprintf(" (was %s)", d.SpawnPrevRef)
 			}
+			if d.WakeError != "" {
+				s += fmt.Sprintf(", wake failed: %s", cut(cell(d.WakeError)))
+			}
 		}
 		if d.Error != "" {
 			s += ": " + cut(cell(d.Error))

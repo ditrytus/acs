@@ -281,6 +281,41 @@ func (c CmuxBackend) bundleID() string {
 	return cmuxDefaultBundleID
 }
 
+// Wake types message into ref's own workspace and submits it (ACS-140),
+// following the same title fallback [CmuxBackend.Focus] and
+// [CmuxBackend.Close] already use: when ref's own row does not carry title
+// any more — cmux renumbered it after a restart, or reused it for an
+// unrelated session — Wake looks title up in the listing instead, and
+// refuses with [ErrNotThisSession], the same way Focus does, when title
+// matches none, or more than one, of cmux's own rows, rather than typing
+// into a session it cannot confirm is the right one.
+//
+// The trailing `\n` is cmux's own escape sequence for Enter (`cmux send
+// --help`), submitting the message the same way a human pressing Enter
+// would: an idle session starts a new turn with it, and a busy one queues
+// it for after the current turn — a live probe against a real cmux
+// workspace and a real harness session, while building this, confirmed
+// both.
+func (c CmuxBackend) Wake(ctx context.Context, ref, title, message string) error {
+	listing, err := c.listWorkspacesJSON(ctx)
+	if err != nil {
+		return err
+	}
+	target := ref
+	if !titleMatches(listing.titleAt(ref), title) {
+		switch matches := listing.refsByTitle(title); len(matches) {
+		case 0:
+			return fmt.Errorf("%w: no workspace is titled %q", ErrNotThisSession, title)
+		case 1:
+			target = matches[0]
+		default:
+			return fmt.Errorf("%w: %q titles more than one workspace (%s)", ErrNotThisSession, title, strings.Join(matches, ", "))
+		}
+	}
+	_, err = c.run(ctx, "send", "--workspace", target, message+`\n`)
+	return err
+}
+
 // Confirm reads ref's screen, retrying a few times: a workspace that was
 // just created is not always ready right away.
 func (c CmuxBackend) Confirm(ctx context.Context, ref string) (bool, error) {

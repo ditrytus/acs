@@ -155,6 +155,13 @@ transition, so no `restrict` governs it beyond the interrupt kind's own
 owner (the task-kind interrupt also clears itself automatically, without
 an `acs answer`, the moment the blocking task reaches a `done` status).
 
+Either way, the return runs the target status's own `agent.spawn`, exactly
+as a profile-declared transition into it would (see [Actions](profile-reference.md#actions)):
+a status whose owner is a task-scope agent type is started, or its session
+found and woken, without a human or the coordinator having to notice the
+task came back and act on it by hand. A return into a status a human or
+the coordinator owns runs nothing.
+
 ## Approvals and staleness
 
 An `approval: human` validator (only `human` is a known approval actor
