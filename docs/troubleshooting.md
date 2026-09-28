@@ -14,6 +14,12 @@ The exit code is 1 in every case, printed as `acs COMMAND: message`; see
 
 ## A session resumed by hand
 
+This section is about a human running the harness's own resume command
+directly, outside `acs`. For a project session whose window is gone,
+run `acs start TYPE` instead: with a harness session ID on record, it
+resumes the session itself, through the launcher, with the environment
+present. See [Starting the coordinator](agents.md#starting-the-coordinator).
+
 A session resumed by hand does not go through `acs start` or a task's
 own spawn. It starts with no `ACS_AGENT` and no `ACS_BOARD` in its own
 environment. Only the launcher that starts a session sets them. A resume
@@ -103,7 +109,8 @@ name.
 | `only a human can reset a wait cursor; you are ACTOR` | An agent tried `acs wait --reset-cursor`. | Ask a human to run it. |
 | `--force-new is for a human only: it starts a session although the log shows one is live` | An agent tried `--force-new`. | Ask a human to run it, for a session that has hung. |
 | `acs start is for a human only; an agent's own shell must not start a project session` | An agent's own shell tried `acs start`. | Ask a human to run it. See [Starting the coordinator](agents.md#starting-the-coordinator). |
-| `NAME already has a live session (REF); pass --force-new to start another` | A second `acs start NAME` found the agent type's session already recorded live. | Use the session named in the message, or pass `--force-new` for one that has hung. |
+| `NAME already has a live session (REF); pass --force-new to start another` | A second `acs start NAME` found the agent type's session already recorded live, and its workspace, by title. | The session's window is still open; use it, or pass `--force-new` for one that has hung. |
+| `NAME's session ID cannot be resumed: ...; pass --force-new to start a fresh one instead` | `acs start NAME` found a live session with a gone workspace and a session ID on record, but the harness itself has no way to resume that ID. | Pass `--force-new` to start a new session in its place. |
 | `a test reached the real spawn backend; set a fake backend or ACS_BACKEND=none` | A Go test called `acs spawn` or `agent.spawn` with no fake backend and no `ACS_BACKEND` set. | Set `ACS_BACKEND=none` for a trial against a throwaway board, so a move never opens a real window; a test in the repository's own suite sets a fake backend instead. |
 
 ## Closing sessions

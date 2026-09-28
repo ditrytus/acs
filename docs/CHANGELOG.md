@@ -250,3 +250,32 @@ a "Needs you" item and an event reference all now share.
 Adopt: nothing
 
 Adopt: nothing
+
+## PLACEHOLDER_VERSION (2026-09-28) — ACS-135: acs start resumes a project session whose window is gone, with its environment and its record
+
+`acs start TYPE` refused outright over a live session on record, whether
+or not its window was still open — a cmux restart, or a closed terminal,
+left the log calling a project session live with no window left to
+refuse over, so a human had to resume it by hand with `claude --resume`,
+outside `acs`, with no environment and no record on the board.
+
+`acs start` now checks the backend for that session's own workspace by
+title (ACS-107) before it refuses. Still finding it, it refuses exactly
+as before. Finding none, it resumes the session instead: with a harness
+session ID already on record for it, from an earlier `session.started`
+hook event, it asks the harness to continue that session (the harness
+interface gains `Resume` beside `Launch`; Claude Code's own is `--resume
+ID`), in the same environment and cwd a fresh start would use. The new
+`session.spawned` event records this, `resumed: true` and the ID, so
+`acs show` and the dashboard say resumed, not spawned. With no ID on
+record, `acs start` starts a wholly new session in the gone one's place
+instead, and says why on stderr. A harness that cannot resume the
+recorded ID is a refusal instead, naming `--force-new` as the way past
+it. `--force-new` still skips all of this and starts a session
+regardless, exactly as before.
+
+`docs/start-a-project.md`, `docs/command-reference.md`,
+`docs/agents.md` and `docs/troubleshooting.md` describe the new checks
+and the messages they can now give.
+
+Adopt: nothing; after a restart use acs start

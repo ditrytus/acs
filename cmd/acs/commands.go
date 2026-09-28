@@ -144,10 +144,22 @@ func runStart(dir string, args []string) error {
 		return err
 	}
 	verb := "started"
+	if res.Resumed {
+		verb = "resumed"
+	}
 	if res.Backend == board.NoneBackendName {
 		verb = "not started (ACS_BACKEND=none)"
+		if res.Resumed {
+			verb = "not resumed (ACS_BACKEND=none)"
+		}
 	}
 	fmt.Printf("%s: %s %s on %s (harness %s)\n", res.Plan.SessionName, verb, res.Ref, res.Backend, res.Plan.Harness)
+	if res.Resumed {
+		fmt.Fprintf(os.Stderr, "acs start: resumed harness session %s\n", res.SessionID)
+	}
+	if res.Note != "" {
+		fmt.Fprintf(os.Stderr, "acs start: note: %s\n", res.Note)
+	}
 	if res.Warning != "" {
 		fmt.Fprintf(os.Stderr, "acs start: warning: %s\n", res.Warning)
 	}

@@ -110,6 +110,13 @@ type Harness interface {
 	Name() string
 	// Launch returns the argv that starts the session that plan describes.
 	Launch(plan LaunchPlan) ([]Arg, error)
+	// Resume returns the argv that continues the session identified by
+	// sessionID under plan, in place of starting a wholly new one:
+	// [Project.Start]'s own way to bring back a session whose window is
+	// gone but whose harness-level conversation still exists. sessionID
+	// is never empty. Resume returns [ErrResumeNotSupported] for a
+	// harness that has no way to resume a session at all.
+	Resume(plan LaunchPlan, sessionID string) ([]Arg, error)
 	// ValidateModel reports whether model is a name this harness accepts.
 	// An empty model is always valid.
 	ValidateModel(model string) error
@@ -200,6 +207,12 @@ type Harness interface {
 // [Harness.RefuseStop] treats a stop it cannot refuse the same way it
 // treats a continuation: the turn is left to end.
 var ErrStopRefusalNotSupported = errors.New("this harness cannot refuse a stop")
+
+// ErrResumeNotSupported means that a harness has no way to continue a
+// session it did not itself just start. The caller of [Harness.Resume]
+// reports it to the human, alongside --force-new, rather than starting a
+// fresh session silently in its place.
+var ErrResumeNotSupported = errors.New("this harness cannot resume a session")
 
 var (
 	registry    = map[string]Harness{}

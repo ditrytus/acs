@@ -1,0 +1,19 @@
+# A coordinator that runs on fake-harness (spawn_test.go's own test
+# double), so TestStartRefusesAResumeTheHarnessCannotDo can prove
+# [harness.ErrResumeNotSupported]'s own path through decideAndStart
+# without depending on the real claude-code harness ever refusing one.
+profile: start-test-fake-harness
+
+agents:
+  coordinator: {harness: fake-harness, scope: project, watch: true}
+
+task_types:
+  feature: delivery
+
+workflows:
+  delivery:
+    statuses:
+      new:  {category: todo, owner: coordinator}
+      done: {category: done, final: true}
+    transitions:
+      - {from: new, to: done, restrict: coordinator}

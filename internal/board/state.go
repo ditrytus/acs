@@ -289,6 +289,13 @@ type SessionUnwatched struct {
 // Reused event updates the reference of the session it already has for
 // Agent in place, rather than adding a second one; see [State.apply]'s own
 // TypeSessionSpawned case.
+//
+// Resumed is true when [Project.decideAndStart] found the project's own
+// live session with no workspace the backend can find by title (ACS-107),
+// and started this one over the same harness session instead of a wholly
+// new conversation; SessionID is that harness session's own ID, the one
+// [harness.Harness.Resume] was asked to continue. Neither field applies to a
+// task's own spawn, which never resumes.
 type SessionSpawned struct {
 	Agent      string `json:"agent"`
 	Name       string `json:"name"`
@@ -299,6 +306,8 @@ type SessionSpawned struct {
 	PromptHash string `json:"prompt_hash,omitempty"`
 	CompactAt  int    `json:"compact_at,omitempty"`
 	Reused     bool   `json:"reused,omitempty"`
+	Resumed    bool   `json:"resumed,omitempty"`
+	SessionID  string `json:"session_id,omitempty"`
 }
 
 // SessionPromptAcked is the data of a session.prompt-acked event: `acs

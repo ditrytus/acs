@@ -198,18 +198,34 @@ for a human only, and refuses when the calling shell belongs to an
 agent.
 
 Unlike `acs spawn`, `acs start` never finds and reuses a session
-silently: if the log already has one recorded live for that agent type,
-it refuses, naming the reference, so that a human never starts a second
-coordinator by mistake. `--force-new` skips that check, for one that
-hangs. The session starts in the project root, named
-`acs-<project>-<type>`, with `ACS_AGENT`, `ACS_BOARD`,
-`ACS_PROMPT_HASH` and `ACS_PROMPT_FILE` in its environment — no
-`ACS_TASK`, since a project session works on no one task — and its first
-message is always the same, `Start: read the board.`: the composed
-prompt itself already says what the start of a session does. See
-[Start a new project](start-a-project.md) for a full, real walkthrough,
-and [Prompt composition](prompt-composition.md) for what "composed"
-means.
+silently while its window is still open: if the log already has one
+recorded live for that agent type, and the backend still finds its
+workspace by title (ACS-107), it refuses, naming the reference, so that a
+human never starts a second coordinator by mistake.
+
+A window can go without the session ending cleanly, though: a restart of
+the backend, or a closed terminal. The log still calls that session
+live, but there is no window left to refuse over. `acs start` then
+checks the backend for the session's own workspace before it refuses.
+Finding none, it resumes the session instead: with a harness session ID
+already on record for it, from an earlier `session.started` hook event,
+it asks the harness to continue that session, in the same environment
+and cwd a fresh start would use. With no such ID on record, it starts a
+wholly new session in the gone one's place instead, and says why, rather
+than resuming nothing or refusing over a session it cannot back up. If
+the harness itself cannot resume the recorded ID, `acs start` refuses
+that instead of starting a fresh session silently, and names
+`--force-new` as the way past it.
+
+`--force-new` skips all three checks — live, workspace and resume — and
+starts a session regardless, for one that hangs. The session starts in
+the project root, named `acs-<project>-<type>`, with `ACS_AGENT`,
+`ACS_BOARD`, `ACS_PROMPT_HASH` and `ACS_PROMPT_FILE` in its environment —
+no `ACS_TASK`, since a project session works on no one task — and its
+first message is always the same, `Start: read the board.`: the composed
+prompt itself already says what the start of a session does. See [Start
+a new project](start-a-project.md) for a full, real walkthrough, and
+[Prompt composition](prompt-composition.md) for what "composed" means.
 
 ## Hooks
 

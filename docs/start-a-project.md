@@ -113,16 +113,45 @@ acs-demo-coordinator: not started (ACS_BACKEND=none) none:1 on none (harness cla
 ```
 
 Unlike `acs spawn`, `acs start` never finds and reuses a live session
-silently. A second `acs start coordinator` refuses, naming the session it
-already recorded:
+silently while its window is still open: a second `acs start coordinator`
+then refuses outright, naming the session it already recorded —
+`coordinator already has a live session (REF); pass --force-new to start
+another` — so a human never starts a second coordinator by mistake.
+
+A window can go without the session ending cleanly, though — a restart of
+the backend, a closed terminal — leaving the log still calling the
+session live with no window there to refuse over. `acs start` checks the
+backend for that session's own workspace, by title (ACS-107), before it
+refuses: finding none, it resumes the session instead, continuing the
+harness session it already had on record (from an earlier
+`session.started` hook event), in the same environment and cwd a fresh
+start would use:
 
 ```
 $ ACS_BACKEND=none acs -C /tmp/demo start coordinator
-acs start: coordinator already has a live session (none:1); pass --force-new to start another
+acs-demo-coordinator: not resumed (ACS_BACKEND=none) none:1 on none (harness claude-code)
+acs start: resumed harness session 3f1a2b9c-...
 ```
 
-`--force-new` skips that check, for a session that hangs. `acs start`
-also refuses a task-scope agent type — there is no task to own:
+`ACS_BACKEND=none` never opens a real workspace, so a real backend never
+finds one either — every `acs start` past the first behaves this way
+under it. With no harness session ID on record yet for the agent type —
+the first session never got as far as its own first hook — `acs start`
+starts a wholly new session in the gone one's place instead, and says why
+on stderr rather than resuming nothing or refusing over a session it
+cannot back up:
+
+```
+acs start: note: coordinator's live session (none:1) has no harness session ID on record to resume; starting a new one instead
+```
+
+If the harness itself has no way to resume the recorded session ID, `acs
+start` refuses that instead of silently starting a fresh session in its
+place, and names `--force-new` as the way past it.
+
+`--force-new` skips all of this — the live check, the workspace check,
+the resume — and starts a session regardless, for one that hangs. `acs
+start` also refuses a task-scope agent type — there is no task to own:
 
 ```
 $ acs -C /tmp/demo start developer
