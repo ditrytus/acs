@@ -1045,8 +1045,8 @@ function renderGraphs() {
   const root = document.getElementById("graphs");
   root.innerHTML = "";
   const ordered = orderedWorkflows();
-  ordered.forEach((wf, i) => {
-    root.appendChild(renderGraph(wf, i > 0));
+  ordered.forEach((wf) => {
+    root.appendChild(renderGraph(wf));
   });
   // Appended last, so it paints above every status box (an opaque
   // surface) — the same "above the gaps, never over a chip's own text"
@@ -1088,7 +1088,7 @@ function dependencyMarkerDefs() {
   return defs;
 }
 
-function renderGraph(wf, compact) {
+function renderGraph(wf) {
   const statusByName = new Map(wf.statuses.map((s) => [s.name, s]));
   const tasksByColumn = new Map();
   for (const t of state.tasks) {
@@ -1105,7 +1105,7 @@ function renderGraph(wf, compact) {
   // is false ([workflowCollapsed]), including the transitions overlay
   // below.
   const section = document.createElement("details");
-  section.className = "graph" + (compact ? " compact" : "");
+  section.className = "graph";
   section.dataset.workflow = wf.name;
   section.open = !workflowCollapsed(wf.name);
 
@@ -1153,7 +1153,7 @@ function renderGraph(wf, compact) {
     layerEl.className = "layer";
     for (const name of layer) {
       layerEl.appendChild(
-        renderStatusBox(statusByName.get(name), tasksByColumn.get(name) || [], compact)
+        renderStatusBox(statusByName.get(name), tasksByColumn.get(name) || [])
       );
     }
     lanes.appendChild(layerEl);
@@ -1171,7 +1171,7 @@ function renderGraph(wf, compact) {
     items.className = "shelf-items";
     for (const name of wf.shelf) {
       items.appendChild(
-        renderStatusBox(statusByName.get(name), tasksByColumn.get(name) || [], compact)
+        renderStatusBox(statusByName.get(name), tasksByColumn.get(name) || [])
       );
     }
     shelfRow.appendChild(items);
@@ -1181,7 +1181,7 @@ function renderGraph(wf, compact) {
   return section;
 }
 
-function renderStatusBox(status, tasks, compact) {
+function renderStatusBox(status, tasks) {
   const box = document.createElement("div");
   box.className = `status-box owner-${status.owner_kind}`;
   box.dataset.status = status.name;
@@ -1213,7 +1213,7 @@ function renderStatusBox(status, tasks, compact) {
     const chips = document.createElement("div");
     chips.className = "chips";
     for (const t of tasks) {
-      chips.appendChild(renderChip(t, status, compact));
+      chips.appendChild(renderChip(t, status));
     }
     box.appendChild(chips);
   }
@@ -1237,7 +1237,7 @@ function renderCollapsedStatus(tasks) {
   return details;
 }
 
-function renderChip(task, status, compact) {
+function renderChip(task, status) {
   const chip = document.createElement("button");
   chip.type = "button";
   chip.className = "chip";
@@ -1249,13 +1249,11 @@ function renderChip(task, status, compact) {
   id.textContent = `${emojiPrefix(task.emoji)}${task.id}`;
   chip.appendChild(id);
 
-  if (!compact) {
-    const title = document.createElement("span");
-    title.className = "chip-title";
-    title.textContent = task.title;
-    title.title = task.title;
-    chip.appendChild(title);
-  }
+  const title = document.createElement("span");
+  title.className = "chip-title";
+  title.textContent = task.title;
+  title.title = task.title;
+  chip.appendChild(title);
 
   const badges = document.createElement("span");
   badges.className = "chip-badges";

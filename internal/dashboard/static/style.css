@@ -554,8 +554,6 @@ body {
   font-weight: 700;
 }
 
-.graph.compact .workflow-bar h2 { font-size: 1.35em; }
-
 .workflow-bar-counts {
   font-size: 0.8em;
   color: var(--text-muted);
@@ -574,16 +572,12 @@ body {
   position: relative;
 }
 
-.graph.compact .lanes { gap: 1.6em; }
-
 .layer {
   display: flex;
   flex-direction: column;
   gap: 0.9em;
   min-width: 300px;
 }
-
-.graph.compact .layer { min-width: 210px; }
 
 .status-box {
   background: var(--surface);
