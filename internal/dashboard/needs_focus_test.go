@@ -42,3 +42,28 @@ func TestWaitingItemCarriesFocusControl(t *testing.T) {
 		}
 	}
 }
+
+// TestUnwatchedItemCarriesFocusControl guards the jump button on a "no
+// wait armed" item: it names an agent and no task, so the control is
+// built with an empty task, the project-scope call the header makes.
+func TestUnwatchedItemCarriesFocusControl(t *testing.T) {
+	js, err := os.ReadFile("static/app.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(js)
+	start := strings.Index(src, "for (const u of n.unwatched)")
+	if start < 0 {
+		t.Fatal("static/app.js: no unwatched loop in renderNeedsYou")
+	}
+	loop := src[start:]
+	loop = loop[:strings.Index(loop, "aside.appendChild(section)")]
+	for _, want := range []string{
+		`renderFocusControl("", u.agent, "button")`,
+		`appendFocusError(row, "", u.agent)`,
+	} {
+		if !strings.Contains(loop, want) {
+			t.Errorf("unwatched item must call %s", want)
+		}
+	}
+}

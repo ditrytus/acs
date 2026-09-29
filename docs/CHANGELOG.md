@@ -27,8 +27,7 @@ be removed.
 Each item under "Waiting for input" in the Needs-you panel now has a
 "jump to window" button beside its task link. It raises that agent's own
 window without opening the drawer, and a refused jump shows its text under
-the item. An "Unwatched" item names an agent type and no task, so it has
-no button.
+the item. A "no wait armed" item has the same button.
 
 Adopt: nothing; the page redraws on the next load.
 

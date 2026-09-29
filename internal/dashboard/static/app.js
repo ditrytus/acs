@@ -1403,6 +1403,7 @@ async function sendFocus(taskID, agent, el) {
     redrawGraphArea();
     renderDrawer();
     renderProjectSessions();
+    renderNeedsYou();
     return;
   }
   clearTimeout(focusErrorTimer);
@@ -1411,12 +1412,14 @@ async function sendFocus(taskID, agent, el) {
   redrawGraphArea();
   renderDrawer();
   renderProjectSessions();
+  renderNeedsYou();
   focusErrorTimer = setTimeout(() => {
     ui.focusErrorFor = null;
     ui.focusErrorText = "";
     redrawGraphArea();
     renderDrawer();
     renderProjectSessions();
+    renderNeedsYou();
   }, FOCUS_ERROR_MS);
 }
 
@@ -2305,9 +2308,15 @@ function renderNeedsYou() {
     section.className = "needs-section";
     section.appendChild(textEl("h3", "Unwatched", "needs-section-heading"));
     for (const u of n.unwatched) {
-      section.appendChild(
-        textEl("div", `${u.agent}: no wait armed, since ${formatSince(u.since)} ago`, "needs-item")
-      );
+      const row = document.createElement("div");
+      row.className = "needs-item";
+      const head = document.createElement("div");
+      head.className = "needs-item-head";
+      head.appendChild(textEl("span", `${u.agent}: no wait armed, since ${formatSince(u.since)} ago`));
+      head.appendChild(renderFocusControl("", u.agent, "button"));
+      row.appendChild(head);
+      appendFocusError(row, "", u.agent);
+      section.appendChild(row);
     }
     aside.appendChild(section);
   }
