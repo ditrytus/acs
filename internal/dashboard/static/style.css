@@ -922,6 +922,11 @@ svg.transitions-overlay text.edge-label {
   font-size: 1em;
 }
 
+.needs-you-hidden {
+  margin: 0 0 0.8em;
+  color: var(--text-muted);
+}
+
 .needs-you-empty {
   color: var(--text-muted);
 }

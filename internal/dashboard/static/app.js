@@ -34,6 +34,7 @@ import { readCollapsedWorkflows, isWorkflowCollapsed, toggleCollapsedWorkflow } 
 import { chipSessionLines, sessionIsLive } from "./chip_sessions.js";
 import {
   taskMatchesLabelFilter,
+  filterNeedsYou,
   boardLabelNames,
   boardLabelValues,
   availableFilterNames,
@@ -2286,8 +2287,20 @@ function renderNeedsYouNow() {
   const aside = document.getElementById("needs-you-content");
   aside.innerHTML = "";
   aside.appendChild(textEl("h2", "Needs you", "needs-you-heading"));
-  const n = state.needsYou;
-  if (!n) return;
+  const full = state.needsYou;
+  if (!full) return;
+  const { view: n, hidden } = filterNeedsYou(full, state.tasks, state.labelFilter);
+  if (hidden > 0) {
+    const note = document.createElement("p");
+    note.className = "needs-you-hidden";
+    note.appendChild(document.createTextNode(`${hidden} hidden by the label filter `));
+    const clear = document.createElement("button");
+    clear.type = "button";
+    clear.textContent = "clear";
+    clear.addEventListener("click", clearLabelFilter);
+    note.appendChild(clear);
+    aside.appendChild(note);
+  }
 
   const hasAny =
     (n.waiting && n.waiting.length) ||
