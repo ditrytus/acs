@@ -349,15 +349,49 @@ func TestWorktreeRemoveRefusesADirtyWorktree(t *testing.T) {
 	}
 }
 
-func TestWorktreeRemoveRefusesABranchWithNoUpstream(t *testing.T) {
+func TestWorktreeRemoveRemovesAnUnpushedBranchWithNoOwnCommits(t *testing.T) {
+	p, repo := actionProject(t)
+	task := startedTask(t, p)
+
+	ran, _, err := p.worktreeRemove(Actor{}, task)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !ran.ClearWorkdir || !ran.ClearBranch || !strings.Contains(ran.Note, "no commits of its own") {
+		t.Errorf("ran = %+v, want the worktree and branch removed with a no-commits note", ran)
+	}
+	if out := git(t, repo, "branch", "--list", task.Branch); strings.TrimSpace(out) != "" {
+		t.Errorf("branch still there: %q", out)
+	}
+}
+
+func TestWorktreeRemoveRefusesAnUnpushedBranchWithOwnCommits(t *testing.T) {
 	p, _ := actionProject(t)
 	task := startedTask(t, p)
-	// task.Branch was never pushed under its own name: branch.create's
-	// `git branch NAME origin/main` tracks origin/main by itself, so this
-	// must not be mistaken for a pushed branch.
+	if err := os.WriteFile(filepath.Join(task.Workdir, "g"), []byte("y"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	git(t, task.Workdir, "add", "g")
+	git(t, task.Workdir, "commit", "-q", "-m", "own work")
 
-	if _, _, err := p.worktreeRemove(Actor{}, task); err == nil || !strings.Contains(err.Error(), "no upstream") {
-		t.Errorf("err = %v, want a refusal naming the missing upstream", err)
+	_, _, err := p.worktreeRemove(Actor{}, task)
+	if err == nil || !strings.Contains(err.Error(), "1 commit(s) that are not on origin") || !strings.Contains(err.Error(), "origin/main") {
+		t.Errorf("err = %v, want a refusal naming the commit count and origin/main", err)
+	}
+}
+
+func TestCheckDirFallsBackWhenWorkdirIsGone(t *testing.T) {
+	p, _ := actionProject(t)
+	task := startedTask(t, p)
+	if err := os.RemoveAll(task.Workdir); err != nil {
+		t.Fatal(err)
+	}
+	dir, err := p.checkDir(task)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dir == task.Workdir {
+		t.Errorf("checkDir = %s, want the repository workdir instead of the deleted one", dir)
 	}
 }
 
@@ -371,7 +405,7 @@ func TestWorktreeRemoveRefusesUnpushedCommits(t *testing.T) {
 	git(t, task.Workdir, "add", "g")
 	git(t, task.Workdir, "commit", "-q", "-m", "more work")
 
-	if _, _, err := p.worktreeRemove(Actor{}, task); err == nil || !strings.Contains(err.Error(), "upstream does not have") {
+	if _, _, err := p.worktreeRemove(Actor{}, task); err == nil || !strings.Contains(err.Error(), "1 commit(s) that are not on origin") {
 		t.Errorf("err = %v, want a refusal naming the unpushed commit", err)
 	}
 }

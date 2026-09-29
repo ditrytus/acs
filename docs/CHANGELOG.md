@@ -8,6 +8,17 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-09-29) — ACS-142: worktree.remove measures unpushed work, not the upstream
+
+Fixed: `worktree.remove` no longer refuses a branch that has no `origin`
+branch and no commits of its own; it removes the worktree and the branch.
+It refuses only when the branch has commits that are not on `origin`, and
+its error names the count and the ref it compared against. Also fixed: a
+check or action whose task workdir no longer exists on disk runs in the
+repository workdir instead of failing.
+
+Adopt: nothing.
+
 ## PLACEHOLDER_VERSION (2026-09-28) — ACS-140: agent.spawn wakes a session it only found, and a return from a wait runs the target status's spawn action
 
 `agent.spawn`, finding a session already running instead of starting one,

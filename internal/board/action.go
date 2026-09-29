@@ -301,9 +301,10 @@ func (p *Project) worktreeCreate(t *Task) (ActionRan, error) {
 // though everything on it reached the remote, so -D is the only form that
 // always succeeds once the safety checks below pass. It refuses, and removes
 // nothing, if the worktree has uncommitted or untracked files, or if origin
-// has no branch of the same name, or has one that the local branch has
-// commits beyond: nothing is deleted that is not already safe on the
-// remote. With no Workdir, it passes: there is nothing to remove. It is
+// has commits that the local branch has and origin lacks (compared against
+// origin's branch of the same name, else origin's default branch): nothing
+// is deleted that is not already safe on the remote. A branch never pushed
+// that carries no commits of its own is removed. With no Workdir, it passes: there is nothing to remove. It is
 // idempotent: a worktree or a branch already gone is treated the same as one
 // it just removed.
 //
@@ -336,6 +337,7 @@ func (p *Project) worktreeRemove(_ Actor, t *Task) (ActionRan, []actionExtra, er
 	}
 
 	branchExists := false
+	note := ""
 	if t.Branch != "" {
 		existing, err := existingBranch(dir, t.Branch)
 		if err != nil {
@@ -343,15 +345,15 @@ func (p *Project) worktreeRemove(_ Actor, t *Task) (ActionRan, []actionExtra, er
 		}
 		branchExists = existing != ""
 		if branchExists {
-			ahead, hasRemote, err := branchAheadOfOrigin(dir, t.Branch)
+			n, ref, err := branchUnpushed(dir, t.Branch)
 			if err != nil {
 				return ActionRan{}, nil, err
 			}
-			if !hasRemote {
-				return ActionRan{}, nil, fmt.Errorf("branch %s has no upstream; push it first", t.Branch)
+			if n > 0 {
+				return ActionRan{}, nil, fmt.Errorf("branch %s has %d commit(s) that are not on origin (compared against %s); push them first", t.Branch, n, ref)
 			}
-			if ahead > 0 {
-				return ActionRan{}, nil, fmt.Errorf("branch %s has %d commit(s) its upstream does not have; push them first", t.Branch, ahead)
+			if !hasOriginBranch(dir, t.Branch) {
+				note = fmt.Sprintf("branch %s removed (no commits of its own)", t.Branch)
 			}
 		}
 	}
@@ -366,7 +368,7 @@ func (p *Project) worktreeRemove(_ Actor, t *Task) (ActionRan, []actionExtra, er
 			return ActionRan{}, nil, err
 		}
 	}
-	return ActionRan{ClearWorkdir: true, ClearBranch: t.Branch != ""}, nil, nil
+	return ActionRan{ClearWorkdir: true, ClearBranch: t.Branch != "", Note: note}, nil, nil
 }
 
 // worktreeRemoveDir returns the repository directory [Project.worktreeRemove]
@@ -439,28 +441,37 @@ func worktreeDirty(dir string) (bool, error) {
 	return strings.TrimSpace(out) != "", nil
 }
 
-// branchAheadOfOrigin reports how many commits branch has, in the repository
-// at dir, that origin's own branch of the same name does not. hasRemote is
-// false if origin has no branch of that name at all. This checks
-// refs/remotes/origin/<branch> directly, not branch's own @{upstream}:
-// branch.create makes a branch with `git branch NAME origin/<default>`,
-// which git's autoSetupMerge tracks against the default branch by itself, so
-// @{upstream} is never empty even for a branch nothing has ever pushed under
-// its own name.
-func branchAheadOfOrigin(dir, branch string) (ahead int, hasRemote bool, err error) {
-	remote := "origin/" + branch
-	if _, verr := exec.Command("git", "-C", dir, "rev-parse", "--verify", "--quiet", "refs/remotes/"+remote).Output(); verr != nil {
-		return 0, false, nil
+// hasOriginBranch reports whether origin has a branch of the same name as
+// branch, as a remote-tracking ref in the repository at dir.
+func hasOriginBranch(dir, branch string) bool {
+	_, err := exec.Command("git", "-C", dir, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/"+branch).Output()
+	return err == nil
+}
+
+// branchUnpushed counts the commits of branch, in the repository at dir,
+// that are not reachable from origin, and returns the ref it compared
+// against: origin's own branch of the same name when there is one, else
+// origin's default branch. This checks refs/remotes/origin/<branch>
+// directly, not branch's own @{upstream}: branch.create makes a branch with
+// `git branch NAME origin/<default>`, which git's autoSetupMerge tracks
+// against the default branch by itself, so @{upstream} is never empty even
+// for a branch nothing has ever pushed under its own name.
+func branchUnpushed(dir, branch string) (n int, ref string, err error) {
+	if hasOriginBranch(dir, branch) {
+		ref = "origin/" + branch
+	} else {
+		def, err := defaultRemoteBranch(dir)
+		if err != nil {
+			return 0, "", err
+		}
+		ref = "origin/" + def
 	}
-	countOut, err := runGit(dir, "rev-list", "--count", branch, "^"+remote)
+	countOut, err := runGit(dir, "rev-list", "--count", branch, "^"+ref)
 	if err != nil {
-		return 0, true, err
+		return 0, ref, err
 	}
-	n, err := strconv.Atoi(strings.TrimSpace(countOut))
-	if err != nil {
-		return 0, true, err
-	}
-	return n, true, nil
+	n, err = strconv.Atoi(strings.TrimSpace(countOut))
+	return n, ref, err
 }
 
 // agentsClose closes every session that session.spawned recorded for the

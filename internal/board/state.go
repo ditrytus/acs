@@ -216,12 +216,15 @@ type CheckRan struct {
 // never fails the move itself, and [classifyEvent] still treats a "found"
 // Spawned (with or without WakeError) as needing a human's or the
 // coordinator's own attention, exactly as it did before agent.spawn ever
-// tried to wake anything.
+// tried to wake anything. Note is a short remark on a passing run:
+// worktree.remove sets it when it removes a branch that was never pushed and
+// has no commits of its own.
 type ActionRan struct {
 	Action       string `json:"action"`
 	Pass         bool   `json:"pass"`
 	Duration     string `json:"duration"`
 	Error        string `json:"error,omitempty"`
+	Note         string `json:"note,omitempty"`
 	Workdir      string `json:"workdir,omitempty"`
 	Branch       string `json:"branch,omitempty"`
 	ClearWorkdir bool   `json:"clear_workdir,omitempty"`
