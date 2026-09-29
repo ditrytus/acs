@@ -28,6 +28,7 @@ import {
 } from "./drawer_resize.js";
 import { dashboardTitle } from "./tab_title.js";
 import { emojiPrefix } from "./emoji_prefix.js";
+import { keepFocus, keyFocus } from "./focus_keeper.js";
 import { dependencyPath } from "./dependency_overlay.js";
 import { readCollapsedWorkflows, isWorkflowCollapsed, toggleCollapsedWorkflow } from "./workflow_collapse.js";
 import { chipSessionLines, sessionIsLive } from "./chip_sessions.js";
@@ -497,6 +498,10 @@ async function refreshSelectedTask() {
 // --- rendering ---------------------------------------------------------
 
 function render() {
+  return keepFocus(document, renderNow);
+}
+
+function renderNow() {
   const oldRects = captureChipRects();
   renderHeader();
   redrawGraphArea();
@@ -513,6 +518,10 @@ function render() {
 // data, or opening a note box that adds a line to its status box — goes
 // through this, not through patching the DOM by hand.
 function redrawGraphArea() {
+  return keepFocus(document, redrawGraphAreaNow);
+}
+
+function redrawGraphAreaNow() {
   renderGraphs();
   applySelection();
   renderAllTransitionOverlays();
@@ -774,6 +783,10 @@ function wireLabelFilterDismiss() {
 // moved on. [updateLabelFilterHiddenCount], called from [renderGraphs],
 // sets the hidden-count badge beside it.
 function renderLabelFilter() {
+  return keepFocus(document, renderLabelFilterNow);
+}
+
+function renderLabelFilterNow() {
   const bar = document.getElementById("label-filter");
   const chipsEl = document.getElementById("label-filter-chips");
   const addBtn = document.getElementById("label-filter-add-btn");
@@ -869,6 +882,7 @@ function renderLabelFilterDropdown(name, selected, dropdown) {
 
   if (dropdown.length > 10) {
     const search = document.createElement("input");
+    keyFocus(search, "label-filter-query");
     search.type = "search";
     search.className = "label-filter-dropdown-search";
     search.placeholder = "narrow the list…";
@@ -1748,6 +1762,7 @@ function renderNoteBox(task, tr, key, mandatory) {
   const box = document.createElement("div");
   box.className = "note-box";
   const textarea = document.createElement("textarea");
+  keyFocus(textarea, key);
   textarea.value = ui.noteText;
   textarea.rows = 2;
   textarea.placeholder = mandatory ? "say what to change (required)" : "an optional note";
@@ -1843,6 +1858,7 @@ function renderAnswerRow(task) {
   const key = actionKey(task.id, "answer");
   row.appendChild(textEl("div", "answer:", "move-label"));
   const textarea = document.createElement("textarea");
+  keyFocus(textarea, "answer:" + task.id);
   textarea.rows = 2;
   textarea.placeholder = "your answer (required)";
   textarea.value = ui.answerText;
@@ -1870,6 +1886,10 @@ function renderAnswerRow(task) {
 // once, so a key in ui (noteFor, errorFor, pendingFor) is redrawn in all of
 // them together, not just the one the click came from.
 function rerenderSelectionUI() {
+  return keepFocus(document, rerenderSelectionUINow);
+}
+
+function rerenderSelectionUINow() {
   redrawGraphArea();
   renderDrawer();
   renderNeedsYou();
@@ -1991,6 +2011,10 @@ function closeDrawer() {
 // applyDrawerWidth lives here, not in openDrawer alone, and a refresh that
 // leaves the drawer open never drops the human's own chosen width.
 function renderDrawer() {
+  return keepFocus(document, renderDrawerNow);
+}
+
+function renderDrawerNow() {
   const drawerEl = document.getElementById("drawer");
   const backdropEl = document.getElementById("drawer-backdrop");
   drawerEl.hidden = !state.drawerOpen;
@@ -2158,6 +2182,7 @@ function renderDrawerPriority(task) {
   box.className = "drawer-priority";
   box.appendChild(textEl("h3", "Priority", "drawer-section-heading"));
   const input = document.createElement("input");
+  keyFocus(input, "priority:" + task.id);
   input.type = "number";
   input.value = ui.priorityDraft != null ? ui.priorityDraft : task.priority != null ? task.priority : "";
   input.placeholder = "none";
@@ -2196,6 +2221,7 @@ function renderDrawerNote(task) {
   }
   const textarea = document.createElement("textarea");
   textarea.rows = 2;
+  keyFocus(textarea, "note:" + task.id);
   textarea.placeholder = "add a note";
   textarea.value = ui.standaloneNoteText;
   textarea.addEventListener("input", (e) => {
@@ -2253,6 +2279,10 @@ function renderDrawerHistory(history) {
 // --- the Needs you column --------------------------------------------------
 
 function renderNeedsYou() {
+  return keepFocus(document, renderNeedsYouNow);
+}
+
+function renderNeedsYouNow() {
   const aside = document.getElementById("needs-you-content");
   aside.innerHTML = "";
   aside.appendChild(textEl("h2", "Needs you", "needs-you-heading"));
@@ -2424,6 +2454,7 @@ function renderQuestionItem(q) {
 
   const key = actionKey(q.id, "answer");
   const textarea = document.createElement("textarea");
+  keyFocus(textarea, "answer:" + q.id);
   textarea.rows = 2;
   textarea.placeholder = "your answer (required)";
   textarea.value = ui.answerText;
@@ -2497,6 +2528,7 @@ function renderNoteBoxStandalone(taskID, to, key, mandatory, onChange) {
   const box = document.createElement("div");
   box.className = "note-box";
   const textarea = document.createElement("textarea");
+  keyFocus(textarea, key);
   textarea.value = ui.noteText;
   textarea.rows = 2;
   textarea.placeholder = mandatory ? "say what to change (required)" : "an optional note";

@@ -8,6 +8,16 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-09-29) — ACS-145: a note or answer box keeps keyboard focus and caret across redraws
+
+Fixed: in the dashboard, a note box, an answer box, the priority box and
+the label filter's query field keep keyboard focus and the caret when the
+page redraws. Before, a board event rebuilt the box and the human had to
+click into it again. When the box is gone after a redraw, nothing takes
+focus.
+
+Adopt: nothing.
+
 ## PLACEHOLDER_VERSION (2026-09-29) — ACS-142: worktree.remove measures unpushed work, not the upstream
 
 Fixed: `worktree.remove` no longer refuses a branch that has no `origin`
