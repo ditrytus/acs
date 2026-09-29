@@ -123,7 +123,8 @@ func (p *Project) runCheck(t *Task, command, dir, profileDir string) CheckRan {
 // checkDir returns the directory that a check command of task t runs in, in
 // this order:
 //
-//  1. the workdir that t records, once worktree.create has made it.
+//  1. the workdir that t records, once worktree.create has made it and
+//     while that directory still exists.
 //  2. the caller's current directory, if it is a git worktree of the same
 //     repository as t's own resolved repository, [Project.ResolveRepo].
 //  3. that repository's own workdir: the entry of repos: that t's own
@@ -131,7 +132,9 @@ func (p *Project) runCheck(t *Task, command, dir, profileDir string) CheckRan {
 //     names none) with no such label.
 func (p *Project) checkDir(t *Task) (string, error) {
 	if t.Workdir != "" {
-		return t.Workdir, nil
+		if _, err := os.Stat(t.Workdir); err == nil {
+			return t.Workdir, nil
+		}
 	}
 	repo, err := p.ResolveRepo(t)
 	if err != nil {

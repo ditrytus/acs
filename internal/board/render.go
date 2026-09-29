@@ -301,6 +301,9 @@ func describe(e eventlog.Event, cut func(string) string) string {
 				s += fmt.Sprintf(", wake failed: %s", cut(cell(d.WakeError)))
 			}
 		}
+		if d.Note != "" {
+			s += ": " + cut(cell(d.Note))
+		}
 		if d.Error != "" {
 			s += ": " + cut(cell(d.Error))
 		}
