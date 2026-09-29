@@ -42,6 +42,20 @@ workflows:
       abandon:    {from: in-progress, to: dropped, restrict: human}
 `
 
+// writeFixtureAgentProse writes the developer.md that [fixtureProfileYAML]'s
+// own developer agent type needs for a real prompt composition: agent.spawn
+// (ACS-140) now runs on every return from an interrupt, so even a test that
+// never spawns a session on purpose can reach it, through /answer.
+func writeFixtureAgentProse(t *testing.T, dir string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Join(dir, "agents"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "agents", "developer.md"), []byte("developer prose\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // fixture builds one project used by every handler test: a rich task in
 // review (parserID) — blocked by a done task and an open one, with a body,
 // a note, a workdir and branch, a link, a session that started, waited and
@@ -51,10 +65,16 @@ workflows:
 // files are reproducible.
 func fixture(t *testing.T) (p *board.Project, root, parserID string) {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "profile.yaml")
+	dir := t.TempDir()
+	path := filepath.Join(dir, "profile.yaml")
 	if err := os.WriteFile(path, []byte(fixtureProfileYAML), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	writeFixtureAgentProse(t, dir)
+	// developer's in-progress is instance: reuse, and ACS-140 now runs
+	// agent.spawn on every return from an interrupt; ACS_BACKEND=none keeps
+	// that a trial, never a real window.
+	t.Setenv("ACS_BACKEND", "none")
 	abs, err := filepath.Abs(path)
 	if err != nil {
 		t.Fatal(err)

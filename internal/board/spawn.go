@@ -308,6 +308,26 @@ type Focuser interface {
 	Focus(ctx context.Context, ref, title string) error
 }
 
+// A Waker is the optional part of a [Backend] that can deliver a wake
+// message into a session it only found, rather than started (ACS-140):
+// agent.spawn's own reused-session path, [Project.agentSpawnAction], uses it
+// so a task that moves into a session-owned status is followed by that
+// session acting on it, without a human or the coordinator relaying the
+// move by hand. [CmuxBackend] implements it by typing into the session's own
+// workspace, the same input path [CmuxBackend.Start] already uses to hand a
+// fresh session its first command; [TerminalBackend] and [NoneBackend] do
+// not, since neither has a way to type into a session's own window
+// headlessly — the same reason neither can [Backend.Find] by title.
+type Waker interface {
+	// Wake delivers message into the session that ref names, so an idle
+	// session starts a new turn with it, or a busy one queues it for
+	// after the current turn — the same as a human typing it in. ref must
+	// still be title's own session; a backend that can verify (cmux) never
+	// types into whichever session ended up with a stale reference. See
+	// [CmuxBackend.Wake].
+	Wake(ctx context.Context, ref, title, message string) error
+}
+
 // ErrNoLiveSession is what [Project.Focus] returns when agent has no live
 // session on the task: no session.spawned for it at all, or its own
 // [SessionView.State] is already "ended" or "closed".

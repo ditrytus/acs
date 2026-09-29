@@ -264,6 +264,13 @@ type Move struct {
 // from working. If the task's status changes while a check or an action
 // runs, MoveTask refuses the move and writes nothing. If a check or an
 // action fails, MoveTask still records how it ran, but refuses the move.
+//
+// A move into a done-category status also returns each task that waits on
+// m.ID through a [profile.InterruptTask] interrupt, running agent.spawn for
+// the status each one returns to first ([Project.planReturns]), the same as
+// a transition into it would (ACS-140); the same before-the-lock timing
+// applies, so a failure to spawn one waiting task's own owner never stops
+// this move.
 func (p *Project) MoveTask(a Actor, m Move) (*Task, error) {
 	if m.Force && !a.IsHuman() {
 		return nil, errors.New("only a human can force a transition")
@@ -302,6 +309,10 @@ func (p *Project) MoveTask(a Actor, m Move) (*Task, error) {
 		if failed == nil {
 			actionsRan, actionExtras, actionFailed, actionErr = p.runActions(a, t, tr)
 		}
+	}
+	var returns []returnSpawn
+	if failed == nil && actionFailed == nil && w.Statuses[m.To].Category == profile.CategoryDone {
+		returns = p.planReturns(s, t.ID)
 	}
 	sinceSeq := t.SinceSeq
 	_, err = p.transact(func(s *State) ([]eventlog.Event, error) {
@@ -345,12 +356,12 @@ func (p *Project) MoveTask(a Actor, m Move) (*Task, error) {
 			return nil, err
 		}
 		added = append(added, e)
-		if w.Statuses[m.To].Category == profile.CategoryDone {
-			returns, err := p.returnWaitersOn(s, t.ID)
+		if len(returns) > 0 {
+			events, err := p.appendReturns(s, returns)
 			if err != nil {
 				return nil, err
 			}
-			added = append(added, returns...)
+			added = append(added, events...)
 		}
 		return added, nil
 	})
@@ -423,19 +434,80 @@ func triggerOnlyReason(tr profile.Transition) string {
 	return fmt.Sprintf("%s (move to %s) fires by trigger %s; only a poll of that trigger makes this move, not acs move", tr.Name, tr.To, tr.On)
 }
 
-// returnWaitersOn returns one task.answered event for each task in state s
-// that waits on blocker through a [profile.InterruptTask] interrupt. The
-// engine returns each task by itself, because blocker is done.
-func (p *Project) returnWaitersOn(s *State, blocker string) ([]eventlog.Event, error) {
+// A returnSpawn is one waiting task's own pre-computed agent.spawn result,
+// from [Project.planReturns]: [Project.MoveTask] attaches it, under the
+// log's own lock, once [Project.appendReturns] re-confirms the task is still
+// exactly as planReturns found it.
+type returnSpawn struct {
+	taskID   string
+	sinceSeq int
+	ran      ActionRan
+	extras   []actionExtra
+}
+
+// planReturns finds every task in state s that waits on blocker through a
+// [profile.InterruptTask] interrupt, and runs agent.spawn for the status
+// each one would return to (ACS-140): a task's automatic return from
+// awaiting-task must start or wake that status's owner exactly as a
+// transition into it would, the same as [Project.AnswerTask] already does
+// for an explicit answer. planReturns runs before [Project.MoveTask] ever
+// takes the log's own lock, because agent.spawn can be slow — a real spawn,
+// not just a fold — and must never run while that lock is held; a failed
+// attempt is kept on the result rather than returned as an error, so one
+// waiting task's own failure never stops blocker's own move, or any other
+// waiting task's own return.
+func (p *Project) planReturns(s *State, blocker string) []returnSpawn {
 	sys := Actor{Name: profile.ActorSystem}
-	var out []eventlog.Event
+	var out []returnSpawn
 	for _, id := range s.Order {
 		t := s.Tasks[id]
 		if t.WaitingOn != blocker {
 			continue
 		}
-		e, err := p.event(sys, TypeTaskAnswered, t.ID, TaskAnswered{
-			From: t.Status, To: t.ReturnTo, Auto: true,
+		ran, extras, _ := p.runAction(sys, t, "agent.spawn", t.ReturnTo)
+		out = append(out, returnSpawn{taskID: t.ID, sinceSeq: t.SinceSeq, ran: ran, extras: extras})
+	}
+	return out
+}
+
+// appendReturns turns each of returns into the events [Project.MoveTask]
+// appends alongside its own move, once it holds the log's lock: the
+// action's own action.ran (and any extra events alongside it), then, only
+// once the action passed, the waiting task's own task.answered. rs.sinceSeq
+// guards each one against s, the state the lock's own fresh fold makes: a
+// waiting task that moved on its own between [Project.planReturns] and the
+// lock (a concurrent acs answer, for example) is left alone rather than
+// answered on a now-stale decision — MoveTask's own triggering move is not
+// refused over it, and a human or the coordinator can always retry with acs
+// answer. A failed action is still recorded, so a human or the coordinator
+// sees why the task is still waiting, but its own task.answered is skipped,
+// the same reason a failed action refuses [Project.MoveTask]'s own primary
+// move.
+func (p *Project) appendReturns(s *State, returns []returnSpawn) ([]eventlog.Event, error) {
+	sys := Actor{Name: profile.ActorSystem}
+	var out []eventlog.Event
+	for _, rs := range returns {
+		wt, ok := s.Tasks[rs.taskID]
+		if !ok || wt.SinceSeq != rs.sinceSeq {
+			continue
+		}
+		for _, ex := range rs.extras {
+			e, err := p.event(sys, ex.Type, rs.taskID, ex.Data)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, e)
+		}
+		e, err := p.event(sys, TypeActionRan, rs.taskID, rs.ran)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, e)
+		if !rs.ran.Pass {
+			continue
+		}
+		e, err = p.event(sys, TypeTaskAnswered, rs.taskID, TaskAnswered{
+			From: wt.Status, To: wt.ReturnTo, Auto: true,
 		})
 		if err != nil {
 			return nil, err
@@ -813,32 +885,79 @@ func (p *Project) AskTask(a Actor, ak Ask) (*Task, error) {
 }
 
 // AnswerTask records the answer to the question of task id. It returns the
-// task from its interrupt status to the status that it asked from.
+// task from its interrupt status to the status that it asked from, running
+// that status's own agent.spawn first — starting or waking its owner
+// exactly as a transition into it would (ACS-140), the same as the engine's
+// own automatic return already does ([Project.planReturns]). Like
+// [Project.MoveTask]'s own actions, the spawn runs before AnswerTask ever
+// takes the log's lock, and a stale-state guard (SinceSeq) refuses the
+// answer, without retrying, if the task moved while it ran. A failed spawn
+// still refuses the answer, the same as a failed action refuses MoveTask's
+// own move, but its action.ran is recorded regardless, so a human or the
+// coordinator sees why; a human or the coordinator can retry.
 //
 // The task must wait for an answer. Only the coordinator can answer.
 // A human can always answer, and then the event records an override.
 func (p *Project) AnswerTask(a Actor, id, text string) (*Task, error) {
-	_, err := p.transact(func(s *State) ([]eventlog.Event, error) {
+	s, err := p.State()
+	if err != nil {
+		return nil, p.explain(err)
+	}
+	t, err := s.Task(id)
+	if err != nil {
+		return nil, err
+	}
+	if t.ReturnTo == "" {
+		return nil, fmt.Errorf("%s is not waiting for an answer", t.ID)
+	}
+	override, err := checkRestrict(a, profile.Transition{To: t.ReturnTo, Restrict: profile.Actors{profile.ActorCoordinator}})
+	if err != nil {
+		return nil, err
+	}
+
+	ran, extras, actionErr := p.runAction(a, t, "agent.spawn", t.ReturnTo)
+
+	sinceSeq := t.SinceSeq
+	_, err = p.transact(func(s *State) ([]eventlog.Event, error) {
 		t, err := s.Task(id)
 		if err != nil {
 			return nil, err
 		}
-		if t.ReturnTo == "" {
-			return nil, fmt.Errorf("%s is not waiting for an answer", t.ID)
+		if t.SinceSeq != sinceSeq {
+			return nil, fmt.Errorf("%s moved to %s while its own agent.spawn ran; the answer is refused, try again", t.ID, t.Status)
 		}
-		override, err := checkRestrict(a, profile.Transition{To: t.ReturnTo, Restrict: profile.Actors{profile.ActorCoordinator}})
+		var added []eventlog.Event
+		for _, ex := range extras {
+			e, err := p.event(a, ex.Type, t.ID, ex.Data)
+			if err != nil {
+				return nil, err
+			}
+			added = append(added, e)
+		}
+		e, err := p.event(a, TypeActionRan, t.ID, ran)
 		if err != nil {
 			return nil, err
 		}
-		e, err := p.event(a, TypeTaskAnswered, t.ID, TaskAnswered{
+		added = append(added, e)
+		if actionErr != nil {
+			return added, nil
+		}
+		e, err = p.event(a, TypeTaskAnswered, t.ID, TaskAnswered{
 			From: t.Status, To: t.ReturnTo, Answer: text, Override: override,
 		})
-		return []eventlog.Event{e}, err
+		if err != nil {
+			return nil, err
+		}
+		added = append(added, e)
+		return added, nil
 	})
 	if err != nil {
 		return nil, p.explain(err)
 	}
-	s, err := p.State()
+	if actionErr != nil {
+		return nil, actionErr
+	}
+	s, err = p.State()
 	if err != nil {
 		return nil, err
 	}

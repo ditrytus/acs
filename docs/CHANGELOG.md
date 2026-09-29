@@ -8,6 +8,20 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-09-28) — ACS-140: agent.spawn wakes a session it only found, and a return from a wait runs the target status's spawn action
+
+`agent.spawn`, finding a session already running instead of starting one,
+now delivers it a wake — a fixed pointer naming the task and its new
+status — on a backend that can type into it (cmux). Its own `action.ran`
+says "found and woken" once delivery succeeds, or plain "found", with the
+failure on `wake_error`, once it does not; either way the move still
+succeeds. A task's automatic return from `awaiting-task` or
+`awaiting-decision`, and an explicit `acs answer`, now run the target
+status's own `agent.spawn` first, exactly as a transition into it would.
+
+Adopt: nothing; a coordinator rule that wakes found sessions by hand can
+be removed.
+
 ## PLACEHOLDER_VERSION (2026-09-28) — ACS-138: the dashboard renders every workflow the way it renders the first: no compact mode
 
 Every workflow's graph now renders the same way: the same heading size,

@@ -1,6 +1,8 @@
 package board
 
 import (
+	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -179,6 +181,11 @@ func TestAgentSpawnActionFindsAnExistingSessionAndStartsNothing(t *testing.T) {
 	if !last.Pass || last.Spawned != "found" || last.SpawnRef != "workspace:1" {
 		t.Errorf("action.ran = %+v, want a passing, found result naming the reference", last)
 	}
+	// ACS-140: fakeBackend has no Waker, the same as a plain terminal, so
+	// agent.spawn cannot wake it and records why, without failing the move.
+	if last.WakeError == "" {
+		t.Error("action.ran carries no WakeError for a backend with no Waker")
+	}
 }
 
 // TestAgentSpawnActionRecordsAFoundSessionUnderANewReference is ACS-104's
@@ -230,6 +237,164 @@ func TestAgentSpawnActionRecordsAFoundSessionUnderANewReference(t *testing.T) {
 	}
 	if !last.Pass || last.Spawned != "found" || last.SpawnRef != "workspace:9" || last.SpawnPrevRef != "workspace:1" {
 		t.Errorf("action.ran = %+v, want found workspace:9 (was workspace:1)", last)
+	}
+}
+
+// fakeWakeBackend is a [fakeBackend] that also implements [Waker], for the
+// tests below that need a backend agent.spawn's own reused-session path
+// (ACS-140) can actually wake.
+type fakeWakeBackend struct {
+	fakeBackend
+	wakeCalled         bool
+	wakeRef, wakeTitle string
+	wakeMessage        string
+	wakeErr            error
+}
+
+func (f *fakeWakeBackend) Wake(_ context.Context, ref, title, message string) error {
+	f.wakeCalled, f.wakeRef, f.wakeTitle, f.wakeMessage = true, ref, title, message
+	return f.wakeErr
+}
+
+// TestAgentSpawnActionWakesAFoundSession is ACS-140's own acceptance
+// criterion: agent.spawn, finding a session already running, delivers a
+// fixed pointer to it through the backend's own [Waker], and its action.ran
+// says "found and woken" naming the reference.
+func TestAgentSpawnActionWakesAFoundSession(t *testing.T) {
+	p := agentSpawnProject(t)
+	b := &fakeWakeBackend{fakeBackend: fakeBackend{name: "fake", startRef: "workspace:1"}}
+	p.spawnBackend = b
+	task := mustCreate(t, p, "work")
+
+	mustMove(t, p, coordinator, task.ID, "in-progress")
+	mustMove(t, p, developer, task.ID, "review")
+	if err := p.RecordHook(developer, task.ID, harness.HookSessionEnd, harness.HookData{SessionID: "s-1"}); err != nil {
+		t.Fatal(err)
+	}
+	b.findFound, b.findRef = true, "workspace:1"
+
+	moved, err := p.MoveTask(human, Move{ID: task.ID, To: "in-progress"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !b.wakeCalled {
+		t.Fatal("agent.spawn did not deliver a wake to the found session")
+	}
+	if b.wakeRef != "workspace:1" || b.wakeTitle != sessionTitle(task.ID, "developer") {
+		t.Errorf("Wake got ref=%q title=%q, want workspace:1 and the developer's own session title", b.wakeRef, b.wakeTitle)
+	}
+	want := task.ID + " is now in-progress: read acs show " + task.ID
+	if b.wakeMessage != want {
+		t.Errorf("Wake message = %q, want %q", b.wakeMessage, want)
+	}
+
+	var last *ActionRan
+	for _, e := range moved.Events {
+		if e.ShortType() != TypeActionRan {
+			continue
+		}
+		var d ActionRan
+		if err := e.DecodeData(&d); err != nil {
+			t.Fatal(err)
+		}
+		if d.Action == "agent.spawn" {
+			last = &d
+		}
+	}
+	if last == nil {
+		t.Fatal("no action.ran event for agent.spawn")
+	}
+	if !last.Pass || last.Spawned != "found and woken" || last.SpawnRef != "workspace:1" || last.WakeError != "" {
+		t.Errorf("action.ran = %+v, want a passing 'found and woken' result with no WakeError", last)
+	}
+}
+
+// TestAgentSpawnActionRecordsAFailedWake proves the other half: a delivery
+// failure is recorded on WakeError, Spawned stays "found" (unwoken), and the
+// move still passes — the whole point of ACS-140's own "does not fail the
+// move" acceptance criterion.
+func TestAgentSpawnActionRecordsAFailedWake(t *testing.T) {
+	p := agentSpawnProject(t)
+	b := &fakeWakeBackend{fakeBackend: fakeBackend{name: "fake", startRef: "workspace:1"}}
+	b.wakeErr = errors.New("cmux is not running")
+	p.spawnBackend = b
+	task := mustCreate(t, p, "work")
+
+	mustMove(t, p, coordinator, task.ID, "in-progress")
+	mustMove(t, p, developer, task.ID, "review")
+	if err := p.RecordHook(developer, task.ID, harness.HookSessionEnd, harness.HookData{SessionID: "s-1"}); err != nil {
+		t.Fatal(err)
+	}
+	b.findFound, b.findRef = true, "workspace:1"
+
+	moved, err := p.MoveTask(human, Move{ID: task.ID, To: "in-progress"})
+	if err != nil {
+		t.Fatalf("a failed wake must not fail the move: %v", err)
+	}
+
+	var last *ActionRan
+	for _, e := range moved.Events {
+		if e.ShortType() != TypeActionRan {
+			continue
+		}
+		var d ActionRan
+		if err := e.DecodeData(&d); err != nil {
+			t.Fatal(err)
+		}
+		if d.Action == "agent.spawn" {
+			last = &d
+		}
+	}
+	if last == nil {
+		t.Fatal("no action.ran event for agent.spawn")
+	}
+	if !last.Pass || last.Spawned != "found" || last.SpawnRef != "workspace:1" {
+		t.Errorf("action.ran = %+v, want a passing, found (unwoken) result", last)
+	}
+	if !strings.Contains(last.WakeError, "cmux is not running") {
+		t.Errorf("WakeError = %q, want it to name the delivery's own error", last.WakeError)
+	}
+}
+
+// TestAgentSpawnActionWithNoneBackendReusedRecordsNotWoken is ACS-140's own
+// acceptance criterion for [NoneBackend]: it never has a real session behind
+// a found reference, so agent.spawn does not even attempt a delivery, and
+// says so in words. Unlike the other reused-session tests here, this one
+// records no session.ended hook: [NoneBackend.Find] always reports no
+// match, so the reused case it wants must come from the log alone, the
+// first-shot session agent.spawn's own first move already started, still
+// live when the task comes back around to in-progress.
+func TestAgentSpawnActionWithNoneBackendReusedRecordsNotWoken(t *testing.T) {
+	p := agentSpawnProject(t)
+	p.spawnBackend = NewNoneBackend()
+	task := mustCreate(t, p, "work")
+
+	mustMove(t, p, coordinator, task.ID, "in-progress")
+	mustMove(t, p, developer, task.ID, "review")
+
+	moved, err := p.MoveTask(human, Move{ID: task.ID, To: "in-progress"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var last *ActionRan
+	for _, e := range moved.Events {
+		if e.ShortType() != TypeActionRan {
+			continue
+		}
+		var d ActionRan
+		if err := e.DecodeData(&d); err != nil {
+			t.Fatal(err)
+		}
+		if d.Action == "agent.spawn" {
+			last = &d
+		}
+	}
+	if last == nil {
+		t.Fatal("no action.ran event for agent.spawn")
+	}
+	if !last.Pass || last.Spawned != "found, not woken (ACS_BACKEND=none)" || last.SpawnRef == "" || last.WakeError != "" {
+		t.Errorf("action.ran = %+v, want a passing, not-woken result with no WakeError", last)
 	}
 }
 

@@ -496,6 +496,8 @@ func TestOptions(t *testing.T) {
 
 func TestAskDecisionAndAnswerReturnToHistory(t *testing.T) {
 	p := personal(t)
+	b := &fakeBackend{name: "fake", startRef: "workspace:1"}
+	p.spawnBackend = b
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress")
 
@@ -520,6 +522,17 @@ func TestAskDecisionAndAnswerReturnToHistory(t *testing.T) {
 	if answered.Status != "in-progress" || answered.ReturnTo != "" || answered.LastNote != "approach B" {
 		t.Fatalf("answered task = %+v", answered)
 	}
+
+	// ACS-140: the answer runs in-progress's own agent.spawn, exactly as a
+	// transition into it would, before the final task.answered.
+	events := answered.Events
+	if len(events) < 2 || events[len(events)-1].ShortType() != TypeTaskAnswered {
+		t.Fatalf("last event = %+v, want task.answered", events[len(events)-1])
+	}
+	var d ActionRan
+	if err := events[len(events)-2].DecodeData(&d); err != nil || d.Action != "agent.spawn" || !d.Pass || d.Spawned != "started" {
+		t.Errorf("second-to-last event = %+v (%+v), want a passing, started agent.spawn", events[len(events)-2], d)
+	}
 }
 
 func TestAskAndAnswerErrorsNameTheTargetStatus(t *testing.T) {
@@ -541,6 +554,7 @@ func TestAskAndAnswerErrorsNameTheTargetStatus(t *testing.T) {
 
 func TestAskAndAnswerRecordOverrideForAHuman(t *testing.T) {
 	p := personal(t)
+	p.spawnBackend = &fakeBackend{name: "fake", startRef: "workspace:1"}
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress")
 
@@ -591,6 +605,8 @@ func TestAnswerRefusesATaskThatIsNotWaiting(t *testing.T) {
 
 func TestAskBlockedByTaskAutoReturnsWhenTheBlockerIsDone(t *testing.T) {
 	p := personal(t)
+	b := &fakeBackend{name: "fake", startRef: "workspace:1"}
+	p.spawnBackend = b
 	blocker := mustCreate(t, p, "blocker")
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress")
@@ -623,6 +639,20 @@ func TestAskBlockedByTaskAutoReturnsWhenTheBlockerIsDone(t *testing.T) {
 	}
 	if last.Actor != profile.ActorSystem {
 		t.Errorf("actor = %q, want %q", last.Actor, profile.ActorSystem)
+	}
+
+	// ACS-140: the automatic return runs in-progress's own agent.spawn,
+	// exactly as a transition into it would, right before task.answered.
+	if !b.startCalled {
+		t.Error("the automatic return did not run agent.spawn")
+	}
+	var action ActionRan
+	prev := returned.Events[len(returned.Events)-2]
+	if err := prev.DecodeData(&action); err != nil || action.Action != "agent.spawn" || !action.Pass || action.Spawned != "started" {
+		t.Errorf("second-to-last event = %+v (%+v), want a passing, started agent.spawn", prev, action)
+	}
+	if prev.Actor != profile.ActorSystem {
+		t.Errorf("agent.spawn actor = %q, want %q", prev.Actor, profile.ActorSystem)
 	}
 }
 

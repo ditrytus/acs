@@ -198,15 +198,25 @@ type CheckRan struct {
 // branch.create sets Branch. ClearWorkdir and ClearBranch are set instead
 // when worktree.remove removes them. The task folds these onto itself, so
 // they survive later transitions. Spawned and SpawnRef are set only by
-// agent.spawn: Spawned is "started", "found" or, on [NoneBackend], "not
-// started (ACS_BACKEND=none)", and SpawnRef is the backend's reference to
-// the session it started or found. Neither survives onto the task; a
-// session.spawned event, added alongside action.ran whenever Spawned is not
-// "found", or when it is "found" under a reference the log did not already
-// have (SpawnPrevRef, below), does that. SpawnPrevRef is set only for that
-// last case: the reference the log had for the session before this run
-// found it under SpawnRef instead, for example once a backend that
-// restarted has renumbered every session it runs.
+// agent.spawn: Spawned is "started", "not started (ACS_BACKEND=none)",
+// "found and woken" (ACS-140: the reused session it found took the wake
+// message), "found" (a reused session, not woken: WakeError names why), or
+// "found, not woken (ACS_BACKEND=none)" ([NoneBackend] never has a real
+// session to wake). SpawnRef is the backend's reference to the session it
+// started or found. Neither Spawned nor SpawnRef survives onto the task; a
+// session.spawned event, added alongside action.ran whenever Spawned does
+// not start with "found" (a fresh session), or when it is a reused one
+// found under a reference the log did not already have (SpawnPrevRef,
+// below), does that. SpawnPrevRef is set only for that last case: the
+// reference the log had for the session before this run found it under
+// SpawnRef instead, for example once a backend that restarted has
+// renumbered every session it runs. WakeError is set only when agent.spawn
+// attempted to wake a reused session and the delivery itself failed, or the
+// backend has no way to wake one at all (see [Waker]); the attempt failing
+// never fails the move itself, and [classifyEvent] still treats a "found"
+// Spawned (with or without WakeError) as needing a human's or the
+// coordinator's own attention, exactly as it did before agent.spawn ever
+// tried to wake anything.
 type ActionRan struct {
 	Action       string `json:"action"`
 	Pass         bool   `json:"pass"`
@@ -219,6 +229,7 @@ type ActionRan struct {
 	Spawned      string `json:"spawned,omitempty"`
 	SpawnRef     string `json:"spawn_ref,omitempty"`
 	SpawnPrevRef string `json:"spawn_prev_ref,omitempty"`
+	WakeError    string `json:"wake_error,omitempty"`
 }
 
 // SessionStarted is the data of a session.started event: a harness's hook

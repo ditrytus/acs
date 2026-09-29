@@ -547,13 +547,24 @@ func (p *Project) resolveBackend(name string) (Backend, error) {
 // agentSpawnAction shares [Project.spawnSession] with [Project.Spawn]: by
 // the time it returns, a session it started, or found under a new
 // reference, is already recorded, under the same per-task, per-agent lock
-// that a concurrent acs spawn of the same task would also wait on. It only
-// adds the result to its own action.ran event, naming the session as
-// "started", "found" or, on [NoneBackend], "not started
-// (ACS_BACKEND=none)", with its reference — and, when a found session's own
-// reference just replaced a stale one the log had, that stale reference
-// too (SpawnPrevRef) — so a human or the coordinator reading the task's
-// history knows to wake it themselves: this action never does.
+// that a concurrent acs spawn of the same task would also wait on. It adds
+// the result to its own action.ran event, naming the session as "started"
+// or, on [NoneBackend], "not started (ACS_BACKEND=none)", with its
+// reference.
+//
+// A session it only found, rather than started, is a session that was
+// already running before this move — the very case a human or the
+// coordinator otherwise has to notice and wake by hand (ACS-140).
+// agentSpawnAction delivers the wake itself, through [Waker], with a fixed
+// pointer naming the task and its new status ([wakePointer]), and records
+// the outcome in the same event, in [wakeReusedResult]: "found and woken"
+// once delivery succeeds, "found" with WakeError set once it does not — a
+// backend the reused session's own [Waker] cannot reach, or a delivery
+// [Waker] itself refused — and "found, not woken (ACS_BACKEND=none)" for
+// [NoneBackend], which never has a real session to wake at all. A wake
+// failure does not fail the move: [classifyEvent] already flags a bare
+// "found" Spawned as needing a human's or the coordinator's own attention,
+// exactly as it did before agent.spawn ever tried to wake anything.
 func (p *Project) agentSpawnAction(a Actor, t *Task, to string) (ActionRan, []actionExtra, error) {
 	w := p.Profile.Workflows[t.Workflow]
 	owner := w.Statuses[to].Owner
@@ -578,13 +589,48 @@ func (p *Project) agentSpawnAction(a Actor, t *Task, to string) (ActionRan, []ac
 		return ActionRan{}, nil, err
 	}
 	if res.Reused {
-		return ActionRan{Spawned: "found", SpawnRef: res.Ref, SpawnPrevRef: res.PrevRef}, nil, nil
+		return wakeReusedResult(t.ID, to, owner, b, res), nil, nil
 	}
 	spawned := "started"
 	if res.Backend == NoneBackendName {
 		spawned = "not started (ACS_BACKEND=none)"
 	}
 	return ActionRan{Spawned: spawned, SpawnRef: res.Ref}, nil, nil
+}
+
+// wakePointer is the fixed message agentSpawnAction delivers to a session it
+// finds already running for task id moving into status: enough for the
+// session to pick up from, without agent.spawn composing anything of its
+// own for it to get wrong.
+func wakePointer(id, status string) string {
+	return fmt.Sprintf("%s is now %s: read acs show %s", id, status, id)
+}
+
+// wakeReusedResult builds agent.spawn's own action.ran result for res.Reused
+// (ACS-140): it delivers [wakePointer] to the session res names, through b's
+// own [Waker], and reports what happened. [NoneBackend] never has a real
+// session behind res.Ref, so wakeReusedResult does not even attempt a
+// delivery for it; a backend with no [Waker] at all (a plain terminal
+// cannot be typed into headlessly), or one whose delivery itself fails,
+// records the failure on WakeError and leaves Spawned "found", unchanged
+// from before agent.spawn ever tried to wake anything.
+func wakeReusedResult(id, to, owner string, b Backend, res SpawnResult) ActionRan {
+	ran := ActionRan{Spawned: "found", SpawnRef: res.Ref, SpawnPrevRef: res.PrevRef}
+	if res.Backend == NoneBackendName {
+		ran.Spawned = "found, not woken (ACS_BACKEND=none)"
+		return ran
+	}
+	waker, ok := b.(Waker)
+	if !ok {
+		ran.WakeError = fmt.Sprintf("%s cannot wake a session it only found", res.Backend)
+		return ran
+	}
+	if err := waker.Wake(context.Background(), res.Ref, sessionTitle(id, owner), wakePointer(id, to)); err != nil {
+		ran.WakeError = err.Error()
+		return ran
+	}
+	ran.Spawned = "found and woken"
+	return ran
 }
 
 // idParts splits a task ID into its lower-case prefix and its number, for

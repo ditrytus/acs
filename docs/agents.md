@@ -148,11 +148,20 @@ session that hangs.
 
 A transition's `agent.spawn` action does this same work automatically,
 for the status the transition moves the task *into*, as one of its
-actions — see [Actions](profile-reference.md#actions). It never wakes a
-session it finds: waking one stays a human's or the coordinator's job,
-from the `found` result the `action.ran` event records, alongside the
-old reference too, as `spawn_prev_ref`, when finding it changed what the
-log had.
+actions — see [Actions](profile-reference.md#actions) — and, unlike `acs
+spawn` itself, delivers a wake to a session it finds: a fixed pointer,
+"`ID` is now `STATUS`: read `acs show ID`", typed into the session's own
+window so an idle one starts a new turn with it. The action's own
+`action.ran` records "found and woken" once delivery succeeds, or plain
+"found" (with the failure on `wake_error`) once it does not — a backend
+with no way to type into a session at all (a plain terminal), or a
+delivery that itself failed — so a human or the coordinator still knows
+to wake it by hand only when the action could not. The old reference,
+when finding the session changed what the log had, is still recorded
+alongside either way, as `spawn_prev_ref`. A task's automatic return from
+`awaiting-task` or `awaiting-decision`, and an explicit `acs answer`, run
+this same action for the status they return to — see
+[Interrupts](concepts.md#interrupts).
 
 ## Closing a session
 

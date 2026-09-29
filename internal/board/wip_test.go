@@ -49,8 +49,18 @@ workflows:
 
 func wipProject(t *testing.T) *Project {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "profile.yaml")
+	dir := t.TempDir()
+	path := filepath.Join(dir, "profile.yaml")
 	if err := os.WriteFile(path, []byte(wipProfile), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// developer.md backs a real prompt composition, needed only once
+	// TestWIPLimitAWaitingTaskKeepsItsSlot's own answer runs in-progress's
+	// agent.spawn (ACS-140); harmless for every other test here.
+	if err := os.MkdirAll(filepath.Join(dir, "agents"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "agents", "developer.md"), []byte("developer prose\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	return newProject(t, path)
@@ -84,6 +94,7 @@ func TestWIPLimitFreesASlotWhenATaskLeaves(t *testing.T) {
 
 func TestWIPLimitAWaitingTaskKeepsItsSlot(t *testing.T) {
 	p := wipProject(t)
+	p.spawnBackend = &fakeBackend{name: "fake", startRef: "workspace:1"}
 	a, b, c := mustCreate(t, p, "a"), mustCreate(t, p, "b"), mustCreate(t, p, "c")
 	mustMove(t, p, coordinator, a.ID, "in-progress")
 	mustMove(t, p, coordinator, b.ID, "in-progress")

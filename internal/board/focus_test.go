@@ -104,6 +104,23 @@ func TestOnlyCmuxBackendImplementsFocuser(t *testing.T) {
 	}
 }
 
+// TestOnlyCmuxBackendImplementsWaker is [TestOnlyCmuxBackendImplementsFocuser]'s
+// own analogue for [Waker] (ACS-140): [TerminalBackend] has no way to type
+// into a window it does not still hold open, and [NoneBackend] never has a
+// real session to type into at all, so agent.spawn's own reused-session
+// path falls back to recording that neither backend could wake it.
+func TestOnlyCmuxBackendImplementsWaker(t *testing.T) {
+	if _, ok := any(NewTerminalBackend()).(Waker); ok {
+		t.Error("TerminalBackend must not implement Waker")
+	}
+	if _, ok := any(NewNoneBackend()).(Waker); ok {
+		t.Error("NoneBackend must not implement Waker")
+	}
+	if _, ok := any(NewCmuxBackend()).(Waker); !ok {
+		t.Error("CmuxBackend must implement Waker")
+	}
+}
+
 func TestCanFocusReflectsTheBackend(t *testing.T) {
 	p := closeProject(t)
 
