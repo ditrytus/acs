@@ -31,6 +31,7 @@ import { emojiPrefix } from "./emoji_prefix.js";
 import { keepFocus, keyFocus } from "./focus_keeper.js";
 import { dependencyPath } from "./dependency_overlay.js";
 import { readCollapsedWorkflows, isWorkflowCollapsed, toggleCollapsedWorkflow } from "./workflow_collapse.js";
+import { buildMoveGroups } from "./move_groups.js";
 import { chipSessionLines, sessionIsLive } from "./chip_sessions.js";
 import {
   taskMatchesLabelFilter,
@@ -1664,26 +1665,24 @@ function htmlEl(tag, html, cls) {
   return el;
 }
 
-// renderMoveList builds one row per move a human can make from task's
-// status: a button, named by the transition, disabled with its reason when
-// the engine refuses it now; a triggered transition instead shows "happens
-// by itself"; the answer option (a task in a decision interrupt) gets its
-// own text box. allowForce adds the drawer-only force control to each row.
+// renderMoveList builds one .move-group per status the moves of task lead
+// to, in the workflow's status order, headed by that status. Under a
+// heading each move is a row: a button, named by the transition, disabled
+// with its reason when the engine refuses it now; a triggered transition
+// instead shows "happens by itself"; the answer option (a task in a
+// decision interrupt) gets its own text box. allowForce adds the
+// drawer-only force control to each row.
 function renderMoveList(task, opts) {
   const wrap = document.createElement("div");
   wrap.className = "move-list";
-  for (const tr of task.transitions || []) {
-    if (tr.verb === "ask" || tr.verb === "ask --blocked-by") continue; // not a human action from the dashboard
-    if (tr.verb === "answer") {
-      wrap.appendChild(renderAnswerRow(task));
-      continue;
-    }
-    if (tr.on) {
-      wrap.appendChild(textEl("div", `${tr.name || tr.to}: happens by itself: ${tr.on}`, "move-triggered"));
-      continue;
-    }
-    wrap.appendChild(renderMoveRow(task, tr, opts));
-  }
+  const human = (task.transitions || []).filter((tr) => tr.verb !== "ask" && tr.verb !== "ask --blocked-by"); // not a human action from the dashboard
+  const wf = workflowByName(task.workflow);
+  const groups = buildMoveGroups(document, human, wf ? wf.statuses : [], (tr) => {
+    if (tr.verb === "answer") return renderAnswerRow(task);
+    if (tr.on) return textEl("div", `${tr.name || tr.to}: happens by itself: ${tr.on}`, "move-triggered");
+    return renderMoveRow(task, tr, opts);
+  });
+  for (const g of groups) wrap.appendChild(g);
   if (!wrap.childElementCount) {
     wrap.appendChild(textEl("div", "no move is open from this status.", "move-empty"));
   }
@@ -2499,7 +2498,8 @@ function renderNeedsTaskItem(t) {
   if (t.needs) box.appendChild(htmlEl("div", t.needs_html, "needs-item-needs"));
   if (t.excerpt) box.appendChild(htmlEl("blockquote", t.excerpt_html, "needs-item-excerpt"));
 
-  for (const move of t.moves || []) {
+  const wf = workflowByName(t.workflow);
+  const renderNeedsMove = (move) => {
     const row = document.createElement("div");
     row.className = "move-row";
     const btn = document.createElement("button");
@@ -2528,7 +2528,10 @@ function renderNeedsTaskItem(t) {
       row.appendChild(renderNoteBoxStandalone(t.id, move.to, key, mandatory, renderNeedsYou));
     }
     if (ui.errorFor === key) row.appendChild(textEl("div", ui.errorText, "move-error"));
-    box.appendChild(row);
+    return row;
+  };
+  for (const g of buildMoveGroups(document, t.moves || [], wf ? wf.statuses : [], renderNeedsMove)) {
+    box.appendChild(g);
   }
   return box;
 }
