@@ -962,6 +962,19 @@ svg.transitions-overlay text.edge-label {
   text-align: left;
 }
 
+.needs-item-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5em;
+}
+
+.needs-item-head .focus-btn {
+  font-size: 0.85em;
+  padding: 0.1em 0.6em;
+  flex-shrink: 0;
+}
+
 .needs-item-detail {
   color: var(--text-muted);
   margin-bottom: 0.3em;

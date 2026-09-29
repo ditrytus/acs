@@ -22,6 +22,16 @@ status's own `agent.spawn` first, exactly as a transition into it would.
 Adopt: nothing; a coordinator rule that wakes found sessions by hand can
 be removed.
 
+## PLACEHOLDER_VERSION (2026-09-29) — ACS-141: a "Waiting for input" item carries a jump-to-window button
+
+Each item under "Waiting for input" in the Needs-you panel now has a
+"jump to window" button beside its task link. It raises that agent's own
+window without opening the drawer, and a refused jump shows its text under
+the item. An "Unwatched" item names an agent type and no task, so it has
+no button.
+
+Adopt: nothing; the page redraws on the next load.
+
 ## PLACEHOLDER_VERSION (2026-09-28) — ACS-138: the dashboard renders every workflow the way it renders the first: no compact mode
 
 Every workflow's graph now renders the same way: the same heading size,
