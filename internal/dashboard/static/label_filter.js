@@ -23,6 +23,28 @@ export function taskMatchesLabelFilter(task, filter) {
   return true;
 }
 
+// filterNeedsYou applies filter to the "Needs you" view: an item that
+// names a task (a waiting item, a question, an owned task) whose task in
+// tasks does not match leaves its section; an unwatched item names no
+// task and always stays. It returns the narrowed view and how many items
+// it dropped. The input view is not changed, and an empty filter returns
+// it as it is.
+export function filterNeedsYou(view, tasks, filter) {
+  if (!view || !filter || filter.size === 0) return { view, hidden: 0 };
+  const byID = new Map((tasks || []).map((t) => [t.id, t]));
+  let hidden = 0;
+  const keep = (items) =>
+    (items || []).filter((item) => {
+      const ok = taskMatchesLabelFilter(byID.get(item.id), filter);
+      if (!ok) hidden++;
+      return ok;
+    });
+  return {
+    view: { ...view, waiting: keep(view.waiting), questions: keep(view.questions), needs: keep(view.needs) },
+    hidden,
+  };
+}
+
 // boardLabelNames returns every distinct label name across tasks, sorted —
 // the union [availableFilterNames] narrows to what the (+) menu offers.
 export function boardLabelNames(tasks) {

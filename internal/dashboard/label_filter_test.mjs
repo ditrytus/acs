@@ -7,6 +7,7 @@
 import assert from "node:assert/strict";
 import {
   taskMatchesLabelFilter,
+  filterNeedsYou,
   boardLabelNames,
   boardLabelValues,
   availableFilterNames,
@@ -166,5 +167,35 @@ function assertFilterEqual(actual, expected) {
 
 // decodeLabelFilterParams skips a part with no ":" at all rather than guess.
 assert.equal(decodeLabelFilterParams(["noColonAtAll"]).size, 0);
+
+// --- filterNeedsYou ---------------------------------------------------------
+
+{
+  const tasks = [
+    { id: "T-1", labels: { area: "cli" } },
+    { id: "T-2", labels: { area: "web" } },
+  ];
+  const view = {
+    waiting: [{ id: "T-1" }, { id: "T-2" }],
+    unwatched: [{ agent: "dev" }],
+    questions: [{ id: "T-1" }, { id: "T-2" }],
+    needs: [{ id: "T-2" }],
+    assumptions: [{ id: "T-2" }],
+  };
+  const r = filterNeedsYou(view, tasks, filterOf([["area", ["cli"]]]));
+  assert.equal(r.hidden, 3, "T-2's waiting item, question and owned task");
+  assert.deepEqual(r.view.waiting, [{ id: "T-1" }]);
+  assert.deepEqual(r.view.questions, [{ id: "T-1" }]);
+  assert.deepEqual(r.view.needs, []);
+  assert.deepEqual(r.view.unwatched, view.unwatched, "unwatched items always show");
+  assert.equal(view.waiting.length, 2, "the input view is not changed");
+
+  const none = filterNeedsYou(view, tasks, filterOf([]));
+  assert.equal(none.hidden, 0);
+  assert.equal(none.view, view);
+
+  const all = filterNeedsYou(view, tasks, filterOf([["area", ["cli", "web"]]]));
+  assert.equal(all.hidden, 0, "nothing hidden when every task matches");
+}
 
 console.log("ok");

@@ -142,6 +142,8 @@ Each workflow's own graph sits under a heading bar (ACS-112): the workflow's nam
 
 ## Label filter
 
+The filter also narrows the "Needs you" panel: a `waiting` item, a `questions` item or a `needs` item whose task does not match is left out, and a line at the top of the panel reads "N hidden by the label filter", with a "clear" button. `unwatched` items name no task and always show. The tab title's count and the header's counts do not follow the filter.
+
 Under the header's own controls, a bar filters the picture by label, one name at a time (ACS-131). A (+) button opens a menu of the label names seen across the project's tasks (the union of every `labels` map from `GET /api/tasks`) that the filter does not already carry; the bar itself stays hidden while the board carries no label at all and the filter is empty.
 
 ![The (+) menu open, listing the two label names ("area", "prio") this project's tasks carry.](img/dashboard-label-filter-add-light.jpg)

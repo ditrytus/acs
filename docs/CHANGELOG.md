@@ -8,6 +8,16 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-09-29) — ACS-143: the label filter applies to the Needs-you panel
+
+The dashboard's label filter now also narrows the "Needs you" panel: a
+waiting item, a question or an owned task whose task does not match the
+filter is left out, and a line at the top of the panel says how many
+items the filter hides, with a "clear" link. Unwatched items always show.
+The tab title's count and the header's counts do not follow the filter.
+
+Adopt: nothing.
+
 ## PLACEHOLDER_VERSION (2026-09-29) — ACS-145: a note or answer box keeps keyboard focus and caret across redraws
 
 Fixed: in the dashboard, a note box, an answer box, the priority box and
