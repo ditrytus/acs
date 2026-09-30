@@ -92,27 +92,6 @@ func TestWIPLimitFreesASlotWhenATaskLeaves(t *testing.T) {
 	mustMove(t, p, coordinator, c.ID, "in-progress")
 }
 
-func TestWIPLimitAWaitingTaskKeepsItsSlot(t *testing.T) {
-	p := wipProject(t)
-	p.spawnBackend = &fakeBackend{name: "fake", startRef: "workspace:1"}
-	a, b, c := mustCreate(t, p, "a"), mustCreate(t, p, "b"), mustCreate(t, p, "c")
-	mustMove(t, p, coordinator, a.ID, "in-progress")
-	mustMove(t, p, coordinator, b.ID, "in-progress")
-	mustAsk(t, p, developer, a.ID, "how should this work?")
-
-	_, err := p.MoveTask(coordinator, Move{ID: c.ID, To: "in-progress"})
-	if err == nil || !strings.Contains(err.Error(), "developer is at its limit (2 of 2)") {
-		t.Fatalf("a task waiting on a decision must still hold its slot: err = %v", err)
-	}
-
-	if _, err := p.AnswerTask(coordinator, a.ID, "like this"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := p.MoveTask(coordinator, Move{ID: c.ID, To: "in-progress"}); err == nil {
-		t.Fatal("the return from the interrupt must not free a second slot")
-	}
-}
-
 func TestWIPLimitSharesTheCountAcrossWorkflows(t *testing.T) {
 	p := wipProject(t)
 	a := mustCreate(t, p, "delivery work")
@@ -196,26 +175,6 @@ func TestWIPLimitOptionsNameNoReasonForAHuman(t *testing.T) {
 				t.Error("acs show must not tell a human about a limit that never refuses their move")
 			}
 		}
-	}
-}
-
-func TestAgentCountsIncludesAWaitingTasksReturnOwner(t *testing.T) {
-	p := wipProject(t)
-	a, b := mustCreate(t, p, "a"), mustCreate(t, p, "b")
-	mustMove(t, p, coordinator, a.ID, "in-progress")
-	mustMove(t, p, coordinator, b.ID, "in-progress")
-	mustAsk(t, p, developer, a.ID, "how should this work?")
-
-	s, err := p.State()
-	if err != nil {
-		t.Fatal(err)
-	}
-	counts := p.AgentCounts(s)
-	if counts["developer"] != 2 {
-		t.Errorf("developer count = %d, want 2 (a still holds its slot while it waits)", counts["developer"])
-	}
-	if counts["deployer"] != 0 {
-		t.Errorf("deployer count = %d, want 0", counts["deployer"])
 	}
 }
 

@@ -1283,6 +1283,7 @@ function renderChip(task, status) {
     b.className = "interrupt-badge";
     b.textContent = kind === "decision" ? "?" : kind === "task" ? "\u23f8" : "\u23f8";
     b.title =
+      task.return_deferred ||
       task.open_question ||
       (task.waits_for && task.waits_for.length
         ? `waits for ${task.waits_for.join(", ")}`

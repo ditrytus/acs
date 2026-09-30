@@ -104,6 +104,9 @@ func showSessionsSection(p *board.Project, t *board.Task, paint painter) string 
 	if !t.WaitingSince.IsZero() {
 		fmt.Fprintf(&b, "waits for input in its window, since %s: %s\n", t.WaitingSince.UTC().Format("2006-01-02 15:04Z"), t.WaitingMessage)
 	}
+	if text := p.ReturnDeferredText(t); text != "" {
+		fmt.Fprintf(&b, "%s\n", text)
+	}
 	if len(t.BlockedBy) > 0 {
 		ids := make([]string, len(t.BlockedBy))
 		for i, id := range t.BlockedBy {
