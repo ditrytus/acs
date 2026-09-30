@@ -8,6 +8,20 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-09-30) — ACS-150: a typed wake is confirmed delivered
+
+`acs hook` accepts a new event, `turn-start`, and records
+`session.turn-started` (the first line of the prompt, at most 120
+characters); `acs wait` does not count it as waking. After `agent.spawn`
+types the wake into a found session, it waits up to 10 seconds for a
+`session.turn-started` from that session with the wake text. On cmux, if
+none comes and the text sits unsent in the input box, it sends one
+Enter and waits again. It reports "found and woken" only after the turn
+started; otherwise "found" with `wake_error` "wake not confirmed within
+10s", which the coordinator already treats as a wake error.
+
+Adopt: the hook drop-in gains a UserPromptSubmit line; run acs hooks install.
+
 ## PLACEHOLDER_VERSION (2026-09-30) — ACS-148: a found session is verified alive before agent.spawn reports it found
 
 The launcher script exports `ACS_HARNESS_PID`, and the `session.started`

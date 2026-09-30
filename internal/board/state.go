@@ -28,6 +28,7 @@ const (
 	TypeTaskLinked          = "task.linked"
 	TypeTaskLabeled         = "task.labeled"
 	TypeSessionStarted      = "session.started"
+	TypeSessionTurnStarted  = "session.turn-started"
 	TypeSessionStopped      = "session.stopped"
 	TypeSessionEnded        = "session.ended"
 	TypeSessionWaiting      = "session.waiting"
@@ -269,6 +270,16 @@ type SessionStarted struct {
 	Version    string    `json:"version,omitempty"`
 	PID        int       `json:"pid,omitempty"`
 	PIDStarted time.Time `json:"pid_started,omitzero"`
+}
+
+// SessionTurnStarted is the data of a session.turn-started event: a
+// harness's hook reported that a session on the task began a turn. Text is
+// the first line of the prompt, at most 120 characters. The event is quiet
+// for [Project.Wait]: a turn starting wakes nobody.
+type SessionTurnStarted struct {
+	SessionID string `json:"session_id,omitempty"`
+	Cwd       string `json:"cwd,omitempty"`
+	Text      string `json:"text,omitempty"`
 }
 
 // SessionStopped is the data of a session.stopped event: a harness's hook
@@ -1014,6 +1025,19 @@ func (s *State) apply(e eventlog.Event) error {
 			break // a project session's hook: nothing to fold onto a task
 		}
 		var d SessionStarted
+		if err := e.DecodeData(&d); err != nil {
+			return err
+		}
+		t, err := s.Task(e.Subject)
+		if err != nil {
+			return err
+		}
+		t.Events = append(t.Events, e)
+	case TypeSessionTurnStarted:
+		if e.Subject == "" {
+			break
+		}
+		var d SessionTurnStarted
 		if err := e.DecodeData(&d); err != nil {
 			return err
 		}

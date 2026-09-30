@@ -165,11 +165,17 @@ for the status the transition moves the task *into*, as one of its
 actions — see [Actions](profile-reference.md#actions) — and, unlike `acs
 spawn` itself, delivers a wake to a session it finds: a fixed pointer,
 "`ID` is now `STATUS`: read `acs show ID`", typed into the session's own
-window so an idle one starts a new turn with it. The action's own
-`action.ran` records "found and woken" once delivery succeeds, or plain
-"found" (with the failure on `wake_error`) once it does not — a backend
-with no way to type into a session at all (a plain terminal), or a
-delivery that itself failed — so a human or the coordinator still knows
+window so an idle one starts a new turn with it. Typing is not
+delivery, so the action then waits up to 10 seconds for a
+`session.turn-started` from that agent type on the task whose text is the
+pointer. If none comes and the backend can read the session's screen
+(cmux), it looks at the input box: when the pointer sits there unsent, it
+sends one bare Enter and waits 10 seconds again. The action's own
+`action.ran` records "found and woken" once the turn started, or plain
+"found" (with the failure on `wake_error`, for example "wake not
+confirmed within 10s") once it does not — a backend with no way to type
+into a session at all (a plain terminal), a delivery that itself failed,
+or a wake that no turn answered — so a human or the coordinator still knows
 to wake it by hand only when the action could not. The old reference,
 when finding the session changed what the log had, is still recorded
 alongside either way, as `spawn_prev_ref`. A task's automatic return from
@@ -253,10 +259,11 @@ a new project](start-a-project.md) for a full, real walkthrough, and
 ## Hooks
 
 A **hook** is a point in a harness's own lifecycle: a session starting, a
-turn ending, a session ending, or a session waiting for a human inside
+turn starting, a turn ending, a session ending, or a session waiting for a human inside
 its own window, for example at a permission prompt. `acs hook EVENT`
-records the matching ACS event — `session.started`, `session.stopped`,
-`session.ended` or `session.waiting` — reading the harness's own JSON
+records the matching ACS event — `session.started`,
+`session.turn-started`, `session.stopped`, `session.ended` or
+`session.waiting` — reading the harness's own JSON
 from standard input. With `ACS_BOARD` and `ACS_AGENT` both set, `acs
 hook` records the event exactly as before. `ACS_TASK` is optional: with
 it set, the event is about that task, as
@@ -295,6 +302,11 @@ does nothing, the same as always with nothing to go on.
 ended but did not remove its own record — a crash, a kill, or a machine
 that slept. It already sweeps a stale wait record the same way. See
 [A session resumed by hand](troubleshooting.md#a-session-resumed-by-hand).
+
+A `turn-start` hook records `session.turn-started`: the first line of the
+prompt that began the turn, at most 120 characters. A turn starting wakes
+nobody, so `acs wait` does not count the event as waking. `agent.spawn`
+reads it to confirm a wake (see [Spawning a session](#spawning-a-session)).
 
 ## Watching
 

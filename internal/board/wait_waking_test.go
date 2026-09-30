@@ -105,6 +105,8 @@ func TestClassifyEventTable(t *testing.T) {
 		{"session.unwatched", "", TypeSessionUnwatched, SessionUnwatched{SessionID: "s-1"}, true},
 		{"every other project-subject event", "", TypeProjectCreated, ProjectCreated{Name: "test"}, true},
 		{"session.started", "in-progress", TypeSessionStarted, SessionStarted{}, false},
+		{"session.turn-started, active task", "in-progress", TypeSessionTurnStarted, SessionTurnStarted{Text: "hello"}, false},
+		{"session.turn-started, no task", "", TypeSessionTurnStarted, SessionTurnStarted{Text: "hello"}, false},
 		{"task.linked", "in-progress", TypeTaskLinked, TaskLinked{Kind: "pr", URL: "https://example.invalid/1"}, false},
 		{"task.assumed", "in-progress", TypeTaskAssumed, TaskAssumed{Text: "assumed a default"}, false},
 		{"task.assumption-acked", "in-progress", TypeTaskAssumptionAcked, TaskAssumptionAcked{Sequences: []int{1}}, false},

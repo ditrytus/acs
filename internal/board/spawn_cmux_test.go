@@ -326,6 +326,46 @@ func TestCmuxBackendWake(t *testing.T) {
 	}
 }
 
+var _ WakeNudger = CmuxBackend{}
+
+func TestCmuxBackendNudge(t *testing.T) {
+	const msg = "T-1 is now in-progress: read acs show T-1"
+	for _, tc := range []struct {
+		name, screen string
+		wantSend     bool
+	}{
+		{"unsent in a bordered box", "history\n│ > " + msg + " │\n\n", true},
+		{"unsent above the status lines", "─────\n❯ " + msg + "\n─────\n  status\n  ⏵⏵ auto mode\n", true},
+		{"submitted: the text is in the history, the box is empty", "❯ " + msg + "\nworking...\n─────\n❯ \n─────\n  status\n", false},
+		{"nothing there", "idle\n", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var sends [][]string
+			b := CmuxBackend{run: func(_ context.Context, args ...string) (string, error) {
+				switch args[0] {
+				case "list-workspaces":
+					return `{"workspaces":[{"ref":"workspace:12","custom_title":"T-1 developer"}]}`, nil
+				case "read-screen":
+					return tc.screen, nil
+				}
+				sends = append(sends, args)
+				return "", nil
+			}}
+			got, err := b.Nudge(context.Background(), "workspace:12", "T-1 developer", msg)
+			if err != nil || got != tc.wantSend {
+				t.Fatalf("Nudge = %v, %v, want %v", got, err, tc.wantSend)
+			}
+			if tc.wantSend {
+				if len(sends) != 1 || strings.Join(sends[0], " ") != `send --workspace workspace:12 \n` {
+					t.Errorf("sent %v, want one bare Enter", sends)
+				}
+			} else if len(sends) != 0 {
+				t.Errorf("sent %v, want nothing", sends)
+			}
+		})
+	}
+}
+
 // TestCmuxBackendWakeFindsTheTitleUnderAnotherReference mirrors
 // [TestCmuxBackendFocusFindsTheTitleUnderAnotherReference]: ref's own row
 // carries another title, but title is still in the listing, under a

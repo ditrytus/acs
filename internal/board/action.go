@@ -600,7 +600,7 @@ func (p *Project) agentSpawnAction(a Actor, t *Task, to string) (ActionRan, []ac
 		return ActionRan{}, nil, err
 	}
 	if res.Reused {
-		return wakeReusedResult(t.ID, to, owner, b, res), nil, nil
+		return p.wakeReusedResult(t.ID, to, owner, b, res), nil, nil
 	}
 	spawned := "started"
 	if res.Restarted {
@@ -620,6 +620,14 @@ func wakePointer(id, status string) string {
 	return fmt.Sprintf("%s is now %s: read acs show %s", id, status, id)
 }
 
+// WakeConfirmTimeout is how long [Project.wakeReusedResult] waits for the
+// woken session to begin a turn with the wake pointer, both before and after
+// the backend's second net.
+const WakeConfirmTimeout = 10 * time.Second
+
+// wakeConfirmPoll is how often [Project.awaitTurnStarted] reads the log.
+const wakeConfirmPoll = 200 * time.Millisecond
+
 // wakeReusedResult builds agent.spawn's own action.ran result for res.Reused
 // (ACS-140): it delivers [wakePointer] to the session res names, through b's
 // own [Waker], and reports what happened. [NoneBackend] never has a real
@@ -628,7 +636,18 @@ func wakePointer(id, status string) string {
 // cannot be typed into headlessly), or one whose delivery itself fails,
 // records the failure on WakeError and leaves Spawned "found", unchanged
 // from before agent.spawn ever tried to wake anything.
-func wakeReusedResult(id, to, owner string, b Backend, res SpawnResult) ActionRan {
+//
+// Typing the pointer is not delivering it: a session that is mid-turn, or in
+// a state that swallows Enter, leaves the text unsent. So after Wake
+// returns, wakeReusedResult waits up to [WakeConfirmTimeout] for a
+// session.turn-started from owner on the task whose text is the pointer
+// ([Project.awaitTurnStarted]). Seeing it, Spawned is "found and woken". Not
+// seeing it, a b that is a [WakeNudger] gets one try: it reads the screen
+// and, if the pointer sits unsent, submits it; wakeReusedResult then waits
+// the same bound again. Still nothing: Spawned stays "found" and WakeError
+// says the wake was not confirmed, which [Project.classifyEvent] flags for
+// the coordinator like any other wake error.
+func (p *Project) wakeReusedResult(id, to, owner string, b Backend, res SpawnResult) ActionRan {
 	ran := ActionRan{Spawned: "found", SpawnRef: res.Ref, SpawnPrevRef: res.PrevRef}
 	if res.Backend == NoneBackendName {
 		ran.Spawned = "found, not woken (ACS_BACKEND=none)"
@@ -639,12 +658,77 @@ func wakeReusedResult(id, to, owner string, b Backend, res SpawnResult) ActionRa
 		ran.WakeError = fmt.Sprintf("%s cannot wake a session it only found", res.Backend)
 		return ran
 	}
-	if err := waker.Wake(context.Background(), res.Ref, sessionTitle(id, owner), wakePointer(id, to)); err != nil {
+	title, pointer := sessionTitle(id, owner), wakePointer(id, to)
+	after, err := p.lastSeq()
+	if err != nil {
 		ran.WakeError = err.Error()
 		return ran
 	}
-	ran.Spawned = "found and woken"
+	if err := waker.Wake(context.Background(), res.Ref, title, pointer); err != nil {
+		ran.WakeError = err.Error()
+		return ran
+	}
+	timeout := p.wakeConfirmTimeout
+	if timeout <= 0 {
+		timeout = WakeConfirmTimeout
+	}
+	seen, err := p.awaitTurnStarted(owner, id, pointer, after, timeout)
+	if err == nil && !seen {
+		if nudger, ok := b.(WakeNudger); ok {
+			var nudged bool
+			if nudged, err = nudger.Nudge(context.Background(), res.Ref, title, pointer); err == nil && nudged {
+				seen, err = p.awaitTurnStarted(owner, id, pointer, after, timeout)
+			}
+		}
+	}
+	switch {
+	case err != nil:
+		ran.WakeError = err.Error()
+	case !seen:
+		ran.WakeError = fmt.Sprintf("wake not confirmed within %s", timeout)
+	default:
+		ran.Spawned = "found and woken"
+	}
 	return ran
+}
+
+// lastSeq returns the sequence number of the log's last event, 0 for an
+// empty log.
+func (p *Project) lastSeq() (int, error) {
+	events, err := p.Log.ReadAll()
+	if err != nil {
+		return 0, p.explain(err)
+	}
+	if len(events) == 0 {
+		return 0, nil
+	}
+	return events[len(events)-1].Seq(), nil
+}
+
+// awaitTurnStarted polls the log for up to timeout for a session.turn-started
+// event after sequence number after, whose actor is agent, whose subject is
+// task and whose text is pointer. It reports whether it saw one.
+func (p *Project) awaitTurnStarted(agent, task, pointer string, after int, timeout time.Duration) (bool, error) {
+	deadline := time.Now().Add(timeout)
+	for {
+		events, err := p.Log.ReadAll()
+		if err != nil {
+			return false, p.explain(err)
+		}
+		for _, e := range events {
+			if e.Seq() <= after || e.ShortType() != TypeSessionTurnStarted || e.Actor != agent || e.Subject != task {
+				continue
+			}
+			var d SessionTurnStarted
+			if err := e.DecodeData(&d); err == nil && strings.Contains(d.Text, pointer) {
+				return true, nil
+			}
+		}
+		if !time.Now().Before(deadline) {
+			return false, nil
+		}
+		time.Sleep(min(wakeConfirmPoll, time.Until(deadline)))
+	}
 }
 
 // idParts splits a task ID into its lower-case prefix and its number, for
