@@ -8,6 +8,21 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-09-30) — ACS-147: a task waiting in an interrupt holds no slot
+
+A task that waits in an interrupt no longer counts against the limit of
+its agent type, so a chain of tasks that wait on each other cannot fill
+the limit and stop all work. The return of such a task is an entry into
+the status it asked from, and the limit checks it, except for a human's
+`acs answer`. When the limit refuses the return, the engine records a
+`task.return-deferred` event, the task stays in its interrupt, and
+`acs show` and the dashboard say "returns to STATUS when a AGENT slot
+frees". The engine runs the deferred returns, in order, after a command
+that leaves an owner's status and in each `acs poll` run.
+
+Adopt: nothing; a waiting task no longer holds a slot, and a deferred
+return records `task.return-deferred`.
+
 ## PLACEHOLDER_VERSION (2026-09-30) — ACS-146: task details are a tab beside Needs you, not a drawer over the page
 
 In the dashboard, the details of a selected task are a tab in the right

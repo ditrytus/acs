@@ -160,7 +160,9 @@ as a profile-declared transition into it would (see [Actions](profile-reference.
 a status whose owner is a task-scope agent type is started, or its session
 found and woken, without a human or the coordinator having to notice the
 task came back and act on it by hand. A return into a status a human or
-the coordinator owns runs nothing.
+the coordinator owns runs nothing. A return into a status whose owner is
+at its limit is deferred: see [Work-in-progress
+limits](#work-in-progress-limits).
 
 ## Approvals and staleness
 
@@ -200,6 +202,26 @@ naming them: "developer is at its limit (2 of 2): ACS-4, ACS-17." A move
 between two statuses the same owner holds does not change the count. The
 limit never refuses a human's move — a human can push the count over the
 limit, and no `--force` is necessary for that.
+
+A task that waits in an interrupt counts against nobody: it holds no
+slot, so a chain of tasks that wait on each other cannot fill the limit.
+Its return into the status it asked from is an entry, and the limit
+checks it for every actor except a human. The automatic return of a task
+interrupt (system) and `acs answer` by the coordinator are checked; a
+human's `acs answer` skips the limit, like every human move.
+
+When the limit refuses a return, the return is deferred, not lost. The
+task stays in its interrupt, and the engine records one
+`task.return-deferred` event with the refusal and, for an answer, the
+answer text. `acs show` says "returns to STATUS when a AGENT slot
+frees", and so does the interrupt badge of the task in the dashboard. The
+engine runs the deferred returns itself: after a command that commits and
+leaves the status of an agent type (a move, or `acs ask`), and in each
+`acs poll` run, it returns the deferred tasks of that owner in the order
+of their deferral, each through the `agent.spawn` of the status it
+returns to, until the limit refuses again. The ordinary `task.answered`
+event of that return carries a note that names the deferral. A waiting
+session keeps its window: the limit counts tasks, not sessions.
 
 ## Prompt composition
 

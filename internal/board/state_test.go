@@ -67,6 +67,7 @@ var eventTypeSubjectRules = map[string]eventTypeSubjectRule{
 	TypeTaskNoted:           {needsSubject: true},
 	TypeTaskAsked:           {needsSubject: true},
 	TypeTaskAnswered:        {needsSubject: true},
+	TypeTaskReturnDeferred:  {needsSubject: true},
 	TypeTaskEdited:          {needsSubject: true},
 	TypeTaskAssumed:         {needsSubject: true},
 	TypeTaskAssumptionAcked: {needsSubject: true},

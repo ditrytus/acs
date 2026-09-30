@@ -110,6 +110,7 @@ func (p *Project) Poll() (PollResult, error) {
 			break
 		}
 	}
+	p.runDeferredReturns()
 	return res, nil
 }
 
