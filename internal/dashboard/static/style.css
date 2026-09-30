@@ -729,7 +729,7 @@ body {
 
 /* The "jump to a window" button (D23, ACS-75): a small control at the end
    of a live, focusable session's own line, on the chip and repeated as a
-   plain button in the drawer's own session row. */
+   plain button in the task tab's own session row. */
 .focus-btn {
   font-size: 0.62em;
   line-height: 1.5;
@@ -749,7 +749,7 @@ body {
   flex-shrink: 0;
 }
 
-.drawer-sessions .focus-btn {
+.task-sessions .focus-btn {
   font-size: 0.85em;
   margin-left: 0.5em;
   padding: 0.1em 0.6em;
@@ -846,7 +846,7 @@ svg.transitions-overlay text.edge-label {
 /* #dependency-overlay lives inside #graphs (see [createDependencyOverlay]
    in app.js), sized in JS to that element's own scroll width and height,
    so it scrolls and clips with the graph area instead of the viewport.
-   Its z-index sits under Needs you, the drawer, the event dock and the
+   Its z-index sits under Needs you, the task tab, the event dock and the
    workflow heading bars (.workflow-bar), but above the (non-positioned)
    status boxes, which paint below any positioned element regardless. */
 #dependency-overlay {
@@ -879,7 +879,7 @@ svg.transitions-overlay text.edge-label {
   .graph .lanes { flex-wrap: wrap; }
 }
 
-/* Acting (ACS-74): buttons on the chip, the note box, force, the drawer and
+/* Acting (ACS-74): buttons on the chip, the note box, force, the task tab and
    the "Needs you" column. */
 
 #needs-you {
@@ -897,7 +897,7 @@ svg.transitions-overlay text.edge-label {
 }
 
 /* The column's own left edge, facing the graph — a drag handle the whole
-   height of the column (ACS-119), wired the same way as the drawer's own
+   height of the column (ACS-119), wired the same way as the task tab's own
    (ACS-105). It sits inside the column's own left padding, so it never
    overlaps its text. Hidden at phone width, with #needs-you below. */
 .needs-you-resize-handle {
@@ -1021,7 +1021,7 @@ svg.transitions-overlay text.edge-label {
   margin-top: 0.3em;
 }
 
-/* Move buttons: shared by the chip action panel, the drawer and the Needs
+/* Move buttons: shared by the chip action panel, the task tab and the Needs
    you column. */
 
 .move-list {
@@ -1162,83 +1162,65 @@ svg.transitions-overlay text.edge-label {
   color: var(--text);
 }
 
-/* The drawer. */
-
-#drawer-backdrop {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.35);
-  z-index: 9;
+/* The right column's tab strip (ACS-146): "Needs you (N)" and, while a task
+   is selected, its own tab with a close (x) that deselects it. */
+.right-tabs {
+  display: flex;
+  align-items: center;
+  gap: 0.3em;
+  margin-bottom: 0.8em;
+  border-bottom: 1px solid var(--border);
 }
 
-#drawer {
-  position: fixed;
-  top: 0;
-  right: 0;
-  bottom: var(--event-bar-height);
-  width: min(480px, 100vw);
-  overflow-y: auto;
-  background: var(--surface);
-  border-left: 1px solid var(--border);
-  box-shadow: -4px 0 16px rgba(0, 0, 0, 0.2);
-  z-index: 10;
-  padding: 1.2em;
+.right-tab {
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: none;
+  padding: 0.3em 0.6em;
+  font: inherit;
+  cursor: pointer;
+  color: var(--text-muted);
 }
 
-/* The drawer's left edge, a drag handle the whole height of the drawer
-   (ACS-105); it sits inside the drawer's own left padding, so it never
-   overlaps the drawer's text. Hidden at phone width, with #drawer below. */
-.drawer-resize-handle {
-  position: absolute;
-  top: 0;
-  left: 0;
-  bottom: 0;
-  width: 8px;
-  cursor: col-resize;
-  touch-action: none;
-  z-index: 1;
+.right-tab.active {
+  border-bottom-color: var(--accent);
+  color: var(--text);
+  font-weight: 600;
 }
 
-.drawer-resize-handle:hover,
-.drawer-resize-handle:active {
-  background: var(--accent);
-  opacity: 0.35;
-}
-
-.drawer-close {
-  position: absolute;
-  top: 0.8em;
-  right: 0.9em;
+.right-tab-close {
   border: none;
   background: none;
-  font-size: 1.4em;
+  font-size: 1.2em;
   line-height: 1;
   cursor: pointer;
   color: var(--text-muted);
 }
 
-.drawer-head {
+#task-content[hidden],
+#needs-you-content[hidden] { display: none; }
+
+.task-head {
   margin-bottom: 0.8em;
-  padding-right: 1.5em;
 }
 
-.drawer-id {
+.task-id {
   font-size: 0.85em;
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
 }
 
-.drawer-title {
+.task-title {
   margin: 0 0 0.2em;
   font-size: 1.1em;
 }
 
-.drawer-meta {
+.task-meta {
   color: var(--text-muted);
   font-size: 0.85em;
 }
 
-.drawer-body-human {
+.task-body-human {
   margin-bottom: 0.8em;
   padding: 0.6em 0.8em;
   border-radius: 0.4em;
@@ -1246,29 +1228,29 @@ svg.transitions-overlay text.edge-label {
   color: var(--owner-human-text);
 }
 
-.drawer-body-human p:first-child,
-.drawer-body p:first-child {
+.task-body-human p:first-child,
+.task-body p:first-child {
   margin-top: 0;
 }
 
-.drawer-body {
+.task-body {
   margin-bottom: 1em;
 }
 
-.drawer-body pre,
-.drawer-body-human pre {
+.task-body pre,
+.task-body-human pre {
   overflow-x: auto;
   background: var(--surface-alt);
   padding: 0.5em;
   border-radius: 0.3em;
 }
 
-.drawer-links {
+.task-links {
   margin-bottom: 0.8em;
   font-size: 0.85em;
 }
 
-.drawer-links a {
+.task-links a {
   color: var(--accent);
 }
 
@@ -1286,7 +1268,7 @@ svg.transitions-overlay text.edge-label {
   color: var(--accent);
 }
 
-.drawer-relations {
+.task-relations {
   margin-bottom: 0.8em;
   font-size: 0.85em;
 }
@@ -1309,7 +1291,7 @@ svg.transitions-overlay text.edge-label {
   text-decoration: underline;
 }
 
-.drawer-sessions {
+.task-sessions {
   margin-bottom: 0.8em;
 }
 
@@ -1318,7 +1300,7 @@ svg.transitions-overlay text.edge-label {
   margin-bottom: 0.2em;
 }
 
-.drawer-section-heading {
+.task-section-heading {
   margin: 1em 0 0.5em;
   font-size: 0.82em;
   text-transform: uppercase;
@@ -1326,13 +1308,13 @@ svg.transitions-overlay text.edge-label {
   color: var(--text-muted);
 }
 
-.drawer-priority {
+.task-priority {
   display: flex;
   align-items: center;
   gap: 0.4em;
 }
 
-.drawer-priority input {
+.task-priority input {
   width: 4em;
   font: inherit;
   padding: 0.2em 0.4em;
@@ -1342,15 +1324,15 @@ svg.transitions-overlay text.edge-label {
   color: var(--text);
 }
 
-.drawer-priority button,
-.drawer-note button {
+.task-priority button,
+.task-note button {
   font: inherit;
   font-size: 0.85em;
   padding: 0.2em 0.6em;
   cursor: pointer;
 }
 
-.drawer-note textarea {
+.task-note textarea {
   width: 100%;
   margin: 0.4em 0;
   font: inherit;
@@ -1363,7 +1345,7 @@ svg.transitions-overlay text.edge-label {
   resize: vertical;
 }
 
-.drawer-last-note {
+.task-last-note {
   color: var(--text-muted);
   font-size: 0.85em;
 }
@@ -1402,8 +1384,6 @@ svg.transitions-overlay text.edge-label {
     border-left: none;
     border-top: 1px solid var(--border);
   }
-  #drawer { width: 100vw; }
-  .drawer-resize-handle { display: none; }
   .needs-you-resize-handle { display: none; }
 }
 

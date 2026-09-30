@@ -56,7 +56,7 @@ func validEmoji(s string) bool {
 // emojiLabelName is the label [TaskEmoji] reads a task's own emoji from.
 const emojiLabelName = "emoji"
 
-// TaskEmoji returns the one emoji a task's chip, drawer header and
+// TaskEmoji returns the one emoji a task's chip, task tab header and
 // references show: the value of its own "emoji" label when [validEmoji]
 // accepts it, else a stable pick from [taskEmojiList] by a hash of id, the
 // same pattern [DefaultPort]-style code elsewhere in this project uses for

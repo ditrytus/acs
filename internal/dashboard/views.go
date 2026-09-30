@@ -276,9 +276,9 @@ type taskListItem struct {
 
 // A taskDetailView is the response of `GET /api/tasks/{id}` and of every
 // write endpoint that returns a task: a [board.TaskView] plus its body
-// rendered as safe HTML for the drawer, split at its own leading "For the
+// rendered as safe HTML for the task tab, split at its own leading "For the
 // human" section, if it has one (see [humanHeaderAndRest], [renderMarkdown]
-// — ACS-74), and every other free-text field the drawer shows, each beside
+// — ACS-74), and every other free-text field the task tab shows, each beside
 // its own rendered "_html" twin (ACS-106): the last note and each history
 // entry's own summary. History shadows [board.TaskView.History] with its
 // own rendered copy, [historyEntryView]. The page never renders Markdown,

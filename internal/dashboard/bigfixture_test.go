@@ -244,10 +244,10 @@ func bigFixture(t *testing.T) (*board.Project, string) {
 	hook(developer1, richTitle.ID, harness.HookSessionStart, harness.HookData{SessionID: "sess-1", Cwd: root})
 	note(developer1, richTitle.ID, "wiring the SVG overlay")
 	// A URL here also renders as a link in the event panel's own
-	// task.assumed summary, not only in the drawer's own assumption row.
+	// task.assumed summary, not only in the task tab's own assumption row.
 	assume(developer1, richTitle.ID, "assuming the profile never nests a workflow inside another, per https://example.com/acs-profile-schema")
 
-	// A cmux-backed session, so richTitle's own chip and drawer show the
+	// A cmux-backed session, so richTitle's own chip and task tab show the
 	// "jump to a window" button (D23, ACS-75): this pairs, by agent and
 	// position, with the hook session started above.
 	tick()
@@ -256,7 +256,7 @@ func bigFixture(t *testing.T) (*board.Project, string) {
 	})
 
 	// A second, plain-terminal session of a different agent, with no
-	// recorded backend: richTitle's own chip and drawer show two session
+	// recorded backend: richTitle's own chip and task tab show two session
 	// lines (ACS-125), only the first with a "jump to a window" button.
 	hook(reviewer1, richTitle.ID, harness.HookSessionStart, harness.HookData{SessionID: "sess-3", Cwd: root})
 
@@ -281,7 +281,7 @@ func bigFixture(t *testing.T) (*board.Project, string) {
 	hook(developer1, stopped.ID, harness.HookSessionStart, harness.HookData{SessionID: "sess-3", Cwd: root})
 	hook(developer1, stopped.ID, harness.HookStop, harness.HookData{SessionID: "sess-3", MessageTail: "took the 1600x1000 screenshot"})
 
-	stuckOnPermission := create(human, board.NewTask{Title: "add the force confirmation to the drawer", Type: "feature"})
+	stuckOnPermission := create(human, board.NewTask{Title: "add the force confirmation to the task tab", Type: "feature"})
 	move(coordinator, stuckOnPermission.ID, "new")
 	move(coordinator, stuckOnPermission.ID, "in-progress")
 	hook(developer1, stuckOnPermission.ID, harness.HookSessionStart, harness.HookData{SessionID: "sess-4", Cwd: root})

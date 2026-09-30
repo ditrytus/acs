@@ -15,17 +15,14 @@
 // write goes through the same JSON endpoints a script could call; this
 // file only builds the buttons.
 
-import { nextClickState } from "./selection.js";
+import { nextClickState, tabForSelection } from "./selection.js";
 import { notifyToggleView } from "./notify_toggle.js";
 import {
   wireResize,
-  DRAWER_MIN_WIDTH,
-  DRAWER_MAX_WIDTH_RATIO,
-  DRAWER_DEFAULT_WIDTH,
   NEEDS_YOU_MIN_WIDTH,
   NEEDS_YOU_MAX_WIDTH_RATIO,
   NEEDS_YOU_DEFAULT_WIDTH,
-} from "./drawer_resize.js";
+} from "./panel_resize.js";
 import { dashboardTitle } from "./tab_title.js";
 import { emojiPrefix } from "./emoji_prefix.js";
 import { keepFocus, keyFocus } from "./focus_keeper.js";
@@ -59,7 +56,7 @@ const state = {
   selectedId: null,
   selectedTask: null, // the full `GET /api/tasks/{id}` view of selectedId, once loaded
   allDeps: false,
-  drawerOpen: false,
+  rightTab: "needs", // what the right column shows: "needs" or "task" (ACS-146)
 
   // labelFilter is the label filter bar's own selection (ACS-131): a
   // Map<name, Set<value>>, in the order each name was added — the chip
@@ -147,8 +144,8 @@ function applyThemeOverride() {
 // applyDeepLinkOverride reads the same kind of query parameter [applyThemeOverride]
 // does, for the same reason: a reproducible screenshot, or a link that opens
 // straight to one task. select names a task to select once the first load
-// finishes (as if its chip had been clicked, which opens the drawer too —
-// drawer=0 keeps it closed instead); open_move names a transition of the
+// finishes (as if its chip had been clicked, which shows its tab in the
+// right column too); open_move names a transition of the
 // selected task whose note box to open (as if its "+ note" or "note…"
 // control had been clicked). None of these ever sends a request on their
 // own — only what a human's own later click sends does — so a link that
@@ -161,9 +158,6 @@ function applyDeepLinkOverride() {
   if (q.get("open_move")) {
     ui.noteFor = actionKey(select, q.get("open_move"));
     ui.noteText = "";
-  }
-  if (q.get("drawer") !== "0") {
-    state.drawerOpen = true;
   }
   rerenderSelectionUI();
 }
@@ -189,8 +183,8 @@ function applyEventDeepLinkOverride() {
 }
 
 // applyTaskHashSelection reads a "#task=ID" URL hash and selects that task,
-// the same as clicking its own chip does (scrolls to it, opens the
-// drawer): what a click on a task-link anchor leaves behind, one the
+// the same as clicking its own chip does (scrolls to it, shows its
+// tab): what a click on a task-link anchor leaves behind, one the
 // server renders into a task's body, a note, an assumption, a history
 // entry or an event's own summary wherever it finds a task ID in that text
 // (ACS-106). The browser's own same-page navigation to a "#" URL already
@@ -508,7 +502,7 @@ function renderNow() {
   renderHeader();
   redrawGraphArea();
   renderNeedsYou();
-  renderDrawer();
+  renderTaskTab();
   renderEventFilters();
   playFlip(oldRects);
 }
@@ -1323,24 +1317,19 @@ function renderChip(task, status) {
 }
 
 // sessionLineText is the wording one session's own line reads, on the chip
-// and in the drawer alike (ACS-125): "<agent> · <state>".
+// and in the task tab alike (ACS-125): "<agent> · <state>".
 function sessionLineText(line) {
   return `${line.agent} · ${SESSION_LABEL[line.state] || line.state}`;
 }
 
 // onChipClick is what a chip's click does: [nextClickState] decides
-// whether it selects id and opens the drawer, or — a second click on the
-// already-selected chip — clears the selection and closes it (ACS-99). It
-// never toggles through [selectTask] itself, so this mapping stays the one
-// place that decides it.
+// whether it selects id and shows its tab, or — a second click on the
+// already-selected chip — clears the selection and returns the column to
+// Needs you (ACS-99, ACS-146). It never toggles through [selectTask]
+// itself, so this mapping stays the one place that decides it.
 function onChipClick(id) {
   const next = nextClickState(state.selectedId, id);
   selectTask(next.selectedId, { toggle: false });
-  if (next.drawerOpen) {
-    openDrawer();
-  } else {
-    closeDrawer();
-  }
 }
 
 function makeBadge(text, cls) {
@@ -1354,7 +1343,7 @@ function makeBadge(text, cls) {
 // for taskID's own live session of agent: POST /api/sessions/focus {task,
 // agent}. tag is "span" for the chip's own badge — a real <button> cannot
 // nest inside the chip, which is itself a <button> — or "button" for the
-// drawer's own session row, which is not inside one.
+// task tab's own session row, which is not inside one.
 function renderFocusControl(taskID, agent, tag) {
   const el = document.createElement(tag);
   if (tag === "button") {
@@ -1417,7 +1406,7 @@ async function sendFocus(taskID, agent, el) {
     ui.focusErrorFor = null;
     ui.focusErrorText = "";
     redrawGraphArea();
-    renderDrawer();
+    renderTaskTab();
     renderProjectSessions();
     renderNeedsYou();
     return;
@@ -1426,20 +1415,20 @@ async function sendFocus(taskID, agent, el) {
   ui.focusErrorFor = key;
   ui.focusErrorText = body.error || "could not jump to the window.";
   redrawGraphArea();
-  renderDrawer();
+  renderTaskTab();
   renderProjectSessions();
   renderNeedsYou();
   focusErrorTimer = setTimeout(() => {
     ui.focusErrorFor = null;
     ui.focusErrorText = "";
     redrawGraphArea();
-    renderDrawer();
+    renderTaskTab();
     renderProjectSessions();
     renderNeedsYou();
   }, FOCUS_ERROR_MS);
 }
 
-// --- selection, keyboard nav & the drawer ---------------------------------
+// --- selection, keyboard nav & the task tab ---------------------------------
 
 // selectTask sets the selection to id, or clears it if id is already
 // selected and toggle is true (a chip click toggles; keyboard navigation
@@ -1448,15 +1437,17 @@ async function sendFocus(taskID, agent, el) {
 function selectTask(id, { toggle = true } = {}) {
   const next = toggle && state.selectedId === id ? null : id;
   state.selectedId = next;
+  state.rightTab = tabForSelection(next);
   state.selectedTask = null;
   resetActionUI();
   redrawGraphArea();
-  renderDrawer();
+  renderNeedsYou();
+  renderTaskTab();
   if (!next) return;
   refreshSelectedTask().then(() => {
     if (state.selectedId !== next) return; // selection moved on while this was in flight
     redrawGraphArea();
-    renderDrawer();
+    renderTaskTab();
   });
 }
 
@@ -1671,7 +1662,7 @@ function htmlEl(tag, html, cls) {
 // with its reason when the engine refuses it now; a triggered transition
 // instead shows "happens by itself"; the answer option (a task in a
 // decision interrupt) gets its own text box. allowForce adds the
-// drawer-only force control to each row.
+// task-tab-only force control to each row.
 function renderMoveList(task, opts) {
   const wrap = document.createElement("div");
   wrap.className = "move-list";
@@ -1795,7 +1786,7 @@ function renderNoteBox(task, tr, key, mandatory) {
   return box;
 }
 
-// renderForceToggle is the drawer-only "force" control beside a move
+// renderForceToggle is the task-tab-only "force" control beside a move
 // button: it opens a confirmation that repeats what force skips, by name,
 // before it sends {force: true}.
 function renderForceToggle(key) {
@@ -1878,7 +1869,7 @@ function renderAnswerRow(task) {
   return row;
 }
 
-// rerenderSelectionUI redraws the graph area, the drawer and the Needs you
+// rerenderSelectionUI redraws the graph area, the task tab and the Needs you
 // column from the current state, with no data refetch: for a UI-only
 // change, such as opening a note box, a force confirmation or a move going
 // pending, that never touches the server until its own button is pressed.
@@ -1891,7 +1882,7 @@ function rerenderSelectionUI() {
 
 function rerenderSelectionUINow() {
   redrawGraphArea();
-  renderDrawer();
+  renderTaskTab();
   renderNeedsYou();
 }
 
@@ -1956,33 +1947,22 @@ async function sendPriority(taskID, priority) {
   await loadAll();
 }
 
-// --- resizable panels: the drawer and the Needs you column --------------
+// --- the right column: its width, its tabs -----------------------------
 //
-// Both the drawer (ACS-105) and the Needs you column (ACS-119) let the
-// human drag an edge to choose a width, kept in localStorage like the
-// notifications choice: only a pixel number, never sent to the server.
-// [wireResize] (drawer_resize.js) wires the drag, the double-click reset
-// and the guarded storage for both, at each panel's own limits; it also
-// applies each panel's own initial width, and hands back that same apply
-// function so a later window resize (below) or, the drawer's own case, a
-// refresh that redraws an already-open drawer (renderDrawer) can call it
-// again without dropping the human's chosen width.
+// The right column (ACS-119) shows one of two tabs at a time: Needs you, or
+// the selected task's details (ACS-146). The human drags its inner edge to
+// choose one width for both, kept in localStorage like the notifications
+// choice: only a pixel number, never sent to the server. [wireResize]
+// (panel_resize.js) wires the drag, the double-click reset and the guarded
+// storage, and hands back its apply function so a later window resize can
+// call it again without dropping the human's chosen width.
 
-const DRAWER_WIDTH_STORAGE_KEY = "acs-dashboard-drawer-width";
 const NEEDS_YOU_WIDTH_STORAGE_KEY = "acs-dashboard-needs-you-width";
 
 // PHONE_BREAKPOINT must match the max-width in style.css's own phone-width
-// rule: below it, both panels keep their stacked, full-width layout with
-// no handle, so no stored or dragged width ever applies to either.
+// rule: below it, the column keeps its stacked, full-width layout with no
+// handle, so no stored or dragged width ever applies to it.
 const PHONE_BREAKPOINT = 900;
-
-const applyDrawerWidth = wireResize(document.getElementById("drawer-resize-handle"), document.getElementById("drawer"), {
-  min: DRAWER_MIN_WIDTH,
-  maxRatio: DRAWER_MAX_WIDTH_RATIO,
-  defaultPx: DRAWER_DEFAULT_WIDTH,
-  storageKey: DRAWER_WIDTH_STORAGE_KEY,
-  phoneBreakpoint: PHONE_BREAKPOINT,
-});
 
 const applyNeedsYouWidth = wireResize(document.getElementById("needs-you-resize-handle"), document.getElementById("needs-you"), {
   min: NEEDS_YOU_MIN_WIDTH,
@@ -1992,102 +1972,112 @@ const applyNeedsYouWidth = wireResize(document.getElementById("needs-you-resize-
   phoneBreakpoint: PHONE_BREAKPOINT,
 });
 
-function openDrawer() {
+// showTab switches what the column shows without touching the selection.
+function showTab(tab) {
+  if (tab === "task" && !state.selectedId) return;
+  state.rightTab = tab;
+  renderNeedsYou();
+  renderTaskTab();
+}
+
+// renderTabStrip draws the column's tab strip: "Needs you (N)" always, and
+// "<emoji> <task id>" while a task is selected.
+function renderTabStrip() {
+  const strip = document.getElementById("right-tabs");
+  strip.innerHTML = "";
+  const add = (tab, text, onClick) => {
+    const btn = textEl("button", text, "right-tab");
+    btn.type = "button";
+    btn.setAttribute("role", "tab");
+    btn.setAttribute("aria-selected", String(state.rightTab === tab));
+    if (state.rightTab === tab) btn.classList.add("active");
+    btn.addEventListener("click", onClick);
+    strip.appendChild(btn);
+    return btn;
+  };
+  add("needs", `Needs you (${needsYouCount()})`, () => showTab("needs"));
   if (!state.selectedId) return;
-  state.drawerOpen = true;
-  document.getElementById("drawer").hidden = false;
-  document.getElementById("drawer-backdrop").hidden = false;
-  renderDrawer();
+  const task = state.tasksById.get(state.selectedId);
+  const label = `${emojiPrefix(task && task.emoji)}${state.selectedId}`;
+  add("task", label, () => showTab("task"));
+  const close = textEl("button", "\u00d7", "right-tab-close");
+  close.type = "button";
+  close.setAttribute("aria-label", "close");
+  close.addEventListener("click", () => selectTask(null, { toggle: false }));
+  strip.appendChild(close);
 }
 
-function closeDrawer() {
-  state.drawerOpen = false;
-  document.getElementById("drawer").hidden = true;
-  document.getElementById("drawer-backdrop").hidden = true;
+// renderTaskTab is the task tab's one draw path, reached from a chip click,
+// a deep link (?select=), the keyboard, and every data refresh alike.
+function renderTaskTab() {
+  return keepFocus(document, renderTaskTabNow);
 }
 
-// renderDrawer is the drawer's one draw path, reached from a chip click, a
-// deep link (?select=), the keyboard, and every data refresh alike — so
-// applyDrawerWidth lives here, not in openDrawer alone, and a refresh that
-// leaves the drawer open never drops the human's own chosen width.
-function renderDrawer() {
-  return keepFocus(document, renderDrawerNow);
-}
+function renderTaskTabNow() {
+  renderTabStrip();
+  const showTask = state.rightTab === "task" && !!state.selectedId;
+  document.getElementById("needs-you-content").hidden = showTask;
+  const content = document.getElementById("task-content");
+  content.hidden = !showTask;
+  if (!showTask) return;
 
-function renderDrawerNow() {
-  const drawerEl = document.getElementById("drawer");
-  const backdropEl = document.getElementById("drawer-backdrop");
-  drawerEl.hidden = !state.drawerOpen;
-  backdropEl.hidden = !state.drawerOpen;
-  if (!state.drawerOpen) return;
-  applyDrawerWidth();
-
-  const content = document.getElementById("drawer-content");
   content.innerHTML = "";
   const task = state.selectedTask;
 
-  const closeBtn = document.createElement("button");
-  closeBtn.type = "button";
-  closeBtn.className = "drawer-close";
-  closeBtn.setAttribute("aria-label", "close");
-  closeBtn.textContent = "\u00d7";
-  closeBtn.addEventListener("click", closeDrawer);
-  content.appendChild(closeBtn);
-
   if (!task) {
-    content.appendChild(textEl("p", "loading\u2026", "drawer-loading"));
+    content.appendChild(textEl("p", "loading\u2026", "task-loading"));
     return;
   }
 
   const head = document.createElement("div");
-  head.className = "drawer-head";
-  head.appendChild(textEl("div", `${emojiPrefix(task.emoji)}${task.id}`, "drawer-id"));
-  head.appendChild(textEl("h2", task.title, "drawer-title"));
+  head.className = "task-head";
+  head.appendChild(textEl("div", `${emojiPrefix(task.emoji)}${task.id}`, "task-id"));
+  head.appendChild(textEl("h2", task.title, "task-title"));
   head.appendChild(
     textEl(
       "div",
       `${task.status} \u00b7 ${task.type}${task.owner ? " \u00b7 owner: " + task.owner : ""} \u00b7 since ${formatSince(task.since)}`,
-      "drawer-meta"
+      "task-meta"
     )
   );
   content.appendChild(head);
 
   if (task.body_human_html) {
     const box = document.createElement("div");
-    box.className = "drawer-body-human";
+    box.className = "task-body-human";
     box.innerHTML = task.body_human_html;
     content.appendChild(box);
   }
   if (task.body_html) {
     const box = document.createElement("div");
-    box.className = "drawer-body";
+    box.className = "task-body";
     box.innerHTML = task.body_html;
     content.appendChild(box);
   }
 
   if (task.links && Object.keys(task.links).length) {
-    content.appendChild(renderDrawerLinks(task.links));
+    content.appendChild(renderTaskLinks(task.links));
   }
 
-  const rel = renderDrawerRelations(task);
+  const rel = renderTaskRelations(task);
   if (rel) content.appendChild(rel);
 
   if (task.sessions && task.sessions.length) {
-    content.appendChild(renderDrawerSessions(task.id, task.sessions));
+    content.appendChild(renderTaskSessions(task.id, task.sessions));
   }
 
-  content.appendChild(textEl("h3", "Actions", "drawer-section-heading"));
+  content.appendChild(textEl("h3", "Actions", "task-section-heading"));
   content.appendChild(renderMoveList(task, { allowForce: true }));
 
-  content.appendChild(renderDrawerAssumptions(task));
-  content.appendChild(renderDrawerPriority(task));
-  content.appendChild(renderDrawerNote(task));
-  content.appendChild(renderDrawerHistory(task.history || []));
+  content.appendChild(renderTaskAssumptions(task));
+  content.appendChild(renderTaskPriority(task));
+  content.appendChild(renderTaskNote(task));
+  content.appendChild(renderTaskHistory(task.history || []));
 }
 
-function renderDrawerLinks(links) {
+function renderTaskLinks(links) {
   const box = document.createElement("div");
-  box.className = "drawer-links";
+  box.className = "task-links";
   for (const [kind, url] of Object.entries(links)) {
     const a = document.createElement("a");
     a.href = url;
@@ -2100,12 +2090,12 @@ function renderDrawerLinks(links) {
   return box;
 }
 
-function renderDrawerRelations(task) {
+function renderTaskRelations(task) {
   const blockedBy = task.blocked_by || [];
   const blocks = task.blocks || [];
   if (!blockedBy.length && !blocks.length) return null;
   const box = document.createElement("div");
-  box.className = "drawer-relations";
+  box.className = "task-relations";
   if (blockedBy.length) box.appendChild(relationRow("blocked by", blockedBy));
   if (blocks.length) box.appendChild(relationRow("blocks", blocks));
   return box;
@@ -2127,10 +2117,10 @@ function relationRow(label, ids) {
   return row;
 }
 
-function renderDrawerSessions(taskID, sessions) {
+function renderTaskSessions(taskID, sessions) {
   const box = document.createElement("div");
-  box.className = "drawer-sessions";
-  box.appendChild(textEl("h3", "Sessions", "drawer-section-heading"));
+  box.className = "task-sessions";
+  box.appendChild(textEl("h3", "Sessions", "task-section-heading"));
   const lines = chipSessionLines(sessions);
   sessions.forEach((s, i) => {
     const line = lines[i];
@@ -2148,13 +2138,13 @@ function renderDrawerSessions(taskID, sessions) {
   return box;
 }
 
-function renderDrawerAssumptions(task) {
+function renderTaskAssumptions(task) {
   const box = document.createElement("div");
-  box.className = "drawer-assumptions";
+  box.className = "task-assumptions";
   const open = (state.needsYou && state.needsYou.assumptions) || [];
   const mine = open.filter((a) => a.id === task.id);
   if (!mine.length) return box;
-  box.appendChild(textEl("h3", "Open assumptions", "drawer-section-heading"));
+  box.appendChild(textEl("h3", "Open assumptions", "task-section-heading"));
   for (const a of mine) {
     const row = document.createElement("div");
     row.className = "assumption-row";
@@ -2177,10 +2167,10 @@ function renderDrawerAssumptions(task) {
   return box;
 }
 
-function renderDrawerPriority(task) {
+function renderTaskPriority(task) {
   const box = document.createElement("div");
-  box.className = "drawer-priority";
-  box.appendChild(textEl("h3", "Priority", "drawer-section-heading"));
+  box.className = "task-priority";
+  box.appendChild(textEl("h3", "Priority", "task-section-heading"));
   const input = document.createElement("input");
   keyFocus(input, "priority:" + task.id);
   input.type = "number";
@@ -2208,13 +2198,13 @@ function renderDrawerPriority(task) {
   return box;
 }
 
-function renderDrawerNote(task) {
+function renderTaskNote(task) {
   const box = document.createElement("div");
-  box.className = "drawer-note";
-  box.appendChild(textEl("h3", "Notes", "drawer-section-heading"));
+  box.className = "task-note";
+  box.appendChild(textEl("h3", "Notes", "task-section-heading"));
   if (task.last_note) {
     const div = document.createElement("div");
-    div.className = "drawer-last-note";
+    div.className = "task-last-note";
     div.appendChild(document.createTextNode("last: "));
     div.appendChild(htmlEl("span", task.last_note_html));
     box.appendChild(div);
@@ -2239,10 +2229,10 @@ function renderDrawerNote(task) {
   return box;
 }
 
-function renderDrawerHistory(history) {
+function renderTaskHistory(history) {
   const box = document.createElement("div");
-  box.className = "drawer-history";
-  box.appendChild(textEl("h3", "History", "drawer-section-heading"));
+  box.className = "task-history";
+  box.appendChild(textEl("h3", "History", "task-section-heading"));
   const list = document.createElement("ul");
   list.className = "history-list";
   for (const e of [...history].reverse()) {
@@ -2283,7 +2273,9 @@ function renderNeedsYou() {
 }
 
 function renderNeedsYouNow() {
+  renderTabStrip();
   const aside = document.getElementById("needs-you-content");
+  aside.hidden = state.rightTab === "task" && !!state.selectedId;
   aside.innerHTML = "";
   aside.appendChild(textEl("h2", "Needs you", "needs-you-heading"));
   const full = state.needsYou;
@@ -2429,7 +2421,7 @@ function renderNeedsYouNow() {
 // renderAssumptionText builds one open assumption's own line — "#N actor:
 // text", with a link for a URL or a task ID in text ([linkify], ACS-106) —
 // shared by the "Needs you" column's own assumptions section and the
-// drawer's.
+// task tab's.
 function renderAssumptionText(a) {
   const span = document.createElement("span");
   span.className = "assumption-text";
@@ -2440,13 +2432,12 @@ function renderAssumptionText(a) {
 
 // focusTask selects a task from the Needs you column and highlights its
 // chip in the graph, per the acceptance criteria ("clicking an item
-// highlights its chip in the graph"); it also opens the drawer, since a
-// column item is rarely already visible without scrolling.
+// highlights its chip in the graph"); it also shows the task's tab, since a
+// column item's task tab replaces the column's own list.
 function focusTask(id) {
   selectTask(id, { toggle: false });
   const chip = chipElementById(id);
   if (chip) chip.scrollIntoView({ behavior: "smooth", block: "center" });
-  openDrawer();
 }
 
 function renderQuestionItem(q) {
@@ -2954,8 +2945,8 @@ function connectStream() {
   };
 }
 
-// --- keyboard: arrow keys move the selection, Enter opens the drawer,
-// Escape closes it -----------------------------------------------------
+// --- keyboard: arrow keys move the selection, Enter shows the task tab,
+// Escape deselects -----------------------------------------------------
 
 function orderedChipIds() {
   return Array.from(document.querySelectorAll(".chip[data-chip-id]")).map((el) => el.dataset.chipId);
@@ -2974,11 +2965,7 @@ function wireKeyboard() {
   document.addEventListener("keydown", (e) => {
     const tag = document.activeElement && document.activeElement.tagName;
     if (tag === "TEXTAREA" || tag === "INPUT") {
-      if (e.key === "Escape" && state.drawerOpen) {
-        e.preventDefault();
-        closeDrawer();
-      }
-      return; // never hijack typing in a note, answer or priority box
+      return; // never hijack typing in a note, answer or priority box, Escape included
     }
     switch (e.key) {
       case "ArrowRight":
@@ -2994,13 +2981,13 @@ function wireKeyboard() {
       case "Enter":
         if (state.selectedId) {
           e.preventDefault();
-          openDrawer();
+          showTab("task");
         }
         break;
       case "Escape":
-        if (state.drawerOpen) {
+        if (state.selectedId) {
           e.preventDefault();
-          closeDrawer();
+          selectTask(null, { toggle: false });
         }
         break;
     }
@@ -3017,11 +3004,9 @@ function wireControls() {
   document.getElementById("clear-selection").addEventListener("click", () => {
     selectTask(null, { toggle: false });
   });
-  document.getElementById("drawer-backdrop").addEventListener("click", closeDrawer);
   window.addEventListener("resize", debounce(() => {
     renderAllTransitionOverlays();
     drawDependencyOverlay();
-    if (state.drawerOpen) applyDrawerWidth();
     applyNeedsYouWidth();
   }, 150));
   window.addEventListener("hashchange", applyTaskHashSelection);

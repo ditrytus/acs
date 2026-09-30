@@ -7,7 +7,7 @@ import (
 
 // TestSelectionState runs selection_test.mjs under node: it checks
 // [nextClickState] (static/selection.js), the pure logic that maps a
-// chip's click to the next selection and drawer state (ACS-99). That logic
+// chip's click to the next selection and tab (ACS-99, ACS-146). That logic
 // touches no DOM, so node runs it directly, with no browser and no fake
 // document.
 func TestSelectionState(t *testing.T) {

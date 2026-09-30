@@ -1,11 +1,11 @@
 // focus_keeper.js: keeps keyboard focus and the caret in a text box across
-// a redraw. The page rebuilds the drawer, the chip panel, the Needs you
+// a redraw. The page rebuilds the task tab, the chip panel, the Needs you
 // column and the label filter from scratch, so the box the human types in
 // is a new element after each redraw. [keepFocus] runs a redraw and puts
 // focus back on the new box with the same key.
 //
 // A box carries data-focus-key, one key for the one box drawn in several
-// places. The container that draws it carries data-focus-scope (drawer,
+// places. The container that draws it carries data-focus-scope (task,
 // chip, needs, filter), so the same key in two containers stays apart.
 
 let depth = 0;

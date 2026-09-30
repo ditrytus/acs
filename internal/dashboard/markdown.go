@@ -18,7 +18,7 @@ import (
 // literal tags of its own — its own generated anchors included — so raw
 // HTML in a body — a <script> tag, an event handler attribute, a bare
 // "javascript:" — never renders as anything but escaped text. This is the
-// drawer's only source of "no HTML passed through" (ACS-74, ACS-106).
+// task tab's only source of "no HTML passed through" (ACS-74, ACS-106).
 func renderMarkdown(src string, l linker) string {
 	lines := strings.Split(strings.ReplaceAll(src, "\r\n", "\n"), "\n")
 	var b strings.Builder
@@ -178,7 +178,7 @@ func itemText(trimmed string) string {
 
 // humanHeaderAndRest splits body into its optional leading "For the human"
 // section — the first paragraph, when its own first line reads exactly
-// "For the human" — and the rest, so the drawer can show that part first,
+// "For the human" — and the rest, so the task tab can show that part first,
 // set apart from the rest of the body (a convention this project's own task
 // bodies already use; see the Working rules section of ACS-74's own body).
 // With no such leading line, header is "" and rest is body unchanged.

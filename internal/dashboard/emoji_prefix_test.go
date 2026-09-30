@@ -7,7 +7,7 @@ import (
 
 // TestEmojiPrefix runs emoji_prefix_test.mjs under node: it checks
 // [emojiPrefix] (static/emoji_prefix.js), the rule that puts a task's own
-// emoji in front of its ID — on a chip's own first line, the drawer's
+// emoji in front of its ID — on a chip's own first line, the task tab's
 // header, a "Needs you" item, and an event reference (ACS-126, ACS-133).
 // That logic touches no DOM, so node runs it directly, with no browser at
 // all.
