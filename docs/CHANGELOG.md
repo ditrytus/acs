@@ -8,6 +8,17 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-09-30) — ACS-146: task details are a tab beside Needs you, not a drawer over the page
+
+In the dashboard, the details of a selected task are a tab in the right
+column, beside "Needs you", and no longer a drawer over the page. Nothing
+covers the graph, so the workflows scroll while a task is open. A click on
+a chip selects it and shows its tab; a second click on it deselects it and
+returns the column to Needs you. The column has one width, and its drag
+handle resizes both tabs. The `drawer=0` query parameter is gone.
+
+Adopt: nothing; the stored drawer width is ignored.
+
 ## PLACEHOLDER_VERSION (2026-09-29) — ACS-144: move buttons are grouped by the status they lead to
 
 In the dashboard, the move buttons of a task (in the task details and in a

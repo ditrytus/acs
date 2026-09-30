@@ -46,17 +46,13 @@
 
 <div id="layout">
   <main id="graphs" data-focus-scope="chip"></main>
-  <aside id="needs-you" aria-label="Needs you">
+  <aside id="needs-you" aria-label="Needs you and task details">
     <div id="needs-you-resize-handle" class="needs-you-resize-handle" aria-hidden="true"></div>
+    <div id="right-tabs" class="right-tabs" role="tablist"></div>
     <div id="needs-you-content" data-focus-scope="needs"></div>
+    <div id="task-content" data-focus-scope="task" hidden></div>
   </aside>
 </div>
-
-<div id="drawer-backdrop" hidden></div>
-<aside id="drawer" hidden aria-label="task details">
-  <div id="drawer-resize-handle" class="drawer-resize-handle" aria-hidden="true"></div>
-  <div id="drawer-content" data-focus-scope="drawer"></div>
-</aside>
 
 <template id="chip-template">
   <button type="button" class="chip">

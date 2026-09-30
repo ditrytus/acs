@@ -316,7 +316,7 @@ session. Without `--port`, the port is a stable hash of the project
 name, into 7300-7999; if that port is taken, `acs` names `--port` as the
 fix. `--open` opens the URL in the browser. `Ctrl-C` stops it. `GET /`
 serves the page: the workflow drawn as a graph, tasks as chips, live;
-select a chip to open its drawer, with its move buttons and a task's
+select a chip to show its task tab, with its move buttons and a task's
 full detail, and see everything that needs a human in one column,
 updated as it happens — see
 [img/dashboard-picture-light-1600.png](img/dashboard-picture-light-1600.png) and

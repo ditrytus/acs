@@ -42,7 +42,7 @@ function world() {
   const doc = { activeElement: null, root: new El("body") };
   doc.querySelectorAll = (sel) => doc.root.querySelectorAll(sel);
   const scopes = {};
-  for (const name of ["drawer", "needs"]) {
+  for (const name of ["task", "needs"]) {
     const s = new El("div");
     s.setAttribute("data-focus-scope", name);
     doc.root.append(s);
@@ -61,51 +61,51 @@ function world() {
 {
   const { doc, scopes, box } = world();
   box(scopes.needs, "answer:T-1");
-  const old = box(scopes.drawer, "answer:T-1");
+  const old = box(scopes.task, "answer:T-1");
   old.focus();
   old.setSelectionRange(2, 4);
-  scopes.drawer.scrollTop = 30;
+  scopes.task.scrollTop = 30;
   keepFocus(doc, () => {
-    scopes.drawer.clear();
+    scopes.task.clear();
     scopes.needs.clear();
     box(scopes.needs, "answer:T-1");
-    box(scopes.drawer, "answer:T-1");
-    scopes.drawer.scrollTop = 0;
+    box(scopes.task, "answer:T-1");
+    scopes.task.scrollTop = 0;
   });
   const active = doc.activeElement;
   assert.notEqual(active, old);
-  assert.equal(active.parentElement, scopes.drawer, "same scope");
+  assert.equal(active.parentElement, scopes.task, "same scope");
   assert.equal(active.getAttribute("data-focus-key"), "answer:T-1");
   assert.deepEqual([active.selectionStart, active.selectionEnd], [2, 4]);
-  assert.equal(scopes.drawer.scrollTop, 30);
+  assert.equal(scopes.task.scrollTop, 30);
 }
 
 {
   const { doc, scopes, box } = world();
-  box(scopes.drawer, "note:T-1").focus();
+  box(scopes.task, "note:T-1").focus();
   keepFocus(doc, () => {
-    scopes.drawer.clear();
+    scopes.task.clear();
     doc.activeElement = null; // a removed element loses focus in a browser
-    box(scopes.drawer, "note:T-2");
+    box(scopes.task, "note:T-2");
   });
   assert.equal(doc.activeElement, null, "the key is gone: nothing takes focus");
 }
 
 {
   const { doc, scopes, box } = world();
-  const old = box(scopes.drawer, "note:T-1");
+  const old = box(scopes.task, "note:T-1");
   old.focus();
   keepFocus(doc, () => {
-    scopes.drawer.clear();
+    scopes.task.clear();
     doc.activeElement = null; // a removed element loses focus in a browser
-    keepFocus(doc, () => box(scopes.drawer, "note:T-1")); // a nested redraw
+    keepFocus(doc, () => box(scopes.task, "note:T-1")); // a nested redraw
   });
   assert.equal(doc.activeElement?.getAttribute("data-focus-key"), "note:T-1");
 }
 
 {
   const { doc, scopes, box } = world();
-  box(scopes.drawer, "note:T-1");
+  box(scopes.task, "note:T-1");
   keepFocus(doc, () => {});
   assert.equal(doc.activeElement, null, "nothing was focused, nothing is");
 }
