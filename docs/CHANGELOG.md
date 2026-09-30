@@ -8,6 +8,15 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-09-29) — ACS-144: move buttons are grouped by the status they lead to
+
+In the dashboard, the move buttons of a task (in the task details and in a
+Needs-you item) are grouped under a heading that names the status they
+lead to, in the workflow's status order. A button keeps the name of its
+transition.
+
+Adopt: nothing.
+
 ## PLACEHOLDER_VERSION (2026-09-29) — ACS-143: the label filter applies to the Needs-you panel
 
 The dashboard's label filter now also narrows the "Needs you" panel: a
