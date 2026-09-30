@@ -16,6 +16,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 	"unicode"
 
 	"gopkg.in/yaml.v3"
@@ -213,7 +214,10 @@ type Adopt struct {
 // of its context, if it has a way to at all — see
 // [harness.Harness.CompactAtEnv]. Questions is [QuestionsBoard] or
 // [QuestionsWindow]; the empty value means [QuestionsBoard]. See
-// [Agent.KeepsWindowQuestions].
+// [Agent.KeepsWindowQuestions]. StaleAfter is how long a task in a status
+// that this type owns may stay silent, with its session idle or gone, before
+// `acs wait` reports it stale; nil means [DefaultStaleAfter]. See
+// [Agent.StaleAfterOrDefault].
 type Agent struct {
 	Model      string `yaml:"model"`
 	Prompt     string `yaml:"prompt"`
@@ -226,10 +230,24 @@ type Agent struct {
 	CompactAt  *int   `yaml:"compact_at"`
 	Questions  string `yaml:"questions"`
 
+	StaleAfter *time.Duration `yaml:"stale_after"`
+
 	// dir is the directory of the profile file, among an extends chain,
 	// that last set this agent type: [Profile.AgentPromptPath] resolves
 	// Prompt against it.
 	dir string
+}
+
+// DefaultStaleAfter is the [Agent.StaleAfter] of a type that sets none.
+const DefaultStaleAfter = 20 * time.Minute
+
+// StaleAfterOrDefault returns a's StaleAfter, or [DefaultStaleAfter] if it
+// sets none.
+func (a Agent) StaleAfterOrDefault() time.Duration {
+	if a.StaleAfter == nil {
+		return DefaultStaleAfter
+	}
+	return *a.StaleAfter
 }
 
 // PromptModeReplace is the one known value of [Agent.PromptMode]: this
@@ -698,6 +716,9 @@ func (p *Profile) Validate() error {
 		}
 		if a.CompactAt != nil && (*a.CompactAt < 1 || *a.CompactAt > 100) {
 			add("agents.%s: compact_at must be a whole number from 1 to 100", name)
+		}
+		if a.StaleAfter != nil && *a.StaleAfter <= 0 {
+			add("agents.%s: stale_after must be a duration above zero, for example 20m", name)
 		}
 		if a.Questions != "" && !slices.Contains(QuestionsModes, a.Questions) {
 			add("agents.%s: questions %q is not known (known: %s)", name, a.Questions, strings.Join(QuestionsModes, ", "))

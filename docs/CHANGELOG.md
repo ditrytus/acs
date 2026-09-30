@@ -8,6 +8,17 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-09-30) — ACS-149: acs wait reports a stale task
+
+`acs wait` ends, and prints a `stale:` line, when a task in a status that
+a task-scope agent type owns has had no event for longer than that type's
+`stale_after` and its session is idle, ended, gone or absent. A session
+that is mid-turn is never stale. Each silence is reported once. `acs list
+--stale` lists the same tasks. The agent field `stale_after` is a
+duration; the default is `20m`.
+
+Adopt: optional; add `stale_after` per agent type to tune the 20m default.
+
 ## PLACEHOLDER_VERSION (2026-09-30) — ACS-148: a found session is verified alive before agent.spawn reports it found
 
 The launcher script exports `ACS_HARNESS_PID`, and the `session.started`

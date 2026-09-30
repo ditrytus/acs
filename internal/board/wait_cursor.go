@@ -59,7 +59,13 @@ func (p *Project) WriteCursor(agent string, seq int) error {
 	if err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(dir, ".cursor-*.tmp")
+	return writeFileAtomic(dir, p.cursorPath(agent), data)
+}
+
+// writeFileAtomic writes data to a temporary file in dir and renames it to
+// path, so a concurrent reader never sees a partial file.
+func writeFileAtomic(dir, path string, data []byte) error {
+	tmp, err := os.CreateTemp(dir, ".tmp-*")
 	if err != nil {
 		return err
 	}
@@ -72,7 +78,7 @@ func (p *Project) WriteCursor(agent string, seq int) error {
 		os.Remove(tmp.Name())
 		return err
 	}
-	if err := os.Rename(tmp.Name(), p.cursorPath(agent)); err != nil {
+	if err := os.Rename(tmp.Name(), path); err != nil {
 		os.Remove(tmp.Name())
 		return err
 	}
@@ -103,12 +109,16 @@ func (p *Project) CursorStatus(agent string) (seq int, ok bool, waiting int, wak
 
 // ResetCursor sets a's own wait cursor to seq, or, with clear true, removes
 // it, so the next plain `acs wait` of a's agent type behaves as if it had
-// never run. Only a human may reset a cursor: an agent type's cursor tracks
+// never run. It also forgets which stale tasks a wait already reported, so
+// the next wait reports each of them again. Only a human may reset a cursor: an agent type's cursor tracks
 // what its own sessions have been shown, and a session correcting its own
 // history would defeat the point of storing it.
 func (p *Project) ResetCursor(a Actor, seq int, clear bool) error {
 	if !a.IsHuman() {
 		return fmt.Errorf("only a human can reset a wait cursor; you are %s", a.Name)
+	}
+	if err := os.Remove(p.stalePath(a.Name)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
 	}
 	if clear {
 		err := os.Remove(p.cursorPath(a.Name))
