@@ -383,6 +383,16 @@ $ acs answer DEMO-1 "text, it is easier to debug"
 DEMO-1: awaiting-decision -> in-progress
 ```
 
+If the owner of that status is at its limit, and the actor is not a
+human, the answer is recorded and the return is deferred: the task stays
+in its interrupt until a slot frees. See [Work-in-progress
+limits](concepts.md#work-in-progress-limits).
+
+```
+$ acs answer DEMO-1 "text, it is easier to debug"
+DEMO-1: answer recorded; returns to in-progress when a developer slot frees
+```
+
 ## `acs note`
 
 ```

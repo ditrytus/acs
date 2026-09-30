@@ -18,6 +18,7 @@ const (
 	TypeTaskNoted           = "task.noted"
 	TypeTaskAsked           = "task.asked"
 	TypeTaskAnswered        = "task.answered"
+	TypeTaskReturnDeferred  = "task.return-deferred"
 	TypeTaskEdited          = "task.edited"
 	TypeTaskAssumed         = "task.assumed"
 	TypeTaskAssumptionAcked = "task.assumption-acked"
@@ -114,12 +115,31 @@ type TaskAsked struct {
 // Auto is `true` if the engine returned the task by itself, because the
 // task named in the same [TaskAsked.BlockedBy] got a done status.
 // Override is `true` if the coordinator did not answer, and a human did.
+//
+// Note is set when the return ran after an earlier [TaskReturnDeferred]: it
+// names the deferral.
 type TaskAnswered struct {
 	From     string `json:"from"`
 	To       string `json:"to"`
 	Answer   string `json:"answer,omitempty"`
 	Auto     bool   `json:"auto,omitempty"`
 	Override bool   `json:"override,omitempty"`
+	Note     string `json:"note,omitempty"`
+}
+
+// TaskReturnDeferred is the data of a task.return-deferred event. The task
+// waits in the interrupt status From, and its return to the status To was
+// refused because the owner of To is at its limit: Reason is the refusal.
+// Answer is the text of the answer that asked for the return, if there was
+// one. Auto is `true` if the engine tried the return by itself, because the
+// task that the task waits for got a done status. The task stays in From,
+// and the engine runs the return again when a slot frees.
+type TaskReturnDeferred struct {
+	From   string `json:"from"`
+	To     string `json:"to"`
+	Reason string `json:"reason"`
+	Answer string `json:"answer,omitempty"`
+	Auto   bool   `json:"auto,omitempty"`
 }
 
 // TaskEditText is the old and the new value of a text field that a
@@ -491,6 +511,10 @@ type Task struct {
 	ReturnTo  string // the status to return to, while an interrupt status is current
 	WaitingOn string // the task that a task interrupt waits for
 
+	// Deferred is the return that the limit refused and the engine runs
+	// again when a slot frees, nil if the task has none.
+	Deferred *DeferredReturn
+
 	// priorityTouched is true once task.created or task.edited has set the
 	// priority field, even to clear it. While it is false, [State.apply]
 	// bridges Priority from the latest "priority: N" note instead: the log
@@ -551,6 +575,17 @@ func (t *Task) Assumption(seq int) *Assumption {
 		}
 	}
 	return nil
+}
+
+// A DeferredReturn is a return from an interrupt status that a limit
+// refused: see [TaskReturnDeferred]. Seq is the sequence number of the event
+// of the first deferral, which gives the order in which the engine runs
+// deferred returns.
+type DeferredReturn struct {
+	Seq    int
+	Reason string
+	Answer string
+	Auto   bool
 }
 
 // clearWaiting resets the task's WaitingSince, WaitingAgent and
@@ -710,6 +745,7 @@ func (s *State) apply(e eventlog.Event) error {
 			return fmt.Errorf("task %s is in %s, not %s", t.ID, t.Status, d.From)
 		}
 		t.Status, t.Since, t.SinceSeq = d.To, e.Time, e.Seq()
+		t.Deferred = nil
 		t.Approvals = map[string]*taskApproval{}
 		t.clearWaiting()
 		t.Events = append(t.Events, e)
@@ -743,6 +779,7 @@ func (s *State) apply(e eventlog.Event) error {
 		}
 		t.Status, t.Since, t.SinceSeq = d.To, e.Time, e.Seq()
 		t.ReturnTo, t.WaitingOn = d.From, d.BlockedBy
+		t.Deferred = nil
 		t.Approvals = map[string]*taskApproval{}
 		t.clearWaiting()
 		if d.Question != "" {
@@ -763,8 +800,32 @@ func (s *State) apply(e eventlog.Event) error {
 		}
 		t.Status, t.Since, t.SinceSeq = d.To, e.Time, e.Seq()
 		t.ReturnTo, t.WaitingOn = "", ""
+		t.Deferred = nil
 		t.Approvals = map[string]*taskApproval{}
 		t.clearWaiting()
+		if d.Answer != "" {
+			t.LastNote = d.Answer
+		}
+		t.Events = append(t.Events, e)
+	case TypeTaskReturnDeferred:
+		var d TaskReturnDeferred
+		if err := e.DecodeData(&d); err != nil {
+			return err
+		}
+		t, err := s.Task(e.Subject)
+		if err != nil {
+			return err
+		}
+		if t.Status != d.From || t.ReturnTo != d.To {
+			return fmt.Errorf("task %s is in %s, waiting to return to %s, not %s to %s", t.ID, t.Status, t.ReturnTo, d.From, d.To)
+		}
+		if t.Deferred == nil {
+			t.Deferred = &DeferredReturn{Seq: e.Seq(), Auto: d.Auto}
+		}
+		t.Deferred.Reason = d.Reason
+		if d.Answer != "" {
+			t.Deferred.Answer = d.Answer
+		}
 		if d.Answer != "" {
 			t.LastNote = d.Answer
 		}

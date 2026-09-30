@@ -30,7 +30,13 @@ type TaskView struct {
 	BlockedBy []string  `json:"blocked_by,omitempty" yaml:"blocked_by,omitempty"`
 	Blocks    []string  `json:"blocks,omitempty" yaml:"blocks,omitempty"`
 	WaitsFor  []string  `json:"waits_for,omitempty" yaml:"waits_for,omitempty"`
-	LastNote  string    `json:"last_note,omitempty" yaml:"last_note,omitempty"`
+
+	// ReturnDeferred says that the task's return from its interrupt is
+	// deferred until a slot of the owner frees ([Task.Deferred]); empty
+	// when it is not.
+	ReturnDeferred string `json:"return_deferred,omitempty" yaml:"return_deferred,omitempty"`
+
+	LastNote string `json:"last_note,omitempty" yaml:"last_note,omitempty"`
 
 	// Links is the task's outside references, by kind, from acs link.
 	Links map[string]string `json:"links,omitempty" yaml:"links,omitempty"`
@@ -142,27 +148,28 @@ type HistoryEntry struct {
 func (p *Project) TaskView(s *State, t *Task, a *Actor) TaskView {
 	st := p.Status(t)
 	v := TaskView{
-		ID:        t.ID,
-		Title:     t.Title,
-		Type:      t.Type,
-		Workflow:  t.Workflow,
-		Status:    t.Status,
-		Category:  st.Category,
-		Priority:  t.Priority,
-		Owner:     st.Owner,
-		Since:     t.Since,
-		Workdir:   t.Workdir,
-		Branch:    t.Branch,
-		BlockedBy: append([]string(nil), t.BlockedBy...),
-		Blocks:    s.Blocks(t.ID),
-		WaitsFor:  p.openBlockers(s, t),
-		LastNote:  t.LastNote,
-		Links:     t.Links,
-		Labels:    t.Labels,
-		Emoji:     TaskEmoji(t.ID, t.Labels),
-		Sessions:  sessionViews(t),
-		Body:      t.Body,
-		History:   historyViews(t.Events),
+		ID:             t.ID,
+		Title:          t.Title,
+		Type:           t.Type,
+		Workflow:       t.Workflow,
+		Status:         t.Status,
+		Category:       st.Category,
+		Priority:       t.Priority,
+		Owner:          st.Owner,
+		Since:          t.Since,
+		Workdir:        t.Workdir,
+		Branch:         t.Branch,
+		BlockedBy:      append([]string(nil), t.BlockedBy...),
+		Blocks:         s.Blocks(t.ID),
+		WaitsFor:       p.openBlockers(s, t),
+		ReturnDeferred: p.ReturnDeferredText(t),
+		LastNote:       t.LastNote,
+		Links:          t.Links,
+		Labels:         t.Labels,
+		Emoji:          TaskEmoji(t.ID, t.Labels),
+		Sessions:       sessionViews(t),
+		Body:           t.Body,
+		History:        historyViews(t.Events),
 	}
 	p.fillPromptStates(v.Sessions, t.Status)
 	for i := range v.Sessions {
@@ -576,4 +583,14 @@ func sessionViewsOf(events []eventlog.Event) []SessionView {
 		out[i] = o.view
 	}
 	return out
+}
+
+// ReturnDeferredText says when the deferred return of t will run, or is ""
+// if t has no deferred return.
+func (p *Project) ReturnDeferredText(t *Task) string {
+	if t.Deferred == nil {
+		return ""
+	}
+	owner := p.Profile.Workflows[t.Workflow].Statuses[t.ReturnTo].Owner
+	return "returns to " + t.ReturnTo + " when a " + owner + " slot frees"
 }

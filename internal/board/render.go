@@ -234,6 +234,17 @@ func describe(e eventlog.Event, cut func(string) string) string {
 		if d.Answer != "" {
 			s += ": " + cut(cell(d.Answer))
 		}
+		if d.Note != "" {
+			s += " (" + cut(cell(d.Note)) + ")"
+		}
+		return s
+	case TypeTaskReturnDeferred:
+		var d TaskReturnDeferred
+		_ = e.DecodeData(&d)
+		s := fmt.Sprintf("%s deferred the return of **%s** %s → %s: %s", head, e.Subject, d.From, d.To, cut(cell(d.Reason)))
+		if d.Answer != "" {
+			s += " (answer: " + cut(cell(d.Answer)) + ")"
+		}
 		return s
 	case TypeTaskEdited:
 		var d TaskEdited

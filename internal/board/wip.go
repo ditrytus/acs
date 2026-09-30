@@ -8,24 +8,22 @@ import (
 )
 
 // wipOwner returns the agent type that task t currently counts against for
-// a [profile.Agent.Limit]: the owner of its current status, or, while it
-// waits in an interrupt, the owner of the status it will return to. A
-// waiting task keeps its slot, because [Project.AnswerTask] and the
-// automatic return both skip [Project.wipLimit].
+// a [profile.Agent.Limit]: the owner of its current status. A task that
+// waits in an interrupt counts against nobody, because it is not work
+// that an agent is doing. Its return into the status it asked from is an
+// entry, and [Project.wipLimit] checks it, except for a human's answer.
 func (p *Project) wipOwner(t *Task) string {
-	w := p.Profile.Workflows[t.Workflow]
 	if t.ReturnTo != "" {
-		return w.Statuses[t.ReturnTo].Owner
+		return ""
 	}
-	return w.Statuses[t.Status].Owner
+	return p.Profile.Workflows[t.Workflow].Statuses[t.Status].Owner
 }
 
 // AgentCounts returns, for each agent type that owns at least one task in
 // state s, how many tasks count against it right now: the same count
-// [wipLimit] checks a move against, including a task that waits in an
-// interrupt, which keeps the slot of the owner it will return to
-// ([Project.wipOwner]). A task with no owner (a human status, or an
-// interrupt with no [Project.wipOwner]) is not counted.
+// [wipLimit] checks a move against. A task with no owner (a human status,
+// or a task that waits in an interrupt) is not counted
+// ([Project.wipOwner]).
 func (p *Project) AgentCounts(s *State) map[string]int {
 	counts := map[string]int{}
 	for _, id := range s.Order {

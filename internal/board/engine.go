@@ -6,6 +6,7 @@ import (
 	"maps"
 	"regexp"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -374,6 +375,9 @@ func (p *Project) MoveTask(a Actor, m Move) (*Task, error) {
 	if actionErr != nil {
 		return nil, actionErr
 	}
+	if p.leavesOwner(w, t.Status, m.To) {
+		p.runDeferredReturns()
+	}
 	s, err = p.State()
 	if err != nil {
 		return nil, err
@@ -443,6 +447,11 @@ type returnSpawn struct {
 	sinceSeq int
 	ran      ActionRan
 	extras   []actionExtra
+
+	// deferReason is the limit's refusal, if the return cannot run now:
+	// then no agent.spawn ran, and [Project.appendReturns] records a
+	// [TaskReturnDeferred].
+	deferReason string
 }
 
 // planReturns finds every task in state s that waits on blocker through a
@@ -461,7 +470,12 @@ func (p *Project) planReturns(s *State, blocker string) []returnSpawn {
 	var out []returnSpawn
 	for _, id := range s.Order {
 		t := s.Tasks[id]
-		if t.WaitingOn != blocker {
+		if t.WaitingOn != blocker || t.Deferred != nil {
+			continue
+		}
+		w := p.Profile.Workflows[t.Workflow]
+		if err := p.wipLimit(s, t, w.Statuses[t.ReturnTo]); err != nil {
+			out = append(out, returnSpawn{taskID: t.ID, sinceSeq: t.SinceSeq, deferReason: err.Error()})
 			continue
 		}
 		ran, extras, _ := p.runAction(sys, t, "agent.spawn", t.ReturnTo)
@@ -489,6 +503,16 @@ func (p *Project) appendReturns(s *State, returns []returnSpawn) ([]eventlog.Eve
 	for _, rs := range returns {
 		wt, ok := s.Tasks[rs.taskID]
 		if !ok || wt.SinceSeq != rs.sinceSeq {
+			continue
+		}
+		if rs.deferReason != "" {
+			e, err := p.event(sys, TypeTaskReturnDeferred, rs.taskID, TaskReturnDeferred{
+				From: wt.Status, To: wt.ReturnTo, Reason: rs.deferReason, Auto: true,
+			})
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, e)
 			continue
 		}
 		for _, ex := range rs.extras {
@@ -877,6 +901,7 @@ func (p *Project) AskTask(a Actor, ak Ask) (*Task, error) {
 	if err != nil {
 		return nil, p.explain(err)
 	}
+	p.runDeferredReturns()
 	s, err := p.State()
 	if err != nil {
 		return nil, err
@@ -913,6 +938,13 @@ func (p *Project) AnswerTask(a Actor, id, text string) (*Task, error) {
 	override, err := checkRestrict(a, profile.Transition{To: t.ReturnTo, Restrict: profile.Actors{profile.ActorCoordinator}})
 	if err != nil {
 		return nil, err
+	}
+
+	if !a.IsHuman() {
+		w := p.Profile.Workflows[t.Workflow]
+		if limitErr := p.wipLimit(s, t, w.Statuses[t.ReturnTo]); limitErr != nil {
+			return p.deferReturn(a, t, text, limitErr)
+		}
 	}
 
 	ran, extras, actionErr := p.runAction(a, t, "agent.spawn", t.ReturnTo)
@@ -962,6 +994,121 @@ func (p *Project) AnswerTask(a Actor, id, text string) (*Task, error) {
 		return nil, err
 	}
 	return s.Task(id)
+}
+
+// deferReturn records that the limit refused the return of task t, which a
+// non-human actor answered with text: the answer is on the board, and the task
+// stays in its interrupt until [Project.runDeferredReturns] returns it.
+func (p *Project) deferReturn(a Actor, t *Task, text string, limitErr error) (*Task, error) {
+	sinceSeq := t.SinceSeq
+	_, err := p.transact(func(s *State) ([]eventlog.Event, error) {
+		cur, err := s.Task(t.ID)
+		if err != nil {
+			return nil, err
+		}
+		if cur.SinceSeq != sinceSeq {
+			return nil, fmt.Errorf("%s moved to %s while the answer ran; the answer is refused, try again", cur.ID, cur.Status)
+		}
+		e, err := p.event(a, TypeTaskReturnDeferred, cur.ID, TaskReturnDeferred{
+			From: cur.Status, To: cur.ReturnTo, Reason: limitErr.Error(), Answer: text,
+		})
+		return []eventlog.Event{e}, err
+	})
+	if err != nil {
+		return nil, p.explain(err)
+	}
+	s, err := p.State()
+	if err != nil {
+		return nil, err
+	}
+	return s.Task(t.ID)
+}
+
+// leavesOwner reports whether a move of a task in workflow w from status
+// from to status to leaves the status of an agent type that owns work: a
+// slot of that type may free.
+func (p *Project) leavesOwner(w *profile.Workflow, from, to string) bool {
+	owner := w.Statuses[from].Owner
+	return owner != "" && owner != w.Statuses[to].Owner
+}
+
+// runDeferredReturns runs, in deferral order, each return that a limit
+// refused earlier ([TaskReturnDeferred]) and that the limit now lets
+// through: agent.spawn of the status it returns to first, as
+// [Project.AnswerTask] does, then the ordinary task.answered, with a note
+// that names the deferral. A return that the limit still refuses stays
+// deferred, and so do all later returns to the same owner, which keeps their
+// order. It is best effort: a failed spawn is recorded, and the task stays
+// deferred for the next run. It runs after a command commits, never under
+// the log's lock.
+func (p *Project) runDeferredReturns() {
+	s, err := p.State()
+	if err != nil {
+		return
+	}
+	var ids []string
+	for _, id := range s.Order {
+		if s.Tasks[id].Deferred != nil {
+			ids = append(ids, id)
+		}
+	}
+	sort.SliceStable(ids, func(i, j int) bool { return s.Tasks[ids[i]].Deferred.Seq < s.Tasks[ids[j]].Deferred.Seq })
+	sys := Actor{Name: profile.ActorSystem}
+	full := map[string]bool{}
+	for _, id := range ids {
+		s, err := p.State()
+		if err != nil {
+			return
+		}
+		t, err := s.Task(id)
+		if err != nil || t.Deferred == nil {
+			continue
+		}
+		w := p.Profile.Workflows[t.Workflow]
+		owner := w.Statuses[t.ReturnTo].Owner
+		if full[owner] {
+			continue
+		}
+		if p.wipLimit(s, t, w.Statuses[t.ReturnTo]) != nil {
+			full[owner] = true
+			continue
+		}
+		ran, extras, actionErr := p.runAction(sys, t, "agent.spawn", t.ReturnTo)
+		sinceSeq, d := t.SinceSeq, *t.Deferred
+		_, _ = p.transact(func(s *State) ([]eventlog.Event, error) {
+			t, err := s.Task(id)
+			if err != nil || t.SinceSeq != sinceSeq || t.Deferred == nil {
+				return nil, err
+			}
+			if p.wipLimit(s, t, w.Statuses[t.ReturnTo]) != nil {
+				return nil, nil
+			}
+			var added []eventlog.Event
+			for _, ex := range extras {
+				e, err := p.event(sys, ex.Type, id, ex.Data)
+				if err != nil {
+					return nil, err
+				}
+				added = append(added, e)
+			}
+			e, err := p.event(sys, TypeActionRan, id, ran)
+			if err != nil {
+				return nil, err
+			}
+			added = append(added, e)
+			if actionErr != nil {
+				return added, nil
+			}
+			e, err = p.event(sys, TypeTaskAnswered, id, TaskAnswered{
+				From: t.Status, To: t.ReturnTo, Answer: d.Answer, Auto: d.Auto,
+				Note: fmt.Sprintf("returned after the deferral at #%d; a slot freed", d.Seq),
+			})
+			if err != nil {
+				return nil, err
+			}
+			return append(added, e), nil
+		})
+	}
 }
 
 // AssumeTask records a task.assumed event: an actor met a question with a
