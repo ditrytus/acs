@@ -258,11 +258,17 @@ type ActionRan struct {
 // SessionStarted is the data of a session.started event: a harness's hook
 // reported that a session on the task started. Version is the running
 // binary's own [version.Version], empty for an event a version of acs
-// before this field existed recorded.
+// before this field existed recorded. PID and PIDStarted identify the
+// harness process that ACS_HARNESS_PID names (the launcher script execs the
+// harness, so its own pid is the harness's) and the time the OS recorded as
+// its start; both are zero for a session that did not start from a launcher
+// script, and for an event an earlier version recorded.
 type SessionStarted struct {
-	SessionID string `json:"session_id,omitempty"`
-	Cwd       string `json:"cwd,omitempty"`
-	Version   string `json:"version,omitempty"`
+	SessionID  string    `json:"session_id,omitempty"`
+	Cwd        string    `json:"cwd,omitempty"`
+	Version    string    `json:"version,omitempty"`
+	PID        int       `json:"pid,omitempty"`
+	PIDStarted time.Time `json:"pid_started,omitzero"`
 }
 
 // SessionStopped is the data of a session.stopped event: a harness's hook

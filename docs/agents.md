@@ -121,6 +121,20 @@ later `session.ended` or `session.closed`, or one still within 10 minutes
 of starting with no hook event yet. If it finds one, it reports it as
 found, and starts nothing new.
 
+Before it reports a session as found, `acs spawn` and the `agent.spawn`
+action check that the harness still runs. The launcher script exports
+`ACS_HARNESS_PID`, its own pid; it execs the harness, so this is the
+harness's pid. The `session.started` hook event records that pid and the
+start time of the process (`pid`, `pid_started`). If the process is gone,
+or its pid now belongs to a process that started at another time,
+`acs spawn` records `session.ended` with the reason `gone` and a
+`session.closed`, closes the workspace it found, and starts a new
+session. `agent.spawn` reports this as `found dead, restarted`. The same
+rule applies to a workspace found by title with `instance: reuse`, when
+the log holds a pid for that agent. A session with no pid on record (one
+that an earlier version started, or one started by hand) is reported as
+found, as before.
+
 Only with no live session does `acs spawn` fall back to the backend. A
 status with `instance: reuse` looks for an existing session with the
 task's own title first, for one a human started by hand, or one the log

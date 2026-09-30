@@ -8,6 +8,16 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-09-30) — ACS-148: a found session is verified alive before agent.spawn reports it found
+
+The launcher script exports `ACS_HARNESS_PID`, and the `session.started`
+hook event records that pid and its start time. Before `acs spawn` or
+`agent.spawn` reports a session as found, it checks the pid. If the
+harness has exited, it records `session.ended` (reason `gone`), closes the
+workspace, and starts a new session; `agent.spawn` reports `found dead,
+restarted`.
+
+Adopt: nothing; sessions started before this version have no pid and are treated as before.
 ## PLACEHOLDER_VERSION (2026-09-30) — ACS-147: a task waiting in an interrupt holds no slot
 
 A task that waits in an interrupt no longer counts against the limit of

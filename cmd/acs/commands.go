@@ -654,6 +654,9 @@ func runSpawn(dir string, args []string) error {
 		return nil
 	}
 	verb := "started"
+	if res.Restarted {
+		verb = "found dead, restarted"
+	}
 	if res.Backend == board.NoneBackendName {
 		verb = "not started (ACS_BACKEND=none)"
 	}

@@ -291,6 +291,11 @@ type hookSession struct {
 	state      string
 	stateSince time.Time
 	message    string
+
+	// pid and pidStarted are the harness process that the session's
+	// session.started event recorded; both are zero when it recorded none.
+	pid        int
+	pidStarted time.Time
 }
 
 // hookSessions folds a task's session.started/stopped/ended/waiting events
@@ -304,12 +309,15 @@ func hookSessions(events []eventlog.Event) []*hookSession {
 		var (
 			id, state, message string
 			started            *time.Time
+			pid                int
+			pidStarted         time.Time
 		)
 		switch e.ShortType() {
 		case TypeSessionStarted:
 			var d SessionStarted
 			_ = e.DecodeData(&d)
 			id, state = d.SessionID, "started"
+			pid, pidStarted = d.PID, d.PIDStarted
 			when := e.Time
 			started = &when
 		case TypeSessionStopped:
@@ -336,6 +344,9 @@ func hookSessions(events []eventlog.Event) []*hookSession {
 		}
 		if started != nil {
 			hs.started = started
+		}
+		if pid > 0 {
+			hs.pid, hs.pidStarted = pid, pidStarted
 		}
 		hs.state, hs.stateSince, hs.message = state, e.Time, message
 	}
