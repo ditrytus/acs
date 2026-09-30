@@ -748,8 +748,8 @@ developer on project demo (from a session record; ACS_AGENT is not set in the en
 acs hook EVENT
 ```
 
-Records one harness hook event — `session-start`, `stop`, `session-end`
-or `waiting` — reading the harness's own JSON from standard input. Meant
+Records one harness hook event — `session-start`, `turn-start`, `stop`,
+`session-end` or `waiting` — reading the harness's own JSON from standard input. Meant
 to run from a hook dispatcher's drop-in, never by hand: it always exits
 0, so that a hook never stops or slows the session that calls it, and
 prints nothing in almost every case. The two exceptions: a watching
@@ -779,6 +779,7 @@ $ acs hooks status
 hook directory ~/.claude/local/hooks
 project root /tmp/demo
   SessionStart.d/50-acs.sh: installed
+  UserPromptSubmit.d/50-acs.sh: installed
   Stop.d/50-acs.sh: installed
   SessionEnd.d/50-acs.sh: installed
   Notification.d/50-acs.sh: installed

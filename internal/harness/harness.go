@@ -43,30 +43,49 @@ type Arg struct {
 	Literal bool
 }
 
-// A HookKind names one of the four lifecycle moments that `acs hook`
-// records: a session starting, a turn finishing, a session ending, or a
-// session waiting for a human in its own window. The engine defines what
+// A HookKind names one of the five lifecycle moments that `acs hook`
+// records: a session starting, a turn starting, a turn finishing, a session
+// ending, or a session waiting for a human in its own window. The engine defines what
 // each one means and which ACS event it writes; a harness maps its own hook
 // events onto them.
 type HookKind string
 
-// The four hook kinds that `acs hook` accepts.
+// The five hook kinds that `acs hook` accepts.
 const (
 	HookSessionStart HookKind = "session-start"
+	HookTurnStart    HookKind = "turn-start"
 	HookStop         HookKind = "stop"
 	HookSessionEnd   HookKind = "session-end"
 	HookWaiting      HookKind = "waiting"
 )
 
-// HookKinds returns the four hook kinds, in the order that `acs hooks
+// PromptMax is the most characters of a turn's prompt that [HookData.Prompt]
+// keeps.
+const PromptMax = 120
+
+// FirstLine returns the first line of prompt, cut to [PromptMax] characters
+// on a character boundary. A harness's ParseHook uses it to fill
+// [HookData.Prompt].
+func FirstLine(prompt string) string {
+	line, _, _ := strings.Cut(strings.TrimSpace(prompt), "\n")
+	line = strings.TrimSpace(line)
+	if r := []rune(line); len(r) > PromptMax {
+		return string(r[:PromptMax])
+	}
+	return line
+}
+
+// HookKinds returns the five hook kinds, in the order that `acs hooks
 // install` uses.
 func HookKinds() []HookKind {
-	return []HookKind{HookSessionStart, HookStop, HookSessionEnd, HookWaiting}
+	return []HookKind{HookSessionStart, HookTurnStart, HookStop, HookSessionEnd, HookWaiting}
 }
 
 // HookData is what the engine needs from one hook invocation, decoded from a
 // harness's own hook input. Reason is set only for [HookSessionEnd];
-// MessageTail only for [HookStop]. WaitMessage is set only for [HookWaiting],
+// MessageTail only for [HookStop]; Prompt only for [HookTurnStart], as the
+// first line of the prompt that began the turn, at most [PromptMax]
+// characters. WaitMessage is set only for [HookWaiting],
 // and only when the harness's own notification means that the session needs
 // a human: an empty WaitMessage tells the engine to record nothing, because
 // the harness classified the notification as not that. StartReason is set
@@ -79,6 +98,7 @@ type HookData struct {
 	Cwd         string
 	Reason      string
 	MessageTail string
+	Prompt      string
 	WaitMessage string
 	StartReason StartReason
 }

@@ -337,6 +337,8 @@ func hookEvent(kind harness.HookKind, data harness.HookData) (string, any, error
 	switch kind {
 	case harness.HookSessionStart:
 		return TypeSessionStarted, SessionStarted{SessionID: data.SessionID, Cwd: data.Cwd, Version: version.Version}, nil
+	case harness.HookTurnStart:
+		return TypeSessionTurnStarted, SessionTurnStarted{SessionID: data.SessionID, Cwd: data.Cwd, Text: data.Prompt}, nil
 	case harness.HookStop:
 		return TypeSessionStopped, SessionStopped{
 			SessionID:   data.SessionID,

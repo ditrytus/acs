@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ditrytus/acs/internal/harness"
 )
@@ -249,11 +250,138 @@ type fakeWakeBackend struct {
 	wakeRef, wakeTitle string
 	wakeMessage        string
 	wakeErr            error
+
+	// onWake, when set, runs inside Wake: a test scripts the woken session's
+	// turn-started hook here.
+	onWake func(message string)
 }
 
 func (f *fakeWakeBackend) Wake(_ context.Context, ref, title, message string) error {
 	f.wakeCalled, f.wakeRef, f.wakeTitle, f.wakeMessage = true, ref, title, message
+	if f.onWake != nil {
+		f.onWake(message)
+	}
 	return f.wakeErr
+}
+
+// fakeNudgeBackend adds the [WakeNudger] second net to [fakeWakeBackend].
+// unsent is what its fake screen shows; onNudge runs when Nudge submits.
+type fakeNudgeBackend struct {
+	fakeWakeBackend
+	unsent  bool
+	nudges  int
+	onNudge func(message string)
+}
+
+func (f *fakeNudgeBackend) Nudge(_ context.Context, _, _, message string) (bool, error) {
+	if !f.unsent {
+		return false, nil
+	}
+	f.nudges++
+	if f.onNudge != nil {
+		f.onNudge(message)
+	}
+	return true, nil
+}
+
+// spawnedResult moves task from review back to in-progress against a
+// found session and returns agent.spawn's action.ran.
+func spawnedResult(t *testing.T, p *Project, b interface{ setFound() }, task *Task) ActionRan {
+	t.Helper()
+	mustMove(t, p, coordinator, task.ID, "in-progress")
+	mustMove(t, p, developer, task.ID, "review")
+	if err := p.RecordHook(developer, task.ID, harness.HookSessionEnd, harness.HookData{SessionID: "s-1"}); err != nil {
+		t.Fatal(err)
+	}
+	b.setFound()
+	moved, err := p.MoveTask(human, Move{ID: task.ID, To: "in-progress"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var last *ActionRan
+	for _, e := range moved.Events {
+		var d ActionRan
+		if e.ShortType() == TypeActionRan && e.DecodeData(&d) == nil && d.Action == "agent.spawn" {
+			last = &d
+		}
+	}
+	if last == nil {
+		t.Fatal("no action.ran event for agent.spawn")
+	}
+	return *last
+}
+
+func (f *fakeBackend) setFound() { f.findFound, f.findRef = true, "workspace:1" }
+
+// turnStarted records the turn-started hook of the developer's session for
+// the wake pointer message.
+func turnStarted(t *testing.T, p *Project, task, message string) {
+	t.Helper()
+	if err := p.RecordHook(developer, task, harness.HookTurnStart, harness.HookData{SessionID: "s-1", Prompt: message}); err != nil {
+		t.Error(err)
+	}
+}
+
+// TestWakeIsConfirmedByTurnStart is ACS-150's acceptance criterion 1: the
+// three outcomes of the confirmation, with a fake backend and a scripted log.
+func TestWakeIsConfirmedByTurnStart(t *testing.T) {
+	t.Run("turn started within the bound", func(t *testing.T) {
+		p := agentSpawnProject(t)
+		task := mustCreate(t, p, "work")
+		b := &fakeNudgeBackend{fakeWakeBackend: fakeWakeBackend{fakeBackend: fakeBackend{name: "fake", startRef: "workspace:1"}}}
+		b.onWake = func(m string) { turnStarted(t, p, task.ID, m) }
+		p.spawnBackend = b
+		got := spawnedResult(t, p, &b.fakeBackend, task)
+		if got.Spawned != "found and woken" || got.WakeError != "" || b.nudges != 0 {
+			t.Errorf("got %+v, nudges %d, want found and woken with no nudge", got, b.nudges)
+		}
+	})
+	t.Run("unsent on screen: one Enter, then confirmed", func(t *testing.T) {
+		p := agentSpawnProject(t)
+		task := mustCreate(t, p, "work")
+		b := &fakeNudgeBackend{fakeWakeBackend: fakeWakeBackend{fakeBackend: fakeBackend{name: "fake", startRef: "workspace:1"}}, unsent: true}
+		b.onNudge = func(m string) { turnStarted(t, p, task.ID, m) }
+		p.wakeConfirmTimeout = 300 * time.Millisecond
+		p.spawnBackend = b
+		got := spawnedResult(t, p, &b.fakeBackend, task)
+		if got.Spawned != "found and woken" || got.WakeError != "" || b.nudges != 1 {
+			t.Errorf("got %+v, nudges %d, want found and woken after one nudge", got, b.nudges)
+		}
+	})
+	t.Run("unsent on screen: Enter does not help", func(t *testing.T) {
+		p := agentSpawnProject(t)
+		task := mustCreate(t, p, "work")
+		b := &fakeNudgeBackend{fakeWakeBackend: fakeWakeBackend{fakeBackend: fakeBackend{name: "fake", startRef: "workspace:1"}}, unsent: true}
+		p.wakeConfirmTimeout = 300 * time.Millisecond
+		p.spawnBackend = b
+		got := spawnedResult(t, p, &b.fakeBackend, task)
+		if got.Spawned != "found" || !strings.Contains(got.WakeError, "wake not confirmed") || b.nudges != 1 {
+			t.Errorf("got %+v, nudges %d, want found, a WakeError and exactly one nudge", got, b.nudges)
+		}
+	})
+	t.Run("nothing on screen, nothing in the log", func(t *testing.T) {
+		p := agentSpawnProject(t)
+		task := mustCreate(t, p, "work")
+		b := &fakeNudgeBackend{fakeWakeBackend: fakeWakeBackend{fakeBackend: fakeBackend{name: "fake", startRef: "workspace:1"}}}
+		p.wakeConfirmTimeout = 300 * time.Millisecond
+		p.spawnBackend = b
+		got := spawnedResult(t, p, &b.fakeBackend, task)
+		if got.Spawned != "found" || !strings.Contains(got.WakeError, "wake not confirmed") || b.nudges != 0 {
+			t.Errorf("got %+v, nudges %d, want found and a WakeError with no nudge", got, b.nudges)
+		}
+	})
+	t.Run("a turn with another text does not confirm", func(t *testing.T) {
+		p := agentSpawnProject(t)
+		task := mustCreate(t, p, "work")
+		b := &fakeWakeBackend{fakeBackend: fakeBackend{name: "fake", startRef: "workspace:1"}}
+		b.onWake = func(string) { turnStarted(t, p, task.ID, "something else") }
+		p.wakeConfirmTimeout = 300 * time.Millisecond
+		p.spawnBackend = b
+		got := spawnedResult(t, p, &b.fakeBackend, task)
+		if got.Spawned != "found" || got.WakeError == "" {
+			t.Errorf("got %+v, want found with a WakeError", got)
+		}
+	})
 }
 
 // TestAgentSpawnActionWakesAFoundSession is ACS-140's own acceptance
@@ -265,6 +393,7 @@ func TestAgentSpawnActionWakesAFoundSession(t *testing.T) {
 	b := &fakeWakeBackend{fakeBackend: fakeBackend{name: "fake", startRef: "workspace:1"}}
 	p.spawnBackend = b
 	task := mustCreate(t, p, "work")
+	b.onWake = func(m string) { turnStarted(t, p, task.ID, m) }
 
 	mustMove(t, p, coordinator, task.ID, "in-progress")
 	mustMove(t, p, developer, task.ID, "review")

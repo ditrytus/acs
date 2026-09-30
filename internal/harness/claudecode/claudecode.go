@@ -237,6 +237,7 @@ func (claudeCode) DetectSession(getenv func(string) string) (string, bool) {
 // directory: for example "SessionStart" names SessionStart.d in each.
 var hookDirs = map[harness.HookKind]string{
 	harness.HookSessionStart: "SessionStart",
+	harness.HookTurnStart:    "UserPromptSubmit",
 	harness.HookStop:         "Stop",
 	harness.HookSessionEnd:   "SessionEnd",
 	harness.HookWaiting:      "Notification",
@@ -307,6 +308,7 @@ type claudeHookInput struct {
 	Message              string `json:"message"`
 	NotificationType     string `json:"notification_type"`
 	Source               string `json:"source"`
+	Prompt               string `json:"prompt"`
 }
 
 // startReasons maps Claude Code's own SessionStart source values to
@@ -350,6 +352,9 @@ const notificationTypeNeedsHuman = "permission_prompt"
 // recognize leaves StartReason at its zero value, which [harness.HookData]'s
 // own doc treats the same as [harness.StartNew].
 //
+// For [harness.HookTurnStart], Prompt is the first line of the hook input's
+// own prompt field, cut by [harness.FirstLine].
+//
 // For [harness.HookStop], the last assistant message comes from the hook
 // input's own last_assistant_message field, confirmed present by capturing a
 // real Claude Code Stop hook's payload. If a future or older Claude Code
@@ -372,6 +377,8 @@ func (claudeCode) ParseHook(kind harness.HookKind, stdin []byte) (harness.HookDa
 		data.StartReason = startReasons[in.Source]
 	case harness.HookSessionEnd:
 		data.Reason = in.Reason
+	case harness.HookTurnStart:
+		data.Prompt = harness.FirstLine(in.Prompt)
 	case harness.HookStop:
 		data.MessageTail = in.LastAssistantMessage
 		if data.MessageTail == "" && in.TranscriptPath != "" {

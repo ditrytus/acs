@@ -355,6 +355,14 @@ func describe(e eventlog.Event, cut func(string) string) string {
 			s += ": " + cut(d.Cwd)
 		}
 		return s
+	case TypeSessionTurnStarted:
+		var d SessionTurnStarted
+		_ = e.DecodeData(&d)
+		s := fmt.Sprintf("%s started a turn on **%s**", head, e.Subject)
+		if d.Text != "" {
+			s += ": " + cut(cell(d.Text))
+		}
+		return s
 	case TypeSessionStopped:
 		var d SessionStopped
 		_ = e.DecodeData(&d)

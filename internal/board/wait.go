@@ -323,7 +323,7 @@ func (p *Project) countWakingIn(s *State, tail []eventlog.Event, caller string) 
 // whose status category is active or whose status is an interrupt; a
 // session.stopped that [Project.stoppedIsWaking] finds so; session.unwatched
 // and every other event with no task at all. Every other kind is quiet:
-// session.started, a passed check.ran or action.ran (including agent.spawn's
+// session.started, session.turn-started, a passed check.ran or action.ran (including agent.spawn's
 // own "found and woken", and its "found, not woken (ACS_BACKEND=none)" on
 // [NoneBackend], which never has a real session for anyone to wake by
 // hand), task.linked, task.assumed, an assumption acknowledgement, a prompt
@@ -334,6 +334,8 @@ func (p *Project) classifyEvent(s *State, e eventlog.Event, caller string) bool 
 		return false
 	}
 	switch e.ShortType() {
+	case TypeSessionTurnStarted:
+		return false
 	case TypeTaskMoved, TypeTaskAsked, TypeTaskAnswered, TypeTaskCreated,
 		TypeSessionWaiting, TypeSessionUnwatched:
 		return true

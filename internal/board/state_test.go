@@ -89,6 +89,7 @@ var eventTypeSubjectRules = map[string]eventTypeSubjectRule{
 	TypeSessionSpawned:     {data: SessionSpawned{Agent: "coordinator", Name: "s", Backend: "b", Ref: "r"}},
 	TypeSessionClosed:      {data: SessionClosed{Backend: "b", Ref: "r", Result: CloseClosed}},
 	TypeSessionStarted:     {data: SessionStarted{}},
+	TypeSessionTurnStarted: {data: SessionTurnStarted{}},
 	TypeSessionStopped:     {data: SessionStopped{}},
 	TypeSessionEnded:       {data: SessionEnded{}},
 	TypeSessionWaiting:     {data: SessionWaiting{Message: "waiting"}},
