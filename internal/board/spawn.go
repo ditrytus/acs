@@ -27,6 +27,11 @@ var lookPath = exec.LookPath
 // [chooseBackend].
 const backendEnvVar = "ACS_BACKEND"
 
+// HarnessPIDEnv names the environment variable that the launcher script sets
+// to its own pid. The script execs the harness, so the pid is the
+// harness's; the SessionStart hook records it on session.started.
+const HarnessPIDEnv = "ACS_HARNESS_PID"
+
 // PromptDir is the directory, relative to the project root, where Spawn
 // writes the prompt and launcher files it hands to a new session. It is
 // added to .gitignore next to [LogFile] and [BoardFile].
@@ -475,6 +480,11 @@ type SpawnResult struct {
 	Resumed   bool
 	SessionID string
 
+	// Restarted is true when [Project.decideAndSpawn] found a session whose
+	// harness process had exited, closed it, and started a new one; the
+	// Ref is the new session's.
+	Restarted bool
+
 	// Note is a non-fatal, informational message about how Start decided
 	// to start this session, "" when there is nothing to say: for example,
 	// the project's own live session has no workspace the backend can find
@@ -514,6 +524,14 @@ const sessionLiveTimeout = 10 * time.Minute
 // spawn record for an agent and the nth hook session for it are the same
 // session.
 func liveSession(events []eventlog.Event, agent string, now time.Time) (ref string, live bool) {
+	ref, live, _ = liveSessionHook(events, agent, now)
+	return ref, live
+}
+
+// liveSessionHook is [liveSession], and also returns the hook session that
+// the live spawn record matched, nil when the session has sent no hook
+// event yet.
+func liveSessionHook(events []eventlog.Event, agent string, now time.Time) (ref string, live bool, hook *hookSession) {
 	var spawns []*spawnRecord
 	for _, sp := range spawnRecords(events) {
 		if sp.Agent == agent {
@@ -521,11 +539,11 @@ func liveSession(events []eventlog.Event, agent string, now time.Time) (ref stri
 		}
 	}
 	if len(spawns) == 0 {
-		return "", false
+		return "", false, nil
 	}
 	last := spawns[len(spawns)-1]
 	if last.Closed {
-		return "", false
+		return "", false, nil
 	}
 
 	var hooks []*hookSession
@@ -536,14 +554,14 @@ func liveSession(events []eventlog.Event, agent string, now time.Time) (ref stri
 	}
 	if i := len(spawns) - 1; i < len(hooks) {
 		if hooks[i].state == "ended" {
-			return "", false
+			return "", false, nil
 		}
-		return last.Ref, true
+		return last.Ref, true, hooks[i]
 	}
 	if now.Sub(last.spawnedAt) < sessionLiveTimeout {
-		return last.Ref, true
+		return last.Ref, true, nil
 	}
-	return "", false
+	return "", false, nil
 }
 
 // projectEvents returns the events of events whose subject is empty: a
@@ -729,20 +747,33 @@ func (p *Project) decideAndSpawn(ctx context.Context, a Actor, b Backend, t *Tas
 	}
 
 	if !forceNew {
+		var events []eventlog.Event
 		if task, err := s.Task(t.ID); err == nil {
-			if ref, live := liveSession(task.Events, plan.Agent, p.Log.Now()); live {
-				res.Reused, res.Ref = true, ref
-				return res, nil
+			events = task.Events
+			if ref, live, hook := liveSessionHook(events, plan.Agent, p.Log.Now()); live {
+				if !p.harnessGone(hook) {
+					res.Reused, res.Ref = true, ref
+					return res, nil
+				}
+				if err := p.closeDeadSession(a, t.ID, b, ref, hook, plan); err != nil {
+					return SpawnResult{}, err
+				}
+				res.Restarted = true
 			}
 		}
 
 		w := p.Profile.Workflows[t.Workflow]
-		if w.Statuses[t.Status].Instance == "reuse" {
+		if w.Statuses[t.Status].Instance == "reuse" && !res.Restarted {
 			ref, found, err := b.Find(ctx, plan.Title)
 			if err != nil {
 				return SpawnResult{}, fmt.Errorf("looking for an existing session: %w", err)
 			}
-			if found {
+			if found && p.harnessGone(lastHookWithProcess(events, plan.Agent)) {
+				if err := p.closeDeadSession(a, t.ID, b, ref, nil, plan); err != nil {
+					return SpawnResult{}, err
+				}
+				res.Restarted = true
+			} else if found {
 				res.Reused, res.Ref = true, ref
 				if prev := lastOpenSessionRef(s, t.ID, plan.Agent); prev != "" && prev != ref {
 					res.PrevRef = prev
@@ -772,6 +803,65 @@ func (p *Project) decideAndSpawn(ctx context.Context, a Actor, b Backend, t *Tas
 		return SpawnResult{}, err
 	}
 	return res, nil
+}
+
+// harnessGone reports whether hook recorded a harness process that no
+// longer runs: the process is gone, or the pid now belongs to a process that
+// started at another time. It is false for a nil hook, and for one that
+// recorded no process (a session from a version before the pid, or one that
+// no launcher script started), and when the lookup itself fails: those
+// sessions are treated as alive, as they were before the check existed.
+func (p *Project) harnessGone(hook *hookSession) bool {
+	if hook == nil || hook.pid <= 0 || hook.pidStarted.IsZero() {
+		return false
+	}
+	started, ok, err := p.processStartTime(hook.pid)
+	if err != nil {
+		return false
+	}
+	return !ok || !started.Equal(hook.pidStarted)
+}
+
+// lastHookWithProcess returns the last hook session of agent in events that
+// recorded a harness process, nil if there is none.
+func lastHookWithProcess(events []eventlog.Event, agent string) *hookSession {
+	var last *hookSession
+	for _, hs := range hookSessions(events) {
+		if hs.agent == agent && hs.pid > 0 {
+			last = hs
+		}
+	}
+	return last
+}
+
+// closeDeadSession closes the workspace ref, whose harness has exited, so
+// that one title never names two workspaces, and records that in the log.
+// With hook set, it records a session.ended with the reason "gone" for that
+// hook session first, under the agent's own name, so that [liveSession] and
+// the dashboard agree the session is over; without it, the log already has
+// an end for the session (or none at all) and nothing more is needed. It
+// then records the session.closed that [Project.agentsClose] records too.
+func (p *Project) closeDeadSession(a Actor, taskID string, b Backend, ref string, hook *hookSession, plan SpawnPlan) error {
+	result, err := b.Close(context.Background(), ref, plan.Title)
+	if err != nil {
+		return fmt.Errorf("closing %s's session %s, whose harness has exited: %w", plan.Agent, ref, err)
+	}
+	_, err = p.transact(func(s *State) ([]eventlog.Event, error) {
+		var out []eventlog.Event
+		if hook != nil {
+			e, err := p.event(Actor{Name: plan.Agent, Session: hook.id}, TypeSessionEnded, taskID, SessionEnded{SessionID: hook.id, Reason: "gone"})
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, e)
+		}
+		e, err := p.event(a, TypeSessionClosed, taskID, SessionClosed{Backend: b.Name(), Ref: ref, Result: result})
+		if err != nil {
+			return nil, err
+		}
+		return append(out, e), nil
+	})
+	return p.explain(err)
 }
 
 // recordSpawned appends the session.spawned event for the session that
@@ -940,6 +1030,7 @@ func launcherScript(plan SpawnPlan) (string, error) {
 	for _, k := range sortedKeys(env) {
 		fmt.Fprintf(&b, "export %s=%s\n", k, shQuote(env[k]))
 	}
+	fmt.Fprintf(&b, "export %s=$$\n", HarnessPIDEnv)
 	b.WriteString("exec")
 	for _, a := range argv {
 		if a.Literal {

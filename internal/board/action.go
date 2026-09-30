@@ -603,6 +603,9 @@ func (p *Project) agentSpawnAction(a Actor, t *Task, to string) (ActionRan, []ac
 		return wakeReusedResult(t.ID, to, owner, b, res), nil, nil
 	}
 	spawned := "started"
+	if res.Restarted {
+		spawned = "found dead, restarted"
+	}
 	if res.Backend == NoneBackendName {
 		spawned = "not started (ACS_BACKEND=none)"
 	}

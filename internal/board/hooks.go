@@ -3,6 +3,8 @@ package board
 import (
 	"errors"
 	"fmt"
+	"os"
+	"strconv"
 	"time"
 
 	"github.com/ditrytus/acs/internal/eventlog"
@@ -274,6 +276,9 @@ func (p *Project) RecordHook(a Actor, task string, kind harness.HookKind, data h
 		if typ == "" {
 			return nil, nil
 		}
+		if started, ok := hdata.(SessionStarted); ok {
+			hdata = p.withHarnessProcess(started)
+		}
 		e, err := p.event(a, typ, task, hdata)
 		if err != nil {
 			return nil, err
@@ -300,6 +305,28 @@ func (p *Project) RecordUnwatched(a Actor) error {
 		return []eventlog.Event{e}, nil
 	})
 	return p.explain(err)
+}
+
+// withHarnessProcess returns started with the harness process that
+// ACS_HARNESS_PID names, and the start time the OS recorded for it. It
+// leaves started as it is when the variable is not set, is not a pid, or
+// names a process that no longer exists: a session that a launcher script
+// did not start has no process to record.
+func (p *Project) withHarnessProcess(started SessionStarted) SessionStarted {
+	getenv := p.getenv
+	if getenv == nil {
+		getenv = os.Getenv
+	}
+	pid, err := strconv.Atoi(getenv(HarnessPIDEnv))
+	if err != nil || pid <= 0 {
+		return started
+	}
+	t, ok, err := p.processStartTime(pid)
+	if err != nil || !ok {
+		return started
+	}
+	started.PID, started.PIDStarted = pid, t
+	return started
 }
 
 // hookEvent returns the ACS event type and data that kind and data map to.
