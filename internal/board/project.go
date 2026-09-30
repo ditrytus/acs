@@ -214,6 +214,11 @@ type Project struct {
 	// test sets it to make agents.close reach a fake [Backend] instead.
 	backendByName func(name string) (Backend, error)
 
+	// wakeConfirmTimeout overrides [WakeConfirmTimeout] for agent.spawn's
+	// wake confirmation. Zero keeps the default; tests set it to run a
+	// short time limit.
+	wakeConfirmTimeout time.Duration
+
 	// spawnBackend overrides [DefaultBackend] for the agent.spawn action.
 	// Nil (the default) keeps the real machine choice; a test sets it to
 	// make agent.spawn reach a fake [Backend] instead.

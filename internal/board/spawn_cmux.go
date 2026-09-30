@@ -297,23 +297,87 @@ func (c CmuxBackend) bundleID() string {
 // workspace and a real harness session, while building this, confirmed
 // both.
 func (c CmuxBackend) Wake(ctx context.Context, ref, title, message string) error {
-	listing, err := c.listWorkspacesJSON(ctx)
+	target, err := c.wakeTarget(ctx, ref, title)
 	if err != nil {
 		return err
 	}
-	target := ref
-	if !titleMatches(listing.titleAt(ref), title) {
-		switch matches := listing.refsByTitle(title); len(matches) {
-		case 0:
-			return fmt.Errorf("%w: no workspace is titled %q", ErrNotThisSession, title)
-		case 1:
-			target = matches[0]
-		default:
-			return fmt.Errorf("%w: %q titles more than one workspace (%s)", ErrNotThisSession, title, strings.Join(matches, ", "))
-		}
-	}
 	_, err = c.run(ctx, "send", "--workspace", target, message+`\n`)
 	return err
+}
+
+// wakeTarget returns the workspace that is title's own session: ref when its
+// row carries title, else the one row the listing gives title.
+func (c CmuxBackend) wakeTarget(ctx context.Context, ref, title string) (string, error) {
+	listing, err := c.listWorkspacesJSON(ctx)
+	if err != nil {
+		return "", err
+	}
+	if titleMatches(listing.titleAt(ref), title) {
+		return ref, nil
+	}
+	switch matches := listing.refsByTitle(title); len(matches) {
+	case 0:
+		return "", fmt.Errorf("%w: no workspace is titled %q", ErrNotThisSession, title)
+	case 1:
+		return matches[0], nil
+	default:
+		return "", fmt.Errorf("%w: %q titles more than one workspace (%s)", ErrNotThisSession, title, strings.Join(matches, ", "))
+	}
+}
+
+// Nudge is the second net for [CmuxBackend.Wake]: it reads the screen of
+// the workspace Wake typed into and, if the harness's input box still holds
+// message ([inputHolds]), sends a bare Enter once (`cmux send` with `\n`). A
+// message that the harness did not submit stays in the box; a submitted one
+// leaves it.
+// It resolves title the way Wake does, so it never touches a session that
+// is not title's own.
+func (c CmuxBackend) Nudge(ctx context.Context, ref, title, message string) (bool, error) {
+	target, err := c.wakeTarget(ctx, ref, title)
+	if err != nil {
+		return false, err
+	}
+	screen, err := c.run(ctx, "read-screen", "--workspace", target)
+	if err != nil {
+		return false, err
+	}
+	if !inputHolds(screen, message) {
+		return false, nil
+	}
+	if _, err := c.run(ctx, "send", "--workspace", target, `\n`); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// inputHolds reports whether the harness's input box on screen holds the
+// start of message. The box is the last line that begins with a prompt
+// marker ("❯" or ">"), inside or outside a border: the harness prints status
+// lines below it, and a submitted message is in the history above it, not
+// in the box. Only the start of message is compared, since a long message
+// wraps in a narrow window.
+func inputHolds(screen, message string) bool {
+	lines := strings.Split(screen, "\n")
+	for i := len(lines) - 1; i >= 0; i-- {
+		line := strings.TrimLeft(lines[i], " \t│|")
+		if rest, ok := strings.CutPrefix(line, "❯"); ok {
+			return promptHolds(rest, message)
+		}
+		if rest, ok := strings.CutPrefix(line, ">"); ok {
+			return promptHolds(rest, message)
+		}
+	}
+	return false
+}
+
+// promptHolds reports whether the input text rest begins with the start of
+// message.
+func promptHolds(rest, message string) bool {
+	head := []rune(message)
+	if len(head) > 30 {
+		head = head[:30]
+	}
+	return strings.HasPrefix(strings.TrimSpace(rest), string(head))
 }
 
 // Confirm reads ref's screen, retrying a few times: a workspace that was

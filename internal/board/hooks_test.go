@@ -1,6 +1,7 @@
 package board
 
 import (
+	"encoding/json"
 	"fmt"
 	"maps"
 	"os"
@@ -207,6 +208,36 @@ func TestHookRecordsSessionEndedWithReason(t *testing.T) {
 	}
 	var d SessionEnded
 	if err := last.DecodeData(&d); err != nil || d.Reason != "other" {
+		t.Errorf("data = %+v, %v", d, err)
+	}
+}
+
+func TestHookRecordsTurnStartedWithTheFirstLineOfThePrompt(t *testing.T) {
+	p := personal(t)
+	task := mustCreate(t, p, "work")
+	mustMove(t, p, coordinator, task.ID, "in-progress")
+	env := fullHookEnv(p, task.ID, "developer")
+
+	prompt := "ACS-1 is now in-progress: read acs show ACS-1\nsecond line " + strings.Repeat("x", 200)
+	stdin, err := json.Marshal(map[string]string{"session_id": "s-hook-1", "cwd": "/work/dir", "hook_event_name": "UserPromptSubmit", "prompt": prompt})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Hook(hookEnv(env), harness.HookTurnStart, stdin); err != nil {
+		t.Fatal(err)
+	}
+
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tt, _ := s.Task(task.ID)
+	last := tt.Events[len(tt.Events)-1]
+	if last.ShortType() != TypeSessionTurnStarted {
+		t.Fatalf("last event type = %q", last.ShortType())
+	}
+	var d SessionTurnStarted
+	if err := last.DecodeData(&d); err != nil || d.Text != "ACS-1 is now in-progress: read acs show ACS-1" || d.SessionID != "s-hook-1" {
 		t.Errorf("data = %+v, %v", d, err)
 	}
 }

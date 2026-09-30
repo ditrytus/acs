@@ -333,6 +333,19 @@ type Waker interface {
 	Wake(ctx context.Context, ref, title, message string) error
 }
 
+// WakeNudger is a [Waker] that can also look at the session's screen: the
+// backend's own second net for a wake that [Project.wakeReusedResult] did
+// not see begin a turn. A backend with no way to read a screen does not
+// implement it, and the hook alone confirms its wakes.
+type WakeNudger interface {
+	// Nudge reads the screen of the session that ref names. If message
+	// sits on its last line, unsent, Nudge submits it once with a bare
+	// Enter and reports true. It reports false, without sending anything,
+	// when the message is not there. ref and title carry the same meaning
+	// as for [Waker.Wake].
+	Nudge(ctx context.Context, ref, title, message string) (bool, error)
+}
+
 // ErrNoLiveSession is what [Project.Focus] returns when agent has no live
 // session on the task: no session.spawned for it at all, or its own
 // [SessionView.State] is already "ended" or "closed".

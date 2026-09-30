@@ -247,6 +247,7 @@ func TestHookDirNamesTheFourClaudeCodeEvents(t *testing.T) {
 	h := New()
 	want := map[harness.HookKind]string{
 		harness.HookSessionStart: "SessionStart",
+		harness.HookTurnStart:    "UserPromptSubmit",
 		harness.HookStop:         "Stop",
 		harness.HookSessionEnd:   "SessionEnd",
 		harness.HookWaiting:      "Notification",
@@ -358,6 +359,18 @@ const (
 		"notification_type": "permission_prompt"
 	}`
 )
+
+func TestParseHookTurnStartKeepsTheFirstLineOfThePrompt(t *testing.T) {
+	long := strings.Repeat("é", 200)
+	data, err := New().ParseHook(harness.HookTurnStart, []byte(`{"session_id":"s","prompt":"first\nsecond"}`))
+	if err != nil || data.Prompt != "first" {
+		t.Errorf("Prompt = %q, %v, want %q", data.Prompt, err, "first")
+	}
+	data, err = New().ParseHook(harness.HookTurnStart, []byte(`{"session_id":"s","prompt":"`+long+`"}`))
+	if err != nil || len([]rune(data.Prompt)) != harness.PromptMax {
+		t.Errorf("Prompt has %d runes, %v, want %d", len([]rune(data.Prompt)), err, harness.PromptMax)
+	}
+}
 
 func TestParseHookSessionStart(t *testing.T) {
 	data, err := New().ParseHook(harness.HookSessionStart, []byte(sessionStartPayload))
