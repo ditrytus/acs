@@ -24,7 +24,7 @@ export function taskMatchesLabelFilter(task, filter) {
 }
 
 // filterNeedsYou applies filter to the "Needs you" view: an item that
-// names a task (a waiting item, a question, an owned task) whose task in
+// names a task (a waiting item, a silent one, a question, an owned task) whose task in
 // tasks does not match leaves its section; an unwatched item names no
 // task and always stays. It returns the narrowed view and how many items
 // it dropped. The input view is not changed, and an empty filter returns
@@ -40,7 +40,7 @@ export function filterNeedsYou(view, tasks, filter) {
       return ok;
     });
   return {
-    view: { ...view, waiting: keep(view.waiting), questions: keep(view.questions), needs: keep(view.needs) },
+    view: { ...view, waiting: keep(view.waiting), silent: keep(view.silent), questions: keep(view.questions), needs: keep(view.needs) },
     hidden,
   };
 }

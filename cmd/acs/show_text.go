@@ -94,12 +94,13 @@ func showRepoLine(p *board.Project, t *board.Task) string {
 // blocked-by too.
 func showSessionsSection(p *board.Project, t *board.Task, paint painter) string {
 	var b strings.Builder
+	views := p.SessionViews(t)
 	for _, sess := range t.Sessions {
 		state := "open"
 		if sess.Closed {
 			state = sess.Result
 		}
-		fmt.Fprintf(&b, "session %s: %s %s (%s, %s)%s\n", sess.Agent, sess.Backend, sess.Ref, sess.Name, state, sessionPromptSuffix(p, t, sess))
+		fmt.Fprintf(&b, "session %s: %s %s (%s, %s)%s%s\n", sess.Agent, sess.Backend, sess.Ref, sess.Name, state, sessionPromptSuffix(p, t, sess), sessionActivitySuffix(p, views, sess))
 	}
 	if !t.WaitingSince.IsZero() {
 		fmt.Fprintf(&b, "waits for input in its window, since %s: %s\n", t.WaitingSince.UTC().Format("2006-01-02 15:04Z"), t.WaitingMessage)
@@ -115,6 +116,23 @@ func showSessionsSection(p *board.Project, t *board.Task, paint painter) string 
 		fmt.Fprintf(&b, "blocked by %s\n", strings.Join(ids, ", "))
 	}
 	return b.String()
+}
+
+// sessionActivitySuffix returns ", last activity 12s ago (Read)" for the
+// session that sess records, if it has a heartbeat in views, or "" if it
+// has none.
+func sessionActivitySuffix(p *board.Project, views []board.SessionView, sess board.Session) string {
+	for _, v := range views {
+		if v.Agent != sess.Agent || v.Backend != sess.Backend || v.Ref != sess.Ref || v.LastActivity.IsZero() {
+			continue
+		}
+		suffix := ", last activity " + board.FormatAge(p.Log.Now().Sub(v.LastActivity)) + " ago"
+		if v.LastTool != "" {
+			suffix += " (" + v.LastTool + ")"
+		}
+		return suffix
+	}
+	return ""
 }
 
 // sessionPromptSuffix returns ", prompt: current|acked|stale" for a session

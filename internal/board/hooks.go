@@ -106,6 +106,8 @@ func Hook(getenv func(string) string, kind harness.HookKind, stdin []byte) ([]by
 		return p.recordSessionStart(getenv, a, task, data, envPresent)
 	case kind == harness.HookSessionEnd:
 		return nil, p.recordSessionEnd(a, task, data)
+	case kind == harness.HookToolUse:
+		return nil, p.RecordToolUse(a, task, data.ToolName)
 	}
 	return nil, p.RecordHook(a, task, kind, data)
 }

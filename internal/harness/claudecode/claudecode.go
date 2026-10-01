@@ -241,6 +241,7 @@ var hookDirs = map[harness.HookKind]string{
 	harness.HookStop:         "Stop",
 	harness.HookSessionEnd:   "SessionEnd",
 	harness.HookWaiting:      "Notification",
+	harness.HookToolUse:      "PostToolUse",
 }
 
 // hookScriptName is the file that [claudeCode.HookScript] writes its content
@@ -309,6 +310,7 @@ type claudeHookInput struct {
 	NotificationType     string `json:"notification_type"`
 	Source               string `json:"source"`
 	Prompt               string `json:"prompt"`
+	ToolName             string `json:"tool_name"`
 }
 
 // startReasons maps Claude Code's own SessionStart source values to
@@ -344,8 +346,8 @@ var startReasons = map[string]harness.StartReason{
 // same way, on the same reasoning: unrecognized is not known to need a human.
 const notificationTypeNeedsHuman = "permission_prompt"
 
-// ParseHook decodes the JSON that Claude Code's SessionStart, Stop,
-// SessionEnd or Notification hook gives on standard input.
+// ParseHook decodes the JSON that Claude Code's SessionStart, UserPromptSubmit,
+// PostToolUse, Stop, SessionEnd or Notification hook gives on standard input.
 //
 // For [harness.HookSessionStart], StartReason comes from the hook input's
 // own source field, through [startReasons]; a source ParseHook does not
@@ -354,6 +356,8 @@ const notificationTypeNeedsHuman = "permission_prompt"
 //
 // For [harness.HookTurnStart], Prompt is the first line of the hook input's
 // own prompt field, cut by [harness.FirstLine].
+//
+// For [harness.HookToolUse], ToolName is the hook input's own tool_name field.
 //
 // For [harness.HookStop], the last assistant message comes from the hook
 // input's own last_assistant_message field, confirmed present by capturing a
@@ -379,6 +383,8 @@ func (claudeCode) ParseHook(kind harness.HookKind, stdin []byte) (harness.HookDa
 		data.Reason = in.Reason
 	case harness.HookTurnStart:
 		data.Prompt = harness.FirstLine(in.Prompt)
+	case harness.HookToolUse:
+		data.ToolName = in.ToolName
 	case harness.HookStop:
 		data.MessageTail = in.LastAssistantMessage
 		if data.MessageTail == "" && in.TranscriptPath != "" {

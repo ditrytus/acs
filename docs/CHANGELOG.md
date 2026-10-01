@@ -8,6 +8,19 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-10-01) — ACS-154: session state is live and accurate
+
+A new turn (`session.turn-started`) sets a session's state to `started`
+until a stop, a wait or an end. A new hook event, `tool-use`, runs after
+each tool call. It writes no event: it writes the time and the tool name
+into the session's file under `prompts/sessions`. A tool use that is newer
+than the session's last hook event makes the session "running", and the
+task is not stale. The dashboard shows "running · 12s ago", marks a stale
+task "silent 25m" on its chip and in its task tab, and lists it under
+"Silent" in the Needs-you column. `acs show` prints the last activity.
+
+Adopt: run `acs hooks install` (it adds a PostToolUse drop-in); nothing else.
+
 ## PLACEHOLDER_VERSION (2026-10-01) — ACS-151: the dashboard reloads the project when its profile changes
 
 The dashboard stats `acs.yaml`, the profile and every profile it extends,

@@ -43,20 +43,21 @@ type Arg struct {
 	Literal bool
 }
 
-// A HookKind names one of the five lifecycle moments that `acs hook`
-// records: a session starting, a turn starting, a turn finishing, a session
-// ending, or a session waiting for a human in its own window. The engine defines what
-// each one means and which ACS event it writes; a harness maps its own hook
-// events onto them.
+// A HookKind names one of the six moments that `acs hook` handles: a session
+// starting, a turn starting, a turn finishing, a session ending, a session
+// waiting for a human in its own window, or a session using a tool. The
+// engine defines what each one means and what it writes; a harness maps its
+// own hook events onto them.
 type HookKind string
 
-// The five hook kinds that `acs hook` accepts.
+// The six hook kinds that `acs hook` accepts.
 const (
 	HookSessionStart HookKind = "session-start"
 	HookTurnStart    HookKind = "turn-start"
 	HookStop         HookKind = "stop"
 	HookSessionEnd   HookKind = "session-end"
 	HookWaiting      HookKind = "waiting"
+	HookToolUse      HookKind = "tool-use"
 )
 
 // PromptMax is the most characters of a turn's prompt that [HookData.Prompt]
@@ -75,17 +76,18 @@ func FirstLine(prompt string) string {
 	return line
 }
 
-// HookKinds returns the five hook kinds, in the order that `acs hooks
+// HookKinds returns the six hook kinds, in the order that `acs hooks
 // install` uses.
 func HookKinds() []HookKind {
-	return []HookKind{HookSessionStart, HookTurnStart, HookStop, HookSessionEnd, HookWaiting}
+	return []HookKind{HookSessionStart, HookTurnStart, HookStop, HookSessionEnd, HookWaiting, HookToolUse}
 }
 
 // HookData is what the engine needs from one hook invocation, decoded from a
 // harness's own hook input. Reason is set only for [HookSessionEnd];
 // MessageTail only for [HookStop]; Prompt only for [HookTurnStart], as the
 // first line of the prompt that began the turn, at most [PromptMax]
-// characters. WaitMessage is set only for [HookWaiting],
+// characters. ToolName is set only for [HookToolUse], as the harness's own
+// name for the tool that the session used. WaitMessage is set only for [HookWaiting],
 // and only when the harness's own notification means that the session needs
 // a human: an empty WaitMessage tells the engine to record nothing, because
 // the harness classified the notification as not that. StartReason is set
@@ -99,6 +101,7 @@ type HookData struct {
 	Reason      string
 	MessageTail string
 	Prompt      string
+	ToolName    string
 	WaitMessage string
 	StartReason StartReason
 }

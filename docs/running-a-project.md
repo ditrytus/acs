@@ -132,8 +132,13 @@ A task is stale when all of these hold:
   ended, gone (its harness process has exited), or there is none.
 
 A session that started and did not stop is at work, however long the
-turn takes, so its task is not stale. A session that waits for a human
+turn takes, so its task is not stale. A tool use that is newer than the
+session's last stop counts as activity too: the session is at work, and
+its task is not stale (see [Hooks](agents.md#hooks)). A session that waits for a human
 in its window is not stale either: that already wakes the coordinator.
+
+The dashboard shows the same tasks: a "silent 25m" mark on the chip and
+in the task tab, and a "Silent" section in the Needs-you column.
 
 `acs wait` computes the moment that the first task can turn stale and
 wakes then. It reports a task once for each silence: a task is reported

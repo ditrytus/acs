@@ -720,6 +720,12 @@ body {
   color: var(--text-muted);
 }
 
+/* The age of a running session's last activity, and the mark of a stale
+   task: the second one in the danger colour. */
+.session-silent {
+  color: var(--danger);
+}
+
 .chip-session-text {
   overflow: hidden;
   text-overflow: ellipsis;

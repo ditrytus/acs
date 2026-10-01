@@ -12,6 +12,7 @@ import (
 type NeedsYouView struct {
 	Waiting     []WaitingView    `json:"waiting,omitempty"`
 	Unwatched   []UnwatchedView  `json:"unwatched,omitempty"`
+	Silent      []SilentView     `json:"silent,omitempty"`
 	Needs       []NeedsTaskView  `json:"needs,omitempty"`
 	Questions   []QuestionView   `json:"questions,omitempty"`
 	Assumptions []AssumptionView `json:"assumptions,omitempty"`
@@ -37,6 +38,19 @@ type WaitingView struct {
 type UnwatchedView struct {
 	Agent string    `json:"agent"`
 	Since time.Time `json:"since"`
+}
+
+// A SilentView is one stale task ([Project.Stale]): the agent type that owns
+// its status has been silent on it for longer than its stale_after, and its
+// session is idle, ended, gone or absent. Since is the time of the task's
+// last event, and State is that session's state, as [StaleView.Session] says.
+type SilentView struct {
+	ID    string    `json:"id"`
+	Title string    `json:"title"`
+	Emoji string    `json:"emoji"`
+	Agent string    `json:"agent"`
+	Since time.Time `json:"since"`
+	State string    `json:"state"`
 }
 
 // A NeedsTaskView is one task whose current status a human owns: its needs
@@ -93,6 +107,14 @@ func (p *Project) NeedsYouView(s *State) NeedsYouView {
 				Since: t.WaitingSince, Message: t.WaitingMessage,
 			})
 		}
+	}
+
+	stale, _ := p.Stale(s, p.Log.Now())
+	for _, sv := range stale {
+		t := s.Tasks[sv.Task]
+		v.Silent = append(v.Silent, SilentView{
+			ID: t.ID, Title: t.Title, Emoji: TaskEmoji(t.ID, t.Labels), Agent: sv.Owner, Since: sv.Since, State: sv.Session,
+		})
 	}
 
 	since := p.unwatchedSince(s)

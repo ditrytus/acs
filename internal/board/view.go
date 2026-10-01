@@ -49,7 +49,11 @@ type TaskView struct {
 	// map's own raw, possibly invalid, value.
 	Emoji string `json:"emoji" yaml:"emoji"`
 
-	Sessions    []SessionView    `json:"sessions,omitempty" yaml:"sessions,omitempty"`
+	Sessions []SessionView `json:"sessions,omitempty" yaml:"sessions,omitempty"`
+
+	// Stale is set when the task is stale now: see [Project.Stale].
+	Stale *TaskStale `json:"stale,omitempty" yaml:"stale,omitempty"`
+
 	Transitions []TransitionView `json:"transitions,omitempty" yaml:"transitions,omitempty"`
 
 	Body    string         `json:"body,omitempty" yaml:"body,omitempty"`
@@ -57,8 +61,8 @@ type TaskView struct {
 }
 
 // A SessionView is one session on a task: the fold of a session.spawned/
-// session.closed pair ([Session]) and the matching session.started/stopped/
-// ended/waiting hook events into one entry, matched by agent type and by
+// session.closed pair ([Session]) and the matching session.started/
+// turn-started/stopped/ended/waiting hook events into one entry, matched by agent type and by
 // time (see [sessionViewsOf]). State is spawned (a spawn record with no hook
 // event yet), started, waiting, stopped, ended, or closed (the entry's
 // spawn record has closed; this overrides whatever the hook events show,
@@ -88,6 +92,13 @@ type SessionView struct {
 	StateSince time.Time  `json:"state_since" yaml:"state_since"`
 	Message    string     `json:"message,omitempty" yaml:"message,omitempty"`
 
+	// LastActivity is the time of the session's last tool use, and LastTool
+	// the name of that tool: the session's heartbeat ([Project.RecordToolUse]),
+	// zero and empty when it has none. A heartbeat newer than the session's
+	// last hook event makes State "started" ([Project.applyHeartbeats]).
+	LastActivity time.Time `json:"last_activity,omitzero" yaml:"last_activity,omitempty"`
+	LastTool     string    `json:"last_tool,omitempty" yaml:"last_tool,omitempty"`
+
 	Prompt      string     `json:"prompt,omitempty" yaml:"prompt,omitempty"`
 	PromptHash  string     `json:"prompt_hash,omitempty" yaml:"prompt_hash,omitempty"`
 	PromptSince *time.Time `json:"prompt_since,omitempty" yaml:"prompt_since,omitempty"`
@@ -112,6 +123,17 @@ const (
 	PromptAcked   = "acked"   // matches its reference, which `acs prompt --ack` set
 	PromptStale   = "stale"   // does not match its reference
 )
+
+// A TaskStale tells that a task is stale: the agent type that owns its
+// status has been silent since Since, the time of the task's last event, for
+// longer than its stale_after, and its session is in the state Session
+// ("idle", "ended", "gone" or "none"). It carries no length of silence: a
+// client counts that from Since, so the view stays the same while time
+// passes.
+type TaskStale struct {
+	Since   time.Time `json:"since" yaml:"since"`
+	Session string    `json:"session" yaml:"session"`
+}
 
 // A TransitionView is one transition open from a task's current status, for
 // the actor that asked for the view, with the reasons that stop it now.
@@ -171,7 +193,11 @@ func (p *Project) TaskView(s *State, t *Task, a *Actor) TaskView {
 		Body:           t.Body,
 		History:        historyViews(t.Events),
 	}
+	p.applyHeartbeats(v.Sessions)
 	p.fillPromptStates(v.Sessions, t.Status)
+	if sv, ok := p.staleView(t, p.Log.Now()); ok {
+		v.Stale = &TaskStale{Since: sv.Since, Session: sv.Session}
+	}
 	for i := range v.Sessions {
 		v.Sessions[i].CanFocus = p.CanFocus(v.Sessions[i].Backend)
 	}
@@ -190,7 +216,9 @@ func (p *Project) TaskView(s *State, t *Task, a *Actor) TaskView {
 // left out entirely, not given an empty entry.
 func (p *Project) ProjectSessions(s *State) []SessionView {
 	byAgent := map[string]SessionView{}
-	for _, v := range ProjectSessionViews(s.Events) {
+	views := ProjectSessionViews(s.Events)
+	p.applyHeartbeats(views)
+	for _, v := range views {
 		v.CanFocus = p.CanFocus(v.Backend)
 		byAgent[v.Agent] = v
 	}
@@ -281,7 +309,7 @@ func historyViews(events []eventlog.Event) []HistoryEntry {
 	return out
 }
 
-// hookSession is one session.started/stopped/ended/waiting group: the
+// hookSession is one session.started/turn-started/stopped/ended/waiting group: the
 // hook-derived half of a [SessionView], before it is matched with a spawn
 // record.
 type hookSession struct {
@@ -298,7 +326,7 @@ type hookSession struct {
 	pidStarted time.Time
 }
 
-// hookSessions folds a task's session.started/stopped/ended/waiting events
+// hookSessions folds a task's session.started/turn-started/stopped/ended/waiting events
 // into one [hookSession] per agent and session ID, in the order each session
 // first appears.
 func hookSessions(events []eventlog.Event) []*hookSession {
@@ -320,6 +348,10 @@ func hookSessions(events []eventlog.Event) []*hookSession {
 			pid, pidStarted = d.PID, d.PIDStarted
 			when := e.Time
 			started = &when
+		case TypeSessionTurnStarted:
+			var d SessionTurnStarted
+			_ = e.DecodeData(&d)
+			id, state, message = d.SessionID, "started", d.Text
 		case TypeSessionStopped:
 			var d SessionStopped
 			_ = e.DecodeData(&d)

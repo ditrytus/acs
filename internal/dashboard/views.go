@@ -516,6 +516,7 @@ func taskLabel(t *board.Task) string {
 type needsYouView struct {
 	Waiting     []waitingView         `json:"waiting,omitempty"`
 	Unwatched   []board.UnwatchedView `json:"unwatched,omitempty"`
+	Silent      []board.SilentView    `json:"silent,omitempty"`
 	Needs       []needsTaskView       `json:"needs,omitempty"`
 	Questions   []questionItemView    `json:"questions,omitempty"`
 	Assumptions []assumptionItemView  `json:"assumptions,omitempty"`
@@ -553,7 +554,7 @@ type assumptionItemView struct {
 // newNeedsYouView wraps v as the response body of `GET /api/needs-you`, its
 // own free-text fields rendered through l (see [linkify]).
 func newNeedsYouView(v board.NeedsYouView, l linker) needsYouView {
-	out := needsYouView{Unwatched: v.Unwatched}
+	out := needsYouView{Unwatched: v.Unwatched, Silent: v.Silent}
 	for _, w := range v.Waiting {
 		out.Waiting = append(out.Waiting, waitingView{WaitingView: w, MessageHTML: linkify(w.Message, l)})
 	}

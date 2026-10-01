@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // SessionRecordDir is the directory, relative to [PromptDir], where a
@@ -24,11 +25,18 @@ const SessionRecordDir = "sessions"
 // one the session started from. Name is the project's own [Config.Name],
 // kept only so a hook that must give up on Board itself (the record names a
 // project that no longer loads) can still say which project it meant.
+//
+// LastActivity and LastTool are the session's heartbeat: the time of the
+// session's last tool use, and the name of that tool ([Project.RecordToolUse]).
+// They share the file because it is the one per-session file under
+// [SessionRecordDir]; the log never holds them.
 type SessionRecord struct {
-	Agent string `json:"agent"`
-	Board string `json:"board"`
-	Task  string `json:"task,omitempty"`
-	Name  string `json:"name"`
+	Agent        string    `json:"agent"`
+	Board        string    `json:"board"`
+	Task         string    `json:"task,omitempty"`
+	Name         string    `json:"name"`
+	LastActivity time.Time `json:"last_activity,omitzero"`
+	LastTool     string    `json:"last_tool,omitempty"`
 }
 
 // sessionRecordPath returns the file that records session under root, an
@@ -125,7 +133,7 @@ func (p *Project) removeSessionRecord(session string) error {
 
 // PruneSessionRecords removes every [SessionRecord] under
 // [SessionRecordDir] whose own session already has a session.ended event in
-// s: [Project.recordSessionEnd] should have removed it already, so one
+// s, or whose spawn record has closed: [Project.recordSessionEnd] should have removed it already, so one
 // still on disk only means its session ended without ever reaching that
 // point — a crash, a kill, a machine that slept between the event and the
 // file. It returns the file names it removed, in directory order, the way
@@ -140,7 +148,7 @@ func (p *Project) PruneSessionRecords(s *State) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	ended := endedSessionIDs(s)
+	ended := p.finishedSessionIDs(s)
 	var removed []string
 	for _, entry := range entries {
 		if entry.IsDir() {
@@ -158,10 +166,18 @@ func (p *Project) PruneSessionRecords(s *State) ([]string, error) {
 	return removed, nil
 }
 
-// endedSessionIDs returns the session ID of every session.ended event s
-// carries, for [Project.PruneSessionRecords].
-func endedSessionIDs(s *State) map[string]bool {
+// finishedSessionIDs returns the session ID of every session.ended event s
+// carries, and of every session whose backend session closed, for
+// [Project.PruneSessionRecords].
+func (p *Project) finishedSessionIDs(s *State) map[string]bool {
 	ended := map[string]bool{}
+	for _, id := range s.Order {
+		for _, v := range sessionViews(s.Tasks[id]) {
+			if v.State == "closed" && v.SessionID != "" {
+				ended[v.SessionID] = true
+			}
+		}
+	}
 	for _, e := range s.Events {
 		if e.ShortType() != TypeSessionEnded {
 			continue

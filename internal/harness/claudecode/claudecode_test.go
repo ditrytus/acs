@@ -243,7 +243,7 @@ func TestCompactAtEnv(t *testing.T) {
 	}
 }
 
-func TestHookDirNamesTheFourClaudeCodeEvents(t *testing.T) {
+func TestHookDirNamesTheClaudeCodeEvents(t *testing.T) {
 	h := New()
 	want := map[harness.HookKind]string{
 		harness.HookSessionStart: "SessionStart",
@@ -251,6 +251,7 @@ func TestHookDirNamesTheFourClaudeCodeEvents(t *testing.T) {
 		harness.HookStop:         "Stop",
 		harness.HookSessionEnd:   "SessionEnd",
 		harness.HookWaiting:      "Notification",
+		harness.HookToolUse:      "PostToolUse",
 	}
 	for kind, dir := range want {
 		got, err := h.HookDir(kind)
@@ -597,5 +598,12 @@ func TestDetectSession(t *testing.T) {
 	id, found := h.DetectSession(env(map[string]string{"CLAUDECODE": "1", "CLAUDE_CODE_SESSION_ID": "s-1"}))
 	if !found || id != "s-1" {
 		t.Errorf("DetectSession = %q, %v, want %q, true", id, found, "s-1")
+	}
+}
+
+func TestParseHookToolUseKeepsTheToolName(t *testing.T) {
+	data, err := New().ParseHook(harness.HookToolUse, []byte(`{"session_id":"s","tool_name":"Read","tool_input":{}}`))
+	if err != nil || data.ToolName != "Read" || data.SessionID != "s" {
+		t.Errorf("data = %+v, %v, want tool Read for session s", data, err)
 	}
 }

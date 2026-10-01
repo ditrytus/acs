@@ -80,37 +80,54 @@ func formatSilent(d time.Duration) string {
 // session that started, or waits for a human, and did not stop is not
 // stale, however long: a long turn is work, and a wait for a human is
 // already a waking event. A started session whose harness process has
-// exited counts as gone.
+// exited counts as gone. A tool use that came after the session's last hook
+// event ([Project.RecordToolUse]) is activity: the session is at work, and
+// the task is not stale.
 func (p *Project) Stale(s *State, now time.Time) (stale []StaleView, next time.Time) {
 	for _, id := range s.Order {
-		t := s.Tasks[id]
-		if len(t.Events) == 0 {
-			continue
+		v, due, ok := p.staleOf(s.Tasks[id], now)
+		if ok {
+			stale = append(stale, v)
+		} else if !due.IsZero() && (next.IsZero() || due.Before(next)) {
+			next = due
 		}
-		st := p.Status(t)
-		agent, ok := p.Profile.Agents[st.Owner]
-		if st.Owner == "" || !ok || agent.Scope == profile.ScopeProject {
-			continue
-		}
-		last := t.Events[len(t.Events)-1]
-		due := last.Time.Add(agent.StaleAfterOrDefault())
-		if now.Before(due) {
-			if next.IsZero() || due.Before(next) {
-				next = due
-			}
-			continue
-		}
-		state, since, ok := p.staleSession(t, st.Owner)
-		if !ok {
-			continue
-		}
-		stale = append(stale, StaleView{
-			Task: t.ID, Status: t.Status, Owner: st.Owner,
-			Silent: now.Sub(last.Time), Since: last.Time, Seq: last.Seq(),
-			Session: state, SessionSince: since,
-		})
 	}
 	return stale, next
+}
+
+// staleView returns the [StaleView] of t at time now. ok is false when t is
+// not stale.
+func (p *Project) staleView(t *Task, now time.Time) (StaleView, bool) {
+	v, _, ok := p.staleOf(t, now)
+	return v, ok
+}
+
+// staleOf is the rule of [Project.Stale] for one task. When t is not stale
+// only because its silence is not long enough yet, due is the moment it can
+// turn stale on the clock alone; otherwise due is zero.
+func (p *Project) staleOf(t *Task, now time.Time) (v StaleView, due time.Time, ok bool) {
+	if len(t.Events) == 0 {
+		return StaleView{}, time.Time{}, false
+	}
+	st := p.Status(t)
+	agent, known := p.Profile.Agents[st.Owner]
+	if st.Owner == "" || !known || agent.Scope == profile.ScopeProject {
+		return StaleView{}, time.Time{}, false
+	}
+	last := t.Events[len(t.Events)-1]
+	due = last.Time.Add(agent.StaleAfterOrDefault())
+	if now.Before(due) {
+		return StaleView{}, due, false
+	}
+	state, since, idle := p.staleSession(t, st.Owner)
+	if !idle {
+		return StaleView{}, time.Time{}, false
+	}
+	return StaleView{
+		Task: t.ID, Status: t.Status, Owner: st.Owner,
+		Silent: now.Sub(last.Time), Since: last.Time, Seq: last.Seq(),
+		Session: state, SessionSince: since,
+	}, time.Time{}, true
 }
 
 // staleSession returns the state that [StaleView.Session] reports for owner's
@@ -125,6 +142,8 @@ func (p *Project) staleSession(t *Task, owner string) (state string, since time.
 	switch {
 	case hook == nil:
 		return staleNone, time.Time{}, true
+	case p.heartbeat(hook.id).After(hook.stateSince):
+		return "", time.Time{}, false
 	case hook.state == "ended" && hook.message == "gone", p.harnessGone(hook):
 		return staleGone, hook.stateSince, true
 	case hook.state == "ended":

@@ -3,7 +3,9 @@ package dashboard
 import (
 	"context"
 	"log"
+	"maps"
 	"os"
+	"path/filepath"
 	"sync"
 	"time"
 
@@ -32,6 +34,11 @@ const subscriberBuffer = 32
 // reads every unnamed frame as a log event, does not see it.
 const projectFrame = "event: project\ndata: {}\n\n"
 
+// refreshFrame is the SSE frame [hub.loop] broadcasts when something a page
+// shows changed with no event in the log: a session's heartbeat, or a task
+// that turned stale on the clock alone. The page loads its views again.
+const refreshFrame = "event: refresh\ndata: {}\n\n"
+
 // A fileSig is the size and modification time of one project source file,
 // or the zero value for a file that cannot be read.
 type fileSig struct {
@@ -59,6 +66,16 @@ type hub struct {
 	proj    *board.Project
 	sources map[string]fileSig
 	loadErr string
+
+	// sessionsDir and sessionFiles are the signatures of the session record
+	// directory and of the files in it, where each session's heartbeat is.
+	// nextStale is the earliest moment a task can turn stale on the clock
+	// alone; staleKnown is false until it was computed.
+	sessionsDir  fileSig
+	sessionFiles map[string]fileSig
+	nextStale    time.Time
+	staleKnown   bool
+
 	state   *board.State
 	size    int64
 	modTime time.Time
@@ -70,10 +87,62 @@ type hub struct {
 // newHub returns a hub for p, primed with one fold of the current log.
 func newHub(p *board.Project) (*hub, error) {
 	h := &hub{proj: p, sources: sourceSigs(p), subs: map[chan []byte]struct{}{}, interval: defaultPollInterval}
+	h.sessionsDir, h.sessionFiles = h.sessionSigs()
 	if _, _, err := h.refresh(); err != nil {
 		return nil, err
 	}
 	return h, nil
+}
+
+// sessionSigs returns the signature of the session record directory, and
+// of each file in it. The caller holds h.mu, or h is not shared yet.
+func (h *hub) sessionSigs() (fileSig, map[string]fileSig) {
+	dir := filepath.Join(h.proj.Root, board.PromptDir, board.SessionRecordDir)
+	files := map[string]fileSig{}
+	entries, _ := os.ReadDir(dir)
+	for _, e := range entries {
+		if !e.IsDir() {
+			files[e.Name()] = statSig(filepath.Join(dir, e.Name()))
+		}
+	}
+	return statSig(dir), files
+}
+
+// activityChanged reports whether a session file changed since the last
+// call. It reads the files' own signatures only when the directory's did
+// change: a heartbeat is written with a rename, which always changes it.
+func (h *hub) activityChanged() bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	dir := filepath.Join(h.proj.Root, board.PromptDir, board.SessionRecordDir)
+	if statSig(dir) == h.sessionsDir {
+		return false
+	}
+	var files map[string]fileSig
+	h.sessionsDir, files = h.sessionSigs()
+	changed := !maps.Equal(files, h.sessionFiles)
+	h.sessionFiles = files
+	return changed
+}
+
+// staleDue reports whether a task turned stale on the clock alone since the
+// last call: the moment [board.Project.Stale] named has passed. reset says
+// that the log or a heartbeat changed, so that moment is not known any more;
+// it is computed again, and nothing is reported.
+func (h *hub) staleDue(state *board.State, reset bool) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if reset {
+		h.nextStale, h.staleKnown = time.Time{}, false
+	}
+	now := h.proj.Log.Now()
+	if h.staleKnown && (h.nextStale.IsZero() || now.Before(h.nextStale)) {
+		return false
+	}
+	fire := h.staleKnown
+	_, h.nextStale = h.proj.Stale(state, now)
+	h.staleKnown = true
+	return fire
 }
 
 func sourceSigs(p *board.Project) map[string]fileSig {
@@ -211,7 +280,15 @@ func (h *hub) loop(ctx context.Context) {
 			return
 		case <-ticker.C:
 			state, from, err := h.refresh()
-			if err != nil || state == nil || from >= len(state.Events) {
+			if err != nil || state == nil {
+				continue
+			}
+			newEvents := from < len(state.Events)
+			beat := h.activityChanged()
+			if h.staleDue(state, newEvents || beat) || beat {
+				h.broadcast([]byte(refreshFrame))
+			}
+			if !newEvents {
 				continue
 			}
 			for _, v := range eventViews(h.project(), state, from) {
