@@ -25,6 +25,7 @@ import {
 } from "./panel_resize.js";
 import { dashboardTitle } from "./tab_title.js";
 import { emojiPrefix } from "./emoji_prefix.js";
+import { applyDoneSelection, renderDoneList } from "./done_list.js";
 import { keepFocus, keyFocus } from "./focus_keeper.js";
 import { appendRejectControl, rejectKey } from "./assumption_actions.js";
 import { dependencyPath } from "./dependency_overlay.js";
@@ -57,6 +58,7 @@ const state = {
   selectedId: null,
   selectedTask: null, // the full `GET /api/tasks/{id}` view of selectedId, once loaded
   allDeps: false,
+  openDone: new Set(), // names of done statuses whose list the human opened
   rightTab: "needs", // what the right column shows: "needs" or "task" (ACS-146)
 
   // labelFilter is the label filter bar's own selection (ACS-131): a
@@ -1221,7 +1223,7 @@ function renderStatusBox(status, tasks) {
   box.appendChild(head);
 
   if (status.category === "done") {
-    box.appendChild(renderCollapsedStatus(tasks));
+    box.appendChild(renderCollapsedStatus(status, tasks));
   } else {
     const chips = document.createElement("div");
     chips.className = "chips";
@@ -1233,21 +1235,17 @@ function renderStatusBox(status, tasks) {
   return box;
 }
 
-function renderCollapsedStatus(tasks) {
-  const details = document.createElement("details");
-  details.className = "collapsed-status";
-  const summary = document.createElement("summary");
-  summary.textContent = `${tasks.length}`;
-  details.appendChild(summary);
-  const list = document.createElement("ul");
-  list.className = "collapsed-list";
-  for (const t of tasks) {
-    const li = document.createElement("li");
-    li.textContent = `${t.id} \u2014 ${t.title}`;
-    list.appendChild(li);
-  }
-  details.appendChild(list);
-  return details;
+function renderCollapsedStatus(status, tasks) {
+  return renderDoneList(document, tasks, {
+    selectedId: state.selectedId,
+    open: state.openDone.has(status.name),
+    emojiPrefix,
+    onClick: onChipClick,
+    onToggle: (isOpen) => {
+      if (isOpen) state.openDone.add(status.name);
+      else state.openDone.delete(status.name);
+    },
+  });
 }
 
 function renderChip(task, status) {
@@ -1517,6 +1515,7 @@ function updateSelectionNote() {
 }
 
 function applySelection() {
+  applyDoneSelection(document, state.selectedId);
   const chips = document.querySelectorAll(".chip[data-chip-id]");
   if (!state.selectedId) {
     chips.forEach((el) => el.classList.remove("selected", "related", "dimmed"));

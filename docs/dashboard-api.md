@@ -138,6 +138,8 @@ Each workflow's own graph sits under a heading bar (ACS-112): the workflow's nam
 
 ![Two workflows, ops folded down to its bar alone; delivery's own heading shows "2 need you" highlighted.](img/dashboard-workflow-heading-light-1042.png)
 
+Under a done status, the list is folded and shows its count (ACS-156). When opened, it lists the tasks newest first: the time each reached its status, then the id, both latest first. Each entry is its emoji, its id and its title. The id is a button. A click selects the task and shows its tab, as a chip click does. A second click on the selected entry clears the selection and returns the column to Needs you. The selected entry has a border. A selection from a text link or `?select=` opens the list that holds the task. The arrow keys move among chips only.
+
 ## Label filter
 
 The filter also narrows the "Needs you" panel: a `waiting` item, a `silent` item, a `questions` item or a `needs` item whose task does not match is left out, and a line at the top of the panel reads "N hidden by the label filter", with a "clear" button. `unwatched` items name no task and always show. The tab title's count and the header's counts do not follow the filter.

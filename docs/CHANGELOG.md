@@ -8,6 +8,14 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-10-01) — ACS-156: the done list runs newest first and each task number opens the task in the side tab
+
+The list under a done status in the dashboard shows the newest task first.
+Each task id in it is a button that selects the task and shows its tab,
+as a chip click does.
+
+Adopt: nothing.
+
 ## PLACEHOLDER_VERSION (2026-10-01) — ACS-155: a human rejects an assumption with a note
 
 `acs reject ID SEQ NOTE` (and the dashboard's "reject" button beside each

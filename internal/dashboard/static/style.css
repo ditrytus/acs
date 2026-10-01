@@ -1594,3 +1594,16 @@ svg.transitions-overlay text.edge-label {
 .move-group.owner-agent .move-group-head { color: var(--owner-agent-text); }
 .move-group.owner-project-role .move-group-head { color: var(--owner-project-text); }
 .move-group.owner-none .move-group-head { color: var(--owner-none-text); }
+
+.collapsed-list .done-link {
+  display: inline;
+  margin-bottom: 0;
+  border: 1px solid transparent;
+  border-radius: 0.3em;
+  padding: 0 0.2em;
+}
+.collapsed-list .done-link:hover { border-color: var(--accent); }
+.collapsed-list .done-link.selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
