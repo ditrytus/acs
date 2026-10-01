@@ -2934,6 +2934,9 @@ function connectStream() {
   const es = new EventSource("/api/stream");
   es.onopen = () => setLiveState("live");
   es.onerror = () => setLiveState("lost");
+  es.addEventListener("project", () => {
+    loadAll().catch((err) => console.error("acs dashboard: refresh failed", err));
+  });
   es.onmessage = (msg) => {
     let ev = null;
     try {

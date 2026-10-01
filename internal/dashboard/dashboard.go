@@ -20,7 +20,6 @@ import (
 
 // A Server is one dashboard, bound to one loopback port, for one project.
 type Server struct {
-	proj     *board.Project
 	listener net.Listener
 	origin   string
 	http     *http.Server
@@ -63,14 +62,17 @@ func newServer(p *board.Project, ln net.Listener) (*Server, error) {
 	}
 	addr := ln.Addr().(*net.TCPAddr)
 	s := &Server{
-		proj:     p,
 		listener: ln,
 		origin:   fmt.Sprintf("http://127.0.0.1:%d", addr.Port),
 		hub:      h,
 		started:  time.Now(),
 	}
-	s.focus = p.Focus
-	s.focusProject = p.FocusProject
+	s.focus = func(ctx context.Context, t *board.Task, agent string) error {
+		return h.project().Focus(ctx, t, agent)
+	}
+	s.focusProject = func(ctx context.Context, st *board.State, agent string) error {
+		return h.project().FocusProject(ctx, st, agent)
+	}
 	s.http = &http.Server{Handler: guard(s.origin)(s.routes())}
 	return s, nil
 }

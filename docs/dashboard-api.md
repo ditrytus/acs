@@ -28,7 +28,7 @@ There is no token and no login. The loopback address is the one boundary: a prog
 
 ## Read endpoints
 
-Every read endpoint returns JSON. The server keeps one cached, folded copy of the log, and checks the size and the change time of the log file on every read; it re-folds only when one of those changed. A background loop, for `GET /api/stream`, checks the same way once a second.
+Every read endpoint returns JSON. The server keeps one cached, folded copy of the log, and checks the size and the change time of the log file on every read; it re-folds only when one of those changed. It also checks the size and the change time of each file the project was loaded from: `acs.yaml`, the profile and every profile it extends. When one changed, the server loads the project again, so a new limit, role or transition shows with no restart, and re-folds. A load that fails (a syntax error, say) keeps the last good project, logs one warning for each distinct error, and is tried again on the next check. A background loop, for `GET /api/stream`, checks the same way once a second.
 
 ### `GET /api/project`
 
@@ -84,7 +84,7 @@ Each entry's own free text carries an `_html` twin beside it, rendered the same 
 
 ### `GET /api/stream`
 
-A stream of server-sent events. One `data: ...` line for each new log event, in the same shape as one entry of `GET /api/events` (including `output`, `notify`, `notify_title` and `notify_text`). A comment line (`: keep-alive`) every 20 seconds keeps the connection open when it has no event to send. The stream gives a new event about one second after it enters the log, from any process.
+A stream of server-sent events. One `data: ...` line for each new log event, in the same shape as one entry of `GET /api/events` (including `output`, `notify`, `notify_title` and `notify_text`). After the server loads the project again, one frame `event: project` with the data `{}`; the page then fetches `GET /api/project` and the other read endpoints again, and redraws. A comment line (`: keep-alive`) every 20 seconds keeps the connection open when it has no event to send. The stream gives a new event about one second after it enters the log, from any process.
 
 ### `POST /api/sessions/focus`
 

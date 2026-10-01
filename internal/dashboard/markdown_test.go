@@ -222,7 +222,7 @@ func TestRenderMarkdownLinkifiesBody(t *testing.T) {
 // concern.)
 func TestHandleTaskDetailBodyHTMLNeverPassesRawHTML(t *testing.T) {
 	s, _ := newFixtureServer(t)
-	task, err := s.proj.CreateTask(board.Actor{Name: "human"}, board.NewTask{
+	task, err := s.hub.project().CreateTask(board.Actor{Name: "human"}, board.NewTask{
 		Type:  "feature",
 		Title: "malicious body",
 		Body: "For the human\n<script>alert(document.cookie)</script>\n\n" +

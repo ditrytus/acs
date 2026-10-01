@@ -47,8 +47,8 @@ func get(t *testing.T, s *Server, target string) (status int, body string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	body = strings.ReplaceAll(string(raw), s.proj.Root, "<root>")
-	body = strings.ReplaceAll(body, s.proj.Profile.Path, "<profile>")
+	body = strings.ReplaceAll(string(raw), s.hub.project().Root, "<root>")
+	body = strings.ReplaceAll(body, s.hub.project().Profile.Path, "<profile>")
 	body = strings.ReplaceAll(body, s.started.Format(time.RFC3339Nano), "<started>")
 	return rec.Code, body
 }

@@ -14,7 +14,7 @@ func TestProjectViewCarriesBothVersions(t *testing.T) {
 	s, _ := newFixtureServer(t)
 
 	state := func() *board.State {
-		st, err := s.proj.State()
+		st, err := s.hub.project().State()
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -29,7 +29,7 @@ func TestProjectViewCarriesBothVersions(t *testing.T) {
 		t.Errorf("AdoptedVersion = %q, want %q: a fresh project adopts the version that created it", v.AdoptedVersion, v.Version)
 	}
 
-	if _, err := s.proj.Adopt(board.Actor{Name: "human"}, "v9.9.9"); err != nil {
+	if _, err := s.hub.project().Adopt(board.Actor{Name: "human"}, "v9.9.9"); err != nil {
 		t.Fatal(err)
 	}
 	v = s.projectView(state())
