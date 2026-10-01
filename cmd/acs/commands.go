@@ -535,6 +535,9 @@ func assumptionState(a *board.Assumption) string {
 	if a != nil && a.Acked {
 		return "acked"
 	}
+	if a != nil && a.Rejected {
+		return "rejected"
+	}
 	return "open"
 }
 
@@ -845,6 +848,29 @@ func runAck(dir string, args []string) error {
 		return err
 	}
 	fmt.Printf("%s: acknowledged by %s\n", pos[0], a)
+	return afterWrite(p, false)
+}
+
+func runReject(dir string, args []string) error {
+	pos, err := parse(newFlags("reject"), args)
+	if err != nil {
+		return err
+	}
+	if len(pos) < 3 {
+		return errors.New("usage: acs reject ID SEQ NOTE")
+	}
+	seqs, err := parseSeqs(pos[1:2])
+	if err != nil {
+		return err
+	}
+	p, a, err := loadWithActor(dir)
+	if err != nil {
+		return err
+	}
+	if err := p.RejectAssumption(a, pos[0], seqs[0], strings.Join(pos[2:], " ")); err != nil {
+		return err
+	}
+	fmt.Printf("%s: assumption #%d rejected by %s\n", pos[0], seqs[0], a)
 	return afterWrite(p, false)
 }
 

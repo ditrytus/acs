@@ -62,20 +62,21 @@ type eventTypeSubjectRule struct {
 var eventTypeSubjectRules = map[string]eventTypeSubjectRule{
 	// Task events always name the task they belong to; a project-scope
 	// session never writes one.
-	TypeTaskCreated:         {needsSubject: true},
-	TypeTaskMoved:           {needsSubject: true},
-	TypeTaskNoted:           {needsSubject: true},
-	TypeTaskAsked:           {needsSubject: true},
-	TypeTaskAnswered:        {needsSubject: true},
-	TypeTaskReturnDeferred:  {needsSubject: true},
-	TypeTaskEdited:          {needsSubject: true},
-	TypeTaskAssumed:         {needsSubject: true},
-	TypeTaskAssumptionAcked: {needsSubject: true},
-	TypeApprovalGiven:       {needsSubject: true},
-	TypeCheckRan:            {needsSubject: true},
-	TypeActionRan:           {needsSubject: true},
-	TypeTaskLinked:          {needsSubject: true},
-	TypeTaskLabeled:         {needsSubject: true},
+	TypeTaskCreated:            {needsSubject: true},
+	TypeTaskMoved:              {needsSubject: true},
+	TypeTaskNoted:              {needsSubject: true},
+	TypeTaskAsked:              {needsSubject: true},
+	TypeTaskAnswered:           {needsSubject: true},
+	TypeTaskReturnDeferred:     {needsSubject: true},
+	TypeTaskEdited:             {needsSubject: true},
+	TypeTaskAssumed:            {needsSubject: true},
+	TypeTaskAssumptionAcked:    {needsSubject: true},
+	TypeTaskAssumptionRejected: {needsSubject: true},
+	TypeApprovalGiven:          {needsSubject: true},
+	TypeCheckRan:               {needsSubject: true},
+	TypeActionRan:              {needsSubject: true},
+	TypeTaskLinked:             {needsSubject: true},
+	TypeTaskLabeled:            {needsSubject: true},
 
 	// project.created, project.adopted and session.unwatched have no case
 	// in State.apply at all, so any subject folds.

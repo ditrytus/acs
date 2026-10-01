@@ -195,6 +195,13 @@ every open assumption, across every task, in its "Needs you" section,
 with the `acs ack` command that clears it — even for a task that is
 already `done`.
 
+A human can also say no. `acs reject ID SEQ NOTE` rejects the open
+assumption `SEQ` and keeps `NOTE`, which is required, as the reason. The
+assumption closes and leaves "Needs you". `acs show` prints "rejected by
+human: NOTE" under it. A rejection works on a task in any status, `done`
+included. It moves nothing and starts nothing: it wakes the coordinator,
+and the coordinator decides what follows. No agent waits on an assumption.
+
 ## Work-in-progress limits
 
 An agent type can set `limit:` in the profile: the most tasks that may

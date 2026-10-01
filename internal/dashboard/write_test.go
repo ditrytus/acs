@@ -1,6 +1,8 @@
 package dashboard
 
 import (
+	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -141,5 +143,43 @@ func TestWriteEndpointGuardedEndToEnd(t *testing.T) {
 	s.http.Handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("status = %d, want 403", rec.Code)
+	}
+}
+
+func TestHandleRejectClosesTheAssumptionWithANote(t *testing.T) {
+	s, id := newFixtureServer(t)
+
+	status, body := post(t, s, "/api/tasks/"+id+"/reject", `{"sequence":1,"note":""}`)
+	if status != http.StatusConflict {
+		t.Errorf("an empty note: status = %d, body = %s, want 409", status, body)
+	}
+	_, open := get(t, s, "/api/tasks")
+	if !strings.Contains(open, `"open_assumptions"`) {
+		t.Fatalf("fixture setup: expected an open assumption: %s", open)
+	}
+	_, needs := get(t, s, "/api/needs-you")
+	var seq int
+	var v struct {
+		Assumptions []struct {
+			ID       string `json:"id"`
+			Sequence int    `json:"sequence"`
+		} `json:"assumptions"`
+	}
+	if err := json.Unmarshal([]byte(needs), &v); err != nil || len(v.Assumptions) == 0 {
+		t.Fatalf("needs-you = %s, err = %v", needs, err)
+	}
+	seq = v.Assumptions[0].Sequence
+
+	status, body = post(t, s, "/api/tasks/"+v.Assumptions[0].ID+"/reject", fmt.Sprintf(`{"sequence":%d,"note":"no: use B"}`, seq))
+	if status != http.StatusOK {
+		t.Fatalf("status = %d, body = %s", status, body)
+	}
+	_, after := get(t, s, "/api/needs-you")
+	if strings.Contains(after, `"assumptions"`) {
+		t.Errorf("after a rejection, Needs you must hold no assumption: %s", after)
+	}
+	_, ev := get(t, s, "/api/events")
+	if !strings.Contains(ev, "rejected assumption #") || !strings.Contains(ev, "no: use B") {
+		t.Errorf("events = %s, want the rejection with its note", ev)
 	}
 }

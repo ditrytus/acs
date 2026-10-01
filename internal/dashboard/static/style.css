@@ -1013,6 +1013,7 @@ svg.transitions-overlay text.edge-label {
 
 .assumption-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
   gap: 0.5em;

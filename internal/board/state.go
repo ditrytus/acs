@@ -12,31 +12,32 @@ import (
 
 // Short event types. The log adds [eventlog.TypePrefix] to each.
 const (
-	TypeProjectCreated      = "project.created"
-	TypeTaskCreated         = "task.created"
-	TypeTaskMoved           = "task.moved"
-	TypeTaskNoted           = "task.noted"
-	TypeTaskAsked           = "task.asked"
-	TypeTaskAnswered        = "task.answered"
-	TypeTaskReturnDeferred  = "task.return-deferred"
-	TypeTaskEdited          = "task.edited"
-	TypeTaskAssumed         = "task.assumed"
-	TypeTaskAssumptionAcked = "task.assumption-acked"
-	TypeApprovalGiven       = "approval.given"
-	TypeCheckRan            = "check.ran"
-	TypeActionRan           = "action.ran"
-	TypeTaskLinked          = "task.linked"
-	TypeTaskLabeled         = "task.labeled"
-	TypeSessionStarted      = "session.started"
-	TypeSessionTurnStarted  = "session.turn-started"
-	TypeSessionStopped      = "session.stopped"
-	TypeSessionEnded        = "session.ended"
-	TypeSessionWaiting      = "session.waiting"
-	TypeSessionSpawned      = "session.spawned"
-	TypeSessionClosed       = "session.closed"
-	TypeSessionUnwatched    = "session.unwatched"
-	TypeSessionPromptAcked  = "session.prompt-acked"
-	TypeProjectAdopted      = "project.adopted"
+	TypeProjectCreated         = "project.created"
+	TypeTaskCreated            = "task.created"
+	TypeTaskMoved              = "task.moved"
+	TypeTaskNoted              = "task.noted"
+	TypeTaskAsked              = "task.asked"
+	TypeTaskAnswered           = "task.answered"
+	TypeTaskReturnDeferred     = "task.return-deferred"
+	TypeTaskEdited             = "task.edited"
+	TypeTaskAssumed            = "task.assumed"
+	TypeTaskAssumptionAcked    = "task.assumption-acked"
+	TypeTaskAssumptionRejected = "task.assumption-rejected"
+	TypeApprovalGiven          = "approval.given"
+	TypeCheckRan               = "check.ran"
+	TypeActionRan              = "action.ran"
+	TypeTaskLinked             = "task.linked"
+	TypeTaskLabeled            = "task.labeled"
+	TypeSessionStarted         = "session.started"
+	TypeSessionTurnStarted     = "session.turn-started"
+	TypeSessionStopped         = "session.stopped"
+	TypeSessionEnded           = "session.ended"
+	TypeSessionWaiting         = "session.waiting"
+	TypeSessionSpawned         = "session.spawned"
+	TypeSessionClosed          = "session.closed"
+	TypeSessionUnwatched       = "session.unwatched"
+	TypeSessionPromptAcked     = "session.prompt-acked"
+	TypeProjectAdopted         = "project.adopted"
 )
 
 // ProjectCreated is the data of a project.created event. Version is the
@@ -190,6 +191,14 @@ type TaskAssumed struct {
 // numbers.
 type TaskAssumptionAcked struct {
 	Sequences []int `json:"sequences"`
+}
+
+// TaskAssumptionRejected is the data of a task.assumption-rejected event: the
+// human has refused the assumption with sequence number Sequence, and Note
+// says why.
+type TaskAssumptionRejected struct {
+	Sequence int    `json:"sequence"`
+	Note     string `json:"note"`
 }
 
 // ApprovalGiven is the data of an approval.given event. The event's actor is
@@ -558,19 +567,24 @@ type Task struct {
 // An Assumption is one default that an actor took on a task instead of
 // asking, from a task.assumed event. Acked is true once a human has
 // acknowledged it with a task.assumption-acked event that names its Seq.
+// Rejected is true once a human has refused it with a
+// task.assumption-rejected event; Note is then the reason.
 type Assumption struct {
-	Seq   int
-	Actor string
-	Text  string
-	Acked bool
+	Seq      int
+	Actor    string
+	Text     string
+	Acked    bool
+	Rejected bool
+	Note     string
 }
 
-// OpenAssumptions returns t's assumptions that no task.assumption-acked
-// event has acknowledged yet, in the order they were taken.
+// OpenAssumptions returns t's assumptions that no task.assumption-acked or
+// task.assumption-rejected event has closed yet, in the order they were
+// taken.
 func (t *Task) OpenAssumptions() []*Assumption {
 	var open []*Assumption
 	for _, a := range t.Assumptions {
-		if !a.Acked {
+		if !a.Acked && !a.Rejected {
 			open = append(open, a)
 		}
 	}
@@ -888,6 +902,19 @@ func (s *State) apply(e eventlog.Event) error {
 			if a := t.Assumption(seq); a != nil {
 				a.Acked = true
 			}
+		}
+		t.Events = append(t.Events, e)
+	case TypeTaskAssumptionRejected:
+		var d TaskAssumptionRejected
+		if err := e.DecodeData(&d); err != nil {
+			return err
+		}
+		t, err := s.Task(e.Subject)
+		if err != nil {
+			return err
+		}
+		if a := t.Assumption(d.Sequence); a != nil {
+			a.Rejected, a.Note = true, d.Note
 		}
 		t.Events = append(t.Events, e)
 	case TypeApprovalGiven:

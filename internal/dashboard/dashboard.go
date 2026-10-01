@@ -118,6 +118,7 @@ func (s *Server) routes() *http.ServeMux {
 	mux.HandleFunc("POST /api/tasks/{id}/move", s.handleMove)
 	mux.HandleFunc("POST /api/tasks/{id}/answer", s.handleAnswer)
 	mux.HandleFunc("POST /api/tasks/{id}/ack", s.handleAck)
+	mux.HandleFunc("POST /api/tasks/{id}/reject", s.handleReject)
 	mux.HandleFunc("POST /api/tasks/{id}/note", s.handleNote)
 	mux.HandleFunc("POST /api/tasks/{id}/priority", s.handlePriority)
 	mux.HandleFunc("POST /api/sessions/focus", s.handleFocus)

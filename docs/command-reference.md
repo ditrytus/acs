@@ -437,6 +437,22 @@ $ acs ack DEMO-1
 DEMO-1: acknowledged by human (from session 77982911)
 ```
 
+## `acs reject`
+
+```
+acs reject ID SEQ NOTE
+```
+
+Human only. Rejects the open assumption `SEQ` of a task, with a note that
+says why. The note is required. The assumption closes, and `acs show`
+prints the note under it. The task can be in any status, `done` included.
+The command moves nothing. It is a waking event for the coordinator.
+
+```
+$ acs reject DEMO-1 12 "use the project timeout, not a fixed 10 minutes"
+DEMO-1: assumption #12 rejected by human (from session 77982911)
+```
+
 ## `acs link`
 
 ```

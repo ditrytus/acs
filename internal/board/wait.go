@@ -313,7 +313,8 @@ func (p *Project) countWakingIn(s *State, tail []eventlog.Event, caller string) 
 // An event whose actor is caller is never waking, whatever its kind: it is
 // caller's own last move, not something for caller to wake up to.
 //
-// Waking: a task moved; a question asked or answered; a task created;
+// Waking: a task moved; a question asked or answered; an assumption
+// rejected; a task created;
 // session.waiting; session.ended on a task whose status category is active,
 // or with no task at all; a check.ran or action.ran that failed; an
 // action.ran of agent.spawn whose result is bare "found" — agent.spawn
@@ -340,7 +341,7 @@ func (p *Project) classifyEvent(s *State, e eventlog.Event, caller string) bool 
 	case TypeSessionTurnStarted:
 		return false
 	case TypeTaskMoved, TypeTaskAsked, TypeTaskAnswered, TypeTaskCreated,
-		TypeSessionWaiting, TypeSessionUnwatched:
+		TypeTaskAssumptionRejected, TypeSessionWaiting, TypeSessionUnwatched:
 		return true
 	case TypeSessionEnded:
 		return e.Subject == "" || p.taskCategoryIs(s, e.Subject, profile.CategoryActive)

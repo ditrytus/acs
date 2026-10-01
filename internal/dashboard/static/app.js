@@ -26,6 +26,7 @@ import {
 import { dashboardTitle } from "./tab_title.js";
 import { emojiPrefix } from "./emoji_prefix.js";
 import { keepFocus, keyFocus } from "./focus_keeper.js";
+import { appendRejectControl, rejectKey } from "./assumption_actions.js";
 import { dependencyPath } from "./dependency_overlay.js";
 import { readCollapsedWorkflows, isWorkflowCollapsed, toggleCollapsedWorkflow } from "./workflow_collapse.js";
 import { buildMoveGroups } from "./move_groups.js";
@@ -1969,6 +1970,53 @@ async function sendAck(taskID, sequences) {
   await loadAll();
 }
 
+async function sendReject(taskID, sequence, key, note, rerender) {
+  ui.pendingFor = key;
+  ui.errorFor = null;
+  rerender();
+  const { ok, body } = await postJSON(`/api/tasks/${encodeURIComponent(taskID)}/reject`, { sequence, note });
+  ui.pendingFor = null;
+  if (!ok) {
+    ui.errorFor = key;
+    ui.errorText = body.error || "the rejection was refused.";
+    rerender();
+    return;
+  }
+  ui.noteFor = null;
+  ui.noteText = "";
+  ui.errorFor = null;
+  await loadAll();
+}
+
+// addRejectControl adds the "reject" control of one open assumption to row,
+// with the keyed note box (reject:TASK:SEQ) when it is open. rerender
+// redraws the context that owns row.
+function addRejectControl(row, taskID, a, rerender) {
+  const key = rejectKey(taskID, a.sequence);
+  appendRejectControl(document, row, {
+    key,
+    open: ui.noteFor === key,
+    text: ui.noteText,
+    pending: ui.pendingFor === key,
+    error: ui.errorFor === key ? ui.errorText : "",
+    focus: keyFocus,
+    onToggle: () => {
+      ui.noteFor = ui.noteFor === key ? null : key;
+      ui.noteText = "";
+      rerender();
+    },
+    onInput: (v) => {
+      ui.noteText = v;
+    },
+    onSend: () => sendReject(taskID, a.sequence, key, ui.noteText, rerender),
+    onCancel: () => {
+      ui.noteFor = null;
+      ui.noteText = "";
+      rerender();
+    },
+  });
+}
+
 async function sendNote(taskID, text) {
   const { ok, body } = await postJSON(`/api/tasks/${encodeURIComponent(taskID)}/note`, { text });
   if (!ok) {
@@ -2196,6 +2244,7 @@ function renderTaskAssumptions(task) {
     ackBtn.textContent = "acknowledge";
     ackBtn.addEventListener("click", () => sendAck(task.id, [a.sequence]));
     row.appendChild(ackBtn);
+    addRejectControl(row, task.id, a, rerenderSelectionUI);
     box.appendChild(row);
   }
   if (mine.length > 1) {
@@ -2479,6 +2528,7 @@ function renderNeedsYouNow() {
         ackBtn.textContent = "acknowledge";
         ackBtn.addEventListener("click", () => sendAck(taskID, [a.sequence]));
         row.appendChild(ackBtn);
+        addRejectControl(row, taskID, a, renderNeedsYou);
         group.appendChild(row);
       }
       if (items.length > 1) {
@@ -2660,7 +2710,7 @@ function renderNoteBoxStandalone(taskID, to, key, mandatory, onChange) {
 const EVENT_KINDS = [
   "project.created", "task.created", "task.moved", "task.noted", "task.asked",
   "task.answered", "task.edited", "task.assumed", "task.assumption-acked",
-  "approval.given", "check.ran", "action.ran", "task.linked",
+  "task.assumption-rejected", "approval.given", "check.ran", "action.ran", "task.linked",
   "session.spawned", "session.started", "session.waiting", "session.stopped",
   "session.ended", "session.closed", "session.unwatched", "session.prompt-acked",
 ];

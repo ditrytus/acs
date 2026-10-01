@@ -82,6 +82,28 @@ func (s *Server) handleAck(w http.ResponseWriter, r *http.Request) {
 	s.respondTask(w, id)
 }
 
+// A rejectRequest is the body of `POST /api/tasks/{id}/reject`.
+type rejectRequest struct {
+	Sequence int    `json:"sequence"`
+	Note     string `json:"note"`
+}
+
+// handleReject serves `POST /api/tasks/{id}/reject`.
+func (s *Server) handleReject(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	var in rejectRequest
+	if err := decodeBody(r, &in); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	if err := s.hub.project().RejectAssumption(human, id, in.Sequence, in.Note); err != nil {
+		writeError(w, http.StatusConflict, err)
+		return
+	}
+	s.afterWrite(false)
+	s.respondTask(w, id)
+}
+
 // handleNote serves `POST /api/tasks/{id}/note`.
 func (s *Server) handleNote(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")

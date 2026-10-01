@@ -124,7 +124,7 @@ However it opens, the task tab's own header reads the same way the chip's first 
 
 The task tab shows the moves open from the task's status as buttons, named by their transition, in the profile's own declared order; a blocked one is disabled, with the engine's own reason shown under it. A triggered transition is never a button: it shows as "happens by itself: TRIGGER" instead, since only a poll of its trigger makes that move. A task in a decision interrupt gets an answer box instead of a move button; asking is not a human action from the dashboard, so an `ask` or `ask --blocked-by` option is never shown.
 
-A move whose `note_mandatory` is true (see `GET /api/workflows` above) opens its note box the moment its button is clicked, and does not send until the box has text. Every other move can still take an optional note, behind a small "+ note" control. The task tab also carries the priority control, a note box of its own, the task's open assumptions with "acknowledge", and a "force…" control beside each move button, which opens a confirmation naming exactly what force skips (the move's own `validators` and `actions`, by name, from `GET /api/workflows`) before it sends `{"force": true}`.
+A move whose `note_mandatory` is true (see `GET /api/workflows` above) opens its note box the moment its button is clicked, and does not send until the box has text. Every other move can still take an optional note, behind a small "+ note" control. The task tab also carries the priority control, a note box of its own, the task's open assumptions with "acknowledge" and "reject" (it opens a note box with the key `reject:TASK:SEQ`, which does not send until it has text; the "Needs you" column's assumptions carry the same two buttons), and a "force…" control beside each move button, which opens a confirmation naming exactly what force skips (the move's own `validators` and `actions`, by name, from `GET /api/workflows`) before it sends `{"force": true}`.
 
 A write's own answer decides what the page shows: success reloads every list and redraws; a refusal (status 409) shows the engine's own text in place, under the button that was clicked, unchanged.
 
@@ -219,6 +219,7 @@ A refusal from the engine gives status 409, with `{"error": "..."}`, the same te
 | `POST /api/tasks/{id}/move` | `{"to", "note", "force"}` | `acs move` |
 | `POST /api/tasks/{id}/answer` | `{"text"}` | `acs answer` |
 | `POST /api/tasks/{id}/ack` | `{"sequences"}` (a list of numbers. An empty list, or none, acknowledges each open assumption) | `acs ack` |
+| `POST /api/tasks/{id}/reject` | `{"sequence", "note"}` (the note is required) | `acs reject` |
 | `POST /api/tasks/{id}/note` | `{"text"}` | `acs note` |
 | `POST /api/tasks/{id}/priority` | `{"priority"}` (a number, or `null` to clear it) | `acs edit --priority` |
 
