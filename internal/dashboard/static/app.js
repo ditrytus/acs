@@ -29,7 +29,7 @@ import { keepFocus, keyFocus } from "./focus_keeper.js";
 import { dependencyPath } from "./dependency_overlay.js";
 import { readCollapsedWorkflows, isWorkflowCollapsed, toggleCollapsedWorkflow } from "./workflow_collapse.js";
 import { buildMoveGroups } from "./move_groups.js";
-import { chipSessionLines, sessionIsLive } from "./chip_sessions.js";
+import { ageText, chipSessionLines, sessionIsLive, silentText } from "./chip_sessions.js";
 import {
   taskMatchesLabelFilter,
   filterNeedsYou,
@@ -132,6 +132,7 @@ const SESSION_LABEL = {
   stopped: "stopped",
   ended: "ended",
   closed: "closed",
+  none: "no session",
 };
 
 function applyThemeOverride() {
@@ -204,13 +205,14 @@ function applyTaskHashSelection() {
 // --- attention: the tab title and the favicon (D23, ACS-75, ACS-110) ------
 
 // needsYouCount is the count [renderHeader] puts in the tab title: every
-// item the "Needs you" column shows, across its five kinds.
+// item the "Needs you" column shows, across its six kinds.
 function needsYouCount() {
   const n = state.needsYou;
   if (!n) return 0;
   return (
     (n.waiting || []).length +
     (n.unwatched || []).length +
+    (n.silent || []).length +
     (n.needs || []).length +
     (n.questions || []).length +
     (n.assumptions || []).length
@@ -1292,7 +1294,7 @@ function renderChip(task, status) {
   }
   chip.appendChild(badges);
 
-  const lines = chipSessionLines(task.sessions);
+  const lines = chipSessionLines(task.sessions, task.stale, task.owner);
   if (lines.length) {
     const sessions = document.createElement("div");
     sessions.className = "chip-sessions";
@@ -1302,6 +1304,7 @@ function renderChip(task, status) {
       const text = document.createElement("span");
       text.className = "chip-session-text";
       text.textContent = sessionLineText(line);
+      appendSessionMarks(text, line);
       row.appendChild(text);
       if (line.showFocus) {
         row.appendChild(renderFocusControl(task.id, line.agent, "span"));
@@ -1321,6 +1324,44 @@ function renderChip(task, status) {
 // and in the task tab alike (ACS-125): "<agent> · <state>".
 function sessionLineText(line) {
   return `${line.agent} · ${SESSION_LABEL[line.state] || line.state}`;
+}
+
+// appendSessionMarks adds, after a session line's own text, the age of a
+// running session's last activity, and the "silent" mark of a stale task's
+// line. Each mark carries its own time in a data attribute:
+// [rewordSessionMarks] words the age again from it, with no new request.
+function appendSessionMarks(parent, line) {
+  const now = Date.now();
+  if (line.activity) {
+    const age = document.createElement("span");
+    age.className = "session-age";
+    age.dataset.since = line.activity;
+    age.textContent = ` \u00b7 ${ageText(line.activity, now)}`;
+    parent.appendChild(age);
+  }
+  if (line.silentSince) {
+    const mark = document.createElement("span");
+    mark.className = "session-silent";
+    mark.dataset.since = line.silentSince;
+    mark.textContent = ` \u00b7 ${silentText(line.silentSince, now)}`;
+    parent.appendChild(mark);
+  }
+}
+
+// REWORD_INTERVAL_MS is how often [rewordSessionMarks] runs: the age on a
+// page that nothing changes still moves.
+const REWORD_INTERVAL_MS = 5000;
+
+// rewordSessionMarks words the age and the silence of every session line
+// on the page again from the time each carries. It re-renders nothing else.
+function rewordSessionMarks() {
+  const now = Date.now();
+  for (const el of document.querySelectorAll(".session-age[data-since]")) {
+    el.textContent = ` \u00b7 ${ageText(el.dataset.since, now)}`;
+  }
+  for (const el of document.querySelectorAll(".session-silent[data-since]")) {
+    el.textContent = (el.dataset.bare ? "" : " \u00b7 ") + silentText(el.dataset.since, now);
+  }
 }
 
 // onChipClick is what a chip's click does: [nextClickState] decides
@@ -2064,7 +2105,7 @@ function renderTaskTabNow() {
   if (rel) content.appendChild(rel);
 
   if (task.sessions && task.sessions.length) {
-    content.appendChild(renderTaskSessions(task.id, task.sessions));
+    content.appendChild(renderTaskSessions(task.id, task.sessions, task.stale, task.owner));
   }
 
   content.appendChild(textEl("h3", "Actions", "task-section-heading"));
@@ -2118,18 +2159,18 @@ function relationRow(label, ids) {
   return row;
 }
 
-function renderTaskSessions(taskID, sessions) {
+function renderTaskSessions(taskID, sessions, stale, owner) {
   const box = document.createElement("div");
   box.className = "task-sessions";
   box.appendChild(textEl("h3", "Sessions", "task-section-heading"));
-  const lines = chipSessionLines(sessions);
-  sessions.forEach((s, i) => {
-    const line = lines[i];
+  const lines = chipSessionLines(sessions, stale, owner);
+  lines.forEach((line, i) => {
+    const s = (sessions || [])[i] || {};
     const row = document.createElement("div");
     row.className = "session-row";
-    let text = sessionLineText(line);
-    if (s.message) text += ` \u2014 ${s.message}`;
-    row.appendChild(document.createTextNode(text));
+    row.appendChild(document.createTextNode(sessionLineText(line)));
+    appendSessionMarks(row, line);
+    if (s.message) row.appendChild(document.createTextNode(` \u2014 ${s.message}`));
     if (line.showFocus) {
       row.appendChild(renderFocusControl(taskID, line.agent, "button"));
       appendFocusError(row, taskID, line.agent);
@@ -2297,6 +2338,7 @@ function renderNeedsYouNow() {
   const hasAny =
     (n.waiting && n.waiting.length) ||
     (n.unwatched && n.unwatched.length) ||
+    (n.silent && n.silent.length) ||
     (n.questions && n.questions.length) ||
     (n.needs && n.needs.length) ||
     (n.assumptions && n.assumptions.length);
@@ -2351,6 +2393,40 @@ function renderNeedsYouNow() {
       head.appendChild(renderFocusControl("", u.agent, "button"));
       row.appendChild(head);
       appendFocusError(row, "", u.agent);
+      section.appendChild(row);
+    }
+    aside.appendChild(section);
+  }
+
+  if (n.silent && n.silent.length) {
+    const section = document.createElement("section");
+    section.className = "needs-section";
+    section.appendChild(textEl("h3", "Silent", "needs-section-heading"));
+    for (const s of n.silent) {
+      const row = document.createElement("div");
+      row.className = "needs-item silent-item";
+      const link = document.createElement("button");
+      link.type = "button";
+      link.className = "needs-task-link";
+      link.textContent = `${emojiPrefix(s.emoji)}${s.id} \u2014 ${s.title}`;
+      link.addEventListener("click", () => focusTask(s.id));
+      const head = document.createElement("div");
+      head.className = "needs-item-head";
+      head.appendChild(link);
+      head.appendChild(renderFocusControl(s.id, s.agent, "button"));
+      row.appendChild(head);
+      appendFocusError(row, s.id, s.agent);
+      const detail = document.createElement("div");
+      detail.className = "needs-item-detail";
+      detail.appendChild(document.createTextNode(`${s.agent} `));
+      const mark = document.createElement("span");
+      mark.className = "session-silent";
+      mark.dataset.since = s.since;
+      mark.dataset.bare = "1";
+      mark.textContent = silentText(s.since, Date.now());
+      detail.appendChild(mark);
+      detail.appendChild(document.createTextNode(`, ${s.state}`));
+      row.appendChild(detail);
       section.appendChild(row);
     }
     aside.appendChild(section);
@@ -2934,9 +3010,11 @@ function connectStream() {
   const es = new EventSource("/api/stream");
   es.onopen = () => setLiveState("live");
   es.onerror = () => setLiveState("lost");
-  es.addEventListener("project", () => {
-    loadAll().catch((err) => console.error("acs dashboard: refresh failed", err));
-  });
+  for (const name of ["project", "refresh"]) {
+    es.addEventListener(name, () => {
+      loadAll().catch((err) => console.error("acs dashboard: refresh failed", err));
+    });
+  }
   es.onmessage = (msg) => {
     let ev = null;
     try {
@@ -3015,6 +3093,7 @@ function wireControls() {
   }, 150));
   window.addEventListener("hashchange", applyTaskHashSelection);
   wireKeyboard();
+  setInterval(rewordSessionMarks, REWORD_INTERVAL_MS);
 
   document.getElementById("notify-toggle")?.addEventListener("click", () => {
     onNotifyToggleClick().catch((err) => console.error("acs dashboard: notification permission failed", err));

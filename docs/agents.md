@@ -307,6 +307,21 @@ A `turn-start` hook records `session.turn-started`: the first line of the
 prompt that began the turn, at most 120 characters. A turn starting wakes
 nobody, so `acs wait` does not count the event as waking. `agent.spawn`
 reads it to confirm a wake (see [Spawning a session](#spawning-a-session)).
+The session's state is `started` (the dashboard says "running") from this
+event until a stop, a wait or an end.
+
+Some turns start with no prompt: a background task's notification, a
+message from another session, the continuation after a compaction. They
+record no `session.turn-started`. A `tool-use` hook, run after each tool
+call, covers them. It records no event, because a session makes
+hundreds of tool calls. It writes `last_activity` (the time) and
+`last_tool` (the tool's name) into the session's file under
+`prompts/sessions`, the same file as the session record. The file is
+replaced with a rename, so a reader never sees half of it, and the hook
+does not take the log's lock. A session whose file is newer than its last
+hook event has the state `started`, whatever the log says. A file that is
+older than a stop or an end changes nothing. `acs check` removes the
+file of a session that ended or closed.
 
 ## Watching
 

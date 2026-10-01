@@ -28,7 +28,7 @@ func linkStateOf(links []HookLink, name string) HookLink {
 	return HookLink{}
 }
 
-func TestInstallWritesTheFiveScripts(t *testing.T) {
+func TestInstallWritesTheSixScripts(t *testing.T) {
 	h := claudecode.New()
 	dir := t.TempDir()
 
@@ -36,10 +36,10 @@ func TestInstallWritesTheFiveScripts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(states) != 5 {
-		t.Fatalf("got %d states, want 5", len(states))
+	if len(states) != 6 {
+		t.Fatalf("got %d states, want 6", len(states))
 	}
-	for _, dirName := range []string{"SessionStart", "UserPromptSubmit", "Stop", "SessionEnd", "Notification"} {
+	for _, dirName := range []string{"SessionStart", "UserPromptSubmit", "Stop", "SessionEnd", "Notification", "PostToolUse"} {
 		s := stateOf(states, dirName)
 		if s.State != HookInstalled {
 			t.Errorf("%s: state = %q, want installed", dirName, s.State)
@@ -261,7 +261,7 @@ func TestStatusReportsInstalledScriptsAndLinks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, dirName := range []string{"SessionStart", "Stop", "SessionEnd", "Notification"} {
+	for _, dirName := range []string{"SessionStart", "Stop", "SessionEnd", "Notification", "PostToolUse"} {
 		if s := stateOf(states, dirName); s.State != HookInstalled {
 			t.Errorf("%s: state = %q, want installed", dirName, s.State)
 		}
@@ -298,7 +298,7 @@ func TestUninstallRemovesOursAndLeavesForeign(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, dirName := range []string{"SessionStart", "Stop", "SessionEnd", "Notification"} {
+	for _, dirName := range []string{"SessionStart", "Stop", "SessionEnd", "Notification", "PostToolUse"} {
 		if s := stateOf(states, dirName); s.State != HookMissing {
 			t.Errorf("%s: state = %q, want missing after uninstall", dirName, s.State)
 		}
