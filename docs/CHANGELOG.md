@@ -8,6 +8,28 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-10-01) — ACS-155: a human rejects an assumption with a note
+
+`acs reject ID SEQ NOTE` (and the dashboard's "reject" button beside each
+"acknowledge", `POST /api/tasks/{id}/reject`) closes an open assumption
+with a required note. The event `task.assumption-rejected` is a waking
+event for the coordinator. It moves nothing and starts nothing.
+
+Adopt: the coordinator's brief gains the rejection rule; nothing else.
+Add this paragraph after the item on "scope change:" notes: "On
+`task.assumption-rejected`, read the note and the task's status, then
+choose. (1) The consequence fits inside the task's scope and the task is
+not done: edit the task (`acs edit`) or write a `scope change:` note, and
+relay it to the task's owner at the next natural point. (2) The
+consequence needs a design (a follow-up task, a change of scope, or the
+task is done): if the profile names an architect agent type, send it the
+pointer `ACS-N: assumption #S rejected: <note>` and leave the rest to it;
+if not, create the follow-up task yourself in `draft`, with the note as its
+reason, and propose it to the human." The architect's brief gains one
+sentence under "Two channels": on that pointer, shape a task that aligns
+what is delivered with the rejection; a done task is not reopened, its
+follow-up carries the change.
+
 ## PLACEHOLDER_VERSION (2026-10-01) — ACS-154: session state is live and accurate
 
 A new turn (`session.turn-started`) sets a session's state to `started`

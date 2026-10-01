@@ -2,8 +2,10 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -530,5 +532,41 @@ func TestRunShowUserConfigUnknownSectionIsAnError(t *testing.T) {
 	_, err := captureStdout(t, func() error { return runShow(root, []string{id}) })
 	if err == nil || !strings.Contains(err.Error(), "unknown section") {
 		t.Fatalf("runShow err = %v, want an unknown section error", err)
+	}
+}
+
+func TestRunRejectClosesAnAssumptionAndShowPrintsIt(t *testing.T) {
+	p, root := newWaitProject(t)
+	task, err := p.CreateTask(board.Actor{Name: "human"}, board.NewTask{Title: "work", Type: "feature"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := p.AssumeTask(board.Actor{Name: "developer"}, task.ID, "assuming A"); err != nil {
+		t.Fatal(err)
+	}
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	seq := s.Tasks[task.ID].OpenAssumptions()[0].Seq
+
+	if err := runReject(root, []string{task.ID, strconv.Itoa(seq)}); err == nil {
+		t.Error("a missing note must be an error")
+	}
+	out, err := captureStdout(t, func() error {
+		return runReject(root, []string{task.ID, strconv.Itoa(seq), "use", "B"})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, fmt.Sprintf("%s: assumption #%d rejected by", task.ID, seq)) {
+		t.Errorf("output = %q", out)
+	}
+	shown, err := captureStdout(t, func() error { return runShow(root, []string{task.ID}) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(shown, "rejected by human: use B") || !strings.Contains(shown, "(rejected)") {
+		t.Errorf("show = %q, want the rejection under the assumption", shown)
 	}
 }

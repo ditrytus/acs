@@ -1157,6 +1157,36 @@ func (p *Project) AckTask(a Actor, id string, seqs []int) error {
 	return p.explain(err)
 }
 
+// RejectAssumption records a task.assumption-rejected event: the human
+// refuses the open assumption seq of a task, with a note that says why. It
+// closes the assumption and moves nothing; the coordinator decides what
+// follows. Only a human can reject, on a task in any status.
+func (p *Project) RejectAssumption(a Actor, id string, seq int, note string) error {
+	if !a.IsHuman() {
+		return fmt.Errorf("only a human can reject an assumption; you are %s", a.Name)
+	}
+	note = strings.TrimSpace(note)
+	if note == "" {
+		return errors.New("the rejection needs a note that says why")
+	}
+	_, err := p.transact(func(s *State) ([]eventlog.Event, error) {
+		t, err := s.Task(id)
+		if err != nil {
+			return nil, err
+		}
+		open := false
+		for _, oa := range t.OpenAssumptions() {
+			open = open || oa.Seq == seq
+		}
+		if !open {
+			return nil, fmt.Errorf("%s has no open assumption #%d", t.ID, seq)
+		}
+		e, err := p.event(a, TypeTaskAssumptionRejected, t.ID, TaskAssumptionRejected{Sequence: seq, Note: note})
+		return []eventlog.Event{e}, err
+	})
+	return p.explain(err)
+}
+
 // ApproveTask records an approval.given event for a task, with the actor as
 // the approval kind. Each actor can give an approval, but an `approval: kind`
 // validator counts only the approvals whose actor is kind.

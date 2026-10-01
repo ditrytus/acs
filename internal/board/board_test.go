@@ -1354,3 +1354,72 @@ func TestDescribeShowsTheSessionOfAHumanInClaudeCode(t *testing.T) {
 		t.Errorf("Describe = %q", d)
 	}
 }
+
+func TestRejectAssumptionClosesItAndKeepsTheNote(t *testing.T) {
+	p := personal(t)
+	task := mustCreate(t, p, "work")
+	if err := p.AssumeTask(developer, task.ID, "assuming A"); err != nil {
+		t.Fatal(err)
+	}
+	seq := mustState(t, p).Tasks[task.ID].OpenAssumptions()[0].Seq
+	if err := p.RejectAssumption(human, task.ID, seq, "no: use B"); err != nil {
+		t.Fatal(err)
+	}
+	got := mustState(t, p).Tasks[task.ID]
+	if len(got.OpenAssumptions()) != 0 {
+		t.Errorf("open assumptions = %+v, want none", got.OpenAssumptions())
+	}
+	if a := got.Assumption(seq); !a.Rejected || a.Acked || a.Note != "no: use B" {
+		t.Errorf("assumption = %+v, want rejected with its note", a)
+	}
+	if err := p.AckTask(human, task.ID, []int{seq}); err == nil {
+		t.Error("a rejected assumption is closed: ack must refuse it")
+	}
+	if err := p.RejectAssumption(human, task.ID, seq, "again"); err == nil {
+		t.Error("rejecting a closed assumption must be an error")
+	}
+}
+
+func TestRejectAssumptionRefusals(t *testing.T) {
+	p := personal(t)
+	task := mustCreate(t, p, "work")
+	if err := p.AssumeTask(developer, task.ID, "assuming A"); err != nil {
+		t.Fatal(err)
+	}
+	seq := mustState(t, p).Tasks[task.ID].OpenAssumptions()[0].Seq
+	if err := p.RejectAssumption(human, task.ID, seq, "  "); err == nil {
+		t.Error("an empty note must be refused")
+	}
+	if err := p.RejectAssumption(coordinator, task.ID, seq, "no"); err == nil {
+		t.Error("only a human can reject")
+	}
+	if err := p.RejectAssumption(human, task.ID, 999, "no"); err == nil {
+		t.Error("an unknown sequence must be refused")
+	}
+	if err := p.RejectAssumption(human, "T-9", seq, "no"); err == nil {
+		t.Error("an unknown task must be refused")
+	}
+	if n := len(mustState(t, p).Tasks[task.ID].OpenAssumptions()); n != 1 {
+		t.Errorf("open assumptions = %d after refusals, want 1", n)
+	}
+}
+
+func TestRejectAssumptionOnADoneTask(t *testing.T) {
+	p := personal(t)
+	task := mustCreate(t, p, "work")
+	mustMove(t, p, coordinator, task.ID, "in-progress")
+	if err := p.AssumeTask(developer, task.ID, "assuming A"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.MoveTask(human, Move{ID: task.ID, To: "dropped"}); err != nil {
+		t.Fatal(err)
+	}
+	seq := mustState(t, p).Tasks[task.ID].OpenAssumptions()[0].Seq
+	if err := p.RejectAssumption(human, task.ID, seq, "wrong"); err != nil {
+		t.Fatalf("a done task takes a rejection: %v", err)
+	}
+	e, _ := eventlog.New(TypeTaskAssumptionRejected, task.ID, TaskAssumptionRejected{Sequence: seq, Note: "wrong"})
+	if d := Describe(e); !strings.Contains(d, "rejected assumption #") {
+		t.Errorf("Describe = %q", d)
+	}
+}

@@ -54,6 +54,7 @@ func init() {
 		{"note", "ID TEXT", "Record a progress note on a task", runNote},
 		{"assume", "ID TEXT", "Record a default that was taken instead of asking", runAssume},
 		{"ack", "ID [SEQ...]", "Acknowledge a task's assumptions (human only)", runAck},
+		{"reject", "ID SEQ NOTE", "Reject a task's assumption, with a note that says why (human only)", runReject},
 		{"link", "ID KIND URL", "Record an outside reference of a task, for example its pull request", runLink},
 		{"approve", "ID [--note TEXT]", "Record an approval on a task", runApprove},
 		{"render", "", "Write BOARD.md from the log", runRender},

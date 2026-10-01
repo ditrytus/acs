@@ -110,6 +110,7 @@ func TestClassifyEventTable(t *testing.T) {
 		{"task.linked", "in-progress", TypeTaskLinked, TaskLinked{Kind: "pr", URL: "https://example.invalid/1"}, false},
 		{"task.assumed", "in-progress", TypeTaskAssumed, TaskAssumed{Text: "assumed a default"}, false},
 		{"task.assumption-acked", "in-progress", TypeTaskAssumptionAcked, TaskAssumptionAcked{Sequences: []int{1}}, false},
+		{"task.assumption-rejected", "done", TypeTaskAssumptionRejected, TaskAssumptionRejected{Sequence: 1, Note: "no"}, true},
 		{"session.prompt-acked", "in-progress", TypeSessionPromptAcked, SessionPromptAcked{Agent: "developer", OldHash: "a", NewHash: "b"}, false},
 		{"task.edited title, active task", "in-progress", TypeTaskEdited, TaskEdited{Title: &TaskEditText{From: "a", To: "b"}}, true},
 		{"task.edited body, active task", "in-progress", TypeTaskEdited, TaskEdited{Body: &TaskEditText{From: "a", To: "b"}}, true},
