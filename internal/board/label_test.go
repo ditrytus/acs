@@ -123,7 +123,7 @@ func TestEditTaskLabelChangesInAnyStatusThatIsNotDone(t *testing.T) {
 	mustMove(t, p, coordinator, task.ID, "in-progress")
 	mustMove(t, p, human, task.ID, "dropped") // done
 	if _, err := p.EditTask(human, Edit{ID: task.ID, Label: map[string]string{"a": "4"}}); err == nil ||
-		!strings.Contains(err.Error(), "a done task's priority or labels are not edited") {
+		!strings.Contains(err.Error(), "a done task is not edited") {
 		t.Fatalf("done: err = %v", err)
 	}
 }

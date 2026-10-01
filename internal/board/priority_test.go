@@ -86,9 +86,8 @@ func TestEditPriorityChangesInAnyStatusThatIsNotDone(t *testing.T) {
 	if _, err := p.EditTask(developer, Edit{ID: task.ID, Priority: &two, SetPriority: true}); err != nil {
 		t.Fatalf("active: %v", err)
 	}
-	if _, err := p.EditTask(developer, Edit{ID: task.ID, Title: "x", SetTitle: true}); err == nil ||
-		!strings.Contains(err.Error(), "a started task is not edited") {
-		t.Fatalf("title in active: err = %v", err)
+	if _, err := p.EditTask(developer, Edit{ID: task.ID, Title: "x", SetTitle: true}); err != nil {
+		t.Fatalf("title in active: %v", err)
 	}
 
 	mustMove(t, p, developer, task.ID, "blocked") // frozen, owner human
@@ -101,7 +100,7 @@ func TestEditPriorityChangesInAnyStatusThatIsNotDone(t *testing.T) {
 	mustMove(t, p, human, task.ID, "dropped") // done
 	four := 4
 	if _, err := p.EditTask(human, Edit{ID: task.ID, Priority: &four, SetPriority: true}); err == nil ||
-		!strings.Contains(err.Error(), "a done task's priority or labels are not edited") {
+		!strings.Contains(err.Error(), "a done task is not edited") {
 		t.Fatalf("done: err = %v", err)
 	}
 }
