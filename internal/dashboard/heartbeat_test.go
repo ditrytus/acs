@@ -148,4 +148,3 @@ func TestSilentTaskIsShownEverywhere(t *testing.T) {
 		t.Error("the silent mark is not in the danger colour")
 	}
 }
-
