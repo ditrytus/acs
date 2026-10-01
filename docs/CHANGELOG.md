@@ -8,6 +8,19 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-10-01) — ACS-153: any actor edits a task in any status
+
+`acs edit` no longer refuses by status category or by actor. Any actor
+edits the title, the body, the blockers, the priority or the labels of a
+task in any status except a `done` one, which is refused in every field.
+An edit by an actor that does not own the status records an override. An
+edit of the title, the body or the blockers of a task that is not in a
+`todo` status wakes the coordinator (`acs wait`); a priority or label edit
+stays quiet.
+
+Adopt: the prose that tells an agent it cannot edit a started task is
+stale; the `scope change:` note still works and is still relayed.
+
 ## PLACEHOLDER_VERSION (2026-09-30) — ACS-149: acs wait reports a stale task
 
 `acs wait` ends, and prints a `stale:` line, when a task in a status that

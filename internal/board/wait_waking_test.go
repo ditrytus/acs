@@ -111,7 +111,11 @@ func TestClassifyEventTable(t *testing.T) {
 		{"task.assumed", "in-progress", TypeTaskAssumed, TaskAssumed{Text: "assumed a default"}, false},
 		{"task.assumption-acked", "in-progress", TypeTaskAssumptionAcked, TaskAssumptionAcked{Sequences: []int{1}}, false},
 		{"session.prompt-acked", "in-progress", TypeSessionPromptAcked, SessionPromptAcked{Agent: "developer", OldHash: "a", NewHash: "b"}, false},
-		{"task.edited", "in-progress", TypeTaskEdited, TaskEdited{Title: &TaskEditText{From: "a", To: "b"}}, false},
+		{"task.edited title, active task", "in-progress", TypeTaskEdited, TaskEdited{Title: &TaskEditText{From: "a", To: "b"}}, true},
+		{"task.edited body, active task", "in-progress", TypeTaskEdited, TaskEdited{Body: &TaskEditText{From: "a", To: "b"}}, true},
+		{"task.edited blockers, frozen task", "blocked", TypeTaskEdited, TaskEdited{BlockedBy: &TaskEditBlockedBy{To: []string{"X-1"}}}, true},
+		{"task.edited priority, active task", "in-progress", TypeTaskEdited, TaskEdited{Priority: &TaskEditPriority{}}, false},
+		{"task.edited body, todo task", "new", TypeTaskEdited, TaskEdited{Body: &TaskEditText{From: "a", To: "b"}}, false},
 		{"approval.given", "in-progress", TypeApprovalGiven, ApprovalGiven{Note: "looks good"}, false},
 	}
 

@@ -71,53 +71,104 @@ func TestEditAddAndRemoveBlocker(t *testing.T) {
 	}
 }
 
-func TestEditRefusesAnActiveFrozenOrDoneStatus(t *testing.T) {
+func lastEdit(t *testing.T, task *Task) TaskEdited {
+	t.Helper()
+	var d TaskEdited
+	for i := len(task.Events) - 1; i >= 0; i-- {
+		if task.Events[i].ShortType() == TypeTaskEdited {
+			if err := task.Events[i].DecodeData(&d); err != nil {
+				t.Fatal(err)
+			}
+			return d
+		}
+	}
+	t.Fatal("no task.edited event")
+	return d
+}
+
+func TestEditRefusesADoneTaskInEveryField(t *testing.T) {
 	p := personal(t)
+	other := mustCreate(t, p, "other")
 	task := mustCreate(t, p, "work")
-
-	mustMove(t, p, coordinator, task.ID, "in-progress")
-	if _, err := p.EditTask(developer, Edit{ID: task.ID, Title: "x", SetTitle: true}); err == nil || !strings.Contains(err.Error(), "a started task is not edited") {
-		t.Fatalf("active: err = %v", err)
-	}
-
-	mustMove(t, p, developer, task.ID, "blocked")
-	if _, err := p.EditTask(human, Edit{ID: task.ID, Title: "x", SetTitle: true}); err == nil || !strings.Contains(err.Error(), "a started task is not edited") {
-		t.Fatalf("frozen: err = %v", err)
-	}
-
 	mustMove(t, p, coordinator, task.ID, "in-progress")
 	mustMove(t, p, human, task.ID, "dropped")
-	if _, err := p.EditTask(human, Edit{ID: task.ID, Title: "x", SetTitle: true}); err == nil || !strings.Contains(err.Error(), "a started task is not edited") {
-		t.Fatalf("done: err = %v", err)
+
+	one := 1
+	edits := map[string]Edit{
+		"title":    {ID: task.ID, Title: "x", SetTitle: true},
+		"body":     {ID: task.ID, Body: "x", SetBody: true},
+		"blockers": {ID: task.ID, AddBlockedBy: []string{other.ID}},
+		"priority": {ID: task.ID, Priority: &one, SetPriority: true},
+		"labels":   {ID: task.ID, Label: map[string]string{"a": "1"}},
+	}
+	want := task.ID + " is done; a done task is not edited"
+	for name, e := range edits {
+		if _, err := p.EditTask(human, e); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: err = %v, want %q", name, err, want)
+		}
 	}
 }
 
-func TestEditRefusesANonOwner(t *testing.T) {
+func TestEditAnyActorInAnyStatusRecordsOverrideWhenNotOwner(t *testing.T) {
 	p := personal(t)
+	architect := Actor{Name: "architect"}
+	blocker := mustCreate(t, p, "blocker")
 	task := mustCreate(t, p, "work") // new, owner coordinator
 
-	if _, err := p.EditTask(developer, Edit{ID: task.ID, Title: "x", SetTitle: true}); err == nil ||
-		!strings.Contains(err.Error(), "only coordinator or a human can edit "+task.ID) {
-		t.Fatalf("err = %v", err)
-	}
-
-	edited, err := p.EditTask(coordinator, Edit{ID: task.ID, Title: "by owner", SetTitle: true})
+	// A coordinator adds a blocker to a task in new: its own status.
+	got, err := p.EditTask(coordinator, Edit{ID: task.ID, AddBlockedBy: []string{blocker.ID}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	var d TaskEdited
-	edited.Events[len(edited.Events)-1].DecodeData(&d)
-	if d.Override {
-		t.Error("the owner's own edit must not be an override")
+	if lastEdit(t, got).Override {
+		t.Error("the owner's edit must not be an override")
 	}
-
-	edited, err = p.EditTask(human, Edit{ID: task.ID, Title: "by human", SetTitle: true})
+	// An architect adds a blocker to a task in new: not its status.
+	got, err = p.EditTask(architect, Edit{ID: task.ID, RemoveBlockedBy: []string{blocker.ID}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	edited.Events[len(edited.Events)-1].DecodeData(&d)
-	if !d.Override {
-		t.Error("a human editing on behalf of the owner must record an override")
+	if !lastEdit(t, got).Override {
+		t.Error("a non-owner's edit must be an override")
+	}
+
+	mustMove(t, p, coordinator, task.ID, "in-progress")
+	// A developer edits the body of its own running task.
+	got, err = p.EditTask(developer, Edit{ID: task.ID, Body: "refreshed", SetBody: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := lastEdit(t, got); d.Override || d.Body == nil {
+		t.Errorf("developer on own task: %+v", d)
+	}
+	// An architect sets a label on a running task.
+	got, err = p.EditTask(architect, Edit{ID: task.ID, Label: map[string]string{"env": "dev"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lv TaskLabeled
+	if err := got.Events[len(got.Events)-1].DecodeData(&lv); err != nil {
+		t.Fatal(err)
+	}
+	if !lv.Override || lv.Labels["env"] != "dev" {
+		t.Errorf("label event = %+v", lv)
+	}
+
+	// Parked (frozen): the architect edits the body, the human the title.
+	mustMove(t, p, developer, task.ID, "blocked")
+	got, err = p.EditTask(architect, Edit{ID: task.ID, Body: "parked", SetBody: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !lastEdit(t, got).Override {
+		t.Error("architect on a parked task must be an override")
+	}
+	got, err = p.EditTask(human, Edit{ID: task.ID, Title: "by human", SetTitle: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := lastEdit(t, got); d.Override != (p.Status(got).Owner != "human") || d.Title == nil {
+		t.Errorf("human edit: %+v", d)
 	}
 }
 

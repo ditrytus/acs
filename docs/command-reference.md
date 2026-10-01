@@ -90,7 +90,7 @@ repeatable, and can be combined, but not on the same name. See
 
 ```
 $ acs edit DEMO-1 --title "a new title"
-acs edit: a started task is not edited; write a scope change: note or create a follow-up
+acs edit: DEMO-1 is done; a done task is not edited
 ```
 
 ## `acs list`

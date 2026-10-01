@@ -321,13 +321,16 @@ func (p *Project) countWakingIn(s *State, tail []eventlog.Event, caller string) 
 // (WakeError names why) or ran on a backend with no way to try at all, so
 // the caller still needs to notice and wake it by hand; a note on a task
 // whose status category is active or whose status is an interrupt; a
-// session.stopped that [Project.stoppedIsWaking] finds so; session.unwatched
+// session.stopped that [Project.stoppedIsWaking] finds so; a task.edited
+// that changes the title, the body or the blockers of a task whose status
+// category is not todo; session.unwatched
 // and every other event with no task at all. Every other kind is quiet:
 // session.started, session.turn-started, a passed check.ran or action.ran (including agent.spawn's
 // own "found and woken", and its "found, not woken (ACS_BACKEND=none)" on
 // [NoneBackend], which never has a real session for anyone to wake by
 // hand), task.linked, task.assumed, an assumption acknowledgement, a prompt
-// acknowledgement, task.edited, approval.given, and a note on a task in a
+// acknowledgement, approval.given, a task.edited that changes only the
+// priority or that names a task in a todo status, and a note on a task in a
 // todo, a done, or a frozen non-interrupt status.
 func (p *Project) classifyEvent(s *State, e eventlog.Event, caller string) bool {
 	if e.Actor == caller {
@@ -362,6 +365,16 @@ func (p *Project) classifyEvent(s *State, e eventlog.Event, caller string) bool 
 		return st.Category == profile.CategoryActive || st.Interrupt != ""
 	case TypeSessionStopped:
 		return p.stoppedIsWaking(s, e)
+	case TypeTaskEdited:
+		t, ok := s.Tasks[e.Subject]
+		if !ok || p.Status(t).Category == profile.CategoryTodo {
+			return false
+		}
+		var d TaskEdited
+		if err := e.DecodeData(&d); err != nil {
+			return false
+		}
+		return d.Title != nil || d.Body != nil || d.BlockedBy != nil
 	default:
 		return e.Subject == "" // every other event with no task: a project fact.
 	}
