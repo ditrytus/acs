@@ -343,6 +343,12 @@ func Load(root string) (*Project, error) {
 	}, nil
 }
 
+// SourceFiles returns the paths of the files this project was loaded from:
+// [ConfigFile] and each file of the profile's extends chain.
+func (p *Project) SourceFiles() []string {
+	return append([]string{filepath.Join(p.Root, ConfigFile)}, p.Profile.Sources()...)
+}
+
 // Init makes root a project root. It writes [ConfigFile] if there is no such
 // file, adds the board files to the .gitignore file in root, and records the
 // project.created event if the log is empty. It finds the actor with

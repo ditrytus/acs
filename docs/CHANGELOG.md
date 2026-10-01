@@ -8,6 +8,16 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-10-01) — ACS-151: the dashboard reloads the project when its profile changes
+
+The dashboard stats `acs.yaml`, the profile and every profile it extends,
+beside the log. When one changed, it loads the project again and sends the
+stream frame `event: project`; the page redraws limits, roles and
+transitions. A load that fails keeps the last good project and logs one
+warning for each distinct error.
+
+Adopt: nothing; a running dashboard follows profile changes.
+
 ## PLACEHOLDER_VERSION (2026-10-01) — ACS-153: any actor edits a task in any status
 
 `acs edit` no longer refuses by status category or by actor. Any actor

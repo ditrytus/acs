@@ -1251,6 +1251,19 @@ func (p *Profile) Chain() []string {
 	return slices.Clone(p.chain)
 }
 
+// Sources returns the paths of the files this profile was loaded from: its
+// own file and every extends: parent, root-most first. A profile that
+// [Parse] built has none.
+func (p *Profile) Sources() []string {
+	var out []string
+	for _, path := range p.chain {
+		if path != "" {
+			out = append(out, path)
+		}
+	}
+	return out
+}
+
 // Origin returns the path, among [Profile.Chain], of the profile file
 // whose own content last set the document entry named by key: a top-level
 // scalar ("profile", "description", "harness" or "tracker"),

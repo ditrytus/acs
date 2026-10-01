@@ -31,7 +31,7 @@ func (s *Server) handleWorkflows(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, workflowsView(s.proj, st))
+	writeJSON(w, http.StatusOK, workflowsView(s.hub.project(), st))
 }
 
 // handleTaskList serves `GET /api/tasks`: the list view of every task that
@@ -55,7 +55,7 @@ func (s *Server) handleTaskList(w http.ResponseWriter, r *http.Request) {
 	items := make([]taskListItem, 0, len(st.Order))
 	for _, id := range st.Order {
 		t := st.Tasks[id]
-		v := s.proj.TaskView(st, t, nil)
+		v := s.hub.project().TaskView(st, t, nil)
 		v.Body, v.History = "", nil
 		ok, err := board.MatchesAllWhere(filters, v)
 		if err != nil {
@@ -109,7 +109,7 @@ func (s *Server) handleTaskDetail(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, newTaskDetailView(s.proj.TaskView(st, t, &board.Actor{Name: profile.ActorHuman}), newLinker(s.proj, st)))
+	writeJSON(w, http.StatusOK, newTaskDetailView(s.hub.project().TaskView(st, t, &board.Actor{Name: profile.ActorHuman}), newLinker(s.hub.project(), st)))
 }
 
 // handleEvents serves `GET
@@ -152,7 +152,7 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 	search := strings.ToLower(q.Get("q"))
 
 	out := make([]eventView, 0)
-	for _, v := range eventViews(s.proj, st, 0) {
+	for _, v := range eventViews(s.hub.project(), st, 0) {
 		switch {
 		case v.Sequence <= after:
 			continue
@@ -209,7 +209,7 @@ func (s *Server) handleNeedsYou(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, newNeedsYouView(s.proj.NeedsYouView(st), newLinker(s.proj, st)))
+	writeJSON(w, http.StatusOK, newNeedsYouView(s.hub.project().NeedsYouView(st), newLinker(s.hub.project(), st)))
 }
 
 // handleStream serves `GET /api/stream`: one server-sent event per new log

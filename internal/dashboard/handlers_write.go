@@ -29,7 +29,7 @@ func (s *Server) handleMove(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	if _, err := s.proj.MoveTask(human, board.Move{ID: id, To: in.To, Note: in.Note, Force: in.Force}); err != nil {
+	if _, err := s.hub.project().MoveTask(human, board.Move{ID: id, To: in.To, Note: in.Note, Force: in.Force}); err != nil {
 		writeError(w, http.StatusConflict, err)
 		return
 	}
@@ -51,7 +51,7 @@ func (s *Server) handleAnswer(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	if _, err := s.proj.AnswerTask(human, id, in.Text); err != nil {
+	if _, err := s.hub.project().AnswerTask(human, id, in.Text); err != nil {
 		writeError(w, http.StatusConflict, err)
 		return
 	}
@@ -74,7 +74,7 @@ func (s *Server) handleAck(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	if err := s.proj.AckTask(human, id, in.Sequences); err != nil {
+	if err := s.hub.project().AckTask(human, id, in.Sequences); err != nil {
 		writeError(w, http.StatusConflict, err)
 		return
 	}
@@ -90,7 +90,7 @@ func (s *Server) handleNote(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	if err := s.proj.NoteTask(human, id, in.Text); err != nil {
+	if err := s.hub.project().NoteTask(human, id, in.Text); err != nil {
 		writeError(w, http.StatusConflict, err)
 		return
 	}
@@ -113,7 +113,7 @@ func (s *Server) handlePriority(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	if _, err := s.proj.EditTask(human, board.Edit{ID: id, SetPriority: true, Priority: in.Priority}); err != nil {
+	if _, err := s.hub.project().EditTask(human, board.Edit{ID: id, SetPriority: true, Priority: in.Priority}); err != nil {
 		writeError(w, http.StatusConflict, err)
 		return
 	}
@@ -127,7 +127,7 @@ func (s *Server) handlePriority(w http.ResponseWriter, r *http.Request) {
 // human always sees the write they just made; [hub.loop] notices the same
 // change for SSE subscribers within its own poll interval.
 func (s *Server) respondTask(w http.ResponseWriter, id string) {
-	st, err := s.proj.State()
+	st, err := s.hub.project().State()
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return
@@ -137,7 +137,7 @@ func (s *Server) respondTask(w http.ResponseWriter, id string) {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, newTaskDetailView(s.proj.TaskView(st, t, &board.Actor{Name: profile.ActorHuman}), newLinker(s.proj, st)))
+	writeJSON(w, http.StatusOK, newTaskDetailView(s.hub.project().TaskView(st, t, &board.Actor{Name: profile.ActorHuman}), newLinker(s.hub.project(), st)))
 }
 
 // afterWrite renders the board and, if checkpoint is true, checkpoints it,
@@ -145,17 +145,17 @@ func (s *Server) respondTask(w http.ResponseWriter, id string) {
 // logged as a warning, not returned to the client: the task's own write
 // already succeeded, and that is what the response reports.
 func (s *Server) afterWrite(checkpoint bool) {
-	if err := s.proj.Render(); err != nil {
+	if err := s.hub.project().Render(); err != nil {
 		log.Printf("acs dashboard: warning: render: %v", err)
 	}
 	if !checkpoint {
 		return
 	}
-	mode := s.proj.Config.CheckpointMode()
+	mode := s.hub.project().Config.CheckpointMode()
 	if mode == board.CheckpointOff {
 		return
 	}
-	if _, err := s.proj.Checkpoint(context.Background(), mode == board.CheckpointPush); err != nil {
+	if _, err := s.hub.project().Checkpoint(context.Background(), mode == board.CheckpointPush); err != nil {
 		log.Printf("acs dashboard: warning: checkpoint: %v", err)
 	}
 }

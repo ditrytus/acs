@@ -76,7 +76,7 @@ type projectView struct {
 // running binary's own version beside the version this project adopted
 // ([board.State.AdoptedVersion]).
 func (s *Server) projectView(st *board.State) projectView {
-	p := s.proj
+	p := s.hub.project()
 	v := projectView{
 		Name: p.Config.Name, Emoji: p.Config.Emoji, Prefix: p.Config.Prefix, Root: p.Root, Started: s.started,
 		Version: version.Version, AdoptedVersion: st.AdoptedVersion(),

@@ -2,6 +2,7 @@ package dashboard
 
 import (
 	"context"
+	"log"
 	"os"
 	"sync"
 	"time"
@@ -26,6 +27,26 @@ const keepAliveInterval = 20 * time.Second
 // accepted limit of this first step, not a promise of delivery.
 const subscriberBuffer = 32
 
+// projectFrame is the SSE frame [hub.refresh] broadcasts after it reloads
+// the project: a named event, so a page's default message handler, which
+// reads every unnamed frame as a log event, does not see it.
+const projectFrame = "event: project\ndata: {}\n\n"
+
+// A fileSig is the size and modification time of one project source file,
+// or the zero value for a file that cannot be read.
+type fileSig struct {
+	size    int64
+	modTime time.Time
+}
+
+func statSig(path string) fileSig {
+	info, err := os.Stat(path)
+	if err != nil {
+		return fileSig{}
+	}
+	return fileSig{size: info.Size(), modTime: info.ModTime()}
+}
+
 // A hub holds the one cached, folded [board.State] of a project, refreshed
 // from the log file's own size and modification time, and fans out newly
 // appended events to every open [Server.handleStream] connection. It is the
@@ -34,9 +55,10 @@ const subscriberBuffer = 32
 // [hub.loop] is the one background watcher that notices a change made by a
 // different process, such as a CLI command run in another shell.
 type hub struct {
-	proj *board.Project
-
 	mu      sync.Mutex
+	proj    *board.Project
+	sources map[string]fileSig
+	loadErr string
 	state   *board.State
 	size    int64
 	modTime time.Time
@@ -47,15 +69,63 @@ type hub struct {
 
 // newHub returns a hub for p, primed with one fold of the current log.
 func newHub(p *board.Project) (*hub, error) {
-	h := &hub{proj: p, subs: map[chan []byte]struct{}{}, interval: defaultPollInterval}
+	h := &hub{proj: p, sources: sourceSigs(p), subs: map[chan []byte]struct{}{}, interval: defaultPollInterval}
 	if _, _, err := h.refresh(); err != nil {
 		return nil, err
 	}
 	return h, nil
 }
 
-// refresh returns the current cached state, reloading it first if the log
-// file's size or modification time changed since the last call. from is the
+func sourceSigs(p *board.Project) map[string]fileSig {
+	sigs := map[string]fileSig{}
+	for _, path := range p.SourceFiles() {
+		sigs[path] = statSig(path)
+	}
+	return sigs
+}
+
+// project returns the current project. It is replaced when a source file
+// of the project changes, so a caller reads it through here on each use
+// instead of holding one.
+func (h *hub) project() *board.Project {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.proj
+}
+
+// sourcesChanged reports whether any file the project was loaded from
+// differs in size or modification time from when it was loaded.
+func (h *hub) sourcesChanged() bool {
+	for path, sig := range h.sources {
+		if statSig(path) != sig {
+			return true
+		}
+	}
+	return false
+}
+
+// reloadProject loads the project again from its root, and reports whether
+// it replaced h.proj. A failed load keeps the last good project and logs
+// the error once for each distinct text; the next call tries again. The
+// caller holds h.mu.
+func (h *hub) reloadProject() bool {
+	p, err := board.Load(h.proj.Root)
+	if err != nil {
+		if msg := err.Error(); msg != h.loadErr {
+			h.loadErr = msg
+			log.Printf("acs dashboard: warning: could not reload the project, keeping the last good one: %v", err)
+		}
+		return false
+	}
+	h.loadErr = ""
+	h.proj = p
+	h.sources = sourceSigs(p)
+	return true
+}
+
+// refresh returns the current cached state, reloading the project first if
+// a file it was loaded from changed, and the state if the log file's size
+// or modification time changed since the last call. from is the
 // number of events the previous state had, so a caller that wants only the
 // newly appended events can read state.Events[from:] without the hub
 // needing to spell out the event type itself.
@@ -63,8 +133,9 @@ func (h *hub) refresh() (state *board.State, from int, err error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
+	reloaded := h.state != nil && h.sourcesChanged() && h.reloadProject()
 	info, statErr := os.Stat(h.proj.Log.Path())
-	if statErr == nil && h.state != nil && info.Size() == h.size && info.ModTime().Equal(h.modTime) {
+	if !reloaded && statErr == nil && h.state != nil && info.Size() == h.size && info.ModTime().Equal(h.modTime) {
 		return h.state, len(h.state.Events), nil
 	}
 
@@ -86,6 +157,9 @@ func (h *hub) refresh() (state *board.State, from int, err error) {
 	h.state = newState
 	if statErr == nil {
 		h.size, h.modTime = info.Size(), info.ModTime()
+	}
+	if reloaded {
+		h.send([]byte(projectFrame))
 	}
 	return newState, from, nil
 }
@@ -111,6 +185,11 @@ func (h *hub) subscribe() (ch chan []byte, cancel func()) {
 func (h *hub) broadcast(frame []byte) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	h.send(frame)
+}
+
+// send is [hub.broadcast] for a caller that holds h.mu.
+func (h *hub) send(frame []byte) {
 	for ch := range h.subs {
 		select {
 		case ch <- frame:
@@ -135,7 +214,7 @@ func (h *hub) loop(ctx context.Context) {
 			if err != nil || state == nil || from >= len(state.Events) {
 				continue
 			}
-			for _, v := range eventViews(h.proj, state, from) {
+			for _, v := range eventViews(h.project(), state, from) {
 				h.broadcast(sseFrame(v))
 			}
 		}

@@ -1,8 +1,17 @@
 package dashboard
 
 import (
+	"bytes"
+	"log"
+	"net"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/ditrytus/acs/internal/board"
 )
 
 func TestNewHubDefaultsToAOneSecondInterval(t *testing.T) {
@@ -54,4 +63,111 @@ func TestHubRefreshServesTheCacheUntilTheLogChanges(t *testing.T) {
 	if len(st3.Events) != from3+1 {
 		t.Errorf("the new state must have exactly one more event, got %d more", len(st3.Events)-from3)
 	}
+}
+
+// rewriteProfile replaces the contents of path and moves its modification time
+// forward, so that a test does not depend on the file system's clock grain.
+func rewriteProfile(t *testing.T, path, content string) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	later := time.Now().Add(time.Duration(rewriteCount.Add(1)) * time.Minute)
+	if err := os.Chtimes(path, later, later); err != nil {
+		t.Fatal(err)
+	}
+}
+
+var rewriteCount atomic.Int64
+
+func projectFrames(ch chan []byte) (n int) {
+	for {
+		select {
+		case f := <-ch:
+			if string(f) == projectFrame {
+				n++
+			}
+		default:
+			return n
+		}
+	}
+}
+
+func TestHubReloadsTheProjectWhenTheProfileChanges(t *testing.T) {
+	p, _, _ := fixture(t)
+	s := newTestServer(t, p)
+	ch, cancel := s.hub.subscribe()
+	defer cancel()
+
+	if _, body := get(t, s, "/api/project"); !strings.Contains(body, `"limit": 3`) {
+		t.Fatalf("project before the edit has no limit 3: %s", body)
+	}
+	rewriteProfile(t, p.Profile.Path, strings.Replace(fixtureProfileYAML, "limit: 3", "limit: 6", 1))
+
+	if _, body := get(t, s, "/api/project"); !strings.Contains(body, `"limit": 6`) {
+		t.Errorf("project after the edit has no limit 6: %s", body)
+	}
+	get(t, s, "/api/project")
+	if n := projectFrames(ch); n != 1 {
+		t.Errorf("project frames = %d, want 1", n)
+	}
+}
+
+func TestHubKeepsTheLastGoodProjectOnABrokenProfile(t *testing.T) {
+	p, _, _ := fixture(t)
+	s := newTestServer(t, p)
+
+	var logged bytes.Buffer
+	log.SetOutput(&logged)
+	defer log.SetOutput(os.Stderr)
+
+	rewriteProfile(t, p.Profile.Path, "profile: [unclosed\n")
+	for range 3 {
+		if _, body := get(t, s, "/api/project"); !strings.Contains(body, `"limit": 3`) {
+			t.Fatalf("a broken profile must keep limit 3: %s", body)
+		}
+	}
+	if n := strings.Count(logged.String(), "could not reload the project"); n != 1 {
+		t.Errorf("warnings = %d, want 1:\n%s", n, logged.String())
+	}
+
+	rewriteProfile(t, p.Profile.Path, strings.Replace(fixtureProfileYAML, "limit: 3", "limit: 5", 1))
+	if _, body := get(t, s, "/api/project"); !strings.Contains(body, `"limit": 5`) {
+		t.Errorf("a later good edit is not picked up: %s", body)
+	}
+}
+
+func TestHubReloadsTheProjectWhenAnExtendedProfileChanges(t *testing.T) {
+	p, _, _ := fixture(t)
+	parent := filepath.Join(filepath.Dir(p.Profile.Path), "parent.yaml")
+	rewriteProfile(t, parent, fixtureProfileYAML)
+	rewriteProfile(t, p.Profile.Path, "profile: child\nextends: ./parent.yaml\n")
+	p, err := board.Load(p.Root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := newTestServer(t, p)
+
+	if _, body := get(t, s, "/api/project"); !strings.Contains(body, `"limit": 3`) {
+		t.Fatalf("project before the edit has no limit 3: %s", body)
+	}
+	rewriteProfile(t, parent, strings.Replace(fixtureProfileYAML, "limit: 3", "limit: 7", 1))
+	if _, body := get(t, s, "/api/project"); !strings.Contains(body, `"limit": 7`) {
+		t.Errorf("a change in the parent is not picked up: %s", body)
+	}
+}
+
+func newTestServer(t *testing.T, p *board.Project) *Server {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := newServer(p, ln)
+	if err != nil {
+		ln.Close()
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ln.Close() })
+	return s
 }

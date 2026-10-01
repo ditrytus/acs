@@ -164,7 +164,7 @@ func TestFocusUnimplementedBackendsRefuseThroughTheRealEngine(t *testing.T) {
 	e.Actor = "developer"
 	task := &board.Task{ID: "T-1", Events: []eventlog.Event{e}}
 
-	if err := s.proj.Focus(context.Background(), task, "developer"); !errors.Is(err, board.ErrCannotFocus) {
+	if err := s.hub.project().Focus(context.Background(), task, "developer"); !errors.Is(err, board.ErrCannotFocus) {
 		t.Errorf("err = %v, want ErrCannotFocus", err)
 	}
 }
