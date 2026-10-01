@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ditrytus/acs/internal/harness"
 	"github.com/ditrytus/acs/internal/harness/claudecode"
@@ -381,6 +382,8 @@ func TestInvalidProfiles(t *testing.T) {
 		{"limit below 1", "model: sonnet}}", "model: sonnet, limit: 0}}", "limit must be 1 or more"},
 		{"compact_at below 1", "model: sonnet}}", "model: sonnet, compact_at: 0}}", "compact_at must be a whole number from 1 to 100"},
 		{"compact_at above 100", "model: sonnet}}", "model: sonnet, compact_at: 101}}", "compact_at must be a whole number from 1 to 100"},
+		{"stale_after not a duration", "model: sonnet}}", "model: sonnet, stale_after: soon}}", "into time.Duration"},
+		{"stale_after zero", "model: sonnet}}", "model: sonnet, stale_after: 0s}}", "stale_after must be a duration above zero"},
 		{"unknown scope", "model: sonnet}}", "model: sonnet, scope: whenever}}", `scope "whenever" is not known`},
 		{"unknown cwd", "model: sonnet}}", "model: sonnet, cwd: everywhere}}", `cwd "everywhere" is not known`},
 		{"unknown questions", "model: sonnet}}", "model: sonnet, questions: shout}}", `agents.dev: questions "shout" is not known`},
@@ -776,5 +779,19 @@ func TestNullWorkflowAndDuplicateTransitions(t *testing.T) {
 		"      - {from: new, to: done, restrict: dev}\n      - {from: new, to: done, restrict: human}", 1)
 	if _, err := Parse([]byte(dup)); err == nil || !strings.Contains(err.Error(), "has the same from, to and trigger") {
 		t.Errorf("duplicate transition: err = %v", err)
+	}
+}
+
+func TestStaleAfterParsesAndDefaults(t *testing.T) {
+	src := strings.Replace(base, "agents: {dev: {model: sonnet}}", "agents: {dev: {model: sonnet}, slow: {model: sonnet, stale_after: 90m}}", 1)
+	p, err := Parse([]byte(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := p.Agents["dev"].StaleAfterOrDefault(); got != DefaultStaleAfter {
+		t.Errorf("no stale_after: got %s, want %s", got, DefaultStaleAfter)
+	}
+	if got := p.Agents["slow"].StaleAfterOrDefault(); got != 90*time.Minute {
+		t.Errorf("stale_after: 90m: got %s", got)
 	}
 }

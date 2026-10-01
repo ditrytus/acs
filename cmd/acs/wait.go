@@ -217,6 +217,9 @@ func runWait(dir string, args []string) error {
 	for _, e := range res.Events {
 		fmt.Println(describe(e))
 	}
+	for _, v := range res.Stale {
+		fmt.Println(v)
+	}
 	if err := p.WriteCursor(a.Name, res.Last); err != nil {
 		return err
 	}

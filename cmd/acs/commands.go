@@ -324,6 +324,7 @@ func runList(dir string, args []string) error {
 	fs.StringVar(&output, "output", "", "same as -o")
 	full := fs.Bool("full", false, "yaml and json only: also include each task's body and history")
 	all := fs.Bool("all", false, "mermaid only: also show tasks whose category is done")
+	onlyStale := fs.Bool("stale", false, "list only the stale tasks (silent past their owner's stale_after, session idle or gone); a table prints the stale line of each")
 	var where, label repeated
 	fs.Var(&where, "where", "filter: KEY=VALUE, KEY!=VALUE or KEY~TEXT (contains); repeatable (AND), a comma in VALUE means OR")
 	fs.Var(&label, "label", "filter: NAME=VALUE (that value) or NAME (any value); repeatable (AND)")
@@ -364,8 +365,18 @@ func runList(dir string, args []string) error {
 	if aerr == nil {
 		actor = &a
 	}
+	staleLines := map[string]board.StaleView{}
+	if *onlyStale {
+		stale, _ := p.Stale(s, p.Log.Now())
+		for _, sv := range stale {
+			staleLines[sv.Task] = sv
+		}
+	}
 	views := make([]board.TaskView, 0, len(s.Order))
 	for _, id := range s.Order {
+		if _, ok := staleLines[id]; *onlyStale && !ok {
+			continue
+		}
 		v := p.TaskView(s, s.Tasks[id], actor)
 		ok, err := board.MatchesAllWhere(filters, v)
 		if err != nil {
@@ -386,6 +397,12 @@ func runList(dir string, args []string) error {
 			return nil
 		}
 		board.SortTaskViewsForList(views)
+		if *onlyStale {
+			for _, v := range views {
+				fmt.Println(staleLines[v.ID])
+			}
+			return nil
+		}
 		tw := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
 		for _, v := range views {
 			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", v.ID, board.PriorityLabel(v.Priority), v.Status, v.Title)
