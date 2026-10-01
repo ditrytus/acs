@@ -593,11 +593,10 @@ type Edit struct {
 // a content event, so it does not make an approval stale. A single call to
 // EditTask can record both events, or just one, depending on what changed.
 //
-// The title, the body and the blockers change only while the status of the
-// task has the todo category. The priority and the labels can change in
-// any status that is not done, because the order of reviews and rollouts
-// can matter too. Only the owner of the status, or a human, can edit. An
-// edit by a human records an override. EditTask examines the new blockers
+// Any actor can edit a task in any status except one in the done category,
+// which no edit changes. An edit by an actor that is not the owner of the
+// status, a human included, records an override; it is the audit, not a
+// gate. EditTask examines the new blockers
 // the same as [Project.CreateTask] does: each must name a task, the task
 // cannot be its own blocker, and no chain of blockers can return to it. If
 // e.Priority is set, it must be 1 or more. Each name in e.Label or
@@ -630,8 +629,6 @@ func (p *Project) EditTask(a Actor, e Edit) (*Task, error) {
 			return nil, fmt.Errorf("label %q is both set and unlabeled", name)
 		}
 	}
-	touchesOther := e.SetTitle || e.SetBody || e.SetBlockedBy || len(e.AddBlockedBy) > 0 || len(e.RemoveBlockedBy) > 0
-	touchesPriorityOrLabels := e.SetPriority || touchesLabels
 	_, err := p.transact(func(s *State) ([]eventlog.Event, error) {
 		t, err := s.Task(e.ID)
 		if err != nil {
@@ -639,16 +636,10 @@ func (p *Project) EditTask(a Actor, e Edit) (*Task, error) {
 		}
 		w := p.Profile.Workflows[t.Workflow]
 		st := w.Statuses[t.Status]
-		switch {
-		case touchesOther && st.Category != profile.CategoryTodo:
-			return nil, errors.New("a started task is not edited; write a scope change: note or create a follow-up")
-		case !touchesOther && touchesPriorityOrLabels && st.Category == profile.CategoryDone:
-			return nil, errors.New("a done task's priority or labels are not edited")
+		if st.Category == profile.CategoryDone {
+			return nil, fmt.Errorf("%s is done; a done task is not edited", t.ID)
 		}
 		override := a.Name != st.Owner
-		if override && !a.IsHuman() {
-			return nil, fmt.Errorf("only %s or a human can edit %s; you are %s", st.Owner, t.ID, a.Name)
-		}
 
 		var events []eventlog.Event
 		d := TaskEdited{Override: override}

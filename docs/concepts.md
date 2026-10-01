@@ -9,11 +9,13 @@ the commands that act on them.
 
 A task is one piece of work. It has an ID (`DEMO-1`), a title, a body, a
 task type, and a status. `acs create` makes one; `acs edit` changes its
-title, body, blockers or priority, but only while its status has the
-`todo` category, and only for the owner of that status or a human. A
-different status category refuses the edit: "a started task is not
-edited; write a scope change: note or create a follow-up." An edit by a
-human is allowed regardless, and records an override.
+title, body, blockers, priority or labels. Any actor can edit a task in
+any status except a `done` one, which no edit changes. An edit by an actor
+that does not own the task's status records an override; it is the audit,
+not a refusal. An edit of the title, the body or the blockers of a task
+that is not in a `todo` status wakes the coordinator (`acs wait`), which
+relays it to the owner like a `scope change:` note. An edit of the priority
+or the labels does not.
 
 A task also carries:
 
@@ -23,7 +25,7 @@ A task also carries:
   started from.
 - **A priority**, a whole number where 1 is first. `acs create --priority
   N` and `acs edit --priority N` set it (`--priority none` clears it); it
-  is the one field an edit can change in a status that is not `done`. The
+  is editable in any status that is not `done`. The
   board, and `acs list`'s table, sort by it; a task with none sorts last.
   A task from before this field existed bridges its priority from the
   last `priority: N` note in its history, a convention that stops

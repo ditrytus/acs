@@ -77,6 +77,11 @@ type WaitResult struct {
 
 	// Last is the last sequence in the log when Wait returned.
 	Last int
+
+	// Stale holds the tasks that went silent and that no earlier wait of
+	// the same agent type reported ([Project.Stale]). A wait that ends on
+	// a stale task alone has Matched true and no Events.
+	Stale []StaleView
 }
 
 // Wait blocks until the log has a WAKING event whose actor is not a
@@ -104,6 +109,13 @@ type WaitResult struct {
 // `system`, so it counts like any other. A pass that fails does not end the
 // wait; each distinct error it returns goes to [WaitOptions.Errors] once,
 // no matter how many passes repeat it.
+//
+// Wait also ends when a task turns stale ([Project.Stale]) and no earlier
+// wait of the same agent type reported that silence: the tasks are in
+// [WaitResult.Stale]. Wait records them, so a later wait reports a task
+// again only after it has a newer event and goes silent again. It reads the
+// clock to find the earliest moment a task can turn stale and does not
+// sleep past it. [WaitOptions.EveryEvent] does not report stale tasks.
 //
 // Wait polls the log; it never holds the log's lock between reads, so a
 // writer never waits on it. Each read takes the log's own shared lock, so a
@@ -135,6 +147,13 @@ func (p *Project) Wait(a Actor, opts WaitOptions) (WaitResult, error) {
 	if opts.TriggerPoll > 0 {
 		nextTriggerPoll = time.Now()
 	}
+	reported := map[string]int{}
+	if !opts.EveryEvent {
+		var err error
+		if reported, err = p.readStaleReported(a.Name); err != nil {
+			return WaitResult{}, err
+		}
+	}
 	var settleDeadline time.Time
 	var backlogSince time.Time
 	for {
@@ -153,6 +172,25 @@ func (p *Project) Wait(a Actor, opts WaitOptions) (WaitResult, error) {
 			return WaitResult{}, p.explain(err)
 		}
 		tail := eventsAfter(events, after)
+		var stale []StaleView
+		var nextStale time.Time
+		var st *State
+		if !opts.EveryEvent {
+			if st, err = p.fold(events); err != nil {
+				return WaitResult{}, p.explain(err)
+			}
+			var all []StaleView
+			all, nextStale = p.Stale(st, now())
+			stale = unreportedStale(all, reported)
+		}
+		done := func() (WaitResult, error) {
+			if len(stale) > 0 {
+				if err := p.writeStaleReported(a.Name, stale); err != nil {
+					return WaitResult{}, err
+				}
+			}
+			return WaitResult{Events: tail, Matched: true, Last: lastSeq(events), Stale: stale}, nil
+		}
 
 		switch {
 		case opts.EveryEvent:
@@ -165,18 +203,14 @@ func (p *Project) Wait(a Actor, opts WaitOptions) (WaitResult, error) {
 			if backlogSince.IsZero() {
 				backlogSince = now()
 			}
-			n, werr := p.countWaking(events, tail, a.Name)
-			if werr != nil {
-				return WaitResult{}, p.explain(werr)
-			}
-			waking := n > 0
+			waking := p.countWakingIn(st, tail, a.Name) > 0
 			switch {
 			case waking && settleDeadline.IsZero() && opts.Settle <= 0:
-				return WaitResult{Events: tail, Matched: true, Last: lastSeq(events)}, nil
+				return done()
 			case waking && settleDeadline.IsZero():
 				settleDeadline = now().Add(opts.Settle)
 			case waking && !now().Before(settleDeadline):
-				return WaitResult{Events: tail, Matched: true, Last: lastSeq(events)}, nil
+				return done()
 			case !waking && !settleDeadline.IsZero() && !now().Before(settleDeadline):
 				// Whatever armed the window (a session.stopped whose
 				// hand-over then landed inside it) reclassified as quiet,
@@ -187,8 +221,11 @@ func (p *Project) Wait(a Actor, opts WaitOptions) (WaitResult, error) {
 				settleDeadline = time.Time{}
 			}
 			if len(tail) >= maxQuietBacklog || now().Sub(backlogSince) >= maxQuietBacklogAge {
-				return WaitResult{Events: tail, Matched: true, Last: lastSeq(events)}, nil
+				return done()
 			}
+		}
+		if len(stale) > 0 && settleDeadline.IsZero() {
+			return done()
 		}
 
 		if !deadline.IsZero() && !time.Now().Before(deadline) {
@@ -197,6 +234,11 @@ func (p *Project) Wait(a Actor, opts WaitOptions) (WaitResult, error) {
 		sleep := poll
 		if !deadline.IsZero() {
 			if remaining := time.Until(deadline); remaining < sleep {
+				sleep = remaining
+			}
+		}
+		if !nextStale.IsZero() {
+			if remaining := nextStale.Sub(now()); remaining < sleep {
 				sleep = remaining
 			}
 		}
@@ -248,13 +290,19 @@ func (p *Project) countWaking(events, tail []eventlog.Event, caller string) (int
 	if err != nil {
 		return 0, err
 	}
+	return p.countWakingIn(s, tail, caller), nil
+}
+
+// countWakingIn is [Project.countWaking] over a state s that the caller
+// already folded.
+func (p *Project) countWakingIn(s *State, tail []eventlog.Event, caller string) int {
 	n := 0
 	for _, e := range tail {
 		if p.classifyEvent(s, e, caller) {
 			n++
 		}
 	}
-	return n, nil
+	return n
 }
 
 // classifyEvent reports whether e is a waking event: the kind of event that
@@ -273,13 +321,16 @@ func (p *Project) countWaking(events, tail []eventlog.Event, caller string) (int
 // (WakeError names why) or ran on a backend with no way to try at all, so
 // the caller still needs to notice and wake it by hand; a note on a task
 // whose status category is active or whose status is an interrupt; a
-// session.stopped that [Project.stoppedIsWaking] finds so; session.unwatched
+// session.stopped that [Project.stoppedIsWaking] finds so; a task.edited
+// that changes the title, the body or the blockers of a task whose status
+// category is not todo; session.unwatched
 // and every other event with no task at all. Every other kind is quiet:
 // session.started, session.turn-started, a passed check.ran or action.ran (including agent.spawn's
 // own "found and woken", and its "found, not woken (ACS_BACKEND=none)" on
 // [NoneBackend], which never has a real session for anyone to wake by
 // hand), task.linked, task.assumed, an assumption acknowledgement, a prompt
-// acknowledgement, task.edited, approval.given, and a note on a task in a
+// acknowledgement, approval.given, a task.edited that changes only the
+// priority or that names a task in a todo status, and a note on a task in a
 // todo, a done, or a frozen non-interrupt status.
 func (p *Project) classifyEvent(s *State, e eventlog.Event, caller string) bool {
 	if e.Actor == caller {
@@ -314,6 +365,16 @@ func (p *Project) classifyEvent(s *State, e eventlog.Event, caller string) bool 
 		return st.Category == profile.CategoryActive || st.Interrupt != ""
 	case TypeSessionStopped:
 		return p.stoppedIsWaking(s, e)
+	case TypeTaskEdited:
+		t, ok := s.Tasks[e.Subject]
+		if !ok || p.Status(t).Category == profile.CategoryTodo {
+			return false
+		}
+		var d TaskEdited
+		if err := e.DecodeData(&d); err != nil {
+			return false
+		}
+		return d.Title != nil || d.Body != nil || d.BlockedBy != nil
 	default:
 		return e.Subject == "" // every other event with no task: a project fact.
 	}

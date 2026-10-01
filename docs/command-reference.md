@@ -90,19 +90,21 @@ repeatable, and can be combined, but not on the same name. See
 
 ```
 $ acs edit DEMO-1 --title "a new title"
-acs edit: a started task is not edited; write a scope change: note or create a follow-up
+acs edit: DEMO-1 is done; a done task is not edited
 ```
 
 ## `acs list`
 
 ```
-acs list [-o table|yaml|json|csv|mermaid] [--full] [--all] [--where KEY=VALUE] [--status V] [--owner V] [--type V] [--label NAME=VALUE]
+acs list [-o table|yaml|json|csv|mermaid] [--full] [--all] [--stale] [--where KEY=VALUE] [--status V] [--owner V] [--type V] [--label NAME=VALUE]
 ```
 
 Shows every task. `-o` (or `--output`) picks the format; `table` is the
 default. `--full` adds each task's body and history to `yaml` and
 `json`. `--all` (mermaid only) also shows tasks whose category is
-`done`. See [Filters](#filters) for `--where`, `--status`, `--owner`,
+`done`. `--stale` keeps only the stale tasks; in a table, it prints the
+`stale:` line of each, as `acs wait` does. See
+[Stale tasks](running-a-project.md#stale-tasks). See [Filters](#filters) for `--where`, `--status`, `--owner`,
 `--type` and `--label`.
 
 ```
@@ -567,6 +569,11 @@ soon as it finds one waking event, with nothing more collected. A run
 that gets no waking event at all still cannot wait forever: 50 events,
 or 30 minutes since the first of them, also ends the wait and prints
 what came in.
+
+`acs wait` also ends when a task is stale, and then prints one
+`stale: TASK in STATUS, silent DURATION, AGENT idle since TIME` line for
+it after the events. A task is reported once for each silence. See
+[Stale tasks](running-a-project.md#stale-tasks).
 
 `--every-event` restores the plain rule `acs wait` used before it told
 a waking event from a quiet one: the first event of any kind, from an

@@ -68,9 +68,7 @@ See [Hooks](agents.md#hooks).
 
 | Message | Meaning | Do this |
 |---|---|---|
-| `a started task is not edited; write a scope change: note or create a follow-up` | The task's status category is not `todo`. | Record a note, or create a follow-up task, instead of editing. |
-| `only OWNER or a human can edit TASK; you are ACTOR` | The caller is neither the status's owner nor a human. | Ask the owner, or use a human session. |
-| `a done task's priority or labels are not edited` | A `done` task's priority and labels are fixed. | Nothing to do; neither matters once a task is done. |
+| `TASK is done; a done task is not edited` | A `done` task is fixed in every field. | Nothing to do; create a follow-up task if more work is needed. |
 | `give at least one of the title, the body, the blockers, the priority or the labels to edit` | `acs edit` was called with no field flag. | Give at least one of `--title`, `--body`/`--body-file`, `--blocked-by`/`--add-blocker`/`--remove-blocker`, `--priority`, or `--label`/`--unlabel`. |
 | `label name "NAME" must be a lower-case word matching ...` / `label "NAME" has no value` / `label "NAME": value "VALUE" must not contain whitespace` | A label's name or value did not match the label rules. | Use a lower-case name of letters, digits and hyphens, and a value with no whitespace. |
 | `label "NAME" is both set and unlabeled` | The same name was given to both `--label` and `--unlabel`. | Give the name to one flag, not both. |

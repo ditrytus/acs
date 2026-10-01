@@ -160,12 +160,11 @@ the other way:
 $ acs move DEMO-1 dropped
 ```
 
-A task also refuses an edit once it is active, because a scope change
-belongs in a note or a follow-up task, not a silent rewrite:
+A task also refuses an edit once it is done:
 
 ```
 $ acs edit DEMO-1 --title "a new title"
-acs edit: a started task is not edited; write a scope change: note or create a follow-up
+acs edit: DEMO-1 is done; a done task is not edited
 ```
 
 See [Troubleshooting](troubleshooting.md) for this, and every other

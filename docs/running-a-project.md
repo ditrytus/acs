@@ -112,6 +112,39 @@ altogether and restores the plain rule `acs wait` used before it told
 one kind of event from another: the first event of any kind, from a
 different actor, ends the wait.
 
+### Stale tasks
+
+A stall is the absence of events, so a wait cannot wake on it by itself.
+`acs wait` also ends when a task is **stale**, and prints one line for
+each:
+
+```
+stale: ACS-12 in in-progress, silent 25m, developer idle since 12:03Z
+```
+
+A task is stale when all of these hold:
+
+- its status has an owner that is a task-scope agent type (a task that a
+  human owns is never stale);
+- its last event is older than the `stale_after` of that agent type (20
+  minutes when the profile sets none);
+- the last session of that agent type on the task is idle (it stopped),
+  ended, gone (its harness process has exited), or there is none.
+
+A session that started and did not stop is at work, however long the
+turn takes, so its task is not stale. A session that waits for a human
+in its window is not stale either: that already wakes the coordinator.
+
+`acs wait` computes the moment that the first task can turn stale and
+wakes then. It reports a task once for each silence: a task is reported
+again only after it gets a newer event and goes silent again.
+`acs wait --reset-cursor` (human only) makes the next wait report every
+stale task again. `acs wait --every-event` does not report stale tasks.
+Staleness is an observation: the log records nothing about it. Look at
+the session (its last turn, its window) before you wake it again or
+report the task. `acs list --stale` lists the tasks that are stale now,
+with the same line for each.
+
 ## Triggers
 
 A transition can fire on an outside event instead of an actor choosing
