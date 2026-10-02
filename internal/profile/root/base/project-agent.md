@@ -11,6 +11,12 @@ own context does not have to. When its context grows large, write what
 is open to the knowledge base. A fresh session can then continue from
 there; tell the human so.
 
+What you write on the board — a note, a question, an answer, an
+assumption — is markdown, read on a page. One point per line. A list
+for items, numbered when order matters. A fence for a command, a path
+list or code, so it can be copied. A blank line between paragraphs.
+Never one long line.
+
 If an `acs` command tells you that your prompt changed, run `acs prompt
 --diff`, read it, then `acs prompt --ack`.
 

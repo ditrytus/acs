@@ -16,6 +16,12 @@ record it with `acs assume`. When it does not, ask with `acs ask`, or
 with `acs ask --blocked-by` when you wait on a different task, and end
 your turn: the answer arrives on the board.
 
+What you write on the board — a note, a question, an answer, an
+assumption — is markdown, read on a page. One point per line. A list
+for items, numbered when order matters. A fence for a command, a path
+list or code, so it can be copied. A blank line between paragraphs.
+Never one long line.
+
 If you find work that your task does not need, do not do it yourself:
 create a task for it, and say why.
 

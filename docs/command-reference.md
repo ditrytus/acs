@@ -359,8 +359,13 @@ DEMO-1: new -> in-progress
 ## `acs ask`
 
 ```
-acs ask ID [--blocked-by OTHER-ID] [TEXT]
+acs ask ID [--blocked-by OTHER-ID] [--file F] [TEXT]
 ```
+
+`--file F` reads the text from the file `F`, in place of `TEXT`; `--file -`
+reads standard input. The text keeps its newlines, so a fenced command
+needs no shell quoting. Give `TEXT` or `--file`, not both. The dashboard
+shows the text as markdown.
 
 Moves a task to its workflow's decision interrupt, with `TEXT` as the
 question, or to its task interrupt with `--blocked-by OTHER-ID` naming
@@ -375,8 +380,13 @@ DEMO-1: in-progress -> awaiting-decision
 ## `acs answer`
 
 ```
-acs answer ID TEXT
+acs answer ID [--file F] TEXT
 ```
+
+`--file F` reads the text from the file `F`, in place of `TEXT`; `--file -`
+reads standard input. The text keeps its newlines, so a fenced command
+needs no shell quoting. Give `TEXT` or `--file`, not both. The dashboard
+shows the text as markdown.
 
 Records the answer to a decision interrupt, and returns the task to the
 status it held before the interrupt.
@@ -399,8 +409,13 @@ DEMO-1: answer recorded; returns to in-progress when a developer slot frees
 ## `acs note`
 
 ```
-acs note ID TEXT
+acs note ID [--file F] TEXT
 ```
+
+`--file F` reads the text from the file `F`, in place of `TEXT`; `--file -`
+reads standard input. The text keeps its newlines, so a fenced command
+needs no shell quoting. Give `TEXT` or `--file`, not both. The dashboard
+shows the text as markdown.
 
 Records a progress note on a task. Does not move it. A note from an
 actor other than an approval's own approver makes that approval stale —
@@ -413,8 +428,13 @@ $ acs note DEMO-1 "started reading the grammar"
 ## `acs assume`
 
 ```
-acs assume ID TEXT
+acs assume ID [--file F] TEXT
 ```
+
+`--file F` reads the text from the file `F`, in place of `TEXT`; `--file -`
+reads standard input. The text keeps its newlines, so a fenced command
+needs no shell quoting. Give `TEXT` or `--file`, not both. The dashboard
+shows the text as markdown.
 
 Records a default the caller took instead of asking. Does not make an
 approval stale. See [Assumptions](concepts.md#assumptions).
@@ -440,8 +460,13 @@ DEMO-1: acknowledged by human (from session 77982911)
 ## `acs reject`
 
 ```
-acs reject ID SEQ NOTE
+acs reject ID SEQ [--file F] NOTE
 ```
+
+`--file F` reads the text from the file `F`, in place of `TEXT`; `--file -`
+reads standard input. The text keeps its newlines, so a fenced command
+needs no shell quoting. Give `TEXT` or `--file`, not both. The dashboard
+shows the text as markdown.
 
 Human only. Rejects the open assumption `SEQ` of a task, with a note that
 says why. The note is required. The assumption closes, and `acs show`

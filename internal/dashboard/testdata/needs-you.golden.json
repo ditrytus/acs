@@ -26,7 +26,7 @@
           ]
         }
       ],
-      "excerpt_html": "working on the tokenizer"
+      "excerpt_html": "\u003cp\u003eworking on the tokenizer\u003c/p\u003e\n"
     }
   ],
   "questions": [
@@ -35,7 +35,7 @@
       "emoji": "🐓",
       "actor": "developer",
       "question": "Use library A or library B?",
-      "question_html": "Use library A or library B?"
+      "question_html": "\u003cp\u003eUse library A or library B?\u003c/p\u003e\n"
     }
   ],
   "assumptions": [
@@ -45,7 +45,7 @@
       "sequence": 15,
       "actor": "developer",
       "text": "assuming ASCII input, because the spec does not say otherwise",
-      "text_html": "assuming ASCII input, because the spec does not say otherwise"
+      "text_html": "\u003cp\u003eassuming ASCII input, because the spec does not say otherwise\u003c/p\u003e\n"
     }
   ]
 }

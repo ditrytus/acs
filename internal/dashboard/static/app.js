@@ -30,6 +30,7 @@ import { keepFocus, keyFocus } from "./focus_keeper.js";
 import { appendRejectControl, rejectKey } from "./assumption_actions.js";
 import { dependencyPath } from "./dependency_overlay.js";
 import { readCollapsedWorkflows, isWorkflowCollapsed, toggleCollapsedWorkflow } from "./workflow_collapse.js";
+import { attachCopyButtons, browserCopyEnv } from "./copy_button.js";
 import { buildMoveGroups } from "./move_groups.js";
 import { ageText, chipSessionLines, sessionIsLive, silentText } from "./chip_sessions.js";
 import {
@@ -1695,7 +1696,19 @@ function htmlEl(tag, html, cls) {
   const el = document.createElement(tag);
   if (cls) el.className = cls;
   el.innerHTML = html || "";
+  addCopyButtons(el);
   return el;
+}
+
+// addCopyButtons puts a "copy" button at the top right of each rendered code
+// block under root: the page adds it on render, so the server's HTML carries
+// no control. Inline code gets none.
+function appendBlock(parent, blockHTML) {
+  if (blockHTML) parent.appendChild(htmlEl("div", blockHTML, "md summary-block"));
+}
+
+function addCopyButtons(root) {
+  attachCopyButtons(root, browserCopyEnv());
 }
 
 // renderMoveList builds one .move-group per status the moves of task lead
@@ -2135,12 +2148,14 @@ function renderTaskTabNow() {
     const box = document.createElement("div");
     box.className = "task-body-human";
     box.innerHTML = task.body_human_html;
+    addCopyButtons(box);
     content.appendChild(box);
   }
   if (task.body_html) {
     const box = document.createElement("div");
     box.className = "task-body";
     box.innerHTML = task.body_html;
+    addCopyButtons(box);
     content.appendChild(box);
   }
 
@@ -2296,7 +2311,7 @@ function renderTaskNote(task) {
     const div = document.createElement("div");
     div.className = "task-last-note";
     div.appendChild(document.createTextNode("last: "));
-    div.appendChild(htmlEl("span", task.last_note_html));
+    div.appendChild(htmlEl("div", task.last_note_html, "md"));
     box.appendChild(div);
   }
   const textarea = document.createElement("textarea");
@@ -2333,6 +2348,7 @@ function renderTaskHistory(history) {
       const summary = document.createElement("summary");
       summary.appendChild(document.createTextNode(`#${e.sequence} `));
       summary.appendChild(htmlEl("span", e.summary_html));
+      appendBlock(details, e.block_html);
       details.appendChild(summary);
       const pre = document.createElement("pre");
       pre.className = "history-output";
@@ -2344,11 +2360,13 @@ function renderTaskHistory(history) {
       const summary = document.createElement("summary");
       summary.appendChild(document.createTextNode(`#${e.sequence} `));
       summary.appendChild(htmlEl("span", e.summary_html));
+      appendBlock(details, e.block_html);
       details.appendChild(summary);
       li.appendChild(details);
     } else {
       li.appendChild(document.createTextNode(`#${e.sequence} `));
       li.appendChild(htmlEl("span", e.summary_html));
+      appendBlock(li, e.block_html);
     }
     list.appendChild(li);
   }
@@ -2420,7 +2438,7 @@ function renderNeedsYouNow() {
       );
       if (w.message) {
         detail.appendChild(document.createTextNode(": "));
-        detail.appendChild(htmlEl("span", w.message_html));
+        detail.appendChild(htmlEl("div", w.message_html, "md"));
       }
       row.appendChild(detail);
       section.appendChild(row);
@@ -2552,7 +2570,7 @@ function renderAssumptionText(a) {
   const span = document.createElement("span");
   span.className = "assumption-text";
   span.appendChild(document.createTextNode(`#${a.sequence} ${a.actor}: `));
-  span.appendChild(htmlEl("span", a.text_html));
+  span.appendChild(htmlEl("div", a.text_html, "md"));
   return span;
 }
 
@@ -2578,7 +2596,7 @@ function renderQuestionItem(q) {
   const detail = document.createElement("div");
   detail.className = "needs-item-detail";
   detail.appendChild(document.createTextNode(`${q.actor} asked: `));
-  detail.appendChild(htmlEl("span", q.question_html));
+  detail.appendChild(htmlEl("div", q.question_html, "md"));
   box.appendChild(detail);
 
   const key = actionKey(q.id, "answer");
@@ -2612,8 +2630,8 @@ function renderNeedsTaskItem(t) {
   link.addEventListener("click", () => focusTask(t.id));
   box.appendChild(link);
   box.appendChild(textEl("div", `${t.status} \u00b7 since ${formatSince(t.since)} ago`, "needs-item-detail"));
-  if (t.needs) box.appendChild(htmlEl("div", t.needs_html, "needs-item-needs"));
-  if (t.excerpt) box.appendChild(htmlEl("blockquote", t.excerpt_html, "needs-item-excerpt"));
+  if (t.needs) box.appendChild(htmlEl("div", t.needs_html, "needs-item-needs md"));
+  if (t.excerpt) box.appendChild(htmlEl("blockquote", t.excerpt_html, "needs-item-excerpt md"));
 
   const wf = workflowByName(t.workflow);
   const renderNeedsMove = (move) => {
@@ -2870,6 +2888,7 @@ function renderEventRow(ev) {
     li.appendChild(details);
   } else {
     li.appendChild(htmlEl("span", ev.summary_html, "event-row-summary"));
+    appendBlock(li, ev.block_html);
   }
 
   if (ev.task) {

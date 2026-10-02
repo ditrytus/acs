@@ -6,6 +6,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -727,18 +728,52 @@ func runMove(dir string, args []string) error {
 	return afterWrite(p, true)
 }
 
+// textFileFlag registers --file on fs and returns where the flag's value
+// lands.
+func textFileFlag(fs *flag.FlagSet) *string {
+	return fs.String("file", "", "file with the text, in place of TEXT ('-' reads standard input)")
+}
+
+// textOrFile returns the text of a command that takes it as TEXT words or,
+// with file set, from that file — "-" for standard input — with its
+// newlines kept. Giving both is an error.
+func textOrFile(file string, words []string) (string, error) {
+	if file == "" {
+		return strings.Join(words, " "), nil
+	}
+	if len(words) > 0 {
+		return "", errors.New("give TEXT or --file, not both")
+	}
+	var data []byte
+	var err error
+	if file == "-" {
+		data, err = io.ReadAll(os.Stdin)
+	} else {
+		data, err = os.ReadFile(file)
+	}
+	if err != nil {
+		return "", err
+	}
+	return string(data), nil
+}
+
 func runAsk(dir string, args []string) error {
 	fs := newFlags("ask")
 	var blockedBy string
 	fs.StringVar(&blockedBy, "blocked-by", "", "ID of the task that this task waits for")
+	file := textFileFlag(fs)
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
 	}
 	if len(pos) < 1 {
-		return errors.New("usage: acs ask ID [--blocked-by OTHER-ID] [TEXT]")
+		return errors.New("usage: acs ask ID [--blocked-by OTHER-ID] [--file F] [TEXT]")
 	}
-	ak := board.Ask{ID: pos[0], Text: strings.Join(pos[1:], " "), BlockedBy: blockedBy}
+	text, err := textOrFile(*file, pos[1:])
+	if err != nil {
+		return err
+	}
+	ak := board.Ask{ID: pos[0], Text: text, BlockedBy: blockedBy}
 	p, a, err := loadWithActor(dir)
 	if err != nil {
 		return err
@@ -760,12 +795,18 @@ func runAsk(dir string, args []string) error {
 }
 
 func runAnswer(dir string, args []string) error {
-	pos, err := parse(newFlags("answer"), args)
+	fs := newFlags("answer")
+	file := textFileFlag(fs)
+	pos, err := parse(fs, args)
 	if err != nil {
 		return err
 	}
-	if len(pos) < 2 {
-		return errors.New("usage: acs answer ID TEXT")
+	if len(pos) < 1 || (*file == "" && len(pos) < 2) {
+		return errors.New("usage: acs answer ID [--file F] TEXT")
+	}
+	text, err := textOrFile(*file, pos[1:])
+	if err != nil {
+		return err
 	}
 	p, a, err := loadWithActor(dir)
 	if err != nil {
@@ -780,7 +821,7 @@ func runAnswer(dir string, args []string) error {
 	if t, ok := before.Tasks[id]; ok {
 		from = t.Status
 	}
-	t, err := p.AnswerTask(a, id, strings.Join(pos[1:], " "))
+	t, err := p.AnswerTask(a, id, text)
 	if err != nil {
 		return err
 	}
@@ -793,36 +834,48 @@ func runAnswer(dir string, args []string) error {
 }
 
 func runNote(dir string, args []string) error {
-	pos, err := parse(newFlags("note"), args)
+	fs := newFlags("note")
+	file := textFileFlag(fs)
+	pos, err := parse(fs, args)
 	if err != nil {
 		return err
 	}
-	if len(pos) < 2 {
-		return errors.New("usage: acs note ID TEXT")
+	if len(pos) < 1 || (*file == "" && len(pos) < 2) {
+		return errors.New("usage: acs note ID [--file F] TEXT")
+	}
+	text, err := textOrFile(*file, pos[1:])
+	if err != nil {
+		return err
 	}
 	p, a, err := loadWithActor(dir)
 	if err != nil {
 		return err
 	}
-	if err := p.NoteTask(a, pos[0], strings.Join(pos[1:], " ")); err != nil {
+	if err := p.NoteTask(a, pos[0], text); err != nil {
 		return err
 	}
 	return afterWrite(p, false)
 }
 
 func runAssume(dir string, args []string) error {
-	pos, err := parse(newFlags("assume"), args)
+	fs := newFlags("assume")
+	file := textFileFlag(fs)
+	pos, err := parse(fs, args)
 	if err != nil {
 		return err
 	}
-	if len(pos) < 2 {
-		return errors.New("usage: acs assume ID TEXT")
+	if len(pos) < 1 || (*file == "" && len(pos) < 2) {
+		return errors.New("usage: acs assume ID [--file F] TEXT")
+	}
+	text, err := textOrFile(*file, pos[1:])
+	if err != nil {
+		return err
 	}
 	p, a, err := loadWithActor(dir)
 	if err != nil {
 		return err
 	}
-	if err := p.AssumeTask(a, pos[0], strings.Join(pos[1:], " ")); err != nil {
+	if err := p.AssumeTask(a, pos[0], text); err != nil {
 		return err
 	}
 	return afterWrite(p, false)
@@ -852,12 +905,18 @@ func runAck(dir string, args []string) error {
 }
 
 func runReject(dir string, args []string) error {
-	pos, err := parse(newFlags("reject"), args)
+	fs := newFlags("reject")
+	file := textFileFlag(fs)
+	pos, err := parse(fs, args)
 	if err != nil {
 		return err
 	}
-	if len(pos) < 3 {
-		return errors.New("usage: acs reject ID SEQ NOTE")
+	if len(pos) < 2 || (*file == "" && len(pos) < 3) {
+		return errors.New("usage: acs reject ID SEQ [--file F] NOTE")
+	}
+	text, err := textOrFile(*file, pos[2:])
+	if err != nil {
+		return err
 	}
 	seqs, err := parseSeqs(pos[1:2])
 	if err != nil {
@@ -867,7 +926,7 @@ func runReject(dir string, args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := p.RejectAssumption(a, pos[0], seqs[0], strings.Join(pos[2:], " ")); err != nil {
+	if err := p.RejectAssumption(a, pos[0], seqs[0], text); err != nil {
 		return err
 	}
 	fmt.Printf("%s: assumption #%d rejected by %s\n", pos[0], seqs[0], a)

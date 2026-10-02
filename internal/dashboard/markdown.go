@@ -10,7 +10,7 @@ import (
 
 // renderMarkdown renders src as safe HTML: a deliberately small subset of
 // Markdown — paragraphs, headings (# through ######), fenced code blocks,
-// bulleted and numbered lists, and the inline spans `code`, **bold**,
+// bulleted and numbered lists, block quotes, and the inline spans `code`, **bold**,
 // *italic*, a bare http(s) URL, a markdown [text](url) link and a task ID
 // of l's own project (see [linkify]) — enough for a task's own body and
 // notes. Every byte of src reaches the page only after [html.EscapeString];
@@ -40,6 +40,17 @@ func renderMarkdown(src string, l linker) string {
 			if i < len(lines) {
 				i++ // consume the closing fence
 			}
+		case strings.HasPrefix(trimmed, ">"):
+			var quote []string
+			for i < len(lines) {
+				t := strings.TrimSpace(lines[i])
+				if !strings.HasPrefix(t, ">") {
+					break
+				}
+				quote = append(quote, strings.TrimSpace(strings.TrimPrefix(t, ">")))
+				i++
+			}
+			fmt.Fprintf(&b, "<blockquote>%s</blockquote>\n", renderMarkdown(strings.Join(quote, "\n"), l))
 		case headingLevel(trimmed) > 0:
 			level := headingLevel(trimmed)
 			text := strings.TrimSpace(trimmed[level:])
@@ -65,13 +76,13 @@ func renderMarkdown(src string, l linker) string {
 			var para []string
 			for i < len(lines) {
 				t := strings.TrimSpace(lines[i])
-				if t == "" || strings.HasPrefix(t, "```") || headingLevel(t) > 0 || isListItem(t) {
+				if t == "" || strings.HasPrefix(t, "```") || strings.HasPrefix(t, ">") || headingLevel(t) > 0 || isListItem(t) {
 					break
 				}
-				para = append(para, t)
+				para = append(para, renderInline(t, l))
 				i++
 			}
-			fmt.Fprintf(&b, "<p>%s</p>\n", renderInline(strings.Join(para, " "), l))
+			fmt.Fprintf(&b, "<p>%s</p>\n", strings.Join(para, "<br>\n"))
 		}
 	}
 	return b.String()
