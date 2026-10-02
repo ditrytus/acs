@@ -22,6 +22,11 @@ for items, numbered when order matters. A fence for a command, a path
 list or code, so it can be copied. A blank line between paragraphs.
 Never one long line.
 
+When `acs show` says your task is stacked on another, your branch starts
+from the base's branch and your pull request targets that branch; your
+task finishes after the base's, which is the board's to hold, not yours
+to wait for.
+
 If you find work that your task does not need, do not do it yourself:
 create a task for it, and say why.
 

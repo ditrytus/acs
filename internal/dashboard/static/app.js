@@ -28,7 +28,7 @@ import { emojiPrefix } from "./emoji_prefix.js";
 import { applyDoneSelection, renderDoneList } from "./done_list.js";
 import { keepFocus, keyFocus } from "./focus_keeper.js";
 import { appendRejectControl, rejectKey } from "./assumption_actions.js";
-import { dependencyPath } from "./dependency_overlay.js";
+import { dependencyPairs, dependencyPath, relatedIds, relationRows } from "./dependency_overlay.js";
 import { readCollapsedWorkflows, isWorkflowCollapsed, toggleCollapsedWorkflow } from "./workflow_collapse.js";
 import { attachCopyButtons, browserCopyEnv } from "./copy_button.js";
 import { buildMoveGroups } from "./move_groups.js";
@@ -1524,10 +1524,7 @@ function applySelection() {
   }
   const task = state.tasksById.get(state.selectedId);
   const related = new Set([state.selectedId]);
-  if (task) {
-    for (const id of blockerIdsOf(task)) related.add(id);
-    for (const id of task.blocks || []) related.add(id);
-  }
+  if (task) for (const id of relatedIds(task)) related.add(id);
   chips.forEach((el) => {
     const id = el.dataset.chipId;
     el.classList.toggle("selected", id === state.selectedId);
@@ -1535,14 +1532,6 @@ function applySelection() {
     el.classList.toggle("dimmed", !related.has(id));
     el.setAttribute("aria-pressed", String(id === state.selectedId));
   });
-}
-
-// blockerIdsOf returns every task id that task waits on: its declared
-// blocked_by, plus waits_for — which also carries the one task a task in a
-// [profile.InterruptTask] interrupt waits on (task.column !== task.status),
-// a relationship blocked_by alone does not show.
-function blockerIdsOf(task) {
-  return new Set([...(task.blocked_by || []), ...(task.waits_for || [])]);
 }
 
 function chipElementById(id) {
@@ -1567,32 +1556,24 @@ function drawDependencyOverlay() {
   svg.setAttribute("height", graphsEl.scrollHeight);
   svg.querySelectorAll("path").forEach((el) => el.remove());
 
-  let pairs = [];
-  if (state.allDeps) {
-    for (const t of state.tasks) {
-      for (const b of blockerIdsOf(t)) pairs.push([b, t.id]);
-    }
-  } else if (state.selectedId) {
-    const t = state.tasksById.get(state.selectedId);
-    if (t) {
-      for (const b of blockerIdsOf(t)) pairs.push([b, t.id]);
-      for (const bl of t.blocks || []) pairs.push([t.id, bl]);
-    }
-  }
+  const pairs = dependencyPairs(state.tasks, state.tasksById.get(state.selectedId), state.allDeps);
   if (pairs.length === 0) return;
 
   const areaRect = graphsEl.getBoundingClientRect();
   const scrollLeft = graphsEl.scrollLeft;
   const scrollTop = graphsEl.scrollTop;
 
-  for (const [fromId, toId] of pairs) {
+  for (const { from: fromId, to: toId, kind } of pairs) {
     const a = chipElementById(fromId);
     const b = chipElementById(toId);
     if (!a || !b) continue;
     const ra = a.getBoundingClientRect();
     const rb = b.getBoundingClientRect();
     const path = document.createElementNS(SVG_NS, "path");
-    path.setAttribute("class", toId === state.selectedId || state.allDeps ? "blocks" : "");
+    const classes = [];
+    if (toId === state.selectedId || state.allDeps) classes.push("blocks");
+    if (kind === "stacked") classes.push("stacked");
+    path.setAttribute("class", classes.join(" "));
     path.setAttribute("d", dependencyPath(ra, rb, areaRect, scrollLeft, scrollTop));
     path.setAttribute("marker-end", "url(#dep-arrow)");
     svg.appendChild(path);
@@ -2195,13 +2176,11 @@ function renderTaskLinks(links) {
 }
 
 function renderTaskRelations(task) {
-  const blockedBy = task.blocked_by || [];
-  const blocks = task.blocks || [];
-  if (!blockedBy.length && !blocks.length) return null;
+  const rows = relationRows(task);
+  if (!rows.length) return null;
   const box = document.createElement("div");
   box.className = "task-relations";
-  if (blockedBy.length) box.appendChild(relationRow("blocked by", blockedBy));
-  if (blocks.length) box.appendChild(relationRow("blocks", blocks));
+  for (const { label, ids } of rows) box.appendChild(relationRow(label, ids));
   return box;
 }
 

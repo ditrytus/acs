@@ -58,13 +58,15 @@ project demo in /tmp/demo, profile personal
 ## `acs create`
 
 ```
-acs create --title T [--type T] [--id ID] [--blocked-by IDS] [--body TEXT] [--priority N] [--label NAME=VALUE]
+acs create --title T [--type T] [--id ID] [--blocked-by IDS] [--stacked-on ID] [--body TEXT] [--priority N] [--label NAME=VALUE]
 ```
 
 Records a new task. `--type` names a task type; a profile with exactly
 one task type does not need it. `--id` picks a specific ID, instead of
 the next free one for the project's prefix. `--blocked-by` is a
-comma-separated list of task IDs. `--label NAME=VALUE` (repeatable) sets
+comma-separated list of task IDs. `--stacked-on` names the task that
+this task is stacked on; see [Tasks](concepts.md#tasks) for what it must
+be. `--label NAME=VALUE` (repeatable) sets
 a label; see [Tasks](concepts.md#tasks) for the name and value rules.
 Text after the flags, with no `--title`, becomes the title.
 
@@ -76,14 +78,16 @@ DEMO-1 Write the parser (new)
 ## `acs edit`
 
 ```
-acs edit ID [--title T] [--body B | --body-file F] [--blocked-by IDS | --add-blocker ID | --remove-blocker ID] [--priority N] [--label NAME=VALUE] [--unlabel NAME]
+acs edit ID [--title T] [--body B | --body-file F] [--blocked-by IDS | --add-blocker ID | --remove-blocker ID] [--stacked-on ID | --unstack] [--priority N] [--label NAME=VALUE] [--unlabel NAME]
 ```
 
-Changes the title, the body, the blockers, the priority or the labels of
+Changes the title, the body, the blockers, the base task, the priority or the labels of
 a task. Give at least one flag. `--body-file` reads the new body from a
 file. `--blocked-by` replaces the full blocker list (empty clears it);
 `--add-blocker` and `--remove-blocker` are repeatable and change the list
-instead — do not combine either with `--blocked-by`. `--priority none`
+instead — do not combine either with `--blocked-by`. `--stacked-on ID`
+makes ID the base task, and `--unstack` removes it; give one or the other.
+`--priority none`
 clears the priority. `--label NAME=VALUE` and `--unlabel NAME` are each
 repeatable, and can be combined, but not on the same name. See
 [Tasks](concepts.md#tasks) for when an edit is, and is not, allowed.
@@ -190,6 +194,8 @@ fields, in `lower_snake_case`, whether the task comes from `show` or
 | `workdir`, `branch` | Set by the `worktree.create` and `branch.create` actions, when the task has them. |
 | `blocked_by` | The task IDs this task names as its blockers. |
 | `blocks` | The task IDs that name this task as a blocker. |
+| `stacked_on`, `stacked_on_branch`, `stacked_on_status` | The base task this task is stacked on, with the base's branch and status; left out if the task has none. |
+| `stacked_by` | The task IDs that are stacked on this task. |
 | `waits_for` | The blockers that are not done yet, plus the task an `ask --blocked-by` interrupt names. |
 | `last_note` | The task's last note. |
 | `links` | The task's outside references, by kind, from `acs link`. |
@@ -880,6 +886,7 @@ once is an AND. `--status`, `--owner` and `--type` are shortcuts for
 |---|---|
 | `id`, `title`, `type`, `workflow`, `status`, `category`, `owner` | One value; `=`/`!=` match it in full, `~` matches part of it. |
 | `priority` | As text; `priority=1` keeps priority 1, `priority=none` keeps a task with none. |
+| `stacked_on` | One value, the ID of the base task; `=`/`!=` match it in full, `~` matches part of it. |
 | `blocked_by`, `blocks`, `waits_for` | A list of task IDs; `=`/`~` match if one element matches, `!=` if none does. |
 | `has_link` | The kinds of a task's links; `=`/`~` match if one kind matches, `!=` if none does. |
 | `open_blockers` | `true` or `false`, with `=`/`!=` only: whether the task has an undone blocker. |

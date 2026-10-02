@@ -31,6 +31,14 @@ type TaskView struct {
 	Blocks    []string  `json:"blocks,omitempty" yaml:"blocks,omitempty"`
 	WaitsFor  []string  `json:"waits_for,omitempty" yaml:"waits_for,omitempty"`
 
+	// StackedOn is the ID of the task that this task is stacked on, with
+	// that base's branch and status; StackedBy is the tasks stacked on
+	// this one.
+	StackedOn       string   `json:"stacked_on,omitempty" yaml:"stacked_on,omitempty"`
+	StackedOnBranch string   `json:"stacked_on_branch,omitempty" yaml:"stacked_on_branch,omitempty"`
+	StackedOnStatus string   `json:"stacked_on_status,omitempty" yaml:"stacked_on_status,omitempty"`
+	StackedBy       []string `json:"stacked_by,omitempty" yaml:"stacked_by,omitempty"`
+
 	// ReturnDeferred says that the task's return from its interrupt is
 	// deferred until a slot of the owner frees ([Task.Deferred]); empty
 	// when it is not.
@@ -189,6 +197,8 @@ func (p *Project) TaskView(s *State, t *Task, a *Actor) TaskView {
 		BlockedBy:      append([]string(nil), t.BlockedBy...),
 		Blocks:         s.Blocks(t.ID),
 		WaitsFor:       p.openBlockers(s, t),
+		StackedOn:      t.StackedOn,
+		StackedBy:      s.StackedBy(t.ID),
 		ReturnDeferred: p.ReturnDeferredText(t),
 		LastNote:       t.LastNote,
 		Links:          t.Links,
@@ -197,6 +207,9 @@ func (p *Project) TaskView(s *State, t *Task, a *Actor) TaskView {
 		Sessions:       sessionViews(t),
 		Body:           t.Body,
 		History:        historyViews(t.Events),
+	}
+	if base, ok := s.Tasks[t.StackedOn]; ok {
+		v.StackedOnBranch, v.StackedOnStatus = base.Branch, base.Status
 	}
 	p.applyHeartbeats(v.Sessions)
 	p.fillPromptStates(v.Sessions, t.Status)

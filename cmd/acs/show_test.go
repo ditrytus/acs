@@ -570,3 +570,45 @@ func TestRunRejectClosesAnAssumptionAndShowPrintsIt(t *testing.T) {
 		t.Errorf("show = %q, want the rejection under the assumption", shown)
 	}
 }
+
+// TestStackedOnShowsBothWaysAndUnstackClearsIt checks `acs create
+// --stacked-on`, `acs show` on both ends of a stack, and `acs edit
+// --unstack`.
+func TestStackedOnShowsBothWaysAndUnstackClearsIt(t *testing.T) {
+	_, root, _ := outputFixture(t)
+	t.Setenv("CLAUDECODE", "")
+	if err := runCreate(root, []string{"--title", "base", "--type", "feature"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := runCreate(root, []string{"--title", "top", "--type", "feature", "--stacked-on", "T-5"}); err != nil {
+		t.Fatal(err)
+	}
+	top, base := "T-6", "T-5"
+	out, err := captureStdout(t, func() error { return runShow(root, []string{top}) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "stacked on " + base + " (branch none yet, "; !strings.Contains(out, want) {
+		t.Errorf("show of the stacked task lacks %q:\n%s", want, out)
+	}
+	out, err = captureStdout(t, func() error { return runShow(root, []string{base}) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "stacked by: " + top; !strings.Contains(out, want) {
+		t.Errorf("show of the base lacks %q:\n%s", want, out)
+	}
+	if err := runEdit(root, []string{top, "--unstack"}); err != nil {
+		t.Fatal(err)
+	}
+	out, err = captureStdout(t, func() error { return runShow(root, []string{top}) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out, "stacked on "+base) {
+		t.Errorf("show after --unstack still prints the base:\n%s", out)
+	}
+	if err := runEdit(root, []string{top, "--stacked-on", base, "--unstack"}); err == nil {
+		t.Error("--stacked-on with --unstack must be refused")
+	}
+}

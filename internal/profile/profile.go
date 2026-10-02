@@ -391,6 +391,8 @@ type Validator struct {
 	Approval string `yaml:"approval"`
 	Blockers string `yaml:"blockers"`
 	Check    string `yaml:"check"`
+	// StackedOn is "branched" or "done"; see [Validator.Kind].
+	StackedOn string `yaml:"stacked_on"`
 }
 
 // Kind returns the name of the field that is set, for example "blockers".
@@ -402,13 +404,15 @@ func (v Validator) Kind() string {
 		return "blockers"
 	case v.Check != "":
 		return "check"
+	case v.StackedOn != "":
+		return "stacked_on"
 	}
 	return ""
 }
 
 func (v Validator) setCount() int {
 	n := 0
-	for _, s := range []string{v.Approval, v.Blockers, v.Check} {
+	for _, s := range []string{v.Approval, v.Blockers, v.Check, v.StackedOn} {
 		if s != "" {
 			n++
 		}
@@ -867,11 +871,13 @@ func (p *Profile) validateWorkflow(name string, w *Workflow) []error {
 		for _, v := range t.Validate {
 			switch {
 			case v.setCount() != 1:
-				add("%s: each validator must set exactly one of approval, blockers, check", where)
+				add("%s: each validator must set exactly one of approval, blockers, check, stacked_on", where)
 			case v.Approval != "" && v.Approval != ActorHuman:
 				add("%s: approval %q is not known (known: human)", where, v.Approval)
 			case v.Blockers != "" && v.Blockers != "done":
 				add("%s: blockers %q is not known (known: done)", where, v.Blockers)
+			case v.StackedOn != "" && v.StackedOn != "branched" && v.StackedOn != "done":
+				add("%s: stacked_on %q is not known (known: branched, done)", where, v.StackedOn)
 			}
 		}
 		for i, act := range t.Actions {

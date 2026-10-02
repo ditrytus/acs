@@ -9,7 +9,7 @@ the commands that act on them.
 
 A task is one piece of work. It has an ID (`DEMO-1`), a title, a body, a
 task type, and a status. `acs create` makes one; `acs edit` changes its
-title, body, blockers, priority or labels. Any actor can edit a task in
+title, body, blockers, base task, priority or labels. Any actor can edit a task in
 any status except a `done` one, which no edit changes. An edit by an actor
 that does not own the task's status records an override; it is the audit,
 not a refusal. An edit of the title, the body or the blockers of a task
@@ -23,6 +23,20 @@ A task also carries:
   `blockers: done` validator lets this task move. A task cannot block on
   itself, and a chain of blockers cannot cycle back to the task it
   started from.
+- **A base task** (`stacked_on`), at most one: the task that this task is
+  stacked on, as a stacked pull request is. A stacked task may start once
+  its base has a branch, its branch is made from the base's branch, and it
+  cannot finish before its base. `acs create --stacked-on ID` and `acs edit
+  --stacked-on ID` set it, and `acs edit --unstack` clears it. The base
+  must exist, must not be the task, must be in the same workflow, must
+  resolve to the same repository (see [repo label](running-a-project.md)),
+  and must not be in a `done` status; no chain of bases can cycle back to the
+  task. `acs show` prints "stacked on ID (branch NAME, STATUS)" on the
+  task, and "stacked by: IDS" on the base. `acs list --where stacked_on=ID`
+  keeps the tasks stacked on ID. When the base enters a `done` status, the
+  engine adds one note by `system` to each task stacked on it: "base ID
+  reached STATUS". `stacked_on` stays on the task as history. A base is not
+  a blocker: `blockers: done` never looks at it.
 - **A priority**, a whole number where 1 is first. `acs create --priority
   N` and `acs edit --priority N` set it (`--priority none` clears it); it
   is editable in any status that is not `done`. The
@@ -107,8 +121,15 @@ A **transition** is one correct move from one status to another. It has:
   does not name `human`; the event then records an override. `system`
   never moves a task except through a trigger (below).
 - **validate**, the conditions that must be true first: an `approval`
-  from a named actor, a `blockers: done` check, or a `check` shell
-  command that must exit 0.
+  from a named actor, a `blockers: done` check, a `stacked_on` check on the
+  base task (`stacked_on: branched` passes when the task has no base, or
+  the base has a branch; `stacked_on: done` passes when the task has no
+  base, or the base is in a `done` status), or a `check` shell command that
+  must exit 0. A profile puts `stacked_on: branched` on the move that
+  starts a task, and `stacked_on: done` on the moves into `done` and into the
+  accepted-on-merge status, a triggered move included: a stacked task whose
+  pull request merged waits in its status until its base is done, and `acs
+  poll` moves it on a later pass.
 - **actions**, the effects that run after every validator passes and
   before the move is written: make a git branch or worktree, start the
   next agent's session, run a script the profile declares, and so on. See
@@ -128,9 +149,13 @@ when the trigger's probe finds it correct.
 A `check` validator's shell command gets a 10-minute time limit, and its
 own environment: `ACS_TASK`, `ACS_BOARD`, `ACS_STATUS`,
 `ACS_STATUS_SINCE`, one `ACS_LINK_<KIND>` per link the task carries, and
-one `ACS_LABEL_<NAME>` per label it carries. Before it adds these, `acs`
-removes any `ACS_STATUS`, `ACS_STATUS_SINCE`, `ACS_LINK_<KIND>` or
-`ACS_LABEL_<NAME>` variable that its own process already has. Thus a
+one `ACS_LABEL_<NAME>` per label it carries. It also gets the stack
+variables, empty when they do not apply: `ACS_STACKED_ON` (the ID of the
+base task), `ACS_STACKED_ON_BRANCH`, `ACS_STACKED_ON_STATUS`, and
+`ACS_STACKED_BY` (the IDs of the tasks stacked on this task, separated by
+commas). A trigger's probe and a declared action get the same variables.
+Before it adds these, `acs` removes any `ACS_STATUS`, `ACS_STATUS_SINCE`,
+`ACS_STACKED_*`, `ACS_LINK_<KIND>` or `ACS_LABEL_<NAME>` variable that its own process already has. Thus a
 check with no link or label of its own never sees a stray value from a
 different task. Its exit code, and the tail of its output, are recorded
 in a `check.ran` event whether it passes or not.
