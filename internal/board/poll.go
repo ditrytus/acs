@@ -206,7 +206,7 @@ func callerEnviron() []string {
 	env := make([]string, 0, len(base))
 	for _, kv := range base {
 		name, _, _ := strings.Cut(kv, "=")
-		if name == "ACS_STATUS" || name == "ACS_STATUS_SINCE" ||
+		if name == "ACS_STATUS" || name == "ACS_STATUS_SINCE" || strings.HasPrefix(name, "ACS_STACKED_") ||
 			strings.HasPrefix(name, acsLinkPrefix) || strings.HasPrefix(name, acsLabelPrefix) {
 			continue
 		}
@@ -240,7 +240,26 @@ func (p *Project) probeEnv(t *Task) []string {
 	for _, n := range names {
 		env = append(env, acsLabelPrefix+linkEnvName(n)+"="+t.Labels[n])
 	}
-	return env
+	return append(env, p.stackEnv(t)...)
+}
+
+// stackEnv returns the four stack variables of task t: ACS_STACKED_ON,
+// ACS_STACKED_ON_BRANCH, ACS_STACKED_ON_STATUS and ACS_STACKED_BY. Each is
+// empty when it does not apply.
+func (p *Project) stackEnv(t *Task) []string {
+	var base, branch, status, by string
+	if s, err := p.State(); err == nil {
+		by = strings.Join(s.StackedBy(t.ID), ",")
+		if b, ok := s.Tasks[t.StackedOn]; ok {
+			base, branch, status = b.ID, b.Branch, b.Status
+		}
+	}
+	return []string{
+		"ACS_STACKED_ON=" + base,
+		"ACS_STACKED_ON_BRANCH=" + branch,
+		"ACS_STACKED_ON_STATUS=" + status,
+		"ACS_STACKED_BY=" + by,
+	}
 }
 
 // linkEnvName returns the ACS_LINK_<KIND> or ACS_LABEL_<NAME> suffix for a

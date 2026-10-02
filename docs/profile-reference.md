@@ -288,7 +288,7 @@ in place, to the current map form, keeping a comment above the
 ### Validators
 
 ```yaml
-validate: [approval: human, blockers: done, check: make check]
+validate: [approval: human, blockers: done, stacked_on: done, check: make check]
 ```
 
 Each entry sets exactly one field:
@@ -297,6 +297,7 @@ Each entry sets exactly one field:
 |---|---|---|
 | `approval` | `human` (the only known value) | Passes when the log has an approval from that actor, recorded after the task entered its current status. See [Approvals and staleness](concepts.md#approvals-and-staleness). |
 | `blockers` | `done` (the only known value) | Passes when every task this task is blocked by has reached a `done` status. |
+| `stacked_on` | `branched` or `done` | `branched` passes when the task has no base task, or its base has a branch (`branch.create` ran on it). `done` passes when the task has no base, or its base is in a `done` status, as `blockers: done` judges. See [Tasks](concepts.md#tasks). |
 | `check` | a shell command | Passes when the command exits 0. See [Transitions](concepts.md#transitions) for its environment and time limit. |
 
 If a `check` command's first word names a file that exists, resolved the
@@ -333,7 +334,9 @@ itself declares under `actions:` — see [Declared actions](#declared-actions)
 validator's command does: `sh PATH`, in the same directory, with the
 same environment (`ACS_TASK`, `ACS_BOARD`, `ACS_STATUS`,
 `ACS_STATUS_SINCE`, one `ACS_LINK_<KIND>` per link and one
-`ACS_LABEL_<NAME>` per label) plus `ACS_TO`, the transition's target
+`ACS_LABEL_<NAME>` per label, and the four stack variables
+`ACS_STACKED_ON`, `ACS_STACKED_ON_BRANCH`, `ACS_STACKED_ON_STATUS` and
+`ACS_STACKED_BY`) plus `ACS_TO`, the transition's target
 status, and the same 10-minute time limit. Exit 0 succeeds; any other
 exit code refuses the move, the same as a failed built-in action.
 

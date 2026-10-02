@@ -21,7 +21,7 @@ func renderShowText(w io.Writer, p *board.Project, s *board.State, t *board.Task
 	for _, name := range sections {
 		switch name {
 		case "header":
-			out.WriteString(showHeaderSection(p, t, st, paint))
+			out.WriteString(showHeaderSection(p, s, t, st, paint))
 		case "sessions":
 			out.WriteString(showSessionsSection(p, t, paint))
 		case "body":
@@ -46,7 +46,7 @@ func renderShowText(w io.Writer, p *board.Project, s *board.State, t *board.Task
 // and workflow, its status, its workdir and branch when it has them, and,
 // for a project that declares acs.yaml's repos:, the task's own resolved
 // repository ([showRepoLine]).
-func showHeaderSection(p *board.Project, t *board.Task, st profile.Status, paint painter) string {
+func showHeaderSection(p *board.Project, s *board.State, t *board.Task, st profile.Status, paint painter) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s  %s\n", paint.paint(ansiCyan, t.ID), t.Title)
 	fmt.Fprintf(&b, "type %s, workflow %s\n", t.Type, t.Workflow)
@@ -59,6 +59,29 @@ func showHeaderSection(p *board.Project, t *board.Task, st profile.Status, paint
 	}
 	if t.Branch != "" {
 		fmt.Fprintf(&b, "branch %s\n", t.Branch)
+	}
+	b.WriteString(showStackLines(s, t, paint))
+	return b.String()
+}
+
+// showStackLines prints the stack relations of t both ways: the base that t
+// is stacked on, with the base's branch and status, and the tasks stacked on
+// t.
+func showStackLines(s *board.State, t *board.Task, paint painter) string {
+	var b strings.Builder
+	if base, ok := s.Tasks[t.StackedOn]; ok {
+		branch := base.Branch
+		if branch == "" {
+			branch = "none yet"
+		}
+		fmt.Fprintf(&b, "stacked on %s (branch %s, %s)\n", paint.paint(ansiCyan, base.ID), branch, base.Status)
+	}
+	if by := s.StackedBy(t.ID); len(by) > 0 {
+		ids := make([]string, len(by))
+		for i, id := range by {
+			ids[i] = paint.paint(ansiCyan, id)
+		}
+		fmt.Fprintf(&b, "stacked by: %s\n", strings.Join(ids, ", "))
 	}
 	return b.String()
 }

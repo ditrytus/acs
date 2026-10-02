@@ -184,6 +184,7 @@ func runCreate(dir string, args []string) error {
 	fs.StringVar(&nt.Type, "type", "", "task type (can be empty if the profile has one task type)")
 	fs.StringVar(&nt.ID, "id", "", "task ID (default: the next free ID)")
 	fs.StringVar(&blocked, "blocked-by", "", "comma-separated IDs of the tasks that block this task")
+	fs.StringVar(&nt.StackedOn, "stacked-on", "", "ID of the task that this task is stacked on")
 	fs.StringVar(&nt.Body, "body", "", "task description")
 	fs.IntVar(&priority, "priority", 0, "priority, a number where 1 is first")
 	fs.Var(&label, "label", "label NAME=VALUE to set (repeatable)")
@@ -247,7 +248,7 @@ func (r *repeated) Set(v string) error {
 func runEdit(dir string, args []string) error {
 	fs := newFlags("edit")
 	var e board.Edit
-	var body, bodyFile, blockedBy, priority string
+	var body, bodyFile, blockedBy, stackedOn, priority string
 	var addBlockers, removeBlockers, label, unlabel repeated
 	fs.StringVar(&e.Title, "title", "", "new title")
 	fs.StringVar(&body, "body", "", "new body")
@@ -255,6 +256,8 @@ func runEdit(dir string, args []string) error {
 	fs.StringVar(&blockedBy, "blocked-by", "", "comma-separated IDs that replace the blocker list (empty clears it)")
 	fs.Var(&addBlockers, "add-blocker", "ID to add to the blocker list (repeatable)")
 	fs.Var(&removeBlockers, "remove-blocker", "ID to remove from the blocker list (repeatable)")
+	fs.StringVar(&stackedOn, "stacked-on", "", "ID of the task that this task is stacked on")
+	unstack := fs.Bool("unstack", false, "remove the base task")
 	fs.StringVar(&priority, "priority", "", "priority, a number where 1 is first ('none' clears it)")
 	fs.Var(&label, "label", "label NAME=VALUE to set (repeatable)")
 	fs.Var(&unlabel, "unlabel", "label NAME to remove (repeatable)")
@@ -262,7 +265,7 @@ func runEdit(dir string, args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := exactly(1, pos, "acs edit ID [--title T] [--body B | --body-file F] [--blocked-by IDS | --add-blocker ID | --remove-blocker ID] [--priority N] [--label NAME=VALUE] [--unlabel NAME]"); err != nil {
+	if err := exactly(1, pos, "acs edit ID [--title T] [--body B | --body-file F] [--blocked-by IDS | --add-blocker ID | --remove-blocker ID] [--stacked-on ID | --unstack] [--priority N] [--label NAME=VALUE] [--unlabel NAME]"); err != nil {
 		return err
 	}
 	e.ID = pos[0]
@@ -290,6 +293,15 @@ func runEdit(dir string, args []string) error {
 	}
 	e.AddBlockedBy = addBlockers
 	e.RemoveBlockedBy = removeBlockers
+	if given["stacked-on"] && *unstack {
+		return errors.New("give --stacked-on or --unstack, not both")
+	}
+	if given["stacked-on"] && stackedOn == "" {
+		return errors.New("--stacked-on needs a task ID; use --unstack to remove the base")
+	}
+	if given["stacked-on"] || *unstack {
+		e.StackedOn, e.SetStackedOn = stackedOn, true
+	}
 	if given["priority"] {
 		e.SetPriority = true
 		if priority != "none" {

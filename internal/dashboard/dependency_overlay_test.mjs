@@ -5,7 +5,7 @@
 // TestDependencyOverlay, which shells out to it.
 
 import assert from "node:assert/strict";
-import { dependencyPath } from "./static/dependency_overlay.js";
+import { dependencyPairs, dependencyPath, relatedIds, relationRows } from "./static/dependency_overlay.js";
 
 function rect(left, top, width, height) {
   return { left, top, right: left + width, bottom: top + height, width, height };
@@ -40,6 +40,30 @@ function rect(left, top, width, height) {
   const to = rect(300, 60, 100, 40);
   const area = rect(0, 0, 1000, 1000);
   assert.equal(dependencyPath(from, to, area, 50, 5), "M160,45 C255,45 255,85 350,85");
+}
+
+// a stack is a dependency line of its own kind, base to stacked task, drawn
+// both from the base's side and from the stacked task's side.
+{
+  const base = { id: "T-1", stacked_by: ["T-2"] };
+  const top = { id: "T-2", stacked_on: "T-1", blocked_by: ["T-9"] };
+  assert.deepEqual(dependencyPairs([base, top], top, false), [
+    { from: "T-9", to: "T-2", kind: "blocks" },
+    { from: "T-1", to: "T-2", kind: "stacked" },
+  ]);
+  assert.deepEqual(dependencyPairs([base, top], base, false), [{ from: "T-1", to: "T-2", kind: "stacked" }]);
+  assert.deepEqual(dependencyPairs([base, top], undefined, false), []);
+  assert.deepEqual(
+    dependencyPairs([base, top], undefined, true).filter((p) => p.kind === "stacked"),
+    [{ from: "T-1", to: "T-2", kind: "stacked" }],
+  );
+  assert.deepEqual([...relatedIds(base)], ["T-2"]);
+  assert.deepEqual([...relatedIds(top)].sort(), ["T-1", "T-9"]);
+  assert.deepEqual(relationRows(base), [{ label: "stacked by", ids: ["T-2"] }]);
+  assert.deepEqual(relationRows(top), [
+    { label: "blocked by", ids: ["T-9"] },
+    { label: "stacked on", ids: ["T-1"] },
+  ]);
 }
 
 console.log("ok");

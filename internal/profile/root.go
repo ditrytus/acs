@@ -457,6 +457,12 @@ func describeTransition(t Transition, toName string, to Status) string {
 			parts = append(parts, "needs every blocker done")
 		case "check":
 			parts = append(parts, fmt.Sprintf("runs the check %q", v.Check))
+		case "stacked_on":
+			if v.StackedOn == "branched" {
+				parts = append(parts, "needs the base task to have a branch")
+			} else {
+				parts = append(parts, "needs the base task done")
+			}
 		}
 	}
 	for _, act := range t.Actions {

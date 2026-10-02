@@ -37,6 +37,21 @@ It tells you whether it started a fresh session or found one that
 already ran, and it does not wake a session that it finds. Do not
 retry a failed spawn without a reason.
 
+## A stack ends
+
+A task can be stacked on a base task (`acs show` prints "stacked on").
+When the base reaches a final status, the board adds a note "base ID
+reached STATUS" to each task stacked on it.
+
+- A base whose work was merged needs nothing: GitHub retargets the pull
+  request when the base branch goes.
+- A base that ended without its work merged leaves the stacked task on a
+  dead branch. Ask the human whether to rebase it on the default branch
+  (`acs edit ID --unstack`, and the task's own agent rebases) or to stop
+  the task.
+
+`stacked_on` stays on the task as history.
+
 ## Wait for the next event
 
 The last thing you do each turn is arm `acs wait`. It needs no number:

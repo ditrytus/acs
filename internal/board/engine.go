@@ -154,6 +154,7 @@ type NewTask struct {
 	Title     string
 	Type      string
 	BlockedBy []string
+	StackedOn string
 	Body      string
 	Priority  *int
 	Labels    map[string]string
@@ -199,9 +200,14 @@ func (p *Project) CreateTask(a Actor, nt NewTask) (*Task, error) {
 		if err := p.validateBlockedBy(s, id, nt.BlockedBy); err != nil {
 			return nil, err
 		}
+		if nt.StackedOn != "" {
+			if err := p.validateStackedOn(s, id, p.Profile.WorkflowName(w), nt.Labels, nt.StackedOn); err != nil {
+				return nil, err
+			}
+		}
 		e, err := p.event(a, TypeTaskCreated, id, TaskCreated{
 			ID: id, Title: nt.Title, Type: nt.Type, Workflow: p.Profile.WorkflowName(w),
-			Status: w.Initial, BlockedBy: nt.BlockedBy, Body: nt.Body, Priority: nt.Priority,
+			Status: w.Initial, BlockedBy: nt.BlockedBy, StackedOn: nt.StackedOn, Body: nt.Body, Priority: nt.Priority,
 		})
 		if err != nil {
 			return nil, err
@@ -363,6 +369,19 @@ func (p *Project) MoveTask(a Actor, m Move) (*Task, error) {
 				return nil, err
 			}
 			added = append(added, events...)
+		}
+		if w.Statuses[m.To].Category == profile.CategoryDone {
+			sys := Actor{Name: profile.ActorSystem}
+			for _, id := range s.StackedBy(t.ID) {
+				if p.isDone(s, id) {
+					continue
+				}
+				ne, err := p.event(sys, TypeTaskNoted, id, TaskNoted{Text: fmt.Sprintf("base %s reached %s", t.ID, m.To)})
+				if err != nil {
+					return nil, err
+				}
+				added = append(added, ne)
+			}
 		}
 		return added, nil
 	})
@@ -564,8 +583,9 @@ func (p *Project) NoteTask(a Actor, id, text string) error {
 // slice clears it. AddBlockedBy adds IDs to the current list, and
 // RemoveBlockedBy removes IDs from it. You can set AddBlockedBy and
 // RemoveBlockedBy at the same time, but not together with SetBlockedBy.
-// SetPriority, when set, gives Priority as the new value; nil clears it.
-// Label gives labels to set, by name, from `acs edit --label` (repeatable);
+// SetStackedOn, when set, gives StackedOn as the base task; an empty value
+// clears it. SetPriority, when set, gives Priority as the new value; nil
+// clears it. Label gives labels to set, by name, from `acs edit --label` (repeatable);
 // Unlabel names labels to remove, from `acs edit --unlabel` (repeatable). A
 // name cannot be in both.
 type Edit struct {
@@ -578,6 +598,8 @@ type Edit struct {
 	SetBlockedBy    bool
 	AddBlockedBy    []string
 	RemoveBlockedBy []string
+	StackedOn       string
+	SetStackedOn    bool
 	Priority        *int
 	SetPriority     bool
 	Label           map[string]string
@@ -604,8 +626,8 @@ type Edit struct {
 // have no whitespace.
 func (p *Project) EditTask(a Actor, e Edit) (*Task, error) {
 	touchesLabels := len(e.Label) > 0 || len(e.Unlabel) > 0
-	if !e.SetTitle && !e.SetBody && !e.SetBlockedBy && len(e.AddBlockedBy) == 0 && len(e.RemoveBlockedBy) == 0 && !e.SetPriority && !touchesLabels {
-		return nil, errors.New("give at least one of the title, the body, the blockers, the priority or the labels to edit")
+	if !e.SetTitle && !e.SetBody && !e.SetBlockedBy && len(e.AddBlockedBy) == 0 && len(e.RemoveBlockedBy) == 0 && !e.SetStackedOn && !e.SetPriority && !touchesLabels {
+		return nil, errors.New("give at least one of the title, the body, the blockers, the base task, the priority or the labels to edit")
 	}
 	if e.SetBlockedBy && (len(e.AddBlockedBy) > 0 || len(e.RemoveBlockedBy) > 0) {
 		return nil, errors.New("--blocked-by replaces the list; it cannot be combined with --add-blocker or --remove-blocker")
@@ -661,10 +683,26 @@ func (p *Project) EditTask(a Actor, e Edit) (*Task, error) {
 				d.BlockedBy = &TaskEditBlockedBy{From: slices.Clone(t.BlockedBy), To: slices.Clone(want)}
 			}
 		}
+		if e.SetStackedOn && e.StackedOn != t.StackedOn {
+			if e.StackedOn != "" {
+				labels := maps.Clone(t.Labels)
+				if labels == nil {
+					labels = map[string]string{}
+				}
+				maps.Copy(labels, e.Label)
+				for _, name := range e.Unlabel {
+					delete(labels, name)
+				}
+				if err := p.validateStackedOn(s, t.ID, t.Workflow, labels, e.StackedOn); err != nil {
+					return nil, err
+				}
+			}
+			d.StackedOn = &TaskEditText{From: t.StackedOn, To: e.StackedOn}
+		}
 		if e.SetPriority && !equalPriority(t.Priority, e.Priority) {
 			d.Priority = &TaskEditPriority{From: t.Priority, To: e.Priority}
 		}
-		if d.Title != nil || d.Body != nil || d.BlockedBy != nil || d.Priority != nil {
+		if d.Title != nil || d.Body != nil || d.BlockedBy != nil || d.StackedOn != nil || d.Priority != nil {
 			ev, err := p.event(a, TypeTaskEdited, t.ID, d)
 			if err != nil {
 				return nil, err
@@ -703,6 +741,49 @@ func (p *Project) EditTask(a Actor, e Edit) (*Task, error) {
 		return nil, err
 	}
 	return s.Task(e.ID)
+}
+
+// validateStackedOn examines a candidate base task for task id, the same
+// for [Project.CreateTask] and [Project.EditTask]: the base must exist, must
+// not be id, must be in the same workflow and resolve to the same
+// repository as the task (labels are the labels the task has, or gets),
+// must not be in a done status, and no chain of bases can return to id.
+func (p *Project) validateStackedOn(s *State, id, workflow string, labels map[string]string, base string) error {
+	if base == id {
+		return errors.New("a task cannot be stacked on itself")
+	}
+	b, err := s.Task(base)
+	if err != nil {
+		return fmt.Errorf("stacked on: %w", err)
+	}
+	if b.Workflow != workflow {
+		return fmt.Errorf("stacked on: %s is in workflow %s, and %s is in %s; a stack stays in one workflow", base, b.Workflow, id, workflow)
+	}
+	if p.isDone(s, base) {
+		return fmt.Errorf("stacked on: %s is already %s; a stack on a finished task is a stack on nothing, so use the default branch", base, b.Status)
+	}
+	mine, err := p.ResolveRepo(&Task{ID: id, Labels: labels})
+	if err != nil {
+		return err
+	}
+	theirs, err := p.ResolveRepo(b)
+	if err != nil {
+		return err
+	}
+	if mine.Workdir != theirs.Workdir {
+		return fmt.Errorf("stacked on: %s works in another repository than %s; a stack stays in one repository", base, id)
+	}
+	chain := []string{id}
+	for cur := base; cur != ""; cur = s.Tasks[cur].StackedOn {
+		chain = append(chain, cur)
+		if cur == id {
+			return fmt.Errorf("stacked on: a cycle: %s", strings.Join(chain, " -> "))
+		}
+		if len(chain) > len(s.Tasks)+1 {
+			break
+		}
+	}
+	return nil
 }
 
 // equalPriority reports whether a and b name the same priority: both nil,
@@ -1327,6 +1408,10 @@ func (p *Project) checkTransition(s *State, t *Task, tr profile.Transition, to p
 					errs = append(errs, fmt.Errorf("blocker %s is not done", b))
 				}
 			}
+		case "stacked_on":
+			if err := p.checkStackedOn(s, t, v.StackedOn); err != nil {
+				errs = append(errs, err)
+			}
 		case "approval":
 			if !t.ApprovedSince(v.Approval) {
 				if given, stale, ok := t.StaleApproval(v.Approval); ok {
@@ -1359,6 +1444,26 @@ func (p *Project) checkTransition(s *State, t *Task, tr profile.Transition, to p
 		errs = append(errs, fmt.Errorf("status %s is an interrupt, and interrupts are %w", tr.To, ErrNotImplemented))
 	}
 	return errors.Join(errs...)
+}
+
+// checkStackedOn judges the stacked_on validator named kind for task t:
+// "branched" passes when t has no base, or the base has a branch; "done"
+// passes when t has no base, or the base is in a done status.
+func (p *Project) checkStackedOn(s *State, t *Task, kind string) error {
+	if t.StackedOn == "" {
+		return nil
+	}
+	switch kind {
+	case "branched":
+		if base, ok := s.Tasks[t.StackedOn]; ok && base.Branch == "" {
+			return fmt.Errorf("base %s has no branch yet", t.StackedOn)
+		}
+	case "done":
+		if !p.isDone(s, t.StackedOn) {
+			return fmt.Errorf("base %s is not done", t.StackedOn)
+		}
+	}
+	return nil
 }
 
 func (p *Project) isDone(s *State, id string) bool {

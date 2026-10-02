@@ -25,3 +25,54 @@ export function dependencyPath(fromRect, toRect, areaRect, scrollLeft, scrollTop
   const mx = (x1 + x2) / 2;
   return `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`;
 }
+
+// blockerIdsOf returns every task id that task waits on: its declared
+// blocked_by, plus waits_for — which also carries the one task a task in a
+// [profile.InterruptTask] interrupt waits on (task.column !== task.status),
+// a relationship blocked_by alone does not show.
+export function blockerIdsOf(task) {
+  return new Set([...(task.blocked_by || []), ...(task.waits_for || [])]);
+}
+
+// relatedIds returns the ids of every task that task is related to: its
+// blockers, the tasks it blocks, its base (stacked_on) and the tasks
+// stacked on it (stacked_by).
+export function relatedIds(task) {
+  const ids = new Set(blockerIdsOf(task));
+  for (const id of task.blocks || []) ids.add(id);
+  if (task.stacked_on) ids.add(task.stacked_on);
+  for (const id of task.stacked_by || []) ids.add(id);
+  return ids;
+}
+
+// dependencyPairs returns the lines to draw, each {from, to, kind}, from
+// the task that must come first to the task that waits on it. kind is
+// "blocks" for a blocker and "stacked" for a base and its stacked task; the
+// page draws a stacked line dashed. With allDeps set, the lines are those of
+// every task of tasks; otherwise, those of the one task selected, or none.
+export function dependencyPairs(tasks, selected, allDeps) {
+  const pairs = [];
+  if (allDeps) {
+    for (const t of tasks) {
+      for (const b of blockerIdsOf(t)) pairs.push({ from: b, to: t.id, kind: "blocks" });
+      if (t.stacked_on) pairs.push({ from: t.stacked_on, to: t.id, kind: "stacked" });
+    }
+  } else if (selected) {
+    for (const b of blockerIdsOf(selected)) pairs.push({ from: b, to: selected.id, kind: "blocks" });
+    for (const bl of selected.blocks || []) pairs.push({ from: selected.id, to: bl, kind: "blocks" });
+    if (selected.stacked_on) pairs.push({ from: selected.stacked_on, to: selected.id, kind: "stacked" });
+    for (const x of selected.stacked_by || []) pairs.push({ from: selected.id, to: x, kind: "stacked" });
+  }
+  return pairs;
+}
+
+// relationRows returns the rows of the task tab's relations box, each
+// {label, ids}, for the lists a task has.
+export function relationRows(task) {
+  const rows = [];
+  if ((task.blocked_by || []).length) rows.push({ label: "blocked by", ids: task.blocked_by });
+  if ((task.blocks || []).length) rows.push({ label: "blocks", ids: task.blocks });
+  if (task.stacked_on) rows.push({ label: "stacked on", ids: [task.stacked_on] });
+  if ((task.stacked_by || []).length) rows.push({ label: "stacked by", ids: task.stacked_by });
+  return rows;
+}

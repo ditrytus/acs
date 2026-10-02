@@ -8,6 +8,24 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-10-02) — ACS-158: a task can stack on another
+
+A task can be stacked on one other task, as a stacked pull request is:
+`acs create --stacked-on ID`, `acs edit --stacked-on ID` or `--unstack`.
+Two validators hold a stack: `stacked_on: branched` passes when the base has
+a branch, and `stacked_on: done` passes when the base is done. `branch.create`
+makes a stacked task's branch from the base's branch. Checks, probes and
+declared actions get `ACS_STACKED_ON`, `ACS_STACKED_ON_BRANCH`,
+`ACS_STACKED_ON_STATUS` and `ACS_STACKED_BY`. When a base reaches a done
+status, each task stacked on it gets a note by `system`. The dashboard draws
+a stack as a dashed line, and the task tab lists "stacked on" and "stacked
+by". The base prose of the task agent and the coordinator gains a paragraph
+on stacks.
+
+Adopt: optional; to hold a stack, add `stacked_on: branched` to the start move
+and `stacked_on: done` to the moves into `done` and accepted; the flags and
+the environment exist regardless.
+
 ## PLACEHOLDER_VERSION (2026-10-02) — ACS-157: notes, questions, assumptions and messages render as markdown, code blocks have a copy button
 
 Every text an agent writes on the board renders as markdown on the

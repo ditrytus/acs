@@ -245,15 +245,41 @@ func (p *Project) branchCreate(t *Task) (ActionRan, error) {
 	if existing != "" {
 		return ActionRan{Branch: existing}, nil
 	}
+	name := branchName(t.ID, t.Title)
+	if base := p.stackBase(t); base != "" {
+		start := base
+		if hasOriginBranch(dir, base) {
+			start = "origin/" + base
+		}
+		if _, err := runGit(dir, "branch", name, start); err != nil {
+			return ActionRan{}, err
+		}
+		return ActionRan{Branch: name, Note: "from " + base}, nil
+	}
 	def, err := defaultRemoteBranch(dir)
 	if err != nil {
 		return ActionRan{}, err
 	}
-	name := branchName(t.ID, t.Title)
 	if _, err := runGit(dir, "branch", name, "origin/"+def); err != nil {
 		return ActionRan{}, err
 	}
 	return ActionRan{Branch: name}, nil
+}
+
+// stackBase returns the branch of the task that t is stacked on, or an
+// empty string when t has no base or the base has no branch.
+func (p *Project) stackBase(t *Task) string {
+	if t.StackedOn == "" {
+		return ""
+	}
+	s, err := p.State()
+	if err != nil {
+		return ""
+	}
+	if b, ok := s.Tasks[t.StackedOn]; ok {
+		return b.Branch
+	}
+	return ""
 }
 
 // worktreeCreate makes a git worktree for the task's branch at t's own
