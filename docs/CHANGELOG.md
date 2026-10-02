@@ -8,6 +8,19 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-10-02) — ACS-157: notes, questions, assumptions and messages render as markdown, code blocks have a copy button
+
+Every text an agent writes on the board renders as markdown on the
+dashboard: a note, a question, an answer, an assumption, a waiting
+message, a stop tail, the needs line and the excerpt. A single newline is
+a line break. Every code block has a "copy" button. `acs note`, `ask`,
+`answer`, `assume` and `reject` take `--file F` (`-` for standard input)
+in place of `TEXT`. The base prose of the task agent and the project agent
+gains a paragraph that tells the agent to write that way.
+
+Adopt: nothing; the base prose changed with the binary, so each session
+sees the prompt-changed notice at its next command.
+
 ## PLACEHOLDER_VERSION (2026-10-01) — ACS-156: the done list runs newest first and each task number opens the task in the side tab
 
 The list under a done status in the dashboard shows the newest task first.

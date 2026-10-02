@@ -162,6 +162,11 @@ type HistoryEntry struct {
 	Type     string    `json:"type" yaml:"type"`
 	Summary  string    `json:"summary" yaml:"summary"`
 	Output   string    `json:"output,omitempty" yaml:"output,omitempty"`
+
+	// Block is the free text the event carries as written, with its
+	// newlines and markup (see [EventBlock]); Summary holds it flattened. It
+	// is for the dashboard and is not part of the JSON or YAML shape.
+	Block string `json:"-" yaml:"-"`
 }
 
 // TaskView returns the complete, structured view of task t within state s.
@@ -297,6 +302,7 @@ func historyViews(events []eventlog.Event) []HistoryEntry {
 			Actor:    e.Actor,
 			Type:     e.ShortType(),
 			Summary:  Describe(e),
+			Block:    EventBlock(e),
 		}
 		if e.ShortType() == TypeCheckRan {
 			var d CheckRan

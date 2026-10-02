@@ -128,6 +128,62 @@ func DescribeWait(e eventlog.Event) string {
 	return describe(e, cutter(max, e.Subject))
 }
 
+// EventBlock returns the free text that e carries as written, newlines
+// and markup intact — a note, a question, an answer, an assumption, a stop
+// tail — or "" for an event with none. [Describe] flattens it onto one
+// line; a page that renders it as a block reads it here.
+func EventBlock(e eventlog.Event) string {
+	switch e.ShortType() {
+	case TypeTaskMoved:
+		var d TaskMoved
+		_ = e.DecodeData(&d)
+		return d.Note
+	case TypeTaskNoted:
+		var d TaskNoted
+		_ = e.DecodeData(&d)
+		return d.Text
+	case TypeTaskAsked:
+		var d TaskAsked
+		_ = e.DecodeData(&d)
+		return d.Question
+	case TypeTaskAnswered:
+		var d TaskAnswered
+		_ = e.DecodeData(&d)
+		return d.Answer
+	case TypeTaskAssumed:
+		var d TaskAssumed
+		_ = e.DecodeData(&d)
+		return d.Text
+	case TypeTaskAssumptionRejected:
+		var d TaskAssumptionRejected
+		_ = e.DecodeData(&d)
+		return d.Note
+	case TypeApprovalGiven:
+		var d ApprovalGiven
+		_ = e.DecodeData(&d)
+		return d.Note
+	case TypeSessionStopped:
+		var d SessionStopped
+		_ = e.DecodeData(&d)
+		return d.MessageTail
+	}
+	return ""
+}
+
+// Lead returns summary without the ": " and the flattened block that end
+// it, where block is the [EventBlock] of the event that summary
+// describes. A summary that does not end with its block comes back
+// unchanged.
+func Lead(summary, block string) string {
+	if block == "" {
+		return summary
+	}
+	if lead, ok := strings.CutSuffix(summary, ": "+cell(block)); ok {
+		return lead
+	}
+	return summary
+}
+
 // noCut is the cut function [Describe] passes to [describe]: it returns
 // its argument unchanged.
 func noCut(s string) string { return s }

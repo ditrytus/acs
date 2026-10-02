@@ -55,3 +55,48 @@ func TestTaskColumnDrawsAnInterruptedTaskWhereItReturns(t *testing.T) {
 		})
 	}
 }
+
+const agentText = "**Options:**\n- one\n- two\n```\nacs move X\n```"
+
+func TestNeedsYouViewRendersMarkdown(t *testing.T) {
+	v := newNeedsYouView(board.NeedsYouView{
+		Waiting:     []board.WaitingView{{ID: "T-1", Message: agentText}},
+		Needs:       []board.NeedsTaskView{{ID: "T-1", Needs: agentText, Excerpt: agentText}},
+		Questions:   []board.QuestionView{{ID: "T-1", Question: agentText}},
+		Assumptions: []board.AssumptionView{{ID: "T-1", Text: agentText}},
+	}, linker{})
+	for name, got := range map[string]string{
+		"message_html":  v.Waiting[0].MessageHTML,
+		"needs_html":    v.Needs[0].NeedsHTML,
+		"excerpt_html":  v.Needs[0].ExcerptHTML,
+		"question_html": v.Questions[0].QuestionHTML,
+		"text_html":     v.Assumptions[0].TextHTML,
+	} {
+		for _, want := range []string{"<strong>Options:</strong>", "<ul>", "<pre><code>acs move X</code></pre>"} {
+			if !strings.Contains(got, want) {
+				t.Errorf("%s = %q, want it to contain %q", name, got, want)
+			}
+		}
+	}
+}
+
+func TestSummaryHTMLMovesAMarkedUpNoteUnderTheLine(t *testing.T) {
+	summary := "#5 12:00 developer noted on **T-1**: " + "**Options:** one two"
+	line, block := summaryHTML(summary, "**Options:**\none two", linker{})
+	if strings.Contains(line, "Options") || !strings.Contains(block, "<strong>Options:</strong>") || !strings.Contains(block, "<br>") {
+		t.Errorf("line = %q, block = %q; the note must leave the line and render as a block", line, block)
+	}
+
+	plain := "#5 12:00 developer noted on **T-1**: just words"
+	line, block = summaryHTML(plain, "just words", linker{})
+	if block != "" || !strings.Contains(line, "just words") {
+		t.Errorf("line = %q, block = %q; a plain one-line note stays in its line", line, block)
+	}
+}
+
+func TestStopTailCutInsideAFenceStillCloses(t *testing.T) {
+	_, block := summaryHTML("x finished a turn: a", "see:\n```\nacs move", linker{})
+	if !strings.Contains(block, "<pre><code>acs move</code></pre>") {
+		t.Errorf("block = %q, want a closed fence", block)
+	}
+}

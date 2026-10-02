@@ -3,6 +3,7 @@ package dashboard
 import (
 	"encoding/json"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/ditrytus/acs/internal/board"
@@ -296,6 +297,7 @@ type taskDetailView struct {
 type historyEntryView struct {
 	board.HistoryEntry
 	SummaryHTML string `json:"summary_html,omitempty"`
+	BlockHTML   string `json:"block_html,omitempty"`
 }
 
 // newTaskDetailView wraps v as the response body of a task endpoint, its
@@ -305,7 +307,7 @@ func newTaskDetailView(v board.TaskView, l linker) taskDetailView {
 	d := taskDetailView{
 		TaskView:     v,
 		BodyHTML:     renderMarkdown(rest, l),
-		LastNoteHTML: linkify(v.LastNote, l),
+		LastNoteHTML: renderMarkdown(v.LastNote, l),
 		History:      historyEntryViews(v.History, l),
 	}
 	if header != "" {
@@ -318,9 +320,27 @@ func newTaskDetailView(v board.TaskView, l linker) taskDetailView {
 func historyEntryViews(entries []board.HistoryEntry, l linker) []historyEntryView {
 	out := make([]historyEntryView, 0, len(entries))
 	for _, e := range entries {
-		out = append(out, historyEntryView{HistoryEntry: e, SummaryHTML: linkify(e.Summary, l)})
+		lead, blockHTML := summaryHTML(e.Summary, e.Block, l)
+		out = append(out, historyEntryView{HistoryEntry: e, SummaryHTML: lead, BlockHTML: blockHTML})
 	}
 	return out
+}
+
+// summaryHTML renders an event's one-line summary and the block of free text
+// that goes under it. A block that is one plain line stays in the line,
+// exactly as [linkify] renders the whole summary; a block of more than one
+// line, or with any markup, leaves the line — which then ends at the words
+// before it — and renders as a block through [renderMarkdown]. History and
+// the event panel both use this one rule.
+func summaryHTML(summary, block string, l linker) (lineHTML, blockHTML string) {
+	if block == "" {
+		return linkify(summary, l), ""
+	}
+	blockHTML = renderMarkdown(block, l)
+	if blockHTML == "<p>"+linkify(strings.TrimSpace(block), l)+"</p>\n" {
+		return linkify(summary, l), ""
+	}
+	return linkify(board.Lead(summary, block), l), blockHTML
 }
 
 // taskColumn returns the status name a taskListItem belongs under: status,
@@ -371,6 +391,10 @@ type eventView struct {
 	// the event panel and the stream ever set as innerHTML.
 	SummaryHTML string `json:"summary_html,omitempty"`
 
+	// BlockHTML is the event's free text rendered as a block, for the event
+	// that carries more than one line or any markup (see [summaryHTML]).
+	BlockHTML string `json:"block_html,omitempty"`
+
 	// Output is a check.ran event's own command output, or a failed
 	// action.ran event's own error tail — a "check or action event expands
 	// to its output tail" in the event panel (D23, ACS-75), which Summary
@@ -397,6 +421,7 @@ func eventViews(p *board.Project, st *board.State, from int) []eventView {
 	out := make([]eventView, 0, len(st.Events)-from)
 	for _, e := range st.Events[from:] {
 		summary := board.Describe(e)
+		lead, blockHTML := summaryHTML(summary, board.EventBlock(e), l)
 		v := eventView{
 			Sequence:    e.Seq(),
 			Time:        e.Time,
@@ -404,7 +429,8 @@ func eventViews(p *board.Project, st *board.State, from int) []eventView {
 			Actor:       e.Actor,
 			Type:        e.ShortType(),
 			Summary:     summary,
-			SummaryHTML: linkify(summary, l),
+			SummaryHTML: lead,
+			BlockHTML:   blockHTML,
 			Output:      eventOutput(e.ShortType(), e.DecodeData),
 		}
 		v.Notify, v.NotifyTitle, v.NotifyText = eventNotify(p, st, e.ShortType(), e.Subject, e.Actor, e.DecodeData)
@@ -552,24 +578,24 @@ type assumptionItemView struct {
 }
 
 // newNeedsYouView wraps v as the response body of `GET /api/needs-you`, its
-// own free-text fields rendered through l (see [linkify]).
+// own free-text fields rendered through l (see [renderMarkdown]).
 func newNeedsYouView(v board.NeedsYouView, l linker) needsYouView {
 	out := needsYouView{Unwatched: v.Unwatched, Silent: v.Silent}
 	for _, w := range v.Waiting {
-		out.Waiting = append(out.Waiting, waitingView{WaitingView: w, MessageHTML: linkify(w.Message, l)})
+		out.Waiting = append(out.Waiting, waitingView{WaitingView: w, MessageHTML: renderMarkdown(w.Message, l)})
 	}
 	for _, n := range v.Needs {
 		out.Needs = append(out.Needs, needsTaskView{
 			NeedsTaskView: n,
-			NeedsHTML:     linkify(n.Needs, l),
-			ExcerptHTML:   linkify(n.Excerpt, l),
+			NeedsHTML:     renderMarkdown(n.Needs, l),
+			ExcerptHTML:   renderMarkdown(n.Excerpt, l),
 		})
 	}
 	for _, q := range v.Questions {
-		out.Questions = append(out.Questions, questionItemView{QuestionView: q, QuestionHTML: linkify(q.Question, l)})
+		out.Questions = append(out.Questions, questionItemView{QuestionView: q, QuestionHTML: renderMarkdown(q.Question, l)})
 	}
 	for _, a := range v.Assumptions {
-		out.Assumptions = append(out.Assumptions, assumptionItemView{AssumptionView: a, TextHTML: linkify(a.Text, l)})
+		out.Assumptions = append(out.Assumptions, assumptionItemView{AssumptionView: a, TextHTML: renderMarkdown(a.Text, l)})
 	}
 	return out
 }

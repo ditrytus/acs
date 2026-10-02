@@ -20,9 +20,9 @@ func TestRenderMarkdownBasics(t *testing.T) {
 			"<p>first</p>\n<p>second</p>\n",
 		},
 		{
-			"soft break joins into one paragraph",
+			"a single newline is a line break",
 			"line one\nline two",
-			"<p>line one line two</p>\n",
+			"<p>line one<br>\nline two</p>\n",
 		},
 		{"heading", "# Title", "<h1>Title</h1>\n"},
 		{"heading level 3", "### Sub", "<h3>Sub</h3>\n"},
@@ -251,5 +251,34 @@ func TestHandleTaskDetailBodyHTMLNeverPassesRawHTML(t *testing.T) {
 	}
 	if !strings.Contains(v.BodyHumanHTML, "alert(document.cookie)") {
 		t.Error("the escaped payload text itself should still be visible, just inert")
+	}
+}
+
+func TestRenderMarkdownOfAgentNotes(t *testing.T) {
+	l := linker{}
+	got := renderMarkdown("**Options:**\nfirst line\nsecond line\n- a\n- b\n1. x\n2. y\n> quoted\n```\nacs move X <y>\n```", l)
+	for _, want := range []string{
+		"<p><strong>Options:</strong><br>\nfirst line<br>\nsecond line</p>",
+		"<ul>", "<ol>",
+		"<blockquote><p>quoted</p>\n</blockquote>",
+		"<pre><code>acs move X &lt;y&gt;</code></pre>",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("renderMarkdown = %q, want it to contain %q", got, want)
+		}
+	}
+}
+
+func TestRenderMarkdownClosesAFenceThatIsCut(t *testing.T) {
+	got := renderMarkdown("run this:\n```\nacs move ACS-1 rev", linker{})
+	if want := "<pre><code>acs move ACS-1 rev</code></pre>"; !strings.Contains(got, want) {
+		t.Errorf("renderMarkdown = %q, want it to contain %q", got, want)
+	}
+}
+
+func TestRenderMarkdownEscapesRawHTMLInANote(t *testing.T) {
+	got := renderMarkdown("<script>alert(1)</script>\n> <img src=x onerror=y>", linker{})
+	if strings.Contains(got, "<script") || strings.Contains(got, "<img") {
+		t.Errorf("renderMarkdown = %q, raw HTML passed through", got)
 	}
 }
