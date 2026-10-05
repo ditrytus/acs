@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/ditrytus/acs/internal/eventlog"
 	"github.com/ditrytus/acs/internal/harness"
 )
 
@@ -77,28 +76,21 @@ func (p *Project) PlanStart(name, permissionMode string) (SpawnPlan, error) {
 	}, nil
 }
 
-// Start starts the session for the project-scope agent type named name, or
-// refuses if the log already has one recorded live (see [liveSession]) and
-// the backend still finds its workspace by title (ACS-107): unlike
-// [Project.Spawn], which finds and reuses a task's own session silently,
-// Start treats an existing, still-open live session as a mistake to
-// report, not a state to continue past — a human runs it to begin a
-// project-wide agent, and a second one running unnoticed is exactly the
-// risk d19 closed for a task's own session.
+// Start starts the session for the project-scope agent type named name,
+// by the one decision that [Project.Spawn] shares ([decideSession]):
 //
-// When the backend finds no such workspace instead — the backend's own
-// window restarted, or a closed terminal — the session is live in name
-// only: its window is gone,
-// but nothing said it ended. Start then resumes it instead of refusing, or
-// starting fresh unannounced, over whatever the log still calls live: with
-// a harness session ID on record for it (from an earlier session.started
-// hook event), it asks the harness to continue that session
-// ([harness.Harness.Resume]) in the same environment and cwd a fresh start
-// would use; the result's Resumed and SessionID report this. With no such
-// ID, it starts a wholly new session in its place and reports why in the
-// result's Note, rather than resuming nothing or refusing over a session
-// the log cannot back up. Either way the new session.spawned event records
-// what happened, so `acs show` and the dashboard say resumed, not spawned.
+//   - The log holds no session of name, or acs closed the last one: Start
+//     starts a fresh one.
+//   - The harness process of the last session runs: Start refuses. Unlike
+//     [Project.Spawn], which finds and wakes a task's own session, Start
+//     treats a live session as a mistake to report — a human runs it to
+//     begin a project-wide agent, and a second one running unnoticed is
+//     exactly the risk d19 closed for a task's own session. A window that
+//     the backend finds by title does not change this; the process decides.
+//   - The last session is not closed, and its process is gone or its hook
+//     session ended: Start closes its windows and resumes it in a new window
+//     at the same place ([Project.startOrRevive]), or starts a fresh one,
+//     with res.Note saying why, when the log has no harness session ID.
 //
 // Start is for a human only, always: an agent's own shell must never start
 // a second project-scope session behind the one already coordinating it.
@@ -131,18 +123,9 @@ func (p *Project) Start(ctx context.Context, a Actor, b Backend, name, permissio
 
 // decideAndStart makes the refuse-or-start-or-resume decision and, if it
 // starts a session, records it: the work [withSpawnLock] serializes,
-// [Project.Spawn]'s own analogue for a task. It folds the log fresh; unless
-// forceNew is set, a live session (see [liveSession]) is checked against
-// the backend by title (ACS-107) before anything else happens.
-//
-// The backend finding that workspace still means what it always meant:
-// refuse, naming the session already recorded. The backend finding no such
-// workspace means the window is gone, so decideAndStart resumes the
-// project's own last harness session instead, if the log has its ID
-// ([lastProjectSessionID]) — plan.ResumeSessionID carries it the rest of
-// the way, through [writeSpawnFiles] to [harness.Harness.Resume] — or
-// starts a wholly new one in its place, with res.Note saying why, if it
-// does not.
+// [Project.Spawn]'s own analogue for a task. It folds the log fresh and
+// decides with [decideSession] over the project's own events, unless
+// forceNew is set.
 func (p *Project) decideAndStart(ctx context.Context, a Actor, b Backend, plan SpawnPlan, forceNew bool) (SpawnResult, error) {
 	res := SpawnResult{Plan: plan, Backend: b.Name()}
 
@@ -151,91 +134,12 @@ func (p *Project) decideAndStart(ctx context.Context, a Actor, b Backend, plan S
 		return SpawnResult{}, err
 	}
 
+	var d sessionDecision
 	if !forceNew {
-		if ref, live := liveSession(projectEvents(s.Events), plan.Agent, p.Log.Now()); live {
-			_, found, err := b.Find(ctx, plan.Title)
-			if err != nil {
-				return SpawnResult{}, err
-			}
-			if found {
-				return SpawnResult{}, fmt.Errorf("%s already has a live session (%s); pass --force-new to start another", plan.Agent, ref)
-			}
-			if id := lastProjectSessionID(s, plan.Agent); id != "" {
-				plan.ResumeSessionID = id
-			} else {
-				res.Note = fmt.Sprintf("%s's live session (%s) has no harness session ID on record to resume; starting a new one instead", plan.Agent, ref)
-			}
+		d = p.decide(projectEvents(s.Events), plan.Agent)
+		if d.Kind == sessionAlive {
+			return SpawnResult{}, fmt.Errorf("%s already has a live session (%s); pass --force-new to start another", plan.Agent, d.Ref)
 		}
 	}
-
-	plan.Group, plan.Anchor, plan.GroupMembers = p.groupPlan(b, s)
-
-	if err := writeSpawnFiles(p.Root, plan); err != nil {
-		if plan.ResumeSessionID != "" && errors.Is(err, harness.ErrResumeNotSupported) {
-			return SpawnResult{}, fmt.Errorf("%s's session %s cannot be resumed: %w; pass --force-new to start a fresh one instead", plan.Agent, plan.ResumeSessionID, err)
-		}
-		return SpawnResult{}, err
-	}
-	started, startErr := b.Start(ctx, plan)
-	if startErr != nil {
-		if err := p.recordProjectSpawnFailed(a, res.Backend); err != nil {
-			return SpawnResult{}, errors.Join(startErr, err)
-		}
-		return SpawnResult{}, startErr
-	}
-	res.Ref, res.Group, res.Warning = started.Ref, started.Group, started.Warning
-	res.Resumed, res.SessionID = plan.ResumeSessionID != "", plan.ResumeSessionID
-	if err := p.recordProjectSpawned(a, plan, res); err != nil {
-		return SpawnResult{}, err
-	}
-	return res, nil
-}
-
-// lastProjectSessionID returns the harness session ID that
-// [ProjectSessionViews] last recorded for the project's own agent type
-// name — the ID a session.started hook event reported for its last spawn
-// — or "" if it has none: an agent type acs has never started, or one
-// whose last spawn no hook has confirmed yet. [Project.decideAndStart]
-// uses it to decide whether a live session with no workspace the backend
-// can find can be resumed at all.
-func lastProjectSessionID(s *State, name string) string {
-	for _, v := range ProjectSessionViews(s.Events) {
-		if v.Agent == name {
-			return v.SessionID
-		}
-	}
-	return ""
-}
-
-// recordProjectSpawned appends the session.spawned event for the project
-// session that [Project.decideAndStart] just started: [Project.recordSpawned]'s
-// own analogue, with no task subject. Resumed and SessionID come from
-// res, which [Project.decideAndStart] already filled from plan.ResumeSessionID.
-func (p *Project) recordProjectSpawned(a Actor, plan SpawnPlan, res SpawnResult) error {
-	_, err := p.transact(func(s *State) ([]eventlog.Event, error) {
-		e, err := p.event(a, TypeSessionSpawned, "", SessionSpawned{
-			Agent: plan.Agent, Name: plan.SessionName, Backend: res.Backend, Ref: res.Ref, Cwd: plan.Cwd, Group: res.Group,
-			PromptHash: plan.PromptHash, CompactAt: plan.CompactAt,
-			Resumed: res.Resumed, SessionID: res.SessionID,
-		})
-		if err != nil {
-			return nil, err
-		}
-		return []eventlog.Event{e}, nil
-	})
-	return p.explain(err)
-}
-
-// recordProjectSpawnFailed appends a session.closed event with the result
-// [CloseFailed] after b.Start returned an error for a project session:
-// [Project.recordSpawnFailed]'s own analogue, with no task subject.
-func (p *Project) recordProjectSpawnFailed(a Actor, backend string) error {
-	_, err := p.transact(func(s *State) ([]eventlog.Event, error) {
-		e, err := p.event(a, TypeSessionClosed, "", SessionClosed{Backend: backend, Result: CloseFailed})
-		if err != nil {
-			return nil, err
-		}
-		return []eventlog.Event{e}, nil
-	})
-	return p.explain(err)
+	return p.startOrRevive(ctx, a, b, "", plan, s, d, projectRestoreMessage, res)
 }

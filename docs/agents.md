@@ -114,39 +114,71 @@ anchor.
 
 ## Spawning a session
 
-`acs spawn ID` starts, or finds, the session that owns task `ID`'s
-current status. Before it starts anything, it folds the log and looks
-for a session already live there — a `session.spawned` event with no
-later `session.ended` or `session.closed`, or one still within 10 minutes
-of starting with no hook event yet. If it finds one, it reports it as
-found, and starts nothing new.
+`acs spawn ID` finds, resumes or starts the session that owns task `ID`'s
+current status. `acs start`, `acs spawn` and the `agent.spawn` action
+share one decision. It reads the last session of the agent type on the
+subject (the task, or the project) from the log, and gives one of three
+answers:
 
-Before it reports a session as found, `acs spawn` and the `agent.spawn`
-action check that the harness still runs. The launcher script exports
-`ACS_HARNESS_PID`, its own pid; it execs the harness, so this is the
-harness's pid. The `session.started` hook event records that pid and the
-start time of the process (`pid`, `pid_started`). If the process is gone,
-or its pid now belongs to a process that started at another time,
-`acs spawn` records `session.ended` with the reason `gone` and a
-`session.closed`, closes the workspace it found, and starts a new
-session. `agent.spawn` reports this as `found dead, restarted`. The same
-rule applies to a workspace found by title with `instance: reuse`, when
-the log holds a pid for that agent. A session with no pid on record (one
-that an earlier version started, or one started by hand) is reported as
-found, as before.
+- **No session.** The log holds no session of this agent type, or acs
+  closed the last one (`session.closed`). A fresh session starts.
+- **Alive.** The last session is not closed, and its harness process
+  runs. `acs spawn` reports the session as found, and starts nothing new.
+  `acs start` refuses.
+- **Dead.** The last session is not closed, and its harness process is
+  gone, or its hook session ended with any reason (`other` and
+  `prompt_input_exit` count, like the rest). The session is resumed.
 
-Only with no live session does `acs spawn` fall back to the backend. A
-status with `instance: reuse` looks for an existing session with the
-task's own title first, for one a human started by hand, or one the log
-already knew about under a reference it no longer has — a restarted
-backend can renumber every session it runs, with no `acs spawn` in
-between to notice. If it finds one under the very reference the log
-already had, or the log had none recorded at all, `acs spawn` starts
-nothing, and records no event. If it finds the reference changed, `acs
-spawn` starts nothing either, but does record it — a `session.spawned`
-event with `reused: true`, which updates the task's existing session in
-place rather than adding a second one — and prints, for example, `found
-workspace:6 (was workspace:44)`. Otherwise it writes the session's
+A session that recorded no process counts as alive, as does a spawn with
+no hook event yet, for 10 minutes. After that, such a spawn counts as
+dead, with no harness session ID to resume.
+
+A hook session pairs with its spawn record by time, never by position:
+a spawn precedes the session that it starts. "Alive" means that the
+harness process runs. It never means that the window exists, or that the
+log has no end. Only a close that acs made keeps a session down. A
+session that ended with `/exit`, or that lost its window, comes back.
+
+The launcher script exports `ACS_HARNESS_PID`, its own pid; it execs the
+harness, so this is the harness's pid. Every `session.started` hook event
+records the pid and the start time of the process (`pid`, `pid_started`).
+A session that cmux or a human brought back has no `ACS_HARNESS_PID`.
+Its hook then looks for the harness among its own ancestors, and the
+latest `session.started` decides. So a session that cmux resumed by
+itself counts as alive, and acs leaves it alone.
+
+### Resuming a dead session
+
+When the last session is dead, acs does these steps in order:
+
+1. It records `session.ended` with the reason `gone` when the log has no
+   end for the session.
+2. It closes every workspace that carries the session's title (after a
+   restart there can be more than one), and records a `session.closed`
+   for each. It never closes a workspace of a session that it calls alive.
+3. It starts a new workspace at the place of the first closed one. A
+   backend with no places ignores the place.
+4. The launcher runs the harness's own resume for the recorded harness
+   session ID, with the same environment, prompt file, model and
+   permission mode as a fresh start. The first message says that the
+   session was restored after an interruption, and for a task adds the
+   wake pointer. A project session gets "Read the board and continue."
+5. The new `session.spawned` event carries `resumed: true` and the
+   session ID. `acs show` prints `resumed ID` after the session.
+   `agent.spawn` reports `found dead, resumed`.
+
+When the log holds no harness session ID, or the harness cannot resume it,
+acs starts a fresh session and says why in the note of the result. When
+the resumed session sends no `session.started` within 30 seconds, acs
+closes its window and starts a fresh session. The result says `could not
+be resumed; started fresh`, and a task gets a note with the same words.
+
+`instance: reuse` keeps one effect: with no session in the log, `acs
+spawn` looks for a workspace with the task's own title, for a session
+that a human started by hand. It starts nothing if it finds one, and
+records no event.
+
+To start a session, it writes the session's
 prompt and a launcher script under `prompts/` in the project root
 (added to `.gitignore`), and starts a new session, named
 `acs-<project>-<task-id>-<owner>`, with `ACS_BOARD`, `ACS_TASK`,
@@ -226,28 +258,25 @@ architect — see [Agent scope](profile-reference.md#agent-scope). It is
 for a human only, and refuses when the calling shell belongs to an
 agent.
 
-Unlike `acs spawn`, `acs start` never finds and reuses a session
-silently while its window is still open: if the log already has one
-recorded live for that agent type, and the backend still finds its
-workspace by title (ACS-107), it refuses, naming the reference, so that a
-human never starts a second coordinator by mistake.
+`acs start` uses the decision of [Spawning a session](#spawning-a-session),
+and does not find and reuse a session silently:
 
-A window can go without the session ending cleanly, though: a restart of
-the backend, or a closed terminal. The log still calls that session
-live, but there is no window left to refuse over. `acs start` then
-checks the backend for the session's own workspace before it refuses.
-Finding none, it resumes the session instead: with a harness session ID
-already on record for it, from an earlier `session.started` hook event,
-it asks the harness to continue that session, in the same environment
-and cwd a fresh start would use. With no such ID on record, it starts a
-wholly new session in the gone one's place instead, and says why, rather
-than resuming nothing or refusing over a session it cannot back up. If
-the harness itself cannot resume the recorded ID, `acs start` refuses
-that instead of starting a fresh session silently, and names
-`--force-new` as the way past it.
+- With no session in the log, or after a close that acs made, it starts a
+  fresh one.
+- With a session whose harness process runs, it refuses, naming the
+  reference, so that a human never starts a second coordinator by
+  mistake. A window that the backend finds by title does not change this:
+  the process decides.
+- With a session whose harness process is gone, or whose hook session
+  ended, it resumes it in a new window at the same place. A restart of
+  cmux, or a closed terminal, leaves such a session. With no harness
+  session ID on record, or a harness that cannot resume it, `acs start`
+  starts a fresh session and says why in a note.
 
-`--force-new` skips all three checks — live, workspace and resume — and
-starts a session regardless, for one that hangs. The session starts in
+The first message of a resumed project session is `This session was
+restored after an interruption. Read the board and continue.`
+
+`--force-new` skips the decision and starts a session regardless, for one that hangs. The session starts in
 the project root, named `acs-<project>-<type>`, with `ACS_AGENT`,
 `ACS_BOARD`, `ACS_PROMPT_HASH` and `ACS_PROMPT_FILE` in its environment —
 no `ACS_TASK`, since a project session works on no one task — and its

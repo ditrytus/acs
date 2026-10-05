@@ -607,3 +607,38 @@ func TestParseHookToolUseKeepsTheToolName(t *testing.T) {
 		t.Errorf("data = %+v, %v, want tool Read for session s", data, err)
 	}
 }
+
+func TestResumeWithNoMessageSendsNoFirstMessage(t *testing.T) {
+	got, err := New().Resume(harness.LaunchPlan{
+		SessionName:    "acs-test-coordinator",
+		PermissionMode: "auto",
+		PromptFile:     "/prompts/x.md",
+	}, "claude-session-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"claude", "--name", "acs-test-coordinator", "--resume", "claude-session-1",
+		"--permission-mode", "auto", "--disallowedTools", "AskUserQuestion",
+		"--append-system-prompt-file", "/prompts/x.md"}
+	if !slices.Equal(argv(got), want) {
+		t.Errorf("argv = %v, want %v", argv(got), want)
+	}
+}
+
+func TestFindProcessReturnsTheNearestClaudeAncestor(t *testing.T) {
+	ancestors := []harness.Process{
+		{PID: 10, Args: "sh /hooks/session-start.sh"},
+		{PID: 20, Args: "/Users/me/.local/bin/claude --resume abc --name x"},
+		{PID: 30, Args: "node /usr/lib/claude --other"},
+		{PID: 40, Args: "-/bin/zsh"},
+	}
+	if pid, ok := New().FindProcess(ancestors); !ok || pid != 20 {
+		t.Errorf("FindProcess = %d, %v, want 20", pid, ok)
+	}
+	if pid, ok := New().FindProcess(ancestors[2:]); !ok || pid != 30 {
+		t.Errorf("FindProcess = %d, %v, want node's claude script 30", pid, ok)
+	}
+	if _, ok := New().FindProcess([]harness.Process{{PID: 1, Args: "/usr/bin/login -f me"}}); ok {
+		t.Error("FindProcess found a harness where there is none")
+	}
+}

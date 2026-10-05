@@ -8,8 +8,6 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
-
-	"github.com/ditrytus/acs/internal/harness"
 )
 
 // TestSpawnFindsALiveSessionFromTheLogBeforeAskingTheBackend proves the
@@ -56,9 +54,7 @@ func TestSpawnStartsANewSessionAfterTheOldOneEnded(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := p.RecordHook(developer, task.ID, harness.HookSessionEnd, harness.HookData{SessionID: "s-1"}); err != nil {
-		t.Fatal(err)
-	}
+	closeLoggedSession(t, p, task.ID)
 
 	b.startRef = "workspace:41"
 	res, err := p.Spawn(context.Background(), developer, b, task, t.TempDir(), "", false)
@@ -67,52 +63,6 @@ func TestSpawnStartsANewSessionAfterTheOldOneEnded(t *testing.T) {
 	}
 	if res.Reused || res.Ref != "workspace:41" {
 		t.Errorf("result = %+v, want a fresh start once the old session ended", res)
-	}
-}
-
-// TestSpawnRecordsAFoundSessionUnderANewReference is ACS-104's own
-// acceptance criterion: once the log's own liveness check says no (a
-// session.ended hook event, here, the same as
-// [TestSpawnStartsANewSessionAfterTheOldOneEnded]), instance: reuse asks
-// the backend to find one by title, and if it finds the very session the
-// log already had for the agent — just under a reference nothing has
-// recorded, the way a backend that restarts can renumber every session it
-// runs — Spawn records that too, instead of silently reporting a reference
-// the log would otherwise never learn. The fold updates the task's
-// existing session in place: still exactly one, now under the new
-// reference, not a second one alongside it.
-func TestSpawnRecordsAFoundSessionUnderANewReference(t *testing.T) {
-	p := spawnProject(t)
-	task := spawnableTask(t, p, "in-progress")
-	b := &fakeBackend{name: "fake", startRef: "workspace:44"}
-	first, err := p.Spawn(context.Background(), developer, b, task, t.TempDir(), "", false)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if err := p.RecordHook(developer, task.ID, harness.HookSessionEnd, harness.HookData{SessionID: "s-1"}); err != nil {
-		t.Fatal(err)
-	}
-
-	b.findFound, b.findRef = true, "workspace:6"
-	res, err := p.Spawn(context.Background(), developer, b, task, t.TempDir(), "", false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !res.Reused || res.Ref != "workspace:6" || res.PrevRef != first.Ref {
-		t.Errorf("result = %+v, want it to reuse workspace:6 with PrevRef %q", res, first.Ref)
-	}
-
-	s, err := p.State()
-	if err != nil {
-		t.Fatal(err)
-	}
-	sessions := s.Tasks[task.ID].Sessions
-	if len(sessions) != 1 {
-		t.Fatalf("Sessions = %+v, want exactly one: the fold must update it in place, not add a second", sessions)
-	}
-	if sessions[0].Ref != "workspace:6" || sessions[0].Closed {
-		t.Errorf("Sessions[0] = %+v, want Ref workspace:6, not closed", sessions[0])
 	}
 }
 
@@ -131,8 +81,8 @@ func TestSpawnReuseWithNoPriorSessionRecordsNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !res.Reused || res.Ref != "workspace:7" || res.PrevRef != "" {
-		t.Errorf("result = %+v, want it found with no PrevRef", res)
+	if !res.Reused || res.Ref != "workspace:7" {
+		t.Errorf("result = %+v, want it found", res)
 	}
 
 	s, err := p.State()
@@ -305,9 +255,7 @@ func TestLiveSessionRefsFiltersByBackendAndLiveness(t *testing.T) {
 	if _, err := p.Spawn(context.Background(), developer, be, ended, t.TempDir(), "", false); err != nil {
 		t.Fatal(err)
 	}
-	if err := p.RecordHook(developer, ended.ID, harness.HookSessionEnd, harness.HookData{SessionID: "s-1"}); err != nil {
-		t.Fatal(err)
-	}
+	closeLoggedSession(t, p, ended.ID)
 
 	other := spawnableTask(t, p, "in-progress")
 	bo := &fakeBackend{name: "terminal", startRef: "terminal:1"}

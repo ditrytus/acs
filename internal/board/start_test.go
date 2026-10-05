@@ -5,8 +5,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
-	"github.com/ditrytus/acs/internal/harness"
 	_ "github.com/ditrytus/acs/internal/harness/claudecode" // registers the harness these tests spawn
 )
 
@@ -180,15 +180,14 @@ func TestStartRefusesATaskScopeType(t *testing.T) {
 // would use, instead of refusing or starting a wholly new conversation.
 func TestStartResumesAGoneWindowWithAKnownSessionID(t *testing.T) {
 	p := startProject(t)
-	b := &fakeBackend{name: "fake", startRef: "workspace:1", confirmOK: true, findFound: true, findRef: "workspace:1"}
+	b := &fakeBackend{name: "fake", startRef: "workspace:1", confirmOK: true}
 	if _, err := p.Start(context.Background(), human, b, "coordinator", "", false); err != nil {
 		t.Fatal(err)
 	}
-	if err := p.RecordHook(coordinator, "", harness.HookSessionStart, harness.HookData{SessionID: "claude-session-1"}); err != nil {
-		t.Fatal(err)
-	}
+	recordDeadSession(t, p, coordinator, "", "claude-session-1")
 
-	b.findFound, b.startRef = false, "workspace:2"
+	b.startRef = "workspace:2"
+	b.onStart = reportSessionStart(t, p, coordinator, "")
 	res, err := p.Start(context.Background(), human, b, "coordinator", "", false)
 	if err != nil {
 		t.Fatal(err)
@@ -251,12 +250,13 @@ func TestStartResumesAGoneWindowWithAKnownSessionID(t *testing.T) {
 // refusing over a session the log cannot back up.
 func TestStartFreshWithANoteWhenNoSessionIDIsKnown(t *testing.T) {
 	p := startProject(t)
-	b := &fakeBackend{name: "fake", startRef: "workspace:1", confirmOK: true, findFound: true, findRef: "workspace:1"}
+	b := &fakeBackend{name: "fake", startRef: "workspace:1", confirmOK: true}
 	if _, err := p.Start(context.Background(), human, b, "coordinator", "", false); err != nil {
 		t.Fatal(err)
 	}
+	p.Log.Now = func() time.Time { return time.Now().Add(2 * sessionLiveTimeout) }
 
-	b.findFound, b.startRef = false, "workspace:2"
+	b.startRef = "workspace:2"
 	res, err := p.Start(context.Background(), human, b, "coordinator", "", false)
 	if err != nil {
 		t.Fatal(err)
@@ -268,33 +268,32 @@ func TestStartFreshWithANoteWhenNoSessionIDIsKnown(t *testing.T) {
 		t.Errorf("startPlan.ResumeSessionID = %q, want none", b.startPlan.ResumeSessionID)
 	}
 	if res.Note == "" {
-		t.Error("Start must explain in Note why it started fresh over a session the log still calls live")
+		t.Error("Start must explain in Note why it started fresh over a session that is gone")
 	}
 	if res.Ref != "workspace:2" {
 		t.Errorf("Ref = %q, want the fresh session %q", res.Ref, "workspace:2")
 	}
 }
 
-// TestStartOffersForceNewWhenTheHarnessCannotResume proves the last case:
-// a live session with no workspace the backend can find, and a session ID
-// on record, but the harness itself cannot resume that particular ID
-// ([harness.ErrResumeNotSupported]). Start refuses rather than silently
-// starting a fresh session in its place, and names --force-new as the way
-// past it.
-func TestStartOffersForceNewWhenTheHarnessCannotResume(t *testing.T) {
+// TestStartStartsFreshWhenTheHarnessCannotResume proves the last case: a
+// dead session with a session ID on record, but the harness itself cannot
+// resume that particular ID ([harness.ErrResumeNotSupported]). Start does
+// not leave the project with no session: it starts a fresh one and says why
+// in Note.
+func TestStartStartsFreshWhenTheHarnessCannotResume(t *testing.T) {
 	p := fakeHarnessProject(t)
-	b := &fakeBackend{name: "fake", startRef: "workspace:1", confirmOK: true, findFound: true, findRef: "workspace:1"}
+	b := &fakeBackend{name: "fake", startRef: "workspace:1", confirmOK: true}
 	if _, err := p.Start(context.Background(), human, b, "coordinator", "", false); err != nil {
 		t.Fatal(err)
 	}
-	if err := p.RecordHook(coordinator, "", harness.HookSessionStart, harness.HookData{SessionID: fakeHarnessUnresumableSession}); err != nil {
+	recordDeadSession(t, p, coordinator, "", fakeHarnessUnresumableSession)
+
+	b.startRef = "workspace:2"
+	res, err := p.Start(context.Background(), human, b, "coordinator", "", false)
+	if err != nil {
 		t.Fatal(err)
 	}
-
-	b.findFound = false
-	if _, err := p.Start(context.Background(), human, b, "coordinator", "", false); err == nil {
-		t.Fatal("Start must refuse when the harness cannot resume the recorded session ID")
-	} else if !strings.Contains(err.Error(), "--force-new") {
-		t.Errorf("err = %q, want it to offer --force-new", err.Error())
+	if res.Resumed || b.startPlan.ResumeSessionID != "" || !strings.Contains(res.Note, "cannot be resumed") {
+		t.Errorf("result = %+v, startPlan = %+v, want a fresh session with a note", res, b.startPlan)
 	}
 }

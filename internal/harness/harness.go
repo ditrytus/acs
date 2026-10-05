@@ -208,6 +208,13 @@ type Harness interface {
 	// the same way an unsupported compact_at does.
 	HasQuestionTool() bool
 
+	// FindProcess returns the process of this harness among ancestors, the
+	// processes that run above a hook, nearest first: the session's own
+	// process, which a hook that no launcher script started (a session that
+	// its terminal brought back by hand) can record as the session's own.
+	// ok is false when no ancestor is a process of this harness.
+	FindProcess(ancestors []Process) (pid int, ok bool)
+
 	// RefuseStop examines a Stop hook's own raw JSON input, from the
 	// session's standard input, and returns the bytes the hook must write
 	// to its own standard output to refuse the stop and make the session
@@ -223,6 +230,13 @@ type Harness interface {
 	// [ErrStopRefusalNotSupported] for a harness that has no way to refuse
 	// a stop at all.
 	RefuseStop(stdin []byte, reason string) (output []byte, continuation bool, err error)
+}
+
+// A Process is one process in the chain above a hook: its ID, and its
+// command line as the operating system reports it.
+type Process struct {
+	PID  int
+	Args string
 }
 
 // ErrStopRefusalNotSupported means that a harness has no way to make a

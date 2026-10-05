@@ -14,6 +14,24 @@ The dashboard draws each dependency as an arrow from the right edge of the task 
 
 Adopt: nothing.
 
+## PLACEHOLDER_VERSION (2026-10-05) — ACS-161: a session whose process died is resumed, in a new window at the same place
+
+`acs start` and `acs spawn` (and the `agent.spawn` action) share one
+decision, made from the harness process, not from the window. A session that
+is not closed by acs, and whose process is gone or whose hook session
+ended with any reason, is resumed with the harness's own resume, in a new
+window at the old place; the workspaces with its title close first. A
+resume that sends no `session.started` within 30 seconds falls back to a
+fresh session, with a note. A session that cmux or a human resumed is
+recognized: its start hook finds the harness among its ancestors and
+records the process. `session.spawned` carries `resumed` and the session
+ID for a task too, and `acs show` prints "resumed". The `agent.spawn`
+result can read `found dead, resumed`. The "found (was REF)" result of an
+`instance: reuse` status is gone: an ended session is resumed. The built-in
+prose of the coordinator, the task agent and the project agent changes.
+
+Adopt: nothing; a session whose process died is resumed by acs start and acs spawn.
+
 ## PLACEHOLDER_VERSION (2026-10-05) — ACS-159: a task finishes after other tasks finish, across workflows and repositories
 
 A task carries an after list: `acs create --after IDS`, `acs edit --after

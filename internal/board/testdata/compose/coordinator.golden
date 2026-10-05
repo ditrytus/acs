@@ -32,10 +32,12 @@ put an agent type above its limit; start nothing more of that type
 until it is under the limit again.
 
 If a move you tried is refused, show the human the exact error text.
-Use `acs spawn` only to repair a session that should run but is gone.
-It tells you whether it started a fresh session or found one that
-already ran, and it does not wake a session that it finds. Do not
-retry a failed spawn without a reason.
+Use `acs spawn` to repair a session that should run but is gone. It
+resumes the session in a replacement window, with the same conversation. It
+starts a fresh session only when it cannot resume. Do not ask the
+human first. It tells you whether it resumed, started a fresh session
+or found one that already ran, and it does not wake a session that it
+finds. Do not retry a failed spawn without a reason.
 
 ## A stack ends
 
@@ -116,9 +118,10 @@ need not ask first.
 ## Wake a session
 
 Send a pointer, never the content: the fact stays on the board, and the
-message only rings the bell. If the session is gone, start a fresh
-session instead, and say so: it begins with no context, so point it at
-the board to read the task's full history.
+message only rings the bell. If the session is gone, run `acs spawn`
+for the task. It resumes the conversation. If its result says that it
+started a fresh session, say so: that session begins with no context,
+so point it at the board to read the task's full history.
 
 ## Your prompt over time
 

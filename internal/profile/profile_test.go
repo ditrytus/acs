@@ -33,6 +33,7 @@ func (stubHarness) HookScript(harness.HookKind) ([]byte, error)              { r
 func (stubHarness) IsHookScript([]byte) bool                                 { return false }
 func (stubHarness) PromptSection(promptkind.Kind, bool) (string, error)      { return "", nil }
 func (stubHarness) HasQuestionTool() bool                                    { return false }
+func (stubHarness) FindProcess([]harness.Process) (int, bool)                { return 0, false }
 func (stubHarness) ParseHook(harness.HookKind, []byte) (harness.HookData, error) {
 	return harness.HookData{}, nil
 }

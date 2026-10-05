@@ -330,6 +330,13 @@ commands "Needs you" already wrote out:
 4. If "Unwatched" names an agent type, wake it, or start its session
    again: nothing else reacts to new events on its own while its wait is
    down.
+5. After a restart of cmux or of the machine, run `acs start TYPE` for
+   each project agent type, for example `acs start coordinator`. A session
+   whose process died is resumed in a new window at the same place, with
+   the same conversation. A session that still runs is left alone, and
+   `acs start` refuses it. The coordinator repairs the sessions of tasks
+   with `acs spawn ID`, which resumes them in the same way. See [After a
+   restart of cmux](troubleshooting.md#after-a-restart-of-cmux).
 
 A human can also do any transition, even one whose profile does not
 name `human`: the `restrict` rule always lets a human through. `acs`

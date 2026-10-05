@@ -420,6 +420,20 @@ type Session struct {
 	PromptHash string
 	AckedHash  string
 	AckedAt    time.Time
+
+	// ResumedFrom is the harness session ID that this session continues:
+	// set when acs resumed a dead session, "" for a session that started
+	// fresh.
+	ResumedFrom string
+}
+
+// resumedFrom returns the harness session ID that d continues, "" for a
+// session that started fresh.
+func resumedFrom(d SessionSpawned) string {
+	if d.Resumed {
+		return d.SessionID
+	}
+	return ""
 }
 
 // ReferenceHash returns the hash a live session of s must currently match:
@@ -1040,7 +1054,7 @@ func (s *State) apply(e eventlog.Event) error {
 			}
 		}
 		if !updated {
-			t.Sessions = append(t.Sessions, Session{Agent: d.Agent, Name: d.Name, Backend: d.Backend, Ref: d.Ref, PromptHash: d.PromptHash})
+			t.Sessions = append(t.Sessions, Session{Agent: d.Agent, Name: d.Name, Backend: d.Backend, Ref: d.Ref, PromptHash: d.PromptHash, ResumedFrom: resumedFrom(d)})
 		}
 		t.Events = append(t.Events, e)
 	case TypeSessionPromptAcked:

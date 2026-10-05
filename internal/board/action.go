@@ -628,10 +628,7 @@ func (p *Project) agentSpawnAction(a Actor, t *Task, to string) (ActionRan, []ac
 	if res.Reused {
 		return p.wakeReusedResult(t.ID, to, owner, b, res), nil, nil
 	}
-	spawned := "started"
-	if res.Restarted {
-		spawned = "found dead, restarted"
-	}
+	spawned := res.Outcome()
 	if res.Backend == NoneBackendName {
 		spawned = "not started (ACS_BACKEND=none)"
 	}
@@ -674,7 +671,7 @@ const wakeConfirmPoll = 200 * time.Millisecond
 // says the wake was not confirmed, which [Project.classifyEvent] flags for
 // the coordinator like any other wake error.
 func (p *Project) wakeReusedResult(id, to, owner string, b Backend, res SpawnResult) ActionRan {
-	ran := ActionRan{Spawned: "found", SpawnRef: res.Ref, SpawnPrevRef: res.PrevRef}
+	ran := ActionRan{Spawned: "found", SpawnRef: res.Ref}
 	if res.Backend == NoneBackendName {
 		ran.Spawned = "found, not woken (ACS_BACKEND=none)"
 		return ran

@@ -692,21 +692,17 @@ func runSpawn(dir string, args []string) error {
 		return err
 	}
 	if res.Reused {
-		if res.PrevRef != "" {
-			fmt.Printf("%s: found %s (was %s) on %s (harness %s)\n", res.Plan.SessionName, res.Ref, res.PrevRef, res.Backend, res.Plan.Harness)
-			return afterWrite(p, true)
-		}
 		fmt.Printf("%s: reused %s on %s (harness %s)\n", res.Plan.SessionName, res.Ref, res.Backend, res.Plan.Harness)
 		return nil
 	}
-	verb := "started"
-	if res.Restarted {
-		verb = "found dead, restarted"
-	}
+	verb := res.Outcome()
 	if res.Backend == board.NoneBackendName {
 		verb = "not started (ACS_BACKEND=none)"
 	}
 	fmt.Printf("%s: %s %s on %s (harness %s, %s)\n", res.Plan.SessionName, verb, res.Ref, res.Backend, res.Plan.Harness, res.Plan.Cwd)
+	if res.Note != "" {
+		fmt.Fprintf(os.Stderr, "acs spawn: note: %s\n", res.Note)
+	}
 	if res.Warning != "" {
 		fmt.Fprintf(os.Stderr, "acs spawn: warning: %s\n", res.Warning)
 	}
