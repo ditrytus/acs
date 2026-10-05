@@ -315,6 +315,9 @@ func describe(e eventlog.Event, cut func(string) string) string {
 		if d.BlockedBy != nil {
 			changed = append(changed, "blockers")
 		}
+		if d.After != nil {
+			changed = append(changed, "after")
+		}
 		if d.StackedOn != nil {
 			changed = append(changed, "stacked on")
 		}
@@ -490,6 +493,9 @@ func DescribeFull(e eventlog.Event) string {
 	}
 	if d.BlockedBy != nil {
 		fmt.Fprintf(&b, "\n      blocked by: %s -> %s", describeBlockedBy(d.BlockedBy.From), describeBlockedBy(d.BlockedBy.To))
+	}
+	if d.After != nil {
+		fmt.Fprintf(&b, "\n      after: %s -> %s", describeBlockedBy(d.After.From), describeBlockedBy(d.After.To))
 	}
 	if d.StackedOn != nil {
 		fmt.Fprintf(&b, "\n      stacked on: %s -> %s", orNone(d.StackedOn.From), orNone(d.StackedOn.To))

@@ -461,8 +461,10 @@ func describeTransition(t Transition, toName string, to Status) string {
 			if v.StackedOn == "branched" {
 				parts = append(parts, "needs the base task to have a branch")
 			} else {
-				parts = append(parts, "needs the base task done")
+				parts = append(parts, "needs the tasks it finishes after done")
 			}
+		case "after":
+			parts = append(parts, "needs the tasks it finishes after done")
 		}
 	}
 	for _, act := range t.Actions {

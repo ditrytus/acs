@@ -70,6 +70,7 @@ type TaskCreated struct {
 	Workflow  string   `json:"workflow"`
 	Status    string   `json:"status"`
 	BlockedBy []string `json:"blocked_by,omitempty"`
+	After     []string `json:"after,omitempty"`
 	StackedOn string   `json:"stacked_on,omitempty"`
 	Body      string   `json:"body,omitempty"`
 	Priority  *int     `json:"priority,omitempty"`
@@ -176,6 +177,7 @@ type TaskEdited struct {
 	Title     *TaskEditText      `json:"title,omitempty"`
 	Body      *TaskEditText      `json:"body,omitempty"`
 	BlockedBy *TaskEditBlockedBy `json:"blocked_by,omitempty"`
+	After     *TaskEditBlockedBy `json:"after,omitempty"`
 	StackedOn *TaskEditText      `json:"stacked_on,omitempty"`
 	Priority  *TaskEditPriority  `json:"priority,omitempty"`
 	Override  bool               `json:"override,omitempty"`
@@ -524,7 +526,8 @@ type Task struct {
 	Workflow  string
 	Status    string
 	BlockedBy []string
-	StackedOn string // the ID of the base task, or empty
+	After     []string // the IDs of the tasks that this task finishes after
+	StackedOn string   // the ID of the base task, or empty
 	Body      string
 	Priority  *int // nil if the task has no priority
 	Created   time.Time
@@ -699,6 +702,17 @@ func (s *State) StackedBy(id string) []string {
 	return out
 }
 
+// AwaitedBy returns the tasks that list id in after, in board order.
+func (s *State) AwaitedBy(id string) []string {
+	var out []string
+	for _, tid := range s.Order {
+		if slices.Contains(s.Tasks[tid].After, id) {
+			out = append(out, tid)
+		}
+	}
+	return out
+}
+
 // A FoldError is what [Fold] returns when an event does not agree with the
 // state that the events before it made. Seq is the event's 1-based
 // position in log order, the same number [eventlog.Event.Seq] gives once
@@ -763,7 +777,7 @@ func (s *State) apply(e eventlog.Event) error {
 		}
 		s.Tasks[d.ID] = &Task{
 			ID: d.ID, Title: d.Title, Type: d.Type, Workflow: d.Workflow,
-			Status: d.Status, BlockedBy: d.BlockedBy, StackedOn: d.StackedOn, Body: d.Body, Priority: d.Priority,
+			Status: d.Status, BlockedBy: d.BlockedBy, After: d.After, StackedOn: d.StackedOn, Body: d.Body, Priority: d.Priority,
 			Created: e.Time, Since: e.Time, SinceSeq: e.Seq(),
 			Links:     map[string]string{},
 			Labels:    map[string]string{},
@@ -886,6 +900,9 @@ func (s *State) apply(e eventlog.Event) error {
 		}
 		if d.BlockedBy != nil {
 			t.BlockedBy = d.BlockedBy.To
+		}
+		if d.After != nil {
+			t.After = d.After.To
 		}
 		if d.StackedOn != nil {
 			t.StackedOn = d.StackedOn.To

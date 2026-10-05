@@ -154,6 +154,7 @@ type NewTask struct {
 	Title     string
 	Type      string
 	BlockedBy []string
+	After     []string
 	StackedOn string
 	Body      string
 	Priority  *int
@@ -200,14 +201,20 @@ func (p *Project) CreateTask(a Actor, nt NewTask) (*Task, error) {
 		if err := p.validateBlockedBy(s, id, nt.BlockedBy); err != nil {
 			return nil, err
 		}
+		if err := p.validateAfter(s, id, nt.After); err != nil {
+			return nil, err
+		}
 		if nt.StackedOn != "" {
 			if err := p.validateStackedOn(s, id, p.Profile.WorkflowName(w), nt.Labels, nt.StackedOn); err != nil {
 				return nil, err
 			}
 		}
+		if err := dependencyCycle(s, id, nt.BlockedBy, nt.After, nt.StackedOn); err != nil {
+			return nil, err
+		}
 		e, err := p.event(a, TypeTaskCreated, id, TaskCreated{
 			ID: id, Title: nt.Title, Type: nt.Type, Workflow: p.Profile.WorkflowName(w),
-			Status: w.Initial, BlockedBy: nt.BlockedBy, StackedOn: nt.StackedOn, Body: nt.Body, Priority: nt.Priority,
+			Status: w.Initial, BlockedBy: nt.BlockedBy, After: nt.After, StackedOn: nt.StackedOn, Body: nt.Body, Priority: nt.Priority,
 		})
 		if err != nil {
 			return nil, err
@@ -377,6 +384,21 @@ func (p *Project) MoveTask(a Actor, m Move) (*Task, error) {
 					continue
 				}
 				ne, err := p.event(sys, TypeTaskNoted, id, TaskNoted{Text: fmt.Sprintf("base %s reached %s", t.ID, m.To)})
+				if err != nil {
+					return nil, err
+				}
+				added = append(added, ne)
+			}
+			for _, id := range s.AwaitedBy(t.ID) {
+				if p.isDone(s, id) || s.Tasks[id].StackedOn == t.ID {
+					continue
+				}
+				done, remaining := p.afterProgress(s, s.Tasks[id], t.ID)
+				text := fmt.Sprintf("%s reached %s; this task's after list: %d done, %d remaining", t.ID, m.To, len(done), len(remaining))
+				if len(remaining) > 0 {
+					text += " (" + strings.Join(remaining, ", ") + ")"
+				}
+				ne, err := p.event(sys, TypeTaskNoted, id, TaskNoted{Text: text})
 				if err != nil {
 					return nil, err
 				}
@@ -583,6 +605,8 @@ func (p *Project) NoteTask(a Actor, id, text string) error {
 // slice clears it. AddBlockedBy adds IDs to the current list, and
 // RemoveBlockedBy removes IDs from it. You can set AddBlockedBy and
 // RemoveBlockedBy at the same time, but not together with SetBlockedBy.
+// SetAfter, AddAfter and RemoveAfter work on the after list the way the
+// three blocker fields work on the blocker list.
 // SetStackedOn, when set, gives StackedOn as the base task; an empty value
 // clears it. SetPriority, when set, gives Priority as the new value; nil
 // clears it. Label gives labels to set, by name, from `acs edit --label` (repeatable);
@@ -598,6 +622,10 @@ type Edit struct {
 	SetBlockedBy    bool
 	AddBlockedBy    []string
 	RemoveBlockedBy []string
+	After           []string
+	SetAfter        bool
+	AddAfter        []string
+	RemoveAfter     []string
 	StackedOn       string
 	SetStackedOn    bool
 	Priority        *int
@@ -626,8 +654,11 @@ type Edit struct {
 // have no whitespace.
 func (p *Project) EditTask(a Actor, e Edit) (*Task, error) {
 	touchesLabels := len(e.Label) > 0 || len(e.Unlabel) > 0
-	if !e.SetTitle && !e.SetBody && !e.SetBlockedBy && len(e.AddBlockedBy) == 0 && len(e.RemoveBlockedBy) == 0 && !e.SetStackedOn && !e.SetPriority && !touchesLabels {
-		return nil, errors.New("give at least one of the title, the body, the blockers, the base task, the priority or the labels to edit")
+	if !e.SetTitle && !e.SetBody && !e.SetBlockedBy && len(e.AddBlockedBy) == 0 && len(e.RemoveBlockedBy) == 0 && !e.SetAfter && len(e.AddAfter) == 0 && len(e.RemoveAfter) == 0 && !e.SetStackedOn && !e.SetPriority && !touchesLabels {
+		return nil, errors.New("give at least one of the title, the body, the blockers, the after list, the base task, the priority or the labels to edit")
+	}
+	if e.SetAfter && (len(e.AddAfter) > 0 || len(e.RemoveAfter) > 0) {
+		return nil, errors.New("--after replaces the list; it cannot be combined with --add-after or --remove-after")
 	}
 	if e.SetBlockedBy && (len(e.AddBlockedBy) > 0 || len(e.RemoveBlockedBy) > 0) {
 		return nil, errors.New("--blocked-by replaces the list; it cannot be combined with --add-blocker or --remove-blocker")
@@ -683,6 +714,19 @@ func (p *Project) EditTask(a Actor, e Edit) (*Task, error) {
 				d.BlockedBy = &TaskEditBlockedBy{From: slices.Clone(t.BlockedBy), To: slices.Clone(want)}
 			}
 		}
+		wantAfter := t.After
+		if e.SetAfter || len(e.AddAfter) > 0 || len(e.RemoveAfter) > 0 {
+			wantAfter = e.After
+			if !e.SetAfter {
+				wantAfter = applyBlockerDelta(t.After, e.AddAfter, e.RemoveAfter)
+			}
+			if err := p.validateAfter(s, t.ID, wantAfter); err != nil {
+				return nil, err
+			}
+			if !slices.Equal(wantAfter, t.After) {
+				d.After = &TaskEditBlockedBy{From: slices.Clone(t.After), To: slices.Clone(wantAfter)}
+			}
+		}
 		if e.SetStackedOn && e.StackedOn != t.StackedOn {
 			if e.StackedOn != "" {
 				labels := maps.Clone(t.Labels)
@@ -699,10 +743,22 @@ func (p *Project) EditTask(a Actor, e Edit) (*Task, error) {
 			}
 			d.StackedOn = &TaskEditText{From: t.StackedOn, To: e.StackedOn}
 		}
+		wantBlockers, wantBase := t.BlockedBy, t.StackedOn
+		if d.BlockedBy != nil {
+			wantBlockers = d.BlockedBy.To
+		}
+		if e.SetStackedOn {
+			wantBase = e.StackedOn
+		}
+		if d.BlockedBy != nil || d.After != nil || (e.SetStackedOn && wantBase != "") {
+			if err := dependencyCycle(s, t.ID, wantBlockers, wantAfter, wantBase); err != nil {
+				return nil, err
+			}
+		}
 		if e.SetPriority && !equalPriority(t.Priority, e.Priority) {
 			d.Priority = &TaskEditPriority{From: t.Priority, To: e.Priority}
 		}
-		if d.Title != nil || d.Body != nil || d.BlockedBy != nil || d.StackedOn != nil || d.Priority != nil {
+		if d.Title != nil || d.Body != nil || d.BlockedBy != nil || d.After != nil || d.StackedOn != nil || d.Priority != nil {
 			ev, err := p.event(a, TypeTaskEdited, t.ID, d)
 			if err != nil {
 				return nil, err
@@ -861,6 +917,72 @@ func blockerCycle(s *State, id string, want []string) (chain []string, ok bool) 
 		return nil, false
 	}
 	return walk(id, nil)
+}
+
+// validateAfter examines a candidate after list for task id: each entry
+// must name a task, and id must not be in the list.
+func (p *Project) validateAfter(s *State, id string, want []string) error {
+	var errs []error
+	for _, a := range want {
+		if a == id {
+			errs = append(errs, errors.New("a task cannot finish after itself"))
+			continue
+		}
+		if _, err := s.Task(a); err != nil {
+			errs = append(errs, fmt.Errorf("after: %w", err))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// dependencyCycle reports a cycle through the three relations that point at
+// the task that must progress first: blocked_by, after and stacked_on. The
+// candidate edges of task id are blockedBy, after and base; the other tasks
+// keep theirs. The error names the chain with the kind of each edge.
+func dependencyCycle(s *State, id string, blockedBy, after []string, base string) error {
+	type edge struct{ kind, to string }
+	edgesOf := func(cur string) []edge {
+		var bs, as []string
+		var st string
+		if cur == id {
+			bs, as, st = blockedBy, after, base
+		} else if t, ok := s.Tasks[cur]; ok {
+			bs, as, st = t.BlockedBy, t.After, t.StackedOn
+		}
+		var out []edge
+		for _, b := range bs {
+			out = append(out, edge{"blocked by", b})
+		}
+		for _, a := range as {
+			out = append(out, edge{"after", a})
+		}
+		if st != "" {
+			out = append(out, edge{"stacked on", st})
+		}
+		return out
+	}
+	visited := map[string]bool{}
+	var walk func(cur string, chain []string) []string
+	walk = func(cur string, chain []string) []string {
+		for _, e := range edgesOf(cur) {
+			next := append(slices.Clone(chain), "-"+e.kind+"->", e.to)
+			if e.to == id {
+				return next
+			}
+			if visited[e.to] {
+				continue
+			}
+			visited[e.to] = true
+			if got := walk(e.to, next); got != nil {
+				return got
+			}
+		}
+		return nil
+	}
+	if chain := walk(id, []string{id}); chain != nil {
+		return fmt.Errorf("a cycle: %s", strings.Join(chain, " "))
+	}
+	return nil
 }
 
 // linkKindPattern accepts a link kind: a lower-case word, for example "pr".
@@ -1412,6 +1534,8 @@ func (p *Project) checkTransition(s *State, t *Task, tr profile.Transition, to p
 			if err := p.checkStackedOn(s, t, v.StackedOn); err != nil {
 				errs = append(errs, err)
 			}
+		case "after":
+			errs = append(errs, p.checkAfter(s, t)...)
 		case "approval":
 			if !t.ApprovedSince(v.Approval) {
 				if given, stale, ok := t.StaleApproval(v.Approval); ok {
@@ -1447,23 +1571,63 @@ func (p *Project) checkTransition(s *State, t *Task, tr profile.Transition, to p
 }
 
 // checkStackedOn judges the stacked_on validator named kind for task t:
-// "branched" passes when t has no base, or the base has a branch; "done"
-// passes when t has no base, or the base is in a done status.
+// "branched" passes when t has no base, or the base has a branch; "done" is
+// the after: done check.
 func (p *Project) checkStackedOn(s *State, t *Task, kind string) error {
-	if t.StackedOn == "" {
-		return nil
-	}
 	switch kind {
 	case "branched":
+		if t.StackedOn == "" {
+			return nil
+		}
 		if base, ok := s.Tasks[t.StackedOn]; ok && base.Branch == "" {
 			return fmt.Errorf("base %s has no branch yet", t.StackedOn)
 		}
 	case "done":
-		if !p.isDone(s, t.StackedOn) {
-			return fmt.Errorf("base %s is not done", t.StackedOn)
-		}
+		return errors.Join(p.checkAfter(s, t)...)
 	}
 	return nil
+}
+
+// checkAfter judges the after: done validator for task t: it refuses each
+// task in t's after list, and the base task, that is not in a done status.
+// A task in a done category counts as done, a dropped one included.
+func (p *Project) checkAfter(s *State, t *Task) []error {
+	var errs []error
+	for _, id := range afterIDs(t) {
+		if p.isDone(s, id) {
+			continue
+		}
+		if id == t.StackedOn && !slices.Contains(t.After, id) {
+			errs = append(errs, fmt.Errorf("base %s is not done", id))
+		} else {
+			errs = append(errs, fmt.Errorf("%s is not done; %s finishes after it", id, t.ID))
+		}
+	}
+	return errs
+}
+
+// afterIDs returns the tasks that t finishes after: its after list and its
+// base task, with no repeats.
+func afterIDs(t *Task) []string {
+	ids := slices.Clone(t.After)
+	if t.StackedOn != "" && !slices.Contains(ids, t.StackedOn) {
+		ids = append(ids, t.StackedOn)
+	}
+	return ids
+}
+
+// afterProgress splits the tasks that t finishes after into the done ones
+// and the remaining ones. The task named ending counts as done: its move
+// is not in s yet.
+func (p *Project) afterProgress(s *State, t *Task, ending string) (done, remaining []string) {
+	for _, id := range afterIDs(t) {
+		if id == ending || p.isDone(s, id) {
+			done = append(done, id)
+		} else {
+			remaining = append(remaining, id)
+		}
+	}
+	return done, remaining
 }
 
 func (p *Project) isDone(s *State, id string) bool {

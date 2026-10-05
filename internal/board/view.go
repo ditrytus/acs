@@ -39,6 +39,11 @@ type TaskView struct {
 	StackedOnStatus string   `json:"stacked_on_status,omitempty" yaml:"stacked_on_status,omitempty"`
 	StackedBy       []string `json:"stacked_by,omitempty" yaml:"stacked_by,omitempty"`
 
+	// After is the tasks that this task finishes after; AwaitedBy is the
+	// tasks that list this one in their after list.
+	After     []string `json:"after,omitempty" yaml:"after,omitempty"`
+	AwaitedBy []string `json:"awaited_by,omitempty" yaml:"awaited_by,omitempty"`
+
 	// ReturnDeferred says that the task's return from its interrupt is
 	// deferred until a slot of the owner frees ([Task.Deferred]); empty
 	// when it is not.
@@ -199,6 +204,8 @@ func (p *Project) TaskView(s *State, t *Task, a *Actor) TaskView {
 		WaitsFor:       p.openBlockers(s, t),
 		StackedOn:      t.StackedOn,
 		StackedBy:      s.StackedBy(t.ID),
+		After:          append([]string(nil), t.After...),
+		AwaitedBy:      s.AwaitedBy(t.ID),
 		ReturnDeferred: p.ReturnDeferredText(t),
 		LastNote:       t.LastNote,
 		Links:          t.Links,

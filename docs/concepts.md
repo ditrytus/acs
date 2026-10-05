@@ -23,6 +23,19 @@ A task also carries:
   `blockers: done` validator lets this task move. A task cannot block on
   itself, and a chain of blockers cannot cycle back to the task it
   started from.
+- **An after list** (`after`): task IDs that this task finishes after, in
+  any workflow and any repository, with no branch involved. `acs create
+  --after IDS` sets it; `acs edit --after IDS` replaces it, and `--add-after
+  ID` and `--remove-after ID` (repeatable) change it. Each ID must name a
+  task, a task cannot be after itself, and no chain of `blocked_by`,
+  `after` and `stacked_on` edges, in any mix, can cycle back to the task;
+  the error names the chain with the kind of each edge. The validator
+  `after: done` holds the move. `acs show` prints "after: ID (STATUS), ..."
+  on the task and "awaited by: IDS" on the awaited tasks, and `acs list
+  --where after=ID` keeps the tasks that list ID. When an awaited task
+  enters a `done` status, a dropped one included, the engine adds one note
+  by `system` to each task that lists it: "ID reached STATUS; this task's
+  after list: N done, M remaining".
 - **A base task** (`stacked_on`), at most one: the task that this task is
   stacked on, as a stacked pull request is. A stacked task may start once
   its base has a branch, its branch is made from the base's branch, and it
@@ -123,13 +136,13 @@ A **transition** is one correct move from one status to another. It has:
 - **validate**, the conditions that must be true first: an `approval`
   from a named actor, a `blockers: done` check, a `stacked_on` check on the
   base task (`stacked_on: branched` passes when the task has no base, or
-  the base has a branch; `stacked_on: done` passes when the task has no
-  base, or the base is in a `done` status), or a `check` shell command that
-  must exit 0. A profile puts `stacked_on: branched` on the move that
-  starts a task, and `stacked_on: done` on the moves into `done` and into the
+  the base has a branch), an `after: done` check (passes when every task in
+  the after list, and the base task, is in a `done` status; `stacked_on:
+  done` is an alias of it), or a `check` shell command that must exit 0. A profile puts `stacked_on: branched` on the move that
+  starts a task, and `after: done` on the moves into `done` and into the
   accepted-on-merge status, a triggered move included: a stacked task whose
-  pull request merged waits in its status until its base is done, and `acs
-  poll` moves it on a later pass.
+  pull request merged waits in its status until its base and its after list
+  are done, and `acs poll` moves it on a later pass.
 - **actions**, the effects that run after every validator passes and
   before the move is written: make a git branch or worktree, start the
   next agent's session, run a script the profile declares, and so on. See
@@ -153,9 +166,11 @@ one `ACS_LABEL_<NAME>` per label it carries. It also gets the stack
 variables, empty when they do not apply: `ACS_STACKED_ON` (the ID of the
 base task), `ACS_STACKED_ON_BRANCH`, `ACS_STACKED_ON_STATUS`, and
 `ACS_STACKED_BY` (the IDs of the tasks stacked on this task, separated by
-commas). A trigger's probe and a declared action get the same variables.
+commas). It also gets `ACS_AFTER` (the IDs the task finishes after, its base
+included, separated by commas) and `ACS_AFTER_REMAINING` (those not yet
+done). A trigger's probe and a declared action get the same variables.
 Before it adds these, `acs` removes any `ACS_STATUS`, `ACS_STATUS_SINCE`,
-`ACS_STACKED_*`, `ACS_LINK_<KIND>` or `ACS_LABEL_<NAME>` variable that its own process already has. Thus a
+`ACS_AFTER`, `ACS_AFTER_REMAINING`, `ACS_STACKED_*`, `ACS_LINK_<KIND>` or `ACS_LABEL_<NAME>` variable that its own process already has. Thus a
 check with no link or label of its own never sees a stray value from a
 different task. Its exit code, and the tail of its output, are recorded
 in a `check.ran` event whether it passes or not.

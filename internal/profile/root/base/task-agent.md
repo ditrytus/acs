@@ -27,6 +27,9 @@ from the base's branch and your pull request targets that branch; your
 task finishes after the base's, which is the board's to hold, not yours
 to wait for.
 
+When `acs show` lists tasks under after, your task finishes once they have
+finished; the board holds the move, you need not wait for them to work.
+
 If you find work that your task does not need, do not do it yourself:
 create a task for it, and say why.
 

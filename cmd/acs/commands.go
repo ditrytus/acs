@@ -177,13 +177,14 @@ func runStart(dir string, args []string) error {
 func runCreate(dir string, args []string) error {
 	fs := newFlags("create")
 	var nt board.NewTask
-	var blocked string
+	var blocked, after string
 	var priority int
 	var label repeated
 	fs.StringVar(&nt.Title, "title", "", "task title")
 	fs.StringVar(&nt.Type, "type", "", "task type (can be empty if the profile has one task type)")
 	fs.StringVar(&nt.ID, "id", "", "task ID (default: the next free ID)")
 	fs.StringVar(&blocked, "blocked-by", "", "comma-separated IDs of the tasks that block this task")
+	fs.StringVar(&after, "after", "", "comma-separated IDs of the tasks that this task finishes after")
 	fs.StringVar(&nt.StackedOn, "stacked-on", "", "ID of the task that this task is stacked on")
 	fs.StringVar(&nt.Body, "body", "", "task description")
 	fs.IntVar(&priority, "priority", 0, "priority, a number where 1 is first")
@@ -196,6 +197,7 @@ func runCreate(dir string, args []string) error {
 		nt.Title = strings.Join(pos, " ")
 	}
 	nt.BlockedBy = splitList(blocked)
+	nt.After = splitList(after)
 	nt.Labels, err = parseLabelPairs(label)
 	if err != nil {
 		return err
@@ -248,14 +250,17 @@ func (r *repeated) Set(v string) error {
 func runEdit(dir string, args []string) error {
 	fs := newFlags("edit")
 	var e board.Edit
-	var body, bodyFile, blockedBy, stackedOn, priority string
-	var addBlockers, removeBlockers, label, unlabel repeated
+	var body, bodyFile, blockedBy, after, stackedOn, priority string
+	var addBlockers, removeBlockers, addAfter, removeAfter, label, unlabel repeated
 	fs.StringVar(&e.Title, "title", "", "new title")
 	fs.StringVar(&body, "body", "", "new body")
 	fs.StringVar(&bodyFile, "body-file", "", "file with the new body")
 	fs.StringVar(&blockedBy, "blocked-by", "", "comma-separated IDs that replace the blocker list (empty clears it)")
 	fs.Var(&addBlockers, "add-blocker", "ID to add to the blocker list (repeatable)")
 	fs.Var(&removeBlockers, "remove-blocker", "ID to remove from the blocker list (repeatable)")
+	fs.StringVar(&after, "after", "", "comma-separated IDs that replace the after list (empty clears it)")
+	fs.Var(&addAfter, "add-after", "ID to add to the after list (repeatable)")
+	fs.Var(&removeAfter, "remove-after", "ID to remove from the after list (repeatable)")
 	fs.StringVar(&stackedOn, "stacked-on", "", "ID of the task that this task is stacked on")
 	unstack := fs.Bool("unstack", false, "remove the base task")
 	fs.StringVar(&priority, "priority", "", "priority, a number where 1 is first ('none' clears it)")
@@ -265,7 +270,7 @@ func runEdit(dir string, args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := exactly(1, pos, "acs edit ID [--title T] [--body B | --body-file F] [--blocked-by IDS | --add-blocker ID | --remove-blocker ID] [--stacked-on ID | --unstack] [--priority N] [--label NAME=VALUE] [--unlabel NAME]"); err != nil {
+	if err := exactly(1, pos, "acs edit ID [--title T] [--body B | --body-file F] [--blocked-by IDS | --add-blocker ID | --remove-blocker ID] [--after IDS | --add-after ID | --remove-after ID] [--stacked-on ID | --unstack] [--priority N] [--label NAME=VALUE] [--unlabel NAME]"); err != nil {
 		return err
 	}
 	e.ID = pos[0]
@@ -293,6 +298,14 @@ func runEdit(dir string, args []string) error {
 	}
 	e.AddBlockedBy = addBlockers
 	e.RemoveBlockedBy = removeBlockers
+	if given["after"] && (len(addAfter) > 0 || len(removeAfter) > 0) {
+		return errors.New("give --after, or --add-after or --remove-after, not both")
+	}
+	if given["after"] {
+		e.After, e.SetAfter = splitList(after), true
+	}
+	e.AddAfter = addAfter
+	e.RemoveAfter = removeAfter
 	if given["stacked-on"] && *unstack {
 		return errors.New("give --stacked-on or --unstack, not both")
 	}

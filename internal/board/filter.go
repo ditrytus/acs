@@ -23,7 +23,7 @@ var whereFieldKinds = map[string]whereKind{
 	"id": whereScalar, "title": whereScalar, "type": whereScalar,
 	"workflow": whereScalar, "status": whereScalar, "category": whereScalar, "owner": whereScalar,
 	"priority": whereScalar, "stacked_on": whereScalar,
-	"blocked_by": whereList, "blocks": whereList, "has_link": whereList, "waits_for": whereList,
+	"after": whereList, "awaited_by": whereList, "blocked_by": whereList, "blocks": whereList, "has_link": whereList, "waits_for": whereList,
 	"open_blockers": whereBool,
 }
 
@@ -31,7 +31,7 @@ var whereFieldKinds = map[string]whereKind{
 // "unknown key" error lists them.
 var WhereKeys = []string{
 	"id", "title", "type", "workflow", "status", "category", "owner", "priority", "stacked_on",
-	"blocked_by", "blocks", "has_link", "waits_for", "open_blockers",
+	"after", "awaited_by", "blocked_by", "blocks", "has_link", "waits_for", "open_blockers",
 }
 
 // A WhereFilter is one --where clause: KEY=VALUE, KEY!=VALUE or KEY~TEXT
@@ -180,6 +180,10 @@ func scalarField(key string, v TaskView) string {
 // returns the kinds of v's links, from acs link.
 func listField(key string, v TaskView) []string {
 	switch key {
+	case "after":
+		return v.After
+	case "awaited_by":
+		return v.AwaitedBy
 	case "blocked_by":
 		return v.BlockedBy
 	case "blocks":
