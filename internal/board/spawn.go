@@ -137,8 +137,14 @@ func (p *Project) SpawnCwd(t *Task, status, explicit string) (string, error) {
 	if explicit != "" {
 		return explicit, nil
 	}
-	owner := p.Profile.Workflows[t.Workflow].Statuses[status].Owner
-	if p.Profile.Agents[owner].CwdMode() == profile.CwdRoot {
+	return p.taskCwd(t, p.Profile.Workflows[t.Workflow].Statuses[status].Owner)
+}
+
+// taskCwd is [Project.SpawnCwd] for the agent type agent, without an
+// explicit directory: [Project.Up] resumes a session of an agent type that
+// does not own the task's current status.
+func (p *Project) taskCwd(t *Task, agent string) (string, error) {
+	if p.Profile.Agents[agent].CwdMode() == profile.CwdRoot {
 		return p.Root, nil
 	}
 	if t.Workdir != "" {
@@ -177,6 +183,19 @@ func (p *Project) projectSessionTitle(agent string) string {
 // to the harness's own default if it is empty, and it must otherwise be one
 // the harness accepts.
 func (p *Project) PlanSpawn(t *Task, cwd, permissionMode string) (SpawnPlan, error) {
+	owner := p.Profile.Workflows[t.Workflow].Statuses[t.Status].Owner
+	agent, ok := p.Profile.Agents[owner]
+	if !ok || agent.IsProjectScope() {
+		return SpawnPlan{}, p.spawnRefusal(t.ID, t.Status, owner)
+	}
+	return p.planTaskSession(t, owner, cwd, permissionMode)
+}
+
+// planTaskSession is [Project.PlanSpawn] for the task-scope agent type
+// name, which owns the current status of t or, for [Project.Up], owned an
+// earlier one. A type that does not own the status gets the prompt of the
+// statuses that it owns.
+func (p *Project) planTaskSession(t *Task, name, cwd, permissionMode string) (SpawnPlan, error) {
 	if cwd == "" {
 		return SpawnPlan{}, errors.New("spawn needs a working directory: the task's worktree")
 	}
@@ -184,14 +203,12 @@ func (p *Project) PlanSpawn(t *Task, cwd, permissionMode string) (SpawnPlan, err
 		return SpawnPlan{}, fmt.Errorf("the directory %q does not exist; create the task's worktree first", cwd)
 	}
 
-	w := p.Profile.Workflows[t.Workflow]
-	st := w.Statuses[t.Status]
-	agent, ok := p.Profile.Agents[st.Owner]
+	agent, ok := p.Profile.Agents[name]
 	if !ok || agent.IsProjectScope() {
-		return SpawnPlan{}, p.spawnRefusal(t.ID, t.Status, st.Owner)
+		return SpawnPlan{}, fmt.Errorf("%q is not a task-scope agent type (known: %s)", name, strings.Join(p.Profile.TaskScopeAgentNames(), ", "))
 	}
 
-	h, err := harness.Get(p.Profile.AgentHarnessName(st.Owner))
+	h, err := harness.Get(p.Profile.AgentHarnessName(name))
 	if err != nil {
 		return SpawnPlan{}, err
 	}
@@ -205,19 +222,19 @@ func (p *Project) PlanSpawn(t *Task, cwd, permissionMode string) (SpawnPlan, err
 		return SpawnPlan{}, err
 	}
 
-	parts, err := p.PromptParts(t)
+	parts, err := p.taskPromptParts(t, name)
 	if err != nil {
 		return SpawnPlan{}, err
 	}
 	text := joinParts(parts)
 	hash := hashText(text)
 
-	session := fmt.Sprintf("acs-%s-%s-%s", p.Config.Name, t.ID, st.Owner)
+	session := fmt.Sprintf("acs-%s-%s-%s", p.Config.Name, t.ID, name)
 	promptFile := filepath.Join(p.Root, PromptDir, session+".md")
 	return SpawnPlan{
-		Title:          sessionTitle(t.ID, st.Owner),
+		Title:          sessionTitle(t.ID, name),
 		SessionName:    session,
-		Agent:          st.Owner,
+		Agent:          name,
 		Cwd:            cwd,
 		Model:          agent.Model,
 		PermissionMode: permissionMode,
@@ -227,9 +244,9 @@ func (p *Project) PlanSpawn(t *Task, cwd, permissionMode string) (SpawnPlan, err
 		PromptText:     text,
 		PromptParts:    parts,
 		PromptHash:     hash,
-		Message:        fmt.Sprintf("You are the %s of %s. Start with: acs show %s", st.Owner, t.ID, t.ID),
+		Message:        fmt.Sprintf("You are the %s of %s. Start with: acs show %s", name, t.ID, t.ID),
 		Env: map[string]string{
-			"ACS_AGENT":       st.Owner,
+			"ACS_AGENT":       name,
 			"ACS_TASK":        t.ID,
 			"ACS_BOARD":       p.Root,
 			"ACS_PROMPT_HASH": hash,

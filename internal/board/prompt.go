@@ -40,6 +40,21 @@ func (p *Project) PromptParts(t *Task) ([]ComposedPart, error) {
 	return parts, nil
 }
 
+// taskPromptParts is [Project.PromptParts] for the agent type agent: the
+// parts of the status that t is in when agent owns it, and otherwise the
+// parts of every status that agent owns, which is what a session of agent
+// reads after its task moved on.
+func (p *Project) taskPromptParts(t *Task, agent string) ([]ComposedPart, error) {
+	if role, _, err := p.taskPromptRef(t); err == nil && role == agent {
+		return p.PromptParts(t)
+	}
+	refs, err := p.Profile.RoleStatuses(agent)
+	if err != nil {
+		return nil, err
+	}
+	return p.composeParts(agent, refs)
+}
+
 // taskPromptRef resolves task t's current status to the role that owns it
 // and the one [profile.StatusRef] that names it, the shared first step of
 // [Project.Prompt] and [Project.PromptParts].

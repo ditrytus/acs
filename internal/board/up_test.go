@@ -1,0 +1,410 @@
+package board
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/ditrytus/acs/internal/harness"
+)
+
+// An upBackend is a [fakeBackend] that also wakes, and that reports the hook
+// events that a real session sends when it comes up or gets a message.
+type upBackend struct {
+	fakeBackend
+	p         *Project
+	failTitle string
+	starts    []string // the title of each start, in order
+	wakes     []string // "title: message" of each wake, in order
+	closes    []string // the ref of each close, in order
+	noTurn    bool     // a woken session starts no turn
+	n         int
+}
+
+func newUpBackend(p *Project) *upBackend {
+	return &upBackend{fakeBackend: fakeBackend{name: "fake", closeResult: CloseClosed}, p: p}
+}
+
+func (u *upBackend) Start(_ context.Context, plan SpawnPlan) (StartResult, error) {
+	if plan.Title == u.failTitle {
+		return StartResult{}, errors.New("cmux is gone")
+	}
+	u.starts = append(u.starts, plan.Title)
+	u.startPlans = append(u.startPlans, plan)
+	if plan.Agent != DashboardAgent {
+		u.sessionUp(plan.Agent, plan.Env["ACS_TASK"], plan.ResumeSessionID, plan.Message)
+	}
+	u.n++
+	return StartResult{Ref: fmt.Sprintf("workspace:%d", 100+u.n)}, nil
+}
+
+func (u *upBackend) Close(_ context.Context, ref, _ string) (string, error) {
+	u.closes = append(u.closes, ref)
+	return CloseClosed, nil
+}
+
+func (u *upBackend) Wake(_ context.Context, _, title, message string) error {
+	u.wakes = append(u.wakes, title+": "+message)
+	if u.noTurn {
+		return nil
+	}
+	agent, task := u.agentOf(title)
+	u.turn(agent, task, "s-"+agent+task, message)
+	return nil
+}
+
+// agentOf splits a session title into the agent type and the task ID.
+func (u *upBackend) agentOf(title string) (agent, task string) {
+	first, last, _ := strings.Cut(title, " ")
+	if first == u.p.Config.Name {
+		return last, ""
+	}
+	return last, first
+}
+
+func (u *upBackend) sessionUp(agent, task, resumeID, message string) {
+	id := resumeID
+	if id == "" {
+		id = "fresh-" + agent + task
+	}
+	upPID++
+	pid := upPID
+	registerProcess(u.p, pid, reviveBase)
+	u.p.getenv = func(k string) string {
+		if k == HarnessPIDEnv {
+			return strconv.Itoa(pid)
+		}
+		return ""
+	}
+	a := Actor{Name: agent, Session: id}
+	if err := u.p.RecordHook(a, task, harness.HookSessionStart, harness.HookData{SessionID: id}); err != nil {
+		panic(err)
+	}
+	if message != "" {
+		u.turn(agent, task, id, message)
+	}
+}
+
+func (u *upBackend) turn(agent, task, id, message string) {
+	a := Actor{Name: agent, Session: id}
+	if err := u.p.RecordHook(a, task, harness.HookTurnStart, harness.HookData{SessionID: id, Prompt: message}); err != nil {
+		panic(err)
+	}
+}
+
+func upProject(t *testing.T) *Project {
+	p := newProject(t, "testdata/up/profile.yaml")
+	p.wakeConfirmTimeout = 50 * time.Millisecond
+	p.processStartTimeFunc = fakeProcessTable(nil)
+	return p
+}
+
+// registerProcess makes pid a running process, started at started, in the
+// process table of p.
+func registerProcess(p *Project, pid int, started time.Time) {
+	prev := p.processStartTimeFunc
+	p.processStartTimeFunc = func(q int) (time.Time, bool, error) {
+		if q == pid {
+			return started, true, nil
+		}
+		return prev(q)
+	}
+}
+
+// upPID numbers the harness processes that seedSession records.
+var upPID = 4000
+
+// seedSession records a session of agent on task ("" for the project) as a
+// restart leaves it: a spawn, a start with harness process pid and, when
+// turned is true, a first turn. The process is alive in p's process table
+// when alive is true.
+func seedSession(t *testing.T, p *Project, agent, task string, alive, turned bool) {
+	t.Helper()
+	upPID++
+	pid := upPID
+	procStart := reviveBase.Add(-time.Hour)
+	if alive {
+		registerProcess(p, pid, procStart)
+	}
+
+	title := p.projectSessionTitle(agent)
+	if task != "" {
+		title = sessionTitle(task, agent)
+	}
+	mustRawEvent(t, p, human, reviveBase, TypeSessionSpawned, task, SessionSpawned{Agent: agent, Name: "acs-test-" + agent + task, Backend: "fake", Ref: "workspace:" + title})
+	actor := Actor{Name: agent, Session: "s-" + agent + task}
+	mustRawEvent(t, p, actor, reviveBase.Add(time.Second), TypeSessionStarted, task, SessionStarted{SessionID: actor.Session, PID: pid, PIDStarted: procStart})
+	if turned {
+		mustRawEvent(t, p, actor, reviveBase.Add(2*time.Second), TypeSessionTurnStarted, task, SessionTurnStarted{SessionID: actor.Session, Text: "go"})
+	}
+	p.Log.Now = func() time.Time { return reviveBase.Add(time.Minute) }
+}
+
+func upLines(t *testing.T, p *Project, b Backend, opts UpOptions) []string {
+	t.Helper()
+	lines, err := p.Up(context.Background(), human, b, opts, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, l := range lines {
+		out = append(out, l.String())
+	}
+	return out
+}
+
+func logLen(t *testing.T, p *Project) int {
+	t.Helper()
+	events, err := p.Log.ReadAll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return len(events)
+}
+
+// upFixture is a project with a coordinator, an architect, a task in
+// in-progress and a task in review, each with a developer, and a done task
+// with a developer; every session is dead, with its harness session ID.
+func upFixture(t *testing.T) (*Project, *upBackend) {
+	p := upProject(t)
+	t1 := mustCreate(t, p, "in progress")
+	t2 := mustCreate(t, p, "in review")
+	t3 := mustCreate(t, p, "done")
+	for _, id := range []string{t1.ID, t2.ID, t3.ID} {
+		mustMove(t, p, coordinator, id, "in-progress")
+	}
+	mustMove(t, p, developer, t2.ID, "review")
+	mustMove(t, p, developer, t3.ID, "review")
+	mustMove(t, p, human, t3.ID, "done")
+
+	for _, task := range []string{t1.ID, t2.ID, t3.ID} {
+		seedSession(t, p, "developer", task, false, true)
+	}
+	seedSession(t, p, "architect", "", false, true)
+	seedSession(t, p, "coordinator", "", false, true)
+	return p, newUpBackend(p)
+}
+
+func TestUpResumesEverySessionAndWakesOnlyThoseWithWork(t *testing.T) {
+	p, b := upFixture(t)
+	got := upLines(t, p, b, UpOptions{})
+	want := []string{
+		"T-1 developer: resumed",
+		"T-2 developer: resumed",
+		"architect: resumed",
+		"coordinator: resumed",
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("lines = %q, want %q", got, want)
+	}
+	wantStarts := []string{"T-1 developer", "T-2 developer", "test architect", "test coordinator"}
+	if !slices.Equal(b.starts, wantStarts) {
+		t.Errorf("starts = %q, want %q: tasks by priority, the coordinator last, the done task untouched", b.starts, wantStarts)
+	}
+	messages := map[string]string{}
+	for _, plan := range b.startPlans {
+		messages[plan.Title] = plan.Message
+		if plan.ResumeSessionID == "" {
+			t.Errorf("%s was not resumed", plan.Title)
+		}
+	}
+	if m := messages["T-1 developer"]; !strings.HasPrefix(m, restoredMessage) || !strings.Contains(m, "T-1 is now in-progress") {
+		t.Errorf("the in-progress developer got %q, want the restored pointer", m)
+	}
+	if m := messages["T-2 developer"]; m != "" {
+		t.Errorf("the developer in review got %q, want no message", m)
+	}
+	if m := messages["test architect"]; m != "" {
+		t.Errorf("the architect got %q, want no message", m)
+	}
+	if m := messages["test coordinator"]; m != projectRestoreMessage {
+		t.Errorf("the coordinator got %q, want %q", m, projectRestoreMessage)
+	}
+}
+
+func TestUpASecondRunLeavesEverythingAlone(t *testing.T) {
+	p, b := upFixture(t)
+	upLines(t, p, b, UpOptions{})
+	starts, closes, n := len(b.starts), len(b.closes), logLen(t, p)
+
+	got := upLines(t, p, b, UpOptions{})
+	for _, l := range got {
+		if !strings.HasSuffix(l, ": "+UpAlive) {
+			t.Errorf("line %q, want %q", l, UpAlive)
+		}
+	}
+	if len(got) != 4 {
+		t.Errorf("lines = %q, want 4", got)
+	}
+	if len(b.starts) != starts || len(b.closes) != closes || len(b.wakes) != 0 {
+		t.Errorf("starts %d→%d, closes %d→%d, wakes %q: a second run must touch nothing", starts, len(b.starts), closes, len(b.closes), b.wakes)
+	}
+	if logLen(t, p) != n {
+		t.Error("a second run wrote events")
+	}
+}
+
+func TestUpWakesALiveSessionWithWorkThatStartedNoTurn(t *testing.T) {
+	p := upProject(t)
+	t1 := mustCreate(t, p, "work")
+	mustMove(t, p, coordinator, t1.ID, "in-progress")
+	t2 := mustCreate(t, p, "more work")
+	mustMove(t, p, coordinator, t2.ID, "in-progress")
+	seedSession(t, p, "developer", t1.ID, true, false) // resumed by the backend, nobody woke it
+	seedSession(t, p, "developer", t2.ID, true, true)  // has started a turn
+	seedSession(t, p, "coordinator", "", true, true)
+	b := newUpBackend(p)
+
+	got := upLines(t, p, b, UpOptions{})
+	want := []string{"T-1 developer: woken", "T-2 developer: alive, left alone", "coordinator: alive, left alone"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("lines = %q, want %q", got, want)
+	}
+	if len(b.wakes) != 1 || !strings.HasPrefix(b.wakes[0], "T-1 developer: "+restoredMessage) {
+		t.Errorf("wakes = %q, want the restored pointer typed once into T-1 developer", b.wakes)
+	}
+	if len(b.starts) != 0 {
+		t.Errorf("starts = %q, want none", b.starts)
+	}
+
+	if again := upLines(t, p, b, UpOptions{}); again[0] != "T-1 developer: alive, left alone" || len(b.wakes) != 1 {
+		t.Errorf("a second run: %q, wakes %q; the woken session has started a turn", again, b.wakes)
+	}
+}
+
+func TestUpFailsAWakeThatNoTurnConfirms(t *testing.T) {
+	p := upProject(t)
+	task := mustCreate(t, p, "work")
+	mustMove(t, p, coordinator, task.ID, "in-progress")
+	seedSession(t, p, "developer", task.ID, true, false)
+	b := newUpBackend(p)
+	b.noTurn = true
+
+	lines, err := p.Up(context.Background(), human, b, UpOptions{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !lines[0].Failed || !strings.Contains(lines[0].Outcome, "wake not confirmed") {
+		t.Errorf("line = %+v, want a failed wake", lines[0])
+	}
+}
+
+func TestUpOnAProjectWithNoSessionStartsTheCoordinatorFresh(t *testing.T) {
+	p := upProject(t)
+	task := mustCreate(t, p, "work")
+	mustMove(t, p, coordinator, task.ID, "in-progress")
+	b := newUpBackend(p)
+
+	got := upLines(t, p, b, UpOptions{})
+	if want := []string{"coordinator: started fresh: it has no session on the log"}; !slices.Equal(got, want) {
+		t.Fatalf("lines = %q, want %q", got, want)
+	}
+	if want := []string{"test coordinator"}; !slices.Equal(b.starts, want) {
+		t.Errorf("starts = %q, want %q", b.starts, want)
+	}
+	if m := b.startPlans[0].Message; m != startMessage || b.startPlans[0].ResumeSessionID != "" {
+		t.Errorf("plan = %+v, want a fresh start with %q", b.startPlans[0], startMessage)
+	}
+}
+
+func TestUpSkipsADeadSessionWithNoIDAndNoWork(t *testing.T) {
+	p := upProject(t)
+	task := mustCreate(t, p, "work")
+	mustMove(t, p, coordinator, task.ID, "in-progress")
+	mustMove(t, p, developer, task.ID, "review")
+	seedSession(t, p, "coordinator", "", true, true)
+	mustRawEvent(t, p, human, reviveBase, TypeSessionSpawned, task.ID, SessionSpawned{Agent: "developer", Name: "acs-test-developer", Backend: "fake", Ref: "workspace:7"})
+	p.Log.Now = func() time.Time { return reviveBase.Add(time.Hour) }
+	b := newUpBackend(p)
+
+	got := upLines(t, p, b, UpOptions{})
+	if len(got) != 2 || !strings.HasPrefix(got[0], "T-1 developer: "+UpSkipped) {
+		t.Fatalf("lines = %q, want the developer skipped", got)
+	}
+	if len(b.starts) != 0 || len(b.closes) != 0 {
+		t.Errorf("starts %q, closes %q, want none", b.starts, b.closes)
+	}
+}
+
+func TestUpOneFailureDoesNotStopTheRest(t *testing.T) {
+	p, b := upFixture(t)
+	b.failTitle = "T-1 developer"
+
+	lines, err := p.Up(context.Background(), human, b, UpOptions{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var failed []string
+	for _, l := range lines {
+		if l.Failed {
+			failed = append(failed, l.String())
+		}
+	}
+	if len(failed) != 1 || !strings.HasPrefix(failed[0], "T-1 developer: "+UpFailed) || !strings.Contains(failed[0], "cmux is gone") {
+		t.Errorf("failed = %q, want only T-1 developer", failed)
+	}
+	if want := []string{"T-2 developer", "test architect", "test coordinator"}; !slices.Equal(b.starts, want) {
+		t.Errorf("starts = %q, want %q: the others still come up", b.starts, want)
+	}
+}
+
+func TestUpDryRunChangesNothing(t *testing.T) {
+	p, b := upFixture(t)
+	n := logLen(t, p)
+
+	got := upLines(t, p, b, UpOptions{DryRun: true, Dashboard: &UpDashboard{Port: 7000, Alive: func(context.Context) bool { return false }}})
+	want := []string{
+		"T-1 developer: resumed",
+		"T-2 developer: resumed",
+		"architect: resumed",
+		"coordinator: resumed",
+		"dashboard: started fresh: it does not answer on port 7000",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("lines = %q, want %q", got, want)
+	}
+	if len(b.starts) != 0 || len(b.closes) != 0 || len(b.wakes) != 0 || logLen(t, p) != n {
+		t.Errorf("starts %q, closes %q, wakes %q, events %d→%d: a dry run changes nothing", b.starts, b.closes, b.wakes, n, logLen(t, p))
+	}
+}
+
+func TestUpDashboard(t *testing.T) {
+	p := upProject(t)
+	seedSession(t, p, "coordinator", "", true, true)
+	b := newUpBackend(p)
+	answers := false
+	opts := UpOptions{Dashboard: &UpDashboard{Command: "/bin/acs", Port: 7000, Alive: func(context.Context) bool { return answers }}}
+
+	got := upLines(t, p, b, opts)
+	if want := "dashboard: started fresh: it does not answer on port 7000"; got[len(got)-1] != want {
+		t.Fatalf("lines = %q, want last %q", got, want)
+	}
+	if want := []string{"test dashboard"}; !slices.Equal(b.starts, want) {
+		t.Fatalf("starts = %q, want %q", b.starts, want)
+	}
+	plan := b.startPlans[0]
+	if plan.Cwd != p.Root || plan.Agent != DashboardAgent {
+		t.Errorf("plan = %+v, want the dashboard in the project root", plan)
+	}
+
+	answers = true
+	got = upLines(t, p, b, opts)
+	if want := "dashboard: alive, left alone"; got[len(got)-1] != want {
+		t.Errorf("lines = %q, want last %q", got, want)
+	}
+	if len(b.starts) != 1 {
+		t.Errorf("starts = %q: a dashboard that answers is not started again", b.starts)
+	}
+}
+
+func TestUpIsForAHumanOnly(t *testing.T) {
+	p := upProject(t)
+	if _, err := p.Up(context.Background(), coordinator, newUpBackend(p), UpOptions{}, nil); err == nil {
+		t.Fatal("an agent must not run acs up")
+	}
+}

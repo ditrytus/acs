@@ -47,6 +47,7 @@ func init() {
 		{"prompt", "ID | --role TYPE [--status S]", "Print the composed prompt of a task's owner, or of a role", runPrompt},
 		{"spawn", "ID [--cwd DIR] [--permission-mode MODE]", "Start, or reuse, the session that owns a task's current status", runSpawn},
 		{"start", "TYPE [--permission-mode MODE] [--force-new]", "Start the coordinator, or another project-scope agent type, from the composed prompt (a human only)", runStart},
+		{"up", "[--dry-run] [--no-dashboard]", "Bring back every session of the project that acs did not close, and the dashboard, after a restart (a human only)", runUp},
 		{"dashboard", "[--port N] [--open] [--no-reexec]", "Serve the project as a web page and a JSON API, for the human only", runDashboard},
 		{"move", "ID STATUS [--note TEXT] [--force]", "Move a task to a different status", runMove},
 		{"ask", "ID [--blocked-by OTHER-ID] [--file F] [TEXT]", "Wait on a decision, or on another task", runAsk},

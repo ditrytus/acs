@@ -1,0 +1,24 @@
+# A small workflow for up_test.go: the coordinator (which watches), an
+# architect (which does not), a developer, a status that a human owns and a
+# final status.
+profile: up-test
+
+agents:
+  coordinator: {model: opus, scope: project, watch: true}
+  architect: {model: fable, scope: project}
+  developer: {model: sonnet}
+
+task_types:
+  feature: delivery
+
+workflows:
+  delivery:
+    statuses:
+      new:         {category: todo,   owner: coordinator}
+      in-progress: {category: active, owner: developer}
+      review:      {category: active, owner: human}
+      done:        {category: done,   final: true}
+    transitions:
+      - {from: new, to: in-progress, restrict: coordinator}
+      - {from: in-progress, to: review, restrict: developer}
+      - {from: review, to: done, restrict: human}

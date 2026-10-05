@@ -316,6 +316,63 @@ acs-demo-coordinator: not resumed (ACS_BACKEND=none) none:1 on none (harness cla
 acs start: resumed harness session 3f1a2b9c-...
 ```
 
+## `acs up`
+
+```
+acs up [--dry-run] [--no-dashboard]
+```
+
+Brings back every session of the project that acs did not close, and the
+dashboard. After a restart: open cmux, then run `acs up` in it. Human
+only, as `acs start` is. Run it again at any time: it leaves alone what
+runs, and that includes what cmux resumed itself.
+
+The set is the coordinator, always (it starts fresh when the project never
+had one); every other project agent type whose last session acs did not
+close; every agent type whose last session on a task that is not in a
+done-category status acs did not close; and the dashboard. Each session
+goes through the decision of `acs start` and `acs spawn`, under the same
+lock:
+
+- A session that runs is left alone.
+- A dead session with a harness session ID is resumed: its windows close
+  and one opens at the same place.
+- A dead session with no ID is started fresh when it has work now, and
+  skipped otherwise. The next move that needs it starts it.
+
+A session has work now when its agent type owns the current status of its
+task, or when it is a project agent with `watch: true`; the coordinator
+always has. A resumed session with work gets the restored pointer as its
+first message. A resumed session with no work gets no message, so it costs
+nothing until it is needed. A session that runs, has work, and has started
+no turn since it came up (cmux resumed it and nobody woke it) gets the same
+pointer typed, and `acs up` waits for the turn that it starts.
+
+The order is the task sessions by priority, then the project agents with
+the coordinator last, so that it reads a board on which everything is up,
+then the dashboard. One failure does not stop the rest. The command prints
+one line for each member, and exits with a status that is not zero when any
+line failed:
+
+```
+$ acs up
+ACS-12 developer: resumed
+ACS-13 developer: woken
+ACS-14 developer: alive, left alone
+architect: skipped: its session is dead (its session ended) and the log holds no harness session ID; the next move that needs it starts one
+coordinator: resumed
+dashboard: started fresh: it does not answer on port 7413
+```
+
+The dashboard runs `acs dashboard` in a window with the project's session
+title scheme, `PROJECT dashboard`, in the project's group. It is alive when
+the dashboard of the project answers on its port, wherever it was started.
+If it does not, `acs up` closes a window with that title, if there is one,
+and starts a new one. `--no-dashboard` leaves it out. `--dry-run` prints
+the same lines and changes nothing: no event, no start, no close, no
+message. `ACS_BACKEND=cmux|terminal|none` overrides the backend, as for
+`acs start`.
+
 ## `acs dashboard`
 
 ```
