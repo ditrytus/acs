@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"regexp"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -104,7 +105,29 @@ func (c CmuxBackend) Start(ctx context.Context, plan SpawnPlan) (StartResult, er
 	if !ok {
 		return StartResult{}, fmt.Errorf("cmux new-workspace: unexpected output %q", out)
 	}
+	if plan.Position > 0 {
+		if _, err := c.run(ctx, "reorder-workspace", "--workspace", ref, "--index", strconv.Itoa(plan.Position-1)); err != nil {
+			warning = strings.TrimSpace(warning + " could not place the workspace at its old position: " + err.Error())
+		}
+	}
 	return StartResult{Ref: ref, Group: group, Warning: warning}, nil
+}
+
+// Titled lists every workspace that carries title, in listing order, with
+// its place counted from 1. After a restart of cmux one title can name more
+// than one workspace.
+func (c CmuxBackend) Titled(ctx context.Context, title string) ([]PlacedRef, error) {
+	listing, err := c.listWorkspacesJSON(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []PlacedRef
+	for _, w := range listing.Workspaces {
+		if titleMatches(w.CustomTitle, title) {
+			out = append(out, PlacedRef{Ref: w.Ref, Position: w.Index + 1})
+		}
+	}
+	return out, nil
 }
 
 // resolveGroup resolves plan.Group to the workspace group it should join.
@@ -420,6 +443,7 @@ type cmuxWorkspaceListing struct {
 	Workspaces []struct {
 		Ref         string `json:"ref"`
 		CustomTitle string `json:"custom_title"`
+		Index       int    `json:"index"`
 	} `json:"workspaces"`
 }
 

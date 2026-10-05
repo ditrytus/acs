@@ -41,6 +41,7 @@ func (noCompactHarness) ParseHook(harness.HookKind, []byte) (harness.HookData, e
 }
 func (noCompactHarness) PromptSection(promptkind.Kind, bool) (string, error) { return "", nil }
 func (noCompactHarness) HasQuestionTool() bool                               { return false }
+func (noCompactHarness) FindProcess([]harness.Process) (int, bool)           { return 0, false }
 func (noCompactHarness) RefuseStop(stdin []byte, reason string) ([]byte, bool, error) {
 	return nil, false, nil
 }

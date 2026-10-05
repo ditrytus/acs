@@ -279,7 +279,7 @@ func (p *Project) RecordHook(a Actor, task string, kind harness.HookKind, data h
 			return nil, nil
 		}
 		if started, ok := hdata.(SessionStarted); ok {
-			hdata = p.withHarnessProcess(started)
+			hdata = p.withHarnessProcess(started, a.Name)
 		}
 		e, err := p.event(a, typ, task, hdata)
 		if err != nil {
@@ -309,26 +309,44 @@ func (p *Project) RecordUnwatched(a Actor) error {
 	return p.explain(err)
 }
 
-// withHarnessProcess returns started with the harness process that
-// ACS_HARNESS_PID names, and the start time the OS recorded for it. It
-// leaves started as it is when the variable is not set, is not a pid, or
-// names a process that no longer exists: a session that a launcher script
-// did not start has no process to record.
-func (p *Project) withHarnessProcess(started SessionStarted) SessionStarted {
+// withHarnessProcess returns started with the harness process of the
+// session of agent, and the start time the OS recorded for it. The process
+// is the one that ACS_HARNESS_PID names. Without it (a session that its
+// terminal brought back by hand, not a launcher script), withHarnessProcess
+// asks the harness of agent which of the hook's own ancestors is the
+// session's process ([harness.Harness.FindProcess]). It leaves started as it
+// is when neither way finds a process that runs.
+func (p *Project) withHarnessProcess(started SessionStarted, agent string) SessionStarted {
+	if pid, ok := p.harnessPID(agent); ok {
+		if t, ok, err := p.processStartTime(pid); err == nil && ok {
+			started.PID, started.PIDStarted = pid, t
+		}
+	}
+	return started
+}
+
+// harnessPID returns the pid of the harness process of the session of agent:
+// ACS_HARNESS_PID, or else the nearest ancestor of this process that the
+// harness of agent recognises.
+func (p *Project) harnessPID(agent string) (int, bool) {
 	getenv := p.getenv
 	if getenv == nil {
 		getenv = os.Getenv
 	}
-	pid, err := strconv.Atoi(getenv(HarnessPIDEnv))
-	if err != nil || pid <= 0 {
-		return started
+	if pid, err := strconv.Atoi(getenv(HarnessPIDEnv)); err == nil && pid > 0 {
+		if _, ok, err := p.processStartTime(pid); err == nil && ok {
+			return pid, true
+		}
 	}
-	t, ok, err := p.processStartTime(pid)
-	if err != nil || !ok {
-		return started
+	h, err := harness.Get(p.Profile.AgentHarnessName(agent))
+	if err != nil {
+		return 0, false
 	}
-	started.PID, started.PIDStarted = pid, t
-	return started
+	ancestors, err := p.processAncestors()
+	if err != nil {
+		return 0, false
+	}
+	return h.FindProcess(ancestors)
 }
 
 // hookEvent returns the ACS event type and data that kind and data map to.

@@ -3,6 +3,7 @@ package board
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -927,5 +928,55 @@ func TestCmuxBackendClosePropagatesAGenuineFailure(t *testing.T) {
 	_, err := b.Close(context.Background(), "workspace:44", "T-1 developer")
 	if !errors.Is(err, failure) {
 		t.Errorf("err = %v, want it to wrap %v", err, failure)
+	}
+}
+
+// TestCmuxBackendTitledListsEveryWorkspaceWithThePlace proves that Titled
+// returns each workspace that carries the title, with its place counted
+// from 1, and nothing for an untitled one.
+func TestCmuxBackendTitledListsEveryWorkspaceWithThePlace(t *testing.T) {
+	var calls []cmuxCall
+	b := CmuxBackend{run: scriptedCmux(t, &calls, map[string]struct {
+		out string
+		err error
+	}{
+		"list-workspaces --json": {out: `{"workspaces":[
+			{"ref":"workspace:1","custom_title":"other","index":0},
+			{"ref":"workspace:5","custom_title":"T-1 developer","index":1},
+			{"ref":"workspace:6","custom_title":null,"index":2},
+			{"ref":"workspace:8","custom_title":"T-1 developer","index":3}]}`},
+	})}
+	got, err := b.Titled(context.Background(), "T-1 developer")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []PlacedRef{{Ref: "workspace:5", Position: 2}, {Ref: "workspace:8", Position: 4}}
+	if !slices.Equal(got, want) {
+		t.Errorf("Titled = %+v, want %+v", got, want)
+	}
+}
+
+// TestCmuxBackendStartMovesTheWorkspaceToItsPlace proves that a plan with a
+// Position reorders the new workspace to that place, counted from 0 by cmux,
+// and that a failure of the move is a warning, not an error.
+func TestCmuxBackendStartMovesTheWorkspaceToItsPlace(t *testing.T) {
+	var calls []cmuxCall
+	b := CmuxBackend{run: scriptedCmux(t, &calls, map[string]struct {
+		out string
+		err error
+	}{
+		"new-workspace --name":          {out: "OK workspace:99"},
+		"reorder-workspace --workspace": {err: errors.New("no such index")},
+	})}
+	started, err := b.Start(context.Background(), SpawnPlan{Title: "T-1 developer", Cwd: "/w", ScriptFile: "/x.sh", Position: 4})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"reorder-workspace", "--workspace", "workspace:99", "--index", "3"}
+	if len(calls) != 2 || strings.Join(calls[1].args, " ") != strings.Join(want, " ") {
+		t.Errorf("calls = %+v, want a reorder-workspace to index 3", calls)
+	}
+	if !strings.Contains(started.Warning, "could not place") {
+		t.Errorf("Warning = %q, want a warning about the place", started.Warning)
 	}
 }

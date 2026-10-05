@@ -93,11 +93,27 @@ func claudeArgv(plan harness.LaunchPlan, resumeID string) ([]harness.Arg, error)
 	if !plan.KeepQuestionTool {
 		argv = append(argv, lit("--disallowedTools"), val(strings.Join(removedTools, ",")))
 	}
-	argv = append(argv,
-		lit("--append-system-prompt-file"), val(plan.PromptFile),
-		val(plan.Message),
-	)
+	argv = append(argv, lit("--append-system-prompt-file"), val(plan.PromptFile))
+	if plan.Message != "" {
+		argv = append(argv, val(plan.Message))
+	}
 	return argv, nil
+}
+
+// FindProcess returns the nearest ancestor whose program is claude, or node
+// running a claude script.
+func (claudeCode) FindProcess(ancestors []harness.Process) (int, bool) {
+	for _, a := range ancestors {
+		fields := strings.Fields(a.Args)
+		if len(fields) == 0 {
+			continue
+		}
+		prog := filepath.Base(fields[0])
+		if prog == "claude" || (prog == "node" && len(fields) > 1 && filepath.Base(fields[1]) == "claude") {
+			return a.PID, true
+		}
+	}
+	return 0, false
 }
 
 // HasQuestionTool reports true: Claude Code always has an in-window

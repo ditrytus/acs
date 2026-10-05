@@ -149,6 +149,9 @@ func showSessionsSection(p *board.Project, t *board.Task, paint painter) string 
 		if sess.Closed {
 			state = sess.Result
 		}
+		if sess.ResumedFrom != "" {
+			state += ", resumed " + sess.ResumedFrom
+		}
 		fmt.Fprintf(&b, "session %s: %s %s (%s, %s)%s%s\n", sess.Agent, sess.Backend, sess.Ref, sess.Name, state, sessionPromptSuffix(p, t, sess), sessionActivitySuffix(p, views, sess))
 	}
 	if !t.WaitingSince.IsZero() {

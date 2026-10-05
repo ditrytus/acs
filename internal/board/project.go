@@ -18,6 +18,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/ditrytus/acs/internal/eventlog"
+	"github.com/ditrytus/acs/internal/harness"
 	"github.com/ditrytus/acs/internal/profile"
 	"github.com/ditrytus/acs/internal/version"
 )
@@ -249,6 +250,16 @@ type Project struct {
 	// to a fake table it controls, so a reused pid can be simulated with no
 	// real process involved.
 	processStartTimeFunc func(pid int) (started time.Time, ok bool, err error)
+
+	// ancestorsFunc overrides [Project.processAncestors]'s own OS walk up
+	// the process tree from the calling process. Nil (the default) reads
+	// the real process table; a test sets it to a chain it controls.
+	ancestorsFunc func() ([]harness.Process, error)
+
+	// resumeConfirmTimeout overrides [ResumeConfirmTimeout]: how long a
+	// resumed session has to send its session.started event. Zero (the
+	// default) uses the constant.
+	resumeConfirmTimeout time.Duration
 }
 
 // Source returns the CloudEvents source of the events of the project.

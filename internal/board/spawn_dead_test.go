@@ -42,6 +42,7 @@ func TestSpawnRestartsASessionWhoseHarnessIsGone(t *testing.T) {
 			p.processStartTimeFunc = fakeProcessTable(c.table)
 			task := deadSessionTask(t, p, c.pid, procStart)
 			b := &fakeBackend{name: "fake", findFound: true, findRef: "workspace:9", startRef: "workspace:30", confirmOK: true, closeResult: CloseClosed}
+			b.onStart = reportSessionStart(t, p, developer, task.ID)
 
 			res, err := p.Spawn(context.Background(), developer, b, task, t.TempDir(), "", false)
 			if err != nil {
@@ -59,8 +60,8 @@ func TestSpawnRestartsASessionWhoseHarnessIsGone(t *testing.T) {
 			if b.closeRef != "workspace:9" || b.closeTitle != task.ID+" developer" {
 				t.Errorf("Close(%q, %q)", b.closeRef, b.closeTitle)
 			}
-			if res.Reused || res.Ref != "workspace:30" {
-				t.Errorf("result = %+v, want the new session", res)
+			if res.Reused || res.Ref != "workspace:30" || !res.Resumed || res.SessionID != "s-dev" {
+				t.Errorf("result = %+v, want the new session, resumed from s-dev", res)
 			}
 			s, err := p.State()
 			if err != nil {

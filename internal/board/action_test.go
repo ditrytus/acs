@@ -463,7 +463,7 @@ func closeProject(t *testing.T) *Project {
 // for a real [Project.Spawn] against a real backend.
 func recordTestSession(t *testing.T, p *Project, taskID, agent, name, backend, ref string) {
 	t.Helper()
-	if err := p.recordSpawned(Actor{Name: agent}, taskID, SpawnPlan{Agent: agent, SessionName: name}, SpawnResult{Backend: backend, Ref: ref}); err != nil {
+	if err := p.recordSessionSpawned(Actor{Name: agent}, taskID, SpawnPlan{Agent: agent, SessionName: name}, SpawnResult{Backend: backend, Ref: ref}); err != nil {
 		t.Fatal(err)
 	}
 }

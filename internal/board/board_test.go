@@ -39,6 +39,8 @@ func newProject(t *testing.T, profilePath string) *Project {
 	if err != nil {
 		t.Fatal(err)
 	}
+	p.resumeConfirmTimeout = 20 * time.Millisecond
+	p.ancestorsFunc = func() ([]harness.Process, error) { return nil, nil }
 	return p
 }
 

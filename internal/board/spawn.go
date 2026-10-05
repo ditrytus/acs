@@ -105,6 +105,11 @@ type SpawnPlan struct {
 	// conversation. Empty for every other spawn, task or project, which
 	// always launches fresh.
 	ResumeSessionID string
+
+	// Position is the place, counted from 1, that a [Placer] backend gives
+	// the new session's workspace: the place of the workspace that a dead
+	// session had. 0 means no place; a backend with no places ignores it.
+	Position int
 }
 
 // SpawnCwd resolves the working directory for the session that owns the
@@ -480,12 +485,6 @@ type SpawnResult struct {
 	Confirmed    bool
 	ConfirmError error
 
-	// PrevRef is the reference the log had for this agent's own open
-	// session before this Spawn found it under Ref instead, "" unless
-	// [Project.decideAndSpawn]'s own instance: reuse path just recorded a
-	// Reused [SessionSpawned] event over it. See [lastOpenSessionRef].
-	PrevRef string
-
 	// Resumed is true when [Project.decideAndStart] started this session
 	// over an existing harness session's own conversation instead of a
 	// wholly new one; SessionID is that harness session's own ID. Both are
@@ -507,6 +506,18 @@ type SpawnResult struct {
 	Note string
 }
 
+// Outcome says in words what [Project.Spawn] did with a session it did not
+// find: "started", "found dead, resumed" or "found dead, restarted".
+func (r SpawnResult) Outcome() string {
+	switch {
+	case r.Resumed:
+		return "found dead, resumed"
+	case r.Restarted:
+		return "found dead, restarted"
+	}
+	return "started"
+}
+
 // sessionLiveTimeout is how long a session.spawned event with no
 // session.started hook event yet still counts as live: the session may
 // simply still be starting up. Past it, with still no hook event at all,
@@ -515,66 +526,17 @@ type SpawnResult struct {
 const sessionLiveTimeout = 10 * time.Minute
 
 // liveSession reports whether events already has a live session of agent
-// type agent: the log has a session.spawned record for it, with no later
-// session.ended (a hook) or session.closed (agents.close, or a spawn
-// [Project.recordSpawnFailed]) for that same session. A session.spawned
-// with no session.started hook event yet counts as live only within
-// [sessionLiveTimeout] of when it was recorded; a hook event of any other
-// kind (started, waiting or stopped) means the session did start, and it
-// stays live regardless of how long ago that was, until it ends or closes.
-// ref is the reference the log recorded for the session, "" if the spawn
-// attempt never got one (a fresh session.spawned with no hook event yet, or
-// [Project.recordSpawnFailed]'s own record, which is not live anyway).
+// type agent, by [decideSession] with no check of the harness process: the
+// log has a session of it that no session.closed closed, whose hook session
+// did not end. ref is the reference the log recorded for it, "" if none. A
+// session.spawned with no session.started hook event yet counts as live only
+// within [sessionLiveTimeout] of when it was recorded.
 //
 // events is a task's own t.Events for a task-scope agent, or
-// [projectEvents] of the whole log for a project-scope one ([Project.Start]
-// shares this same fold, since the log records the same two event pairs
-// for a project session, only with an empty subject).
-//
-// The match between a session.spawned record and its hook events is by
-// agent type and position, the same reasoning [sessionViews] uses: the
-// workflow never runs two sessions of one agent type at once, so the nth
-// spawn record for an agent and the nth hook session for it are the same
-// session.
+// [projectEvents] of the whole log for a project-scope one.
 func liveSession(events []eventlog.Event, agent string, now time.Time) (ref string, live bool) {
-	ref, live, _ = liveSessionHook(events, agent, now)
-	return ref, live
-}
-
-// liveSessionHook is [liveSession], and also returns the hook session that
-// the live spawn record matched, nil when the session has sent no hook
-// event yet.
-func liveSessionHook(events []eventlog.Event, agent string, now time.Time) (ref string, live bool, hook *hookSession) {
-	var spawns []*spawnRecord
-	for _, sp := range spawnRecords(events) {
-		if sp.Agent == agent {
-			spawns = append(spawns, sp)
-		}
-	}
-	if len(spawns) == 0 {
-		return "", false, nil
-	}
-	last := spawns[len(spawns)-1]
-	if last.Closed {
-		return "", false, nil
-	}
-
-	var hooks []*hookSession
-	for _, hs := range hookSessions(events) {
-		if hs.agent == agent {
-			hooks = append(hooks, hs)
-		}
-	}
-	if i := len(spawns) - 1; i < len(hooks) {
-		if hooks[i].state == "ended" {
-			return "", false, nil
-		}
-		return last.Ref, true, hooks[i]
-	}
-	if now.Sub(last.spawnedAt) < sessionLiveTimeout {
-		return last.Ref, true, nil
-	}
-	return "", false, nil
+	d := decideSession(events, agent, now, nil)
+	return d.Ref, d.Kind == sessionAlive
 }
 
 // projectEvents returns the events of events whose subject is empty: a
@@ -736,21 +698,18 @@ func (p *Project) spawnSession(ctx context.Context, a Actor, b Backend, t *Task,
 	return res, nil
 }
 
-// decideAndSpawn makes the found-or-start decision and, if it starts a
-// session, records it: the work [withSpawnLock] serializes. It folds the
-// log fresh (a task that is not in the log yet, built by a caller for a
-// dry run, simply has no live session), decides with [liveSession], asks b
-// to find one by title for a status with instance: reuse, and starts a new
-// session, recording it, only if both say no. forceNew skips both checks,
-// but not the fold itself: [Project.groupPlan] needs it regardless.
+// decideAndSpawn makes the found-or-resume-or-start decision and, if it
+// starts a session, records it: the work [withSpawnLock] serializes. It folds
+// the log fresh (a task that is not in the log yet, built by a caller for a
+// dry run, simply has no session), decides with [decideSession], asks b to
+// find one by title for a status with instance: reuse when the log has no
+// session, and otherwise starts or resumes one ([Project.startOrRevive]).
+// forceNew skips the decision and the search, but not the fold itself:
+// [Project.groupPlan] needs it regardless.
 //
-// When b.Find is the one that found the session, and it found it under a
-// reference the log's own record for plan.Agent does not have — a cmux
-// restart, for example, renumbers every workspace — decideAndSpawn records
-// that too, with [Project.recordReused], instead of quietly reporting a
-// reference the log would otherwise never learn: agents.close, later, would
-// still ask the backend to close the stale one and refuse the move.
-// See [lastOpenSessionRef].
+// A session that the decision calls alive is found, and the caller wakes it.
+// A dead one is resumed in a new window at the old one's place when its
+// harness session ID is known, and replaced by a fresh one when it is not.
 func (p *Project) decideAndSpawn(ctx context.Context, a Actor, b Backend, t *Task, plan SpawnPlan, forceNew bool) (SpawnResult, error) {
 	res := SpawnResult{Plan: plan, Backend: b.Name()}
 
@@ -759,63 +718,41 @@ func (p *Project) decideAndSpawn(ctx context.Context, a Actor, b Backend, t *Tas
 		return SpawnResult{}, err
 	}
 
+	var d sessionDecision
 	if !forceNew {
 		var events []eventlog.Event
 		if task, err := s.Task(t.ID); err == nil {
 			events = task.Events
-			if ref, live, hook := liveSessionHook(events, plan.Agent, p.Log.Now()); live {
-				if !p.harnessGone(hook) {
-					res.Reused, res.Ref = true, ref
-					return res, nil
+			d = p.decide(events, plan.Agent)
+		}
+		if d.Kind == sessionAlive {
+			res.Reused, res.Ref = true, d.Ref
+			if d.Ref == "" {
+				ref, _, err := b.Find(ctx, plan.Title)
+				if err != nil {
+					return SpawnResult{}, fmt.Errorf("looking for an existing session: %w", err)
 				}
-				if err := p.closeDeadSession(a, t.ID, b, ref, hook, plan); err != nil {
-					return SpawnResult{}, err
-				}
-				res.Restarted = true
+				res.Ref = ref
 			}
+			return res, nil
 		}
 
 		w := p.Profile.Workflows[t.Workflow]
-		if w.Statuses[t.Status].Instance == "reuse" && !res.Restarted {
+		if d.Kind == sessionNone && w.Statuses[t.Status].Instance == "reuse" {
 			ref, found, err := b.Find(ctx, plan.Title)
 			if err != nil {
 				return SpawnResult{}, fmt.Errorf("looking for an existing session: %w", err)
 			}
 			if found && p.harnessGone(lastHookWithProcess(events, plan.Agent)) {
-				if err := p.closeDeadSession(a, t.ID, b, ref, nil, plan); err != nil {
-					return SpawnResult{}, err
-				}
-				res.Restarted = true
+				d = sessionDecision{Kind: sessionDead, Ref: ref, Reason: "its harness process is gone"}
 			} else if found {
 				res.Reused, res.Ref = true, ref
-				if prev := lastOpenSessionRef(s, t.ID, plan.Agent); prev != "" && prev != ref {
-					res.PrevRef = prev
-					if err := p.recordReused(a, t.ID, plan, res); err != nil {
-						return SpawnResult{}, err
-					}
-				}
 				return res, nil
 			}
 		}
 	}
 
-	plan.Group, plan.Anchor, plan.GroupMembers = p.groupPlan(b, s)
-
-	if err := writeSpawnFiles(p.Root, plan); err != nil {
-		return SpawnResult{}, err
-	}
-	started, startErr := b.Start(ctx, plan)
-	if startErr != nil {
-		if err := p.recordSpawnFailed(a, t.ID, res.Backend); err != nil {
-			return SpawnResult{}, errors.Join(startErr, err)
-		}
-		return SpawnResult{}, startErr
-	}
-	res.Ref, res.Group, res.Warning = started.Ref, started.Group, started.Warning
-	if err := p.recordSpawned(a, t.ID, plan, res); err != nil {
-		return SpawnResult{}, err
-	}
-	return res, nil
+	return p.startOrRevive(ctx, a, b, t.ID, plan, s, d, restoredMessage+" "+wakePointer(t.ID, t.Status), res)
 }
 
 // harnessGone reports whether hook recorded a harness process that no
@@ -847,46 +784,20 @@ func lastHookWithProcess(events []eventlog.Event, agent string) *hookSession {
 	return last
 }
 
-// closeDeadSession closes the workspace ref, whose harness has exited, so
-// that one title never names two workspaces, and records that in the log.
-// With hook set, it records a session.ended with the reason "gone" for that
-// hook session first, under the agent's own name, so that [liveSession] and
-// the dashboard agree the session is over; without it, the log already has
-// an end for the session (or none at all) and nothing more is needed. It
-// then records the session.closed that [Project.agentsClose] records too.
-func (p *Project) closeDeadSession(a Actor, taskID string, b Backend, ref string, hook *hookSession, plan SpawnPlan) error {
-	result, err := b.Close(context.Background(), ref, plan.Title)
-	if err != nil {
-		return fmt.Errorf("closing %s's session %s, whose harness has exited: %w", plan.Agent, ref, err)
-	}
-	_, err = p.transact(func(s *State) ([]eventlog.Event, error) {
-		var out []eventlog.Event
-		if hook != nil {
-			e, err := p.event(Actor{Name: plan.Agent, Session: hook.id}, TypeSessionEnded, taskID, SessionEnded{SessionID: hook.id, Reason: "gone"})
-			if err != nil {
+// recordSessionSpawned appends the session.spawned event for the session
+// that [Project.launch] just started on subject: a task, or "" for a project
+// session. Resumed and SessionID come from res.
+func (p *Project) recordSessionSpawned(a Actor, subject string, plan SpawnPlan, res SpawnResult) error {
+	_, err := p.transact(func(s *State) ([]eventlog.Event, error) {
+		if subject != "" {
+			if _, err := s.Task(subject); err != nil {
 				return nil, err
 			}
-			out = append(out, e)
 		}
-		e, err := p.event(a, TypeSessionClosed, taskID, SessionClosed{Backend: b.Name(), Ref: ref, Result: result})
-		if err != nil {
-			return nil, err
-		}
-		return append(out, e), nil
-	})
-	return p.explain(err)
-}
-
-// recordSpawned appends the session.spawned event for the session that
-// [Project.decideAndSpawn] just started.
-func (p *Project) recordSpawned(a Actor, taskID string, plan SpawnPlan, res SpawnResult) error {
-	_, err := p.transact(func(s *State) ([]eventlog.Event, error) {
-		if _, err := s.Task(taskID); err != nil {
-			return nil, err
-		}
-		e, err := p.event(a, TypeSessionSpawned, taskID, SessionSpawned{
+		e, err := p.event(a, TypeSessionSpawned, subject, SessionSpawned{
 			Agent: plan.Agent, Name: plan.SessionName, Backend: res.Backend, Ref: res.Ref, Cwd: plan.Cwd, Group: res.Group,
 			PromptHash: plan.PromptHash, CompactAt: plan.CompactAt,
+			Resumed: res.Resumed, SessionID: res.SessionID,
 		})
 		if err != nil {
 			return nil, err
@@ -896,67 +807,20 @@ func (p *Project) recordSpawned(a Actor, taskID string, plan SpawnPlan, res Spaw
 	return p.explain(err)
 }
 
-// lastOpenSessionRef returns the reference [Backend.Close] would use for
-// task id's own last recorded, still-open session of agent, "" if it has
-// none: either nothing was ever recorded, or the last record is already
-// closed. [Project.decideAndSpawn]'s instance: reuse path compares
-// [Backend.Find]'s own result against it, to tell a session the log already
-// knows, just under a reference it has not recorded yet, from one nothing
-// has recorded at all — a session a human started by hand, which
-// [Project.recordReused] leaves alone, matching d09's own decision that
-// finding such a session by title records nothing.
-func lastOpenSessionRef(s *State, id, agent string) string {
-	task, err := s.Task(id)
-	if err != nil {
-		return ""
-	}
-	for i := len(task.Sessions) - 1; i >= 0; i-- {
-		if task.Sessions[i].Agent != agent {
-			continue
-		}
-		if task.Sessions[i].Closed {
-			return ""
-		}
-		return task.Sessions[i].Ref
-	}
-	return ""
-}
-
-// recordReused appends a session.spawned event with Reused set, when
-// [Project.decideAndSpawn]'s instance: reuse path finds the task's session
-// already recorded, but under a reference the log does not have yet: a cmux
-// restart, for example, renumbers every workspace. Unlike [recordSpawned],
-// its fold ([State.apply]'s own TypeSessionSpawned case) updates the
-// existing open session of plan.Agent in place, rather than adding a second
-// one.
-func (p *Project) recordReused(a Actor, taskID string, plan SpawnPlan, res SpawnResult) error {
+// recordStartFailed appends a session.closed event with the result
+// [CloseFailed] after b.Start returned an error: [Project.launch] never
+// recorded a session.spawned event for the attempt, so this is its only
+// trace in the log, and it leaves [decideSession] with nothing to find, so
+// the next spawn is not blocked by it. subject is a task, or "" for a
+// project session.
+func (p *Project) recordStartFailed(a Actor, subject, backend string) error {
 	_, err := p.transact(func(s *State) ([]eventlog.Event, error) {
-		if _, err := s.Task(taskID); err != nil {
-			return nil, err
+		if subject != "" {
+			if _, err := s.Task(subject); err != nil {
+				return nil, err
+			}
 		}
-		e, err := p.event(a, TypeSessionSpawned, taskID, SessionSpawned{
-			Agent: plan.Agent, Name: plan.SessionName, Backend: res.Backend, Ref: res.Ref, Cwd: plan.Cwd,
-			PromptHash: plan.PromptHash, CompactAt: plan.CompactAt, Reused: true,
-		})
-		if err != nil {
-			return nil, err
-		}
-		return []eventlog.Event{e}, nil
-	})
-	return p.explain(err)
-}
-
-// recordSpawnFailed appends a session.closed event with the result
-// [CloseFailed] after b.Start returned an error: [Project.decideAndSpawn]
-// never recorded a session.spawned event for the attempt, so this is its
-// only trace in the log, and it leaves [liveSession] with nothing to find,
-// so the next spawn is not blocked by it.
-func (p *Project) recordSpawnFailed(a Actor, taskID, backend string) error {
-	_, err := p.transact(func(s *State) ([]eventlog.Event, error) {
-		if _, err := s.Task(taskID); err != nil {
-			return nil, err
-		}
-		e, err := p.event(a, TypeSessionClosed, taskID, SessionClosed{Backend: backend, Result: CloseFailed})
+		e, err := p.event(a, TypeSessionClosed, subject, SessionClosed{Backend: backend, Result: CloseFailed})
 		if err != nil {
 			return nil, err
 		}

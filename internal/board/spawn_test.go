@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ditrytus/acs/internal/harness"
 	_ "github.com/ditrytus/acs/internal/harness/claudecode" // registers the harness these tests spawn
@@ -84,6 +85,14 @@ func (fakeHarness) DetectSession(getenv func(string) string) (string, bool) {
 func (fakeHarness) PromptSection(promptkind.Kind, bool) (string, error) { return "", nil }
 
 func (fakeHarness) HasQuestionTool() bool { return true }
+func (fakeHarness) FindProcess(ancestors []harness.Process) (int, bool) {
+	for _, a := range ancestors {
+		if strings.HasPrefix(a.Args, "fake-harness") {
+			return a.PID, true
+		}
+	}
+	return 0, false
+}
 
 func (fakeHarness) HookDir(harness.HookKind) (string, error)    { return "", nil }
 func (fakeHarness) HookScriptName() string                      { return "" }
@@ -189,6 +198,9 @@ type fakeBackend struct {
 	confirmCalled            bool
 	findTitle                string
 	startPlan                SpawnPlan
+	startPlans               []SpawnPlan // every plan Start was called with, in order
+	onStart                  func(SpawnPlan)
+	calls                    []string // "close:REF" and "start", in the order of the calls
 
 	callerRef string
 	callerOK  bool
@@ -210,6 +222,11 @@ func (f *fakeBackend) Find(_ context.Context, title string) (string, bool, error
 
 func (f *fakeBackend) Start(_ context.Context, plan SpawnPlan) (StartResult, error) {
 	f.startCalled, f.startPlan = true, plan
+	f.calls = append(f.calls, "start")
+	f.startPlans = append(f.startPlans, plan)
+	if f.onStart != nil {
+		f.onStart(plan)
+	}
 	if f.startErr != nil {
 		return StartResult{}, f.startErr
 	}
@@ -224,6 +241,7 @@ func (f *fakeBackend) Confirm(context.Context, string) (bool, error) {
 func (f *fakeBackend) Close(_ context.Context, ref, title string) (string, error) {
 	f.closeCalled, f.closeRef, f.closeTitle = true, ref, title
 	f.closeRefs = append(f.closeRefs, ref)
+	f.calls = append(f.calls, "close:"+ref)
 	return f.closeResult, f.closeErr
 }
 
@@ -914,5 +932,62 @@ func TestNoneBackendStartsNothingAndReturnsAFreshReference(t *testing.T) {
 	}
 	if result, err := b.Close(context.Background(), ref1, "any title"); result != CloseGone || err != nil {
 		t.Errorf("Close = %q, %v, want %q, nil", result, err, CloseGone)
+	}
+}
+
+// closeLoggedSession records, as `acs agents close` does, that task id's last
+// open session is closed: the log then knows no session of the agent, and
+// only a window that the backend finds by title is left.
+func closeLoggedSession(t *testing.T, p *Project, id string) {
+	t.Helper()
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	task, err := s.Task(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := len(task.Sessions) - 1; i >= 0; i-- {
+		if sess := task.Sessions[i]; !sess.Closed {
+			injectEvent(t, p, "system", TypeSessionClosed, id, SessionClosed{Backend: sess.Backend, Ref: sess.Ref, Result: CloseClosed})
+			return
+		}
+	}
+	t.Fatal("closeLoggedSession: no open session")
+}
+
+// recordDeadSession records a session.started hook event of a's session on
+// task (the project when task is ""), from a harness process that has since
+// exited.
+func recordDeadSession(t *testing.T, p *Project, a Actor, task, sessionID string) {
+	t.Helper()
+	table := map[int]time.Time{4242: time.Date(2026, 1, 1, 8, 59, 0, 0, time.UTC)}
+	p.processStartTimeFunc = fakeProcessTable(table)
+	p.getenv = func(k string) string {
+		if k == HarnessPIDEnv {
+			return "4242"
+		}
+		return ""
+	}
+	if err := p.RecordHook(a, task, harness.HookSessionStart, harness.HookData{SessionID: sessionID}); err != nil {
+		t.Fatal(err)
+	}
+	delete(table, 4242)
+}
+
+// reportSessionStart returns an onStart function for a [fakeBackend] that
+// reports the session.started hook event that a resumed session sends: it
+// has the ID that the resume continues.
+func reportSessionStart(t *testing.T, p *Project, a Actor, task string) func(SpawnPlan) {
+	return func(plan SpawnPlan) {
+		t.Helper()
+		id := plan.ResumeSessionID
+		if id == "" {
+			id = "fresh-session"
+		}
+		if err := p.RecordHook(a, task, harness.HookSessionStart, harness.HookData{SessionID: id}); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

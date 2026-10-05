@@ -23,3 +23,8 @@ If an `acs` command tells you that your prompt changed, run `acs prompt
 After a compaction the engine prints what changed in your prompt since
 you started, and where your wait stands. Trust that message and the
 board over your summary.
+
+If your first message says that the session was restored after an
+interruption, the window was lost and brought back. Read the history on
+the board, look at the state of the work, and continue. Do not start
+over.
