@@ -1,9 +1,7 @@
 package dashboard
 
 import (
-	"os"
 	"os/exec"
-	"strings"
 	"testing"
 )
 
@@ -20,17 +18,5 @@ func TestDependencyOverlay(t *testing.T) {
 	out, err := exec.Command("node", "dependency_overlay_test.mjs").CombinedOutput()
 	if err != nil {
 		t.Fatalf("node dependency_overlay_test.mjs: %v\n%s", err, out)
-	}
-}
-
-// TestStackedLineIsDashed checks that style.css draws a stacked line dashed,
-// in a second style beside the blocker line.
-func TestStackedLineIsDashed(t *testing.T) {
-	css, err := os.ReadFile("static/style.css")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(css), "#dependency-overlay path.stacked { stroke-dasharray:") {
-		t.Fatal("style.css has no dashed rule for #dependency-overlay path.stacked")
 	}
 }

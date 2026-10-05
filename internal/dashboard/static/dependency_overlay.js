@@ -7,6 +7,12 @@
 // browser — see dependency_overlay_test.mjs, run through node by
 // TestDependencyOverlay.
 
+// RIGHT_LOOP is how far right of both chips the curve of an "after" line
+// bends before it comes back into the dependent's right edge, and
+// LANE_STEP the vertical gap between two lines that land on one edge.
+export const RIGHT_LOOP = 40;
+export const LANE_STEP = 4;
+
 // dependencyPath returns the "d" attribute of the curve from fromRect to
 // toRect, in the graph area's own coordinates: each rect's viewport
 // position, as getBoundingClientRect reports it, minus areaRect's own
@@ -14,16 +20,46 @@
 // moves fromRect, toRect and areaRect by the same amount, so it cancels
 // out of the subtraction — the scroll offsets are what re-adds it, so the
 // path stays anchored to the area's scrolled content instead of snapping
-// back to the viewport. The curve leaves fromRect's right edge and enters
-// toRect's left edge, both at mid-height, matching the arrows already on
-// screen (out of scope for ACS-122: their shape and colour are unchanged).
-export function dependencyPath(fromRect, toRect, areaRect, scrollLeft, scrollTop) {
+// back to the viewport (ACS-122).
+//
+// The curve always leaves fromRect's right edge at mid-height. For kind
+// "blocks" it enters toRect's left edge ("cannot start before it ends");
+// for any other kind it loops out to the right of both rects and enters
+// toRect's right edge ("cannot end before it ends"). Both ends have
+// horizontal tangents. toDy shifts the landing point vertically, so lines
+// that land on one edge do not share a point.
+export function dependencyPath(fromRect, toRect, areaRect, scrollLeft, scrollTop, kind = "blocks", toDy = 0) {
   const x1 = fromRect.right - areaRect.left + scrollLeft;
   const y1 = fromRect.top - areaRect.top + scrollTop + fromRect.height / 2;
-  const x2 = toRect.left - areaRect.left + scrollLeft;
-  const y2 = toRect.top - areaRect.top + scrollTop + toRect.height / 2;
-  const mx = (x1 + x2) / 2;
-  return `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`;
+  const y2 = toRect.top - areaRect.top + scrollTop + toRect.height / 2 + toDy;
+  if (kind === "blocks") {
+    const x2 = toRect.left - areaRect.left + scrollLeft;
+    const mx = (x1 + x2) / 2;
+    return `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`;
+  }
+  const x2 = toRect.right - areaRect.left + scrollLeft;
+  const cx = Math.max(x1, x2) + RIGHT_LOOP;
+  return `M${x1},${y1} C${cx},${y1} ${cx},${y2} ${x2},${y2}`;
+}
+
+// landingOffsets returns, for each pair of pairs, the vertical shift of
+// its landing point: pairs that land on the same edge of the same task
+// (left for "blocks", right for the other kinds) are spread LANE_STEP
+// apart around the edge's centre; a lone pair gets 0.
+export function landingOffsets(pairs) {
+  const groups = new Map();
+  pairs.forEach((p, i) => {
+    const key = `${p.to}|${p.kind === "blocks" ? "left" : "right"}`;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(i);
+  });
+  const offsets = new Array(pairs.length).fill(0);
+  for (const idx of groups.values()) {
+    idx.forEach((i, n) => {
+      offsets[i] = (n - (idx.length - 1) / 2) * LANE_STEP;
+    });
+  }
+  return offsets;
 }
 
 // blockerIdsOf returns every task id that task waits on: its declared
@@ -51,7 +87,7 @@ export function relatedIds(task) {
 // dependencyPairs returns the lines to draw, each {from, to, kind}, from
 // the task that must come first to the task that waits on it. kind is
 // "blocks" for a blocker, "stacked" for a base and its stacked task, and
-// "after" for a task in an after list; the page draws a stacked line dashed. With allDeps set, the lines are those of
+// "after" for a task in an after list; the page draws a stacked line like an after line. With allDeps set, the lines are those of
 // every task of tasks; otherwise, those of the one task selected, or none.
 export function dependencyPairs(tasks, selected, allDeps) {
   const pairs = [];

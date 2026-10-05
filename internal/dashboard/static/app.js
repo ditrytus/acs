@@ -28,7 +28,7 @@ import { emojiPrefix } from "./emoji_prefix.js";
 import { applyDoneSelection, renderDoneList } from "./done_list.js";
 import { keepFocus, keyFocus } from "./focus_keeper.js";
 import { appendRejectControl, rejectKey } from "./assumption_actions.js";
-import { dependencyPairs, dependencyPath, relatedIds, relationRows } from "./dependency_overlay.js";
+import { dependencyPairs, dependencyPath, landingOffsets, relatedIds, relationRows } from "./dependency_overlay.js";
 import { readCollapsedWorkflows, isWorkflowCollapsed, toggleCollapsedWorkflow } from "./workflow_collapse.js";
 import { attachCopyButtons, browserCopyEnv } from "./copy_button.js";
 import { buildMoveGroups } from "./move_groups.js";
@@ -629,6 +629,19 @@ function renderLegend() {
       `<span>${OWNER_KIND_LABEL[kind]}</span>`;
     legend.appendChild(item);
   }
+  // Each sample is a small box with the arrow landing on its left or right edge.
+  for (const [path, label] of [
+    ["M0,5 H6 M5,2 L10,5 L5,8 z", "arrow into the left edge: cannot start before it ends"],
+    ["M37,12 V5 H35 M35,2 L30,5 L35,8 z", "arrow into the right edge: cannot end before it ends"],
+  ]) {
+    const item = document.createElement("span");
+    item.className = "legend-item";
+    item.innerHTML =
+      `<svg class="legend-arrow" width="38" height="14" viewBox="0 0 38 14" aria-hidden="true">` +
+      `<rect x="10" y="1" width="20" height="8" rx="2"></rect><path d="${path}"></path></svg>` +
+      `<span>${label}</span>`;
+    legend.appendChild(item);
+  }
 }
 
 // --- label filter (ACS-131) -------------------------------------------
@@ -1097,6 +1110,9 @@ function dependencyMarkerDefs() {
     <marker id="dep-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
       <path d="M0,0 L10,5 L0,10 z" fill="var(--accent)"></path>
     </marker>
+    <marker id="dep-arrow-blocks" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="var(--danger)"></path>
+    </marker>
     <marker id="edge-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
       <path d="M0,0 L10,5 L0,10 z" fill="var(--border-strong)"></path>
     </marker>
@@ -1563,19 +1579,18 @@ function drawDependencyOverlay() {
   const scrollLeft = graphsEl.scrollLeft;
   const scrollTop = graphsEl.scrollTop;
 
-  for (const { from: fromId, to: toId, kind } of pairs) {
+  const offsets = landingOffsets(pairs);
+  for (const [i, { from: fromId, to: toId, kind }] of pairs.entries()) {
     const a = chipElementById(fromId);
     const b = chipElementById(toId);
     if (!a || !b) continue;
     const ra = a.getBoundingClientRect();
     const rb = b.getBoundingClientRect();
     const path = document.createElementNS(SVG_NS, "path");
-    const classes = [];
-    if (toId === state.selectedId || state.allDeps) classes.push("blocks");
-    if (kind === "stacked") classes.push("stacked");
-    path.setAttribute("class", classes.join(" "));
-    path.setAttribute("d", dependencyPath(ra, rb, areaRect, scrollLeft, scrollTop));
-    path.setAttribute("marker-end", "url(#dep-arrow)");
+    const red = toId === state.selectedId || state.allDeps;
+    path.setAttribute("class", red ? "blocks" : "");
+    path.setAttribute("d", dependencyPath(ra, rb, areaRect, scrollLeft, scrollTop, kind, offsets[i]));
+    path.setAttribute("marker-end", red ? "url(#dep-arrow-blocks)" : "url(#dep-arrow)");
     svg.appendChild(path);
   }
 }
