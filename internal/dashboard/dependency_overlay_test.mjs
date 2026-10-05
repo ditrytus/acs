@@ -5,7 +5,7 @@
 // TestDependencyOverlay, which shells out to it.
 
 import assert from "node:assert/strict";
-import { dependencyPairs, dependencyPath, relatedIds, relationRows } from "./static/dependency_overlay.js";
+import { dependencyPairs, dependencyPath, landingOffsets, relatedIds, relationRows } from "./static/dependency_overlay.js";
 
 function rect(left, top, width, height) {
   return { left, top, right: left + width, bottom: top + height, width, height };
@@ -79,6 +79,36 @@ function rect(left, top, width, height) {
   assert.deepEqual([...relatedIds(waiting)], ["T-1"]);
   assert.deepEqual(relationRows(awaited), [{ label: "awaited by", ids: ["T-2"] }]);
   assert.deepEqual(relationRows(waiting), [{ label: "after", ids: ["T-1"] }]);
+}
+
+// an after line (and a stack, which draws as one) leaves the first chip's
+// right-centre and lands on the dependent's right-centre, both control
+// points right of the larger right edge.
+{
+  const a = rect(10, 20, 100, 40); // right 110, mid 40
+  const b = rect(300, 60, 100, 40); // right 400, mid 80
+  const area = rect(0, 0, 1000, 1000);
+  for (const kind of ["after", "stacked"]) {
+    assert.equal(dependencyPath(a, b, area, 0, 0, kind), "M110,40 C440,40 440,80 400,80");
+  }
+  // the dependent sits left of the first chip: the loop clears the larger edge.
+  assert.equal(dependencyPath(b, a, area, 0, 0, "after"), "M400,80 C440,80 440,40 110,40");
+  assert.equal(dependencyPath(a, b, area, 0, 0, "blocks"), "M110,40 C205,40 205,80 300,80");
+}
+
+// lines landing on one edge are spread; a lone line, or one per edge, is not.
+{
+  const pairs = [
+    { from: "A", to: "C", kind: "blocks" },
+    { from: "B", to: "C", kind: "blocks" },
+    { from: "A", to: "C", kind: "after" },
+    { from: "A", to: "D", kind: "blocks" },
+  ];
+  assert.deepEqual(landingOffsets(pairs), [-2, 2, 0, 0]);
+  const a = rect(10, 20, 100, 40);
+  const b = rect(300, 60, 100, 40);
+  const area = rect(0, 0, 1000, 1000);
+  assert.equal(dependencyPath(a, b, area, 0, 0, "blocks", -2), "M110,40 C205,40 205,78 300,78");
 }
 
 console.log("ok");

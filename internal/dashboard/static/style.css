@@ -288,6 +288,18 @@ body {
   gap: 0.35em;
 }
 
+.legend .legend-arrow rect {
+  fill: var(--surface);
+  stroke: var(--border-strong);
+}
+
+.legend .legend-arrow path {
+  fill: var(--accent);
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
 .legend .swatch {
   width: 0.85em;
   height: 0.85em;
@@ -871,8 +883,6 @@ svg.transitions-overlay text.edge-label {
 }
 
 #dependency-overlay path.blocks { stroke: var(--danger); }
-
-#dependency-overlay path.stacked { stroke-dasharray: 6 4; }
 
 .stream-lost-banner {
   margin-top: 0.5em;
