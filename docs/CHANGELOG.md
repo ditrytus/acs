@@ -8,6 +8,12 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-10-05) — ACS-163: arrowheads show again
+
+The dashboard redraw no longer deletes the arrowhead triangles, and the style for the arrows no longer turns the triangles into hollow outlines.
+
+Adopt: nothing; arrowheads show again.
+
 ## PLACEHOLDER_VERSION (2026-10-05) — ACS-160: dependencies draw as a network diagram
 
 The dashboard draws each dependency as an arrow from the right edge of the task that goes first. A `blocked_by` arrow lands on the left edge of the dependent task ("cannot start before it ends"). An `after` arrow, and a stack, loop out to the right and land on its right edge ("cannot end before it ends"). The dash for a stack is gone. The legend shows both kinds.

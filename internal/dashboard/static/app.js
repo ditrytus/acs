@@ -28,7 +28,7 @@ import { emojiPrefix } from "./emoji_prefix.js";
 import { applyDoneSelection, renderDoneList } from "./done_list.js";
 import { keepFocus, keyFocus } from "./focus_keeper.js";
 import { appendRejectControl, rejectKey } from "./assumption_actions.js";
-import { dependencyPairs, dependencyPath, landingOffsets, relatedIds, relationRows } from "./dependency_overlay.js";
+import { clearDrawnArrows, dependencyPairs, dependencyPath, landingOffsets, relatedIds, relationRows } from "./dependency_overlay.js";
 import { readCollapsedWorkflows, isWorkflowCollapsed, toggleCollapsedWorkflow } from "./workflow_collapse.js";
 import { attachCopyButtons, browserCopyEnv } from "./copy_button.js";
 import { buildMoveGroups } from "./move_groups.js";
@@ -1570,7 +1570,7 @@ function drawDependencyOverlay() {
   const svg = document.getElementById("dependency-overlay");
   svg.setAttribute("width", graphsEl.scrollWidth);
   svg.setAttribute("height", graphsEl.scrollHeight);
-  svg.querySelectorAll("path").forEach((el) => el.remove());
+  clearDrawnArrows(svg);
 
   const pairs = dependencyPairs(state.tasks, state.tasksById.get(state.selectedId), state.allDeps);
   if (pairs.length === 0) return;
