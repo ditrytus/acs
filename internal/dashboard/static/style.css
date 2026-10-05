@@ -876,13 +876,13 @@ svg.transitions-overlay text.edge-label {
   z-index: 1;
 }
 
-#dependency-overlay path {
+#dependency-overlay > path {
   fill: none;
   stroke: var(--accent);
   stroke-width: 2;
 }
 
-#dependency-overlay path.blocks { stroke: var(--danger); }
+#dependency-overlay > path.blocks { stroke: var(--danger); }
 
 .stream-lost-banner {
   margin-top: 0.5em;

@@ -5,7 +5,8 @@
 // TestDependencyOverlay, which shells out to it.
 
 import assert from "node:assert/strict";
-import { dependencyPairs, dependencyPath, landingOffsets, relatedIds, relationRows } from "./static/dependency_overlay.js";
+import { readFileSync } from "node:fs";
+import { clearDrawnArrows, dependencyPairs, dependencyPath, landingOffsets, relatedIds, relationRows } from "./static/dependency_overlay.js";
 
 function rect(left, top, width, height) {
   return { left, top, right: left + width, bottom: top + height, width, height };
@@ -109,6 +110,32 @@ function rect(left, top, width, height) {
   const b = rect(300, 60, 100, 40);
   const area = rect(0, 0, 1000, 1000);
   assert.equal(dependencyPath(a, b, area, 0, 0, "blocks", -2), "M110,40 C205,40 205,78 300,78");
+}
+
+// a redraw removes the drawn arrows and keeps the marker triangles in <defs>
+{
+  const node = (tagName, children = []) => {
+    const n = { tagName, children, parent: null, remove() { n.parent.children = n.parent.children.filter((c) => c !== n); } };
+    children.forEach((c) => { c.parent = n; });
+    return n;
+  };
+  const markers = ["dep-arrow", "dep-arrow-blocks", "edge-arrow"].map(() => node("marker", [node("path")]));
+  const defs = node("defs", markers);
+  const svg = node("svg", [defs]);
+  for (let draw = 0; draw < 2; draw++) {
+    clearDrawnArrows(svg);
+    for (let i = 0; i < 3; i++) { const p = node("path"); p.parent = svg; svg.children.push(p); }
+  }
+  clearDrawnArrows(svg);
+  assert.deepEqual(svg.children, [defs]);
+  for (const m of markers) assert.equal(m.children.length, 1);
+}
+
+// no style rule for the overlay's paths reaches the triangle inside a marker
+{
+  const css = readFileSync(new URL("./static/style.css", import.meta.url), "utf8");
+  assert.doesNotMatch(css, /#dependency-overlay\s+path/);
+  assert.match(css, /#dependency-overlay > path\s*\{/);
 }
 
 console.log("ok");
