@@ -35,20 +35,23 @@ export function blockerIdsOf(task) {
 }
 
 // relatedIds returns the ids of every task that task is related to: its
-// blockers, the tasks it blocks, its base (stacked_on) and the tasks
-// stacked on it (stacked_by).
+// blockers, the tasks it blocks, its base (stacked_on), the tasks
+// stacked on it (stacked_by), the tasks it finishes after (after) and the
+// tasks that finish after it (awaited_by).
 export function relatedIds(task) {
   const ids = new Set(blockerIdsOf(task));
   for (const id of task.blocks || []) ids.add(id);
   if (task.stacked_on) ids.add(task.stacked_on);
   for (const id of task.stacked_by || []) ids.add(id);
+  for (const id of task.after || []) ids.add(id);
+  for (const id of task.awaited_by || []) ids.add(id);
   return ids;
 }
 
 // dependencyPairs returns the lines to draw, each {from, to, kind}, from
 // the task that must come first to the task that waits on it. kind is
-// "blocks" for a blocker and "stacked" for a base and its stacked task; the
-// page draws a stacked line dashed. With allDeps set, the lines are those of
+// "blocks" for a blocker, "stacked" for a base and its stacked task, and
+// "after" for a task in an after list; the page draws a stacked line dashed. With allDeps set, the lines are those of
 // every task of tasks; otherwise, those of the one task selected, or none.
 export function dependencyPairs(tasks, selected, allDeps) {
   const pairs = [];
@@ -56,12 +59,15 @@ export function dependencyPairs(tasks, selected, allDeps) {
     for (const t of tasks) {
       for (const b of blockerIdsOf(t)) pairs.push({ from: b, to: t.id, kind: "blocks" });
       if (t.stacked_on) pairs.push({ from: t.stacked_on, to: t.id, kind: "stacked" });
+      for (const a of t.after || []) pairs.push({ from: a, to: t.id, kind: "after" });
     }
   } else if (selected) {
     for (const b of blockerIdsOf(selected)) pairs.push({ from: b, to: selected.id, kind: "blocks" });
     for (const bl of selected.blocks || []) pairs.push({ from: selected.id, to: bl, kind: "blocks" });
     if (selected.stacked_on) pairs.push({ from: selected.stacked_on, to: selected.id, kind: "stacked" });
     for (const x of selected.stacked_by || []) pairs.push({ from: selected.id, to: x, kind: "stacked" });
+    for (const a of selected.after || []) pairs.push({ from: a, to: selected.id, kind: "after" });
+    for (const x of selected.awaited_by || []) pairs.push({ from: selected.id, to: x, kind: "after" });
   }
   return pairs;
 }
@@ -74,5 +80,7 @@ export function relationRows(task) {
   if ((task.blocks || []).length) rows.push({ label: "blocks", ids: task.blocks });
   if (task.stacked_on) rows.push({ label: "stacked on", ids: [task.stacked_on] });
   if ((task.stacked_by || []).length) rows.push({ label: "stacked by", ids: task.stacked_by });
+  if ((task.after || []).length) rows.push({ label: "after", ids: task.after });
+  if ((task.awaited_by || []).length) rows.push({ label: "awaited by", ids: task.awaited_by });
   return rows;
 }

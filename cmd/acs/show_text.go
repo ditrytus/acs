@@ -61,6 +61,7 @@ func showHeaderSection(p *board.Project, s *board.State, t *board.Task, st profi
 		fmt.Fprintf(&b, "branch %s\n", t.Branch)
 	}
 	b.WriteString(showStackLines(s, t, paint))
+	b.WriteString(showAfterLines(s, t, paint))
 	return b.String()
 }
 
@@ -82,6 +83,31 @@ func showStackLines(s *board.State, t *board.Task, paint painter) string {
 			ids[i] = paint.paint(ansiCyan, id)
 		}
 		fmt.Fprintf(&b, "stacked by: %s\n", strings.Join(ids, ", "))
+	}
+	return b.String()
+}
+
+// showAfterLines prints the after relations of t both ways: the tasks that t
+// finishes after, with the status of each, and the tasks that wait for t.
+func showAfterLines(s *board.State, t *board.Task, paint painter) string {
+	var b strings.Builder
+	if len(t.After) > 0 {
+		parts := make([]string, len(t.After))
+		for i, id := range t.After {
+			status := "unknown"
+			if a, ok := s.Tasks[id]; ok {
+				status = a.Status
+			}
+			parts[i] = fmt.Sprintf("%s (%s)", paint.paint(ansiCyan, id), status)
+		}
+		fmt.Fprintf(&b, "after: %s\n", strings.Join(parts, ", "))
+	}
+	if by := s.AwaitedBy(t.ID); len(by) > 0 {
+		ids := make([]string, len(by))
+		for i, id := range by {
+			ids[i] = paint.paint(ansiCyan, id)
+		}
+		fmt.Fprintf(&b, "awaited by: %s\n", strings.Join(ids, ", "))
 	}
 	return b.String()
 }

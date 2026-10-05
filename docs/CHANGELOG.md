@@ -8,6 +8,24 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-10-05) — ACS-159: a task finishes after other tasks finish, across workflows and repositories
+
+A task carries an after list: `acs create --after IDS`, `acs edit --after
+IDS`, `--add-after ID` and `--remove-after ID`. The tasks may be in any
+workflow and any repository; no branch is involved. One validator,
+`after: done`, passes when every task in the list, and the stacking base,
+is in a done status (a dropped task counts). `stacked_on: done` is an alias
+of it. No chain of `blocked_by`, `after` and `stacked_on` edges can cycle.
+When an awaited task reaches a done status, each task that lists it gets a
+note by `system`. Checks, probes and declared actions get `ACS_AFTER` and
+`ACS_AFTER_REMAINING`. `acs show` prints "after" and "awaited by", and
+`acs list --where after=ID` filters. The dashboard task view carries
+`after` and `awaited_by`. The coordinator prose gains a paragraph on an
+awaited task that ends.
+
+Adopt: optional; put `after: done` on the moves into `done` and accepted (it
+covers `stacked_on: done` too); the flags and environment exist regardless.
+
 ## PLACEHOLDER_VERSION (2026-10-02) — ACS-158: a task can stack on another
 
 A task can be stacked on one other task, as a stacked pull request is:

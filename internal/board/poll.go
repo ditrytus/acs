@@ -206,7 +206,7 @@ func callerEnviron() []string {
 	env := make([]string, 0, len(base))
 	for _, kv := range base {
 		name, _, _ := strings.Cut(kv, "=")
-		if name == "ACS_STATUS" || name == "ACS_STATUS_SINCE" || strings.HasPrefix(name, "ACS_STACKED_") ||
+		if name == "ACS_AFTER" || name == "ACS_AFTER_REMAINING" || name == "ACS_STATUS" || name == "ACS_STATUS_SINCE" || strings.HasPrefix(name, "ACS_STACKED_") ||
 			strings.HasPrefix(name, acsLinkPrefix) || strings.HasPrefix(name, acsLabelPrefix) {
 			continue
 		}
@@ -240,7 +240,23 @@ func (p *Project) probeEnv(t *Task) []string {
 	for _, n := range names {
 		env = append(env, acsLabelPrefix+linkEnvName(n)+"="+t.Labels[n])
 	}
-	return append(env, p.stackEnv(t)...)
+	env = append(env, p.stackEnv(t)...)
+	return append(env, p.afterEnv(t)...)
+}
+
+// afterEnv returns the two after variables of task t: ACS_AFTER, the tasks
+// that t finishes after (its base included), and ACS_AFTER_REMAINING, those
+// not yet done. Each is empty when it does not apply.
+func (p *Project) afterEnv(t *Task) []string {
+	var all, remaining []string
+	if s, err := p.State(); err == nil {
+		all = afterIDs(t)
+		_, remaining = p.afterProgress(s, t, "")
+	}
+	return []string{
+		"ACS_AFTER=" + strings.Join(all, ","),
+		"ACS_AFTER_REMAINING=" + strings.Join(remaining, ","),
+	}
 }
 
 // stackEnv returns the four stack variables of task t: ACS_STACKED_ON,

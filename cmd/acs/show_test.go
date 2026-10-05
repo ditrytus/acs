@@ -612,3 +612,36 @@ func TestStackedOnShowsBothWaysAndUnstackClearsIt(t *testing.T) {
 		t.Error("--stacked-on with --unstack must be refused")
 	}
 }
+
+// TestAfterShowsBothWaysAndRemoveAfterClearsIt checks `acs create --after`,
+// `acs show` on both ends of an after relation, and `acs edit
+// --remove-after`.
+func TestAfterShowsBothWaysAndRemoveAfterClearsIt(t *testing.T) {
+	_, root, _ := outputFixture(t)
+	t.Setenv("CLAUDECODE", "")
+	if err := runCreate(root, []string{"--title", "first", "--type", "feature"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := runCreate(root, []string{"--title", "second", "--type", "feature", "--after", "T-5"}); err != nil {
+		t.Fatal(err)
+	}
+	show := func(id string) string {
+		out, err := captureStdout(t, func() error { return runShow(root, []string{id}) })
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	if out := show("T-6"); !strings.Contains(out, "after: T-5 (") {
+		t.Errorf("show of the waiting task lacks the after line:\n%s", out)
+	}
+	if out := show("T-5"); !strings.Contains(out, "awaited by: T-6") {
+		t.Errorf("show of the awaited task lacks the awaited by line:\n%s", out)
+	}
+	if err := runEdit(root, []string{"T-6", "--remove-after", "T-5"}); err != nil {
+		t.Fatal(err)
+	}
+	if out := show("T-6"); strings.Contains(out, "after:") {
+		t.Errorf("show after --remove-after still prints the list:\n%s", out)
+	}
+}

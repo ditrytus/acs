@@ -52,6 +52,18 @@ reached STATUS" to each task stacked on it.
 
 `stacked_on` stays on the task as history.
 
+## An awaited task ends
+
+A task can finish after other tasks (`acs show` prints "after" on it and
+"awaited by" on them). When an awaited task reaches a final status, the
+board adds a note "ID reached STATUS; this task's after list: ..." to
+each task that waits for it.
+
+- The awaited task finished its work: nothing to do.
+- The awaited task ended without its work, because the human abandoned
+  it: look at the waiting task, and ask the human whether the dependency
+  mattered.
+
 ## Wait for the next event
 
 The last thing you do each turn is arm `acs wait`. It needs no number:

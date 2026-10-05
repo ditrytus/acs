@@ -253,6 +253,8 @@ func validatorWords(vs []profile.Validator) []string {
 			out = append(out, "check: "+v.Check)
 		case "stacked_on":
 			out = append(out, "stacked_on: "+v.StackedOn)
+		case "after":
+			out = append(out, "after: "+v.After)
 		}
 	}
 	return out

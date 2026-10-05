@@ -66,4 +66,19 @@ function rect(left, top, width, height) {
   ]);
 }
 
+// an after relation is a line of kind "after", from the awaited task to the
+// waiting one, and a row of the relations box on both sides.
+{
+  const awaited = { id: "T-1", awaited_by: ["T-2"] };
+  const waiting = { id: "T-2", after: ["T-1"] };
+  const want = [{ from: "T-1", to: "T-2", kind: "after" }];
+  assert.deepEqual(dependencyPairs([awaited, waiting], awaited, false), want);
+  assert.deepEqual(dependencyPairs([awaited, waiting], waiting, false), want);
+  assert.deepEqual(dependencyPairs([awaited, waiting], undefined, true), want);
+  assert.deepEqual([...relatedIds(awaited)], ["T-2"]);
+  assert.deepEqual([...relatedIds(waiting)], ["T-1"]);
+  assert.deepEqual(relationRows(awaited), [{ label: "awaited by", ids: ["T-2"] }]);
+  assert.deepEqual(relationRows(waiting), [{ label: "after", ids: ["T-1"] }]);
+}
+
 console.log("ok");
