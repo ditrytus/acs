@@ -676,43 +676,56 @@ func (p *Project) wakeReusedResult(id, to, owner string, b Backend, res SpawnRes
 		ran.Spawned = "found, not woken (ACS_BACKEND=none)"
 		return ran
 	}
-	waker, ok := b.(Waker)
-	if !ok {
-		ran.WakeError = fmt.Sprintf("%s cannot wake a session it only found", res.Backend)
-		return ran
-	}
 	title, pointer := sessionTitle(id, owner), wakePointer(id, to)
-	after, err := p.lastSeq()
-	if err != nil {
-		ran.WakeError = err.Error()
-		return ran
-	}
-	if err := waker.Wake(context.Background(), res.Ref, title, pointer); err != nil {
-		ran.WakeError = err.Error()
-		return ran
-	}
-	timeout := p.wakeConfirmTimeout
-	if timeout <= 0 {
-		timeout = WakeConfirmTimeout
-	}
-	seen, err := p.awaitTurnStarted(owner, id, pointer, after, timeout)
-	if err == nil && !seen {
-		if nudger, ok := b.(WakeNudger); ok {
-			var nudged bool
-			if nudged, err = nudger.Nudge(context.Background(), res.Ref, title, pointer); err == nil && nudged {
-				seen, err = p.awaitTurnStarted(owner, id, pointer, after, timeout)
-			}
-		}
-	}
+	seen, err := p.deliverWake(b, res.Ref, title, owner, id, pointer)
 	switch {
 	case err != nil:
 		ran.WakeError = err.Error()
 	case !seen:
-		ran.WakeError = fmt.Sprintf("wake not confirmed within %s", timeout)
+		ran.WakeError = fmt.Sprintf("wake not confirmed within %s", p.wakeTimeout())
 	default:
 		ran.Spawned = "found and woken"
 	}
 	return ran
+}
+
+// wakeTimeout is [WakeConfirmTimeout], or the shorter bound that a test of p
+// sets.
+func (p *Project) wakeTimeout() time.Duration {
+	if p.wakeConfirmTimeout > 0 {
+		return p.wakeConfirmTimeout
+	}
+	return WakeConfirmTimeout
+}
+
+// deliverWake types pointer into the session that ref names, through b's own
+// [Waker], and waits for the session.turn-started event of agent on subject
+// ("" for a project session) that carries it, with one try of the backend's
+// [WakeNudger] in between: the delivery that [Project.wakeReusedResult]
+// describes. seen is false, with no error, when no turn began.
+func (p *Project) deliverWake(b Backend, ref, title, agent, subject, pointer string) (seen bool, err error) {
+	waker, ok := b.(Waker)
+	if !ok {
+		return false, fmt.Errorf("%s cannot wake a session it only found", b.Name())
+	}
+	after, err := p.lastSeq()
+	if err != nil {
+		return false, err
+	}
+	if err := waker.Wake(context.Background(), ref, title, pointer); err != nil {
+		return false, err
+	}
+	timeout := p.wakeTimeout()
+	seen, err = p.awaitTurnStarted(agent, subject, pointer, after, timeout)
+	if err == nil && !seen {
+		if nudger, ok := b.(WakeNudger); ok {
+			var nudged bool
+			if nudged, err = nudger.Nudge(context.Background(), ref, title, pointer); err == nil && nudged {
+				seen, err = p.awaitTurnStarted(agent, subject, pointer, after, timeout)
+			}
+		}
+	}
+	return seen, err
 }
 
 // lastSeq returns the sequence number of the log's last event, 0 for an

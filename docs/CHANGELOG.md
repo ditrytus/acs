@@ -8,6 +8,21 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-10-05) — ACS-162: acs up brings back every session of the project, and the dashboard
+
+`acs up [--dry-run] [--no-dashboard]` is for a human, inside cmux, after a
+restart. It resumes every session that acs did not close: the coordinator
+(started fresh if the project never had one), the other project agents, and
+every agent type with a session on a task that is not done. It resumes with
+the decision of `acs start` and `acs spawn`, under the same lock. A session
+that has work now gets the restored pointer; an idle one gets no message. A
+session that runs with work and no turn since it came up is woken. One
+failure does not stop the rest, and the exit status is not zero when any
+line failed. The dashboard runs in its own window in the project's group,
+unless it already answers on its port.
+
+Adopt: nothing in the profile; tell the human that acs up replaces acs start and acs dashboard after a restart.
+
 ## PLACEHOLDER_VERSION (2026-10-05) — ACS-163: arrowheads show again
 
 The dashboard redraw no longer deletes the arrowhead triangles, and the style for the arrows no longer turns the triangles into hollow outlines.

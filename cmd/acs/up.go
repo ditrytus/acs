@@ -1,0 +1,92 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"os"
+	"time"
+
+	"github.com/ditrytus/acs/internal/board"
+	"github.com/ditrytus/acs/internal/dashboard"
+)
+
+// runUp implements `acs up [--dry-run] [--no-dashboard]`: it brings back
+// every session of the project that acs did not close, and the dashboard,
+// for a human only. See [board.Project.Up].
+func runUp(dir string, args []string) error {
+	fs := newFlags("up")
+	dry := fs.Bool("dry-run", false, "print what each session would get, and change nothing")
+	noDashboard := fs.Bool("no-dashboard", false, "leave the dashboard out")
+	if err := parseNone(fs, args); err != nil {
+		return err
+	}
+	p, a, err := loadWithActor(dir)
+	if err != nil {
+		return err
+	}
+	backend, err := board.DefaultBackend()
+	if err != nil {
+		return err
+	}
+	opts := board.UpOptions{DryRun: *dry}
+	if !*noDashboard {
+		bin, err := os.Executable()
+		if err != nil {
+			return err
+		}
+		port := dashboard.DefaultPort(p.Config.Name)
+		opts.Dashboard = &board.UpDashboard{
+			Command: bin,
+			Port:    port,
+			Alive:   func(ctx context.Context) bool { return dashboardAnswers(ctx, p.Config.Name, port) },
+		}
+	}
+
+	lines, err := p.Up(context.Background(), a, backend, opts, func(l board.UpLine) { fmt.Println(l) })
+	if err != nil {
+		return err
+	}
+	if *dry {
+		fmt.Fprintln(os.Stderr, "acs up: dry run, nothing changed")
+		return nil
+	}
+	failed := 0
+	for _, l := range lines {
+		if l.Failed {
+			failed++
+		}
+	}
+	if err := afterWrite(p, true); err != nil {
+		return err
+	}
+	if failed > 0 {
+		return fmt.Errorf("acs up: %d of %d failed", failed, len(lines))
+	}
+	return nil
+}
+
+// dashboardAnswers reports whether the dashboard of the project called name
+// answers on port: it asks for the project, and compares the name, so that
+// the dashboard of another project on the same port does not count.
+func dashboardAnswers(ctx context.Context, name string, port int) bool {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("http://127.0.0.1:%d/api/project", port), nil)
+	if err != nil {
+		return false
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return false
+	}
+	defer resp.Body.Close()
+	var got struct {
+		Name string `json:"name"`
+	}
+	if resp.StatusCode != http.StatusOK || json.NewDecoder(resp.Body).Decode(&got) != nil {
+		return false
+	}
+	return got.Name == name
+}

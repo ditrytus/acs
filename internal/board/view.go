@@ -350,6 +350,10 @@ type hookSession struct {
 	// session.started event recorded; both are zero when it recorded none.
 	pid        int
 	pidStarted time.Time
+
+	// turned is true when a session.turn-started event followed the latest
+	// session.started event: somebody gave the session work since it came up.
+	turned bool
 }
 
 // hookSessions folds a task's session.started/turn-started/stopped/ended/waiting events
@@ -365,6 +369,7 @@ func hookSessions(events []eventlog.Event) []*hookSession {
 			started            *time.Time
 			pid                int
 			pidStarted         time.Time
+			resets, turn       bool
 		)
 		switch e.ShortType() {
 		case TypeSessionStarted:
@@ -374,10 +379,12 @@ func hookSessions(events []eventlog.Event) []*hookSession {
 			pid, pidStarted = d.PID, d.PIDStarted
 			when := e.Time
 			started = &when
+			resets = true
 		case TypeSessionTurnStarted:
 			var d SessionTurnStarted
 			_ = e.DecodeData(&d)
 			id, state, message = d.SessionID, "started", d.Text
+			turn = true
 		case TypeSessionStopped:
 			var d SessionStopped
 			_ = e.DecodeData(&d)
@@ -402,6 +409,12 @@ func hookSessions(events []eventlog.Event) []*hookSession {
 		}
 		if started != nil {
 			hs.started = started
+		}
+		if resets {
+			hs.turned = false
+		}
+		if turn {
+			hs.turned = true
 		}
 		if pid > 0 {
 			hs.pid, hs.pidStarted = pid, pidStarted
