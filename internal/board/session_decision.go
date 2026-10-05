@@ -47,7 +47,7 @@ type sessionDecision struct {
 	Kind sessionKind
 
 	// Ref is the backend reference of the spawn record that the last
-	// session pairs with, "" if none does (a session that cmux or a human
+	// session pairs with, "" if none does (a session that its backend or a human
 	// brought back with no spawn of its own).
 	Ref string
 
@@ -167,7 +167,7 @@ type PlacedRef struct {
 // A Placer is the optional part of a [Backend] that lists every workspace
 // that carries a title, with its place, and starts a workspace at a place
 // ([SpawnPlan.Position]). After a restart of the backend, one title can name
-// more than one workspace. [CmuxBackend] implements it; a backend that has
+// more than one workspace. a terminal multiplexer implements it; a backend that has
 // no places does not, and [Project.retireDead] closes the one reference that
 // the log has.
 type Placer interface {

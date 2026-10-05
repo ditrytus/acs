@@ -33,7 +33,7 @@ until it is under the limit again.
 
 If a move you tried is refused, show the human the exact error text.
 Use `acs spawn` to repair a session that should run but is gone. It
-resumes the session in a new window, with the same conversation. It
+resumes the session in a replacement window, with the same conversation. It
 starts a fresh session only when it cannot resume. Do not ask the
 human first. It tells you whether it resumed, started a fresh session
 or found one that already ran, and it does not wake a session that it
