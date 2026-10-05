@@ -120,3 +120,14 @@ export function relationRows(task) {
   if ((task.awaited_by || []).length) rows.push({ label: "awaited by", ids: task.awaited_by });
   return rows;
 }
+
+/**
+ * clearDrawnArrows removes the arrows a redraw drew: the direct <path>
+ * children of the overlay svg. A <path> inside <defs> is an arrowhead
+ * triangle, and stays.
+ */
+export function clearDrawnArrows(svg) {
+  for (const el of Array.from(svg.children)) {
+    if (el.tagName === "path") el.remove();
+  }
+}
