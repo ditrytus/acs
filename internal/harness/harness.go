@@ -215,6 +215,12 @@ type Harness interface {
 	// ok is false when no ancestor is a process of this harness.
 	FindProcess(ancestors []Process) (pid int, ok bool)
 
+	// IsSessionProcess reports whether proc, one running process, is this
+	// harness's process for the session that is named name, the name that
+	// [Harness.Launch] gave it. It matches the whole name: the name of one
+	// session is never a prefix match for another.
+	IsSessionProcess(proc Process, name string) bool
+
 	// RefuseStop examines a Stop hook's own raw JSON input, from the
 	// session's standard input, and returns the bytes the hook must write
 	// to its own standard output to refuse the stop and make the session

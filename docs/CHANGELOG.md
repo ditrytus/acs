@@ -8,6 +8,18 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-10-06) — ACS-164: a session with no recorded process is looked up by its name
+
+`acs up` and `acs spawn` no longer call a session alive because the log
+recorded no process for it. They look for a running process of the harness
+whose arguments carry the session's name (`--name NAME` for Claude Code).
+None found means dead, and the session is resumed. The same lookup is a
+second net when a recorded process is gone. The lines say why: `alive
+(process 1234)`, `alive (found by name)`, `resumed (no process ran for
+it)`. Harnesses gain one method, `IsSessionProcess`.
+
+Adopt: nothing; sessions started before the pid was recorded are now resumed.
+
 ## PLACEHOLDER_VERSION (2026-10-05) — ACS-162: acs up brings back every session of the project, and the dashboard
 
 `acs up [--dry-run] [--no-dashboard]` is for a human, inside cmux, after a

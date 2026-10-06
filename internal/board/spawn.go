@@ -496,6 +496,7 @@ type SpawnResult struct {
 	Plan         SpawnPlan
 	Backend      string
 	Reused       bool
+	Reason       string // why the session that Reused found is alive: "process 1234", "found by name"
 	Ref          string
 	Group        string // the workspace group name the session joined, "" if none
 	Warning      string // a non-fatal warning from starting the session, "" if there is none
@@ -743,7 +744,7 @@ func (p *Project) decideAndSpawn(ctx context.Context, a Actor, b Backend, t *Tas
 			d = p.decide(events, plan.Agent)
 		}
 		if d.Kind == sessionAlive {
-			res.Reused, res.Ref = true, d.Ref
+			res.Reused, res.Ref, res.Reason = true, d.Ref, d.Reason
 			if d.Ref == "" {
 				ref, _, err := b.Find(ctx, plan.Title)
 				if err != nil {

@@ -642,3 +642,26 @@ func TestFindProcessReturnsTheNearestClaudeAncestor(t *testing.T) {
 		t.Error("FindProcess found a harness where there is none")
 	}
 }
+
+func TestIsSessionProcessMatchesTheWholeName(t *testing.T) {
+	h := New()
+	cases := []struct {
+		args string
+		name string
+		want bool
+	}{
+		{"claude --name acs-p-T-1-developer --permission-mode auto", "acs-p-T-1-developer", true},
+		{"/Users/me/.local/bin/claude --name=acs-p-T-1-developer", "acs-p-T-1-developer", true},
+		{"node /usr/lib/claude --name acs-p-T-1-developer", "acs-p-T-1-developer", true},
+		{"claude --name acs-p-T-10-developer", "acs-p-T-1-developer", false},
+		{"claude --name acs-p-T-1-developer", "acs-p-T-10-developer", false},
+		{"vim --name acs-p-T-1-developer", "acs-p-T-1-developer", false},
+		{"claude --resume x", "acs-p-T-1-developer", false},
+		{"claude --name acs-p-T-1-developer", "", false},
+	}
+	for _, c := range cases {
+		if got := h.IsSessionProcess(harness.Process{PID: 1, Args: c.args}, c.name); got != c.want {
+			t.Errorf("IsSessionProcess(%q, %q) = %v, want %v", c.args, c.name, got, c.want)
+		}
+	}
+}

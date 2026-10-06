@@ -85,6 +85,10 @@ func (fakeHarness) DetectSession(getenv func(string) string) (string, bool) {
 func (fakeHarness) PromptSection(promptkind.Kind, bool) (string, error) { return "", nil }
 
 func (fakeHarness) HasQuestionTool() bool { return true }
+func (fakeHarness) IsSessionProcess(proc harness.Process, name string) bool {
+	return strings.HasPrefix(proc.Args, "fake-harness") && strings.Fields(proc.Args)[len(strings.Fields(proc.Args))-1] == name
+}
+
 func (fakeHarness) FindProcess(ancestors []harness.Process) (int, bool) {
 	for _, a := range ancestors {
 		if strings.HasPrefix(a.Args, "fake-harness") {

@@ -2,6 +2,7 @@ package board
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
@@ -34,12 +35,13 @@ func TestSpawnRestartsASessionWhoseHarnessIsGone(t *testing.T) {
 		{"the pid is gone", map[int]time.Time{}, 4242, true, true},
 		{"the pid was reused", map[int]time.Time{4242: procStart.Add(time.Hour)}, 4242, true, true},
 		{"the pid is alive", map[int]time.Time{4242: procStart}, 4242, false, false},
-		{"no pid was recorded", map[int]time.Time{}, 0, false, false},
+		{"no pid was recorded and no process runs for it", map[int]time.Time{}, 0, true, true},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			p := spawnProject(t)
 			p.processStartTimeFunc = fakeProcessTable(c.table)
+			p.processTableFunc = func() ([]harness.Process, error) { return nil, nil }
 			task := deadSessionTask(t, p, c.pid, procStart)
 			b := &fakeBackend{name: "fake", findFound: true, findRef: "workspace:9", startRef: "workspace:30", confirmOK: true, closeResult: CloseClosed}
 			b.onStart = reportSessionStart(t, p, developer, task.ID)
@@ -165,5 +167,74 @@ func TestRecordHookRecordsTheHarnessProcess(t *testing.T) {
 	}
 	if d.PID != 4242 || !d.PIDStarted.Equal(procStart) {
 		t.Errorf("SessionStarted = %+v", d)
+	}
+}
+
+func TestSpawnLooksUpASessionByNameWhenNoLiveProcessIsRecorded(t *testing.T) {
+	procStart := time.Date(2026, 1, 1, 8, 59, 0, 0, time.UTC)
+	cases := []struct {
+		name       string
+		pid        int
+		table      func(taskID string) []harness.Process
+		wantReason string
+	}{
+		{"no pid recorded, the name runs", 0, func(id string) []harness.Process {
+			return []harness.Process{{PID: 5, Args: "claude --name acs-test-" + id + "-developer"}}
+		}, "found by name"},
+		{"the recorded pid is gone, the name runs", 4242, func(id string) []harness.Process {
+			return []harness.Process{{PID: 6, Args: "claude --name acs-test-" + id + "-developer"}}
+		}, "found by name"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			p := spawnProject(t)
+			p.processStartTimeFunc = fakeProcessTable(map[int]time.Time{})
+			task := deadSessionTask(t, p, c.pid, procStart)
+			p.processTableFunc = func() ([]harness.Process, error) { return c.table(task.ID), nil }
+			b := &fakeBackend{name: "fake", findFound: true, findRef: "workspace:9", startRef: "workspace:30", confirmOK: true, closeResult: CloseClosed}
+
+			res, err := p.Spawn(context.Background(), developer, b, task, t.TempDir(), "", false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !res.Reused || res.Restarted || b.startCalled || b.closeCalled || res.Reason != c.wantReason {
+				t.Errorf("result = %+v, startCalled = %v, closeCalled = %v; want the session left alone (%s)", res, b.startCalled, b.closeCalled, c.wantReason)
+			}
+		})
+	}
+}
+
+func TestSpawnNeverMatchesAnotherSessionsNameAsAPrefix(t *testing.T) {
+	p := spawnProject(t)
+	p.processStartTimeFunc = fakeProcessTable(map[int]time.Time{})
+	task := deadSessionTask(t, p, 0, time.Time{})
+	p.processTableFunc = func() ([]harness.Process, error) {
+		return []harness.Process{{PID: 5, Args: "claude --name acs-test-" + task.ID + "0-developer"}}, nil
+	}
+	b := &fakeBackend{name: "fake", findFound: true, findRef: "workspace:9", startRef: "workspace:30", confirmOK: true, closeResult: CloseClosed}
+	b.onStart = reportSessionStart(t, p, developer, task.ID)
+
+	res, err := p.Spawn(context.Background(), developer, b, task, t.TempDir(), "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Reused || !res.Resumed || res.Reason != "no process ran for it" {
+		t.Errorf("result = %+v, want the session resumed: no process runs for its own name", res)
+	}
+}
+
+func TestSpawnKeepsTheOldRuleWhenTheProcessTableCannotBeRead(t *testing.T) {
+	p := spawnProject(t)
+	p.processStartTimeFunc = fakeProcessTable(map[int]time.Time{})
+	task := deadSessionTask(t, p, 0, time.Time{})
+	p.processTableFunc = func() ([]harness.Process, error) { return nil, errors.New("no ps") }
+	b := &fakeBackend{name: "fake", findFound: true, findRef: "workspace:9", confirmOK: true}
+
+	res, err := p.Spawn(context.Background(), developer, b, task, t.TempDir(), "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res.Reused || b.startCalled || !strings.Contains(res.Reason, "cannot be read") {
+		t.Errorf("result = %+v, want the session left alone, with the failed lookup in the reason", res)
 	}
 }

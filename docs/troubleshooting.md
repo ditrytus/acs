@@ -38,6 +38,23 @@ A session that cmux resumed itself is left alone, and a second `acs up`
 changes nothing. To bring back one session only, run `acs start TYPE` for
 a project agent type, or `acs spawn ID` for a task.
 
+## A session that acs calls alive, over an empty window
+
+A session that a version before acs recorded processes started has no
+process on record. A restart of cmux can leave its window as an empty
+shell. acs does not take such a session for alive. `acs up` and `acs
+spawn` look for a running process of the harness whose arguments carry the
+session's name (`--name NAME`). The line they print says what they found:
+
+- `alive (process 1234)`: the recorded process runs.
+- `alive (found by name)`: a process carries the name.
+- `resumed (no process ran for it)`: none does, so the session is resumed.
+
+The name must match whole: `acs-p-T-1-developer` does not match
+`acs-p-T-10-developer`. If acs cannot read the process table, a session with
+no recorded process stays alive, and the line gives the error. Check with
+`ps -x -o pid=,args= | grep -- '--name NAME'`.
+
 A session resumed by hand does not go through `acs start` or a task's
 own spawn. It starts with no `ACS_AGENT` and no `ACS_BOARD` in its own
 environment. Only the launcher that starts a session sets them. A resume

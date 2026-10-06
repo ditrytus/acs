@@ -59,7 +59,9 @@ type sessionDecision struct {
 	// has none. It is the ID that a resume continues.
 	SessionID string
 
-	// Reason says why a dead session is dead, for a note.
+	// Reason says why a dead session is dead, for a note, and why a live
+	// one is alive when a process check decided it, for example "process
+	// 1234" or "found by name".
 	Reason string
 }
 
@@ -88,9 +90,13 @@ func (hs *hookSession) startedAt() time.Time {
 //   - A last hook session that its paired spawn record closed (acs closed it
 //     after the session came up) is none.
 //   - Any other last hook session is dead when its hook session ended, with
-//     any reason, or when gone says that its recorded process is gone. It is
-//     alive otherwise. A session with no recorded process counts as alive.
-func decideSession(events []eventlog.Event, agent string, now time.Time, gone func(*hookSession) bool) sessionDecision {
+//     any reason, or when check says that no process runs for it. It is
+//     alive otherwise, and check's reason is the decision's Reason.
+//
+// check gets the hook session and the name of its session, "" when the log
+// holds no spawn record that names it. A nil check calls every session
+// that has not ended alive.
+func decideSession(events []eventlog.Event, agent string, now time.Time, check processCheck) sessionDecision {
 	var spawns []*spawnRecord
 	for _, sp := range spawnRecords(events) {
 		if sp.Agent == agent {
@@ -132,8 +138,13 @@ func decideSession(events []eventlog.Event, agent string, now time.Time, gone fu
 		runs[i] = &run
 	}
 	d := sessionDecision{Hook: last, SessionID: last.id}
+	name := ""
+	if lastSpawn != nil {
+		name = lastSpawn.Name
+	}
 	if sp := matchHooksToSpawns(runs, spawns)[lastIdx]; sp != nil {
 		d.Ref = sp.Ref
+		name = sp.Name
 		if sp.Closed && !sp.closedAt.Before(last.startedAt()) {
 			return sessionDecision{}
 		}
@@ -144,17 +155,83 @@ func decideSession(events []eventlog.Event, agent string, now time.Time, gone fu
 		if last.message != "" {
 			d.Reason += " (" + last.message + ")"
 		}
-	case gone != nil && gone(last):
-		d.Kind, d.Reason = sessionDead, "its harness process is gone"
+	case check != nil:
+		v := check(last, name)
+		d.Kind, d.Reason = sessionAlive, v.reason
+		if v.gone {
+			d.Kind = sessionDead
+		}
 	default:
 		d.Kind = sessionAlive
 	}
 	return d
 }
 
+// A processVerdict is what a [processCheck] found for one session: whether
+// no process runs for it, and why.
+type processVerdict struct {
+	gone   bool
+	reason string
+}
+
+// A processCheck looks for the process of the session of a hook session,
+// which has the name name.
+type processCheck func(hook *hookSession, name string) processVerdict
+
+// checkProcess is the check that decides whether the harness process of a
+// session runs, in this order:
+//
+//   - The recorded process runs, and started when the log says: alive.
+//   - Otherwise, a running process of the harness carries the session's
+//     name: alive. This is the lookup for a session that recorded no
+//     process, and the second net for one whose recorded process is gone.
+//   - Otherwise it is gone.
+//
+// A process table that cannot be read leaves the rule from before the
+// lookup: a recorded process that is gone is gone, and any other session
+// is alive. The reason says so.
+func (p *Project) checkProcess(agent string) processCheck {
+	return func(hook *hookSession, name string) processVerdict {
+		recorded := hook.pid > 0 && !hook.pidStarted.IsZero()
+		if recorded {
+			started, ok, err := p.processStartTime(hook.pid)
+			if err != nil {
+				return processVerdict{reason: "the process lookup failed: " + err.Error()}
+			}
+			if ok && started.Equal(hook.pidStarted) {
+				return processVerdict{reason: fmt.Sprintf("process %d", hook.pid)}
+			}
+		}
+		gone := processVerdict{gone: true, reason: "no process ran for it"}
+		if recorded {
+			gone.reason = "its harness process is gone"
+		}
+		h, err := harness.Get(p.Profile.AgentHarnessName(agent))
+		if name == "" || err != nil {
+			if recorded {
+				return gone
+			}
+			return processVerdict{reason: "no process on record, and no session name to look up"}
+		}
+		table, err := p.processTable()
+		if err != nil {
+			if recorded {
+				return gone
+			}
+			return processVerdict{reason: "no process on record, and the process table cannot be read: " + err.Error()}
+		}
+		for _, proc := range table {
+			if h.IsSessionProcess(proc, name) {
+				return processVerdict{reason: "found by name"}
+			}
+		}
+		return gone
+	}
+}
+
 // decide is [decideSession] with the process check of p.
 func (p *Project) decide(events []eventlog.Event, agent string) sessionDecision {
-	return decideSession(events, agent, p.Log.Now(), p.harnessGone)
+	return decideSession(events, agent, p.Log.Now(), p.checkProcess(agent))
 }
 
 // A PlacedRef is one workspace that a [Placer] found: its backend reference,
@@ -250,6 +327,7 @@ func (p *Project) startOrRevive(ctx context.Context, a Actor, b Backend, subject
 		}
 		plan.Position = position
 		res.Restarted = true
+		res.Reason = d.Reason
 		if d.SessionID != "" {
 			plan.ResumeSessionID, plan.Message = d.SessionID, restoreMessage
 		} else {

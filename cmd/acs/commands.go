@@ -692,12 +692,19 @@ func runSpawn(dir string, args []string) error {
 		return err
 	}
 	if res.Reused {
-		fmt.Printf("%s: reused %s on %s (harness %s)\n", res.Plan.SessionName, res.Ref, res.Backend, res.Plan.Harness)
+		fmt.Printf("%s: reused %s on %s (harness %s); alive", res.Plan.SessionName, res.Ref, res.Backend, res.Plan.Harness)
+		if res.Reason != "" {
+			fmt.Printf(" (%s)", res.Reason)
+		}
+		fmt.Println()
 		return nil
 	}
 	verb := res.Outcome()
 	if res.Backend == board.NoneBackendName {
 		verb = "not started (ACS_BACKEND=none)"
+	}
+	if res.Restarted && res.Reason != "" {
+		verb += " (" + res.Reason + ")"
 	}
 	fmt.Printf("%s: %s %s on %s (harness %s, %s)\n", res.Plan.SessionName, verb, res.Ref, res.Backend, res.Plan.Harness, res.Plan.Cwd)
 	if res.Note != "" {
