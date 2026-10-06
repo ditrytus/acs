@@ -104,16 +104,44 @@ func claudeArgv(plan harness.LaunchPlan, resumeID string) ([]harness.Arg, error)
 // running a claude script.
 func (claudeCode) FindProcess(ancestors []harness.Process) (int, bool) {
 	for _, a := range ancestors {
-		fields := strings.Fields(a.Args)
-		if len(fields) == 0 {
-			continue
-		}
-		prog := filepath.Base(fields[0])
-		if prog == "claude" || (prog == "node" && len(fields) > 1 && filepath.Base(fields[1]) == "claude") {
+		if _, ok := claudeArgs(a.Args); ok {
 			return a.PID, true
 		}
 	}
 	return 0, false
+}
+
+// IsSessionProcess reports whether proc is a claude process whose arguments
+// carry --name with exactly name.
+func (claudeCode) IsSessionProcess(proc harness.Process, name string) bool {
+	args, ok := claudeArgs(proc.Args)
+	if !ok || name == "" {
+		return false
+	}
+	for i, f := range args {
+		if f == "--name="+name || (f == "--name" && i+1 < len(args) && args[i+1] == name) {
+			return true
+		}
+	}
+	return false
+}
+
+// claudeArgs returns the arguments after the program of a command line that
+// runs claude, directly or as a node script. ok is false for any other
+// command line.
+func claudeArgs(command string) (args []string, ok bool) {
+	fields := strings.Fields(command)
+	if len(fields) == 0 {
+		return nil, false
+	}
+	prog := filepath.Base(fields[0])
+	if prog == "claude" {
+		return fields[1:], true
+	}
+	if prog == "node" && len(fields) > 1 && filepath.Base(fields[1]) == "claude" {
+		return fields[2:], true
+	}
+	return nil, false
 }
 
 // HasQuestionTool reports true: Claude Code always has an in-window

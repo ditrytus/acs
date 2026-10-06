@@ -334,7 +334,13 @@ done-category status acs did not close; and the dashboard. Each session
 goes through the decision of `acs start` and `acs spawn`, under the same
 lock:
 
-- A session that runs is left alone.
+- A session that runs is left alone. It runs when the process that the
+  log recorded for it runs, or, with no process on record or a recorded
+  process that is gone, when a process of its harness carries the
+  session's name (`--name NAME` for Claude Code). The line says which:
+  `alive (process 1234)` or `alive (found by name)`. A process table that
+  cannot be read keeps the older rule: a session with no recorded process
+  is alive, and the line says why.
 - A dead session with a harness session ID is resumed: its windows close
   and one opens at the same place.
 - A dead session with no ID is started fresh when it has work now, and
@@ -356,9 +362,9 @@ line failed:
 
 ```
 $ acs up
-ACS-12 developer: resumed
+ACS-12 developer: resumed (no process ran for it)
 ACS-13 developer: woken
-ACS-14 developer: alive, left alone
+ACS-14 developer: alive (process 1234)
 architect: skipped: its session is dead (its session ended) and the log holds no harness session ID; the next move that needs it starts one
 coordinator: resumed
 dashboard: started fresh: it does not answer on port 7413

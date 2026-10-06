@@ -48,13 +48,22 @@ type UpLine struct {
 
 // What an [UpLine] says about a member.
 const (
-	UpAlive   = "alive, left alone"
+	UpAlive   = "alive"
 	UpWoken   = "woken"
 	UpResumed = "resumed"
 	UpFresh   = "started fresh: "
 	UpSkipped = "skipped: "
 	UpFailed  = "failed: "
 )
+
+// withReason adds the reason of a decision to an outcome: "alive (process
+// 1234)". An outcome with no reason stays as it is.
+func withReason(outcome, reason string) string {
+	if reason == "" {
+		return outcome
+	}
+	return outcome + " (" + reason + ")"
+}
 
 // String gives the line as `acs up` prints it: what the member is, then the
 // outcome.
@@ -234,7 +243,7 @@ func (p *Project) upSession(ctx context.Context, a Actor, b Backend, m upMember,
 	switch d.Kind {
 	case sessionAlive:
 		if !work || d.Hook == nil || d.Hook.turned {
-			return UpAlive, nil
+			return withReason(UpAlive, d.Reason), nil
 		}
 		if dry {
 			return UpWoken, nil
@@ -266,7 +275,7 @@ func (p *Project) upSession(ctx context.Context, a Actor, b Backend, m upMember,
 	resumes := d.Kind == sessionDead && d.SessionID != "" && p.canResume(plan)
 	switch {
 	case dry && resumes:
-		return UpResumed, nil
+		return withReason(UpResumed, d.Reason), nil
 	case dry:
 		return UpFresh + p.freshReason(d), nil
 	}
@@ -276,7 +285,7 @@ func (p *Project) upSession(ctx context.Context, a Actor, b Backend, m upMember,
 		return "", err
 	}
 	if res.Resumed {
-		return UpResumed, nil
+		return withReason(UpResumed, d.Reason), nil
 	}
 	reason := res.Note
 	if reason == "" {

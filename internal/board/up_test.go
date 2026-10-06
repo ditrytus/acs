@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -194,10 +195,10 @@ func TestUpResumesEverySessionAndWakesOnlyThoseWithWork(t *testing.T) {
 	p, b := upFixture(t)
 	got := upLines(t, p, b, UpOptions{})
 	want := []string{
-		"T-1 developer: resumed",
-		"T-2 developer: resumed",
-		"architect: resumed",
-		"coordinator: resumed",
+		"T-1 developer: resumed (its harness process is gone)",
+		"T-2 developer: resumed (its harness process is gone)",
+		"architect: resumed (its harness process is gone)",
+		"coordinator: resumed (its harness process is gone)",
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("lines = %q, want %q", got, want)
@@ -234,7 +235,7 @@ func TestUpASecondRunLeavesEverythingAlone(t *testing.T) {
 
 	got := upLines(t, p, b, UpOptions{})
 	for _, l := range got {
-		if !strings.HasSuffix(l, ": "+UpAlive) {
+		if !strings.Contains(l, ": "+UpAlive) {
 			t.Errorf("line %q, want %q", l, UpAlive)
 		}
 	}
@@ -261,7 +262,10 @@ func TestUpWakesALiveSessionWithWorkThatStartedNoTurn(t *testing.T) {
 	b := newUpBackend(p)
 
 	got := upLines(t, p, b, UpOptions{})
-	want := []string{"T-1 developer: woken", "T-2 developer: alive, left alone", "coordinator: alive, left alone"}
+	for i, l := range got {
+		got[i] = regexp.MustCompile(`\(process \d+\)`).ReplaceAllString(l, "(process N)")
+	}
+	want := []string{"T-1 developer: woken", "T-2 developer: alive (process N)", "coordinator: alive (process N)"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("lines = %q, want %q", got, want)
 	}
@@ -272,7 +276,7 @@ func TestUpWakesALiveSessionWithWorkThatStartedNoTurn(t *testing.T) {
 		t.Errorf("starts = %q, want none", b.starts)
 	}
 
-	if again := upLines(t, p, b, UpOptions{}); again[0] != "T-1 developer: alive, left alone" || len(b.wakes) != 1 {
+	if again := upLines(t, p, b, UpOptions{}); !strings.HasPrefix(again[0], "T-1 developer: alive (process ") || len(b.wakes) != 1 {
 		t.Errorf("a second run: %q, wakes %q; the woken session has started a turn", again, b.wakes)
 	}
 }
@@ -359,10 +363,10 @@ func TestUpDryRunChangesNothing(t *testing.T) {
 
 	got := upLines(t, p, b, UpOptions{DryRun: true, Dashboard: &UpDashboard{Port: 7000, Alive: func(context.Context) bool { return false }}})
 	want := []string{
-		"T-1 developer: resumed",
-		"T-2 developer: resumed",
-		"architect: resumed",
-		"coordinator: resumed",
+		"T-1 developer: resumed (its harness process is gone)",
+		"T-2 developer: resumed (its harness process is gone)",
+		"architect: resumed (its harness process is gone)",
+		"coordinator: resumed (its harness process is gone)",
 		"dashboard: started fresh: it does not answer on port 7000",
 	}
 	if !slices.Equal(got, want) {
@@ -394,7 +398,7 @@ func TestUpDashboard(t *testing.T) {
 
 	answers = true
 	got = upLines(t, p, b, opts)
-	if want := "dashboard: alive, left alone"; got[len(got)-1] != want {
+	if want := "dashboard: alive"; got[len(got)-1] != want {
 		t.Errorf("lines = %q, want last %q", got, want)
 	}
 	if len(b.starts) != 1 {
@@ -406,5 +410,36 @@ func TestUpIsForAHumanOnly(t *testing.T) {
 	p := upProject(t)
 	if _, err := p.Up(context.Background(), coordinator, newUpBackend(p), UpOptions{}, nil); err == nil {
 		t.Fatal("an agent must not run acs up")
+	}
+}
+
+func TestUpLooksUpASessionWithNoRecordedProcessByName(t *testing.T) {
+	cases := []struct {
+		name  string
+		table []harness.Process
+		want  string
+	}{
+		{"no process runs for it", nil, "T-1 developer: resumed (no process ran for it)"},
+		{"its name runs", []harness.Process{{PID: 9, Args: "claude --name acs-test-developerT-1"}}, "T-1 developer: alive (found by name)"},
+		{"only another session's name runs", []harness.Process{{PID: 9, Args: "claude --name acs-test-developerT-10"}}, "T-1 developer: resumed (no process ran for it)"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			p := upProject(t)
+			task := mustCreate(t, p, "in progress")
+			mustMove(t, p, coordinator, task.ID, "in-progress")
+			mustRawEvent(t, p, human, reviveBase, TypeSessionSpawned, task.ID, SessionSpawned{Agent: "developer", Name: "acs-test-developer" + task.ID, Backend: "fake", Ref: "workspace:1"})
+			actor := Actor{Name: "developer", Session: "s-old"}
+			mustRawEvent(t, p, actor, reviveBase.Add(time.Second), TypeSessionStarted, task.ID, SessionStarted{SessionID: actor.Session})
+			mustRawEvent(t, p, actor, reviveBase.Add(2*time.Second), TypeSessionTurnStarted, task.ID, SessionTurnStarted{SessionID: actor.Session, Text: "go"})
+			p.Log.Now = func() time.Time { return reviveBase.Add(time.Minute) }
+			p.processTableFunc = func() ([]harness.Process, error) { return c.table, nil }
+			p.processStartTimeFunc = fakeProcessTable(map[int]time.Time{})
+
+			lines := upLines(t, p, newUpBackend(p), UpOptions{DryRun: true})
+			if len(lines) < 1 || lines[0] != c.want {
+				t.Errorf("lines = %q, want first %q", lines, c.want)
+			}
+		})
 	}
 }

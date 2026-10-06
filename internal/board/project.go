@@ -256,6 +256,11 @@ type Project struct {
 	// the real process table; a test sets it to a chain it controls.
 	ancestorsFunc func() ([]harness.Process, error)
 
+	// processTableFunc overrides [Project.processTable]'s own listing of the
+	// running processes. Nil (the default) reads the real process table; a
+	// test sets it to a list it controls.
+	processTableFunc func() ([]harness.Process, error)
+
 	// resumeConfirmTimeout overrides [ResumeConfirmTimeout]: how long a
 	// resumed session has to send its session.started event. Zero (the
 	// default) uses the constant.
