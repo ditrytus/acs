@@ -6,6 +6,7 @@ Feature: The task tab
   Background:
     Given a fixture project with the e2e profile
     And the dashboard is open
+    And the human switches the view to workflows
 
   Scenario: the tab shows the header, the body and the history
     Given a task "Shown" whose body starts with the line "For the human", then a paragraph, a heading "Details", a list of two items, inline code, bold text and a fenced code block

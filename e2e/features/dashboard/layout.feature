@@ -5,6 +5,7 @@ Feature: Two panes
   Background:
     Given a fixture project with the e2e profile
     And the dashboard is open
+    And the human switches the view to workflows
 
   Scenario: the page does not scroll
     Given forty tasks in draft

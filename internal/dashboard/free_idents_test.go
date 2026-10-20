@@ -57,7 +57,7 @@ var jsGlobals = map[string]bool{
 	"Symbol": true, "structuredClone": true, "MutationObserver": true,
 	"ResizeObserver": true, "CustomEvent": true, "Event": true, "history": true,
 	"location": true, "navigator": true, "localStorage": true, "sessionStorage": true,
-	"Notification": true, "AbortController": true, "EventSource": true, "Node": true,
+	"Notification": true, "ELK": true, "AbortController": true, "EventSource": true, "Node": true,
 	"Element": true, "HTMLElement": true, "SVGElement": true, "DOMParser": true,
 	"XMLHttpRequest": true, "alert": true, "confirm": true, "prompt": true,
 	"queueMicrotask": true, "globalThis": true, "self": true, "Infinity": true,

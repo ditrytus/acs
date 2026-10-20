@@ -22,7 +22,16 @@
   </div>
   <div id="counts" class="counts"></div>
   <div class="controls">
-    <label class="all-deps">
+    <span id="view-switch" class="view-switch" role="group" aria-label="view">
+      view:
+      <button type="button" data-view="dependencies" aria-pressed="true">dependencies</button>
+      <button type="button" data-view="workflows" aria-pressed="false">workflows</button>
+    </span>
+    <label id="show-finished" class="show-finished">
+      <input type="checkbox" id="show-finished-toggle">
+      show finished
+    </label>
+    <label id="all-deps" class="all-deps" hidden>
       <input type="checkbox" id="all-deps-toggle">
       all dependencies
     </label>
@@ -89,6 +98,7 @@
   </section>
 </div>
 
+<script src="/vendor/elk-api.js"></script>
 <script type="module" src="/app.js"></script>
 </body>
 </html>

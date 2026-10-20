@@ -131,7 +131,7 @@ export class DependencyViewPage {
   private async points(arrow: Locator): Promise<Pt[]> {
     await expect(arrow).toHaveCount(1);
     return arrow.evaluate((path) => {
-      const svg = path.ownerSVGElement!.getBoundingClientRect();
+      const svg = (path as unknown as SVGPathElement).ownerSVGElement!.getBoundingClientRect();
       const numbers = path.getAttribute('d')!.match(/-?\d+(\.\d+)?/g)!.map(Number);
       const out: { x: number; y: number }[] = [];
       for (let n = 0; n < numbers.length; n += 2) out.push({ x: svg.left + numbers[n], y: svg.top + numbers[n + 1] });
@@ -205,8 +205,19 @@ export class DependencyViewPage {
     await expect(this.chip(taskId).locator('.chip-status')).toHaveText(status, { timeout });
   }
 
+  // noteScroll waits for a wheel scroll to come to rest, then remembers where.
   async noteScroll(): Promise<void> {
-    this.scrolled = await this.page.locator('#graphs').evaluate((el) => el.scrollTop);
+    const top = () => this.page.locator('#graphs').evaluate((el) => el.scrollTop);
+    let last = -1;
+    await expect
+      .poll(async () => {
+        const now = await top();
+        const rest = now === last;
+        last = now;
+        return rest;
+      })
+      .toBe(true);
+    this.scrolled = last;
   }
 
   async expectScrollKept(): Promise<void> {
