@@ -157,6 +157,21 @@ export class DashboardPage {
     await expect(this.chip(taskId).locator('.chip-id')).toHaveText(text);
   }
 
+  async expectBadge(taskId: string, badge: string): Promise<void> {
+    await this.expectBadges(taskId, [badge]);
+  }
+
+  async expectNoPriorityBadge(taskId: string): Promise<void> {
+    await expect(this.chip(taskId)).toBeVisible();
+    await expect(this.chip(taskId).locator('.chip-badges .badge').filter({ hasText: /^P\d+$/ })).toHaveCount(0);
+  }
+
+  // statusOfChip is the status of the box that holds the task's chip.
+  async statusOfChip(taskId: string): Promise<string> {
+    const box = this.page.locator('.status-box', { has: this.chip(taskId) });
+    return (await box.getAttribute('data-status'))!;
+  }
+
   async expectInterruptBadge(taskId: string): Promise<void> {
     await expect(this.chip(taskId).locator('.interrupt-badge')).toBeVisible();
   }

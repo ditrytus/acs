@@ -1,0 +1,332 @@
+import { expect } from '@playwright/test';
+import { Given, When, Then } from '../support/fixtures.ts';
+import type { World } from '../support/fixtures.ts';
+
+const humanParagraph = 'Check the colour before Friday.';
+const bodyHeading = 'body heading';
+
+const showBody = (line: string, heading: string) => [
+  line,
+  humanParagraph,
+  '',
+  `## ${heading}`,
+  '',
+  '- first item',
+  '- second item',
+  '',
+  'Run `acs list` for **the list**.',
+  '',
+  '```',
+  'echo fenced',
+  '```',
+].join('\n');
+
+const clickedMove = 'clicked move';
+const namedMove = 'named move';
+const clickedStatus = 'status at click';
+const clickedHistory = 'history at click';
+
+// summariesOf are the history lines of the task that "the task" names.
+const summariesOf = (world: World) => world.project.summaries(world.current);
+
+async function expectSummary(world: World, pattern: RegExp): Promise<void> {
+  await expect
+    .poll(async () => (await summariesOf(world)).filter((line) => pattern.test(line)).length, { timeout: 5000 })
+    .toBeGreaterThan(0);
+}
+
+// expectStatus waits for the board to say the task is in status: a write
+// from the page lands a moment after its click.
+async function expectStatus(world: World, status: string): Promise<void> {
+  await expect.poll(async () => (await world.project.show(world.current)).status, { timeout: 5000 }).toBe(status);
+}
+
+const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+async function noteClick(world: World, move: string): Promise<void> {
+  world.noted.set(clickedMove, move);
+  world.noted.set(clickedStatus, await world.dashboard.statusOfChip(world.current));
+  world.noted.set(clickedHistory, String((await summariesOf(world)).length));
+}
+
+const clickedMoveName = (world: World) => world.noted.get(clickedMove)!;
+
+Given(
+  'a task {string} whose body starts with the line {string}, then a paragraph, a heading {string}, a list of two items, inline code, bold text and a fenced code block',
+  async ({ world }, title: string, line: string, heading: string) => {
+    world.noted.set(bodyHeading, heading);
+    world.remember(title, await world.project.createTask(title, { body: showBody(line, heading) }));
+  },
+);
+
+Given('a task {string} whose body contains the text {string}', async ({ world }, title: string, text: string) => {
+  world.remember(title, await world.project.createTask(title, { body: `Some text: ${text}` }));
+});
+
+Given(
+  /^a task "([^"]*)" whose body names the URL (\S+) and a markdown link "([^"]*)" to (\S+)$/,
+  async ({ world }, title: string, url: string, label: string, target: string) => {
+    world.remember(title, await world.project.createTask(title, { body: `See ${url} or [${label}](${target}) for more.` }));
+  },
+);
+
+Given('a task {string} in new that is blocked by {string}', async ({ world }, title: string, blocker: string) => {
+  const id = await world.project.createTask(title, { blockedBy: [world.tasks.get(blocker)!] });
+  await world.project.moveToStatus(id, 'new');
+  world.remember(title, id);
+});
+
+Given('the developer assumed {string} on the task', async ({ world }, text: string) => {
+  await world.project.acsAs('developer', world.current, 'assume', world.current, text);
+});
+
+When('the human selects the task', async ({ world }) => {
+  await world.dashboard.select(world.current);
+});
+
+When('the human selects {string}', async ({ world }, title: string) => {
+  world.current = world.tasks.get(title)!;
+  await world.dashboard.select(world.current);
+});
+
+When(
+  "the human opens the dashboard with select set to the task's id and open_move set to {word}",
+  async ({ world }, move: string) => {
+    await world.dashboard.open(await world.dashboardUrl(), { select: world.current, open_move: move });
+  },
+);
+
+Then(
+  "the tab's header shows the task's emoji before its id, above the title {string}",
+  async ({ world }, title: string) => {
+    const chipText = await world.dashboard.chipIdText(world.current);
+    await world.taskTab.expectHeader(chipText, title);
+  },
+);
+
+Then('the paragraph under {string} is shown first, set apart from the rest', async ({ world }, heading: string) => {
+  await world.taskTab.expectHumanParagraphFirst(heading, humanParagraph);
+});
+
+Then('the body shows the heading, the list, the inline code, the bold text and the code block', async ({ world }) => {
+  await world.taskTab.expectRichBody({
+    heading: world.noted.get(bodyHeading)!,
+    items: ['first item', 'second item'],
+    code: 'acs list',
+    bold: 'the list',
+    block: 'echo fenced',
+  });
+});
+
+Then("the history lists the task's creation by human", async ({ world }) => {
+  await world.taskTab.expectHistoryEntry(new RegExp(`human created .*${world.current}`));
+});
+
+Then('the body shows the text {string} and has no bold element', async ({ world }, text: string) => {
+  await world.taskTab.expectBodyText(text);
+  await world.taskTab.expectNoBoldElement();
+});
+
+Then(/^the body has a link to (\S+) that opens in a new tab$/, async ({ world }, url: string) => {
+  await world.taskTab.expectBodyLink(url);
+});
+
+Then(/^the body has a link named "([^"]*)" to (\S+) that opens in a new tab$/, async ({ world }, name: string, url: string) => {
+  await world.taskTab.expectBodyLink(url, name);
+});
+
+Then(/^the moves show the buttons ([\w-]+(?:, [\w-]+)*?)(?: in that order)?$/, async ({ world }, names: string) => {
+  await world.taskTab.expectMoveButtons(names.split(', '));
+});
+
+Then('the {word} button is disabled', async ({ world }, name: string) => {
+  await world.taskTab.expectMoveDisabled(name);
+  world.noted.set(namedMove, name);
+});
+
+Then('under it the reason names {string} as a blocker that is not done', async ({ world }, blocker: string) => {
+  await world.taskTab.expectMoveReason(world.noted.get(namedMove)!, `${world.tasks.get(blocker)!}`);
+  await world.taskTab.expectMoveReason(world.noted.get(namedMove)!, 'not done');
+});
+
+Then('the moves show {string} and no button for it', async ({ world }, text: string) => {
+  await world.taskTab.expectTriggeredMove(text);
+});
+
+When('the human clicks the {word} button', async ({ world }, name: string) => {
+  await noteClick(world, name);
+  await world.taskTab.clickMove(name);
+});
+
+Then("within two seconds the task's chip shows in the {word} box", async ({ world }, status: string) => {
+  await world.dashboard.expectTaskInStatusOf(world.current, status, 'delivery', 2000);
+});
+
+Then('acs show says the task is in {word}, moved by human', async ({ world }, status: string) => {
+  await expectStatus(world, status);
+  await expectSummary(world, new RegExp(`^#\\d+ \\d{4}-\\d\\d-\\d\\d \\S+ human moved \\*\\*${world.current}\\*\\* \\S+ → ${status} `));
+});
+
+Then('acs show says the task is still in {word}', async ({ world }, status: string) => {
+  await expectStatus(world, status);
+});
+
+Then('a note box opens under the button and nothing was sent', async ({ world }) => {
+  await world.taskTab.expectNoteBoxUnder(clickedMoveName(world));
+  expect(String((await summariesOf(world)).length)).toBe(world.noted.get(clickedHistory));
+});
+
+Then('a note box opens and nothing was sent', async ({ world }) => {
+  await world.taskTab.expectNoteBoxOpen();
+  expect(String((await summariesOf(world)).length)).toBe(world.noted.get(clickedHistory));
+});
+
+When('the human types {string} in the note box and sends it', async ({ world }, text: string) => {
+  await world.taskTab.sendNoteBox(text);
+});
+
+Then('acs show says the task is in {word} with the note {string}', async ({ world }, status: string, note: string) => {
+  await expectSummary(world, new RegExp(`human moved \\*\\*${world.current}\\*\\* \\S+ → ${status} .*: ${escaped(note)}$`));
+  await expectStatus(world, status);
+});
+
+When('the human opens {string} on the {word} button', async ({ world }, toggle: string, name: string) => {
+  world.noted.set(clickedMove, name);
+  await world.taskTab.openNoteOnMove(name, toggle);
+});
+
+When('the human types {string} and clicks {word}', async ({ world }, text: string, name: string) => {
+  await world.taskTab.typeNoteOnMove(name, text);
+  await world.taskTab.clickMove(name);
+});
+
+Then('under the button the text contains {string}', async ({ world }, text: string) => {
+  await world.taskTab.expectMoveError(clickedMoveName(world), text);
+});
+
+Then("the task's chip did not move", async ({ world }) => {
+  expect(await world.dashboard.statusOfChip(world.current)).toBe(world.noted.get(clickedStatus));
+});
+
+When('the human clicks the force control beside {word}', async ({ world }, name: string) => {
+  await noteClick(world, name);
+  await world.taskTab.clickForce(name);
+});
+
+Then('a confirmation names the validator {string}', async ({ world }, validator: string) => {
+  await world.taskTab.expectForceNames(validator);
+});
+
+When('the human confirms', async ({ world }) => {
+  await world.taskTab.confirmForce();
+});
+
+Then('acs show says the task is in {word}, moved by human with force', async ({ world }, status: string) => {
+  await expectSummary(world, new RegExp(`human moved \\*\\*${world.current}\\*\\* \\S+ → ${status} .*\\(forced\\)`));
+  await expectStatus(world, status);
+});
+
+Then('the task\'s tab is shown with the {word} note box open', async ({ world }, move: string) => {
+  await world.taskTab.expectOpenMoveNote(move);
+});
+
+Then(
+  'the tab shows the question {string} with an answer box and no move buttons',
+  async ({ world }, question: string) => {
+    await world.taskTab.expectQuestion(question);
+    await world.taskTab.expectNoMoveButtons();
+  },
+);
+
+When('the human types {string} in the answer box and sends it', async ({ world }, text: string) => {
+  await world.taskTab.sendAnswer(text);
+});
+
+Then('the history has the answer {string} by human', async ({ world }, text: string) => {
+  await expectSummary(world, new RegExp(`human answered .*: ${escaped(text)}$`));
+});
+
+Then('the tab lists the open assumption {string} with acknowledge and reject controls', async ({ world }, text: string) => {
+  await world.taskTab.expectOpenAssumption(text);
+});
+
+When('the human clicks acknowledge', async ({ world }) => {
+  await world.taskTab.acknowledge();
+});
+
+Then('the tab lists no open assumption', async ({ world }) => {
+  await world.taskTab.expectNoOpenAssumption();
+});
+
+Then('acs show says the assumption is acknowledged by human', async ({ world }) => {
+  await expectSummary(world, /human acked /);
+});
+
+When('the human clicks reject on the assumption', async ({ world }) => {
+  world.noted.set(clickedHistory, String((await summariesOf(world)).length));
+  await world.taskTab.reject();
+});
+
+Then('acs show says the assumption is rejected by human with the note {string}', async ({ world }, note: string) => {
+  await expectSummary(world, new RegExp(`human rejected .*${escaped(note)}$`));
+});
+
+When('the human sets the priority to {int}', async ({ world }, value: number) => {
+  await world.taskTab.setPriority(value);
+});
+
+When('the human clears the priority', async ({ world }) => {
+  await world.taskTab.clearPriority();
+});
+
+Then("the task's chip shows the badge {string}", async ({ world }, badge: string) => {
+  await world.dashboard.expectBadge(world.current, badge);
+});
+
+Then("the task's chip shows no priority badge", async ({ world }) => {
+  await world.dashboard.expectNoPriorityBadge(world.current);
+});
+
+Then('acs show says the priority is {int}', async ({ world }, value: number) => {
+  await expect.poll(async () => (await world.project.show(world.current)).priority).toBe(value);
+});
+
+Then('acs show says the task has no priority', async ({ world }) => {
+  await expect.poll(async () => (await world.project.show(world.current)).priority).toBeUndefined();
+});
+
+When(
+  'the human posts the note {string} followed by a fenced code block containing {string}',
+  async ({ world }, text: string, code: string) => {
+    await world.taskTab.postNote(`${text}\n\n\`\`\`\n${code}\n\`\`\``);
+  },
+);
+
+Then(
+  'the history shows the note with a code block containing {string} and a copy control on it',
+  async ({ world }, code: string) => {
+    await world.taskTab.expectHistoryCodeBlock(code);
+  },
+);
+
+Then('acs show says the last note is by human', async ({ world }) => {
+  await expect
+    .poll(async () => (await summariesOf(world)).filter((line) => / noted on /.test(line)).at(-1), { timeout: 5000 })
+    .toMatch(/ human noted on /);
+});
+
+When('another task is created with the CLI', async ({ world }) => {
+  world.remember('Another', await world.project.createTask('Another'));
+});
+
+Then("within two seconds the new task's chip shows", async ({ world }) => {
+  await world.dashboard.expectTaskInStatusOf(world.current, 'draft', 'delivery', 2000);
+});
+
+Then('the note box still holds {string} with the caret at its end', async ({ world }, text: string) => {
+  await world.taskTab.expectNoteBoxHolds(text);
+});
+
+Then('acs show lists the move as done by human', async ({ world }) => {
+  await expectSummary(world, new RegExp(`^#\\d+ \\d{4}-\\d\\d-\\d\\d \\S+ human moved \\*\\*${world.current}\\*\\* draft → new \\(release\\)`));
+});

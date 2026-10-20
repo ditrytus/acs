@@ -8,6 +8,15 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-10-20) — ACS-170: end-to-end scenarios for the task tab of the dashboard
+
+`e2e/features/dashboard/task-tab.feature` specifies the task tab: the body,
+the moves, the notes, force, answers, assumptions, the priority, refusals
+and the caret across redraws. Each write is checked on the page and with
+`acs show`.
+
+Adopt: nothing.
+
 ## PLACEHOLDER_VERSION (2026-10-20) — ACS-169: end-to-end scenarios for the picture of the dashboard
 
 `e2e/features/dashboard/picture.feature` specifies the layered graphs, the

@@ -1,0 +1,158 @@
+Feature: The task tab
+  A selected task's tab shows the task in full and carries every action a
+  human can take on it. Each write goes through the engine as the actor
+  human, and a refusal shows the engine's own words in place.
+
+  Background:
+    Given a fixture project with the e2e profile
+    And the dashboard is open
+
+  Scenario: the tab shows the header, the body and the history
+    Given a task "Shown" whose body starts with the line "For the human", then a paragraph, a heading "Details", a list of two items, inline code, bold text and a fenced code block
+    When the human selects the task
+    Then the tab's header shows the task's emoji before its id, above the title "Shown"
+    And the paragraph under "For the human" is shown first, set apart from the rest
+    And the body shows the heading, the list, the inline code, the bold text and the code block
+    And the history lists the task's creation by human
+
+  Scenario: markup in a body is shown as text, never as elements
+    Given a task "Escaped" whose body contains the text "<b>not bold</b>"
+    When the human selects the task
+    Then the body shows the text "<b>not bold</b>" and has no bold element
+
+  Scenario: a URL in a body is a link that opens in a new tab
+    Given a task "Linky" whose body names the URL https://example.com/doc and a markdown link "the spec" to https://example.com/spec
+    When the human selects the task
+    Then the body has a link to https://example.com/doc that opens in a new tab
+    And the body has a link named "the spec" to https://example.com/spec that opens in a new tab
+
+  Scenario: the moves show as buttons in the profile's order
+    Given a task "Movable" in draft
+    When the human selects the task
+    Then the moves show the buttons release, park, drop-draft in that order
+
+  Scenario: a blocked move is disabled with the engine's reason
+    Given a task "Blocker" in draft
+    And a task "Blocked" in new that is blocked by "Blocker"
+    When the human selects "Blocked"
+    Then the start button is disabled
+    And under it the reason names "Blocker" as a blocker that is not done
+
+  Scenario: a triggered move is not a button
+    Given a task "Reviewed" in review
+    When the human selects the task
+    Then the moves show "accept-on-merge: happens by itself: pr-merged" and no button for it
+    And the moves show the buttons send-back, accept, refuse-me
+
+  Scenario: a move with an optional note sends on the click
+    Given a task "Quick" in draft
+    When the human selects the task
+    And the human clicks the release button
+    Then within two seconds the task's chip shows in the new box
+    And acs show says the task is in new, moved by human
+
+  Scenario: a move backward needs a note before it sends
+    Given a task "Back" in review
+    When the human selects the task
+    And the human clicks the send-back button
+    Then a note box opens under the button and nothing was sent
+    And acs show says the task is still in review
+    When the human types "needs tests" in the note box and sends it
+    Then acs show says the task is in in-development with the note "needs tests"
+
+  Scenario: a move that freezes or drops a task needs a note too
+    Given a task "Park me" in draft
+    When the human selects the task
+    And the human clicks the park button
+    Then a note box opens under the button and nothing was sent
+    Given a task "Drop me" in draft
+    When the human selects the task
+    And the human clicks the drop-draft button
+    Then a note box opens under the button and nothing was sent
+
+  Scenario: an optional note travels with the move
+    Given a task "Noted" in draft
+    When the human selects the task
+    And the human opens "+ note" on the release button
+    And the human types "shaped today" and clicks release
+    Then acs show says the task is in new with the note "shaped today"
+
+  Scenario: a refused move shows the engine's words under the button
+    Given a task "Refused" in review
+    When the human selects the task
+    And the human clicks the refuse-me button
+    And the human types "no longer wanted" in the note box and sends it
+    Then under the button the text contains "the check says no"
+    And acs show says the task is still in review
+    And the task's chip did not move
+
+  Scenario: force names what it skips and then moves the task
+    Given a task "Forced" in review
+    When the human selects the task
+    And the human clicks the force control beside refuse-me
+    Then a confirmation names the validator "check: checks/fail.sh"
+    When the human confirms
+    Then acs show says the task is in dropped, moved by human with force
+
+  Scenario: a deep link opens a move's note box
+    Given a task "Deep" in review
+    When the human opens the dashboard with select set to the task's id and open_move set to send-back
+    Then the task's tab is shown with the send-back note box open
+
+  Scenario: a question is answered from the tab
+    Given a task "Asker" in in-development with a developer session
+    And the developer asked "Which colour?" on the task
+    When the human selects the task
+    Then the tab shows the question "Which colour?" with an answer box and no move buttons
+    When the human types "blue" in the answer box and sends it
+    Then acs show says the task is in in-development
+    And the history has the answer "blue" by human
+
+  Scenario: an assumption is acknowledged from the tab
+    Given a task "Assumer" in in-development with a developer session
+    And the developer assumed "the port is free" on the task
+    When the human selects the task
+    Then the tab lists the open assumption "the port is free" with acknowledge and reject controls
+    When the human clicks acknowledge
+    Then the tab lists no open assumption
+    And acs show says the assumption is acknowledged by human
+
+  Scenario: a rejection needs a note before it sends
+    Given a task "Assumer" in in-development with a developer session
+    And the developer assumed "the port is free" on the task
+    When the human selects the task
+    And the human clicks reject on the assumption
+    Then a note box opens and nothing was sent
+    When the human types "it is taken" in the note box and sends it
+    Then acs show says the assumption is rejected by human with the note "it is taken"
+
+  Scenario: the priority is set and cleared from the tab
+    Given a task "Ranked"
+    When the human selects the task
+    And the human sets the priority to 1
+    Then the task's chip shows the badge "P1"
+    And acs show says the priority is 1
+    When the human clears the priority
+    Then the task's chip shows no priority badge
+    And acs show says the task has no priority
+
+  Scenario: a note posted from the tab renders as markdown with a copy button on its code block
+    Given a task "Noted"
+    When the human selects the task
+    And the human posts the note "run this:" followed by a fenced code block containing "acs list"
+    Then the history shows the note with a code block containing "acs list" and a copy control on it
+    And acs show says the last note is by human
+
+  Scenario: typing in a note box survives a redraw
+    Given a task "Typing"
+    When the human selects the task
+    And the human types "half a sent" in the task's note box
+    And another task is created with the CLI
+    Then within two seconds the new task's chip shows
+    And the note box still holds "half a sent" with the caret at its end
+
+  Scenario: every write is recorded as the actor human
+    Given a task "Actor" in draft
+    When the human selects the task
+    And the human clicks the release button
+    Then acs show lists the move as done by human
