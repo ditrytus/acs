@@ -99,8 +99,34 @@ export class DependencyViewPage {
     await expect(this.chip(taskId)).toHaveCount(0);
   }
 
-  async toggle(label: string): Promise<void> {
-    await this.page.getByLabel(label, { exact: true }).check();
+  async clickFinished(button: string): Promise<void> {
+    await this.page.locator(`#finished-${button}`).click();
+  }
+
+  async setFinished(hops: number): Promise<void> {
+    await this.page.locator('#finished-hops').fill(String(hops));
+  }
+
+  async clearFinished(): Promise<void> {
+    await this.page.locator('#finished-hops').fill('');
+  }
+
+  async leaveFinished(): Promise<void> {
+    await this.page.locator('#finished-hops').blur();
+  }
+
+  async expectFinishedShows(value: string): Promise<void> {
+    await expect(this.page.locator('#finished-hops')).toHaveValue(value);
+  }
+
+  expectAddressFinished(value: string): void {
+    expect(new URL(this.page.url()).searchParams.get('finished')).toBe(value);
+  }
+
+  async expectFinishedControlOffered(offered: boolean): Promise<void> {
+    const control = this.page.locator('#finished-control');
+    if (offered) await expect(control).toBeVisible();
+    else await expect(control).toBeHidden();
   }
 
   async expectToggleOffered(label: string, offered: boolean): Promise<void> {

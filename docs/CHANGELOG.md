@@ -8,6 +8,12 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-10-21) — ACS-174: finished tasks within N hops in the dependency view
+
+In the dependency view, the `show finished` toggle becomes `finished within [N] hops`, with the buttons `none` and `all`. A finished task shows, muted, when it lies within N hops of open work, through finished tasks; a dropped task never shows. The default is 1, which is the earlier picture. The choice is kept in the browser and in the `finished=` parameter of the address. Restart `acs dashboard` and reload the page.
+
+Adopt: nothing.
+
 ## PLACEHOLDER_VERSION (2026-10-21) — ACS-173: boxes by labels in the dependency view
 
 In the dependency view, a row `group by` lets the human pick label names in an order. The graph then nests the chips in titled boxes, one box for each value, box inside box in that order. The order is kept in the browser and in the `group=` parameter of the address, and it works with the label filter. Restart `acs dashboard` and reload the page.

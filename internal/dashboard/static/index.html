@@ -27,10 +27,13 @@
       <button type="button" data-view="dependencies" aria-pressed="true">dependencies</button>
       <button type="button" data-view="workflows" aria-pressed="false">workflows</button>
     </span>
-    <label id="show-finished" class="show-finished">
-      <input type="checkbox" id="show-finished-toggle">
-      show finished
-    </label>
+    <span id="finished-control" class="finished-control" role="group" aria-label="finished tasks">
+      <label for="finished-hops">finished within</label>
+      <input type="number" id="finished-hops" min="0" step="1" value="1">
+      hops
+      <button type="button" id="finished-none">none</button>
+      <button type="button" id="finished-all">all</button>
+    </span>
     <label id="all-deps" class="all-deps" hidden>
       <input type="checkbox" id="all-deps-toggle">
       all dependencies

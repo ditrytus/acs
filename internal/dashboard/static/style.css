@@ -262,7 +262,7 @@ body {
 }
 
 .all-deps,
-.show-finished {
+.finished-control {
   display: flex;
   align-items: center;
   gap: 0.35em;
@@ -270,7 +270,9 @@ body {
 }
 
 .all-deps[hidden],
-.show-finished[hidden] { display: none; }
+.finished-control[hidden] { display: none; }
+
+.finished-control input { width: 4.5em; }
 
 .view-switch {
   display: flex;

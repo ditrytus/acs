@@ -20,12 +20,30 @@ export function statusOf(workflows, task) {
   return wf && wf.statuses.find((s) => s.name === task.column);
 }
 
+// FINISHED_ALL is the value of the finished choice that draws every finished
+// task. The other values are whole numbers of hops, 0 or more.
+export const FINISHED_ALL = "all";
+
+// DEFAULT_FINISHED is the finished choice of a page with none stored.
+export const DEFAULT_FINISHED = 1;
+
+// parseFinished returns the finished choice that text names: a whole number
+// of hops, or FINISHED_ALL. It returns null for any other text.
+export function parseFinished(text) {
+  if (text === FINISHED_ALL) return FINISHED_ALL;
+  if (typeof text === "string" && /^\d+$/.test(text.trim())) return Number(text);
+  return null;
+}
+
 // dependencyNodes returns the tasks the dependency view draws, each as
 // {task, category, muted}, in the order of tasks. matches says which tasks
 // pass the label filter. A task that is not final is a node. A final task is
-// a node, muted, when showFinished is set, or when a direct dependency or
-// dependent of it is a node that is not final. A dropped task never is.
-export function dependencyNodes({ tasks, workflows, matches, showFinished }) {
+// a node, muted, when finished is FINISHED_ALL, or when some path of at most
+// finished edges joins it to a task that is not final and every task between
+// is a final task that is a node by the same rule: a breadth-first walk from
+// the open tasks over dependencies in both directions, through final tasks
+// only. A dropped task never is a node, and the walk does not pass through it.
+export function dependencyNodes({ tasks, workflows, matches, finished }) {
   const info = new Map();
   for (const task of tasks) {
     if (!matches(task)) continue;
@@ -34,15 +52,33 @@ export function dependencyNodes({ tasks, workflows, matches, showFinished }) {
     if (final && status.name === DROPPED_STATUS) continue;
     info.set(task.id, { task, category: status ? status.category : task.category, final });
   }
-  const open = new Set([...info.values()].filter((n) => !n.final).map((n) => n.task.id));
+  const neighbours = new Map([...info.keys()].map((id) => [id, new Set()]));
+  for (const [id, node] of info) {
+    for (const other of relatedIds(node.task)) {
+      if (!info.has(other)) continue;
+      neighbours.get(id).add(other);
+      neighbours.get(other).add(id);
+    }
+  }
+  const reached = new Set();
+  let frontier = [...info.values()].filter((n) => !n.final).map((n) => n.task.id);
+  const limit = finished === FINISHED_ALL ? Infinity : finished;
+  for (let depth = 1; depth <= limit && frontier.length > 0; depth++) {
+    const next = [];
+    for (const id of frontier) {
+      for (const other of neighbours.get(id)) {
+        const node = info.get(other);
+        if (!node || !node.final || reached.has(other)) continue;
+        reached.add(other);
+        next.push(other);
+      }
+    }
+    frontier = next;
+  }
   const nodes = [];
   for (const node of info.values()) {
-    if (!node.final) {
-      nodes.push({ ...node, muted: false });
-      continue;
-    }
-    const touches = [...relatedIds(node.task)].some((id) => open.has(id));
-    if (showFinished || touches) nodes.push({ ...node, muted: true });
+    if (!node.final) nodes.push({ ...node, muted: false });
+    else if (finished === FINISHED_ALL || reached.has(node.task.id)) nodes.push({ ...node, muted: true });
   }
   return nodes;
 }

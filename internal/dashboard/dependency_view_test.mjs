@@ -4,7 +4,7 @@
 // see TestDependencyView, which shells out to it.
 
 import assert from "node:assert/strict";
-import { dependencyEdges, dependencyNodes, elkGraph, layoutResult, layoutSignature, pathData, readingOrder } from "./static/dependency_view.js";
+import { dependencyEdges, dependencyNodes, elkGraph, layoutResult, layoutSignature, parseFinished, pathData, readingOrder } from "./static/dependency_view.js";
 
 const workflows = [
   {
@@ -33,37 +33,71 @@ const ids = (nodes) => nodes.map((n) => n.task.id);
     task("C", "done"),
     task("D", "dropped", { blocks: ["A"] }),
   ];
-  const nodes = dependencyNodes({ tasks, workflows, matches: all, showFinished: false });
+  const nodes = dependencyNodes({ tasks, workflows, matches: all, finished: 1 });
   assert.deepEqual(ids(nodes), ["A", "B"]);
   assert.equal(nodes[0].muted, false);
   assert.equal(nodes[1].muted, true);
   assert.equal(nodes[1].category, "done");
 }
 
-// show finished adds every done task, never a dropped one
+// "all" adds every done task, never a dropped one
 {
   const tasks = [task("A", "draft"), task("C", "done"), task("D", "dropped")];
-  const nodes = dependencyNodes({ tasks, workflows, matches: all, showFinished: true });
+  const nodes = dependencyNodes({ tasks, workflows, matches: all, finished: "all" });
   assert.deepEqual(ids(nodes), ["A", "C"]);
 }
 
 // two done tasks that only touch each other stay out
 {
   const tasks = [task("B", "done", { blocks: ["C"] }), task("C", "done", { blocked_by: ["B"] })];
-  assert.deepEqual(ids(dependencyNodes({ tasks, workflows, matches: all, showFinished: false })), []);
+  assert.deepEqual(ids(dependencyNodes({ tasks, workflows, matches: all, finished: 1 })), []);
 }
+
+// the finished choice counts hops through final tasks, in both directions,
+// and neither draws nor crosses a dropped task
+{
+  const tasks = [
+    task("A", "draft"),
+    task("B", "done", { blocks: ["A"] }),
+    task("C", "done", { blocks: ["B"] }),
+    task("D", "done", { blocks: ["C"] }),
+    task("E", "done", { blocked_by: ["A"] }),
+    task("G", "dropped", { blocks: ["A"] }),
+    task("H", "done", { blocks: ["G"] }),
+    task("Z", "done"),
+  ];
+  const at = (finished) => ids(dependencyNodes({ tasks, workflows, matches: all, finished }));
+  assert.deepEqual(at(0), ["A"]);
+  assert.deepEqual(at(1), ["A", "B", "E"]);
+  assert.deepEqual(at(2), ["A", "B", "C", "E"]);
+  assert.deepEqual(at(3), ["A", "B", "C", "D", "E"]);
+  assert.deepEqual(at("all"), ["A", "B", "C", "D", "E", "H", "Z"]);
+}
+
+// a final task cut off by the label filter is not walked through
+{
+  const tasks = [task("A", "draft"), task("B", "done", { blocks: ["A"] }), task("C", "done", { blocks: ["B"] })];
+  const matches = (t) => t.id !== "B";
+  assert.deepEqual(ids(dependencyNodes({ tasks, workflows, matches, finished: 5 })), ["A"]);
+}
+
+// parseFinished reads a whole number or the word all, nothing else
+assert.equal(parseFinished("0"), 0);
+assert.equal(parseFinished("12"), 12);
+assert.equal(parseFinished("all"), "all");
+for (const bad of ["", "-1", "1.5", "x", null, undefined]) assert.equal(parseFinished(bad), null);
 
 // the label filter decides, for every task
 {
   const tasks = [task("A", "draft"), task("B", "draft")];
-  const nodes = dependencyNodes({ tasks, workflows, matches: (t) => t.id === "A", showFinished: false });
+  const nodes = dependencyNodes({ tasks, workflows, matches: (t) => t.id === "A", finished: 1 });
   assert.deepEqual(ids(nodes), ["A"]);
 }
 
 // a task in an interrupt takes the category of the column it is drawn in
 {
   const tasks = [task("A", "parked", { status: "awaiting-decision" })];
-  const [node] = dependencyNodes({ tasks, workflows, matches: all, showFinished: false });
+  const [node] = dependencyNodes({ tasks, workflows, matches: all, finished: 1 });
   assert.equal(node.category, "frozen");
 }
 
@@ -75,7 +109,7 @@ const ids = (nodes) => nodes.map((n) => n.task.id);
     task("C", "draft", { awaited_by: ["B"] }),
     task("X", "draft", { blocked_by: ["GONE"] }),
   ];
-  const nodes = dependencyNodes({ tasks, workflows, matches: all, showFinished: false });
+  const nodes = dependencyNodes({ tasks, workflows, matches: all, finished: 1 });
   assert.deepEqual(dependencyEdges(nodes), [
     { from: "A", to: "B", kind: "blocks" },
     { from: "A", to: "B", kind: "stacked" },
@@ -86,7 +120,7 @@ const ids = (nodes) => nodes.map((n) => n.task.id);
 // the ELK graph: a blocks edge goes east-out to west, any other east-out to east-in
 {
   const tasks = [task("A", "draft"), task("B", "draft"), task("C", "draft")];
-  const nodes = dependencyNodes({ tasks, workflows, matches: all, showFinished: false });
+  const nodes = dependencyNodes({ tasks, workflows, matches: all, finished: 1 });
   const edges = [
     { from: "A", to: "B", kind: "blocks" },
     { from: "A", to: "C", kind: "after" },
