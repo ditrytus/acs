@@ -1,5 +1,6 @@
 import { test as base, createBdd } from 'playwright-bdd';
 import { DashboardPage, type Point } from './dashboard-page.ts';
+import { DependencyViewPage } from './dependency-view-page.ts';
 import { TaskTabPage } from './task-tab-page.ts';
 import { Project } from './project.ts';
 
@@ -9,6 +10,7 @@ export interface World {
   project: Project;
   dashboard: DashboardPage;
   taskTab: TaskTabPage;
+  dependencyView: DependencyViewPage;
   dashboardUrl: () => Promise<string>;
   tasks: Map<string, string>;
   // current is the id of the task that "the task" names: the last one a
@@ -30,6 +32,7 @@ export const test = base.extend<{ world: World }>({
       project,
       dashboard: new DashboardPage(page),
       taskTab: new TaskTabPage(page),
+      dependencyView: new DependencyViewPage(page),
       dashboardUrl: async () => (url ??= await project.startDashboard()),
       tasks: new Map(),
       current: '',

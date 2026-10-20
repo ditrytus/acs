@@ -28,6 +28,16 @@ import { emojiPrefix } from "./emoji_prefix.js";
 import { applyDoneSelection, renderDoneList } from "./done_list.js";
 import { keepFocus, keyFocus } from "./focus_keeper.js";
 import { appendRejectControl, rejectKey } from "./assumption_actions.js";
+import {
+  dependencyEdges,
+  dependencyNodes,
+  elkGraph,
+  layoutResult,
+  layoutSignature,
+  pathData,
+  readingOrder,
+  statusOf,
+} from "./dependency_view.js";
 import { clearDrawnArrows, dependencyPairs, dependencyPath, landingOffsets, relatedIds, relationRows } from "./dependency_overlay.js";
 import { readCollapsedWorkflows, isWorkflowCollapsed, toggleCollapsedWorkflow } from "./workflow_collapse.js";
 import { attachCopyButtons, browserCopyEnv } from "./copy_button.js";
@@ -59,6 +69,12 @@ const state = {
   selectedId: null,
   selectedTask: null, // the full `GET /api/tasks/{id}` view of selectedId, once loaded
   allDeps: false,
+  view: "dependencies", // "dependencies" or "workflows": which picture #graphs draws
+  showFinished: false, // the dependency view draws every finished task, not only those that touch open work
+  viewChanged: false, // the next render follows a switch of view, so no chip glides to its new place
+  depView: null, // what the dependency view last drew: {nodes, edges, canvas, svg, sizes, signature}
+  depLayout: null, // the last layout ELK returned: {signature, width, height, positions, paths}
+  pendingReveal: null, // a task id whose chip scrolls into view once the layout places it
   openDone: new Set(), // names of done statuses whose list the human opened
   rightTab: "needs", // what the right column shows: "needs" or "task" (ACS-146)
 
@@ -160,7 +176,7 @@ function applyDeepLinkOverride() {
   const select = q.get("select");
   if (!select || !state.tasksById.has(select)) return;
   selectTask(select, { toggle: false });
-  chipElementById(select)?.scrollIntoView({ block: "center" });
+  revealChip(select, { block: "center" });
   if (q.get("open_move")) {
     ui.noteFor = actionKey(select, q.get("open_move"));
     ui.noteText = "";
@@ -511,7 +527,8 @@ function renderNow() {
   renderNeedsYou();
   renderTaskTab();
   renderEventFilters();
-  playFlip(oldRects);
+  if (state.view === "workflows" && !state.viewChanged) playFlip(oldRects);
+  state.viewChanged = false;
 }
 
 // redrawGraphArea rebuilds the graphs (which includes the selected chip's
@@ -529,6 +546,7 @@ function redrawGraphAreaNow() {
   applySelection();
   renderAllTransitionOverlays();
   drawDependencyOverlay();
+  highlightDependencyEdges();
   updateSelectionNote();
 }
 
@@ -582,6 +600,7 @@ function renderHeader() {
     counts.appendChild(pill);
   }
 
+  renderViewControls();
   renderLegend();
   renderLabelFilter();
   updateAttention();
@@ -1073,6 +1092,12 @@ function agentByName(name) {
 
 function renderGraphs() {
   const root = document.getElementById("graphs");
+  root.dataset.view = state.view;
+  if (state.view === "dependencies") {
+    renderDependencyGraph(root);
+    return;
+  }
+  state.depView = null;
   root.innerHTML = "";
   const ordered = orderedWorkflows();
   ordered.forEach((wf) => {
@@ -1266,11 +1291,16 @@ function renderCollapsedStatus(status, tasks) {
   });
 }
 
-function renderChip(task, status) {
+// renderChip builds task's chip. With opts.flow, as in the dependency view,
+// the chip also names the task's workflow and status on a line of its own,
+// carries the status's category in data-category, and, with opts.muted, is
+// drawn muted.
+function renderChip(task, status, opts = {}) {
   const chip = document.createElement("button");
   chip.type = "button";
-  chip.className = "chip";
+  chip.className = opts.muted ? "chip muted" : "chip";
   chip.dataset.chipId = task.id;
+  if (opts.category) chip.dataset.category = opts.category;
   chip.setAttribute("aria-pressed", String(task.id === state.selectedId));
 
   const id = document.createElement("span");
@@ -1283,6 +1313,13 @@ function renderChip(task, status) {
   title.textContent = task.title;
   title.title = task.title;
   chip.appendChild(title);
+
+  if (opts.flow) {
+    const flow = document.createElement("span");
+    flow.className = "chip-flow";
+    flow.append(textEl("span", task.workflow, "chip-workflow"), " \u00b7 ", textEl("span", task.column, "chip-status"));
+    chip.appendChild(flow);
+  }
 
   const badges = document.createElement("span");
   badges.className = "chip-badges";
@@ -1569,6 +1606,7 @@ function cssAttrEscape(value) {
 function drawDependencyOverlay() {
   const graphsEl = document.getElementById("graphs");
   const svg = document.getElementById("dependency-overlay");
+  if (!svg) return; // the dependency view draws its own arrows
   svg.setAttribute("width", graphsEl.scrollWidth);
   svg.setAttribute("height", graphsEl.scrollHeight);
   clearDrawnArrows(svg);
@@ -1594,6 +1632,222 @@ function drawDependencyOverlay() {
     path.setAttribute("marker-end", red ? "url(#dep-arrow-blocks)" : "url(#dep-arrow)");
     svg.appendChild(path);
   }
+}
+
+// --- the dependency view (D47) --------------------------------------------
+//
+// One graph of every shown task as a chip, left to right as a timeline, laid
+// out by ELK ([dependencyNodes], [dependencyEdges], [elkGraph]:
+// static/dependency_view.js). ELK runs in a web worker from the two files
+// under static/vendor/. The page measures the chips, hands ELK their sizes,
+// then places each chip absolutely where ELK says and draws each arrow as one
+// SVG path. A chip changes size only when its text changes, so an ELK run
+// follows only a change of the nodes, the arrows or a chip's size
+// ([layoutSignature]); any other redraw, a selection for one, reuses the
+// last layout.
+
+const VIEW_STORAGE_KEY = "acs-dashboard-view";
+const VIEWS = ["dependencies", "workflows"];
+
+// readViewChoice returns the view the page opens on: the "view" parameter of
+// the address, else the stored choice, else the dependency view.
+function readViewChoice() {
+  const fromURL = new URLSearchParams(location.search).get("view");
+  if (VIEWS.includes(fromURL)) return fromURL;
+  try {
+    const stored = localStorage.getItem(VIEW_STORAGE_KEY);
+    if (VIEWS.includes(stored)) return stored;
+  } catch {
+    // a private window or blocked storage: the default stands.
+  }
+  return "dependencies";
+}
+
+// setView switches the picture: the choice goes to the storage and to the
+// "view" parameter of the address (history.replaceState, like "label"), and
+// the page redraws.
+function setView(view) {
+  if (!VIEWS.includes(view) || view === state.view) return;
+  state.view = view;
+  state.viewChanged = true;
+  try {
+    localStorage.setItem(VIEW_STORAGE_KEY, view);
+  } catch {
+    // a private window or blocked storage: the choice just does not survive a reload.
+  }
+  const url = new URL(location.href);
+  url.searchParams.set("view", view);
+  history.replaceState(null, "", url);
+  render();
+}
+
+// renderViewControls shows which view is on, and the controls of that view
+// alone: "show finished" belongs to the dependency view, "all dependencies"
+// to the workflow view.
+function renderViewControls() {
+  document.querySelectorAll("#view-switch button[data-view]").forEach((btn) => {
+    btn.setAttribute("aria-pressed", String(btn.dataset.view === state.view));
+  });
+  const dependencies = state.view === "dependencies";
+  document.getElementById("show-finished").hidden = !dependencies;
+  document.getElementById("show-finished-toggle").checked = state.showFinished;
+  document.getElementById("all-deps").hidden = dependencies;
+}
+
+let elk = null;
+
+// elkInstance returns the page's one ELK, started on first use.
+function elkInstance() {
+  elk ??= new ELK({ workerUrl: "/vendor/elk-worker.min.js" });
+  return elk;
+}
+
+// renderDependencyGraph rebuilds #graphs as the dependency view: the chips
+// at the places of the last layout, the arrows in an <svg>, then the layout
+// itself ([settleDependencyLayout]). The scroll of the pane stays.
+function renderDependencyGraph(root) {
+  const { scrollTop, scrollLeft } = root;
+  root.innerHTML = "";
+
+  const nodes = dependencyNodes({
+    tasks: state.tasks,
+    workflows: state.workflows,
+    matches: (t) => taskMatchesLabelFilter(t, state.labelFilter),
+    showFinished: state.showFinished,
+  });
+  const edges = dependencyEdges(nodes);
+
+  const canvas = document.createElement("div");
+  canvas.id = "dependency-graph";
+  canvas.className = "dependency-graph";
+  canvas.dataset.layout = "pending";
+
+  const svg = document.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("id", "dependency-edges");
+  svg.setAttribute("aria-hidden", "true");
+  svg.appendChild(dependencyMarkerDefs());
+  canvas.appendChild(svg);
+
+  for (const node of nodes) {
+    canvas.appendChild(
+      renderChip(node.task, statusOf(state.workflows, node.task), {
+        flow: true,
+        category: node.category,
+        muted: node.muted,
+      })
+    );
+  }
+  root.appendChild(canvas);
+
+  const view = { nodes, edges, canvas, svg, sizes: new Map(), signature: "" };
+  state.depView = view;
+  if (state.depLayout) {
+    canvas.style.width = `${state.depLayout.width}px`;
+    canvas.style.height = `${state.depLayout.height}px`;
+  }
+  root.scrollTop = scrollTop;
+  root.scrollLeft = scrollLeft;
+  settleDependencyLayout(view);
+  root.scrollTop = scrollTop;
+  root.scrollLeft = scrollLeft;
+  updateLabelFilterHiddenCount();
+}
+
+// settleDependencyLayout measures view's chips. With the same signature as
+// the last layout, it places the chips from that layout at once. Otherwise
+// it places the chips the last layout knows, hides the others and asks ELK
+// for a new layout, after a short wait over a burst of events.
+function settleDependencyLayout(view) {
+  for (const chip of view.canvas.querySelectorAll(".chip[data-chip-id]")) {
+    view.sizes.set(chip.dataset.chipId, { width: chip.offsetWidth, height: chip.offsetHeight });
+  }
+  view.signature = layoutSignature(view.nodes, view.edges, view.sizes);
+  if (state.depLayout && state.depLayout.signature === view.signature) {
+    paintDependencyLayout(view, state.depLayout);
+    return;
+  }
+  paintDependencyLayout(view, null);
+  scheduleDependencyLayout();
+}
+
+const scheduleDependencyLayout = debounce(() => {
+  const view = state.depView;
+  if (!view) return;
+  const signature = view.signature;
+  const graph = elkGraph(view.nodes, view.edges, view.sizes);
+  elkInstance()
+    .layout(graph)
+    .then((result) => {
+      state.depLayout = { signature, ...layoutResult(result, view.edges) };
+      const current = state.depView;
+      if (current && current.signature === signature) paintDependencyLayout(current, state.depLayout);
+    })
+    .catch((err) => {
+      console.error("acs dashboard: the dependency layout failed", err);
+      if (state.depView) state.depView.canvas.dataset.layout = "failed";
+    });
+}, 30);
+
+// paintDependencyLayout places each chip of view at its position in layout
+// and draws the arrows; layout is null, or a layout of other chips, while ELK
+// works: the chips it has no place for stay hidden, and no arrow is drawn.
+function paintDependencyLayout(view, layout) {
+  const exact = layout !== null && layout.signature === view.signature;
+  const known = layout || state.depLayout;
+  if (known) {
+    view.canvas.style.width = `${known.width}px`;
+    view.canvas.style.height = `${known.height}px`;
+    view.svg.setAttribute("width", known.width);
+    view.svg.setAttribute("height", known.height);
+  }
+  for (const chip of view.canvas.querySelectorAll(".chip[data-chip-id]")) {
+    const pos = known && known.positions.get(chip.dataset.chipId);
+    chip.style.visibility = pos ? "" : "hidden";
+    if (pos) {
+      chip.style.left = `${pos.x}px`;
+      chip.style.top = `${pos.y}px`;
+    }
+  }
+  for (const el of Array.from(view.svg.querySelectorAll("path[data-from]"))) el.remove();
+  if (exact) {
+    view.edges.forEach((edge, i) => {
+      const path = document.createElementNS(SVG_NS, "path");
+      path.dataset.from = edge.from;
+      path.dataset.to = edge.to;
+      path.dataset.kind = edge.kind;
+      path.setAttribute("d", pathData(layout.paths[i]));
+      view.svg.appendChild(path);
+    });
+  }
+  view.canvas.dataset.layout = exact ? "done" : "pending";
+  highlightDependencyEdges();
+  if (exact && state.pendingReveal) {
+    const id = state.pendingReveal;
+    state.pendingReveal = null;
+    chipElementById(id)?.scrollIntoView({ block: "center" });
+  }
+}
+
+// highlightDependencyEdges marks the arrows of the selected task, as the
+// overlay of the workflow view does: they stand out, the rest stay quiet.
+function highlightDependencyEdges() {
+  const svg = document.getElementById("dependency-edges");
+  if (!svg) return;
+  for (const path of svg.querySelectorAll("path[data-from]")) {
+    const on = state.selectedId && (path.dataset.from === state.selectedId || path.dataset.to === state.selectedId);
+    path.classList.toggle("highlight", Boolean(on));
+    path.setAttribute("marker-end", on ? "url(#dep-arrow)" : "url(#edge-arrow)");
+  }
+}
+
+// revealChip scrolls id's chip into view. In the dependency view the chip
+// has a place only once ELK has laid out, so it waits for that.
+function revealChip(id, opts) {
+  if (state.view === "dependencies" && state.depView?.canvas.dataset.layout !== "done") {
+    state.pendingReveal = id;
+    return;
+  }
+  chipElementById(id)?.scrollIntoView(opts);
 }
 
 // --- workflow transition arrows ------------------------------------------
@@ -2575,8 +2829,7 @@ function renderAssumptionText(a) {
 // column item's task tab replaces the column's own list.
 function focusTask(id) {
   selectTask(id, { toggle: false });
-  const chip = chipElementById(id);
-  if (chip) chip.scrollIntoView({ behavior: "smooth", block: "center" });
+  revealChip(id, { behavior: "smooth", block: "center" });
 }
 
 function renderQuestionItem(q) {
@@ -3094,6 +3347,10 @@ function connectStream() {
 // Escape deselects -----------------------------------------------------
 
 function orderedChipIds() {
+  if (state.view === "dependencies" && state.depLayout) {
+    const shown = new Set((state.depView?.nodes || []).map((n) => n.task.id));
+    return readingOrder(state.depLayout.positions).filter((id) => shown.has(id));
+  }
   return Array.from(document.querySelectorAll(".chip[data-chip-id]")).map((el) => el.dataset.chipId);
 }
 
@@ -3146,6 +3403,13 @@ function wireControls() {
     state.allDeps = e.target.checked;
     drawDependencyOverlay();
   });
+  document.querySelectorAll("#view-switch button[data-view]").forEach((btn) => {
+    btn.addEventListener("click", () => setView(btn.dataset.view));
+  });
+  document.getElementById("show-finished-toggle").addEventListener("change", (e) => {
+    state.showFinished = e.target.checked;
+    redrawGraphArea();
+  });
   document.getElementById("clear-selection").addEventListener("click", () => {
     selectTask(null, { toggle: false });
   });
@@ -3176,6 +3440,7 @@ function debounce(fn, ms) {
 }
 
 applyThemeOverride();
+state.view = readViewChoice();
 state.labelFilter = readLabelFilterFromURL();
 wireControls();
 renderNotifyToggle();

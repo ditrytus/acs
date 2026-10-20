@@ -9,6 +9,7 @@ Feature: The board
     Given an empty project
     When the human creates a task "x"
     And the human opens the dashboard
+    And the human switches the view to workflows
     Then the dashboard shows "x" in draft
     When the human moves "x" to new on the dashboard
     Then acs show says "x" is in new

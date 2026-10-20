@@ -2,7 +2,7 @@
 
 `acs dashboard [--port N] [--open] [--no-reexec]` starts a small HTTP server for one project. It is for the human only. This page lists the API in full. See [the command reference](command-reference.md#acs-dashboard) for the command itself.
 
-`GET /` serves the page: the workflow drawn as a layered graph, each task a chip inside its status, live over one event stream. A click on a chip selects it and shows its task tab in the column on the right: the full detail of the task, with every action on it. The column's other tab, "Needs you", lists what wants the human across the whole project. It also gets the human's attention: a count on the tab, a notification, and a panel with the full event stream — see [Attention and the stream](#attention-and-the-stream). See [img/dashboard-picture-light-1600.png](img/dashboard-picture-light-1600.png) for the picture alone, and [img/dashboard-acting-light-1600.png](img/dashboard-acting-light-1600.png) for a task selected with its task tab shown.
+`GET /` serves the page. It opens on the [dependency view](#the-dependency-view): the board as one graph of what blocks what. The workflow view is a switch away: the workflow drawn as a layered graph, each task a chip inside its status, live over one event stream. A click on a chip selects it and shows its task tab in the column on the right: the full detail of the task, with every action on it. The column's other tab, "Needs you", lists what wants the human across the whole project. It also gets the human's attention: a count on the tab, a notification, and a panel with the full event stream — see [Attention and the stream](#attention-and-the-stream). See [img/dashboard-picture-light-1600.png](img/dashboard-picture-light-1600.png) for the picture alone, and [img/dashboard-acting-light-1600.png](img/dashboard-acting-light-1600.png) for a task selected with its task tab shown.
 
 ![The dashboard's picture: two workflows, each a layered graph of status boxes with task chips inside them, a shelf of frozen statuses below the path, and collapsed done/dropped counts.](img/dashboard-picture-light-1600.png)
 
@@ -96,7 +96,7 @@ An unknown task gives status 404, the same as `GET /api/tasks/{id}`; this never 
 
 ### `GET /`
 
-The page: the project's own workflows, each drawn as a layered graph, with every task a chip inside its status box (see `layers` and `shelf` above, and `column` on `GET /api/tasks`), the moves a selected task can do, and the right column with its "Needs you" and task tabs — see [Acting on the page](#acting-on-the-page). It holds the stream of `GET /api/stream` open and redraws what changed. Plain HTML, CSS and one ES module (`/app.js`, `/style.css`), embedded in the binary; no build step and no vendored library.
+The page. It draws one of two views: the [dependency view](#the-dependency-view), which is the default, or the workflow view. The workflow view draws the project's own workflows, each as a layered graph, with every task a chip inside its status box (see `layers` and `shelf` above, and `column` on `GET /api/tasks`). The page also has the moves a selected task can do, and the right column with its "Needs you" and task tabs — see [Acting on the page](#acting-on-the-page). It holds the stream of `GET /api/stream` open and redraws what changed. Plain HTML, CSS and one ES module (`/app.js`, `/style.css`), embedded in the binary, with the two files of ELK under `/vendor/` (see [The dependency view](#the-dependency-view)); no build step.
 
 A handful of query parameters, each read-only — none of them ever sends a write of its own, only a human's own later click does:
 
@@ -104,6 +104,7 @@ A handful of query parameters, each read-only — none of them ever sends a writ
 - `?select=ID` selects a task once the first load finishes and shows its task tab, as if its chip had been clicked.
 - `&open_move=NAME`, with `select`, opens the note box of transition `NAME` of the selected task, as if its "+ note" or "note…" control had been clicked.
 - `&events=1` opens the event panel, as if the bar at the bottom had been clicked; `&expand_event=SEQ`, with it, also opens that event's own output, as if its own row had been clicked.
+- `?view=dependencies` or `?view=workflows` chooses the picture. The page also writes it back to the URL when the human switches the view — see [The dependency view](#the-dependency-view).
 - `&label=NAME:V1,V2` (repeatable, one per name) is the label filter's own selection — see [Label filter](#label-filter) below. Unlike the others, the page writes it back to the URL itself, with `history.replaceState`, on every change the human makes to it; it is not a plain deep link, only its initial read is.
 
 ## Acting on the page
@@ -135,6 +136,22 @@ A write's own answer decides what the page shows: success reloads every list and
 ![The "Needs you" column: a session waiting for input in its own window, an unwatched agent, two open questions with answer boxes, tasks in the human's own statuses with their move buttons, and an open assumption with "acknowledge".](img/dashboard-needs-you-light-1600.png)
 
 ![The task tab on a task: its body, a blocked-by link, its session, its move buttons, an open assumption, the priority control, notes, and its history.](img/dashboard-drawer-light-1600.png)
+
+## The dependency view
+
+The page opens on the dependency view. It draws the tasks as chips in one graph, left to right as a timeline, and the dependencies as arrows. Nothing in it is new on the server: the page builds the graph from `GET /api/tasks` and `GET /api/workflows`.
+
+**The switch.** The header has the control `view: dependencies | workflows`. The choice is kept in the browser (localStorage, guarded like the other choices) and in the `view=dependencies|workflows` parameter of the address, which the page reads on load and writes with `history.replaceState`, like `label=`. The parameter wins over the stored choice. With neither, the page opens on the dependency view. The `all dependencies` toggle belongs to the workflow view: the dependency view hides it and always draws every arrow.
+
+**The nodes.** The graph has a chip for each task that passes the label filter and is not in a final status. A task in a final status shows, muted, in two cases: it is a direct dependency or dependent of a chip that is not final, or the header control `show finished` is on. A dropped task never shows: the page counts a task as dropped when its status is final and named `dropped`. The chip is the chip of the workflow view with one more line: the name of the workflow and the name of the status, drawn under the status that the workflow view draws the chip in. The attribute `data-category` of the chip holds the category of that status, and four colours follow it: `todo`, `active`, `frozen` and `done`.
+
+**The edges.** One arrow for each pair of the overlay with every dependency: a `blocks` arrow from the blocker to the blocked task, an `after` arrow from the earlier task to the later one, and a `stacked` arrow from the base to the stacked task. A pair with an end that is not a node has no arrow. A `blocks` arrow leaves the right edge of the first chip and lands on the left edge of the second. An `after` arrow and a `stacked` arrow leave the right edge of the first chip and land on the right edge of the second. The arrows have right angles only. The arrows of the selected task stand out.
+
+**The timeline.** A layer is a column of chips. A blocker is in a layer before the layer of the task it blocks. A task that finishes after another, or is stacked on it, is in a later layer, so its right edge is right of the other right edge. Layers do not overlap, so this holds whatever the width of the chips.
+
+**ELK.** The Eclipse Layout Kernel (`elkjs` 0.9.3, licence EPL-2.0) gives the places and the routes. The page runs it in a web worker, from `/vendor/elk-api.js` and `/vendor/elk-worker.min.js`: the layered algorithm, direction `RIGHT`, orthogonal edge routing. Each chip has three ports on fixed sides: west, for arrows that land from a blocker; east, for arrows that leave; and a second east port, for arrows that land from an earlier task or a base. The page measures the chips, sends their sizes to ELK, and places each chip absolutely where ELK says. It draws each arrow as one SVG path. Rendering is the page's own: ELK draws nothing. A chip changes size only when its text changes, so ELK runs again only when the nodes, the arrows or a chip's size change. A selection reuses the last layout.
+
+**What stays the same.** A click on a chip selects it. The right column, the tabs, Needs you, the label filter, the event panel and the deep links `select=` and `open_move=` work in both views. The arrow keys move the selection in layout order, left to right and then top to bottom, and Enter shows the task tab. A redraw keeps the selection and the scroll position of the graph pane.
 
 ## Workflow headings
 

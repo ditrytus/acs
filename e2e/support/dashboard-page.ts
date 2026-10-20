@@ -459,7 +459,7 @@ export class DashboardPage {
 type Part = 'graph' | 'column' | 'header';
 
 const partSelector: Record<Part, string> = {
-  graph: '#graphs .graph[data-workflow="delivery"]',
+  graph: '#graphs .graph[data-workflow="delivery"], #dependency-graph',
   column: '#needs-you-content:not([hidden]), #task-content:not([hidden])',
   header: '#header',
 };

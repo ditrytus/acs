@@ -261,11 +261,37 @@ body {
   font-size: 0.85em;
 }
 
-.all-deps {
+.all-deps,
+.show-finished {
   display: flex;
   align-items: center;
   gap: 0.35em;
   cursor: pointer;
+}
+
+.all-deps[hidden],
+.show-finished[hidden] { display: none; }
+
+.view-switch {
+  display: flex;
+  align-items: center;
+  gap: 0.35em;
+}
+
+.view-switch button {
+  font: inherit;
+  padding: 0.1em 0.6em;
+  border: 1px solid var(--border-strong);
+  border-radius: 0.4em;
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.view-switch button[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--bg);
 }
 
 .selection-note {
@@ -890,6 +916,54 @@ svg.transitions-overlay text.edge-label {
 }
 
 #dependency-overlay > path.blocks { stroke: var(--danger); }
+
+/* The dependency view (D47): one canvas as large as ELK's layout. Each chip
+   sits absolutely at the place ELK gave it, and the arrows are one <svg>
+   beneath the chips. A chip waits hidden until it has a place. */
+.dependency-graph {
+  position: relative;
+  flex: none;
+}
+
+.dependency-graph .chip {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border-left: 4px solid var(--category, var(--border-strong));
+  background: color-mix(in srgb, var(--category, var(--surface)) 9%, var(--surface));
+}
+
+.dependency-graph .chip[data-category="todo"] { --category: var(--accent); }
+.dependency-graph .chip[data-category="active"] { --category: var(--ok); }
+.dependency-graph .chip[data-category="frozen"] { --category: var(--warn); }
+.dependency-graph .chip[data-category="done"] { --category: var(--text-muted); }
+
+.dependency-graph .chip.muted { opacity: 0.55; }
+.dependency-graph .chip.muted.dimmed { opacity: 0.2; }
+
+.chip-flow {
+  font-size: 0.72em;
+  color: var(--text-muted);
+}
+
+#dependency-edges {
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+#dependency-edges > path {
+  fill: none;
+  stroke: var(--border-strong);
+  stroke-width: 1.5;
+}
+
+#dependency-edges > path.highlight {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
 
 .stream-lost-banner {
   margin-top: 0.5em;
