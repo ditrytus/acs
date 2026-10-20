@@ -38,6 +38,7 @@ import {
   readingOrder,
   statusOf,
 } from "./dependency_view.js";
+import { decodeGroupParam, encodeGroupParam, groupTree, groupableNames, toggleGroupName } from "./grouping.js";
 import { clearDrawnArrows, dependencyPairs, dependencyPath, landingOffsets, relatedIds, relationRows } from "./dependency_overlay.js";
 import { readCollapsedWorkflows, isWorkflowCollapsed, toggleCollapsedWorkflow } from "./workflow_collapse.js";
 import { attachCopyButtons, browserCopyEnv } from "./copy_button.js";
@@ -72,6 +73,7 @@ const state = {
   view: "dependencies", // "dependencies" or "workflows": which picture #graphs draws
   showFinished: false, // the dependency view draws every finished task, not only those that touch open work
   viewChanged: false, // the next render follows a switch of view, so no chip glides to its new place
+  groupBy: [], // the label names the dependency view nests its boxes by, in order
   depView: null, // what the dependency view last drew: {nodes, edges, canvas, svg, sizes, signature}
   depLayout: null, // the last layout ELK returned: {signature, width, height, positions, paths}
   pendingReveal: null, // a task id whose chip scrolls into view once the layout places it
@@ -1692,6 +1694,71 @@ function renderViewControls() {
   document.getElementById("show-finished").hidden = !dependencies;
   document.getElementById("show-finished-toggle").checked = state.showFinished;
   document.getElementById("all-deps").hidden = dependencies;
+  renderGroupControl();
+}
+
+const GROUP_STORAGE_KEY = "acs-dashboard-group";
+
+// readGroupChoice returns the label names the page groups by when it opens:
+// the "group" parameter of the address, else the stored choice, else none.
+function readGroupChoice() {
+  const fromURL = decodeGroupParam(new URLSearchParams(location.search).get("group"));
+  if (fromURL) return fromURL;
+  try {
+    const stored = decodeGroupParam(localStorage.getItem(GROUP_STORAGE_KEY));
+    if (stored) return stored;
+  } catch {
+    // a private window or blocked storage: no grouping.
+  }
+  return [];
+}
+
+// toggleGroup adds name to the order of the grouping, or removes it. The
+// choice goes to the storage and to the "group" parameter of the address
+// (history.replaceState, like "label"), and the page redraws.
+function toggleGroup(name) {
+  state.groupBy = toggleGroupName(state.groupBy, name);
+  const value = encodeGroupParam(state.groupBy);
+  try {
+    localStorage.setItem(GROUP_STORAGE_KEY, value);
+  } catch {
+    // a private window or blocked storage: the choice just does not survive a reload.
+  }
+  const url = new URL(location.href);
+  if (value) url.searchParams.set("group", value);
+  else url.searchParams.delete("group");
+  history.replaceState(null, "", url);
+  render();
+}
+
+// renderGroupControl shows the "group by" row in the dependency view: one
+// toggle for each label name, the order of the grouping as numbers on them.
+// The row is rebuilt only when what it shows changes, so a focus stays.
+function renderGroupControl() {
+  const row = document.getElementById("group-control");
+  const names = groupableNames(state.tasks, state.groupBy);
+  row.hidden = state.view !== "dependencies" || names.length === 0;
+  const key = names.map((n) => `${n}:${state.groupBy.indexOf(n)}`).join("|");
+  if (row.dataset.key === key) return;
+  row.dataset.key = key;
+  const holder = document.getElementById("group-control-buttons");
+  holder.innerHTML = "";
+  for (const name of names) {
+    const place = state.groupBy.indexOf(name);
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.dataset.groupName = name;
+    btn.setAttribute("aria-pressed", String(place >= 0));
+    btn.append(name);
+    if (place >= 0) {
+      const order = document.createElement("span");
+      order.className = "group-order";
+      order.textContent = String(place + 1);
+      btn.appendChild(order);
+    }
+    btn.addEventListener("click", () => toggleGroup(name));
+    holder.appendChild(btn);
+  }
 }
 
 let elk = null;
@@ -1716,11 +1783,32 @@ function renderDependencyGraph(root) {
     showFinished: state.showFinished,
   });
   const edges = dependencyEdges(nodes);
+  const tree = groupTree(nodes, state.groupBy);
 
   const canvas = document.createElement("div");
   canvas.id = "dependency-graph";
   canvas.className = "dependency-graph";
   canvas.dataset.layout = "pending";
+
+  const addBoxes = (level) => {
+    for (const box of level.boxes) {
+      const el = document.createElement("div");
+      el.className = "dep-box";
+      el.dataset.boxId = box.id;
+      el.dataset.boxTitle = box.value;
+      el.dataset.boxName = box.name;
+      el.dataset.boxParent = parentBoxIds.get(box.id) || "";
+      const title = document.createElement("div");
+      title.className = "dep-box-title";
+      title.textContent = box.value;
+      el.appendChild(title);
+      canvas.appendChild(el);
+      for (const inner of box.boxes) parentBoxIds.set(inner.id, box.id);
+      addBoxes(box);
+    }
+  };
+  const parentBoxIds = new Map();
+  addBoxes(tree);
 
   const svg = document.createElementNS(SVG_NS, "svg");
   svg.setAttribute("id", "dependency-edges");
@@ -1739,7 +1827,7 @@ function renderDependencyGraph(root) {
   }
   root.appendChild(canvas);
 
-  const view = { nodes, edges, canvas, svg, sizes: new Map(), signature: "" };
+  const view = { nodes, edges, tree, canvas, svg, sizes: new Map(), signature: "" };
   state.depView = view;
   if (state.depLayout) {
     canvas.style.width = `${state.depLayout.width}px`;
@@ -1761,7 +1849,7 @@ function settleDependencyLayout(view) {
   for (const chip of view.canvas.querySelectorAll(".chip[data-chip-id]")) {
     view.sizes.set(chip.dataset.chipId, { width: chip.offsetWidth, height: chip.offsetHeight });
   }
-  view.signature = layoutSignature(view.nodes, view.edges, view.sizes);
+  view.signature = layoutSignature(view.nodes, view.edges, view.sizes, view.tree);
   if (state.depLayout && state.depLayout.signature === view.signature) {
     paintDependencyLayout(view, state.depLayout);
     return;
@@ -1774,11 +1862,11 @@ const scheduleDependencyLayout = debounce(() => {
   const view = state.depView;
   if (!view) return;
   const signature = view.signature;
-  const graph = elkGraph(view.nodes, view.edges, view.sizes);
+  const graph = elkGraph(view.nodes, view.edges, view.sizes, view.tree);
   elkInstance()
     .layout(graph)
     .then((result) => {
-      state.depLayout = { signature, ...layoutResult(result, view.edges) };
+      state.depLayout = { signature, ...layoutResult(result, view.edges, view.tree) };
       const current = state.depView;
       if (current && current.signature === signature) paintDependencyLayout(current, state.depLayout);
     })
@@ -1806,6 +1894,17 @@ function paintDependencyLayout(view, layout) {
     if (pos) {
       chip.style.left = `${pos.x}px`;
       chip.style.top = `${pos.y}px`;
+    }
+  }
+  const boxPlaces = new Map(((exact && known && known.boxes) || []).map((b) => [b.id, b]));
+  for (const el of view.canvas.querySelectorAll(".dep-box")) {
+    const place = boxPlaces.get(el.dataset.boxId);
+    el.style.visibility = place ? "" : "hidden";
+    if (place) {
+      el.style.left = `${place.x}px`;
+      el.style.top = `${place.y}px`;
+      el.style.width = `${place.width}px`;
+      el.style.height = `${place.height}px`;
     }
   }
   for (const el of Array.from(view.svg.querySelectorAll("path[data-from]"))) el.remove();
@@ -3441,6 +3540,7 @@ function debounce(fn, ms) {
 
 applyThemeOverride();
 state.view = readViewChoice();
+state.groupBy = readGroupChoice();
 state.labelFilter = readLabelFilterFromURL();
 wireControls();
 renderNotifyToggle();

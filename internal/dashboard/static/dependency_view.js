@@ -5,6 +5,7 @@
 // by TestDependencyView). app.js owns the chips, the measuring and the SVG.
 
 import { dependencyPairs, relatedIds } from "./dependency_overlay.js";
+import { treeSignature } from "./grouping.js";
 
 // DROPPED_STATUS is the name of the final status whose tasks were not done
 // but given up. The engine has no flag for it; the page leaves such a task
@@ -72,6 +73,7 @@ export const LAYOUT_OPTIONS = {
   "elk.direction": "RIGHT",
   "elk.edgeRouting": "ORTHOGONAL",
   "elk.separateConnectedComponents": "false",
+  "elk.hierarchyHandling": "INCLUDE_CHILDREN",
   "elk.padding": "[top=16,left=16,bottom=16,right=16]",
   "elk.spacing.nodeNode": "20",
   "elk.layered.spacing.nodeNodeBetweenLayers": "56",
@@ -81,30 +83,52 @@ export const LAYOUT_OPTIONS = {
 
 const portId = (id, port) => `${id}~${port}`;
 
+// BOX_PADDING leaves a box room for its title above its content.
+const BOX_PADDING = "[top=30,left=12,bottom=12,right=12]";
+const BOX_TITLE_HEIGHT = 16;
+const BOX_TITLE_CHAR_WIDTH = 8;
+
 // elkGraph returns the graph that ELK lays out. Each node has three ports on
 // fixed sides: west for the arrows that land from a blocker, east-out for
 // the arrows that leave, east-in for the arrows that land from an earlier
 // task or a base. So a blocker's layer comes before the layer of what it
 // blocks, and a later task's right edge is right of the earlier one's.
-// sizes maps a task id to the measured {width, height} of its chip.
-export function elkGraph(nodes, edges, sizes) {
+// sizes maps a task id to the measured {width, height} of its chip. tree is
+// the boxes of [groupTree]: each is a compound node holding its nodes and its
+// boxes, with its value as its label. Every edge joins the
+// ports of two tasks, and hierarchyHandling INCLUDE_CHILDREN lays the whole
+// hierarchy out as one layered graph, so the layers hold across boxes. Without
+// a tree, the nodes are all on the root.
+export function elkGraph(nodes, edges, sizes, tree = { nodes, boxes: [] }) {
+  const taskNode = ({ task }) => {
+    const { width, height } = sizes.get(task.id);
+    return {
+      id: task.id,
+      width,
+      height,
+      layoutOptions: { "elk.portConstraints": "FIXED_SIDE" },
+      ports: [
+        { id: portId(task.id, "w"), layoutOptions: { "elk.port.side": "WEST" } },
+        { id: portId(task.id, "eo"), layoutOptions: { "elk.port.side": "EAST" } },
+        { id: portId(task.id, "ei"), layoutOptions: { "elk.port.side": "EAST" } },
+      ],
+    };
+  };
+  const contents = (level) => [...level.nodes.map(taskNode), ...level.boxes.map(boxNode)];
+  const boxNode = (box) => ({
+    id: boxElkId(box.id),
+    labels: [{ text: box.value, width: box.value.length * BOX_TITLE_CHAR_WIDTH, height: BOX_TITLE_HEIGHT }],
+    layoutOptions: {
+      "elk.padding": BOX_PADDING,
+      "elk.nodeLabels.placement": "INSIDE V_TOP H_LEFT",
+      "elk.nodeSize.constraints": "NODE_LABELS",
+    },
+    children: contents(box),
+  });
   return {
     id: "root",
     layoutOptions: LAYOUT_OPTIONS,
-    children: nodes.map(({ task }) => {
-      const { width, height } = sizes.get(task.id);
-      return {
-        id: task.id,
-        width,
-        height,
-        layoutOptions: { "elk.portConstraints": "FIXED_SIDE" },
-        ports: [
-          { id: portId(task.id, "w"), layoutOptions: { "elk.port.side": "WEST" } },
-          { id: portId(task.id, "eo"), layoutOptions: { "elk.port.side": "EAST" } },
-          { id: portId(task.id, "ei"), layoutOptions: { "elk.port.side": "EAST" } },
-        ],
-      };
-    }),
+    children: contents(tree),
     edges: edges.map((e, i) => ({
       id: `e${i}`,
       sources: [portId(e.from, "eo")],
@@ -113,29 +137,61 @@ export function elkGraph(nodes, edges, sizes) {
   };
 }
 
+const boxElkId = (id) => `box:${id}`;
+
 // layoutSignature is a string that is equal for two layouts when ELK would
-// give the same result: the same chips of the same size, the same arrows.
-export function layoutSignature(nodes, edges, sizes) {
+// give the same result: the same chips of the same size, the same arrows,
+// the same boxes around them.
+export function layoutSignature(nodes, edges, sizes, tree = { nodes, boxes: [] }) {
   const parts = nodes.map(({ task }) => {
     const { width, height } = sizes.get(task.id);
     return `${task.id}:${width}x${height}`;
   });
-  return `${parts.join(",")}|${edges.map((e) => `${e.from}>${e.to}:${e.kind}`).join(",")}`;
+  const flat = `${parts.join(",")}|${edges.map((e) => `${e.from}>${e.to}:${e.kind}`).join(",")}`;
+  return tree.boxes.length ? `${flat}|${treeSignature(tree)}` : flat;
 }
 
 // layoutResult reads what ELK returned into {width, height, positions,
-// paths}: positions maps a task id to its chip's {x, y}; paths holds, for
-// each of edges in order, the points of its arrow.
-export function layoutResult(result, edges) {
-  const positions = new Map(result.children.map((c) => [c.id, { x: c.x, y: c.y }]));
+// boxes, paths}: positions maps a task id to its chip's {x, y}; boxes lists
+// each box of tree as {id, parent, value, x, y, width, height}, outer boxes
+// before the boxes in them; paths holds, for each of edges in order, the
+// points of its arrow. ELK gives a place relative to the parent. It moves an
+// arrow to the lowest box that holds both its ends and gives the points
+// relative to that box, so the points are shifted by the place of that box.
+export function layoutResult(result, edges, tree = { nodes: [], boxes: [] }) {
+  const positions = new Map();
+  const boxes = [];
+  const origins = new Map([["root", { x: 0, y: 0 }]]);
+  const boxInfo = new Map();
+  const index = (level, parent) => {
+    for (const box of level.boxes) {
+      boxInfo.set(boxElkId(box.id), { id: box.id, parent, value: box.value });
+      index(box, box.id);
+    }
+  };
+  index(tree, "");
+  const walk = (children, dx, dy) => {
+    for (const c of children || []) {
+      const info = boxInfo.get(c.id);
+      if (!info) {
+        positions.set(c.id, { x: dx + c.x, y: dy + c.y });
+        continue;
+      }
+      boxes.push({ ...info, x: dx + c.x, y: dy + c.y, width: c.width, height: c.height });
+      origins.set(c.id, { x: dx + c.x, y: dy + c.y });
+      walk(c.children, dx + c.x, dy + c.y);
+    }
+  };
+  walk(result.children, 0, 0);
   const paths = (result.edges || []).map((e) => {
+    const origin = origins.get(e.container) || origins.get("root");
     const points = [];
     for (const s of e.sections || []) {
       points.push(s.startPoint, ...(s.bendPoints || []), s.endPoint);
     }
-    return points;
+    return points.map((p) => ({ x: p.x + origin.x, y: p.y + origin.y }));
   });
-  return { width: result.width, height: result.height, positions, paths: edges.map((_, i) => paths[i] || []) };
+  return { width: result.width, height: result.height, positions, boxes, paths: edges.map((_, i) => paths[i] || []) };
 }
 
 // pathData returns the "d" attribute of an arrow through points.

@@ -8,6 +8,12 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-10-21) — ACS-173: boxes by labels in the dependency view
+
+In the dependency view, a row `group by` lets the human pick label names in an order. The graph then nests the chips in titled boxes, one box for each value, box inside box in that order. The order is kept in the browser and in the `group=` parameter of the address, and it works with the label filter. Restart `acs dashboard` and reload the page.
+
+Adopt: nothing.
+
 ## PLACEHOLDER_VERSION (2026-10-21) — ACS-172: the dashboard opens on a dependency view
 
 The dashboard has a second view: every shown task as a chip in one graph of what blocks what, left to right as a timeline, laid out by ELK in a web worker. It is the view a fresh browser opens on. A header control switches to the workflow view and back; the choice is kept in the browser and in the `view=` parameter of the address. Done tasks show only where they touch open work, and `show finished` shows them all. The binary embeds `elkjs` 0.9.3 under `static/vendor/`. Restart `acs dashboard` and reload the page.
