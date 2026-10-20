@@ -117,10 +117,10 @@ func Bootstrap(root, ref, workdir, knowledge string) (wrote bool, err error) {
 	// a typo in --profile must be able to simply run acs init again, not
 	// find its own earlier, broken attempt in the way.
 	if _, err := profile.Load(profilePath); err != nil {
-		os.Remove(profilePath)
+		_ = os.Remove(profilePath)
 		if wroteCoord {
-			os.Remove(coordPath)
-			os.Remove(agentsDir) // no-op, silently, if agents/ held something else already
+			_ = os.Remove(coordPath)
+			_ = os.Remove(agentsDir) // no-op, silently, if agents/ held something else already
 		}
 		return false, fmt.Errorf("extends %q does not resolve: %w", ref, err)
 	}

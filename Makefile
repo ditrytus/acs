@@ -5,7 +5,7 @@ VERSION := $(shell git describe --tags --always --dirty)
 LDFLAGS_BUILD := -X github.com/ditrytus/acs/internal/version.Version=$(VERSION) -X github.com/ditrytus/acs/internal/version.Build=dev
 LDFLAGS_INSTALL := -X github.com/ditrytus/acs/internal/version.Version=$(VERSION) -X github.com/ditrytus/acs/internal/version.Build=release
 
-.PHONY: build install test test-claude-code vet fmt check clean
+.PHONY: build install test test-claude-code vet fmt lint hooks check clean
 
 # build makes a development build: bin/acs refuses to write to a board that
 # is not a fixture (see internal/board.Project.checkLiveBoard).
@@ -33,7 +33,17 @@ vet:
 fmt:
 	gofmt -w .
 
-check: fmt vet test test-claude-code
+# lint runs golangci-lint with the config in .golangci.yml.
+lint:
+	@command -v golangci-lint >/dev/null || { echo "golangci-lint is missing; install it: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.12.2"; exit 1; }
+	golangci-lint run ./...
+
+# hooks points this clone, and so every worktree of it, at the versioned
+# hooks in .githooks.
+hooks:
+	git config core.hooksPath .githooks
+
+check: fmt vet lint test test-claude-code
 
 clean:
 	rm -rf bin

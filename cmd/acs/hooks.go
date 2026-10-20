@@ -33,7 +33,7 @@ func runHook(dir string, args []string) error {
 		logHookError(kindArg, err)
 	}
 	if len(output) > 0 {
-		os.Stdout.Write(output)
+		_, _ = os.Stdout.Write(output)
 	}
 	return nil
 }

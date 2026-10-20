@@ -89,7 +89,7 @@ func TestRepoLabelSelectsTheTasksRepository(t *testing.T) {
 		t.Errorf("the branch must not be made in the project's own default repository: branch --list = %q", out)
 	}
 
-	moved, err = p.MoveTask(coordinator, Move{ID: task.ID, To: "done"})
+	_, err = p.MoveTask(coordinator, Move{ID: task.ID, To: "done"})
 	if err != nil {
 		t.Fatal(err)
 	}

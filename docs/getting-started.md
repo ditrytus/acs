@@ -10,8 +10,15 @@ project, and its output is copied below.
 
 ```sh
 make install     # installs acs into $GOBIN
-make check       # formats, vets and tests the source
+make check       # formats, vets, lints and tests the source
+make hooks       # once per clone: a pre-push hook runs make lint test
 ```
+
+`make lint` needs `golangci-lint` v2 on your `PATH`; it prints the install
+command when the binary is missing. `make hooks` sets `core.hooksPath` to
+`.githooks`, which every worktree of the clone shares. Never push with
+`--no-verify`. A project that adopts the conventions of this repository
+does the same: a versioned hook directory, and `make hooks` once per clone.
 
 `make install` runs `go install ./cmd/acs`. Make sure `$GOBIN` (or
 `$GOPATH/bin`, if `$GOBIN` is not set) is on your `PATH`, so a plain `acs`
