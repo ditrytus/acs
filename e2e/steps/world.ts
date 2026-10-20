@@ -1,5 +1,56 @@
 import { Given } from '../support/fixtures.ts';
 
-// The `world` fixture makes the project before any step runs, so this step
-// only names the starting point of a scenario.
+// The `world` fixture makes the project before any step runs, so these two
+// steps only name the starting point of a scenario.
 Given('an empty project', async () => {});
+
+Given('a fixture project with the e2e profile', async () => {});
+
+Given('a task {string}', async ({ world }, title: string) => {
+  world.remember(title, await world.project.createTask(title));
+});
+
+Given('a task {string} of type {word} with priority {int}', async ({ world }, title: string, type: string, priority: number) => {
+  world.remember(title, await world.project.createTask(title, { type, priority }));
+});
+
+Given('a task {string} with the label {word}', async ({ world }, title: string, label: string) => {
+  world.remember(title, await world.project.createTask(title, { labels: [label] }));
+});
+
+Given('a task {string} in {word}', async ({ world }, title: string, status: string) => {
+  const id = await world.project.createTask(title);
+  await world.project.moveToStatus(id, status);
+  world.remember(title, id);
+});
+
+Given('a task {string} in {word} with a developer session', async ({ world }, title: string, status: string) => {
+  const id = await world.project.createTask(title);
+  await world.project.moveToStatus(id, status);
+  world.remember(title, id);
+});
+
+Given('tasks {string} and {string}', async ({ world }, first: string, second: string) => {
+  world.remember(first, await world.project.createTask(first));
+  world.remember(second, await world.project.createTask(second));
+});
+
+Given('tasks {string} and {string} in {word}', async ({ world }, first: string, second: string, status: string) => {
+  for (const title of [first, second]) {
+    const id = await world.project.createTask(title);
+    await world.project.moveToStatus(id, status);
+    world.remember(title, id);
+  }
+});
+
+Given('tasks {string} and {string} moved to done, {string} first', async ({ world }, first: string, second: string, earlier: string) => {
+  for (const title of earlier === first ? [first, second] : [second, first]) {
+    const id = await world.project.createTask(title);
+    await world.project.moveToStatus(id, 'done');
+    world.remember(title, id);
+  }
+});
+
+Given('a note on {string} that names the id of {string}', async ({ world }, title: string, other: string) => {
+  await world.project.acs('note', world.tasks.get(title)!, `See ${world.tasks.get(other)!} for the rest.`);
+});
