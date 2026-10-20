@@ -15,7 +15,7 @@ Playwright. `make test-unit` is the old `make test`, `make test-e2e` runs the
 scenarios, and `make test` runs both, so `make check` and the pre-push hook
 run them too.
 
-Adopt: nothing in a profile; run `make e2e-setup` once in each clone.
+Adopt: nothing; the first `make test-e2e` in a clone sets itself up (Node and npm must be installed).
 
 ## PLACEHOLDER_VERSION (2026-10-20) — ACS-165: the repository checks itself
 

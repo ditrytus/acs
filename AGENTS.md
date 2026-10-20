@@ -13,7 +13,7 @@ This repository is `acs`, the CLI of the Agent Coordination System. Read `README
 ## End-to-end tests
 
 - The scenarios are Gherkin `.feature` files in `e2e/features/`. Playwright with playwright-bdd runs them. TypeScript steps are in `e2e/steps/`, and the world, the page objects and the profile of the fixture project are in `e2e/support/`.
-- Set up once in each clone with `make e2e-setup` (`npm ci` and `npx playwright install chromium`). `make test-e2e` runs the suite, and `make test` runs the unit tests and the suite.
+- `make test-e2e` runs the suite, and `make test` runs the unit tests and the suite. The first run in a clone or a worktree does the setup itself (`npm ci` and `npx playwright install chromium`); it runs again when `e2e/package-lock.json` changes. `make e2e-setup` runs the setup by hand.
 - A step speaks the language of the board: "the human moves "x" to new on the dashboard". A `.feature` file has no CSS selector, no flag and no file path. Selectors are in the page objects, and commands are in the steps.
 - Each scenario has its own fixture project and, if it needs one, its own dashboard on its own port. Scenarios run in parallel, and a development build never writes to another board.
 - A change to behavior comes with its scenario.

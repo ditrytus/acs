@@ -23,14 +23,21 @@ test: test-unit test-e2e
 test-unit:
 	go test ./...
 
-# e2e-setup installs what the end-to-end scenarios need, once in each clone.
-e2e-setup:
+E2E_STAMP := e2e/node_modules/.setup
+
+# The stamp is newer than e2e/package-lock.json when the setup is current.
+# npm ci replaces node_modules, so the stamp is touched after it.
+$(E2E_STAMP): e2e/package-lock.json
 	cd e2e && npm ci && npx playwright install chromium
+	touch $(E2E_STAMP)
+
+# e2e-setup runs the setup of the end-to-end scenarios by hand. test-e2e does
+# the same when the setup is missing or old.
+e2e-setup: $(E2E_STAMP)
 
 # test-e2e runs the Gherkin scenarios under e2e/ with Playwright. The run
 # builds bin/acs itself.
-test-e2e:
-	@test -d e2e/node_modules || { echo "e2e/node_modules is missing; run: make e2e-setup"; exit 1; }
+test-e2e: $(E2E_STAMP)
 	cd e2e && npx tsc --noEmit -p . && npx bddgen && npx playwright test
 
 # test-claude-code re-runs the suite as if it ran inside a real Claude Code
