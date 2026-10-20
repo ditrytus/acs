@@ -138,6 +138,15 @@ Feature: The dependency view
     When the human opens the dashboard with finished set to all
     Then the finished control shows all
 
+  Scenario: a board update leaves the number the human is typing alone
+    Given a task "Open" in new
+    When the human opens the dashboard
+    And the human clears the finished control
+    And the task "Open" changes on the board
+    Then the finished control is empty
+    When the human leaves the finished control
+    Then the finished control shows 1
+
   Scenario: the finished control belongs to the dependency view
     Given a task "Open" in new
     When the human opens the dashboard

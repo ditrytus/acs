@@ -1728,8 +1728,9 @@ function renderFinishedField() {
   const all = state.finished === FINISHED_ALL;
   const type = all ? "text" : "number";
   if (field.type !== type) field.type = type;
-  const text = String(state.finished);
-  if (parseFinished(field.value) !== state.finished) field.value = text;
+  if (parseFinished(field.value) === state.finished) return;
+  const typing = document.activeElement === field && parseFinished(field.value) === null;
+  if (!typing) field.value = String(state.finished);
 }
 
 // renderViewControls shows which view is on, and the controls of that view
@@ -3559,6 +3560,10 @@ function wireControls() {
     const value = parseFinished(finishedField.value);
     if (value === null) return;
     setFinished(value);
+  });
+  finishedField.addEventListener("blur", renderFinishedField);
+  finishedField.addEventListener("focus", () => {
+    if (state.finished === FINISHED_ALL) finishedField.select();
   });
   document.getElementById("finished-none").addEventListener("click", () => setFinished(0));
   document.getElementById("finished-all").addEventListener("click", () => setFinished(FINISHED_ALL));

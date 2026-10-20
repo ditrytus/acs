@@ -206,3 +206,20 @@ Then('the header has no {string} toggle', async ({ world }, label: string) => {
 Then('the header has the {string} toggle', async ({ world }, label: string) => {
   await world.dependencyView.expectToggleOffered(label, true);
 });
+
+When('the human clears the finished control', async ({ world }) => {
+  await world.dependencyView.clearFinished();
+});
+
+When('the human leaves the finished control', async ({ world }) => {
+  await world.dependencyView.leaveFinished();
+});
+
+When('the task {string} changes on the board', async ({ world }, title: string) => {
+  await world.project.acs('edit', world.tasks.get(title)!, '--priority', '1');
+  await world.dashboard.expectBadge(world.tasks.get(title)!, 'P1');
+});
+
+Then('the finished control is empty', async ({ world }) => {
+  await world.dependencyView.expectFinishedShows('');
+});
