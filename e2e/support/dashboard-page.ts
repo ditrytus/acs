@@ -373,7 +373,14 @@ export class DashboardPage {
   }
 
   async scrollRightColumn(pixels: number): Promise<void> {
+    await expect(this.page.locator('#task-content .task-body-human, #task-content .task-body').first()).toBeVisible();
+    await this.expectColumnScrolls();
     await this.scrollWithWheel(this.page.locator(partSelector.column), pixels);
+  }
+
+  private async expectColumnScrolls(): Promise<void> {
+    const column = this.page.locator(partSelector.column);
+    await expect.poll(() => column.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
   }
 
   async expectMoved(part: Part): Promise<void> {
