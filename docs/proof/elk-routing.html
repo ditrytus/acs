@@ -1,0 +1,78 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>ELK routing proof</title>
+<style>
+  body { font: 13px sans-serif; margin: 0; }
+  #stage { position: relative; margin: 20px; }
+  .chip { position: absolute; box-sizing: border-box; width: 170px; height: 46px; border: 1px solid #667; border-radius: 6px; padding: 4px 6px; background: #fff; }
+  svg { position: absolute; left: 0; top: 0; overflow: visible; }
+  svg > path { fill: none; stroke-width: 2; }
+  path.blocks { stroke: #c33; }
+  path.after { stroke: #36c; }
+</style>
+<div id="stage"></div>
+<script src="../../internal/dashboard/static/vendor/elk-api.js"></script>
+<script>
+const W = 170, H = 46;
+const tasks = [
+  ["A", "blocker"], ["B", "blocked by A"], ["C", "early"], ["D", "after C"],
+  ["E", "stacked on D"], ["F", "blocked by D, after B"], ["G", "alone"],
+];
+const edges = [
+  ["A", "B", "blocks"], ["C", "D", "after"], ["D", "E", "after"],
+  ["D", "F", "blocks"], ["B", "F", "after"], ["A", "D", "blocks"],
+];
+const graph = {
+  id: "root",
+  layoutOptions: {
+    "elk.algorithm": "layered",
+    "elk.direction": "RIGHT",
+    "elk.edgeRouting": "ORTHOGONAL",
+    "elk.spacing.nodeNode": "24",
+    "elk.layered.spacing.nodeNodeBetweenLayers": "56",
+    "elk.layered.spacing.edgeNodeBetweenLayers": "24",
+  },
+  children: tasks.map(([id]) => ({
+    id, width: W, height: H,
+    layoutOptions: { "elk.portConstraints": "FIXED_SIDE" },
+    ports: [
+      { id: id + ".w", layoutOptions: { "elk.port.side": "WEST" } },
+      { id: id + ".eo", layoutOptions: { "elk.port.side": "EAST" } },
+      { id: id + ".ei", layoutOptions: { "elk.port.side": "EAST" } },
+    ],
+  })),
+  edges: edges.map(([from, to, kind], i) => ({
+    id: "e" + i, kind,
+    sources: [from + ".eo"],
+    targets: [to + (kind === "blocks" ? ".w" : ".ei")],
+  })),
+};
+const elk = new ELK({ workerUrl: "../../internal/dashboard/static/vendor/elk-worker.min.js" });
+elk.layout(graph).then((res) => {
+  const stage = document.getElementById("stage");
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("width", res.width); svg.setAttribute("height", res.height);
+  stage.style.width = res.width + "px"; stage.style.height = res.height + "px";
+  svg.innerHTML = '<defs><marker id="m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#333" stroke="none"/></marker></defs>';
+  stage.appendChild(svg);
+  const label = Object.fromEntries(tasks);
+  for (const n of res.children) {
+    const el = document.createElement("div");
+    el.className = "chip"; el.dataset.id = n.id;
+    el.style.left = n.x + "px"; el.style.top = n.y + "px";
+    el.innerHTML = "<b>" + n.id + "</b><br>" + label[n.id];
+    stage.appendChild(el);
+  }
+  for (const e of res.edges) {
+    for (const s of e.sections) {
+      const pts = [s.startPoint, ...(s.bendPoints || []), s.endPoint];
+      const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      p.setAttribute("d", "M" + pts.map((q) => q.x + "," + q.y).join(" L"));
+      p.setAttribute("class", e.kind);
+      p.setAttribute("marker-end", "url(#m)");
+      svg.appendChild(p);
+    }
+  }
+  document.body.dataset.done = "1";
+});
+</script>
