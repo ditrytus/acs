@@ -14,6 +14,10 @@ make check       # formats, vets, lints and tests the source
 make hooks       # once per clone: a pre-push hook runs make lint test
 ```
 
+`make test` runs the unit tests and the end-to-end scenarios under `e2e/`.
+The scenarios need Node and npm. The first `make test-e2e` installs Playwright
+and its Chromium; `make e2e-setup` does the same by hand.
+
 `make lint` needs `golangci-lint` v2 on your `PATH`; it prints the install
 command when the binary is missing. `make hooks` sets `core.hooksPath` to
 `.githooks`, which every worktree of the clone shares. Never push with

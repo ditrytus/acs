@@ -10,6 +10,15 @@ This repository is `acs`, the CLI of the Agent Coordination System. Read `README
 - For a change to locks, the log or checkpoints, also run `go test -race -count=1 ./...`.
 - Each fix and each feature has a test. If you revert the change, the test must show a failure. Show this: revert the change, run the test, see the failure, then restore the change. Write the result in the PR.
 
+## End-to-end tests
+
+- The scenarios are Gherkin `.feature` files in `e2e/features/`. Playwright with playwright-bdd runs them. TypeScript steps are in `e2e/steps/`, and the world, the page objects and the profile of the fixture project are in `e2e/support/`.
+- `make test-e2e` runs the suite, and `make test` runs the unit tests and the suite. The first run in a clone or a worktree does the setup itself (`npm ci` and `npx playwright install chromium`); it runs again when `e2e/package-lock.json` changes. `make e2e-setup` runs the setup by hand.
+- A step speaks the language of the board: "the human moves "x" to new on the dashboard". A `.feature` file has no CSS selector, no flag and no file path. Selectors are in the page objects, and commands are in the steps.
+- Each scenario has its own fixture project and, if it needs one, its own dashboard on its own port. Scenarios run in parallel, and a development build never writes to another board.
+- A change to behavior comes with its scenario.
+- The suite must run in less than two minutes on the machine of the owner, because the pre-push hook runs it.
+
 ## Skills to load
 
 These skills do not trigger by themselves. Load them explicitly with the Skill tool:

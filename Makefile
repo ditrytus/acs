@@ -5,7 +5,7 @@ VERSION := $(shell git describe --tags --always --dirty)
 LDFLAGS_BUILD := -X github.com/ditrytus/acs/internal/version.Version=$(VERSION) -X github.com/ditrytus/acs/internal/version.Build=dev
 LDFLAGS_INSTALL := -X github.com/ditrytus/acs/internal/version.Version=$(VERSION) -X github.com/ditrytus/acs/internal/version.Build=release
 
-.PHONY: build install test test-claude-code vet fmt lint hooks check clean
+.PHONY: build install test test-unit test-e2e e2e-setup test-claude-code vet fmt lint hooks check clean
 
 # build makes a development build: bin/acs refuses to write to a board that
 # is not a fixture (see internal/board.Project.checkLiveBoard).
@@ -17,8 +17,28 @@ build:
 install:
 	go install -ldflags "$(LDFLAGS_INSTALL)" ./cmd/acs
 
-test:
+# test runs the unit tests and the end-to-end scenarios.
+test: test-unit test-e2e
+
+test-unit:
 	go test ./...
+
+E2E_STAMP := e2e/node_modules/.setup
+
+# The stamp is newer than e2e/package-lock.json when the setup is current.
+# npm ci replaces node_modules, so the stamp is touched after it.
+$(E2E_STAMP): e2e/package-lock.json
+	cd e2e && npm ci && npx playwright install chromium
+	touch $(E2E_STAMP)
+
+# e2e-setup runs the setup of the end-to-end scenarios by hand. test-e2e does
+# the same when the setup is missing or old.
+e2e-setup: $(E2E_STAMP)
+
+# test-e2e runs the Gherkin scenarios under e2e/ with Playwright. The run
+# builds bin/acs itself.
+test-e2e: $(E2E_STAMP)
+	cd e2e && npx tsc --noEmit -p . && npx bddgen && npx playwright test
 
 # test-claude-code re-runs the suite as if it ran inside a real Claude Code
 # session. A test that does not isolate its own actor with t.Setenv, and

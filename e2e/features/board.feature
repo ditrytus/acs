@@ -1,0 +1,15 @@
+Feature: The board
+
+  Scenario: a task is created and moved
+    Given an empty project
+    When the human creates a task "x"
+    Then acs list shows "x" in draft
+
+  Scenario: a task moved on the dashboard is moved on the board
+    Given an empty project
+    When the human creates a task "x"
+    And the human opens the dashboard
+    Then the dashboard shows "x" in draft
+    When the human moves "x" to new on the dashboard
+    Then acs show says "x" is in new
+    And the dashboard shows "x" in new

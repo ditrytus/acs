@@ -8,6 +8,15 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-10-20) — ACS-167: end-to-end tests with Playwright and Gherkin
+
+Behavior is specified as Gherkin scenarios in `e2e/features/` and run by
+Playwright. `make test-unit` is the old `make test`, `make test-e2e` runs the
+scenarios, and `make test` runs both, so `make check` and the pre-push hook
+run them too.
+
+Adopt: nothing; the first `make test-e2e` in a clone sets itself up (Node and npm must be installed).
+
 ## PLACEHOLDER_VERSION (2026-10-20) — ACS-165: the repository checks itself
 
 `make lint` runs golangci-lint with `.golangci.yml`; `make check` runs it.
