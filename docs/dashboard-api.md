@@ -96,7 +96,7 @@ An unknown task gives status 404, the same as `GET /api/tasks/{id}`; this never 
 
 ### `GET /`
 
-The page: the project's own workflows, each drawn as a layered graph, with every task a chip inside its status box (see `layers` and `shelf` above, and `column` on `GET /api/tasks`), the moves a selected task can do, and the right column with its "Needs you" and task tabs — see [Acting on the page](#acting-on-the-page). It holds the stream of `GET /api/stream` open and redraws what changed. Plain HTML, CSS and one ES module (`/app.js`, `/style.css`), embedded in the binary, with the two files of ELK under `/vendor/` (see [The dependency view](#the-dependency-view)); no build step.
+The page. It draws one of two views: the [dependency view](#the-dependency-view), which is the default, or the workflow view. The workflow view draws the project's own workflows, each as a layered graph, with every task a chip inside its status box (see `layers` and `shelf` above, and `column` on `GET /api/tasks`). The page also has the moves a selected task can do, and the right column with its "Needs you" and task tabs — see [Acting on the page](#acting-on-the-page). It holds the stream of `GET /api/stream` open and redraws what changed. Plain HTML, CSS and one ES module (`/app.js`, `/style.css`), embedded in the binary, with the two files of ELK under `/vendor/` (see [The dependency view](#the-dependency-view)); no build step.
 
 A handful of query parameters, each read-only — none of them ever sends a write of its own, only a human's own later click does:
 
