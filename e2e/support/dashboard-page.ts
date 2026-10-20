@@ -329,7 +329,7 @@ export class DashboardPage {
   }
 
   private async top(part: Part): Promise<number> {
-    return this.page.locator(partSelector[part]).evaluate((el) => el.getBoundingClientRect().top);
+    return this.page.locator(partSelector[part]).evaluate((el) => el.getBoundingClientRect().top - el.scrollTop);
   }
 
   private async snapshot(): Promise<void> {
@@ -373,7 +373,7 @@ export class DashboardPage {
   }
 
   async scrollRightColumn(pixels: number): Promise<void> {
-    await this.scrollWithWheel(this.page.locator('#needs-you'), pixels);
+    await this.scrollWithWheel(this.page.locator(partSelector.column), pixels);
   }
 
   async expectMoved(part: Part): Promise<void> {
@@ -452,7 +452,7 @@ export class DashboardPage {
 type Part = 'graph' | 'column' | 'header';
 
 const partSelector: Record<Part, string> = {
-  graph: '#graphs .graph',
+  graph: '#graphs .graph[data-workflow="delivery"]',
   column: '#needs-you-content:not([hidden]), #task-content:not([hidden])',
   header: '#header',
 };

@@ -160,6 +160,7 @@ function applyDeepLinkOverride() {
   const select = q.get("select");
   if (!select || !state.tasksById.has(select)) return;
   selectTask(select, { toggle: false });
+  chipElementById(select)?.scrollIntoView({ block: "center" });
   if (q.get("open_move")) {
     ui.noteFor = actionKey(select, q.get("open_move"));
     ui.noteText = "";
@@ -1559,8 +1560,8 @@ function cssAttrEscape(value) {
 }
 
 // drawDependencyOverlay fills #graphs's own dependency-overlay: sized to
-// #graphs's scroll width and height (it can exceed the visible area, wide
-// graphs scroll within #graphs, tall ones scroll the whole page) and
+// #graphs's scroll width and height (it can exceed the visible area; the
+// graphs scroll within #graphs in both directions) and
 // drawn in #graphs's own coordinates via [dependencyPath], so the lines
 // scroll and clip with the graph area instead of the viewport (ACS-122).
 // Only the <path> elements are replaced, never the <defs> a marker
