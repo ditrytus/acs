@@ -70,12 +70,6 @@ Given(
   },
 );
 
-Given('a task {string} in new that is blocked by {string}', async ({ world }, title: string, blocker: string) => {
-  const id = await world.project.createTask(title, { blockedBy: [world.tasks.get(blocker)!] });
-  await world.project.moveToStatus(id, 'new');
-  world.remember(title, id);
-});
-
 Given('the developer assumed {string} on the task', async ({ world }, text: string) => {
   await world.project.acsAs('developer', world.current, 'assume', world.current, text);
 });

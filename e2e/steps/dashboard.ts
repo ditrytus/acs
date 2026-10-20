@@ -269,6 +269,7 @@ Then('the page has a scroll of its own', async ({ world }) => {
 
 When('the human scrolls the graph down by {int} pixels', async ({ world }, pixels: number) => {
   await world.dashboard.scrollGraph(pixels);
+  await world.dependencyView.noteScroll();
 });
 
 When('the human scrolls the right column down by {int} pixels', async ({ world }, pixels: number) => {

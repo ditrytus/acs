@@ -25,6 +25,8 @@ const pathTo: Record<string, string[]> = {
   'in-development': ['new', 'in-development'],
   review: ['new', 'in-development', 'review'],
   done: ['new', 'in-development', 'review', 'done'],
+  parked: ['parked'],
+  dropped: ['dropped'],
 };
 
 export interface TaskOptions {
@@ -33,6 +35,8 @@ export interface TaskOptions {
   labels?: string[];
   body?: string;
   blockedBy?: string[];
+  after?: string[];
+  stackedOn?: string;
 }
 
 export interface TaskShown {
@@ -91,16 +95,19 @@ export class Project {
     for (const label of options.labels ?? []) args.push('--label', label);
     if (options.body !== undefined) args.push('--body', options.body);
     if (options.blockedBy?.length) args.push('--blocked-by', options.blockedBy.join(','));
+    if (options.after?.length) args.push('--after', options.after.join(','));
+    if (options.stackedOn) args.push('--stacked-on', options.stackedOn);
     const { stdout } = await this.acs(...args);
     return stdout.split(/\s+/)[0];
   }
 
   // moveToStatus moves a task of the delivery workflow along the shortest
-  // path of moves from draft to the status.
-  async moveToStatus(id: string, status: string): Promise<void> {
+  // path of moves from draft to the status. With force, the moves skip the
+  // validators, so that a task can leave draft while its blockers are open.
+  async moveToStatus(id: string, status: string, options: { force?: boolean } = {}): Promise<void> {
     const steps = pathTo[status];
     if (!steps) throw new Error(`no path to status ${status}`);
-    for (const to of steps) await this.acs('move', id, to);
+    for (const to of steps) await this.acs('move', id, to, ...(options.force ? ['--force'] : []));
   }
 
   // show is `acs show` of a task, read as JSON.

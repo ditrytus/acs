@@ -5,6 +5,7 @@ Feature: The picture
   Background:
     Given a fixture project with the e2e profile
     And the dashboard is open
+    And the human switches the view to workflows
 
   Scenario: statuses are laid out by the longest forward path from the initial status
     Then the delivery graph shows the statuses left to right in the order draft, new, in-development, review, done
