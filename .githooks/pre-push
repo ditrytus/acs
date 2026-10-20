@@ -2,4 +2,7 @@
 # Refuse a push when lint or the tests fail. Install with `make hooks`.
 set -e
 cd "$(git rev-parse --show-toplevel)"
+# git exports GIT_DIR and its kin to a hook; tests that run git in a temporary
+# repository must not inherit them.
+unset $(git rev-parse --local-env-vars)
 exec make lint test
