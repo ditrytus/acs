@@ -29,8 +29,11 @@ import { applyDoneSelection, renderDoneList } from "./done_list.js";
 import { keepFocus, keyFocus } from "./focus_keeper.js";
 import { appendRejectControl, rejectKey } from "./assumption_actions.js";
 import {
+  DEFAULT_FINISHED,
+  FINISHED_ALL,
   dependencyEdges,
   dependencyNodes,
+  parseFinished,
   elkGraph,
   layoutResult,
   layoutSignature,
@@ -71,7 +74,7 @@ const state = {
   selectedTask: null, // the full `GET /api/tasks/{id}` view of selectedId, once loaded
   allDeps: false,
   view: "dependencies", // "dependencies" or "workflows": which picture #graphs draws
-  showFinished: false, // the dependency view draws every finished task, not only those that touch open work
+  finished: DEFAULT_FINISHED, // how many hops from open work the dependency view draws finished tasks: a number, or "all"
   viewChanged: false, // the next render follows a switch of view, so no chip glides to its new place
   groupBy: [], // the label names the dependency view nests its boxes by, in order
   depView: null, // what the dependency view last drew: {nodes, edges, canvas, svg, sizes, signature}
@@ -1683,16 +1686,62 @@ function setView(view) {
   render();
 }
 
+const FINISHED_STORAGE_KEY = "acs-dashboard-finished";
+
+// readFinishedChoice returns the finished choice the page opens on: the
+// "finished" parameter of the address, else the stored choice, else
+// [DEFAULT_FINISHED].
+function readFinishedChoice() {
+  const fromURL = parseFinished(new URLSearchParams(location.search).get("finished"));
+  if (fromURL !== null) return fromURL;
+  try {
+    const stored = parseFinished(localStorage.getItem(FINISHED_STORAGE_KEY));
+    if (stored !== null) return stored;
+  } catch {
+    // a private window or blocked storage: the default stands.
+  }
+  return DEFAULT_FINISHED;
+}
+
+// setFinished changes how far finished tasks show from open work: the choice
+// goes to the storage and to the "finished" parameter of the address
+// (history.replaceState, like "view"), and the graph redraws.
+function setFinished(value) {
+  state.finished = value;
+  try {
+    localStorage.setItem(FINISHED_STORAGE_KEY, String(value));
+  } catch {
+    // a private window or blocked storage: the choice just does not survive a reload.
+  }
+  const url = new URL(location.href);
+  url.searchParams.set("finished", String(value));
+  history.replaceState(null, "", url);
+  renderFinishedField();
+  redrawGraphArea();
+}
+
+// renderFinishedField puts the finished choice in the number field. A number
+// field cannot hold the word "all", so the field is a text field while the
+// choice is "all", and a number field again once a number is typed.
+function renderFinishedField() {
+  const field = document.getElementById("finished-hops");
+  const all = state.finished === FINISHED_ALL;
+  const type = all ? "text" : "number";
+  if (field.type !== type) field.type = type;
+  const text = String(state.finished);
+  if (parseFinished(field.value) !== state.finished) field.value = text;
+}
+
 // renderViewControls shows which view is on, and the controls of that view
-// alone: "show finished" belongs to the dependency view, "all dependencies"
+// alone: "finished within" belongs to the dependency view, "all dependencies"
 // to the workflow view.
 function renderViewControls() {
   document.querySelectorAll("#view-switch button[data-view]").forEach((btn) => {
     btn.setAttribute("aria-pressed", String(btn.dataset.view === state.view));
   });
   const dependencies = state.view === "dependencies";
-  document.getElementById("show-finished").hidden = !dependencies;
-  document.getElementById("show-finished-toggle").checked = state.showFinished;
+  document.getElementById("finished-control").hidden = !dependencies;
+  renderFinishedField();
   document.getElementById("all-deps").hidden = dependencies;
   renderGroupControl();
 }
@@ -1780,7 +1829,7 @@ function renderDependencyGraph(root) {
     tasks: state.tasks,
     workflows: state.workflows,
     matches: (t) => taskMatchesLabelFilter(t, state.labelFilter),
-    showFinished: state.showFinished,
+    finished: state.finished,
   });
   const edges = dependencyEdges(nodes);
   const tree = groupTree(nodes, state.groupBy);
@@ -3505,10 +3554,14 @@ function wireControls() {
   document.querySelectorAll("#view-switch button[data-view]").forEach((btn) => {
     btn.addEventListener("click", () => setView(btn.dataset.view));
   });
-  document.getElementById("show-finished-toggle").addEventListener("change", (e) => {
-    state.showFinished = e.target.checked;
-    redrawGraphArea();
+  const finishedField = document.getElementById("finished-hops");
+  finishedField.addEventListener("input", () => {
+    const value = parseFinished(finishedField.value);
+    if (value === null) return;
+    setFinished(value);
   });
+  document.getElementById("finished-none").addEventListener("click", () => setFinished(0));
+  document.getElementById("finished-all").addEventListener("click", () => setFinished(FINISHED_ALL));
   document.getElementById("clear-selection").addEventListener("click", () => {
     selectTask(null, { toggle: false });
   });
@@ -3540,6 +3593,7 @@ function debounce(fn, ms) {
 
 applyThemeOverride();
 state.view = readViewChoice();
+state.finished = readFinishedChoice();
 state.groupBy = readGroupChoice();
 state.labelFilter = readLabelFilterFromURL();
 wireControls();

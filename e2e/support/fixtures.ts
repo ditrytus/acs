@@ -20,6 +20,9 @@ export interface World {
   current: string;
   // remember records a task by its title and makes it the current one.
   remember: (title: string, id: string) => void;
+  // later queues work that has to wait until the dashboard opens, such as
+  // moving a task out of reach of `acs edit` once the tasks that edit it exist.
+  later: (work: () => Promise<void>) => void;
   // noted holds a value that a step keeps for a later step of its scenario.
   noted: Map<string, string>;
   // positions are the chips' places before a click.
@@ -30,13 +33,20 @@ export const test = base.extend<{ world: World }>({
   world: async ({ page }, use) => {
     const project = await Project.create();
     let url: string | undefined;
+    const queued: (() => Promise<void>)[] = [];
     const world: World = {
       project,
       dashboard: new DashboardPage(page),
       taskTab: new TaskTabPage(page),
       dependencyView: new DependencyViewPage(page),
       grouping: new GroupingPage(page),
-      dashboardUrl: async () => (url ??= await project.startDashboard()),
+      dashboardUrl: async () => {
+        for (const work of queued.splice(0)) await work();
+        return (url ??= await project.startDashboard());
+      },
+      later: (work) => {
+        queued.push(work);
+      },
       tasks: new Map(),
       current: '',
       remember: (title, id) => {

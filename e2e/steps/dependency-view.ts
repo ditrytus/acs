@@ -32,8 +32,48 @@ When('the human switches the view to {word}', async ({ world }, view: string) =>
   await world.dependencyView.switchTo(view);
 });
 
-When('the human turns on {string}', async ({ world }, label: string) => {
-  await world.dependencyView.toggle(label);
+Given('a task {string} in {word} that blocks {string}', async ({ world }, title: string, status: string, blocked: string) => {
+  const id = await world.project.createTask(title);
+  await world.project.acs('edit', world.tasks.get(blocked)!, '--add-blocker', id);
+  world.later(() => world.project.moveToStatus(id, status, { force: true }));
+  world.remember(title, id);
+});
+
+When('the human clicks {word} on the finished control', async ({ world }, button: string) => {
+  await world.dependencyView.clickFinished(button);
+});
+
+When('the human sets the finished control to {int}', async ({ world }, hops: number) => {
+  await world.dependencyView.setFinished(hops);
+});
+
+When('the human opens the dashboard with finished set to {word}', async ({ world }, finished: string) => {
+  await world.dashboard.open(await world.dashboardUrl(), { finished });
+});
+
+Then('the finished control shows {word}', async ({ world }, value: string) => {
+  await world.dependencyView.expectFinishedShows(value);
+});
+
+Then('the address carries finished set to {word}', async ({ world }, value: string) => {
+  world.dependencyView.expectAddressFinished(value);
+});
+
+Then('the header has the finished control', async ({ world }) => {
+  await world.dependencyView.expectFinishedControlOffered(true);
+});
+
+Then('the header has no finished control', async ({ world }) => {
+  await world.dependencyView.expectFinishedControlOffered(false);
+});
+
+Then('the chips of {string} and {string} are shown muted', async ({ world }, a: string, b: string) => {
+  await world.dependencyView.expectMuted(world.tasks.get(a)!);
+  await world.dependencyView.expectMuted(world.tasks.get(b)!);
+});
+
+Then(/^no chip is shown for ("[^"]+"(?:, "[^"]+")* or "[^"]+")$/, async ({ world }, list: string) => {
+  for (const [, title] of list.matchAll(/"([^"]+)"/g)) await world.dependencyView.expectNotShown(world.tasks.get(title)!);
 });
 
 When('the human filters the labels to {word}', async ({ world }, label: string) => {
