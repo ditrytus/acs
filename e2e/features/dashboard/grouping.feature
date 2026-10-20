@@ -22,8 +22,8 @@ Feature: Boxes by labels
 
   Scenario: two labels nest in the order chosen
     When the human groups by label1, then label2
-    Then a box titled "value1" holds a box titled "value1" with the chip of "A" and the chip of "B"
-    And that box also holds a box titled "value2" with the chip of "C"
+    Then a box titled "value1" holds a box titled "value1" with the chip of "A"
+    And that box also holds a box titled "value2" with the chips of "B" and "C"
     And a box titled "value2" at the top level holds the chip of "D" directly
 
   Scenario: the other order nests the other way, and a task without the first label sits outside
@@ -44,7 +44,7 @@ Feature: Boxes by labels
     When the human groups by label1, then label2
     Then the address carries group set to label1,label2
     When the human reloads the dashboard
-    Then a box titled "value1" holds a box titled "value1" with the chip of "A" and the chip of "B"
+    Then a box titled "value1" holds a box titled "value1" with the chip of "A"
     When the human opens the dashboard with group set to label2
     Then a box titled "value2" holds the chips of "B" and "C" directly
 

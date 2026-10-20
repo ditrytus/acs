@@ -965,6 +965,65 @@ svg.transitions-overlay text.edge-label {
   stroke-width: 2;
 }
 
+.dep-box {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1px solid var(--border-strong);
+  border-radius: 0.5em;
+  background: color-mix(in srgb, var(--text) 3%, transparent);
+  pointer-events: none;
+}
+
+.dep-box-title {
+  position: absolute;
+  top: 0.4em;
+  left: 0.6em;
+  right: 0.6em;
+  font-size: 0.8em;
+  font-weight: 600;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.group-control {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5em;
+  margin-top: 0.5em;
+  font-size: 0.8em;
+}
+
+.group-control[hidden] { display: none; }
+
+.group-control-title { color: var(--text-muted); }
+
+.group-control-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35em;
+}
+
+.group-control-buttons button {
+  font: inherit;
+  padding: 0.1em 0.6em;
+  border: 1px solid var(--border-strong);
+  border-radius: 0.4em;
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.group-control-buttons button[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--bg);
+}
+
+.group-order { margin-left: 0.35em; font-weight: 600; }
+
 .stream-lost-banner {
   margin-top: 0.5em;
   padding: 0.35em 0.7em;
