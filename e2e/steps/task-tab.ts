@@ -2,11 +2,14 @@ import { expect } from '@playwright/test';
 import { Given, When, Then } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
 
-const showBody = [
-  'For the human',
-  'Check the colour before Friday.',
+const humanParagraph = 'Check the colour before Friday.';
+const bodyHeading = 'body heading';
+
+const showBody = (line: string, heading: string) => [
+  line,
+  humanParagraph,
   '',
-  '## Details',
+  `## ${heading}`,
   '',
   '- first item',
   '- second item',
@@ -19,6 +22,7 @@ const showBody = [
 ].join('\n');
 
 const clickedMove = 'clicked move';
+const namedMove = 'named move';
 const clickedStatus = 'status at click';
 const clickedHistory = 'history at click';
 
@@ -29,6 +33,12 @@ async function expectSummary(world: World, pattern: RegExp): Promise<void> {
   await expect
     .poll(async () => (await summariesOf(world)).filter((line) => pattern.test(line)).length, { timeout: 5000 })
     .toBeGreaterThan(0);
+}
+
+// expectStatus waits for the board to say the task is in status: a write
+// from the page lands a moment after its click.
+async function expectStatus(world: World, status: string): Promise<void> {
+  await expect.poll(async () => (await world.project.show(world.current)).status, { timeout: 5000 }).toBe(status);
 }
 
 const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -43,8 +53,9 @@ const clickedMoveName = (world: World) => world.noted.get(clickedMove)!;
 
 Given(
   'a task {string} whose body starts with the line {string}, then a paragraph, a heading {string}, a list of two items, inline code, bold text and a fenced code block',
-  async ({ world }, title: string, _line: string, _heading: string) => {
-    world.remember(title, await world.project.createTask(title, { body: showBody }));
+  async ({ world }, title: string, line: string, heading: string) => {
+    world.noted.set(bodyHeading, heading);
+    world.remember(title, await world.project.createTask(title, { body: showBody(line, heading) }));
   },
 );
 
@@ -63,10 +74,6 @@ Given('a task {string} in new that is blocked by {string}', async ({ world }, ti
   const id = await world.project.createTask(title, { blockedBy: [world.tasks.get(blocker)!] });
   await world.project.moveToStatus(id, 'new');
   world.remember(title, id);
-});
-
-Given('the developer asked {string} on the task', async ({ world }, question: string) => {
-  await world.project.acsAs('developer', world.current, 'ask', world.current, question);
 });
 
 Given('the developer assumed {string} on the task', async ({ world }, text: string) => {
@@ -98,12 +105,12 @@ Then(
 );
 
 Then('the paragraph under {string} is shown first, set apart from the rest', async ({ world }, heading: string) => {
-  await world.taskTab.expectHumanParagraphFirst(heading, 'Check the colour before Friday.');
+  await world.taskTab.expectHumanParagraphFirst(heading, humanParagraph);
 });
 
 Then('the body shows the heading, the list, the inline code, the bold text and the code block', async ({ world }) => {
   await world.taskTab.expectRichBody({
-    heading: 'Details',
+    heading: world.noted.get(bodyHeading)!,
     items: ['first item', 'second item'],
     code: 'acs list',
     bold: 'the list',
@@ -134,12 +141,12 @@ Then(/^the moves show the buttons ([\w-]+(?:, [\w-]+)*?)(?: in that order)?$/, a
 
 Then('the {word} button is disabled', async ({ world }, name: string) => {
   await world.taskTab.expectMoveDisabled(name);
-  world.noted.set(clickedMove, name);
+  world.noted.set(namedMove, name);
 });
 
 Then('under it the reason names {string} as a blocker that is not done', async ({ world }, blocker: string) => {
-  await world.taskTab.expectMoveReason(clickedMoveName(world), `${world.tasks.get(blocker)!}`);
-  await world.taskTab.expectMoveReason(clickedMoveName(world), 'not done');
+  await world.taskTab.expectMoveReason(world.noted.get(namedMove)!, `${world.tasks.get(blocker)!}`);
+  await world.taskTab.expectMoveReason(world.noted.get(namedMove)!, 'not done');
 });
 
 Then('the moves show {string} and no button for it', async ({ world }, text: string) => {
@@ -156,12 +163,12 @@ Then("within two seconds the task's chip shows in the {word} box", async ({ worl
 });
 
 Then('acs show says the task is in {word}, moved by human', async ({ world }, status: string) => {
-  expect((await world.project.show(world.current)).status).toBe(status);
+  await expectStatus(world, status);
   await expectSummary(world, new RegExp(`^#\\d+ \\d{4}-\\d\\d-\\d\\d \\S+ human moved \\*\\*${world.current}\\*\\* \\S+ → ${status} `));
 });
 
 Then('acs show says the task is still in {word}', async ({ world }, status: string) => {
-  expect((await world.project.show(world.current)).status).toBe(status);
+  await expectStatus(world, status);
 });
 
 Then('a note box opens under the button and nothing was sent', async ({ world }) => {
@@ -180,12 +187,12 @@ When('the human types {string} in the note box and sends it', async ({ world }, 
 
 Then('acs show says the task is in {word} with the note {string}', async ({ world }, status: string, note: string) => {
   await expectSummary(world, new RegExp(`human moved \\*\\*${world.current}\\*\\* \\S+ → ${status} .*: ${escaped(note)}$`));
-  expect((await world.project.show(world.current)).status).toBe(status);
+  await expectStatus(world, status);
 });
 
-When('the human opens {string} on the {word} button', async ({ world }, _toggle: string, name: string) => {
+When('the human opens {string} on the {word} button', async ({ world }, toggle: string, name: string) => {
   world.noted.set(clickedMove, name);
-  await world.taskTab.openNoteOnMove(name);
+  await world.taskTab.openNoteOnMove(name, toggle);
 });
 
 When('the human types {string} and clicks {word}', async ({ world }, text: string, name: string) => {
@@ -216,7 +223,7 @@ When('the human confirms', async ({ world }) => {
 
 Then('acs show says the task is in {word}, moved by human with force', async ({ world }, status: string) => {
   await expectSummary(world, new RegExp(`human moved \\*\\*${world.current}\\*\\* \\S+ → ${status} .*\\(forced\\)`));
-  expect((await world.project.show(world.current)).status).toBe(status);
+  await expectStatus(world, status);
 });
 
 Then('the task\'s tab is shown with the {word} note box open', async ({ world }, move: string) => {
@@ -303,8 +310,9 @@ Then(
 );
 
 Then('acs show says the last note is by human', async ({ world }) => {
-  const lines = (await summariesOf(world)).filter((line) => / noted on /.test(line));
-  expect(lines.at(-1)).toMatch(/ human noted on /);
+  await expect
+    .poll(async () => (await summariesOf(world)).filter((line) => / noted on /.test(line)).at(-1), { timeout: 5000 })
+    .toMatch(/ human noted on /);
 });
 
 When('another task is created with the CLI', async ({ world }) => {

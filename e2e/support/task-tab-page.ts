@@ -99,8 +99,8 @@ export class TaskTabPage {
     await this.moveButton(name).click();
   }
 
-  async openNoteOnMove(name: string): Promise<void> {
-    await this.moveRow(name).getByRole('button', { name: '+ note' }).click();
+  async openNoteOnMove(name: string, toggle: string): Promise<void> {
+    await this.moveRow(name).getByRole('button', { name: toggle, exact: true }).click();
   }
 
   async typeNoteOnMove(name: string, text: string): Promise<void> {
