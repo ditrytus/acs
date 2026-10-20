@@ -64,18 +64,86 @@ Feature: The dependency view
     And the chip of "Frozen" has the category frozen
     And the chip of "Finished" has the category done and is muted
 
-  Scenario: a done task shows only where it touches open work
-    Given a task "Old" in done
-    And a task "Gone" in dropped
-    And a task "Blocker" in done
-    And a task "Blocked" in new that is blocked by "Blocker"
+  Scenario: finished tasks show within one hop of open work by default
+    Given a task "Open" in new
+    And a task "One" in done that blocks "Open"
+    And a task "Two" in done that blocks "One"
+    And a task "Three" in done that blocks "Two"
+    And a task "Old" in done
+    And a task "Gone" in dropped that blocks "Open"
     When the human opens the dashboard
-    Then the chip of "Blocker" is shown muted
-    And no chip is shown for "Old"
+    Then the finished control shows 1
+    And the chip of "One" is shown muted
+    And no chip is shown for "Two", "Three", "Old" or "Gone"
+
+  Scenario: none hides every finished task
+    Given a task "Open" in new
+    And a task "One" in done that blocks "Open"
+    When the human opens the dashboard
+    And the human clicks none on the finished control
+    Then the finished control shows 0
+    And no chip is shown for "One"
+    And the chip of "Open" is shown
+    And no arrow lands on "Open"
+
+  Scenario: a larger number reaches further along a chain of finished tasks
+    Given a task "Open" in new
+    And a task "One" in done that blocks "Open"
+    And a task "Two" in done that blocks "One"
+    And a task "Three" in done that blocks "Two"
+    And a task "Old" in done
+    When the human opens the dashboard
+    And the human sets the finished control to 2
+    Then the chips of "One" and "Two" are shown muted
+    And no chip is shown for "Three" or "Old"
+    And an arrow leaves the right edge of "Two" and lands on the left edge of "One"
+
+  Scenario: the walk does not pass through a dropped task
+    Given a task "Open" in new
+    And a task "Gone" in dropped that blocks "Open"
+    And a task "Before" in done that blocks "Gone"
+    When the human opens the dashboard
+    And the human sets the finished control to 3
+    Then no chip is shown for "Gone" or "Before"
+
+  Scenario: hops count in both directions
+    Given a task "Open" in new
+    And a task "After" in done that is blocked by "Open"
+    And a task "Later" in done that is blocked by "After"
+    When the human opens the dashboard
+    Then the chip of "After" is shown muted
+    And no chip is shown for "Later"
+    When the human sets the finished control to 2
+    Then the chip of "Later" is shown muted
+
+  Scenario: all shows every finished task, connected or not
+    Given a task "Open" in new
+    And a task "Old" in done
+    And a task "Gone" in dropped
+    When the human opens the dashboard
+    And the human clicks all on the finished control
+    Then the finished control shows all
+    And the chip of "Old" is shown muted
     And no chip is shown for "Gone"
-    When the human turns on "show finished"
-    Then the chip of "Old" is shown
-    And no chip is shown for "Gone"
+
+  Scenario: the choice is kept across a reload and carried in the address
+    Given a task "Open" in new
+    And a task "One" in done that blocks "Open"
+    When the human opens the dashboard
+    And the human clicks none on the finished control
+    Then the address carries finished set to 0
+    When the human reloads the dashboard
+    Then the finished control shows 0
+    And no chip is shown for "One"
+    When the human opens the dashboard with finished set to all
+    Then the finished control shows all
+
+  Scenario: the finished control belongs to the dependency view
+    Given a task "Open" in new
+    When the human opens the dashboard
+    Then the header has the finished control
+    When the human switches the view to workflows
+    Then the header has no finished control
 
   Scenario: a dropped dependency is left out, arrow and all
     Given a task "Gone" in dropped
