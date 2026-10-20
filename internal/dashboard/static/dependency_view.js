@@ -95,7 +95,7 @@ const BOX_TITLE_CHAR_WIDTH = 8;
 // blocks, and a later task's right edge is right of the earlier one's.
 // sizes maps a task id to the measured {width, height} of its chip. tree is
 // the boxes of [groupTree]: each is a compound node holding its nodes and its
-// boxes, with its value as its label. Every edge is on the root and joins the
+// boxes, with its value as its label. Every edge joins the
 // ports of two tasks, and hierarchyHandling INCLUDE_CHILDREN lays the whole
 // hierarchy out as one layered graph, so the layers hold across boxes. Without
 // a tree, the nodes are all on the root.
@@ -155,11 +155,13 @@ export function layoutSignature(nodes, edges, sizes, tree = { nodes, boxes: [] }
 // boxes, paths}: positions maps a task id to its chip's {x, y}; boxes lists
 // each box of tree as {id, parent, value, x, y, width, height}, outer boxes
 // before the boxes in them; paths holds, for each of edges in order, the
-// points of its arrow. ELK gives a place relative to the parent, and an arrow
-// relative to the root, as every edge is on the root.
+// points of its arrow. ELK gives a place relative to the parent. It moves an
+// arrow to the lowest box that holds both its ends and gives the points
+// relative to that box, so the points are shifted by the place of that box.
 export function layoutResult(result, edges, tree = { nodes: [], boxes: [] }) {
   const positions = new Map();
   const boxes = [];
+  const origins = new Map([["root", { x: 0, y: 0 }]]);
   const boxInfo = new Map();
   const index = (level, parent) => {
     for (const box of level.boxes) {
@@ -176,16 +178,18 @@ export function layoutResult(result, edges, tree = { nodes: [], boxes: [] }) {
         continue;
       }
       boxes.push({ ...info, x: dx + c.x, y: dy + c.y, width: c.width, height: c.height });
+      origins.set(c.id, { x: dx + c.x, y: dy + c.y });
       walk(c.children, dx + c.x, dy + c.y);
     }
   };
   walk(result.children, 0, 0);
   const paths = (result.edges || []).map((e) => {
+    const origin = origins.get(e.container) || origins.get("root");
     const points = [];
     for (const s of e.sections || []) {
       points.push(s.startPoint, ...(s.bendPoints || []), s.endPoint);
     }
-    return points;
+    return points.map((p) => ({ x: p.x + origin.x, y: p.y + origin.y }));
   });
   return { width: result.width, height: result.height, positions, boxes, paths: edges.map((_, i) => paths[i] || []) };
 }

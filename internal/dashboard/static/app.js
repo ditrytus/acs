@@ -1710,7 +1710,7 @@ function readGroupChoice() {
   } catch {
     // a private window or blocked storage: no grouping.
   }
-  return fromURL || [];
+  return [];
 }
 
 // toggleGroup adds name to the order of the grouping, or removes it. The

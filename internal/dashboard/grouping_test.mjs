@@ -4,6 +4,7 @@
 // it.
 
 import assert from "node:assert/strict";
+import { createRequire } from "node:module";
 import { decodeGroupParam, encodeGroupParam, groupTree, groupableNames, toggleGroupName, treeSignature } from "./static/grouping.js";
 import { elkGraph, layoutResult } from "./static/dependency_view.js";
 
@@ -101,6 +102,38 @@ const ids = (list) => list.map((n) => n.task.id);
   );
   assert.deepEqual(result.positions.get("D"), { x: 15, y: 26 });
   assert.deepEqual(result.boxes, [{ id: "/label1=value2", parent: "", value: "value2", x: 10, y: 20, width: 80, height: 60 }]);
+}
+
+// the real ELK: an arrow between two tasks in one box, at any depth, starts
+// and ends on the ports of the chips, in the page's coordinates
+{
+  const require = createRequire(import.meta.url);
+  const ELK = require("./static/vendor/elk-api.js");
+  const { Worker } = require("./static/vendor/elk-worker.min.js");
+  const elk = new ELK({ workerFactory: (url) => new Worker(url) });
+  const nodes = [
+    node("X", { g: "a" }),
+    node("P", { g: "b", h: "c" }),
+    node("Q", { g: "b", h: "c" }),
+    node("R", { g: "b", h: "c" }),
+  ];
+  const edges = [
+    { from: "P", to: "Q", kind: "blocks" },
+    { from: "Q", to: "R", kind: "blocks" },
+    { from: "X", to: "P", kind: "blocks" },
+  ];
+  const sizes = new Map(nodes.map((n) => [n.task.id, { width: 190, height: 50 }]));
+  const tree = groupTree(nodes, ["g", "h"]);
+  const laid = layoutResult(await elk.layout(elkGraph(nodes, edges, sizes, tree)), edges, tree);
+  edges.forEach((e, i) => {
+    const from = laid.positions.get(e.from);
+    const to = laid.positions.get(e.to);
+    const path = laid.paths[i];
+    const start = path[0];
+    const end = path[path.length - 1];
+    assert.ok(Math.abs(start.x - (from.x + 190)) < 1.5 && start.y >= from.y && start.y <= from.y + 50, `${e.from}>${e.to} leaves ${e.from}`);
+    assert.ok(Math.abs(end.x - to.x) < 1.5 && end.y >= to.y && end.y <= to.y + 50, `${e.from}>${e.to} lands on ${e.to}`);
+  });
 }
 
 console.log("ok");
