@@ -388,7 +388,9 @@ acs dashboard [--port N] [--open] [--no-reexec]
 Serves the project as an HTTP JSON API, plus one live event stream, on
 `127.0.0.1` only. It is for the human, never an agent: it refuses to
 start when `ACS_AGENT` is set, or the shell belongs to a harness
-session. Without `--port`, the port is a stable hash of the project
+session. A development build that serves a project whose `acs.yaml`
+carries `fixture: true` does not refuse: a tester runs it from an agent's
+shell. Without `--port`, the port is a stable hash of the project
 name, into 7300-7999; if that port is taken, `acs` names `--port` as the
 fix. `--open` opens the URL in the browser. `Ctrl-C` stops it. `GET /`
 serves the page: the workflow drawn as a graph, tasks as chips, live;

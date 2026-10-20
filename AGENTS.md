@@ -4,7 +4,8 @@ This repository is `acs`, the CLI of the Agent Coordination System. Read `README
 
 ## Checks
 
-- `make check` must be successful before a hand-over. It formats the code, vets it, and runs the tests once with no `CLAUDECODE` set and once with it set.
+- `make check` must be successful before a hand-over. It formats the code, vets it, lints it with golangci-lint, and runs the tests once with no `CLAUDECODE` set and once with it set.
+- Run `make hooks` once in each clone. The pre-push hook then runs `make lint test` on every push, in every worktree of the clone. Never push with `--no-verify`.
 - A test sets its own actor with `t.Setenv`; a package's `TestMain` clears the shell's, so no test's outcome depends on the shell it runs in.
 - For a change to locks, the log or checkpoints, also run `go test -race -count=1 ./...`.
 - Each fix and each feature has a test. If you revert the change, the test must show a failure. Show this: revert the change, run the test, see the failure, then restore the change. Write the result in the PR.

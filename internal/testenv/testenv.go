@@ -16,7 +16,7 @@ func ClearACS() {
 	for _, kv := range os.Environ() {
 		name, _, _ := strings.Cut(kv, "=")
 		if strings.HasPrefix(name, "ACS_") {
-			os.Unsetenv(name)
+			_ = os.Unsetenv(name)
 		}
 	}
 }
@@ -30,6 +30,6 @@ func ClearACS() {
 // harness session sets the variables itself with [testing.T.Setenv].
 func Clear(names []string) {
 	for _, name := range names {
-		os.Unsetenv(name)
+		_ = os.Unsetenv(name)
 	}
 }

@@ -115,7 +115,7 @@ func InstallHooks(h harness.Harness, dir, root string) ([]HookScriptState, error
 				continue
 			}
 			linkPath := filepath.Join(eventPath, link.Name)
-			os.Remove(linkPath) // clears a stale link into root's hooks; a no-op if there is none
+			_ = os.Remove(linkPath) // clears a stale link into root's hooks; a no-op if there is none
 			if err := os.Symlink(link.Target, linkPath); err != nil {
 				return nil, err
 			}
@@ -156,7 +156,7 @@ func UninstallHooks(h harness.Harness, dir, root string) ([]HookScriptState, err
 			if link.State != HookInstalled {
 				continue
 			}
-			os.Remove(filepath.Join(eventPath, link.Name))
+			_ = os.Remove(filepath.Join(eventPath, link.Name))
 		}
 	}
 	return ScanHooks(h, dir, root)

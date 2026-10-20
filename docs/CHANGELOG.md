@@ -8,6 +8,16 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-10-20) — ACS-165: the repository checks itself
+
+`make lint` runs golangci-lint with `.golangci.yml`; `make check` runs it.
+`make hooks` sets `core.hooksPath` to `.githooks`, whose `pre-push` runs
+`make lint test`. A development build that serves a project with `fixture:
+true` now runs `acs dashboard` from an agent's shell; every other case
+refuses as before.
+
+Adopt: run `make hooks` once in each clone of the repository; nothing in a profile.
+
 ## PLACEHOLDER_VERSION (2026-10-06) — ACS-164: a session with no recorded process is looked up by its name
 
 `acs up` and `acs spawn` no longer call a session alive because the log

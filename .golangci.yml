@@ -1,0 +1,40 @@
+version: "2"
+linters:
+  enable:
+    - misspell
+    - unconvert
+    - unparam
+  settings:
+    errcheck:
+      # Best-effort calls whose failure has no recovery: releasing a handle,
+      # writing a message to a stream the caller owns.
+      exclude-functions:
+        - (*os.File).Close
+        - (io.Closer).Close
+        - (net.Listener).Close
+        - (*net.TCPListener).Close
+        - fmt.Fprintf
+        - fmt.Fprintln
+        - fmt.Fprint
+    staticcheck:
+      # QF1001 and QF1008 are style rewrites, not defects.
+      checks: ["all", "-QF1001", "-QF1008"]
+  exclusions:
+    rules:
+      # A test helper keeps one signature for its callers, even when every
+      # call passes the same value.
+      - path: _test\.go
+        linters:
+          - unparam
+      # A test may drop a best-effort result; a failure shows in the assertions.
+      - path: _test\.go
+        linters:
+          - errcheck
+      # The actions table and the transaction helpers share one signature.
+      - path: internal/board/(action|engine|check)\.go
+        linters:
+          - unparam
+formatters:
+  enable:
+    - gofmt
+    - goimports

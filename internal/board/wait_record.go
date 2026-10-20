@@ -88,7 +88,7 @@ func (p *Project) RecordWait(a Actor) (func(), error) {
 	if err := os.WriteFile(path, data, 0o644); err != nil {
 		return nil, err
 	}
-	return func() { os.Remove(path) }, nil
+	return func() { _ = os.Remove(path) }, nil
 }
 
 // LiveWait reports whether session has a live wait recorded: a
@@ -220,7 +220,7 @@ func (p *Project) readWaitRecordLive(path string) (rec WaitRecord, live, removed
 	if p.waitRecordLive(rec) {
 		return rec, true, false, nil
 	}
-	os.Remove(path)
+	_ = os.Remove(path)
 	return rec, false, true, nil
 }
 

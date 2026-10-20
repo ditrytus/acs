@@ -564,9 +564,9 @@ func matchHooksToSpawns(hooks []*hookSession, spawns []*spawnRecord) []*spawnRec
 // session at all.
 func applySpawn(v *SessionView, sp *spawnRecord, agent string) {
 	v.Name, v.Backend, v.Ref = sp.Name, sp.Backend, sp.Ref
-	if hash, ok := sp.Session.ReferenceHash(); ok {
+	if hash, ok := sp.ReferenceHash(); ok {
 		v.promptAgent, v.PromptHash, v.promptAcked = agent, hash, sp.AckedHash != ""
-		since := sp.Session.ReferenceSince(sp.spawnedAt)
+		since := sp.ReferenceSince(sp.spawnedAt)
 		v.PromptSince = &since
 	}
 	if sp.Closed {

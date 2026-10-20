@@ -121,7 +121,7 @@ func (l *Log) ReadAll() ([]Event, error) {
 	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_SH); err != nil {
 		return nil, fmt.Errorf("lock %s: %w", l.path, err)
 	}
-	defer syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
+	defer func() { _ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN) }()
 	return decode(f)
 }
 
@@ -136,7 +136,7 @@ func (l *Log) WithSharedLock(fn func() error) error {
 	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_SH); err != nil {
 		return fmt.Errorf("lock %s: %w", l.path, err)
 	}
-	defer syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
+	defer func() { _ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN) }()
 	return fn()
 }
 
@@ -203,7 +203,7 @@ func (l *Log) transact(timeout time.Duration, fn func(events []Event) ([]Event, 
 	if err := l.lockExclusive(f, timeout); err != nil {
 		return nil, err
 	}
-	defer syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
+	defer func() { _ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN) }()
 
 	if _, err := f.Seek(0, io.SeekStart); err != nil {
 		return nil, err
@@ -240,11 +240,11 @@ func (l *Log) transact(timeout time.Duration, fn func(events []Event) ([]Event, 
 	// A write that stops part of the way leaves a partial line, which makes
 	// the log unreadable, so the partial write is removed.
 	if _, err := f.Write(buf.Bytes()); err != nil {
-		f.Truncate(info.Size())
+		_ = f.Truncate(info.Size())
 		return nil, err
 	}
 	if err := f.Sync(); err != nil {
-		f.Truncate(info.Size())
+		_ = f.Truncate(info.Size())
 		return nil, err
 	}
 	return added, nil
@@ -294,7 +294,7 @@ func (l *Log) Extend(fn func(current []byte) ([]byte, error)) error {
 	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
 		return fmt.Errorf("lock %s: %w", l.path, err)
 	}
-	defer syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
+	defer func() { _ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN) }()
 	current, err := io.ReadAll(f)
 	if err != nil {
 		return err
@@ -313,7 +313,7 @@ func (l *Log) Extend(fn func(current []byte) ([]byte, error)) error {
 		return fmt.Errorf("the new content is not a correct log: %w", err)
 	}
 	if _, err := f.Write(next[len(current):]); err != nil {
-		f.Truncate(int64(len(current)))
+		_ = f.Truncate(int64(len(current)))
 		return err
 	}
 	return f.Sync()
@@ -333,7 +333,7 @@ func (l *Log) Repair() ([]byte, error) {
 	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
 		return nil, fmt.Errorf("lock %s: %w", l.path, err)
 	}
-	defer syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
+	defer func() { _ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN) }()
 	data, err := io.ReadAll(f)
 	if err != nil {
 		return nil, err
@@ -372,7 +372,7 @@ func (l *Log) LineNumber(seq int) (int, error) {
 	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_SH); err != nil {
 		return 0, fmt.Errorf("lock %s: %w", l.path, err)
 	}
-	defer syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
+	defer func() { _ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN) }()
 
 	br := bufio.NewReader(f)
 	count := 0

@@ -157,7 +157,7 @@ func (p *Project) Restore(ctx context.Context) (RestoreResult, error) {
 	if _, err := p.git(fctx, nil, "fetch", "--quiet", p.Config.RemoteName(), "+"+ref+":"+tmp); err != nil {
 		return res, err
 	}
-	defer p.git(context.Background(), nil, "update-ref", "-d", tmp)
+	defer func() { _, _ = p.git(context.Background(), nil, "update-ref", "-d", tmp) }()
 	fetched, err := p.git(ctx, nil, "rev-parse", tmp)
 	if err != nil {
 		return res, err

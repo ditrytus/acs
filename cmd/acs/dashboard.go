@@ -22,11 +22,11 @@ func runDashboard(dir string, args []string) error {
 	if err := parseNone(fs, args); err != nil {
 		return err
 	}
-	if err := dashboard.RefuseAgentShell(os.Getenv); err != nil {
-		return err
-	}
 	p, err := load(dir)
 	if err != nil {
+		return err
+	}
+	if err := dashboard.RefuseAgentShell(os.Getenv, p.Config.Fixture); err != nil {
 		return err
 	}
 	if *port == 0 {

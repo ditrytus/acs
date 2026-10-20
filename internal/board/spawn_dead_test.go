@@ -5,9 +5,9 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ditrytus/acs/internal/harness"
-	"time"
 )
 
 // deadSessionTask returns a task in progress whose log holds a live
