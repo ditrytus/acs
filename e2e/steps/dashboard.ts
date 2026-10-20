@@ -254,3 +254,74 @@ Then('the right column is below the graph', async ({ world }) => {
 Then('the right column has no resize handle', async ({ world }) => {
   await world.dashboard.expectNoResizeHandle();
 });
+
+Then('the graph is taller than its pane', async ({ world }) => {
+  await world.dashboard.expectGraphScrolls();
+});
+
+Then('the page has no scroll of its own', async ({ world }) => {
+  await world.dashboard.expectPageDoesNotScroll();
+});
+
+Then('the page has a scroll of its own', async ({ world }) => {
+  await world.dashboard.expectPageScrolls();
+});
+
+When('the human scrolls the graph down by {int} pixels', async ({ world }, pixels: number) => {
+  await world.dashboard.scrollGraph(pixels);
+});
+
+When('the human scrolls the right column down by {int} pixels', async ({ world }, pixels: number) => {
+  await world.dashboard.scrollRightColumn(pixels);
+});
+
+Then("the graph's content moved up", async ({ world }) => {
+  await world.dashboard.expectMoved('graph');
+});
+
+Then("the graph's content did not move", async ({ world }) => {
+  await world.dashboard.expectStill('graph');
+});
+
+Then("the right column's content moved up", async ({ world }) => {
+  await world.dashboard.expectMoved('column');
+});
+
+Then("the right column's content did not move", async ({ world }) => {
+  await world.dashboard.expectStill('column');
+});
+
+Then('the header did not move', async ({ world }) => {
+  await world.dashboard.expectStill('header');
+});
+
+Then("the right column's bottom edge meets the top of the event bar", async ({ world }) => {
+  await world.dashboard.expectColumnReachesEventBar();
+});
+
+Then("the right column's top edge meets the bottom of the header", async ({ world }) => {
+  await world.dashboard.expectColumnStartsBelowHeader();
+});
+
+Then('the resize handle is as tall as the right column', async ({ world }) => {
+  await world.dashboard.expectHandleSpansColumn();
+});
+
+When(
+  'the human drags the resize handle {int} pixels to the left, starting near the bottom of the window',
+  async ({ world }, pixels: number) => {
+    await world.dashboard.dragHandleLeft(pixels);
+  },
+);
+
+Then('the right column is {int} pixels wider than before', async ({ world }, pixels: number) => {
+  await world.dashboard.expectColumnWiderBy(pixels);
+});
+
+Then("the task's chip is within the graph's visible area", async ({ world }) => {
+  await world.dashboard.expectChipInGraphView(world.current);
+});
+
+Then('the dependency line still ends at the chip of {string}', async ({ world }, title: string) => {
+  await world.dashboard.expectDependencyLineAtChip(world.tasks.get(title)!);
+});

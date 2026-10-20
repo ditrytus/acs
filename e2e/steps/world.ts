@@ -54,3 +54,16 @@ Given('tasks {string} and {string} moved to done, {string} first', async ({ worl
 Given('a note on {string} that names the id of {string}', async ({ world }, title: string, other: string) => {
   await world.project.acs('note', world.tasks.get(title)!, `See ${world.tasks.get(other)!} for the rest.`);
 });
+
+Given('forty tasks in draft', async ({ world }) => {
+  for (let n = 1; n <= 40; n++) await world.project.createTask(`Filler ${n}`);
+});
+
+Given('a task {string} with a body of two hundred lines', async ({ world }, title: string) => {
+  const body = Array.from({ length: 200 }, (_, n) => `Line ${n + 1} of the body.`).join('\n\n');
+  world.remember(title, await world.project.createTask(title, { body }));
+});
+
+Given('a task {string} in draft created after them', async ({ world }, title: string) => {
+  world.remember(title, await world.project.createTask(title));
+});

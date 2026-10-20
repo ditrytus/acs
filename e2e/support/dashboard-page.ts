@@ -7,6 +7,9 @@ export interface Point {
 
 // DashboardPage holds every selector of the dashboard; a step never names one.
 export class DashboardPage {
+  private tops?: Record<Part, number>;
+  private columnWidth?: number;
+
   constructor(private readonly page: Page) {}
 
   async open(url: string, params: Record<string, string> = {}): Promise<void> {
@@ -324,4 +327,139 @@ export class DashboardPage {
   async expectNoResizeHandle(): Promise<void> {
     await expect(this.page.locator('#needs-you-resize-handle')).toBeHidden();
   }
+
+  private async top(part: Part): Promise<number> {
+    return this.page.locator(partSelector[part]).evaluate((el) => el.getBoundingClientRect().top - el.scrollTop);
+  }
+
+  private async snapshot(): Promise<void> {
+    this.tops = {
+      graph: await this.top('graph'),
+      column: await this.top('column'),
+      header: await this.top('header'),
+    };
+  }
+
+  async expectGraphScrolls(): Promise<void> {
+    const graphs = this.page.locator('#graphs');
+    await expect.poll(() => graphs.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+  }
+
+  async expectPageDoesNotScroll(): Promise<void> {
+    const overflow = await this.page.evaluate(
+      () => document.documentElement.scrollHeight - document.documentElement.clientHeight,
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
+  }
+
+  async expectPageScrolls(): Promise<void> {
+    const overflow = await this.page.evaluate(
+      () => document.documentElement.scrollHeight - document.documentElement.clientHeight,
+    );
+    expect(overflow).toBeGreaterThan(0);
+  }
+
+  private async scrollWithWheel(target: Locator, pixels: number): Promise<void> {
+    await this.snapshot();
+    const box = (await target.boundingBox())!;
+    await this.page.mouse.move(box.x + box.width / 2, box.y + Math.min(box.height / 2, 200));
+    await this.page.mouse.wheel(0, pixels);
+    await expect.poll(() => target.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  }
+
+  async scrollGraph(pixels: number): Promise<void> {
+    await this.expectGraphScrolls();
+    await this.scrollWithWheel(this.page.locator('#graphs'), pixels);
+  }
+
+  async scrollRightColumn(pixels: number): Promise<void> {
+    await expect(this.page.locator('#task-content .task-body-human, #task-content .task-body').first()).toBeVisible();
+    await this.expectColumnScrolls();
+    await this.scrollWithWheel(this.page.locator(partSelector.column), pixels);
+  }
+
+  private async expectColumnScrolls(): Promise<void> {
+    const column = this.page.locator(partSelector.column);
+    await expect.poll(() => column.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+  }
+
+  async expectMoved(part: Part): Promise<void> {
+    await expect.poll(() => this.top(part)).toBeLessThan(this.tops![part] - 1);
+  }
+
+  async expectStill(part: Part): Promise<void> {
+    expect(await this.top(part)).toBeCloseTo(this.tops![part], 0);
+  }
+
+  async expectColumnReachesEventBar(): Promise<void> {
+    const column = (await this.page.locator('#needs-you').boundingBox())!;
+    const bar = (await this.page.locator('#event-bar').boundingBox())!;
+    expect(column.y + column.height).toBeCloseTo(bar.y, 0);
+  }
+
+  async expectColumnStartsBelowHeader(): Promise<void> {
+    const column = (await this.page.locator('#needs-you').boundingBox())!;
+    const header = (await this.page.locator('#header').boundingBox())!;
+    expect(column.y).toBeCloseTo(header.y + header.height, 0);
+  }
+
+  async expectHandleSpansColumn(): Promise<void> {
+    const column = (await this.page.locator('#needs-you').boundingBox())!;
+    const handle = (await this.page.locator('#needs-you-resize-handle').boundingBox())!;
+    expect(handle.height).toBeCloseTo(column.height, 0);
+  }
+
+  async dragHandleLeft(pixels: number): Promise<void> {
+    const column = this.page.locator('#needs-you');
+    this.columnWidth = (await column.boundingBox())!.width;
+    const handle = (await this.page.locator('#needs-you-resize-handle').boundingBox())!;
+    const x = handle.x + handle.width / 2;
+    const y = handle.y + handle.height - 10;
+    await this.page.mouse.move(x, y);
+    await this.page.mouse.down();
+    await this.page.mouse.move(x - pixels, y, { steps: 5 });
+    await this.page.mouse.up();
+  }
+
+  async expectColumnWiderBy(pixels: number): Promise<void> {
+    const column = this.page.locator('#needs-you');
+    await expect.poll(async () => Math.round((await column.boundingBox())!.width)).toBe(
+      Math.round(this.columnWidth! + pixels),
+    );
+  }
+
+  async expectChipInGraphView(taskId: string): Promise<void> {
+    const graphs = this.page.locator('#graphs');
+    await expect
+      .poll(async () => {
+        const pane = (await graphs.boundingBox())!;
+        const chip = await this.chip(taskId).boundingBox();
+        return chip !== null && chip.y >= pane.y - 1 && chip.y + chip.height <= pane.y + pane.height + 1;
+      })
+      .toBe(true);
+  }
+
+  async expectDependencyLineAtChip(taskId: string): Promise<void> {
+    const chip = this.chip(taskId);
+    await expect
+      .poll(async () => {
+        const box = (await chip.boundingBox())!;
+        const start = await this.page.evaluate(() => {
+          const path = document.querySelector('#dependency-overlay > path')!;
+          const svg = document.getElementById('dependency-overlay')!.getBoundingClientRect();
+          const [x, y] = path.getAttribute('d')!.slice(1).split(' ')[0].split(',').map(Number);
+          return { x: svg.left + x, y: svg.top + y };
+        });
+        return Math.abs(start.x - (box.x + box.width)) < 3 && Math.abs(start.y - (box.y + box.height / 2)) < 3;
+      })
+      .toBe(true);
+  }
 }
+
+type Part = 'graph' | 'column' | 'header';
+
+const partSelector: Record<Part, string> = {
+  graph: '#graphs .graph[data-workflow="delivery"]',
+  column: '#needs-you-content:not([hidden]), #task-content:not([hidden])',
+  header: '#header',
+};

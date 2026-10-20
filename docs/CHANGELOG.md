@@ -17,6 +17,12 @@ and the caret across redraws. Each write is checked on the page and with
 
 Adopt: nothing.
 
+## PLACEHOLDER_VERSION (2026-10-20) — ACS-171: the dashboard's graph and right column are two panes
+
+The page no longer scrolls. The graph and the right column fill the space between the header and the event bar, and each scrolls on its own. The resize handle of the right column runs the whole height of the column. The header is no longer sticky. At phone width the page scrolls as one, as before. Restart `acs dashboard` and reload the page.
+
+Adopt: nothing.
+
 ## PLACEHOLDER_VERSION (2026-10-20) — ACS-169: end-to-end scenarios for the picture of the dashboard
 
 `e2e/features/dashboard/picture.feature` specifies the layered graphs, the
