@@ -8,6 +8,15 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-10-20) — ACS-169: end-to-end scenarios for the picture of the dashboard
+
+`e2e/features/dashboard/picture.feature` specifies the layered graphs, the
+chips, the shelf, interrupts, emojis, the done list, selection, the two tabs
+and the deep links. The fixture profile of the suite has two workflows, a
+trigger that never fires, a passing check and a failing check.
+
+Adopt: nothing.
+
 ## PLACEHOLDER_VERSION (2026-10-20) — ACS-167: end-to-end tests with Playwright and Gherkin
 
 Behavior is specified as Gherkin scenarios in `e2e/features/` and run by

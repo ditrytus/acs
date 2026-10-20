@@ -1,18 +1,46 @@
 profile: e2e
-description: A small workflow for the end-to-end tests.
-
 agents:
-  coordinator: {model: opus}
-
-task_types:
-  feature: delivery
-
+  coordinator: {model: opus, watch: true}
+  developer:   {model: sonnet, limit: 3}
+  deployer:    {model: sonnet, limit: 1}
+task_types: {feature: delivery, bug: delivery, ops: operations}
+triggers:
+  pr-merged: {probe: triggers/never.sh}
 workflows:
   delivery:
+    initial: draft
     statuses:
-      draft:  {category: todo, owner: human}
-      new:    {category: todo, owner: coordinator}
-      done:   {category: done, final: true}
+      draft:             {category: todo,   owner: human,  needs: "Shape it."}
+      new:               {category: todo,   owner: coordinator}
+      in-development:    {category: active, owner: developer, instance: reuse}
+      review:            {category: active, owner: human, needs: "Review the PR.", excerpt: note}
+      parked:            {category: frozen, owner: human}
+      blocked:           {category: frozen, owner: human, needs: "Unblock it.", excerpt: note}
+      awaiting-decision: {category: frozen, interrupt: decision}
+      awaiting-task:     {category: frozen, interrupt: task}
+      done:              {category: done,   final: true}
+      dropped:           {category: done,   final: true}
     transitions:
-      shape:  {from: draft, to: new, restrict: human}
-      finish: {from: new, to: done, restrict: human}
+      release:    {from: draft, to: new, restrict: human}
+      park:       {from: draft, to: parked, restrict: human}
+      unpark:     {from: parked, to: draft, restrict: human}
+      drop-draft: {from: draft, to: dropped, restrict: human}
+      start:      {from: new, to: in-development, restrict: [coordinator, human], validate: [{blockers: done}], actions: [agent.spawn]}
+      drop-new:   {from: new, to: dropped, restrict: human}
+      hand-over:  {from: in-development, to: review, restrict: [developer, human]}
+      block:      {from: in-development, to: blocked, restrict: [coordinator, human]}
+      unblock:    {from: blocked, to: in-development, restrict: [coordinator, human]}
+      send-back:  {from: review, to: in-development, restrict: human}
+      accept:     {from: review, to: done, restrict: human, validate: [{check: checks/pass.sh}]}
+      accept-on-merge: {from: review, to: done, on: pr-merged, order: 1}
+      refuse-me:  {from: review, to: dropped, restrict: human, validate: [{check: checks/fail.sh}]}
+      drop-dev:   {from: in-development, to: dropped, restrict: human}
+  operations:
+    initial: new
+    statuses:
+      new:     {category: todo,   owner: coordinator}
+      rollout: {category: active, owner: deployer, instance: new}
+      done:    {category: done,   final: true}
+    transitions:
+      start:  {from: new, to: rollout, restrict: [coordinator, human], actions: [agent.spawn]}
+      finish: {from: rollout, to: done, restrict: [coordinator, human]}

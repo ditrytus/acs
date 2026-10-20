@@ -1,16 +1,36 @@
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { appendFile, cp, mkdtemp, rm } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { acsBinary, profilePath } from './paths.ts';
+import { acsBinary, supportDir } from './paths.ts';
 
 const execFileAsync = promisify(execFile);
 
 export interface CliResult {
   stdout: string;
   stderr: string;
+}
+
+export const projectName = 'e2e';
+export const projectEmoji = '🧭';
+
+// The statuses a scenario can ask for, each with the moves that lead there
+// from the initial status of the delivery workflow. A move names the status
+// it ends in.
+const pathTo: Record<string, string[]> = {
+  draft: [],
+  new: ['new'],
+  'in-development': ['new', 'in-development'],
+  review: ['new', 'in-development', 'review'],
+  done: ['new', 'in-development', 'review', 'done'],
+};
+
+export interface TaskOptions {
+  type?: string;
+  priority?: number;
+  labels?: string[];
 }
 
 // Project is a fixture project in a temporary directory, driven by the
@@ -23,22 +43,54 @@ export class Project {
   static async create(): Promise<Project> {
     const dir = await mkdtemp(join(tmpdir(), 'acs-e2e-'));
     const project = new Project(dir);
-    await project.acs('init', '--name', 'e2e', '--prefix', 'E', '--profile', profilePath);
+    await project.acs('init', '--name', projectName, '--prefix', 'E', '--profile', join(supportDir, 'profile.yaml'));
+    await cp(join(supportDir, 'profile.yaml'), join(dir, 'profile.yaml'));
+    for (const sub of ['checks', 'triggers', 'agents']) {
+      await cp(join(supportDir, sub), join(dir, sub), { recursive: true });
+    }
+    await appendFile(join(dir, 'acs.yaml'), `emoji: ${projectEmoji}\n`);
     return project;
   }
 
   // env is the shell of a human: no agent, no task, no harness session.
-  private env(): NodeJS.ProcessEnv {
+  // An agent is the human's shell plus the actor and the task it works on.
+  private env(actor?: { agent: string; task: string }): NodeJS.ProcessEnv {
     const env: NodeJS.ProcessEnv = { ...process.env, ACS_BACKEND: 'none' };
     for (const name of Object.keys(env)) {
       if (name.startsWith('ACS_') && name !== 'ACS_BACKEND') delete env[name];
       if (name === 'CLAUDECODE' || name.startsWith('CLAUDE_CODE_')) delete env[name];
+    }
+    if (actor) {
+      env.ACS_AGENT = actor.agent;
+      env.ACS_TASK = actor.task;
     }
     return env;
   }
 
   async acs(...args: string[]): Promise<CliResult> {
     return execFileAsync(acsBinary, ['-C', this.dir, ...args], { env: this.env() });
+  }
+
+  // acsAs runs acs as an agent of the given type, working on one task.
+  async acsAs(agent: string, task: string, ...args: string[]): Promise<CliResult> {
+    return execFileAsync(acsBinary, ['-C', this.dir, ...args], { env: this.env({ agent, task }) });
+  }
+
+  // createTask records a task and returns its id.
+  async createTask(title: string, options: TaskOptions = {}): Promise<string> {
+    const args = ['create', '--title', title, '--type', options.type ?? 'feature'];
+    if (options.priority !== undefined) args.push('--priority', String(options.priority));
+    for (const label of options.labels ?? []) args.push('--label', label);
+    const { stdout } = await this.acs(...args);
+    return stdout.split(/\s+/)[0];
+  }
+
+  // moveToStatus moves a task of the delivery workflow along the shortest
+  // path of moves from draft to the status.
+  async moveToStatus(id: string, status: string): Promise<void> {
+    const steps = pathTo[status];
+    if (!steps) throw new Error(`no path to status ${status}`);
+    for (const to of steps) await this.acs('move', id, to);
   }
 
   // startDashboard serves the project on a free port and returns its URL.
