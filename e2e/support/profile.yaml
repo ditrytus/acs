@@ -1,0 +1,18 @@
+profile: e2e
+description: A small workflow for the end-to-end tests.
+
+agents:
+  coordinator: {model: opus}
+
+task_types:
+  feature: delivery
+
+workflows:
+  delivery:
+    statuses:
+      draft:  {category: todo, owner: human}
+      new:    {category: todo, owner: coordinator}
+      done:   {category: done, final: true}
+    transitions:
+      shape:  {from: draft, to: new, restrict: human}
+      finish: {from: new, to: done, restrict: human}

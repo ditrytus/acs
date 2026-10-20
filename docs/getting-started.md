@@ -12,7 +12,12 @@ project, and its output is copied below.
 make install     # installs acs into $GOBIN
 make check       # formats, vets, lints and tests the source
 make hooks       # once per clone: a pre-push hook runs make lint test
+make e2e-setup   # once per clone: installs the end-to-end tests (Node and npm)
 ```
+
+`make test` runs the unit tests and the end-to-end scenarios under `e2e/`.
+The scenarios need Node and npm; `make e2e-setup` installs Playwright and
+its Chromium.
 
 `make lint` needs `golangci-lint` v2 on your `PATH`; it prints the install
 command when the binary is missing. `make hooks` sets `core.hooksPath` to

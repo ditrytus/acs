@@ -5,7 +5,7 @@ VERSION := $(shell git describe --tags --always --dirty)
 LDFLAGS_BUILD := -X github.com/ditrytus/acs/internal/version.Version=$(VERSION) -X github.com/ditrytus/acs/internal/version.Build=dev
 LDFLAGS_INSTALL := -X github.com/ditrytus/acs/internal/version.Version=$(VERSION) -X github.com/ditrytus/acs/internal/version.Build=release
 
-.PHONY: build install test test-claude-code vet fmt lint hooks check clean
+.PHONY: build install test test-unit test-e2e e2e-setup test-claude-code vet fmt lint hooks check clean
 
 # build makes a development build: bin/acs refuses to write to a board that
 # is not a fixture (see internal/board.Project.checkLiveBoard).
@@ -17,8 +17,21 @@ build:
 install:
 	go install -ldflags "$(LDFLAGS_INSTALL)" ./cmd/acs
 
-test:
+# test runs the unit tests and the end-to-end scenarios.
+test: test-unit test-e2e
+
+test-unit:
 	go test ./...
+
+# e2e-setup installs what the end-to-end scenarios need, once in each clone.
+e2e-setup:
+	cd e2e && npm ci && npx playwright install chromium
+
+# test-e2e runs the Gherkin scenarios under e2e/ with Playwright. The run
+# builds bin/acs itself.
+test-e2e:
+	@test -d e2e/node_modules || { echo "e2e/node_modules is missing; run: make e2e-setup"; exit 1; }
+	cd e2e && npx bddgen && npx playwright test
 
 # test-claude-code re-runs the suite as if it ran inside a real Claude Code
 # session. A test that does not isolate its own actor with t.Setenv, and
