@@ -44,10 +44,6 @@ export class DashboardPage {
     return scope.locator(`.chip[data-chip-id="${taskId}"]`);
   }
 
-  private chipByTitle(title: string): Locator {
-    return this.page.locator('.chip').filter({ has: this.page.locator('.chip-title', { hasText: new RegExp(`^${title}$`) }) });
-  }
-
   private get tabStrip(): Locator {
     return this.page.locator('#right-tabs');
   }
@@ -169,10 +165,6 @@ export class DashboardPage {
     await this.chip(taskId).click();
   }
 
-  async clickChipByTitle(title: string): Promise<void> {
-    await this.chipByTitle(title).click();
-  }
-
   async expectSelected(taskId: string): Promise<void> {
     await expect(this.chip(taskId)).toHaveClass(/\bselected\b/);
   }
@@ -226,10 +218,10 @@ export class DashboardPage {
     await this.tabStrip.locator('.right-tab-close').click();
   }
 
-  async expectSelectionNote(taskId: string): Promise<void> {
+  async expectSelectionNote(text: string): Promise<void> {
     const note = this.page.locator('#selection-note');
     await expect(note).toBeVisible();
-    await expect(note).toContainText(`selected ${taskId}`);
+    await expect(note).toContainText(text);
     await expect(note.locator('#clear-selection')).toBeVisible();
   }
 
@@ -274,11 +266,11 @@ export class DashboardPage {
     await expect(this.doneBox(workflow).locator('details.collapsed-status')).toHaveAttribute('open', '');
   }
 
-  async expectDoneEntries(workflow: string, titles: string[]): Promise<void> {
+  async expectDoneEntries(workflow: string, tasks: { id: string; title: string }[]): Promise<void> {
     const entries = this.doneBox(workflow).locator('.done-entry');
-    await expect(entries).toHaveCount(titles.length);
-    for (const [index, title] of titles.entries()) {
-      await expect(entries.nth(index)).toHaveText(new RegExp(`^\\S+ E-\\d+ — ${title}$`));
+    await expect(entries).toHaveCount(tasks.length);
+    for (const [index, { id, title }] of tasks.entries()) {
+      await expect(entries.nth(index)).toHaveText(new RegExp(`^\\S+ ${id} — ${title}$`));
     }
   }
 

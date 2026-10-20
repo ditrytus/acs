@@ -191,8 +191,8 @@ Then("the tab strip still offers the task's tab", async ({ world }) => {
   await world.dashboard.expectTaskTabOffered(world.current);
 });
 
-Then('the header shows {string} with a clear control', async ({ world }, _text: string) => {
-  await world.dashboard.expectSelectionNote(world.current);
+Then('the header shows {string} with a clear control', async ({ world }, text: string) => {
+  await world.dashboard.expectSelectionNote(text.replace('<id>', world.current));
 });
 
 Then('no chip changed its position', async ({ world }) => {
@@ -212,7 +212,10 @@ When('the human opens the done list of delivery', async ({ world }) => {
 });
 
 Then('it lists {string} then {string}, each with its emoji, id and title', async ({ world }, first: string, second: string) => {
-  await world.dashboard.expectDoneEntries('delivery', [first, second]);
+  await world.dashboard.expectDoneEntries(
+    'delivery',
+    [first, second].map((title) => ({ id: world.tasks.get(title)!, title })),
+  );
 });
 
 When('the human clicks the id of {string} in the list', async ({ world }, title: string) => {

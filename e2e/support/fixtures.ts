@@ -1,5 +1,5 @@
 import { test as base, createBdd } from 'playwright-bdd';
-import { DashboardPage } from './dashboard-page.ts';
+import { DashboardPage, type Point } from './dashboard-page.ts';
 import { Project } from './project.ts';
 
 // World is what one scenario owns: a fixture project in its own temporary
@@ -17,7 +17,7 @@ export interface World {
   // noted holds a value that a step keeps for a later step of its scenario.
   noted: Map<string, string>;
   // positions are the chips' places before a click.
-  positions?: Map<string, { x: number; y: number }>;
+  positions?: Map<string, Point>;
 }
 
 export const test = base.extend<{ world: World }>({

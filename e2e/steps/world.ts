@@ -1,7 +1,7 @@
 import { Given } from '../support/fixtures.ts';
 
-// The `world` fixture makes the project before any step runs, so these steps
-// only name the starting point of a scenario.
+// The `world` fixture makes the project before any step runs, so these two
+// steps only name the starting point of a scenario.
 Given('an empty project', async () => {});
 
 Given('a fixture project with the e2e profile', async () => {});
