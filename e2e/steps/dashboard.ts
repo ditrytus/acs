@@ -275,17 +275,6 @@ When('the human scrolls the right column down by {int} pixels', async ({ world }
   await world.dashboard.scrollRightColumn(pixels);
 });
 
-When('the human selects the task', async ({ world }) => {
-  await world.dashboard.select(world.current);
-  await world.dashboard.expectSelected(world.current);
-});
-
-When('the human selects {string}', async ({ world }, title: string) => {
-  const id = world.tasks.get(title)!;
-  await world.dashboard.select(id);
-  await world.dashboard.expectSelected(id);
-});
-
 Then("the graph's content moved up", async ({ world }) => {
   await world.dashboard.expectMoved('graph');
 });
