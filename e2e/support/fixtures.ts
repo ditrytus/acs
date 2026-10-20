@@ -1,5 +1,6 @@
 import { test as base, createBdd } from 'playwright-bdd';
 import { DashboardPage, type Point } from './dashboard-page.ts';
+import { TaskTabPage } from './task-tab-page.ts';
 import { Project } from './project.ts';
 
 // World is what one scenario owns: a fixture project in its own temporary
@@ -7,6 +8,7 @@ import { Project } from './project.ts';
 export interface World {
   project: Project;
   dashboard: DashboardPage;
+  taskTab: TaskTabPage;
   dashboardUrl: () => Promise<string>;
   tasks: Map<string, string>;
   // current is the id of the task that "the task" names: the last one a
@@ -27,6 +29,7 @@ export const test = base.extend<{ world: World }>({
     const world: World = {
       project,
       dashboard: new DashboardPage(page),
+      taskTab: new TaskTabPage(page),
       dashboardUrl: async () => (url ??= await project.startDashboard()),
       tasks: new Map(),
       current: '',

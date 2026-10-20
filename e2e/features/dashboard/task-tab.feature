@@ -81,6 +81,7 @@ Feature: The task tab
     Given a task "Refused" in review
     When the human selects the task
     And the human clicks the refuse-me button
+    And the human types "no longer wanted" in the note box and sends it
     Then under the button the text contains "the check says no"
     And acs show says the task is still in review
     And the task's chip did not move
@@ -91,7 +92,7 @@ Feature: The task tab
     And the human clicks the force control beside refuse-me
     Then a confirmation names the validator "check: checks/fail.sh"
     When the human confirms
-    Then acs show says the task is in done, moved by human with force
+    Then acs show says the task is in dropped, moved by human with force
 
   Scenario: a deep link opens a move's note box
     Given a task "Deep" in review

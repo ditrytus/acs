@@ -31,6 +31,14 @@ export interface TaskOptions {
   type?: string;
   priority?: number;
   labels?: string[];
+  body?: string;
+  blockedBy?: string[];
+}
+
+export interface TaskShown {
+  status: string;
+  priority?: number;
+  history?: { summary: string }[];
 }
 
 // Project is a fixture project in a temporary directory, driven by the
@@ -81,6 +89,8 @@ export class Project {
     const args = ['create', '--title', title, '--type', options.type ?? 'feature'];
     if (options.priority !== undefined) args.push('--priority', String(options.priority));
     for (const label of options.labels ?? []) args.push('--label', label);
+    if (options.body !== undefined) args.push('--body', options.body);
+    if (options.blockedBy?.length) args.push('--blocked-by', options.blockedBy.join(','));
     const { stdout } = await this.acs(...args);
     return stdout.split(/\s+/)[0];
   }
@@ -91,6 +101,18 @@ export class Project {
     const steps = pathTo[status];
     if (!steps) throw new Error(`no path to status ${status}`);
     for (const to of steps) await this.acs('move', id, to);
+  }
+
+  // show is `acs show` of a task, read as JSON.
+  async show(id: string): Promise<TaskShown> {
+    const { stdout } = await this.acs('show', id, '-o', 'json');
+    return JSON.parse(stdout);
+  }
+
+  // summaries are the lines of a task's history, oldest first, as `acs show`
+  // prints them.
+  async summaries(id: string): Promise<string[]> {
+    return ((await this.show(id)).history ?? []).map((entry) => entry.summary);
   }
 
   // startDashboard serves the project on a free port and returns its URL.
