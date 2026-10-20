@@ -1,5 +1,5 @@
 import { Given } from '../support/fixtures.ts';
 
-Given('an empty project', async ({ world }) => {
-  world.tasks.clear();
-});
+// The `world` fixture makes the project before any step runs, so this step
+// only names the starting point of a scenario.
+Given('an empty project', async () => {});

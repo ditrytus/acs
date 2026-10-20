@@ -29,7 +29,7 @@ export class Project {
 
   // env is the shell of a human: no agent, no task, no harness session.
   private env(): NodeJS.ProcessEnv {
-    const env = { ...process.env, ACS_BACKEND: 'none' };
+    const env: NodeJS.ProcessEnv = { ...process.env, ACS_BACKEND: 'none' };
     for (const name of Object.keys(env)) {
       if (name.startsWith('ACS_') && name !== 'ACS_BACKEND') delete env[name];
       if (name === 'CLAUDECODE' || name.startsWith('CLAUDE_CODE_')) delete env[name];

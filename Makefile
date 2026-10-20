@@ -31,7 +31,7 @@ e2e-setup:
 # builds bin/acs itself.
 test-e2e:
 	@test -d e2e/node_modules || { echo "e2e/node_modules is missing; run: make e2e-setup"; exit 1; }
-	cd e2e && npx bddgen && npx playwright test
+	cd e2e && npx tsc --noEmit -p . && npx bddgen && npx playwright test
 
 # test-claude-code re-runs the suite as if it ran inside a real Claude Code
 # session. A test that does not isolate its own actor with t.Setenv, and

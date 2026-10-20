@@ -12,12 +12,12 @@ export class DashboardPage {
     return this.page.locator(`.status-box[data-status="${status}"]`);
   }
 
-  private chip(taskId: string): Locator {
-    return this.page.locator(`.chip[data-chip-id="${taskId}"]`);
+  private chip(taskId: string, scope: Locator | Page = this.page): Locator {
+    return scope.locator(`.chip[data-chip-id="${taskId}"]`);
   }
 
   async expectTaskInStatus(taskId: string, status: string): Promise<void> {
-    await expect(this.statusBox(status).locator(`.chip[data-chip-id="${taskId}"]`)).toBeVisible();
+    await expect(this.chip(taskId, this.statusBox(status))).toBeVisible();
   }
 
   async select(taskId: string): Promise<void> {
