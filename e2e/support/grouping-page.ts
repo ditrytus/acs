@@ -84,13 +84,13 @@ export class GroupingPage {
     return [...children, ...own];
   }
 
-  private async gaps(box: DrawnBox): Promise<{ left: number; right: number; bottom: number; top: number }> {
+  private async gaps(box: DrawnBox): Promise<{ left: number; right: number; bottom: number; contentTop: number }> {
     const items = await this.content(box);
     return {
       left: Math.min(...items.map((r) => r.x)) - box.x,
       right: box.x + box.width - Math.max(...items.map((r) => r.x + r.width)),
       bottom: box.y + box.height - Math.max(...items.map((r) => r.y + r.height)),
-      top: Math.min(...items.map((r) => r.y)),
+      contentTop: Math.min(...items.map((r) => r.y)),
     };
   }
 
@@ -130,7 +130,7 @@ export class GroupingPage {
     const box = (await this.boxes()).find((b) => b.id === id)!;
     const title = await this.titleRect(box);
     const g = await this.gaps(box);
-    expect(g.top - (title.y + title.height), 'the gap under the title').toBeLessThanOrEqual(Math.min(g.left, g.right, g.bottom) + slack);
+    expect(g.contentTop - (title.y + title.height), 'the gap under the title').toBeLessThanOrEqual(Math.min(g.left, g.right, g.bottom) + slack);
   }
 
   async expectWiderThanTitle(title: string): Promise<string> {

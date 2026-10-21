@@ -34,6 +34,8 @@ import {
   dependencyEdges,
   dependencyNodes,
   parseFinished,
+  BOX_GAP,
+  BOX_TITLE_HEIGHT,
   boxElkId,
   elkGraph,
   layoutResult,
@@ -1852,6 +1854,9 @@ function renderDependencyGraph(root) {
       const title = document.createElement("div");
       title.className = "dep-box-title";
       title.textContent = box.value;
+      title.style.top = `${BOX_GAP / 2 - 1}px`;
+      title.style.left = `${BOX_GAP - 1}px`;
+      title.style.lineHeight = `${BOX_TITLE_HEIGHT}px`;
       el.appendChild(title);
       canvas.appendChild(el);
       for (const inner of box.boxes) parentBoxIds.set(inner.id, box.id);
@@ -1901,7 +1906,7 @@ function settleDependencyLayout(view) {
     view.sizes.set(chip.dataset.chipId, { width: chip.offsetWidth, height: chip.offsetHeight });
   }
   for (const box of view.canvas.querySelectorAll(".dep-box")) {
-    view.sizes.set(boxElkId(box.dataset.boxId), { width: box.firstChild.offsetWidth });
+    view.sizes.set(boxElkId(box.dataset.boxId), { width: box.querySelector(".dep-box-title").offsetWidth });
   }
   view.signature = layoutSignature(view.nodes, view.edges, view.sizes, view.tree);
   if (state.depLayout && state.depLayout.signature === view.signature) {
