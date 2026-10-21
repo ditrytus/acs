@@ -83,10 +83,12 @@ const ids = (list) => list.map((n) => n.task.id);
   const tree = groupTree(nodes, ["label1"]);
   const sizes = new Map(nodes.map((n) => [n.task.id, { width: 190, height: 50 }]));
   const edges = [{ from: "A", to: "D", kind: "blocks" }];
+  sizes.set("box:/label1=value1", { width: 60 });
   const graph = elkGraph(nodes, edges, sizes, tree);
   assert.equal(graph.layoutOptions["elk.hierarchyHandling"], "INCLUDE_CHILDREN");
   assert.deepEqual(graph.children.map((c) => c.id), ["box:/label1=value1", "box:/label1=value2"]);
-  assert.equal(graph.children[0].labels[0].text, "value1");
+  assert.equal(graph.children[0].labels, undefined, "the title is no ELK label: it would widen the left gap");
+  assert.equal(graph.children[0].layoutOptions["elk.nodeSize.minimum"], "(84, 0)");
   assert.deepEqual(graph.children[0].children.map((c) => c.id), ["A", "B", "C"]);
   assert.equal(graph.edges.length, 1);
 

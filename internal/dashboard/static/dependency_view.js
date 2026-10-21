@@ -119,19 +119,23 @@ export const LAYOUT_OPTIONS = {
 
 const portId = (id, port) => `${id}~${port}`;
 
-// BOX_PADDING leaves a box room for its title above its content.
-const BOX_PADDING = "[top=30,left=12,bottom=12,right=12]";
-const BOX_TITLE_HEIGHT = 16;
-const BOX_TITLE_CHAR_WIDTH = 8;
+// BOX_GAP is the gap between a box's edge and its content on the left, the
+// right and the bottom. BOX_TITLE_HEIGHT is the height of the title line the
+// page draws in the top padding; ELK gets no label for a box, so the title
+// never widens a side.
+export const BOX_GAP = 12;
+export const BOX_TITLE_HEIGHT = 16;
+const BOX_PADDING = `[top=${BOX_GAP + BOX_TITLE_HEIGHT},left=${BOX_GAP},bottom=${BOX_GAP},right=${BOX_GAP}]`;
 
 // elkGraph returns the graph that ELK lays out. Each node has three ports on
 // fixed sides: west for the arrows that land from a blocker, east-out for
 // the arrows that leave, east-in for the arrows that land from an earlier
 // task or a base. So a blocker's layer comes before the layer of what it
 // blocks, and a later task's right edge is right of the earlier one's.
-// sizes maps a task id to the measured {width, height} of its chip. tree is
-// the boxes of [groupTree]: each is a compound node holding its nodes and its
-// boxes, with its value as its label. Every edge joins the
+// sizes maps a task id to the measured {width, height} of its chip, and
+// the id of a box ("box:" and its id) to the {width} of its drawn title. tree
+// is the boxes of [groupTree]: each is a compound node holding its nodes and
+// its boxes, as wide as its title at least. Every edge joins the
 // ports of two tasks, and hierarchyHandling INCLUDE_CHILDREN lays the whole
 // hierarchy out as one layered graph, so the layers hold across boxes. Without
 // a tree, the nodes are all on the root.
@@ -151,16 +155,19 @@ export function elkGraph(nodes, edges, sizes, tree = { nodes, boxes: [] }) {
     };
   };
   const contents = (level) => [...level.nodes.map(taskNode), ...level.boxes.map(boxNode)];
-  const boxNode = (box) => ({
-    id: boxElkId(box.id),
-    labels: [{ text: box.value, width: box.value.length * BOX_TITLE_CHAR_WIDTH, height: BOX_TITLE_HEIGHT }],
-    layoutOptions: {
-      "elk.padding": BOX_PADDING,
-      "elk.nodeLabels.placement": "INSIDE V_TOP H_LEFT",
-      "elk.nodeSize.constraints": "NODE_LABELS",
-    },
-    children: contents(box),
-  });
+  const boxNode = (box) => {
+    const title = sizes.get(boxElkId(box.id));
+    return {
+      id: boxElkId(box.id),
+      layoutOptions: {
+        "elk.padding": BOX_PADDING,
+        "elk.nodeSize.constraints": "MINIMUM_SIZE",
+        "elk.contentAlignment": "H_CENTER V_TOP",
+        "elk.nodeSize.minimum": `(${title ? title.width + 2 * BOX_GAP : 0}, 0)`,
+      },
+      children: contents(box),
+    };
+  };
   return {
     id: "root",
     layoutOptions: LAYOUT_OPTIONS,
@@ -173,7 +180,7 @@ export function elkGraph(nodes, edges, sizes, tree = { nodes, boxes: [] }) {
   };
 }
 
-const boxElkId = (id) => `box:${id}`;
+export const boxElkId = (id) => `box:${id}`;
 
 // layoutSignature is a string that is equal for two layouts when ELK would
 // give the same result: the same chips of the same size, the same arrows,
@@ -184,7 +191,9 @@ export function layoutSignature(nodes, edges, sizes, tree = { nodes, boxes: [] }
     return `${task.id}:${width}x${height}`;
   });
   const flat = `${parts.join(",")}|${edges.map((e) => `${e.from}>${e.to}:${e.kind}`).join(",")}`;
-  return tree.boxes.length ? `${flat}|${treeSignature(tree)}` : flat;
+  if (!tree.boxes.length) return flat;
+  const titles = [...sizes].filter(([id]) => id.startsWith("box:")).map(([id, { width }]) => `${id}:${width}`);
+  return `${flat}|${treeSignature(tree)}|${titles.join(",")}`;
 }
 
 // layoutResult reads what ELK returned into {width, height, positions,

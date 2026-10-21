@@ -34,6 +34,7 @@ import {
   dependencyEdges,
   dependencyNodes,
   parseFinished,
+  boxElkId,
   elkGraph,
   layoutResult,
   layoutSignature,
@@ -1898,6 +1899,9 @@ function renderDependencyGraph(root) {
 function settleDependencyLayout(view) {
   for (const chip of view.canvas.querySelectorAll(".chip[data-chip-id]")) {
     view.sizes.set(chip.dataset.chipId, { width: chip.offsetWidth, height: chip.offsetHeight });
+  }
+  for (const box of view.canvas.querySelectorAll(".dep-box")) {
+    view.sizes.set(boxElkId(box.dataset.boxId), { width: box.firstChild.offsetWidth });
   }
   view.signature = layoutSignature(view.nodes, view.edges, view.sizes, view.tree);
   if (state.depLayout && state.depLayout.signature === view.signature) {
