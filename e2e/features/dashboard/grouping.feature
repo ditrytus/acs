@@ -76,3 +76,20 @@ Feature: Boxes by labels
   Scenario: the control is not shown in the workflow view
     When the human switches the view to workflows
     Then the header has no group control
+
+  Scenario: a box pads its content equally on the left, the right and the bottom
+    When the human groups by label1
+    Then the box titled "value1" has the same gap, within one pixel, between its left edge and its leftmost chip, its right edge and its rightmost chip, and its bottom edge and its lowest chip
+    And the box's title sits above its chips, aligned with their left edge
+    And the gap between the title and the first chip is no larger than the side gaps
+
+  Scenario: a nested box follows the same rule
+    When the human groups by label1, then label2
+    Then the inner box titled "value2" has the same gap, within one pixel, on its left, its right and its bottom
+    And the outer box titled "value1" has the same gap, within one pixel, on its left, its right and its bottom around its inner boxes
+
+  Scenario: a long title does not widen the gap and does not overflow its box
+    Given a task "Wide" with the label label1=a-value-that-is-much-longer-than-any-chip-in-the-box
+    When the human groups by label1
+    Then the box titled "a-value-that-is-much-longer-than-any-chip-in-the-box" is at least as wide as its title
+    And its left gap equals its right gap within one pixel

@@ -97,3 +97,37 @@ Then('within two seconds the box titled {string} holds the chips of {string} and
 Then('the header has no group control', async ({ world }) => {
   await world.grouping.expectNoControl();
 });
+
+Then(
+  'the box titled {string} has the same gap, within one pixel, between its left edge and its leftmost chip, its right edge and its rightmost chip, and its bottom edge and its lowest chip',
+  async ({ world }, title: string) => {
+    world.noted.set('box', await world.grouping.expectEqualPadding(title, false));
+  },
+);
+
+Then("the box's title sits above its chips, aligned with their left edge", async ({ world }) => {
+  await world.grouping.expectTitleAboveContent(world.noted.get('box')!);
+});
+
+Then('the gap between the title and the first chip is no larger than the side gaps', async ({ world }) => {
+  await world.grouping.expectTitleGapNoLargerThanSides(world.noted.get('box')!);
+});
+
+Then('the inner box titled {string} has the same gap, within one pixel, on its left, its right and its bottom', async ({ world }, title: string) => {
+  await world.grouping.expectEqualPadding(title, true);
+});
+
+Then(
+  'the outer box titled {string} has the same gap, within one pixel, on its left, its right and its bottom around its inner boxes',
+  async ({ world }, title: string) => {
+    await world.grouping.expectEqualPadding(title, false);
+  },
+);
+
+Then('the box titled {string} is at least as wide as its title', async ({ world }, title: string) => {
+  world.noted.set('box', await world.grouping.expectWiderThanTitle(title));
+});
+
+Then('its left gap equals its right gap within one pixel', async ({ world }) => {
+  await world.grouping.expectEqualSideGaps(world.noted.get('box')!);
+});

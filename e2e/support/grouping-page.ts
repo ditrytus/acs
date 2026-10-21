@@ -68,6 +68,87 @@ export class GroupingPage {
     }
   }
 
+  // content returns the rectangles a box pads: the boxes directly in it and
+  // the chips that no box inside it holds.
+  private async content(box: DrawnBox): Promise<Rect[]> {
+    const boxes = await this.boxes();
+    const children = boxes.filter((b) => b.parent === box.id);
+    const chips = await this.page.locator('#dependency-graph .chip[data-chip-id]').evaluateAll((els) =>
+      els.map((el) => {
+        const r = el.getBoundingClientRect();
+        return { x: r.x, y: r.y, width: r.width, height: r.height };
+      }),
+    );
+    const own = chips.filter((c) => this.inside(c, box) && !children.some((child) => this.inside(c, child)));
+    expect(own.length + children.length, `the box "${box.title}" holds something`).toBeGreaterThan(0);
+    return [...children, ...own];
+  }
+
+  private async gaps(box: DrawnBox): Promise<{ left: number; right: number; bottom: number; contentTop: number }> {
+    const items = await this.content(box);
+    return {
+      left: Math.min(...items.map((r) => r.x)) - box.x,
+      right: box.x + box.width - Math.max(...items.map((r) => r.x + r.width)),
+      bottom: box.y + box.height - Math.max(...items.map((r) => r.y + r.height)),
+      contentTop: Math.min(...items.map((r) => r.y)),
+    };
+  }
+
+  private async titleRect(box: DrawnBox): Promise<Rect> {
+    const rect = await this.page.locator(`#dependency-graph .dep-box[data-box-id="${box.id}"] .dep-box-title`).boundingBox();
+    expect(rect, `the title of "${box.title}" is drawn`).not.toBeNull();
+    return rect!;
+  }
+
+  private async findNested(title: string): Promise<DrawnBox> {
+    const found = (await this.boxes()).filter((b) => b.title === title && b.parent !== '');
+    expect(found, `exactly one inner box titled "${title}"`).toHaveLength(1);
+    return found[0];
+  }
+
+  private async expectEqualGaps(box: DrawnBox, withBottom: boolean): Promise<void> {
+    const g = await this.gaps(box);
+    expect(Math.abs(g.left - g.right), `left gap ${g.left} and right gap ${g.right} of "${box.title}"`).toBeLessThanOrEqual(slack);
+    if (withBottom) expect(Math.abs(g.left - g.bottom), `left gap ${g.left} and bottom gap ${g.bottom} of "${box.title}"`).toBeLessThanOrEqual(slack);
+  }
+
+  async expectEqualPadding(title: string, nested: boolean): Promise<string> {
+    const box = nested ? await this.findNested(title) : await this.find(title, null);
+    await this.expectEqualGaps(box, true);
+    return box.id;
+  }
+
+  async expectTitleAboveContent(id: string): Promise<void> {
+    const box = (await this.boxes()).find((b) => b.id === id)!;
+    const title = await this.titleRect(box);
+    const items = await this.content(box);
+    expect(title.y + title.height, 'the title ends above the content').toBeLessThanOrEqual(Math.min(...items.map((r) => r.y)) + slack);
+    expect(Math.abs(title.x - Math.min(...items.map((r) => r.x))), 'the title and the content share a left edge').toBeLessThanOrEqual(slack);
+  }
+
+  async expectTitleGapNoLargerThanSides(id: string): Promise<void> {
+    const box = (await this.boxes()).find((b) => b.id === id)!;
+    const title = await this.titleRect(box);
+    const g = await this.gaps(box);
+    expect(g.contentTop - (title.y + title.height), 'the gap under the title').toBeLessThanOrEqual(Math.min(g.left, g.right, g.bottom) + slack);
+  }
+
+  async expectWiderThanTitle(title: string): Promise<string> {
+    await expect.poll(async () => (await this.boxes()).some((b) => b.title === title && b.parent === ''), { timeout: 5000 }).toBe(true);
+    const box = await this.find(title, null);
+    const rect = await this.titleRect(box);
+    const scroll = await this.page
+      .locator(`#dependency-graph .dep-box[data-box-id="${box.id}"] .dep-box-title`)
+      .evaluate((el) => el.scrollWidth);
+    expect(box.width).toBeGreaterThanOrEqual(rect.width);
+    expect(rect.width).toBeGreaterThanOrEqual(scroll - slack);
+    return box.id;
+  }
+
+  async expectEqualSideGaps(id: string): Promise<void> {
+    await this.expectEqualGaps((await this.boxes()).find((b) => b.id === id)!, false);
+  }
+
   async open(url: string): Promise<void> {
     await this.page.goto(url);
     await expect(this.page.locator('#graphs[data-view="dependencies"]')).toBeVisible();

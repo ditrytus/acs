@@ -978,14 +978,10 @@ svg.transitions-overlay text.edge-label {
 
 .dep-box-title {
   position: absolute;
-  top: 0.4em;
-  left: 0.6em;
-  right: 0.6em;
+  box-sizing: border-box;
   font-size: 0.8em;
   font-weight: 600;
   color: var(--text-muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
