@@ -11,6 +11,20 @@ Given('a task {string} with the label {word} that finishes after {string}', asyn
   world.remember(title, await world.project.createTask(title, { labels: [label], after: [world.tasks.get(earlier)!] }));
 });
 
+Given('a task {string} in {word} with the label {word}', async ({ world }, title: string, status: string, label: string) => {
+  const id = await world.project.createTask(title, { labels: [label] });
+  await world.project.moveToStatus(id, status);
+  world.remember(title, id);
+  await world.dependencyView.expectShown(id, 10000);
+});
+
+Given('a task {string} in {word} with priority {int}', async ({ world }, title: string, status: string, priority: number) => {
+  const id = await world.project.createTask(title, { priority });
+  await world.project.moveToStatus(id, status);
+  world.remember(title, id);
+  await world.dependencyView.expectShown(id, 10000);
+});
+
 Given('the dashboard is open in the dependency view', async ({ world }) => {
   await world.grouping.open(await world.dashboardUrl());
 });
@@ -33,6 +47,22 @@ When('the human opens the dashboard with group set to {word}', async ({ world },
 
 When('the human creates a task {string} with the label {word} with the CLI', async ({ world }, title: string, label: string) => {
   world.remember(title, await world.project.createTask(title, { labels: [label] }));
+});
+
+Then(/^the group control offers ([\w-]+(?:, [\w-]+)*)$/, async ({ world }, names: string) => {
+  await world.grouping.expectControlOffers(names.split(', '));
+});
+
+Then('the group control does not offer {word}', async ({ world }, name: string) => {
+  await world.grouping.expectControlDoesNotOffer(name);
+});
+
+Then(new RegExp(`^the box titled "([^"]*)" does not hold (${chipList})$`), async ({ world }, title: string, list: string) => {
+  await world.grouping.expectBoxDoesNotHold(title, titles(list).map((t) => world.tasks.get(t)!));
+});
+
+Then(new RegExp(`^within two seconds (?:a|the) box titled "([^"]*)" holds (${chipList})$`), async ({ world }, title: string, list: string) => {
+  await world.grouping.expectBoxHoldsWithin(title, titles(list).map((t) => world.tasks.get(t)!), 2000);
 });
 
 Then('no box is drawn', async ({ world }) => {
@@ -88,10 +118,6 @@ Then(/^the group control shows (\w+) as (\d+)(?: and (\w+) as (\d+))?$/, async (
 
 Then('the address carries group set to {word}', async ({ world }, names: string) => {
   world.grouping.expectAddressGroup(names);
-});
-
-Then('within two seconds the box titled {string} holds the chips of {string} and {string}', async ({ world }, title: string, a: string, b: string) => {
-  await world.grouping.expectBoxHoldsWithin(title, [a, b].map((t) => world.tasks.get(t)!), 2000);
 });
 
 Then('the header has no group control', async ({ world }) => {

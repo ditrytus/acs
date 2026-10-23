@@ -35,8 +35,8 @@ When('the human switches the view to {word}', async ({ world }, view: string) =>
 Given('a task {string} in {word} that blocks {string}', async ({ world }, title: string, status: string, blocked: string) => {
   const id = await world.project.createTask(title);
   await world.project.acs('edit', world.tasks.get(blocked)!, '--add-blocker', id);
-  world.later(() => world.project.moveToStatus(id, status, { force: true }));
   world.remember(title, id);
+  await world.later(() => world.project.moveToStatus(id, status, { force: true }));
 });
 
 When('the human clicks {word} on the finished control', async ({ world }, button: string) => {
