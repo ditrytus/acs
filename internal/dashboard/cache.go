@@ -81,6 +81,12 @@ type hub struct {
 	modTime time.Time
 	subs    map[chan []byte]struct{}
 
+	// sent is the number of events of state that [hub.loop] has broadcast,
+	// or that were in the log when the hub started. A read handler can fold
+	// a new event before the loop does; counting here, not in refresh, is
+	// what keeps that event from being lost to the subscribers.
+	sent int
+
 	interval time.Duration
 }
 
@@ -88,9 +94,11 @@ type hub struct {
 func newHub(p *board.Project) (*hub, error) {
 	h := &hub{proj: p, sources: sourceSigs(p), subs: map[chan []byte]struct{}{}, interval: defaultPollInterval}
 	h.sessionsDir, h.sessionFiles = h.sessionSigs()
-	if _, _, err := h.refresh(); err != nil {
+	state, _, err := h.refresh()
+	if err != nil {
 		return nil, err
 	}
+	h.sent = len(state.Events)
 	return h, nil
 }
 
@@ -279,21 +287,32 @@ func (h *hub) loop(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			state, from, err := h.refresh()
-			if err != nil || state == nil {
-				continue
-			}
-			newEvents := from < len(state.Events)
-			beat := h.activityChanged()
-			if h.staleDue(state, newEvents || beat) || beat {
-				h.broadcast([]byte(refreshFrame))
-			}
-			if !newEvents {
-				continue
-			}
-			for _, v := range eventViews(h.project(), state, from) {
-				h.broadcast(sseFrame(v))
-			}
+			h.tick()
 		}
+	}
+}
+
+// tick is one pass of [hub.loop]: it refreshes h and broadcasts the frames
+// for what is new since the last pass.
+func (h *hub) tick() {
+	state, _, err := h.refresh()
+	if err != nil || state == nil {
+		return
+	}
+	h.mu.Lock()
+	from := h.sent
+	h.sent = len(state.Events)
+	h.mu.Unlock()
+
+	newEvents := from < len(state.Events)
+	beat := h.activityChanged()
+	if h.staleDue(state, newEvents || beat) || beat {
+		h.broadcast([]byte(refreshFrame))
+	}
+	if !newEvents {
+		return
+	}
+	for _, v := range eventViews(h.project(), state, from) {
+		h.broadcast(sseFrame(v))
 	}
 }
