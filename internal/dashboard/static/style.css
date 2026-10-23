@@ -518,6 +518,23 @@ body {
   background: var(--surface-alt);
 }
 
+.label-filter-only-this {
+  margin-left: auto;
+  padding: 0 0.4em;
+  font-size: 0.85em;
+  border: 1px solid var(--border);
+  border-radius: 0.3em;
+  background: var(--surface);
+  color: var(--text-muted);
+  cursor: pointer;
+  opacity: 0;
+}
+
+.label-filter-dropdown-item:hover .label-filter-only-this,
+.label-filter-dropdown-item:focus-within .label-filter-only-this {
+  opacity: 1;
+}
+
 .label-filter-dropdown-item.stale {
   color: var(--text-muted);
   font-style: italic;

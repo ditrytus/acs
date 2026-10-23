@@ -2,13 +2,15 @@ import { Given, When, Then } from '../support/fixtures.ts';
 
 Given('tasks {string} to {string} with the labels {word} to {word}', async ({ world }, first: string, last: string, from: string, to: string) => {
   const name = from.split('=')[0];
-  const first_value = from.split('=')[1].charCodeAt(0);
-  const last_value = to.split('=')[1].charCodeAt(0);
-  for (let c = first_value; c <= last_value; c++) {
+  const firstValue = from.split('=')[1].charCodeAt(0);
+  const lastValue = to.split('=')[1].charCodeAt(0);
+  for (let c = firstValue; c <= lastValue; c++) {
     const value = String.fromCharCode(c);
     const title = value.toUpperCase();
     if (title < first || title > last) continue;
-    world.remember(title, await world.project.createTask(title, { labels: [`${name}=${value}`] }));
+    const id = await world.project.createTask(title, { labels: [`${name}=${value}`] });
+    world.remember(title, id);
+    await world.dependencyView.expectShown(id, 10000);
   }
 });
 
@@ -67,11 +69,7 @@ Then('the row {word} is checked and every other row is not', async ({ world }, v
   await world.filter.expectOnlyChecked(value);
 });
 
-Then('the chip of {string} is shown', async ({ world }, title: string) => {
-  await world.dependencyView.expectShown(world.tasks.get(title)!);
-});
-
-Then('the dropdown of {word} is still open', async ({ world }) => {
+Then('the dropdown of {word} is still open', async ({ world }, _name: string) => {
   await world.filter.expectDropdownOpen();
 });
 

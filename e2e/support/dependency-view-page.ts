@@ -210,7 +210,7 @@ export class DependencyViewPage {
     await this.page.locator('.label-filter-menu-item', { hasText: new RegExp(`^${name}$`) }).click();
     await this.page.locator('.label-filter-chip-toggle', { hasText: name }).click();
     await this.page.getByRole('button', { name: 'deselect all' }).click();
-    await this.page.locator('.label-filter-dropdown-item', { hasText: new RegExp(`^${value}$`) }).locator('input').check();
+    await this.page.locator(`.label-filter-dropdown-item[data-value="${value}"] input`).check();
   }
 
   async expectRightOfWithArrow(later: string, earlier: string, timeout: number): Promise<void> {
