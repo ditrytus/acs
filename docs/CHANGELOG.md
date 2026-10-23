@@ -10,7 +10,7 @@ changed.
 
 ## PLACEHOLDER_VERSION (2026-10-23) — ACS-177: the dashboard filters by any property of a task
 
-The filter bar now holds the properties `id`, `status`, `category`, `type`, `workflow`, `needs-you` and `priority`, beside the labels. A property is a chip with the same dropdown as a label. Values of one property combine as an OR, and properties combine as an AND. The filter narrows the chips of both views, the Needs you panel and the event panel. The category `done` reads `finished` in the filter and in the address. The search box of the `id` dropdown accepts a pasted list of ids. The address gains one parameter for each fixed property, for example `status=new,parked`; `label=` stays as before.
+The filter bar now holds the properties `id`, `status`, `category`, `type`, `workflow`, `needs-you` and `priority`, beside the labels. A property is a chip with the same dropdown as a label. Values of one property combine as an OR, and properties combine as an AND. The filter narrows the chips of both views, the Needs you panel and the event panel. The category `done` reads `finished` in the filter and in the address. X The address gains one parameter for each fixed property, for example `status=new,parked`; `label=` stays as before.
 
 The dashboard also no longer loses an event that a page request reads just before the poll loop does. Restart `acs dashboard` and reload the page.
 

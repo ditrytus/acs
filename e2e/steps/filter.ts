@@ -125,6 +125,21 @@ When(
   },
 );
 
+When(
+  /^the human types the ids of ("[^"]*" and "[^"]*") separated by a comma into the dropdown's search$/,
+  async ({ world }, list: string) => {
+    await world.filter.type(titlesOf(list).map((title) => world.tasks.get(title)!).join(','));
+  },
+);
+
+When("the human presses Enter in the dropdown's search", async ({ world }) => {
+  await world.filter.pressEnterInSearch();
+});
+
+Then("the dropdown's search is not empty", async ({ world }) => {
+  await world.filter.expectSearchNotEmpty();
+});
+
 When('the human opens the event panel', async ({ world }) => {
   await world.filter.openEventPanel();
 });

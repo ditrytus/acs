@@ -64,6 +64,14 @@ export class FilterPage {
     await this.page.keyboard.press('Tab');
   }
 
+  async pressEnterInSearch(): Promise<void> {
+    await this.page.locator('.label-filter-dropdown-search').press('Enter');
+  }
+
+  async expectSearchNotEmpty(): Promise<void> {
+    await expect(this.page.locator('.label-filter-dropdown-search')).not.toHaveValue('');
+  }
+
   async pressEnter(): Promise<void> {
     await this.page.keyboard.press('Enter');
   }
@@ -130,6 +138,14 @@ export class FilterPage {
   }
 
   async paste(text: string): Promise<void> {
+    await this.page.locator('.label-filter-dropdown-search').evaluate((box, pasted) => {
+      const data = new DataTransfer();
+      data.setData('text', pasted);
+      box.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+    }, text);
+  }
+
+  async type(text: string): Promise<void> {
     await this.page.locator('.label-filter-dropdown-search').fill(text);
   }
 

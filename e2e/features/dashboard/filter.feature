@@ -102,6 +102,18 @@ Feature: The filter
     And the dropdown's search is empty
     And the address carries id set to the ids of "One" and "Three"
 
+  Scenario: a typed list of ids waits for Enter
+    Given tasks "One", "Two" and "Three"
+    When the human adds id to the filter
+    And the human opens the dropdown of id
+    And the human types the ids of "One" and "Three" separated by a comma into the dropdown's search
+    Then the dropdown's search is not empty
+    And the chips of "One", "Two" and "Three" are shown
+    When the human presses Enter in the dropdown's search
+    Then the chips of "One" and "Three" are shown
+    And no chip is shown for "Two"
+    And the dropdown's search is empty
+
   Scenario: properties combine as an AND
     Given a task "Drafted bug" of type bug in draft
     And a task "Drafted feature" of type feature in draft

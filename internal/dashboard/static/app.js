@@ -59,6 +59,8 @@ import {
   dropdownValues,
   narrowDropdownValues,
   idsFromPaste,
+  isLabelKey,
+  FIXED_PROPERTIES,
   withAllSelected,
   withNoneSelected,
   chipSummary,
@@ -128,8 +130,8 @@ const ui = {
   focusErrorFor: null,
   focusErrorText: "",
 
-  // filterOpen names which of the label filter's own dropdowns is
-  // open — a label name for its chip's own values dropdown, "__add__" for
+  // filterOpen names which of the filter's own dropdowns is
+  // open — a property key for its chip's own values dropdown, "__add__" for
   // the (+) menu, or null for none; at most one at a time. filterQuery
   // is the text typed into the open chip's own narrowing search box, reset
   // whenever a different dropdown opens ([setFilterOpen]).
@@ -678,7 +680,7 @@ function renderLegend() {
 
 // The query parameters the filter keeps itself in: "label", and one for each
 // fixed property.
-const FILTER_PARAMS = ["label", "id", "status", "category", "type", "workflow", "needs-you", "priority"];
+const FILTER_PARAMS = ["label", ...FIXED_PROPERTIES];
 
 // readFilterFromURL parses the filter's query parameters
 // [encodeFilterParams] (static/label_filter.js) wrote — "label" once per
@@ -730,27 +732,27 @@ function applyFilterChange() {
 // own values, currently on the board, selected — a freshly added property
 // starts by matching every task that has it at all; "deselect all" narrows
 // it from there.
-function addFilterName(name) {
-  state.filter.set(name, new Set(boardPropertyValues(state.tasks, name, currentNeedsYou())));
+function addFilterName(key) {
+  state.filter.set(key, new Set(boardPropertyValues(state.tasks, key, currentNeedsYou())));
   ui.filterOpen = null;
   ui.filterQuery = "";
   applyFilterChange();
 }
 
 // removeFilterName is a chip's own ×.
-function removeFilterName(name) {
-  state.filter.delete(name);
-  if (ui.filterOpen === name) {
+function removeFilterName(key) {
+  state.filter.delete(key);
+  if (ui.filterOpen === key) {
     ui.filterOpen = null;
     ui.filterQuery = "";
   }
   applyFilterChange();
 }
 
-// toggleFilterValue flips one value of name's own selection, from a
+// toggleFilterValue flips one value of key's own selection, from a
 // click on its checkbox.
-function toggleFilterValue(name, value) {
-  const values = state.filter.get(name);
+function toggleFilterValue(key, value) {
+  const values = state.filter.get(key);
   if (!values) return;
   if (values.has(value)) {
     values.delete(value);
@@ -760,17 +762,18 @@ function toggleFilterValue(name, value) {
   applyFilterChange();
 }
 
-// filterOnlyValue selects value alone in name's own selection, whether
+// filterOnlyValue selects value alone in key's own selection, whether
 // the search lists the other values or not — a click on a row's "only this".
-function filterOnlyValue(name, value) {
-  state.filter.set(name, new Set([value]));
+function filterOnlyValue(key, value) {
+  state.filter.set(key, new Set([value]));
   applyFilterChange();
 }
 
-// selectPastedIDs reads text, the id dropdown's search, as a list of task
-// ids. With two or more items of which some name a task on the board, it
-// selects exactly those ids, clears the search and returns true; otherwise
-// it changes nothing and returns false.
+// selectPastedIDs reads text, pasted into the id dropdown's search or
+// typed there and confirmed with Enter, as a list of task ids. With two or
+// more items of which some name a task on the board, it selects exactly
+// those ids, clears the search and returns true; otherwise it changes
+// nothing and returns false.
 function selectPastedIDs(text) {
   const ids = idsFromPaste(text, boardPropertyValues(state.tasks, "id"));
   if (!ids || ids.length === 0) return false;
@@ -780,33 +783,33 @@ function selectPastedIDs(text) {
   return true;
 }
 
-// filterListedValues returns the value strings name's own dropdown
+// filterListedValues returns the value strings key's own dropdown
 // currently lists, narrowed by ui.filterQuery the same way the
 // dropdown itself is drawn — what "select all"/"deselect all" act on.
-function filterListedValues(name) {
-  const selected = state.filter.get(name) || new Set();
-  return narrowDropdownValues(dropdownValues(state.tasks, name, selected, currentNeedsYou()), ui.filterQuery).map((v) => v.value);
+function filterListedValues(key) {
+  const selected = state.filter.get(key) || new Set();
+  return narrowDropdownValues(dropdownValues(state.tasks, key, selected, currentNeedsYou()), ui.filterQuery).map((v) => v.value);
 }
 
 // filterSelectAllListed is a chip's own "select all": every value its
 // own dropdown currently lists (narrowed by the search box, if open) joins
 // the selection; a value the narrowing hides keeps whatever it already
 // was.
-function filterSelectAllListed(name) {
-  const values = state.filter.get(name) || new Set();
-  state.filter.set(name, withAllSelected(values, filterListedValues(name)));
+function filterSelectAllListed(key) {
+  const values = state.filter.get(key) || new Set();
+  state.filter.set(key, withAllSelected(values, filterListedValues(key)));
   applyFilterChange();
 }
 
 // filterDeselectAllListed is [filterSelectAllListed]'s own
 // opposite: "deselect all".
-function filterDeselectAllListed(name) {
-  const values = state.filter.get(name) || new Set();
-  state.filter.set(name, withNoneSelected(values, filterListedValues(name)));
+function filterDeselectAllListed(key) {
+  const values = state.filter.get(key) || new Set();
+  state.filter.set(key, withNoneSelected(values, filterListedValues(key)));
   applyFilterChange();
 }
 
-// clearFilter is the bar's own "clear": every name leaves the filter
+// clearFilter is the bar's own "clear": every property leaves the filter
 // at once.
 function clearFilter() {
   state.filter.clear();
@@ -815,7 +818,7 @@ function clearFilter() {
   applyFilterChange();
 }
 
-// setFilterOpen opens which's own dropdown — a label name, or
+// setFilterOpen opens which's own dropdown — a property key, or
 // "__add__" for the (+) menu — closing whichever was open before (at most
 // one at a time); a click on the one already open closes it instead. This
 // changes no filter of its own, so only the bar itself redraws — not the
@@ -859,11 +862,11 @@ function wireFilterDismiss() {
 }
 
 // renderFilter rebuilds the whole bar from state.filter and the
-// labels actually seen on state.tasks: one chip per name in filter order,
-// the (+) menu's own available names, and the "clear" button, shown only
-// with a selection. The bar itself stays hidden while the board carries no
-// label at all and the filter is empty — a filter read from a shared link
-// keeps the bar (and its own chips) even once the board's labels have
+// values actually seen on state.tasks: one chip per property in filter
+// order, the (+) menu's own available properties, and the "clear" button,
+// shown only with a selection. The bar itself stays hidden while the board
+// has no task and the filter is empty — a filter read from a shared link
+// keeps the bar (and its own chips) even once the board's values have
 // moved on. [updateFilterHiddenCount], called from [renderGraphs],
 // sets the hidden-count badge beside it.
 function renderFilter() {
@@ -910,12 +913,12 @@ function renderFilterAddMenu(menu, available) {
   }
   let ruled = false;
   for (const key of available) {
-    if (!ruled && key.startsWith("label:") && menu.children.length) {
+    if (!ruled && isLabelKey(key) && menu.children.length) {
       const rule = document.createElement("div");
       rule.className = "label-filter-menu-rule";
       menu.appendChild(rule);
     }
-    if (key.startsWith("label:")) ruled = true;
+    if (isLabelKey(key)) ruled = true;
     const item = document.createElement("button");
     item.type = "button";
     item.className = "label-filter-menu-item";
@@ -930,31 +933,31 @@ function renderFilterAddMenu(menu, available) {
 // values, a × that removes the name, and — while this is the one open
 // dropdown — its own panel ([renderFilterDropdown]) appended right
 // after the toggle button.
-function renderFilterChip(name, selected) {
+function renderFilterChip(key, selected) {
   const chip = document.createElement("span");
   chip.className = "label-filter-chip";
 
-  const dropdown = dropdownValues(state.tasks, name, selected, currentNeedsYou());
+  const dropdown = dropdownValues(state.tasks, key, selected, currentNeedsYou());
 
   const toggle = document.createElement("button");
   toggle.type = "button";
   toggle.className = "label-filter-chip-toggle";
-  toggle.textContent = `${propertyTitle(name)}: ${chipSummary(selected, dropdown)} ▾`;
+  toggle.textContent = `${propertyTitle(key)}: ${chipSummary(selected, dropdown)} ▾`;
   toggle.setAttribute("aria-haspopup", "true");
-  toggle.setAttribute("aria-expanded", String(ui.filterOpen === name));
-  toggle.addEventListener("click", () => setFilterOpen(name));
+  toggle.setAttribute("aria-expanded", String(ui.filterOpen === key));
+  toggle.addEventListener("click", () => setFilterOpen(key));
   chip.appendChild(toggle);
 
   const remove = document.createElement("button");
   remove.type = "button";
   remove.className = "label-filter-chip-remove";
   remove.textContent = "×";
-  remove.title = `remove ${propertyTitle(name)} from the filter`;
-  remove.addEventListener("click", () => removeFilterName(name));
+  remove.title = `remove ${propertyTitle(key)} from the filter`;
+  remove.addEventListener("click", () => removeFilterName(key));
   chip.appendChild(remove);
 
-  if (ui.filterOpen === name) {
-    chip.appendChild(renderFilterDropdown(name, selected, dropdown));
+  if (ui.filterOpen === key) {
+    chip.appendChild(renderFilterDropdown(key, selected, dropdown));
   }
   return chip;
 }
@@ -966,11 +969,11 @@ function renderFilterChip(name, selected) {
 // keystroke in the search box ([refreshFilterDropdownList]) can
 // redraw only that list, never the search input, which would otherwise
 // lose focus and its own cursor position on every character typed.
-function renderFilterDropdown(name, selected, dropdown) {
+function renderFilterDropdown(key, selected, dropdown) {
   const panel = document.createElement("div");
   panel.className = "label-filter-dropdown";
 
-  if (dropdown.length > 10 || name === "id") {
+  if (dropdown.length > 10 || key === "id") {
     const search = document.createElement("input");
     keyFocus(search, "label-filter-query");
     search.type = "search";
@@ -979,12 +982,16 @@ function renderFilterDropdown(name, selected, dropdown) {
     search.value = ui.filterQuery;
     search.addEventListener("input", (e) => {
       ui.filterQuery = e.target.value;
-      if (name === "id" && selectPastedIDs(e.target.value)) {
-        e.target.value = "";
-        return;
-      }
-      refreshFilterDropdownList(name);
+      refreshFilterDropdownList(key);
     });
+    if (key === "id") {
+      search.addEventListener("paste", (e) => {
+        if (selectPastedIDs(e.clipboardData.getData("text"))) e.preventDefault();
+      });
+      search.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && selectPastedIDs(search.value)) e.preventDefault();
+      });
+    }
     panel.appendChild(search);
   }
 
@@ -994,12 +1001,12 @@ function renderFilterDropdown(name, selected, dropdown) {
   selectAll.type = "button";
   selectAll.className = "label-filter-dropdown-action";
   selectAll.textContent = "select all";
-  selectAll.addEventListener("click", () => filterSelectAllListed(name));
+  selectAll.addEventListener("click", () => filterSelectAllListed(key));
   const deselectAll = document.createElement("button");
   deselectAll.type = "button";
   deselectAll.className = "label-filter-dropdown-action";
   deselectAll.textContent = "deselect all";
-  deselectAll.addEventListener("click", () => filterDeselectAllListed(name));
+  deselectAll.addEventListener("click", () => filterDeselectAllListed(key));
   actions.append(selectAll, deselectAll);
   panel.appendChild(actions);
 
@@ -1007,7 +1014,7 @@ function renderFilterDropdown(name, selected, dropdown) {
   list.id = "label-filter-dropdown-list";
   list.className = "label-filter-dropdown-list";
   panel.appendChild(list);
-  fillFilterDropdownList(list, name, selected, dropdown);
+  fillFilterDropdownList(list, key, selected, dropdown);
 
   return panel;
 }
@@ -1018,7 +1025,7 @@ function renderFilterDropdown(name, selected, dropdown) {
 // whether name's own selection carries it, and the "stale" class (greyed,
 // with "(gone)" beside it) for a value no task on the board carries
 // anymore — kept selected regardless, so a shared link stays meaningful.
-function fillFilterDropdownList(list, name, selected, dropdown) {
+function fillFilterDropdownList(list, key, selected, dropdown) {
   list.innerHTML = "";
   const listed = narrowDropdownValues(dropdown, ui.filterQuery);
   if (!listed.length) {
@@ -1035,7 +1042,7 @@ function fillFilterDropdownList(list, name, selected, dropdown) {
     const cb = document.createElement("input");
     cb.type = "checkbox";
     cb.checked = selected.has(value);
-    cb.addEventListener("change", () => toggleFilterValue(name, value));
+    cb.addEventListener("change", () => toggleFilterValue(key, value));
     const text = document.createElement("span");
     text.textContent = present ? value : `${value} (gone)`;
     const only = document.createElement("button");
@@ -1044,7 +1051,7 @@ function fillFilterDropdownList(list, name, selected, dropdown) {
     only.textContent = "only this";
     only.addEventListener("click", (e) => {
       e.preventDefault();
-      filterOnlyValue(name, value);
+      filterOnlyValue(key, value);
     });
     item.append(cb, text, only);
     list.appendChild(item);
@@ -1054,14 +1061,14 @@ function fillFilterDropdownList(list, name, selected, dropdown) {
 // refreshFilterDropdownList redraws the open dropdown's own value
 // list alone, after a keystroke in its search box — see
 // [renderFilterDropdown].
-function refreshFilterDropdownList(name) {
+function refreshFilterDropdownList(key) {
   const list = document.getElementById("label-filter-dropdown-list");
-  const selected = state.filter.get(name);
+  const selected = state.filter.get(key);
   if (!list || !selected) return;
-  fillFilterDropdownList(list, name, selected, dropdownValues(state.tasks, name, selected, currentNeedsYou()));
+  fillFilterDropdownList(list, key, selected, dropdownValues(state.tasks, key, selected, currentNeedsYou()));
 }
 
-// updateFilterHiddenCount shows how many tasks the current label
+// updateFilterHiddenCount shows how many tasks the current
 // selection hides from the picture — every chip [renderGraph] leaves out
 // of tasksByColumn — or hides the badge with an empty filter.
 function updateFilterHiddenCount() {
@@ -1254,7 +1261,7 @@ function renderGraph(wf) {
 
   const counts = document.createElement("span");
   counts.className = "workflow-bar-counts";
-  counts.title = "the workflow's own totals: a label filter never changes them";
+  counts.title = "the workflow's own totals: a filter never changes them";
   const activeCount = document.createElement("span");
   activeCount.textContent = `${wf.counts.active} active`;
   const needYouCount = document.createElement("span");
@@ -3236,12 +3243,12 @@ function eventsQueryURL(extra) {
   return `/api/events?${params.toString()}`;
 }
 
-// matchesEventFilters also applies the label filter bar's own selection
+// matchesEventFilters also applies the filter bar's own selection
 // (state.filter), on top of the panel's task/actor/kind/search
 // filters: an event whose own task does not match it is filtered out, the
 // same as a hidden chip; an event with no task (a project-scope one)
 // always passes this part, since it names no task to check. There is no
-// server-side label query, so [reloadEvents] and [loadOlderEvents] run
+// server-side filter query, so [reloadEvents] and [loadOlderEvents] run
 // this over what the server already sent, in addition to the live stream
 // ([onStreamEvent]).
 function matchesEventFilters(ev) {
