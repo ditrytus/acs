@@ -94,9 +94,14 @@ export class DependencyViewPage {
     await expect(this.chip(taskId)).toBeVisible({ timeout });
   }
 
-  async expectNotShown(taskId: string): Promise<void> {
-    await this.settled();
-    await expect(this.chip(taskId)).toHaveCount(0);
+  async expectNotShown(taskId: string, timeout?: number): Promise<void> {
+    if (await this.page.locator('#graphs[data-view="dependencies"]').isVisible()) await this.settled();
+    await expect(this.chip(taskId)).toHaveCount(0, { timeout });
+  }
+
+  async expectNoChips(): Promise<void> {
+    if (await this.page.locator('#graphs[data-view="dependencies"]').isVisible()) await this.settled();
+    await expect(this.page.locator('.chip')).toHaveCount(0);
   }
 
   async clickFinished(button: string): Promise<void> {

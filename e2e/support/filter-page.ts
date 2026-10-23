@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
-// FilterPage holds the selectors of the label filter bar and its dropdowns; a
+// FilterPage holds the selectors of the filter bar and its dropdowns; a
 // step never names one.
 export class FilterPage {
   constructor(private readonly page: Page) {}
@@ -93,5 +93,86 @@ export class FilterPage {
       if ((await row.getAttribute('data-value')) === value) await expect(box).toBeChecked();
       else await expect(box).not.toBeChecked();
     }
+  }
+
+  async openAddMenu(): Promise<void> {
+    await this.page.locator('#label-filter-add-btn').click();
+  }
+
+  async expectMenuLists(names: string[]): Promise<void> {
+    await expect(this.page.locator('.label-filter-menu-item')).toHaveText(names);
+  }
+
+  async expectRows(values: string[]): Promise<void> {
+    await expect(this.rows()).toHaveText(values.map((value) => new RegExp(`^${value}`)));
+  }
+
+  // filterTo makes the chip of a property hold exactly the values, adding the
+  // chip first when the filter has none, and closes its dropdown.
+  async filterTo(name: string, values: string[]): Promise<void> {
+    if ((await this.chipToggle(name).count()) === 0) {
+      await this.openAddMenu();
+      await this.page.locator('.label-filter-menu-item', { hasText: new RegExp(`^${name}$`) }).click();
+    }
+    await this.openDropdown(name);
+    await this.page.getByRole('button', { name: 'deselect all' }).click();
+    for (const value of values) await this.row(value).locator('input').check();
+    await this.page.keyboard.press('Escape');
+    await expect(this.page.locator('.label-filter-dropdown')).toHaveCount(0);
+  }
+
+  async clear(): Promise<void> {
+    await this.page.locator('#label-filter-clear').click();
+  }
+
+  async clickDeselectAll(): Promise<void> {
+    await this.page.getByRole('button', { name: 'deselect all' }).click();
+  }
+
+  async paste(text: string): Promise<void> {
+    await this.page.locator('.label-filter-dropdown-search').fill(text);
+  }
+
+  async expectHiddenCount(text: string): Promise<void> {
+    await expect(this.page.locator('#label-filter-hidden')).toHaveText(text);
+  }
+
+  async expectChipOrder(names: string[]): Promise<void> {
+    await expect(this.page.locator('.label-filter-chip-toggle')).toHaveText(names.map((name) => new RegExp(`^${name}:`)));
+  }
+
+  async expectChipSummary(name: string, summary: string): Promise<void> {
+    await expect(this.chipToggle(name)).toHaveText(`${name}: ${summary} ▾`);
+  }
+
+  // expectAddress compares the values a parameter of the address holds, in
+  // any order.
+  expectAddress(param: string, values: string[]): void {
+    const value = new URL(this.page.url()).searchParams.get(param);
+    expect(value?.split(',').map(decodeURIComponent).sort()).toEqual([...values].sort());
+  }
+
+  expectAddressLabel(value: string): void {
+    expect(new URL(this.page.url()).searchParams.getAll('label')).toEqual([value]);
+  }
+
+  async expectNeedsYouLists(id: string, listed: boolean): Promise<void> {
+    const item = this.page.locator('#needs-you-content .needs-item', { hasText: new RegExp(`${id}(?!\\d)`) });
+    await expect(item).toHaveCount(listed ? 1 : 0);
+  }
+
+  async expectNeedsYouHidden(count: number): Promise<void> {
+    await expect(this.page.locator('.needs-you-hidden')).toContainText(`${count} hidden by the filter`);
+  }
+
+  async openEventPanel(): Promise<void> {
+    await this.page.locator('#event-bar').click();
+    await expect(this.page.locator('#event-panel')).toBeVisible();
+  }
+
+  async expectCreationListed(id: string, listed: boolean): Promise<void> {
+    const row = this.page.locator('.event-row', { hasText: 'task.created' }).filter({ hasText: new RegExp(`${id}(?!\\d)`) });
+    if (listed) await expect(row.first()).toBeVisible();
+    else await expect(row).toHaveCount(0);
   }
 }

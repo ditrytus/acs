@@ -51,18 +51,20 @@ import { attachCopyButtons, browserCopyEnv } from "./copy_button.js";
 import { buildMoveGroups } from "./move_groups.js";
 import { ageText, chipSessionLines, sessionIsLive, silentText } from "./chip_sessions.js";
 import {
-  taskMatchesLabelFilter,
+  taskMatchesFilter,
   filterNeedsYou,
-  boardLabelNames,
-  boardLabelValues,
-  availableFilterNames,
+  needsYouIDs,
+  availableFilterKeys,
+  boardPropertyValues,
   dropdownValues,
   narrowDropdownValues,
+  idsFromPaste,
   withAllSelected,
   withNoneSelected,
-  labelChipSummary,
-  encodeLabelFilterParams,
-  decodeLabelFilterParams,
+  chipSummary,
+  encodeFilterParams,
+  decodeFilterParams,
+  propertyTitle,
 } from "./label_filter.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -86,16 +88,16 @@ const state = {
   openDone: new Set(), // names of done statuses whose list the human opened
   rightTab: "needs", // what the right column shows: "needs" or "task" (ACS-146)
 
-  // labelFilter is the label filter bar's own selection (ACS-131): a
-  // Map<name, Set<value>>, in the order each name was added — the chip
-  // order. A name in it hides every chip, and filters every event of the
-  // event panel, whose own task does not carry that name with a value
-  // among its own selected set (an OR within the name, an AND across
-  // names — see [taskMatchesLabelFilter], static/label_filter.js). Read
-  // from the URL on load ([readLabelFilterFromURL]) and written back to it
-  // on every change ([writeLabelFilterToURL]), so a reload or a shared
-  // link keeps it.
-  labelFilter: new Map(),
+  // filter is the filter bar's own selection (ACS-131, ACS-177): a
+  // Map<key, Set<value>>, in the order each property was added — the chip
+  // order. A key is a fixed property ("status") or "label:NAME". A property
+  // in it hides every chip, and filters every event of the event panel,
+  // whose own task has no value among its selected set (an OR within the
+  // property, an AND across properties — see [taskMatchesFilter],
+  // static/label_filter.js). Read from the URL on load
+  // ([readFilterFromURL]) and written back to it on every change
+  // ([writeFilterToURL]), so a reload or a shared link keeps it.
+  filter: new Map(),
 };
 
 // ui holds transient, per-interaction state that a data refresh must not
@@ -126,13 +128,13 @@ const ui = {
   focusErrorFor: null,
   focusErrorText: "",
 
-  // labelFilterOpen names which of the label filter's own dropdowns is
+  // filterOpen names which of the label filter's own dropdowns is
   // open — a label name for its chip's own values dropdown, "__add__" for
-  // the (+) menu, or null for none; at most one at a time. labelFilterQuery
+  // the (+) menu, or null for none; at most one at a time. filterQuery
   // is the text typed into the open chip's own narrowing search box, reset
-  // whenever a different dropdown opens ([setLabelFilterOpen]).
-  labelFilterOpen: null,
-  labelFilterQuery: "",
+  // whenever a different dropdown opens ([setFilterOpen]).
+  filterOpen: null,
+  filterQuery: "",
 };
 
 // markPending disables btn and sets its own label to "running…" while
@@ -610,7 +612,7 @@ function renderHeader() {
 
   renderViewControls();
   renderLegend();
-  renderLabelFilter();
+  renderFilter();
   updateAttention();
 }
 
@@ -672,171 +674,203 @@ function renderLegend() {
   }
 }
 
-// --- label filter (ACS-131) -------------------------------------------
+// --- the filter (ACS-131, ACS-177) --------------------------------------
 
-// readLabelFilterFromURL parses the "label" query parameters
-// [encodeLabelFilterParams] (static/label_filter.js) wrote — repeated once
-// per name, each "name:v1,v2" — into the filter this page starts with, so
-// a reload or a shared link keeps exactly what was selected.
-function readLabelFilterFromURL() {
-  return decodeLabelFilterParams(new URLSearchParams(location.search).getAll("label"));
+// The query parameters the filter keeps itself in: "label", and one for each
+// fixed property.
+const FILTER_PARAMS = ["label", "id", "status", "category", "type", "workflow", "needs-you", "priority"];
+
+// readFilterFromURL parses the filter's query parameters
+// [encodeFilterParams] (static/label_filter.js) wrote — "label" once per
+// name, each "name:v1,v2", and one parameter per fixed property, each
+// "v1,v2" — into the filter this page starts with, so a reload or a shared
+// link keeps exactly what was selected.
+function readFilterFromURL() {
+  return decodeFilterParams(new URLSearchParams(location.search));
 }
 
-// writeLabelFilterToURL keeps the URL's own "label" parameters in sync
-// with state.labelFilter, with history.replaceState — no navigation, no
+// writeFilterToURL keeps the URL's own filter parameters in sync
+// with state.filter, with history.replaceState — no navigation, no
 // new history entry.
-function writeLabelFilterToURL() {
+function writeFilterToURL() {
   const url = new URL(location.href);
-  url.searchParams.delete("label");
-  for (const part of encodeLabelFilterParams(state.labelFilter)) {
-    url.searchParams.append("label", part);
+  for (const param of FILTER_PARAMS) url.searchParams.delete(param);
+  for (const [param, value] of encodeFilterParams(state.filter)) {
+    url.searchParams.append(param, value);
   }
   history.replaceState(null, "", url);
 }
 
-// applyLabelFilterChange follows every change to state.labelFilter itself
+let needsCache = { view: null, ids: new Set() };
+
+// currentNeedsYou returns the ids of the tasks the Needs you column names
+// now, the value of the needs-you property.
+function currentNeedsYou() {
+  if (needsCache.view !== state.needsYou) needsCache = { view: state.needsYou, ids: needsYouIDs(state.needsYou) };
+  return needsCache.ids;
+}
+
+// taskPassesFilter reports whether t passes the filter bar.
+function taskPassesFilter(t) {
+  return taskMatchesFilter(t, state.filter, currentNeedsYou());
+}
+
+// applyFilterChange follows every change to state.filter itself
 // (adding or removing a name, a value, select all/deselect all, clear —
 // never opening or closing a dropdown, or typing into its own search box,
 // which touch no filter at all): the URL, the picture, and the event
 // panel all follow.
-function applyLabelFilterChange() {
-  writeLabelFilterToURL();
+function applyFilterChange() {
+  writeFilterToURL();
   render();
   reloadEvents().catch((err) => console.error("acs dashboard: could not load events", err));
 }
 
-// addLabelFilterName adds name to the filter with every one of its own
-// values, currently on the board, selected — a freshly added name starts
-// by matching every task that carries it at all; "deselect all" narrows it
-// from there.
-function addLabelFilterName(name) {
-  state.labelFilter.set(name, new Set(boardLabelValues(state.tasks, name)));
-  ui.labelFilterOpen = null;
-  ui.labelFilterQuery = "";
-  applyLabelFilterChange();
+// addFilterName adds the property key to the filter with every one of its
+// own values, currently on the board, selected — a freshly added property
+// starts by matching every task that has it at all; "deselect all" narrows
+// it from there.
+function addFilterName(name) {
+  state.filter.set(name, new Set(boardPropertyValues(state.tasks, name, currentNeedsYou())));
+  ui.filterOpen = null;
+  ui.filterQuery = "";
+  applyFilterChange();
 }
 
-// removeLabelFilterName is a chip's own ×.
-function removeLabelFilterName(name) {
-  state.labelFilter.delete(name);
-  if (ui.labelFilterOpen === name) {
-    ui.labelFilterOpen = null;
-    ui.labelFilterQuery = "";
+// removeFilterName is a chip's own ×.
+function removeFilterName(name) {
+  state.filter.delete(name);
+  if (ui.filterOpen === name) {
+    ui.filterOpen = null;
+    ui.filterQuery = "";
   }
-  applyLabelFilterChange();
+  applyFilterChange();
 }
 
-// toggleLabelFilterValue flips one value of name's own selection, from a
+// toggleFilterValue flips one value of name's own selection, from a
 // click on its checkbox.
-function toggleLabelFilterValue(name, value) {
-  const values = state.labelFilter.get(name);
+function toggleFilterValue(name, value) {
+  const values = state.filter.get(name);
   if (!values) return;
   if (values.has(value)) {
     values.delete(value);
   } else {
     values.add(value);
   }
-  applyLabelFilterChange();
+  applyFilterChange();
 }
 
-// labelFilterOnlyValue selects value alone in name's own selection, whether
+// filterOnlyValue selects value alone in name's own selection, whether
 // the search lists the other values or not — a click on a row's "only this".
-function labelFilterOnlyValue(name, value) {
-  state.labelFilter.set(name, new Set([value]));
-  applyLabelFilterChange();
+function filterOnlyValue(name, value) {
+  state.filter.set(name, new Set([value]));
+  applyFilterChange();
 }
 
-// labelFilterListedValues returns the value strings name's own dropdown
-// currently lists, narrowed by ui.labelFilterQuery the same way the
+// selectPastedIDs reads text, the id dropdown's search, as a list of task
+// ids. With two or more items of which some name a task on the board, it
+// selects exactly those ids, clears the search and returns true; otherwise
+// it changes nothing and returns false.
+function selectPastedIDs(text) {
+  const ids = idsFromPaste(text, boardPropertyValues(state.tasks, "id"));
+  if (!ids || ids.length === 0) return false;
+  ui.filterQuery = "";
+  state.filter.set("id", new Set(ids));
+  applyFilterChange();
+  return true;
+}
+
+// filterListedValues returns the value strings name's own dropdown
+// currently lists, narrowed by ui.filterQuery the same way the
 // dropdown itself is drawn — what "select all"/"deselect all" act on.
-function labelFilterListedValues(name) {
-  const selected = state.labelFilter.get(name) || new Set();
-  return narrowDropdownValues(dropdownValues(state.tasks, name, selected), ui.labelFilterQuery).map((v) => v.value);
+function filterListedValues(name) {
+  const selected = state.filter.get(name) || new Set();
+  return narrowDropdownValues(dropdownValues(state.tasks, name, selected, currentNeedsYou()), ui.filterQuery).map((v) => v.value);
 }
 
-// labelFilterSelectAllListed is a chip's own "select all": every value its
+// filterSelectAllListed is a chip's own "select all": every value its
 // own dropdown currently lists (narrowed by the search box, if open) joins
 // the selection; a value the narrowing hides keeps whatever it already
 // was.
-function labelFilterSelectAllListed(name) {
-  const values = state.labelFilter.get(name) || new Set();
-  state.labelFilter.set(name, withAllSelected(values, labelFilterListedValues(name)));
-  applyLabelFilterChange();
+function filterSelectAllListed(name) {
+  const values = state.filter.get(name) || new Set();
+  state.filter.set(name, withAllSelected(values, filterListedValues(name)));
+  applyFilterChange();
 }
 
-// labelFilterDeselectAllListed is [labelFilterSelectAllListed]'s own
+// filterDeselectAllListed is [filterSelectAllListed]'s own
 // opposite: "deselect all".
-function labelFilterDeselectAllListed(name) {
-  const values = state.labelFilter.get(name) || new Set();
-  state.labelFilter.set(name, withNoneSelected(values, labelFilterListedValues(name)));
-  applyLabelFilterChange();
+function filterDeselectAllListed(name) {
+  const values = state.filter.get(name) || new Set();
+  state.filter.set(name, withNoneSelected(values, filterListedValues(name)));
+  applyFilterChange();
 }
 
-// clearLabelFilter is the bar's own "clear": every name leaves the filter
+// clearFilter is the bar's own "clear": every name leaves the filter
 // at once.
-function clearLabelFilter() {
-  state.labelFilter.clear();
-  ui.labelFilterOpen = null;
-  ui.labelFilterQuery = "";
-  applyLabelFilterChange();
+function clearFilter() {
+  state.filter.clear();
+  ui.filterOpen = null;
+  ui.filterQuery = "";
+  applyFilterChange();
 }
 
-// setLabelFilterOpen opens which's own dropdown — a label name, or
+// setFilterOpen opens which's own dropdown — a label name, or
 // "__add__" for the (+) menu — closing whichever was open before (at most
 // one at a time); a click on the one already open closes it instead. This
 // changes no filter of its own, so only the bar itself redraws — not the
 // picture or the event panel.
-function setLabelFilterOpen(which) {
-  ui.labelFilterOpen = ui.labelFilterOpen === which ? null : which;
-  ui.labelFilterQuery = "";
-  renderLabelFilter();
+function setFilterOpen(which) {
+  ui.filterOpen = ui.filterOpen === which ? null : which;
+  ui.filterQuery = "";
+  renderFilter();
 }
 
-// closeLabelFilterDropdown closes whatever is open, from Esc or a click
-// outside the bar (see [wireLabelFilterDismiss]); a no-op with nothing
+// closeFilterDropdown closes whatever is open, from Esc or a click
+// outside the bar (see [wireFilterDismiss]); a no-op with nothing
 // open, so it never redraws for no reason.
-function closeLabelFilterDropdown() {
-  if (!ui.labelFilterOpen) return;
-  ui.labelFilterOpen = null;
-  ui.labelFilterQuery = "";
-  renderLabelFilter();
+function closeFilterDropdown() {
+  if (!ui.filterOpen) return;
+  ui.filterOpen = null;
+  ui.filterQuery = "";
+  renderFilter();
 }
 
-// wireLabelFilterDismiss closes an open dropdown on Esc, or on a click
+// wireFilterDismiss closes an open dropdown on Esc, or on a click
 // outside #label-filter — registered once, at load. The click listener
 // runs on the capture phase, ahead of a chip's own toggle button (which
 // can replace itself with a fresh element as part of the very same click,
-// see [renderLabelFilterChip]): by the time it runs, the original click
+// see [renderFilterChip]): by the time it runs, the original click
 // target is still attached exactly where it was when the event started, so
 // "outside" is judged before that rebuild, never after it.
-function wireLabelFilterDismiss() {
+function wireFilterDismiss() {
   document.addEventListener(
     "click",
     (e) => {
-      if (!ui.labelFilterOpen) return;
+      if (!ui.filterOpen) return;
       const bar = document.getElementById("label-filter");
-      if (bar && !bar.contains(e.target)) closeLabelFilterDropdown();
+      if (bar && !bar.contains(e.target)) closeFilterDropdown();
     },
     true
   );
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") closeLabelFilterDropdown();
+    if (e.key === "Escape") closeFilterDropdown();
   });
 }
 
-// renderLabelFilter rebuilds the whole bar from state.labelFilter and the
+// renderFilter rebuilds the whole bar from state.filter and the
 // labels actually seen on state.tasks: one chip per name in filter order,
 // the (+) menu's own available names, and the "clear" button, shown only
 // with a selection. The bar itself stays hidden while the board carries no
 // label at all and the filter is empty — a filter read from a shared link
 // keeps the bar (and its own chips) even once the board's labels have
-// moved on. [updateLabelFilterHiddenCount], called from [renderGraphs],
+// moved on. [updateFilterHiddenCount], called from [renderGraphs],
 // sets the hidden-count badge beside it.
-function renderLabelFilter() {
-  return keepFocus(document, renderLabelFilterNow);
+function renderFilter() {
+  return keepFocus(document, renderFilterNow);
 }
 
-function renderLabelFilterNow() {
+function renderFilterNow() {
   const bar = document.getElementById("label-filter");
   const chipsEl = document.getElementById("label-filter-chips");
   const addBtn = document.getElementById("label-filter-add-btn");
@@ -844,102 +878,112 @@ function renderLabelFilterNow() {
   const clearBtn = document.getElementById("label-filter-clear");
   if (!bar || !chipsEl || !addBtn || !addMenu || !clearBtn) return;
 
-  const boardNames = boardLabelNames(state.tasks);
-  bar.hidden = boardNames.length === 0 && state.labelFilter.size === 0;
+  bar.hidden = state.tasks.length === 0 && state.filter.size === 0;
   if (bar.hidden) return;
 
   chipsEl.innerHTML = "";
-  for (const [name, selected] of state.labelFilter) {
-    chipsEl.appendChild(renderLabelFilterChip(name, selected));
+  for (const [name, selected] of state.filter) {
+    chipsEl.appendChild(renderFilterChip(name, selected));
   }
 
-  const available = availableFilterNames(state.tasks, state.labelFilter);
+  const available = availableFilterKeys(state.tasks, state.filter);
   addBtn.disabled = available.length === 0;
-  addBtn.setAttribute("aria-expanded", String(ui.labelFilterOpen === "__add__"));
-  renderLabelFilterAddMenu(addMenu, available);
+  addBtn.setAttribute("aria-expanded", String(ui.filterOpen === "__add__"));
+  renderFilterAddMenu(addMenu, available);
 
-  clearBtn.hidden = state.labelFilter.size === 0;
+  clearBtn.hidden = state.filter.size === 0;
 }
 
-// renderLabelFilterAddMenu fills menu with one button per name of
+// renderFilterAddMenu fills menu with one button per name of
 // available, or a plain "nothing left to add" line — only while the (+)
 // menu is the open one; hidden (and left empty) otherwise.
-function renderLabelFilterAddMenu(menu, available) {
-  menu.hidden = ui.labelFilterOpen !== "__add__";
+function renderFilterAddMenu(menu, available) {
+  menu.hidden = ui.filterOpen !== "__add__";
   menu.innerHTML = "";
   if (menu.hidden) return;
   if (!available.length) {
     const empty = document.createElement("div");
     empty.className = "label-filter-menu-empty";
-    empty.textContent = "every label name is already in the filter";
+    empty.textContent = "every property is already in the filter";
     menu.appendChild(empty);
     return;
   }
-  for (const name of available) {
+  let ruled = false;
+  for (const key of available) {
+    if (!ruled && key.startsWith("label:") && menu.children.length) {
+      const rule = document.createElement("div");
+      rule.className = "label-filter-menu-rule";
+      menu.appendChild(rule);
+    }
+    if (key.startsWith("label:")) ruled = true;
     const item = document.createElement("button");
     item.type = "button";
     item.className = "label-filter-menu-item";
-    item.textContent = name;
-    item.addEventListener("click", () => addLabelFilterName(name));
+    item.textContent = propertyTitle(key);
+    item.addEventListener("click", () => addFilterName(key));
     menu.appendChild(item);
   }
 }
 
-// renderLabelFilterChip builds one "name: <summary> ▾ ×" chip: the summary
-// [labelChipSummary] gives from selected against name's own dropdown
+// renderFilterChip builds one "name: <summary> ▾ ×" chip: the summary
+// [chipSummary] gives from selected against name's own dropdown
 // values, a × that removes the name, and — while this is the one open
-// dropdown — its own panel ([renderLabelFilterDropdown]) appended right
+// dropdown — its own panel ([renderFilterDropdown]) appended right
 // after the toggle button.
-function renderLabelFilterChip(name, selected) {
+function renderFilterChip(name, selected) {
   const chip = document.createElement("span");
   chip.className = "label-filter-chip";
 
-  const dropdown = dropdownValues(state.tasks, name, selected);
+  const dropdown = dropdownValues(state.tasks, name, selected, currentNeedsYou());
 
   const toggle = document.createElement("button");
   toggle.type = "button";
   toggle.className = "label-filter-chip-toggle";
-  toggle.textContent = `${name}: ${labelChipSummary(selected, dropdown)} ▾`;
+  toggle.textContent = `${propertyTitle(name)}: ${chipSummary(selected, dropdown)} ▾`;
   toggle.setAttribute("aria-haspopup", "true");
-  toggle.setAttribute("aria-expanded", String(ui.labelFilterOpen === name));
-  toggle.addEventListener("click", () => setLabelFilterOpen(name));
+  toggle.setAttribute("aria-expanded", String(ui.filterOpen === name));
+  toggle.addEventListener("click", () => setFilterOpen(name));
   chip.appendChild(toggle);
 
   const remove = document.createElement("button");
   remove.type = "button";
   remove.className = "label-filter-chip-remove";
   remove.textContent = "×";
-  remove.title = `remove ${name} from the filter`;
-  remove.addEventListener("click", () => removeLabelFilterName(name));
+  remove.title = `remove ${propertyTitle(name)} from the filter`;
+  remove.addEventListener("click", () => removeFilterName(name));
   chip.appendChild(remove);
 
-  if (ui.labelFilterOpen === name) {
-    chip.appendChild(renderLabelFilterDropdown(name, selected, dropdown));
+  if (ui.filterOpen === name) {
+    chip.appendChild(renderFilterDropdown(name, selected, dropdown));
   }
   return chip;
 }
 
-// renderLabelFilterDropdown builds one chip's own open panel: a narrowing
+// renderFilterDropdown builds one chip's own open panel: a narrowing
 // search box, but only once dropdown has more than ten values, "select
 // all"/"deselect all", and the value list itself
-// ([fillLabelFilterDropdownList]) in its own child, given a stable id so a
-// keystroke in the search box ([refreshLabelFilterDropdownList]) can
+// ([fillFilterDropdownList]) in its own child, given a stable id so a
+// keystroke in the search box ([refreshFilterDropdownList]) can
 // redraw only that list, never the search input, which would otherwise
 // lose focus and its own cursor position on every character typed.
-function renderLabelFilterDropdown(name, selected, dropdown) {
+function renderFilterDropdown(name, selected, dropdown) {
   const panel = document.createElement("div");
   panel.className = "label-filter-dropdown";
 
-  if (dropdown.length > 10) {
+  if (dropdown.length > 10 || name === "id") {
     const search = document.createElement("input");
     keyFocus(search, "label-filter-query");
     search.type = "search";
     search.className = "label-filter-dropdown-search";
     search.placeholder = "narrow the list…";
-    search.value = ui.labelFilterQuery;
+    search.value = ui.filterQuery;
     search.addEventListener("input", (e) => {
-      ui.labelFilterQuery = e.target.value;
-      refreshLabelFilterDropdownList(name);
+      ui.filterQuery = e.target.value;
+      if (name === "id" && selectPastedIDs(e.target.value)) {
+        e.target.value = "";
+        return;
+      }
+      refreshFilterDropdownList(name);
     });
     panel.appendChild(search);
   }
@@ -950,12 +994,12 @@ function renderLabelFilterDropdown(name, selected, dropdown) {
   selectAll.type = "button";
   selectAll.className = "label-filter-dropdown-action";
   selectAll.textContent = "select all";
-  selectAll.addEventListener("click", () => labelFilterSelectAllListed(name));
+  selectAll.addEventListener("click", () => filterSelectAllListed(name));
   const deselectAll = document.createElement("button");
   deselectAll.type = "button";
   deselectAll.className = "label-filter-dropdown-action";
   deselectAll.textContent = "deselect all";
-  deselectAll.addEventListener("click", () => labelFilterDeselectAllListed(name));
+  deselectAll.addEventListener("click", () => filterDeselectAllListed(name));
   actions.append(selectAll, deselectAll);
   panel.appendChild(actions);
 
@@ -963,20 +1007,20 @@ function renderLabelFilterDropdown(name, selected, dropdown) {
   list.id = "label-filter-dropdown-list";
   list.className = "label-filter-dropdown-list";
   panel.appendChild(list);
-  fillLabelFilterDropdownList(list, name, selected, dropdown);
+  fillFilterDropdownList(list, name, selected, dropdown);
 
   return panel;
 }
 
-// fillLabelFilterDropdownList rebuilds list's own checkbox rows from
+// fillFilterDropdownList rebuilds list's own checkbox rows from
 // dropdown (dropdownValues's own shape — see static/label_filter.js),
-// narrowed by ui.labelFilterQuery: one row per listed value, a checkbox for
+// narrowed by ui.filterQuery: one row per listed value, a checkbox for
 // whether name's own selection carries it, and the "stale" class (greyed,
 // with "(gone)" beside it) for a value no task on the board carries
 // anymore — kept selected regardless, so a shared link stays meaningful.
-function fillLabelFilterDropdownList(list, name, selected, dropdown) {
+function fillFilterDropdownList(list, name, selected, dropdown) {
   list.innerHTML = "";
-  const listed = narrowDropdownValues(dropdown, ui.labelFilterQuery);
+  const listed = narrowDropdownValues(dropdown, ui.filterQuery);
   if (!listed.length) {
     const empty = document.createElement("div");
     empty.className = "label-filter-dropdown-empty";
@@ -991,7 +1035,7 @@ function fillLabelFilterDropdownList(list, name, selected, dropdown) {
     const cb = document.createElement("input");
     cb.type = "checkbox";
     cb.checked = selected.has(value);
-    cb.addEventListener("change", () => toggleLabelFilterValue(name, value));
+    cb.addEventListener("change", () => toggleFilterValue(name, value));
     const text = document.createElement("span");
     text.textContent = present ? value : `${value} (gone)`;
     const only = document.createElement("button");
@@ -1000,34 +1044,34 @@ function fillLabelFilterDropdownList(list, name, selected, dropdown) {
     only.textContent = "only this";
     only.addEventListener("click", (e) => {
       e.preventDefault();
-      labelFilterOnlyValue(name, value);
+      filterOnlyValue(name, value);
     });
     item.append(cb, text, only);
     list.appendChild(item);
   }
 }
 
-// refreshLabelFilterDropdownList redraws the open dropdown's own value
+// refreshFilterDropdownList redraws the open dropdown's own value
 // list alone, after a keystroke in its search box — see
-// [renderLabelFilterDropdown].
-function refreshLabelFilterDropdownList(name) {
+// [renderFilterDropdown].
+function refreshFilterDropdownList(name) {
   const list = document.getElementById("label-filter-dropdown-list");
-  const selected = state.labelFilter.get(name);
+  const selected = state.filter.get(name);
   if (!list || !selected) return;
-  fillLabelFilterDropdownList(list, name, selected, dropdownValues(state.tasks, name, selected));
+  fillFilterDropdownList(list, name, selected, dropdownValues(state.tasks, name, selected, currentNeedsYou()));
 }
 
-// updateLabelFilterHiddenCount shows how many tasks the current label
+// updateFilterHiddenCount shows how many tasks the current label
 // selection hides from the picture — every chip [renderGraph] leaves out
 // of tasksByColumn — or hides the badge with an empty filter.
-function updateLabelFilterHiddenCount() {
+function updateFilterHiddenCount() {
   const el = document.getElementById("label-filter-hidden");
   if (!el) return;
-  if (!state.labelFilter.size) {
+  if (!state.filter.size) {
     el.hidden = true;
     return;
   }
-  const hidden = (state.tasks || []).filter((t) => !taskMatchesLabelFilter(t, state.labelFilter)).length;
+  const hidden = (state.tasks || []).filter((t) => !taskPassesFilter(t)).length;
   el.hidden = hidden === 0;
   el.textContent = `${hidden} hidden`;
 }
@@ -1132,7 +1176,7 @@ function renderGraphs() {
   // rule the .workflow-bar heading and the panels docked around #graphs
   // take care of themselves, in style.css, with a higher z-index.
   root.appendChild(createDependencyOverlay());
-  updateLabelFilterHiddenCount();
+  updateFilterHiddenCount();
 }
 
 // createDependencyOverlay returns a fresh, empty <svg id="dependency-overlay">
@@ -1175,7 +1219,7 @@ function renderGraph(wf) {
   const tasksByColumn = new Map();
   for (const t of state.tasks) {
     if (t.workflow !== wf.name) continue;
-    if (!taskMatchesLabelFilter(t, state.labelFilter)) continue;
+    if (!taskPassesFilter(t)) continue;
     const bucket = tasksByColumn.get(t.column) || [];
     bucket.push(t);
     tasksByColumn.set(t.column, bucket);
@@ -1848,7 +1892,7 @@ function renderDependencyGraph(root) {
   const nodes = dependencyNodes({
     tasks: state.tasks,
     workflows: state.workflows,
-    matches: (t) => taskMatchesLabelFilter(t, state.labelFilter),
+    matches: (t) => taskPassesFilter(t),
     finished: state.finished,
   });
   const edges = dependencyEdges(nodes);
@@ -1910,7 +1954,7 @@ function renderDependencyGraph(root) {
   settleDependencyLayout(view);
   root.scrollTop = scrollTop;
   root.scrollLeft = scrollLeft;
-  updateLabelFilterHiddenCount();
+  updateFilterHiddenCount();
 }
 
 // settleDependencyLayout measures view's chips. With the same signature as
@@ -2811,15 +2855,15 @@ function renderNeedsYouNow() {
   aside.appendChild(textEl("h2", "Needs you", "needs-you-heading"));
   const full = state.needsYou;
   if (!full) return;
-  const { view: n, hidden } = filterNeedsYou(full, state.tasks, state.labelFilter);
+  const { view: n, hidden } = filterNeedsYou(full, state.tasks, state.filter);
   if (hidden > 0) {
     const note = document.createElement("p");
     note.className = "needs-you-hidden";
-    note.appendChild(document.createTextNode(`${hidden} hidden by the label filter `));
+    note.appendChild(document.createTextNode(`${hidden} hidden by the filter `));
     const clear = document.createElement("button");
     clear.type = "button";
     clear.textContent = "clear";
-    clear.addEventListener("click", clearLabelFilter);
+    clear.addEventListener("click", clearFilter);
     note.appendChild(clear);
     aside.appendChild(note);
   }
@@ -3193,7 +3237,7 @@ function eventsQueryURL(extra) {
 }
 
 // matchesEventFilters also applies the label filter bar's own selection
-// (state.labelFilter), on top of the panel's task/actor/kind/search
+// (state.filter), on top of the panel's task/actor/kind/search
 // filters: an event whose own task does not match it is filtered out, the
 // same as a hidden chip; an event with no task (a project-scope one)
 // always passes this part, since it names no task to check. There is no
@@ -3205,9 +3249,9 @@ function matchesEventFilters(ev) {
   if (f.task.length && !f.task.includes(ev.task)) return false;
   if (f.actor.length && !f.actor.includes(ev.actor)) return false;
   if (f.kind.length && !f.kind.includes(ev.type)) return false;
-  if (state.labelFilter.size && ev.task) {
+  if (state.filter.size && ev.task) {
     const t = state.tasksById.get(ev.task);
-    if (!t || !taskMatchesLabelFilter(t, state.labelFilter)) return false;
+    if (!t || !taskPassesFilter(t)) return false;
   }
   const search = eventPanel.search.trim().toLowerCase();
   if (search && !(ev.summary || "").toLowerCase().includes(search)) return false;
@@ -3607,9 +3651,9 @@ function wireControls() {
   document.getElementById("notify-toggle")?.addEventListener("click", () => {
     onNotifyToggleClick().catch((err) => console.error("acs dashboard: notification permission failed", err));
   });
-  document.getElementById("label-filter-add-btn")?.addEventListener("click", () => setLabelFilterOpen("__add__"));
-  document.getElementById("label-filter-clear")?.addEventListener("click", clearLabelFilter);
-  wireLabelFilterDismiss();
+  document.getElementById("label-filter-add-btn")?.addEventListener("click", () => setFilterOpen("__add__"));
+  document.getElementById("label-filter-clear")?.addEventListener("click", clearFilter);
+  wireFilterDismiss();
   wireEventPanel();
 }
 
@@ -3625,7 +3669,7 @@ applyThemeOverride();
 state.view = readViewChoice();
 state.finished = readFinishedChoice();
 state.groupBy = readGroupChoice();
-state.labelFilter = readLabelFilterFromURL();
+state.filter = readFilterFromURL();
 wireControls();
 renderNotifyToggle();
 loadAll()

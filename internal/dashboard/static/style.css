@@ -460,6 +460,12 @@ body {
   background: var(--surface-alt);
 }
 
+.label-filter-menu-rule {
+  height: 1px;
+  margin: 0.3em 0.2em;
+  background: var(--border);
+}
+
 .label-filter-menu-empty {
   padding: 0.3em 0.5em;
   color: var(--text-muted);
