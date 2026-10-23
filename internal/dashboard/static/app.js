@@ -739,6 +739,13 @@ function toggleLabelFilterValue(name, value) {
   applyLabelFilterChange();
 }
 
+// labelFilterOnlyValue selects value alone in name's own selection, whether
+// the search lists the other values or not — a click on a row's "only this".
+function labelFilterOnlyValue(name, value) {
+  state.labelFilter.set(name, new Set([value]));
+  applyLabelFilterChange();
+}
+
 // labelFilterListedValues returns the value strings name's own dropdown
 // currently lists, narrowed by ui.labelFilterQuery the same way the
 // dropdown itself is drawn — what "select all"/"deselect all" act on.
@@ -980,13 +987,22 @@ function fillLabelFilterDropdownList(list, name, selected, dropdown) {
   for (const { value, present } of listed) {
     const item = document.createElement("label");
     item.className = "label-filter-dropdown-item" + (present ? "" : " stale");
+    item.dataset.value = value;
     const cb = document.createElement("input");
     cb.type = "checkbox";
     cb.checked = selected.has(value);
     cb.addEventListener("change", () => toggleLabelFilterValue(name, value));
     const text = document.createElement("span");
     text.textContent = present ? value : `${value} (gone)`;
-    item.append(cb, text);
+    const only = document.createElement("button");
+    only.type = "button";
+    only.className = "label-filter-only-this";
+    only.textContent = "only this";
+    only.addEventListener("click", (e) => {
+      e.preventDefault();
+      labelFilterOnlyValue(name, value);
+    });
+    item.append(cb, text, only);
     list.appendChild(item);
   }
 }

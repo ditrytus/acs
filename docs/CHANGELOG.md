@@ -8,6 +8,12 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-10-23) — ACS-176: an only-this button on a filter dropdown row
+
+Each row of a filter dropdown has an `only this` button, shown on hover or keyboard focus. A click selects that value alone and deselects every other value of the property. Restart `acs dashboard` and reload the page.
+
+Adopt: nothing.
+
 ## PLACEHOLDER_VERSION (2026-10-21) — ACS-175: a grouping box pads its content equally
 
 In the dependency view, a box now has the same gap on its left, its right and its bottom. Its title no longer widens the left gap; it sits in the top padding, and a box is at least as wide as its title. Restart `acs dashboard` and reload the page.
