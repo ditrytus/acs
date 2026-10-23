@@ -24,7 +24,8 @@ export interface World {
   remember: (title: string, id: string) => void;
   // later queues work that has to wait until the dashboard opens, such as
   // moving a task out of reach of `acs edit` once the tasks that edit it exist.
-  later: (work: () => Promise<void>) => void;
+  // When the dashboard is open already, the work runs at once.
+  later: (work: () => Promise<void>) => Promise<void>;
   // noted holds a value that a step keeps for a later step of its scenario.
   noted: Map<string, string>;
   // positions are the chips' places before a click.
@@ -47,8 +48,9 @@ export const test = base.extend<{ world: World }>({
         for (const work of queued.splice(0)) await work();
         return (url ??= await project.startDashboard());
       },
-      later: (work) => {
-        queued.push(work);
+      later: async (work) => {
+        if (url === undefined) queued.push(work);
+        else await work();
       },
       tasks: new Map(),
       current: '',

@@ -44,7 +44,7 @@ import {
   readingOrder,
   statusOf,
 } from "./dependency_view.js";
-import { decodeGroupParam, encodeGroupParam, groupTree, groupableNames, toggleGroupName } from "./grouping.js";
+import { decodeGroupParam, encodeGroupParam, groupTree, groupableKeys, toggleGroupKey } from "./grouping.js";
 import { clearDrawnArrows, dependencyPairs, dependencyPath, landingOffsets, relatedIds, relationRows } from "./dependency_overlay.js";
 import { readCollapsedWorkflows, isWorkflowCollapsed, toggleCollapsedWorkflow } from "./workflow_collapse.js";
 import { attachCopyButtons, browserCopyEnv } from "./copy_button.js";
@@ -83,7 +83,7 @@ const state = {
   view: "dependencies", // "dependencies" or "workflows": which picture #graphs draws
   finished: DEFAULT_FINISHED, // how many hops from open work the dependency view draws finished tasks: a number, or "all"
   viewChanged: false, // the next render follows a switch of view, so no chip glides to its new place
-  groupBy: [], // the label names the dependency view nests its boxes by, in order
+  groupBy: [], // the property keys the dependency view nests its boxes by, in order
   depView: null, // what the dependency view last drew: {nodes, edges, canvas, svg, sizes, signature}
   depLayout: null, // the last layout ELK returned: {signature, width, height, positions, paths}
   pendingReveal: null, // a task id whose chip scrolls into view once the layout places it
@@ -1819,7 +1819,7 @@ function renderViewControls() {
 
 const GROUP_STORAGE_KEY = "acs-dashboard-group";
 
-// readGroupChoice returns the label names the page groups by when it opens:
+// readGroupChoice returns the property keys the page groups by when it opens:
 // the "group" parameter of the address, else the stored choice, else none.
 function readGroupChoice() {
   const fromURL = decodeGroupParam(new URLSearchParams(location.search).get("group"));
@@ -1833,11 +1833,17 @@ function readGroupChoice() {
   return [];
 }
 
-// toggleGroup adds name to the order of the grouping, or removes it. The
-// choice goes to the storage and to the "group" parameter of the address
-// (history.replaceState, like "label"), and the page redraws.
-function toggleGroup(name) {
-  state.groupBy = toggleGroupName(state.groupBy, name);
+// toggleGroup adds key to the order of the grouping, or removes it, and the
+// page redraws.
+function toggleGroup(key) {
+  state.groupBy = toggleGroupKey(state.groupBy, key);
+  persistGroupChoice();
+  render();
+}
+
+// persistGroupChoice writes the order of the grouping to the storage and to
+// the "group" parameter of the address (history.replaceState, like "label").
+function persistGroupChoice() {
   const value = encodeGroupParam(state.groupBy);
   try {
     localStorage.setItem(GROUP_STORAGE_KEY, value);
@@ -1848,35 +1854,34 @@ function toggleGroup(name) {
   if (value) url.searchParams.set("group", value);
   else url.searchParams.delete("group");
   history.replaceState(null, "", url);
-  render();
 }
 
 // renderGroupControl shows the "group by" row in the dependency view: one
-// toggle for each label name, the order of the grouping as numbers on them.
+// toggle for each property, the order of the grouping as numbers on them.
 // The row is rebuilt only when what it shows changes, so a focus stays.
 function renderGroupControl() {
   const row = document.getElementById("group-control");
-  const names = groupableNames(state.tasks, state.groupBy);
-  row.hidden = state.view !== "dependencies" || names.length === 0;
-  const key = names.map((n) => `${n}:${state.groupBy.indexOf(n)}`).join("|");
-  if (row.dataset.key === key) return;
-  row.dataset.key = key;
+  const keys = groupableKeys(state.tasks, state.groupBy);
+  row.hidden = state.view !== "dependencies";
+  const signature = keys.map((k) => `${k}:${state.groupBy.indexOf(k)}`).join("|");
+  if (row.dataset.key === signature) return;
+  row.dataset.key = signature;
   const holder = document.getElementById("group-control-buttons");
   holder.innerHTML = "";
-  for (const name of names) {
-    const place = state.groupBy.indexOf(name);
+  for (const key of keys) {
+    const place = state.groupBy.indexOf(key);
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.dataset.groupName = name;
+    btn.dataset.groupName = key;
     btn.setAttribute("aria-pressed", String(place >= 0));
-    btn.append(name);
+    btn.append(propertyTitle(key));
     if (place >= 0) {
       const order = document.createElement("span");
       order.className = "group-order";
       order.textContent = String(place + 1);
       btn.appendChild(order);
     }
-    btn.addEventListener("click", () => toggleGroup(name));
+    btn.addEventListener("click", () => toggleGroup(key));
     holder.appendChild(btn);
   }
 }
@@ -1903,7 +1908,7 @@ function renderDependencyGraph(root) {
     finished: state.finished,
   });
   const edges = dependencyEdges(nodes);
-  const tree = groupTree(nodes, state.groupBy);
+  const tree = groupTree(nodes, state.groupBy, currentNeedsYou());
 
   const canvas = document.createElement("div");
   canvas.id = "dependency-graph";
@@ -1915,12 +1920,12 @@ function renderDependencyGraph(root) {
       const el = document.createElement("div");
       el.className = "dep-box";
       el.dataset.boxId = box.id;
-      el.dataset.boxTitle = box.value;
-      el.dataset.boxName = box.name;
+      el.dataset.boxTitle = box.title;
+      el.dataset.boxName = box.key;
       el.dataset.boxParent = parentBoxIds.get(box.id) || "";
       const title = document.createElement("div");
       title.className = "dep-box-title";
-      title.textContent = box.value;
+      title.textContent = box.title;
       title.style.top = `${BOX_GAP / 2 - 1}px`;
       title.style.left = `${BOX_GAP - 1}px`;
       title.style.lineHeight = `${BOX_TITLE_HEIGHT}px`;
@@ -3676,6 +3681,7 @@ applyThemeOverride();
 state.view = readViewChoice();
 state.finished = readFinishedChoice();
 state.groupBy = readGroupChoice();
+if (state.groupBy.length) persistGroupChoice();
 state.filter = readFilterFromURL();
 wireControls();
 renderNotifyToggle();

@@ -198,7 +198,7 @@ export function layoutSignature(nodes, edges, sizes, tree = { nodes, boxes: [] }
 
 // layoutResult reads what ELK returned into {width, height, positions,
 // boxes, paths}: positions maps a task id to its chip's {x, y}; boxes lists
-// each box of tree as {id, parent, value, x, y, width, height}, outer boxes
+// each box of tree as {id, parent, title, x, y, width, height}, outer boxes
 // before the boxes in them; paths holds, for each of edges in order, the
 // points of its arrow. ELK gives a place relative to the parent. It moves an
 // arrow to the lowest box that holds both its ends and gives the points
@@ -210,7 +210,7 @@ export function layoutResult(result, edges, tree = { nodes: [], boxes: [] }) {
   const boxInfo = new Map();
   const index = (level, parent) => {
     for (const box of level.boxes) {
-      boxInfo.set(boxElkId(box.id), { id: box.id, parent, value: box.value });
+      boxInfo.set(boxElkId(box.id), { id: box.id, parent, title: box.title });
       index(box, box.id);
     }
   };

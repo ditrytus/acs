@@ -1,6 +1,6 @@
-Feature: Boxes by labels
+Feature: Boxes by properties
   In the dependency view the human nests the chips in titled boxes, one
-  level per label name, in the order they chose.
+  level per property of a task, in the order they chose.
 
   Background:
     Given a fixture project with the e2e profile
@@ -42,7 +42,7 @@ Feature: Boxes by labels
 
   Scenario: the grouping is kept across a reload and carried in the address
     When the human groups by label1, then label2
-    Then the address carries group set to label1,label2
+    Then the address carries group set to label:label1,label:label2
     When the human reloads the dashboard
     Then a box titled "value1" holds a box titled "value1" with the chip of "A"
     When the human opens the dashboard with group set to label2
@@ -93,3 +93,50 @@ Feature: Boxes by labels
     When the human groups by label1
     Then the box titled "a-value-that-is-much-longer-than-any-chip-in-the-box" is at least as wide as its title
     And its left gap equals its right gap within one pixel
+
+  Scenario: the group control offers the properties and not id
+    Then the group control offers status, category, type, workflow, needs-you, priority, label1, label2
+    And the group control does not offer id
+
+  Scenario: grouping by status boxes the tasks by their status
+    Given a task "Fresh" in new
+    When the human groups by status
+    Then a box titled "draft" holds the chips of "A", "B", "C" and "D"
+    And a box titled "new" holds the chip of "Fresh"
+
+  Scenario: a label and then a status nest
+    Given a task "Fresh" in new with the label label1=value1
+    When the human groups by label1, then status
+    Then a box titled "value1" holds a box titled "draft" with the chips of "A", "B" and "C"
+    And that box also holds a box titled "new" with the chip of "Fresh"
+    And a box titled "value2" holds a box titled "draft" with the chip of "D"
+
+  Scenario: needs-you and priority boxes carry readable titles
+    Given a task "Fresh" in new with priority 3
+    When the human groups by needs-you
+    Then a box titled "needs you" holds the chips of "A", "B", "C" and "D"
+    And a box titled "does not need you" holds the chip of "Fresh"
+    When the human clicks needs-you on the group control
+    And the human groups by priority
+    Then a box titled "P3" holds the chip of "Fresh"
+    And a box titled "no priority" holds the chips of "A", "B", "C" and "D"
+
+  Scenario: the category box of a done task is titled finished
+    Given a task "Finished" in done that blocks "A"
+    When the human groups by category
+    Then a box titled "finished" holds the chip of "Finished"
+    And a box titled "todo" holds the chips of "A", "B", "C" and "D"
+
+  Scenario: a task moves between boxes without a reload
+    Given a task "Mover" in draft
+    When the human groups by status
+    And the human releases "Mover" to new with the CLI
+    Then within two seconds a box titled "new" holds the chip of "Mover"
+    And the box titled "draft" does not hold the chip of "Mover"
+
+  Scenario: the address spells properties and reads a bare name as a label
+    When the human groups by label1, then status
+    Then the address carries group set to label:label1,status
+    When the human opens the dashboard with group set to label1
+    Then a box titled "value1" holds the chips of "A", "B" and "C"
+    And the address carries group set to label:label1

@@ -8,6 +8,12 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-10-23) — ACS-178: the dashboard groups the dependency view by any property of a task
+
+The row `group by` of the dependency view now offers the same properties as the filter, except `id`: `status`, `category`, `type`, `workflow`, `needs-you` and `priority`, and every label. They mix in any order, so a status box nests inside each initiative box. A box is titled by the value, except `needs you` and `does not need you`, `P3` and `no priority`, and `finished` for the done category. A task moves between boxes without a reload. The address spells the properties, for example `group=label:initiative,status`. A bare name from an older link or from the stored choice is read as a label. Restart `acs dashboard` and reload the page.
+
+Adopt: nothing.
+
 ## PLACEHOLDER_VERSION (2026-10-23) — ACS-177: the dashboard filters by any property of a task
 
 The filter bar now holds the properties `id`, `status`, `category`, `type`, `workflow`, `needs-you` and `priority`, beside the labels. A property is a chip with the same dropdown as a label. Values of one property combine as an OR, and properties combine as an AND. The filter narrows the chips of both views, the Needs you panel and the event panel. The category `done` reads `finished` in the filter and in the address. The search box of the `id` dropdown accepts a list of ids, pasted or typed and confirmed with Enter. The address gains one parameter for each fixed property, for example `status=new,parked`; `label=` stays as before.

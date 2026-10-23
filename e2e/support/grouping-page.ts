@@ -15,6 +15,12 @@ interface DrawnBox extends Rect {
 
 const slack = 1;
 
+const fixedProperties = ['id', 'status', 'category', 'type', 'workflow', 'needs-you', 'priority'];
+
+// propertyKey is the key of the property a step names: a fixed property is
+// its own name, and any other name is a label.
+const propertyKey = (name: string): string => (fixedProperties.includes(name) ? name : `label:${name}`);
+
 // GroupingPage holds the selectors of the boxes of the dependency view and of
 // the group control; a step never names one.
 export class GroupingPage {
@@ -49,10 +55,14 @@ export class GroupingPage {
   }
 
   private async find(title: string, parent: string | null): Promise<DrawnBox> {
-    const boxes = await this.boxes();
-    const found = boxes.filter((b) => b.title === title && (parent === null ? b.parent === '' : b.parent === parent));
-    expect(found, `exactly one box titled "${title}"${parent === null ? ' at the top level' : ' inside that box'}`).toHaveLength(1);
-    return found[0];
+    const where = async () => {
+      const boxes = await this.boxes();
+      return boxes.filter((b) => b.title === title && (parent === null ? b.parent === '' : b.parent === parent));
+    };
+    await expect
+      .poll(async () => (await where()).length, { message: `exactly one box titled "${title}"${parent === null ? ' at the top level' : ' inside that box'}`, timeout: 5000 })
+      .toBe(1);
+    return (await where())[0];
   }
 
   private async expectHolds(box: DrawnBox, taskIds: string[], directly: boolean): Promise<void> {
@@ -231,11 +241,31 @@ export class GroupingPage {
   }
 
   async clickControl(name: string): Promise<void> {
-    await this.page.locator(`#group-control button[data-group-name="${name}"]`).click();
+    await this.page.locator(`#group-control button[data-group-name="${propertyKey(name)}"]`).click();
   }
 
   async expectControlOrder(name: string, position: number): Promise<void> {
-    await expect(this.page.locator(`#group-control button[data-group-name="${name}"] .group-order`)).toHaveText(String(position));
+    await expect(this.page.locator(`#group-control button[data-group-name="${propertyKey(name)}"] .group-order`)).toHaveText(String(position));
+  }
+
+  async expectControlOffers(names: string[]): Promise<void> {
+    const keys = this.page.locator('#group-control button[data-group-name]');
+    await expect(keys).toHaveCount(names.length);
+    const offered = await keys.evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.groupName!));
+    expect(offered).toEqual(names.map(propertyKey));
+  }
+
+  async expectControlDoesNotOffer(name: string): Promise<void> {
+    await expect(this.page.locator(`#group-control button[data-group-name="${propertyKey(name)}"]`)).toHaveCount(0);
+  }
+
+  async expectBoxDoesNotHold(title: string, taskIds: string[]): Promise<void> {
+    const box = await this.find(title, null);
+    for (const id of taskIds) {
+      const rect = await this.chipRect(id);
+      expect(rect, `the chip of ${id} is drawn`).not.toBeNull();
+      expect(this.inside(rect!, box), `the box "${title}" does not hold the chip of ${id}`).toBe(false);
+    }
   }
 
   expectAddressGroup(value: string): void {
