@@ -171,3 +171,36 @@ func newTestServer(t *testing.T, p *board.Project) *Server {
 	t.Cleanup(func() { ln.Close() })
 	return s
 }
+
+// TestHubTickBroadcastsAnEventAReadHandlerFoldedFirst checks that an event
+// a read handler folds before the poll loop does still reaches the stream:
+// the page reads the project right after it connects, and a command run in
+// that moment must not go unseen.
+func TestHubTickBroadcastsAnEventAReadHandlerFoldedFirst(t *testing.T) {
+	p, _, id := fixture(t)
+	h, err := newHub(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ch, cancel := h.subscribe()
+	defer cancel()
+
+	if err := p.NoteTask(human, id, "folded by a read first"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := h.refresh(); err != nil {
+		t.Fatal(err)
+	}
+	h.tick()
+
+	for {
+		select {
+		case frame := <-ch:
+			if strings.Contains(string(frame), "folded by a read first") {
+				return
+			}
+		default:
+			t.Fatal("tick did not broadcast the event that a refresh had folded")
+		}
+	}
+}
