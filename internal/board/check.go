@@ -41,10 +41,11 @@ const (
 func (p *Project) runChecks(t *Task, tr profile.Transition) (ran []CheckRan, failed *CheckRan, err error) {
 	var dir string
 	for _, v := range tr.Validate {
-		command := v.Check
+		command, resolveIn := v.Check, tr.Dir()
 		switch v.Kind() {
 		case "check":
 		case "repo-check":
+			resolveIn = p.Root
 			if command, err = p.repoCheckCommand(t); err != nil {
 				return nil, nil, err
 			}
@@ -56,7 +57,7 @@ func (p *Project) runChecks(t *Task, tr profile.Transition) (ran []CheckRan, fai
 				return nil, nil, err
 			}
 		}
-		ran = append(ran, p.runCheck(t, command, dir, tr.Dir()))
+		ran = append(ran, p.runCheck(t, command, dir, resolveIn))
 		if !ran[len(ran)-1].Pass {
 			return ran, &ran[len(ran)-1], nil
 		}
@@ -138,10 +139,10 @@ func (p *Project) repoCheckCommand(t *Task) (string, error) {
 	}
 	if repo.Name != "" {
 		if c := p.Config.Repos[repo.Name].Check; c != "" {
-			return c, nil
+			return string(c), nil
 		}
 	} else if p.Config.Check != "" {
-		return p.Config.Check, nil
+		return string(p.Config.Check), nil
 	}
 	return "make check", nil
 }

@@ -83,7 +83,21 @@ type Config struct {
 
 	// Check is the command that the repo-check validator runs for a task on
 	// the project's own repository, when no entry of Repos applies.
-	Check string `yaml:"check,omitempty"`
+	Check CheckCommand `yaml:"check,omitempty"`
+}
+
+// A CheckCommand is the `check` key of acs.yaml: a shell command. YAML
+// accepts only a string for it; a number or a boolean is refused, because
+// `check: true` would otherwise run the command "true".
+type CheckCommand string
+
+// UnmarshalYAML accepts a string scalar only.
+func (c *CheckCommand) UnmarshalYAML(n *yaml.Node) error {
+	if n.Kind != yaml.ScalarNode || n.ShortTag() != "!!str" {
+		return fmt.Errorf("line %d: check must be a string", n.Line)
+	}
+	*c = CheckCommand(n.Value)
+	return nil
 }
 
 // An OtelConfig is the `otel` key of [Config].
@@ -108,7 +122,7 @@ type RepoConfig struct {
 	Worktrees string `yaml:"worktrees,omitempty"`
 	// Check is the command that the repo-check validator runs for a task
 	// on this repository.
-	Check string `yaml:"check,omitempty"`
+	Check CheckCommand `yaml:"check,omitempty"`
 }
 
 // workdirResolved returns c's own Workdir, resolved against root the same

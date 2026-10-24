@@ -300,7 +300,7 @@ Each entry sets exactly one field:
 | `stacked_on` | `branched` or `done` | `branched` passes when the task has no base task, or its base has a branch (`branch.create` ran on it). `done` is an alias of `after: done`; write `after: done`. See [Tasks](concepts.md#tasks). |
 | `after` | `done` (the only known value) | Passes when every task in the task's after list, and its base task if it has one, is in a `done` status, as `blockers: done` judges; a dropped task counts. The tasks may be in any workflow and any repository. See [Tasks](concepts.md#tasks). |
 | `check` | a shell command | Passes when the command exits 0. See [Transitions](concepts.md#transitions) for its environment and time limit. |
-| `repo-check` | `true` (the only known value) | Runs the check that the task's repository declares, as a `check` does. The command is the first of: `check` in the task's entry under `repos:` in `acs.yaml`; the top-level `check` of `acs.yaml`, for a task on the project's own repository; `make check`. |
+| `repo-check` | `true` (the only known value) | Runs the check that the task's repository declares, as a `check` does. If its first word names a file, that file is looked up beside `acs.yaml`, not beside the profile. The command is the first of: `check` in the task's entry under `repos:` in `acs.yaml`; the top-level `check` of `acs.yaml`, for a task on the project's own repository; `make check`. |
 
 If a `check` command's first word names a file that exists, resolved the
 way [Finding a profile](#finding-a-profile) resolves a probe path, `acs`
@@ -471,7 +471,7 @@ resolves the task's own repository once per command:
   does know, when the label names none of them.
 
 An entry may also set `check:`, the command that the `repo-check` validator
-runs for a task on that repository; without it, `make check` runs.
+runs for a task on that repository; without it, `make check` runs. A path in that command resolves against the folder of `acs.yaml`.
 
 `branch.create`, `worktree.create`, `worktree.remove`, the directory a
 `check:` validator runs in, and `cwd: task` all resolve a task's

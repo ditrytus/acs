@@ -6,7 +6,7 @@ import { expect } from '@playwright/test';
 import { Given, When, Then } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
 import { repoRoot } from '../support/paths.ts';
-import type { CliOutcome } from '../support/project.ts';
+import { outcomeOf, type CliOutcome } from '../support/project.ts';
 
 const execFileAsync = promisify(execFile);
 
@@ -54,13 +54,7 @@ Then('the task is still in in-development', async ({ world }) => {
   expect((await world.project.show(world.current)).status).toBe('in-development');
 });
 
-Then('the refusal names {string}', async ({ world }, text: string) => {
-  const outcome = outcomes.get(world)!;
-  expect(outcome.code).not.toBe(0);
-  expect(outcome.stderr + outcome.stdout).toContain(text);
-});
-
-Then('the refusal contains {string}', async ({ world }, text: string) => {
+Then('the refusal names/contains {string}', async ({ world }, text: string) => {
   const outcome = outcomes.get(world)!;
   expect(outcome.code).not.toBe(0);
   expect(outcome.stderr + outcome.stdout).toContain(text);
@@ -95,13 +89,7 @@ Given('a repository with a committed broken.json and a branch that changes only 
 
 async function runDotfilesCheck(world: World): Promise<void> {
   const script = join(repoRoot, 'examples', 'checks', 'dotfiles.sh');
-  try {
-    const { stdout } = await execFileAsync(script, [], { cwd: world.noted.get('repo')! });
-    outcomes.set(world, { code: 0, stdout, stderr: '' });
-  } catch (error) {
-    const failure = error as { code: number; stdout: string; stderr: string };
-    outcomes.set(world, { code: failure.code, stdout: failure.stdout, stderr: failure.stderr });
-  }
+  outcomes.set(world, await outcomeOf(execFileAsync(script, [], { cwd: world.noted.get('repo')! })));
 }
 
 When('checks\\/dotfiles.sh runs on the branch', async ({ world }) => {

@@ -100,6 +100,17 @@ export interface CliOutcome extends CliResult {
   code: number;
 }
 
+// outcomeOf turns a finished command, or its failure, into its exit code and
+// output.
+export async function outcomeOf(run: Promise<CliResult>): Promise<CliOutcome> {
+  try {
+    return { ...(await run), code: 0 };
+  } catch (error) {
+    const failure = error as { code: number; stdout: string; stderr: string };
+    return { code: failure.code, stdout: failure.stdout, stderr: failure.stderr };
+  }
+}
+
 export interface TaskShown {
   status: string;
   emoji?: string;
@@ -160,12 +171,7 @@ export class Project {
   // acsOutcome runs acs as the human and reports the exit code instead of
   // throwing on a failure.
   async acsOutcome(...args: string[]): Promise<CliOutcome> {
-    try {
-      return { ...(await this.acs(...args)), code: 0 };
-    } catch (error) {
-      const failure = error as { code: number; stdout: string; stderr: string };
-      return { code: failure.code, stdout: failure.stdout, stderr: failure.stderr };
-    }
+    return outcomeOf(this.acs(...args));
   }
 
   // acsAs runs acs as an agent of the given type, working on one task.
@@ -176,12 +182,7 @@ export class Project {
   // acsAsOutcome runs acs as an agent of the given type and reports the exit
   // code instead of throwing on a failure.
   async acsAsOutcome(agent: string, task: string, ...args: string[]): Promise<CliOutcome> {
-    try {
-      return { ...(await execFileAsync(acsBinary, ['-C', this.dir, ...args], { env: this.env({ agent, task }) })), code: 0 };
-    } catch (error) {
-      const failure = error as { code: number; stdout: string; stderr: string };
-      return { code: failure.code, stdout: failure.stdout, stderr: failure.stderr };
-    }
+    return outcomeOf(this.acsAs(agent, task, ...args));
   }
 
   // validateHandOver makes the hand-over of the delivery workflow validate
