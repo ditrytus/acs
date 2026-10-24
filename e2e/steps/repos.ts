@@ -43,6 +43,8 @@ Given('a bare repository {string} with a main branch and a remote, mapped in acs
   const origin = await makeOrigin(world);
   const bare = join(world.project.dir, `${name}.git`);
   await git(world.project.dir, 'clone', '-q', '--bare', origin, bare);
+  await git(bare, 'config', 'core.bare', 'false');
+  await git(bare, 'config', 'core.worktree', world.project.dir);
   await git(bare, 'config', 'remote.origin.fetch', '+refs/heads/*:refs/remotes/origin/*');
   await git(bare, 'fetch', '-q', 'origin');
   world.noted.set('worktrees', join(world.project.dir, `${name}-worktrees`));

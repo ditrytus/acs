@@ -180,54 +180,93 @@ func TestWorktreeRemoveIgnoresARepoLabelChangedSinceTheWorktreeWasMade(t *testin
 	}
 }
 
-// TestWorktreeRemoveDirOfABareRepositoryIsTheRepositoryItself proves that a
-// worktree of a bare repository, as a yadm or a mirror clone is, is
-// removed through that repository and not through the parent of its git
-// directory.
-func TestWorktreeRemoveDirOfABareRepositoryIsTheRepositoryItself(t *testing.T) {
-	gitEnv(t)
-	base := t.TempDir()
-	remote := filepath.Join(base, "remote.git")
-	seed := filepath.Join(base, "seed")
-	bare := filepath.Join(base, "mirror.git")
-	git(t, base, "init", "-q", "--bare", "-b", "main", remote)
-	git(t, base, "init", "-q", "-b", "main", seed)
-	if err := os.WriteFile(filepath.Join(seed, "f"), []byte("x"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	git(t, seed, "add", "f")
-	git(t, seed, "commit", "-q", "-m", "init")
-	git(t, seed, "push", "-q", remote, "main")
-	git(t, base, "clone", "-q", "--bare", remote, bare)
-	git(t, bare, "config", "remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*")
-	git(t, bare, "fetch", "-q", "origin")
-	worktree := filepath.Join(base, "wt")
-	git(t, bare, "worktree", "add", "-q", "-b", "work", worktree)
+// worktreeOwnerLayouts are git layouts whose worktree must be removed
+// through the git directory itself, whatever the owner's parent directory is.
+var worktreeOwnerLayouts = []struct {
+	name string
+	// make returns the directory that owns the worktree, given a remote.
+	make func(t *testing.T, base, remote string) string
+}{
+	{"bare", func(t *testing.T, base, remote string) string {
+		bare := filepath.Join(base, "mirror.git")
+		git(t, base, "clone", "-q", "--bare", remote, bare)
+		return bare
+	}},
+	{"git directory apart from its working tree, as yadm has it", func(t *testing.T, base, remote string) string {
+		home := filepath.Join(base, "home")
+		repo := filepath.Join(base, "share", "yadm", "repo.git")
+		if err := os.MkdirAll(home, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		git(t, base, "clone", "-q", "--bare", remote, repo)
+		git(t, repo, "config", "core.bare", "false")
+		git(t, repo, "config", "core.worktree", home)
+		return repo
+	}},
+	{"git directory inside the working tree of another repository", func(t *testing.T, base, remote string) string {
+		outer := filepath.Join(base, "outer")
+		git(t, base, "init", "-q", "-b", "main", outer)
+		repo := filepath.Join(outer, "yadm", "repo.git")
+		git(t, base, "clone", "-q", "--bare", remote, repo)
+		git(t, repo, "config", "core.bare", "false")
+		git(t, repo, "config", "core.worktree", filepath.Join(base, "home"))
+		return repo
+	}},
+}
 
-	p, _, _, _ := repoProject(t)
-	got, err := p.worktreeRemoveDir(&Task{Workdir: worktree})
-	if err != nil {
-		t.Fatal(err)
-	}
-	want, err := resolvedAbs(bare)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got != want {
-		t.Fatalf("worktreeRemoveDir = %q, want the bare repository %q", got, want)
-	}
+// TestWorktreeRemoveDirIsTheGitDirectoryWhenTheParentIsNotItsWorkingTree
+// proves that a worktree of a repository with no working tree next to its
+// git directory is removed through that repository, found from the
+// worktree itself. The project has a repository that could answer by
+// mistake, so a result that came from the fallback fails the test.
+func TestWorktreeRemoveDirIsTheGitDirectoryWhenTheParentIsNotItsWorkingTree(t *testing.T) {
+	for _, layout := range worktreeOwnerLayouts {
+		t.Run(layout.name, func(t *testing.T) {
+			gitEnv(t)
+			base := t.TempDir()
+			remote := filepath.Join(base, "remote.git")
+			seed := filepath.Join(base, "seed")
+			git(t, base, "init", "-q", "--bare", "-b", "main", remote)
+			git(t, base, "init", "-q", "-b", "main", seed)
+			if err := os.WriteFile(filepath.Join(seed, "f"), []byte("x"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			git(t, seed, "add", "f")
+			git(t, seed, "commit", "-q", "-m", "init")
+			git(t, seed, "push", "-q", remote, "main")
 
-	ran, _, err := p.worktreeRemove(Actor{}, &Task{Workdir: worktree, Branch: "work"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !ran.ClearWorkdir || !ran.ClearBranch {
-		t.Errorf("ran = %+v, want both Clear fields set", ran)
-	}
-	if _, err := os.Stat(worktree); !os.IsNotExist(err) {
-		t.Errorf("the worktree %s must be removed from disk", worktree)
-	}
-	if out := git(t, bare, "branch", "--list", "work"); out != "" {
-		t.Errorf("branch --list = %q, want the branch deleted", out)
+			owner := layout.make(t, base, remote)
+			git(t, owner, "config", "remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*")
+			git(t, owner, "fetch", "-q", "origin")
+			worktree := filepath.Join(base, "wt")
+			git(t, owner, "worktree", "add", "-q", "-b", "work", worktree)
+
+			p, _, _, _ := repoProject(t)
+			got, err := p.worktreeRemoveDir(&Task{Workdir: worktree})
+			if err != nil {
+				t.Fatal(err)
+			}
+			want, err := resolvedAbs(owner)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got != want {
+				t.Fatalf("worktreeRemoveDir = %q, want the git directory %q", got, want)
+			}
+
+			ran, _, err := p.worktreeRemove(Actor{}, &Task{Workdir: worktree, Branch: "work"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !ran.ClearWorkdir || !ran.ClearBranch {
+				t.Errorf("ran = %+v, want both Clear fields set", ran)
+			}
+			if _, err := os.Stat(worktree); !os.IsNotExist(err) {
+				t.Errorf("the worktree %s must be removed from disk", worktree)
+			}
+			if out := git(t, owner, "branch", "--list", "work"); out != "" {
+				t.Errorf("branch --list = %q, want the branch deleted", out)
+			}
+		})
 	}
 }

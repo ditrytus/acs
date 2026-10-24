@@ -10,7 +10,7 @@ changed.
 
 ## PLACEHOLDER_VERSION (2026-10-24) — ACS-192: worktree.remove works on a bare repository
 
-`worktree.remove` finds the repository of a worktree from its git common directory. When that directory is a bare repository (a yadm or a mirror clone), it is the repository itself. Before, `acs` used its parent, and the action failed with "not a git repository". A directory that is no repository now falls back to the repository of the task.
+`worktree.remove` finds the repository of a worktree from its git common directory. The parent of that directory is the repository only when it is a working tree of the same repository. Otherwise the git directory itself is the repository: a bare repository, a mirror clone, or a yadm repository. Before, `acs` always used the parent, and the action failed with "not a git repository". When git finds no repository from the worktree, the action still falls back to the repository of the task.
 
 Adopt: nothing.
 
