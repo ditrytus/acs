@@ -98,7 +98,6 @@ func Hook(getenv func(string) string, kind harness.HookKind, stdin []byte) ([]by
 		return nil, fmt.Errorf("acs hook: ACS_AGENT %q is not known", agent)
 	}
 	a := Actor{Name: agent, Session: data.SessionID}
-	p.getenv = getenv
 
 	if own, outer, nested := p.nestedRun(agent); nested {
 		if getenv("ACS_DEBUG") != "" {
