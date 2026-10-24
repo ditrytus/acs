@@ -102,7 +102,12 @@ func (c CmuxBackend) Start(ctx context.Context, plan SpawnPlan) (StartResult, er
 	}
 	command := "cd " + shQuote(plan.Cwd) + " && sh " + shQuote(plan.ScriptFile)
 
-	if row, ok := listing.byTitle(plan.Place.Workspace); ok {
+	if row, ok := listing.byPlace(plan.Place); ok {
+		if row.CustomTitle != plan.Place.Workspace {
+			if _, err := c.run(ctx, "workspace-action", "--action", "rename", "--workspace", row.Ref, "--title", plan.Place.Workspace); err != nil {
+				return StartResult{}, err
+			}
+		}
 		if plan.Description != "" && row.Description != plan.Description {
 			if _, err := c.run(ctx, "workspace-action", "--action", "set-description", "--workspace", row.Ref, "--description", plan.Description); err != nil {
 				return StartResult{}, err
@@ -250,7 +255,7 @@ func (c CmuxBackend) seats(ctx context.Context, place Place) ([]cmuxSeat, error)
 	var out []cmuxSeat
 	for _, w := range listing.Workspaces {
 		switch {
-		case titleMatches(w.CustomTitle, place.Workspace):
+		case workspaceOf(w.CustomTitle, place):
 			tabs, err := c.tabs(ctx, w.Ref)
 			if err != nil {
 				return nil, err
@@ -331,7 +336,7 @@ func (c CmuxBackend) resolveGroup(ctx context.Context, plan SpawnPlan) (ref, gro
 	}
 	groups, err := c.listGroups(ctx)
 	if err != nil {
-		return "", "", fmt.Sprintf("could not list workspace groups (%v); starting %q ungrouped", err, plan.Title)
+		return "", "", fmt.Sprintf("could not list workspace groups (%v); starting %q ungrouped", err, plan.Place)
 	}
 	for _, g := range groups {
 		if g.Name == plan.Group {
@@ -339,11 +344,11 @@ func (c CmuxBackend) resolveGroup(ctx context.Context, plan SpawnPlan) (ref, gro
 		}
 	}
 	if plan.Anchor == "" {
-		return "", "", fmt.Sprintf("no workspace group %q, and no anchor to create one from; starting %q ungrouped", plan.Group, plan.Title)
+		return "", "", fmt.Sprintf("no workspace group %q, and no anchor to create one from; starting %q ungrouped", plan.Group, plan.Place)
 	}
 	ref, err = c.createGroup(ctx, plan.Group, plan.Anchor, plan.GroupMembers)
 	if err != nil {
-		return "", "", fmt.Sprintf("could not create workspace group %q (%v); starting %q ungrouped", plan.Group, err, plan.Title)
+		return "", "", fmt.Sprintf("could not create workspace group %q (%v); starting %q ungrouped", plan.Group, err, plan.Place)
 	}
 	return ref, plan.Group, ""
 }
@@ -614,15 +619,26 @@ func (c CmuxBackend) listWorkspacesJSON(ctx context.Context) (cmuxWorkspaceListi
 	return listing, nil
 }
 
-// byTitle returns the first row in l whose custom title is title; see
-// [titleMatches] for how a match is decided.
-func (l cmuxWorkspaceListing) byTitle(title string) (cmuxWorkspaceRow, bool) {
+// byPlace returns the first row in l that is the workspace of place; see
+// [workspaceOf].
+func (l cmuxWorkspaceListing) byPlace(place Place) (cmuxWorkspaceRow, bool) {
 	for _, w := range l.Workspaces {
-		if titleMatches(w.CustomTitle, title) {
+		if workspaceOf(w.CustomTitle, place) {
 			return w, true
 		}
 	}
 	return cmuxWorkspaceRow{}, false
+}
+
+// workspaceOf reports whether rowTitle is the title of place's workspace:
+// the title itself, or one that ends in place's key after a space or is
+// the key, which is the same workspace under an emoji that has since
+// changed.
+func workspaceOf(rowTitle string, place Place) bool {
+	if titleMatches(rowTitle, place.Workspace) {
+		return true
+	}
+	return place.Key != "" && (rowTitle == place.Key || strings.HasSuffix(rowTitle, " "+place.Key))
 }
 
 // titleMatches reports whether rowTitle, a row's own custom_title from

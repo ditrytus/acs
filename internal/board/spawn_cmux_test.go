@@ -161,13 +161,13 @@ func (f *cmuxFake) screen(t *testing.T, title, tab, text string) {
 }
 
 var (
-	taskDeveloper = Place{Workspace: "🕸️ T-1", Tab: "developer", Legacy: "T-1 developer"}
-	taskReviewer  = Place{Workspace: "🕸️ T-1", Tab: "reviewer", Legacy: "T-1 reviewer"}
+	taskDeveloper = Place{Workspace: "🕸️ T-1", Tab: "developer", Legacy: "T-1 developer", Key: "T-1"}
+	taskReviewer  = Place{Workspace: "🕸️ T-1", Tab: "reviewer", Legacy: "T-1 reviewer", Key: "T-1"}
 )
 
 func planFor(place Place) SpawnPlan {
 	return SpawnPlan{
-		Title: place.Legacy, Place: place, Description: "The task", Cwd: "/work/t-1",
+		Place: place, Description: "The task", Cwd: "/work/t-1",
 		ScriptFile: "/work/prompts/t-1-" + place.Tab + ".sh", Group: "acs",
 	}
 }
@@ -777,5 +777,28 @@ func TestCmuxBackendClosePropagatesAListingFailure(t *testing.T) {
 	b := CmuxBackend{run: func(context.Context, ...string) (string, error) { return "", errors.New("boom") }}
 	if _, err := b.Close(context.Background(), "workspace:1", taskDeveloper); err == nil {
 		t.Error("Close swallowed the listing failure")
+	}
+}
+
+func TestCmuxBackendStartRenamesAWorkspaceWhoseEmojiChanged(t *testing.T) {
+	f := newCmuxFake(t)
+	oldPlace := taskDeveloper
+	oldPlace.Workspace, oldPlace.Key = "🐶 T-1", "T-1"
+	if _, err := f.Start(context.Background(), planFor(oldPlace)); err != nil {
+		t.Fatal(err)
+	}
+	started, err := f.Start(context.Background(), planFor(taskReviewer))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ws := f.workspaces(t)
+	if len(ws) != 1 || ws[0].Title != "🕸️ T-1" || len(ws[0].Surfaces) != 2 {
+		t.Fatalf("workspaces = %+v, want the one workspace renamed, with both tabs", ws)
+	}
+	if ref, found, err := f.Find(context.Background(), taskDeveloper); err != nil || !found || !strings.HasPrefix(ref, ws[0].Ref) {
+		t.Errorf("Find of the first session = %q, %v, %v", ref, found, err)
+	}
+	if !strings.HasPrefix(started.Ref, ws[0].Ref) {
+		t.Errorf("Ref = %q, want a tab of %s", started.Ref, ws[0].Ref)
 	}
 }

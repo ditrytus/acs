@@ -264,8 +264,8 @@ func TestPlanSpawn(t *testing.T) {
 	if plan.SessionName != "acs-test-T-1-developer" {
 		t.Errorf("SessionName = %q", plan.SessionName)
 	}
-	if plan.Title != "T-1 developer" {
-		t.Errorf("Title = %q", plan.Title)
+	if plan.Place.Legacy != "T-1 developer" {
+		t.Errorf("Place = %q", plan.Place.Legacy)
 	}
 	if plan.Model != "sonnet" {
 		t.Errorf("Model = %q", plan.Model)

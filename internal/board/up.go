@@ -398,7 +398,7 @@ func (p *Project) startDashboard(ctx context.Context, b Backend, d UpDashboard) 
 	if err := ensureIgnored(p.Root, PromptDir); err != nil {
 		return err
 	}
-	plan := SpawnPlan{Title: place.String(), Place: place, SessionName: name, Agent: DashboardAgent, Cwd: p.Root, ScriptFile: script}
+	plan := SpawnPlan{Place: place, SessionName: name, Agent: DashboardAgent, Cwd: p.Root, ScriptFile: script}
 	plan.Group, plan.Anchor, plan.GroupMembers = p.groupPlan(b, s)
 	_, err = b.Start(ctx, plan)
 	return err

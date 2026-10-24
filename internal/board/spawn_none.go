@@ -58,7 +58,7 @@ func (NoneBackend) Confirm(context.Context, string) (bool, error) {
 }
 
 // Close always reports [CloseGone]: there is never a real session behind
-// ref to close. The title is unused, for the same reason.
+// ref to close. The place is unused, for the same reason.
 func (NoneBackend) Close(context.Context, string, Place) (string, error) {
 	return CloseGone, nil
 }

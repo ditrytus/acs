@@ -62,7 +62,6 @@ func PermissionModes() []string {
 // [Project.PlanSpawn] resolves it from a task and its profile; nothing in it
 // is derived later.
 type SpawnPlan struct {
-	Title            string // the session's human title, for example "ACS-6 developer"
 	Place            Place  // where the session lives: its workspace title and its tab name
 	Description      string // the description of the session's workspace: a task's own title, "" for the project
 	SessionName      string // the session's --name, for example "acs-acs-ACS-6-developer"
@@ -174,7 +173,7 @@ func sessionTitle(taskID, agent string) string {
 // title of its workspace and the name of its tab. A task's sessions share
 // one workspace, each a tab named by its agent type; the project's own
 // sessions share the project's workspace. A backend with no such grouping
-// reads the pair as [Place.String], the session's one title.
+// ([TerminalBackend], [NoneBackend]) ignores the place.
 type Place struct {
 	Workspace string // the workspace title, for example "🕸️ ACS-6"
 	Tab       string // the tab name: the agent type, or [DashboardAgent]
@@ -182,6 +181,11 @@ type Place struct {
 	// workspace of its own, for example "ACS-6 developer". A workspace that
 	// still carries it is the session's place too, until its session ends.
 	Legacy string
+	// Key names the session's subject inside the workspace title, for
+	// example the task id "ACS-6". A workspace whose title is the key, or
+	// ends with a space and the key, is the place's workspace although its
+	// emoji differs; Start renames it.
+	Key string
 }
 
 // String returns the workspace title and the tab name, joined with a space.
@@ -194,6 +198,7 @@ func taskPlace(t *Task, agent string) Place {
 		Workspace: TaskEmoji(t.ID, t.Labels) + " " + t.ID,
 		Tab:       agent,
 		Legacy:    sessionTitle(t.ID, agent),
+		Key:       t.ID,
 	}
 }
 
@@ -205,7 +210,7 @@ func (p *Project) projectPlace(agent string) Place {
 	if p.Config.Emoji != "" {
 		ws = p.Config.Emoji + " " + ws
 	}
-	return Place{Workspace: ws, Tab: agent, Legacy: p.projectSessionTitle(agent)}
+	return Place{Workspace: ws, Tab: agent, Legacy: p.projectSessionTitle(agent), Key: p.Config.Name}
 }
 
 // projectSessionTitle returns the human title of the project's own session
@@ -272,7 +277,6 @@ func (p *Project) planTaskSession(t *Task, name, cwd, permissionMode string) (Sp
 	session := fmt.Sprintf("acs-%s-%s-%s", p.Config.Name, t.ID, name)
 	promptFile := filepath.Join(p.Root, PromptDir, session+".md")
 	return SpawnPlan{
-		Title:          sessionTitle(t.ID, name),
 		Place:          taskPlace(t, name),
 		Description:    t.Title,
 		SessionName:    session,
@@ -935,7 +939,7 @@ func launcherScript(plan SpawnPlan) (string, error) {
 	}
 	launchPlan := harness.LaunchPlan{
 		SessionName:      plan.SessionName,
-		Title:            plan.Title,
+		Title:            plan.Place.Legacy,
 		Cwd:              plan.Cwd,
 		Model:            plan.Model,
 		PermissionMode:   plan.PermissionMode,

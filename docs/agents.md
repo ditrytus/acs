@@ -131,9 +131,8 @@ acs finds a session by this pair, the workspace title and the tab name,
 and never by the tab's number: cmux renumbers its tabs and workspaces
 after a restart. When two workspaces carry the title, or two tabs of one
 workspace carry the name, acs refuses to guess and names every one of
-them. The backends with no workspaces, Terminal.app and `none`, read the
-pair as one title, the workspace title and the tab name with a space
-between them, and work as before.
+them. The backends with no workspaces, Terminal.app and `none`, ignore
+the place and work as before.
 
 Each start of a session on a task keeps the workspace right: when the
 description differs from the task's title, acs sets it again, so a task
