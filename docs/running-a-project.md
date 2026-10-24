@@ -331,7 +331,8 @@ commands "Needs you" already wrote out:
    again: nothing else reacts to new events on its own while its wait is
    down.
 5. After a restart: open cmux, then run `acs up`. It brings back every
-   session that acs did not close, and the dashboard. A session whose
+   session that acs did not close, the dashboard, and the trace exporter
+   when an endpoint is set. A session whose
    process died is resumed in a new window at the same place, with the
    same conversation. A session that has work now gets a message; an idle
    one gets none. A session that runs is left alone, so a second `acs up`
@@ -343,3 +344,28 @@ A human can also do any transition, even one whose profile does not
 name `human`: the `restrict` rule always lets a human through. `acs`
 records this as an override, so the board and the log both show that a
 person, not the role the profile expected, made that particular move.
+
+## Sending traces to a backend
+
+`acs otel` sends every task as an OpenTelemetry trace to any OTLP/HTTP
+endpoint: a collector, Jaeger, Tempo, or a hosted backend. To point a
+project at one, set the endpoint, and the headers if the backend needs
+them, in the shell that runs `acs up`:
+
+```
+export OTEL_EXPORTER_OTLP_ENDPOINT=https://otlp.example.com
+export OTEL_EXPORTER_OTLP_HEADERS='authorization=Bearer ...'
+```
+
+or name the endpoint in `acs.yaml`. The environment wins over the file, and
+the file holds no header, so a project carries no secret:
+
+```yaml
+otel:
+  endpoint: https://otlp.example.com
+```
+
+Then `acs up` runs `acs otel` in the tab `otel` of the project workspace.
+To send the history of the project once, run `acs otel --replay --once`;
+the IDs are the same each time, so a backend merges the spans. See
+[`acs otel`](command-reference.md#acs-otel) and [Traces](concepts.md#traces).

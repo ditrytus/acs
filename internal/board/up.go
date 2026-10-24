@@ -5,8 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
+	"syscall"
 
 	"github.com/ditrytus/acs/internal/profile"
 )
@@ -24,6 +27,27 @@ type UpOptions struct {
 
 	// Dashboard describes the dashboard to bring up, nil to leave it out.
 	Dashboard *UpDashboard
+
+	// Otel describes the trace exporter to bring up, nil to leave it out.
+	Otel *UpOtel
+}
+
+// OtelAgent names the trace exporter in the output of [Project.Up], and
+// gives the name of its tab in the project's workspace.
+const OtelAgent = "otel"
+
+// An UpOtel tells [Project.Up] how to find and start `acs otel` for the
+// project.
+type UpOtel struct {
+	// Command is the program that runs `otel`: the acs binary.
+	Command string
+	// Configured is false when no OTLP endpoint is set: the exporter has
+	// nothing to send to, and Up skips it.
+	Configured bool
+	// Env holds the OTEL_* variables of the shell that ran `acs up`, as
+	// NAME=value. A tab that a terminal backend opens does not inherit that
+	// shell, so the launcher script sets them.
+	Env []string
 }
 
 // An UpDashboard tells [Project.Up] how to find and start the dashboard of
@@ -48,6 +72,7 @@ type UpLine struct {
 
 // What an [UpLine] says about a member.
 const (
+	UpStarted = "started"
 	UpAlive   = "alive"
 	UpWoken   = "woken"
 	UpResumed = "resumed"
@@ -130,6 +155,9 @@ func (p *Project) Up(ctx context.Context, a Actor, b Backend, opts UpOptions, em
 	}
 	if opts.Dashboard != nil {
 		add(p.upDashboard(ctx, b, *opts.Dashboard, opts.DryRun))
+	}
+	if opts.Otel != nil {
+		add(p.upOtel(ctx, b, *opts.Otel, opts.DryRun))
 	}
 	return lines, nil
 }
@@ -363,22 +391,30 @@ func (p *Project) upDashboard(ctx context.Context, b Backend, d UpDashboard, dry
 }
 
 func (p *Project) startDashboard(ctx context.Context, b Backend, d UpDashboard) error {
-	place := p.projectPlace(DashboardAgent)
+	name := fmt.Sprintf("acs-%s-%s", p.Config.Name, DashboardAgent)
+	body := fmt.Sprintf("#!/bin/sh\nexport ACS_BOARD=%s\nexec %s %s\n", shQuote(p.Root), shQuote(d.Command), DashboardAgent)
+	return p.startProjectTab(ctx, b, DashboardAgent, name, body, 0o644)
+}
+
+// startProjectTab closes the window that has the title of agent, if there
+// is one, and starts a new one that runs the launcher script body.
+func (p *Project) startProjectTab(ctx context.Context, b Backend, agent, name, body string, mode os.FileMode) error {
+	place := p.projectPlace(agent)
 	if placer, ok := b.(Placer); ok {
 		titled, err := placer.Titled(ctx, place)
 		if err != nil {
-			return fmt.Errorf("looking for the dashboard's window: %w", err)
+			return fmt.Errorf("looking for the %s window: %w", agent, err)
 		}
 		for _, w := range titled {
 			if _, err := b.Close(ctx, w.Ref, place); err != nil {
-				return fmt.Errorf("closing the dashboard's window %s: %w", w.Ref, err)
+				return fmt.Errorf("closing the %s window %s: %w", agent, w.Ref, err)
 			}
 		}
 	} else if ref, found, err := b.Find(ctx, place); err != nil {
-		return fmt.Errorf("looking for the dashboard's window: %w", err)
+		return fmt.Errorf("looking for the %s window: %w", agent, err)
 	} else if found {
 		if _, err := b.Close(ctx, ref, place); err != nil {
-			return fmt.Errorf("closing the dashboard's window %s: %w", ref, err)
+			return fmt.Errorf("closing the %s window %s: %w", agent, ref, err)
 		}
 	}
 
@@ -386,20 +422,117 @@ func (p *Project) startDashboard(ctx context.Context, b Backend, d UpDashboard) 
 	if err != nil {
 		return err
 	}
-	name := fmt.Sprintf("acs-%s-%s", p.Config.Name, DashboardAgent)
-	script := filepath.Join(p.Root, PromptDir, name+".sh")
-	body := fmt.Sprintf("#!/bin/sh\nexport ACS_BOARD=%s\nexec %s %s\n", shQuote(p.Root), shQuote(d.Command), DashboardAgent)
-	if err := os.MkdirAll(filepath.Dir(script), 0o755); err != nil {
+	script, err := p.writeLauncher(name, body, mode)
+	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(script, []byte(body), 0o644); err != nil {
-		return err
-	}
-	if err := ensureIgnored(p.Root, PromptDir); err != nil {
-		return err
-	}
-	plan := SpawnPlan{Place: place, SessionName: name, Agent: DashboardAgent, Cwd: p.Root, ScriptFile: script}
+	plan := SpawnPlan{Place: place, SessionName: name, Agent: agent, Cwd: p.Root, ScriptFile: script}
 	plan.Group, plan.Anchor, plan.GroupMembers = p.groupPlan(b, s)
 	_, err = b.Start(ctx, plan)
 	return err
+}
+
+// writeLauncher writes the launcher script called name under [PromptDir]
+// and returns its path.
+func (p *Project) writeLauncher(name, body string, mode os.FileMode) (string, error) {
+	script := filepath.Join(p.Root, PromptDir, name+".sh")
+	if err := os.MkdirAll(filepath.Dir(script), 0o755); err != nil {
+		return "", err
+	}
+	if err := os.Remove(script); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return "", err
+	}
+	if err := os.WriteFile(script, []byte(body), mode); err != nil {
+		return "", err
+	}
+	if err := os.Chmod(script, mode); err != nil {
+		return "", err
+	}
+	if err := ensureIgnored(p.Root, PromptDir); err != nil {
+		return "", err
+	}
+	return script, nil
+}
+
+// upOtel leaves the exporter alone when a process of it runs for the
+// project, and otherwise starts one.
+func (p *Project) upOtel(ctx context.Context, b Backend, o UpOtel, dry bool) UpLine {
+	line := UpLine{Agent: OtelAgent}
+	switch {
+	case !o.Configured:
+		line.Outcome = UpSkipped + "not configured"
+	case p.otelRunning():
+		line.Outcome = UpAlive
+	case dry:
+		line.Outcome = "would start"
+	default:
+		if err := p.startOtel(ctx, b, o); err != nil {
+			line.Outcome, line.Failed = UpFailed+err.Error(), true
+		} else {
+			line.Outcome = UpStarted
+		}
+	}
+	return line
+}
+
+// otelRunning reports whether an `acs otel` process that follows the log of
+// the project runs, wherever it was started. It finds the process by the
+// process ID that the exporter recorded, by its arguments, "-C ROOT otel",
+// and by the launcher script, which names the process before it execs.
+func (p *Project) otelRunning() bool {
+	procs, err := p.processTable()
+	if err != nil {
+		return false
+	}
+	script := p.otelScript()
+	recorded := p.readOtelPID()
+	for _, proc := range procs {
+		f := strings.Fields(proc.Args)
+		if proc.PID == recorded && slices.Contains(f, OtelAgent) && !slices.Contains(f, "--once") {
+			return true
+		}
+		if i := slices.Index(f, "-C"); i >= 0 && i+2 < len(f) && f[i+1] == p.Root && f[i+2] == OtelAgent && !slices.Contains(f, "--once") {
+			return true
+		}
+		if len(f) == 2 && f[0] == "sh" && f[1] == script {
+			return true
+		}
+	}
+	return false
+}
+
+func (p *Project) otelScript() string {
+	return filepath.Join(p.Root, PromptDir, fmt.Sprintf("acs-%s-%s.sh", p.Config.Name, OtelAgent))
+}
+
+// startOtel starts `acs otel` in the otel tab of the project's workspace.
+// The none backend has no tabs: the process then runs detached.
+func (p *Project) startOtel(ctx context.Context, b Backend, o UpOtel) error {
+	var body strings.Builder
+	body.WriteString("#!/bin/sh\n")
+	for _, kv := range o.Env {
+		name, value, _ := strings.Cut(kv, "=")
+		fmt.Fprintf(&body, "export %s=%s\n", name, shQuote(value))
+	}
+	fmt.Fprintf(&body, "exec %s -C %s %s\n", shQuote(o.Command), shQuote(p.Root), OtelAgent)
+	name := fmt.Sprintf("acs-%s-%s", p.Config.Name, OtelAgent)
+	if b.Name() != NoneBackendName {
+		return p.startProjectTab(ctx, b, OtelAgent, name, body.String(), 0o600)
+	}
+	script, err := p.writeLauncher(name, body.String(), 0o600)
+	if err != nil {
+		return err
+	}
+	logFile, err := os.OpenFile(filepath.Join(p.Root, PromptDir, name+".log"), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	if err != nil {
+		return err
+	}
+	defer logFile.Close()
+	cmd := exec.Command("sh", script)
+	cmd.Stdout, cmd.Stderr = logFile, logFile
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	return cmd.Process.Release()
 }

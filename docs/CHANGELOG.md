@@ -8,6 +8,12 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-10-24) — ACS-180: acs otel exports every task as an OpenTelemetry trace
+
+`acs otel [--once] [--replay]` derives OpenTelemetry spans from the event log and sends them live to any OTLP/HTTP endpoint. One task is one trace: the root span runs from the task's creation to its final status, and a span for each stay in a status, each interrupt, each session and each turn nests inside. Notes and assumptions are span events, and blockers are span links. The command reads the log and never writes to it. The IDs come from the log, so `--replay` re-sends the same spans. The endpoint is the standard `OTEL_EXPORTER_OTLP_*` variables, or `otel: {endpoint: URL}` in `acs.yaml`; only `http/protobuf` is supported. `acs up` gains a line for `otel` after the dashboard's, and a flag `--no-otel`: it is `skipped: not configured`, `alive` or `started`.
+
+Adopt: set `OTEL_EXPORTER_OTLP_ENDPOINT` (and `OTEL_EXPORTER_OTLP_HEADERS` if the backend needs them) in the shell that runs `acs up`, or add `otel: {endpoint: URL}` to `acs.yaml`; `acs up` then runs the exporter. The header never goes into `acs.yaml`. A project that sets nothing is unchanged.
+
 ## PLACEHOLDER_VERSION (2026-10-24) — ACS-179: cmux shows a task as one workspace and each session as a tab
 
 In cmux, all the sessions of a task now open as tabs of one workspace. The workspace is titled with the task's emoji and id, for example `🕸️ ACS-12`, and its description is the task's title. Each tab is named by the agent type of its session. The project's own sessions, and the dashboard, share one project workspace, titled with the project's emoji and name, as the tabs `coordinator`, `dashboard` and so on. A new session finds its place by the workspace title and the tab name; two tabs with the same name, or two workspaces with the same title, make acs refuse and name them. A workspace in the old shape (`ACS-12 developer`) is left alone while its session runs, and converts when the session is dead: acs closes it and opens the session again as a tab. The Terminal.app backend does not change.

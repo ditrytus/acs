@@ -433,6 +433,7 @@ backends:
 | `fixture` | no | `true` marks the project as a fixture, one a development build of `acs` may write to. Default: `false`. See [Fixtures and a development build](running-a-project.md#fixtures-and-a-development-build). |
 | `emoji` | no | One emoji, before the project's own name in the dashboard's header and on its favicon. `acs check` refuses a value that is not exactly one emoji. |
 | `repos` | no | A map of repository name to its own `workdir` and `worktrees`, for a project whose work spans more than one repository. See [Multiple repositories](#multiple-repositories) below. |
+| `otel` | no | The trace exporter, `acs otel`. Its one key is `endpoint`, the base URL of an OTLP/HTTP receiver, used when `OTEL_EXPORTER_OTLP_ENDPOINT` and `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` are not set. It holds no header. See [Sending traces to a backend](running-a-project.md#sending-traces-to-a-backend). |
 | `backends` | no | Each backend's own options, by backend name — see [Workspace groups](agents.md#workspace-groups) for the one option a backend defines today, `group`. |
 
 ### Multiple repositories
