@@ -3,7 +3,8 @@ agents:
   coordinator: {model: opus, watch: true}
   developer:   {model: sonnet, limit: 3}
   deployer:    {model: sonnet, limit: 1}
-task_types: {feature: delivery, bug: delivery, ops: operations}
+  reviewer:    {model: sonnet, limit: 1}
+task_types: {feature: delivery, bug: delivery, ops: operations, session: sessions}
 triggers:
   pr-merged: {probe: triggers/never.sh}
 workflows:
@@ -44,3 +45,17 @@ workflows:
     transitions:
       start:  {from: new, to: rollout, restrict: [coordinator, human], actions: [agent.spawn]}
       finish: {from: rollout, to: done, restrict: [coordinator, human]}
+  sessions:
+    initial: new
+    statuses:
+      new:            {category: todo,   owner: coordinator}
+      in-development: {category: active, owner: developer, instance: reuse}
+      in-review:      {category: active, owner: reviewer, instance: reuse}
+      rollout:        {category: active, owner: deployer, instance: new}
+      done:           {category: done,   final: true}
+    transitions:
+      start:     {from: new, to: in-development, restrict: [coordinator, human], actions: [agent.spawn]}
+      hand-over: {from: in-development, to: in-review, restrict: [developer, human], actions: [agent.spawn]}
+      send-back: {from: in-review, to: in-development, restrict: [coordinator, human], actions: [agent.spawn]}
+      deploy:    {from: in-development, to: rollout, restrict: [coordinator, human], actions: [agents.close, agent.spawn]}
+      finish:    {from: rollout, to: done, restrict: [coordinator, human], actions: [agents.close]}

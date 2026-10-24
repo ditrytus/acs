@@ -44,12 +44,13 @@ func (u *upBackend) Start(_ context.Context, plan SpawnPlan) (StartResult, error
 	return StartResult{Ref: fmt.Sprintf("workspace:%d", 100+u.n)}, nil
 }
 
-func (u *upBackend) Close(_ context.Context, ref, _ string) (string, error) {
+func (u *upBackend) Close(_ context.Context, ref string, _ Place) (string, error) {
 	u.closes = append(u.closes, ref)
 	return CloseClosed, nil
 }
 
-func (u *upBackend) Wake(_ context.Context, _, title, message string) error {
+func (u *upBackend) Wake(_ context.Context, _ string, place Place, message string) error {
+	title := place.Legacy
 	u.wakes = append(u.wakes, title+": "+message)
 	if u.noTurn {
 		return nil

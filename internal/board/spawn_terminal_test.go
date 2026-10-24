@@ -8,7 +8,7 @@ import (
 
 func TestTerminalBackendFindAlwaysReportsNoMatch(t *testing.T) {
 	b := NewTerminalBackend()
-	if _, found, err := b.Find(context.Background(), "anything"); found || err != nil {
+	if _, found, err := b.Find(context.Background(), Place{}); found || err != nil {
 		t.Errorf("Find = _, %v, %v, want false, nil", found, err)
 	}
 }

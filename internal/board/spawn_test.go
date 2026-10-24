@@ -219,8 +219,8 @@ type fakeBackend struct {
 
 func (f *fakeBackend) Name() string { return f.name }
 
-func (f *fakeBackend) Find(_ context.Context, title string) (string, bool, error) {
-	f.findCalled, f.findTitle = true, title
+func (f *fakeBackend) Find(_ context.Context, place Place) (string, bool, error) {
+	f.findCalled, f.findTitle = true, place.Legacy
 	return f.findRef, f.findFound, f.findErr
 }
 
@@ -242,8 +242,8 @@ func (f *fakeBackend) Confirm(context.Context, string) (bool, error) {
 	return f.confirmOK, f.confirmErr
 }
 
-func (f *fakeBackend) Close(_ context.Context, ref, title string) (string, error) {
-	f.closeCalled, f.closeRef, f.closeTitle = true, ref, title
+func (f *fakeBackend) Close(_ context.Context, ref string, place Place) (string, error) {
+	f.closeCalled, f.closeRef, f.closeTitle = true, ref, place.Legacy
 	f.closeRefs = append(f.closeRefs, ref)
 	f.calls = append(f.calls, "close:"+ref)
 	return f.closeResult, f.closeErr
@@ -887,7 +887,7 @@ func TestChooseBackendGuardsATestThatSetNoBackend(t *testing.T) {
 		t.Error("chooseBackend must not consult lookPath once isTest reports true")
 	}
 
-	if _, _, err := b.Find(context.Background(), "title"); !errors.Is(err, errRealSpawnBackendInTest) {
+	if _, _, err := b.Find(context.Background(), Place{}); !errors.Is(err, errRealSpawnBackendInTest) {
 		t.Errorf("Find err = %v, want errRealSpawnBackendInTest", err)
 	}
 	if _, err := b.Start(context.Background(), SpawnPlan{}); !errors.Is(err, errRealSpawnBackendInTest) {
@@ -899,7 +899,7 @@ func TestChooseBackendGuardsATestThatSetNoBackend(t *testing.T) {
 	if _, err := b.Confirm(context.Background(), "ref"); !errors.Is(err, errRealSpawnBackendInTest) {
 		t.Errorf("Confirm err = %v, want errRealSpawnBackendInTest", err)
 	}
-	if _, err := b.Close(context.Background(), "ref", "title"); !errors.Is(err, errRealSpawnBackendInTest) {
+	if _, err := b.Close(context.Background(), "ref", Place{}); !errors.Is(err, errRealSpawnBackendInTest) {
 		t.Errorf("Close err = %v, want errRealSpawnBackendInTest", err)
 	}
 }
@@ -911,7 +911,7 @@ func TestChooseBackendGuardsATestThatSetNoBackend(t *testing.T) {
 func TestNoneBackendStartsNothingAndReturnsAFreshReference(t *testing.T) {
 	b := NewNoneBackend()
 
-	if _, found, err := b.Find(context.Background(), "any title"); found || err != nil {
+	if _, found, err := b.Find(context.Background(), Place{}); found || err != nil {
 		t.Errorf("Find = %v, %v, want false, nil", found, err)
 	}
 
@@ -934,7 +934,7 @@ func TestNoneBackendStartsNothingAndReturnsAFreshReference(t *testing.T) {
 	if confirmed, err := b.Confirm(context.Background(), ref1); !confirmed || err != nil {
 		t.Errorf("Confirm = %v, %v, want true, nil", confirmed, err)
 	}
-	if result, err := b.Close(context.Background(), ref1, "any title"); result != CloseGone || err != nil {
+	if result, err := b.Close(context.Background(), ref1, Place{}); result != CloseGone || err != nil {
 		t.Errorf("Close = %q, %v, want %q, nil", result, err, CloseGone)
 	}
 }

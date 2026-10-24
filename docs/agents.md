@@ -112,6 +112,41 @@ With this in place, spawning works like this:
 architect's own workspace into one by any means other than becoming an
 anchor.
 
+## Workspaces and tabs in cmux
+
+In cmux a session has a place: a workspace and a tab in it.
+
+- A task is one workspace. Its title is the task's emoji and its id,
+  for example `🕸️ ACS-12`, and its description is the task's title. Each
+  session on the task is a tab of the workspace, named by the session's
+  agent type: `developer`, `reviewer`.
+- The project's own sessions share one project workspace. Its title is
+  the project's emoji and name, for example `🧭 acs`, or the name alone
+  when the project has no emoji. The tabs are named by the agent type,
+  and the dashboard is the tab `dashboard`.
+- A workspace joins the workspace group of the project when it is
+  created, as [Workspace groups](#workspace-groups) says.
+
+acs finds a session by this pair, the workspace title and the tab name,
+and never by the tab's number: cmux renumbers its tabs and workspaces
+after a restart. When two workspaces carry the title, or two tabs of one
+workspace carry the name, acs refuses to guess and names every one of
+them. The backends with no workspaces, Terminal.app and `none`, read the
+pair as one title, the workspace title and the tab name with a space
+between them, and work as before.
+
+Each start of a session on a task keeps the workspace right: when the
+description differs from the task's title, acs sets it again, so a task
+that was renamed shows its new title. A tab runs `cd <directory> && sh
+<launcher>`, so that it does not depend on where cmux opens a new tab.
+
+A workspace in the old shape, one workspace for each session with the
+title `ID agent` or `PROJECT agent`, counts as the place of that session.
+acs does not convert it at once. While the session is alive, `acs up` and
+`acs spawn` leave the workspace alone. When the session is dead, they
+close the workspace and open the session again as a tab, in the new
+shape.
+
 ## Spawning a session
 
 `acs spawn ID` finds, resumes or starts the session that owns task `ID`'s
@@ -153,11 +188,16 @@ When the last session is dead, acs does these steps in order:
 
 1. It records `session.ended` with the reason `gone` when the log has no
    end for the session.
-2. It closes every workspace that carries the session's title (after a
-   restart there can be more than one), and records a `session.closed`
-   for each. It never closes a workspace of a session that it calls alive.
-3. It starts a new workspace at the place of the first closed one. A
-   backend with no places ignores the place.
+2. It closes the session's tab, or every tab that carries its place
+   (after a restart there can be more than one), and every workspace in
+   the old shape that carries the session's old title, and records a
+   `session.closed` for each. The last tab of a workspace closes the
+   workspace with it. It never closes the place of a session that it calls
+   alive.
+3. It starts the session again as a tab of the task's workspace, and
+   creates the workspace if closing the last tab removed it, at the place
+   of the first workspace that it closed. A backend with no places
+   ignores the place.
 4. The launcher runs the harness's own resume for the recorded harness
    session ID, with the same environment, prompt file, model and
    permission mode as a fresh start. The first message says that the
@@ -174,7 +214,7 @@ closes its window and starts a fresh session. The result says `could not
 be resumed; started fresh`, and a task gets a note with the same words.
 
 `instance: reuse` keeps one effect: with no session in the log, `acs
-spawn` looks for a workspace with the task's own title, for a session
+spawn` looks for a tab with the session's own place, for a session
 that a human started by hand. It starts nothing if it finds one, and
 records no event.
 
@@ -224,30 +264,34 @@ anything. Each session gets a `session.closed` event with `closed`,
 `gone`, or `cannot-close`; none of the three is an error, only a genuine
 backend failure refuses the move.
 
-cmux gives each workspace a title when it starts it — the same title
-`instance: reuse` looks a session up by (see [Spawning a
-session](#spawning-a-session)). `agents.close` names both the reference
-and this title, and cmux closes a workspace only when its own row still
-carries the title. A different title, or no title at all, means the
-reference is not this session any more. A restarted backend renumbers
-every workspace it runs. cmux also gives a closed workspace's old number
-to an unrelated session. Either way, `agents.close` looks the title up
-again in cmux's own workspace list. Found there, under a new reference:
-cmux closes that reference instead. Found nowhere: the result is `gone`.
+cmux gives each session a place when it starts it: the title of the
+workspace and the name of the tab, as [Workspaces and tabs in
+cmux](#workspaces-and-tabs-in-cmux) says — the same place `instance:
+reuse` looks a session up by (see [Spawning a session](#spawning-a-session)).
+`agents.close` names both the reference and this place, and cmux closes a
+tab only when it is the tab of that place. A reference that points at
+another place, or at nothing, is not this session any more. A restarted
+backend renumbers every workspace and tab it runs. cmux also gives a
+closed workspace's old number to an unrelated session. Either way,
+`agents.close` looks the place up again in cmux's own listing. Found
+there, under a new reference: cmux closes that tab instead. Found
+nowhere: the result is `gone`. The last tab of a workspace closes the
+workspace with it, and a workspace in the old shape closes whole.
 
-The dashboard's own "jump to a window" button runs the same title check
-before it raises a window, and the same fallback: the recorded reference's
-own row still carries the title, the button raises that window directly;
-otherwise it looks the title up in cmux's own workspace list the same way,
-and raises the window it finds there instead. It refuses only once that
-lookup itself comes up empty (naming the title), or finds the title on more
-than one row (naming every reference it found) — a stale reference never
-by itself stops the button from reaching the session's actual window. On
-macOS, the button also activates the cmux application itself through
-Launch Services after raising the window, since macOS otherwise leaves
-whatever application a real click last touched in front; on any other
-platform there is no such step, and the workspace still switches without
-the window coming to the front on its own.
+The dashboard's own "jump to a window" button runs the same check before
+it raises a window, and the same fallback: when the recorded reference is
+in the workspace of the session's place, the button selects that workspace
+and the session's tab; otherwise it looks the place up in cmux's own
+listing the same way, and raises the window it finds there instead. It
+refuses only once that lookup itself comes up empty (naming the place), or
+finds the place on more than one tab (naming every reference it found) — a
+stale reference never by itself stops the button from reaching the
+session's actual window. On macOS, the button also activates the cmux
+application itself through Launch Services after raising the window,
+since macOS otherwise leaves whatever application a real click last
+touched in front; on any other platform there is no such step, and the
+workspace still switches without the window coming to the front on its
+own.
 
 ## Starting the coordinator
 

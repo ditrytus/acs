@@ -53,6 +53,7 @@ func (p *Project) PlanStart(name, permissionMode string) (SpawnPlan, error) {
 	promptFile := filepath.Join(p.Root, PromptDir, session+".md")
 	return SpawnPlan{
 		Title:          p.projectSessionTitle(name),
+		Place:          p.projectPlace(name),
 		SessionName:    session,
 		Agent:          name,
 		Cwd:            p.Root,

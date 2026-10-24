@@ -262,7 +262,12 @@ decides. `--permission-mode` picks the session's permission mode; the
 default depends on the harness. `--force-new`, human only, starts a
 session although the log shows one is live, for a session that hangs.
 `ACS_BACKEND=cmux|terminal|none` overrides the backend `acs spawn` would
-otherwise pick by machine. See [Agents](agents.md#spawning-a-session).
+otherwise pick by machine. In cmux the session is a tab, named by its
+agent type, of the one workspace of the task, titled `EMOJI ID`; a
+workspace in the old shape, `ID AGENT`, is left alone while its session
+runs and converts when the session is dead. See
+[Agents](agents.md#spawning-a-session) and
+[Agents](agents.md#workspaces-and-tabs-in-cmux).
 
 ```
 $ ACS_BACKEND=none acs spawn DEMO-1
@@ -370,11 +375,11 @@ coordinator: resumed
 dashboard: started fresh: it does not answer on port 7413
 ```
 
-The dashboard runs `acs dashboard` in a window with the project's session
-title scheme, `PROJECT dashboard`, in the project's group. It is alive when
-the dashboard of the project answers on its port, wherever it was started.
-If it does not, `acs up` closes a window with that title, if there is one,
-and starts a new one. `--no-dashboard` leaves it out. `--dry-run` prints
+The dashboard runs `acs dashboard` in the tab `dashboard` of the project
+workspace, in the project's group. It is alive when the dashboard of the
+project answers on its port, wherever it was started. If it does not,
+`acs up` closes a tab with that place, if there is one, and starts a new
+one. `--no-dashboard` leaves it out. `--dry-run` prints
 the same lines and changes nothing: no event, no start, no close, no
 message. `ACS_BACKEND=cmux|terminal|none` overrides the backend, as for
 `acs start`.

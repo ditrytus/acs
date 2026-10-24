@@ -8,6 +8,12 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-10-24) — ACS-179: cmux shows a task as one workspace and each session as a tab
+
+In cmux, all the sessions of a task now open as tabs of one workspace. The workspace is titled with the task's emoji and id, for example `🕸️ ACS-12`, and its description is the task's title. Each tab is named by the agent type of its session. The project's own sessions, and the dashboard, share one project workspace, titled with the project's emoji and name, as the tabs `coordinator`, `dashboard` and so on. A new session finds its place by the workspace title and the tab name; two tabs with the same name, or two workspaces with the same title, make acs refuse and name them. A workspace in the old shape (`ACS-12 developer`) is left alone while its session runs, and converts when the session is dead: acs closes it and opens the session again as a tab. The Terminal.app backend does not change.
+
+Adopt: a project that runs sessions in cmux sees its next sessions open as tabs; existing workspaces convert as their sessions end.
+
 ## PLACEHOLDER_VERSION (2026-10-23) — ACS-178: the dashboard groups the dependency view by any property of a task
 
 The row `group by` of the dependency view now offers the same properties as the filter, except `id`: `status`, `category`, `type`, `workflow`, `needs-you` and `priority`, and every label. They mix in any order, so a status box nests inside each initiative box. A box is titled by the value, except `needs you` and `does not need you`, `P3` and `no priority`, and `finished` for the done category. A task moves between boxes without a reload. The address spells the properties, for example `group=label:initiative,status`. A bare name from an older link or from the stored choice is read as a label. Restart `acs dashboard` and reload the page.

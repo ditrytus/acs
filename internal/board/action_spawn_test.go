@@ -202,8 +202,8 @@ type fakeWakeBackend struct {
 	onWake func(message string)
 }
 
-func (f *fakeWakeBackend) Wake(_ context.Context, ref, title, message string) error {
-	f.wakeCalled, f.wakeRef, f.wakeTitle, f.wakeMessage = true, ref, title, message
+func (f *fakeWakeBackend) Wake(_ context.Context, ref string, place Place, message string) error {
+	f.wakeCalled, f.wakeRef, f.wakeTitle, f.wakeMessage = true, ref, place.Legacy, message
 	if f.onWake != nil {
 		f.onWake(message)
 	}
@@ -219,7 +219,7 @@ type fakeNudgeBackend struct {
 	onNudge func(message string)
 }
 
-func (f *fakeNudgeBackend) Nudge(_ context.Context, _, _, message string) (bool, error) {
+func (f *fakeNudgeBackend) Nudge(_ context.Context, _ string, _ Place, message string) (bool, error) {
 	if !f.unsent {
 		return false, nil
 	}

@@ -36,7 +36,7 @@ func (NoneBackend) Name() string { return NoneBackendName }
 
 // Find always reports no match: [NoneBackend] never starts a session for a
 // later Find to locate.
-func (NoneBackend) Find(context.Context, string) (string, bool, error) {
+func (NoneBackend) Find(context.Context, Place) (string, bool, error) {
 	return "", false, nil
 }
 
@@ -59,6 +59,6 @@ func (NoneBackend) Confirm(context.Context, string) (bool, error) {
 
 // Close always reports [CloseGone]: there is never a real session behind
 // ref to close. The title is unused, for the same reason.
-func (NoneBackend) Close(context.Context, string, string) (string, error) {
+func (NoneBackend) Close(context.Context, string, Place) (string, error) {
 	return CloseGone, nil
 }

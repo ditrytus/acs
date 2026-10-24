@@ -515,9 +515,9 @@ func branchUnpushed(dir, branch string) (n int, ref string, err error) {
 // a backend that cannot close at all, both pass; only a genuine failure to
 // ask the backend refuses the move.
 //
-// b.Close is given sess's own title ([sessionTitle] of t.ID and sess.Agent)
+// b.Close is given sess's own place ([taskPlace] of t and sess.Agent)
 // alongside sess.Ref, so a backend that can tell (cmux; see
-// [CmuxBackend.Close]) closes only the workspace that still carries it —
+// [CmuxBackend.Close]) closes only the tab that still carries it —
 // never a different session's, should cmux's own reference numbers have
 // been reused since sess.Ref was recorded, whether by a restart (ACS-104)
 // or simply by cmux reusing a closed workspace's number for an unrelated
@@ -538,7 +538,7 @@ func (p *Project) agentsClose(a Actor, t *Task) (ActionRan, []actionExtra, error
 		if err != nil {
 			return ActionRan{}, extra, err
 		}
-		result, err := b.Close(context.Background(), sess.Ref, sessionTitle(t.ID, sess.Agent))
+		result, err := b.Close(context.Background(), sess.Ref, taskPlace(t, sess.Agent))
 		if err != nil {
 			return ActionRan{}, extra, fmt.Errorf("closing %s's session (%s %s): %w", sess.Agent, sess.Backend, sess.Ref, err)
 		}
@@ -676,8 +676,8 @@ func (p *Project) wakeReusedResult(id, to, owner string, b Backend, res SpawnRes
 		ran.Spawned = "found, not woken (ACS_BACKEND=none)"
 		return ran
 	}
-	title, pointer := sessionTitle(id, owner), wakePointer(id, to)
-	seen, err := p.deliverWake(b, res.Ref, title, owner, id, pointer)
+	place, pointer := res.Plan.Place, wakePointer(id, to)
+	seen, err := p.deliverWake(b, res.Ref, place, owner, id, pointer)
 	switch {
 	case err != nil:
 		ran.WakeError = err.Error()
@@ -703,7 +703,7 @@ func (p *Project) wakeTimeout() time.Duration {
 // ("" for a project session) that carries it, with one try of the backend's
 // [WakeNudger] in between: the delivery that [Project.wakeReusedResult]
 // describes. seen is false, with no error, when no turn began.
-func (p *Project) deliverWake(b Backend, ref, title, agent, subject, pointer string) (seen bool, err error) {
+func (p *Project) deliverWake(b Backend, ref string, place Place, agent, subject, pointer string) (seen bool, err error) {
 	waker, ok := b.(Waker)
 	if !ok {
 		return false, fmt.Errorf("%s cannot wake a session it only found", b.Name())
@@ -712,7 +712,7 @@ func (p *Project) deliverWake(b Backend, ref, title, agent, subject, pointer str
 	if err != nil {
 		return false, err
 	}
-	if err := waker.Wake(context.Background(), ref, title, pointer); err != nil {
+	if err := waker.Wake(context.Background(), ref, place, pointer); err != nil {
 		return false, err
 	}
 	timeout := p.wakeTimeout()
@@ -720,7 +720,7 @@ func (p *Project) deliverWake(b Backend, ref, title, agent, subject, pointer str
 	if err == nil && !seen {
 		if nudger, ok := b.(WakeNudger); ok {
 			var nudged bool
-			if nudged, err = nudger.Nudge(context.Background(), ref, title, pointer); err == nil && nudged {
+			if nudged, err = nudger.Nudge(context.Background(), ref, place, pointer); err == nil && nudged {
 				seen, err = p.awaitTurnStarted(agent, subject, pointer, after, timeout)
 			}
 		}
