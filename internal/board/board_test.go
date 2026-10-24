@@ -1425,3 +1425,27 @@ func TestRejectAssumptionOnADoneTask(t *testing.T) {
 		t.Errorf("Describe = %q", d)
 	}
 }
+
+func TestMoveOnAnInterruptSaysHowTheTaskLeaves(t *testing.T) {
+	p := personal(t)
+	p.spawnBackend = &fakeBackend{name: "fake", startRef: "workspace:1"}
+	blocker := mustCreate(t, p, "blocker")
+	task := mustCreate(t, p, "work")
+	mustMove(t, p, coordinator, task.ID, "in-progress")
+
+	if _, err := p.AskTask(developer, Ask{ID: task.ID, BlockedBy: blocker.ID}); err != nil {
+		t.Fatal(err)
+	}
+	_, err := p.MoveTask(human, Move{ID: task.ID, To: "in-review"})
+	if err == nil {
+		t.Fatal("a move out of awaiting-task must be refused")
+	}
+	for _, want := range []string{"waiting on " + blocker.ID + " to finish", "awaiting-task", "returns on its own"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("refusal %q lacks %q", err, want)
+		}
+	}
+	if strings.Contains(err.Error(), "possible:") {
+		t.Errorf("refusal %q lists possible transitions", err)
+	}
+}
