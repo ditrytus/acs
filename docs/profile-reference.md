@@ -288,7 +288,7 @@ in place, to the current map form, keeping a comment above the
 ### Validators
 
 ```yaml
-validate: [approval: human, blockers: done, after: done, check: make check]
+validate: [approval: human, blockers: done, after: done, check: make check, repo-check: true]
 ```
 
 Each entry sets exactly one field:
@@ -300,6 +300,7 @@ Each entry sets exactly one field:
 | `stacked_on` | `branched` or `done` | `branched` passes when the task has no base task, or its base has a branch (`branch.create` ran on it). `done` is an alias of `after: done`; write `after: done`. See [Tasks](concepts.md#tasks). |
 | `after` | `done` (the only known value) | Passes when every task in the task's after list, and its base task if it has one, is in a `done` status, as `blockers: done` judges; a dropped task counts. The tasks may be in any workflow and any repository. See [Tasks](concepts.md#tasks). |
 | `check` | a shell command | Passes when the command exits 0. See [Transitions](concepts.md#transitions) for its environment and time limit. |
+| `repo-check` | `true` (the only known value) | Runs the check that the task's repository declares, as a `check` does. If its first word names a file, that file is looked up beside `acs.yaml`, not beside the profile. The command is the first of: `check` in the task's entry under `repos:` in `acs.yaml`; the top-level `check` of `acs.yaml`, for a task on the project's own repository; `make check`. |
 
 If a `check` command's first word names a file that exists, resolved the
 way [Finding a profile](#finding-a-profile) resolves a probe path, `acs`
@@ -311,7 +312,8 @@ it is a git worktree of the same repository; the workdir of the task's
 own resolved repository ([Multiple repositories](#multiple-repositories)),
 or the project root if that repository names none. `acs show` cannot
 know a check's result before the move runs it, so it shows only that the
-command runs at the time of the move.
+command runs at the time of the move. For `repo-check` it shows the
+resolved command.
 
 ## Actions
 
@@ -434,6 +436,7 @@ backends:
 | `emoji` | no | One emoji, before the project's own name in the dashboard's header and on its favicon. `acs check` refuses a value that is not exactly one emoji. |
 | `repos` | no | A map of repository name to its own `workdir` and `worktrees`, for a project whose work spans more than one repository. See [Multiple repositories](#multiple-repositories) below. |
 | `otel` | no | The trace exporter, `acs otel`. Its one key is `endpoint`, the base URL of an OTLP/HTTP receiver, used when `OTEL_EXPORTER_OTLP_ENDPOINT` and `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` are not set. It holds no header. See [Sending traces to a backend](running-a-project.md#sending-traces-to-a-backend). |
+| `check` | no | The command that the `repo-check` validator runs for a task on the project's own repository. A string. Default: `make check`. |
 | `backends` | no | Each backend's own options, by backend name — see [Workspace groups](agents.md#workspace-groups) for the one option a backend defines today, `group`. |
 
 ### Multiple repositories
@@ -466,6 +469,9 @@ resolves the task's own repository once per command:
   `repo` label at all, or the project declares no `repos:`;
 - a refusal, naming the label's own value and the entries `acs.yaml`
   does know, when the label names none of them.
+
+An entry may also set `check:`, the command that the `repo-check` validator
+runs for a task on that repository; without it, `make check` runs. A path in that command resolves against the folder of `acs.yaml`.
 
 `branch.create`, `worktree.create`, `worktree.remove`, the directory a
 `check:` validator runs in, and `cwd: task` all resolve a task's

@@ -41,7 +41,15 @@ const (
 func (p *Project) runChecks(t *Task, tr profile.Transition) (ran []CheckRan, failed *CheckRan, err error) {
 	var dir string
 	for _, v := range tr.Validate {
-		if v.Kind() != "check" {
+		command, resolveIn := v.Check, tr.Dir()
+		switch v.Kind() {
+		case "check":
+		case "repo-check":
+			resolveIn = p.Root
+			if command, err = p.repoCheckCommand(t); err != nil {
+				return nil, nil, err
+			}
+		default:
 			continue
 		}
 		if dir == "" {
@@ -49,7 +57,7 @@ func (p *Project) runChecks(t *Task, tr profile.Transition) (ran []CheckRan, fai
 				return nil, nil, err
 			}
 		}
-		ran = append(ran, p.runCheck(t, v.Check, dir, tr.Dir()))
+		ran = append(ran, p.runCheck(t, command, dir, resolveIn))
 		if !ran[len(ran)-1].Pass {
 			return ran, &ran[len(ran)-1], nil
 		}
@@ -118,6 +126,25 @@ func (p *Project) runCheck(t *Task, command, dir, profileDir string) CheckRan {
 		r.ExitCode = -1
 	}
 	return r
+}
+
+// repoCheckCommand returns the command that the repo-check validator runs
+// for task t: the check of the entry of repos: that t's repo label names;
+// else, for a task on the project's own repository, the top-level check;
+// else make check.
+func (p *Project) repoCheckCommand(t *Task) (string, error) {
+	repo, err := p.ResolveRepo(t)
+	if err != nil {
+		return "", err
+	}
+	if repo.Name != "" {
+		if c := p.Config.Repos[repo.Name].Check; c != "" {
+			return string(c), nil
+		}
+	} else if p.Config.Check != "" {
+		return string(p.Config.Check), nil
+	}
+	return "make check", nil
 }
 
 // checkDir returns the directory that a check command of task t runs in, in

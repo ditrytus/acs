@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/ditrytus/acs/internal/eventlog"
+	"gopkg.in/yaml.v3"
 )
 
 // checkProfileYAML is a small workflow with one transition that a check
@@ -551,5 +552,76 @@ func TestDescribeShowsACheckRun(t *testing.T) {
 	e2.Actor = "developer"
 	if d := Describe(e2); !strings.Contains(d, "failed (exit 1, 1s), the time limit ended it") {
 		t.Errorf("Describe = %q", d)
+	}
+}
+
+func TestRepoCheckCommandResolution(t *testing.T) {
+	p := checkProject(t, "true")
+	p.Config.Check = "top"
+	p.Config.Repos = map[string]RepoConfig{
+		"docs": {Workdir: "/x", Check: "docs-check"},
+		"bare": {Workdir: "/y"},
+	}
+	for _, tc := range []struct {
+		name   string
+		labels map[string]string
+		want   string
+	}{
+		{"entry check", map[string]string{RepoLabel: "docs"}, "docs-check"},
+		{"entry without check ignores the top-level one", map[string]string{RepoLabel: "bare"}, "make check"},
+		{"own repository uses the top-level check", nil, "top"},
+	} {
+		got, err := p.repoCheckCommand(&Task{ID: "T-1", Labels: tc.labels})
+		if err != nil || got != tc.want {
+			t.Errorf("%s: got %q, %v; want %q", tc.name, got, err, tc.want)
+		}
+	}
+	p.Config.Check = ""
+	if got, _ := p.repoCheckCommand(&Task{ID: "T-1"}); got != "make check" {
+		t.Errorf("fallback: got %q, want make check", got)
+	}
+}
+
+func TestRepoCheckResolvesItsFileBesideAcsYaml(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "profile.yaml")
+	profileYAML := strings.Replace(checkProfileYAML("true"), "check: \"true\"", "repo-check: true", 1)
+	if err := os.WriteFile(path, []byte(profileYAML), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	p := newProject(t, path)
+	workdir := t.TempDir()
+	p.Config.Workdir = workdir
+	if err := os.MkdirAll(filepath.Join(p.Root, "checks"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(p.Root, "checks", "x.sh"), []byte("#!/bin/sh\ntouch ran\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	p.Config.Check = "checks/x.sh"
+	task := mustCreate(t, p, "work")
+	if _, err := p.MoveTask(coordinator, Move{ID: task.ID, To: "done"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(workdir, "ran")); err != nil {
+		t.Errorf("the script beside acs.yaml did not run: %v", err)
+	}
+}
+
+func TestCheckKeyOfAcsYamlMustBeAString(t *testing.T) {
+	for _, doc := range []string{
+		"check: true",
+		"check: 5",
+		"check: [a, b]",
+		"repos: {docs: {workdir: /x, check: true}}",
+		"repos: {docs: {workdir: /x, check: [a]}}",
+	} {
+		var cfg Config
+		if err := yaml.Unmarshal([]byte(doc), &cfg); err == nil {
+			t.Errorf("%q: no error", doc)
+		}
+	}
+	var cfg Config
+	if err := yaml.Unmarshal([]byte("check: make check"), &cfg); err != nil || cfg.Check != "make check" {
+		t.Errorf("string check: %q, %v", cfg.Check, err)
 	}
 }

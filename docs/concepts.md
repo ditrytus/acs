@@ -159,7 +159,7 @@ whose `restrict` admits the caller. A transition with `on:` never fires
 this way, however its `restrict` reads: only `acs poll` can do that move,
 when the trigger's probe finds it correct.
 
-A `check` validator's shell command gets a 10-minute time limit, and its
+A `check` validator's shell command, and the command of a `repo-check` validator, gets a 10-minute time limit, and its
 own environment: `ACS_TASK`, `ACS_BOARD`, `ACS_STATUS`,
 `ACS_STATUS_SINCE`, one `ACS_LINK_<KIND>` per link the task carries, and
 one `ACS_LABEL_<NAME>` per label it carries. It also gets the stack
