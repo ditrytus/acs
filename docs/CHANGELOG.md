@@ -8,6 +8,12 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-10-24) — ACS-181: acs otel --logs sends every event of a task as an OTel log record
+
+`acs otel --logs`, or `otel: {logs: true}` in `acs.yaml`, also sends every event whose subject is a task as an OTLP log record, with the trace ID of the task and the ID of the span the event falls in (the open stay, interrupt, session or turn). A backend's logs view then shows a task live, event by event, while its spans are still open. The records go to `/v1/logs` of the same endpoint, share the cursor of the spans, and are sent once; `--replay` sends them again. Logs are off unless one of the two is set, because a backend may bill them apart from traces. With only `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` set, `--logs` exits 2.
+
+Adopt: to get the live timeline, add `logs: true` under `otel:` in `acs.yaml` and restart `acs otel`. Records and spans share one cursor, so turning logs on sends records only for events after the cursor; `acs otel --replay` sends the older ones, and all the spans again too. Otherwise nothing.
+
 ## PLACEHOLDER_VERSION (2026-10-24) — ACS-180: acs otel exports every task as an OpenTelemetry trace
 
 `acs otel [--once] [--replay]` derives OpenTelemetry spans from the event log and sends them live to any OTLP/HTTP endpoint. One task is one trace: the root span runs from the task's creation to its final status, and a span for each stay in a status, each interrupt, each session and each turn nests inside. Notes and assumptions are span events, and blockers are span links. The command reads the log and never writes to it. The IDs come from the log, so `--replay` re-sends the same spans. The endpoint is the standard `OTEL_EXPORTER_OTLP_*` variables, or `otel: {endpoint: URL}` in `acs.yaml`; only `http/protobuf` is supported. `acs up` gains a line for `otel` after the dashboard's, and a flag `--no-otel`: it is `skipped: not configured`, `alive` or `started`.

@@ -120,3 +120,38 @@ Feature: Traces from the board
     Then its output has a line for otel that says "started"
     When the human runs acs up again
     Then its output has a line for otel that says "alive"
+
+  Scenario: with logs on, every event of a task is a log record in its trace
+    Given logs are on for acs otel
+    And a task "Logged" in draft
+    When the human notes "hello" on the task
+    And the human runs acs otel once
+    Then the receiver got log records task.created and task.noted for the task
+    And each carries the task's trace id
+    And the task.noted record carries the span id of the task's open draft span
+
+  Scenario: with logs off, no log record is sent
+    Given a task "Quiet" in draft
+    When the human runs acs otel once
+    Then the receiver got no log record
+
+  Scenario: a log record carries the event's fields as attributes
+    Given logs are on for acs otel
+    And a task "Fields" in draft
+    When the human notes "hello" on the task
+    And the human runs acs otel once
+    Then the task.noted record has the severity "INFO", acs.event.type "task.noted", acs.actor "human", acs.task.id the task's id and acs.text "hello"
+
+  Scenario: a log record is sent once, and again after a replay
+    Given logs are on for acs otel
+    And a task "Once" in draft
+    When the human runs acs otel once
+    And the human runs acs otel once again
+    Then the receiver got the task.created record exactly once
+    When the human runs acs otel once with replay
+    Then the receiver got the task.created record twice
+
+  Scenario: logs on through the flag
+    Given a task "Flagged" in draft
+    When the human runs acs otel once with logs
+    Then the receiver got log records task.created for the task

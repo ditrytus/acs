@@ -70,6 +70,18 @@ export interface ReceivedSpan {
   resource: Record<string, unknown>;
 }
 
+// A ReceivedLog is one log record that the fake OTLP receiver got.
+export interface ReceivedLog {
+  kind: 'log';
+  trace_id: string;
+  span_id: string;
+  time: string;
+  severity: string;
+  body: string;
+  attributes: Record<string, string | number | boolean | unknown[]>;
+  resource: Record<string, unknown>;
+}
+
 export interface ReceivedRequest {
   kind: 'request';
   headers: Record<string, string>;
@@ -326,7 +338,7 @@ export class Project {
   }
 
   // received are the lines the fake OTLP receiver has recorded.
-  async received(): Promise<(ReceivedSpan | ReceivedRequest)[]> {
+  async received(): Promise<(ReceivedSpan | ReceivedLog | ReceivedRequest)[]> {
     const text = await readFile(this.receiver!.out, 'utf8');
     return text.split('\n').filter(Boolean).map((line) => JSON.parse(line));
   }
@@ -334,6 +346,11 @@ export class Project {
   // receivedSpans are the spans the fake OTLP receiver has recorded.
   async receivedSpans(): Promise<ReceivedSpan[]> {
     return (await this.received()).filter((line): line is ReceivedSpan => line.kind === 'span');
+  }
+
+  // receivedLogs are the log records the fake OTLP receiver has recorded.
+  async receivedLogs(): Promise<ReceivedLog[]> {
+    return (await this.received()).filter((line): line is ReceivedLog => line.kind === 'log');
   }
 
   // history is the history of a task as `acs show` gives it, oldest first.

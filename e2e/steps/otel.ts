@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { expect } from '@playwright/test';
 import { Given, When, Then } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
-import { projectName, type EventRecord, type ReceivedRequest, type ReceivedSpan } from '../support/project.ts';
+import { projectName, type EventRecord, type ReceivedLog, type ReceivedRequest, type ReceivedSpan } from '../support/project.ts';
 
 const zeroParent = /^(0{16})?$/;
 
@@ -105,6 +105,10 @@ Given('acs.yaml sets otel endpoint to an address nothing listens on', async ({ w
 
 Given('acs.yaml sets no otel endpoint', async () => {});
 
+Given('logs are on for acs otel', async ({ world }) => {
+  await world.project.appendConfig('otel:\n  logs: true\n');
+});
+
 When("the developer's session starts a turn and stops", async ({ world }) => {
   await world.project.recordTurnStart('developer', world.current, 'work on it');
   await world.project.recordTurnStop('developer', world.current);
@@ -128,6 +132,10 @@ When('the human releases the task to review with the CLI as the developer', asyn
 
 When('the human runs acs otel once', async ({ world }) => {
   world.noted.set('outcome', JSON.stringify(await world.project.acsOutcome('otel', '--once')));
+});
+
+When('the human runs acs otel once with logs', async ({ world }) => {
+  await world.project.acs('otel', '--once', '--logs');
 });
 
 When('the human runs acs otel once again', async ({ world }) => {
@@ -322,4 +330,62 @@ Then('it exits 2 and says that only http\\/protobuf is supported', async ({ worl
 
 Then('its output has a line for otel that says {string}', async ({ world }, text: string) => {
   expect(world.noted.get('up')).toMatch(new RegExp(`^otel: ${text}`, 'm'));
+});
+
+// taskLogs are the log records the receiver got in the trace of a task.
+async function taskLogs(world: World): Promise<ReceivedLog[]> {
+  return (await world.project.receivedLogs()).filter((l) => l.attributes['acs.task.id'] === world.current);
+}
+
+async function logNamed(world: World, body: string): Promise<ReceivedLog> {
+  const found = (await taskLogs(world)).filter((l) => l.body === body);
+  expect(found, `a log record ${body}`).toHaveLength(1);
+  return found[0];
+}
+
+// openingId is the span ID of the stay that the event with the given
+// sequence opened; see stayId.
+function openingId(world: World, seq: string): string {
+  const bytes = Buffer.alloc(8);
+  bytes.writeBigInt64BE(BigInt(seq));
+  return createHash('sha256').update(Buffer.from(traceId(world.current), 'hex')).update('stay').update(bytes).digest('hex').slice(0, 16);
+}
+
+Then(/^the receiver got log records ([\w.]+)(?: and ([\w.]+))? for the task$/, async ({ world }, first: string, second?: string) => {
+  for (const body of [first, second].filter((b): b is string => !!b)) await logNamed(world, body);
+});
+
+Then("each carries the task's trace id", async ({ world }) => {
+  const logs = await taskLogs(world);
+  expect(logs.length).toBeGreaterThan(0);
+  for (const log of logs) expect(log.trace_id).toBe(traceId(world.current));
+});
+
+Then("the task.noted record carries the span id of the task's open draft span", async ({ world }) => {
+  const created = (await taskEvents(world)).find((e) => e.type === 'task.created')!;
+  expect((await logNamed(world, 'task.noted')).span_id).toBe(openingId(world, created.sequence));
+});
+
+Then('the receiver got no log record', async ({ world }) => {
+  expect(await world.project.receivedLogs()).toHaveLength(0);
+});
+
+Then(
+  'the task.noted record has the severity {string}, acs.event.type {string}, acs.actor {string}, acs.task.id the task\'s id and acs.text {string}',
+  async ({ world }, severity: string, type: string, actor: string, text: string) => {
+    const log = await logNamed(world, 'task.noted');
+    expect(log.severity).toBe(severity);
+    expect(log.attributes).toMatchObject({ 'acs.event.type': type, 'acs.actor': actor, 'acs.task.id': world.current, 'acs.text': text });
+    expect(log.attributes['acs.event.seq']).toBeGreaterThan(0);
+  },
+);
+
+Then('the receiver got the task.created record exactly once', async ({ world }) => {
+  await logNamed(world, 'task.created');
+});
+
+Then('the receiver got the task.created record twice', async ({ world }) => {
+  const created = (await taskLogs(world)).filter((l) => l.body === 'task.created');
+  expect(created).toHaveLength(2);
+  expect(created[1].span_id).toBe(created[0].span_id);
 });
