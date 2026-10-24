@@ -62,11 +62,7 @@ Given('a task {string} in new that was started', async ({ world }, title: string
   world.noted.set('repository', plain);
   await world.project.appendConfig(`workdir: ${plain}\nworktrees: ${world.noted.get('worktrees')}\n`);
   world.remember(title, await world.project.createTask(title, { type: 'worktree' }));
-  await world.project.acs('move', world.current, 'started');
-});
-
-When('the coordinator starts the task', async ({ world }) => {
-  await world.project.acsAs('coordinator', world.current, 'move', world.current, 'started');
+  await world.project.acs('move', world.current, 'in-development');
 });
 
 Then("the task's worktree exists under the worktrees folder on its own branch", async ({ world }) => {

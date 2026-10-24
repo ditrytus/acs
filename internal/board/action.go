@@ -414,16 +414,24 @@ func (p *Project) worktreeRemoveDir(t *Task) (string, error) {
 	return repo.Workdir, nil
 }
 
-// worktreeRepo returns the main repository directory that owns the git
-// worktree at path: the parent of its own git common directory, since a
-// linked worktree's --git-common-dir always resolves to
-// <main worktree>/.git.
+// worktreeRepo returns the repository directory that owns the git worktree
+// at path. For a bare repository (a yadm or a mirror clone) the git common
+// directory is the repository itself. Otherwise it is <main worktree>/.git,
+// and the owner is its parent. The result is confirmed with git, so a
+// directory that is no repository is an error and the caller can fall back.
 func worktreeRepo(path string) (string, error) {
 	common, err := gitCommonDir(path)
 	if err != nil {
 		return "", err
 	}
-	return filepath.Dir(common), nil
+	dir := filepath.Dir(common)
+	if out, err := runGit(common, "rev-parse", "--is-bare-repository"); err == nil && strings.TrimSpace(out) == "true" {
+		dir = common
+	}
+	if _, err := runGit(dir, "rev-parse", "--git-dir"); err != nil {
+		return "", err
+	}
+	return dir, nil
 }
 
 // worktreePresent reports whether dir's repository still has a worktree at

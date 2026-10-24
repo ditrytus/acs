@@ -179,3 +179,55 @@ func TestWorktreeRemoveIgnoresARepoLabelChangedSinceTheWorktreeWasMade(t *testin
 		t.Errorf("branch --list = %q, want the branch deleted", out)
 	}
 }
+
+// TestWorktreeRemoveDirOfABareRepositoryIsTheRepositoryItself proves that a
+// worktree of a bare repository, as a yadm or a mirror clone is, is
+// removed through that repository and not through the parent of its git
+// directory.
+func TestWorktreeRemoveDirOfABareRepositoryIsTheRepositoryItself(t *testing.T) {
+	gitEnv(t)
+	base := t.TempDir()
+	remote := filepath.Join(base, "remote.git")
+	seed := filepath.Join(base, "seed")
+	bare := filepath.Join(base, "mirror.git")
+	git(t, base, "init", "-q", "--bare", "-b", "main", remote)
+	git(t, base, "init", "-q", "-b", "main", seed)
+	if err := os.WriteFile(filepath.Join(seed, "f"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	git(t, seed, "add", "f")
+	git(t, seed, "commit", "-q", "-m", "init")
+	git(t, seed, "push", "-q", remote, "main")
+	git(t, base, "clone", "-q", "--bare", remote, bare)
+	git(t, bare, "config", "remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*")
+	git(t, bare, "fetch", "-q", "origin")
+	worktree := filepath.Join(base, "wt")
+	git(t, bare, "worktree", "add", "-q", "-b", "work", worktree)
+
+	p, _, _, _ := repoProject(t)
+	got, err := p.worktreeRemoveDir(&Task{Workdir: worktree})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := resolvedAbs(bare)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != want {
+		t.Fatalf("worktreeRemoveDir = %q, want the bare repository %q", got, want)
+	}
+
+	ran, _, err := p.worktreeRemove(Actor{}, &Task{Workdir: worktree, Branch: "work"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !ran.ClearWorkdir || !ran.ClearBranch {
+		t.Errorf("ran = %+v, want both Clear fields set", ran)
+	}
+	if _, err := os.Stat(worktree); !os.IsNotExist(err) {
+		t.Errorf("the worktree %s must be removed from disk", worktree)
+	}
+	if out := git(t, bare, "branch", "--list", "work"); out != "" {
+		t.Errorf("branch --list = %q, want the branch deleted", out)
+	}
+}

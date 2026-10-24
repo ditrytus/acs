@@ -63,8 +63,8 @@ workflows:
     initial: new
     statuses:
       new:     {category: todo,   owner: coordinator}
-      started: {category: active, owner: coordinator}
+      in-development: {category: active, owner: coordinator}
       done:    {category: done,   final: true}
     transitions:
-      start:  {from: new, to: started, restrict: [coordinator, human], actions: [branch.create, worktree.create]}
-      finish: {from: started, to: done, restrict: [coordinator, human], actions: [worktree.remove]}
+      start:  {from: new, to: in-development, restrict: [coordinator, human], actions: [branch.create, worktree.create]}
+      finish: {from: in-development, to: done, restrict: [coordinator, human], actions: [worktree.remove]}
