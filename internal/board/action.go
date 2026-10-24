@@ -113,8 +113,8 @@ func applyActionResult(t *Task, r ActionRan) {
 	}
 }
 
-// runAction runs the action named name for task t and times it. to is the
-// transition's target status. An action that [Project.actionKnown] does not
+// runAction runs the action named name for task t and times it. tr is the
+// transition that the action belongs to. An action that [Project.actionKnown] does not
 // know fails with [ErrNotImplemented].
 func (p *Project) runAction(a Actor, t *Task, name string, tr profile.Transition) (ActionRan, []actionExtra, error) {
 	start := time.Now()
