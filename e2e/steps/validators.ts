@@ -97,12 +97,20 @@ When('checks\\/dotfiles.sh runs on the branch', async ({ world }) => {
 });
 
 When('the branch also changes a file bad.sh with a syntax error', async ({ world }) => {
+  await commitBrokenScript(world, 'bad.sh');
+});
+
+When('the branch also changes a file {string} with a syntax error', async ({ world }, name: string) => {
+  await commitBrokenScript(world, name);
+});
+
+async function commitBrokenScript(world: World, name: string): Promise<void> {
   const repo = world.noted.get('repo')!;
-  await writeFile(join(repo, 'bad.sh'), 'if then\n');
-  await git(repo, 'add', 'bad.sh');
+  await writeFile(join(repo, name), 'if then\n');
+  await git(repo, 'add', name);
   await git(repo, 'commit', '-q', '-m', 'bad');
   await runDotfilesCheck(world);
-});
+}
 
 Then('it exits 0 and says {string}', async ({ world }, text: string) => {
   const outcome = outcomes.get(world)!;
@@ -111,7 +119,15 @@ Then('it exits 0 and says {string}', async ({ world }, text: string) => {
 });
 
 Then('checks\\/dotfiles.sh exits {int} and names bad.sh', async ({ world }, code: number) => {
+  await expectNamed(world, code, 'bad.sh');
+});
+
+Then('checks\\/dotfiles.sh exits {int} and names {string}', async ({ world }, code: number, name: string) => {
+  await expectNamed(world, code, name);
+});
+
+async function expectNamed(world: World, code: number, name: string): Promise<void> {
   const outcome = outcomes.get(world)!;
   expect(outcome.code).toBe(code);
-  expect(outcome.stdout + outcome.stderr).toContain('bad.sh');
-});
+  expect(outcome.stdout + outcome.stderr).toContain(name);
+}

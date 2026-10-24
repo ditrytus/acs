@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash
 # Check for a repository with no make check: look only at the files that the
 # branch changed against its base, each by kind. Run it in the worktree.
 base_ref=${ACS_STACKED_ON_BRANCH:-}
@@ -14,8 +14,7 @@ fail() {
   exit 1
 }
 
-files=$(git diff --name-only --diff-filter=d "$base"...HEAD)
-for f in $files; do
+while IFS= read -r -d '' f; do
   [ -f "$f" ] || continue
   count=$((count + 1))
   case $f in
@@ -35,5 +34,5 @@ for f in $files; do
       docker compose -f "$f" config -q || fail "$f"
       ;;
   esac
-done
+done < <(git diff -z --name-only --diff-filter=d "$base"...HEAD)
 echo "checked $count files"

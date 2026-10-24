@@ -42,3 +42,8 @@ Feature: A repository's own check
     Then it exits 0 and says "checked 1 files"
     When the branch also changes a file bad.sh with a syntax error
     Then checks/dotfiles.sh exits 1 and names bad.sh
+
+  Scenario: the dotfiles check reads a file name with a space
+    Given a repository with a committed broken.json and a branch that changes only good.json
+    When the branch also changes a file "sp ace.sh" with a syntax error
+    Then checks/dotfiles.sh exits 1 and names "sp ace.sh"
