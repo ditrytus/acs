@@ -28,7 +28,7 @@ Adopt: nothing. Sessions that start after the install carry the variables; runni
 
 ## PLACEHOLDER_VERSION (2026-10-24) — ACS-186: a harness run that a session starts itself is not a session
 
-A hook whose nearest harness ancestor is not the process `ACS_HARNESS_PID` names records nothing. So a `claude -p` that a session runs adds no session, turn or stop to its task, and the real session keeps its window on the chip. Rows that earlier versions recorded stay in the log.
+A hook whose nearest harness ancestor is not the process `ACS_HARNESS_PID` names, when that process is a further ancestor, records nothing. So a `claude -p` that a session runs adds no session, turn or stop to its task, and the real session keeps its window on the chip. Rows that earlier versions recorded stay in the log.
 
 Adopt: nothing.
 
