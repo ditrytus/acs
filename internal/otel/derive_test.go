@@ -90,8 +90,8 @@ func attr(s Span, key string) (attribute.Value, bool) {
 func wantAttr(t *testing.T, s Span, key, want string) {
 	t.Helper()
 	v, ok := attr(s, key)
-	if !ok || v.Emit() != want {
-		t.Errorf("span %s attribute %s = %q (present %v), want %q", s.Name, key, v.Emit(), ok, want)
+	if !ok || v.String() != want {
+		t.Errorf("span %s attribute %s = %q (present %v), want %q", s.Name, key, v.String(), ok, want)
 	}
 }
 
@@ -195,7 +195,7 @@ func TestDeriveEventsAndLinksLandOnTheStay(t *testing.T) {
 		if link.TraceID != TraceID("demo", "D-1") {
 			t.Errorf("link %d points to the wrong trace", i)
 		}
-		if v := link.Attrs[0].Value.Emit(); v != want[i] {
+		if v := link.Attrs[0].Value.String(); v != want[i] {
 			t.Errorf("link %d is %q, want %q", i, v, want[i])
 		}
 	}
