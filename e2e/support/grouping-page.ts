@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
 interface Rect {
   x: number;
@@ -41,8 +41,12 @@ export class GroupingPage {
     );
   }
 
+  private chip(taskId: string): Locator {
+    return this.page.locator(`.chip[data-chip-id="${taskId}"]`);
+  }
+
   private async chipRect(taskId: string): Promise<Rect | null> {
-    return this.page.locator(`.chip[data-chip-id="${taskId}"]`).boundingBox();
+    return this.chip(taskId).boundingBox();
   }
 
   private inside(inner: Rect, outer: Rect): boolean {
@@ -66,7 +70,7 @@ export class GroupingPage {
   }
 
   private async expectHolds(drawn: DrawnBox, taskIds: string[], directly: boolean): Promise<void> {
-    for (const id of taskIds) await expect(this.page.locator(`.chip[data-chip-id="${id}"]`)).toBeVisible();
+    for (const id of taskIds) await expect(this.chip(id)).toBeVisible();
     const boxes = await this.boxes();
     const box = boxes.find((b) => b.id === drawn.id) ?? drawn;
     const children = boxes.filter((b) => b.parent === box.id);

@@ -8,9 +8,9 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
-## PLACEHOLDER_VERSION (2026-10-24) — ACS-191: the refused-move scenario no longer flakes
+## PLACEHOLDER_VERSION (2026-10-24) — ACS-191: two dashboard scenarios no longer flake
 
-The scenario "a refused move shows the engine's words under the button" read the task's chip before the page had moved it into the box of the board's status, and so compared the chip with a stale status. The step now waits for the chip to show the board's status before it records the status of a click. Only the end-to-end suite changes.
+The scenarios "a refused move shows the engine's words under the button" and "grouping by status boxes the tasks by their status" read the page before it had caught up with the CLI, which moved or created the task after the page opened. The first compared the task's chip with a stale status; the second read the position of a chip that the page had not drawn yet. The steps now wait for the chip. Only the end-to-end suite changes.
 
 Adopt: nothing.
 
