@@ -32,10 +32,10 @@ func newUpBackend(p *Project) *upBackend {
 }
 
 func (u *upBackend) Start(_ context.Context, plan SpawnPlan) (StartResult, error) {
-	if plan.Title == u.failTitle {
+	if plan.Place.Legacy == u.failTitle {
 		return StartResult{}, errors.New("cmux is gone")
 	}
-	u.starts = append(u.starts, plan.Title)
+	u.starts = append(u.starts, plan.Place.Legacy)
 	u.startPlans = append(u.startPlans, plan)
 	if plan.Agent != DashboardAgent {
 		u.sessionUp(plan.Agent, plan.Env["ACS_TASK"], plan.ResumeSessionID, plan.Message)
@@ -44,12 +44,13 @@ func (u *upBackend) Start(_ context.Context, plan SpawnPlan) (StartResult, error
 	return StartResult{Ref: fmt.Sprintf("workspace:%d", 100+u.n)}, nil
 }
 
-func (u *upBackend) Close(_ context.Context, ref, _ string) (string, error) {
+func (u *upBackend) Close(_ context.Context, ref string, _ Place) (string, error) {
 	u.closes = append(u.closes, ref)
 	return CloseClosed, nil
 }
 
-func (u *upBackend) Wake(_ context.Context, _, title, message string) error {
+func (u *upBackend) Wake(_ context.Context, _ string, place Place, message string) error {
+	title := place.Legacy
 	u.wakes = append(u.wakes, title+": "+message)
 	if u.noTurn {
 		return nil
@@ -209,9 +210,9 @@ func TestUpResumesEverySessionAndWakesOnlyThoseWithWork(t *testing.T) {
 	}
 	messages := map[string]string{}
 	for _, plan := range b.startPlans {
-		messages[plan.Title] = plan.Message
+		messages[plan.Place.Legacy] = plan.Message
 		if plan.ResumeSessionID == "" {
-			t.Errorf("%s was not resumed", plan.Title)
+			t.Errorf("%s was not resumed", plan.Place.Legacy)
 		}
 	}
 	if m := messages["T-1 developer"]; !strings.HasPrefix(m, restoredMessage) || !strings.Contains(m, "T-1 is now in-progress") {

@@ -17,7 +17,7 @@ type placerBackend struct {
 	titled []PlacedRef
 }
 
-func (f *placerBackend) Titled(context.Context, string) ([]PlacedRef, error) {
+func (f *placerBackend) Titled(context.Context, Place) ([]PlacedRef, error) {
 	return f.titled, nil
 }
 

@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -78,21 +78,64 @@ func (c CmuxBackend) CallerRef() (string, bool) {
 	return ref, ref != ""
 }
 
-// Start creates a workspace at plan.Cwd titled plan.Title, and sends it the
-// command that runs plan's launcher script. cmux creates the workspace's
-// shell first and types the command in after, so the session takes a moment
-// to appear; [CmuxBackend.Confirm] allows for that. When plan.Group names a
-// group, Start resolves it first with [CmuxBackend.resolveGroup] and joins
-// the new workspace to it; any failure along the way is a warning on the
-// result, not an error: the workspace still starts, ungrouped.
+// Start opens the session that plan describes as a tab of its place's
+// workspace, and creates the workspace first when none carries the title.
+//
+// A new workspace is made at plan.Cwd with plan.Place's workspace title and
+// plan.Description, and its first terminal runs the session. For an existing
+// workspace Start brings its description up to plan.Description, then opens
+// the session as a new terminal tab. Either way the tab is renamed to the
+// agent type, and runs "cd <cwd> && sh <launcher>", so that it does not
+// depend on where cmux starts a new tab. cmux types the command in after it
+// creates the shell, so the session takes a moment to appear;
+// [CmuxBackend.Confirm] allows for that.
+//
+// When plan.Group names a group, Start resolves it first with
+// [CmuxBackend.resolveGroup] and joins a new workspace to it; any failure
+// along the way is a warning on the result, not an error: the session still
+// starts, ungrouped. The result's Ref names the workspace and the tab, as
+// [cmuxRef] builds it.
 func (c CmuxBackend) Start(ctx context.Context, plan SpawnPlan) (StartResult, error) {
-	groupRef, group, warning := c.resolveGroup(ctx, plan)
+	listing, err := c.listWorkspacesJSON(ctx)
+	if err != nil {
+		return StartResult{}, err
+	}
+	command := "cd " + shQuote(plan.Cwd) + " && sh " + shQuote(plan.ScriptFile)
 
+	if row, ok := listing.byPlace(plan.Place); ok {
+		if row.CustomTitle != plan.Place.Workspace {
+			if _, err := c.run(ctx, "workspace-action", "--action", "rename", "--workspace", row.Ref, "--title", plan.Place.Workspace); err != nil {
+				return StartResult{}, err
+			}
+		}
+		if plan.Description != "" && row.Description != plan.Description {
+			if _, err := c.run(ctx, "workspace-action", "--action", "set-description", "--workspace", row.Ref, "--description", plan.Description); err != nil {
+				return StartResult{}, err
+			}
+		}
+		out, err := c.run(ctx, "new-surface", "--type", "terminal", "--workspace", row.Ref, "--command", command, "--focus", "false")
+		if err != nil {
+			return StartResult{}, err
+		}
+		surface, ok := cmuxFirstRef(out, "surface:")
+		if !ok {
+			return StartResult{}, fmt.Errorf("cmux new-surface: unexpected output %q", out)
+		}
+		if err := c.renameTab(ctx, row.Ref, surface, plan.Place.Tab); err != nil {
+			return StartResult{}, err
+		}
+		return StartResult{Ref: cmuxRef(row.Ref, surface)}, nil
+	}
+
+	groupRef, group, warning := c.resolveGroup(ctx, plan)
 	args := []string{"new-workspace",
-		"--name", plan.Title,
+		"--name", plan.Place.Workspace,
 		"--cwd", plan.Cwd,
 		"--focus", "false",
-		"--command", "sh " + shQuote(plan.ScriptFile),
+		"--command", command,
+	}
+	if plan.Description != "" {
+		args = append(args, "--description", plan.Description)
 	}
 	if groupRef != "" {
 		args = append(args, "--group", groupRef, "--group-placement", "end")
@@ -110,22 +153,164 @@ func (c CmuxBackend) Start(ctx context.Context, plan SpawnPlan) (StartResult, er
 			warning = strings.TrimSpace(warning + " could not place the workspace at its old position: " + err.Error())
 		}
 	}
-	return StartResult{Ref: ref, Group: group, Warning: warning}, nil
+	tabs, err := c.tabs(ctx, ref)
+	if err != nil {
+		return StartResult{}, err
+	}
+	if len(tabs) == 0 {
+		return StartResult{}, fmt.Errorf("cmux new-workspace: workspace %s has no tab", ref)
+	}
+	if err := c.renameTab(ctx, ref, tabs[0].Ref, plan.Place.Tab); err != nil {
+		return StartResult{}, err
+	}
+	return StartResult{Ref: cmuxRef(ref, tabs[0].Ref), Group: group, Warning: warning}, nil
 }
 
-// Titled lists every workspace that carries title, in listing order, with
-// its place counted from 1. After a restart of cmux one title can name more
+// renameTab gives the tab surface of workspace the name title.
+func (c CmuxBackend) renameTab(ctx context.Context, workspace, surface, title string) error {
+	_, err := c.run(ctx, "rename-tab", "--workspace", workspace, "--surface", surface, "--title", title)
+	return err
+}
+
+// cmuxFirstRef returns the first word of out that starts with prefix: the
+// reference that an "OK surface:3 pane:2 workspace:1" answer names.
+func cmuxFirstRef(out, prefix string) (string, bool) {
+	for _, w := range strings.Fields(out) {
+		if strings.HasPrefix(w, prefix) {
+			return w, true
+		}
+	}
+	return "", false
+}
+
+// cmuxRef joins a workspace reference and a tab reference into the one
+// reference that the log records for a session: "workspace:12/surface:30".
+// [splitCmuxRef] undoes it.
+func cmuxRef(workspace, surface string) string {
+	if surface == "" {
+		return workspace
+	}
+	return workspace + "/" + surface
+}
+
+// splitCmuxRef returns the workspace and the tab of a reference. The tab is
+// "" for a plain workspace reference: a session that was a workspace of its
+// own, or the caller's [CmuxBackend.CallerRef].
+func splitCmuxRef(ref string) (workspace, surface string) {
+	workspace, surface, _ = strings.Cut(ref, "/")
+	return workspace, surface
+}
+
+// A cmuxSeat is where a session sits in cmux: a tab of its place's
+// workspace, or a workspace that still carries the session's old title and
+// holds the session alone, with no tab of its own to name.
+type cmuxSeat struct {
+	Workspace string
+	Surface   string // "" for a workspace in the old shape
+	Position  int    // the workspace's place, counted from 1
+	Tabs      int    // how many tabs the workspace has, 1 in the old shape
+}
+
+// ref returns the reference that the log records for s.
+func (s cmuxSeat) ref() string { return cmuxRef(s.Workspace, s.Surface) }
+
+// target returns the flags that select s in a cmux command.
+func (s cmuxSeat) target() []string {
+	if s.Surface == "" {
+		return []string{"--workspace", s.Workspace}
+	}
+	return []string{"--workspace", s.Workspace, "--surface", s.Surface}
+}
+
+// A cmuxTab is one row of `cmux list-pane-surfaces --json`.
+type cmuxTab struct {
+	Ref   string `json:"ref"`
+	Title string `json:"title"`
+}
+
+// tabs lists the tabs of workspace.
+func (c CmuxBackend) tabs(ctx context.Context, workspace string) ([]cmuxTab, error) {
+	out, err := c.run(ctx, "list-pane-surfaces", "--workspace", workspace, "--json")
+	if err != nil {
+		return nil, err
+	}
+	var parsed struct {
+		Surfaces []cmuxTab `json:"surfaces"`
+	}
+	if err := json.Unmarshal([]byte(out), &parsed); err != nil {
+		return nil, fmt.Errorf("list-pane-surfaces --json: %w", err)
+	}
+	return parsed.Surfaces, nil
+}
+
+// seats lists every seat of place, in listing order: the tabs named
+// place.Tab in each workspace titled place.Workspace, then each workspace
+// that carries place.Legacy. After a restart of cmux one title can name more
 // than one workspace.
-func (c CmuxBackend) Titled(ctx context.Context, title string) ([]PlacedRef, error) {
+func (c CmuxBackend) seats(ctx context.Context, place Place) ([]cmuxSeat, error) {
 	listing, err := c.listWorkspacesJSON(ctx)
 	if err != nil {
 		return nil, err
 	}
-	var out []PlacedRef
+	var out []cmuxSeat
 	for _, w := range listing.Workspaces {
-		if titleMatches(w.CustomTitle, title) {
-			out = append(out, PlacedRef{Ref: w.Ref, Position: w.Index + 1})
+		switch {
+		case workspaceOf(w.CustomTitle, place):
+			tabs, err := c.tabs(ctx, w.Ref)
+			if err != nil {
+				return nil, err
+			}
+			for _, t := range tabs {
+				if t.Title == place.Tab {
+					out = append(out, cmuxSeat{Workspace: w.Ref, Surface: t.Ref, Position: w.Index + 1, Tabs: len(tabs)})
+				}
+			}
+		case place.Legacy != "" && titleMatches(w.CustomTitle, place.Legacy):
+			out = append(out, cmuxSeat{Workspace: w.Ref, Position: w.Index + 1, Tabs: 1})
 		}
+	}
+	return out, nil
+}
+
+// seatOf returns the one seat of place that ref names. When ref's workspace
+// holds a seat of place, only the seats of that workspace count; otherwise
+// ref is stale — cmux reuses a closed workspace's number, and a restart
+// renumbers every workspace — and every seat of place counts. No seat is
+// [ErrNotThisSession], and more than one is too, rather than a guess between
+// them.
+func (c CmuxBackend) seatOf(ctx context.Context, ref string, place Place) (cmuxSeat, error) {
+	seats, err := c.seats(ctx, place)
+	if err != nil {
+		return cmuxSeat{}, err
+	}
+	workspace, _ := splitCmuxRef(ref)
+	if own := slices.DeleteFunc(slices.Clone(seats), func(s cmuxSeat) bool { return s.Workspace != workspace }); len(own) > 0 {
+		seats = own
+	}
+	switch len(seats) {
+	case 0:
+		return cmuxSeat{}, fmt.Errorf("%w: no tab %q in a workspace titled %q", ErrNotThisSession, place.Tab, place.Workspace)
+	case 1:
+		return seats[0], nil
+	}
+	refs := make([]string, len(seats))
+	for i, s := range seats {
+		refs[i] = s.ref()
+	}
+	return cmuxSeat{}, fmt.Errorf("%w: %q titles more than one tab (%s)", ErrNotThisSession, place, strings.Join(refs, ", "))
+}
+
+// Titled lists every seat of place, in listing order, with the place of its
+// workspace counted from 1. A session in the old shape sits in a workspace
+// of its own, so the new workspace of its replacement starts at that place.
+func (c CmuxBackend) Titled(ctx context.Context, place Place) ([]PlacedRef, error) {
+	seats, err := c.seats(ctx, place)
+	if err != nil {
+		return nil, err
+	}
+	var out []PlacedRef
+	for _, s := range seats {
+		out = append(out, PlacedRef{Ref: s.ref(), Position: s.Position})
 	}
 	return out, nil
 }
@@ -151,7 +336,7 @@ func (c CmuxBackend) resolveGroup(ctx context.Context, plan SpawnPlan) (ref, gro
 	}
 	groups, err := c.listGroups(ctx)
 	if err != nil {
-		return "", "", fmt.Sprintf("could not list workspace groups (%v); starting %q ungrouped", err, plan.Title)
+		return "", "", fmt.Sprintf("could not list workspace groups (%v); starting %q ungrouped", err, plan.Place)
 	}
 	for _, g := range groups {
 		if g.Name == plan.Group {
@@ -159,11 +344,11 @@ func (c CmuxBackend) resolveGroup(ctx context.Context, plan SpawnPlan) (ref, gro
 		}
 	}
 	if plan.Anchor == "" {
-		return "", "", fmt.Sprintf("no workspace group %q, and no anchor to create one from; starting %q ungrouped", plan.Group, plan.Title)
+		return "", "", fmt.Sprintf("no workspace group %q, and no anchor to create one from; starting %q ungrouped", plan.Group, plan.Place)
 	}
 	ref, err = c.createGroup(ctx, plan.Group, plan.Anchor, plan.GroupMembers)
 	if err != nil {
-		return "", "", fmt.Sprintf("could not create workspace group %q (%v); starting %q ungrouped", plan.Group, err, plan.Title)
+		return "", "", fmt.Sprintf("could not create workspace group %q (%v); starting %q ungrouped", plan.Group, err, plan.Place)
 	}
 	return ref, plan.Group, ""
 }
@@ -209,7 +394,13 @@ func (c CmuxBackend) createGroup(ctx context.Context, name, anchor string, membe
 	if !ok {
 		return "", fmt.Errorf("workspace-group create: unexpected output %q", out)
 	}
+	added := map[string]bool{}
 	for _, member := range members {
+		member, _ = splitCmuxRef(member)
+		if added[member] {
+			continue
+		}
+		added[member] = true
 		if _, err := c.run(ctx, "workspace-group", "add", "--group", ref, "--workspace", member); err != nil {
 			return "", err
 		}
@@ -217,65 +408,41 @@ func (c CmuxBackend) createGroup(ctx context.Context, name, anchor string, membe
 	return ref, nil
 }
 
-// Find looks for a workspace titled title among the workspaces of the
-// caller's window.
-func (c CmuxBackend) Find(ctx context.Context, title string) (string, bool, error) {
-	out, err := c.run(ctx, "list-workspaces")
-	if err != nil {
+// Find looks for a session at place among the workspaces of the caller's
+// window, and returns the reference of the first seat that it finds.
+func (c CmuxBackend) Find(ctx context.Context, place Place) (string, bool, error) {
+	seats, err := c.seats(ctx, place)
+	if err != nil || len(seats) == 0 {
 		return "", false, err
 	}
-	for _, w := range parseWorkspaces(out) {
-		if w.Title == title {
-			return w.Ref, true, nil
-		}
-	}
-	return "", false, nil
+	return seats[0].ref(), true, nil
 }
 
-// Focus selects the session's own workspace, raises the window that holds
-// it (ACS-97), then activates the cmux application itself through Launch
-// Services (ACS-111). Selecting alone changes cmux's own data but leaves
-// the human looking at whatever else was frontmost. Once a real click in
-// the browser gave it the focus, macOS also refuses cmux's own request to
+// Focus selects the session's own workspace and its tab, raises the window
+// that holds it (ACS-97), then activates the cmux application itself through
+// Launch Services (ACS-111). Selecting alone changes cmux's own data but
+// leaves the human looking at whatever else was frontmost. Once a real click
+// in the browser gave it the focus, macOS also refuses cmux's own request to
 // raise itself, so focus-window alone is not enough either; "open -b" asks
 // Launch Services to activate cmux instead, which macOS grants even then.
 // --json on the select itself names the window, so the raise never needs a
 // listing of its own for that part.
 //
-// Focus asks cmux's own workspace listing first, the same one
-// [CmuxBackend.Close] reads, and follows the same fallback (ACS-137): when
-// ref's own row carries title, Focus selects ref directly. Otherwise it
-// looks title up in the same listing (see [cmuxWorkspaceListing.refsByTitle])
-// — cmux reuses a closed workspace's number, and a restart renumbers every
-// workspace, either way leaving title, not ref, as the session's actual
-// identity. One row carrying title: Focus selects that row instead of ref.
-// No row carries it: Focus refuses with [ErrNotThisSession], naming title.
-// More than one row carries it: Focus refuses the same way rather than
-// guess which one is the session's own, naming every reference it found.
-// Unlike [CmuxBackend.Close], a mismatch here is never final, so there is
-// no matching reason to guess.
+// Focus finds the session's seat with [CmuxBackend.seatOf]: ref when its
+// workspace still holds a tab named place.Tab under place.Workspace
+// (ACS-137), otherwise a lookup by place. No seat, or more than one, is
+// [ErrNotThisSession]. Unlike [CmuxBackend.Close], a mismatch here is never
+// final, so there is no reason to guess.
 //
 // On a platform with no Launch Services (anything but darwin), Focus skips
 // the activate step: the workspace still switches, only the window does
 // not come to the front on its own. See [Focuser].
-func (c CmuxBackend) Focus(ctx context.Context, ref, title string) error {
-	listing, err := c.listWorkspacesJSON(ctx)
+func (c CmuxBackend) Focus(ctx context.Context, ref string, place Place) error {
+	seat, err := c.seatOf(ctx, ref, place)
 	if err != nil {
 		return err
 	}
-	target := ref
-	if !titleMatches(listing.titleAt(ref), title) {
-		switch matches := listing.refsByTitle(title); len(matches) {
-		case 0:
-			return fmt.Errorf("%w: no workspace is titled %q", ErrNotThisSession, title)
-		case 1:
-			target = matches[0]
-		default:
-			return fmt.Errorf("%w: %q titles more than one workspace (%s)", ErrNotThisSession, title, strings.Join(matches, ", "))
-		}
-	}
-
-	out, err := c.run(ctx, "select-workspace", "--workspace", target, "--json")
+	out, err := c.run(ctx, "select-workspace", "--workspace", seat.Workspace, "--json")
 	if err != nil {
 		return err
 	}
@@ -284,6 +451,11 @@ func (c CmuxBackend) Focus(ctx context.Context, ref, title string) error {
 	}
 	if err := json.Unmarshal([]byte(out), &selected); err != nil {
 		return fmt.Errorf("select-workspace --json: %w", err)
+	}
+	if seat.Surface != "" {
+		if _, err := c.run(ctx, "focus-panel", "--panel", seat.Surface, "--workspace", seat.Workspace); err != nil {
+			return err
+		}
 	}
 	if _, err := c.run(ctx, "focus-window", "--window", selected.WindowRef); err != nil {
 		return err
@@ -304,14 +476,11 @@ func (c CmuxBackend) bundleID() string {
 	return cmuxDefaultBundleID
 }
 
-// Wake types message into ref's own workspace and submits it (ACS-140),
-// following the same title fallback [CmuxBackend.Focus] and
-// [CmuxBackend.Close] already use: when ref's own row does not carry title
-// any more — cmux renumbered it after a restart, or reused it for an
-// unrelated session — Wake looks title up in the listing instead, and
-// refuses with [ErrNotThisSession], the same way Focus does, when title
-// matches none, or more than one, of cmux's own rows, rather than typing
-// into a session it cannot confirm is the right one.
+// Wake types message into the tab of the session at place and submits it
+// (ACS-140). It finds the tab with [CmuxBackend.seatOf], so a wake never
+// reaches another tab of the same workspace, and never a session that it
+// cannot confirm is the right one: it refuses with [ErrNotThisSession] when
+// no tab, or more than one, is the session's.
 //
 // The trailing `\n` is cmux's own escape sequence for Enter (`cmux send
 // --help`), submitting the message the same way a human pressing Enter
@@ -319,55 +488,35 @@ func (c CmuxBackend) bundleID() string {
 // it for after the current turn — a live probe against a real cmux
 // workspace and a real harness session, while building this, confirmed
 // both.
-func (c CmuxBackend) Wake(ctx context.Context, ref, title, message string) error {
-	target, err := c.wakeTarget(ctx, ref, title)
+func (c CmuxBackend) Wake(ctx context.Context, ref string, place Place, message string) error {
+	seat, err := c.seatOf(ctx, ref, place)
 	if err != nil {
 		return err
 	}
-	_, err = c.run(ctx, "send", "--workspace", target, message+`\n`)
+	_, err = c.run(ctx, append(append([]string{"send"}, seat.target()...), message+`\n`)...)
 	return err
 }
 
-// wakeTarget returns the workspace that is title's own session: ref when its
-// row carries title, else the one row the listing gives title.
-func (c CmuxBackend) wakeTarget(ctx context.Context, ref, title string) (string, error) {
-	listing, err := c.listWorkspacesJSON(ctx)
-	if err != nil {
-		return "", err
-	}
-	if titleMatches(listing.titleAt(ref), title) {
-		return ref, nil
-	}
-	switch matches := listing.refsByTitle(title); len(matches) {
-	case 0:
-		return "", fmt.Errorf("%w: no workspace is titled %q", ErrNotThisSession, title)
-	case 1:
-		return matches[0], nil
-	default:
-		return "", fmt.Errorf("%w: %q titles more than one workspace (%s)", ErrNotThisSession, title, strings.Join(matches, ", "))
-	}
-}
-
 // Nudge is the second net for [CmuxBackend.Wake]: it reads the screen of
-// the workspace Wake typed into and, if the harness's input box still holds
+// the tab Wake typed into and, if the harness's input box still holds
 // message ([inputHolds]), sends a bare Enter once (`cmux send` with `\n`). A
 // message that the harness did not submit stays in the box; a submitted one
 // leaves it.
-// It resolves title the way Wake does, so it never touches a session that
-// is not title's own.
-func (c CmuxBackend) Nudge(ctx context.Context, ref, title, message string) (bool, error) {
-	target, err := c.wakeTarget(ctx, ref, title)
+// It finds the tab the way Wake does, so it never touches a session that
+// is not the session at place.
+func (c CmuxBackend) Nudge(ctx context.Context, ref string, place Place, message string) (bool, error) {
+	seat, err := c.seatOf(ctx, ref, place)
 	if err != nil {
 		return false, err
 	}
-	screen, err := c.run(ctx, "read-screen", "--workspace", target)
+	screen, err := c.run(ctx, append([]string{"read-screen"}, seat.target()...)...)
 	if err != nil {
 		return false, err
 	}
 	if !inputHolds(screen, message) {
 		return false, nil
 	}
-	if _, err := c.run(ctx, "send", "--workspace", target, `\n`); err != nil {
+	if _, err := c.run(ctx, append(append([]string{"send"}, seat.target()...), `\n`)...); err != nil {
 		return false, err
 	}
 	return true, nil
@@ -403,15 +552,20 @@ func promptHolds(rest, message string) bool {
 	return strings.HasPrefix(strings.TrimSpace(rest), string(head))
 }
 
-// Confirm reads ref's screen, retrying a few times: a workspace that was
-// just created is not always ready right away.
+// Confirm reads the screen of the tab that ref names, retrying a few times:
+// a workspace that was just created is not always ready right away.
 func (c CmuxBackend) Confirm(ctx context.Context, ref string) (bool, error) {
 	var lastErr error
 	for i := range cmuxConfirmAttempts {
 		if i > 0 {
 			time.Sleep(c.confirmDelay)
 		}
-		if _, err := c.run(ctx, "read-screen", "--workspace", ref); err == nil {
+		workspace, surface := splitCmuxRef(ref)
+		args := []string{"read-screen", "--workspace", workspace}
+		if surface != "" {
+			args = append(args, "--surface", surface)
+		}
+		if _, err := c.run(ctx, args...); err == nil {
 			return true, nil
 		} else {
 			lastErr = err
@@ -434,23 +588,25 @@ func (c CmuxBackend) Confirm(ctx context.Context, ref string) (bool, error) {
 // finish.
 var cmuxGoneMarkers = []string{"not found", "no such", "does not exist", "unknown workspace", "invalid workspace_id"}
 
-// cmuxWorkspaceListing is the shape of `cmux list-workspaces --json` that
-// [CmuxBackend.Close] and [CmuxBackend.Focus] both need: each row's own
-// reference and its custom title. A row cmux gave no custom title to comes
-// back with CustomTitle "" — a JSON null unmarshals to the field's zero
-// value, without error.
-type cmuxWorkspaceListing struct {
-	Workspaces []struct {
-		Ref         string `json:"ref"`
-		CustomTitle string `json:"custom_title"`
-		Index       int    `json:"index"`
-	} `json:"workspaces"`
+// A cmuxWorkspaceRow is one workspace of `cmux list-workspaces --json`: its
+// reference, its custom title and its description. A row cmux gave no custom
+// title to comes back with CustomTitle "" — a JSON null unmarshals to the
+// field's zero value, without error.
+type cmuxWorkspaceRow struct {
+	Ref         string `json:"ref"`
+	CustomTitle string `json:"custom_title"`
+	Description string `json:"description"`
+	Index       int    `json:"index"`
 }
 
-// listWorkspacesJSON asks cmux's own workspace listing, in JSON form —
-// unlike [parseWorkspaces]'s plain-text one, which [CmuxBackend.Find] reads
-// instead, this carries each row's custom_title separately from whatever
-// title cmux falls back to displaying for a row that has none.
+// cmuxWorkspaceListing is the shape of `cmux list-workspaces --json`.
+type cmuxWorkspaceListing struct {
+	Workspaces []cmuxWorkspaceRow `json:"workspaces"`
+}
+
+// listWorkspacesJSON asks cmux's own workspace listing, in JSON form, which
+// carries each row's custom_title separately from whatever title cmux falls
+// back to displaying for a row that has none.
 func (c CmuxBackend) listWorkspacesJSON(ctx context.Context) (cmuxWorkspaceListing, error) {
 	out, err := c.run(ctx, "list-workspaces", "--json")
 	if err != nil {
@@ -463,83 +619,76 @@ func (c CmuxBackend) listWorkspacesJSON(ctx context.Context) (cmuxWorkspaceListi
 	return listing, nil
 }
 
-// titleAt returns the custom title of l's own row for ref, "" if there is
-// no such row, or the row has none of its own.
-func (l cmuxWorkspaceListing) titleAt(ref string) string {
+// byPlace returns the first row in l that is the workspace of place; see
+// [workspaceOf].
+func (l cmuxWorkspaceListing) byPlace(place Place) (cmuxWorkspaceRow, bool) {
 	for _, w := range l.Workspaces {
-		if w.Ref == ref {
-			return w.CustomTitle
+		if workspaceOf(w.CustomTitle, place) {
+			return w, true
 		}
 	}
-	return ""
+	return cmuxWorkspaceRow{}, false
 }
 
-// refByTitle returns the reference of the first row in l whose custom title
-// is title, "" if none carries it; see [titleMatches] for how "carries it"
-// is decided. [CmuxBackend.Close] takes the first match because closing is
-// final either way, so settling on one is strictly safer than leaving a
-// stale reference marked open forever. [CmuxBackend.Focus] instead uses
-// [cmuxWorkspaceListing.refsByTitle], since raising a window has no such
-// asymmetry: it can refuse instead of guessing.
-func (l cmuxWorkspaceListing) refByTitle(title string) string {
-	matches := l.refsByTitle(title)
-	if len(matches) == 0 {
-		return ""
+// workspaceOf reports whether rowTitle is the title of place's workspace:
+// the title itself, or one that ends in place's key after a space or is
+// the key, which is the same workspace under an emoji that has since
+// changed.
+func workspaceOf(rowTitle string, place Place) bool {
+	if titleMatches(rowTitle, place.Workspace) {
+		return true
 	}
-	return matches[0]
-}
-
-// refsByTitle returns the reference of every row in l whose custom title is
-// title, in listing order; see [titleMatches] for how a match is decided.
-func (l cmuxWorkspaceListing) refsByTitle(title string) []string {
-	var matches []string
-	for _, w := range l.Workspaces {
-		if titleMatches(w.CustomTitle, title) {
-			matches = append(matches, w.Ref)
-		}
-	}
-	return matches
+	return place.Key != "" && (rowTitle == place.Key || strings.HasSuffix(rowTitle, " "+place.Key))
 }
 
 // titleMatches reports whether rowTitle, a row's own custom_title from
 // cmux's listing, is title. A row with no custom title of its own
 // (rowTitle == "") never matches, even against an empty title: a workspace
-// cmux gave no title to is never "this session's own", the one case
-// [CmuxBackend.Close] and [CmuxBackend.Focus] must both refuse to treat as
-// a match regardless of what title happens to be.
+// cmux gave no title to is never "this session's own".
 func titleMatches(rowTitle, title string) bool {
 	return rowTitle != "" && rowTitle == title
 }
 
-// Close closes ref's workspace, but only the one that still carries title.
-// It first asks [CmuxBackend.listWorkspacesJSON]: when ref's own row
-// carries title, Close closes ref directly. Otherwise — another title, no
-// title at all, or no row for ref at all — ref is not this session any
-// more, whether cmux renumbered it after a restart (ACS-104) or simply
-// reused the number for an unrelated session (ACS-107): Close looks title
-// up in the same listing instead. Finding it there, under a different
-// reference, Close closes that reference instead. Finding it nowhere,
-// Close reports [CloseGone] without ever running close-workspace on a
-// reference the listing never actually confirmed as this session's own.
+// Close closes the session at place that ref names, and only it. It picks
+// the seat with the listing: the one that ref names exactly, else a seat in
+// ref's workspace, else the first seat of place — ref is stale when cmux
+// renumbered it after a restart (ACS-104) or reused the number for an
+// unrelated session (ACS-107). With no seat anywhere, Close reports
+// [CloseGone] without running anything on a reference that the listing never
+// confirmed as this session's own.
 //
-// Once Close has settled on a reference, close-workspace can still fail
-// with cmux's own "gone" text: the listing and the close are two separate
-// calls, and the workspace can close in between. That text is classified
-// through [cmuxGoneMarkers], a second net, not the only one; any other
-// close-workspace failure is a genuine error.
-func (c CmuxBackend) Close(ctx context.Context, ref, title string) (string, error) {
-	listing, err := c.listWorkspacesJSON(ctx)
+// A tab closes with close-surface. The last tab of a workspace, and a
+// workspace in the old shape, close the whole workspace.
+//
+// Once Close has settled on a seat, the close can still fail with cmux's own
+// "gone" text: the listing and the close are separate calls, and the seat
+// can close in between. That text is classified through [cmuxGoneMarkers], a
+// second net, not the only one; any other failure is a genuine error.
+func (c CmuxBackend) Close(ctx context.Context, ref string, place Place) (string, error) {
+	seats, err := c.seats(ctx, place)
 	if err != nil {
 		return "", err
 	}
-	target := ref
-	if !titleMatches(listing.titleAt(ref), title) {
-		target = listing.refByTitle(title)
-		if target == "" {
-			return CloseGone, nil
+	if len(seats) == 0 {
+		return CloseGone, nil
+	}
+	workspace, surface := splitCmuxRef(ref)
+	seat := seats[0]
+	for _, s := range seats {
+		if s.Workspace == workspace && (s.Surface == surface || surface == "") {
+			seat = s
+			break
+		}
+		if s.Workspace == workspace {
+			seat = s
 		}
 	}
-	if _, err := c.run(ctx, "close-workspace", "--workspace", target); err != nil {
+
+	args := []string{"close-workspace", "--workspace", seat.Workspace}
+	if seat.Surface != "" && seat.Tabs > 1 {
+		args = []string{"close-surface", "--workspace", seat.Workspace, "--surface", seat.Surface}
+	}
+	if _, err := c.run(ctx, args...); err != nil {
 		msg := strings.ToLower(err.Error())
 		for _, marker := range cmuxGoneMarkers {
 			if strings.Contains(msg, marker) {
@@ -549,32 +698,4 @@ func (c CmuxBackend) Close(ctx context.Context, ref, title string) (string, erro
 		return "", err
 	}
 	return CloseClosed, nil
-}
-
-// A cmuxWorkspace is one row of `cmux list-workspaces`.
-type cmuxWorkspace struct {
-	Ref, Title string
-	Selected   bool
-}
-
-// workspaceLine matches one row of `cmux list-workspaces`:
-//
-//   - workspace:31  ACS coordinator  [selected]
-//     workspace:36  ACS architect
-//
-// The leading two characters are a selection marker ("* " or two spaces);
-// the ref and the title are each separated by exactly two spaces.
-var workspaceLine = regexp.MustCompile(`^.{2}(workspace:\d+)  (.*?)(?:  \[selected])?$`)
-
-// parseWorkspaces parses the output of `cmux list-workspaces`.
-func parseWorkspaces(out string) []cmuxWorkspace {
-	var ws []cmuxWorkspace
-	for line := range strings.SplitSeq(out, "\n") {
-		m := workspaceLine.FindStringSubmatch(line)
-		if m == nil {
-			continue
-		}
-		ws = append(ws, cmuxWorkspace{Ref: m[1], Title: m[2], Selected: strings.HasSuffix(line, "[selected]")})
-	}
-	return ws
 }

@@ -62,7 +62,8 @@ func PermissionModes() []string {
 // [Project.PlanSpawn] resolves it from a task and its profile; nothing in it
 // is derived later.
 type SpawnPlan struct {
-	Title            string // the session's human title, for example "ACS-6 developer"
+	Place            Place  // where the session lives: its workspace title and its tab name
+	Description      string // the description of the session's workspace: a task's own title, "" for the project
 	SessionName      string // the session's --name, for example "acs-acs-ACS-6-developer"
 	Agent            string // the agent type that owns the session
 	Cwd              string
@@ -168,6 +169,50 @@ func sessionTitle(taskID, agent string) string {
 	return taskID + " " + agent
 }
 
+// A Place is where a session lives in a backend that groups sessions: the
+// title of its workspace and the name of its tab. A task's sessions share
+// one workspace, each a tab named by its agent type; the project's own
+// sessions share the project's workspace. A backend with no such grouping
+// ([TerminalBackend], [NoneBackend]) ignores the place.
+type Place struct {
+	Workspace string // the workspace title, for example "🕸️ ACS-6"
+	Tab       string // the tab name: the agent type, or [DashboardAgent]
+	// Legacy is the title that a session of this place had when it was a
+	// workspace of its own, for example "ACS-6 developer". A workspace that
+	// still carries it is the session's place too, until its session ends.
+	Legacy string
+	// Key names the session's subject inside the workspace title, for
+	// example the task id "ACS-6". A workspace whose title is the key, or
+	// ends with a space and the key, is the place's workspace although its
+	// emoji differs; Start renames it.
+	Key string
+}
+
+// String returns the workspace title and the tab name, joined with a space.
+func (pl Place) String() string { return pl.Workspace + " " + pl.Tab }
+
+// taskPlace returns the [Place] of t's own session of agent: the workspace
+// "<emoji> <id>", the tab agent.
+func taskPlace(t *Task, agent string) Place {
+	return Place{
+		Workspace: TaskEmoji(t.ID, t.Labels) + " " + t.ID,
+		Tab:       agent,
+		Legacy:    sessionTitle(t.ID, agent),
+		Key:       t.ID,
+	}
+}
+
+// projectPlace returns the [Place] of the project's own session of agent:
+// the workspace "<emoji> <name>", or the name alone when the project has no
+// emoji, the tab agent.
+func (p *Project) projectPlace(agent string) Place {
+	ws := p.Config.Name
+	if p.Config.Emoji != "" {
+		ws = p.Config.Emoji + " " + ws
+	}
+	return Place{Workspace: ws, Tab: agent, Legacy: p.projectSessionTitle(agent), Key: p.Config.Name}
+}
+
 // projectSessionTitle returns the human title of the project's own session
 // of agent, for example "acs coordinator": [Project.PlanStart]'s own
 // [SpawnPlan.Title], which [Project.FocusProject] must match against, the
@@ -232,7 +277,8 @@ func (p *Project) planTaskSession(t *Task, name, cwd, permissionMode string) (Sp
 	session := fmt.Sprintf("acs-%s-%s-%s", p.Config.Name, t.ID, name)
 	promptFile := filepath.Join(p.Root, PromptDir, session+".md")
 	return SpawnPlan{
-		Title:          sessionTitle(t.ID, name),
+		Place:          taskPlace(t, name),
+		Description:    t.Title,
 		SessionName:    session,
 		Agent:          name,
 		Cwd:            cwd,
@@ -288,9 +334,9 @@ type Backend interface {
 	// Name identifies the backend, for messages, and for the events that
 	// [Project.Spawn] and [Project.agentsClose] record.
 	Name() string
-	// Find looks for a running session titled title. found is false if the
+	// Find looks for a running session at place. found is false if the
 	// backend found no match, or if it cannot search at all.
-	Find(ctx context.Context, title string) (ref string, found bool, err error)
+	Find(ctx context.Context, place Place) (ref string, found bool, err error)
 	// Start launches the session that plan describes. The reference's form
 	// is backend-specific.
 	Start(ctx context.Context, plan SpawnPlan) (StartResult, error)
@@ -300,13 +346,13 @@ type Backend interface {
 	// backend may simply have no way to check.
 	Confirm(ctx context.Context, ref string) (confirmed bool, err error)
 	// Close closes ref's session, for agents.close, but only when ref still
-	// names it: a backend that can tell verifies ref against title first
+	// names it: a backend that can tell verifies ref against place first
 	// (see [CmuxBackend.Close]), rather than closing whatever session a
 	// reused reference now belongs to. A backend with no way to verify
-	// ignores title and answers as it always did. result is one of
+	// ignores place and answers as it always did. result is one of
 	// [CloseClosed], [CloseGone] or [CloseCannotClose]; none of the three is
 	// itself an error, only a genuine failure to ask the backend is.
-	Close(ctx context.Context, ref, title string) (result string, err error)
+	Close(ctx context.Context, ref string, place Place) (result string, err error)
 	// CallerRef reports the backend's own reference for the calling
 	// process's own place (the workspace, window or session it runs
 	// inside), if it can tell at all. ok is false when it cannot: a
@@ -332,7 +378,7 @@ type Focuser interface {
 	// Focus brings the window or workspace that carries title to the
 	// front, using ref directly when it still carries title itself; see
 	// [CmuxBackend.Focus].
-	Focus(ctx context.Context, ref, title string) error
+	Focus(ctx context.Context, ref string, place Place) error
 }
 
 // A Waker is the optional part of a [Backend] that can deliver a wake
@@ -352,7 +398,7 @@ type Waker interface {
 	// still be title's own session; a backend that can verify (cmux) never
 	// types into whichever session ended up with a stale reference. See
 	// [CmuxBackend.Wake].
-	Wake(ctx context.Context, ref, title, message string) error
+	Wake(ctx context.Context, ref string, place Place, message string) error
 }
 
 // WakeNudger is a [Waker] that can also look at the session's screen: the
@@ -365,7 +411,7 @@ type WakeNudger interface {
 	// Enter and reports true. It reports false, without sending anything,
 	// when the message is not there. ref and title carry the same meaning
 	// as for [Waker.Wake].
-	Nudge(ctx context.Context, ref, title, message string) (bool, error)
+	Nudge(ctx context.Context, ref string, place Place, message string) (bool, error)
 }
 
 // ErrNoLiveSession is what [Project.Focus] returns when agent has no live
@@ -405,7 +451,7 @@ func (p *Project) Focus(ctx context.Context, t *Task, agent string) error {
 	if !ok {
 		return ErrCannotFocus
 	}
-	return f.Focus(ctx, sess.Ref, sessionTitle(t.ID, agent))
+	return f.Focus(ctx, sess.Ref, taskPlace(t, agent))
 }
 
 // FocusProject runs the backend's own focus operation for the project's own
@@ -425,7 +471,7 @@ func (p *Project) FocusProject(ctx context.Context, s *State, agent string) erro
 	if !ok {
 		return ErrCannotFocus
 	}
-	return f.Focus(ctx, sess.Ref, p.projectSessionTitle(agent))
+	return f.Focus(ctx, sess.Ref, p.projectPlace(agent))
 }
 
 // CanFocus reports whether backend implements [Focuser]: [Project.TaskView]
@@ -746,7 +792,7 @@ func (p *Project) decideAndSpawn(ctx context.Context, a Actor, b Backend, t *Tas
 		if d.Kind == sessionAlive {
 			res.Reused, res.Ref, res.Reason = true, d.Ref, d.Reason
 			if d.Ref == "" {
-				ref, _, err := b.Find(ctx, plan.Title)
+				ref, _, err := b.Find(ctx, plan.Place)
 				if err != nil {
 					return SpawnResult{}, fmt.Errorf("looking for an existing session: %w", err)
 				}
@@ -757,7 +803,7 @@ func (p *Project) decideAndSpawn(ctx context.Context, a Actor, b Backend, t *Tas
 
 		w := p.Profile.Workflows[t.Workflow]
 		if d.Kind == sessionNone && w.Statuses[t.Status].Instance == "reuse" {
-			ref, found, err := b.Find(ctx, plan.Title)
+			ref, found, err := b.Find(ctx, plan.Place)
 			if err != nil {
 				return SpawnResult{}, fmt.Errorf("looking for an existing session: %w", err)
 			}
@@ -893,7 +939,7 @@ func launcherScript(plan SpawnPlan) (string, error) {
 	}
 	launchPlan := harness.LaunchPlan{
 		SessionName:      plan.SessionName,
-		Title:            plan.Title,
+		Title:            plan.Place.Legacy,
 		Cwd:              plan.Cwd,
 		Model:            plan.Model,
 		PermissionMode:   plan.PermissionMode,

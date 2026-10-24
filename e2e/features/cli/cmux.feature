@@ -1,0 +1,74 @@
+Feature: cmux workspaces and tabs
+  In cmux a task is one workspace, each of its sessions a tab named by
+  its role, and the project's own sessions share one project workspace.
+
+  Background:
+    Given a fixture project with the e2e profile, backend cmux and a fake cmux
+    And the project's emoji is 🧭
+
+  Scenario: the first session on a task creates its workspace and its tab
+    Given a task "Dashboard: the dependency view" with the label emoji=🕸️
+    When the coordinator starts the task
+    Then cmux has a workspace titled "🕸️ <id>" with the description "Dashboard: the dependency view" in the project's group
+    And that workspace has one tab named "developer"
+    And the tab's command changes to the task's working directory before it runs the launcher
+
+  Scenario: a second session on the same task is a second tab, not a workspace
+    Given a task "Two roles" in in-development with a developer session
+    When the task is handed over and a reviewer session starts
+    Then cmux has one workspace for the task
+    And it has the tabs "developer" and "reviewer" in that order
+
+  Scenario: a dead session is reopened as a tab of the task's workspace
+    Given a task "Dead" in in-development with a developer session whose process is gone
+    When the coordinator runs acs spawn on the task
+    Then the "developer" tab was closed and a new "developer" tab opened
+    And acs spawn says "resumed"
+    And cmux still has one workspace for the task
+
+  Scenario: closing the last session closes the workspace
+    Given a task "Finishing" in rollout with a deployer session and a closed developer session
+    When the coordinator finishes the task
+    Then the "deployer" tab was closed
+    And cmux has no workspace for the task
+
+  Scenario: the project's own sessions share one workspace
+    When the human runs acs start
+    Then cmux has a workspace titled "🧭 <project name>" in the project's group
+    And it has a tab named "coordinator"
+    When the human runs acs up
+    Then that workspace has the tabs "coordinator" and "dashboard"
+    And acs up says the coordinator is alive and the dashboard is started
+
+  Scenario: a renamed task retitles its workspace's description
+    Given a task "Old title" in in-development with a developer session
+    When the human edits the task's title to "New title" with the CLI
+    And the task is handed over and a reviewer session starts
+    Then the task's workspace has the description "New title"
+
+  Scenario: a workspace in the old shape converts when its session is dead
+    Given a task "Legacy" in in-development with a developer session whose process is gone
+    And cmux has a workspace titled "<id> developer" for it, in the old shape
+    When the coordinator runs acs spawn on the task
+    Then the old workspace was closed
+    And cmux has a workspace titled "<emoji> <id>" with a "developer" tab
+
+  Scenario: a workspace in the old shape is left alone while its session is alive
+    Given a task "Legacy alive" in in-development with a developer session that is alive
+    And cmux has a workspace titled "<id> developer" for it, in the old shape
+    When the human runs acs up
+    Then no workspace was closed
+    And acs up says the session is alive
+
+  Scenario: a wake reaches the right tab
+    Given a task "Wake me" in in-development with a developer session that is alive
+    And a reviewer session on the same task that is alive
+    When the coordinator wakes the developer by sending the task back
+    Then the wake was typed into the "developer" tab and not into "reviewer"
+
+  Scenario: two tabs with the same name refuse, as two workspaces did
+    Given a task "Twins" in in-development with a developer session that is alive
+    And a reviewer session on the same task that is alive
+    And cmux has a second tab named "developer" in the task's workspace
+    When the coordinator wakes the developer by sending the task back
+    Then the wake is refused and the history names both tabs

@@ -38,7 +38,7 @@ func runOsascript(ctx context.Context, args ...string) (string, error) {
 }
 
 // Find always reports no match. See [TerminalBackend].
-func (TerminalBackend) Find(context.Context, string) (string, bool, error) {
+func (TerminalBackend) Find(context.Context, Place) (string, bool, error) {
 	return "", false, nil
 }
 
@@ -68,9 +68,9 @@ func (TerminalBackend) Confirm(context.Context, string) (bool, error) {
 // Close always reports [CloseCannotClose], never an error: a plain
 // Terminal.app window carries nothing this backend can close by reference,
 // the same reason [TerminalBackend.Find] cannot search and
-// [TerminalBackend.Confirm] cannot tell. The title is unused, for the same
+// [TerminalBackend.Confirm] cannot tell. The place is unused, for the same
 // reason.
-func (TerminalBackend) Close(context.Context, string, string) (string, error) {
+func (TerminalBackend) Close(context.Context, string, Place) (string, error) {
 	return CloseCannotClose, nil
 }
 

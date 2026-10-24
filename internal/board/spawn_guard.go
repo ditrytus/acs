@@ -21,7 +21,7 @@ type guardBackend struct{}
 func (guardBackend) Name() string { return "guard" }
 
 // Find always fails with [errRealSpawnBackendInTest].
-func (guardBackend) Find(context.Context, string) (string, bool, error) {
+func (guardBackend) Find(context.Context, Place) (string, bool, error) {
 	return "", false, errRealSpawnBackendInTest
 }
 
@@ -36,7 +36,7 @@ func (guardBackend) Confirm(context.Context, string) (bool, error) {
 }
 
 // Close always fails with [errRealSpawnBackendInTest].
-func (guardBackend) Close(context.Context, string, string) (string, error) {
+func (guardBackend) Close(context.Context, string, Place) (string, error) {
 	return "", errRealSpawnBackendInTest
 }
 

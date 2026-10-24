@@ -1,0 +1,263 @@
+import { expect } from '@playwright/test';
+import { Given, When, Then } from '../support/fixtures.ts';
+import type { World } from '../support/fixtures.ts';
+import { projectEmoji, projectName, type FakeWorkspace } from '../support/project.ts';
+
+// fill puts the task's id and emoji and the project's name into the text of
+// a step.
+async function fill(world: World, text: string): Promise<string> {
+  let out = text.replaceAll('<id>', world.current).replaceAll('<project name>', projectName);
+  if (out.includes('<emoji>')) out = out.replaceAll('<emoji>', (await world.project.show(world.current)).emoji!);
+  return out;
+}
+
+// taskWorkspaces are the workspaces of cmux that carry the task's id in
+// their title, in the new shape or in the old one.
+async function taskWorkspaces(world: World): Promise<FakeWorkspace[]> {
+  const { workspaces } = await world.project.fakeCmux();
+  return workspaces.filter((w) => w.title === world.current || w.title.endsWith(` ${world.current}`) || w.title.startsWith(`${world.current} `));
+}
+
+const tabNames = (workspace: FakeWorkspace) => workspace.surfaces.map((s) => s.title);
+
+// workspaceTitled returns the workspace of cmux with a title, and remembers it
+// as "that workspace".
+async function workspaceTitled(world: World, title: string): Promise<FakeWorkspace | undefined> {
+  const found = (await world.project.fakeCmux()).workspaces.find((w) => w.title === title);
+  if (found) world.noted.set('workspace', found.ref);
+  return found;
+}
+
+async function thatWorkspace(world: World): Promise<FakeWorkspace> {
+  const ref = world.noted.get('workspace')!;
+  const found = (await world.project.fakeCmux()).workspaces.find((w) => w.ref === ref);
+  expect(found, `workspace ${ref}`).toBeDefined();
+  return found!;
+}
+
+// rememberTabs notes the tabs of the task before a step closes some of them.
+async function rememberTabs(world: World): Promise<void> {
+  const tabs: Record<string, string[]> = {};
+  for (const w of await taskWorkspaces(world)) for (const s of w.surfaces) (tabs[s.title] ??= []).push(s.ref);
+  world.noted.set('tabs', JSON.stringify(tabs));
+}
+
+async function startTask(world: World, title: string, labels: string[] = []): Promise<void> {
+  const id = await world.project.createTask(title, { type: 'session', labels });
+  world.remember(title, id);
+  await world.project.acsAs('coordinator', id, 'move', id, 'in-development');
+}
+
+// endSession makes the session of agent on the task one whose process is
+// gone.
+async function endSession(world: World, agent: string): Promise<void> {
+  const pid = world.project.runProcess();
+  await world.project.recordSessionStart(agent, world.current, pid);
+  await world.project.killProcess(pid);
+}
+
+Given('a fixture project with the e2e profile, backend cmux and a fake cmux', async ({ world }) => {
+  await world.project.useFakeCmux();
+});
+
+Given("the project's emoji is {word}", async ({ world }, emoji: string) => {
+  expect(emoji).toBe(projectEmoji);
+});
+
+Given('a task {string} in in-development with a developer session whose process is gone', async ({ world }, title: string) => {
+  await startTask(world, title);
+  await endSession(world, 'developer');
+});
+
+Given('a task {string} in in-development with a developer session that is alive', async ({ world }, title: string) => {
+  await startTask(world, title);
+  await world.project.recordSessionStart('developer', world.current, world.project.runProcess());
+  await world.project.recordTurnStart('developer', world.current, 'go');
+});
+
+Given('a reviewer session on the same task that is alive', async ({ world }) => {
+  await world.project.acs('move', world.current, 'in-review');
+  await world.project.recordSessionStart('reviewer', world.current, world.project.runProcess());
+  await world.project.recordTurnStart('reviewer', world.current, 'go');
+});
+
+Given('a task {string} in rollout with a deployer session and a closed developer session', async ({ world }, title: string) => {
+  await startTask(world, title);
+  await world.project.acsAs('coordinator', world.current, 'move', world.current, 'rollout');
+});
+
+Given('cmux has a workspace titled {string} for it, in the old shape', async ({ world }, title: string) => {
+  const oldTitle = await fill(world, title);
+  const before = await taskWorkspaces(world);
+  expect(before).toHaveLength(1);
+  world.noted.set('old workspace', before[0].ref);
+  await world.project.editFakeCmux((state) => {
+    const w = state.workspaces.find((x) => x.ref === before[0].ref)!;
+    w.title = oldTitle;
+    w.description = '';
+  });
+});
+
+Given("cmux has a second tab named {string} in the task's workspace", async ({ world }, name: string) => {
+  const [workspace] = await taskWorkspaces(world);
+  await world.project.editFakeCmux((state) => {
+    state.workspaces.find((x) => x.ref === workspace.ref)!.surfaces.push({ ref: 'surface:9999', title: name, command: '', selected: false, screen: '' });
+  });
+});
+
+When('the coordinator starts the task', async ({ world }) => {
+  await world.project.acsAs('coordinator', world.current, 'move', world.current, 'in-development');
+});
+
+When('the task is handed over and a reviewer session starts', async ({ world }) => {
+  await world.project.acs('move', world.current, 'in-review');
+});
+
+When('the coordinator runs acs spawn on the task', async ({ world }) => {
+  await rememberTabs(world);
+  let finished = false;
+  const count = await world.project.tabsOpened();
+  const pending = world.project.acsAs('coordinator', world.current, 'spawn', world.current).finally(() => (finished = true));
+  const [{ stdout, stderr }] = await Promise.all([pending, world.project.confirmStart('developer', world.current, count, () => finished)]);
+  world.noted.set('output', stdout + stderr);
+});
+
+When('the coordinator finishes the task', async ({ world }) => {
+  await rememberTabs(world);
+  await world.project.acsAs('coordinator', world.current, 'move', world.current, 'done');
+});
+
+When('the human runs acs start', async ({ world }) => {
+  await world.project.acs('start', 'coordinator');
+});
+
+When('the human runs acs up', async ({ world }) => {
+  const { stdout } = await world.project.acs('up');
+  world.noted.set('up', stdout);
+});
+
+When("the human edits the task's title to {string} with the CLI", async ({ world }, title: string) => {
+  await world.project.acs('edit', world.current, '--title', title);
+});
+
+When('the coordinator wakes the developer by sending the task back', async ({ world }) => {
+  let finished = false;
+  const pending = world.project.acsAs('coordinator', world.current, 'move', world.current, 'in-development').finally(() => (finished = true));
+  const delivered = world.project.confirmWake('developer', world.current, () => finished);
+  await Promise.all([pending, delivered]);
+});
+
+Then('cmux has a workspace titled {string} with the description {string} in the project\'s group', async ({ world }, title: string, description: string) => {
+  const workspace = await workspaceTitled(world, await fill(world, title));
+  expect(workspace, 'a workspace with that title').toBeDefined();
+  expect(workspace!.description).toBe(description);
+  const group = (await world.project.fakeCmux()).groups.find((g) => g.name === projectName)!;
+  expect(group.members).toContain(workspace!.ref);
+});
+
+Then('cmux has a workspace titled {string} in the project\'s group', async ({ world }, title: string) => {
+  const workspace = await workspaceTitled(world, await fill(world, title));
+  expect(workspace, 'a workspace with that title').toBeDefined();
+  const group = (await world.project.fakeCmux()).groups.find((g) => g.name === projectName)!;
+  expect(group.members).toContain(workspace!.ref);
+});
+
+Then('that workspace has one tab named {string}', async ({ world }, name: string) => {
+  expect(tabNames(await thatWorkspace(world))).toEqual([name]);
+});
+
+Then('it has a tab named {string}', async ({ world }, name: string) => {
+  expect(tabNames(await thatWorkspace(world))).toContain(name);
+});
+
+Then('that workspace has the tabs {string} and {string}', async ({ world }, first: string, second: string) => {
+  expect(tabNames(await thatWorkspace(world))).toEqual([first, second]);
+});
+
+Then("the tab's command changes to the task's working directory before it runs the launcher", async ({ world }) => {
+  const [tab] = (await thatWorkspace(world)).surfaces;
+  expect(tab.command).toMatch(new RegExp(`^cd '${world.project.dir}' && sh '[^']+\\.sh'$`));
+});
+
+Then('cmux has one workspace for the task', async ({ world }) => {
+  expect(await taskWorkspaces(world)).toHaveLength(1);
+});
+
+Then('cmux still has one workspace for the task', async ({ world }) => {
+  expect(await taskWorkspaces(world)).toHaveLength(1);
+});
+
+Then('cmux has no workspace for the task', async ({ world }) => {
+  expect(await taskWorkspaces(world)).toHaveLength(0);
+});
+
+Then('it has the tabs {string} and {string} in that order', async ({ world }, first: string, second: string) => {
+  const [workspace] = await taskWorkspaces(world);
+  expect(tabNames(workspace)).toEqual([first, second]);
+});
+
+Then('the {string} tab was closed and a new {string} tab opened', async ({ world }, closed: string, opened: string) => {
+  const before: string[] = JSON.parse(world.noted.get('tabs')!)[closed];
+  const now = (await taskWorkspaces(world)).flatMap((w) => w.surfaces);
+  expect(now.filter((s) => before.includes(s.ref))).toEqual([]);
+  expect(now.filter((s) => s.title === opened)).toHaveLength(1);
+});
+
+Then('the {string} tab was closed', async ({ world }, name: string) => {
+  const before: string[] = JSON.parse(world.noted.get('tabs')!)[name];
+  expect(before).toHaveLength(1);
+  const now = (await world.project.fakeCmux()).workspaces.flatMap((w) => w.surfaces);
+  expect(now.map((s) => s.ref)).not.toContain(before[0]);
+});
+
+Then('acs spawn says {string}', async ({ world }, text: string) => {
+  expect(world.noted.get('output')).toContain(text);
+});
+
+Then("the task's workspace has the description {string}", async ({ world }, description: string) => {
+  const [workspace] = await taskWorkspaces(world);
+  expect(workspace.description).toBe(description);
+});
+
+Then('the old workspace was closed', async ({ world }) => {
+  const { workspaces } = await world.project.fakeCmux();
+  expect(workspaces.map((w) => w.ref)).not.toContain(world.noted.get('old workspace'));
+});
+
+Then('cmux has a workspace titled {string} with a {string} tab', async ({ world }, title: string, tab: string) => {
+  const workspace = await workspaceTitled(world, await fill(world, title));
+  expect(workspace, 'a workspace with that title').toBeDefined();
+  expect(tabNames(workspace!)).toContain(tab);
+});
+
+Then('no workspace was closed', async ({ world }) => {
+  const closes = (await world.project.cmuxCalls()).filter(([command]) => command.startsWith('close-'));
+  expect(closes).toEqual([]);
+});
+
+Then('acs up says the session is alive', async ({ world }) => {
+  expect(world.noted.get('up')).toMatch(new RegExp(`${world.current} developer: alive`));
+});
+
+Then('acs up says the coordinator is alive and the dashboard is started', async ({ world }) => {
+  const up = world.noted.get('up')!;
+  expect(up).toMatch(/^coordinator: alive/m);
+  expect(up).toMatch(/^dashboard: started fresh/m);
+});
+
+Then('the wake was typed into the {string} tab and not into {string}', async ({ world }, typed: string, other: string) => {
+  const [workspace] = await taskWorkspaces(world);
+  const ref = (name: string) => workspace.surfaces.find((s) => s.title === name)!.ref;
+  const sends = (await world.project.cmuxCalls()).filter(([command]) => command === 'send');
+  const targets = sends.map((call) => call[call.indexOf('--surface') + 1]);
+  expect(targets).toContain(ref(typed));
+  expect(targets).not.toContain(ref(other));
+});
+
+Then('the wake is refused and the history names both tabs', async ({ world }) => {
+  const summaries = (await world.project.summaries(world.current)).join('\n');
+  const [workspace] = await taskWorkspaces(world);
+  for (const tab of workspace.surfaces.filter((s) => s.title === 'developer')) expect(summaries).toContain(tab.ref);
+  const sends = (await world.project.cmuxCalls()).filter(([command]) => command === 'send');
+  expect(sends).toEqual([]);
+});

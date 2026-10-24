@@ -16,8 +16,8 @@ type fakeFocusBackend struct {
 	focusErr    error
 }
 
-func (f *fakeFocusBackend) Focus(_ context.Context, ref, title string) error {
-	f.focusCalled, f.focusRef, f.focusTitle = true, ref, title
+func (f *fakeFocusBackend) Focus(_ context.Context, ref string, place Place) error {
+	f.focusCalled, f.focusRef, f.focusTitle = true, ref, place.Legacy
 	return f.focusErr
 }
 

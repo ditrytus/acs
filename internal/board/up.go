@@ -315,13 +315,13 @@ func (p *Project) freshReason(d sessionDecision) string {
 // upWake types message into the live session of m, which the backend resumed and
 // nobody woke, and waits for the turn that it starts.
 func (p *Project) upWake(ctx context.Context, b Backend, m upMember, t *Task, d sessionDecision, message string) (string, error) {
-	title := p.projectSessionTitle(m.agent)
+	place := p.projectPlace(m.agent)
 	if t != nil {
-		title = sessionTitle(t.ID, m.agent)
+		place = taskPlace(t, m.agent)
 	}
 	ref := d.Ref
 	if ref == "" {
-		found, ok, err := b.Find(ctx, title)
+		found, ok, err := b.Find(ctx, place)
 		if err != nil {
 			return "", fmt.Errorf("looking for the session: %w", err)
 		}
@@ -330,7 +330,7 @@ func (p *Project) upWake(ctx context.Context, b Backend, m upMember, t *Task, d 
 		}
 		ref = found
 	}
-	seen, err := p.deliverWake(b, ref, title, m.agent, m.task, message)
+	seen, err := p.deliverWake(b, ref, place, m.agent, m.task, message)
 	switch {
 	case err != nil:
 		return "", err
@@ -363,21 +363,21 @@ func (p *Project) upDashboard(ctx context.Context, b Backend, d UpDashboard, dry
 }
 
 func (p *Project) startDashboard(ctx context.Context, b Backend, d UpDashboard) error {
-	title := p.projectSessionTitle(DashboardAgent)
+	place := p.projectPlace(DashboardAgent)
 	if placer, ok := b.(Placer); ok {
-		titled, err := placer.Titled(ctx, title)
+		titled, err := placer.Titled(ctx, place)
 		if err != nil {
 			return fmt.Errorf("looking for the dashboard's window: %w", err)
 		}
 		for _, w := range titled {
-			if _, err := b.Close(ctx, w.Ref, title); err != nil {
+			if _, err := b.Close(ctx, w.Ref, place); err != nil {
 				return fmt.Errorf("closing the dashboard's window %s: %w", w.Ref, err)
 			}
 		}
-	} else if ref, found, err := b.Find(ctx, title); err != nil {
+	} else if ref, found, err := b.Find(ctx, place); err != nil {
 		return fmt.Errorf("looking for the dashboard's window: %w", err)
 	} else if found {
-		if _, err := b.Close(ctx, ref, title); err != nil {
+		if _, err := b.Close(ctx, ref, place); err != nil {
 			return fmt.Errorf("closing the dashboard's window %s: %w", ref, err)
 		}
 	}
@@ -398,7 +398,7 @@ func (p *Project) startDashboard(ctx context.Context, b Backend, d UpDashboard) 
 	if err := ensureIgnored(p.Root, PromptDir); err != nil {
 		return err
 	}
-	plan := SpawnPlan{Title: title, SessionName: name, Agent: DashboardAgent, Cwd: p.Root, ScriptFile: script}
+	plan := SpawnPlan{Place: place, SessionName: name, Agent: DashboardAgent, Cwd: p.Root, ScriptFile: script}
 	plan.Group, plan.Anchor, plan.GroupMembers = p.groupPlan(b, s)
 	_, err = b.Start(ctx, plan)
 	return err

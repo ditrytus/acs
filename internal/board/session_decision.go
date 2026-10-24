@@ -248,7 +248,7 @@ type PlacedRef struct {
 // no places does not, and [Project.retireDead] closes the one reference that
 // the log has.
 type Placer interface {
-	Titled(ctx context.Context, title string) ([]PlacedRef, error)
+	Titled(ctx context.Context, place Place) ([]PlacedRef, error)
 }
 
 // retireDead ends a dead session in the log and closes its windows, before
@@ -263,12 +263,12 @@ func (p *Project) retireDead(ctx context.Context, a Actor, b Backend, subject st
 	position := 0
 	seen := map[string]bool{}
 	if placer, ok := b.(Placer); ok {
-		titled, err := placer.Titled(ctx, plan.Title)
+		titled, err := placer.Titled(ctx, plan.Place)
 		if err != nil {
 			return 0, fmt.Errorf("looking for %s's windows: %w", plan.Agent, err)
 		}
 		for _, w := range titled {
-			result, err := b.Close(ctx, w.Ref, plan.Title)
+			result, err := b.Close(ctx, w.Ref, plan.Place)
 			if err != nil {
 				return 0, fmt.Errorf("closing %s's window %s: %w", plan.Agent, w.Ref, err)
 			}
@@ -280,7 +280,7 @@ func (p *Project) retireDead(ctx context.Context, a Actor, b Backend, subject st
 		}
 	}
 	if d.Ref != "" && !seen[d.Ref] {
-		result, err := b.Close(ctx, d.Ref, plan.Title)
+		result, err := b.Close(ctx, d.Ref, plan.Place)
 		if err != nil {
 			return 0, fmt.Errorf("closing %s's session %s: %w", plan.Agent, d.Ref, err)
 		}
@@ -409,7 +409,7 @@ func (p *Project) launch(ctx context.Context, a Actor, b Backend, subject string
 // closeFailedResume closes the window of a resume that did not come up and
 // records it.
 func (p *Project) closeFailedResume(ctx context.Context, a Actor, b Backend, subject string, plan SpawnPlan, res SpawnResult) error {
-	result, err := b.Close(ctx, res.Ref, plan.Title)
+	result, err := b.Close(ctx, res.Ref, plan.Place)
 	if err != nil {
 		return fmt.Errorf("closing %s's window %s, whose resume did not come up: %w", plan.Agent, res.Ref, err)
 	}
