@@ -441,6 +441,9 @@ func (p *Project) selectTransition(w *profile.Workflow, t *Task, m Move, a Actor
 		if triggered := triggeredBetween(w, t.Status, m.To); len(triggered) > 0 {
 			return profile.Transition{}, fmt.Errorf("%s is in %s: %s", t.ID, t.Status, triggerOnlyReason(triggered[0]))
 		}
+		if hint := InterruptHint(w, t); hint != "" {
+			return profile.Transition{}, fmt.Errorf("%s %s", t.ID, hint)
+		}
 		return profile.Transition{}, fmt.Errorf("%s is in %s, and the workflow has no transition to %s (possible: %s)",
 			t.ID, t.Status, m.To, strings.Join(targets(w.From(t.Status)), ", "))
 	}
@@ -455,6 +458,24 @@ func (p *Project) selectTransition(w *profile.Workflow, t *Task, m Move, a Actor
 		return tr, nil
 	}
 	return profile.Transition{}, firstErr
+}
+
+// InterruptHint says how a task in a decision or task interrupt leaves it,
+// to follow the task's ID in a sentence. It returns "" for a task in any
+// other status.
+func InterruptHint(w *profile.Workflow, t *Task) string {
+	st, ok := w.Statuses[t.Status]
+	if !ok {
+		return ""
+	}
+	switch st.Interrupt {
+	case profile.InterruptDecision:
+		return fmt.Sprintf("is waiting on a decision (%s): answer it first with acs answer %s \"<text>\", which returns the task to %s; then move it.",
+			t.Status, t.ID, t.ReturnTo)
+	case profile.InterruptTask:
+		return fmt.Sprintf("is waiting on %s to finish (%s); it returns on its own.", t.WaitingOn, t.Status)
+	}
+	return ""
 }
 
 // triggeredBetween returns the transitions from status from to status to
