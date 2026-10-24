@@ -454,10 +454,22 @@ func TestUpOtel(t *testing.T) {
 	}
 
 	procs = []harness.Process{{PID: 9, Args: "/bin/acs -C " + p.Root + " otel"}}
-	starts := len(b.starts)
 	if got, want := last(opts), "otel: alive"; got != want {
 		t.Errorf("running: %q, want %q", got, want)
 	}
+	if err := p.WriteOtelPID(77); err != nil {
+		t.Fatal(err)
+	}
+	procs = []harness.Process{{PID: 77, Args: "/bin/acs otel"}}
+	if got, want := last(opts), "otel: alive"; got != want {
+		t.Errorf("an exporter started by hand, with no -C, is found by its recorded pid: %q, want %q", got, want)
+	}
+	procs = []harness.Process{{PID: 77, Args: "/bin/vim otel.go"}}
+	if got, want := last(opts), "otel: started"; got != want {
+		t.Errorf("a recorded pid that another program reuses does not count: %q, want %q", got, want)
+	}
+
+	starts := len(b.starts)
 	procs = []harness.Process{{PID: 9, Args: "/bin/acs -C " + p.Root + " otel --once"}, {PID: 10, Args: "/bin/acs -C /elsewhere otel"}}
 	if got, want := last(opts), "otel: started"; got != want {
 		t.Errorf("another project's exporter, and a run of --once, do not count: %q, want %q", got, want)

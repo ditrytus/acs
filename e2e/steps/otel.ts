@@ -29,7 +29,7 @@ async function rootOf(world: World, id = world.current): Promise<ReceivedSpan> {
 }
 
 async function taskEvents(world: World): Promise<EventRecord[]> {
-  return (await world.project.events()).filter((e) => e.subject === world.current);
+  return world.project.history(world.current);
 }
 
 // stayId is the span ID of the stay in a status, which the first move into

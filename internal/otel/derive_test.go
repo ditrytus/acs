@@ -309,3 +309,25 @@ func TestDeriveIgnoresProjectEvents(t *testing.T) {
 		t.Errorf("a project session has no trace; got %v", spans)
 	}
 }
+
+func TestDeriveSessionAndTurnThatCloseAfterTheFinalMove(t *testing.T) {
+	var l log
+	l.created("D-1", board.TaskCreated{})
+	l.moved("D-1", "draft", "in-development", "start")
+	l.add(board.TypeSessionSpawned, "D-1", "human", board.SessionSpawned{Agent: "developer", Backend: "cmux", Ref: "r1"})
+	l.add(board.TypeSessionTurnStarted, "D-1", "developer", board.SessionTurnStarted{})
+	l.moved("D-1", "in-development", "done", "drop")
+	l.add(board.TypeSessionStopped, "D-1", "developer", board.SessionStopped{})
+	l.add(board.TypeSessionEnded, "D-1", "developer", board.SessionEnded{Reason: "logout"})
+
+	spans := Derive(testProject(), l.events)
+
+	session, turn := only(t, spans, "developer"), only(t, spans, "turn")
+	if turn.ParentID != session.SpanID {
+		t.Errorf("the turn is not a child of the session")
+	}
+	wantAttr(t, session, "acs.session.end", "ended:logout")
+	if turn.End.Equal(session.End) || turn.EndSeq != 6 {
+		t.Errorf("the turn must end at the stop (seq 6), got seq %d", turn.EndSeq)
+	}
+}

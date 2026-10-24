@@ -12,6 +12,43 @@ import (
 // sequence of the last event whose spans `acs otel` exported.
 const OtelCursorFile = "otel-cursor"
 
+// OtelPIDFile is the file, relative to [PromptDir], where a following
+// `acs otel` records its process ID, so that `acs up` finds an exporter that
+// was started by hand, with no -C flag.
+const OtelPIDFile = "otel.pid"
+
+func (p *Project) otelPIDPath() string {
+	return filepath.Join(p.Root, PromptDir, OtelPIDFile)
+}
+
+// WriteOtelPID records pid as the process of the following exporter.
+func (p *Project) WriteOtelPID(pid int) error {
+	if err := os.MkdirAll(filepath.Join(p.Root, PromptDir), 0o755); err != nil {
+		return err
+	}
+	if err := ensureIgnored(p.Root, PromptDir); err != nil {
+		return err
+	}
+	return os.WriteFile(p.otelPIDPath(), []byte(strconv.Itoa(pid)+"\n"), 0o644)
+}
+
+// RemoveOtelPID removes the record of the following exporter, if it is the
+// record of pid.
+func (p *Project) RemoveOtelPID(pid int) {
+	if p.readOtelPID() == pid {
+		_ = os.Remove(p.otelPIDPath())
+	}
+}
+
+func (p *Project) readOtelPID() int {
+	data, err := os.ReadFile(p.otelPIDPath())
+	if err != nil {
+		return 0
+	}
+	pid, _ := strconv.Atoi(strings.TrimSpace(string(data)))
+	return pid
+}
+
 func (p *Project) otelCursorPath() string {
 	return filepath.Join(p.Root, PromptDir, OtelCursorFile)
 }

@@ -78,7 +78,6 @@ export interface ReceivedRequest {
 // An EventRecord is one event of the project's log.
 export interface EventRecord {
   type: string;
-  subject?: string;
   time: string;
   sequence: string;
   actor?: string;
@@ -337,14 +336,17 @@ export class Project {
     return (await this.received()).filter((line): line is ReceivedSpan => line.kind === 'span');
   }
 
-  // events are the events of the project's log, oldest first.
-  async events(): Promise<EventRecord[]> {
-    const text = await readFile(join(this.dir, 'BOARD.log'), 'utf8');
-    return text
-      .split('\n')
-      .filter(Boolean)
-      .map((line) => JSON.parse(line))
-      .map((e) => ({ ...e, type: String(e.type).replace('io.github.ditrytus.acs.', '') }));
+  // history is the history of a task as `acs show` gives it, oldest first.
+  // A move carries its status names and transition, read from its summary.
+  async history(id: string): Promise<EventRecord[]> {
+    const { stdout } = await this.acs('show', id, '-o', 'json', '--history-full');
+    const entries: { sequence: number; time: string; actor: string; type: string; summary: string }[] = JSON.parse(stdout).history;
+    return entries.map((e) => {
+      const record: EventRecord = { type: e.type, time: e.time, sequence: String(e.sequence), actor: e.actor };
+      const move = e.type === 'task.moved' && e.summary.match(/\*\* (\S+) → (\S+) \(([^)]*)\)/);
+      if (move) record.data = { from: move[1], to: move[2], transition: move[3] };
+      return record;
+    });
   }
 
   // followOtel starts `acs otel` and leaves it running until the project is

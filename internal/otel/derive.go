@@ -177,6 +177,7 @@ func (t *taskTrace) status(name string) profile.Status {
 
 func (t *taskTrace) apply(e eventlog.Event) {
 	if t.closed {
+		t.applySession(e)
 		return
 	}
 	switch e.ShortType() {
@@ -245,6 +246,15 @@ func (t *taskTrace) apply(e eventlog.Event) {
 		var a board.SessionPromptAcked
 		_ = e.DecodeData(&a)
 		t.stayEvent(e, attribute.String("acs.agent", a.Agent))
+	default:
+		t.applySession(e)
+	}
+}
+
+// applySession folds the events of sessions. A session or a turn can close
+// after the task reached a final status, so these events count then too.
+func (t *taskTrace) applySession(e eventlog.Event) {
+	switch e.ShortType() {
 	case board.TypeSessionSpawned:
 		t.spawn(e)
 	case board.TypeSessionClosed:
@@ -394,9 +404,6 @@ func (t *taskTrace) closeRoot(e eventlog.Event, final string) {
 		Start: t.rootStart, End: e.Time, EndSeq: e.Seq(),
 		Attrs: attrs, Links: t.rootLinks,
 	})
-	for _, s := range t.sessions {
-		s.turn = nil
-	}
 	t.closed = true
 }
 

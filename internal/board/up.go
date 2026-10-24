@@ -439,6 +439,9 @@ func (p *Project) writeLauncher(name, body string, mode os.FileMode) (string, er
 	if err := os.MkdirAll(filepath.Dir(script), 0o755); err != nil {
 		return "", err
 	}
+	if err := os.Remove(script); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return "", err
+	}
 	if err := os.WriteFile(script, []byte(body), mode); err != nil {
 		return "", err
 	}
@@ -473,17 +476,21 @@ func (p *Project) upOtel(ctx context.Context, b Backend, o UpOtel, dry bool) UpL
 }
 
 // otelRunning reports whether an `acs otel` process that follows the log of
-// the project runs, wherever it was started. It finds the process by its
-// arguments, "-C ROOT otel", and by the launcher script, which names the
-// process before it execs.
+// the project runs, wherever it was started. It finds the process by the
+// process ID that the exporter recorded, by its arguments, "-C ROOT otel",
+// and by the launcher script, which names the process before it execs.
 func (p *Project) otelRunning() bool {
 	procs, err := p.processTable()
 	if err != nil {
 		return false
 	}
 	script := p.otelScript()
+	recorded := p.readOtelPID()
 	for _, proc := range procs {
 		f := strings.Fields(proc.Args)
+		if proc.PID == recorded && slices.Contains(f, OtelAgent) && !slices.Contains(f, "--once") {
+			return true
+		}
 		if i := slices.Index(f, "-C"); i >= 0 && i+2 < len(f) && f[i+1] == p.Root && f[i+2] == OtelAgent && !slices.Contains(f, "--once") {
 			return true
 		}

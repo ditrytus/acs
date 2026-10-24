@@ -13,6 +13,9 @@ import (
 // PollInterval is how often a following exporter looks at the log.
 const PollInterval = 500 * time.Millisecond
 
+// maxBackoff is the longest wait between two tries after a failed export.
+const maxBackoff = 30 * time.Second
+
 // batchSize is the most spans one request carries.
 const batchSize = 256
 
@@ -39,23 +42,37 @@ func Run(ctx context.Context, p *board.Project, x *Exporter, opts RunOptions) er
 			return err
 		}
 	}
+	if !opts.Once {
+		if err := p.WriteOtelPID(os.Getpid()); err != nil {
+			return err
+		}
+		defer p.RemoveOtelPID(os.Getpid())
+	}
 	cursor, err := p.ReadOtelCursor()
 	if err != nil {
 		return err
 	}
 	size := int64(-1)
+	wait, lastFailure := PollInterval, ""
 	for {
 		size, cursor, err = pass(ctx, p, x, cursor, size)
 		if opts.Once {
 			return err
 		}
-		if err != nil && ctx.Err() == nil {
-			fmt.Fprintf(opts.Out, "acs otel: %v\n", err)
+		switch {
+		case err == nil:
+			wait, lastFailure = PollInterval, ""
+		case ctx.Err() == nil:
+			if msg := err.Error(); msg != lastFailure {
+				fmt.Fprintf(opts.Out, "acs otel: %v\n", err)
+				lastFailure = msg
+			}
+			wait = min(wait*2, maxBackoff)
 		}
 		select {
 		case <-ctx.Done():
 			return nil
-		case <-time.After(PollInterval):
+		case <-time.After(wait):
 		}
 	}
 }
