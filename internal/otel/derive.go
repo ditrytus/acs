@@ -7,8 +7,6 @@
 package otel
 
 import (
-	"crypto/sha256"
-	"encoding/binary"
 	"slices"
 	"time"
 
@@ -17,17 +15,18 @@ import (
 	"github.com/ditrytus/acs/internal/board"
 	"github.com/ditrytus/acs/internal/eventlog"
 	"github.com/ditrytus/acs/internal/profile"
+	"github.com/ditrytus/acs/internal/traceid"
 )
 
 // Span kinds, as they enter the hash of a span ID. The root span and the
 // first stay of a task open at the same event, so the kind keeps their IDs
 // apart.
 const (
-	kindRoot      = "root"
-	kindStay      = "stay"
-	kindInterrupt = "interrupt"
-	kindSession   = "session"
-	kindTurn      = "turn"
+	kindRoot      = traceid.KindRoot
+	kindStay      = traceid.KindStay
+	kindInterrupt = traceid.KindInterrupt
+	kindSession   = traceid.KindSession
+	kindTurn      = traceid.KindTurn
 )
 
 // Link names for the relations between tasks.
@@ -71,18 +70,15 @@ type SpanLink struct {
 }
 
 // TraceID returns the trace ID of a task of the project called project.
-func TraceID(project, task string) [16]byte {
-	sum := sha256.Sum256([]byte(project + "/" + task))
-	return [16]byte(sum[:16])
+func TraceID(project, task string) [16]byte { return traceid.Trace(project, task) }
+
+// StayParent returns the trace ID of a task and the span ID of the stay that
+// the stay with the given ordinal.  See [traceid.StayParent].
+func StayParent(project, task string, ordinal int) (trace [16]byte, span [8]byte) {
+	return traceid.StayParent(project, task, ordinal)
 }
 
-func spanID(trace [16]byte, kind string, seq int) [8]byte {
-	h := sha256.New()
-	h.Write(trace[:])
-	h.Write([]byte(kind))
-	_ = binary.Write(h, binary.BigEndian, int64(seq))
-	return [8]byte(h.Sum(nil)[:8])
-}
+func spanID(trace [16]byte, kind string, seq int) [8]byte { return traceid.Span(trace, kind, seq) }
 
 // Derive folds the events of the project p into the spans that are closed in
 // them, ordered by the sequence of the event that closed each.
@@ -157,6 +153,7 @@ type taskTrace struct {
 	d     *deriver
 	id    string
 	trace [16]byte
+	stays int // the stays opened so far; the ordinal of the current one
 
 	typ, workflow, title string
 	priority             *int
@@ -343,9 +340,10 @@ func (t *taskTrace) linkAdded(relation string, from, to []string) {
 }
 
 func (t *taskTrace) openStay(e eventlog.Event, status string) {
+	t.stays++
 	st := t.status(status)
 	t.stay = &open{
-		id:     spanID(t.trace, kindStay, e.Seq()),
+		id:     spanID(t.trace, kindStay, t.stays),
 		parent: t.rootID,
 		name:   status,
 		start:  e.Time,

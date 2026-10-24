@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -14,6 +16,7 @@ import (
 	"github.com/ditrytus/acs/internal/harness"
 	_ "github.com/ditrytus/acs/internal/harness/claudecode" // registers the harness these tests spawn
 	"github.com/ditrytus/acs/internal/promptkind"
+	"github.com/ditrytus/acs/internal/traceid"
 )
 
 // fakeHarnessName is a harness registered only by this test file, so that
@@ -610,6 +613,7 @@ func TestSpawnConfirmFailureIsNotFatal(t *testing.T) {
 }
 
 func TestSpawnWritesThePromptAndTheLauncherScript(t *testing.T) {
+	t.Setenv("OTEL_RESOURCE_ATTRIBUTES", "")
 	p := spawnProject(t)
 	b := &fakeBackend{name: "fake", startRef: "workspace:13"}
 
@@ -638,7 +642,11 @@ func TestSpawnWritesThePromptAndTheLauncherScript(t *testing.T) {
 		"{{ROOT}}", shQuote(p.Root),
 		"{{PROMPT_FILE}}", shQuote(res.Plan.PromptFile),
 		"{{PROMPT_HASH}}", shQuote(res.Plan.PromptHash),
+		"{{TRACEPARENT}}", shQuote(res.Plan.Env["TRACEPARENT"]),
 	).Replace(string(golden))
+	if tp := res.Plan.Env["TRACEPARENT"]; !regexp.MustCompile(`^00-[0-9a-f]{32}-[0-9a-f]{16}-01$`).MatchString(tp) {
+		t.Errorf("TRACEPARENT = %q, want the W3C form", tp)
+	}
 	if string(script) != want {
 		t.Errorf("script file =\n%q\nwant (from the golden file)\n%q", script, want)
 	}
@@ -993,5 +1001,34 @@ func reportSessionStart(t *testing.T, p *Project, a Actor, task string) func(Spa
 		if err := p.RecordHook(a, task, harness.HookSessionStart, harness.HookData{SessionID: id}); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+func TestResourceAttributesKeepTheSpawnersAndOverrideOnlyAcsKeys(t *testing.T) {
+	p := &Project{Config: Config{Name: "proj"}}
+	p.getenv = func(string) string { return "team=me,acs.agent=wrong,acs.task.id=X-9" }
+
+	if got, want := p.resourceAttributes("T-1", "developer"), "team=me,acs.project=proj,acs.task.id=T-1,acs.agent=developer"; got != want {
+		t.Errorf("task session = %q, want %q", got, want)
+	}
+	if got, want := p.resourceAttributes("", "coordinator"), "team=me,acs.project=proj,acs.agent=coordinator"; got != want {
+		t.Errorf("project session = %q, want %q", got, want)
+	}
+}
+
+func TestResourceAttributesEncodeUnsafeCharacters(t *testing.T) {
+	p := &Project{Config: Config{Name: "my proj,x"}}
+	p.getenv = func(string) string { return "" }
+	if got, want := p.resourceAttributes("", "architect"), "acs.project=my%20proj%2Cx,acs.agent=architect"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestTraceparentNamesTheStayTheSessionRunsIn(t *testing.T) {
+	p := &Project{Config: Config{Name: "proj"}}
+	task := &Task{ID: "T-1", StayStatus: "in-development", StayCount: 3}
+	trace, span := traceid.StayParent("proj", "T-1", 3)
+	if got, want := p.traceparent(task), fmt.Sprintf("00-%x-%x-01", trace, span); got != want {
+		t.Errorf("traceparent = %q, want %q", got, want)
 	}
 }

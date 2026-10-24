@@ -547,9 +547,14 @@ type Task struct {
 	Created   time.Time
 	Since     time.Time
 	SinceSeq  int
-	LastNote  string
-	ReturnTo  string // the status to return to, while an interrupt status is current
-	WaitingOn string // the task that a task interrupt waits for
+	// StayStatus and StayCount describe the stays of the task: the status of
+	// the current one, and how many the task has had. An interrupt opens no
+	// stay, and a return from it is not a new one.
+	StayStatus string
+	StayCount  int
+	LastNote   string
+	ReturnTo   string // the status to return to, while an interrupt status is current
+	WaitingOn  string // the task that a task interrupt waits for
 
 	// Deferred is the return that the limit refused and the engine runs
 	// again when a slot frees, nil if the task has none.
@@ -792,7 +797,7 @@ func (s *State) apply(e eventlog.Event) error {
 		s.Tasks[d.ID] = &Task{
 			ID: d.ID, Title: d.Title, Type: d.Type, Workflow: d.Workflow,
 			Status: d.Status, BlockedBy: d.BlockedBy, After: d.After, StackedOn: d.StackedOn, Body: d.Body, Priority: d.Priority,
-			Created: e.Time, Since: e.Time, SinceSeq: e.Seq(),
+			Created: e.Time, Since: e.Time, SinceSeq: e.Seq(), StayStatus: d.Status, StayCount: 1,
 			Links:     map[string]string{},
 			Labels:    map[string]string{},
 			Approvals: map[string]*taskApproval{}, Events: []eventlog.Event{e},
@@ -812,6 +817,9 @@ func (s *State) apply(e eventlog.Event) error {
 			return fmt.Errorf("task %s is in %s, not %s", t.ID, t.Status, d.From)
 		}
 		t.Status, t.Since, t.SinceSeq = d.To, e.Time, e.Seq()
+		if d.To != t.StayStatus || d.Transition != "" {
+			t.StayStatus, t.StayCount = d.To, t.StayCount+1
+		}
 		t.Deferred = nil
 		t.Approvals = map[string]*taskApproval{}
 		t.clearWaiting()

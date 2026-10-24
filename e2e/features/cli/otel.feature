@@ -155,3 +155,34 @@ Feature: Traces from the board
     Given a task "Flagged" in draft
     When the human runs acs otel once with logs
     Then the receiver got log records task.created for the task
+
+  Scenario: a task session's launcher carries the task's trace context
+    Given the project runs on a fake cmux
+    And a task "Joined" in in-development that the coordinator started
+    When the human reads the launcher script of the developer's session
+    Then it exports OTEL_RESOURCE_ATTRIBUTES with acs.project "e2e", acs.task.id the task's id and acs.agent "developer"
+    And it exports TRACEPARENT in the form 00-<trace>-<span>-01
+    When the human hands the task over to in-review with the CLI as the developer
+    And the human runs acs otel once
+    Then the receiver got the in-development span of the task with that trace id and that span id
+
+  Scenario: a project session's launcher carries the project, not a trace
+    Given the project runs on a fake cmux
+    When the human runs acs start
+    And the human reads the launcher script of the coordinator's session
+    Then it exports OTEL_RESOURCE_ATTRIBUTES with acs.project "e2e" and acs.agent "coordinator" and no acs.task.id
+    And it exports no TRACEPARENT
+
+  Scenario: resource attributes already in the environment are kept
+    Given the project runs on a fake cmux
+    And the environment sets OTEL_RESOURCE_ATTRIBUTES to "team=me,acs.agent=wrong"
+    And a task "Merged" in in-development that the coordinator started
+    When the human reads the launcher script of the developer's session
+    Then it exports OTEL_RESOURCE_ATTRIBUTES with team "me", acs.agent "developer" and the acs keys once each
+
+  Scenario: a resumed session gets the same variables
+    Given the project runs on a fake cmux
+    And a task "Back" in in-development with a developer session whose process is gone
+    When the human reads the launcher script of the developer's session
+    And the coordinator runs acs spawn on the task
+    Then the new launcher script exports the same TRACEPARENT as the first

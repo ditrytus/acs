@@ -222,6 +222,12 @@ prompt and a launcher script under `prompts/` in the project root
 (added to `.gitignore`), and starts a new session, named
 `acs-<project>-<task-id>-<owner>`, with `ACS_BOARD`, `ACS_TASK`,
 `ACS_AGENT`, `ACS_PROMPT_HASH` and `ACS_PROMPT_FILE` in its environment.
+The launcher also exports two variables for the telemetry of the harness.
+`OTEL_RESOURCE_ATTRIBUTES` holds `acs.project`, `acs.task.id` and
+`acs.agent`; pairs that the spawner's own value holds are kept, and an
+`acs.` key of acs replaces the same key there. `TRACEPARENT` names the stay
+of the task in which the session runs (see [Traces](concepts.md#traces)).
+The resume of a session writes the same values again.
 The `session.spawned` event carries the same hash, as `prompt_hash`. See
 [Stale prompts](prompt-composition.md#stale-prompts) for what the hash is
 for.
@@ -321,8 +327,10 @@ restored after an interruption. Read the board and continue.`
 
 `--force-new` skips the decision and starts a session regardless, for one that hangs. The session starts in
 the project root, named `acs-<project>-<type>`, with `ACS_AGENT`,
-`ACS_BOARD`, `ACS_PROMPT_HASH` and `ACS_PROMPT_FILE` in its environment —
-no `ACS_TASK`, since a project session works on no one task — and its
+`ACS_BOARD`, `ACS_PROMPT_HASH`, `ACS_PROMPT_FILE` and
+`OTEL_RESOURCE_ATTRIBUTES` (`acs.project` and `acs.agent`) in its
+environment — no `ACS_TASK` and no `TRACEPARENT`, since a project session
+works on no one task — and its
 first message is always the same, `Start: read the board.`: the composed
 prompt itself already says what the start of a session does. See [Start
 a new project](start-a-project.md) for a full, real walkthrough, and

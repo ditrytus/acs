@@ -612,6 +612,9 @@ func (p *Project) agentSpawnAction(a Actor, t *Task, to string) (ActionRan, []ac
 
 	target := *t
 	target.Status = to
+	if to != t.StayStatus {
+		target.StayCount++
+	}
 	cwd, err := p.SpawnCwd(t, to, "")
 	if err != nil {
 		return ActionRan{}, nil, err

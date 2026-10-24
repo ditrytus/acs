@@ -331,3 +331,46 @@ func TestDeriveSessionAndTurnThatCloseAfterTheFinalMove(t *testing.T) {
 		t.Errorf("the turn must end at the stop (seq 6), got seq %d", turn.EndSeq)
 	}
 }
+
+// The launcher writes TRACEPARENT before the move into the stay is logged:
+// the ID it names, from the task's state before the move, is the ID of the
+// stay span that Derive exports for the log with the move.
+func TestStayParentOfTheLauncherIsTheExportedStaySpan(t *testing.T) {
+	var l log
+	l.created("D-1", board.TaskCreated{})
+	l.moved("D-1", "draft", "new", "release")
+	before, err := board.Fold(l.events)
+	if err != nil {
+		t.Fatal(err)
+	}
+	task, err := before.Task("D-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// The spawn runs for the stay that the next move opens.
+	trace, span := StayParent("demo", "D-1", task.StayCount+1)
+
+	l.moved("D-1", "new", "in-development", "start")
+	l.moved("D-1", "in-development", "review", "hand-over")
+	got := only(t, Derive(testProject(), l.events), "in-development")
+	if got.TraceID != trace || got.SpanID != span {
+		t.Errorf("exported stay = %x/%x, launcher names %x/%x", got.TraceID, got.SpanID, trace, span)
+	}
+}
+
+func TestStayCountIgnoresInterrupts(t *testing.T) {
+	var l log
+	l.created("D-1", board.TaskCreated{})
+	l.moved("D-1", "draft", "new", "release")
+	l.moved("D-1", "new", "in-development", "start")
+	l.add(board.TypeTaskAsked, "D-1", "developer", board.TaskAsked{From: "in-development", To: "awaiting-decision", Question: "Which?"})
+	s, err := board.Fold(l.events)
+	if err != nil {
+		t.Fatal(err)
+	}
+	task, _ := s.Task("D-1")
+	if task.StayCount != 3 || task.StayStatus != "in-development" {
+		t.Errorf("stay = %s #%d, want in-development #3", task.StayStatus, task.StayCount)
+	}
+}
