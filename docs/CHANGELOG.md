@@ -8,6 +8,12 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-10-24) — ACS-188: a move on a task in an interrupt says to answer first
+
+`acs move` on a task that waits on a decision (`awaiting-decision`) is refused with: answer it first with `acs answer ID "<text>"`, which returns the task to the status it was in; then move it. On a task that waits on another task, the refusal says that it returns on its own. The list of possible transitions goes from these two refusals. `acs show` prints the same line under `transitions for <actor>` in place of the list.
+
+Adopt: nothing.
+
 ## PLACEHOLDER_VERSION (2026-10-24) — ACS-181: acs otel --logs sends every event of a task as an OTel log record
 
 `acs otel --logs`, or `otel: {logs: true}` in `acs.yaml`, also sends every event whose subject is a task as an OTLP log record, with the trace ID of the task and the ID of the span the event falls in (the open stay, interrupt, session or turn). A backend's logs view then shows a task live, event by event, while its spans are still open. The records go to `/v1/logs` of the same endpoint, share the cursor of the spans, and are sent once; `--replay` sends them again. Logs are off unless one of the two is set, because a backend may bill them apart from traces. With only `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` set, `--logs` exits 2.

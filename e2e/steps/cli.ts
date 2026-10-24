@@ -30,3 +30,29 @@ Then('acs show says {string} is in {word}', async ({ world }, title: string, sta
 Then('acs show says the task is in {word}', async ({ world }, status: string) => {
   await expect.poll(async () => (await world.project.show(world.current)).status).toBe(status);
 });
+
+When('the human moves the task to {word}', async ({ world }, status: string) => {
+  world.noted.set('outcome', JSON.stringify(await world.project.acsOutcome('move', world.current, status)));
+});
+
+Then('the move is refused', async ({ world }) => {
+  expect(JSON.parse(world.noted.get('outcome')!).code).not.toBe(0);
+});
+
+Then('the refusal says to answer first with acs answer and names {word} as where the task returns', async ({ world }, status: string) => {
+  const { stderr } = JSON.parse(world.noted.get('outcome')!);
+  expect(stderr).toContain('waiting on a decision');
+  expect(stderr).toContain(`answer it first with acs answer ${world.current}`);
+  expect(stderr).toContain(`returns the task to ${status}`);
+});
+
+Then('the refusal does not list possible transitions', async ({ world }) => {
+  expect(JSON.parse(world.noted.get('outcome')!).stderr).not.toContain('possible:');
+});
+
+Then('acs show for the human says to answer first in place of the transitions', async ({ world }) => {
+  const { stdout } = await world.project.acs('show', world.current);
+  const section = stdout.slice(stdout.indexOf('transitions for human:'));
+  expect(section).toContain(`answer it first with acs answer ${world.current}`);
+  expect(section).not.toContain('->');
+});

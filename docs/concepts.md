@@ -197,6 +197,11 @@ transition, so no `restrict` governs it beyond the interrupt kind's own
 owner (the task-kind interrupt also clears itself automatically, without
 an `acs answer`, the moment the blocking task reaches a `done` status).
 
+A move on a task in a `decision` or `task` interrupt is refused, and the
+refusal says how the task leaves: answer first with `acs answer`, which
+returns the task, and then move it; or wait, for a `task` interrupt.
+`acs show` prints the same line in place of the transitions.
+
 Either way, the return runs the target status's own `agent.spawn`, exactly
 as a profile-declared transition into it would (see [Actions](profile-reference.md#actions)):
 a status whose owner is a task-scope agent type is started, or its session

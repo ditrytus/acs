@@ -257,6 +257,10 @@ func showTransitionsSection(p *board.Project, s *board.State, t *board.Task, a b
 		return b.String()
 	}
 	fmt.Fprintf(&b, "%s\n", paint.paint(ansiBold, fmt.Sprintf("transitions for %s:", a)))
+	if hint := board.InterruptHint(p.Profile.Workflows[t.Workflow], t); hint != "" {
+		fmt.Fprintf(&b, "  %s %s\n", t.ID, hint)
+		return b.String()
+	}
 	opts := p.Options(s, t, a)
 	if len(opts) == 0 {
 		b.WriteString("  none: this status has no transitions\n")
