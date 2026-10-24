@@ -17,6 +17,7 @@ import (
 	"github.com/ditrytus/acs/internal/eventlog"
 	"github.com/ditrytus/acs/internal/harness"
 	"github.com/ditrytus/acs/internal/profile"
+	"github.com/ditrytus/acs/internal/traceid"
 )
 
 // lookPath is [exec.LookPath], as a variable so that [chooseBackend] can
@@ -292,15 +293,63 @@ func (p *Project) planTaskSession(t *Task, name, cwd, permissionMode string) (Sp
 		PromptHash:     hash,
 		Message:        fmt.Sprintf("You are the %s of %s. Start with: acs show %s", name, t.ID, t.ID),
 		Env: map[string]string{
-			"ACS_AGENT":       name,
-			"ACS_TASK":        t.ID,
-			"ACS_BOARD":       p.Root,
-			"ACS_PROMPT_HASH": hash,
-			"ACS_PROMPT_FILE": promptFile,
+			"ACS_AGENT":                name,
+			"ACS_TASK":                 t.ID,
+			"ACS_BOARD":                p.Root,
+			"ACS_PROMPT_HASH":          hash,
+			"ACS_PROMPT_FILE":          promptFile,
+			"OTEL_RESOURCE_ATTRIBUTES": p.resourceAttributes(t.ID, name),
+			"TRACEPARENT":              p.traceparent(t),
 		},
 		CompactAt:        compactAt(agent),
 		KeepQuestionTool: agent.KeepsWindowQuestions(),
 	}, nil
+}
+
+// resourceAttributes returns the value of OTEL_RESOURCE_ATTRIBUTES for a
+// session: the pairs of the spawner's own value, then those of acs. An acs key replaces
+// the same key there. task is empty for a project session.
+func (p *Project) resourceAttributes(task, agent string) string {
+	inherited, project := os.Getenv("OTEL_RESOURCE_ATTRIBUTES"), p.Config.Name
+	if p.getenv != nil {
+		inherited = p.getenv("OTEL_RESOURCE_ATTRIBUTES")
+	}
+	ours := []string{"acs.project=" + attrValue(project)}
+	if task != "" {
+		ours = append(ours, "acs.task.id="+attrValue(task))
+	}
+	ours = append(ours, "acs.agent="+attrValue(agent))
+	var pairs []string
+	for _, kv := range strings.Split(inherited, ",") {
+		key, _, _ := strings.Cut(kv, "=")
+		if kv == "" || key == "acs.project" ||
+			key == "acs.task.id" || key == "acs.agent" {
+			continue
+		}
+		pairs = append(pairs, kv)
+	}
+	return strings.Join(append(pairs, ours...), ",")
+}
+
+// attrValue percent-encodes the characters that the W3C baggage format of
+// OTEL_RESOURCE_ATTRIBUTES does not allow in a value.
+func attrValue(v string) string {
+	var b strings.Builder
+	for _, c := range []byte(v) {
+		if c > ' ' && c < 0x7f && !strings.ContainsRune(`",;\%`, rune(c)) {
+			b.WriteByte(c)
+		} else {
+			fmt.Fprintf(&b, "%%%02X", c)
+		}
+	}
+	return b.String()
+}
+
+// traceparent returns the W3C TRACEPARENT that points at the stay of t, the
+// parent of a session that is spawned now.
+func (p *Project) traceparent(t *Task) string {
+	trace, span := traceid.StayParent(p.Config.Name, t.ID, t.StayCount)
+	return fmt.Sprintf("00-%x-%x-01", trace, span)
 }
 
 // compactAt returns a's own CompactAt, or 0 if it sets none: the sentinel

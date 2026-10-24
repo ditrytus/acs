@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { expect } from '@playwright/test';
 import { Given, When, Then } from '../support/fixtures.ts';
@@ -34,13 +36,19 @@ async function taskEvents(world: World): Promise<EventRecord[]> {
 
 // stayId is the span ID of the stay in a status, which the first move into
 // the status opens: the first 8 bytes of the hash of the trace ID, the word
-// "stay" and the sequence of that move as 8 bytes. It is the parent of a
-// session that the stay has not exported yet.
+// "stay" and the stay's ordinal as 8 bytes. The creation opens stay 1, and
+// each move opens the next. It is the parent of a session that the stay has
+// not exported yet.
 async function stayId(world: World, status: string): Promise<string> {
-  const opened = (await taskEvents(world)).find((e) => e.type === 'task.moved' && e.data!.to === status)!;
-  const seq = Buffer.alloc(8);
-  seq.writeBigInt64BE(BigInt(opened.sequence));
-  return createHash('sha256').update(Buffer.from(traceId(world.current), 'hex')).update('stay').update(seq).digest('hex').slice(0, 16);
+  const moves = (await taskEvents(world)).filter((e) => e.type === 'task.moved');
+  return stayIdOf(world, moves.findIndex((e) => e.data!.to === status) + 2);
+}
+
+// stayIdOf is the span ID of the stay with the given ordinal.
+function stayIdOf(world: World, ordinal: number): string {
+  const n = Buffer.alloc(8);
+  n.writeBigInt64BE(BigInt(ordinal));
+  return createHash('sha256').update(Buffer.from(traceId(world.current), 'hex')).update('stay').update(n).digest('hex').slice(0, 16);
 }
 
 const ms = (time: string) => Date.parse(time);
@@ -128,6 +136,10 @@ When('the human notes {string} on the task', async ({ world }, text: string) => 
 
 When('the human releases the task to review with the CLI as the developer', async ({ world }) => {
   await world.project.acsAs('developer', world.current, 'move', world.current, 'review');
+});
+
+When('the human hands the task over to in-review with the CLI as the developer', async ({ world }) => {
+  await world.project.acsAs('developer', world.current, 'move', world.current, 'in-review');
 });
 
 When('the human runs acs otel once', async ({ world }) => {
@@ -343,14 +355,6 @@ async function logNamed(world: World, body: string): Promise<ReceivedLog> {
   return found[0];
 }
 
-// openingId is the span ID of the stay that the event with the given
-// sequence opened; see stayId.
-function openingId(world: World, seq: string): string {
-  const bytes = Buffer.alloc(8);
-  bytes.writeBigInt64BE(BigInt(seq));
-  return createHash('sha256').update(Buffer.from(traceId(world.current), 'hex')).update('stay').update(bytes).digest('hex').slice(0, 16);
-}
-
 Then(/^the receiver got log records ([\w.]+)(?: and ([\w.]+))? for the task$/, async ({ world }, first: string, second?: string) => {
   for (const body of [first, second].filter((b): b is string => !!b)) await logNamed(world, body);
 });
@@ -362,8 +366,7 @@ Then("each carries the task's trace id", async ({ world }) => {
 });
 
 Then("the task.noted record carries the span id of the task's open draft span", async ({ world }) => {
-  const created = (await taskEvents(world)).find((e) => e.type === 'task.created')!;
-  expect((await logNamed(world, 'task.noted')).span_id).toBe(openingId(world, created.sequence));
+  expect((await logNamed(world, 'task.noted')).span_id).toBe(stayIdOf(world, 1));
 });
 
 Then('the receiver got no log record', async ({ world }) => {
@@ -388,4 +391,95 @@ Then('the receiver got the task.created record twice', async ({ world }) => {
   const created = (await taskLogs(world)).filter((l) => l.body === 'task.created');
   expect(created).toHaveLength(2);
   expect(created[1].span_id).toBe(created[0].span_id);
+});
+
+Given('the project runs on a fake cmux', async ({ world }) => {
+  await world.project.useFakeCmux();
+});
+
+Given('the environment sets OTEL_RESOURCE_ATTRIBUTES to {string}', async ({ world }, value: string) => {
+  world.project.setEnv('OTEL_RESOURCE_ATTRIBUTES', value);
+});
+
+Given('a task {string} in in-development that the coordinator started', async ({ world }, title: string) => {
+  const id = await world.project.createTask(title);
+  world.remember(title, id);
+  await world.project.moveToStatus(id, 'in-development');
+});
+
+// launcherExports are the variables that the launcher script of a session
+// exports, by name.
+async function launcherExports(world: World, agent: string): Promise<Map<string, string>> {
+  const session = agent === 'coordinator' ? `acs-${projectName}-coordinator` : `acs-${projectName}-${world.current}-${agent}`;
+  const script = await readFile(join(world.project.dir, 'prompts', `${session}.sh`), 'utf8');
+  const out = new Map<string, string>();
+  for (const m of script.matchAll(/^export (\w+)='(.*)'$/gm)) out.set(m[1], m[2]);
+  return out;
+}
+
+const attributePairs = (value: string) => value.split(',');
+
+When("the human reads the launcher script of the {word}'s session", async ({ world }, agent: string) => {
+  const exported = await launcherExports(world, agent);
+  world.noted.set('launcher', JSON.stringify([...exported]));
+  if (!world.noted.has('first launcher')) world.noted.set('first launcher', world.noted.get('launcher')!);
+});
+
+function launcher(world: World): Map<string, string> {
+  return new Map(JSON.parse(world.noted.get('launcher')!));
+}
+
+Then(
+  'it exports OTEL_RESOURCE_ATTRIBUTES with acs.project {string}, acs.task.id the task\'s id and acs.agent {string}',
+  async ({ world }, project: string, agent: string) => {
+    expect(attributePairs(launcher(world).get('OTEL_RESOURCE_ATTRIBUTES')!)).toEqual([
+      `acs.project=${project}`,
+      `acs.task.id=${world.current}`,
+      `acs.agent=${agent}`,
+    ]);
+  },
+);
+
+Then('it exports TRACEPARENT in the form 00-<trace>-<span>-01', async ({ world }) => {
+  const value = launcher(world).get('TRACEPARENT')!;
+  expect(value).toMatch(/^00-[0-9a-f]{32}-[0-9a-f]{16}-01$/);
+  expect(value.split('-')[1]).toBe(traceId(world.current));
+  world.noted.set('traceparent', value);
+});
+
+Then('the receiver got the in-development span of the task with that trace id and that span id', async ({ world }) => {
+  const [, trace, span] = world.noted.get('traceparent')!.split('-');
+  const stay = await spanNamed(world, 'in-development');
+  expect(stay.trace_id).toBe(trace);
+  expect(stay.span_id).toBe(span);
+});
+
+Then(
+  'it exports OTEL_RESOURCE_ATTRIBUTES with acs.project {string} and acs.agent {string} and no acs.task.id',
+  async ({ world }, project: string, agent: string) => {
+    expect(attributePairs(launcher(world).get('OTEL_RESOURCE_ATTRIBUTES')!)).toEqual([`acs.project=${project}`, `acs.agent=${agent}`]);
+  },
+);
+
+Then('it exports no TRACEPARENT', async ({ world }) => {
+  expect(launcher(world).has('TRACEPARENT')).toBe(false);
+});
+
+Then(
+  'it exports OTEL_RESOURCE_ATTRIBUTES with team {string}, acs.agent {string} and the acs keys once each',
+  async ({ world }, team: string, agent: string) => {
+    expect(attributePairs(launcher(world).get('OTEL_RESOURCE_ATTRIBUTES')!)).toEqual([
+      `team=${team}`,
+      `acs.project=${projectName}`,
+      `acs.task.id=${world.current}`,
+      `acs.agent=${agent}`,
+    ]);
+  },
+);
+
+Then('the new launcher script exports the same TRACEPARENT as the first', async ({ world }) => {
+  const first = new Map<string, string>(JSON.parse(world.noted.get('first launcher')!));
+  const now = await launcherExports(world, 'developer');
+  expect(first.get('TRACEPARENT')).toMatch(/^00-/);
+  expect(now.get('TRACEPARENT')).toBe(first.get('TRACEPARENT'));
 });

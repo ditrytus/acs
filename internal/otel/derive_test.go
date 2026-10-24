@@ -11,6 +11,7 @@ import (
 	"github.com/ditrytus/acs/internal/board"
 	"github.com/ditrytus/acs/internal/eventlog"
 	"github.com/ditrytus/acs/internal/profile"
+	"github.com/ditrytus/acs/internal/traceid"
 )
 
 var t0 = time.Date(2026, 10, 24, 12, 0, 0, 0, time.UTC)
@@ -144,10 +145,10 @@ func TestDeriveIDsAreAFunctionOfTheLog(t *testing.T) {
 
 	a, b := Derive(testProject(), l.events), Derive(testProject(), l.events)
 
-	if fmt.Sprint(a) != fmt.Sprint(b) || a[0].SpanID != b[0].SpanID || a[0].TraceID != TraceID("demo", "D-1") {
+	if fmt.Sprint(a) != fmt.Sprint(b) || a[0].SpanID != b[0].SpanID || a[0].TraceID != traceid.Trace("demo", "D-1") {
 		t.Errorf("two derivations differ, or the trace ID is not the hash of project and task")
 	}
-	if TraceID("demo", "D-1") == TraceID("other", "D-1") {
+	if traceid.Trace("demo", "D-1") == traceid.Trace("other", "D-1") {
 		t.Errorf("the trace ID must depend on the project name")
 	}
 }
@@ -192,7 +193,7 @@ func TestDeriveEventsAndLinksLandOnTheStay(t *testing.T) {
 	}
 	want := []string{LinkBlocks, LinkAfter, LinkStackedOn}
 	for i, link := range draft.Links {
-		if link.TraceID != TraceID("demo", "D-1") {
+		if link.TraceID != traceid.Trace("demo", "D-1") {
 			t.Errorf("link %d points to the wrong trace", i)
 		}
 		if v := link.Attrs[0].Value.String(); v != want[i] {
@@ -329,5 +330,47 @@ func TestDeriveSessionAndTurnThatCloseAfterTheFinalMove(t *testing.T) {
 	wantAttr(t, session, "acs.session.end", "ended:logout")
 	if turn.End.Equal(session.End) || turn.EndSeq != 6 {
 		t.Errorf("the turn must end at the stop (seq 6), got seq %d", turn.EndSeq)
+	}
+}
+
+// The launcher writes TRACEPARENT before the move into the stay is logged:
+// the ID it names, from the task's state before the move, is the ID of the
+// stay span that Derive exports for the log with the move.
+func TestStayParentOfTheLauncherIsTheExportedStaySpan(t *testing.T) {
+	var l log
+	l.created("D-1", board.TaskCreated{})
+	l.moved("D-1", "draft", "new", "release")
+	before, err := board.Fold(l.events)
+	if err != nil {
+		t.Fatal(err)
+	}
+	task, err := before.Task("D-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	trace, span := traceid.StayParent("demo", "D-1", task.StayOrdinalOnMove("in-development", "start"))
+
+	l.moved("D-1", "new", "in-development", "start")
+	l.moved("D-1", "in-development", "review", "hand-over")
+	got := only(t, Derive(testProject(), l.events), "in-development")
+	if got.TraceID != trace || got.SpanID != span {
+		t.Errorf("exported stay = %x/%x, launcher names %x/%x", got.TraceID, got.SpanID, trace, span)
+	}
+}
+
+func TestStayCountIgnoresInterrupts(t *testing.T) {
+	var l log
+	l.created("D-1", board.TaskCreated{})
+	l.moved("D-1", "draft", "new", "release")
+	l.moved("D-1", "new", "in-development", "start")
+	l.add(board.TypeTaskAsked, "D-1", "developer", board.TaskAsked{From: "in-development", To: "awaiting-decision", Question: "Which?"})
+	s, err := board.Fold(l.events)
+	if err != nil {
+		t.Fatal(err)
+	}
+	task, _ := s.Task("D-1")
+	if task.StayCount != 3 || task.StayStatus != "in-development" {
+		t.Errorf("stay = %s #%d, want in-development #3", task.StayStatus, task.StayCount)
 	}
 }

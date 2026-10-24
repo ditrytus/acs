@@ -14,6 +14,12 @@ changed.
 
 Adopt: to get the live timeline, add `logs: true` under `otel:` in `acs.yaml` and restart `acs otel`. Records and spans share one cursor, so turning logs on sends records only for events after the cursor; `acs otel --replay` sends the older ones, and all the spans again too. Otherwise nothing.
 
+## PLACEHOLDER_VERSION (2026-10-24) — ACS-182: the harness joins the task trace
+
+The launcher of every session now exports `OTEL_RESOURCE_ATTRIBUTES` (`acs.project`, `acs.task.id`, `acs.agent`; a project session has no task id) and, for a task session, `TRACEPARENT` with the trace of the task and the span of the stay in which the session starts. Claude Code puts the attributes on its metrics, log events and spans, and nests its spans under `TRACEPARENT`, so they filter by task and join the task's trace. The span ID of a stay is now a hash of the trace and the ordinal of the stay, not of the sequence of the opening event, because the launcher is written before the move into the stay is logged. A trace that an earlier `acs otel` sent has other stay IDs: send it again with `acs otel --replay` if the backend must show one trace.
+
+Adopt: nothing. Sessions that start after the install carry the variables; running ones, at their next resume.
+
 ## PLACEHOLDER_VERSION (2026-10-24) — ACS-180: acs otel exports every task as an OpenTelemetry trace
 
 `acs otel [--once] [--replay]` derives OpenTelemetry spans from the event log and sends them live to any OTLP/HTTP endpoint. One task is one trace: the root span runs from the task's creation to its final status, and a span for each stay in a status, each interrupt, each session and each turn nests inside. Notes and assumptions are span events, and blockers are span links. The command reads the log and never writes to it. The IDs come from the log, so `--replay` re-sends the same spans. The endpoint is the standard `OTEL_EXPORTER_OTLP_*` variables, or `otel: {endpoint: URL}` in `acs.yaml`; only `http/protobuf` is supported. `acs up` gains a line for `otel` after the dashboard's, and a flag `--no-otel`: it is `skipped: not configured`, `alive` or `started`.

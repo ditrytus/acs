@@ -29,23 +29,23 @@ type actionExtra struct {
 // from [profile.KnownActions] that is not a key here still parses, but
 // [Project.runAction] refuses it with [ErrNotImplemented] unless the
 // profile itself declares it under `actions:` (see [Project.runScriptAction]).
-// Each function takes the transition's target status too,
-// [profile.Transition.To], because an action runs before the move it
-// belongs to is written: agent.spawn needs the status the task is
-// entering, not the one it still has.
-var builtActions = map[string]func(*Project, Actor, *Task, string) (ActionRan, []actionExtra, error){
-	"branch.create": func(p *Project, _ Actor, t *Task, _ string) (ActionRan, []actionExtra, error) {
+// Each function takes the transition too, because an action runs before the
+// move it belongs to is written: agent.spawn needs the status the task is
+// entering ([profile.Transition.To]), not the one it still has, and whether
+// the move opens a stay.
+var builtActions = map[string]func(*Project, Actor, *Task, profile.Transition) (ActionRan, []actionExtra, error){
+	"branch.create": func(p *Project, _ Actor, t *Task, _ profile.Transition) (ActionRan, []actionExtra, error) {
 		r, err := p.branchCreate(t)
 		return r, nil, err
 	},
-	"worktree.create": func(p *Project, _ Actor, t *Task, _ string) (ActionRan, []actionExtra, error) {
+	"worktree.create": func(p *Project, _ Actor, t *Task, _ profile.Transition) (ActionRan, []actionExtra, error) {
 		r, err := p.worktreeCreate(t)
 		return r, nil, err
 	},
-	"worktree.remove": func(p *Project, a Actor, t *Task, _ string) (ActionRan, []actionExtra, error) {
+	"worktree.remove": func(p *Project, a Actor, t *Task, _ profile.Transition) (ActionRan, []actionExtra, error) {
 		return p.worktreeRemove(a, t)
 	},
-	"agents.close": func(p *Project, a Actor, t *Task, _ string) (ActionRan, []actionExtra, error) {
+	"agents.close": func(p *Project, a Actor, t *Task, _ profile.Transition) (ActionRan, []actionExtra, error) {
 		return p.agentsClose(a, t)
 	},
 	"agent.spawn": (*Project).agentSpawnAction,
@@ -87,7 +87,7 @@ func (p *Project) allKnown(names []string) bool {
 // earlier in it.
 func (p *Project) runActions(a Actor, t *Task, tr profile.Transition) (ran []ActionRan, extra []actionExtra, failed *ActionRan, failErr error) {
 	for _, name := range tr.Actions {
-		r, ex, err := p.runAction(a, t, name, tr.To)
+		r, ex, err := p.runAction(a, t, name, tr)
 		ran = append(ran, r)
 		extra = append(extra, ex...)
 		applyActionResult(t, r)
@@ -113,10 +113,10 @@ func applyActionResult(t *Task, r ActionRan) {
 	}
 }
 
-// runAction runs the action named name for task t and times it. to is the
-// transition's target status. An action that [Project.actionKnown] does not
+// runAction runs the action named name for task t and times it. tr is the
+// transition that the action belongs to. An action that [Project.actionKnown] does not
 // know fails with [ErrNotImplemented].
-func (p *Project) runAction(a Actor, t *Task, name, to string) (ActionRan, []actionExtra, error) {
+func (p *Project) runAction(a Actor, t *Task, name string, tr profile.Transition) (ActionRan, []actionExtra, error) {
 	start := time.Now()
 	run, err := p.actionRunner(name)
 	if err != nil {
@@ -125,7 +125,7 @@ func (p *Project) runAction(a Actor, t *Task, name, to string) (ActionRan, []act
 	if p.actionDelay > 0 {
 		time.Sleep(p.actionDelay)
 	}
-	r, extra, err := run(a, t, to)
+	r, extra, err := run(a, t, tr)
 	r.Action = name
 	r.Duration = elapsed(start)
 	if err != nil {
@@ -142,15 +142,15 @@ func (p *Project) runAction(a Actor, t *Task, name, to string) (ActionRan, []act
 // under `actions:`, [Project.runScriptAction] wrapped to the same shape. An
 // unknown name — refused already by [Project.checkTransition] before a
 // move ever reaches here — fails with [ErrNotImplemented].
-func (p *Project) actionRunner(name string) (func(Actor, *Task, string) (ActionRan, []actionExtra, error), error) {
+func (p *Project) actionRunner(name string) (func(Actor, *Task, profile.Transition) (ActionRan, []actionExtra, error), error) {
 	if fn, ok := builtActions[name]; ok {
-		return func(a Actor, t *Task, to string) (ActionRan, []actionExtra, error) {
-			return fn(p, a, t, to)
+		return func(a Actor, t *Task, tr profile.Transition) (ActionRan, []actionExtra, error) {
+			return fn(p, a, t, tr)
 		}, nil
 	}
 	if _, ok := p.Profile.Actions[name]; ok {
-		return func(_ Actor, t *Task, to string) (ActionRan, []actionExtra, error) {
-			r, err := p.runScriptAction(t, name, to)
+		return func(_ Actor, t *Task, tr profile.Transition) (ActionRan, []actionExtra, error) {
+			r, err := p.runScriptAction(t, name, tr.To)
 			return r, nil, err
 		}, nil
 	}
@@ -602,7 +602,8 @@ func (p *Project) resolveBackend(name string) (Backend, error) {
 // failure does not fail the move: [classifyEvent] already flags a bare
 // "found" Spawned as needing a human's or the coordinator's own attention,
 // exactly as it did before agent.spawn ever tried to wake anything.
-func (p *Project) agentSpawnAction(a Actor, t *Task, to string) (ActionRan, []actionExtra, error) {
+func (p *Project) agentSpawnAction(a Actor, t *Task, tr profile.Transition) (ActionRan, []actionExtra, error) {
+	to := tr.To
 	w := p.Profile.Workflows[t.Workflow]
 	owner := w.Statuses[to].Owner
 	agent, ok := p.Profile.Agents[owner]
@@ -612,6 +613,7 @@ func (p *Project) agentSpawnAction(a Actor, t *Task, to string) (ActionRan, []ac
 
 	target := *t
 	target.Status = to
+	target.StayCount = t.StayOrdinalOnMove(to, tr.Name)
 	cwd, err := p.SpawnCwd(t, to, "")
 	if err != nil {
 		return ActionRan{}, nil, err

@@ -291,8 +291,23 @@ assumptions, edits, labels, links and prompt acknowledgements are events of
 the stay in which they land, and the blockers, the base task and the tasks
 that must finish first are links to the traces of those tasks. A span is
 sent when its closing event is in the log, so the trace of a running task
-holds what has closed. Each ID is a hash of the project name, the task and
-the sequence of the opening event, so a replay sends the same spans.
+holds what has closed. The ID of a trace is a hash of the project name and
+the task. The ID of a stay is a hash of the trace and the ordinal of the
+stay: the creation opens stay 1, and each move to another status, or with a
+transition, opens the next. The other spans hash the sequence of the opening
+event. So a replay sends the same spans.
+
+The telemetry of the harness joins the trace. The launcher of a session
+exports `OTEL_RESOURCE_ATTRIBUTES` (`acs.project`, `acs.task.id`,
+`acs.agent`) and, for a task session, `TRACEPARENT` with the trace of the
+task and the span of the stay in which the session starts. Claude Code
+puts the attributes on its metrics, log events and spans, and it nests its
+`claude_code.interaction` spans under `TRACEPARENT`: checked by hand with
+`CLAUDE_CODE_ENHANCED_TELEMETRY_BETA=1` and a local receiver, the span had
+the trace of the variable and the stay as its parent. The spans of the
+harness are children of the stay, beside the session span of acs. A value of
+`OTEL_RESOURCE_ATTRIBUTES` in the `env` block of Claude Code's settings
+replaces the value of the launcher.
 
 | Span | From | To | Parent | Name | Attributes |
 |---|---|---|---|---|---|
