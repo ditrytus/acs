@@ -98,6 +98,14 @@ func Hook(getenv func(string) string, kind harness.HookKind, stdin []byte) ([]by
 		return nil, fmt.Errorf("acs hook: ACS_AGENT %q is not known", agent)
 	}
 	a := Actor{Name: agent, Session: data.SessionID}
+	p.getenv = getenv
+
+	if own, outer, nested := p.nestedRun(agent); nested {
+		if getenv("ACS_DEBUG") != "" {
+			fmt.Fprintf(os.Stderr, "nested harness run (pid %d under %d): not recorded\n", own, outer)
+		}
+		return nil, nil
+	}
 
 	switch {
 	case kind == harness.HookStop && p.Profile.Agents[agent].Watch:
@@ -326,9 +334,19 @@ func (p *Project) withHarnessProcess(started SessionStarted, agent string) Sessi
 }
 
 // harnessPID returns the pid of the harness process of the session of agent:
-// ACS_HARNESS_PID, or else the nearest ancestor of this process that the
-// harness of agent recognises.
+// the nearest ancestor of this process that the harness of agent recognises
+// and that runs, or else ACS_HARNESS_PID when no ancestor can be told.
 func (p *Project) harnessPID(agent string) (int, bool) {
+	if own, ok := p.nearestHarness(agent); ok {
+		if _, running, err := p.processStartTime(own); err == nil && running {
+			return own, true
+		}
+	}
+	return p.envHarnessPID()
+}
+
+// envHarnessPID returns ACS_HARNESS_PID when it names a running process.
+func (p *Project) envHarnessPID() (int, bool) {
 	getenv := p.getenv
 	if getenv == nil {
 		getenv = os.Getenv
@@ -338,6 +356,12 @@ func (p *Project) harnessPID(agent string) (int, bool) {
 			return pid, true
 		}
 	}
+	return 0, false
+}
+
+// nearestHarness returns the nearest ancestor of this process that the
+// harness of agent recognises.
+func (p *Project) nearestHarness(agent string) (int, bool) {
 	h, err := harness.Get(p.Profile.AgentHarnessName(agent))
 	if err != nil {
 		return 0, false
@@ -347,6 +371,24 @@ func (p *Project) harnessPID(agent string) (int, bool) {
 		return 0, false
 	}
 	return h.FindProcess(ancestors)
+}
+
+// nestedRun reports whether this hook runs in a harness process that a
+// session of agent started itself (a one-shot run that a session launched): the
+// nearest harness ancestor is not the running process that ACS_HARNESS_PID
+// names. It returns the pid of the nested run and the pid of the session.
+// Without a harness ancestor, or without a running process in
+// ACS_HARNESS_PID, no run counts as nested.
+func (p *Project) nestedRun(agent string) (own, outer int, nested bool) {
+	own, ok := p.nearestHarness(agent)
+	if !ok {
+		return 0, 0, false
+	}
+	outer, ok = p.envHarnessPID()
+	if !ok || outer == own {
+		return own, outer, false
+	}
+	return own, outer, true
 }
 
 // hookEvent returns the ACS event type and data that kind and data map to.
