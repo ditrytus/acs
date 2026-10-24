@@ -8,6 +8,12 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-10-24) — ACS-191: the refused-move scenario no longer flakes
+
+The scenario "a refused move shows the engine's words under the button" read the task's chip before the page had moved it into the box of the board's status, and so compared the chip with a stale status. The step now waits for the chip to show the board's status before it records the status of a click. Only the end-to-end suite changes.
+
+Adopt: nothing.
+
 ## PLACEHOLDER_VERSION (2026-10-24) — ACS-192: worktree.remove works on a bare repository
 
 `worktree.remove` finds the repository of a worktree from its git common directory. The parent of that directory is the repository only when it is a working tree of the same repository. Otherwise the git directory itself is the repository: a bare repository, a mirror clone, or a yadm repository. Before, `acs` always used the parent, and the action failed with "not a git repository". When git finds no repository from the worktree, the action still falls back to the repository of the task.
