@@ -12,7 +12,7 @@ changed.
 
 `acs otel --logs`, or `otel: {logs: true}` in `acs.yaml`, also sends every event whose subject is a task as an OTLP log record, with the trace ID of the task and the ID of the span the event falls in (the open stay, interrupt, session or turn). A backend's logs view then shows a task live, event by event, while its spans are still open. The records go to `/v1/logs` of the same endpoint, share the cursor of the spans, and are sent once; `--replay` sends them again. Logs are off unless one of the two is set, because a backend may bill them apart from traces. With only `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` set, `--logs` exits 2.
 
-Adopt: to get the live timeline, add `logs: true` under `otel:` in `acs.yaml` and restart `acs otel`. Otherwise nothing.
+Adopt: to get the live timeline, add `logs: true` under `otel:` in `acs.yaml` and restart `acs otel`. Records and spans share one cursor, so turning logs on sends records only for events after the cursor; `acs otel --replay` sends the older ones, and all the spans again too. Otherwise nothing.
 
 ## PLACEHOLDER_VERSION (2026-10-24) — ACS-180: acs otel exports every task as an OpenTelemetry trace
 

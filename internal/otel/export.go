@@ -48,7 +48,8 @@ type Endpoint struct {
 	// comes from acs.yaml. When it is empty, the OTLP exporter reads the
 	// OTEL_EXPORTER_OTLP_* variables itself.
 	URL string
-	// LogsURL is the full URL of the logs path, set with URL.
+	// LogsURL is the full URL of the logs path, set with URL unless
+	// OTEL_EXPORTER_OTLP_LOGS_ENDPOINT names the logs address.
 	LogsURL string
 }
 
@@ -72,6 +73,7 @@ func ResolveEndpoint(getenv func(string) string, cfg board.Config) (Endpoint, er
 			return Endpoint{}, nil
 		}
 	}
+	logsEnv := strings.TrimSpace(getenv("OTEL_EXPORTER_OTLP_LOGS_ENDPOINT")) != ""
 	if cfg.Otel != nil && cfg.Otel.Endpoint != "" {
 		u, err := url.Parse(cfg.Otel.Endpoint)
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
@@ -81,6 +83,9 @@ func ResolveEndpoint(getenv func(string) string, cfg board.Config) (Endpoint, er
 		u.Path = base + "/v1/traces"
 		traces := u.String()
 		u.Path = base + "/v1/logs"
+		if logsEnv {
+			return Endpoint{URL: traces}, nil
+		}
 		return Endpoint{URL: traces, LogsURL: u.String()}, nil
 	}
 	return Endpoint{}, usagef("%s", noEndpointMessage)

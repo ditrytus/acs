@@ -334,7 +334,7 @@ Then('its output has a line for otel that says {string}', async ({ world }, text
 
 // taskLogs are the log records the receiver got in the trace of a task.
 async function taskLogs(world: World): Promise<ReceivedLog[]> {
-  return (await world.project.receivedLogs()).filter((l) => l.trace_id === traceId(world.current));
+  return (await world.project.receivedLogs()).filter((l) => l.attributes['acs.task.id'] === world.current);
 }
 
 async function logNamed(world: World, body: string): Promise<ReceivedLog> {

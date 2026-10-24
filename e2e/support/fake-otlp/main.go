@@ -1,7 +1,8 @@
 // Command fake-otlp is the OTLP/HTTP receiver of the end-to-end suite. It
 // listens on a free port, accepts `POST /v1/traces` and `POST /v1/logs` with a
 // protobuf body, and appends to the file named by --out one JSON line per
-// request (its headers), one per span and one per log record. It prints its base URL on the first line of stdout.
+// request (its headers), one per span and one per log record. It prints its
+// base URL on the first line of stdout.
 package main
 
 import (

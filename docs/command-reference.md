@@ -478,7 +478,7 @@ The endpoint is the one the OpenTelemetry SDK variables name:
 
 | Variable | Use |
 |---|---|
-| `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT` | Where to send. Without both of them, `otel.endpoint` of `acs.yaml` is used. |
+| `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT` | Where to send. Without them, `otel.endpoint` of `acs.yaml` is used; `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT` also wins over it for log records. |
 | `OTEL_EXPORTER_OTLP_HEADERS` | Request headers, for example `x-token=secret`. Only the environment holds them: a project file carries no secret. |
 | `OTEL_EXPORTER_OTLP_PROTOCOL` | Only `http/protobuf`. `grpc` is refused. |
 | `OTEL_SERVICE_NAME`, `OTEL_RESOURCE_ATTRIBUTES` | The resource. `service.name` is the project name unless set. |

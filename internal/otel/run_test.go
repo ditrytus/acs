@@ -2,6 +2,7 @@ package otel
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -26,6 +27,12 @@ type receiver struct {
 	names []string
 	logs  []string
 	fail  bool
+	// failLogsFrom, when above zero, refuses the log request of that number
+	// and every one after it.
+	failLogsFrom  int
+	logRequests   int
+	failSpansFrom int
+	spanRequests  int
 }
 
 func newReceiver(t *testing.T) *receiver {
@@ -40,7 +47,8 @@ func newReceiver(t *testing.T) *receiver {
 			}
 			r.mu.Lock()
 			defer r.mu.Unlock()
-			if r.fail {
+			r.logRequests++
+			if r.fail || (r.failLogsFrom > 0 && r.logRequests >= r.failLogsFrom) {
 				http.Error(w, "refused", http.StatusBadRequest)
 				return
 			}
@@ -61,7 +69,8 @@ func newReceiver(t *testing.T) *receiver {
 		}
 		r.mu.Lock()
 		defer r.mu.Unlock()
-		if r.fail {
+		r.spanRequests++
+		if r.fail || (r.failSpansFrom > 0 && r.spanRequests >= r.failSpansFrom) {
 			http.Error(w, "refused", http.StatusBadRequest)
 			return
 		}
@@ -266,5 +275,82 @@ func TestRunSendsNoLogRecordWithLogsOff(t *testing.T) {
 	}
 	if got := r.gotLogs(); len(got) != 0 {
 		t.Errorf("log records = %q, want none", got)
+	}
+}
+
+func TestRunSendsLogsInWindowsAndMovesTheCursorWithEach(t *testing.T) {
+	r := newReceiver(t)
+	p := runProject(t)
+	const notes = batchSize + 44
+	appendEvents(t, p, func(l *log) {
+		l.created("D-1", board.TaskCreated{Title: "x"})
+		for range notes {
+			l.add(board.TypeTaskNoted, "D-1", "human", board.TaskNoted{Text: "n"})
+		}
+		l.moved("D-1", "draft", "done", "drop")
+	})
+	x := exporterWith(t, p, r.URL, true)
+
+	r.mu.Lock()
+	r.failLogsFrom = 2
+	r.mu.Unlock()
+	if err := Run(context.Background(), p, x, RunOptions{Once: true}); err == nil {
+		t.Fatal("Run succeeded although the second request was refused")
+	}
+	// The first request holds the first batchSize records, and the spans
+	// that closed up to the last of them: none, the stay closes at the end.
+	cursor, _ := p.ReadOtelCursor()
+	events, _ := p.Log.ReadAll()
+	want := events[batchSize].Seq() // the project's own first event shifts nothing: records start at the task's creation
+	if got := len(r.gotLogs()); got != batchSize || cursor != want {
+		t.Fatalf("after the refusal: %d records and cursor %d, want %d and %d", got, cursor, batchSize, want)
+	}
+
+	r.mu.Lock()
+	r.failLogsFrom = 0
+	r.mu.Unlock()
+	if err := Run(context.Background(), p, x, RunOptions{Once: true}); err != nil {
+		t.Fatal(err)
+	}
+	if got := len(r.gotLogs()); got != notes+2 {
+		t.Errorf("records = %d, want %d: every event once", got, notes+2)
+	}
+	if got := slices.Compact(slices.Sorted(slices.Values(r.got()))); !slices.Equal(got, []string{"D-1", "draft"}) {
+		t.Errorf("spans = %q, want the stay and the root", got)
+	}
+}
+
+func TestRunKeepsSpansOfOneEventInOneWindow(t *testing.T) {
+	r := newReceiver(t)
+	p := runProject(t)
+	appendEvents(t, p, func(l *log) {
+		l.created("D-0", board.TaskCreated{})
+		l.moved("D-0", "draft", "new", "release") // one span, so the pairs below straddle the window
+		for i := 1; i <= batchSize/2; i++ {
+			id := fmt.Sprintf("D-%d", i)
+			l.created(id, board.TaskCreated{})
+			l.moved(id, "draft", "done", "drop") // closes the stay and the root on one event
+		}
+	})
+	events, _ := p.Log.ReadAll()
+	tieSeq := events[len(events)-1].Seq()
+	x := exporter(t, p, r.URL)
+	r.mu.Lock()
+	r.failSpansFrom = 2
+	r.mu.Unlock()
+	if err := Run(context.Background(), p, x, RunOptions{Once: true}); err == nil {
+		t.Fatal("Run succeeded although the second request was refused")
+	}
+	if cursor, _ := p.ReadOtelCursor(); cursor >= tieSeq || len(r.got()) != batchSize-1 {
+		t.Errorf("after the refusal: cursor %d and %d spans, want the first window to stop before the pair that ends at %d", cursor, len(r.got()), tieSeq)
+	}
+	r.mu.Lock()
+	r.failSpansFrom = 0
+	r.mu.Unlock()
+	if err := Run(context.Background(), p, x, RunOptions{Once: true}); err != nil {
+		t.Fatal(err)
+	}
+	if got := len(r.got()); got != 1+batchSize {
+		t.Errorf("spans = %d, want every span once", got)
 	}
 }
