@@ -279,6 +279,33 @@ profile: what its role is, notes for its own status, and every
 transition it can do from there. See [Agents](agents.md) and
 [Prompt composition](prompt-composition.md) for how that text is built.
 
+## Traces
+
+The log can be read as OpenTelemetry traces. `acs otel` derives them and
+sends them to an OTLP endpoint (see [`acs otel`](command-reference.md#acs-otel)).
+One task is one trace. The root span runs from the creation of the task to
+its move into a final status; a stay in a status is a child of the root;
+an interrupt is a child of the stay it returns to; a session is a child of
+the stay in which it was spawned, and a turn a child of its session. Notes,
+assumptions, edits, labels, links and prompt acknowledgements are events of
+the stay in which they land, and the blockers, the base task and the tasks
+that must finish first are links to the traces of those tasks. A span is
+sent when its closing event is in the log, so the trace of a running task
+holds what has closed. Each ID is a hash of the project name, the task and
+the sequence of the opening event, so a replay sends the same spans.
+
+| Span | From | To | Parent | Name | Attributes |
+|---|---|---|---|---|---|
+| Root | `task.created` | move into a final status | none | the task ID | `acs.task.id`, `.type`, `.workflow`, `.title`, `.priority`, `.label.NAME`, `.final_status` |
+| Stay | `task.created`, or a move into the status | the move out of it, to a status that is not an interrupt | root | the status | `acs.status`, `.status.category`, `.status.owner`, `acs.actor`, `acs.transition`, `acs.event.start_seq`, `acs.event.end_seq` |
+| Interrupt | the question, or the wait on a task | the answer, or the return | the stay | the interrupt status | `acs.question`, `acs.answer`, `acs.actor` |
+| Session | `session.spawned` | the first of `session.closed` and `session.ended` | the stay at the spawn | the agent type | `acs.agent`, `acs.session.id`, `acs.session.resumed`, `acs.session.end` |
+| Turn | `session.turn-started` | the next stop, wait or end | the session | `turn` | `acs.agent` |
+
+A link carries `acs.link` (`blocks` for the blockers, `stacked-on`, or
+`after`) and `acs.link.task`, the other task. A project session has no task,
+so it has no trace.
+
 ## The rollout idea
 
 ACS coordinates its own development. A task there is `done` only once the

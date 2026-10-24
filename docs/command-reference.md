@@ -14,7 +14,7 @@ exits 2.
 |---|---|
 | 0 | Success. |
 | 1 | The command refused, or failed. `acs` prints `acs COMMAND: reason` to standard error. See [Troubleshooting](troubleshooting.md). |
-| 2 | No command was given, or the command name is not known. |
+| 2 | No command was given, or the command name is not known. `acs otel` also exits 2 when it has no endpoint, or the protocol is not `http/protobuf`. |
 | 3 | Only from `acs wait --timeout`: the timeout elapsed with no match. `acs wait` already printed its own outcome, so nothing more goes to standard error. |
 
 ## `acs init`
@@ -324,11 +324,11 @@ acs start: resumed harness session 3f1a2b9c-...
 ## `acs up`
 
 ```
-acs up [--dry-run] [--no-dashboard]
+acs up [--dry-run] [--no-dashboard] [--no-otel]
 ```
 
-Brings back every session of the project that acs did not close, and the
-dashboard. After a restart: open cmux, then run `acs up` in it. Human
+Brings back every session of the project that acs did not close, the
+dashboard, and, when an OTLP endpoint is set, the trace exporter. After a restart: open cmux, then run `acs up` in it. Human
 only, as `acs start` is. Run it again at any time: it leaves alone what
 runs, and that includes what cmux resumed itself.
 
@@ -373,13 +373,25 @@ ACS-14 developer: alive (process 1234)
 architect: skipped: its session is dead (its session ended) and the log holds no harness session ID; the next move that needs it starts one
 coordinator: resumed
 dashboard: started fresh: it does not answer on port 7413
+otel: started
 ```
 
 The dashboard runs `acs dashboard` in the tab `dashboard` of the project
 workspace, in the project's group. It is alive when the dashboard of the
 project answers on its port, wherever it was started. If it does not,
 `acs up` closes a tab with that place, if there is one, and starts a new
-one. `--no-dashboard` leaves it out. `--dry-run` prints
+one. `--no-dashboard` leaves it out.
+
+The last line is `acs otel`, the trace exporter. It is `skipped: not
+configured` when no OTLP endpoint is set (see [`acs otel`](#acs-otel)),
+`alive` when an `acs otel` process runs for the project, found by its
+arguments `-C ROOT otel`, and `started` when `acs up` starts one. It runs
+in the tab `otel` of the project workspace. The tab does not inherit the
+shell that ran `acs up`, so `acs up` writes the `OTEL_*` variables of that
+shell, headers included, into the launcher script, which only its owner can
+read. Without a window backend (`ACS_BACKEND=none`) the process runs
+detached, and its output goes to `prompts/acs-NAME-otel.log`. `--no-otel`
+leaves it out; `--no-dashboard` does not affect it. `--dry-run` prints
 the same lines and changes nothing: no event, no start, no close, no
 message. `ACS_BACKEND=cmux|terminal|none` overrides the backend, as for
 `acs start`.
@@ -417,6 +429,52 @@ binary under development that changes often.
 ```
 $ acs dashboard --port 7900
 http://127.0.0.1:7900
+```
+
+## `acs otel`
+
+```
+acs otel [--once] [--replay]
+```
+
+Derives OpenTelemetry spans from the event log and sends them to an
+OTLP/HTTP endpoint. One task is one trace; see [Traces](concepts.md#traces)
+for the spans. Nothing in the engine is instrumented: the command reads the
+log, and never writes to it.
+
+It reads the log from the start, and exports every span whose closing
+event has a sequence above its cursor. A span whose closing event is not in
+the log yet is not exported, so a trace grows while its task runs, and its
+root span arrives when the task reaches a final status. Then it follows
+the log, as the dashboard does, and exports each span the moment it closes.
+`--once` exports what is pending and exits 0; on an empty log that sends
+nothing. `--replay` deletes the cursor first, so the whole history goes
+out again. Every ID is a function of the log, so a backend merges a replay
+with the spans it holds.
+
+The cursor is one sequence number in the file `prompts/otel-cursor` of the
+project root, written after each successful export. A failed export leaves
+it, and `acs otel` tries again at the next change of the log.
+
+The endpoint is the one the OpenTelemetry SDK variables name:
+
+| Variable | Use |
+|---|---|
+| `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` | Where to send. Without both of them, `otel.endpoint` of `acs.yaml` is used. |
+| `OTEL_EXPORTER_OTLP_HEADERS` | Request headers, for example `x-token=secret`. Only the environment holds them: a project file carries no secret. |
+| `OTEL_EXPORTER_OTLP_PROTOCOL` | Only `http/protobuf`. `grpc` is refused. |
+| `OTEL_SERVICE_NAME`, `OTEL_RESOURCE_ATTRIBUTES` | The resource. `service.name` is the project name unless set. |
+
+The resource also carries `service.version` (the version of `acs`),
+`acs.project` and `acs.prefix`. With no endpoint anywhere, `acs otel` exits
+2 with one line that names `OTEL_EXPORTER_OTLP_ENDPOINT` and `otel.endpoint`
+in `acs.yaml`. See [Sending traces to a
+backend](running-a-project.md#sending-traces-to-a-backend).
+
+```
+$ OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 acs otel --once
+$ acs otel
+acs otel: no OTLP endpoint: set OTEL_EXPORTER_OTLP_ENDPOINT, or otel.endpoint in acs.yaml
 ```
 
 ## `acs move`

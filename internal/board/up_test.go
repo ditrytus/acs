@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"regexp"
 	"slices"
 	"strconv"
@@ -37,7 +38,7 @@ func (u *upBackend) Start(_ context.Context, plan SpawnPlan) (StartResult, error
 	}
 	u.starts = append(u.starts, plan.Place.Legacy)
 	u.startPlans = append(u.startPlans, plan)
-	if plan.Agent != DashboardAgent {
+	if plan.Agent != DashboardAgent && plan.Agent != OtelAgent {
 		u.sessionUp(plan.Agent, plan.Env["ACS_TASK"], plan.ResumeSessionID, plan.Message)
 	}
 	u.n++
@@ -404,6 +405,65 @@ func TestUpDashboard(t *testing.T) {
 	}
 	if len(b.starts) != 1 {
 		t.Errorf("starts = %q: a dashboard that answers is not started again", b.starts)
+	}
+}
+
+func TestUpOtel(t *testing.T) {
+	p := upProject(t)
+	seedSession(t, p, "coordinator", "", true, true)
+	b := newUpBackend(p)
+	var procs []harness.Process
+	p.processTableFunc = func() ([]harness.Process, error) { return procs, nil }
+	last := func(opts UpOptions) string {
+		got := upLines(t, p, b, opts)
+		return got[len(got)-1]
+	}
+
+	if got, want := last(UpOptions{Otel: &UpOtel{Command: "/bin/acs"}}), "otel: skipped: not configured"; got != want {
+		t.Errorf("without an endpoint: %q, want %q", got, want)
+	}
+	if len(b.starts) != 0 {
+		t.Fatalf("starts = %q: an exporter with no endpoint is not started", b.starts)
+	}
+
+	opts := UpOptions{Otel: &UpOtel{Command: "/bin/acs", Configured: true, Env: []string{"OTEL_EXPORTER_OTLP_HEADERS=x=a b"}}}
+	if got, want := last(UpOptions{DryRun: true, Otel: opts.Otel}), "otel: would start"; got != want {
+		t.Errorf("dry run: %q, want %q", got, want)
+	}
+	if len(b.starts) != 0 {
+		t.Fatalf("starts = %q: a dry run starts nothing", b.starts)
+	}
+	if got, want := last(opts), "otel: started"; got != want {
+		t.Fatalf("configured: %q, want %q", got, want)
+	}
+	plan := b.startPlans[len(b.startPlans)-1]
+	if plan.Agent != OtelAgent || plan.Cwd != p.Root {
+		t.Errorf("plan = %+v, want the otel tab in the project root", plan)
+	}
+	script, err := os.ReadFile(plan.ScriptFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"export OTEL_EXPORTER_OTLP_HEADERS='x=a b'\n", "exec '/bin/acs' -C '" + p.Root + "' otel\n"} {
+		if !strings.Contains(string(script), want) {
+			t.Errorf("launcher script lacks %q:\n%s", want, script)
+		}
+	}
+	if info, err := os.Stat(plan.ScriptFile); err != nil || info.Mode().Perm() != 0o600 {
+		t.Errorf("launcher script mode = %v (%v), want 0600: it holds the headers", info.Mode().Perm(), err)
+	}
+
+	procs = []harness.Process{{PID: 9, Args: "/bin/acs -C " + p.Root + " otel"}}
+	starts := len(b.starts)
+	if got, want := last(opts), "otel: alive"; got != want {
+		t.Errorf("running: %q, want %q", got, want)
+	}
+	procs = []harness.Process{{PID: 9, Args: "/bin/acs -C " + p.Root + " otel --once"}, {PID: 10, Args: "/bin/acs -C /elsewhere otel"}}
+	if got, want := last(opts), "otel: started"; got != want {
+		t.Errorf("another project's exporter, and a run of --once, do not count: %q, want %q", got, want)
+	}
+	if len(b.starts) != starts+1 {
+		t.Errorf("starts = %q: only the dead exporter is started", b.starts)
 	}
 }
 

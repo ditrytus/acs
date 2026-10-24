@@ -1,0 +1,602 @@
+// Package otel derives OpenTelemetry traces from the event log of a project,
+// and exports them to an OTLP/HTTP endpoint.
+//
+// Nothing in the engine is instrumented. A task is one trace; the log is the
+// only input, and every ID is a pure function of it, so that a replay sends
+// the same spans again. See [Derive] for the model.
+package otel
+
+import (
+	"crypto/sha256"
+	"encoding/binary"
+	"slices"
+	"time"
+
+	"go.opentelemetry.io/otel/attribute"
+
+	"github.com/ditrytus/acs/internal/board"
+	"github.com/ditrytus/acs/internal/eventlog"
+	"github.com/ditrytus/acs/internal/profile"
+)
+
+// Span kinds, as they enter the hash of a span ID. The root span and the
+// first stay of a task open at the same event, so the kind keeps their IDs
+// apart.
+const (
+	kindRoot      = "root"
+	kindStay      = "stay"
+	kindInterrupt = "interrupt"
+	kindSession   = "session"
+	kindTurn      = "turn"
+)
+
+// Link names for the relations between tasks.
+const (
+	LinkBlocks    = "blocks"
+	LinkStackedOn = "stacked-on"
+	LinkAfter     = "after"
+)
+
+// A Span is one closed span of a trace.
+type Span struct {
+	TraceID [16]byte
+	SpanID  [8]byte
+	// ParentID is the zero ID for the root span.
+	ParentID [8]byte
+	Name     string
+	Start    time.Time
+	End      time.Time
+	// EndSeq is the sequence of the event that closed the span. The exporter
+	// sends a span once the log holds this event.
+	EndSeq int
+	Attrs  []attribute.KeyValue
+	Events []SpanEvent
+	Links  []SpanLink
+}
+
+// A SpanEvent is a point in time inside a span.
+type SpanEvent struct {
+	Name  string
+	Time  time.Time
+	Attrs []attribute.KeyValue
+}
+
+// A SpanLink points from a span to the trace of another task.
+type SpanLink struct {
+	TraceID [16]byte
+	// SpanID is the root span of the other task, zero when the log does not
+	// hold the task.
+	SpanID [8]byte
+	Attrs  []attribute.KeyValue
+}
+
+// TraceID returns the trace ID of a task of the project called project.
+func TraceID(project, task string) [16]byte {
+	sum := sha256.Sum256([]byte(project + "/" + task))
+	return [16]byte(sum[:16])
+}
+
+func spanID(trace [16]byte, kind string, seq int) [8]byte {
+	h := sha256.New()
+	h.Write(trace[:])
+	h.Write([]byte(kind))
+	_ = binary.Write(h, binary.BigEndian, int64(seq))
+	return [8]byte(h.Sum(nil)[:8])
+}
+
+// Derive folds the events of the project p into the spans that are closed in
+// them, ordered by the sequence of the event that closed each.
+//
+// A task is one trace. Its root span runs from the task's creation to the
+// move into a final status. Each stay in a status is a child of the root,
+// from the move into the status to the move out of it. An interrupt (a
+// question or a wait on another task) is a child of the stay in which it
+// happens. A session of an agent, from its spawn to its close or end, is a
+// child of the stay in which it was spawned, and each turn of the session is
+// a child of the session. Notes, assumptions, edits and similar events are
+// events of the stay in which they land; a task's blockers, base and
+// predecessors are links to the traces of those tasks.
+//
+// A span whose closing event is not in the log yet is not in the result.
+// Events of the project itself, such as a project session, have no trace.
+func Derive(p *board.Project, events []eventlog.Event) []Span {
+	d := &deriver{p: p, tasks: map[string]*taskTrace{}}
+	for _, e := range events {
+		if e.Subject == "" {
+			continue
+		}
+		t := d.tasks[e.Subject]
+		if t == nil {
+			if e.ShortType() != board.TypeTaskCreated {
+				continue
+			}
+			t = &taskTrace{d: d, id: e.Subject, trace: TraceID(p.Config.Name, e.Subject)}
+			d.tasks[e.Subject] = t
+		}
+		t.apply(e)
+	}
+	slices.SortStableFunc(d.out, func(a, b Span) int { return a.EndSeq - b.EndSeq })
+	return d.out
+}
+
+type deriver struct {
+	p     *board.Project
+	tasks map[string]*taskTrace
+	out   []Span
+}
+
+// open is a span that has begun and not ended.
+type open struct {
+	id     [8]byte
+	parent [8]byte
+	name   string
+	start  time.Time
+	seq    int
+	attrs  []attribute.KeyValue
+	events []SpanEvent
+	links  []SpanLink
+}
+
+type taskTrace struct {
+	d     *deriver
+	id    string
+	trace [16]byte
+
+	typ, workflow, title string
+	priority             *int
+	labels               map[string]string
+	rootStart            time.Time
+	rootID               [8]byte
+	rootLinks            []SpanLink
+	closed               bool
+
+	stay      *open
+	interrupt *open
+	sessions  []*session
+
+	// spawned holds the sessions that opened since the last event that is
+	// not part of the same transaction. A move that spawns the session of
+	// its new owner records the spawn before the move, so the move gives
+	// those sessions their stay.
+	spawned []*session
+}
+
+type session struct {
+	open
+	agent     string
+	harnessID string
+	backend   string
+	ref       string
+	resumed   bool
+	turn      *open
+}
+
+func (t *taskTrace) status(name string) profile.Status {
+	return t.d.p.Profile.Workflows[t.workflow].Statuses[name]
+}
+
+func (t *taskTrace) apply(e eventlog.Event) {
+	if t.closed {
+		return
+	}
+	switch e.ShortType() {
+	case board.TypeSessionSpawned, board.TypeActionRan, board.TypeCheckRan, board.TypeApprovalGiven, board.TypeSessionClosed:
+	case board.TypeTaskMoved:
+	default:
+		t.spawned = nil
+	}
+	switch e.ShortType() {
+	case board.TypeTaskCreated:
+		var c board.TaskCreated
+		_ = e.DecodeData(&c)
+		t.typ, t.workflow, t.title, t.priority = c.Type, c.Workflow, c.Title, c.Priority
+		t.rootStart, t.rootID = e.Time, spanID(t.trace, kindRoot, e.Seq())
+		t.openStay(e, c.Status)
+		for _, b := range c.BlockedBy {
+			t.link(LinkBlocks, b)
+		}
+		for _, a := range c.After {
+			t.link(LinkAfter, a)
+		}
+		if c.StackedOn != "" {
+			t.link(LinkStackedOn, c.StackedOn)
+		}
+	case board.TypeTaskMoved:
+		var m board.TaskMoved
+		_ = e.DecodeData(&m)
+		t.move(e, m.To, m.Transition)
+		t.adoptSpawned(m.To)
+	case board.TypeTaskAsked:
+		var a board.TaskAsked
+		_ = e.DecodeData(&a)
+		t.ask(e, a)
+	case board.TypeTaskAnswered:
+		var a board.TaskAnswered
+		_ = e.DecodeData(&a)
+		t.answer(e, a)
+	case board.TypeTaskNoted:
+		var n board.TaskNoted
+		_ = e.DecodeData(&n)
+		t.stayEvent(e, attribute.String("acs.note", n.Text))
+	case board.TypeTaskAssumed:
+		var a board.TaskAssumed
+		_ = e.DecodeData(&a)
+		t.stayEvent(e, attribute.String("acs.assumption", a.Text))
+	case board.TypeTaskAssumptionAcked:
+		var a board.TaskAssumptionAcked
+		_ = e.DecodeData(&a)
+		t.stayEvent(e, attribute.IntSlice("acs.assumption", a.Sequences))
+	case board.TypeTaskAssumptionRejected:
+		var a board.TaskAssumptionRejected
+		_ = e.DecodeData(&a)
+		t.stayEvent(e, attribute.Int("acs.assumption", a.Sequence), attribute.String("acs.note", a.Note))
+	case board.TypeTaskLabeled:
+		var l board.TaskLabeled
+		_ = e.DecodeData(&l)
+		t.labels = l.Labels
+		t.stayEvent(e)
+	case board.TypeTaskEdited:
+		t.edit(e)
+	case board.TypeTaskLinked:
+		var l board.TaskLinked
+		_ = e.DecodeData(&l)
+		t.stayEvent(e, attribute.String("acs.link.kind", l.Kind), attribute.String("acs.link.url", l.URL))
+	case board.TypeSessionPromptAcked:
+		var a board.SessionPromptAcked
+		_ = e.DecodeData(&a)
+		t.stayEvent(e, attribute.String("acs.agent", a.Agent))
+	case board.TypeSessionSpawned:
+		t.spawn(e)
+	case board.TypeSessionClosed:
+		t.sessionClosed(e)
+	case board.TypeSessionStarted:
+		var s board.SessionStarted
+		_ = e.DecodeData(&s)
+		t.sessionStarted(e, s.SessionID)
+	case board.TypeSessionTurnStarted:
+		var s board.SessionTurnStarted
+		_ = e.DecodeData(&s)
+		t.turnStarted(e, s.SessionID)
+	case board.TypeSessionStopped:
+		var s board.SessionStopped
+		_ = e.DecodeData(&s)
+		t.turnEnded(e, s.SessionID)
+	case board.TypeSessionWaiting:
+		var s board.SessionWaiting
+		_ = e.DecodeData(&s)
+		t.turnEnded(e, s.SessionID)
+	case board.TypeSessionEnded:
+		var s board.SessionEnded
+		_ = e.DecodeData(&s)
+		t.sessionEnded(e, s)
+	}
+}
+
+func (t *taskTrace) link(relation, other string) {
+	var root [8]byte
+	if o := t.d.tasks[other]; o != nil {
+		root = o.rootID
+	}
+	l := SpanLink{TraceID: TraceID(t.d.p.Config.Name, other), SpanID: root, Attrs: []attribute.KeyValue{
+		attribute.String("acs.link", relation),
+		attribute.String("acs.link.task", other),
+	}}
+	t.rootLinks = append(t.rootLinks, l)
+	if t.stay != nil {
+		t.stay.links = append(t.stay.links, l)
+	}
+}
+
+func (t *taskTrace) edit(e eventlog.Event) {
+	var ed board.TaskEdited
+	_ = e.DecodeData(&ed)
+	if ed.Title != nil {
+		t.title = ed.Title.To
+	}
+	if ed.Priority != nil {
+		t.priority = ed.Priority.To
+	}
+	if ed.BlockedBy != nil {
+		t.linkAdded(LinkBlocks, ed.BlockedBy.From, ed.BlockedBy.To)
+	}
+	if ed.After != nil {
+		t.linkAdded(LinkAfter, ed.After.From, ed.After.To)
+	}
+	if ed.StackedOn != nil && ed.StackedOn.To != "" && ed.StackedOn.To != ed.StackedOn.From {
+		t.link(LinkStackedOn, ed.StackedOn.To)
+	}
+	t.stayEvent(e)
+}
+
+func (t *taskTrace) linkAdded(relation string, from, to []string) {
+	for _, id := range to {
+		if !slices.Contains(from, id) {
+			t.link(relation, id)
+		}
+	}
+}
+
+func (t *taskTrace) openStay(e eventlog.Event, status string) {
+	st := t.status(status)
+	t.stay = &open{
+		id:     spanID(t.trace, kindStay, e.Seq()),
+		parent: t.rootID,
+		name:   status,
+		start:  e.Time,
+		seq:    e.Seq(),
+		attrs: []attribute.KeyValue{
+			attribute.String("acs.status", status),
+			attribute.String("acs.status.category", st.Category),
+			attribute.String("acs.status.owner", st.Owner),
+			attribute.String("acs.actor", e.Actor),
+			attribute.Int("acs.event.start_seq", e.Seq()),
+		},
+		links: slices.Clone(t.rootLinks),
+	}
+}
+
+func (t *taskTrace) closeStay(e eventlog.Event, transition string) {
+	if t.stay == nil {
+		return
+	}
+	s := t.stay
+	s.attrs = append(s.attrs, attribute.String("acs.transition", transition), attribute.Int("acs.event.end_seq", e.Seq()))
+	t.emit(s, e)
+	t.stay = nil
+}
+
+func (t *taskTrace) emit(o *open, end eventlog.Event) {
+	t.d.out = append(t.d.out, Span{
+		TraceID: t.trace, SpanID: o.id, ParentID: o.parent, Name: o.name,
+		Start: o.start, End: end.Time, EndSeq: end.Seq(),
+		Attrs: o.attrs, Events: o.events, Links: o.links,
+	})
+}
+
+func (t *taskTrace) closeInterrupt(e eventlog.Event) {
+	if t.interrupt == nil {
+		return
+	}
+	t.emit(t.interrupt, e)
+	t.interrupt = nil
+}
+
+// move records a change of the stay: the move into status to.
+func (t *taskTrace) move(e eventlog.Event, to, transition string) {
+	t.closeInterrupt(e)
+	if t.stay != nil && t.stay.name == to && transition == "" {
+		return
+	}
+	t.closeStay(e, transition)
+	if t.status(to).Final {
+		t.closeRoot(e, to)
+		return
+	}
+	t.openStay(e, to)
+}
+
+func (t *taskTrace) closeRoot(e eventlog.Event, final string) {
+	attrs := []attribute.KeyValue{
+		attribute.String("acs.task.id", t.id),
+		attribute.String("acs.task.type", t.typ),
+		attribute.String("acs.task.workflow", t.workflow),
+		attribute.String("acs.task.title", t.title),
+		attribute.String("acs.task.final_status", final),
+	}
+	if t.priority != nil {
+		attrs = append(attrs, attribute.Int("acs.task.priority", *t.priority))
+	}
+	for _, name := range slices.Sorted(mapKeys(t.labels)) {
+		attrs = append(attrs, attribute.String("acs.task.label."+name, t.labels[name]))
+	}
+	t.d.out = append(t.d.out, Span{
+		TraceID: t.trace, SpanID: t.rootID, Name: t.id,
+		Start: t.rootStart, End: e.Time, EndSeq: e.Seq(),
+		Attrs: attrs, Links: t.rootLinks,
+	})
+	for _, s := range t.sessions {
+		s.turn = nil
+	}
+	t.closed = true
+}
+
+func mapKeys(m map[string]string) func(yield func(string) bool) {
+	return func(yield func(string) bool) {
+		for k := range m {
+			if !yield(k) {
+				return
+			}
+		}
+	}
+}
+
+func (t *taskTrace) ask(e eventlog.Event, a board.TaskAsked) {
+	if t.stay == nil || t.stay.name != a.From {
+		t.closeInterrupt(e)
+		t.closeStay(e, "")
+		t.openStay(e, a.From)
+	}
+	t.closeInterrupt(e)
+	attrs := []attribute.KeyValue{
+		attribute.String("acs.status", a.To),
+		attribute.String("acs.actor", e.Actor),
+		attribute.Int("acs.event.start_seq", e.Seq()),
+	}
+	if a.Question != "" {
+		attrs = append(attrs, attribute.String("acs.question", a.Question))
+	}
+	if a.BlockedBy != "" {
+		attrs = append(attrs, attribute.String("acs.blocked_by", a.BlockedBy))
+	}
+	t.interrupt = &open{
+		id:     spanID(t.trace, kindInterrupt, e.Seq()),
+		parent: t.stay.id,
+		name:   a.To,
+		start:  e.Time,
+		seq:    e.Seq(),
+		attrs:  attrs,
+	}
+}
+
+func (t *taskTrace) answer(e eventlog.Event, a board.TaskAnswered) {
+	if t.interrupt != nil {
+		i := t.interrupt
+		if a.Answer != "" {
+			i.attrs = append(i.attrs, attribute.String("acs.answer", a.Answer))
+		}
+		i.attrs = append(i.attrs,
+			attribute.String("acs.answer.actor", e.Actor),
+			attribute.Int("acs.event.end_seq", e.Seq()),
+		)
+		t.closeInterrupt(e)
+	}
+	if t.stay != nil && t.stay.name != a.To {
+		t.closeStay(e, "answer")
+		t.openStay(e, a.To)
+	}
+}
+
+func (t *taskTrace) stayEvent(e eventlog.Event, attrs ...attribute.KeyValue) {
+	if t.stay == nil {
+		return
+	}
+	attrs = append(attrs, attribute.String("acs.actor", e.Actor), attribute.Int("acs.event.seq", e.Seq()))
+	t.stay.events = append(t.stay.events, SpanEvent{Name: e.ShortType(), Time: e.Time, Attrs: attrs})
+}
+
+func (t *taskTrace) spawn(e eventlog.Event) {
+	if t.stay == nil {
+		return
+	}
+	var d board.SessionSpawned
+	_ = e.DecodeData(&d)
+	s := &session{agent: d.Agent, backend: d.Backend, ref: d.Ref, resumed: d.Resumed}
+	if d.Resumed {
+		s.harnessID = d.SessionID
+	}
+	s.open = open{
+		id:     spanID(t.trace, kindSession, e.Seq()),
+		parent: t.stay.id,
+		name:   d.Agent,
+		start:  e.Time,
+		seq:    e.Seq(),
+	}
+	t.sessions = append(t.sessions, s)
+	t.spawned = append(t.spawned, s)
+}
+
+// adoptSpawned makes the stay that a move opened the parent of the sessions
+// that the move spawned for the owner of status.
+func (t *taskTrace) adoptSpawned(status string) {
+	if t.stay != nil {
+		for _, s := range t.spawned {
+			if s.agent == t.status(status).Owner && slices.Contains(t.sessions, s) {
+				s.parent = t.stay.id
+			}
+		}
+	}
+	t.spawned = nil
+}
+
+// openSession returns the open session of agent that the harness session ID
+// names, or else the latest open one of the agent.
+func (t *taskTrace) openSession(agent, harnessID string) *session {
+	var latest *session
+	for _, s := range t.sessions {
+		if s.agent != agent {
+			continue
+		}
+		if harnessID != "" && s.harnessID == harnessID {
+			return s
+		}
+		latest = s
+	}
+	return latest
+}
+
+func (t *taskTrace) unnamedSession(agent string) *session {
+	for i := len(t.sessions) - 1; i >= 0; i-- {
+		if s := t.sessions[i]; s.agent == agent && s.harnessID == "" {
+			return s
+		}
+	}
+	return nil
+}
+
+func (t *taskTrace) sessionStarted(e eventlog.Event, harnessID string) {
+	if s := t.unnamedSession(e.Actor); s != nil {
+		s.harnessID = harnessID
+	}
+}
+
+func (t *taskTrace) sessionClosed(e eventlog.Event) {
+	var c board.SessionClosed
+	_ = e.DecodeData(&c)
+	for i, s := range t.sessions {
+		if s.backend == c.Backend && s.ref == c.Ref {
+			t.endSession(i, e, "closed")
+			return
+		}
+	}
+}
+
+func (t *taskTrace) sessionEnded(e eventlog.Event, d board.SessionEnded) {
+	s := t.openSession(e.Actor, d.SessionID)
+	if s == nil {
+		return
+	}
+	reason := d.Reason
+	if reason == "" {
+		reason = "unknown"
+	}
+	t.endSession(slices.Index(t.sessions, s), e, "ended:"+reason)
+}
+
+// endSession ends the open turn of session i, and the session itself, and
+// forgets the session.
+func (t *taskTrace) endSession(i int, e eventlog.Event, how string) {
+	s := t.sessions[i]
+	t.endTurn(s, e)
+	s.attrs = append(s.attrs,
+		attribute.String("acs.agent", s.agent),
+		attribute.String("acs.session.id", s.harnessID),
+		attribute.Bool("acs.session.resumed", s.resumed),
+		attribute.String("acs.session.end", how),
+	)
+	t.emit(&s.open, e)
+	t.sessions = slices.Delete(t.sessions, i, i+1)
+}
+
+func (t *taskTrace) turnStarted(e eventlog.Event, harnessID string) {
+	s := t.openSession(e.Actor, harnessID)
+	if s == nil {
+		return
+	}
+	t.endTurn(s, e)
+	s.turn = &open{
+		id:     spanID(t.trace, kindTurn, e.Seq()),
+		parent: s.id,
+		name:   "turn",
+		start:  e.Time,
+		seq:    e.Seq(),
+		attrs: []attribute.KeyValue{
+			attribute.String("acs.agent", s.agent),
+			attribute.Int("acs.event.start_seq", e.Seq()),
+		},
+	}
+}
+
+func (t *taskTrace) turnEnded(e eventlog.Event, harnessID string) {
+	if s := t.openSession(e.Actor, harnessID); s != nil {
+		t.endTurn(s, e)
+	}
+}
+
+func (t *taskTrace) endTurn(s *session, e eventlog.Event) {
+	if s.turn == nil {
+		return
+	}
+	s.turn.attrs = append(s.turn.attrs, attribute.Int("acs.event.end_seq", e.Seq()))
+	t.emit(s.turn, e)
+	s.turn = nil
+}

@@ -62,6 +62,11 @@ type Config struct {
 	// field existed: no emoji in the header, and the favicon unchanged.
 	Emoji string `yaml:"emoji,omitempty"`
 
+	// Otel configures `acs otel`. The standard OTEL_EXPORTER_OTLP_*
+	// variables win over it, and it holds no header: a project carries no
+	// secret.
+	Otel *OtelConfig `yaml:"otel,omitempty"`
+
 	// Repos maps a repository name to its own workdir and worktrees
 	// directory, for a project whose work spans more than one repository. A
 	// task selects an entry with its own "repo" label ([RepoLabel]); see
@@ -75,6 +80,14 @@ type Config struct {
 	// backend its own entry unexamined, except "group" ([Config.GroupName]):
 	// any other key is that backend's own business, never the engine's.
 	Backends map[string]map[string]string `yaml:"backends,omitempty"`
+}
+
+// An OtelConfig is the `otel` key of [Config].
+type OtelConfig struct {
+	// Endpoint is the base URL of an OTLP/HTTP receiver, used when no
+	// OTEL_EXPORTER_OTLP_ENDPOINT or OTEL_EXPORTER_OTLP_TRACES_ENDPOINT
+	// variable is set. `acs otel` adds the path /v1/traces.
+	Endpoint string `yaml:"endpoint,omitempty"`
 }
 
 // A RepoConfig is one entry of [Config.Repos]: a repository's own workdir,

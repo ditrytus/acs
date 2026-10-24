@@ -24,16 +24,16 @@ Feature: Traces from the board
 
   Scenario: a session is a span inside the stay it ran in
     Given a task "Worked" in in-development with a developer session
-    When the developer's session is closed by acs
+    When the developer's session ends with the reason "logout"
     And the human runs acs otel once
     Then the receiver got a span named developer whose parent is the in-development span of the task
-    And it carries acs.agent "developer" and acs.session.end "closed"
+    And it carries acs.agent "developer" and acs.session.end "ended:logout"
     And the receiver got no span named in-development for the task
 
   Scenario: a turn is a span inside its session
     Given a task "Turning" in in-development with a developer session
     When the developer's session starts a turn and stops
-    And the developer's session is closed by acs
+    And the developer's session ends with the reason "logout"
     And the human runs acs otel once
     Then the receiver got a span named turn whose parent is the developer span of the task
     And the turn starts at the turn start and ends at the stop

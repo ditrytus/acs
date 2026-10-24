@@ -4,7 +4,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { acsBinary, supportDir } from './paths.ts';
+import { acsBinary, fakeOtlpBinary, supportDir } from './paths.ts';
 
 const execFileAsync = promisify(execFile);
 
@@ -54,6 +54,41 @@ export interface FakeWorkspace {
   surfaces: { ref: string; title: string; command: string; selected: boolean; screen: string }[];
 }
 
+// A ReceivedLine is one JSON line of the fake OTLP receiver: a request with
+// its headers, or a span that a request carried.
+export interface ReceivedSpan {
+  kind: 'span';
+  trace_id: string;
+  span_id: string;
+  parent_id: string;
+  name: string;
+  start: string;
+  end: string;
+  attributes: Record<string, string | number | boolean | unknown[]>;
+  events: { name: string; time: string; attributes: Record<string, unknown> }[];
+  links: { trace_id: string; span_id: string; attributes: Record<string, unknown> }[];
+  resource: Record<string, unknown>;
+}
+
+export interface ReceivedRequest {
+  kind: 'request';
+  headers: Record<string, string>;
+}
+
+// An EventRecord is one event of the project's log.
+export interface EventRecord {
+  type: string;
+  subject?: string;
+  time: string;
+  sequence: string;
+  actor?: string;
+  data?: Record<string, any>;
+}
+
+export interface CliOutcome extends CliResult {
+  code: number;
+}
+
 export interface TaskShown {
   status: string;
   emoji?: string;
@@ -67,6 +102,8 @@ export class Project {
   private dashboardProcess?: ChildProcess;
   private processes: ChildProcess[] = [];
   private cmux?: { bin: string; state: string; log: string };
+  private otelEnv: Record<string, string | undefined> = {};
+  private receiver?: { process: ChildProcess; url: string; out: string };
 
   private constructor(readonly dir: string) {}
 
@@ -90,6 +127,8 @@ export class Project {
       if (name.startsWith('ACS_') && name !== 'ACS_BACKEND') delete env[name];
       if (name === 'CLAUDECODE' || name.startsWith('CLAUDE_CODE_')) delete env[name];
     }
+    for (const name of Object.keys(env)) if (name.startsWith('OTEL_')) delete env[name];
+    for (const [name, value] of Object.entries(this.otelEnv)) if (value !== undefined) env[name] = value;
     if (this.cmux) {
       env.ACS_BACKEND = 'cmux';
       env.PATH = `${this.cmux.bin}:${process.env.PATH}`;
@@ -105,6 +144,17 @@ export class Project {
 
   async acs(...args: string[]): Promise<CliResult> {
     return execFileAsync(acsBinary, ['-C', this.dir, ...args], { env: this.env() });
+  }
+
+  // acsOutcome runs acs as the human and reports the exit code instead of
+  // throwing on a failure.
+  async acsOutcome(...args: string[]): Promise<CliOutcome> {
+    try {
+      return { ...(await this.acs(...args)), code: 0 };
+    } catch (error) {
+      const failure = error as { code: number; stdout: string; stderr: string };
+      return { code: failure.code, stdout: failure.stdout, stderr: failure.stderr };
+    }
   }
 
   // acsAs runs acs as an agent of the given type, working on one task.
@@ -167,6 +217,18 @@ export class Project {
   // a task, whose harness process is pid.
   recordSessionStart(agent: string, task: string, pid: number): Promise<void> {
     return this.recordHook('session-start', 'SessionStart', agent, task, pid, { source: 'startup' });
+  }
+
+  // recordTurnStop sends the hook of the end of a turn of the session of
+  // agent on a task.
+  recordTurnStop(agent: string, task: string): Promise<void> {
+    return this.recordHook('stop', 'Stop', agent, task, 0);
+  }
+
+  // recordSessionEnd sends the hook of the end of the session of agent on a
+  // task, for the reason.
+  recordSessionEnd(agent: string, task: string, reason: string): Promise<void> {
+    return this.recordHook('session-end', 'SessionEnd', agent, task, 0, { reason });
   }
 
   // recordTurnStart sends the hook of a turn that the session of agent on a
@@ -232,6 +294,66 @@ export class Project {
     await exited;
   }
 
+  // startReceiver starts the fake OTLP receiver and points the environment of
+  // every later command at it.
+  async startReceiver(): Promise<void> {
+    const out = join(this.dir, '.received.jsonl');
+    await writeFile(out, '');
+    const child = spawn(fakeOtlpBinary, ['--out', out], { stdio: ['ignore', 'pipe', 'inherit'] });
+    const url = await new Promise<string>((resolve, reject) => {
+      child.once('error', reject);
+      child.once('exit', (code) => reject(new Error(`fake-otlp exited with ${code}`)));
+      child.stdout!.once('data', (chunk: Buffer) => resolve(chunk.toString().trim()));
+    });
+    child.removeAllListeners('exit');
+    this.receiver = { process: child, url, out };
+    this.otelEnv.OTEL_EXPORTER_OTLP_ENDPOINT = url;
+  }
+
+  // receiverUrl is the address of the fake OTLP receiver.
+  receiverUrl(): string {
+    return this.receiver!.url;
+  }
+
+  // setEnv sets an environment variable of every later command; undefined
+  // removes it.
+  setEnv(name: string, value: string | undefined): void {
+    this.otelEnv[name] = value;
+  }
+
+  // appendConfig adds text to acs.yaml.
+  async appendConfig(text: string): Promise<void> {
+    await appendFile(join(this.dir, 'acs.yaml'), text);
+  }
+
+  // received are the lines the fake OTLP receiver has recorded.
+  async received(): Promise<(ReceivedSpan | ReceivedRequest)[]> {
+    const text = await readFile(this.receiver!.out, 'utf8');
+    return text.split('\n').filter(Boolean).map((line) => JSON.parse(line));
+  }
+
+  // receivedSpans are the spans the fake OTLP receiver has recorded.
+  async receivedSpans(): Promise<ReceivedSpan[]> {
+    return (await this.received()).filter((line): line is ReceivedSpan => line.kind === 'span');
+  }
+
+  // events are the events of the project's log, oldest first.
+  async events(): Promise<EventRecord[]> {
+    const text = await readFile(join(this.dir, 'BOARD.log'), 'utf8');
+    return text
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => JSON.parse(line))
+      .map((e) => ({ ...e, type: String(e.type).replace('io.github.ditrytus.acs.', '') }));
+  }
+
+  // followOtel starts `acs otel` and leaves it running until the project is
+  // disposed of.
+  followOtel(): void {
+    const child = spawn(acsBinary, ['-C', this.dir, 'otel'], { env: this.env(), stdio: 'ignore' });
+    this.processes.push(child);
+  }
+
   // createTask records a task and returns its id.
   async createTask(title: string, options: TaskOptions = {}): Promise<string> {
     const args = ['create', '--title', title, '--type', options.type ?? (this.cmux ? 'session' : 'feature')];
@@ -288,6 +410,9 @@ export class Project {
   }
 
   async dispose(): Promise<void> {
+    // `acs up` starts an exporter that no handle here holds.
+    await execFileAsync('pkill', ['-f', '--', `-C ${this.dir} otel`]).catch(() => {});
+    this.receiver?.process.kill();
     this.dashboardProcess?.removeAllListeners('exit');
     this.dashboardProcess?.kill();
     for (const child of this.processes) child.kill('SIGKILL');

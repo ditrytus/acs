@@ -6,19 +6,22 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/ditrytus/acs/internal/board"
 	"github.com/ditrytus/acs/internal/dashboard"
+	"github.com/ditrytus/acs/internal/otel"
 )
 
-// runUp implements `acs up [--dry-run] [--no-dashboard]`: it brings back
-// every session of the project that acs did not close, and the dashboard,
-// for a human only. See [board.Project.Up].
+// runUp implements `acs up [--dry-run] [--no-dashboard] [--no-otel]`: it brings back
+// every session of the project that acs did not close, the dashboard and the
+// trace exporter, for a human only. See [board.Project.Up].
 func runUp(dir string, args []string) error {
 	fs := newFlags("up")
 	dry := fs.Bool("dry-run", false, "print what each session would get, and change nothing")
 	noDashboard := fs.Bool("no-dashboard", false, "leave the dashboard out")
+	noOtel := fs.Bool("no-otel", false, "leave the trace exporter out")
 	if err := parseNone(fs, args); err != nil {
 		return err
 	}
@@ -42,6 +45,14 @@ func runUp(dir string, args []string) error {
 			Port:    port,
 			Alive:   func(ctx context.Context) bool { return dashboardAnswers(ctx, p.Config.Name, port) },
 		}
+	}
+
+	if !*noOtel {
+		bin, err := os.Executable()
+		if err != nil {
+			return err
+		}
+		opts.Otel = &board.UpOtel{Command: bin, Configured: otel.Configured(os.Getenv, p.Config), Env: otelEnv()}
 	}
 
 	lines, err := p.Up(context.Background(), a, backend, opts, func(l board.UpLine) { fmt.Println(l) })
@@ -89,4 +100,15 @@ func dashboardAnswers(ctx context.Context, name string, port int) bool {
 		return false
 	}
 	return got.Name == name
+}
+
+// otelEnv returns the OTEL_* variables of the shell, as NAME=value.
+func otelEnv() []string {
+	var out []string
+	for _, kv := range os.Environ() {
+		if strings.HasPrefix(kv, "OTEL_") {
+			out = append(out, kv)
+		}
+	}
+	return out
 }
