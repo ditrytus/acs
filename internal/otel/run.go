@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"time"
 
@@ -16,7 +17,7 @@ const PollInterval = 500 * time.Millisecond
 // maxBackoff is the longest wait between two tries after a failed export.
 const maxBackoff = 30 * time.Second
 
-// batchSize is the most spans one request carries.
+// batchSize is the most spans, and the most log records, one request carries.
 const batchSize = 256
 
 // RunOptions are the choices of [Run].
@@ -92,26 +93,69 @@ func pass(ctx context.Context, p *board.Project, x *Exporter, cursor int, size i
 	if err != nil {
 		return size, cursor, err
 	}
-	var pending []Span
-	for _, s := range Derive(p, events) {
+	allSpans, allLogs := DeriveAll(p, events)
+	var spans []Span
+	for _, s := range allSpans {
 		if s.EndSeq > cursor {
-			pending = append(pending, s)
+			spans = append(spans, s)
 		}
 	}
-	for len(pending) > 0 {
-		n := min(batchSize, len(pending))
-		batch := pending[:n]
-		if err := x.Export(ctx, batch); err != nil {
+	var logs []LogRecord
+	if x.LogsEnabled() {
+		for _, l := range allLogs {
+			if l.Seq > cursor {
+				logs = append(logs, l)
+			}
+		}
+	}
+	for len(spans) > 0 || len(logs) > 0 {
+		// hi is the highest sequence this request carries; the cursor moves
+		// to it, so that a failed request sends both kinds again.
+		hi := math.MaxInt
+		if len(spans) > batchSize {
+			hi = spans[batchSize-1].EndSeq
+			if spans[batchSize].EndSeq == hi {
+				hi--
+			}
+		}
+		if len(logs) > batchSize {
+			hi = min(hi, logs[batchSize-1].Seq)
+		}
+		sn := countUpTo(len(spans), func(i int) int { return spans[i].EndSeq }, hi)
+		ln := countUpTo(len(logs), func(i int) int { return logs[i].Seq }, hi)
+		if err := x.Export(ctx, spans[:sn]); err != nil {
 			return size, cursor, fmt.Errorf("export: %w", err)
 		}
-		last := batch[n-1].EndSeq
-		if n < len(pending) && pending[n].EndSeq == last {
-			last--
+		if err := x.ExportLogs(ctx, logs[:ln]); err != nil {
+			return size, cursor, fmt.Errorf("export logs: %w", err)
 		}
-		if err := p.WriteOtelCursor(last); err != nil {
-			return size, cursor, err
+		last := hi
+		if hi == math.MaxInt {
+			last = 0
+			if sn > 0 {
+				last = spans[sn-1].EndSeq
+			}
+			if ln > 0 {
+				last = max(last, logs[ln-1].Seq)
+			}
 		}
-		cursor, pending = last, pending[n:]
+		if last > cursor {
+			if err := p.WriteOtelCursor(last); err != nil {
+				return size, cursor, err
+			}
+			cursor = last
+		}
+		spans, logs = spans[sn:], logs[ln:]
 	}
 	return info.Size(), cursor, nil
+}
+
+// countUpTo returns how many of the n leading items have a sequence of at
+// most hi, the sequences being in ascending order.
+func countUpTo(n int, seq func(int) int, hi int) int {
+	c := 0
+	for c < n && seq(c) <= hi {
+		c++
+	}
+	return c
 }

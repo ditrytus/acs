@@ -365,6 +365,10 @@ otel:
   endpoint: https://otlp.example.com
 ```
 
+To see a task live, event by event, add `logs: true` under `otel:` (or run
+`acs otel --logs`): every event is then also an OTLP log record in the trace
+of its task.
+
 Then `acs up` runs `acs otel` in the tab `otel` of the project workspace.
 To send the history of the project once, run `acs otel --replay --once`;
 the IDs are the same each time, so a backend merges the spans. See

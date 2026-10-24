@@ -305,6 +305,10 @@ the sequence of the opening event, so a replay sends the same spans.
 A session or a turn that closes after the task reached a final status is
 still sent; its parent is a span that was sent already.
 
+With `--logs`, every event of a task is also a log record in its trace,
+sent at once and not when its span closes. The record names the span the
+event falls in; see [`acs otel`](command-reference.md#acs-otel).
+
 Span events are named by the type of the event, and each carries `acs.actor`
 and `acs.event.seq`:
 

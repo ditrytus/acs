@@ -434,7 +434,7 @@ http://127.0.0.1:7900
 ## `acs otel`
 
 ```
-acs otel [--once] [--replay]
+acs otel [--once] [--replay] [--logs]
 ```
 
 Derives OpenTelemetry spans from the event log and sends them to an
@@ -452,15 +452,33 @@ nothing. `--replay` deletes the cursor first, so the whole history goes
 out again. Every ID is a function of the log, so a backend merges a replay
 with the spans it holds.
 
+`--logs` also sends every event whose subject is a task as one OTLP log
+record, so a backend shows a task live, event by event, while its spans are
+still open. `otel: {logs: true}` in `acs.yaml` does the same. Logs are off
+without one of them, because a backend may bill logs apart from traces. A
+record has the body of the short type of the event (`task.noted`), the
+time of the event, severity `INFO`, the `TraceId` of the task, and the
+`SpanId` of the span the event falls in: the open turn or session for an
+event of a session, the interrupt for a question and its answer, else the
+open stay, and the root span once the task is final. Its attributes are
+`acs.event.seq`, `acs.event.type`, `acs.actor` and `acs.task.id`, then the
+data fields of the event, flattened under `acs.` with dots for nesting (a
+list is its JSON text). Records go to the logs path of the same endpoint:
+`/v1/logs` after `otel.endpoint`, or `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT` and
+`OTEL_EXPORTER_OTLP_ENDPOINT` in the environment. With only
+`OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` set, `--logs` exits 2.
+
 The cursor is one sequence number in the file `prompts/otel-cursor` of the
-project root, written after each successful export. A failed export leaves
-it, and `acs otel` tries again at the next change of the log.
+project root, written after each successful export of spans and records. A
+failed export leaves it, and `acs otel` tries again at the next change of
+the log. A record is sent once for each sequence; `--replay` sends it
+again.
 
 The endpoint is the one the OpenTelemetry SDK variables name:
 
 | Variable | Use |
 |---|---|
-| `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` | Where to send. Without both of them, `otel.endpoint` of `acs.yaml` is used. |
+| `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT` | Where to send. Without both of them, `otel.endpoint` of `acs.yaml` is used. |
 | `OTEL_EXPORTER_OTLP_HEADERS` | Request headers, for example `x-token=secret`. Only the environment holds them: a project file carries no secret. |
 | `OTEL_EXPORTER_OTLP_PROTOCOL` | Only `http/protobuf`. `grpc` is refused. |
 | `OTEL_SERVICE_NAME`, `OTEL_RESOURCE_ATTRIBUTES` | The resource. `service.name` is the project name unless set. |

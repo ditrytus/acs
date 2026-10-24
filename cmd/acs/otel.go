@@ -10,13 +10,15 @@ import (
 	"github.com/ditrytus/acs/internal/otel"
 )
 
-// runOtel implements `acs otel [--once] [--replay]`: it derives
+// runOtel implements `acs otel [--once] [--replay] [--logs]`: it derives
 // OpenTelemetry spans from the log and sends them to an OTLP/HTTP endpoint,
-// each the moment its closing event lands. See [otel.Run].
+// each the moment its closing event lands, and with --logs every event too
+// as a log record. See [otel.Run].
 func runOtel(dir string, args []string) error {
 	fs := newFlags("otel")
 	once := fs.Bool("once", false, "export the pending spans and exit")
 	replay := fs.Bool("replay", false, "forget the cursor first, so that the whole history is sent again")
+	logs := fs.Bool("logs", false, "also send every event of a task as a log record")
 	if err := parseNone(fs, args); err != nil {
 		return err
 	}
@@ -28,9 +30,15 @@ func runOtel(dir string, args []string) error {
 	if err != nil {
 		return err
 	}
+	sendLogs := *logs || (p.Config.Otel != nil && p.Config.Otel.Logs)
+	if sendLogs {
+		if err := otel.CheckLogs(os.Getenv, ep); err != nil {
+			return err
+		}
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	x, err := otel.NewExporter(ctx, p, ep)
+	x, err := otel.NewExporter(ctx, p, ep, sendLogs)
 	if err != nil {
 		return err
 	}

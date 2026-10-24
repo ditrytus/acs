@@ -49,7 +49,7 @@ func init() {
 		{"start", "TYPE [--permission-mode MODE] [--force-new]", "Start the coordinator, or another project-scope agent type, from the composed prompt (a human only)", runStart},
 		{"up", "[--dry-run] [--no-dashboard] [--no-otel]", "Bring back every session of the project that acs did not close, the dashboard and, when an OTLP endpoint is set, the trace exporter, after a restart (a human only)", runUp},
 		{"dashboard", "[--port N] [--open] [--no-reexec]", "Serve the project as a web page and a JSON API, for the human only", runDashboard},
-		{"otel", "[--once] [--replay]", "Export every task as an OpenTelemetry trace, derived from the log, to an OTLP/HTTP endpoint", runOtel},
+		{"otel", "[--once] [--replay] [--logs]", "Export every task as an OpenTelemetry trace, derived from the log, to an OTLP/HTTP endpoint", runOtel},
 		{"move", "ID STATUS [--note TEXT] [--force]", "Move a task to a different status", runMove},
 		{"ask", "ID [--blocked-by OTHER-ID] [--file F] [TEXT]", "Wait on a decision, or on another task", runAsk},
 		{"answer", "ID [--file F] TEXT", "Record an answer, and return the task from its wait", runAnswer},

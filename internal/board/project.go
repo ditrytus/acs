@@ -88,6 +88,10 @@ type OtelConfig struct {
 	// OTEL_EXPORTER_OTLP_ENDPOINT or OTEL_EXPORTER_OTLP_TRACES_ENDPOINT
 	// variable is set. `acs otel` adds the path /v1/traces.
 	Endpoint string `yaml:"endpoint,omitempty"`
+	// Logs makes `acs otel` send every event of a task as an OTLP log
+	// record too, as `--logs` does. A backend may bill logs apart from
+	// traces, so it is off unless set.
+	Logs bool `yaml:"logs,omitempty"`
 }
 
 // A RepoConfig is one entry of [Config.Repos]: a repository's own workdir,

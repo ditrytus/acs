@@ -100,6 +100,16 @@ func spanID(trace [16]byte, kind string, seq int) [8]byte {
 // A span whose closing event is not in the log yet is not in the result.
 // Events of the project itself, such as a project session, have no trace.
 func Derive(p *board.Project, events []eventlog.Event) []Span {
+	spans, _ := DeriveAll(p, events)
+	return spans
+}
+
+// DeriveAll is [Derive] plus one [LogRecord] for each event whose subject is
+// a task, in log order. A record names the span the event falls in: the open
+// turn or session for an event of a session, the open interrupt for the
+// answer to it, else the open stay, and the root span once the task is
+// final.
+func DeriveAll(p *board.Project, events []eventlog.Event) ([]Span, []LogRecord) {
 	d := &deriver{p: p, tasks: map[string]*taskTrace{}}
 	for _, e := range events {
 		if e.Subject == "" {
@@ -113,16 +123,22 @@ func Derive(p *board.Project, events []eventlog.Event) []Span {
 			t = &taskTrace{d: d, id: e.Subject, trace: TraceID(p.Config.Name, e.Subject)}
 			d.tasks[e.Subject] = t
 		}
+		before, inBefore := t.spanBefore(e)
 		t.apply(e)
+		if !inBefore {
+			before = t.spanAfter(e)
+		}
+		d.logs = append(d.logs, newLogRecord(e, t.trace, before))
 	}
 	slices.SortStableFunc(d.out, func(a, b Span) int { return a.EndSeq - b.EndSeq })
-	return d.out
+	return d.out, d.logs
 }
 
 type deriver struct {
 	p     *board.Project
 	tasks map[string]*taskTrace
 	out   []Span
+	logs  []LogRecord
 }
 
 // open is a span that has begun and not ended.

@@ -1,7 +1,7 @@
 // Command fake-otlp is the OTLP/HTTP receiver of the end-to-end suite. It
-// listens on a free port, accepts `POST /v1/traces` with a protobuf body, and
-// appends to the file named by --out one JSON line per request (its headers)
-// and one per span. It prints its base URL on the first line of stdout.
+// listens on a free port, accepts `POST /v1/traces` and `POST /v1/logs` with a
+// protobuf body, and appends to the file named by --out one JSON line per
+// request (its headers), one per span and one per log record. It prints its base URL on the first line of stdout.
 package main
 
 import (
@@ -18,8 +18,10 @@ import (
 	"sync"
 	"time"
 
+	logcollector "go.opentelemetry.io/proto/otlp/collector/logs/v1"
 	collector "go.opentelemetry.io/proto/otlp/collector/trace/v1"
 	common "go.opentelemetry.io/proto/otlp/common/v1"
+	logpb "go.opentelemetry.io/proto/otlp/logs/v1"
 	tracepb "go.opentelemetry.io/proto/otlp/trace/v1"
 	"google.golang.org/protobuf/proto"
 )
@@ -77,6 +79,36 @@ func main() {
 		_, _ = w.Write(resp)
 	})
 
+	mux.HandleFunc("POST /v1/logs", func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		var req logcollector.ExportLogsServiceRequest
+		if err := proto.Unmarshal(body, &req); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		headers := map[string]string{}
+		for name, values := range r.Header {
+			headers[strings.ToLower(name)] = strings.Join(values, ",")
+		}
+		lines := []line{{"kind": "request", "headers": headers}}
+		for _, rl := range req.ResourceLogs {
+			res := attrs(rl.GetResource().GetAttributes())
+			for _, sl := range rl.ScopeLogs {
+				for _, rec := range sl.LogRecords {
+					lines = append(lines, logLine(rec, res))
+				}
+			}
+		}
+		write(lines)
+		resp, _ := proto.Marshal(&logcollector.ExportLogsServiceResponse{})
+		w.Header().Set("Content-Type", "application/x-protobuf")
+		_, _ = w.Write(resp)
+	})
+
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		log.Fatal(err)
@@ -115,6 +147,19 @@ func spanLine(s *tracepb.Span, resource map[string]any) line {
 	}
 	l["events"], l["links"] = events, links
 	return l
+}
+
+func logLine(r *logpb.LogRecord, resource map[string]any) line {
+	return line{
+		"kind":       "log",
+		"trace_id":   hex.EncodeToString(r.TraceId),
+		"span_id":    hex.EncodeToString(r.SpanId),
+		"time":       time.Unix(0, int64(r.TimeUnixNano)).UTC().Format(time.RFC3339Nano),
+		"severity":   r.SeverityText,
+		"body":       value(r.Body),
+		"attributes": attrs(r.Attributes),
+		"resource":   resource,
+	}
 }
 
 func attrs(kv []*common.KeyValue) map[string]any {
