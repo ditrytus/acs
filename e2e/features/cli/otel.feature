@@ -1,0 +1,122 @@
+Feature: Traces from the board
+  Every task is one trace, derived from the event log and sent to an OTLP
+  endpoint the moment each span closes. The suite sends to a fake receiver
+  that records what it got.
+
+  Background:
+    Given a fixture project with the e2e profile and a fake OTLP receiver
+
+  Scenario: a finished task is one trace with a span per status stay
+    Given a task "Traced" that went draft, new, in-development, review and was accepted to done
+    When the human runs acs otel once
+    Then the receiver got a span named by the task's id with no parent
+    And it carries the attributes acs.task.id, acs.task.type "feature", acs.task.workflow "delivery", acs.task.title "Traced" and acs.task.final_status "done"
+    And the receiver got spans named draft, new, in-development and review, each a child of the root, in the same trace
+    And each stay starts at the time of the move into it and ends at the time of the move out of it
+    And the draft span carries acs.transition "release" and acs.actor "human"
+
+  Scenario: a stay is exported the moment it ends, before the task is done
+    Given a task "Early" in draft
+    When the human releases the task to new with the CLI
+    And the human runs acs otel once
+    Then the receiver got a span named draft for the task
+    And the receiver got no span named new and no root span for the task
+
+  Scenario: a session is a span inside the stay it ran in
+    Given a task "Worked" in in-development with a developer session
+    When the developer's session is closed by acs
+    And the human runs acs otel once
+    Then the receiver got a span named developer whose parent is the in-development span of the task
+    And it carries acs.agent "developer" and acs.session.end "closed"
+    And the receiver got no span named in-development for the task
+
+  Scenario: a turn is a span inside its session
+    Given a task "Turning" in in-development with a developer session
+    When the developer's session starts a turn and stops
+    And the developer's session is closed by acs
+    And the human runs acs otel once
+    Then the receiver got a span named turn whose parent is the developer span of the task
+    And the turn starts at the turn start and ends at the stop
+
+  Scenario: an interrupt is a span inside the stay it returns to
+    Given a task "Asking" in in-development with a developer session
+    When the developer asks "Which colour?" on the task
+    And the human answers "blue" on the task
+    And the human releases the task to review with the CLI as the developer
+    And the human runs acs otel once
+    Then the receiver got a span named awaiting-decision whose parent is the in-development span of the task
+    And it carries acs.question "Which colour?" and acs.answer "blue"
+    And the in-development span spans from the start to the hand-over, with the interrupt inside it
+
+  Scenario: a note and an assumption are events on the stay
+    Given a task "Noted" in draft
+    When the human notes "shaped today" on the task
+    And the human releases the task to new with the CLI
+    And the human runs acs otel once
+    Then the draft span of the task has an event task.noted with acs.note "shaped today" and acs.actor "human"
+
+  Scenario: a blocker is a link to the other task's trace
+    Given a task "Blocker" in draft
+    And a task "Blocked" in draft that is blocked by "Blocker"
+    When the human releases "Blocked" to new with the CLI
+    And the human runs acs otel once
+    Then the draft span of "Blocked" has a link to the trace of "Blocker" with acs.link "blocks" and acs.link.task the id of "Blocker"
+
+  Scenario: ids are a function of the log, so a replay re-sends the same spans
+    Given a task "Stable" in draft
+    And the human released the task to new with the CLI
+    When the human runs acs otel once
+    And the human runs acs otel once again
+    Then the receiver got the draft span of the task exactly once
+    When the human runs acs otel once with replay
+    Then the receiver got the draft span of the task twice, with the same trace id and span id
+
+  Scenario: the exporter follows the log while it runs
+    Given a task "Followed" in draft
+    And acs otel is running
+    When the human releases the task to new with the CLI
+    Then within five seconds the receiver got a span named draft for the task
+
+  Scenario: the resource names the project and the headers travel
+    Given the environment sets OTEL_EXPORTER_OTLP_HEADERS to "x-token=secret"
+    And a task "Res" in draft that the human released to new with the CLI
+    When the human runs acs otel once
+    Then every span the receiver got has the resource attributes service.name "e2e", service.version the acs version, acs.project "e2e" and acs.prefix
+    And the receiver saw the request header x-token "secret"
+
+  Scenario: acs.yaml names the endpoint when the environment does not
+    Given the environment has no OTLP endpoint
+    And acs.yaml sets otel endpoint to the receiver's address
+    And a task "Fallback" in draft that the human released to new with the CLI
+    When the human runs acs otel once
+    Then the receiver got a span named draft for the task
+
+  Scenario: the environment wins over acs.yaml
+    Given acs.yaml sets otel endpoint to an address nothing listens on
+    And the environment sets the OTLP endpoint to the receiver's address
+    And a task "Wins" in draft that the human released to new with the CLI
+    When the human runs acs otel once
+    Then the receiver got a span named draft for the task
+
+  Scenario: no endpoint anywhere is refused in one line
+    Given the environment has no OTLP endpoint
+    And acs.yaml sets no otel endpoint
+    When the human runs acs otel once
+    Then it exits 2 and says to set OTEL_EXPORTER_OTLP_ENDPOINT or otel.endpoint in acs.yaml
+
+  Scenario: gRPC is refused in one line
+    Given the environment sets OTEL_EXPORTER_OTLP_PROTOCOL to "grpc"
+    When the human runs acs otel once
+    Then it exits 2 and says that only http/protobuf is supported
+
+  Scenario: acs up skips the exporter when nothing is configured
+    Given the environment has no OTLP endpoint
+    And acs.yaml sets no otel endpoint
+    When the human runs acs up
+    Then its output has a line for otel that says "skipped: not configured"
+
+  Scenario: acs up starts the exporter when an endpoint is configured
+    When the human runs acs up
+    Then its output has a line for otel that says "started"
+    When the human runs acs up again
+    Then its output has a line for otel that says "alive"
