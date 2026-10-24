@@ -26,6 +26,12 @@ The launcher of every session now exports `OTEL_RESOURCE_ATTRIBUTES` (`acs.proje
 
 Adopt: nothing. Sessions that start after the install carry the variables; running ones, at their next resume.
 
+## PLACEHOLDER_VERSION (2026-10-24) — ACS-186: a harness run that a session starts itself is not a session
+
+A hook whose nearest harness ancestor is not the process `ACS_HARNESS_PID` names, when that process is a further ancestor, records nothing. So a `claude -p` that a session runs adds no session, turn or stop to its task, and the real session keeps its window on the chip. Rows that earlier versions recorded stay in the log.
+
+Adopt: nothing.
+
 ## PLACEHOLDER_VERSION (2026-10-24) — ACS-180: acs otel exports every task as an OpenTelemetry trace
 
 `acs otel [--once] [--replay]` derives OpenTelemetry spans from the event log and sends them live to any OTLP/HTTP endpoint. One task is one trace: the root span runs from the task's creation to its final status, and a span for each stay in a status, each interrupt, each session and each turn nests inside. Notes and assumptions are span events, and blockers are span links. The command reads the log and never writes to it. The IDs come from the log, so `--replay` re-sends the same spans. The endpoint is the standard `OTEL_EXPORTER_OTLP_*` variables, or `otel: {endpoint: URL}` in `acs.yaml`; only `http/protobuf` is supported. `acs up` gains a line for `otel` after the dashboard's, and a flag `--no-otel`: it is `skipped: not configured`, `alive` or `started`.

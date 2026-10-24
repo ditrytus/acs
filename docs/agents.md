@@ -181,6 +181,15 @@ Its hook then looks for the harness among its own ancestors, and the
 latest `session.started` decides. So a session that cmux resumed by
 itself counts as alive, and acs leaves it alone.
 
+A harness run that a session starts itself (`claude -p` in a shell of the
+session) inherits `ACS_HARNESS_PID`. Its hook finds its own nearest harness
+ancestor first. If that process is not the one `ACS_HARNESS_PID` names, and
+the process that the variable names is a further ancestor, the run is nested: its hook records nothing and exits 0. With `ACS_DEBUG` set,
+it prints `nested harness run (pid N under M): not recorded` to standard
+error. When the hook finds no harness among its ancestors, the variable
+decides. A variable that names no ancestor (a stale one) does not make a run
+nested.
+
 ### Resuming a dead session
 
 When the last session is dead, acs does these steps in order:

@@ -210,7 +210,10 @@ export class Project {
   // as the harness does. pid is the harness process of the session.
   private async recordHook(kind: string, event: string, agent: string, task: string, pid: number, extra: object = {}): Promise<void> {
     const sessionId = `session-${agent}-${task}`;
-    const child = spawn(acsBinary, ['-C', this.dir, 'hook', kind], {
+    // The shell orphans the hook, so that it has no harness among its
+    // ancestors, as the hook of a fake session has none; a suite that runs
+    // inside a harness session must not make it a nested run.
+    const child = spawn('sh', ['-c', 'exec 3<&0; "$@" <&3 3<&- &', 'sh', acsBinary, '-C', this.dir, 'hook', kind], {
       env: {
         ...this.env({ agent, task }),
         ACS_BOARD: this.dir,
@@ -218,10 +221,11 @@ export class Project {
         CLAUDECODE: '1',
         CLAUDE_CODE_SESSION_ID: sessionId,
       },
-      stdio: ['pipe', 'ignore', 'ignore'],
+      stdio: ['pipe', 'pipe', 'ignore'],
     });
     child.stdin!.end(JSON.stringify({ session_id: sessionId, hook_event_name: event, ...extra }));
-    await new Promise<void>((resolve) => child.once('exit', () => resolve()));
+    child.stdout!.resume();
+    await new Promise<void>((resolve) => child.once('close', () => resolve()));
   }
 
   // recordSessionStart sends the SessionStart hook of a session of agent on
