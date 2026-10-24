@@ -43,14 +43,13 @@ async function expectStatus(world: World, status: string): Promise<void> {
 
 const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-// noteClick records the state a click starts from. The chip is read once it
-// shows the board's status: the page learns of a move that the board made
-// before the page opened over the event stream, so right after the selection
-// the chip can still sit in an earlier box.
+// noteClick records the state a click starts from. The page is open when the
+// CLI moves the task, and the chip follows over the event stream, behind the
+// CLI: the status is read once the chip shows it.
 async function noteClick(world: World, move: string): Promise<void> {
   world.noted.set(clickedMove, move);
   const status = (await world.project.show(world.current)).status;
-  await expect.poll(() => world.dashboard.statusOfChip(world.current)).toBe(status);
+  await world.dashboard.expectTaskInStatusOf(world.current, status, 'delivery');
   world.noted.set(clickedStatus, status);
   world.noted.set(clickedHistory, String((await summariesOf(world)).length));
 }

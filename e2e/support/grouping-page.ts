@@ -65,8 +65,10 @@ export class GroupingPage {
     return (await where())[0];
   }
 
-  private async expectHolds(box: DrawnBox, taskIds: string[], directly: boolean): Promise<void> {
+  private async expectHolds(drawn: DrawnBox, taskIds: string[], directly: boolean): Promise<void> {
+    for (const id of taskIds) await expect(this.page.locator(`.chip[data-chip-id="${id}"]`)).toBeVisible();
     const boxes = await this.boxes();
+    const box = boxes.find((b) => b.id === drawn.id) ?? drawn;
     const children = boxes.filter((b) => b.parent === box.id);
     for (const id of taskIds) {
       const rect = await this.chipRect(id);
