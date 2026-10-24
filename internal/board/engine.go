@@ -1462,8 +1462,13 @@ func (p *Project) Options(s *State, t *Task, a Actor) []Option {
 			}
 		}
 		for _, v := range tr.Validate {
-			if v.Kind() == "check" {
+			switch v.Kind() {
+			case "check":
 				o.Info = append(o.Info, fmt.Sprintf("check: %s runs at the time of the move", v.Check))
+			case "repo-check":
+				if cmd, err := p.repoCheckCommand(t); err == nil {
+					o.Info = append(o.Info, fmt.Sprintf("repo-check: %s runs at the time of the move", cmd))
+				}
 			}
 		}
 		if len(tr.Actions) > 0 && p.allKnown(tr.Actions) {
@@ -1566,7 +1571,7 @@ func (p *Project) checkTransition(s *State, t *Task, tr profile.Transition, to p
 					errs = append(errs, fmt.Errorf("no %s approval since the task entered %s; use acs approve", v.Approval, t.Status))
 				}
 			}
-		case "check":
+		case "check", "repo-check":
 			// [Project.runChecks] runs it, outside the log lock.
 		default:
 			errs = append(errs, fmt.Errorf("validator %q: %w", v.Kind(), ErrNotImplemented))

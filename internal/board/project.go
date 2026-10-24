@@ -80,6 +80,10 @@ type Config struct {
 	// backend its own entry unexamined, except "group" ([Config.GroupName]):
 	// any other key is that backend's own business, never the engine's.
 	Backends map[string]map[string]string `yaml:"backends,omitempty"`
+
+	// Check is the command that the repo-check validator runs for a task on
+	// the project's own repository, when no entry of Repos applies.
+	Check string `yaml:"check,omitempty"`
 }
 
 // An OtelConfig is the `otel` key of [Config].
@@ -102,6 +106,9 @@ type OtelConfig struct {
 type RepoConfig struct {
 	Workdir   string `yaml:"workdir"`
 	Worktrees string `yaml:"worktrees,omitempty"`
+	// Check is the command that the repo-check validator runs for a task
+	// on this repository.
+	Check string `yaml:"check,omitempty"`
 }
 
 // workdirResolved returns c's own Workdir, resolved against root the same

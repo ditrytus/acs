@@ -391,6 +391,9 @@ type Validator struct {
 	Approval string `yaml:"approval"`
 	Blockers string `yaml:"blockers"`
 	Check    string `yaml:"check"`
+	// RepoCheck is "true": run the check that the task's repository
+	// declares in acs.yaml, else make check.
+	RepoCheck string `yaml:"repo-check"`
 	// StackedOn is "branched" or "done"; "done" is an alias of After.
 	StackedOn string `yaml:"stacked_on"`
 	// After is "done": every task in the after list and the base task is
@@ -407,6 +410,8 @@ func (v Validator) Kind() string {
 		return "blockers"
 	case v.Check != "":
 		return "check"
+	case v.RepoCheck != "":
+		return "repo-check"
 	case v.StackedOn != "":
 		return "stacked_on"
 	case v.After != "":
@@ -417,7 +422,7 @@ func (v Validator) Kind() string {
 
 func (v Validator) setCount() int {
 	n := 0
-	for _, s := range []string{v.Approval, v.Blockers, v.Check, v.StackedOn, v.After} {
+	for _, s := range []string{v.Approval, v.Blockers, v.Check, v.RepoCheck, v.StackedOn, v.After} {
 		if s != "" {
 			n++
 		}
@@ -876,11 +881,13 @@ func (p *Profile) validateWorkflow(name string, w *Workflow) []error {
 		for _, v := range t.Validate {
 			switch {
 			case v.setCount() != 1:
-				add("%s: each validator must set exactly one of approval, blockers, check, stacked_on, after", where)
+				add("%s: each validator must set exactly one of approval, blockers, check, repo-check, stacked_on, after", where)
 			case v.Approval != "" && v.Approval != ActorHuman:
 				add("%s: approval %q is not known (known: human)", where, v.Approval)
 			case v.Blockers != "" && v.Blockers != "done":
 				add("%s: blockers %q is not known (known: done)", where, v.Blockers)
+			case v.RepoCheck != "" && v.RepoCheck != "true":
+				add("%s: repo-check %q is not known (known: true)", where, v.RepoCheck)
 			case v.StackedOn != "" && v.StackedOn != "branched" && v.StackedOn != "done":
 				add("%s: stacked_on %q is not known (known: branched, done)", where, v.StackedOn)
 			case v.After != "" && v.After != "done":

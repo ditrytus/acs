@@ -553,3 +553,30 @@ func TestDescribeShowsACheckRun(t *testing.T) {
 		t.Errorf("Describe = %q", d)
 	}
 }
+
+func TestRepoCheckCommandResolution(t *testing.T) {
+	p := checkProject(t, "true")
+	p.Config.Check = "top"
+	p.Config.Repos = map[string]RepoConfig{
+		"docs": {Workdir: "/x", Check: "docs-check"},
+		"bare": {Workdir: "/y"},
+	}
+	for _, tc := range []struct {
+		name   string
+		labels map[string]string
+		want   string
+	}{
+		{"entry check", map[string]string{RepoLabel: "docs"}, "docs-check"},
+		{"entry without check ignores the top-level one", map[string]string{RepoLabel: "bare"}, "make check"},
+		{"own repository uses the top-level check", nil, "top"},
+	} {
+		got, err := p.repoCheckCommand(&Task{ID: "T-1", Labels: tc.labels})
+		if err != nil || got != tc.want {
+			t.Errorf("%s: got %q, %v; want %q", tc.name, got, err, tc.want)
+		}
+	}
+	p.Config.Check = ""
+	if got, _ := p.repoCheckCommand(&Task{ID: "T-1"}); got != "make check" {
+		t.Errorf("fallback: got %q, want make check", got)
+	}
+}

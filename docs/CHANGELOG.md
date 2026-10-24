@@ -32,6 +32,12 @@ A hook whose nearest harness ancestor is not the process `ACS_HARNESS_PID` names
 
 Adopt: nothing.
 
+## PLACEHOLDER_VERSION (2026-10-24) — ACS-185: repo-check runs the repository's own check at the hand-over
+
+The new validator `repo-check: true` runs the check that the task's repository declares: `check:` in its entry under `repos:` in `acs.yaml`, else the top-level `check:` of `acs.yaml` for a task on the project's own repository, else `make check`. It runs in the same directory, with the same environment and time limit, as a `check:` validator. `acs show` prints `repo-check: COMMAND runs at the time of the move`. `acs check` refuses a `repo-check` value other than `true`.
+
+Adopt: nothing. A project that wants a hand-over to run a check other than `make check` replaces `{check: make check}` with `{repo-check: true}` in its hand-over, and adds `check:` to the entry of each repository under `repos:` in `acs.yaml`, or a top-level `check:` for the project's own. A repository with no `make check` needs the `check:`.
+
 ## PLACEHOLDER_VERSION (2026-10-24) — ACS-180: acs otel exports every task as an OpenTelemetry trace
 
 `acs otel [--once] [--replay]` derives OpenTelemetry spans from the event log and sends them live to any OTLP/HTTP endpoint. One task is one trace: the root span runs from the task's creation to its final status, and a span for each stay in a status, each interrupt, each session and each turn nests inside. Notes and assumptions are span events, and blockers are span links. The command reads the log and never writes to it. The IDs come from the log, so `--replay` re-sends the same spans. The endpoint is the standard `OTEL_EXPORTER_OTLP_*` variables, or `otel: {endpoint: URL}` in `acs.yaml`; only `http/protobuf` is supported. `acs up` gains a line for `otel` after the dashboard's, and a flag `--no-otel`: it is `skipped: not configured`, `alive` or `started`.

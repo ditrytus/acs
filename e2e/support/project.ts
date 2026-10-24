@@ -173,6 +173,27 @@ export class Project {
     return execFileAsync(acsBinary, ['-C', this.dir, ...args], { env: this.env({ agent, task }) });
   }
 
+  // acsAsOutcome runs acs as an agent of the given type and reports the exit
+  // code instead of throwing on a failure.
+  async acsAsOutcome(agent: string, task: string, ...args: string[]): Promise<CliOutcome> {
+    try {
+      return { ...(await execFileAsync(acsBinary, ['-C', this.dir, ...args], { env: this.env({ agent, task }) })), code: 0 };
+    } catch (error) {
+      const failure = error as { code: number; stdout: string; stderr: string };
+      return { code: failure.code, stdout: failure.stdout, stderr: failure.stderr };
+    }
+  }
+
+  // validateHandOver makes the hand-over of the delivery workflow validate
+  // with the given validator.
+  async validateHandOver(validator: string): Promise<void> {
+    const file = join(this.dir, 'profile.yaml');
+    const text = await readFile(file, 'utf8');
+    const line = 'hand-over:  {from: in-development, to: review, restrict: [developer, human]}';
+    if (!text.includes(line)) throw new Error('the hand-over line of the e2e profile changed');
+    await writeFile(file, text.replace(line, line.replace('}', `, validate: [${validator}]}`)));
+  }
+
   // useFakeCmux makes every later command of this project run on the cmux
   // backend, with the fake cmux first on PATH and a workspace group for the
   // project already in it.

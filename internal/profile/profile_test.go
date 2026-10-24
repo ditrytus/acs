@@ -370,6 +370,7 @@ func TestInvalidProfiles(t *testing.T) {
 		{"unknown actor", "restrict: dev}", "restrict: tester}", `restrict "tester"`},
 		{"unknown owner", "owner: dev}", "owner: tester}", `owner "tester"`},
 		{"two validator keys", "restrict: dev}", "restrict: dev, validate: [{blockers: done, check: x}]}", "exactly one"},
+		{"unknown repo-check", "restrict: dev}", "restrict: dev, validate: [repo-check: yes-please]}", `repo-check "yes-please"`},
 		{"unknown approval", "restrict: dev}", "restrict: dev, validate: [approval: robot]}", `approval "robot"`},
 		{"missing workflow", "feature: w}", "feature: nope}", `workflow "nope" does not exist`},
 		{"unknown resource", "owner: dev}", "owner: dev, holds: [env]}", `resource "env"`},
