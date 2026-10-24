@@ -18,17 +18,6 @@ import (
 	"github.com/ditrytus/acs/internal/traceid"
 )
 
-// Span kinds, as they enter the hash of a span ID. The root span and the
-// first stay of a task open at the same event, so the kind keeps their IDs
-// apart.
-const (
-	kindRoot      = traceid.KindRoot
-	kindStay      = traceid.KindStay
-	kindInterrupt = traceid.KindInterrupt
-	kindSession   = traceid.KindSession
-	kindTurn      = traceid.KindTurn
-)
-
 // Link names for the relations between tasks.
 const (
 	LinkBlocks    = "blocks"
@@ -69,17 +58,6 @@ type SpanLink struct {
 	Attrs  []attribute.KeyValue
 }
 
-// TraceID returns the trace ID of a task of the project called project.
-func TraceID(project, task string) [16]byte { return traceid.Trace(project, task) }
-
-// StayParent returns the trace ID of a task and the span ID of the stay that
-// the stay with the given ordinal.  See [traceid.StayParent].
-func StayParent(project, task string, ordinal int) (trace [16]byte, span [8]byte) {
-	return traceid.StayParent(project, task, ordinal)
-}
-
-func spanID(trace [16]byte, kind string, seq int) [8]byte { return traceid.Span(trace, kind, seq) }
-
 // Derive folds the events of the project p into the spans that are closed in
 // them, ordered by the sequence of the event that closed each.
 //
@@ -116,7 +94,7 @@ func DeriveAll(p *board.Project, events []eventlog.Event) ([]Span, []LogRecord) 
 			if e.ShortType() != board.TypeTaskCreated {
 				continue
 			}
-			t = &taskTrace{d: d, id: e.Subject, trace: TraceID(p.Config.Name, e.Subject)}
+			t = &taskTrace{d: d, id: e.Subject, trace: traceid.Trace(p.Config.Name, e.Subject)}
 			d.tasks[e.Subject] = t
 		}
 		before, inBefore := t.spanBefore(e)
@@ -204,7 +182,7 @@ func (t *taskTrace) apply(e eventlog.Event) {
 		var c board.TaskCreated
 		_ = e.DecodeData(&c)
 		t.typ, t.workflow, t.title, t.priority = c.Type, c.Workflow, c.Title, c.Priority
-		t.rootStart, t.rootID = e.Time, spanID(t.trace, kindRoot, e.Seq())
+		t.rootStart, t.rootID = e.Time, traceid.Span(t.trace, traceid.KindRoot, e.Seq())
 		t.openStay(e, c.Status)
 		for _, b := range c.BlockedBy {
 			t.link(LinkBlocks, b)
@@ -300,7 +278,7 @@ func (t *taskTrace) link(relation, other string) {
 	if o := t.d.tasks[other]; o != nil {
 		root = o.rootID
 	}
-	l := SpanLink{TraceID: TraceID(t.d.p.Config.Name, other), SpanID: root, Attrs: []attribute.KeyValue{
+	l := SpanLink{TraceID: traceid.Trace(t.d.p.Config.Name, other), SpanID: root, Attrs: []attribute.KeyValue{
 		attribute.String("acs.link", relation),
 		attribute.String("acs.link.task", other),
 	}}
@@ -343,7 +321,7 @@ func (t *taskTrace) openStay(e eventlog.Event, status string) {
 	t.stays++
 	st := t.status(status)
 	t.stay = &open{
-		id:     spanID(t.trace, kindStay, t.stays),
+		id:     traceid.Span(t.trace, traceid.KindStay, t.stays),
 		parent: t.rootID,
 		name:   status,
 		start:  e.Time,
@@ -388,7 +366,7 @@ func (t *taskTrace) closeInterrupt(e eventlog.Event) {
 // move records a change of the stay: the move into status to.
 func (t *taskTrace) move(e eventlog.Event, to, transition string) {
 	t.closeInterrupt(e)
-	if t.stay != nil && t.stay.name == to && transition == "" {
+	if t.stay != nil && !board.OpensStay(t.stay.name, to, transition) {
 		return
 	}
 	t.closeStay(e, transition)
@@ -450,7 +428,7 @@ func (t *taskTrace) ask(e eventlog.Event, a board.TaskAsked) {
 		attrs = append(attrs, attribute.String("acs.blocked_by", a.BlockedBy))
 	}
 	t.interrupt = &open{
-		id:     spanID(t.trace, kindInterrupt, e.Seq()),
+		id:     traceid.Span(t.trace, traceid.KindInterrupt, e.Seq()),
 		parent: t.stay.id,
 		name:   a.To,
 		start:  e.Time,
@@ -496,7 +474,7 @@ func (t *taskTrace) spawn(e eventlog.Event) {
 		s.harnessID = d.SessionID
 	}
 	s.open = open{
-		id:     spanID(t.trace, kindSession, e.Seq()),
+		id:     traceid.Span(t.trace, traceid.KindSession, e.Seq()),
 		parent: t.stay.id,
 		name:   d.Agent,
 		start:  e.Time,
@@ -595,7 +573,7 @@ func (t *taskTrace) turnStarted(e eventlog.Event, harnessID string) {
 	}
 	t.endTurn(s, e)
 	s.turn = &open{
-		id:     spanID(t.trace, kindTurn, e.Seq()),
+		id:     traceid.Span(t.trace, traceid.KindTurn, e.Seq()),
 		parent: s.id,
 		name:   "turn",
 		start:  e.Time,

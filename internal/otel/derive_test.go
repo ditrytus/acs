@@ -11,6 +11,7 @@ import (
 	"github.com/ditrytus/acs/internal/board"
 	"github.com/ditrytus/acs/internal/eventlog"
 	"github.com/ditrytus/acs/internal/profile"
+	"github.com/ditrytus/acs/internal/traceid"
 )
 
 var t0 = time.Date(2026, 10, 24, 12, 0, 0, 0, time.UTC)
@@ -144,10 +145,10 @@ func TestDeriveIDsAreAFunctionOfTheLog(t *testing.T) {
 
 	a, b := Derive(testProject(), l.events), Derive(testProject(), l.events)
 
-	if fmt.Sprint(a) != fmt.Sprint(b) || a[0].SpanID != b[0].SpanID || a[0].TraceID != TraceID("demo", "D-1") {
+	if fmt.Sprint(a) != fmt.Sprint(b) || a[0].SpanID != b[0].SpanID || a[0].TraceID != traceid.Trace("demo", "D-1") {
 		t.Errorf("two derivations differ, or the trace ID is not the hash of project and task")
 	}
-	if TraceID("demo", "D-1") == TraceID("other", "D-1") {
+	if traceid.Trace("demo", "D-1") == traceid.Trace("other", "D-1") {
 		t.Errorf("the trace ID must depend on the project name")
 	}
 }
@@ -192,7 +193,7 @@ func TestDeriveEventsAndLinksLandOnTheStay(t *testing.T) {
 	}
 	want := []string{LinkBlocks, LinkAfter, LinkStackedOn}
 	for i, link := range draft.Links {
-		if link.TraceID != TraceID("demo", "D-1") {
+		if link.TraceID != traceid.Trace("demo", "D-1") {
 			t.Errorf("link %d points to the wrong trace", i)
 		}
 		if v := link.Attrs[0].Value.String(); v != want[i] {
@@ -348,8 +349,7 @@ func TestStayParentOfTheLauncherIsTheExportedStaySpan(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// The spawn runs for the stay that the next move opens.
-	trace, span := StayParent("demo", "D-1", task.StayCount+1)
+	trace, span := traceid.StayParent("demo", "D-1", task.StayOrdinalOnMove("in-development", "start"))
 
 	l.moved("D-1", "new", "in-development", "start")
 	l.moved("D-1", "in-development", "review", "hand-over")

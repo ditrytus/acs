@@ -519,7 +519,7 @@ func (p *Project) planReturns(s *State, blocker string) []returnSpawn {
 			out = append(out, returnSpawn{taskID: t.ID, sinceSeq: t.SinceSeq, deferReason: err.Error()})
 			continue
 		}
-		ran, extras, _ := p.runAction(sys, t, "agent.spawn", t.ReturnTo)
+		ran, extras, _ := p.runAction(sys, t, "agent.spawn", profile.Transition{To: t.ReturnTo})
 		out = append(out, returnSpawn{taskID: t.ID, sinceSeq: t.SinceSeq, ran: ran, extras: extras})
 	}
 	return out
@@ -1141,7 +1141,7 @@ func (p *Project) AnswerTask(a Actor, id, text string) (*Task, error) {
 		}
 	}
 
-	ran, extras, actionErr := p.runAction(a, t, "agent.spawn", t.ReturnTo)
+	ran, extras, actionErr := p.runAction(a, t, "agent.spawn", profile.Transition{To: t.ReturnTo})
 
 	sinceSeq := t.SinceSeq
 	_, err = p.transact(func(s *State) ([]eventlog.Event, error) {
@@ -1267,7 +1267,7 @@ func (p *Project) runDeferredReturns() {
 			full[owner] = true
 			continue
 		}
-		ran, extras, actionErr := p.runAction(sys, t, "agent.spawn", t.ReturnTo)
+		ran, extras, actionErr := p.runAction(sys, t, "agent.spawn", profile.Transition{To: t.ReturnTo})
 		sinceSeq, d := t.SinceSeq, *t.Deferred
 		_, _ = p.transact(func(s *State) ([]eventlog.Event, error) {
 			t, err := s.Task(id)

@@ -638,6 +638,25 @@ type DeferredReturn struct {
 	Auto   bool
 }
 
+// OpensStay reports whether a move into status to, by the transition called
+// transition, opens a new stay in a task whose current stay is in stayStatus.
+// A move that names a transition always does; a move without one does only
+// when it changes the status. The fold, the session launcher and the trace
+// exporter all use it, so the stay IDs they name cannot differ.
+func OpensStay(stayStatus, to, transition string) bool {
+	return to != stayStatus || transition != ""
+}
+
+// StayOrdinalOnMove returns the ordinal of the stay that t is in after a move
+// into status to by the transition called transition, counted from 1. The
+// session launcher names this stay before the move is logged.
+func (t *Task) StayOrdinalOnMove(to, transition string) int {
+	if OpensStay(t.StayStatus, to, transition) {
+		return t.StayCount + 1
+	}
+	return t.StayCount
+}
+
 // clearWaiting resets the task's WaitingSince, WaitingAgent and
 // WaitingMessage: the task is no longer known to wait for a human.
 func (t *Task) clearWaiting() {
@@ -817,7 +836,7 @@ func (s *State) apply(e eventlog.Event) error {
 			return fmt.Errorf("task %s is in %s, not %s", t.ID, t.Status, d.From)
 		}
 		t.Status, t.Since, t.SinceSeq = d.To, e.Time, e.Seq()
-		if d.To != t.StayStatus || d.Transition != "" {
+		if OpensStay(t.StayStatus, d.To, d.Transition) {
 			t.StayStatus, t.StayCount = d.To, t.StayCount+1
 		}
 		t.Deferred = nil

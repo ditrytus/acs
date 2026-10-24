@@ -1032,3 +1032,19 @@ func TestTraceparentNamesTheStayTheSessionRunsIn(t *testing.T) {
 		t.Errorf("traceparent = %q, want %q", got, want)
 	}
 }
+
+func TestStayOrdinalOnMove(t *testing.T) {
+	task := &Task{StayStatus: "in-development", StayCount: 3}
+	for _, c := range []struct {
+		name, to, transition string
+		want                 int
+	}{
+		{"another status", "in-review", "hand-over", 4},
+		{"the same status, by a transition", "in-development", "send-back", 4},
+		{"the same status, without a transition", "in-development", "", 3},
+	} {
+		if got := task.StayOrdinalOnMove(c.to, c.transition); got != c.want {
+			t.Errorf("%s: ordinal = %d, want %d", c.name, got, c.want)
+		}
+	}
+}

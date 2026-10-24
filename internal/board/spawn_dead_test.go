@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/ditrytus/acs/internal/harness"
+	"github.com/ditrytus/acs/internal/profile"
 )
 
 // deadSessionTask returns a task in progress whose log holds a live
@@ -117,7 +118,7 @@ func TestAgentSpawnActionReportsFoundDeadRestarted(t *testing.T) {
 	b := &fakeBackend{name: "fake", startRef: "workspace:30", confirmOK: true, closeResult: CloseClosed}
 	p.spawnBackend = b
 
-	ran, _, err := p.agentSpawnAction(coordinator, task, "in-progress")
+	ran, _, err := p.agentSpawnAction(coordinator, task, profile.Transition{To: "in-progress"})
 	if err != nil {
 		t.Fatal(err)
 	}
