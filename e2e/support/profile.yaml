@@ -4,7 +4,7 @@ agents:
   developer:   {model: sonnet, limit: 3}
   deployer:    {model: sonnet, limit: 1}
   reviewer:    {model: sonnet, limit: 1}
-task_types: {feature: delivery, bug: delivery, ops: operations, session: sessions}
+task_types: {feature: delivery, bug: delivery, ops: operations, session: sessions, worktree: worktrees}
 triggers:
   pr-merged: {probe: triggers/never.sh}
 workflows:
@@ -59,3 +59,12 @@ workflows:
       send-back: {from: in-review, to: in-development, restrict: [coordinator, human], actions: [agent.spawn]}
       deploy:    {from: in-development, to: rollout, restrict: [coordinator, human], actions: [agents.close, agent.spawn]}
       finish:    {from: rollout, to: done, restrict: [coordinator, human], actions: [agents.close]}
+  worktrees:
+    initial: new
+    statuses:
+      new:     {category: todo,   owner: coordinator}
+      started: {category: active, owner: coordinator}
+      done:    {category: done,   final: true}
+    transitions:
+      start:  {from: new, to: started, restrict: [coordinator, human], actions: [branch.create, worktree.create]}
+      finish: {from: started, to: done, restrict: [coordinator, human], actions: [worktree.remove]}
