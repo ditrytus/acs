@@ -478,6 +478,11 @@ declares `repos:`.
 task's `repo` label changed since: it never re-resolves the repository
 by label at that point.
 
+A `workdir` may be a git directory with no working tree next to it: a bare
+repository, a mirror clone, or a yadm repository (`core.worktree` set).
+`worktree.create` and `worktree.remove` make and remove worktrees against
+it the same way.
+
 ## The user config file
 
 `~/.config/acs/config.yaml` holds a human's own display defaults for

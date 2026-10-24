@@ -400,9 +400,10 @@ func (p *Project) worktreeRemove(_ Actor, t *Task) (ActionRan, []actionExtra, er
 // worktreeRemoveDir returns the repository directory [Project.worktreeRemove]
 // runs its git commands in: [worktreeRepo] of t.Workdir, when that worktree
 // still exists on disk, so the result never depends on t's own "repo"
-// label. It falls back to [Project.ResolveRepo] only when t.Workdir is
-// already gone — a human removed it by hand, outside acs — since then
-// there is no worktree left to derive a repository from.
+// label. It falls back to [Project.ResolveRepo] only when git cannot find a
+// repository from t.Workdir, for example when it is already gone — a human
+// removed it by hand, outside acs — since then there is no worktree left to
+// derive a repository from.
 func (p *Project) worktreeRemoveDir(t *Task) (string, error) {
 	if dir, err := worktreeRepo(t.Workdir); err == nil {
 		return dir, nil
@@ -414,16 +415,22 @@ func (p *Project) worktreeRemoveDir(t *Task) (string, error) {
 	return repo.Workdir, nil
 }
 
-// worktreeRepo returns the main repository directory that owns the git
-// worktree at path: the parent of its own git common directory, since a
-// linked worktree's --git-common-dir always resolves to
-// <main worktree>/.git.
+// worktreeRepo returns the directory that owns the git worktree at path.
+// It is the parent of the git common directory when that parent is the
+// working tree of the same repository (a normal repository, whose common
+// directory is <main worktree>/.git). Otherwise it is the common directory
+// itself: a bare repository, or one that keeps its git directory apart from
+// its working tree, as yadm does. git commands work from a git directory.
 func worktreeRepo(path string) (string, error) {
 	common, err := gitCommonDir(path)
 	if err != nil {
 		return "", err
 	}
-	return filepath.Dir(common), nil
+	parent := filepath.Dir(common)
+	if parentCommon, err := gitCommonDir(parent); err == nil && parentCommon == common {
+		return parent, nil
+	}
+	return common, nil
 }
 
 // worktreePresent reports whether dir's repository still has a worktree at

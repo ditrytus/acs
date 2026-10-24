@@ -8,6 +8,12 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-10-24) — ACS-192: worktree.remove works on a bare repository
+
+`worktree.remove` finds the repository of a worktree from its git common directory. The parent of that directory is the repository only when it is a working tree of the same repository. Otherwise the git directory itself is the repository: a bare repository, a mirror clone, or a yadm repository. Before, `acs` always used the parent, and the action failed with "not a git repository". When git finds no repository from the worktree, the action still falls back to the repository of the task.
+
+Adopt: nothing.
+
 ## PLACEHOLDER_VERSION (2026-10-24) — ACS-188: a move on a task in an interrupt says to answer first
 
 `acs move` on a task that waits on a decision (`awaiting-decision`) is refused with: answer it first with `acs answer ID "<text>"`, which returns the task to the status it was in; then move it. On a task that waits on another task, the refusal says that it returns on its own. The list of possible transitions goes from these two refusals. `acs show` prints the same line under `transitions for <actor>` in place of the list.
