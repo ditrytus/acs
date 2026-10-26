@@ -294,17 +294,26 @@ func TestCmuxBackendStartReplacesAWorkspaceThatClosedAfterTheListing(t *testing.
 }
 
 func TestCmuxBackendStartReturnsAnErrorThatIsNotAGoneAnswer(t *testing.T) {
-	f := newCmuxFake(t)
-	if _, err := f.Start(context.Background(), planFor(taskDeveloper)); err != nil {
-		t.Fatal(err)
-	}
-	f.failNext(t, "new-surface", "Workspace crashed")
-	_, err := f.Start(context.Background(), planFor(taskReviewer))
-	if err == nil {
-		t.Fatal("Start = nil, want the error of new-surface")
-	}
-	if f.ran(t, "new-workspace --name 🕸️ T-1 --cwd /work/t-1 --focus false --command cd '/work/t-1' && sh '/work/prompts/t-1-reviewer.sh'") {
-		t.Error("Start made a workspace after an error that is not a gone answer")
+	for _, tc := range []struct{ name, command, message string }{
+		{"new-surface", "new-surface", "Workspace crashed"},
+		{"rename-tab", "rename-tab", "Surface not found"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newCmuxFake(t)
+			if _, err := f.Start(context.Background(), planFor(taskDeveloper)); err != nil {
+				t.Fatal(err)
+			}
+			before := len(f.calls(t))
+			f.failNext(t, tc.command, tc.message)
+			if _, err := f.Start(context.Background(), planFor(taskReviewer)); err == nil {
+				t.Fatalf("Start = nil, want the error of %s", tc.command)
+			}
+			for _, call := range f.calls(t)[before:] {
+				if strings.HasPrefix(call, "new-workspace") {
+					t.Errorf("Start made a workspace after an error it must return: %v", f.calls(t)[before:])
+				}
+			}
+		})
 	}
 }
 

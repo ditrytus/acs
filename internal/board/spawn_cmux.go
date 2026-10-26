@@ -105,9 +105,14 @@ func (c CmuxBackend) Start(ctx context.Context, plan SpawnPlan) (StartResult, er
 	command := "cd " + shQuote(plan.Cwd) + " && sh " + shQuote(plan.ScriptFile)
 
 	if row, ok := listing.byPlace(plan.Place); ok {
-		if res, err := c.startInRow(ctx, row, plan, command); err == nil {
-			return res, nil
-		} else if !cmuxGone(err) {
+		workspace, surface, err := c.startInRow(ctx, row, plan, command)
+		if err == nil {
+			if err := c.renameTab(ctx, workspace, surface, plan.Place.Tab); err != nil {
+				return StartResult{}, err
+			}
+			return StartResult{Ref: cmuxRef(workspace, surface)}, nil
+		}
+		if !cmuxGone(err) {
 			return StartResult{}, err
 		}
 	}
@@ -152,32 +157,31 @@ func (c CmuxBackend) Start(ctx context.Context, plan SpawnPlan) (StartResult, er
 }
 
 // startInRow opens the session as a new tab of the existing workspace row,
-// after it brings the workspace's title and description up to plan. An error
-// that [cmuxGone] accepts means the workspace closed after the listing that
-// found row.
-func (c CmuxBackend) startInRow(ctx context.Context, row cmuxWorkspaceRow, plan SpawnPlan, command string) (StartResult, error) {
+// after it brings the workspace's title and description up to plan, and
+// returns the references of the workspace and the tab. An error that
+// [cmuxGone] accepts means the workspace closed after the listing that found
+// row. The tab is not renamed here: once it exists, an error must not start
+// the session a second time.
+func (c CmuxBackend) startInRow(ctx context.Context, row cmuxWorkspaceRow, plan SpawnPlan, command string) (workspace, surface string, err error) {
 	if row.CustomTitle != plan.Place.Workspace {
 		if _, err := c.run(ctx, "workspace-action", "--action", "rename", "--workspace", row.Ref, "--title", plan.Place.Workspace); err != nil {
-			return StartResult{}, err
+			return "", "", err
 		}
 	}
 	if plan.Description != "" && row.Description != plan.Description {
 		if _, err := c.run(ctx, "workspace-action", "--action", "set-description", "--workspace", row.Ref, "--description", plan.Description); err != nil {
-			return StartResult{}, err
+			return "", "", err
 		}
 	}
 	out, err := c.run(ctx, "new-surface", "--type", "terminal", "--workspace", row.Ref, "--command", command, "--focus", "false")
 	if err != nil {
-		return StartResult{}, err
+		return "", "", err
 	}
 	surface, ok := cmuxFirstRef(out, "surface:")
 	if !ok {
-		return StartResult{}, fmt.Errorf("cmux new-surface: unexpected output %q", out)
+		return "", "", fmt.Errorf("cmux new-surface: unexpected output %q", out)
 	}
-	if err := c.renameTab(ctx, row.Ref, surface, plan.Place.Tab); err != nil {
-		return StartResult{}, err
-	}
-	return StartResult{Ref: cmuxRef(row.Ref, surface)}, nil
+	return row.Ref, surface, nil
 }
 
 // renameTab gives the tab surface of workspace the name title.
