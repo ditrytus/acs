@@ -14,6 +14,12 @@ The entry of ACS-182 says that Claude Code nests its spans under `TRACEPARENT`. 
 
 Adopt: nothing.
 
+## PLACEHOLDER_VERSION (2026-10-26) — ACS-198: every span of a task trace names its task
+
+Every span of a task trace now carries `acs.task.id`, `acs.task.type` and `acs.task.workflow`: the stays, the interrupts, the sessions and the turns, and not only the root. A search by task finds the spans of a task that is still running, before its root exists. The title, the priority and the labels stay on the root.
+
+Adopt: run `acs otel --once --replay` once, if the project wants the attributes on the spans that it sent before.
+
 ## PLACEHOLDER_VERSION (2026-10-24) — ACS-191: two dashboard scenarios no longer flake
 
 The scenarios "a refused move shows the engine's words under the button" and "grouping by status boxes the tasks by their status" read the page before it had caught up with the CLI, which moved or created the task after the page opened. The first compared the task's chip with a stale status; the second read the position of a chip that the page had not drawn yet. The steps now wait for the chip. Only the end-to-end suite changes.

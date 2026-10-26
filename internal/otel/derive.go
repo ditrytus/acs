@@ -351,8 +351,17 @@ func (t *taskTrace) emit(o *open, end eventlog.Event) {
 	t.d.out = append(t.d.out, Span{
 		TraceID: t.trace, SpanID: o.id, ParentID: o.parent, Name: o.name,
 		Start: o.start, End: end.Time, EndSeq: end.Seq(),
-		Attrs: o.attrs, Events: o.events, Links: o.links,
+		Attrs: append(t.taskAttrs(), o.attrs...), Events: o.events, Links: o.links,
 	})
+}
+
+// taskAttrs returns the attributes that name the task on every span of its trace.
+func (t *taskTrace) taskAttrs() []attribute.KeyValue {
+	return []attribute.KeyValue{
+		attribute.String("acs.task.id", t.id),
+		attribute.String("acs.task.type", t.typ),
+		attribute.String("acs.task.workflow", t.workflow),
+	}
 }
 
 func (t *taskTrace) closeInterrupt(e eventlog.Event) {
@@ -378,13 +387,10 @@ func (t *taskTrace) move(e eventlog.Event, to, transition string) {
 }
 
 func (t *taskTrace) closeRoot(e eventlog.Event, final string) {
-	attrs := []attribute.KeyValue{
-		attribute.String("acs.task.id", t.id),
-		attribute.String("acs.task.type", t.typ),
-		attribute.String("acs.task.workflow", t.workflow),
+	attrs := append(t.taskAttrs(),
 		attribute.String("acs.task.title", t.title),
 		attribute.String("acs.task.final_status", final),
-	}
+	)
 	if t.priority != nil {
 		attrs = append(attrs, attribute.Int("acs.task.priority", *t.priority))
 	}
