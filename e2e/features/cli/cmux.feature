@@ -26,6 +26,12 @@ Feature: cmux workspaces and tabs
     And acs spawn says "resumed"
     And cmux still has one workspace for the task
 
+  Scenario: a workspace that closed after the listing is replaced, not reported
+    Given a task "Vanishing" in in-development with a developer session that is alive
+    And the fake cmux will answer "Workspace not found" to the next new-surface on the task's workspace
+    When the task is handed over and a reviewer session starts
+    Then the reviewer's session runs in a new workspace of the task with one tab
+
   Scenario: closing the last session closes the workspace
     Given a task "Finishing" in rollout with a deployer session and a closed developer session
     When the coordinator finishes the task

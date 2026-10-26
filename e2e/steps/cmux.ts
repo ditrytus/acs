@@ -109,6 +109,12 @@ When('the coordinator starts the task', async ({ world }) => {
   await world.project.acsAs('coordinator', world.current, 'move', world.current, 'in-development');
 });
 
+Given('the fake cmux will answer {string} to the next new-surface on the task\'s workspace', async ({ world }, message: string) => {
+  await world.project.editFakeCmux((state) => {
+    state.failNext = { command: 'new-surface', message };
+  });
+});
+
 When('the task is handed over and a reviewer session starts', async ({ world }) => {
   await world.project.acs('move', world.current, 'in-review');
 });
@@ -185,6 +191,12 @@ Then('cmux has one workspace for the task', async ({ world }) => {
 
 Then('cmux still has one workspace for the task', async ({ world }) => {
   expect(await taskWorkspaces(world)).toHaveLength(1);
+});
+
+Then("the reviewer's session runs in a new workspace of the task with one tab", async ({ world }) => {
+  const workspaces = await taskWorkspaces(world);
+  expect(workspaces).toHaveLength(1);
+  expect(tabNames(workspaces[0])).toEqual(['reviewer']);
 });
 
 Then('cmux has no workspace for the task', async ({ world }) => {

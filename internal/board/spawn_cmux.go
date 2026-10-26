@@ -80,6 +80,8 @@ func (c CmuxBackend) CallerRef() (string, bool) {
 
 // Start opens the session that plan describes as a tab of its place's
 // workspace, and creates the workspace first when none carries the title.
+// When the workspace closed after the listing, so that cmux answers "gone" to
+// the rename, the description or the new tab, Start makes a new workspace.
 //
 // A new workspace is made at plan.Cwd with plan.Place's workspace title and
 // plan.Description, and its first terminal runs the session. For an existing
@@ -103,28 +105,11 @@ func (c CmuxBackend) Start(ctx context.Context, plan SpawnPlan) (StartResult, er
 	command := "cd " + shQuote(plan.Cwd) + " && sh " + shQuote(plan.ScriptFile)
 
 	if row, ok := listing.byPlace(plan.Place); ok {
-		if row.CustomTitle != plan.Place.Workspace {
-			if _, err := c.run(ctx, "workspace-action", "--action", "rename", "--workspace", row.Ref, "--title", plan.Place.Workspace); err != nil {
-				return StartResult{}, err
-			}
-		}
-		if plan.Description != "" && row.Description != plan.Description {
-			if _, err := c.run(ctx, "workspace-action", "--action", "set-description", "--workspace", row.Ref, "--description", plan.Description); err != nil {
-				return StartResult{}, err
-			}
-		}
-		out, err := c.run(ctx, "new-surface", "--type", "terminal", "--workspace", row.Ref, "--command", command, "--focus", "false")
-		if err != nil {
+		if res, err := c.startInRow(ctx, row, plan, command); err == nil {
+			return res, nil
+		} else if !cmuxGone(err) {
 			return StartResult{}, err
 		}
-		surface, ok := cmuxFirstRef(out, "surface:")
-		if !ok {
-			return StartResult{}, fmt.Errorf("cmux new-surface: unexpected output %q", out)
-		}
-		if err := c.renameTab(ctx, row.Ref, surface, plan.Place.Tab); err != nil {
-			return StartResult{}, err
-		}
-		return StartResult{Ref: cmuxRef(row.Ref, surface)}, nil
 	}
 
 	groupRef, group, warning := c.resolveGroup(ctx, plan)
@@ -164,6 +149,35 @@ func (c CmuxBackend) Start(ctx context.Context, plan SpawnPlan) (StartResult, er
 		return StartResult{}, err
 	}
 	return StartResult{Ref: cmuxRef(ref, tabs[0].Ref), Group: group, Warning: warning}, nil
+}
+
+// startInRow opens the session as a new tab of the existing workspace row,
+// after it brings the workspace's title and description up to plan. An error
+// that [cmuxGone] accepts means the workspace closed after the listing that
+// found row.
+func (c CmuxBackend) startInRow(ctx context.Context, row cmuxWorkspaceRow, plan SpawnPlan, command string) (StartResult, error) {
+	if row.CustomTitle != plan.Place.Workspace {
+		if _, err := c.run(ctx, "workspace-action", "--action", "rename", "--workspace", row.Ref, "--title", plan.Place.Workspace); err != nil {
+			return StartResult{}, err
+		}
+	}
+	if plan.Description != "" && row.Description != plan.Description {
+		if _, err := c.run(ctx, "workspace-action", "--action", "set-description", "--workspace", row.Ref, "--description", plan.Description); err != nil {
+			return StartResult{}, err
+		}
+	}
+	out, err := c.run(ctx, "new-surface", "--type", "terminal", "--workspace", row.Ref, "--command", command, "--focus", "false")
+	if err != nil {
+		return StartResult{}, err
+	}
+	surface, ok := cmuxFirstRef(out, "surface:")
+	if !ok {
+		return StartResult{}, fmt.Errorf("cmux new-surface: unexpected output %q", out)
+	}
+	if err := c.renameTab(ctx, row.Ref, surface, plan.Place.Tab); err != nil {
+		return StartResult{}, err
+	}
+	return StartResult{Ref: cmuxRef(row.Ref, surface)}, nil
 }
 
 // renameTab gives the tab surface of workspace the name title.
@@ -588,6 +602,18 @@ func (c CmuxBackend) Confirm(ctx context.Context, ref string) (bool, error) {
 // finish.
 var cmuxGoneMarkers = []string{"not found", "no such", "does not exist", "unknown workspace", "invalid workspace_id"}
 
+// cmuxGone reports whether err is cmux's answer for a workspace that no
+// longer exists, as [cmuxGoneMarkers] classify it.
+func cmuxGone(err error) bool {
+	msg := strings.ToLower(err.Error())
+	for _, marker := range cmuxGoneMarkers {
+		if strings.Contains(msg, marker) {
+			return true
+		}
+	}
+	return false
+}
+
 // A cmuxWorkspaceRow is one workspace of `cmux list-workspaces --json`: its
 // reference, its custom title and its description. A row cmux gave no custom
 // title to comes back with CustomTitle "" — a JSON null unmarshals to the
@@ -689,11 +715,8 @@ func (c CmuxBackend) Close(ctx context.Context, ref string, place Place) (string
 		args = []string{"close-surface", "--workspace", seat.Workspace, "--surface", seat.Surface}
 	}
 	if _, err := c.run(ctx, args...); err != nil {
-		msg := strings.ToLower(err.Error())
-		for _, marker := range cmuxGoneMarkers {
-			if strings.Contains(msg, marker) {
-				return CloseGone, nil
-			}
+		if cmuxGone(err) {
+			return CloseGone, nil
 		}
 		return "", err
 	}

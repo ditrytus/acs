@@ -44,6 +44,7 @@ export interface TaskOptions {
 export interface FakeCmux {
   workspaces: FakeWorkspace[];
   groups: { ref: string; name: string; members: string[] }[];
+  failNext?: { command: string; message: string };
 }
 
 export interface FakeWorkspace {

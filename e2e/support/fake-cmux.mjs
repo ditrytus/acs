@@ -45,6 +45,18 @@ const newRef = (kind) => `${kind}:${state.next++}`;
 const reindex = () => state.workspaces.forEach((w, i) => (w.index = i));
 const newSurface = (title, command) => ({ ref: newRef('surface'), title, command: command ?? '', selected: false, screen: '' });
 
+// state.failNext = {command, message} makes the next call of that command
+// fail once, and closes the workspace it names, as when a workspace closes
+// after a listing.
+if (state.failNext?.command === command) {
+  const { message } = state.failNext;
+  delete state.failNext;
+  state.workspaces = state.workspaces.filter((w) => w.ref !== flags.workspace);
+  reindex();
+  save();
+  fail('not_found', message);
+}
+
 switch (command) {
   case 'list-workspaces':
     out(

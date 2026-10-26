@@ -8,6 +8,12 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-10-26) — ACS-203: a cmux workspace that closed after the listing is replaced
+
+`acs` lists the cmux workspaces once before it opens a session. When the workspace of the task closed after that listing, cmux answers that it is not found to the rename, the description or the new tab. Before, the move that started the session failed. Now the session starts in a new workspace in the same call. Any other cmux error still fails the move.
+
+Adopt: nothing.
+
 ## PLACEHOLDER_VERSION (2026-10-24) — ACS-191: two dashboard scenarios no longer flake
 
 The scenarios "a refused move shows the engine's words under the button" and "grouping by status boxes the tasks by their status" read the page before it had caught up with the CLI, which moved or created the task after the page opened. The first compared the task's chip with a stale status; the second read the position of a chip that the page had not drawn yet. The steps now wait for the chip. Only the end-to-end suite changes.

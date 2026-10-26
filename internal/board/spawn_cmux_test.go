@@ -237,6 +237,77 @@ func TestCmuxBackendStartOpensASecondSessionAsATab(t *testing.T) {
 	}
 }
 
+// failNext makes the next call of command fail with message, as cmux does for
+// a workspace that closed after a listing.
+func (f *cmuxFake) failNext(t *testing.T, command, message string) {
+	t.Helper()
+	data, err := os.ReadFile(f.state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var state map[string]any
+	if err := json.Unmarshal(data, &state); err != nil {
+		t.Fatal(err)
+	}
+	state["failNext"] = map[string]string{"command": command, "message": message}
+	out, err := json.Marshal(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.seed(t, string(out))
+}
+
+func TestCmuxBackendStartReplacesAWorkspaceThatClosedAfterTheListing(t *testing.T) {
+	for _, tc := range []struct {
+		name, command string
+		plan          func() SpawnPlan
+	}{
+		{"new-surface", "new-surface", func() SpawnPlan { return planFor(taskReviewer) }},
+		{"rename", "workspace-action", func() SpawnPlan {
+			p := planFor(taskReviewer)
+			p.Place.Workspace = "🕸️ T-1 renamed"
+			return p
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newCmuxFake(t)
+			if _, err := f.Start(context.Background(), planFor(taskDeveloper)); err != nil {
+				t.Fatal(err)
+			}
+			f.failNext(t, tc.command, "Workspace not found")
+			plan := tc.plan()
+			started, err := f.Start(context.Background(), plan)
+			if err != nil {
+				t.Fatalf("Start = %v, want a new workspace", err)
+			}
+			if !f.ran(t, "new-workspace") {
+				t.Fatalf("no new-workspace ran: %v", f.calls(t))
+			}
+			if started.Ref == "" {
+				t.Error("Ref is empty")
+			}
+			if got := f.tabs(t, plan.Place.Workspace); len(got) != 1 || got[0] != "reviewer" {
+				t.Errorf("tabs of the new workspace = %v, want reviewer", got)
+			}
+		})
+	}
+}
+
+func TestCmuxBackendStartReturnsAnErrorThatIsNotAGoneAnswer(t *testing.T) {
+	f := newCmuxFake(t)
+	if _, err := f.Start(context.Background(), planFor(taskDeveloper)); err != nil {
+		t.Fatal(err)
+	}
+	f.failNext(t, "new-surface", "Workspace crashed")
+	_, err := f.Start(context.Background(), planFor(taskReviewer))
+	if err == nil {
+		t.Fatal("Start = nil, want the error of new-surface")
+	}
+	if f.ran(t, "new-workspace --name 🕸️ T-1 --cwd /work/t-1 --focus false --command cd '/work/t-1' && sh '/work/prompts/t-1-reviewer.sh'") {
+		t.Error("Start made a workspace after an error that is not a gone answer")
+	}
+}
+
 func TestCmuxBackendStartLeavesTheDescriptionAloneWhenItIsRight(t *testing.T) {
 	f := newCmuxFake(t)
 	if _, err := f.Start(context.Background(), planFor(taskDeveloper)); err != nil {
