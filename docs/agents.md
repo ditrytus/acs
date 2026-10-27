@@ -235,7 +235,9 @@ The launcher also exports two variables for the telemetry of the harness.
 `OTEL_RESOURCE_ATTRIBUTES` holds `acs.project`, `acs.task.id` and
 `acs.agent`; pairs that the spawner's own value holds are kept, and an
 `acs.` key of acs replaces the same key there. `TRACEPARENT` names the stay
-of the task in which the session runs (see [Traces](concepts.md#traces)).
+of the task in which the session runs. Claude Code reads it only in `claude -p`
+and SDK sessions; an interactive session, which an agent session is, ignores it
+and joins the task by the attributes (see [Traces](concepts.md#traces)).
 The resume of a session writes the same values again.
 The `session.spawned` event carries the same hash, as `prompt_hash`. See
 [Stale prompts](prompt-composition.md#stale-prompts) for what the hash is

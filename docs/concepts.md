@@ -306,11 +306,16 @@ The telemetry of the harness joins the trace. The launcher of a session
 exports `OTEL_RESOURCE_ATTRIBUTES` (`acs.project`, `acs.task.id`,
 `acs.agent`) and, for a task session, `TRACEPARENT` with the trace of the
 task and the span of the stay in which the session starts. Claude Code
-puts the attributes on its metrics, log events and spans, and it nests its
-`claude_code.interaction` spans under `TRACEPARENT`: checked by hand with
-`CLAUDE_CODE_ENHANCED_TELEMETRY_BETA=1` and a local receiver, the span had
-the trace of the variable and the stay as its parent. The spans of the
-harness are children of the stay, beside the session span of acs. A value of
+puts the attributes on its metrics, log events and spans. It reads
+`TRACEPARENT` only in `claude -p` and SDK sessions; an interactive session
+ignores it by design, and every agent session is interactive. So the spans of
+an agent session stay in traces of their own, one for each prompt, and they
+join the task by attribute: filter by `acs.task.id`, or by `session.id`,
+which equals the `acs.session.id` of the session span of acs. A `claude -p`
+run that a session starts nests under the stay: the hand check, with
+`CLAUDE_CODE_ENHANCED_TELEMETRY_BETA=1` and a local receiver, ran `claude -p`
+and found the span in the trace of the variable with the stay as its parent.
+A value of
 `OTEL_RESOURCE_ATTRIBUTES` in the `env` block of Claude Code's settings
 replaces the value of the launcher.
 

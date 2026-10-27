@@ -12,6 +12,10 @@ changed.
 
 `acs` lists the cmux workspaces once before it opens a session. When the workspace of the task closed after that listing, cmux answers that it is not found to the rename, the description or the new tab. Before, the move that started the session failed. Now the session starts in a new workspace in the same call. Any other cmux error still fails the move.
 
+## PLACEHOLDER_VERSION (2026-10-26) — ACS-201: Claude Code joins the task trace by attribute, not by `TRACEPARENT`, in an interactive session
+
+The entry of ACS-182 says that Claude Code nests its spans under `TRACEPARENT`. That holds for `claude -p` and SDK sessions only, which is what the hand check ran. An interactive session ignores an inbound `TRACEPARENT` by design, and every agent session is interactive, so its spans are in traces of their own, one for each prompt. They join the task by attribute: `acs.task.id` and `acs.agent` are on every Claude Code span, metric and event, and `session.id` equals the `acs.session.id` of the session span. The launcher still sets `TRACEPARENT`. Only the docs change.
+
 Adopt: nothing.
 
 ## PLACEHOLDER_VERSION (2026-10-24) — ACS-191: two dashboard scenarios no longer flake
