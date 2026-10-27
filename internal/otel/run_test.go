@@ -161,7 +161,7 @@ func TestRunOnceExportsOnlyWhatIsPending(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := r.got(); !slices.Equal(got, []string{"draft", "done", "D-1"}) {
-		t.Fatalf("first run sent %q, want the stay, then the root", got)
+		t.Fatalf("first run sent %q, want the stay, the final stay, then the root", got)
 	}
 	if cursor, _ := p.ReadOtelCursor(); cursor != 3 {
 		t.Errorf("cursor = %d, want the sequence of the last closing event", cursor)
@@ -343,7 +343,7 @@ func TestRunKeepsSpansOfOneEventInOneWindow(t *testing.T) {
 		t.Fatal("Run succeeded although the second request was refused")
 	}
 	if cursor, _ := p.ReadOtelCursor(); cursor >= tieSeq || len(r.got()) != batchSize-2 {
-		t.Errorf("after the refusal: cursor %d and %d spans, want the first window to stop before the pair that ends at %d", cursor, len(r.got()), tieSeq)
+		t.Errorf("after the refusal: cursor %d and %d spans, want the first window to stop before the three spans that end at %d", cursor, len(r.got()), tieSeq)
 	}
 	r.mu.Lock()
 	r.failSpansFrom = 0
