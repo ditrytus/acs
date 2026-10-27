@@ -181,6 +181,23 @@ Then(
   },
 );
 
+Then(
+  "the in-development, developer, turn and awaiting-decision spans of the task each carry acs.task.id the task's id, acs.task.type {string} and acs.task.workflow {string}",
+  async ({ world }, type: string, workflow: string) => {
+    for (const name of ['in-development', 'developer', 'turn', 'awaiting-decision']) {
+      expect((await spanNamed(world, name)).attributes, name).toMatchObject({
+        'acs.task.id': world.current,
+        'acs.task.type': type,
+        'acs.task.workflow': workflow,
+      });
+    }
+  },
+);
+
+Then('the receiver got no root span for the task', async ({ world }) => {
+  expect((await taskSpans(world)).map((s) => s.name)).not.toContain(world.current);
+});
+
 Then('the receiver got spans named draft, new, in-development and review, each a child of the root, in the same trace', async ({ world }) => {
   const root = await rootOf(world);
   for (const name of ['draft', 'new', 'in-development', 'review']) {

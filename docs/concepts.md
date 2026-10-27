@@ -319,6 +319,10 @@ A value of
 `OTEL_RESOURCE_ATTRIBUTES` in the `env` block of Claude Code's settings
 replaces the value of the launcher.
 
+Every span carries `acs.task.id`, `acs.task.type` and `acs.task.workflow`, so
+the spans of a task that is still running are found by task before its root
+exists. Only the root carries the title, the priority and the labels.
+
 | Span | From | To | Parent | Name | Attributes |
 |---|---|---|---|---|---|
 | Root | `task.created` | move into a final status | none | the task ID | `acs.task.id`, `.type`, `.workflow`, `.title`, `.priority`, `.label.NAME`, `.final_status` |

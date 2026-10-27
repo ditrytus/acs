@@ -374,3 +374,31 @@ func TestStayCountIgnoresInterrupts(t *testing.T) {
 		t.Errorf("stay = %s #%d, want in-development #3", task.StayStatus, task.StayCount)
 	}
 }
+
+func TestDeriveEverySpanNamesItsTask(t *testing.T) {
+	var l log
+	l.created("D-1", board.TaskCreated{Type: "feature", Workflow: "delivery"})
+	l.moved("D-1", "draft", "in-development", "start")
+	l.add(board.TypeSessionSpawned, "D-1", "human", board.SessionSpawned{Agent: "developer", Backend: "cmux", Ref: "r1"})
+	l.add(board.TypeSessionStarted, "D-1", "developer", board.SessionStarted{SessionID: "h1"})
+	l.add(board.TypeSessionTurnStarted, "D-1", "developer", board.SessionTurnStarted{SessionID: "h1"})
+	l.add(board.TypeSessionStopped, "D-1", "developer", board.SessionStopped{SessionID: "h1"})
+	l.add(board.TypeTaskAsked, "D-1", "developer", board.TaskAsked{Kind: "decision", From: "in-development", To: "awaiting-decision", Question: "Which?"})
+	l.add(board.TypeTaskAnswered, "D-1", "human", board.TaskAnswered{From: "awaiting-decision", To: "in-development", Answer: "blue"})
+	l.add(board.TypeSessionClosed, "D-1", "human", board.SessionClosed{Backend: "cmux", Ref: "r1", Result: "closed"})
+	l.moved("D-1", "in-development", "review", "hand-over")
+	l.moved("D-1", "review", "done", "accept")
+
+	spans := Derive(testProject(), l.events)
+
+	for _, name := range []string{"in-development", "developer", "turn", "awaiting-decision", "D-1"} {
+		s := only(t, spans, name)
+		wantAttr(t, s, "acs.task.id", "D-1")
+		wantAttr(t, s, "acs.task.type", "feature")
+		wantAttr(t, s, "acs.task.workflow", "delivery")
+	}
+	if _, ok := attr(only(t, spans, "turn"), "acs.task.title"); ok {
+		t.Errorf("only the root carries the title")
+	}
+	wantAttr(t, only(t, spans, "D-1"), "acs.task.final_status", "done")
+}

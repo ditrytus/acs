@@ -48,6 +48,17 @@ Feature: Traces from the board
     And it carries acs.question "Which colour?" and acs.answer "blue"
     And the in-development span spans from the start to the hand-over, with the interrupt inside it
 
+  Scenario: every span of a task names its task
+    Given a task "Tagged" in in-development with a developer session
+    When the developer asks "Ready?" on the task
+    And the human answers "yes" on the task
+    And the developer's session starts a turn and stops
+    And the developer's session ends with the reason "logout"
+    And the human releases the task to review with the CLI as the developer
+    And the human runs acs otel once
+    Then the in-development, developer, turn and awaiting-decision spans of the task each carry acs.task.id the task's id, acs.task.type "feature" and acs.task.workflow "delivery"
+    And the receiver got no root span for the task
+
   Scenario: a note and an assumption are events on the stay
     Given a task "Noted" in draft
     When the human notes "shaped today" on the task
