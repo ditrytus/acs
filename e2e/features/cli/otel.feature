@@ -15,6 +15,19 @@ Feature: Traces from the board
     And each stay starts at the time of the move into it and ends at the time of the move out of it
     And the draft span carries acs.transition "release" and acs.actor "human"
 
+  Scenario: the move into a final status is a stay at the time of the finish
+    Given a task "Finished" that went draft, new, in-development, review and was accepted to done
+    When the human runs acs otel once
+    Then the receiver got a span named done for the task, a child of the root
+    And it starts and ends at the time of the accept, where the root ends
+    And it carries acs.status "done", acs.status.category "done", acs.actor "human" and acs.task.lead_time_ms equal to the root's length
+    And it carries no acs.transition
+
+  Scenario: a dropped task gets a dropped stay
+    Given a task "Dropped" in new that the human dropped
+    When the human runs acs otel once
+    Then the receiver got a span named dropped for the task, a child of the root, with acs.status.category "done"
+
   Scenario: a stay is exported the moment it ends, before the task is done
     Given a task "Early" in draft
     When the human releases the task to new with the CLI

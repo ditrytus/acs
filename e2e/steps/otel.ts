@@ -73,6 +73,13 @@ Given('a task {string} that went draft, new, in-development, review and was acce
   world.remember(title, id);
 });
 
+Given('a task {string} in new that the human dropped', async ({ world }, title: string) => {
+  const id = await world.project.createTask(title);
+  await world.project.moveToStatus(id, 'new');
+  await world.project.acs('move', id, 'dropped');
+  world.remember(title, id);
+});
+
 Given('a task {string} in draft that the human released to new with the CLI', async ({ world }, title: string) => {
   const id = await world.project.createTask(title);
   await world.project.acs('move', id, 'new');
@@ -225,6 +232,37 @@ Then('each stay starts at the time of the move into it and ends at the time of t
 
 Then('the draft span carries acs.transition {string} and acs.actor {string}', async ({ world }, transition: string, actor: string) => {
   expect((await spanNamed(world, 'draft')).attributes).toMatchObject({ 'acs.transition': transition, 'acs.actor': actor });
+});
+
+Then(/^the receiver got a span named (done|dropped) for the task, a child of the root(?:, with acs.status.category "done")?$/, async ({ world }, name: string) => {
+  const span = remember(world, await spanNamed(world, name));
+  expect(span.parent_id).toBe((await rootOf(world)).span_id);
+  expect(span.attributes['acs.status.category']).toBe('done');
+});
+
+Then('it starts and ends at the time of the accept, where the root ends', async ({ world }) => {
+  const span = thatSpan(world);
+  const accept = (await taskEvents(world)).filter((e) => e.type === 'task.moved').at(-1)!;
+  expect(ms(span.start)).toBe(ms(accept.time));
+  expect(ms(span.end)).toBe(ms(accept.time));
+  expect(ms((await rootOf(world)).end)).toBe(ms(accept.time));
+});
+
+Then(
+  'it carries acs.status {string}, acs.status.category {string}, acs.actor {string} and acs.task.lead_time_ms equal to the root\'s length',
+  async ({ world }, status: string, category: string, actor: string) => {
+    const root = await rootOf(world);
+    expect(thatSpan(world).attributes).toMatchObject({
+      'acs.status': status,
+      'acs.status.category': category,
+      'acs.actor': actor,
+      'acs.task.lead_time_ms': ms(root.end) - ms(root.start),
+    });
+  },
+);
+
+Then('it carries no acs.transition', async ({ world }) => {
+  expect(thatSpan(world).attributes).not.toHaveProperty('acs.transition');
 });
 
 Then('the receiver got a span named draft for the task', async ({ world }) => {
