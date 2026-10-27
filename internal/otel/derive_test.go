@@ -27,6 +27,7 @@ func testProject() *board.Project {
 				"review":            {Category: "active", Owner: "human"},
 				"awaiting-decision": {Category: "frozen", Interrupt: "decision"},
 				"done":              {Category: "done", Final: true},
+				"dropped":           {Category: "done", Final: true},
 			}},
 		}},
 	}
@@ -121,8 +122,42 @@ func TestDeriveFinishedTaskIsRootAndStays(t *testing.T) {
 	if !slices.IsSortedFunc(spans, func(a, b Span) int { return a.EndSeq - b.EndSeq }) {
 		t.Errorf("spans are not ordered by the sequence of their closing event")
 	}
-	if len(named(spans, "done")) != 0 {
-		t.Errorf("a final status has no stay")
+}
+
+func TestDeriveFinalStayIsAPointSpanWithLeadTime(t *testing.T) {
+	for _, final := range []string{"done", "dropped"} {
+		t.Run(final, func(t *testing.T) {
+			var l log
+			l.created("D-1", board.TaskCreated{Title: "x"})
+			l.moved("D-1", "draft", "new", "release")
+			l.moved("D-1", "new", final, "finish")
+
+			spans := Derive(testProject(), l.events)
+
+			stay, root := only(t, spans, final), only(t, spans, "D-1")
+			if stay.ParentID != root.SpanID || stay.TraceID != root.TraceID {
+				t.Errorf("the final stay is not a child of the root")
+			}
+			if want := traceid.Span(root.TraceID, traceid.KindStay, 3); stay.SpanID != want {
+				t.Errorf("final stay id %x, want the third stay ordinal %x", stay.SpanID, want)
+			}
+			if !stay.Start.Equal(root.End) || !stay.End.Equal(root.End) {
+				t.Errorf("final stay runs %v..%v, want the root's end %v", stay.Start, stay.End, root.End)
+			}
+			wantAttr(t, stay, "acs.status", final)
+			wantAttr(t, stay, "acs.status.category", "done")
+			wantAttr(t, stay, "acs.actor", "human")
+			wantAttr(t, stay, "acs.task.id", "D-1")
+			if v, ok := attr(stay, "acs.task.lead_time_ms"); !ok || v.AsInt64() != root.End.Sub(root.Start).Milliseconds() {
+				t.Errorf("acs.task.lead_time_ms = %v (present %v), want the root's length", v, ok)
+			}
+			if _, ok := attr(stay, "acs.transition"); ok {
+				t.Errorf("the final stay must carry no acs.transition")
+			}
+			if _, ok := attr(root, "acs.task.lead_time_ms"); ok {
+				t.Errorf("the root must carry no lead time")
+			}
+		})
 	}
 }
 

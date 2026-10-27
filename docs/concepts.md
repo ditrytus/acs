@@ -327,9 +327,16 @@ exists. Only the root carries the title, the priority and the labels.
 |---|---|---|---|---|---|
 | Root | `task.created` | move into a final status | none | the task ID | `acs.task.id`, `.type`, `.workflow`, `.title`, `.priority`, `.label.NAME`, `.final_status` |
 | Stay | `task.created`, or a move into the status | the move out of it, to a status that is not an interrupt | root | the status | `acs.status`, `.status.category`, `.status.owner`, `acs.actor`, `acs.transition`, `acs.event.start_seq`, `acs.event.end_seq` |
+| Final stay | the move into a final status | the same move | root | the final status | `acs.status`, `.status.category`, `.status.owner`, `acs.actor`, `acs.event.start_seq`, `acs.event.end_seq`, `acs.task.lead_time_ms` (the root's length, in milliseconds); no `acs.transition` |
 | Interrupt | the question, or the wait on a task | the answer, or the return | the stay | the interrupt status | `acs.status`, `acs.actor` (who asked), `acs.question`, `acs.blocked_by` (a wait on a task), `acs.answer`, `acs.answer.actor`, `acs.event.start_seq`, `acs.event.end_seq` |
 | Session | `session.spawned` | the first of `session.closed` and `session.ended` | the stay at the spawn | the agent type | `acs.agent`, `acs.session.id`, `acs.session.resumed`, `acs.session.end` (`closed`, or `ended:REASON`) |
 | Turn | `session.turn-started` | the next stop, wait or end | the session | `turn` | `acs.agent`, `acs.event.start_seq`, `acs.event.end_seq` |
+
+The final stay is a point span: it starts and ends at the time of the move.
+TraceQL metrics put a span in the time step where it starts, and the root
+starts at the creation of the task. A count of final stays by day is
+therefore the tasks that finished on each day, and a quantile of
+`acs.task.lead_time_ms` is the lead time placed on the day of the finish.
 
 A session or a turn that closes after the task reached a final status is
 still sent; its parent is a span that was sent already.

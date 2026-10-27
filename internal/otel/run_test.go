@@ -160,7 +160,7 @@ func TestRunOnceExportsOnlyWhatIsPending(t *testing.T) {
 	if err := Run(context.Background(), p, x, RunOptions{Once: true}); err != nil {
 		t.Fatal(err)
 	}
-	if got := r.got(); !slices.Equal(got, []string{"draft", "D-1"}) {
+	if got := r.got(); !slices.Equal(got, []string{"draft", "done", "D-1"}) {
 		t.Fatalf("first run sent %q, want the stay, then the root", got)
 	}
 	if cursor, _ := p.ReadOtelCursor(); cursor != 3 {
@@ -170,15 +170,15 @@ func TestRunOnceExportsOnlyWhatIsPending(t *testing.T) {
 	if err := Run(context.Background(), p, x, RunOptions{Once: true}); err != nil {
 		t.Fatal(err)
 	}
-	if got := len(r.got()); got != 2 {
-		t.Errorf("a second run sent %d spans in all, want no more than 2", got)
+	if got := len(r.got()); got != 3 {
+		t.Errorf("a second run sent %d spans in all, want no more than 3", got)
 	}
 
 	if err := Run(context.Background(), p, x, RunOptions{Once: true, Replay: true}); err != nil {
 		t.Fatal(err)
 	}
-	if got := len(r.got()); got != 4 {
-		t.Errorf("a replay sent %d spans in all, want the history again (4)", got)
+	if got := len(r.got()); got != 6 {
+		t.Errorf("a replay sent %d spans in all, want the history again (6)", got)
 	}
 }
 
@@ -315,8 +315,8 @@ func TestRunSendsLogsInWindowsAndMovesTheCursorWithEach(t *testing.T) {
 	if got := len(r.gotLogs()); got != notes+2 {
 		t.Errorf("records = %d, want %d: every event once", got, notes+2)
 	}
-	if got := slices.Compact(slices.Sorted(slices.Values(r.got()))); !slices.Equal(got, []string{"D-1", "draft"}) {
-		t.Errorf("spans = %q, want the stay and the root", got)
+	if got := slices.Compact(slices.Sorted(slices.Values(r.got()))); !slices.Equal(got, []string{"D-1", "done", "draft"}) {
+		t.Errorf("spans = %q, want the stay, the final stay and the root", got)
 	}
 }
 
@@ -325,11 +325,12 @@ func TestRunKeepsSpansOfOneEventInOneWindow(t *testing.T) {
 	p := runProject(t)
 	appendEvents(t, p, func(l *log) {
 		l.created("D-0", board.TaskCreated{})
-		l.moved("D-0", "draft", "new", "release") // one span, so the pairs below straddle the window
-		for i := 1; i <= batchSize/2; i++ {
+		l.moved("D-0", "draft", "new", "release") // two spans, so the triples below straddle the window
+		l.moved("D-0", "new", "in-development", "start")
+		for i := 1; i <= batchSize/3; i++ {
 			id := fmt.Sprintf("D-%d", i)
 			l.created(id, board.TaskCreated{})
-			l.moved(id, "draft", "done", "drop") // closes the stay and the root on one event
+			l.moved(id, "draft", "done", "drop") // closes the stay, the final stay and the root on one event
 		}
 	})
 	events, _ := p.Log.ReadAll()
@@ -341,7 +342,7 @@ func TestRunKeepsSpansOfOneEventInOneWindow(t *testing.T) {
 	if err := Run(context.Background(), p, x, RunOptions{Once: true}); err == nil {
 		t.Fatal("Run succeeded although the second request was refused")
 	}
-	if cursor, _ := p.ReadOtelCursor(); cursor >= tieSeq || len(r.got()) != batchSize-1 {
+	if cursor, _ := p.ReadOtelCursor(); cursor >= tieSeq || len(r.got()) != batchSize-2 {
 		t.Errorf("after the refusal: cursor %d and %d spans, want the first window to stop before the pair that ends at %d", cursor, len(r.got()), tieSeq)
 	}
 	r.mu.Lock()
@@ -350,7 +351,7 @@ func TestRunKeepsSpansOfOneEventInOneWindow(t *testing.T) {
 	if err := Run(context.Background(), p, x, RunOptions{Once: true}); err != nil {
 		t.Fatal(err)
 	}
-	if got := len(r.got()); got != 1+batchSize {
+	if got := len(r.got()); got != 2+3*(batchSize/3) {
 		t.Errorf("spans = %d, want every span once", got)
 	}
 }

@@ -380,10 +380,35 @@ func (t *taskTrace) move(e eventlog.Event, to, transition string) {
 	}
 	t.closeStay(e, transition)
 	if t.status(to).Final {
+		t.finalStay(e, to)
 		t.closeRoot(e, to)
 		return
 	}
 	t.openStay(e, to)
+}
+
+// finalStay emits the point span of the move into the final status to. A
+// TraceQL metric buckets a span on its start, so this span counts the finish,
+// and its acs.task.lead_time_ms the lead time, on the day they happen.
+func (t *taskTrace) finalStay(e eventlog.Event, to string) {
+	t.stays++
+	st := t.status(to)
+	t.emit(&open{
+		id:     traceid.Span(t.trace, traceid.KindStay, t.stays),
+		parent: t.rootID,
+		name:   to,
+		start:  e.Time,
+		attrs: []attribute.KeyValue{
+			attribute.String("acs.status", to),
+			attribute.String("acs.status.category", st.Category),
+			attribute.String("acs.status.owner", st.Owner),
+			attribute.String("acs.actor", e.Actor),
+			attribute.Int("acs.event.start_seq", e.Seq()),
+			attribute.Int("acs.event.end_seq", e.Seq()),
+			attribute.Int64("acs.task.lead_time_ms", e.Time.Sub(t.rootStart).Milliseconds()),
+		},
+		links: slices.Clone(t.rootLinks),
+	}, e)
 }
 
 func (t *taskTrace) closeRoot(e eventlog.Event, final string) {
