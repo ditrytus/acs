@@ -256,8 +256,10 @@ Then(
       'acs.status': status,
       'acs.status.category': category,
       'acs.actor': actor,
-      'acs.task.lead_time_ms': ms(root.end) - ms(root.start),
     });
+    // Date.parse truncates each time to the millisecond, so the difference can be one off.
+    const length = ms(root.end) - ms(root.start);
+    expect(Math.abs(Number(thatSpan(world).attributes['acs.task.lead_time_ms']) - length)).toBeLessThanOrEqual(1);
   },
 );
 
