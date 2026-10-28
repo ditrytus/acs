@@ -121,7 +121,7 @@ func pass(ctx context.Context, p *board.Project, x *Exporter, cursor int, size i
 		if len(logs) > batchSize {
 			hi = min(hi, logs[batchSize-1].Seq)
 		}
-		// An event closes at most three spans, so a window of batchSize
+		// An event closes at most four spans, so a window of batchSize
 		// holds at least one span or record: the loop always moves.
 		sn := countUpTo(len(spans), func(i int) int { return spans[i].EndSeq }, hi)
 		ln := countUpTo(len(logs), func(i int) int { return logs[i].Seq }, hi)

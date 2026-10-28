@@ -8,6 +8,12 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-10-27) — ACS-208: the move into a final status is a stay of its own
+
+The exporter now sends a span named by the final status (`done` or `dropped`) for the move into it: a child of the root, it starts and ends at the time of the move, and carries `acs.status`, `acs.status.category`, `acs.status.owner`, `acs.actor`, the event sequences and `acs.task.lead_time_ms`, the length of the root in milliseconds. It has no `acs.transition`. TraceQL metrics put a span in the time step where it starts, so a count of these spans is the tasks finished by day, and a quantile of the attribute is the lead time on the day of the finish. The root starts at the creation of the task, which is why it cannot count finishes.
+
+Adopt: run `acs otel --once --replay` once, so that the history gains its final stays; a dashboard that counts finished tasks counts `{span.acs.status.category="done"}`.
+
 ## PLACEHOLDER_VERSION (2026-10-26) — ACS-203: a cmux workspace that closed after the listing is replaced
 
 `acs` lists the cmux workspaces once before it opens a session. When the workspace of the task closed after that listing, cmux answers that it is not found to the rename, the description or the new tab. Before, the move that started the session failed. Now the session starts in a new workspace in the same call. Any other cmux error still fails the move.
