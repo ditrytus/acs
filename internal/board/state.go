@@ -1200,7 +1200,7 @@ func (s *State) apply(e eventlog.Event) error {
 
 // foldSessionClosed folds the session.closed event e, whose data is d, onto
 // t: it marks the open session that d names as closed and appends e to the
-// events of t. [State.apply] and [applyActionExtra] both use it, so a close
+// events of t. [State.apply] and [Project.applyActionExtras] both use it, so a close
 // that a later action sees is the close that the log will fold.
 func foldSessionClosed(t *Task, e eventlog.Event, d SessionClosed) {
 	for i := range t.Sessions {

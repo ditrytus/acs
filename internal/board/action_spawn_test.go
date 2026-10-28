@@ -783,8 +783,8 @@ func TestAgentSpawnAfterAgentsCloseStartsANewSession(t *testing.T) {
 	if !fb.startCalled {
 		t.Error("agent.spawn did not start a session")
 	}
-	if got := strings.Join(types, ","); got != "session.spawned,session.closed" && got != "session.closed,session.spawned" {
-		t.Errorf("session events = %s, want one session.spawned and one session.closed", got)
+	if got := strings.Join(types, ","); got != "session.spawned,session.closed" {
+		t.Errorf("session events = %s, want session.spawned then session.closed: agent.spawn records its session during the action, the move records the closes after", got)
 	}
 	open := 0
 	for _, s := range moved.Sessions {

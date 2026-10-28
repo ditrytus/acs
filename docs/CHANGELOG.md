@@ -13,6 +13,7 @@ changed.
 A transition whose actions are `[agents.close, agent.spawn]` closed the idle session of the target owner and then found the same session alive, woke it, and failed: the task sat in its new status with no agent. Now an action sees the sessions that the actions before it in the same move closed, so `agent.spawn` starts a new session. The caller's own session is still found.
 
 Adopt: nothing.
+
 ## PLACEHOLDER_VERSION (2026-10-28) — ACS-210: closed and ended sessions are one line with a count
 
 The chip and the task tab of the dashboard show a session that is `closed` or `ended` in a group: one line for each agent type and state, with a count, for example `writer · closed ×10`. These lines come after the lines of the sessions that may still run. A group of one session keeps its own wording, with no count. The task tab opens a group to its sessions with their messages. A `stopped` session keeps a line of its own.

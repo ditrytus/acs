@@ -1,1 +1,1 @@
-developer prose
+reviewer prose
