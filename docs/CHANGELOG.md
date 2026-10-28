@@ -8,6 +8,12 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-10-28) — ACS-212: a replay says what it does to a store that has the history
+
+`acs otel --replay` prints one line on stderr before it sends: a store that already holds these spans counts each copy in the metrics it derives. A backend shows one copy of a re-sent span in the trace view, and a metrics generator counts each copy. The exit code and the rest are as before.
+
+Adopt: before `acs otel --replay`, reset the trace store, or its metrics count every copy.
+
 ## PLACEHOLDER_VERSION (2026-10-28) — ACS-211: agent.spawn does not find the session that agents.close closed in the same move
 
 A transition whose actions are `[agents.close, agent.spawn]` closed the idle session of the target owner and then found the same session alive, woke it, and failed: the task sat in its new status with no agent. Now an action sees the sessions that the actions before it in the same move closed, so `agent.spawn` starts a new session. The caller's own session is still found.
