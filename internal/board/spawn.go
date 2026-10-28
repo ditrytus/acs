@@ -835,7 +835,7 @@ func (p *Project) decideAndSpawn(ctx context.Context, a Actor, b Backend, t *Tas
 	if !forceNew {
 		var events []eventlog.Event
 		if task, err := s.Task(t.ID); err == nil {
-			events = task.Events
+			events = append(slices.Clone(task.Events), pendingEvents(t)...)
 			d = p.decide(events, plan.Agent)
 		}
 		if d.Kind == sessionAlive {
@@ -866,6 +866,18 @@ func (p *Project) decideAndSpawn(ctx context.Context, a Actor, b Backend, t *Tas
 	}
 
 	return p.startOrRevive(ctx, a, b, t.ID, plan, s, d, restoredMessage+" "+wakePointer(t.ID, t.Status), res)
+}
+
+// pendingEvents returns the events that an earlier action of the move
+// folded onto t and that the log does not hold yet: they have no sequence.
+func pendingEvents(t *Task) []eventlog.Event {
+	var out []eventlog.Event
+	for _, e := range t.Events {
+		if e.Sequence == "" {
+			out = append(out, e)
+		}
+	}
+	return out
 }
 
 // harnessGone reports whether hook recorded a harness process that no

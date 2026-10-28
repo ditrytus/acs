@@ -1115,13 +1115,7 @@ func (s *State) apply(e eventlog.Event) error {
 		if err != nil {
 			return err
 		}
-		for i := range t.Sessions {
-			if !t.Sessions[i].Closed && t.Sessions[i].Backend == d.Backend && t.Sessions[i].Ref == d.Ref {
-				t.Sessions[i].Closed, t.Sessions[i].Result = true, d.Result
-				break
-			}
-		}
-		t.Events = append(t.Events, e)
+		foldSessionClosed(t, e, d)
 	case TypeSessionStarted:
 		if e.Subject == "" {
 			break // a project session's hook: nothing to fold onto a task
@@ -1202,4 +1196,18 @@ func (s *State) apply(e eventlog.Event) error {
 		}
 	}
 	return nil
+}
+
+// foldSessionClosed folds the session.closed event e, whose data is d, onto
+// t: it marks the open session that d names as closed and appends e to the
+// events of t. [State.apply] and [applyActionExtra] both use it, so a close
+// that a later action sees is the close that the log will fold.
+func foldSessionClosed(t *Task, e eventlog.Event, d SessionClosed) {
+	for i := range t.Sessions {
+		if !t.Sessions[i].Closed && t.Sessions[i].Backend == d.Backend && t.Sessions[i].Ref == d.Ref {
+			t.Sessions[i].Closed, t.Sessions[i].Result = true, d.Result
+			break
+		}
+	}
+	t.Events = append(t.Events, e)
 }

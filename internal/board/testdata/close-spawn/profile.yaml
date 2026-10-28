@@ -1,0 +1,15 @@
+profile: close-then-spawn
+harness: fake-harness
+agents:
+  developer: {model: ""}
+  reviewer: {model: ""}
+task_types: {feature: delivery}
+workflows:
+  delivery:
+    statuses:
+      in-review:   {category: active, owner: reviewer}
+      in-progress: {category: active, owner: developer, instance: reuse}
+      done:        {category: done,   final: true}
+    transitions:
+      - {from: in-review, to: in-progress, restrict: [reviewer, developer, human], actions: [agents.close, agent.spawn]}
+      - {from: in-progress, to: in-review, restrict: [developer, human]}

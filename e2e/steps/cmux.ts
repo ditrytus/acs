@@ -92,6 +92,22 @@ Given('a reviewer session on the same task that is alive', async ({ world }) => 
   await world.project.recordTurnStart('reviewer', world.current, 'go');
 });
 
+Given('a task {string} in in-review with a reviewer session that is alive', async ({ world }, title: string) => {
+  await startTask(world, title);
+  await world.project.acs('move', world.current, 'in-review');
+  await world.project.recordSessionStart('reviewer', world.current, world.project.runProcess());
+  await world.project.recordTurnStart('reviewer', world.current, 'go');
+});
+
+Given('a developer session on the same task that is alive', async ({ world }) => {
+  await world.project.recordSessionStart('developer', world.current, world.project.runProcess());
+  await world.project.recordTurnStart('developer', world.current, 'go');
+});
+
+Given("the send-back transition closes the task's sessions and spawns the developer", async ({ world }) => {
+  await world.project.makeSendBackCloseSessions();
+});
+
 Given('a task {string} in rollout with a deployer session and a closed developer session', async ({ world }, title: string) => {
   await startTask(world, title);
   await world.project.acsAs('coordinator', world.current, 'move', world.current, 'rollout');
@@ -142,6 +158,11 @@ When('the coordinator runs acs spawn on the task', async ({ world }) => {
 When('the coordinator finishes the task', async ({ world }) => {
   await rememberTabs(world);
   await world.project.acsAs('coordinator', world.current, 'move', world.current, 'done');
+});
+
+When('the reviewer sends the task back', async ({ world }) => {
+  await rememberTabs(world);
+  await world.project.acsAsSession('reviewer', world.current, 'move', world.current, 'in-development');
 });
 
 When('the human runs acs start', async ({ world }) => {
@@ -228,6 +249,27 @@ Then('the {string} tab was closed and a new {string} tab opened', async ({ world
 
 Then('the {string} tab was closed', async ({ world }, name: string) => {
   const before: string[] = JSON.parse(world.noted.get('tabs')!)[name];
+  expect(before).toHaveLength(1);
+  const now = (await world.project.fakeCmux()).workspaces.flatMap((w) => w.surfaces);
+  expect(now.map((s) => s.ref)).not.toContain(before[0]);
+});
+
+Then("a new developer session runs in a new tab of the task's workspace", async ({ world }) => {
+  const before: string[] = JSON.parse(world.noted.get('tabs')!).developer;
+  const workspaces = await taskWorkspaces(world);
+  expect(workspaces).toHaveLength(1);
+  const developers = workspaces[0].surfaces.filter((s) => s.title === 'developer');
+  expect(developers).toHaveLength(1);
+  expect(before).not.toContain(developers[0].ref);
+});
+
+Then("the history says the developer's session was started, not found", async ({ world }) => {
+  const spawns = (await world.project.summaries(world.current)).filter((line) => line.includes('agent.spawn'));
+  expect(spawns.at(-1)).toMatch(/agent\.spawn` passed \([^)]*\): started /);
+});
+
+Then("the developer's old tab was closed", async ({ world }) => {
+  const before: string[] = JSON.parse(world.noted.get('tabs')!).developer;
   expect(before).toHaveLength(1);
   const now = (await world.project.fakeCmux()).workspaces.flatMap((w) => w.surfaces);
   expect(now.map((s) => s.ref)).not.toContain(before[0]);

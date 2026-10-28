@@ -32,6 +32,15 @@ Feature: cmux workspaces and tabs
     When the task is handed over and a reviewer session starts
     Then the reviewer's session runs in a new workspace of the task with one tab
 
+  Scenario: a session closed by the same move is not the one woken
+    Given a task "Rounds" in in-review with a reviewer session that is alive
+    And a developer session on the same task that is alive
+    And the send-back transition closes the task's sessions and spawns the developer
+    When the reviewer sends the task back
+    Then the developer's old tab was closed
+    And a new developer session runs in a new tab of the task's workspace
+    And the history says the developer's session was started, not found
+
   Scenario: closing the last session closes the workspace
     Given a task "Finishing" in rollout with a deployer session and a closed developer session
     When the coordinator finishes the task
