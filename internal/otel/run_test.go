@@ -1,6 +1,7 @@
 package otel
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -8,6 +9,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -167,15 +169,23 @@ func TestRunOnceExportsOnlyWhatIsPending(t *testing.T) {
 		t.Errorf("cursor = %d, want the sequence of the last closing event", cursor)
 	}
 
-	if err := Run(context.Background(), p, x, RunOptions{Once: true}); err != nil {
+	var quiet bytes.Buffer
+	if err := Run(context.Background(), p, x, RunOptions{Once: true, Out: &quiet}); err != nil {
 		t.Fatal(err)
+	}
+	if quiet.Len() != 0 {
+		t.Errorf("a run without --replay printed %q, want nothing", quiet.String())
 	}
 	if got := len(r.got()); got != 3 {
 		t.Errorf("a second run sent %d spans in all, want no more than 3", got)
 	}
 
-	if err := Run(context.Background(), p, x, RunOptions{Once: true, Replay: true}); err != nil {
+	var out bytes.Buffer
+	if err := Run(context.Background(), p, x, RunOptions{Once: true, Replay: true, Out: &out}); err != nil {
 		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "counts each copy in the metrics") {
+		t.Errorf("a replay printed %q, want the warning", out.String())
 	}
 	if got := len(r.got()); got != 6 {
 		t.Errorf("a replay sent %d spans in all, want the history again (6)", got)

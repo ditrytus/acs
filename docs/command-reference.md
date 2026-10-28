@@ -449,8 +449,10 @@ root span arrives when the task reaches a final status. Then it follows
 the log, as the dashboard does, and exports each span the moment it closes.
 `--once` exports what is pending and exits 0; on an empty log that sends
 nothing. `--replay` deletes the cursor first, so the whole history goes
-out again. Every ID is a function of the log, so a backend merges a replay
-with the spans it holds.
+out again. Every ID is a function of the log, so a backend shows one copy of
+a re-sent span in the trace view, but a metrics generator counts each copy.
+So a replay goes onto a store without the history, or the counts multiply.
+`--replay` prints a line on stderr that says so before it sends.
 
 `--logs` also sends every event whose subject is a task as one OTLP log
 record, so a backend shows a task live, event by event, while its spans are

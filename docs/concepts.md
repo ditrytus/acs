@@ -300,7 +300,9 @@ holds what has closed. The ID of a trace is a hash of the project name and
 the task. The ID of a stay is a hash of the trace and the ordinal of the
 stay: the creation opens stay 1, and each move to another status, or with a
 transition, opens the next. The other spans hash the sequence of the opening
-event. So a replay sends the same spans.
+event. So a replay sends the same spans. A backend shows one copy of a
+re-sent span in the trace view, and a metrics generator counts each copy; so
+a replay goes onto a store without the history, or the counts multiply.
 
 The telemetry of the harness joins the trace. The launcher of a session
 exports `OTEL_RESOURCE_ATTRIBUTES` (`acs.project`, `acs.task.id`,

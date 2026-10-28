@@ -30,6 +30,9 @@ type RunOptions struct {
 	Out io.Writer
 }
 
+// replayWarning is the line that a replay prints before it sends.
+const replayWarning = "replay: a store that already holds these spans counts each copy in the metrics it derives; reset it first"
+
 // Run exports the spans of the project that closed after the cursor, and,
 // unless opts.Once is set, follows the log and exports each span the moment
 // its closing event lands, until ctx ends. The cursor moves after each
@@ -39,6 +42,7 @@ func Run(ctx context.Context, p *board.Project, x *Exporter, opts RunOptions) er
 		opts.Out = os.Stderr
 	}
 	if opts.Replay {
+		fmt.Fprintln(opts.Out, replayWarning)
 		if err := p.ClearOtelCursor(); err != nil {
 			return err
 		}

@@ -95,6 +95,13 @@ Feature: Traces from the board
     When the human runs acs otel once with replay
     Then the receiver got the draft span of the task twice, with the same trace id and span id
 
+  Scenario: a replay says what it does to a store that has the history
+    Given a task "Replayed" that went draft, new, in-development, review and was accepted to done
+    When the human runs acs otel once
+    And the human runs acs otel once with replay
+    Then the receiver got every span of the task again, with the same ids
+    And the command said on stderr that a store which holds these spans counts each copy in its metrics
+
   Scenario: the exporter follows the log while it runs
     Given a task "Followed" in draft
     And acs otel is running

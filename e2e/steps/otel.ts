@@ -162,7 +162,7 @@ When('the human runs acs otel once again', async ({ world }) => {
 });
 
 When('the human runs acs otel once with replay', async ({ world }) => {
-  await world.project.acs('otel', '--once', '--replay');
+  world.noted.set('outcome', JSON.stringify(await world.project.acsOutcome('otel', '--once', '--replay')));
 });
 
 When('the human runs acs up again', async ({ world }) => {
@@ -355,6 +355,21 @@ Then('the receiver got the draft span of the task twice, with the same trace id 
   expect(drafts).toHaveLength(2);
   expect(drafts[1].trace_id).toBe(drafts[0].trace_id);
   expect(drafts[1].span_id).toBe(drafts[0].span_id);
+});
+
+Then('the receiver got every span of the task again, with the same ids', async ({ world }) => {
+  const spans = await taskSpans(world);
+  const ids = spans.map((s) => `${s.trace_id}/${s.span_id}`);
+  expect(spans.length).toBeGreaterThan(0);
+  expect(spans.length % 2).toBe(0);
+  const half = spans.length / 2;
+  expect(ids.slice(0, half).sort()).toEqual(ids.slice(half).sort());
+});
+
+Then('the command said on stderr that a store which holds these spans counts each copy in its metrics', async ({ world }) => {
+  const outcome = JSON.parse(world.noted.get('outcome')!);
+  expect(outcome.code).toBe(0);
+  expect(outcome.stderr).toContain('a store that already holds these spans counts each copy in the metrics it derives');
 });
 
 Then('within five seconds the receiver got a span named draft for the task', async ({ world }) => {
