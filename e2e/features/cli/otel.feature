@@ -97,8 +97,8 @@ Feature: Traces from the board
 
   Scenario: a replay says what it does to a store that has the history
     Given a task "Replayed" that went draft, new, in-development, review and was accepted to done
-    And the human ran acs otel once
-    When the human runs acs otel once with --replay
+    When the human runs acs otel once
+    And the human runs acs otel once with replay
     Then the receiver got every span of the task again, with the same ids
     And the command said on stderr that a store which holds these spans counts each copy in its metrics
 

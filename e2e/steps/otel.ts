@@ -161,15 +161,8 @@ When('the human runs acs otel once again', async ({ world }) => {
   await world.project.acs('otel', '--once');
 });
 
-Given('the human ran acs otel once', async ({ world }) => {
-  await world.project.acs('otel', '--once');
-});
-
-When('the human runs acs otel once with --replay', async ({ world }) => {
-  world.noted.set('replay', JSON.stringify(await world.project.acsOutcome('otel', '--once', '--replay')));});
-
 When('the human runs acs otel once with replay', async ({ world }) => {
-  await world.project.acs('otel', '--once', '--replay');
+  world.noted.set('outcome', JSON.stringify(await world.project.acsOutcome('otel', '--once', '--replay')));
 });
 
 When('the human runs acs up again', async ({ world }) => {
@@ -374,7 +367,7 @@ Then('the receiver got every span of the task again, with the same ids', async (
 });
 
 Then('the command said on stderr that a store which holds these spans counts each copy in its metrics', async ({ world }) => {
-  const outcome = JSON.parse(world.noted.get('replay')!);
+  const outcome = JSON.parse(world.noted.get('outcome')!);
   expect(outcome.code).toBe(0);
   expect(outcome.stderr).toContain('a store that already holds these spans counts each copy in the metrics it derives');
 });
