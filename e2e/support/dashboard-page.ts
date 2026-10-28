@@ -133,6 +133,14 @@ export class DashboardPage {
     return this.page.locator('.graph').evaluateAll((graphs) => graphs.map((g) => (g as HTMLElement).dataset.workflow!));
   }
 
+  // expectChipSessionLines checks the session lines of a chip: exactly these,
+  // in this order. A running line also carries the age of its last activity,
+  // so each line only has to start with its text.
+  async expectChipSessionLines(taskId: string, lines: string[]): Promise<void> {
+    const shown = this.chip(taskId).locator('.chip-session-text');
+    await expect(shown).toHaveText(lines.map((line) => new RegExp(`^${line.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}( · .*)?$`)));
+  }
+
   async expectChipFirstLine(taskId: string): Promise<void> {
     await expect(this.chip(taskId).locator('.chip-id')).toHaveText(new RegExp(`^\\S+ ${taskId}$`));
   }

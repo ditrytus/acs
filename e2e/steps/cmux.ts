@@ -56,6 +56,17 @@ async function endSession(world: World, agent: string): Promise<void> {
   await world.project.killProcess(pid);
 }
 
+// reopenSession makes the session of agent on the task one whose process is
+// gone, and spawns it again: acs closes the old one, and the new one runs
+// the process pid.
+async function reopenSession(world: World, agent: string, gone: number, pid: number): Promise<void> {
+  await world.project.killProcess(gone);
+  let finished = false;
+  const count = await world.project.tabsOpened();
+  const pending = world.project.acsAs('coordinator', world.current, 'spawn', world.current).finally(() => (finished = true));
+  await Promise.all([pending, world.project.confirmStart(agent, world.current, count, () => finished, pid)]);
+}
+
 Given('a fixture project with the e2e profile, backend cmux and a fake cmux', async ({ world }) => {
   await world.project.useFakeCmux();
 });
@@ -272,4 +283,26 @@ Then('the wake is refused and the history names both tabs', async ({ world }) =>
   for (const tab of workspace.surfaces.filter((s) => s.title === 'developer')) expect(summaries).toContain(tab.ref);
   const sends = (await world.project.cmuxCalls()).filter(([command]) => command === 'send');
   expect(sends).toEqual([]);
+});
+
+Given('a task {string} in in-development whose developer session closed three times and runs a fourth', async ({ world }, title: string) => {
+  await world.project.useFakeCmux();
+  await startTask(world, title);
+  let pid = world.project.runProcess();
+  await world.project.recordSessionStart('developer', world.current, pid);
+  for (let round = 0; round < 3; round++) {
+    const next = world.project.runProcess();
+    await reopenSession(world, 'developer', pid, next);
+    pid = next;
+  }
+  await world.project.recordTurnStart('developer', world.current, 'go');
+});
+
+Given('a task {string} in rollout whose developer session closed and whose deployer session runs', async ({ world }, title: string) => {
+  await world.project.useFakeCmux();
+  await startTask(world, title);
+  await world.project.recordSessionStart('developer', world.current, world.project.runProcess());
+  await world.project.acsAs('coordinator', world.current, 'move', world.current, 'rollout');
+  await world.project.recordSessionStart('deployer', world.current, world.project.runProcess());
+  await world.project.recordTurnStart('deployer', world.current, 'go');
 });

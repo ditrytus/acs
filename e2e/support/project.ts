@@ -117,6 +117,7 @@ export interface TaskShown {
   emoji?: string;
   priority?: number;
   history?: { summary: string }[];
+  sessions?: { agent: string; state: string; session_id: string }[];
 }
 
 // Project is a fixture project in a temporary directory, driven by the
@@ -229,10 +230,18 @@ export class Project {
     return realpath(this.dir);
   }
 
+  // rounds counts the sessions started for each agent and task, so that a
+  // session started again after the first one has a harness session id of its
+  // own.
+  private readonly rounds = new Map<string, number>();
+
   // recordHook sends a hook event of a harness session of agent on a task,
   // as the harness does. pid is the harness process of the session.
   private async recordHook(kind: string, event: string, agent: string, task: string, pid: number, extra: object = {}): Promise<void> {
-    const sessionId = `session-${agent}-${task}`;
+    const key = `${agent}-${task}`;
+    const round = (this.rounds.get(key) ?? 0) + (kind === 'session-start' ? 1 : 0);
+    this.rounds.set(key, round);
+    const sessionId = round > 1 ? `session-${key}-${round}` : `session-${key}`;
     // The shell orphans the hook, so that it has no harness among its
     // ancestors, as the hook of a fake session has none; a suite that runs
     // inside a harness session must not make it a nested run.
@@ -291,12 +300,13 @@ export class Project {
 
   // confirmStart waits for a tab to open in cmux after the first count tabs,
   // and then sends the SessionStart hook of the session of agent on the task
-  // that the tab runs. It stops when finished says so.
-  async confirmStart(agent: string, task: string, count: number, finished: () => boolean): Promise<void> {
+  // that the tab runs, with pid as its harness process when one is given. It
+  // stops when finished says so.
+  async confirmStart(agent: string, task: string, count: number, finished: () => boolean, pid?: number): Promise<void> {
     while (!finished()) {
       const opened = (await this.cmuxCalls()).filter(([command]) => command === 'rename-tab').length;
       if (opened > count) {
-        await this.recordSessionStart(agent, task, this.runProcess());
+        await this.recordSessionStart(agent, task, pid ?? this.runProcess());
         return;
       }
       await new Promise((resolve) => setTimeout(resolve, 100));
