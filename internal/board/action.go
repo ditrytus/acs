@@ -81,8 +81,9 @@ func (p *Project) allKnown(names []string) bool {
 // declares, and stops at the first one that fails. It holds no lock on the
 // log, so a slow action does not stop other agents from working. Each
 // action's result is folded onto t before the next one runs, the same way
-// the fold of its action.ran event would, so that a later action in the same
-// list sees the workdir or the branch that an earlier one just made:
+// the fold of its action.ran event would, and so are its extras, so that a
+// later action in the same list sees the workdir or the branch that an
+// earlier one just made, or the session that it closed:
 // agent.spawn, last in the list, needs the workdir that worktree.create made
 // earlier in it.
 func (p *Project) runActions(a Actor, t *Task, tr profile.Transition) (ran []ActionRan, extra []actionExtra, failed *ActionRan, failErr error) {
@@ -91,6 +92,9 @@ func (p *Project) runActions(a Actor, t *Task, tr profile.Transition) (ran []Act
 		ran = append(ran, r)
 		extra = append(extra, ex...)
 		applyActionResult(t, r)
+		if ferr := p.applyActionExtras(a, t, ex); ferr != nil && err == nil {
+			err = ferr
+		}
 		if err != nil {
 			return ran, extra, &ran[len(ran)-1], err
 		}
@@ -111,6 +115,26 @@ func applyActionResult(t *Task, r ActionRan) {
 	} else if r.Branch != "" {
 		t.Branch = r.Branch
 	}
+}
+
+// applyActionExtras folds the extras that an action returned onto t, as the
+// fold of the events that the move will write would: see
+// [foldSessionClosed]. A later action in the same move then sees a session
+// that an earlier one closed as closed.
+func (p *Project) applyActionExtras(a Actor, t *Task, extras []actionExtra) error {
+	for _, ex := range extras {
+		d, ok := ex.Data.(SessionClosed)
+		if ex.Type != TypeSessionClosed || !ok {
+			continue
+		}
+		e, err := p.event(a, TypeSessionClosed, t.ID, d)
+		if err != nil {
+			return err
+		}
+		e.Time = time.Now().UTC()
+		foldSessionClosed(t, e, d)
+	}
+	return nil
 }
 
 // runAction runs the action named name for task t and times it. tr is the

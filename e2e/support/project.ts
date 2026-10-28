@@ -181,6 +181,24 @@ export class Project {
     return execFileAsync(acsBinary, ['-C', this.dir, ...args], { env: this.env({ agent, task }) });
   }
 
+  // acsAsSession runs acs as an agent of the given type, working on one
+  // task, from inside the harness session that recordSessionStart records
+  // for it: acs knows the caller's own session and leaves it open.
+  async acsAsSession(agent: string, task: string, ...args: string[]): Promise<CliResult> {
+    const env = { ...this.env({ agent, task }), CLAUDECODE: '1', CLAUDE_CODE_SESSION_ID: this.sessionId(agent, task) };
+    return execFileAsync(acsBinary, ['-C', this.dir, ...args], { env });
+  }
+
+  // makeSendBackCloseSessions makes the send-back of the sessions workflow
+  // close the task's sessions before it spawns, and lets the reviewer run it.
+  async makeSendBackCloseSessions(): Promise<void> {
+    const file = join(this.dir, 'profile.yaml');
+    const text = await readFile(file, 'utf8');
+    const line = 'send-back: {from: in-review, to: in-development, restrict: [coordinator, human], actions: [agent.spawn]}';
+    if (!text.includes(line)) throw new Error('the send-back line of the e2e profile changed');
+    await writeFile(file, text.replace(line, 'send-back: {from: in-review, to: in-development, restrict: [reviewer, coordinator, human], actions: [agents.close, agent.spawn]}'));
+  }
+
   // acsAsOutcome runs acs as an agent of the given type and reports the exit
   // code instead of throwing on a failure.
   async acsAsOutcome(agent: string, task: string, ...args: string[]): Promise<CliOutcome> {
@@ -235,13 +253,20 @@ export class Project {
   // own.
   private readonly rounds = new Map<string, number>();
 
+  // sessionId is the harness session id of the latest session of agent on a
+  // task.
+  private sessionId(agent: string, task: string): string {
+    const key = `${agent}-${task}`;
+    const round = this.rounds.get(key) ?? 0;
+    return round > 1 ? `session-${key}-${round}` : `session-${key}`;
+  }
+
   // recordHook sends a hook event of a harness session of agent on a task,
   // as the harness does. pid is the harness process of the session.
   private async recordHook(kind: string, event: string, agent: string, task: string, pid: number, extra: object = {}): Promise<void> {
     const key = `${agent}-${task}`;
-    const round = (this.rounds.get(key) ?? 0) + (kind === 'session-start' ? 1 : 0);
-    this.rounds.set(key, round);
-    const sessionId = round > 1 ? `session-${key}-${round}` : `session-${key}`;
+    this.rounds.set(key, (this.rounds.get(key) ?? 0) + (kind === 'session-start' ? 1 : 0));
+    const sessionId = this.sessionId(agent, task);
     // The shell orphans the hook, so that it has no harness among its
     // ancestors, as the hook of a fake session has none; a suite that runs
     // inside a harness session must not make it a nested run.

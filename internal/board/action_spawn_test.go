@@ -723,3 +723,96 @@ func TestSpawnCwdExplicitOverridesEitherMode(t *testing.T) {
 		t.Errorf("cwd: root with an explicit cwd = %q, %v, want %q, nil", got, err, explicit)
 	}
 }
+
+// closeThenSpawnTask makes a task in in-review with a live session of each
+// agent type, on a project whose send-back runs agents.close and then
+// agent.spawn.
+func closeThenSpawnTask(t *testing.T) (*Project, *fakeBackend, *Task) {
+	t.Helper()
+	p := newProject(t, "testdata/close-spawn/profile.yaml")
+	fb := &fakeBackend{name: "fake", startRef: "ref-new", closeResult: CloseClosed}
+	p.spawnBackend = fb
+	p.backendByName = func(string) (Backend, error) { return fb, nil }
+	task := mustCreate(t, p, "work")
+	recordTestSession(t, p, task.ID, "developer", "n-dev", "fake", "ref-dev")
+	recordTestSession(t, p, task.ID, "reviewer", "n-rev", "fake", "ref-rev")
+	st, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	task, err = st.Task(task.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p, fb, task
+}
+
+// spawnMoveEvents returns the types of the session.* events of moved, in
+// order, and the action.ran of agent.spawn.
+func spawnMoveEvents(t *testing.T, moved *Task, since int) (types []string, spawn ActionRan) {
+	t.Helper()
+	for _, e := range moved.Events[since:] {
+		switch e.ShortType() {
+		case TypeSessionClosed, TypeSessionSpawned:
+			types = append(types, e.ShortType())
+		case TypeActionRan:
+			var d ActionRan
+			if err := e.DecodeData(&d); err != nil {
+				t.Fatal(err)
+			}
+			if d.Action == "agent.spawn" {
+				spawn = d
+			}
+		}
+	}
+	return types, spawn
+}
+
+func TestAgentSpawnAfterAgentsCloseStartsANewSession(t *testing.T) {
+	p, fb, task := closeThenSpawnTask(t)
+	before := len(task.Events)
+
+	moved, err := p.MoveTask(Actor{Name: "reviewer", Session: "sess-rev"}, Move{ID: task.ID, To: "in-progress"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	types, spawn := spawnMoveEvents(t, moved, before)
+	if !spawn.Pass || spawn.Spawned != "started" || spawn.SpawnRef != "ref-new" {
+		t.Errorf("agent.spawn action.ran = %+v, want a passing, started result for ref-new", spawn)
+	}
+	if !fb.startCalled {
+		t.Error("agent.spawn did not start a session")
+	}
+	if got := strings.Join(types, ","); got != "session.spawned,session.closed" {
+		t.Errorf("session events = %s, want session.spawned then session.closed: agent.spawn records its session during the action, the move records the closes after", got)
+	}
+	open := 0
+	for _, s := range moved.Sessions {
+		if s.Agent == "developer" && !s.Closed {
+			open++
+			if s.Ref != "ref-new" {
+				t.Errorf("open developer session = %+v, want ref-new", s)
+			}
+		}
+	}
+	if open != 1 {
+		t.Errorf("open developer sessions = %d, want 1", open)
+	}
+}
+
+func TestAgentSpawnAfterAgentsCloseStillFindsTheCallersOwnSession(t *testing.T) {
+	p, fb, task := closeThenSpawnTask(t)
+	before := len(task.Events)
+
+	moved, err := p.MoveTask(Actor{Name: "developer", Session: "sess-dev"}, Move{ID: task.ID, To: "in-progress"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, spawn := spawnMoveEvents(t, moved, before)
+	if !spawn.Pass || spawn.Spawned == "started" {
+		t.Errorf("agent.spawn action.ran = %+v, want the caller's own session found, not started", spawn)
+	}
+	if fb.startCalled {
+		t.Error("agent.spawn started a session although the caller's own was alive")
+	}
+}
