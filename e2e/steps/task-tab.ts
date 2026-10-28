@@ -338,6 +338,9 @@ When('the human opens the line {string}', async ({ world }, line: string) => {
   await world.taskTab.openSessionGroup(line);
 });
 
-Then('{int} rows read {string}, each with its session\'s message', async ({ world }, count: number, text: string) => {
-  await world.taskTab.expectGroupRows(count, text);
+Then('{int} rows read {string}, each with its session\'s message, in the order of the board\'s sessions', async ({ world }, count: number, text: string) => {
+  const [agent, , state] = text.split(' ');
+  const ids = ((await world.project.show(world.current)).sessions ?? []).filter((s) => s.agent === agent && s.state === state).map((s) => s.session_id);
+  expect(ids).toHaveLength(count);
+  await world.taskTab.expectGroupRows(ids, text);
 });

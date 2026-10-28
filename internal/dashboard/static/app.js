@@ -107,6 +107,8 @@ const state = {
 // open, the text typed into it so far, and the refusal text of the last
 // attempt, each keyed by [actionKey]. It is never sent anywhere itself.
 const ui = {
+  // openSessionGroups holds the grouped session lines of the task tab that
+  // the human opened, each keyed by task, agent and state.
   openSessionGroups: new Set(),
   noteFor: null,
   noteText: "",
@@ -2712,6 +2714,7 @@ function renderTaskSessions(taskID, sessions, stale, owner) {
   const sessionRow = (line, s, withMarks) => {
     const row = document.createElement("div");
     row.className = "session-row";
+    if (s.session_id) row.dataset.sessionId = s.session_id;
     row.appendChild(document.createTextNode(sessionLineText(line)));
     if (withMarks) appendSessionMarks(row, line);
     if (s.message) row.appendChild(document.createTextNode(` \u2014 ${s.message}`));

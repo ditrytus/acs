@@ -117,6 +117,7 @@ export interface TaskShown {
   emoji?: string;
   priority?: number;
   history?: { summary: string }[];
+  sessions?: { agent: string; state: string; session_id: string }[];
 }
 
 // Project is a fixture project in a temporary directory, driven by the

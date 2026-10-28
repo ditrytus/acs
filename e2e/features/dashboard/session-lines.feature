@@ -22,4 +22,4 @@ Feature: Session lines
     When the human selects the task
     Then the Sessions section shows "developer · running" and "developer · closed ×3"
     When the human opens the line "developer · closed ×3"
-    Then 3 rows read "developer · closed", each with its session's message
+    Then 3 rows read "developer · closed", each with its session's message, in the order of the board's sessions

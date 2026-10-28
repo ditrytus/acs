@@ -215,11 +215,15 @@ export class TaskTabPage {
     await this.tab.locator('.session-group > summary', { hasText: line }).click();
   }
 
-  // expectGroupRows checks the rows that an open group shows: count rows,
-  // each starting with text and carrying a message.
-  async expectGroupRows(count: number, text: string): Promise<void> {
+  // expectGroupRows checks the rows that an open group shows: one for each
+  // of sessionIds, in this order, each starting with text and carrying a
+  // message.
+  async expectGroupRows(sessionIds: string[], text: string): Promise<void> {
     const rows = this.tab.locator('.session-group[open] .session-row');
-    await expect(rows).toHaveCount(count);
-    for (let i = 0; i < count; i++) await expect(rows.nth(i)).toHaveText(new RegExp(`^${text} — .+`));
+    await expect(rows).toHaveCount(sessionIds.length);
+    for (let i = 0; i < sessionIds.length; i++) {
+      await expect(rows.nth(i)).toHaveAttribute('data-session-id', sessionIds[i]);
+      await expect(rows.nth(i)).toHaveText(new RegExp(`^${text} — .+`));
+    }
   }
 }
