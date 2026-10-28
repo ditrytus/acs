@@ -329,3 +329,15 @@ Then('the note box still holds {string} with the caret at its end', async ({ wor
 Then('acs show lists the move as done by human', async ({ world }) => {
   await expectSummary(world, new RegExp(`^#\\d+ \\d{4}-\\d\\d-\\d\\d \\S+ human moved \\*\\*${world.current}\\*\\* draft → new \\(release\\)`));
 });
+
+Then('the Sessions section shows {string} and {string}', async ({ world }, first: string, second: string) => {
+  await world.taskTab.expectSessionLines([first, second]);
+});
+
+When('the human opens the line {string}', async ({ world }, line: string) => {
+  await world.taskTab.openSessionGroup(line);
+});
+
+Then('{int} rows read {string}, each with its session\'s message', async ({ world }, count: number, text: string) => {
+  await world.taskTab.expectGroupRows(count, text);
+});

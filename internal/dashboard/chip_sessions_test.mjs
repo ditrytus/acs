@@ -9,7 +9,7 @@ import { ageText, chipSessionLines, formatAge, silentText } from "./static/chip_
 // one session: one line, its own agent and state, no focus control — this
 // session cannot be focused (no backend ref recorded).
 assert.deepEqual(chipSessionLines([{ agent: "developer", state: "started" }]), [
-  { agent: "developer", state: "started", showFocus: false },
+  { agent: "developer", state: "started", showFocus: false, indices: [0] },
 ]);
 
 // two sessions, of different agents: one line each, in the given order.
@@ -19,8 +19,8 @@ assert.deepEqual(
     { agent: "reviewer", state: "waiting" },
   ]),
   [
-    { agent: "developer", state: "started", showFocus: true },
-    { agent: "reviewer", state: "waiting", showFocus: false },
+    { agent: "developer", state: "started", showFocus: true, indices: [0] },
+    { agent: "reviewer", state: "waiting", showFocus: false, indices: [1] },
   ],
 );
 
@@ -63,15 +63,103 @@ assert.equal(
     { since: "2026-10-01T09:00:00Z", session: "idle" },
     "developer",
   );
-  assert.equal(lines[0].silentSince, undefined);
-  assert.equal(lines[1].silentSince, "2026-10-01T09:00:00Z");
-  assert.equal(lines[2].silentSince, undefined);
+  assert.deepEqual(
+    lines.map((l) => [l.agent, l.state, l.silentSince]),
+    [
+      ["developer", "stopped", "2026-10-01T09:00:00Z"],
+      ["reviewer", "stopped", undefined],
+      ["developer", "ended", undefined],
+    ],
+  );
 }
 
 // a stale task whose owner has no session gets a line of its own.
 assert.deepEqual(chipSessionLines([], { since: "2026-10-01T09:00:00Z", session: "none" }, "developer"), [
-  { agent: "developer", state: "none", showFocus: false, silentSince: "2026-10-01T09:00:00Z" },
+  { agent: "developer", state: "none", showFocus: false, indices: [], silentSince: "2026-10-01T09:00:00Z" },
 ]);
+
+const summary = (lines) => lines.map((l) => [l.agent, l.state, l.count, l.indices]);
+
+// two closed and one running of one agent: the running line, then "closed ×2".
+assert.deepEqual(
+  summary(
+    chipSessionLines([
+      { agent: "developer", state: "closed" },
+      { agent: "developer", state: "started" },
+      { agent: "developer", state: "closed" },
+    ]),
+  ),
+  [
+    ["developer", "started", undefined, [1]],
+    ["developer", "closed", 2, [0, 2]],
+  ],
+);
+
+// closed sessions of two agents: two groups, in the order of their first session.
+assert.deepEqual(
+  summary(
+    chipSessionLines([
+      { agent: "reviewer", state: "closed" },
+      { agent: "developer", state: "closed" },
+      { agent: "reviewer", state: "closed" },
+      { agent: "developer", state: "closed" },
+    ]),
+  ),
+  [
+    ["reviewer", "closed", 2, [0, 2]],
+    ["developer", "closed", 2, [1, 3]],
+  ],
+);
+
+// a lone closed session has no count.
+assert.equal("count" in chipSessionLines([{ agent: "developer", state: "closed" }])[0], false);
+
+// ended and closed of one agent are two lines.
+assert.deepEqual(
+  summary(
+    chipSessionLines([
+      { agent: "developer", state: "ended" },
+      { agent: "developer", state: "closed" },
+      { agent: "developer", state: "ended" },
+    ]),
+  ),
+  [
+    ["developer", "ended", 2, [0, 2]],
+    ["developer", "closed", undefined, [1]],
+  ],
+);
+
+// stopped sessions keep a line each, and a grouped line has no focus control.
+assert.equal(
+  chipSessionLines([
+    { agent: "developer", state: "stopped" },
+    { agent: "developer", state: "stopped" },
+  ]).length,
+  2,
+);
+assert.equal(
+  chipSessionLines([
+    { agent: "developer", state: "closed", can_focus: true, ref: "workspace:1" },
+    { agent: "developer", state: "closed", can_focus: true, ref: "workspace:2" },
+  ])[0].showFocus,
+  false,
+);
+
+// the silent mark lands on the owner's grouped line when the owner has only
+// closed sessions.
+{
+  const lines = chipSessionLines(
+    [
+      { agent: "developer", state: "closed" },
+      { agent: "developer", state: "closed" },
+    ],
+    { since: "2026-10-01T09:00:00Z", session: "idle" },
+    "developer",
+  );
+  assert.equal(lines.length, 1);
+  assert.equal(lines[0].count, 2);
+  assert.equal(lines[0].silentSince, "2026-10-01T09:00:00Z");
+}
 
 // ages: seconds, minutes, then hours and minutes.
 assert.equal(formatAge(12_000), "12s");

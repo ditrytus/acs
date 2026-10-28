@@ -1,0 +1,25 @@
+Feature: Session lines
+  A task's chip and its tab show one line for each session that may still
+  run. The sessions that are over, closed or ended, are one line for each
+  agent type and state with a count, after the others.
+
+  Background:
+    Given a fixture project with the e2e profile
+
+  Scenario: the closed sessions of one agent type are one line with a count
+    Given a task "Rounds" in in-development whose developer session closed three times and runs a fourth
+    When the dashboard is open
+    Then the task's chip shows the session lines "developer · running" then "developer · closed ×3"
+
+  Scenario: one closed session keeps its own line
+    Given a task "Once" in rollout whose developer session closed and whose deployer session runs
+    When the dashboard is open
+    Then the task's chip shows the session lines "deployer · running" then "developer · closed"
+
+  Scenario: a grouped line of the task tab opens to its sessions
+    Given a task "Rounds" in in-development whose developer session closed three times and runs a fourth
+    And the dashboard is open
+    When the human selects the task
+    Then the Sessions section shows "developer · running" and "developer · closed ×3"
+    When the human opens the line "developer · closed ×3"
+    Then 3 rows read "developer · closed", each with its session's message

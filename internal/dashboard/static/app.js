@@ -107,6 +107,7 @@ const state = {
 // open, the text typed into it so far, and the refusal text of the last
 // attempt, each keyed by [actionKey]. It is never sent anywhere itself.
 const ui = {
+  openSessionGroups: new Set(),
   noteFor: null,
   noteText: "",
   forceFor: null,
@@ -1450,9 +1451,11 @@ function renderChip(task, status, opts = {}) {
 }
 
 // sessionLineText is the wording one session's own line reads, on the chip
-// and in the task tab alike (ACS-125): "<agent> · <state>".
+// and in the task tab alike: "<agent> · <state>", and " ×N" after it for a
+// line that groups N sessions.
 function sessionLineText(line) {
-  return `${line.agent} · ${SESSION_LABEL[line.state] || line.state}`;
+  const text = `${line.agent} · ${SESSION_LABEL[line.state] || line.state}`;
+  return line.count ? `${text} \u00d7${line.count}` : text;
 }
 
 // appendSessionMarks adds, after a session line's own text, the age of a
@@ -2705,19 +2708,41 @@ function renderTaskSessions(taskID, sessions, stale, owner) {
   box.className = "task-sessions";
   box.appendChild(textEl("h3", "Sessions", "task-section-heading"));
   const lines = chipSessionLines(sessions, stale, owner);
-  lines.forEach((line, i) => {
-    const s = (sessions || [])[i] || {};
+  const all = sessions || [];
+  const sessionRow = (line, s, withMarks) => {
     const row = document.createElement("div");
     row.className = "session-row";
     row.appendChild(document.createTextNode(sessionLineText(line)));
-    appendSessionMarks(row, line);
+    if (withMarks) appendSessionMarks(row, line);
     if (s.message) row.appendChild(document.createTextNode(` \u2014 ${s.message}`));
-    if (line.showFocus) {
-      row.appendChild(renderFocusControl(taskID, line.agent, "button"));
-      appendFocusError(row, taskID, line.agent);
+    return row;
+  };
+  for (const line of lines) {
+    if (!line.count) {
+      const row = sessionRow(line, all[line.indices[0]] || {}, true);
+      if (line.showFocus) {
+        row.appendChild(renderFocusControl(taskID, line.agent, "button"));
+        appendFocusError(row, taskID, line.agent);
+      }
+      box.appendChild(row);
+      continue;
     }
-    box.appendChild(row);
-  });
+    const group = document.createElement("details");
+    group.className = "session-group";
+    const groupKey = `${taskID}:${line.agent}:${line.state}`;
+    group.open = ui.openSessionGroups.has(groupKey);
+    group.addEventListener("toggle", () => {
+      if (group.open) ui.openSessionGroups.add(groupKey);
+      else ui.openSessionGroups.delete(groupKey);
+    });
+    const summary = document.createElement("summary");
+    summary.appendChild(document.createTextNode(sessionLineText(line)));
+    appendSessionMarks(summary, line);
+    group.appendChild(summary);
+    const single = { ...line, count: 0 };
+    for (const i of line.indices) group.appendChild(sessionRow(single, all[i], false));
+    box.appendChild(group);
+  }
   return box;
 }
 

@@ -1486,6 +1486,19 @@ svg.transitions-overlay text.edge-label {
   margin-bottom: 0.2em;
 }
 
+.session-group {
+  font-size: 0.85em;
+  margin-bottom: 0.2em;
+}
+
+.session-group > summary {
+  cursor: pointer;
+}
+
+.session-group .session-row {
+  margin-left: 1.2em;
+}
+
 .task-section-heading {
   margin: 1em 0 0.5em;
   font-size: 0.82em;

@@ -202,4 +202,24 @@ export class TaskTabPage {
     await expect(box).toBeFocused();
     expect(await box.evaluate((el: HTMLTextAreaElement) => [el.selectionStart, el.selectionEnd])).toEqual([text.length, text.length]);
   }
+
+  private get sessionLines(): Locator {
+    return this.tab.locator('.task-sessions > .session-row, .task-sessions > .session-group > summary');
+  }
+
+  async expectSessionLines(lines: string[]): Promise<void> {
+    await expect(this.sessionLines).toHaveText(lines.map((line) => new RegExp(`^${line.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}( [·—] .*)?$`)));
+  }
+
+  async openSessionGroup(line: string): Promise<void> {
+    await this.tab.locator('.session-group > summary', { hasText: line }).click();
+  }
+
+  // expectGroupRows checks the rows that an open group shows: count rows,
+  // each starting with text and carrying a message.
+  async expectGroupRows(count: number, text: string): Promise<void> {
+    const rows = this.tab.locator('.session-group[open] .session-row');
+    await expect(rows).toHaveCount(count);
+    for (let i = 0; i < count; i++) await expect(rows.nth(i)).toHaveText(new RegExp(`^${text} — .+`));
+  }
 }

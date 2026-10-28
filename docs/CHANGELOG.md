@@ -8,6 +8,12 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-10-28) — ACS-210: closed and ended sessions are one line with a count
+
+The chip and the task tab of the dashboard show a session that is `closed` or `ended` in a group: one line for each agent type and state, with a count, for example `writer · closed ×10`. These lines come after the lines of the sessions that may still run. A group of one session keeps its own wording, with no count. The task tab opens a group to its sessions with their messages. A `stopped` session keeps a line of its own.
+
+Adopt: nothing
+
 ## PLACEHOLDER_VERSION (2026-10-27) — ACS-208: the move into a final status is a stay of its own
 
 The exporter now sends a span named by the final status (`done` or `dropped`) for the move into it: a child of the root, it starts and ends at the time of the move, and carries `acs.status`, `acs.status.category`, `acs.status.owner`, `acs.actor`, the event sequences and `acs.task.lead_time_ms`, the length of the root in milliseconds. It has no `acs.transition`. TraceQL metrics put a span in the time step where it starts, so a count of these spans is the tasks finished by day, and a quantile of the attribute is the lead time on the day of the finish. The root starts at the creation of the task, which is why it cannot count finishes.

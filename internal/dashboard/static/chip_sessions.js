@@ -33,33 +33,63 @@ export function silentText(sinceISO, nowMs) {
   return `silent ${formatAge(nowMs - new Date(sinceISO).getTime())}`;
 }
 
-// chipSessionLines maps sessions to one line per session, in the same
-// order: agent and state to show on it, and showFocus, true only once the
-// session both can be focused (can_focus, a recorded ref) and is still
-// live — the jump-to-a-window control belongs at the end of such a line,
-// and no other.
+// chipSessionLines maps sessions to lines: one for each session that may
+// still run, in the order given, then one for each agent type and state of
+// the sessions that are over ("ended" or "closed"), in the order of the
+// first session of each. Each line carries agent and state to show on it,
+// indices, the places of its sessions in sessions, and showFocus, true only
+// once the session both can be focused (can_focus, a recorded ref) and is
+// still live — the jump-to-a-window control belongs at the end of such a
+// line, and no other.
+//
+// A group of more than one session over is one line with count, the size of
+// the group, and never showFocus: nothing in it is live. A group of one is
+// a line like any other.
 //
 // A running session that has a last_activity also carries activity, that
 // time, for the age after its state. stale is the task's own stale value
 // (empty for a task that is not) and owner the agent type that owns its
-// status: the owner's last line carries silentSince, the time the task's
-// last event, for the "silent" mark. A stale task whose owner has no
-// session gets a line of its own, in state "none".
+// status: the line of the owner's last session carries silentSince, the
+// time of the task's last event, for the "silent" mark. A stale task whose
+// owner has no session gets a line of its own, in state "none", with no
+// indices.
 export function chipSessionLines(sessions, stale, owner) {
-  const lines = (sessions || []).map((s) => ({
-    agent: s.agent,
-    state: s.state,
-    showFocus: Boolean(s.can_focus) && Boolean(s.ref) && sessionIsLive(s.state),
-    ...(s.state === "started" && s.last_activity ? { activity: s.last_activity } : {}),
-  }));
-  if (stale && owner) {
-    let i = lines.length - 1;
-    while (i >= 0 && lines[i].agent !== owner) i--;
-    if (i < 0) {
-      lines.push({ agent: owner, state: "none", showFocus: false });
-      i = lines.length - 1;
+  const all = sessions || [];
+  const lines = [];
+  const lineOf = new Array(all.length);
+  const groups = new Map();
+  all.forEach((s, i) => {
+    if (sessionIsLive(s.state)) {
+      lineOf[i] = lines.length;
+      lines.push({
+        agent: s.agent,
+        state: s.state,
+        showFocus: Boolean(s.can_focus) && Boolean(s.ref),
+        indices: [i],
+        ...(s.state === "started" && s.last_activity ? { activity: s.last_activity } : {}),
+      });
+      return;
     }
-    lines[i].silentSince = stale.since;
+    const key = `${s.agent}\u0000${s.state}`;
+    if (!groups.has(key)) groups.set(key, { agent: s.agent, state: s.state, showFocus: false, indices: [] });
+    groups.get(key).indices.push(i);
+  });
+  for (const group of groups.values()) {
+    for (const i of group.indices) lineOf[i] = lines.length;
+    if (group.indices.length > 1) group.count = group.indices.length;
+    lines.push(group);
+  }
+  if (stale && owner) {
+    let i = all.length - 1;
+    while (i >= 0 && all[i].agent !== owner) i--;
+    let line;
+    if (i < 0) {
+      line = { agent: owner, state: "none", showFocus: false, indices: [] };
+      lines.push(line);
+    } else {
+      line = lines[lineOf[i]];
+    }
+    line.silentSince = stale.since;
   }
   return lines;
 }

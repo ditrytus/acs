@@ -326,3 +326,7 @@ Then("the task's chip is within the graph's visible area", async ({ world }) => 
 Then('the dependency line still ends at the chip of {string}', async ({ world }, title: string) => {
   await world.dashboard.expectDependencyLineAtChip(world.tasks.get(title)!);
 });
+
+Then("the task's chip shows the session lines {string} then {string}", async ({ world }, first: string, second: string) => {
+  await world.dashboard.expectChipSessionLines(world.current, [first, second]);
+});
