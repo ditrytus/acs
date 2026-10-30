@@ -116,6 +116,8 @@ export interface TaskShown {
   status: string;
   emoji?: string;
   priority?: number;
+  workdir?: string;
+  branch?: string;
   history?: { summary: string }[];
   sessions?: { agent: string; state: string; session_id: string }[];
 }
@@ -203,6 +205,14 @@ export class Project {
   // code instead of throwing on a failure.
   async acsAsOutcome(agent: string, task: string, ...args: string[]): Promise<CliOutcome> {
     return outcomeOf(this.acsAs(agent, task, ...args));
+  }
+
+  // replaceInProfile replaces one text of the fixture's profile.yaml.
+  async replaceInProfile(from: string, to: string): Promise<void> {
+    const file = join(this.dir, 'profile.yaml');
+    const text = await readFile(file, 'utf8');
+    if (!text.includes(from)) throw new Error(`the e2e profile has no text ${from}`);
+    await writeFile(file, text.replace(from, to));
   }
 
   // validateHandOver makes the hand-over of the delivery workflow validate

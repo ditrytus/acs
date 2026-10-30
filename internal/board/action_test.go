@@ -284,6 +284,95 @@ func TestWorktreeCreateNeedsABranch(t *testing.T) {
 	}
 }
 
+// remoteBranch pushes a branch named name, one commit ahead of main, to the
+// origin of repo, and removes the local copy, as a branch of someone else.
+func remoteBranch(t *testing.T, repo, name string) {
+	t.Helper()
+	git(t, repo, "checkout", "-q", "-b", name)
+	if err := os.WriteFile(filepath.Join(repo, "theirs"), []byte("y"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	git(t, repo, "add", "theirs")
+	git(t, repo, "commit", "-q", "-m", "theirs")
+	git(t, repo, "push", "-q", "origin", name)
+	git(t, repo, "checkout", "-q", "main")
+	git(t, repo, "branch", "-q", "-D", name)
+}
+
+func TestWorktreeCreateChecksOutTheBranchLinkAndRemoveDeletesOnlyTheLocalCopy(t *testing.T) {
+	p, repo := actionProject(t)
+	remoteBranch(t, repo, "feature/theirs")
+	task := &Task{ID: "T-9", Title: "review", Links: map[string]string{"branch": "feature/theirs"}}
+
+	ran, err := p.worktreeCreate(task)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ran.Branch != "feature/theirs" || ran.Workdir == "" {
+		t.Fatalf("ran = %+v, want the workdir and the branch of the link", ran)
+	}
+	if up := git(t, ran.Workdir, "rev-parse", "--abbrev-ref", "feature/theirs@{upstream}"); strings.TrimSpace(up) != "origin/feature/theirs" {
+		t.Errorf("upstream = %q, want origin/feature/theirs", up)
+	}
+
+	task.Workdir, task.Branch = ran.Workdir, ran.Branch
+	if _, _, err := p.worktreeRemove(Actor{}, task); err != nil {
+		t.Fatal(err)
+	}
+	if out := git(t, repo, "branch", "--list", "feature/theirs"); out != "" {
+		t.Errorf("local branch = %q, want it deleted", out)
+	}
+	if out := git(t, repo, "ls-remote", "--heads", "origin", "feature/theirs"); out == "" {
+		t.Error("the remote branch is gone")
+	}
+}
+
+func TestWorktreeRemoveRefusesALinkedBranchWithALocalCommit(t *testing.T) {
+	p, repo := actionProject(t)
+	remoteBranch(t, repo, "feature/theirs")
+	task := &Task{ID: "T-9", Title: "review", Links: map[string]string{"branch": "feature/theirs"}}
+	ran, err := p.worktreeCreate(task)
+	if err != nil {
+		t.Fatal(err)
+	}
+	task.Workdir, task.Branch = ran.Workdir, ran.Branch
+	if err := os.WriteFile(filepath.Join(task.Workdir, "mine"), []byte("z"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	git(t, task.Workdir, "add", "mine")
+	git(t, task.Workdir, "commit", "-q", "-m", "mine")
+
+	_, _, err = p.worktreeRemove(Actor{}, task)
+	if err == nil || !strings.Contains(err.Error(), "1 commit(s) that are not on origin") {
+		t.Errorf("err = %v, want a refusal naming the local commit", err)
+	}
+}
+
+func TestWorktreeCreateRefusesABranchLinkThatIsNotOnOrigin(t *testing.T) {
+	p, _ := actionProject(t)
+	task := &Task{ID: "T-9", Title: "lost", Links: map[string]string{"branch": "feature/nowhere"}}
+
+	_, err := p.worktreeCreate(task)
+	if err == nil || !strings.Contains(err.Error(), "feature/nowhere") {
+		t.Errorf("err = %v, want git's message naming the branch", err)
+	}
+}
+
+func TestWorktreeCreateUsesTheTaskBranchOverTheBranchLink(t *testing.T) {
+	p, _ := actionProject(t)
+	task := startedTask(t, p)
+	git(t, task.Workdir, "status")
+	other := &Task{ID: task.ID, Title: task.Title, Links: map[string]string{"branch": "feature/theirs"}}
+
+	ran, err := p.worktreeCreate(other)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ran.Branch != "" || !strings.Contains(ran.Note, "ignored") {
+		t.Errorf("ran = %+v, want the task's branch kept and a note naming the ignored link", ran)
+	}
+}
+
 // startedTask creates a task in p and moves it to "started", which makes its
 // branch and its worktree: the setting the worktree.remove tests need.
 func startedTask(t *testing.T, p *Project) *Task {

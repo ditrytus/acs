@@ -308,8 +308,11 @@ func (p *Project) stackBase(t *Task) string {
 
 // worktreeCreate makes a git worktree for the task's branch at t's own
 // resolved repository's own worktrees directory ([Project.ResolveRepo]),
-// <worktrees>/<TASK-ID>. It needs branch.create before it in the same
-// list, or an existing branch for the task. It is idempotent: a worktree
+// <worktrees>/<TASK-ID>. The branch is the one that branch.create made
+// before it in the same list, or any local branch named <prefix>-<n>-*. A
+// task with none of those, and a "branch" link, gets that existing remote
+// branch instead: worktreeCreate fetches it and checks it out on a local
+// branch of the same name that tracks origin. It is idempotent: a worktree
 // that already checks out the branch, at any path, is reused.
 func (p *Project) worktreeCreate(t *Task) (ActionRan, error) {
 	repo, err := p.ResolveRepo(t)
@@ -321,19 +324,29 @@ func (p *Project) worktreeCreate(t *Task) (ActionRan, error) {
 	if err != nil {
 		return ActionRan{}, err
 	}
+	linked := ""
+	note := ""
+	if linked = t.Links["branch"]; linked != "" {
+		if branch != "" {
+			note = fmt.Sprintf("branch link %s ignored: the task has the branch %s", linked, branch)
+			linked = ""
+		} else {
+			branch = linked
+		}
+	}
 	if branch == "" {
-		return ActionRan{}, fmt.Errorf("no branch for %s; run branch.create first, or make one by hand", t.ID)
+		return ActionRan{}, fmt.Errorf("no branch for %s; run branch.create first, make one by hand, or set the branch link to an existing remote branch", t.ID)
 	}
 	if existing, err := worktreeForBranch(dir, branch); err != nil {
 		return ActionRan{}, err
 	} else if existing != "" {
-		return ActionRan{Workdir: existing}, nil
+		return ActionRan{Workdir: existing, Branch: linked, Note: note}, nil
 	}
 	target := filepath.Join(repo.Worktrees, t.ID)
 	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 		return ActionRan{}, err
 	}
-	if _, err := runGit(dir, "worktree", "add", target, branch); err != nil {
+	if err := addWorktree(dir, target, branch, linked != ""); err != nil {
 		return ActionRan{}, err
 	}
 	// Resolved, so that a later, idempotent run finds the same string:
@@ -343,7 +356,28 @@ func (p *Project) worktreeCreate(t *Task) (ActionRan, error) {
 	if err != nil {
 		return ActionRan{}, err
 	}
-	return ActionRan{Workdir: resolved}, nil
+	return ActionRan{Workdir: resolved, Branch: linked, Note: note}, nil
+}
+
+// addWorktree adds a worktree at target on branch. With remote, branch names
+// a branch of origin: addWorktree fetches it, and creates the local branch
+// of the same name from it unless that branch already exists.
+func addWorktree(dir, target, branch string, remote bool) error {
+	if !remote {
+		_, err := runGit(dir, "worktree", "add", target, branch)
+		return err
+	}
+	if _, err := runGit(dir, "fetch", "origin", "refs/heads/"+branch+":refs/remotes/origin/"+branch); err != nil {
+		return err
+	}
+	if local, err := existingBranch(dir, branch); err != nil {
+		return err
+	} else if local != "" {
+		_, err := runGit(dir, "worktree", "add", target, branch)
+		return err
+	}
+	_, err := runGit(dir, "worktree", "add", "--track", "-b", branch, target, "origin/"+branch)
+	return err
 }
 
 // worktreeRemove removes the task's git worktree and deletes its local
