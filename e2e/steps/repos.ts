@@ -95,3 +95,62 @@ Then("the task is in done and its worktree is gone", async ({ world }) => {
 Then('the task is in done', async ({ world }) => {
   expect((await world.project.show(world.current)).status).toBe('done');
 });
+
+Given('a repository {string} with a remote that has a branch {string} ahead of main', async ({ world }, name: string, branch: string) => {
+  const origin = await makeOrigin(world);
+  const seed = join(world.project.dir, 'seed');
+  await git(seed, 'checkout', '-q', '-b', branch);
+  await writeFile(join(seed, 'theirs'), 'y');
+  await git(seed, 'add', 'theirs');
+  await git(seed, 'commit', '-q', '-m', 'theirs');
+  await git(seed, 'push', '-q', origin, branch);
+  const clone = join(world.project.dir, name);
+  await git(world.project.dir, 'clone', '-q', origin, clone);
+  world.noted.set('worktrees', join(world.project.dir, `${name}-worktrees`));
+  world.noted.set('repository', clone);
+  world.noted.set('remote', origin);
+  await world.project.appendConfig(`repos:\n  ${name}:\n    workdir: ${clone}\n    worktrees: ${world.noted.get('worktrees')}\n`);
+});
+
+Given('a task {string} on the repository {string} in new with the link branch {string}', async ({ world }, title: string, repo: string, branch: string) => {
+  world.remember(title, await world.project.createTask(title, { type: 'worktree', labels: [`repo=${repo}`] }));
+  await world.project.acs('link', world.current, 'branch', branch);
+});
+
+When('the coordinator starts the task through a start transition whose only action is worktree.create', async ({ world }) => {
+  await world.project.replaceInProfile('actions: [branch.create, worktree.create]', 'actions: [worktree.create]');
+  world.noted.set('outcome', JSON.stringify(await world.project.acsAsOutcome('coordinator', world.current, 'move', world.current, 'in-development')));
+});
+
+Then('the task\'s worktree exists under the worktrees folder on the local branch {string} tracking origin', async ({ world }, branch: string) => {
+  const dir = join(world.noted.get('worktrees')!, world.current);
+  expect(await git(dir, 'rev-parse', '--abbrev-ref', 'HEAD')).toBe(branch);
+  expect(await git(dir, 'rev-parse', '--abbrev-ref', `${branch}@{upstream}`)).toBe(`origin/${branch}`);
+  expect(await exists(join(dir, 'theirs'))).toBe(true);
+});
+
+Then('acs show prints that workdir and that branch', async ({ world }) => {
+  const shown = await world.project.show(world.current);
+  expect(shown.workdir).toContain(join(world.noted.get('worktrees')!, world.current).split('/').slice(-2).join('/'));
+  expect(shown.branch).toBe((await git(join(world.noted.get('worktrees')!, world.current), 'rev-parse', '--abbrev-ref', 'HEAD')));
+});
+
+When('the task is moved through to its finishing move', async ({ world }) => {
+  await world.project.acs('move', world.current, 'done');
+});
+
+Then('the worktree is gone, the local branch is gone, and the remote branch {string} still exists', async ({ world }, branch: string) => {
+  expect(await exists(join(world.noted.get('worktrees')!, world.current))).toBe(false);
+  expect(await git(world.noted.get('repository')!, 'branch', '--list', branch)).toBe('');
+  expect(await git(world.noted.get('remote')!, 'branch', '--list', branch)).toContain(branch);
+});
+
+Then('the move is refused and the action\'s error names {string}', async ({ world }, name: string) => {
+  const outcome = JSON.parse(world.noted.get('outcome')!);
+  expect(outcome.code).not.toBe(0);
+  expect(outcome.stderr).toContain(name);
+});
+
+Then('the task is still in new', async ({ world }) => {
+  expect((await world.project.show(world.current)).status).toBe('new');
+});

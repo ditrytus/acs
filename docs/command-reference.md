@@ -194,7 +194,7 @@ fields, in `lower_snake_case`, whether the task comes from `show` or
 | `category`, `owner` | From the task's current status, in the profile. |
 | `priority` | A number where 1 is first; left out if the task has none. |
 | `since` | When the current status began, in RFC 3339. |
-| `workdir`, `branch` | Set by the `worktree.create` and `branch.create` actions, when the task has them. |
+| `workdir`, `branch` | Set by the `worktree.create` and `branch.create` actions, when the task has them. `worktree.create` also sets them from a `branch` link that names an existing branch of `origin`. |
 | `blocked_by` | The task IDs this task names as its blockers. |
 | `blocks` | The task IDs that name this task as a blocker. |
 | `stacked_on`, `stacked_on_branch`, `stacked_on_status` | The base task this task is stacked on, with the base's branch and status; left out if the task has none. |

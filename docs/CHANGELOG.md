@@ -8,6 +8,12 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-10-30) — ACS-213: worktree.create checks out an existing remote branch named by a branch link
+
+A task with a link `branch` and no branch of its own gets a worktree on that existing branch of `origin`: `worktree.create` fetches it, checks it out at `<worktrees>/<TASK-ID>` on a local branch of the same name that tracks `origin/<name>`, and records `workdir` and `branch`. `worktree.remove` is as before. A task that has a branch of its own uses it.
+
+Adopt: nothing. A profile that wants a worktree on an existing branch sets the link before `worktree.create`: `acs link ID branch <name>`.
+
 ## PLACEHOLDER_VERSION (2026-10-28) — ACS-212: a replay says what it does to a store that has the history
 
 `acs otel --replay` prints one line on stderr before it sends: a store that already holds these spans counts each copy in the metrics it derives. A backend shows one copy of a re-sent span in the trace view, and a metrics generator counts each copy. The exit code and the rest are as before.
