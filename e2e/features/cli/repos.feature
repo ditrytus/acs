@@ -22,7 +22,7 @@ Feature: Tasks on other repositories
   Scenario: a task on an existing remote branch gets a worktree without branch.create
     Given a repository "mirror" with a remote that has a branch "feature/theirs" ahead of main
     And a task "Review" on the repository "mirror" in new with the link branch "feature/theirs"
-    When the coordinator starts the task through a transition whose actions are worktree.create and agent.spawn
+    When the coordinator starts the task through a start transition whose only action is worktree.create
     Then the task's worktree exists under the worktrees folder on the local branch "feature/theirs" tracking origin
     And acs show prints that workdir and that branch
     When the task is moved through to its finishing move
@@ -31,6 +31,6 @@ Feature: Tasks on other repositories
   Scenario: a branch link that names no remote branch refuses the start
     Given a repository "mirror" with a remote that has a branch "feature/theirs" ahead of main
     And a task "Lost" on the repository "mirror" in new with the link branch "feature/nowhere"
-    When the coordinator starts the task through a transition whose actions are worktree.create and agent.spawn
+    When the coordinator starts the task through a start transition whose only action is worktree.create
     Then the move is refused and the action's error names "feature/nowhere"
     And the task is still in new

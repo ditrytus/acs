@@ -367,7 +367,7 @@ func addWorktree(dir, target, branch string, remote bool) error {
 		_, err := runGit(dir, "worktree", "add", target, branch)
 		return err
 	}
-	if _, err := runGit(dir, "fetch", "origin", "refs/heads/"+branch+":refs/remotes/origin/"+branch); err != nil {
+	if _, err := runGit(dir, "fetch", "origin", "+refs/heads/"+branch+":refs/remotes/origin/"+branch); err != nil {
 		return err
 	}
 	if local, err := existingBranch(dir, branch); err != nil {

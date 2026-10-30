@@ -117,7 +117,7 @@ Given('a task {string} on the repository {string} in new with the link branch {s
   await world.project.acs('link', world.current, 'branch', branch);
 });
 
-When('the coordinator starts the task through a transition whose actions are worktree.create and agent.spawn', async ({ world }) => {
+When('the coordinator starts the task through a start transition whose only action is worktree.create', async ({ world }) => {
   await world.project.replaceInProfile('actions: [branch.create, worktree.create]', 'actions: [worktree.create]');
   world.noted.set('outcome', JSON.stringify(await world.project.acsAsOutcome('coordinator', world.current, 'move', world.current, 'in-development')));
 });

@@ -348,6 +348,28 @@ func TestWorktreeRemoveRefusesALinkedBranchWithALocalCommit(t *testing.T) {
 	}
 }
 
+func TestWorktreeCreateFollowsAForcePushedBranchLink(t *testing.T) {
+	p, repo := actionProject(t)
+	remoteBranch(t, repo, "feature/theirs")
+	git(t, repo, "fetch", "-q", "origin")
+
+	other := filepath.Join(t.TempDir(), "other")
+	git(t, filepath.Dir(other), "clone", "-q", git(t, repo, "remote", "get-url", "origin"), other)
+	git(t, other, "checkout", "-q", "feature/theirs")
+	git(t, other, "commit", "-q", "--amend", "-m", "rewritten")
+	git(t, other, "push", "-q", "-f", "origin", "feature/theirs")
+	want := strings.TrimSpace(git(t, other, "rev-parse", "HEAD"))
+
+	task := &Task{ID: "T-9", Title: "review", Links: map[string]string{"branch": "feature/theirs"}}
+	ran, err := p.worktreeCreate(task)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.TrimSpace(git(t, ran.Workdir, "rev-parse", "HEAD")); got != want {
+		t.Errorf("HEAD = %s, want the force-pushed commit %s", got, want)
+	}
+}
+
 func TestWorktreeCreateRefusesABranchLinkThatIsNotOnOrigin(t *testing.T) {
 	p, _ := actionProject(t)
 	task := &Task{ID: "T-9", Title: "lost", Links: map[string]string{"branch": "feature/nowhere"}}
@@ -361,12 +383,14 @@ func TestWorktreeCreateRefusesABranchLinkThatIsNotOnOrigin(t *testing.T) {
 func TestWorktreeCreateUsesTheTaskBranchOverTheBranchLink(t *testing.T) {
 	p, _ := actionProject(t)
 	task := startedTask(t, p)
-	git(t, task.Workdir, "status")
 	other := &Task{ID: task.ID, Title: task.Title, Links: map[string]string{"branch": "feature/theirs"}}
 
 	ran, err := p.worktreeCreate(other)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if ran.Workdir != task.Workdir {
+		t.Errorf("Workdir = %s, want the task's own worktree %s", ran.Workdir, task.Workdir)
 	}
 	if ran.Branch != "" || !strings.Contains(ran.Note, "ignored") {
 		t.Errorf("ran = %+v, want the task's branch kept and a note naming the ignored link", ran)
