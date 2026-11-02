@@ -184,7 +184,7 @@ func TestRunOnceExportsOnlyWhatIsPending(t *testing.T) {
 	if err := Run(context.Background(), p, x, RunOptions{Once: true, Replay: true, Out: &out}); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out.String(), "counts each copy in the metrics") {
+	if !strings.Contains(out.String(), "sending the whole history now; a store that already holds it will count every span twice in its metrics") {
 		t.Errorf("a replay printed %q, want the warning", out.String())
 	}
 	if got := len(r.got()); got != 6 {

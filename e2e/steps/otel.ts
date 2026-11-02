@@ -366,10 +366,10 @@ Then('the receiver got every span of the task again, with the same ids', async (
   expect(ids.slice(0, half).sort()).toEqual(ids.slice(half).sort());
 });
 
-Then('the command said on stderr that a store which holds these spans counts each copy in its metrics', async ({ world }) => {
+Then('the command said on stderr that it is sending the whole history now, and that a store which already holds it will count every span twice in its metrics', async ({ world }) => {
   const outcome = JSON.parse(world.noted.get('outcome')!);
   expect(outcome.code).toBe(0);
-  expect(outcome.stderr).toContain('a store that already holds these spans counts each copy in the metrics it derives');
+  expect(outcome.stderr).toContain('sending the whole history now; a store that already holds it will count every span twice in its metrics');
 });
 
 Then('within five seconds the receiver got a span named draft for the task', async ({ world }) => {

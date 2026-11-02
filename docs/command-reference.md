@@ -452,7 +452,9 @@ nothing. `--replay` deletes the cursor first, so the whole history goes
 out again. Every ID is a function of the log, so a backend shows one copy of
 a re-sent span in the trace view, but a metrics generator counts each copy.
 So a replay goes onto a store without the history, or the counts multiply.
-`--replay` prints a line on stderr that says so before it sends.
+`--replay` prints a line on stderr before it sends. The line says that the
+send is happening now, and that a store which holds the history counts every
+span twice. The command does not check the store and does not stop.
 
 `--logs` also sends every event whose subject is a task as one OTLP log
 record, so a backend shows a task live, event by event, while its spans are

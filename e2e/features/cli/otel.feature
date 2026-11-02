@@ -100,7 +100,7 @@ Feature: Traces from the board
     When the human runs acs otel once
     And the human runs acs otel once with replay
     Then the receiver got every span of the task again, with the same ids
-    And the command said on stderr that a store which holds these spans counts each copy in its metrics
+    And the command said on stderr that it is sending the whole history now, and that a store which already holds it will count every span twice in its metrics
 
   Scenario: the exporter follows the log while it runs
     Given a task "Followed" in draft
