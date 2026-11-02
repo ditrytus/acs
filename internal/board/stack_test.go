@@ -337,3 +337,21 @@ func TestBranchCreateFallsBackToTheDefaultBranchWhenNoBaseBranchExists(t *testin
 		t.Errorf("note = %q, want %q", got, want)
 	}
 }
+
+func TestStackedOnBranchedPassesForADoneBaseWithNoBranch(t *testing.T) {
+	p, _ := stackProject(t)
+	task := &Task{ID: "T-2", StackedOn: "T-1"}
+	for _, tc := range []struct {
+		status  string
+		wantErr bool
+	}{{"done", false}, {"working", true}} {
+		s := &State{Tasks: map[string]*Task{
+			"T-1": {ID: "T-1", Workflow: "delivery", Status: tc.status},
+			"T-2": task,
+		}}
+		err := p.checkStackedOn(s, task, "branched")
+		if (err != nil) != tc.wantErr {
+			t.Errorf("base in %s: err = %v, want error %v", tc.status, err, tc.wantErr)
+		}
+	}
+}
