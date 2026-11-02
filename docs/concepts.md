@@ -38,7 +38,9 @@ A task also carries:
   after list: N done, M remaining".
 - **A base task** (`stacked_on`), at most one: the task that this task is
   stacked on, as a stacked pull request is. A stacked task may start once
-  its base has a branch, its branch is made from the base's branch, and it
+  its base has a branch or is done, its branch is made from the base's branch
+  (or, when that branch is gone, from the nearest base up the stack whose branch
+  exists, else the default branch; `acs show` says which), and it
   cannot finish before its base. `acs create --stacked-on ID` and `acs edit
   --stacked-on ID` set it, and `acs edit --unstack` clears it. The base
   must exist, must not be the task, must be in the same workflow, must

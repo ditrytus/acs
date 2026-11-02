@@ -66,5 +66,5 @@ workflows:
       in-development: {category: active, owner: coordinator}
       done:    {category: done,   final: true}
     transitions:
-      start:  {from: new, to: in-development, restrict: [coordinator, human], actions: [branch.create, worktree.create]}
+      start:  {from: new, to: in-development, restrict: [coordinator, human], validate: [stacked_on: branched], actions: [branch.create, worktree.create]}
       finish: {from: in-development, to: done, restrict: [coordinator, human], actions: [worktree.remove]}

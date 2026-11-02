@@ -1597,7 +1597,8 @@ func (p *Project) checkTransition(s *State, t *Task, tr profile.Transition, to p
 }
 
 // checkStackedOn judges the stacked_on validator named kind for task t:
-// "branched" passes when t has no base, or the base has a branch; "done" is
+// "branched" passes when t has no base, the base has a branch, or the base
+// is in a done status (its branch field is cleared when it finishes); "done" is
 // the after: done check.
 func (p *Project) checkStackedOn(s *State, t *Task, kind string) error {
 	switch kind {
@@ -1605,7 +1606,7 @@ func (p *Project) checkStackedOn(s *State, t *Task, kind string) error {
 		if t.StackedOn == "" {
 			return nil
 		}
-		if base, ok := s.Tasks[t.StackedOn]; ok && base.Branch == "" {
+		if base, ok := s.Tasks[t.StackedOn]; ok && base.Branch == "" && !p.isDone(s, base.ID) {
 			return fmt.Errorf("base %s has no branch yet", t.StackedOn)
 		}
 	case "done":

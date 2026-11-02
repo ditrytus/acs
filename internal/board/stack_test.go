@@ -283,3 +283,75 @@ func TestStackVariablesReachACheck(t *testing.T) {
 		t.Errorf("a's check output = %q", got)
 	}
 }
+
+func branchCreateNote(t *testing.T, p *Project, id string) string {
+	t.Helper()
+	for _, e := range stackTask(t, p, id).Events {
+		var d ActionRan
+		if e.ShortType() == TypeActionRan && e.DecodeData(&d) == nil && d.Action == "branch.create" {
+			return d.Note
+		}
+	}
+	return ""
+}
+
+func TestBranchCreateWalksTheStackPastBasesWhoseBranchIsGone(t *testing.T) {
+	p, repo := stackProject(t)
+	a := mustCreate(t, p, "a")
+	b := mustStack(t, p, "b", a.ID)
+	c := mustStack(t, p, "c", b.ID)
+	mustMove(t, p, coordinator, a.ID, "working")
+	aBranch := stackTask(t, p, a.ID).Branch
+	git(t, repo, "checkout", "-q", aBranch)
+	if err := os.WriteFile(filepath.Join(repo, "a.txt"), []byte("a"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	git(t, repo, "add", "a.txt")
+	git(t, repo, "commit", "-q", "-m", "a work")
+	git(t, repo, "checkout", "-q", "main")
+	mustMove(t, p, coordinator, b.ID, "working")
+	bBranch := stackTask(t, p, b.ID).Branch
+	git(t, repo, "branch", "-D", bBranch)
+
+	mustMove(t, p, coordinator, c.ID, "working")
+	if got, want := git(t, repo, "rev-parse", stackTask(t, p, c.ID).Branch), git(t, repo, "rev-parse", aBranch); got != want {
+		t.Errorf("c's branch is at %s, want the tip of %s: %s", got, aBranch, want)
+	}
+	if got, want := branchCreateNote(t, p, c.ID), "from "+aBranch+": the branch of "+b.ID+" is gone"; got != want {
+		t.Errorf("note = %q, want %q", got, want)
+	}
+}
+
+func TestBranchCreateFallsBackToTheDefaultBranchWhenNoBaseBranchExists(t *testing.T) {
+	p, repo := stackProject(t)
+	a := mustCreate(t, p, "a")
+	b := mustStack(t, p, "b", a.ID)
+	mustMove(t, p, coordinator, a.ID, "working")
+	git(t, repo, "branch", "-D", stackTask(t, p, a.ID).Branch)
+
+	mustMove(t, p, coordinator, b.ID, "working")
+	if got, want := git(t, repo, "rev-parse", stackTask(t, p, b.ID).Branch), git(t, repo, "rev-parse", "origin/main"); got != want {
+		t.Errorf("b's branch is at %s, want origin/main %s", got, want)
+	}
+	if got, want := branchCreateNote(t, p, b.ID), "from main: the branch of "+a.ID+" is gone"; got != want {
+		t.Errorf("note = %q, want %q", got, want)
+	}
+}
+
+func TestStackedOnBranchedPassesForADoneBaseWithNoBranch(t *testing.T) {
+	p, _ := stackProject(t)
+	task := &Task{ID: "T-2", StackedOn: "T-1"}
+	for _, tc := range []struct {
+		status  string
+		wantErr bool
+	}{{"done", false}, {"working", true}} {
+		s := &State{Tasks: map[string]*Task{
+			"T-1": {ID: "T-1", Workflow: "delivery", Status: tc.status},
+			"T-2": task,
+		}}
+		err := p.checkStackedOn(s, task, "branched")
+		if (err != nil) != tc.wantErr {
+			t.Errorf("base in %s: err = %v, want error %v", tc.status, err, tc.wantErr)
+		}
+	}
+}

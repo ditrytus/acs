@@ -8,6 +8,12 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-11-02) — ACS-214: a stacked PR follows its base into main
+
+`branch.create` starts a stacked task from the nearest base up the stack whose branch still exists on `origin` or locally, else from the default branch, and the `action.ran` note says which and why. It fetches with `--prune`. The `stacked_on: branched` validator passes for a base in a done status. The `github-pr-merged.sh` probe exits 2, with one line on stderr, for a PR that merged onto a branch that the default branch does not contain.
+
+Adopt: turn on "automatically delete head branches" in each repository the project maps (`gh api -X PATCH repos/OWNER/REPO -F delete_branch_on_merge=true`), and replace the project's copy of `triggers/github-pr-merged.sh` with `examples/personal/triggers/github-pr-merged.sh`.
+
 ## PLACEHOLDER_VERSION (2026-10-30) — ACS-213: worktree.create checks out an existing remote branch named by a branch link
 
 A task with a link `branch` and no branch of its own gets a worktree on that existing branch of `origin`: `worktree.create` fetches it, checks it out at `<worktrees>/<TASK-ID>` on a local branch of the same name that tracks `origin/<name>`, and records `workdir` and `branch`. `worktree.remove` is as before. A task that has a branch of its own uses it.

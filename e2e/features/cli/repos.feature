@@ -34,3 +34,23 @@ Feature: Tasks on other repositories
     When the coordinator starts the task through a start transition whose only action is worktree.create
     Then the move is refused and the action's error names "feature/nowhere"
     And the task is still in new
+
+  Scenario: a stacked task whose base is done starts from main
+    Given a bare repository "mirror" with a main branch and a remote, mapped in acs.yaml with its own worktrees folder
+    And a task "Base" on "mirror" that was started and pushed
+    And a task "Stacked" on "mirror" in new, stacked on "Base"
+    And "Base" is moved through to its finishing move
+    And the branch of "Base" is gone from the bare repository
+    When the coordinator starts "Stacked"
+    Then the start passes
+    And the task's branch starts from main
+    And acs show says that branch.create started from main because the branch of "Base" is gone
+
+  Scenario: a stacked task starts from the nearest base branch that exists
+    Given a bare repository "mirror" with a main branch and a remote, mapped in acs.yaml with its own worktrees folder
+    And tasks "A" on "mirror" with a branch on the bare repository, "B" stacked on "A" with a branch, and "C" in new stacked on "B"
+    And the branch of "B" is gone from the bare repository
+    When the coordinator starts "C"
+    Then the start passes
+    And the task's branch starts from the branch of "A"
+    And acs show names "A" as the start and "B" as skipped
