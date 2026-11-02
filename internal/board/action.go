@@ -258,7 +258,7 @@ func (p *Project) branchCreate(t *Task) (ActionRan, error) {
 		return ActionRan{}, err
 	}
 	dir := repo.Workdir
-	if _, err := runGit(dir, "fetch", "origin"); err != nil {
+	if _, err := runGit(dir, "fetch", "--prune", "origin"); err != nil {
 		return ActionRan{}, err
 	}
 	pattern := branchPattern(t.ID)
@@ -270,40 +270,69 @@ func (p *Project) branchCreate(t *Task) (ActionRan, error) {
 		return ActionRan{Branch: existing}, nil
 	}
 	name := branchName(t.ID, t.Title)
-	if base := p.stackBase(t); base != "" {
-		start := base
-		if hasOriginBranch(dir, base) {
-			start = "origin/" + base
+	start, note, err := p.branchStart(dir, t)
+	if err != nil {
+		return ActionRan{}, err
+	}
+	if _, err := runGit(dir, "branch", name, start); err != nil {
+		return ActionRan{}, err
+	}
+	return ActionRan{Branch: name, Note: note}, nil
+}
+
+// branchStart returns the revision that t's new branch starts from, and the
+// note that action.ran records. A task with no base starts from the origin
+// default branch, with no note. A stacked task starts from the first branch
+// that [Project.stackBase] finds, and from the default branch when the walk
+// finds none; the note names the start, and each nearer base that the walk
+// skipped, with the reason.
+func (p *Project) branchStart(dir string, t *Task) (string, string, error) {
+	branch, skipped := p.stackBase(dir, t)
+	if branch != "" {
+		start := branch
+		if hasOriginBranch(dir, branch) {
+			start = "origin/" + branch
 		}
-		if _, err := runGit(dir, "branch", name, start); err != nil {
-			return ActionRan{}, err
+		note := "from " + branch
+		if len(skipped) > 0 {
+			note += ": " + strings.Join(skipped, ", ")
 		}
-		return ActionRan{Branch: name, Note: "from " + base}, nil
+		return start, note, nil
 	}
 	def, err := defaultRemoteBranch(dir)
 	if err != nil {
-		return ActionRan{}, err
+		return "", "", err
 	}
-	if _, err := runGit(dir, "branch", name, "origin/"+def); err != nil {
-		return ActionRan{}, err
+	note := ""
+	if len(skipped) > 0 {
+		note = "from " + def + ": " + strings.Join(skipped, ", ")
 	}
-	return ActionRan{Branch: name}, nil
+	return "origin/" + def, note, nil
 }
 
-// stackBase returns the branch of the task that t is stacked on, or an
-// empty string when t has no base or the base has no branch.
-func (p *Project) stackBase(t *Task) string {
-	if t.StackedOn == "" {
-		return ""
-	}
+// stackBase walks the stack of t: its base, then the base of the base, and
+// so on. It returns the first branch that exists on origin or locally, or
+// an empty string when none does. skipped holds a reason for each nearer
+// base that has no usable branch, for example "the branch of T-1 is gone".
+func (p *Project) stackBase(dir string, t *Task) (branch string, skipped []string) {
 	s, err := p.State()
 	if err != nil {
-		return ""
+		return "", nil
 	}
-	if b, ok := s.Tasks[t.StackedOn]; ok {
-		return b.Branch
+	seen := map[string]bool{t.ID: true}
+	for id := t.StackedOn; id != "" && !seen[id]; {
+		seen[id] = true
+		b, ok := s.Tasks[id]
+		if !ok {
+			break
+		}
+		if b.Branch != "" && (hasOriginBranch(dir, b.Branch) || hasLocalBranch(dir, b.Branch)) {
+			return b.Branch, skipped
+		}
+		skipped = append(skipped, "the branch of "+id+" is gone")
+		id = b.StackedOn
 	}
-	return ""
+	return "", skipped
 }
 
 // worktreeCreate makes a git worktree for the task's branch at t's own
@@ -530,6 +559,13 @@ func worktreeDirty(dir string) (bool, error) {
 		return false, err
 	}
 	return strings.TrimSpace(out) != "", nil
+}
+
+// hasLocalBranch reports whether the repository at dir has a local branch
+// named branch.
+func hasLocalBranch(dir, branch string) bool {
+	_, err := exec.Command("git", "-C", dir, "rev-parse", "--verify", "--quiet", "refs/heads/"+branch).Output()
+	return err == nil
 }
 
 // hasOriginBranch reports whether origin has a branch of the same name as

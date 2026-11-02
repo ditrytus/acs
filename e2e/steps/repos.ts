@@ -154,3 +154,81 @@ Then('the move is refused and the action\'s error names {string}', async ({ worl
 Then('the task is still in new', async ({ world }) => {
   expect((await world.project.show(world.current)).status).toBe('new');
 });
+
+async function startedOnMirror(world: World, title: string, repo: string, stackedOn?: string): Promise<string> {
+  const id = await world.project.createTask(title, { type: 'worktree', labels: [`repo=${repo}`], stackedOn });
+  world.remember(title, id);
+  await world.project.acsAs('coordinator', id, 'move', id, 'in-development');
+  return id;
+}
+
+async function pushedBranch(world: World, id: string): Promise<string> {
+  const dir = join(world.noted.get('worktrees')!, id);
+  const branch = await git(dir, 'rev-parse', '--abbrev-ref', 'HEAD');
+  await writeFile(join(dir, `${id}.txt`), id);
+  await git(dir, 'add', `${id}.txt`);
+  await git(dir, 'commit', '-q', '-m', id);
+  await git(dir, 'push', '-q', '-u', 'origin', branch);
+  return branch;
+}
+
+Given('a task {string} on {string} that was started and pushed', async ({ world }, title: string, repo: string) => {
+  const id = await startedOnMirror(world, title, repo);
+  world.noted.set(`branch of ${title}`, await pushedBranch(world, id));
+});
+
+Given('{string} is moved through to its finishing move', async ({ world }, title: string) => {
+  await world.project.acs('move', world.tasks.get(title)!, 'done');
+});
+
+Given('a task {string} on {string} in new, stacked on {string}', async ({ world }, title: string, repo: string, base: string) => {
+  world.remember(title, await world.project.createTask(title, { type: 'worktree', labels: [`repo=${repo}`], stackedOn: world.tasks.get(base) }));
+});
+
+Given('tasks {string} on {string} with a branch on the bare repository, {string} stacked on {string} with a branch, and {string} in new stacked on {string}', async ({ world }, a: string, repo: string, b: string, aAgain: string, c: string, bAgain: string) => {
+  const aID = await startedOnMirror(world, a, repo);
+  world.noted.set(`branch of ${a}`, await pushedBranch(world, aID));
+  const bID = await startedOnMirror(world, b, repo, aID);
+  world.noted.set(`branch of ${b}`, await pushedBranch(world, bID));
+  world.remember(c, await world.project.createTask(c, { type: 'worktree', labels: [`repo=${repo}`], stackedOn: bID }));
+});
+
+Given('the branch of {string} is gone from the bare repository', async ({ world }, title: string) => {
+  const branch = world.noted.get(`branch of ${title}`)!;
+  const bare = world.noted.get('repository')!;
+  const worktree = join(world.noted.get('worktrees')!, world.tasks.get(title)!);
+  if (await exists(worktree)) await git(bare, 'worktree', 'remove', '--force', worktree);
+  if ((await git(bare, 'branch', '--list', branch)) !== '') await git(bare, 'branch', '-D', branch);
+  await git(join(world.project.dir, 'origin.git'), 'branch', '-D', branch);
+});
+
+When('the coordinator starts {string}', async ({ world }, title: string) => {
+  world.current = world.tasks.get(title)!;
+  world.noted.set('outcome', JSON.stringify(await world.project.acsAsOutcome('coordinator', world.current, 'move', world.current, 'in-development')));
+});
+
+Then('the start passes', async ({ world }) => {
+  const outcome = JSON.parse(world.noted.get('outcome')!);
+  expect(outcome.stderr).not.toContain('no branch yet');
+  expect(outcome.code).toBe(0);
+});
+
+Then("the task's branch starts from main", async ({ world }) => {
+  const dir = join(world.noted.get('worktrees')!, world.current);
+  expect(await git(dir, 'rev-parse', 'HEAD')).toBe(await git(world.noted.get('repository')!, 'rev-parse', 'origin/main'));
+});
+
+Then('the task\'s branch starts from the branch of {string}', async ({ world }, title: string) => {
+  const dir = join(world.noted.get('worktrees')!, world.current);
+  expect(await git(dir, 'rev-parse', 'HEAD')).toBe(await git(world.noted.get('repository')!, 'rev-parse', world.noted.get(`branch of ${title}`)!));
+});
+
+Then('acs show says that branch.create started from main because the branch of {string} is gone', async ({ world }, title: string) => {
+  const line = (await world.project.summaries(world.current)).find((s) => s.includes('branch.create'));
+  expect(line).toContain(`from main: the branch of ${world.tasks.get(title)} is gone`);
+});
+
+Then('acs show names {string} as the start and {string} as skipped', async ({ world }, start: string, skipped: string) => {
+  const line = (await world.project.summaries(world.current)).find((s) => s.includes('branch.create'));
+  expect(line).toContain(`from ${world.noted.get(`branch of ${start}`)}: the branch of ${world.tasks.get(skipped)} is gone`);
+});
