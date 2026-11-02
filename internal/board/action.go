@@ -116,7 +116,7 @@ func applyActionResult(t *Task, r ActionRan) {
 	} else if r.Branch != "" {
 		t.Branch = r.Branch
 	}
-	if r.BranchFrom != "" && !r.ClearBranch {
+	if r.BranchFrom != "" {
 		t.BranchFrom = r.BranchFrom
 	}
 }

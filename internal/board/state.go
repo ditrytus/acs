@@ -1025,20 +1025,7 @@ func (s *State) apply(e eventlog.Event) error {
 		if err != nil {
 			return err
 		}
-		if d.ClearWorkdir {
-			t.Workdir = ""
-		} else if d.Workdir != "" {
-			t.Workdir = d.Workdir
-		}
-		if d.ClearBranch {
-			t.Branch = ""
-			t.BranchFrom = ""
-		} else if d.Branch != "" {
-			t.Branch = d.Branch
-		}
-		if d.BranchFrom != "" && !d.ClearBranch {
-			t.BranchFrom = d.BranchFrom
-		}
+		applyActionResult(t, d)
 		t.Events = append(t.Events, e)
 	case TypeTaskLinked:
 		var d TaskLinked

@@ -353,6 +353,31 @@ func TestStackedOnBranchIsTheBranchTheTaskStartedFrom(t *testing.T) {
 	}
 }
 
+func TestStackedOnBranchIsTheBaseBranchWhenTheBaseIsDone(t *testing.T) {
+	p, repo := stackProject(t)
+	a := mustCreate(t, p, "a")
+	b := mustStack(t, p, "b", a.ID)
+	c := mustStack(t, p, "c", b.ID)
+	mustMove(t, p, coordinator, a.ID, "working")
+	mustMove(t, p, coordinator, b.ID, "working")
+	bBranch := stackTask(t, p, b.ID).Branch
+	git(t, repo, "branch", "-D", bBranch)
+	mustMove(t, p, coordinator, c.ID, "working")
+	cTask := stackTask(t, p, c.ID)
+	if cTask.BranchFrom == bBranch || cTask.BranchFrom == "" {
+		t.Fatalf("c started from %q, want a branch other than %q", cTask.BranchFrom, bBranch)
+	}
+
+	for _, id := range []string{a.ID, b.ID} {
+		mustMove(t, p, coordinator, id, "review")
+		mustMove(t, p, coordinator, id, "done")
+	}
+	want := "ACS_STACKED_ON_BRANCH=" + bBranch
+	if env := strings.Join(p.stackEnv(stackTask(t, p, c.ID)), "\n"); !strings.Contains(env, want) {
+		t.Errorf("env = %q, want %q", env, want)
+	}
+}
+
 func TestWorktreeRemoveClearsBranchFrom(t *testing.T) {
 	task := &Task{Branch: "b", BranchFrom: "a"}
 	applyActionResult(task, ActionRan{ClearBranch: true})

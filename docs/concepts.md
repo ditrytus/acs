@@ -166,7 +166,9 @@ own environment: `ACS_TASK`, `ACS_BOARD`, `ACS_STATUS`,
 `ACS_STATUS_SINCE`, one `ACS_LINK_<KIND>` per link the task carries, and
 one `ACS_LABEL_<NAME>` per label it carries. It also gets the stack
 variables, empty when they do not apply: `ACS_STACKED_ON` (the ID of the
-base task), `ACS_STACKED_ON_BRANCH` (the branch the task started from, which its pull request targets while the base is open; the base's own branch when the task recorded no start), `ACS_STACKED_ON_STATUS`, and
+base task), `ACS_STACKED_ON_BRANCH` (the branch the task started from, which
+its pull request targets while the base is open; the base's own branch when
+the task recorded no start or the base is done), `ACS_STACKED_ON_STATUS`, and
 `ACS_STACKED_BY` (the IDs of the tasks stacked on this task, separated by
 commas). It also gets `ACS_AFTER` (the IDs the task finishes after, its base
 included, separated by commas) and `ACS_AFTER_REMAINING` (those not yet

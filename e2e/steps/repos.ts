@@ -240,8 +240,9 @@ Given('a check on the hand-over move that prints ACS_STACKED_ON_BRANCH', async (
 });
 
 Then('acs show prints the branch of {string} and, after it, that it started from the branch of {string}', async ({ world }, title: string, from: string) => {
-  const { stdout } = await world.project.acs('show', world.tasks.get(title)!);
-  const branch = (await git(join(world.noted.get('worktrees')!, world.current), 'rev-parse', '--abbrev-ref', 'HEAD'));
+  const id = world.tasks.get(title)!;
+  const { stdout } = await world.project.acs('show', id);
+  const branch = await git(join(world.noted.get('worktrees')!, id), 'rev-parse', '--abbrev-ref', 'HEAD');
   expect(stdout).toContain(`branch ${branch} (from ${world.noted.get(`branch of ${from}`)})`);
 });
 
