@@ -14,6 +14,12 @@ changed.
 
 Adopt: turn on "automatically delete head branches" in each repository the project maps (`gh api -X PATCH repos/OWNER/REPO -F delete_branch_on_merge=true`), and replace the project's copy of `triggers/github-pr-merged.sh` with `examples/personal/triggers/github-pr-merged.sh`.
 
+## PLACEHOLDER_VERSION (2026-11-02) — ACS-216: the replay line says that it sends, not "reset it first"
+
+The line that `acs otel --replay` prints on stderr is now `replay: sending the whole history now; a store that already holds it will count every span twice in its metrics`. The old line ended with "reset it first", which read as a refusal. The command never checked the store. The exit code and the flow are as before.
+
+Adopt: nothing.
+
 ## PLACEHOLDER_VERSION (2026-10-30) — ACS-213: worktree.create checks out an existing remote branch named by a branch link
 
 A task with a link `branch` and no branch of its own gets a worktree on that existing branch of `origin`: `worktree.create` fetches it, checks it out at `<worktrees>/<TASK-ID>` on a local branch of the same name that tracks `origin/<name>`, and records `workdir` and `branch`. `worktree.remove` is as before. A task that has a branch of its own uses it.

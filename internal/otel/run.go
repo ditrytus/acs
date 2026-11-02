@@ -31,7 +31,7 @@ type RunOptions struct {
 }
 
 // replayWarning is the line that a replay prints before it sends.
-const replayWarning = "replay: a store that already holds these spans counts each copy in the metrics it derives; reset it first"
+const replayWarning = "replay: sending the whole history now; a store that already holds it will count every span twice in its metrics"
 
 // Run exports the spans of the project that closed after the cursor, and,
 // unless opts.Once is set, follows the log and exports each span the moment
