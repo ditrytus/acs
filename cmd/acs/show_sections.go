@@ -78,7 +78,7 @@ func resolveSections(raw string, base []string) ([]string, error) {
 // sectionFields maps each show section to the [board.TaskView] field keys
 // it selects, for `acs show -o yaml|json --sections`.
 var sectionFields = map[string][]string{
-	"header":      {"id", "title", "type", "workflow", "status", "category", "priority", "owner", "since", "workdir", "branch", "blocked_by", "blocks", "waits_for", "stacked_on", "stacked_on_branch", "stacked_on_status", "stacked_by", "after", "awaited_by"},
+	"header":      {"id", "title", "type", "workflow", "status", "category", "priority", "owner", "since", "workdir", "branch", "branch_from", "blocked_by", "blocks", "waits_for", "stacked_on", "stacked_on_branch", "stacked_on_status", "stacked_by", "after", "awaited_by"},
 	"body":        {"body"},
 	"notes":       {"last_note"},
 	"links":       {"links"},

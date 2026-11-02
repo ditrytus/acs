@@ -261,13 +261,18 @@ func (p *Project) afterEnv(t *Task) []string {
 
 // stackEnv returns the four stack variables of task t: ACS_STACKED_ON,
 // ACS_STACKED_ON_BRANCH, ACS_STACKED_ON_STATUS and ACS_STACKED_BY. Each is
-// empty when it does not apply.
+// empty when it does not apply. ACS_STACKED_ON_BRANCH is the branch that t
+// started from, which its pull request targets while the base is open; a task
+// that recorded no start, or whose base is done, gets the base's own branch.
 func (p *Project) stackEnv(t *Task) []string {
 	var base, branch, status, by string
 	if s, err := p.State(); err == nil {
 		by = strings.Join(s.StackedBy(t.ID), ",")
 		if b, ok := s.Tasks[t.StackedOn]; ok {
 			base, branch, status = b.ID, b.Branch, b.Status
+			if t.BranchFrom != "" && !p.isDone(s, b.ID) {
+				branch = t.BranchFrom
+			}
 		}
 	}
 	return []string{

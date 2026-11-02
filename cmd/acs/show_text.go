@@ -58,7 +58,11 @@ func showHeaderSection(p *board.Project, s *board.State, t *board.Task, st profi
 		fmt.Fprintf(&b, "workdir %s\n", t.Workdir)
 	}
 	if t.Branch != "" {
-		fmt.Fprintf(&b, "branch %s\n", t.Branch)
+		if t.BranchFrom != "" {
+			fmt.Fprintf(&b, "branch %s (from %s)\n", t.Branch, t.BranchFrom)
+		} else {
+			fmt.Fprintf(&b, "branch %s\n", t.Branch)
+		}
 	}
 	b.WriteString(showStackLines(s, t, paint))
 	b.WriteString(showAfterLines(s, t, paint))

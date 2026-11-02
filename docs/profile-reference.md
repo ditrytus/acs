@@ -338,8 +338,9 @@ validator's command does: `sh PATH`, in the same directory, with the
 same environment (`ACS_TASK`, `ACS_BOARD`, `ACS_STATUS`,
 `ACS_STATUS_SINCE`, one `ACS_LINK_<KIND>` per link and one
 `ACS_LABEL_<NAME>` per label, and the four stack variables
-`ACS_STACKED_ON`, `ACS_STACKED_ON_BRANCH`, `ACS_STACKED_ON_STATUS` and
-`ACS_STACKED_BY`, and the two after variables `ACS_AFTER` and
+`ACS_STACKED_ON`, `ACS_STACKED_ON_BRANCH` (the branch the task started from,
+which its pull request targets while the base is open), `ACS_STACKED_ON_STATUS`
+and `ACS_STACKED_BY`, and the two after variables `ACS_AFTER` and
 `ACS_AFTER_REMAINING`) plus `ACS_TO`, the transition's target
 status, and the same 10-minute time limit. Exit 0 succeeds; any other
 exit code refuses the move, the same as a failed built-in action.

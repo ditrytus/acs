@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { access, writeFile } from 'node:fs/promises';
+import { access, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { expect } from '@playwright/test';
@@ -231,4 +231,27 @@ Then('acs show says that branch.create started from main because the branch of {
 Then('acs show names {string} as the start and {string} as skipped', async ({ world }, start: string, skipped: string) => {
   const line = (await world.project.summaries(world.current)).find((s) => s.includes('branch.create'));
   expect(line).toContain(`from ${world.noted.get(`branch of ${start}`)}: the branch of ${world.tasks.get(skipped)} is gone`);
+});
+
+Given('a check on the hand-over move that prints ACS_STACKED_ON_BRANCH', async ({ world }) => {
+  const status = '      in-development: {category: active, owner: coordinator}\n      done:    {category: done,   final: true}\n    transitions:\n      start:  {from: new, to: in-development, restrict: [coordinator, human], validate: [stacked_on: branched], actions: [branch.create, worktree.create]}';
+  const check = `{check: 'printf %s "$ACS_STACKED_ON_BRANCH" > "$ACS_BOARD/stacked-on-branch"'}`;
+  await world.project.replaceInProfile(status, status.replace('      done:', '      in-review: {category: active, owner: human}\n      done:') + `\n      hand-over: {from: in-development, to: in-review, restrict: developer, validate: [${check}]}`);
+});
+
+Then('acs show prints the branch of {string} and, after it, that it started from the branch of {string}', async ({ world }, title: string, from: string) => {
+  const id = world.tasks.get(title)!;
+  const { stdout } = await world.project.acs('show', id);
+  const branch = await git(join(world.noted.get('worktrees')!, id), 'rev-parse', '--abbrev-ref', 'HEAD');
+  expect(stdout).toContain(`branch ${branch} (from ${world.noted.get(`branch of ${from}`)})`);
+});
+
+When('the developer hands {string} over', async ({ world }, title: string) => {
+  const id = world.tasks.get(title)!;
+  await world.project.acsAs('developer', id, 'move', id, 'in-review');
+});
+
+Then('the check printed the branch of {string}', async ({ world }, title: string) => {
+  const printed = await readFile(join(world.project.dir, 'stacked-on-branch'), 'utf8');
+  expect(printed).toBe(world.noted.get(`branch of ${title}`));
 });

@@ -8,6 +8,12 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-11-02) — ACS-215: ACS_STACKED_ON_BRANCH is the branch a stacked task started from
+
+`branch.create` records the branch a stacked task started from (`branch_from` in `acs show -o json`; `acs show` prints `branch NAME (from FROM)`). `ACS_STACKED_ON_BRANCH` is that branch while the base is open, so it is the branch the task's PR targets; a task with no recorded start gets the base's own branch, as before.
+
+Adopt: nothing, unless a check of the project reads `ACS_STACKED_ON_BRANCH` as the base's own branch and not as the PR target.
+
 ## PLACEHOLDER_VERSION (2026-11-02) — ACS-214: a stacked PR follows its base into main
 
 `branch.create` starts a stacked task from the nearest base up the stack whose branch still exists on `origin` or locally, else from the default branch, and the `action.ran` note says which and why. It fetches with `--prune`. The `stacked_on: branched` validator passes for a base in a done status. The `github-pr-merged.sh` probe exits 2, with one line on stderr, for a PR that merged onto a branch that the default branch does not contain.
