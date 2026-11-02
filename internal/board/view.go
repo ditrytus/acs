@@ -16,20 +16,21 @@ import (
 // Transitions is set only when the caller passed an actor: without one,
 // acs show does not know which transitions are open, the same as in text.
 type TaskView struct {
-	ID        string    `json:"id" yaml:"id"`
-	Title     string    `json:"title" yaml:"title"`
-	Type      string    `json:"type" yaml:"type"`
-	Workflow  string    `json:"workflow" yaml:"workflow"`
-	Status    string    `json:"status" yaml:"status"`
-	Category  string    `json:"category" yaml:"category"`
-	Priority  *int      `json:"priority,omitempty" yaml:"priority,omitempty"`
-	Owner     string    `json:"owner,omitempty" yaml:"owner,omitempty"`
-	Since     time.Time `json:"since" yaml:"since"`
-	Workdir   string    `json:"workdir,omitempty" yaml:"workdir,omitempty"`
-	Branch    string    `json:"branch,omitempty" yaml:"branch,omitempty"`
-	BlockedBy []string  `json:"blocked_by,omitempty" yaml:"blocked_by,omitempty"`
-	Blocks    []string  `json:"blocks,omitempty" yaml:"blocks,omitempty"`
-	WaitsFor  []string  `json:"waits_for,omitempty" yaml:"waits_for,omitempty"`
+	ID         string    `json:"id" yaml:"id"`
+	Title      string    `json:"title" yaml:"title"`
+	Type       string    `json:"type" yaml:"type"`
+	Workflow   string    `json:"workflow" yaml:"workflow"`
+	Status     string    `json:"status" yaml:"status"`
+	Category   string    `json:"category" yaml:"category"`
+	Priority   *int      `json:"priority,omitempty" yaml:"priority,omitempty"`
+	Owner      string    `json:"owner,omitempty" yaml:"owner,omitempty"`
+	Since      time.Time `json:"since" yaml:"since"`
+	Workdir    string    `json:"workdir,omitempty" yaml:"workdir,omitempty"`
+	Branch     string    `json:"branch,omitempty" yaml:"branch,omitempty"`
+	BranchFrom string    `json:"branch_from,omitempty" yaml:"branch_from,omitempty"`
+	BlockedBy  []string  `json:"blocked_by,omitempty" yaml:"blocked_by,omitempty"`
+	Blocks     []string  `json:"blocks,omitempty" yaml:"blocks,omitempty"`
+	WaitsFor   []string  `json:"waits_for,omitempty" yaml:"waits_for,omitempty"`
 
 	// StackedOn is the ID of the task that this task is stacked on, with
 	// that base's branch and status; StackedBy is the tasks stacked on
@@ -199,6 +200,7 @@ func (p *Project) TaskView(s *State, t *Task, a *Actor) TaskView {
 		Since:          t.Since,
 		Workdir:        t.Workdir,
 		Branch:         t.Branch,
+		BranchFrom:     t.BranchFrom,
 		BlockedBy:      append([]string(nil), t.BlockedBy...),
 		Blocks:         s.Blocks(t.ID),
 		WaitsFor:       p.openBlockers(s, t),

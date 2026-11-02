@@ -54,3 +54,13 @@ Feature: Tasks on other repositories
     Then the start passes
     And the task's branch starts from the branch of "A"
     And acs show names "A" as the start and "B" as skipped
+
+  Scenario: a check sees the branch the stacked task started from
+    Given a bare repository "mirror" with a main branch and a remote, mapped in acs.yaml with its own worktrees folder
+    And tasks "A" on "mirror" with a branch on the bare repository, "B" stacked on "A" with a branch, and "C" in new stacked on "B"
+    And the branch of "B" is gone from the bare repository
+    And a check on the hand-over move that prints ACS_STACKED_ON_BRANCH
+    When the coordinator starts "C"
+    Then acs show prints the branch of "C" and, after it, that it started from the branch of "A"
+    When the developer hands "C" over
+    Then the check printed the branch of "A"

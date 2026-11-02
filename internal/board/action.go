@@ -112,8 +112,12 @@ func applyActionResult(t *Task, r ActionRan) {
 	}
 	if r.ClearBranch {
 		t.Branch = ""
+		t.BranchFrom = ""
 	} else if r.Branch != "" {
 		t.Branch = r.Branch
+	}
+	if r.BranchFrom != "" && !r.ClearBranch {
+		t.BranchFrom = r.BranchFrom
 	}
 }
 
@@ -270,44 +274,47 @@ func (p *Project) branchCreate(t *Task) (ActionRan, error) {
 		return ActionRan{Branch: existing}, nil
 	}
 	name := branchName(t.ID, t.Title)
-	start, note, err := p.branchStart(dir, t)
+	start, from, note, err := p.branchStart(dir, t)
 	if err != nil {
 		return ActionRan{}, err
 	}
 	if _, err := runGit(dir, "branch", name, start); err != nil {
 		return ActionRan{}, err
 	}
-	return ActionRan{Branch: name, Note: note}, nil
+	return ActionRan{Branch: name, BranchFrom: from, Note: note}, nil
 }
 
-// branchStart returns the revision that t's new branch starts from, and the
-// note that action.ran records. A task with no base starts from the origin
-// default branch, with no note. A stacked task starts from the first branch
-// that [Project.stackBase] finds, and from the default branch when the walk
-// finds none; the note names the start, and each nearer base that the walk
-// skipped, with the reason.
-func (p *Project) branchStart(dir string, t *Task) (string, string, error) {
+// branchStart returns the revision that t's new branch starts from, the name
+// of the branch it starts from, and the note that action.ran records. A task
+// with no base starts from the origin default branch, with no note and no
+// recorded start. A stacked task starts from the first branch that
+// [Project.stackBase] finds, and from the default branch when the walk finds
+// none; the start is recorded, and the note names it, and each nearer base
+// that the walk skipped, with the reason.
+func (p *Project) branchStart(dir string, t *Task) (start, from, note string, err error) {
 	branch, skipped := p.stackBase(dir, t)
 	if branch != "" {
-		start := branch
+		start = branch
 		if hasOriginBranch(dir, branch) {
 			start = "origin/" + branch
 		}
-		note := "from " + branch
+		note = "from " + branch
 		if len(skipped) > 0 {
 			note += ": " + strings.Join(skipped, ", ")
 		}
-		return start, note, nil
+		return start, branch, note, nil
 	}
 	def, err := defaultRemoteBranch(dir)
 	if err != nil {
-		return "", "", err
+		return "", "", "", err
 	}
-	note := ""
 	if len(skipped) > 0 {
 		note = "from " + def + ": " + strings.Join(skipped, ", ")
 	}
-	return "origin/" + def, note, nil
+	if t.StackedOn != "" {
+		from = def
+	}
+	return "origin/" + def, from, note, nil
 }
 
 // stackBase walks the stack of t: its base, then the base of the base, and

@@ -320,6 +320,45 @@ func TestBranchCreateWalksTheStackPastBasesWhoseBranchIsGone(t *testing.T) {
 	if got, want := branchCreateNote(t, p, c.ID), "from "+aBranch+": the branch of "+b.ID+" is gone"; got != want {
 		t.Errorf("note = %q, want %q", got, want)
 	}
+	if got := stackTask(t, p, c.ID).BranchFrom; got != aBranch {
+		t.Errorf("c's BranchFrom = %q, want %q", got, aBranch)
+	}
+	if got := stackTask(t, p, a.ID).BranchFrom; got != "" {
+		t.Errorf("a is not stacked, BranchFrom = %q, want none", got)
+	}
+}
+
+func TestStackedOnBranchIsTheBranchTheTaskStartedFrom(t *testing.T) {
+	p, repo := stackProject(t)
+	a := mustCreate(t, p, "a")
+	b := mustStack(t, p, "b", a.ID)
+	c := mustStack(t, p, "c", b.ID)
+	mustMove(t, p, coordinator, a.ID, "working")
+	aBranch := stackTask(t, p, a.ID).Branch
+	mustMove(t, p, coordinator, b.ID, "working")
+	git(t, repo, "branch", "-D", stackTask(t, p, b.ID).Branch)
+	mustMove(t, p, coordinator, c.ID, "working")
+
+	env := strings.Join(p.stackEnv(stackTask(t, p, c.ID)), "\n")
+	if want := "ACS_STACKED_ON_BRANCH=" + aBranch; !strings.Contains(env, want) {
+		t.Errorf("env = %q, want %q", env, want)
+	}
+
+	bTask := stackTask(t, p, b.ID)
+	cOld := *stackTask(t, p, c.ID)
+	cOld.BranchFrom = ""
+	env = strings.Join(p.stackEnv(&cOld), "\n")
+	if want := "ACS_STACKED_ON_BRANCH=" + bTask.Branch; !strings.Contains(env, want) {
+		t.Errorf("env without a recorded start = %q, want %q", env, want)
+	}
+}
+
+func TestWorktreeRemoveClearsBranchFrom(t *testing.T) {
+	task := &Task{Branch: "b", BranchFrom: "a"}
+	applyActionResult(task, ActionRan{ClearBranch: true})
+	if task.Branch != "" || task.BranchFrom != "" {
+		t.Errorf("branch = %q from %q, want both cleared", task.Branch, task.BranchFrom)
+	}
 }
 
 func TestBranchCreateFallsBackToTheDefaultBranchWhenNoBaseBranchExists(t *testing.T) {
@@ -335,6 +374,9 @@ func TestBranchCreateFallsBackToTheDefaultBranchWhenNoBaseBranchExists(t *testin
 	}
 	if got, want := branchCreateNote(t, p, b.ID), "from main: the branch of "+a.ID+" is gone"; got != want {
 		t.Errorf("note = %q, want %q", got, want)
+	}
+	if got := stackTask(t, p, b.ID).BranchFrom; got != "main" {
+		t.Errorf("b's BranchFrom = %q, want main", got)
 	}
 }
 

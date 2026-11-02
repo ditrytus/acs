@@ -229,7 +229,8 @@ type CheckRan struct {
 // ActionRan is the data of an action.ran event: one run of a transition's
 // action, whether it passed or failed. Workdir and Branch are set only when
 // the action determines them: worktree.create sets Workdir, and
-// branch.create sets Branch. ClearWorkdir and ClearBranch are set instead
+// branch.create sets Branch, and BranchFrom, the branch it started from.
+// ClearWorkdir and ClearBranch are set instead
 // when worktree.remove removes them. The task folds these onto itself, so
 // they survive later transitions. Spawned and SpawnRef are set only by
 // agent.spawn: Spawned is "started", "not started (ACS_BACKEND=none)",
@@ -261,6 +262,7 @@ type ActionRan struct {
 	Note         string `json:"note,omitempty"`
 	Workdir      string `json:"workdir,omitempty"`
 	Branch       string `json:"branch,omitempty"`
+	BranchFrom   string `json:"branch_from,omitempty"`
 	ClearWorkdir bool   `json:"clear_workdir,omitempty"`
 	ClearBranch  bool   `json:"clear_branch,omitempty"`
 	Spawned      string `json:"spawned,omitempty"`
@@ -581,6 +583,7 @@ type Task struct {
 
 	Workdir     string            // the task's git worktree, from the worktree.create action
 	Branch      string            // the task's git branch, from the branch.create action
+	BranchFrom  string            // the branch that Branch started from, from the branch.create action
 	Links       map[string]string // outside references of the task, by kind, from acs link
 	Labels      map[string]string // the task's labels, name to value, from acs create/edit --label
 	Approvals   map[string]*taskApproval
@@ -1029,8 +1032,12 @@ func (s *State) apply(e eventlog.Event) error {
 		}
 		if d.ClearBranch {
 			t.Branch = ""
+			t.BranchFrom = ""
 		} else if d.Branch != "" {
 			t.Branch = d.Branch
+		}
+		if d.BranchFrom != "" && !d.ClearBranch {
+			t.BranchFrom = d.BranchFrom
 		}
 		t.Events = append(t.Events, e)
 	case TypeTaskLinked:
