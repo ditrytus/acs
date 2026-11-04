@@ -8,6 +8,12 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-11-04) — ACS-219: worktree.remove accepts a pushed tip that the remote has since rewritten or merged
+
+`worktree.remove` no longer refuses a branch whose tip `origin` once held (the reflog of `origin/<branch>`) or whose tip is on `origin`'s default branch. It still refuses a tip that `origin` never saw.
+
+Adopt: nothing.
+
 ## PLACEHOLDER_VERSION (2026-11-02) — ACS-215: ACS_STACKED_ON_BRANCH is the branch a stacked task started from
 
 `branch.create` records the branch a stacked task started from (`branch_from` in `acs show -o json`; `acs show` prints `branch NAME (from FROM)`). `ACS_STACKED_ON_BRANCH` is that branch while the base is open, so it is the branch the task's PR targets; a task with no recorded start gets the base's own branch, as before.

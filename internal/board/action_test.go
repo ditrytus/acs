@@ -822,3 +822,68 @@ func TestOptionsShowActionsAsInfoNotBlocked(t *testing.T) {
 		t.Errorf("info = %v", opt.Info)
 	}
 }
+
+func commitFile(t *testing.T, dir, name string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(dir, name), []byte(name), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	git(t, dir, "add", name)
+	git(t, dir, "commit", "-q", "-m", name)
+}
+
+func TestWorktreeRemovePassesATipThatOriginHeldBeforeItRewroteTheBranch(t *testing.T) {
+	p, repo := actionProject(t)
+	task := startedTask(t, p)
+	commitFile(t, task.Workdir, "a")
+	commitFile(t, task.Workdir, "b")
+	git(t, task.Workdir, "push", "-q", "origin", task.Branch)
+	tip := strings.TrimSpace(git(t, task.Workdir, "rev-parse", "HEAD"))
+
+	git(t, repo, "checkout", "-q", "--orphan", "rewritten")
+	git(t, repo, "rm", "-rfq", ".")
+	commitFile(t, repo, "other")
+	git(t, repo, "push", "-q", "-f", "origin", "rewritten:"+task.Branch)
+	git(t, repo, "fetch", "-q", "origin")
+
+	ran, _, err := p.worktreeRemove(Actor{}, task)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "branch " + task.Branch + " removed (tip " + tip[:10] + " was on origin/" + task.Branch + " at @{1})"
+	if ran.Note != want {
+		t.Errorf("note = %q, want %q", ran.Note, want)
+	}
+}
+
+func TestWorktreeRemovePassesATipOnOriginsDefaultBranch(t *testing.T) {
+	p, repo := actionProject(t)
+	task := startedTask(t, p)
+	commitFile(t, task.Workdir, "a")
+	git(t, task.Workdir, "push", "-q", "origin", task.Branch)
+	git(t, repo, "fetch", "-q", "origin")
+	git(t, repo, "push", "-q", "origin", task.Branch+":main")
+	git(t, repo, "fetch", "-q", "origin")
+	git(t, repo, "update-ref", "refs/remotes/origin/"+task.Branch, "refs/remotes/origin/main~1")
+
+	ran, _, err := p.worktreeRemove(Actor{}, task)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "branch " + task.Branch + " removed (tip on origin/main)"; ran.Note != want {
+		t.Errorf("note = %q, want %q", ran.Note, want)
+	}
+}
+
+func TestWorktreeRemoveRefusesATipOriginNeverSaw(t *testing.T) {
+	p, repo := actionProject(t)
+	task := startedTask(t, p)
+	commitFile(t, task.Workdir, "a")
+	git(t, task.Workdir, "push", "-q", "origin", task.Branch)
+	commitFile(t, task.Workdir, "b")
+	git(t, repo, "fetch", "-q", "origin")
+
+	if _, _, err := p.worktreeRemove(Actor{}, task); err == nil || !strings.Contains(err.Error(), "1 commit(s) that are not on origin") {
+		t.Errorf("err = %v, want a refusal naming the unpushed commit", err)
+	}
+}
