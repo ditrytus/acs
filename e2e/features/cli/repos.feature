@@ -98,7 +98,7 @@ Feature: Tasks on other repositories
 
   Scenario: a start prunes the ref of a task that is done
     Given a started task "Old" with one commit pushed to origin
-    And the task "Old" is moved through to its finishing move
+    And "Old" is moved through to its finishing move
     And origin deletes the branch of "Old"
     When a task "Next" starts in the same repository
     Then the remote-tracking branch of "Old" is gone

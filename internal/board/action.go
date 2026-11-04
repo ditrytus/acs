@@ -285,10 +285,10 @@ func (p *Project) branchCreate(t *Task) (ActionRan, error) {
 	if _, err := runGit(dir, "branch", name, start); err != nil {
 		return ActionRan{}, err
 	}
-	if len(kept) > 0 {
-		note = strings.Join(append([]string{note}, kept...), "; ")
-		note = strings.TrimPrefix(note, "; ")
+	if note != "" {
+		kept = append([]string{note}, kept...)
 	}
+	note = strings.Join(kept, "; ")
 	return ActionRan{Branch: name, BranchFrom: from, Note: note}, nil
 }
 
@@ -353,7 +353,7 @@ func (p *Project) branchStart(dir string, t *Task, stale map[string]bool) (start
 	branch, skipped := p.stackBase(dir, t, stale)
 	if branch != "" {
 		start = branch
-		if hasOriginBranch(dir, branch) {
+		if hasOriginBranch(dir, branch) && !stale[branch] {
 			start = "origin/" + branch
 		}
 		note = "from " + branch

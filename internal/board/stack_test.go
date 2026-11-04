@@ -453,3 +453,28 @@ func TestBranchCreateKeepsTheRemoteRefOfATaskThatIsNotDone(t *testing.T) {
 		t.Errorf("note = %q, want %q", got, want)
 	}
 }
+
+func TestBranchCreateStartsAStackedTaskFromTheLocalBranchWhenTheKeptRefIsStale(t *testing.T) {
+	p, repo := stackProject(t)
+	base := mustCreate(t, p, "base")
+	mustMove(t, p, coordinator, base.ID, "working")
+	baseBranch := stackTask(t, p, base.ID).Branch
+	git(t, repo, "checkout", "-q", baseBranch)
+	if err := os.WriteFile(filepath.Join(repo, "b.txt"), []byte("b"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	git(t, repo, "add", "b.txt")
+	git(t, repo, "commit", "-q", "-m", "base work")
+	git(t, repo, "push", "-q", "origin", baseBranch)
+	git(t, repo, "checkout", "-q", "main")
+	mustMove(t, p, coordinator, base.ID, "review")
+	git(t, repo, "--git-dir", git(t, repo, "remote", "get-url", "origin"), "branch", "-q", "-D", baseBranch)
+	git(t, repo, "update-ref", "refs/remotes/origin/"+baseBranch, "main")
+
+	top := mustStack(t, p, "top", base.ID)
+	mustMove(t, p, coordinator, top.ID, "working")
+
+	if got, want := git(t, repo, "rev-parse", stackTask(t, p, top.ID).Branch), git(t, repo, "rev-parse", baseBranch); got != want {
+		t.Errorf("top's branch is at %s, want the local tip of %s: %s", got, baseBranch, want)
+	}
+}
