@@ -275,7 +275,10 @@ async function startedOnPlain(world: World, title: string): Promise<string> {
   world.remember(title, await world.project.createTask(title, { type: 'worktree' }));
   await world.project.acs('move', world.current, 'in-development');
   const dir = join(world.noted.get('worktrees')!, world.current);
-  world.noted.set('branch', await git(dir, 'rev-parse', '--abbrev-ref', 'HEAD'));
+  const branch = await git(dir, 'rev-parse', '--abbrev-ref', 'HEAD');
+  world.noted.set('branch', branch);
+  world.noted.set(`branch of ${title}`, branch);
+  world.noted.set(`branch of ${world.current}`, branch);
   return dir;
 }
 
@@ -331,4 +334,62 @@ Then("the finishing move's action says the tip was on origin's branch of the tas
 Then('the worktree and the branch still exist', async ({ world }) => {
   expect(await exists(join(world.noted.get('worktrees')!, world.current))).toBe(true);
   expect(await git(world.noted.get('repository')!, 'branch', '--list', world.noted.get('branch')!)).toContain(world.noted.get('branch')!);
+});
+
+async function remoteTrackingExists(world: World, branch: string): Promise<boolean> {
+  const out = await git(world.noted.get('repository')!, 'branch', '-r', '--list', `origin/${branch}`);
+  return out !== '';
+}
+
+Given('the task {string} is in in-review', async ({ world }, title: string) => {
+  const finish = '      finish: {from: in-development, to: done, restrict: [coordinator, human], actions: [worktree.remove]}';
+  await world.project.replaceInProfile(finish, `${finish}
+      review: {from: in-development, to: in-review, restrict: [coordinator, human]}
+      finish-review: {from: in-review, to: done, restrict: [coordinator, human], actions: [worktree.remove]}`);
+  await world.project.replaceInProfile('      done:    {category: done,   final: true}\n    transitions:\n      start:  {from: new, to: in-development, restrict: [coordinator, human], validate: [stacked_on: branched]', '      in-review: {category: active, owner: coordinator}\n      done:    {category: done,   final: true}\n    transitions:\n      start:  {from: new, to: in-development, restrict: [coordinator, human], validate: [stacked_on: branched]');
+  await world.project.acs('move', world.tasks.get(title)!, 'in-review');
+});
+
+Given('origin deletes the branch of {string}', async ({ world }, title: string) => {
+  await git(world.noted.get('remote')!, 'branch', '-q', '-D', world.noted.get(`branch of ${title}`)!);
+});
+
+async function startNext(world: World, title: string): Promise<void> {
+  world.remember(title, await world.project.createTask(title, { type: 'worktree' }));
+  await world.project.acs('move', world.current, 'in-development');
+}
+
+Given('a second task {string} starts in the same repository', async ({ world }, title: string) => {
+  await startNext(world, title);
+});
+
+When('a task {string} starts in the same repository', async ({ world }, title: string) => {
+  await startNext(world, title);
+});
+
+Then('the remote-tracking branch of {string} still exists, and the start\'s event says it was kept for {string}', async ({ world }, title: string, kept: string) => {
+  expect(await remoteTrackingExists(world, world.noted.get(`branch of ${title}`)!)).toBe(true);
+  const summaries = await world.project.summaries(world.current);
+  expect(summaries.join('\n')).toContain(`kept origin/${world.noted.get(`branch of ${title}`)!} (${world.tasks.get(kept)!} is in in-review)`);
+});
+
+When('the human moves {string} to done', async ({ world }, title: string) => {
+  world.current = world.tasks.get(title)!;
+  await world.project.acs('move', world.current, 'done');
+});
+
+Then('its worktree is gone and its branch is gone from the repository', async ({ world }) => {
+  expect(await exists(join(world.noted.get('worktrees')!, world.current))).toBe(false);
+  expect(await git(world.noted.get('repository')!, 'branch', '--list', world.noted.get(`branch of ${world.current}`)!)).toBe('');
+});
+
+Then('the remote-tracking branch of {string} is gone', async ({ world }, title: string) => {
+  expect(await remoteTrackingExists(world, world.noted.get(`branch of ${title}`)!)).toBe(false);
+});
+
+Then("the action's event says the tip is on origin's default branch and the branch's ref is gone", async ({ world }) => {
+  const branch = world.noted.get(`branch of ${world.current}`)!;
+  const summaries = await world.project.summaries(world.current);
+  expect(summaries.join('\n')).toContain(`on origin/main; origin/${branch} is gone`);
+  expect(await remoteTrackingExists(world, branch)).toBe(false);
 });

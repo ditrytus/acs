@@ -422,3 +422,59 @@ func TestStackedOnBranchedPassesForADoneBaseWithNoBranch(t *testing.T) {
 		}
 	}
 }
+
+func TestBranchCreateKeepsTheRemoteRefOfATaskThatIsNotDone(t *testing.T) {
+	p, repo := stackProject(t)
+	open := mustCreate(t, p, "open")
+	closed := mustCreate(t, p, "closed")
+	mustMove(t, p, coordinator, open.ID, "working")
+	mustMove(t, p, coordinator, closed.ID, "working")
+	openBranch := stackTask(t, p, open.ID).Branch
+	closedBranch := stackTask(t, p, closed.ID).Branch
+	git(t, repo, "push", "-q", "origin", openBranch, closedBranch)
+	mustMove(t, p, coordinator, open.ID, "review")
+	mustMove(t, p, coordinator, closed.ID, "review")
+	mustMove(t, p, coordinator, closed.ID, "done")
+	remote := git(t, repo, "remote", "get-url", "origin")
+	git(t, repo, "--git-dir", remote, "branch", "-q", "-D", openBranch)
+	git(t, repo, "--git-dir", remote, "branch", "-q", "-D", closedBranch)
+
+	next := mustCreate(t, p, "next")
+	mustMove(t, p, coordinator, next.ID, "working")
+
+	if out := git(t, repo, "branch", "-r", "--list", "origin/"+openBranch); strings.TrimSpace(out) == "" {
+		t.Errorf("the ref of a task in review was pruned")
+	}
+	if out := git(t, repo, "branch", "-r", "--list", "origin/"+closedBranch); strings.TrimSpace(out) != "" {
+		t.Errorf("the ref of a task in done was kept: %q", out)
+	}
+	want := "kept origin/" + openBranch + " (" + open.ID + " is in review)"
+	if got := branchCreateNote(t, p, next.ID); got != want {
+		t.Errorf("note = %q, want %q", got, want)
+	}
+}
+
+func TestBranchCreateStartsAStackedTaskFromTheLocalBranchWhenTheKeptRefIsStale(t *testing.T) {
+	p, repo := stackProject(t)
+	base := mustCreate(t, p, "base")
+	mustMove(t, p, coordinator, base.ID, "working")
+	baseBranch := stackTask(t, p, base.ID).Branch
+	git(t, repo, "checkout", "-q", baseBranch)
+	if err := os.WriteFile(filepath.Join(repo, "b.txt"), []byte("b"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	git(t, repo, "add", "b.txt")
+	git(t, repo, "commit", "-q", "-m", "base work")
+	git(t, repo, "push", "-q", "origin", baseBranch)
+	git(t, repo, "checkout", "-q", "main")
+	mustMove(t, p, coordinator, base.ID, "review")
+	git(t, repo, "--git-dir", git(t, repo, "remote", "get-url", "origin"), "branch", "-q", "-D", baseBranch)
+	git(t, repo, "update-ref", "refs/remotes/origin/"+baseBranch, "main")
+
+	top := mustStack(t, p, "top", base.ID)
+	mustMove(t, p, coordinator, top.ID, "working")
+
+	if got, want := git(t, repo, "rev-parse", stackTask(t, p, top.ID).Branch), git(t, repo, "rev-parse", baseBranch); got != want {
+		t.Errorf("top's branch is at %s, want the local tip of %s: %s", got, baseBranch, want)
+	}
+}

@@ -85,3 +85,26 @@ Feature: Tasks on other repositories
     When the human moves the task to done
     Then the move is refused and the action's error names "1 commit(s) that are not on origin"
     And the worktree and the branch still exist
+
+  Scenario: a start in the same repository keeps the pruned ref of a task that is not done
+    Given a started task "Layer" with two commits pushed to origin
+    And the task "Layer" is in in-review
+    And origin rewrites the task's branch to one unrelated commit and the local repository fetches it
+    And origin deletes the branch of "Layer"
+    And a second task "Next" starts in the same repository
+    Then the remote-tracking branch of "Layer" still exists, and the start's event says it was kept for "Layer"
+    When the human moves "Layer" to done
+    Then its worktree is gone and its branch is gone from the repository
+
+  Scenario: a start prunes the ref of a task that is done
+    Given a started task "Old" with one commit pushed to origin
+    And "Old" is moved through to its finishing move
+    And origin deletes the branch of "Old"
+    When a task "Next" starts in the same repository
+    Then the remote-tracking branch of "Old" is gone
+
+  Scenario: a merged branch's note says where its commits went
+    Given a started task "Merged" with one commit pushed to origin
+    And origin merges the task's branch into main with a merge commit and deletes the branch, and the local repository fetches with prune
+    When the task is moved through to its finishing move
+    Then the action's event says the tip is on origin's default branch and the branch's ref is gone
