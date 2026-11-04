@@ -262,7 +262,11 @@ func (p *Project) branchCreate(t *Task) (ActionRan, error) {
 		return ActionRan{}, err
 	}
 	dir := repo.Workdir
-	if _, err := runGit(dir, "fetch", "--prune", "origin"); err != nil {
+	if _, err := runGit(dir, "fetch", "origin"); err != nil {
+		return ActionRan{}, err
+	}
+	kept, stale, err := p.pruneOrigin(dir)
+	if err != nil {
 		return ActionRan{}, err
 	}
 	pattern := branchPattern(t.ID)
@@ -271,17 +275,71 @@ func (p *Project) branchCreate(t *Task) (ActionRan, error) {
 		return ActionRan{}, err
 	}
 	if existing != "" {
-		return ActionRan{Branch: existing}, nil
+		return ActionRan{Branch: existing, Note: strings.Join(kept, "; ")}, nil
 	}
 	name := branchName(t.ID, t.Title)
-	start, from, note, err := p.branchStart(dir, t)
+	start, from, note, err := p.branchStart(dir, t, stale)
 	if err != nil {
 		return ActionRan{}, err
 	}
 	if _, err := runGit(dir, "branch", name, start); err != nil {
 		return ActionRan{}, err
 	}
+	if len(kept) > 0 {
+		note = strings.Join(append([]string{note}, kept...), "; ")
+		note = strings.TrimPrefix(note, "; ")
+	}
 	return ActionRan{Branch: name, BranchFrom: from, Note: note}, nil
+}
+
+// pruneOrigin deletes the remote-tracking branches of origin that the remote
+// no longer has, as `git fetch --prune` does, except the branch of a task
+// that is not in a final status: its ref, with its reflog, is the evidence
+// that [branchOnOrigin] reads when worktree.remove runs on that task. It
+// returns one note for each ref it kept, for example
+// "kept origin/acs-7-x (ACS-7 is in in-review)", and the set of the kept
+// branches, which origin no longer has: a start must not use them.
+func (p *Project) pruneOrigin(dir string) (kept []string, stale map[string]bool, err error) {
+	out, err := runGit(dir, "remote", "prune", "--dry-run", "origin")
+	if err != nil {
+		return nil, nil, err
+	}
+	s, err := p.State()
+	if err != nil {
+		return nil, nil, err
+	}
+	stale = map[string]bool{}
+	for line := range strings.SplitSeq(out, "\n") {
+		_, name, ok := strings.Cut(line, "[would prune] origin/")
+		if !ok {
+			continue
+		}
+		name = strings.TrimSpace(name)
+		if holder := p.openTaskOnBranch(s, name); holder != nil {
+			kept = append(kept, fmt.Sprintf("kept origin/%s (%s is in %s)", name, holder.ID, holder.Status))
+			stale[name] = true
+			continue
+		}
+		if _, err := runGit(dir, "update-ref", "-d", "refs/remotes/origin/"+name); err != nil {
+			return nil, nil, err
+		}
+	}
+	return kept, stale, nil
+}
+
+// openTaskOnBranch returns the task of the board whose branch is branch and
+// whose status is not final, in ID order, or nil when there is none.
+func (p *Project) openTaskOnBranch(s *State, branch string) *Task {
+	var found *Task
+	for _, t := range s.Tasks {
+		if t.Branch != branch || p.Profile.Workflows[t.Workflow].Statuses[t.Status].Final {
+			continue
+		}
+		if found == nil || t.ID < found.ID {
+			found = t
+		}
+	}
+	return found
 }
 
 // branchStart returns the revision that t's new branch starts from, the name
@@ -291,8 +349,8 @@ func (p *Project) branchCreate(t *Task) (ActionRan, error) {
 // [Project.stackBase] finds, and from the default branch when the walk finds
 // none; the start is recorded, and the note names it, and each nearer base
 // that the walk skipped, with the reason.
-func (p *Project) branchStart(dir string, t *Task) (start, from, note string, err error) {
-	branch, skipped := p.stackBase(dir, t)
+func (p *Project) branchStart(dir string, t *Task, stale map[string]bool) (start, from, note string, err error) {
+	branch, skipped := p.stackBase(dir, t, stale)
 	if branch != "" {
 		start = branch
 		if hasOriginBranch(dir, branch) {
@@ -321,7 +379,7 @@ func (p *Project) branchStart(dir string, t *Task) (start, from, note string, er
 // so on. It returns the first branch that exists on origin or locally, or
 // an empty string when none does. skipped holds a reason for each nearer
 // base that has no usable branch, for example "the branch of T-1 is gone".
-func (p *Project) stackBase(dir string, t *Task) (branch string, skipped []string) {
+func (p *Project) stackBase(dir string, t *Task, stale map[string]bool) (branch string, skipped []string) {
 	s, err := p.State()
 	if err != nil {
 		return "", nil
@@ -333,7 +391,7 @@ func (p *Project) stackBase(dir string, t *Task) (branch string, skipped []strin
 		if !ok {
 			break
 		}
-		if b.Branch != "" && (hasOriginBranch(dir, b.Branch) || hasLocalBranch(dir, b.Branch)) {
+		if b.Branch != "" && ((hasOriginBranch(dir, b.Branch) && !stale[b.Branch]) || hasLocalBranch(dir, b.Branch)) {
 			return b.Branch, skipped
 		}
 		skipped = append(skipped, "the branch of "+id+" is gone")
@@ -477,7 +535,7 @@ func (p *Project) worktreeRemove(_ Actor, t *Task) (ActionRan, []actionExtra, er
 			if tip.Note != "" {
 				note = tip.Note
 			} else if !hasOriginBranch(dir, t.Branch) {
-				note = fmt.Sprintf("branch %s removed (no commits of its own)", t.Branch)
+				note = fmt.Sprintf("branch %s removed (on %s; origin/%s is gone)", t.Branch, tip.Ref, t.Branch)
 			}
 		}
 	}

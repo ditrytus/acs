@@ -8,6 +8,12 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-11-04) — ACS-220: branch.create keeps the remote-tracking branch of a task that is not done
+
+`branch.create` fetches `origin` and prunes the remote-tracking branches that `origin` deleted, except the branch of a task that is not in a final status. Its `action.ran` note names each ref it kept. `worktree.remove` says "(on origin/main; origin/X is gone)" for a branch whose own ref is gone and whose commits are on `origin`'s default branch.
+
+Adopt: nothing.
+
 ## PLACEHOLDER_VERSION (2026-11-04) — ACS-219: worktree.remove accepts a pushed tip that the remote has since rewritten or merged
 
 `worktree.remove` no longer refuses a branch whose tip `origin` once held (the reflog of `origin/<branch>`) or whose tip is on `origin`'s default branch. It still refuses a tip that `origin` never saw.

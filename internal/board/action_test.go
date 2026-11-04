@@ -470,8 +470,8 @@ func TestWorktreeRemoveRemovesAnUnpushedBranchWithNoOwnCommits(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !ran.ClearWorkdir || !ran.ClearBranch || !strings.Contains(ran.Note, "no commits of its own") {
-		t.Errorf("ran = %+v, want the worktree and branch removed with a no-commits note", ran)
+	if !ran.ClearWorkdir || !ran.ClearBranch || !strings.Contains(ran.Note, "on origin/main; origin/"+task.Branch+" is gone") {
+		t.Errorf("ran = %+v, want the worktree and branch removed with a note that the tip is on origin/main", ran)
 	}
 	if out := git(t, repo, "branch", "--list", task.Branch); strings.TrimSpace(out) != "" {
 		t.Errorf("branch still there: %q", out)

@@ -422,3 +422,34 @@ func TestStackedOnBranchedPassesForADoneBaseWithNoBranch(t *testing.T) {
 		}
 	}
 }
+
+func TestBranchCreateKeepsTheRemoteRefOfATaskThatIsNotDone(t *testing.T) {
+	p, repo := stackProject(t)
+	open := mustCreate(t, p, "open")
+	closed := mustCreate(t, p, "closed")
+	mustMove(t, p, coordinator, open.ID, "working")
+	mustMove(t, p, coordinator, closed.ID, "working")
+	openBranch := stackTask(t, p, open.ID).Branch
+	closedBranch := stackTask(t, p, closed.ID).Branch
+	git(t, repo, "push", "-q", "origin", openBranch, closedBranch)
+	mustMove(t, p, coordinator, open.ID, "review")
+	mustMove(t, p, coordinator, closed.ID, "review")
+	mustMove(t, p, coordinator, closed.ID, "done")
+	remote := git(t, repo, "remote", "get-url", "origin")
+	git(t, repo, "--git-dir", remote, "branch", "-q", "-D", openBranch)
+	git(t, repo, "--git-dir", remote, "branch", "-q", "-D", closedBranch)
+
+	next := mustCreate(t, p, "next")
+	mustMove(t, p, coordinator, next.ID, "working")
+
+	if out := git(t, repo, "branch", "-r", "--list", "origin/"+openBranch); strings.TrimSpace(out) == "" {
+		t.Errorf("the ref of a task in review was pruned")
+	}
+	if out := git(t, repo, "branch", "-r", "--list", "origin/"+closedBranch); strings.TrimSpace(out) != "" {
+		t.Errorf("the ref of a task in done was kept: %q", out)
+	}
+	want := "kept origin/" + openBranch + " (" + open.ID + " is in review)"
+	if got := branchCreateNote(t, p, next.ID); got != want {
+		t.Errorf("note = %q, want %q", got, want)
+	}
+}
