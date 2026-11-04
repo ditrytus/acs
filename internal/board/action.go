@@ -420,13 +420,13 @@ func addWorktree(dir, target, branch string, remote bool) error {
 // branch with -D: a squash merge leaves a branch looking unmerged even
 // though everything on it reached the remote, so -D is the only form that
 // always succeeds once the safety checks below pass. It refuses, and removes
-// nothing, if the worktree has uncommitted or untracked files, or if origin
-// has commits that the local branch has and origin lacks (compared against
-// origin's branch of the same name, else origin's default branch, with the
-// two further tests of [branchOnOrigin] for a branch that the remote has
-// since rewritten or merged): nothing is deleted that is not already safe
-// on the remote. A branch never pushed
-// that carries no commits of its own is removed. With no Workdir, it passes: there is nothing to remove. It is
+// nothing, if the worktree has uncommitted or untracked files, or if the
+// local branch has commits that origin lacks (compared against origin's
+// branch of the same name, else origin's default branch, with the two
+// further tests of [branchOnOrigin] for a branch that the remote has since
+// rewritten or merged): nothing is deleted that is not already safe on the
+// remote. A branch never pushed that carries no commits of its own is
+// removed. With no Workdir, it passes: there is nothing to remove. It is
 // idempotent: a worktree or a branch already gone is treated the same as one
 // it just removed.
 //

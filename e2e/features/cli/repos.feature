@@ -12,7 +12,7 @@ Feature: Tasks on other repositories
     Then the task's worktree exists under the worktrees folder on its own branch
     When the task's branch is pushed and the task is moved through to its finishing move
     Then the task is in done
-    And the worktree is gone and the branch is gone from the bare repository
+    And the worktree is gone and the branch is gone from the repository
 
   Scenario: a task on a normal repository still finishes as before
     Given a task "Plain" in new that was started
@@ -70,6 +70,7 @@ Feature: Tasks on other repositories
     And origin rewrites the task's branch to one unrelated commit and the local repository fetches it
     When the task is moved through to its finishing move
     Then the task is in done and its worktree is gone
+    And the worktree is gone and the branch is gone from the repository
     And the finishing move's action says the tip was on origin's branch of the task before
 
   Scenario: a branch whose tip reached origin's default branch is removed after the remote branch is gone
@@ -77,9 +78,10 @@ Feature: Tasks on other repositories
     And origin merges the task's branch into main with a merge commit and deletes the branch, and the local repository fetches with prune
     When the task is moved through to its finishing move
     Then the task is in done and its worktree is gone
+    And the worktree is gone and the branch is gone from the repository
 
   Scenario: a tip origin never saw is still refused
     Given a started task "Unpushed" with one commit pushed and a second commit not pushed
-    When the task is moved through its finishing move
-    Then the move is refused with "1 commit(s) that are not on origin"
+    When the human moves the task to done
+    Then the move is refused and the action's error names "1 commit(s) that are not on origin"
     And the worktree and the branch still exist

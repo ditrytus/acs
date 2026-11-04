@@ -82,7 +82,7 @@ When("the task's branch is pushed and the task is moved through to its finishing
   await world.project.acs('move', world.current, 'done');
 });
 
-Then('the worktree is gone and the branch is gone from the bare repository', async ({ world }) => {
+Then('the worktree is gone and the branch is gone from the repository', async ({ world }) => {
   expect(await exists(join(world.noted.get('worktrees')!, world.current))).toBe(false);
   expect(await git(world.noted.get('repository')!, 'branch', '--list', world.noted.get('branch')!)).toBe('');
 });
@@ -321,21 +321,11 @@ Given("origin merges the task's branch into main with a merge commit and deletes
   await git(world.noted.get('repository')!, 'fetch', '-q', '--prune', 'origin');
 });
 
-When('the task is moved through its finishing move', async ({ world }) => {
-  world.noted.set('outcome', JSON.stringify(await world.project.acsOutcome('move', world.current, 'done')));
-});
-
 Then("the finishing move's action says the tip was on origin's branch of the task before", async ({ world }) => {
   const branch = world.noted.get('branch')!;
   const tip = world.noted.get('tip')!.slice(0, 10);
   const summaries = await world.project.summaries(world.current);
   expect(summaries.join('\n')).toContain(`tip ${tip} was on origin/${branch}`);
-});
-
-Then('the move is refused with {string}', async ({ world }, text: string) => {
-  const outcome = JSON.parse(world.noted.get('outcome')!);
-  expect(outcome.code).not.toBe(0);
-  expect(outcome.stderr).toContain(text);
 });
 
 Then('the worktree and the branch still exist', async ({ world }) => {
