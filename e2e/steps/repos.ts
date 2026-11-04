@@ -255,3 +255,90 @@ Then('the check printed the branch of {string}', async ({ world }, title: string
   const printed = await readFile(join(world.project.dir, 'stacked-on-branch'), 'utf8');
   expect(printed).toBe(world.noted.get(`branch of ${title}`));
 });
+
+async function commitIn(dir: string, name: string): Promise<void> {
+  await writeFile(join(dir, name), name);
+  await git(dir, 'add', name);
+  await git(dir, 'commit', '-q', '-m', name);
+}
+
+// startedOnPlain starts a task on a plain clone of a fresh origin and notes
+// its worktree, its branch, the clone and the origin.
+async function startedOnPlain(world: World, title: string): Promise<string> {
+  const origin = await makeOrigin(world);
+  const plain = join(world.project.dir, 'plain');
+  await git(world.project.dir, 'clone', '-q', origin, plain);
+  world.noted.set('worktrees', join(world.project.dir, 'plain-worktrees'));
+  world.noted.set('repository', plain);
+  world.noted.set('remote', origin);
+  await world.project.appendConfig(`workdir: ${plain}\nworktrees: ${world.noted.get('worktrees')}\n`);
+  world.remember(title, await world.project.createTask(title, { type: 'worktree' }));
+  await world.project.acs('move', world.current, 'in-development');
+  const dir = join(world.noted.get('worktrees')!, world.current);
+  world.noted.set('branch', await git(dir, 'rev-parse', '--abbrev-ref', 'HEAD'));
+  return dir;
+}
+
+Given('a started task {string} with two commits pushed to origin', async ({ world }, title: string) => {
+  const dir = await startedOnPlain(world, title);
+  await commitIn(dir, 'a');
+  await commitIn(dir, 'b');
+  await git(dir, 'push', '-q', 'origin', world.noted.get('branch')!);
+  world.noted.set('tip', await git(dir, 'rev-parse', 'HEAD'));
+});
+
+Given('a started task {string} with one commit pushed to origin', async ({ world }, title: string) => {
+  const dir = await startedOnPlain(world, title);
+  await commitIn(dir, 'a');
+  await git(dir, 'push', '-q', 'origin', world.noted.get('branch')!);
+});
+
+Given('a started task {string} with one commit pushed and a second commit not pushed', async ({ world }, title: string) => {
+  const dir = await startedOnPlain(world, title);
+  await commitIn(dir, 'a');
+  await git(dir, 'push', '-q', 'origin', world.noted.get('branch')!);
+  await commitIn(dir, 'b');
+});
+
+Given("origin rewrites the task's branch to one unrelated commit and the local repository fetches it", async ({ world }) => {
+  const seed = join(world.project.dir, 'seed');
+  const branch = world.noted.get('branch')!;
+  await git(seed, 'checkout', '-q', '--orphan', 'rewritten');
+  await git(seed, 'rm', '-rfq', '.');
+  await commitIn(seed, 'unrelated');
+  await git(seed, 'push', '-q', '-f', world.noted.get('remote')!, `rewritten:${branch}`);
+  await git(world.noted.get('repository')!, 'fetch', '-q', 'origin');
+});
+
+Given("origin merges the task's branch into main with a merge commit and deletes the branch, and the local repository fetches with prune", async ({ world }) => {
+  const seed = join(world.project.dir, 'seed');
+  const branch = world.noted.get('branch')!;
+  await git(seed, 'checkout', '-q', 'main');
+  await git(seed, 'fetch', '-q', world.noted.get('remote')!, branch);
+  await git(seed, 'merge', '-q', '--no-ff', '-m', 'merge', 'FETCH_HEAD');
+  await git(seed, 'push', '-q', world.noted.get('remote')!, 'main');
+  await git(world.noted.get('remote')!, 'branch', '-q', '-D', branch);
+  await git(world.noted.get('repository')!, 'fetch', '-q', '--prune', 'origin');
+});
+
+When('the task is moved through its finishing move', async ({ world }) => {
+  world.noted.set('outcome', JSON.stringify(await world.project.acsOutcome('move', world.current, 'done')));
+});
+
+Then("the finishing move's action says the tip was on origin's branch of the task before", async ({ world }) => {
+  const branch = world.noted.get('branch')!;
+  const tip = world.noted.get('tip')!.slice(0, 10);
+  const summaries = await world.project.summaries(world.current);
+  expect(summaries.join('\n')).toContain(`tip ${tip} was on origin/${branch}`);
+});
+
+Then('the move is refused with {string}', async ({ world }, text: string) => {
+  const outcome = JSON.parse(world.noted.get('outcome')!);
+  expect(outcome.code).not.toBe(0);
+  expect(outcome.stderr).toContain(text);
+});
+
+Then('the worktree and the branch still exist', async ({ world }) => {
+  expect(await exists(join(world.noted.get('worktrees')!, world.current))).toBe(true);
+  expect(await git(world.noted.get('repository')!, 'branch', '--list', world.noted.get('branch')!)).toContain(world.noted.get('branch')!);
+});

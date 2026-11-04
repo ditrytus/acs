@@ -64,3 +64,22 @@ Feature: Tasks on other repositories
     Then acs show prints the branch of "C" and, after it, that it started from the branch of "A"
     When the developer hands "C" over
     Then the check printed the branch of "A"
+
+  Scenario: a branch whose pushed tip the remote has since rewritten is removed
+    Given a started task "Layer" with two commits pushed to origin
+    And origin rewrites the task's branch to one unrelated commit and the local repository fetches it
+    When the task is moved through to its finishing move
+    Then the task is in done and its worktree is gone
+    And the finishing move's action says the tip was on origin's branch of the task before
+
+  Scenario: a branch whose tip reached origin's default branch is removed after the remote branch is gone
+    Given a started task "Merged" with one commit pushed to origin
+    And origin merges the task's branch into main with a merge commit and deletes the branch, and the local repository fetches with prune
+    When the task is moved through to its finishing move
+    Then the task is in done and its worktree is gone
+
+  Scenario: a tip origin never saw is still refused
+    Given a started task "Unpushed" with one commit pushed and a second commit not pushed
+    When the task is moved through its finishing move
+    Then the move is refused with "1 commit(s) that are not on origin"
+    And the worktree and the branch still exist

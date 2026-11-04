@@ -422,8 +422,10 @@ func addWorktree(dir, target, branch string, remote bool) error {
 // always succeeds once the safety checks below pass. It refuses, and removes
 // nothing, if the worktree has uncommitted or untracked files, or if origin
 // has commits that the local branch has and origin lacks (compared against
-// origin's branch of the same name, else origin's default branch): nothing
-// is deleted that is not already safe on the remote. A branch never pushed
+// origin's branch of the same name, else origin's default branch, with the
+// two further tests of [branchOnOrigin] for a branch that the remote has
+// since rewritten or merged): nothing is deleted that is not already safe
+// on the remote. A branch never pushed
 // that carries no commits of its own is removed. With no Workdir, it passes: there is nothing to remove. It is
 // idempotent: a worktree or a branch already gone is treated the same as one
 // it just removed.
@@ -465,14 +467,16 @@ func (p *Project) worktreeRemove(_ Actor, t *Task) (ActionRan, []actionExtra, er
 		}
 		branchExists = existing != ""
 		if branchExists {
-			n, ref, err := branchUnpushed(dir, t.Branch)
+			tip, err := branchOnOrigin(dir, t.Branch)
 			if err != nil {
 				return ActionRan{}, nil, err
 			}
-			if n > 0 {
-				return ActionRan{}, nil, fmt.Errorf("branch %s has %d commit(s) that are not on origin (compared against %s); push them first", t.Branch, n, ref)
+			if tip.Unpushed > 0 {
+				return ActionRan{}, nil, fmt.Errorf("branch %s has %d commit(s) that are not on origin (compared against %s); push them first", t.Branch, tip.Unpushed, tip.Ref)
 			}
-			if !hasOriginBranch(dir, t.Branch) {
+			if tip.Note != "" {
+				note = tip.Note
+			} else if !hasOriginBranch(dir, t.Branch) {
 				note = fmt.Sprintf("branch %s removed (no commits of its own)", t.Branch)
 			}
 		}
@@ -582,30 +586,94 @@ func hasOriginBranch(dir, branch string) bool {
 	return err == nil
 }
 
-// branchUnpushed counts the commits of branch, in the repository at dir,
-// that are not reachable from origin, and returns the ref it compared
-// against: origin's own branch of the same name when there is one, else
-// origin's default branch. This checks refs/remotes/origin/<branch>
-// directly, not branch's own @{upstream}: branch.create makes a branch with
-// `git branch NAME origin/<default>`, which git's autoSetupMerge tracks
-// against the default branch by itself, so @{upstream} is never empty even
-// for a branch nothing has ever pushed under its own name.
-func branchUnpushed(dir, branch string) (n int, ref string, err error) {
-	if hasOriginBranch(dir, branch) {
-		ref = "origin/" + branch
-	} else {
-		def, err := defaultRemoteBranch(dir)
-		if err != nil {
-			return 0, "", err
-		}
-		ref = "origin/" + def
+// pushedTip is what [branchOnOrigin] found out about a branch.
+type pushedTip struct {
+	// Unpushed is the number of commits of the branch that are not on Ref.
+	// It is 0 when the branch is safe by any test.
+	Unpushed int
+	// Ref is the ref the count was made against.
+	Ref string
+	// Note says which test passed, when it was not the plain count.
+	Note string
+}
+
+// branchOnOrigin tells whether every commit of branch, in the repository at
+// dir, is already on origin. It stops at the first test that passes:
+//
+//  1. The branch has no commits that are not reachable from origin's branch
+//     of the same name, else from origin's default branch. This checks
+//     refs/remotes/origin/<branch> directly, not branch's own @{upstream}:
+//     branch.create makes a branch with `git branch NAME origin/<default>`,
+//     which git's autoSetupMerge tracks against the default branch by
+//     itself, so @{upstream} is never empty even for a branch nothing has
+//     ever pushed under its own name.
+//  2. The tip of branch is an ancestor of origin's default branch.
+//  3. The tip of branch is, or is an ancestor of, a value that
+//     refs/remotes/origin/<branch> has held. This is the case of a remote
+//     that rewrote or deleted the branch after a merge. A ref with no
+//     reflog skips this test.
+//
+// It does not prune: a pruned ref takes its reflog, which is the evidence
+// for test 3.
+func branchOnOrigin(dir, branch string) (pushedTip, error) {
+	var res pushedTip
+	def, defErr := defaultRemoteBranch(dir)
+	hasRef := hasOriginBranch(dir, branch)
+	switch {
+	case hasRef:
+		res.Ref = "origin/" + branch
+	case defErr != nil:
+		return pushedTip{}, defErr
+	default:
+		res.Ref = "origin/" + def
 	}
-	countOut, err := runGit(dir, "rev-list", "--count", branch, "^"+ref)
+	countOut, err := runGit(dir, "rev-list", "--count", branch, "^"+res.Ref)
 	if err != nil {
-		return 0, ref, err
+		return pushedTip{}, err
 	}
-	n, err = strconv.Atoi(strings.TrimSpace(countOut))
-	return n, ref, err
+	res.Unpushed, err = strconv.Atoi(strings.TrimSpace(countOut))
+	if err != nil || res.Unpushed == 0 {
+		return res, err
+	}
+
+	tip, err := runGit(dir, "rev-parse", "--verify", "refs/heads/"+branch)
+	if err != nil {
+		return pushedTip{}, err
+	}
+	tip = strings.TrimSpace(tip)
+	if defErr == nil && isAncestor(dir, tip, "refs/remotes/origin/"+def) {
+		res.Unpushed = 0
+		res.Note = fmt.Sprintf("branch %s removed (tip on origin/%s)", branch, def)
+		return res, nil
+	}
+	if hasRef {
+		out, err := runGit(dir, "reflog", "show", "--format=%H", "refs/remotes/origin/"+branch)
+		if err == nil {
+			for i, held := range strings.Fields(out) {
+				if isAncestor(dir, tip, held) {
+					res.Unpushed = 0
+					res.Note = fmt.Sprintf("branch %s removed (tip %s was on origin/%s at @{%d})", branch, tipAbbrev(tip), branch, i)
+					return res, nil
+				}
+			}
+		}
+	}
+	return res, nil
+}
+
+// isAncestor reports whether commit is, or is an ancestor of, rev in the
+// repository at dir.
+func isAncestor(dir, commit, rev string) bool {
+	_, err := exec.Command("git", "-C", dir, "merge-base", "--is-ancestor", commit, rev).Output()
+	return err == nil
+}
+
+// tipAbbrev returns the first ten characters of a commit hash.
+func tipAbbrev(h string) string {
+	if len(h) > 10 {
+		return h[:10]
+	}
+	return h
 }
 
 // agentsClose closes every session that session.spawned recorded for the
