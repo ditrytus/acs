@@ -45,6 +45,11 @@ task is the third kind.
   relative to that level's own directory, or the path that its own
   `prompt:` field names.
 
+The task-scope base text (`base/task-agent.md`) carries a found-work rule
+that defers to the profile: a task-scope role reports found work the way
+the profile's prose says. When the profile has no such rule, the role
+creates the task.
+
 A level's own file is optional. `acs prompt` skips it in silence if it is
 not there. Two levels are different. An explicit `prompt:` path is a
 deliberate claim that the file is there, so it must exist. The last level
