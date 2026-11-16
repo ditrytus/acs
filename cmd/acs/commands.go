@@ -125,11 +125,12 @@ func runStart(dir string, args []string) error {
 	fs := newFlags("start")
 	mode := fs.String("permission-mode", "", "permission mode for the session (default "+board.DefaultPermissionMode()+"; known: "+strings.Join(board.PermissionModes(), ", ")+")")
 	forceNew := fs.Bool("force-new", false, "start a session although the log shows one is live (for one that hangs)")
+	handoff := fs.Duration("handoff-timeout", board.DefaultHandoffTimeout, "how long to wait for the live session's handoff note before it is replaced; 0 asks for none")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
 	}
-	if err := exactly(1, pos, "acs start TYPE [--permission-mode MODE] [--force-new]"); err != nil {
+	if err := exactly(1, pos, "acs start TYPE [--permission-mode MODE] [--force-new] [--handoff-timeout DURATION]"); err != nil {
 		return err
 	}
 	p, a, err := loadWithActor(dir)
@@ -140,6 +141,7 @@ func runStart(dir string, args []string) error {
 	if err != nil {
 		return err
 	}
+	p.HandoffTimeout = *handoff
 	res, err := p.Start(context.Background(), a, backend, pos[0], *mode, *forceNew)
 	if err != nil {
 		return err
@@ -660,11 +662,12 @@ func runSpawn(dir string, args []string) error {
 	cwd := fs.String("cwd", "", "the directory to start the session in (default: the owner's own cwd mode decides it)")
 	mode := fs.String("permission-mode", "", "permission mode for the session (default "+board.DefaultPermissionMode()+"; known: "+strings.Join(board.PermissionModes(), ", ")+")")
 	forceNew := fs.Bool("force-new", false, "start a session although the log shows one is live (humans only, for a session that hangs)")
+	handoff := fs.Duration("handoff-timeout", board.DefaultHandoffTimeout, "how long to wait for the live session's handoff note before it is replaced; 0 asks for none")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
 	}
-	if err := exactly(1, pos, "acs spawn ID [--cwd DIR] [--permission-mode MODE] [--force-new]"); err != nil {
+	if err := exactly(1, pos, "acs spawn ID [--cwd DIR] [--permission-mode MODE] [--force-new] [--handoff-timeout DURATION]"); err != nil {
 		return err
 	}
 	p, a, err := loadWithActor(dir)
@@ -687,6 +690,7 @@ func runSpawn(dir string, args []string) error {
 	if err != nil {
 		return err
 	}
+	p.HandoffTimeout = *handoff
 	res, err := p.Spawn(context.Background(), a, backend, t, spawnCwd, *mode, *forceNew)
 	if err != nil {
 		return err

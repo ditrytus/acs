@@ -307,6 +307,12 @@ export class Project {
     return this.recordHook('stop', 'Stop', agent, task, 0);
   }
 
+  // recordWaiting sends the hook of a session of agent on a task that waits
+  // for a human in its own window.
+  recordWaiting(agent: string, task: string): Promise<void> {
+    return this.recordHook('waiting', 'Notification', agent, task, 0, { notification_type: 'permission_prompt', message: 'waiting' });
+  }
+
   // recordSessionEnd sends the hook of the end of the session of agent on a
   // task, for the reason.
   recordSessionEnd(agent: string, task: string, reason: string): Promise<void> {
@@ -327,6 +333,19 @@ export class Project {
       const sends = (await this.cmuxCalls()).filter(([command]) => command === 'send');
       if (sends.length > 0) {
         await this.recordTurnStart(agent, task, sends[0].at(-1)!.replace(/\\n$/, ''));
+        return;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  }
+
+  // answerHandoff waits for a message that is typed into a cmux tab, and then
+  // ends the turn of the session of agent on the task, as a session does that
+  // writes a handoff note. It stops when finished says so.
+  async answerHandoff(agent: string, task: string, finished: () => boolean): Promise<void> {
+    while (!finished()) {
+      if ((await this.cmuxCalls()).some(([command]) => command === 'send')) {
+        await this.recordTurnStop(agent, task);
         return;
       }
       await new Promise((resolve) => setTimeout(resolve, 100));

@@ -87,3 +87,27 @@ Feature: cmux workspaces and tabs
     And cmux has a second tab named "developer" in the task's workspace
     When the coordinator wakes the developer by sending the task back
     Then the wake is refused and the history names both tabs
+
+  Scenario: a forced spawn asks the live session for a handoff note
+    Given a task "Handoff" in in-development with a developer session that is alive
+    When the human runs acs spawn on it with --force-new and --handoff-timeout 30s
+    Then the fake cmux received one send to that session's tab that names "handoff:" and the task
+    And the replacement does not start before a session.stopped of that session is logged
+    When a handoff: note and then a session.stopped of that session are logged
+    Then the replacement starts, and its first message names the note's sequence
+
+  Scenario: no handoff note within the timeout
+    Given a task "Silent" in in-development with a developer session that is alive
+    When the human runs acs spawn on it with --force-new and --handoff-timeout 1s
+    Then the replacement starts after the timeout, and its first message says that no handoff note came
+
+  Scenario: a session blocked on a prompt counts as ended
+    Given a task "Watching" in in-development with a developer session that is alive
+    When the human runs acs spawn on it with --force-new and --handoff-timeout 30s
+    And a session.waiting of that session is logged after the request
+    Then the replacement starts
+
+  Scenario: a session whose harness is gone is not asked
+    Given a task "Gone" in in-development with a developer session whose process is gone
+    When the human runs acs spawn on it with --force-new
+    Then the fake cmux received no send, and the replacement starts at once
