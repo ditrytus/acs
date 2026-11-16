@@ -125,6 +125,14 @@ printing the note again: `Note: as for STATUS (WORKFLOW) above.` The
 transitions above the note stay in each entry, one set for each workflow,
 since these are not the same.
 
+Two workflows can generate the same entry for a status: the same text
+after the heading, and the same note. The prompt then holds one entry,
+under a heading that names both workflows: `### awaiting-decision
+(delivery, operations)`. Two entries that differ stay apart, one for each
+workflow. The entry of the decision interrupt tells an agent that, when
+its question asks the human to move the task, the human answers first,
+which returns the task, and then moves it.
+
 ## Frontmatter
 
 Every prose file this page names can double as something else — a wiki

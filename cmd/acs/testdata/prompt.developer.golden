@@ -68,7 +68,7 @@ Owner: developer.
 - abandon, to dropped, open to human
 
 ### awaiting-decision (delivery)
-This is the decision interrupt. A task returns from it on its own, or with `acs answer`.
+This is the decision interrupt. A task returns from it on its own, or with `acs answer`. When your question asks the human to move the task, say that they answer first, which returns the task, and then move it.
 No transition leaves this status.
 
 ### awaiting-task (delivery)

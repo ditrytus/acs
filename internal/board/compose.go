@@ -125,6 +125,12 @@ func (p *Project) composeParts(role string, refs []profile.StatusRef) ([]Compose
 	}
 
 	noteShownAt := map[string]string{}
+	type shownEntry struct {
+		part      int
+		body      string
+		workflows []string
+	}
+	shownEntries := map[string][]*shownEntry{}
 	for _, ref := range refs {
 		entry, err := p.Profile.StatusEntry(ref.Workflow, ref.Status)
 		if err != nil {
@@ -134,6 +140,26 @@ func (p *Project) composeParts(role string, refs []profile.StatusRef) ([]Compose
 		if err != nil {
 			return nil, err
 		}
+		_, body, _ := strings.Cut(entry, "\n")
+		body = strings.TrimRight(body, "\n") + "\n\n" + note
+
+		merged := false
+		for _, s := range shownEntries[ref.Status] {
+			if s.body != body {
+				continue
+			}
+			s.workflows = append(s.workflows, ref.Workflow)
+			label := fmt.Sprintf("%s (%s)", ref.Status, strings.Join(s.workflows, ", "))
+			parts[s.part].Name = label
+			_, rest, _ := strings.Cut(parts[s.part].Text, "\n")
+			parts[s.part].Text = "### " + label + "\n" + rest
+			merged = true
+			break
+		}
+		if merged {
+			continue
+		}
+
 		if ok {
 			if first, dup := noteShownAt[ref.Status]; dup {
 				note = fmt.Sprintf("Note: as for %s (%s) above.", ref.Status, first)
@@ -142,6 +168,9 @@ func (p *Project) composeParts(role string, refs []profile.StatusRef) ([]Compose
 			}
 			entry = strings.TrimRight(entry, "\n") + "\n\n" + note
 		}
+		shownEntries[ref.Status] = append(shownEntries[ref.Status], &shownEntry{
+			part: len(parts), body: body, workflows: []string{ref.Workflow},
+		})
 		addPart(fmt.Sprintf("%s (%s)", ref.Status, ref.Workflow), entry)
 	}
 

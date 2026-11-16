@@ -8,6 +8,12 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-11-16) — ACS-225: the composed prompt says each generated entry once
+
+A status entry that two workflows generate with the same text now appears once, under a heading that names both: `### awaiting-decision (delivery, operations)`. Entries that differ keep one block for each workflow. The decision interrupt's entry now says: when your question asks the human to move the task, they answer first, which returns the task, and then move it. `acs prompt --diff` shows a merged heading as one removed part and one added part.
+
+Adopt: a project that copied the answer-first sentence into its own prose retires it.
+
 ## PLACEHOLDER_VERSION (2026-11-04) — ACS-220: branch.create keeps the remote-tracking branch of a task that is not done
 
 `branch.create` fetches `origin` and prunes the remote-tracking branches that `origin` deleted, except the branch of a task that is not in a final status. Its `action.ran` note names each ref it kept. `worktree.remove` says "(on origin/main; origin/X is gone)" for a branch whose own ref is gone and whose commits are on `origin`'s default branch.

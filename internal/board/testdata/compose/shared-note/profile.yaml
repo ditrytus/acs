@@ -31,4 +31,4 @@ workflows:
       done:    {category: done,   final: true}
     transitions:
       start:  {from: new, to: blocked, restrict: dev}
-      finish: {from: blocked, to: done, restrict: human}
+      close:  {from: blocked, to: done, restrict: human}

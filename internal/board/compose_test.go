@@ -163,3 +163,68 @@ func TestComposePromptUnknownPlaceholder(t *testing.T) {
 		t.Errorf("a known placeholder must be filled in: got = %q, err = %v", got, err)
 	}
 }
+
+// TestComposePromptMergesIdenticalInterruptEntries proves that two
+// workflows that generate the same entry for a status share one block under
+// a heading that names both, and that no status heading appears twice.
+func TestComposePromptMergesIdenticalInterruptEntries(t *testing.T) {
+	p := newProject(t, "testdata/compose/merge-entries/profile.yaml")
+	c, err := p.ComposePrompt("developer", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, h := range []string{"### awaiting-decision (delivery, operations)", "### awaiting-task (delivery, operations)"} {
+		if n := strings.Count(c.Text, h); n != 1 {
+			t.Errorf("heading %q appears %d times, want 1:\n%s", h, n, c.Text)
+		}
+	}
+	seen := map[string]bool{}
+	for _, line := range strings.Split(c.Text, "\n") {
+		if !strings.HasPrefix(line, "### ") {
+			continue
+		}
+		if seen[line] {
+			t.Errorf("heading %q appears twice", line)
+		}
+		seen[line] = true
+	}
+	parts, err := p.ComposePromptParts("developer", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, pt := range parts {
+		if strings.HasPrefix(pt.Name, "awaiting-") && !strings.HasSuffix(pt.Name, "(delivery, operations)") {
+			t.Errorf("part name %q does not name both workflows", pt.Name)
+		}
+	}
+}
+
+// TestComposePromptKeepsDifferingEntriesApart proves that two workflows
+// whose entries for one status differ keep two blocks.
+func TestComposePromptKeepsDifferingEntriesApart(t *testing.T) {
+	p := newProject(t, "testdata/compose/merge-entries/profile.yaml")
+	c, err := p.ComposePrompt("coordinator", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, h := range []string{"### new (delivery)", "### new (operations)"} {
+		if n := strings.Count(c.Text, h); n != 1 {
+			t.Errorf("heading %q appears %d times, want 1:\n%s", h, n, c.Text)
+		}
+	}
+}
+
+// TestComposePromptSaysAnswerFirstOnce proves that the decision interrupt's
+// text says that the human answers first and then moves the task, once in
+// the whole prompt.
+func TestComposePromptSaysAnswerFirstOnce(t *testing.T) {
+	p := newProject(t, "testdata/compose/merge-entries/profile.yaml")
+	c, err := p.ComposePrompt("developer", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const sentence = "When your question asks the human to move the task, say that they answer first, which returns the task, and then move it."
+	if n := strings.Count(c.Text, sentence); n != 1 {
+		t.Errorf("the answer-first sentence appears %d times, want 1:\n%s", n, c.Text)
+	}
+}
