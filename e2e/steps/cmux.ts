@@ -162,7 +162,9 @@ When('the coordinator finishes the task', async ({ world }) => {
 
 When('the reviewer sends the task back', async ({ world }) => {
   await rememberTabs(world);
-  await world.project.acsAsSession('reviewer', world.current, 'move', world.current, 'in-development');
+  let finished = false;
+  const pending = world.project.acsAsSession('reviewer', world.current, 'move', world.current, 'in-development').finally(() => (finished = true));
+  await Promise.all([pending, world.project.answerHandoff('developer', world.current, () => finished)]);
 });
 
 When('the human runs acs start', async ({ world }) => {
@@ -344,7 +346,9 @@ Given('a task {string} in rollout whose developer session closed and whose deplo
   await world.project.useFakeCmux();
   await startTask(world, title);
   await world.project.recordSessionStart('developer', world.current, world.project.runProcess());
-  await world.project.acsAs('coordinator', world.current, 'move', world.current, 'rollout');
+  let finished = false;
+  const moved = world.project.acsAs('coordinator', world.current, 'move', world.current, 'rollout').finally(() => (finished = true));
+  await Promise.all([moved, world.project.answerHandoff('developer', world.current, () => finished)]);
   await world.project.recordSessionStart('deployer', world.current, world.project.runProcess());
   await world.project.recordTurnStart('deployer', world.current, 'go');
 });

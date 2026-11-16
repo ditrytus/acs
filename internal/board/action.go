@@ -772,7 +772,13 @@ func (p *Project) agentsClose(a Actor, t *Task) (ActionRan, []actionExtra, error
 		if err != nil {
 			return ActionRan{}, extra, err
 		}
-		result, err := b.Close(context.Background(), sess.Ref, taskPlace(t, sess.Agent))
+		place := taskPlace(t, sess.Agent)
+		if hook := lastHookWithProcess(t.Events, sess.Agent); hook != nil && hook.state != "ended" && !p.harnessGone(hook) {
+			if _, err := p.requestHandoff(context.Background(), b, sess.Ref, place, sess.Agent, t.ID, p.HandoffTimeout); err != nil {
+				return ActionRan{}, extra, err
+			}
+		}
+		result, err := b.Close(context.Background(), sess.Ref, place)
 		if err != nil {
 			return ActionRan{}, extra, fmt.Errorf("closing %s's session (%s %s): %w", sess.Agent, sess.Backend, sess.Ref, err)
 		}

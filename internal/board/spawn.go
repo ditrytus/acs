@@ -832,6 +832,16 @@ func (p *Project) decideAndSpawn(ctx context.Context, a Actor, b Backend, t *Tas
 	}
 
 	var d sessionDecision
+	if forceNew {
+		line, err := p.handoffBeforeReplace(ctx, b, s, t, plan)
+		if err != nil {
+			return SpawnResult{}, err
+		}
+		if line != "" {
+			plan.Message += "\n\n" + line
+			res.Plan = plan
+		}
+	}
 	if !forceNew {
 		var events []eventlog.Event
 		if task, err := s.Task(t.ID); err == nil {
@@ -866,6 +876,39 @@ func (p *Project) decideAndSpawn(ctx context.Context, a Actor, b Backend, t *Tas
 	}
 
 	return p.startOrRevive(ctx, a, b, t.ID, plan, s, d, restoredMessage+" "+wakePointer(t.ID, t.Status), res)
+}
+
+// handoffBeforeReplace asks the live session of plan's agent on t for a
+// handoff note, for a forced spawn that replaces it, and returns the line
+// that the replacement's first message carries: "" when no request went out
+// (no live session, no way to type into it, or a zero timeout).
+func (p *Project) handoffBeforeReplace(ctx context.Context, b Backend, s *State, t *Task, plan SpawnPlan) (string, error) {
+	if _, ok := b.(Waker); !ok || p.HandoffTimeout <= 0 {
+		return "", nil
+	}
+	task, err := s.Task(t.ID)
+	if err != nil {
+		return "", nil
+	}
+	d := p.decide(append(slices.Clone(task.Events), pendingEvents(t)...), plan.Agent)
+	if d.Kind != sessionAlive {
+		return "", nil
+	}
+	ref := d.Ref
+	if ref == "" {
+		var err error
+		if ref, _, err = b.Find(ctx, plan.Place); err != nil {
+			return "", fmt.Errorf("looking for an existing session: %w", err)
+		}
+	}
+	if ref == "" {
+		return "", nil
+	}
+	r, err := p.requestHandoff(ctx, b, ref, plan.Place, plan.Agent, t.ID, p.HandoffTimeout)
+	if err != nil || !r.Asked {
+		return "", err
+	}
+	return handoffLine(t.ID, r, p.HandoffTimeout), nil
 }
 
 // pendingEvents returns the events that an earlier action of the move

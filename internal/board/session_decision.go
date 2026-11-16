@@ -262,6 +262,11 @@ func (p *Project) retireDead(ctx context.Context, a Actor, b Backend, subject st
 	var done []closed
 	position := 0
 	seen := map[string]bool{}
+	if subject != "" && d.Ref != "" && d.Hook != nil && d.Hook.pid > 0 && !p.harnessGone(d.Hook) {
+		if _, err := p.requestHandoff(ctx, b, d.Ref, plan.Place, plan.Agent, subject, p.HandoffTimeout); err != nil {
+			return 0, err
+		}
+	}
 	if placer, ok := b.(Placer); ok {
 		titled, err := placer.Titled(ctx, plan.Place)
 		if err != nil {
