@@ -13,9 +13,10 @@ changed.
 A status entry that two workflows generate with the same text now appears once, under a heading that names both: `### awaiting-decision (delivery, operations)`. Entries that differ keep one block for each workflow. The decision interrupt's entry now says: when your question asks the human to move the task, they answer first, which returns the task, and then move it. `acs prompt --diff` shows a merged heading as one removed part and one added part.
 
 Adopt: a project that copied the answer-first sentence into its own prose retires it.
+
 ## PLACEHOLDER_VERSION (2026-11-16) — ACS-222: the engine asks a live session for a handoff note before it replaces or closes it
 
-In cmux, `acs spawn --force-new`, the `agents.close` action and the close of a dead session whose harness still runs first type one message into the live session: write a `handoff:` note on the task, then end the turn. The engine waits for a `session.stopped` or `session.waiting` of that session, up to `--handoff-timeout` (default `2m`; `0` sends nothing), and the replacement's first message names the note's sequence or says that none came. `acs start` accepts the flag and sends no request.
+In cmux, `acs spawn --force-new`, the `agents.close` action and the close of a dead session whose harness still runs first type one message into the live session: write a `handoff:` note on the task, then end the turn. Every entry point that loads the project asks, and `agents.close` asks all live sessions at once. The engine waits for a `session.stopped` or `session.waiting` (blocked on a prompt) of that session, up to `--handoff-timeout` (default `2m`; `0` sends nothing), and the replacement's first message names the note's sequence or says that none came. `acs start` accepts the flag and sends no request.
 
 Adopt: nothing.
 
