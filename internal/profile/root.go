@@ -401,6 +401,8 @@ func (p *Profile) StatusEntry(wname, sname string) (string, error) {
 	var b strings.Builder
 	fmt.Fprintf(&b, "### %s (%s)\n", sname, wname)
 	switch {
+	case st.Interrupt == "decision":
+		b.WriteString("This is the decision interrupt. A task returns from it on its own, or with `acs answer`. When your question asks the human to move the task, say that they answer first, which returns the task, and then move it.\n")
 	case st.Interrupt != "":
 		fmt.Fprintf(&b, "This is the %s interrupt. A task returns from it on its own, or with `acs answer`.\n", st.Interrupt)
 	case st.Final:

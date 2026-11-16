@@ -1,0 +1,38 @@
+# Fixture for the merge tests of the composed prompt: two workflows, delivery
+# and operations. Both declare the interrupts awaiting-decision and
+# awaiting-task with the same text. The status "new" has different
+# transitions in each workflow, so its two entries stay apart.
+
+profile: merge-entries
+description: two workflows that generate the same interrupt entries
+
+agents:
+  developer: {model: sonnet}
+
+task_types:
+  feature: delivery
+  chore: operations
+
+workflows:
+  delivery:
+    initial: new
+    statuses:
+      new:               {category: todo,   owner: developer}
+      working:           {category: active, owner: developer}
+      awaiting-decision: {category: frozen, interrupt: decision}
+      awaiting-task:     {category: frozen, interrupt: task}
+      done:              {category: done,   final: true}
+    transitions:
+      start:  {from: new, to: working, restrict: developer}
+      finish: {from: working, to: done, restrict: developer}
+  operations:
+    initial: new
+    statuses:
+      new:               {category: todo,   owner: developer}
+      working:           {category: active, owner: developer}
+      awaiting-decision: {category: frozen, interrupt: decision}
+      awaiting-task:     {category: frozen, interrupt: task}
+      done:              {category: done,   final: true}
+    transitions:
+      begin:  {from: new, to: working, restrict: developer}
+      finish: {from: working, to: done, restrict: developer}
