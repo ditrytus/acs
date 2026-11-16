@@ -255,7 +255,8 @@ type Project struct {
 
 	// HandoffTimeout is how long acs waits for a live session to answer a
 	// request for a handoff note before it replaces or closes the session.
-	// Zero sends no request. The CLI sets [DefaultHandoffTimeout].
+	// Zero sends no request. [Load] sets [DefaultHandoffTimeout], so every
+	// entry point that loads a project asks.
 	HandoffTimeout time.Duration
 
 	// wakeConfirmTimeout overrides [WakeConfirmTimeout] for agent.spawn's
@@ -395,10 +396,11 @@ func Load(root string) (*Project, error) {
 		return nil, err
 	}
 	return &Project{
-		Root:    root,
-		Config:  cfg,
-		Profile: prof,
-		Log:     eventlog.Open(filepath.Join(root, LogFile)),
+		Root:           root,
+		Config:         cfg,
+		Profile:        prof,
+		Log:            eventlog.Open(filepath.Join(root, LogFile)),
+		HandoffTimeout: DefaultHandoffTimeout,
 	}, nil
 }
 

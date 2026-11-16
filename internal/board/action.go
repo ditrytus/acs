@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -761,6 +762,7 @@ func tipAbbrev(h string) string {
 // underneath.
 func (p *Project) agentsClose(a Actor, t *Task) (ActionRan, []actionExtra, error) {
 	var extra []actionExtra
+	p.requestHandoffs(a, t)
 	for _, sess := range t.Sessions {
 		if sess.Closed {
 			continue
@@ -772,19 +774,40 @@ func (p *Project) agentsClose(a Actor, t *Task) (ActionRan, []actionExtra, error
 		if err != nil {
 			return ActionRan{}, extra, err
 		}
-		place := taskPlace(t, sess.Agent)
-		if hook := lastHookWithProcess(t.Events, sess.Agent); hook != nil && hook.state != "ended" && !p.harnessGone(hook) {
-			if _, err := p.requestHandoff(context.Background(), b, sess.Ref, place, sess.Agent, t.ID, p.HandoffTimeout); err != nil {
-				return ActionRan{}, extra, err
-			}
-		}
-		result, err := b.Close(context.Background(), sess.Ref, place)
+		result, err := b.Close(context.Background(), sess.Ref, taskPlace(t, sess.Agent))
 		if err != nil {
 			return ActionRan{}, extra, fmt.Errorf("closing %s's session (%s %s): %w", sess.Agent, sess.Backend, sess.Ref, err)
 		}
 		extra = append(extra, actionExtra{Type: TypeSessionClosed, Data: SessionClosed{Backend: sess.Backend, Ref: sess.Ref, Result: result}})
 	}
 	return ActionRan{}, extra, nil
+}
+
+// requestHandoffs asks every live session of t that [Project.agentsClose]
+// will close for a handoff note, all at once, so that the wait is one
+// timeout and not one for each session. A session that it cannot ask is
+// skipped: the close, and its own errors, follow.
+func (p *Project) requestHandoffs(a Actor, t *Task) {
+	var wg sync.WaitGroup
+	for _, sess := range t.Sessions {
+		if sess.Closed || (a.Session != "" && sess.Agent == a.Name) {
+			continue
+		}
+		hook := lastHookWithProcess(t.Events, sess.Agent)
+		if hook == nil || hook.state == "ended" || p.harnessGone(hook) {
+			continue
+		}
+		b, err := p.resolveBackend(sess.Backend)
+		if err != nil {
+			continue
+		}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, _ = p.requestHandoff(context.Background(), b, sess.Ref, taskPlace(t, sess.Agent), sess.Agent, t.ID, p.HandoffTimeout)
+		}()
+	}
+	wg.Wait()
 }
 
 // resolveBackend returns the [Backend] named name, for [Project.agentsClose]:

@@ -10,8 +10,8 @@ import (
 )
 
 // DefaultHandoffTimeout is how long acs waits for a live session to end its
-// turn after the request for a handoff note, when the caller sets no other
-// time. A [Project] with a zero HandoffTimeout never asks.
+// turn after the request for a handoff note. [Load] gives it to every
+// project; a [Project] with a zero HandoffTimeout never asks.
 const DefaultHandoffTimeout = 2 * time.Minute
 
 // handoffPrefix starts the text of a handoff note.
@@ -28,7 +28,7 @@ type handoffResult struct {
 
 // handoffRequest is the message that asks a session for a handoff note.
 func handoffRequest(task string) string {
-	return fmt.Sprintf("acs will replace this session. Write a %s note on %s now: what is in flight, what was tried and failed, what comes next, pointers not copies, no secret. Then end your turn.", handoffPrefix, task)
+	return fmt.Sprintf("acs is about to end this session. Write a %s note on %s now: what is in flight, what was tried and failed, what comes next, pointers not copies, no secret. Then end your turn.", handoffPrefix, task)
 }
 
 // handoffLine is the sentence for the first message of a replacement
@@ -43,9 +43,10 @@ func handoffLine(task string, r handoffResult, timeout time.Duration) string {
 // requestHandoff asks the session that ref names at place for a handoff
 // note on task, then waits up to timeout for the end of its turn: a
 // session.stopped or a session.waiting of agent on task after the request.
-// A session that watches ends its turn by arming a wait, which the log
-// records as session.waiting, and its Stop hook refuses a plain stop, so
-// both events count.
+// A session that watches may stop only while a wait is armed, and the log
+// then records session.stopped. A session.waiting means the session is
+// blocked on a prompt in its own window and makes no progress, so it ends
+// the wait too.
 //
 // It asks nothing, and returns a zero result, when timeout is zero, when b
 // cannot type into a session (it is not a [Waker]), or when the request fails:

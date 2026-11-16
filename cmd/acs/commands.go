@@ -34,7 +34,6 @@ func loadWithActor(dir string) (*board.Project, board.Actor, error) {
 	if err != nil {
 		return nil, board.Actor{}, err
 	}
-	p.HandoffTimeout = board.DefaultHandoffTimeout
 	a, err := board.DetectActor(p.Profile, os.Getenv)
 	return p, a, err
 }

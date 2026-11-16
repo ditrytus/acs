@@ -101,7 +101,7 @@ Feature: cmux workspaces and tabs
     When the human runs acs spawn on it with --force-new and --handoff-timeout 1s
     Then the replacement starts after the timeout, and its first message says that no handoff note came
 
-  Scenario: a watching session that arms a wait counts as ended
+  Scenario: a session blocked on a prompt counts as ended
     Given a task "Watching" in in-development with a developer session that is alive
     When the human runs acs spawn on it with --force-new and --handoff-timeout 30s
     And a session.waiting of that session is logged after the request

@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -154,4 +155,61 @@ func TestRetireDeadAsksForAHandoffBeforeItCloses(t *testing.T) {
 	if !b.wakeCalled || !slices.Contains(b.calls, "close:workspace:9") {
 		t.Errorf("wake = %v, calls = %v, want a request and then a close", b.wakeCalled, b.calls)
 	}
+}
+
+func TestLoadGivesTheDefaultHandoffTimeout(t *testing.T) {
+	p := spawnProject(t)
+	loaded, err := Load(p.Root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loaded.HandoffTimeout != DefaultHandoffTimeout {
+		t.Errorf("HandoffTimeout = %v, want %v on every path that loads a project", loaded.HandoffTimeout, DefaultHandoffTimeout)
+	}
+}
+
+func TestAgentsCloseAsksAllLiveSessionsAtOnce(t *testing.T) {
+	p := closeProject(t)
+	p.HandoffTimeout = 5 * time.Second
+	task := mustCreate(t, p, "work")
+	started := time.Now().Add(-time.Hour)
+	p.processStartTimeFunc = fakeProcessTable(map[int]time.Time{4242: started})
+	for _, agent := range []string{"developer", "reviewer"} {
+		recordTestSession(t, p, task.ID, agent, "n-"+agent, "fake", "ref-"+agent)
+		injectEvent(t, p, agent, TypeSessionStarted, task.ID, SessionStarted{SessionID: "s-" + agent, PID: 4242, PIDStarted: started})
+	}
+	recordTestSession(t, p, task.ID, "deployer", "n-deploy", "fake", "ref-deploy")
+
+	var asked atomic.Int32
+	fb := &concurrentWaker{fakeBackend: fakeBackend{name: "fake", closeResult: CloseClosed}}
+	fb.onWake = func() {
+		asked.Add(1)
+		for asked.Load() < 2 {
+			time.Sleep(10 * time.Millisecond)
+		}
+		for _, agent := range []string{"developer", "reviewer"} {
+			injectEvent(t, p, agent, TypeSessionStopped, task.ID, SessionStopped{SessionID: "s-" + agent})
+		}
+	}
+	p.backendByName = func(string) (Backend, error) { return fb, nil }
+
+	start := time.Now()
+	if _, err := p.MoveTask(Actor{Name: "deployer", Session: "sess-deploy"}, Move{ID: task.ID, To: "done"}); err != nil {
+		t.Fatal(err)
+	}
+	if asked.Load() != 2 || time.Since(start) > 4*time.Second {
+		t.Errorf("asked = %d in %v, want both sessions asked at once", asked.Load(), time.Since(start))
+	}
+}
+
+// concurrentWaker is a [fakeBackend] whose Wake is safe to call from several
+// goroutines at once.
+type concurrentWaker struct {
+	fakeBackend
+	onWake func()
+}
+
+func (c *concurrentWaker) Wake(context.Context, string, Place, string) error {
+	c.onWake()
+	return nil
 }
