@@ -31,7 +31,8 @@ When `acs show` lists tasks under after, your task finishes once they have
 finished; the board holds the move, you need not wait for them to work.
 
 If you find work that your task does not need, do not do it yourself:
-create a task for it, and say why.
+report it the way your profile says, and say why. When your profile says
+nothing about found work, create a task for it.
 
 When a move you tried is refused and you cannot fix it, ask, and name
 the exact command that a human must run.

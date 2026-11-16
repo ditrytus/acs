@@ -40,6 +40,9 @@ task is the third kind.
   `base/project-agent.md`, inside the root. The coordinator has none of
   its own here. It is a kind of one, not a kind that more than one agent
   type can be.
+- The base text's found-work rule defers to the profile: a role reports
+  found work the way the profile's prose says. When the profile has no
+  such rule, the role creates the task.
 - Then, for each level of the chain, root to leaf, that declares the
   agent type, that level's own prose file appends: `agents/NAME.md`,
   relative to that level's own directory, or the path that its own
