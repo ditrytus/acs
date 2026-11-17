@@ -63,6 +63,10 @@ type sessionDecision struct {
 	// one is alive when a process check decided it, for example "process
 	// 1234" or "found by name".
 	Reason string
+
+	// handedOff is set when the caller already asked this session for a
+	// handoff note, so [Project.retireDead] does not ask again.
+	handedOff bool
 }
 
 // startedAt returns when hs last came up: its latest session.started
@@ -262,7 +266,7 @@ func (p *Project) retireDead(ctx context.Context, a Actor, b Backend, subject st
 	var done []closed
 	position := 0
 	seen := map[string]bool{}
-	if subject != "" && d.Ref != "" && d.Hook != nil && d.Hook.pid > 0 && !p.harnessGone(d.Hook) {
+	if subject != "" && !d.handedOff && d.Ref != "" && d.Hook != nil && d.Hook.pid > 0 && !p.harnessGone(d.Hook) {
 		if _, err := p.requestHandoff(ctx, b, d.Ref, plan.Place, plan.Agent, subject, p.HandoffTimeout); err != nil {
 			return 0, err
 		}

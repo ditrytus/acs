@@ -221,6 +221,14 @@ the resumed session sends no `session.started` within 30 seconds, acs
 closes its window and starts a fresh session. The result says `could not
 be resumed; started fresh`, and a task gets a note with the same words.
 
+`instance: new` starts a fresh session on every entry into the status. When
+the owner's session on the task is alive, acs first asks it for a handoff
+note, as `--force-new` does, and then closes it and records a
+`session.closed` event. When that session is dead, acs does not resume it.
+The result says `instance: new; the previous session was closed`. Only the
+session of the status's owner is closed: no other role's session on the
+task changes. `acs spawn` and the `agent.spawn` action follow this rule.
+
 `instance: reuse` keeps one effect: with no session in the log, `acs
 spawn` looks for a tab with the session's own place, for a session
 that a human started by hand. It starts nothing if it finds one, and

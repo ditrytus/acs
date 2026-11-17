@@ -59,6 +59,8 @@ workflows:
       send-back: {from: in-review, to: in-development, restrict: [coordinator, human], actions: [agent.spawn]}
       deploy:    {from: in-development, to: rollout, restrict: [coordinator, human], actions: [agents.close, agent.spawn]}
       finish:    {from: rollout, to: done, restrict: [coordinator, human], actions: [agents.close]}
+      retreat:   {from: rollout, to: in-review, restrict: [coordinator, human], actions: [agent.spawn]}
+      promote:   {from: in-review, to: rollout, restrict: [coordinator, human], actions: [agent.spawn]}
   worktrees:
     initial: new
     statuses:

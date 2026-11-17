@@ -1,0 +1,119 @@
+import { expect } from '@playwright/test';
+import { Given, When, Then } from '../support/fixtures.ts';
+import type { World } from '../support/fixtures.ts';
+
+// A TabsNoted holds the refs of the tabs of the task, by title, as they were
+// when a step noted them.
+type TabsNoted = Record<string, string[]>;
+
+async function tabsOfTask(world: World): Promise<TabsNoted> {
+  const tabs: TabsNoted = {};
+  const { workspaces } = await world.project.fakeCmux();
+  for (const w of workspaces) {
+    if (!w.title.includes(world.current)) continue;
+    for (const s of w.surfaces) (tabs[s.title] ??= []).push(s.ref);
+  }
+  return tabs;
+}
+
+async function noteTabs(world: World): Promise<void> {
+  world.noted.set('instance tabs', JSON.stringify(await tabsOfTask(world)));
+}
+
+function notedTabs(world: World): TabsNoted {
+  return JSON.parse(world.noted.get('instance tabs')!);
+}
+
+async function sendTargets(world: World): Promise<string[]> {
+  const sends = (await world.project.cmuxCalls()).filter(([command]) => command === 'send');
+  return sends.map((call) => call[call.indexOf('--surface') + 1]);
+}
+
+async function startInRollout(world: World, title: string): Promise<void> {
+  const id = await world.project.createTask(title, { type: 'session' });
+  world.remember(title, id);
+  await world.project.acsAs('coordinator', id, 'move', id, 'in-development');
+  await world.project.acsAs('coordinator', id, 'move', id, 'rollout');
+}
+
+async function liveSession(world: World, agent: string): Promise<void> {
+  await world.project.recordSessionStart(agent, world.current, world.project.runProcess());
+  await world.project.recordTurnStart(agent, world.current, 'go');
+}
+
+Given('a task {string} in rollout with a live deployer session', async ({ world }, title: string) => {
+  await startInRollout(world, title);
+  await liveSession(world, 'deployer');
+});
+
+Given("a task {string} in rollout whose deployer session's process is gone", async ({ world }, title: string) => {
+  await startInRollout(world, title);
+  const pid = world.project.runProcess();
+  await world.project.recordSessionStart('deployer', world.current, pid);
+  await world.project.killProcess(pid);
+});
+
+Given('a task {string} in in-review with a live reviewer session and a live deployer session', async ({ world }, title: string) => {
+  await startInRollout(world, title);
+  await liveSession(world, 'deployer');
+  await world.project.acsAs('coordinator', world.current, 'move', world.current, 'in-review');
+  await liveSession(world, 'reviewer');
+});
+
+When('the task moves out of rollout and back in, with agent.spawn on the move back', async ({ world }) => {
+  await world.project.acsAs('coordinator', world.current, 'move', world.current, 'in-review');
+  await noteTabs(world);
+  let finished = false;
+  const pending = world.project
+    .acsAs('coordinator', world.current, 'move', world.current, 'rollout')
+    .finally(() => (finished = true));
+  await Promise.all([pending, world.project.answerHandoff('deployer', world.current, () => finished)]);
+});
+
+When('the coordinator moves the task into rollout with agent.spawn', async ({ world }) => {
+  await noteTabs(world);
+  let finished = false;
+  const pending = world.project
+    .acsAs('coordinator', world.current, 'move', world.current, 'rollout')
+    .finally(() => (finished = true));
+  await Promise.all([pending, world.project.answerHandoff('deployer', world.current, () => finished)]);
+});
+
+When('the human runs acs spawn on the task for the deployer', async ({ world }) => {
+  await noteTabs(world);
+  let finished = false;
+  const pending = world.project
+    .acs('spawn', world.current, '--handoff-timeout', '10s')
+    .finally(() => (finished = true));
+  await Promise.all([pending, world.project.answerHandoff('deployer', world.current, () => finished)]);
+});
+
+Then('the first deployer session is asked for a handoff note and closed, with a session.closed event on the task', async ({ world }) => {
+  const [first] = notedTabs(world).deployer;
+  expect(await sendTargets(world)).toEqual([first]);
+  const now = Object.values(await tabsOfTask(world)).flat();
+  expect(now).not.toContain(first);
+  const closed = (await world.project.history(world.current)).filter((e) => e.type === 'session.closed');
+  expect(closed.length).toBeGreaterThan(0);
+});
+
+Then('a deployer session with a new tab is started for the task', async ({ world }) => {
+  const before = notedTabs(world).deployer ?? [];
+  const now = (await tabsOfTask(world)).deployer ?? [];
+  expect(now).toHaveLength(1);
+  expect(before).not.toContain(now[0]);
+});
+
+Then('no launcher resumes a session', async ({ world }) => {
+  const { readdir, readFile } = await import('node:fs/promises');
+  const { join } = await import('node:path');
+  const dir = join(world.project.dir, 'prompts');
+  const files = (await readdir(dir)).filter((f) => f.endsWith('.sh'));
+  for (const f of files) expect(await readFile(join(dir, f), 'utf8')).not.toMatch(/--resume/);
+});
+
+Then("the reviewer's tab was neither asked nor closed", async ({ world }) => {
+  const [reviewer] = notedTabs(world).reviewer;
+  expect(await sendTargets(world)).not.toContain(reviewer);
+  expect(Object.values(await tabsOfTask(world)).flat()).toContain(reviewer);
+});

@@ -832,6 +832,7 @@ func (p *Project) decideAndSpawn(ctx context.Context, a Actor, b Backend, t *Tas
 	}
 
 	var d sessionDecision
+	replace := false
 	if forceNew {
 		line, err := p.handoffBeforeReplace(ctx, b, s, t, plan)
 		if err != nil {
@@ -848,6 +849,25 @@ func (p *Project) decideAndSpawn(ctx context.Context, a Actor, b Backend, t *Tas
 			events = append(slices.Clone(task.Events), pendingEvents(t)...)
 			d = p.decide(events, plan.Agent)
 		}
+		w := p.Profile.Workflows[t.Workflow]
+		if w.Statuses[t.Status].Instance == "new" && d.Kind != sessionNone {
+			replace = true
+			if d.Kind == sessionAlive {
+				line, err := p.handoffBeforeReplace(ctx, b, s, t, plan)
+				if err != nil {
+					return SpawnResult{}, err
+				}
+				if line != "" {
+					plan.Message += "\n\n" + line
+					res.Plan = plan
+				}
+				d.Kind, d.handedOff = sessionDead, true
+				if d.Reason == "" {
+					d.Reason = "instance: new"
+				}
+			}
+			d.SessionID = ""
+		}
 		if d.Kind == sessionAlive {
 			res.Reused, res.Ref, res.Reason = true, d.Ref, d.Reason
 			if d.Ref == "" {
@@ -860,7 +880,6 @@ func (p *Project) decideAndSpawn(ctx context.Context, a Actor, b Backend, t *Tas
 			return res, nil
 		}
 
-		w := p.Profile.Workflows[t.Workflow]
 		if d.Kind == sessionNone && w.Statuses[t.Status].Instance == "reuse" {
 			ref, found, err := b.Find(ctx, plan.Place)
 			if err != nil {
@@ -875,7 +894,11 @@ func (p *Project) decideAndSpawn(ctx context.Context, a Actor, b Backend, t *Tas
 		}
 	}
 
-	return p.startOrRevive(ctx, a, b, t.ID, plan, s, d, restoredMessage+" "+wakePointer(t.ID, t.Status), res)
+	res, err = p.startOrRevive(ctx, a, b, t.ID, plan, s, d, restoredMessage+" "+wakePointer(t.ID, t.Status), res)
+	if err == nil && replace {
+		res.Note = "instance: new; the previous session was closed"
+	}
+	return res, err
 }
 
 // handoffBeforeReplace asks the live session of plan's agent on t for a

@@ -243,7 +243,7 @@ statuses:
 |---|---|---|
 | `category` | `todo`, `active`, `frozen` or `done`, required | See [Statuses and categories](concepts.md#statuses-and-categories). |
 | `owner` | actor name | Who acts while a task is here: a human, `coordinator`, `system`, or an agent type. Required unless the status is `final` or an interrupt. |
-| `instance` | `reuse` or `new` | Whether `acs spawn` and `agent.spawn` reuse the owner's existing session for this task, or start a fresh one. Default: engine and backend decide (see [Agents](agents.md)). |
+| `instance` | `reuse` or `new` | Whether `acs spawn` and `agent.spawn` reuse the owner's existing session for this task (`reuse`), or close it after a handoff request and start a fresh one (`new`). A dead session is not resumed for `new`. Default: engine and backend decide (see [Agents](agents.md)). |
 | `holds` | list of resource names | The resources this status needs. Not enforced yet: see [Fields the engine parses but does not run](#fields-the-engine-parses-but-does-not-run). |
 | `interrupt` | `decision`, `resource` or `task` | Marks this status as the workflow's interrupt of that kind. Its category must be `frozen`. A workflow has at most one status of each kind. See [Interrupts](concepts.md#interrupts). |
 | `final` | boolean | True if and only if the category is `done`. |
