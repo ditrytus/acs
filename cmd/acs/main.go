@@ -62,7 +62,7 @@ func init() {
 		{"render", "", "Write BOARD.md from the log", runRender},
 		{"checkpoint", "[--push=false]", "Commit the log to its git ref and push the ref", runCheckpoint},
 		{"restore", "", "Get the log from the remote checkpoint ref", runRestore},
-		{"log", "[-n N]", "Show the most recent events", runLog},
+		{"log", "[-n N] [--since TIME] [--until TIME]", "Show the most recent events, or a time window", runLog},
 		{"wait", "[--after SEQ] [--timeout DURATION] [--poll DURATION]", "Block until a different actor's event, then print it", runWait},
 		{"poll", "", "Run each task's triggers once, and move a task whose probe fired", runPoll},
 		{"workflow", "[TASK-TYPE]", "Show a workflow as a Mermaid state diagram", runWorkflow},

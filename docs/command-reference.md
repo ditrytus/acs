@@ -738,16 +738,31 @@ restored 8 events from refs/acs/boards/demo
 ## `acs log`
 
 ```
-acs log [-n N]
+acs log [-n N] [--since TIME] [--until TIME]
 ```
 
-Prints the `N` most recent events (default 20), one line each, in the
-format `acs show`'s history uses.
+Prints events, one line each, in the format `acs show`'s history uses.
+With no time flag, it prints the `N` most recent events (default 20).
+
+`--since TIME` keeps the events at or after `TIME`. `--until TIME` keeps
+the events before `TIME`: `--until` is exclusive, so two dates name whole
+days. A `TIME` is one of two forms:
+
+- A date, `2026-11-16`, which is midnight UTC.
+- An RFC 3339 time, `2026-11-16T12:00:00Z`.
+
+Any other form is an error that shows both forms. `--until` at or before
+`--since` is an error. The flags filter on the time of the event, the time
+that `acs show` prints.
+
+With a time flag and no `-n`, `acs log` prints the whole window. With `-n`,
+it prints the `N` most recent events of the window.
 
 ```
 $ acs log -n 2
 #8 2026-09-20 17:07Z human (session 77982911) answered **DEMO-1** awaiting-decision → in-progress (override): text, it is easier to debug
 #9 2026-09-20 17:07Z human (session 77982911) linked **DEMO-1** pr: https://github.com/example/repo/pull/1
+$ acs log --since 2026-09-20 --until 2026-09-21
 ```
 
 ## `acs wait`

@@ -1083,12 +1083,32 @@ func runRestore(dir string, args []string) error {
 func runLog(dir string, args []string) error {
 	fs := newFlags("log")
 	n := fs.Int("n", 20, "number of events")
+	sinceFlag := fs.String("since", "", "only events at or after `TIME`: a date, 2006-01-02, or an RFC 3339 time")
+	untilFlag := fs.String("until", "", "only events before `TIME`: a date, 2006-01-02, or an RFC 3339 time")
 	if err := parseNone(fs, args); err != nil {
 		return err
 	}
 	if *n < 0 {
 		return errors.New("-n must be 0 or more")
 	}
+	limited := false
+	fs.Visit(func(f *flag.Flag) { limited = limited || f.Name == "n" })
+	var since, until time.Time
+	var err error
+	if *sinceFlag != "" {
+		if since, err = parseLogTime("--since", *sinceFlag); err != nil {
+			return err
+		}
+	}
+	if *untilFlag != "" {
+		if until, err = parseLogTime("--until", *untilFlag); err != nil {
+			return err
+		}
+	}
+	if !since.IsZero() && !until.IsZero() && !until.After(since) {
+		return errors.New("--until must be after --since")
+	}
+	windowed := !since.IsZero() || !until.IsZero()
 	p, err := load(dir)
 	if err != nil {
 		return err
@@ -1097,11 +1117,34 @@ func runLog(dir string, args []string) error {
 	if err != nil {
 		return err
 	}
-	start := max(0, len(events)-*n)
-	for _, e := range events[start:] {
+	if windowed {
+		kept := events[:0:0]
+		for _, e := range events {
+			if (since.IsZero() || !e.Time.Before(since)) && (until.IsZero() || e.Time.Before(until)) {
+				kept = append(kept, e)
+			}
+		}
+		events = kept
+	}
+	if limited || !windowed {
+		events = events[max(0, len(events)-*n):]
+	}
+	for _, e := range events {
 		fmt.Println(board.Describe(e))
 	}
 	return nil
+}
+
+// parseLogTime reads a time for a log window: a date, which is midnight
+// UTC, or an RFC 3339 timestamp.
+func parseLogTime(flagName, s string) (time.Time, error) {
+	if t, err := time.Parse("2006-01-02", s); err == nil {
+		return t, nil
+	}
+	if t, err := time.Parse(time.RFC3339, s); err == nil {
+		return t.UTC(), nil
+	}
+	return time.Time{}, fmt.Errorf("%s: %q is not a time; write a date, 2026-11-16 (midnight UTC), or an RFC 3339 time, 2026-11-16T12:00:00Z", flagName, s)
 }
 
 func runPoll(dir string, args []string) error {
