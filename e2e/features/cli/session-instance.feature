@@ -1,0 +1,38 @@
+Feature: A status with instance new gets a fresh session on every entry
+  In a status whose instance is new, a move or acs spawn closes the owner's
+  live session on the task, after a handoff request, and starts a new one.
+  A status whose instance is reuse wakes the live session.
+
+  Background:
+    Given a fixture project with the e2e profile, backend cmux and a fake cmux
+
+  Scenario: a move into an instance-new status replaces the live session
+    Given a task "Redeploy" in rollout with a live deployer session
+    When the task moves out of rollout and back in, with agent.spawn on the move back
+    Then the first deployer session is asked for a handoff note and closed, with a session.closed event on the task
+    And a deployer session with a new tab is started for the task
+
+  Scenario: a move into an instance-reuse status wakes the live session
+    Given a task "Keep" in in-development with a developer session that is alive
+    When the task is handed over and a reviewer session starts
+    And the coordinator wakes the developer by sending the task back
+    Then the wake was typed into the "developer" tab and not into "reviewer"
+    And no workspace was closed
+
+  Scenario: instance new with a dead session starts fresh, not resumed
+    Given a task "Gone" in rollout whose deployer session's process is gone
+    When the task moves out of rollout and back in, with agent.spawn on the move back
+    Then a deployer session with a new tab is started for the task
+    And no launcher resumes a session
+
+  Scenario: acs spawn by hand follows the status
+    Given a task "By hand" in rollout with a live deployer session
+    When the human runs acs spawn on the task for the deployer
+    Then the first deployer session is asked for a handoff note and closed, with a session.closed event on the task
+    And a deployer session with a new tab is started for the task
+
+  Scenario: another role's session on the task is left alone
+    Given a task "Two roles" in in-review with a live reviewer session and a live deployer session
+    When the coordinator moves the task into rollout with agent.spawn
+    Then the reviewer's tab was neither asked nor closed
+    And a deployer session with a new tab is started for the task

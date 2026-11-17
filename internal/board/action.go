@@ -886,7 +886,7 @@ func (p *Project) agentSpawnAction(a Actor, t *Task, tr profile.Transition) (Act
 	if err != nil {
 		return ActionRan{}, nil, err
 	}
-	res, err := p.spawnSession(context.Background(), a, b, &target, cwd, "", false)
+	res, err := p.spawnSession(context.Background(), a, b, &target, cwd, "", false, tr.Return)
 	if err != nil {
 		return ActionRan{}, nil, err
 	}
