@@ -1,42 +1,22 @@
-import { appendFile, readFile, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import { expect } from '@playwright/test';
 import { Given, When, Then } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
-import { outcomeOf, type CliOutcome } from '../support/project.ts';
+import { fixtureEpoch, outcomeOf, type CliOutcome } from '../support/project.ts';
 
 const outcomes = new WeakMap<World, CliOutcome>();
 
-// seedEvents appends count task.noted events to the log, one minute apart,
-// from midnight UTC of day. The log's own clock is the wall clock, so the
-// fixture writes the events itself. The first call moves the events that the
-// fixture's own commands made to a day before every day a scenario names.
+// seedEvents writes count notes on a task, one minute apart, from midnight
+// UTC of day. The fixture's clock sets the time of each event.
 async function seedEvents(world: World, count: number, day: string): Promise<void> {
-  const log = join(world.project.dir, 'BOARD.log');
   if (!world.tasks.has('log')) {
-    world.remember('log', await world.project.createTask('log'));
-    const text = await readFile(log, 'utf8');
-    await writeFile(log, text.replace(/"time":"[^"]*"/g, '"time":"2020-01-01T00:00:00Z"'));
+    const { stdout } = await world.project.acsAt(fixtureEpoch, 'create', '--title', 'log', '--type', 'feature');
+    world.remember('log', stdout.split(/\s+/)[0]);
   }
   const taskId = world.tasks.get('log')!;
-  const existing = (await readFile(log, 'utf8')).trim().split('\n').length;
-  let lines = '';
   for (let i = 0; i < count; i++) {
     const time = new Date(Date.parse(`${day}T00:00:00Z`) + i * 60_000).toISOString();
-    lines += JSON.stringify({
-      specversion: '1.0',
-      id: `seed${existing + i}`,
-      source: '/acs/e2e',
-      type: 'io.github.ditrytus.acs.task.noted',
-      subject: taskId,
-      time,
-      datacontenttype: 'application/json',
-      sequence: String(existing + i + 1).padStart(10, '0'),
-      actor: 'human',
-      data: { text: `seed ${day} ${i}` },
-    }) + '\n';
+    await world.project.acsAt(time, 'note', taskId, `seed ${day} ${i}`);
   }
-  await appendFile(log, lines);
 }
 
 Given('a board whose log holds {int} events on {word} and {int} events on {word}', async ({ world }, a: number, dayA: string, b: number, dayB: string) => {

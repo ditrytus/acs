@@ -762,7 +762,8 @@ it prints the `N` most recent events of the window.
 $ acs log -n 2
 #8 2026-09-20 17:07Z human (session 77982911) answered **DEMO-1** awaiting-decision → in-progress (override): text, it is easier to debug
 #9 2026-09-20 17:07Z human (session 77982911) linked **DEMO-1** pr: https://github.com/example/repo/pull/1
-$ acs log --since 2026-09-20 --until 2026-09-21
+$ acs log --since 2026-09-20 --until 2026-09-21 -n 1
+#9 2026-09-20 17:07Z human (session 77982911) linked **DEMO-1** pr: https://github.com/example/repo/pull/1
 ```
 
 ## `acs wait`

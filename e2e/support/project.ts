@@ -13,6 +13,10 @@ export interface CliResult {
   stderr: string;
 }
 
+// fixtureEpoch is the time of the event that makes a fixture project, a day
+// before every day that a scenario names.
+export const fixtureEpoch = '2020-01-01T00:00:00Z';
+
 export const projectName = 'e2e';
 export const projectEmoji = '🧭';
 
@@ -136,7 +140,7 @@ export class Project {
   static async create(): Promise<Project> {
     const dir = await mkdtemp(join(tmpdir(), 'acs-e2e-'));
     const project = new Project(dir);
-    await project.acs('init', '--name', projectName, '--prefix', 'E', '--profile', join(supportDir, 'profile.yaml'));
+    await project.acsAt(fixtureEpoch, 'init', '--name', projectName, '--prefix', 'E', '--profile', join(supportDir, 'profile.yaml'));
     await cp(join(supportDir, 'profile.yaml'), join(dir, 'profile.yaml'));
     for (const sub of ['checks', 'triggers', 'agents']) {
       await cp(join(supportDir, sub), join(dir, sub), { recursive: true });
@@ -176,6 +180,12 @@ export class Project {
   // throwing on a failure.
   async acsOutcome(...args: string[]): Promise<CliOutcome> {
     return outcomeOf(this.acs(...args));
+  }
+
+  // acsAt runs acs as the human with the fixture's clock set to time, an
+  // RFC 3339 time: the events that the command writes carry that time.
+  async acsAt(time: string, ...args: string[]): Promise<CliResult> {
+    return execFileAsync(acsBinary, ['-C', this.dir, ...args], { env: { ...this.env(), ACS_FIXTURE_NOW: time } });
   }
 
   // acsAs runs acs as an agent of the given type, working on one task.
