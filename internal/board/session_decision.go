@@ -67,6 +67,11 @@ type sessionDecision struct {
 	// handedOff is set when the caller already asked this session for a
 	// handoff note, so [Project.retireDead] does not ask again.
 	handedOff bool
+
+	// replaced is set when the session is alive but instance: new replaces
+	// it: [Project.retireDead] closes it and records no session.ended, and
+	// [Project.startOrRevive] reports a replacement, not a dead session.
+	replaced bool
 }
 
 // startedAt returns when hs last came up: its latest session.started
@@ -297,7 +302,7 @@ func (p *Project) retireDead(ctx context.Context, a Actor, b Backend, subject st
 	}
 	_, err := p.transact(func(s *State) ([]eventlog.Event, error) {
 		var out []eventlog.Event
-		if d.Hook != nil && d.Hook.state != "ended" {
+		if d.Hook != nil && d.Hook.state != "ended" && !d.replaced {
 			e, err := p.event(Actor{Name: plan.Agent, Session: d.Hook.id}, TypeSessionEnded, subject, SessionEnded{SessionID: d.Hook.id, Reason: "gone"})
 			if err != nil {
 				return nil, err
@@ -335,11 +340,11 @@ func (p *Project) startOrRevive(ctx context.Context, a Actor, b Backend, subject
 			return SpawnResult{}, err
 		}
 		plan.Position = position
-		res.Restarted = true
+		res.Restarted, res.Replaced = !d.replaced, d.replaced
 		res.Reason = d.Reason
 		if d.SessionID != "" {
 			plan.ResumeSessionID, plan.Message = d.SessionID, restoreMessage
-		} else {
+		} else if !d.replaced {
 			res.Note = fmt.Sprintf("%s's session is dead (%s) and the log holds no harness session ID to resume; started a new one", plan.Agent, d.Reason)
 		}
 	}

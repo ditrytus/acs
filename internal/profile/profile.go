@@ -361,6 +361,12 @@ type Transition struct {
 	// transitions: list declared. It is never read from YAML directly.
 	Name string `yaml:"-"`
 
+	// Return is set by the engine, never read from YAML, on the transition
+	// that it builds for a task that comes back from an interrupt: the
+	// return is not a new entry into the status, so [Instance] new does not
+	// replace a live session.
+	Return bool `yaml:"-"`
+
 	// dir is the directory of the profile file, among an extends chain,
 	// that last set this transition: [Transition.Dir] exposes it, for a
 	// path inside a validator, such as a check command's script.

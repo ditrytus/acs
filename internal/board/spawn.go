@@ -610,6 +610,10 @@ type SpawnResult struct {
 	// Ref is the new session's.
 	Restarted bool
 
+	// Replaced is true when [Project.decideAndSpawn] closed a live session
+	// because the status has instance: new, and started a new one.
+	Replaced bool
+
 	// Note is a non-fatal, informational message about how Start decided
 	// to start this session, "" when there is nothing to say: for example,
 	// the project's own live session has no workspace the backend can find
@@ -620,9 +624,12 @@ type SpawnResult struct {
 }
 
 // Outcome says in words what [Project.Spawn] did with a session it did not
-// find: "started", "found dead, resumed" or "found dead, restarted".
+// find: "started", "found dead, resumed", "found dead, restarted" or
+// "replaced (instance: new)".
 func (r SpawnResult) Outcome() string {
 	switch {
+	case r.Replaced:
+		return "replaced (instance: new)"
 	case r.Resumed:
 		return "found dead, resumed"
 	case r.Restarted:
@@ -784,13 +791,13 @@ func (p *Project) Spawn(ctx context.Context, a Actor, b Backend, t *Task, cwd, p
 	if forceNew && !a.IsHuman() {
 		return SpawnResult{}, errors.New("--force-new is for a human only: it starts a session although the log shows one is live")
 	}
-	return p.spawnSession(ctx, a, b, t, cwd, permissionMode, forceNew)
+	return p.spawnSession(ctx, a, b, t, cwd, permissionMode, forceNew, false)
 }
 
 // spawnSession is [Project.Spawn]'s and [Project.agentSpawnAction]'s shared
 // implementation, without Spawn's forceNew authorization check: the action
 // never sets forceNew, so it needs none.
-func (p *Project) spawnSession(ctx context.Context, a Actor, b Backend, t *Task, cwd, permissionMode string, forceNew bool) (SpawnResult, error) {
+func (p *Project) spawnSession(ctx context.Context, a Actor, b Backend, t *Task, cwd, permissionMode string, forceNew, keepLive bool) (SpawnResult, error) {
 	plan, err := p.PlanSpawn(t, cwd, permissionMode)
 	if err != nil {
 		return SpawnResult{}, err
@@ -799,7 +806,7 @@ func (p *Project) spawnSession(ctx context.Context, a Actor, b Backend, t *Task,
 	var res SpawnResult
 	err = withSpawnLock(p.Root, t.ID, plan.Agent, func() error {
 		var err error
-		res, err = p.decideAndSpawn(ctx, a, b, t, plan, forceNew)
+		res, err = p.decideAndSpawn(ctx, a, b, t, plan, forceNew, keepLive)
 		return err
 	})
 	if err != nil {
@@ -823,7 +830,7 @@ func (p *Project) spawnSession(ctx context.Context, a Actor, b Backend, t *Task,
 // A session that the decision calls alive is found, and the caller wakes it.
 // A dead one is resumed in a new window at the old one's place when its
 // harness session ID is known, and replaced by a fresh one when it is not.
-func (p *Project) decideAndSpawn(ctx context.Context, a Actor, b Backend, t *Task, plan SpawnPlan, forceNew bool) (SpawnResult, error) {
+func (p *Project) decideAndSpawn(ctx context.Context, a Actor, b Backend, t *Task, plan SpawnPlan, forceNew, keepLive bool) (SpawnResult, error) {
 	res := SpawnResult{Plan: plan, Backend: b.Name()}
 
 	s, err := p.State()
@@ -850,7 +857,7 @@ func (p *Project) decideAndSpawn(ctx context.Context, a Actor, b Backend, t *Tas
 			d = p.decide(events, plan.Agent)
 		}
 		w := p.Profile.Workflows[t.Workflow]
-		if w.Statuses[t.Status].Instance == "new" && d.Kind != sessionNone {
+		if w.Statuses[t.Status].Instance == "new" && !keepLive && d.Kind != sessionNone {
 			replace = true
 			if d.Kind == sessionAlive {
 				line, err := p.handoffBeforeReplace(ctx, b, s, t, plan)
@@ -861,10 +868,7 @@ func (p *Project) decideAndSpawn(ctx context.Context, a Actor, b Backend, t *Tas
 					plan.Message += "\n\n" + line
 					res.Plan = plan
 				}
-				d.Kind, d.handedOff = sessionDead, true
-				if d.Reason == "" {
-					d.Reason = "instance: new"
-				}
+				d.Kind, d.handedOff, d.replaced = sessionDead, true, true
 			}
 			d.SessionID = ""
 		}

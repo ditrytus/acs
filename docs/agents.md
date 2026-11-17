@@ -227,7 +227,10 @@ note, as `--force-new` does, and then closes it and records a
 `session.closed` event. When that session is dead, acs does not resume it.
 The result says `instance: new; the previous session was closed`. Only the
 session of the status's owner is closed: no other role's session on the
-task changes. `acs spawn` and the `agent.spawn` action follow this rule.
+task changes. `acs spawn` and the `agent.spawn` action follow this rule. The
+result of a replaced live session says `replaced (instance: new)`. A task that
+comes back from an interrupt (`acs answer`, the automatic return) is not a new
+entry: its live session is woken, as `reuse` does.
 
 `instance: reuse` keeps one effect: with no session in the log, `acs
 spawn` looks for a tab with the session's own place, for a session

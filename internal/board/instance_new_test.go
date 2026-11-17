@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/ditrytus/acs/internal/profile"
 )
 
 // instanceTask seeds a task in status with a session of agent whose harness
@@ -51,9 +53,17 @@ func TestInstanceNewClosesTheLiveSessionAfterAHandoffAndStartsFresh(t *testing.T
 	if res.Note != "instance: new; the previous session was closed" {
 		t.Errorf("note = %q", res.Note)
 	}
+	if got := res.Outcome(); got != "replaced (instance: new)" {
+		t.Errorf("outcome = %q, want a replacement, not a dead session", got)
+	}
 	s, err := p.State()
 	if err != nil {
 		t.Fatal(err)
+	}
+	for _, e := range s.Tasks[task.ID].Events {
+		if e.ShortType() == TypeSessionEnded {
+			t.Errorf("event %s recorded a session end for a live session", e.Type)
+		}
 	}
 	closed := 0
 	for _, sess := range s.Tasks[task.ID].Sessions {
@@ -128,4 +138,57 @@ func TestInstanceNewLeavesAnotherRolesSessionAlone(t *testing.T) {
 			t.Errorf("calls = %v, want the developer's session left alone", b.calls)
 		}
 	}
+}
+
+func TestInstanceNewDoesNotReplaceTheSessionOfAReturnFromAnInterrupt(t *testing.T) {
+	p := spawnProject(t)
+	p.HandoffTimeout = 300 * time.Millisecond
+	task, b := instanceTask(t, p, "in-testing", "tester", true)
+	b.findFound, b.findRef = true, "workspace:9"
+
+	if _, _, err := p.runAction(coordinator, task, "agent.spawn", profile.Transition{To: "in-testing", Return: true}); err != nil {
+		t.Fatal(err)
+	}
+	if b.wakeCalled && strings.Contains(b.wakeMessage, "handoff:") {
+		t.Errorf("wake = %q, want no handoff request for a return from an interrupt", b.wakeMessage)
+	}
+	if len(b.calls) != 0 {
+		t.Errorf("calls = %v, want the live session kept", b.calls)
+	}
+}
+
+func TestAnUnsetInstanceKeepsALiveSessionAndResumesADeadOne(t *testing.T) {
+	setUnset := func(p *Project) {
+		w := p.Profile.Workflows["delivery"]
+		st := w.Statuses["in-progress"]
+		st.Instance = ""
+		w.Statuses["in-progress"] = st
+	}
+
+	t.Run("live", func(t *testing.T) {
+		p := spawnProject(t)
+		setUnset(p)
+		task, b := instanceTask(t, p, "in-progress", "developer", true)
+		res, err := p.Spawn(context.Background(), coordinator, b, task, t.TempDir(), "", false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !res.Reused || b.startCalled || len(b.calls) != 0 {
+			t.Errorf("result = %+v, calls = %v, want the live session kept", res, b.calls)
+		}
+	})
+
+	t.Run("dead", func(t *testing.T) {
+		p := spawnProject(t)
+		setUnset(p)
+		task, b := instanceTask(t, p, "in-progress", "developer", false)
+		b.onStart = reportSessionStart(t, p, Actor{Name: "developer"}, task.ID)
+		res, err := p.Spawn(context.Background(), coordinator, b, task, t.TempDir(), "", false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !res.Resumed || b.startPlan.ResumeSessionID != "s-old" {
+			t.Errorf("result = %+v, resume ID = %q, want s-old resumed", res, b.startPlan.ResumeSessionID)
+		}
+	})
 }

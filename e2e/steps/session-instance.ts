@@ -17,6 +17,8 @@ async function tabsOfTask(world: World): Promise<TabsNoted> {
 }
 
 async function noteTabs(world: World): Promise<void> {
+  const history = await world.project.history(world.current);
+  world.noted.set('instance seq', String(Math.max(...history.map((e) => Number(e.sequence)))));
   world.noted.set('instance tabs', JSON.stringify(await tabsOfTask(world)));
 }
 
@@ -93,8 +95,9 @@ Then('the first deployer session is asked for a handoff note and closed, with a 
   expect(await sendTargets(world)).toEqual([first]);
   const now = Object.values(await tabsOfTask(world)).flat();
   expect(now).not.toContain(first);
-  const closed = (await world.project.history(world.current)).filter((e) => e.type === 'session.closed');
-  expect(closed.length).toBeGreaterThan(0);
+  const history = await world.project.history(world.current);
+  const closedAfter = history.filter((e) => e.type === 'session.closed' && Number(e.sequence) > Number(world.noted.get('instance seq')));
+  expect(closedAfter).toHaveLength(1);
 });
 
 Then('a deployer session with a new tab is started for the task', async ({ world }) => {
