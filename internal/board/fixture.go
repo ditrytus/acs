@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/ditrytus/acs/internal/version"
 )
@@ -35,4 +36,23 @@ func (p *Project) checkLiveBoard() error {
 	}
 	return fmt.Errorf(`%w: %s; add "fixture: true" to it, or set %s=1 for this one command`,
 		ErrLiveBoard, filepath.Join(p.Root, ConfigFile), allowLiveBoardEnv)
+}
+
+// fixtureNowEnv is the environment variable that sets the time of the events
+// that a development build writes to a fixture project: an RFC 3339 time. A
+// scenario uses it to give a log events on chosen days without waiting.
+const fixtureNowEnv = "ACS_FIXTURE_NOW"
+
+// fixtureClock returns the clock that [fixtureNowEnv] names, or nil when the
+// build is a release build, the project is not a fixture, or the variable is
+// unset or not an RFC 3339 time.
+func fixtureClock(cfg Config) func() time.Time {
+	if version.Build == version.Release || !cfg.Fixture {
+		return nil
+	}
+	t, err := time.Parse(time.RFC3339, os.Getenv(fixtureNowEnv))
+	if err != nil {
+		return nil
+	}
+	return func() time.Time { return t }
 }

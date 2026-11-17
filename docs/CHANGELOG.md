@@ -8,6 +8,12 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-11-17) — ACS-227: acs log reads a time window
+
+`acs log` takes `--since TIME` and `--until TIME`. A time is a date, `2026-11-16` (midnight UTC), or an RFC 3339 time. `--until` is exclusive. With a time flag and no `-n`, the whole window prints; with no time flag, the 20 most recent events print as before.
+
+Adopt: nothing.
+
 ## PLACEHOLDER_VERSION (2026-11-16) — ACS-226: the base text's found-work sentence defers to the profile's rule
 
 The base text of every task role now says: report found work the way your profile says; when the profile says nothing about it, create a task. A profile whose prose routes found work through one role no longer contradicts the base.

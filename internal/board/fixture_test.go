@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ditrytus/acs/internal/version"
 )
@@ -120,5 +121,21 @@ func TestHasRemoteCheckpointTrueAfterAPush(t *testing.T) {
 	}
 	if !p.HasRemoteCheckpoint(context.Background()) {
 		t.Error("HasRemoteCheckpoint() = false after a checkpoint was pushed, want true")
+	}
+}
+
+// TestFixtureClock proves that ACS_FIXTURE_NOW sets the clock of a fixture
+// project in a development build, and nothing else.
+func TestFixtureClock(t *testing.T) {
+	t.Setenv(fixtureNowEnv, "2026-11-16T12:00:00Z")
+	if now := fixtureClock(Config{Fixture: true}); now == nil || now().Format(time.RFC3339) != "2026-11-16T12:00:00Z" {
+		t.Fatal("a fixture project did not take the time of the variable")
+	}
+	if fixtureClock(Config{}) != nil {
+		t.Fatal("a project that is not a fixture took the time of the variable")
+	}
+	t.Setenv(fixtureNowEnv, "yesterday")
+	if fixtureClock(Config{Fixture: true}) != nil {
+		t.Fatal("a time that is not RFC 3339 set the clock")
 	}
 }

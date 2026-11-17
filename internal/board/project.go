@@ -395,11 +395,15 @@ func Load(root string) (*Project, error) {
 	if err != nil {
 		return nil, err
 	}
+	log := eventlog.Open(filepath.Join(root, LogFile))
+	if now := fixtureClock(cfg); now != nil {
+		log.Now = now
+	}
 	return &Project{
 		Root:           root,
 		Config:         cfg,
 		Profile:        prof,
-		Log:            eventlog.Open(filepath.Join(root, LogFile)),
+		Log:            log,
 		HandoffTimeout: DefaultHandoffTimeout,
 	}, nil
 }
