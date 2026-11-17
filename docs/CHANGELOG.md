@@ -13,6 +13,7 @@ changed.
 A move into a status whose `instance` is `new`, and `acs spawn` on a task in such a status, now close the live session of the status's owner on that task and start a fresh one. The engine first asks the live session for a handoff note, as it does for `--force-new`. A dead session of that owner is not resumed. A session of another role is not changed. `instance: reuse` and an unset `instance` behave as before.
 
 Adopt: a profile that closed the previous session by hand with `agents.close` before `agent.spawn` into an `instance: new` status may drop the `agents.close`.
+
 ## PLACEHOLDER_VERSION (2026-11-17) — ACS-227: acs log reads a time window
 
 `acs log` takes `--since TIME` and `--until TIME`. A time is a date, `2026-11-16` (midnight UTC), or an RFC 3339 time. `--until` is exclusive. With a time flag and no `-n`, the whole window prints; with no time flag, the 20 most recent events print as before.
