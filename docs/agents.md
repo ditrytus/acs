@@ -228,7 +228,8 @@ note, as `--force-new` does, and then closes it and records a
 only when it starts a turn of that session, with one Enter nudge in between.
 A request that starts no turn within 10 seconds, and again after the nudge,
 ends the wait at once; the replacement's first message then says that the
-session did not take the request. When that session is dead, acs does not resume it.
+session did not take the request. When that session is dead, acs does not
+resume it.
 The result says `instance: new; the previous session was closed`. Only the
 session of the status's owner is closed: no other role's session on the
 task changes. `acs spawn` and the `agent.spawn` action follow this rule. The
@@ -415,7 +416,8 @@ that slept. It already sweeps a stale wait record the same way. See
 A `turn-start` hook records `session.turn-started`: the first line of the
 prompt that began the turn, at most 120 characters. A turn starting wakes
 nobody, so `acs wait` does not count the event as waking. `agent.spawn`
-reads it to confirm a wake (see [Spawning a session](#spawning-a-session)); a pointer longer than 120 characters is confirmed by the cut text.
+reads it to confirm a wake (see [Spawning a session](#spawning-a-session));
+a pointer longer than 120 characters is confirmed by the cut text.
 The session's state is `started` (the dashboard says "running") from this
 event until a stop, a wait or an end.
 
