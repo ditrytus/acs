@@ -366,6 +366,27 @@ export class Project {
     }
   }
 
+  // answerHandoffs answers the handoff request that each of agents gets, as
+  // answerHandoff does for one: it finds a request by the tab it was sent to
+  // (tabs maps an agent to its tab references) among the sends after the
+  // first skip. It stops when finished says so or every agent has answered.
+  async answerHandoffs(agents: string[], tabs: Record<string, string[]>, task: string, skip: number, finished: () => boolean): Promise<void> {
+    const answered = new Set<string>();
+    while (!finished() && answered.size < agents.length) {
+      const sends = (await this.cmuxCalls()).filter(([command]) => command === 'send').slice(skip);
+      for (const call of sends) {
+        const surface = call[call.indexOf('--surface') + 1];
+        const agent = agents.find((a) => tabs[a]?.includes(surface));
+        if (agent && !answered.has(agent)) {
+          answered.add(agent);
+          await this.recordTurnStart(agent, task, call.at(-1)!);
+          await this.recordTurnStop(agent, task);
+        }
+      }
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  }
+
   // confirmStart waits for a tab to open in cmux after the first count tabs,
   // and then sends the SessionStart hook of the session of agent on the task
   // that the tab runs, with pid as its harness process when one is given. It

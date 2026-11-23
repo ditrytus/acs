@@ -161,10 +161,6 @@ Given('the fake cmux lists a closed surface once more after its close', async ({
   });
 });
 
-Given('the fake cmux refuses close-surface on a last surface', async () => {
-  // The fake always refuses it, as cmux does; the step names the behavior the scenario relies on.
-});
-
 Then('both tabs are recorded closed and the move happened', async ({ world }) => {
   const summaries = await world.project.summaries(world.current);
   const closed = summaries.filter((line) => line.includes('closed a session'));
@@ -183,26 +179,10 @@ When('the coordinator finishes the task', async ({ world }) => {
   const tabs: Record<string, string[]> = JSON.parse(world.noted.get('tabs')!);
   const closedBefore = (await world.project.summaries(world.current)).filter((line) => line.includes('closed a session')).length;
   world.noted.set('closed before', String(closedBefore));
-  const before = (await world.project.cmuxCalls()).filter(([command]) => command === 'send').length;
+  const sendsBefore = (await world.project.cmuxCalls()).filter(([command]) => command === 'send').length;
   let finished = false;
   const pending = world.project.acsAs('coordinator', world.current, 'move', world.current, 'done').finally(() => (finished = true));
-  const answered = new Set<string>();
-  const answer = async () => {
-    while (!finished && answered.size < live.length) {
-      const sends = (await world.project.cmuxCalls()).filter(([command]) => command === 'send').slice(before);
-      for (const call of sends) {
-        const surface = call[call.indexOf('--surface') + 1];
-        const agent = live.find((a) => tabs[a]?.includes(surface));
-        if (agent && !answered.has(agent)) {
-          answered.add(agent);
-          await world.project.recordTurnStart(agent, world.current, call.at(-1)!);
-          await world.project.recordTurnStop(agent, world.current);
-        }
-      }
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    }
-  };
-  await Promise.all([pending, answer()]);
+  await Promise.all([pending, world.project.answerHandoffs(live, tabs, world.current, sendsBefore, () => finished)]);
 });
 
 When('the reviewer sends the task back', async ({ world }) => {
