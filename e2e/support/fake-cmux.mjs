@@ -125,9 +125,13 @@ switch (command) {
         pane_ref: 'pane:1',
         window_ref: 'window:1',
         workspace_ref: w.ref,
-        surfaces: w.surfaces.map((s, i) => ({ index: i, ref: s.ref, selected: s.selected, title: s.title, type: 'terminal' })),
+        surfaces: [...w.surfaces, ...(w.ghosts ?? [])].map((s, i) => ({ index: i, ref: s.ref, selected: s.selected, title: s.title, type: 'terminal' })),
       }),
     );
+    if (w.ghosts) {
+      delete w.ghosts;
+      save();
+    }
     break;
   }
   case 'rename-tab':
@@ -145,11 +149,11 @@ switch (command) {
   case 'close-surface': {
     const w = workspace(flags.workspace);
     const s = surface(w, flags.surface);
+    if (w.surfaces.length === 1) fail('invalid_state', 'Cannot close the last surface');
     w.surfaces = w.surfaces.filter((x) => x !== s);
-    if (w.surfaces.length === 0) {
-      state.workspaces = state.workspaces.filter((x) => x !== w);
-      reindex();
-    }
+    // state.relistClosed makes the next listing of the workspace show the
+    // surface once more, as cmux does for a surface that a call just closed.
+    if (state.relistClosed) w.ghosts = [...(w.ghosts ?? []), s];
     out('OK');
     break;
   }

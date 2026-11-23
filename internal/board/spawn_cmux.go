@@ -631,6 +631,26 @@ func (c CmuxBackend) Confirm(ctx context.Context, ref string) (bool, error) {
 // finish.
 var cmuxGoneMarkers = []string{"not found", "no such", "does not exist", "unknown workspace", "invalid workspace_id"}
 
+// cmuxLastSurfaceMarkers are substrings of cmux's own error text for a
+// close-surface of the only surface left in its workspace, as cmux 0.64.25
+// prints it: "invalid_state: Cannot close the last surface". The listing that
+// [CmuxBackend.Close] reads can still show a tab that the previous call just
+// closed, so a tab that the listing counts as one of two can already be the
+// last.
+var cmuxLastSurfaceMarkers = []string{"cannot close the last surface"}
+
+// cmuxLastSurface reports whether err is cmux's refusal to close the last
+// surface of a workspace, as [cmuxLastSurfaceMarkers] classify it.
+func cmuxLastSurface(err error) bool {
+	msg := strings.ToLower(err.Error())
+	for _, marker := range cmuxLastSurfaceMarkers {
+		if strings.Contains(msg, marker) {
+			return true
+		}
+	}
+	return false
+}
+
 // cmuxGone reports whether err is cmux's answer for a workspace that no
 // longer exists, as [cmuxGoneMarkers] classify it.
 func cmuxGone(err error) bool {
@@ -713,7 +733,10 @@ func titleMatches(rowTitle, title string) bool {
 // confirmed as this session's own.
 //
 // A tab closes with close-surface. The last tab of a workspace, and a
-// workspace in the old shape, close the whole workspace.
+// workspace in the old shape, close the whole workspace. A tab that cmux
+// refuses to close as the last surface (see [cmuxLastSurfaceMarkers]) closes
+// the workspace with it: a task is a workspace, so that surface is the session
+// being closed and nothing else.
 //
 // Once Close has settled on a seat, the close can still fail with cmux's own
 // "gone" text: the listing and the close are separate calls, and the seat
@@ -739,11 +762,16 @@ func (c CmuxBackend) Close(ctx context.Context, ref string, place Place) (string
 		}
 	}
 
-	args := []string{"close-workspace", "--workspace", seat.Workspace}
+	closeWorkspace := []string{"close-workspace", "--workspace", seat.Workspace}
+	args := closeWorkspace
 	if seat.Surface != "" && seat.Tabs > 1 {
 		args = []string{"close-surface", "--workspace", seat.Workspace, "--surface", seat.Surface}
 	}
-	if _, err := c.run(ctx, args...); err != nil {
+	_, err = c.run(ctx, args...)
+	if err != nil && cmuxLastSurface(err) {
+		_, err = c.run(ctx, closeWorkspace...)
+	}
+	if err != nil {
 		if cmuxGone(err) {
 			return CloseGone, nil
 		}

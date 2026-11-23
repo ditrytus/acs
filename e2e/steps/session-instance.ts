@@ -62,6 +62,20 @@ Given('a task {string} in in-review with a live reviewer session and a live depl
   await liveSession(world, 'reviewer');
 });
 
+Given('a task {string} in rollout with a live reviewer session and a live deployer session', async ({ world }, title: string) => {
+  await startInRollout(world, title);
+  await liveSession(world, 'deployer');
+  await world.project.acsAs('coordinator', world.current, 'move', world.current, 'in-review');
+  await liveSession(world, 'reviewer');
+  let finished = false;
+  const pending = world.project
+    .acsAs('coordinator', world.current, 'move', world.current, 'rollout')
+    .finally(() => (finished = true));
+  await Promise.all([pending, world.project.answerHandoff('deployer', world.current, () => finished)]);
+  await liveSession(world, 'deployer');
+  world.noted.set('live sessions', JSON.stringify(['reviewer', 'deployer']));
+});
+
 When('the task moves out of rollout and back in, with agent.spawn on the move back', async ({ world }) => {
   await world.project.acsAs('coordinator', world.current, 'move', world.current, 'in-review');
   await noteTabs(world);

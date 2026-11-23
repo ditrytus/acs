@@ -155,9 +155,54 @@ When('the coordinator runs acs spawn on the task', async ({ world }) => {
   world.noted.set('output', stdout + stderr);
 });
 
+Given('the fake cmux lists a closed surface once more after its close', async ({ world }) => {
+  await world.project.editFakeCmux((state) => {
+    state.relistClosed = true;
+  });
+});
+
+Given('the fake cmux refuses close-surface on a last surface', async () => {
+  // The fake always refuses it, as cmux does; the step names the behavior the scenario relies on.
+});
+
+Then('both tabs are recorded closed and the move happened', async ({ world }) => {
+  const summaries = await world.project.summaries(world.current);
+  const closed = summaries.filter((line) => line.includes('closed a session'));
+  expect(closed.length - Number(world.noted.get('closed before'))).toBe(2);
+  expect(summaries.join('\n')).not.toContain('invalid_state');
+  expect(summaries.join('\n')).toMatch(/moved .* → done/);
+});
+
 When('the coordinator finishes the task', async ({ world }) => {
   await rememberTabs(world);
-  await world.project.acsAs('coordinator', world.current, 'move', world.current, 'done');
+  const live = JSON.parse(world.noted.get('live sessions') ?? '[]') as string[];
+  if (live.length === 0) {
+    await world.project.acsAs('coordinator', world.current, 'move', world.current, 'done');
+    return;
+  }
+  const tabs: Record<string, string[]> = JSON.parse(world.noted.get('tabs')!);
+  const closedBefore = (await world.project.summaries(world.current)).filter((line) => line.includes('closed a session')).length;
+  world.noted.set('closed before', String(closedBefore));
+  const before = (await world.project.cmuxCalls()).filter(([command]) => command === 'send').length;
+  let finished = false;
+  const pending = world.project.acsAs('coordinator', world.current, 'move', world.current, 'done').finally(() => (finished = true));
+  const answered = new Set<string>();
+  const answer = async () => {
+    while (!finished && answered.size < live.length) {
+      const sends = (await world.project.cmuxCalls()).filter(([command]) => command === 'send').slice(before);
+      for (const call of sends) {
+        const surface = call[call.indexOf('--surface') + 1];
+        const agent = live.find((a) => tabs[a]?.includes(surface));
+        if (agent && !answered.has(agent)) {
+          answered.add(agent);
+          await world.project.recordTurnStart(agent, world.current, call.at(-1)!);
+          await world.project.recordTurnStop(agent, world.current);
+        }
+      }
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  };
+  await Promise.all([pending, answer()]);
 });
 
 When('the reviewer sends the task back', async ({ world }) => {

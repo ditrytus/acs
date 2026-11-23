@@ -49,6 +49,7 @@ export interface FakeCmux {
   workspaces: FakeWorkspace[];
   groups: { ref: string; name: string; members: string[] }[];
   failNext?: { command: string; message: string };
+  relistClosed?: boolean;
 }
 
 export interface FakeWorkspace {
