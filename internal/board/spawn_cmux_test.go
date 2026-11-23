@@ -864,6 +864,28 @@ func TestCmuxBackendCloseClassifiesTheErrorTextOfARaceAfterTheListing(t *testing
 	}
 }
 
+func TestCmuxBackendCloseClosesTheWorkspaceWhenCmuxRefusesTheLastSurface(t *testing.T) {
+	f := newCmuxFake(t)
+	developer, _ := startBoth(t, f)
+	inner := f.run
+	f.run = func(ctx context.Context, args ...string) (string, error) {
+		if args[0] == "close-surface" {
+			return "", errors.New("cmux close-surface: Error: invalid_state: Cannot close the last surface")
+		}
+		return inner(ctx, args...)
+	}
+	result, err := f.Close(context.Background(), developer, taskDeveloper)
+	if err != nil || result != CloseClosed {
+		t.Fatalf("Close = %q, %v, want %q", result, err, CloseClosed)
+	}
+	if !f.ran(t, "close-workspace") {
+		t.Error("Close did not close the workspace after the refusal")
+	}
+	if ws := f.workspaces(t); len(ws) != 0 {
+		t.Errorf("workspaces = %+v, want none", ws)
+	}
+}
+
 func TestCmuxBackendClosePropagatesAListingFailure(t *testing.T) {
 	b := CmuxBackend{run: func(context.Context, ...string) (string, error) { return "", errors.New("boom") }}
 	if _, err := b.Close(context.Background(), "workspace:1", taskDeveloper); err == nil {

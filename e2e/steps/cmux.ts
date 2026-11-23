@@ -155,9 +155,34 @@ When('the coordinator runs acs spawn on the task', async ({ world }) => {
   world.noted.set('output', stdout + stderr);
 });
 
+Given('the fake cmux lists a closed surface once more after its close', async ({ world }) => {
+  await world.project.editFakeCmux((state) => {
+    state.relistClosed = true;
+  });
+});
+
+Then('both tabs are recorded closed and the move happened', async ({ world }) => {
+  const summaries = await world.project.summaries(world.current);
+  const closed = summaries.filter((line) => line.includes('closed a session'));
+  expect(closed.length - Number(world.noted.get('closed before'))).toBe(2);
+  expect(summaries.join('\n')).not.toContain('invalid_state');
+  expect(summaries.join('\n')).toMatch(/moved .* → done/);
+});
+
 When('the coordinator finishes the task', async ({ world }) => {
   await rememberTabs(world);
-  await world.project.acsAs('coordinator', world.current, 'move', world.current, 'done');
+  const live = JSON.parse(world.noted.get('live sessions') ?? '[]') as string[];
+  if (live.length === 0) {
+    await world.project.acsAs('coordinator', world.current, 'move', world.current, 'done');
+    return;
+  }
+  const tabs: Record<string, string[]> = JSON.parse(world.noted.get('tabs')!);
+  const closedBefore = (await world.project.summaries(world.current)).filter((line) => line.includes('closed a session')).length;
+  world.noted.set('closed before', String(closedBefore));
+  const sendsBefore = (await world.project.cmuxCalls()).filter(([command]) => command === 'send').length;
+  let finished = false;
+  const pending = world.project.acsAs('coordinator', world.current, 'move', world.current, 'done').finally(() => (finished = true));
+  await Promise.all([pending, world.project.answerHandoffs(live, tabs, world.current, sendsBefore, () => finished)]);
 });
 
 When('the reviewer sends the task back', async ({ world }) => {

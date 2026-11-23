@@ -47,6 +47,13 @@ Feature: cmux workspaces and tabs
     Then the "deployer" tab was closed
     And cmux has no workspace for the task
 
+  Scenario: two sessions in one workspace are closed by one move
+    Given a task "Two tabs" in rollout with a live reviewer session and a live deployer session
+    And the fake cmux lists a closed surface once more after its close
+    When the coordinator finishes the task
+    Then both tabs are recorded closed and the move happened
+    And cmux has no workspace for the task
+
   Scenario: the project's own sessions share one workspace
     When the human runs acs start
     Then cmux has a workspace titled "🧭 <project name>" in the project's group

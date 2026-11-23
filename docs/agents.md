@@ -311,7 +311,10 @@ closed workspace's old number to an unrelated session. Either way,
 `agents.close` looks the place up again in cmux's own listing. Found
 there, under a new reference: cmux closes that tab instead. Found
 nowhere: the result is `gone`. The last tab of a workspace closes the
-workspace with it, and a workspace in the old shape closes whole.
+workspace with it, and a workspace in the old shape closes whole. A tab
+that cmux refuses to close because it is the last one, which happens when
+cmux lists a tab that the previous close just closed, closes the workspace
+with it, and the result is `closed`.
 
 The dashboard's own "jump to a window" button runs the same check before
 it raises a window, and the same fallback: when the recorded reference is
