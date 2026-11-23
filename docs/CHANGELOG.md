@@ -8,6 +8,12 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-11-23) — ACS-229: a typed message is entered as its own keystroke, and the handoff request is confirmed by its turn
+
+In cmux, a wake pointer or a handoff request is typed with `cmux send` and submitted a short pause later with `cmux send-key enter`, so the harness no longer takes the text and the Enter as one paste and leaves the text in the input box. The handoff request is now confirmed like a wake pointer: by the `session.turn-started` that it starts, with one Enter nudge. A request that starts no turn ends the wait after about 20 seconds, not after `--handoff-timeout`, and the replacement's first message says that the session did not take the request. A confirmed request still waits for the end of the turn.
+
+Adopt: nothing.
+
 ## PLACEHOLDER_VERSION (2026-11-17) — ACS-228: a move into a status with instance: new closes the owner's live session and starts a fresh one
 
 A move into a status whose `instance` is `new`, and `acs spawn` on a task in such a status, now close the live session of the status's owner on that task and start a fresh one. The engine first asks the live session for a handoff note, as it does for `--force-new`. A dead session of that owner is not resumed. A session of another role is not changed. `instance: reuse` and an unset `instance` behave as before.

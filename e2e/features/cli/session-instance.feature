@@ -36,3 +36,16 @@ Feature: A status with instance new gets a fresh session on every entry
     When the coordinator moves the task into rollout with agent.spawn
     Then the reviewer's tab was neither asked nor closed
     And a deployer session with a new tab is started for the task
+
+  Scenario: a handoff request that starts no turn ends the wait at once
+    Given a task "Silent" in in-development with a developer session that is alive
+    When the human runs acs spawn on it with --force-new and --handoff-timeout 2m
+    And no turn starts in that session
+    Then the fake cmux received a send-key enter twice on that tab
+    And the replacement starts well within the timeout, and its first message says that the session did not take the request
+
+  Scenario: a confirmed handoff request waits for the end of the turn
+    Given a task "Handoff" in in-development with a developer session that is alive
+    When the human runs acs spawn on it with --force-new and --handoff-timeout 30s
+    And the session starts a turn with the request
+    Then the replacement does not start before a session.stopped of that session is logged

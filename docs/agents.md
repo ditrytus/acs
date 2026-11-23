@@ -224,7 +224,12 @@ be resumed; started fresh`, and a task gets a note with the same words.
 `instance: new` starts a fresh session on every entry into the status. When
 the owner's session on the task is alive, acs first asks it for a handoff
 note, as `--force-new` does, and then closes it and records a
-`session.closed` event. When that session is dead, acs does not resume it.
+`session.closed` event. The request is delivered like a wake pointer: it counts
+only when it starts a turn of that session, with one Enter nudge in between.
+A request that starts no turn within 10 seconds, and again after the nudge,
+ends the wait at once; the replacement's first message then says that the
+session did not take the request. When that session is dead, acs does not
+resume it.
 The result says `instance: new; the previous session was closed`. Only the
 session of the status's owner is closed: no other role's session on the
 task changes. `acs spawn` and the `agent.spawn` action follow this rule. The
@@ -264,12 +269,15 @@ for the status the transition moves the task *into*, as one of its
 actions — see [Actions](profile-reference.md#actions) — and, unlike `acs
 spawn` itself, delivers a wake to a session it finds: a fixed pointer,
 "`ID` is now `STATUS`: read `acs show ID`", typed into the session's own
-window so an idle one starts a new turn with it. Typing is not
+window so an idle one starts a new turn with it. The text and the Enter
+are two keystrokes: `cmux send` types the text with no line break, and a
+short pause later `cmux send-key enter` submits it, so the harness does not
+take the text and the Enter as one paste. Typing is not
 delivery, so the action then waits up to 10 seconds for a
 `session.turn-started` from that agent type on the task whose text is the
 pointer. If none comes and the backend can read the session's screen
 (cmux), it looks at the input box: when the pointer sits there unsent, it
-sends one bare Enter and waits 10 seconds again. The action's own
+sends the Enter key once more and waits 10 seconds again. The action's own
 `action.ran` records "found and woken" once the turn started, or plain
 "found" (with the failure on `wake_error`, for example "wake not
 confirmed within 10s") once it does not — a backend with no way to type
@@ -408,7 +416,8 @@ that slept. It already sweeps a stale wait record the same way. See
 A `turn-start` hook records `session.turn-started`: the first line of the
 prompt that began the turn, at most 120 characters. A turn starting wakes
 nobody, so `acs wait` does not count the event as waking. `agent.spawn`
-reads it to confirm a wake (see [Spawning a session](#spawning-a-session)).
+reads it to confirm a wake (see [Spawning a session](#spawning-a-session));
+a pointer longer than 120 characters is confirmed by the cut text.
 The session's state is `started` (the dashboard says "running") from this
 event until a stop, a wait or an end.
 

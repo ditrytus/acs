@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/ditrytus/acs/internal/harness"
 	"github.com/ditrytus/acs/internal/profile"
 )
 
@@ -980,6 +981,13 @@ func (p *Project) deliverWake(b Backend, ref string, place Place, agent, subject
 	if err := waker.Wake(context.Background(), ref, place, pointer); err != nil {
 		return false, err
 	}
+	return p.confirmDelivery(b, ref, place, agent, subject, pointer, after)
+}
+
+// confirmDelivery waits for the session.turn-started that carries pointer
+// after sequence number after, with one try of the backend's [WakeNudger] in
+// between: the second half of [Project.deliverWake].
+func (p *Project) confirmDelivery(b Backend, ref string, place Place, agent, subject, pointer string, after int) (seen bool, err error) {
 	timeout := p.wakeTimeout()
 	seen, err = p.awaitTurnStarted(agent, subject, pointer, after, timeout)
 	if err == nil && !seen {
@@ -1008,7 +1016,9 @@ func (p *Project) lastSeq() (int, error) {
 
 // awaitTurnStarted polls the log for up to timeout for a session.turn-started
 // event after sequence number after, whose actor is agent, whose subject is
-// task and whose text is pointer. It reports whether it saw one.
+// task and whose text is pointer. The text of a turn is the first line of the
+// prompt, cut to [harness.PromptMax] characters, so a long pointer matches by
+// that cut. It reports whether it saw one.
 func (p *Project) awaitTurnStarted(agent, task, pointer string, after int, timeout time.Duration) (bool, error) {
 	deadline := time.Now().Add(timeout)
 	for {
@@ -1021,7 +1031,7 @@ func (p *Project) awaitTurnStarted(agent, task, pointer string, after int, timeo
 				continue
 			}
 			var d SessionTurnStarted
-			if err := e.DecodeData(&d); err == nil && strings.Contains(d.Text, pointer) {
+			if err := e.DecodeData(&d); err == nil && (strings.Contains(d.Text, pointer) || d.Text == harness.FirstLine(pointer)) {
 				return true, nil
 			}
 		}

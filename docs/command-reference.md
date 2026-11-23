@@ -265,7 +265,9 @@ session although the log shows one is live, for a session that hangs.
 Before it starts the new session, `--force-new` asks the live session,
 in cmux only, for a handoff note: it types one message into the tab that
 asks for a note that starts with `handoff:` (what is in flight, what was
-tried and failed, what comes next). It then waits for the end of that
+tried and failed, what comes next). The request is delivered like a wake
+pointer: it counts only when it starts a turn of that session, with one
+Enter nudge in between. It then waits for the end of that
 session's turn: a `session.stopped` or a `session.waiting` of the session
 after the request. A session that watches may stop only while a wait is
 armed, and the log then records `session.stopped`. A `session.waiting`
@@ -273,12 +275,16 @@ means the session is blocked on a prompt in its own window, so it ends the
 wait too.
 `--handoff-timeout` is the longest wait (default `2m`); `0` sends no
 request. When the time is over, the new session starts anyway. Its first
-message says "Your predecessor left a handoff note, sequence N", or "No
-handoff note came within DURATION". No request goes out when the session's
+message says "Your predecessor left a handoff note, sequence N", "No
+handoff note came within DURATION", or "The session did not take the
+handoff request" when the request started no turn within 10 seconds and
+again after the nudge; that ends the wait at once. No request goes out when the session's
 harness process is gone or the backend cannot type into a tab.
 Every entry point that loads the project sends it: the same request goes
 out before the `agents.close` action closes a session (all live sessions
-of the task are asked at once, so the wait is one timeout, not one for each), and before `acs spawn` closes a dead session whose harness
+of the task are asked at once, so the wait is that of the longest confirmed
+request, not one for each, and a session that takes no request ends after about 20
+seconds), and before `acs spawn` closes a dead session whose harness
 process still runs. `ACS_BACKEND=cmux|terminal|none` overrides the backend `acs spawn` would
 otherwise pick by machine. In cmux the session is a tab, named by its
 agent type, of the one workspace of the task, titled `EMOJI ID`; a
