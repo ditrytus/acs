@@ -932,7 +932,7 @@ func (p *Project) handoffBeforeReplace(ctx context.Context, b Backend, s *State,
 		return "", nil
 	}
 	r, err := p.requestHandoff(ctx, b, ref, plan.Place, plan.Agent, t.ID, p.HandoffTimeout)
-	if err != nil || !r.Asked {
+	if err != nil || !r.Typed {
 		return "", err
 	}
 	return handoffLine(t.ID, r, p.HandoffTimeout), nil

@@ -75,6 +75,13 @@ Feature: cmux workspaces and tabs
     Then no workspace was closed
     And acs up says the session is alive
 
+  Scenario: a wake is typed and then entered as two keystrokes
+    Given a task "Wake me" in in-development with a developer session that is alive
+    And a reviewer session on the same task that is alive
+    When the coordinator wakes the developer by sending the task back
+    Then the wake was typed into the "developer" tab and not into "reviewer"
+    And the fake cmux received a send of the text with no line break, and then a send-key enter on the same tab
+
   Scenario: a wake reaches the right tab
     Given a task "Wake me" in in-development with a developer session that is alive
     And a reviewer session on the same task that is alive
@@ -92,13 +99,15 @@ Feature: cmux workspaces and tabs
     Given a task "Handoff" in in-development with a developer session that is alive
     When the human runs acs spawn on it with --force-new and --handoff-timeout 30s
     Then the fake cmux received one send to that session's tab that names "handoff:" and the task
-    And the replacement does not start before a session.stopped of that session is logged
+    When the session starts a turn with the request
+    Then the replacement does not start before a session.stopped of that session is logged
     When a handoff: note and then a session.stopped of that session are logged
     Then the replacement starts, and its first message names the note's sequence
 
   Scenario: no handoff note within the timeout
-    Given a task "Silent" in in-development with a developer session that is alive
+    Given a task "Quiet" in in-development with a developer session that is alive
     When the human runs acs spawn on it with --force-new and --handoff-timeout 1s
+    And the session starts a turn with the request
     Then the replacement starts after the timeout, and its first message says that no handoff note came
 
   Scenario: a session blocked on a prompt counts as ended

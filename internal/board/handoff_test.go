@@ -7,6 +7,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/ditrytus/acs/internal/harness"
 )
 
 // liveHandoffTask seeds a task with a developer session whose harness
@@ -28,7 +30,8 @@ func TestForcedSpawnAsksForAHandoffNoteAndPointsAtIt(t *testing.T) {
 	p := spawnProject(t)
 	p.HandoffTimeout = 5 * time.Second
 	task, b := liveHandoffTask(t, p)
-	b.onWake = func(string) {
+	b.onWake = func(m string) {
+		tookRequest(t, p, "developer", task.ID, m)
 		injectEvent(t, p, "developer", TypeTaskNoted, task.ID, TaskNoted{Text: "handoff: tried X"})
 		injectEvent(t, p, "developer", TypeSessionStopped, task.ID, SessionStopped{SessionID: "s-dev"})
 	}
@@ -53,6 +56,7 @@ func TestForcedSpawnSaysWhenNoHandoffNoteCame(t *testing.T) {
 	p := spawnProject(t)
 	p.HandoffTimeout = 300 * time.Millisecond
 	task, b := liveHandoffTask(t, p)
+	b.onWake = func(m string) { tookRequest(t, p, "developer", task.ID, m) }
 
 	if _, err := p.Spawn(context.Background(), human, b, task, t.TempDir(), "", true); err != nil {
 		t.Fatal(err)
@@ -66,7 +70,8 @@ func TestAWaitingSessionEndsItsTurnForTheHandoff(t *testing.T) {
 	p := spawnProject(t)
 	p.HandoffTimeout = time.Minute
 	task, b := liveHandoffTask(t, p)
-	b.onWake = func(string) {
+	b.onWake = func(m string) {
+		tookRequest(t, p, "developer", task.ID, m)
 		injectEvent(t, p, "developer", TypeSessionWaiting, task.ID, SessionWaiting{SessionID: "s-dev", Message: "armed"})
 	}
 
@@ -121,7 +126,8 @@ func TestAgentsCloseAsksForAHandoffBeforeItCloses(t *testing.T) {
 
 	fb := &fakeWakeBackend{fakeBackend: fakeBackend{name: "fake", closeResult: CloseClosed}}
 	closedAtWake := true
-	fb.onWake = func(string) {
+	fb.onWake = func(m string) {
+		tookRequest(t, p, "developer", task.ID, m)
 		closedAtWake = fb.closeCalled
 		injectEvent(t, p, "developer", TypeSessionStopped, task.ID, SessionStopped{SessionID: "s-dev"})
 	}
@@ -141,7 +147,8 @@ func TestRetireDeadAsksForAHandoffBeforeItCloses(t *testing.T) {
 	task, b := liveHandoffTask(t, p)
 	mustRawEvent(t, p, developer, reviveBase.Add(30*time.Second), TypeSessionEnded, task.ID, SessionEnded{SessionID: "s-dev", Reason: "other"})
 	p.Log.Now = func() time.Time { return reviveBase.Add(time.Minute) }
-	b.onWake = func(string) {
+	b.onWake = func(m string) {
+		tookRequest(t, p, "developer", task.ID, m)
 		if b.closeCalled {
 			t.Error("the close came before the request")
 		}
@@ -182,7 +189,8 @@ func TestAgentsCloseAsksAllLiveSessionsAtOnce(t *testing.T) {
 
 	var asked atomic.Int32
 	fb := &concurrentWaker{fakeBackend: fakeBackend{name: "fake", closeResult: CloseClosed}}
-	fb.onWake = func() {
+	fb.onWake = func(agent, m string) {
+		tookRequest(t, p, agent, task.ID, m)
 		asked.Add(1)
 		for asked.Load() < 2 {
 			time.Sleep(10 * time.Millisecond)
@@ -206,10 +214,76 @@ func TestAgentsCloseAsksAllLiveSessionsAtOnce(t *testing.T) {
 // goroutines at once.
 type concurrentWaker struct {
 	fakeBackend
-	onWake func()
+	onWake func(agent, message string)
 }
 
-func (c *concurrentWaker) Wake(context.Context, string, Place, string) error {
-	c.onWake()
+func (c *concurrentWaker) Wake(_ context.Context, ref string, _ Place, message string) error {
+	c.onWake(strings.TrimPrefix(ref, "ref-"), message)
 	return nil
+}
+
+// tookRequest logs the turn that a session of agent starts with message.
+func tookRequest(t *testing.T, p *Project, agent, task, message string) {
+	t.Helper()
+	injectEvent(t, p, agent, TypeSessionTurnStarted, task, SessionTurnStarted{SessionID: "s-" + agent, Text: message})
+}
+
+func TestAHandoffRequestThatStartsNoTurnEndsTheWaitAtOnce(t *testing.T) {
+	p := spawnProject(t)
+	p.HandoffTimeout = time.Minute
+	p.wakeConfirmTimeout = 300 * time.Millisecond
+	task, b := liveHandoffTask(t, p)
+
+	start := time.Now()
+	if _, err := p.Spawn(context.Background(), human, b, task, t.TempDir(), "", true); err != nil {
+		t.Fatal(err)
+	}
+	if time.Since(start) > 5*time.Second {
+		t.Errorf("the wait took %v, want an end within twice the wake bound", time.Since(start))
+	}
+	if msg := b.startPlan.Message; !strings.Contains(msg, "did not take the handoff request") {
+		t.Errorf("first message = %q, want it to say that the session did not take the request", msg)
+	}
+}
+
+func TestAHandoffRequestIsNudgedOnce(t *testing.T) {
+	p := spawnProject(t)
+	p.HandoffTimeout = 5 * time.Second
+	p.wakeConfirmTimeout = 300 * time.Millisecond
+	task, base := liveHandoffTask(t, p)
+	b := &fakeNudgeBackend{fakeWakeBackend: fakeWakeBackend{fakeBackend: base.fakeBackend}, unsent: true}
+	b.onNudge = func(m string) {
+		tookRequest(t, p, "developer", task.ID, m)
+		injectEvent(t, p, "developer", TypeSessionStopped, task.ID, SessionStopped{SessionID: "s-developer"})
+	}
+
+	if _, err := p.Spawn(context.Background(), human, b, task, t.TempDir(), "", true); err != nil {
+		t.Fatal(err)
+	}
+	if b.nudges != 1 {
+		t.Errorf("nudges = %d, want 1", b.nudges)
+	}
+	if strings.Contains(b.startPlan.Message, "did not take") {
+		t.Errorf("first message = %q, want a confirmed request after the nudge", b.startPlan.Message)
+	}
+}
+
+func TestALongHandoffRequestIsConfirmedByTheCutTurnText(t *testing.T) {
+	p := spawnProject(t)
+	p.HandoffTimeout = 5 * time.Second
+	task, b := liveHandoffTask(t, p)
+	b.onWake = func(m string) {
+		injectEvent(t, p, "developer", TypeSessionTurnStarted, task.ID, SessionTurnStarted{SessionID: "s-dev", Text: harness.FirstLine(m)})
+		injectEvent(t, p, "developer", TypeSessionStopped, task.ID, SessionStopped{SessionID: "s-dev"})
+	}
+
+	if _, err := p.Spawn(context.Background(), human, b, task, t.TempDir(), "", true); err != nil {
+		t.Fatal(err)
+	}
+	if len(handoffRequest(task.ID)) <= harness.PromptMax {
+		t.Fatal("the request is short; the test proves nothing")
+	}
+	if msg := b.startPlan.Message; strings.Contains(msg, "did not take") {
+		t.Errorf("first message = %q, want the cut turn text to confirm the request", msg)
+	}
 }

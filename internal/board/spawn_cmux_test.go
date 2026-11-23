@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // A cmuxFake is a [CmuxBackend] that runs the fake cmux of the end-to-end
@@ -35,7 +36,9 @@ func newCmuxFake(t *testing.T) *cmuxFake {
 	dir := t.TempDir()
 	f := &cmuxFake{state: filepath.Join(dir, "state.json"), log: filepath.Join(dir, "calls.log")}
 	f.seed(t, `{"next":100,"workspaces":[],"groups":[{"ref":"workspace_group:1","name":"acs","members":[]}],"surfaces":{}}`)
+	noSettle := time.Duration(0)
 	f.CmuxBackend = CmuxBackend{
+		settle: &noSettle,
 		run: func(ctx context.Context, args ...string) (string, error) {
 			cmd := exec.CommandContext(ctx, script, args...)
 			cmd.Env = append(os.Environ(), "CMUX_FAKE_STATE="+f.state, "CMUX_FAKE_LOG="+f.log)
@@ -614,8 +617,16 @@ func TestCmuxBackendWakeTypesIntoTheRightTab(t *testing.T) {
 		t.Fatal(err)
 	}
 	ws, surface, _ := strings.Cut(developer, "/")
-	if want := `send --workspace ` + ws + ` --surface ` + surface + ` T-1 is now in-progress\n`; !f.ran(t, want) {
+	if want := `send --workspace ` + ws + ` --surface ` + surface + ` T-1 is now in-progress`; !f.ran(t, want) {
 		t.Errorf("Wake did not type into the developer tab: %v", f.calls(t))
+	}
+	if want := `send-key --workspace ` + ws + ` --surface ` + surface + ` enter`; !f.ran(t, want) {
+		t.Errorf("Wake did not send Enter as a key to the developer tab: %v", f.calls(t))
+	}
+	for _, call := range f.calls(t) {
+		if strings.HasPrefix(call, "send ") && strings.HasSuffix(call, `\n`) {
+			t.Errorf("Wake typed a line break with the text: %s", call)
+		}
 	}
 	_, other, _ := strings.Cut(reviewer, "/")
 	if f.ran(t, "send --workspace "+ws+" --surface "+other) {
@@ -670,7 +681,7 @@ func TestCmuxBackendNudge(t *testing.T) {
 				t.Fatalf("Nudge = %v, %v, want %v", got, err, tc.wantSend)
 			}
 			ws, surface, _ := strings.Cut(developer, "/")
-			if sent := f.ran(t, `send --workspace `+ws+` --surface `+surface+` \n`); sent != tc.wantSend {
+			if sent := f.ran(t, `send-key --workspace `+ws+` --surface `+surface+` enter`); sent != tc.wantSend {
 				t.Errorf("sent a bare Enter = %v, want %v: %v", sent, tc.wantSend, f.calls(t))
 			}
 		})

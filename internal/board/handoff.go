@@ -19,8 +19,11 @@ const handoffPrefix = "handoff:"
 
 // A handoffResult is what [Project.requestHandoff] found.
 type handoffResult struct {
-	// Asked is true when the request reached the session.
+	// Asked is true when the request started a turn of the session.
 	Asked bool
+	// Typed is true when acs typed the request into the session's window,
+	// whether or not a turn began.
+	Typed bool
 	// NoteSeq is the sequence of the first handoff note on the task after
 	// the request, 0 when there is none.
 	NoteSeq int
@@ -37,12 +40,19 @@ func handoffLine(task string, r handoffResult, timeout time.Duration) string {
 	if r.NoteSeq > 0 {
 		return fmt.Sprintf("Your predecessor left a handoff note, sequence %d: acs show %s", r.NoteSeq, task)
 	}
+	if !r.Asked {
+		return "The session did not take the handoff request: it started no turn, so no handoff note came."
+	}
 	return fmt.Sprintf("No handoff note came within %s.", timeout)
 }
 
 // requestHandoff asks the session that ref names at place for a handoff
-// note on task, then waits up to timeout for the end of its turn: a
-// session.stopped or a session.waiting of agent on task after the request.
+// note on task. It delivers the request the way a wake is delivered: the
+// request is confirmed by the session.turn-started of agent on task that
+// carries it, with one [WakeNudger] try in between. A request that starts no
+// turn ends the call at once, with Asked false. Only a confirmed request
+// waits up to timeout for the end of the turn: a session.stopped or a
+// session.waiting of agent on task after the request.
 // A session that watches may stop only while a wait is armed, and the log
 // then records session.stopped. A session.waiting means the session is
 // blocked on a prompt in its own window and makes no progress, so it ends
@@ -60,8 +70,16 @@ func (p *Project) requestHandoff(ctx context.Context, b Backend, ref string, pla
 	if err != nil {
 		return handoffResult{}, err
 	}
-	if err := waker.Wake(ctx, ref, place, handoffRequest(task)); err != nil {
+	request := handoffRequest(task)
+	if err := waker.Wake(ctx, ref, place, request); err != nil {
 		return handoffResult{}, nil
+	}
+	seen, err := p.confirmDelivery(b, ref, place, agent, task, request, after)
+	if err != nil {
+		return handoffResult{}, err
+	}
+	if !seen {
+		return handoffResult{Typed: true}, nil
 	}
 	deadline := time.Now().Add(timeout)
 	for {
@@ -70,7 +88,7 @@ func (p *Project) requestHandoff(ctx context.Context, b Backend, ref string, pla
 			return handoffResult{}, p.explain(err)
 		}
 		if turnEnded(events, agent, task, after) || !time.Now().Before(deadline) {
-			return handoffResult{Asked: true, NoteSeq: handoffNoteSeq(events, task, after)}, nil
+			return handoffResult{Asked: true, Typed: true, NoteSeq: handoffNoteSeq(events, task, after)}, nil
 		}
 		time.Sleep(min(wakeConfirmPoll, time.Until(deadline)))
 	}

@@ -342,7 +342,7 @@ export class Project {
     while (!finished()) {
       const sends = (await this.cmuxCalls()).filter(([command]) => command === 'send');
       if (sends.length > 0) {
-        await this.recordTurnStart(agent, task, sends[0].at(-1)!.replace(/\\n$/, ''));
+        await this.recordTurnStart(agent, task, sends[0].at(-1)!);
         return;
       }
       await new Promise((resolve) => setTimeout(resolve, 100));
@@ -350,11 +350,14 @@ export class Project {
   }
 
   // answerHandoff waits for a message that is typed into a cmux tab, and then
-  // ends the turn of the session of agent on the task, as a session does that
-  // writes a handoff note. It stops when finished says so.
+  // starts the turn of the session of agent on the task with it and ends that
+  // turn, as a session does that writes a handoff note. It stops when
+  // finished says so.
   async answerHandoff(agent: string, task: string, finished: () => boolean): Promise<void> {
     while (!finished()) {
-      if ((await this.cmuxCalls()).some(([command]) => command === 'send')) {
+      const sends = (await this.cmuxCalls()).filter(([command]) => command === 'send');
+      if (sends.length > 0) {
+        await this.recordTurnStart(agent, task, sends[0].at(-1)!);
         await this.recordTurnStop(agent, task);
         return;
       }

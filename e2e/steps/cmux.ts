@@ -321,6 +321,15 @@ Then('the wake was typed into the {string} tab and not into {string}', async ({ 
   expect(targets).not.toContain(ref(other));
 });
 
+Then('the fake cmux received a send of the text with no line break, and then a send-key enter on the same tab', async ({ world }) => {
+  const calls = (await world.project.cmuxCalls()).filter(([command]) => command === 'send' || command === 'send-key');
+  expect(calls.map(([command]) => command)).toEqual(['send', 'send-key']);
+  const [text, key] = calls;
+  expect(text.at(-1)).not.toMatch(/\\n$/);
+  expect(key.at(-1)).toBe('enter');
+  expect(key[key.indexOf('--surface') + 1]).toBe(text[text.indexOf('--surface') + 1]);
+});
+
 Then('the wake is refused and the history names both tabs', async ({ world }) => {
   const summaries = (await world.project.summaries(world.current)).join('\n');
   const [workspace] = await taskWorkspaces(world);

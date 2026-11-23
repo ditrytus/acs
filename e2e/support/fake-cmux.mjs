@@ -186,7 +186,14 @@ switch (command) {
   case 'read-screen':
     out(target(workspace(flags.workspace)).screen);
     break;
-  case 'send':
+  case 'send': {
+    // The text lands in the input box and stays there: the fake harness never
+    // submits it. A step plays the harness and logs the turn start.
+    target(workspace(flags.workspace)).screen = `❯ ${positional.join(' ')}`;
+    out('OK');
+    break;
+  }
+  case 'send-key':
     target(workspace(flags.workspace));
     out('OK');
     break;

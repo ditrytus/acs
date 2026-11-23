@@ -32,7 +32,9 @@ type CmuxBackend struct {
 	run          func(ctx context.Context, args ...string) (string, error)
 	activate     func(ctx context.Context, bundleID string) (string, error)
 	confirmDelay time.Duration
-	getenv       func(string) string
+	// settle overrides [wakeSettleDelay]; a test sets it.
+	settle *time.Duration
+	getenv func(string) string
 }
 
 // NewCmuxBackend returns a [CmuxBackend] that runs the cmux binary on PATH.
@@ -500,24 +502,47 @@ func (c CmuxBackend) bundleID() string {
 // cannot confirm is the right one: it refuses with [ErrNotThisSession] when
 // no tab, or more than one, is the session's.
 //
-// The trailing `\n` is cmux's own escape sequence for Enter (`cmux send
-// --help`), submitting the message the same way a human pressing Enter
-// would: an idle session starts a new turn with it, and a busy one queues
-// it for after the current turn — a live probe against a real cmux
-// workspace and a real harness session, while building this, confirmed
-// both.
+// The text and the Enter are two keystrokes: `cmux send` types the text with
+// no line break, and after [wakeSettleDelay] `cmux send-key enter` submits
+// it. A text and an Enter that reach the harness in one write can be taken
+// as a paste, and the Enter then stays in the input box as a line break. An
+// idle session starts a new turn with the submitted message, and a busy one
+// queues it for after the current turn.
 func (c CmuxBackend) Wake(ctx context.Context, ref string, place Place, message string) error {
 	seat, err := c.seatOf(ctx, ref, place)
 	if err != nil {
 		return err
 	}
-	_, err = c.run(ctx, append(append([]string{"send"}, seat.target()...), message+`\n`)...)
+	if _, err = c.run(ctx, append(append([]string{"send"}, seat.target()...), message)...); err != nil {
+		return err
+	}
+	time.Sleep(c.settleDelay())
+	return c.enter(ctx, seat)
+}
+
+// wakeSettleDelay is the pause between the typed text and the Enter of a
+// wake. A harness takes input that arrives in one burst as a paste, and a
+// paste does not submit; the pause lets the burst end, so the Enter that
+// follows is a key press of its own.
+const wakeSettleDelay = 400 * time.Millisecond
+
+// settleDelay returns [wakeSettleDelay], or the delay that a test sets.
+func (c CmuxBackend) settleDelay() time.Duration {
+	if c.settle != nil {
+		return *c.settle
+	}
+	return wakeSettleDelay
+}
+
+// enter sends the Enter key to seat as a key event of its own.
+func (c CmuxBackend) enter(ctx context.Context, seat cmuxSeat) error {
+	_, err := c.run(ctx, append(append([]string{"send-key"}, seat.target()...), "enter")...)
 	return err
 }
 
 // Nudge is the second net for [CmuxBackend.Wake]: it reads the screen of
 // the tab Wake typed into and, if the harness's input box still holds
-// message ([inputHolds]), sends a bare Enter once (`cmux send` with `\n`). A
+// message ([inputHolds]), sends the Enter key once (`cmux send-key enter`). A
 // message that the harness did not submit stays in the box; a submitted one
 // leaves it.
 // It finds the tab the way Wake does, so it never touches a session that
@@ -534,7 +559,7 @@ func (c CmuxBackend) Nudge(ctx context.Context, ref string, place Place, message
 	if !inputHolds(screen, message) {
 		return false, nil
 	}
-	if _, err := c.run(ctx, append(append([]string{"send"}, seat.target()...), `\n`)...); err != nil {
+	if err := c.enter(ctx, seat); err != nil {
 		return false, err
 	}
 	return true, nil
