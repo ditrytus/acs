@@ -903,6 +903,22 @@ project and no log. `acs check DIR...` validates each project directory
 in turn, and names every one that fails — the check to run across
 several projects before a change to a shared library profile lands.
 
+`acs check` also reads the prose that a prompt is composed from: the
+`agents/ROLE.md` file of each level of the profile chain, and each
+`notes/STATUS/ROLE.md` file. It finds every `acs move TASK STATUS`
+command in them. TASK is `$ACS_TASK`, `ID` or a task id such as `ACS-12`.
+`acs check` refuses a command when no transition that the role of the file
+may run leads to STATUS. For a note file, only a transition out of the
+status of the note counts. A transition that fires on a trigger counts for
+no role. A human may run every declared transition, so the prose of the
+human names any declared status. Each refusal is one line with the file,
+the line, the role, the status and the statuses that the role may move to,
+and `acs check` exits with a non-zero code:
+
+```
+profiles/personal/agents/tester.md:25: acs move … human-review: the tester has no transition to human-review; it may move to in-development
+```
+
 A check of the current project also examines `prompts/waits/` for a
 stale wait record. A stale record is one where the process is gone, or
 where a different process holds that pid at this time. `acs check`

@@ -1276,7 +1276,7 @@ func checkProfileFile(path string) error {
 	warnLegacyTransitions(prof, path)
 	warnUnsupportedCompactAt(prof)
 	warnUnsupportedQuestionsWindow(prof)
-	return nil
+	return checkProseMoves(prof)
 }
 
 // checkProject validates the project found from dir: its profile, and its
@@ -1304,6 +1304,23 @@ func checkProject(dir string) error {
 	}
 	if err := warnStaleSessionRecords(p, s); err != nil {
 		return err
+	}
+	return checkProseMoves(p.Profile)
+}
+
+// checkProseMoves prints one line for each `acs move` command in the prose
+// of prof that its role cannot run ([profile.Profile.CheckProseMoves]), and
+// returns an error if there is one.
+func checkProseMoves(prof *profile.Profile) error {
+	errs, err := prof.CheckProseMoves()
+	if err != nil {
+		return err
+	}
+	for _, e := range errs {
+		fmt.Println(e)
+	}
+	if len(errs) > 0 {
+		return fmt.Errorf("%d acs move command(s) in the prose that the role cannot run", len(errs))
 	}
 	return nil
 }
