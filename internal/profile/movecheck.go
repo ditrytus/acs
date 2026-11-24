@@ -87,7 +87,11 @@ func (p *Profile) CheckProseMoves() ([]ProseMoveError, error) {
 	return errs, nil
 }
 
-// proseFiles returns the prose files to read, without a duplicate.
+// proseFiles returns the prose files that a composed prompt includes,
+// without a duplicate: for each agent type, its agent files from the last
+// level that sets prompt_mode: replace; for each status and role, the
+// nearest note file, or, for the owner of the status, its activity file
+// when no level has a note file.
 func (p *Profile) proseFiles() []proseFile {
 	seen := map[string]bool{}
 	var out []proseFile
@@ -99,7 +103,14 @@ func (p *Profile) proseFiles() []proseFile {
 		out = append(out, f)
 	}
 	for _, name := range p.AgentNames() {
-		for _, lvl := range p.agentLevelRefs(name) {
+		levels := p.agentLevelRefs(name)
+		for i := len(levels) - 1; i >= 0; i-- {
+			if levels[i].mode == PromptModeReplace {
+				levels = levels[i:]
+				break
+			}
+		}
+		for _, lvl := range levels {
 			ref := lvl.prompt
 			if ref == "" {
 				ref = filepath.Join("agents", name+".md")
@@ -107,12 +118,38 @@ func (p *Profile) proseFiles() []proseFile {
 			add(proseFile{path: resolveInDir(lvl.dir, ref), role: name})
 		}
 	}
-	for _, lvl := range p.levels {
-		matches, _ := filepath.Glob(filepath.Join(profileDir(lvl.path), "notes", "*", "*.md"))
+	noted := map[string]bool{}
+	for i := len(p.levels) - 1; i >= 0; i-- {
+		matches, _ := filepath.Glob(filepath.Join(profileDir(p.levels[i].path), "notes", "*", "*.md"))
 		sort.Strings(matches)
 		for _, m := range matches {
 			role := strings.TrimSuffix(filepath.Base(m), ".md")
-			add(proseFile{path: m, role: role, from: filepath.Base(filepath.Dir(m))})
+			status := filepath.Base(filepath.Dir(m))
+			key := status + "/" + role
+			if noted[key] {
+				continue
+			}
+			noted[key] = true
+			add(proseFile{path: m, role: role, from: status})
+		}
+	}
+	wnames := make([]string, 0, len(p.Workflows))
+	for wname := range p.Workflows {
+		wnames = append(wnames, wname)
+	}
+	sort.Strings(wnames)
+	for _, wname := range wnames {
+		w := p.Workflows[wname]
+		if w == nil {
+			continue
+		}
+		for _, sname := range w.Order {
+			st := w.Statuses[sname]
+			if st.Owner == "" || noted[sname+"/"+st.Owner] {
+				continue
+			}
+			path, _ := p.ActivityPath(sname, st)
+			add(proseFile{path: path, role: st.Owner, from: sname})
 		}
 	}
 	return out

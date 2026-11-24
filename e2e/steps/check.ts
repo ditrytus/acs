@@ -12,7 +12,6 @@ async function writeProse(world: World, path: string, text: string): Promise<voi
   const file = join(world.project.dir, path);
   await mkdir(join(file, '..'), { recursive: true });
   await writeFile(file, `${text}\n`);
-  world.noted.set('prose', file);
 }
 
 Given("the developer's note for in-development says {string}", async ({ world }, text: string) => {
@@ -35,7 +34,6 @@ Given("the project extends a library profile whose developer's agent file names 
   await mkdir(join(lib, 'agents'), { recursive: true });
   await writeFile(join(lib, 'agents', 'developer.md'), 'You are the developer.\nacs move $ACS_TASK nowhere\n');
   await writeFile(join(world.project.dir, 'profile.yaml'), 'profile: e2e-lib\nextends: lib/profile.yaml\n');
-  world.noted.set('prose', join(lib, 'agents', 'developer.md'));
 });
 
 When('the human runs acs check', async ({ world }) => {

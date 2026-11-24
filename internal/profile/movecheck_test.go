@@ -2,6 +2,7 @@ package profile
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -42,6 +43,19 @@ func moveCheckDir(t *testing.T, files map[string]string) *Profile {
 	return p
 }
 
+func moveLines(t *testing.T, p *Profile, root string) []string {
+	t.Helper()
+	errs, err := p.CheckProseMoves()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, e := range errs {
+		got = append(got, strings.TrimPrefix(e.Error(), root+string(filepath.Separator)))
+	}
+	return got
+}
+
 func TestCheckProseMovesRefusesUnreachableStatus(t *testing.T) {
 	p := moveCheckDir(t, map[string]string{
 		"notes/dev/developer.md":    "text\n```\nacs move $ACS_TASK done\n```\n",
@@ -49,38 +63,54 @@ func TestCheckProseMovesRefusesUnreachableStatus(t *testing.T) {
 		"notes/review/human.md":     "acs move ID done\n",
 		"notes/review/developer.md": "acs move <task> <status>\nacs move $ACS_TASK review\n",
 	})
-	errs, err := p.CheckProseMoves()
+	want := []string{
+		"agents/developer.md:2: acs move … draft: the developer has no transition to draft; it may move to review",
+		"notes/dev/developer.md:3: acs move … done: the developer has no transition to done; from dev it may move to review",
+		"notes/review/developer.md:2: acs move … review: the developer has no transition to review; from review it may move to nothing",
+	}
+	got := moveLines(t, p, filepath.Dir(p.Path))
+	if !slices.Equal(got, want) {
+		t.Fatalf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+func TestCheckProseMovesReadsTheNearestNoteOnly(t *testing.T) {
+	root := t.TempDir()
+	writeProbe(t, filepath.Join(root, "lib", "probe.sh"))
+	writeProfile(t, filepath.Join(root, "lib", "profile.yaml"), moveCheckProfile)
+	writeProfile(t, filepath.Join(root, "lib", "notes", "dev", "developer.md"), "acs move $ACS_TASK done\n")
+	writeProfile(t, filepath.Join(root, "profile.yaml"), "profile: child\nextends: lib/profile.yaml\n")
+	writeProfile(t, filepath.Join(root, "notes", "dev", "developer.md"), "acs move $ACS_TASK review\n")
+	p, err := Load(filepath.Join(root, "profile.yaml"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	var got []string
-	for _, e := range errs {
-		got = append(got, filepath.Base(e.Path)+"|"+e.Role+"|"+e.Status+"|"+e.From+"|"+strings.Join(e.Reachable, ","))
+	if got := moveLines(t, p, root); len(got) != 0 {
+		t.Fatalf("got %q, want none", got)
 	}
-	want := map[string]bool{
-		"developer.md|developer|done|dev|review": true,
-		"developer.md|developer|draft||review":   true,
-		"developer.md|developer|review|review|":  true,
+}
+
+func TestCheckProseMovesStartsAtTheLastReplace(t *testing.T) {
+	root := t.TempDir()
+	writeProbe(t, filepath.Join(root, "lib", "probe.sh"))
+	writeProfile(t, filepath.Join(root, "lib", "profile.yaml"), moveCheckProfile)
+	writeProfile(t, filepath.Join(root, "lib", "agents", "developer.md"), "acs move $ACS_TASK done\n")
+	writeProfile(t, filepath.Join(root, "profile.yaml"), "profile: child\nextends: lib/profile.yaml\nagents:\n  developer: {prompt_mode: replace}\n")
+	writeProfile(t, filepath.Join(root, "agents", "developer.md"), "acs move $ACS_TASK review\n")
+	p, err := Load(filepath.Join(root, "profile.yaml"))
+	if err != nil {
+		t.Fatal(err)
 	}
-	if len(got) != len(want) {
-		t.Fatalf("got %d errors %q, want %d", len(got), got, len(want))
+	if got := moveLines(t, p, root); len(got) != 0 {
+		t.Fatalf("got %q, want none", got)
 	}
-	for _, g := range got {
-		if !want[g] {
-			t.Errorf("unexpected error %q", g)
-		}
-	}
-	msg := errs[0].Error()
-	for _, part := range []string{":2: ", "the developer has no transition to done", "from dev it may move to review"} {
-		found := false
-		for _, e := range errs {
-			if strings.Contains(e.Error(), part) {
-				found = true
-			}
-		}
-		if !found && !strings.Contains(msg, part) {
-			t.Errorf("no error contains %q", part)
-		}
+}
+
+func TestCheckProseMovesReadsTheOwnersActivityFile(t *testing.T) {
+	p := moveCheckDir(t, map[string]string{"activities/dev/SKILL.md": "acs move $ACS_TASK done\n"})
+	want := []string{"activities/dev/SKILL.md:1: acs move … done: the developer has no transition to done; from dev it may move to review"}
+	if got := moveLines(t, p, filepath.Dir(p.Path)); !slices.Equal(got, want) {
+		t.Fatalf("got %q, want %q", got, want)
 	}
 }
 
