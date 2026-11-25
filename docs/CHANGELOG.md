@@ -14,6 +14,12 @@ A profile can declare `settings:`, a map of a name to a one-line description, an
 
 Adopt: nothing; a library that needs a value declares it under settings: and the project supplies it in acs.yaml.
 
+## PLACEHOLDER_VERSION (2026-11-25) — ACS-239: a workflow can be renamed: was: on a workflow reads a task recorded under the old name as that workflow
+
+A workflow has a new key, `was: [old-name, ...]`. When the board loads, a task that the log records under a former name is read as the workflow that lists it, and every command shows the new name. The log is not rewritten: older events keep the old name, and the next event on such a task carries the new name, which wins on replay. A former name that is also a live workflow, or that two workflows claim, is a profile error. A name that is neither live nor former still stops the load.
+
+Adopt: nothing unless a workflow is renamed; then add `was: [old-name]` to it, and point `task_types` at the new name.
+
 ## PLACEHOLDER_VERSION (2026-11-24) — ACS-231: acs check reads the moves the prose names and refuses one its role cannot run
 
 `acs check` now reads every `acs move TASK STATUS` command in the prose files that a composed prompt includes: the agent files from the last level that sets `prompt_mode: replace`, the nearest note file for each status and role, and the owner's activity file when no level has a note file. It refuses a command when no transition that the role of the file may run leads to STATUS. A note file of one status counts only the transitions out of that status. The refusal names the file, the line, the role, the status and the statuses that the role may move to.

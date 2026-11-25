@@ -227,6 +227,7 @@ workflows:
 | `initial` | The status a new task of a type using this workflow starts in. Default: the first status the file declares. It must not be an interrupt or a final status. |
 | `statuses` | Map of status name to [Status](#statuses). |
 | `transitions` | Map of transition name to [Transition](#transitions). See also the deprecated list form, below. |
+| `was` | List of former names of the workflow. A task that the log recorded under a former name is read as this workflow. A former name must not be the name of a live workflow, and two workflows must not claim the same one. A child profile that sets `was` replaces the inherited list, as for any list. To rename a workflow: write the new name as its key, point `task_types` at it, and list the old name here; a second rename keeps every former name. Keep `was` while any task, a done task included, still has the old name in the log. |
 
 ### Statuses
 
@@ -444,7 +445,7 @@ workflows:
 ```
 
 `acs profile show [--merged] [--origin]` prints the merged document that
-results. `--origin` marks each top-level entry, status and transition
+results. `--origin` marks each top-level entry, the `was` list of a workflow, each status and each transition
 with a comment naming the profile file, among the chain, that last set
 it — the way to trace a surprise in a merge back to its source.
 `acs check DIR...` validates several project directories at once, the

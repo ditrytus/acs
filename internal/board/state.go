@@ -569,6 +569,12 @@ type Task struct {
 	// A note of that form gets no meaning once priorityTouched is true.
 	priorityTouched bool
 
+	// recordedWorkflow is the workflow name that the log holds for the
+	// task: the one in task.created, or in the newest event that carries
+	// one. It differs from Workflow once [Project.fold] reads a former name
+	// as the renamed workflow.
+	recordedWorkflow string
+
 	// WaitingSince is when a session on this task last reported that it
 	// waits for a human in its own window, zero if nothing does now.
 	// WaitingAgent is the actor of that session.waiting event, and
@@ -807,6 +813,10 @@ func checkAppend(s *State, added []eventlog.Event) ([]eventlog.Event, error) {
 }
 
 func (s *State) apply(e eventlog.Event) error {
+	if t := s.Tasks[e.Subject]; t != nil && e.Workflow != "" {
+		t.Workflow = e.Workflow
+		t.recordedWorkflow = e.Workflow
+	}
 	switch e.ShortType() {
 	case TypeTaskCreated:
 		var d TaskCreated
@@ -817,7 +827,7 @@ func (s *State) apply(e eventlog.Event) error {
 			return fmt.Errorf("task %s already exists", d.ID)
 		}
 		s.Tasks[d.ID] = &Task{
-			ID: d.ID, Title: d.Title, Type: d.Type, Workflow: d.Workflow,
+			ID: d.ID, Title: d.Title, Type: d.Type, Workflow: d.Workflow, recordedWorkflow: d.Workflow,
 			Status: d.Status, BlockedBy: d.BlockedBy, After: d.After, StackedOn: d.StackedOn, Body: d.Body, Priority: d.Priority,
 			Created: e.Time, Since: e.Time, SinceSeq: e.Seq(), StayStatus: d.Status, StayCount: 1,
 			Links:     map[string]string{},

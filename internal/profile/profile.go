@@ -10,6 +10,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -321,6 +322,10 @@ type Workflow struct {
 	Initial     string            `yaml:"initial"`
 	Statuses    map[string]Status `yaml:"statuses"`
 	Transitions Transitions       `yaml:"transitions"`
+
+	// Was lists the former names of the workflow. A task that the log
+	// recorded under a former name is read as this workflow.
+	Was []string `yaml:"was,omitempty"`
 
 	// Order is the status names in the sequence that the file declares them.
 	Order []string `yaml:"-"`
@@ -791,12 +796,23 @@ func (p *Profile) Validate() error {
 			add("task_types.%s: workflow %q does not exist", t, w)
 		}
 	}
-	for name, w := range p.Workflows {
+	claimed := map[string]string{}
+	for _, name := range slices.Sorted(maps.Keys(p.Workflows)) {
+		w := p.Workflows[name]
 		if w == nil {
 			add("workflows.%s: the workflow is empty", name)
 			continue
 		}
 		errs = append(errs, p.validateWorkflow(name, w)...)
+		for _, former := range w.Was {
+			if _, live := p.Workflows[former]; live {
+				add("workflows.%s: was %q, which is also the name of a live workflow", name, former)
+			}
+			if other, dup := claimed[former]; dup && other != name {
+				add("workflows.%s: was %q, which workflow %s also claims as a former name", name, former, other)
+			}
+			claimed[former] = name
+		}
 	}
 	return errors.Join(errs...)
 }
@@ -969,6 +985,21 @@ func (p *Profile) TaskTypeNames() []string {
 	}
 	slices.Sort(names)
 	return names
+}
+
+// CurrentWorkflow returns the live name of the workflow that name stands
+// for: name itself if the profile has a workflow with that name, or the
+// workflow that lists name in was. ok is false if neither is true.
+func (p *Profile) CurrentWorkflow(name string) (current string, ok bool) {
+	if _, live := p.Workflows[name]; live {
+		return name, true
+	}
+	for _, live := range slices.Sorted(maps.Keys(p.Workflows)) {
+		if w := p.Workflows[live]; w != nil && slices.Contains(w.Was, name) {
+			return live, true
+		}
+	}
+	return "", false
 }
 
 // WorkflowName returns the name of w in the profile.

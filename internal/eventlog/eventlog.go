@@ -36,17 +36,21 @@ const TypePrefix = "io.github.ditrytus.acs."
 // An Event is one CloudEvents 1.0 event.
 // Actor and ActorSession are extension attributes.
 type Event struct {
-	SpecVersion     string          `json:"specversion"`
-	ID              string          `json:"id"`
-	Source          string          `json:"source"`
-	Type            string          `json:"type"`
-	Subject         string          `json:"subject,omitempty"`
-	Time            time.Time       `json:"time"`
-	DataContentType string          `json:"datacontenttype,omitempty"`
-	Sequence        string          `json:"sequence"`
-	Actor           string          `json:"actor,omitempty"`
-	ActorSession    string          `json:"actorsession,omitempty"`
-	Data            json.RawMessage `json:"data,omitempty"`
+	SpecVersion     string    `json:"specversion"`
+	ID              string    `json:"id"`
+	Source          string    `json:"source"`
+	Type            string    `json:"type"`
+	Subject         string    `json:"subject,omitempty"`
+	Time            time.Time `json:"time"`
+	DataContentType string    `json:"datacontenttype,omitempty"`
+	Sequence        string    `json:"sequence"`
+	Actor           string    `json:"actor,omitempty"`
+	ActorSession    string    `json:"actorsession,omitempty"`
+	// Workflow is an extension attribute. A task event carries it when the
+	// profile renamed the workflow of the task after the log recorded it:
+	// it holds the current name.
+	Workflow string          `json:"workflow,omitempty"`
+	Data     json.RawMessage `json:"data,omitempty"`
 }
 
 // ShortType returns the event type without [TypePrefix].

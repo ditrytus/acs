@@ -123,7 +123,7 @@ export interface TaskShown {
   priority?: number;
   workdir?: string;
   branch?: string;
-  history?: { summary: string }[];
+  history?: { sequence: number; summary: string }[];
   sessions?: { agent: string; state: string; session_id: string }[];
 }
 
