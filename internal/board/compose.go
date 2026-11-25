@@ -1,6 +1,7 @@
 package board
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
 	"regexp"
@@ -269,23 +270,36 @@ func fillPlaceholders(text string, facts map[string]string) (string, error) {
 		return m
 	})
 	if unknown != "" {
-		return "", fmt.Errorf("prompt: unknown placeholder {{%s}}", unknown)
+		return "", &UnknownPlaceholderError{Key: unknown}
 	}
 	return out, nil
+}
+
+// An UnknownPlaceholderError reports a {{ key }} placeholder that the
+// facts of a prompt do not have.
+type UnknownPlaceholderError struct {
+	// Key is the name inside the braces, for example "setting.review_team".
+	Key string
+}
+
+// Error describes e in one line.
+func (e *UnknownPlaceholderError) Error() string {
+	return fmt.Sprintf("prompt: unknown placeholder {{%s}}", e.Key)
 }
 
 // explainSetting adds to a compose error about an unfilled
 // {{setting.NAME}} placeholder the prose files that name it. Any other
 // error returns unchanged.
 func (p *Project) explainSetting(err error) error {
-	msg := err.Error()
-	const lead = "prompt: unknown placeholder {{setting."
-	rest, ok := strings.CutPrefix(msg, lead)
+	var unknown *UnknownPlaceholderError
+	if !errors.As(err, &unknown) {
+		return err
+	}
+	name, ok := strings.CutPrefix(unknown.Key, "setting.")
 	if !ok {
 		return err
 	}
-	name := strings.TrimSuffix(rest, "}}")
-	files := p.Profile.ProseFilesWith("{{setting." + name)
+	files := p.Profile.ProseFilesNaming(placeholderPattern, unknown.Key)
 	where := "a prose file"
 	if len(files) > 0 {
 		where = strings.Join(files, ", ")

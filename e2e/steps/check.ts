@@ -8,6 +8,11 @@ import { outcomeOf, type CliOutcome } from '../support/project.ts';
 
 const outcomes = new WeakMap<World, CliOutcome>();
 
+// checkOutcome is the outcome of the latest "When the human runs acs check" of a scenario.
+export function checkOutcome(world: World): CliOutcome {
+  return outcomes.get(world)!;
+}
+
 async function writeProse(world: World, path: string, text: string): Promise<void> {
   const file = join(world.project.dir, path);
   await mkdir(join(file, '..'), { recursive: true });

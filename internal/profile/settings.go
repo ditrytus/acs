@@ -4,7 +4,6 @@ import (
 	"os"
 	"regexp"
 	"sort"
-	"strings"
 )
 
 // SettingNamePattern is the shape of a setting name: lower-case letters,
@@ -37,15 +36,21 @@ func (p *Profile) SettingDeclarations() []SettingDeclaration {
 	return out
 }
 
-// ProseFilesWith returns the prose files that a composed prompt includes
-// and whose text contains substr, in the order [Profile.CheckProseMoves]
-// reads them.
-func (p *Profile) ProseFilesWith(substr string) []string {
+// ProseFilesNaming returns the prose files that a composed prompt includes
+// and that hold a placeholder, as pattern matches it, whose first group is
+// exactly key, in the order [Profile.CheckProseMoves] reads them.
+func (p *Profile) ProseFilesNaming(pattern *regexp.Regexp, key string) []string {
 	var out []string
 	for _, f := range p.proseFiles() {
 		data, err := os.ReadFile(f.path)
-		if err == nil && strings.Contains(string(data), substr) {
-			out = append(out, f.path)
+		if err != nil {
+			continue
+		}
+		for _, m := range pattern.FindAllStringSubmatch(string(data), -1) {
+			if m[1] == key {
+				out = append(out, f.path)
+				break
+			}
 		}
 	}
 	return out

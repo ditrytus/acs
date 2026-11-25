@@ -175,3 +175,24 @@ func TestExampleProjectSuppliesTheSettingsOfItsLibrary(t *testing.T) {
 		t.Errorf("missing = %v, undeclared = %v", missing, undeclared)
 	}
 }
+
+func TestComposeNamesTheFileOfASpacedSettingWithNoValue(t *testing.T) {
+	p := settingsProject(t, nil)
+	dir := filepath.Dir(p.Profile.Path)
+	other := filepath.Join(dir, "notes", "new", "dev.md")
+	spaced := filepath.Join(dir, "agents", "dev.md")
+	if err := os.MkdirAll(filepath.Dir(spaced), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(spaced, []byte("ask the {{ setting.review }} team\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(other, []byte("ask the {{setting.review_team}} team\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	p.Config.Settings = Settings{"review_team": "platform"}
+	_, err := p.ComposePrompt("dev", "")
+	if err == nil || !strings.Contains(err.Error(), spaced) || strings.Contains(err.Error(), other) {
+		t.Errorf("error = %v, want it to name only %s", err, spaced)
+	}
+}

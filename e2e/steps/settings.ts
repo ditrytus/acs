@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { expect } from '@playwright/test';
 import { Given, When, Then } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
+import { checkOutcome } from './check.ts';
 import { outcomeOf, type CliOutcome } from '../support/project.ts';
 
 const outcomes = new WeakMap<World, CliOutcome>();
@@ -68,7 +69,7 @@ Then('each of the three recorded ACS_SETTING_REVIEW_TEAM as {string}', async ({ 
 });
 
 Then('the output names the setting, the library profile file and the project file', async ({ world }) => {
-  const outcome = await world.project.acsOutcome('check');
+  const outcome = checkOutcome(world);
   const out = outcome.stdout + outcome.stderr;
   expect(out).toContain('"review_team"');
   expect(out).toContain(join(world.project.dir, 'profile.yaml'));
@@ -76,12 +77,12 @@ Then('the output names the setting, the library profile file and the project fil
 });
 
 Then('the output warns that the setting has no declaration', async ({ world }) => {
-  const outcome = await world.project.acsOutcome('check');
+  const outcome = checkOutcome(world);
   expect(outcome.stderr).toContain('setting "review_team" has no declaration');
 });
 
 Then('the output has no line about settings', async ({ world }) => {
-  const outcome = await world.project.acsOutcome('check');
+  const outcome = checkOutcome(world);
   expect((outcome.stdout + outcome.stderr).toLowerCase()).not.toContain('setting');
 });
 
