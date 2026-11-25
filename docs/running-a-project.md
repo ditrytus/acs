@@ -281,10 +281,12 @@ its own to remember. A project with no adopted version at all — one made
 before this feature existed, that has also never run `acs adopt` — gets
 no notice: there is nothing to compare.
 
-The coordinator reacts to this notice too. Once it sees one, it makes an
-ops task, "adopt acs VERSION", and proposes it to the human. The task's
-own body is the `docs/CHANGELOG.md` entries from the old version to the
-new one. Once the task is done, its deployer runs `acs adopt`.
+The coordinator reacts to this notice too. Once it sees one, it points the
+architect at it, and the architect makes an ops task, "adopt acs VERSION",
+whose body is the `docs/CHANGELOG.md` entries from the old version to the
+new one, and releases it. A profile with no architect agent type has the
+coordinator make and propose the task itself. Once the task is done, its
+deployer runs `acs adopt`.
 
 ## Fixtures and a development build
 

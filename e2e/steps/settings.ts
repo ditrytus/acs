@@ -5,9 +5,7 @@ import { expect } from '@playwright/test';
 import { Given, When, Then } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
 import { checkOutcome } from './check.ts';
-import { outcomeOf, type CliOutcome } from '../support/project.ts';
-
-const outcomes = new WeakMap<World, CliOutcome>();
+import { promptOutcome } from './prompt.ts';
 
 async function writeScript(world: World, path: string, text: string): Promise<void> {
   const file = join(world.project.dir, path);
@@ -66,10 +64,6 @@ When('the developer hands over the task', async ({ world }) => {
   await world.project.acs('poll');
 });
 
-When("the reviewer's prompt is composed", async ({ world }) => {
-  outcomes.set(world, await outcomeOf(world.project.acs('prompt', '--role', 'reviewer')));
-});
-
 Then('each of the three recorded ACS_SETTING_REVIEW_TEAM as {string}', async ({ world }, value: string) => {
   for (const name of ['check', 'action', 'probe']) {
     const text = await readFile(join(world.project.dir, `env-${name}.txt`), 'utf8');
@@ -95,14 +89,8 @@ Then('the output has no line about settings', async ({ world }) => {
   expect((outcome.stdout + outcome.stderr).toLowerCase()).not.toContain('setting');
 });
 
-Then('it says {string}', async ({ world }, text: string) => {
-  const outcome = outcomes.get(world)!;
-  expect(outcome.code).toBe(0);
-  expect(outcome.stdout).toContain(text);
-});
-
 Then('it says {string} followed by the home directory and {string}', async ({ world }, head: string, tail: string) => {
-  const outcome = outcomes.get(world)!;
+  const outcome = promptOutcome(world);
   expect(outcome.code).toBe(0);
   expect(outcome.stdout).toContain(head + homedir() + tail);
 });
@@ -112,12 +100,8 @@ Then('the check saw ACS_SETTING_WIKI as the home directory followed by {string}'
   expect(text).toContain(`ACS_SETTING_WIKI=${homedir()}${tail}\n`);
 });
 
-Then('it fails', async ({ world }) => {
-  expect(outcomes.get(world)!.code).not.toBe(0);
-});
-
 Then('the output names the agent file and the setting', async ({ world }) => {
-  const out = outcomes.get(world)!;
+  const out = promptOutcome(world);
   const text = out.stdout + out.stderr;
   expect(text).toContain(join(world.project.dir, 'agents', 'reviewer.md'));
   expect(text).toContain('review_team');

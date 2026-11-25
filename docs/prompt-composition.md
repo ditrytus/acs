@@ -40,6 +40,10 @@ task is the third kind.
   `base/project-agent.md`, inside the root. The coordinator has none of
   its own here. It is a kind of one, not a kind that more than one agent
   type can be.
+- Then comes the root's own `agents/NAME.md`, if the root has that file
+  and does not declare the agent type. Only `agents/architect.md` is such
+  a file. A profile that declares an `architect` gets its text. A profile
+  with no `architect` gets no new agent type from it.
 - Then, for each level of the chain, root to leaf, that declares the
   agent type, that level's own prose file appends: `agents/NAME.md`,
   relative to that level's own directory, or the path that its own
@@ -57,7 +61,8 @@ that declares the type must have a file too: the one `acs prompt ID`
 always needed, before composition existed.
 
 An agent entry can set `prompt_mode: replace`. It drops everything a
-composed prompt built for that type up to that level. Composition then
+composed prompt built for that type up to that level, the root's own
+`agents/NAME.md` included. Composition then
 starts again from that level's own file, in place of appending to what
 came before.
 
@@ -170,7 +175,8 @@ against the root:
 
 ```
 root (built-in)
-└── agents/coordinator.md, base/task-agent.md, base/project-agent.md, rules.md
+├── agents/coordinator.md, agents/architect.md
+└── base/task-agent.md, base/project-agent.md, rules.md
 project/profile.yaml
 ├── agents/coordinator.md      # appends after the root's own coordinator prose
 ├── agents/developer.md        # the developer's only prose, no other level sets it

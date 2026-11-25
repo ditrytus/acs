@@ -17,8 +17,8 @@ import (
 	"github.com/ditrytus/acs/internal/promptkind"
 )
 
-// embeddedRootFS embeds the built-in root profile: root.yaml, the
-// coordinator's own prose, the generic base prose for a task-scope and a
+// embeddedRootFS embeds the built-in root profile: root.yaml, the prose of
+// the coordinator and of the architect, the generic base prose for a task-scope and a
 // project-scope agent type, and the three ownership rules. See
 // [builtinRootLevel].
 //
@@ -211,12 +211,26 @@ func (p *Profile) agentLevelRefs(name string) []agentLevelRef {
 	return out
 }
 
+// rootNamedProse returns the text of the root's agents/name.md file, or "" if
+// the root has no such file.
+func rootNamedProse(name string) (string, error) {
+	path := resolveInDir(builtinDir, filepath.Join("agents", name+".md"))
+	if !ProseExists(path) {
+		return "", nil
+	}
+	return ReadProse(path)
+}
+
 // AgentProse returns the composed "what you are" text for the agent type
-// name: the root's generic base prose for its kind (nothing extra for the
-// coordinator, which is a kind of one), then each chain level's own prose
-// file for name, root to leaf, appended — or replacing everything that
-// came before it, if that level's own agent entry sets
-// prompt_mode: replace.
+// name. The parts, in sequence:
+//  1. The root's base prose for the kind of the type. The coordinator has none.
+//  2. The root's agents/name.md file, if there is one and root.yaml does not
+//     declare name.
+//  3. The prose file of each chain level that declares name, root to leaf.
+//     The root is one of these levels for a type that root.yaml declares.
+//
+// A level whose agent entry sets prompt_mode: replace removes all the parts
+// before its own file.
 //
 // Every level's own file is optional, and silently skipped if it is not
 // there, except: a level whose own entry sets an explicit prompt: path,
@@ -239,6 +253,16 @@ func (p *Profile) AgentProse(name string) (string, error) {
 	}
 
 	levels := p.agentLevelRefs(name)
+	// A root level that declares name supplies the root's file in the loop.
+	if len(levels) == 0 || levels[0].dir != builtinDir {
+		named, err := rootNamedProse(name)
+		if err != nil {
+			return "", err
+		}
+		if named != "" {
+			parts = append(parts, named)
+		}
+	}
 	for i, lvl := range levels {
 		last := i == len(levels)-1
 		ref := lvl.prompt

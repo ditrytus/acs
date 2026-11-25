@@ -8,6 +8,12 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-11-25) — ACS-246: the root prose on a newer acs points the architect, who makes the adopt task
+
+When a newer binary is installed than a project adopted, the coordinator's built-in prose now sends the architect one pointer, "adopt acs VERSION", and the architect's built-in prose says to make that ops task and move it to `new`. A profile with no agent type `architect` keeps the old behaviour: the coordinator makes the task and proposes it. The binary now composes its own prose for an agent type named `architect` into the prompt of a profile that declares that name. A level of the profile that sets `prompt_mode: replace` removes it.
+
+Adopt: nothing; a project with an architect sees the adopt task made by the architect from the coordinator's pointer.
+
 ## PLACEHOLDER_VERSION (2026-11-25) — ACS-241: a setting value that starts with ~/ is expanded to the home directory, as workdir is
 
 When `acs.yaml` is read, each setting whose value is a string that starts with `~/` is expanded to the home directory of the user that runs `acs`. A check, an action, a probe and a prompt see the expanded path. Only a leading `~/` is expanded; a number, a boolean, `$HOME` and `~user` are left as written.

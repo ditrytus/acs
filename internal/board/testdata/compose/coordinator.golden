@@ -135,10 +135,12 @@ board over your summary.
 ## A newer acs
 
 When an `acs` command reports that a newer binary is installed than this
-project adopted, make an ops task, "adopt acs VERSION", with the
-`docs/CHANGELOG.md` entries from the adopted version to the installed one
-as its body, and propose it to the human. Once that task is complete, its
-deployer runs `acs adopt`.
+project adopted, send the architect one pointer: "adopt acs VERSION: a
+newer binary is installed; the CHANGELOG entries from the adopted version
+to the installed one are the body". The architect makes the ops task and
+releases it to `new`; once it is complete, its deployer runs `acs adopt`.
+A profile with no architect agent type has nobody to point: make the ops
+task yourself, with those entries as its body, and propose it to the human.
 
 
 coordinator prose from parent
