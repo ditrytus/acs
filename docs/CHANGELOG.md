@@ -8,6 +8,12 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-11-25) — ACS-232: a project setting reaches scripts and prose: a library declares it, acs.yaml supplies it
+
+A profile can declare `settings:`, a map of a name to a one-line description, and `acs.yaml` can carry `settings:`, a map of the same names to a string, a number or a boolean. A check, a declared action and a trigger's probe get `ACS_SETTING_<NAME>` for each value, and a note or an agent file names one as `{{setting.NAME}}`. `acs check` refuses a declared setting that has no value, and warns about a value that has no declaration. A reference to a setting with no value fails the composition of a prompt.
+
+Adopt: nothing; a library that needs a value declares it under settings: and the project supplies it in acs.yaml.
+
 ## PLACEHOLDER_VERSION (2026-11-24) — ACS-231: acs check reads the moves the prose names and refuses one its role cannot run
 
 `acs check` now reads every `acs move TASK STATUS` command in the prose files that a composed prompt includes: the agent files from the last level that sets `prompt_mode: replace`, the nearest note file for each status and role, and the owner's activity file when no level has a note file. It refuses a command when no transition that the role of the file may run leads to STATUS. A note file of one status counts only the transitions out of that status. The refusal names the file, the line, the role, the status and the statuses that the role may move to.

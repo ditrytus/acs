@@ -164,7 +164,7 @@ when the trigger's probe finds it correct.
 A `check` validator's shell command, and the command of a `repo-check` validator, gets a 10-minute time limit, and its
 own environment: `ACS_TASK`, `ACS_BOARD`, `ACS_STATUS`,
 `ACS_STATUS_SINCE`, one `ACS_LINK_<KIND>` per link the task carries, and
-one `ACS_LABEL_<NAME>` per label it carries. It also gets the stack
+one `ACS_LABEL_<NAME>` per label it carries, and one `ACS_SETTING_<NAME>` per [setting](profile-reference.md#settings) that the project supplies. It also gets the stack
 variables, empty when they do not apply: `ACS_STACKED_ON` (the ID of the
 base task), `ACS_STACKED_ON_BRANCH` (the branch the task started from, which
 its pull request targets while the base is open; the base's own branch when
@@ -174,7 +174,7 @@ commas). It also gets `ACS_AFTER` (the IDs the task finishes after, its base
 included, separated by commas) and `ACS_AFTER_REMAINING` (those not yet
 done). A trigger's probe and a declared action get the same variables.
 Before it adds these, `acs` removes any `ACS_STATUS`, `ACS_STATUS_SINCE`,
-`ACS_AFTER`, `ACS_AFTER_REMAINING`, `ACS_STACKED_*`, `ACS_LINK_<KIND>` or `ACS_LABEL_<NAME>` variable that its own process already has. Thus a
+`ACS_AFTER`, `ACS_AFTER_REMAINING`, `ACS_STACKED_*`, `ACS_LINK_<KIND>`, `ACS_LABEL_<NAME>` or `ACS_SETTING_<NAME>` variable that its own process already has. Thus a
 check with no link or label of its own never sees a stray value from a
 different task. Its exit code, and the tail of its output, are recorded
 in a `check.ran` event whether it passes or not.

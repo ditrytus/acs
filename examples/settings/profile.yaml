@@ -1,0 +1,13 @@
+# A library profile that needs a value from each project that uses it. It
+# extends "personal" and declares one setting: a name, and one line that says
+# what the value is. A project supplies the value in its own acs.yaml (see
+# acs.yaml beside this file). A script of the library reads it as
+# $ACS_SETTING_REVIEW_TEAM, and a note or an agent file names it as
+# {{setting.review_team}}. `acs check` refuses a project that supplies no value.
+
+extends: ../personal/profile.yaml
+profile: personal-with-settings
+description: The personal profile, with one value that each project supplies.
+
+settings:
+  review_team: the team that reviews a pull request

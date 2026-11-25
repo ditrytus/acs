@@ -191,7 +191,7 @@ func (b *syncBuffer) Bytes() []byte {
 
 // callerEnviron returns the process's own environment, with every variable
 // [probeEnv] sets for a task removed: ACS_STATUS, ACS_STATUS_SINCE, each
-// ACS_LINK_<KIND> and each ACS_LABEL_<NAME>. runProbe and runCheck build a
+// ACS_LINK_<KIND>, each ACS_LABEL_<NAME> and each ACS_SETTING_<NAME>. runProbe and runCheck build a
 // probe's or a check's environment by appending probeEnv(t) to this, rather
 // than to [os.Environ] directly, so a variable this process happens to
 // carry from a task of its own — for example its own PR link, when acs
@@ -207,7 +207,7 @@ func callerEnviron() []string {
 	for _, kv := range base {
 		name, _, _ := strings.Cut(kv, "=")
 		if name == "ACS_AFTER" || name == "ACS_AFTER_REMAINING" || name == "ACS_STATUS" || name == "ACS_STATUS_SINCE" || strings.HasPrefix(name, "ACS_STACKED_") ||
-			strings.HasPrefix(name, acsLinkPrefix) || strings.HasPrefix(name, acsLabelPrefix) {
+			strings.HasPrefix(name, acsLinkPrefix) || strings.HasPrefix(name, acsLabelPrefix) || strings.HasPrefix(name, acsSettingPrefix) {
 			continue
 		}
 		env = append(env, kv)
@@ -240,6 +240,7 @@ func (p *Project) probeEnv(t *Task) []string {
 	for _, n := range names {
 		env = append(env, acsLabelPrefix+linkEnvName(n)+"="+t.Labels[n])
 	}
+	env = append(env, p.settingEnv()...)
 	env = append(env, p.stackEnv(t)...)
 	return append(env, p.afterEnv(t)...)
 }

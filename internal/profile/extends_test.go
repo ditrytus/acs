@@ -559,3 +559,39 @@ task_types: {chore: w, bug: ~}
 		t.Error("resources: an untouched entry must survive")
 	}
 }
+
+func TestChildAddsASettingDeclarationWithItsOrigin(t *testing.T) {
+	sandboxHome(t)
+	dir := t.TempDir()
+	writeProfile(t, filepath.Join(dir, "parent.yaml"), parentBody+"settings:\n  review_team: the team that reviews a PR\n")
+	writeProbe(t, filepath.Join(dir, "triggers", "approved.sh"))
+	childPath := filepath.Join(dir, "child.yaml")
+	writeProfile(t, childPath, "extends: parent\nprofile: child\nsettings:\n  deploy_env: where a build lands\n")
+
+	p, err := Load(childPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := p.SettingDeclarations()
+	if len(got) != 2 || got[0].Name != "deploy_env" || got[0].File != childPath || got[1].Name != "review_team" || got[1].File != filepath.Join(dir, "parent.yaml") {
+		t.Errorf("SettingDeclarations = %+v", got)
+	}
+	out, err := p.MergedYAML(true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(out), "from "+childPath) || !strings.Contains(string(out), "review_team") {
+		t.Errorf("merged view lacks the settings and their origin:\n%s", out)
+	}
+}
+
+func TestSettingNameMustMatchThePattern(t *testing.T) {
+	sandboxHome(t)
+	dir := t.TempDir()
+	path := filepath.Join(dir, "p.yaml")
+	writeProfile(t, path, parentBody+"settings:\n  Review-Team: x\n")
+	writeProbe(t, filepath.Join(dir, "triggers", "approved.sh"))
+	if _, err := Load(path); err == nil || !strings.Contains(err.Error(), "Review-Team") {
+		t.Errorf("Load error = %v, want it to name Review-Team", err)
+	}
+}

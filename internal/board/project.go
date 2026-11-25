@@ -84,6 +84,11 @@ type Config struct {
 	// Check is the command that the repo-check validator runs for a task on
 	// the project's own repository, when no entry of Repos applies.
 	Check CheckCommand `yaml:"check,omitempty"`
+
+	// Settings supplies the values that the profile declares under its own
+	// `settings` key. A check, an action and a probe get each one as
+	// ACS_SETTING_<NAME>, and a prose file names one as {{setting.NAME}}.
+	Settings Settings `yaml:"settings,omitempty"`
 }
 
 // A CheckCommand is the `check` key of acs.yaml: a shell command. YAML

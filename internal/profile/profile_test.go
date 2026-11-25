@@ -48,7 +48,7 @@ func init() {
 }
 
 func TestLoadValidProfiles(t *testing.T) {
-	for _, path := range []string{"../../examples/personal/profile.yaml", "../../examples/child.yaml", "testdata/full.yaml"} {
+	for _, path := range []string{"../../examples/personal/profile.yaml", "../../examples/child.yaml", "../../examples/settings/profile.yaml", "testdata/full.yaml"} {
 		t.Run(path, func(t *testing.T) {
 			p, err := Load(path)
 			if err != nil {

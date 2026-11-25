@@ -157,6 +157,12 @@ such as the project's own name, it names a placeholder,
 generator does not know is an error that names it, not a token a session
 would see unfilled.
 
+A note or an agent file names a [setting](profile-reference.md#settings)
+as `{{setting.NAME}}`, for example `{{setting.review_team}}`, and the
+composed prompt carries the value that `acs.yaml` supplies. A reference to
+a setting that the project does not supply is an error that names the prose
+file and the setting.
+
 ## Worked example
 
 A project's own profile, with no `extends:` of its own, still composes

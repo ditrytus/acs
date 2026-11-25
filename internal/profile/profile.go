@@ -135,6 +135,11 @@ type Profile struct {
 	Actions     map[string]Action    `yaml:"actions"`
 	Workflows   map[string]*Workflow `yaml:"workflows"`
 
+	// Settings declares the values that a project must supply in its
+	// acs.yaml: a setting name, and a one-line description of it. See
+	// [SettingNamePattern].
+	Settings map[string]string `yaml:"settings"`
+
 	// Extends names this profile's one parent, resolved through the
 	// search path (see [resolveExtends]) before the document merges with
 	// it. It is read from the raw document during that merge, not from
@@ -714,6 +719,11 @@ func (p *Profile) Validate() error {
 	}
 	if p.Harness != "" && !slices.Contains(harness.Names(), p.Harness) {
 		add("harness: %q is not known (known: %s)", p.Harness, strings.Join(harness.Names(), ", "))
+	}
+	for name := range p.Settings {
+		if !SettingNamePattern.MatchString(name) {
+			add("settings: name %q must match %s", name, SettingNamePattern)
+		}
 	}
 	for name, a := range p.Agents {
 		if name == ActorHuman || name == ActorSystem {

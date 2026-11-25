@@ -922,6 +922,16 @@ and `acs check` exits with a non-zero code:
 profiles/personal/agents/tester.md:25: acs move … human-review: the tester has no transition to human-review; it may move to in-development
 ```
 
+A check of the current project also compares the [settings](profile-reference.md#settings)
+that the profile chain declares with the values in `acs.yaml`. It refuses
+a setting with no value, with a line that names the setting, the profile
+file that declares it and `acs.yaml`. It warns about a value that no
+profile declares, and the check passes.
+
+```
+setting "review_team" (the team that reviews a pull request) is declared in /src/lib/profile.yaml, and /src/demo/acs.yaml supplies no value for it
+```
+
 A check of the current project also examines `prompts/waits/` for a
 stale wait record. A stale record is one where the process is gone, or
 where a different process holds that pid at this time. `acs check`

@@ -2,6 +2,7 @@ package board
 
 import (
 	"fmt"
+	"path/filepath"
 	"regexp"
 	"strings"
 
@@ -178,7 +179,7 @@ func (p *Project) composeParts(role string, refs []profile.StatusRef) ([]Compose
 	for i := range parts {
 		text, err := fillPlaceholders(parts[i].Text, facts)
 		if err != nil {
-			return nil, err
+			return nil, p.explainSetting(err)
 		}
 		parts[i].Text = text
 	}
@@ -236,11 +237,15 @@ func (p *Project) entryRefs(role, status string) ([]profile.StatusRef, error) {
 // promptFacts returns the project facts a composed prompt's placeholders
 // can name.
 func (p *Project) promptFacts() map[string]string {
-	return map[string]string{
+	facts := map[string]string{
 		"project.name":   p.Config.Name,
 		"project.prefix": p.Config.Prefix,
 		"project.root":   p.Root,
 	}
+	for n, v := range p.Config.Settings {
+		facts["setting."+n] = v
+	}
+	return facts
 }
 
 // placeholderPattern matches a {{ name }} placeholder: letters, digits,
@@ -267,4 +272,23 @@ func fillPlaceholders(text string, facts map[string]string) (string, error) {
 		return "", fmt.Errorf("prompt: unknown placeholder {{%s}}", unknown)
 	}
 	return out, nil
+}
+
+// explainSetting adds to a compose error about an unfilled
+// {{setting.NAME}} placeholder the prose files that name it. Any other
+// error returns unchanged.
+func (p *Project) explainSetting(err error) error {
+	msg := err.Error()
+	const lead = "prompt: unknown placeholder {{setting."
+	rest, ok := strings.CutPrefix(msg, lead)
+	if !ok {
+		return err
+	}
+	name := strings.TrimSuffix(rest, "}}")
+	files := p.Profile.ProseFilesWith("{{setting." + name)
+	where := "a prose file"
+	if len(files) > 0 {
+		where = strings.Join(files, ", ")
+	}
+	return fmt.Errorf("prompt: %s names setting %s, and %s supplies no value for it", where, name, filepath.Join(p.Root, ConfigFile))
 }
