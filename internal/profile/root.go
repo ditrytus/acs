@@ -17,8 +17,8 @@ import (
 	"github.com/ditrytus/acs/internal/promptkind"
 )
 
-// embeddedRootFS embeds the built-in root profile: root.yaml, the
-// coordinator's own prose, the generic base prose for a task-scope and a
+// embeddedRootFS embeds the built-in root profile: root.yaml, the prose of
+// the coordinator and of the architect, the generic base prose for a task-scope and a
 // project-scope agent type, and the three ownership rules. See
 // [builtinRootLevel].
 //
@@ -211,9 +211,21 @@ func (p *Profile) agentLevelRefs(name string) []agentLevelRef {
 	return out
 }
 
+// rootUndeclaredProse returns the root's own prose for an agent type that
+// root.yaml does not declare, or "" if the root has none: what a profile that
+// declares that name gets in addition to the base of its kind.
+func rootUndeclaredProse(name string) (string, error) {
+	path := resolveInDir(builtinDir, filepath.Join("agents", name+".md"))
+	if !ProseExists(path) {
+		return "", nil
+	}
+	return ReadProse(path)
+}
+
 // AgentProse returns the composed "what you are" text for the agent type
-// name: the root's generic base prose for its kind (nothing extra for the
-// coordinator, which is a kind of one), then each chain level's own prose
+// name: the root's generic base prose for its kind and the root's prose for
+// that name, if it has one (for the coordinator, which is a kind of one, only
+// the latter), then each chain level's own prose
 // file for name, root to leaf, appended — or replacing everything that
 // came before it, if that level's own agent entry sets
 // prompt_mode: replace.
@@ -236,6 +248,13 @@ func (p *Profile) AgentProse(name string) (string, error) {
 			return "", err
 		}
 		parts = []string{base}
+		own, err := rootUndeclaredProse(name)
+		if err != nil {
+			return "", err
+		}
+		if own != "" {
+			parts = append(parts, own)
+		}
 	}
 
 	levels := p.agentLevelRefs(name)

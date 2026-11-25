@@ -416,11 +416,12 @@ workflows:
 }
 
 // rootProseFiles is every hand-written file of the built-in root: the
-// coordinator's own prose, the generic bases for a task-scope and a
+// prose of the coordinator and of the architect, the generic bases for a task-scope and a
 // project-scope agent type, and the three ownership rules. It excludes the
 // harness section, which is [harness.Harness]'s own prose, not the root's.
 var rootProseFiles = []string{
 	"root/agents/coordinator.md",
+	"root/agents/architect.md",
 	"root/base/task-agent.md",
 	"root/base/project-agent.md",
 	"root/rules.md",
@@ -434,6 +435,14 @@ var rootProseFiles = []string{
 func wholeWord(name string) *regexp.Regexp {
 	edge := `(?:[^A-Za-z0-9-]|^|$)`
 	return regexp.MustCompile(edge + regexp.QuoteMeta(name) + edge)
+}
+
+// agreedRootPhrases are the phrases of the root prose that name a status on
+// purpose: the adopt task goes to the status of released work, and the human
+// agreed on this wording.
+var agreedRootPhrases = []string{
+	"releases it to `new`",
+	"move it to new",
 }
 
 // TestRootProseNamesNothingProfileSpecific proves acceptance criterion 1 of
@@ -472,7 +481,10 @@ func TestRootProseNamesNothingProfileSpecific(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		text := string(data)
+		text := strings.Join(strings.Fields(string(data)), " ")
+		for _, phrase := range agreedRootPhrases {
+			text = strings.ReplaceAll(text, phrase, "")
+		}
 		for _, name := range banned {
 			if wholeWord(name).MatchString(text) {
 				t.Errorf("%s: names %q, a status, task-scope agent type or transition of examples/personal; the root must stay generic", rel, name)
