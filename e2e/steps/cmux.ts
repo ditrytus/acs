@@ -86,6 +86,33 @@ Given('a task {string} in in-development with a developer session that is alive'
   await world.project.recordTurnStart('developer', world.current, 'go');
 });
 
+Given('a task in awaiting-decision whose owner has a live session', async ({ world }) => {
+  await world.project.useFakeCmux();
+  world.remember('Waiting', await world.project.createTask('Waiting', { type: 'feature' }));
+  await world.project.acs('move', world.current, 'new');
+  await world.project.acsAs('coordinator', world.current, 'move', world.current, 'in-development');
+  await world.project.recordSessionStart('developer', world.current, world.project.runProcess());
+  await world.project.recordTurnStart('developer', world.current, 'go');
+  await world.project.acsAsSession('developer', world.current, 'ask', world.current, 'Which colour?');
+});
+
+When('the human answers the question', async ({ world }) => {
+  const before = (await world.project.cmuxCalls()).filter(([command]) => command === 'send').length;
+  let finished = false;
+  const pending = world.project.acs('answer', world.current, 'Blue.').finally(() => (finished = true));
+  await Promise.all([pending, world.project.confirmWake('developer', world.current, () => finished, before)]);
+});
+
+Then('the task returns to its status', async ({ world }) => {
+  expect((await world.project.show(world.current)).status).toBe('in-development');
+});
+
+Then("the owner's session is woken by the move", async ({ world }) => {
+  const sends = (await world.project.cmuxCalls()).filter(([command]) => command === 'send');
+  expect(sends.map((call) => call.at(-1))).toContain(`${world.current} is now in-development: read acs show ${world.current}`);
+  expect((await world.project.summaries(world.current)).join('\n')).toContain('found and woken');
+});
+
 Given('a reviewer session on the same task that is alive', async ({ world }) => {
   await world.project.acs('move', world.current, 'in-review');
   await world.project.recordSessionStart('reviewer', world.current, world.project.runProcess());

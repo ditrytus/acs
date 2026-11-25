@@ -19,3 +19,12 @@ Feature: the root prose on a newer acs points the architect
     When the architect's prompt is composed
     Then it says "adopt acs VERSION"
     And it says "move it to new"
+
+  Scenario: the root prose leaves the wake to the engine
+    When the coordinator's prompt is composed
+    Then it says "the move wakes its owner"
+    And it says "found with a wake error"
+    And it says "wake that session yourself with a pointer"
+    And it does not say "wake its owner then, the same way"
+    And it does not say "and wake its owner"
+    And it does not say "spawn found a live session, wake that session"

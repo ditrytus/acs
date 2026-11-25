@@ -17,3 +17,9 @@ Feature: A task in an interrupt
     Given a task "Asker" in in-development with a developer session
     And the developer asked "Which colour?" on the task
     Then acs show for the human says to answer first in place of the transitions
+
+  Scenario: a task returning from a wait wakes its owner without the coordinator
+    Given a task in awaiting-decision whose owner has a live session
+    When the human answers the question
+    Then the task returns to its status
+    And the owner's session is woken by the move
