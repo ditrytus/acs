@@ -595,3 +595,37 @@ func TestSettingNameMustMatchThePattern(t *testing.T) {
 		t.Errorf("Load error = %v, want it to name Review-Team", err)
 	}
 }
+
+func TestChildAddsFormerNamesToAnInheritedWorkflow(t *testing.T) {
+	sandboxHome(t)
+	dir := t.TempDir()
+	parentPath := filepath.Join(dir, "parent.yaml")
+	writeProfile(t, parentPath, parentBody)
+	writeProbe(t, filepath.Join(dir, "triggers", "approved.sh"))
+	childPath := filepath.Join(dir, "child.yaml")
+	writeProfile(t, childPath, `
+extends: parent
+profile: child
+workflows:
+  w:
+    was: [old]
+`)
+
+	p, err := Load(childPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := p.Workflows["w"].Was; !slices.Equal(got, []string{"old"}) {
+		t.Errorf("Was = %v, want [old]", got)
+	}
+	if got, ok := p.Origin("workflows.w.was"); !ok || got != childPath {
+		t.Errorf(`Origin("workflows.w.was") = %q, %v, want %q, true`, got, ok, childPath)
+	}
+	out, err := p.MergedYAML(true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(out), "was: [old] # from "+childPath) {
+		t.Errorf("MergedYAML(true) must mark was with the child's path:\n%s", out)
+	}
+}

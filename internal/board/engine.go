@@ -41,11 +41,13 @@ func (p *Project) fold(events []eventlog.Event) (*State, error) {
 	var errs []error
 	for _, id := range s.Order {
 		t := s.Tasks[id]
-		w := p.Profile.Workflows[t.Workflow]
-		if w == nil {
+		current, ok := p.Profile.CurrentWorkflow(t.Workflow)
+		if !ok {
 			errs = append(errs, fmt.Errorf("task %s uses workflow %q, which profile %s does not have", t.ID, t.Workflow, p.Profile.Name))
 			continue
 		}
+		t.Workflow = current
+		w := p.Profile.Workflows[current]
 		if _, ok := w.Statuses[t.Status]; !ok {
 			errs = append(errs, fmt.Errorf("task %s is in status %q, which workflow %s does not have", t.ID, t.Status, t.Workflow))
 		}
@@ -106,6 +108,7 @@ func (p *Project) transact(fn func(s *State) ([]eventlog.Event, error)) ([]event
 		if err != nil || len(added) == 0 {
 			return added, err
 		}
+		stampWorkflow(s, added)
 		return checkAppend(s, added)
 	})
 }
@@ -127,8 +130,23 @@ func (p *Project) transactTimeout(timeout time.Duration, fn func(s *State) ([]ev
 		if err != nil || len(added) == 0 {
 			return added, err
 		}
+		stampWorkflow(s, added)
 		return checkAppend(s, added)
 	})
+}
+
+// stampWorkflow sets the current workflow name on the first event that a
+// write adds for a task that the log records under a former name. Older
+// events keep the old name; on replay the newest name wins.
+func stampWorkflow(s *State, added []eventlog.Event) {
+	for i := range added {
+		t := s.Tasks[added[i].Subject]
+		if t == nil || t.recordedWorkflow == t.Workflow {
+			continue
+		}
+		added[i].Workflow = t.Workflow
+		t.recordedWorkflow = t.Workflow
+	}
 }
 
 // nextID returns the next free task ID: the project prefix and a number that

@@ -6,7 +6,7 @@ import type { World } from '../support/fixtures.ts';
 import { supportDir } from '../support/paths.ts';
 import { outcomeOf, type CliOutcome } from '../support/project.ts';
 
-const outcomes = new WeakMap<World, CliOutcome>();
+export const outcomes = new WeakMap<World, CliOutcome>();
 
 // checkOutcome is the outcome of the latest "When the human runs acs check" of a scenario.
 export function checkOutcome(world: World): CliOutcome {

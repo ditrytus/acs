@@ -290,8 +290,8 @@ func mergeChain(chain []chainLevel) (*yaml.Node, map[string]string) {
 // recordOrigin updates origin for the entries that node — one level's own,
 // raw content, not the merged result — itself declares: a top-level
 // scalar, one agent type, one resource type, one task type, one trigger,
-// one declared action, one status of one workflow, or one transition of
-// one workflow. path becomes their origin; an entry set to null is
+// one declared action, the former names of one workflow, one status of one
+// workflow, or one transition of one workflow. path becomes their origin; an entry set to null is
 // removed from origin instead, since the merge removes it too.
 func recordOrigin(origin map[string]string, node *yaml.Node, path string) {
 	if node == nil || node.Kind != yaml.MappingNode {
@@ -326,6 +326,9 @@ func recordOrigin(origin map[string]string, node *yaml.Node, path string) {
 		wname, wval := workflows.Content[i].Value, workflows.Content[i+1]
 		if wval.Kind != yaml.MappingNode {
 			continue
+		}
+		if was := mappingValue(wval, "was"); was != nil {
+			set("workflows."+wname+".was", was)
 		}
 		if statuses := mappingValue(wval, "statuses"); statuses != nil && statuses.Kind == yaml.MappingNode {
 			for j := 0; j+1 < len(statuses.Content); j += 2 {
@@ -388,6 +391,9 @@ func annotateOrigin(node *yaml.Node, origin map[string]string) *yaml.Node {
 		wname, wval := workflows.Content[i].Value, workflows.Content[i+1]
 		if wval.Kind != yaml.MappingNode {
 			continue
+		}
+		if was := mappingValue(wval, "was"); was != nil {
+			mark("workflows."+wname+".was", was)
 		}
 		if statuses := mappingValue(wval, "statuses"); statuses != nil && statuses.Kind == yaml.MappingNode {
 			for j := 0; j+1 < len(statuses.Content); j += 2 {
