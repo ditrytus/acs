@@ -1299,11 +1299,21 @@ func checkProject(dir string) error {
 	if err := warnPlaceholders(p.Root); err != nil {
 		return err
 	}
+	missing, undeclared := p.SettingProblems()
+	for _, u := range undeclared {
+		fmt.Fprintf(os.Stderr, "acs check: warning: %s\n", u)
+	}
 	if err := warnStaleWaitRecords(p); err != nil {
 		return err
 	}
 	if err := warnStaleSessionRecords(p, s); err != nil {
 		return err
+	}
+	for _, m := range missing {
+		fmt.Println(m)
+	}
+	if len(missing) > 0 {
+		return fmt.Errorf("%d setting(s) declared with no value", len(missing))
 	}
 	return checkProseMoves(p.Profile)
 }

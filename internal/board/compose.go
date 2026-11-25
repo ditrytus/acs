@@ -1,7 +1,9 @@
 package board
 
 import (
+	"errors"
 	"fmt"
+	"path/filepath"
 	"regexp"
 	"strings"
 
@@ -178,7 +180,7 @@ func (p *Project) composeParts(role string, refs []profile.StatusRef) ([]Compose
 	for i := range parts {
 		text, err := fillPlaceholders(parts[i].Text, facts)
 		if err != nil {
-			return nil, err
+			return nil, p.explainSetting(err)
 		}
 		parts[i].Text = text
 	}
@@ -236,11 +238,15 @@ func (p *Project) entryRefs(role, status string) ([]profile.StatusRef, error) {
 // promptFacts returns the project facts a composed prompt's placeholders
 // can name.
 func (p *Project) promptFacts() map[string]string {
-	return map[string]string{
+	facts := map[string]string{
 		"project.name":   p.Config.Name,
 		"project.prefix": p.Config.Prefix,
 		"project.root":   p.Root,
 	}
+	for n, v := range p.Config.Settings {
+		facts["setting."+n] = v
+	}
+	return facts
 }
 
 // placeholderPattern matches a {{ name }} placeholder: letters, digits,
@@ -264,7 +270,39 @@ func fillPlaceholders(text string, facts map[string]string) (string, error) {
 		return m
 	})
 	if unknown != "" {
-		return "", fmt.Errorf("prompt: unknown placeholder {{%s}}", unknown)
+		return "", &UnknownPlaceholderError{Key: unknown}
 	}
 	return out, nil
+}
+
+// An UnknownPlaceholderError reports a {{ key }} placeholder that the
+// facts of a prompt do not have.
+type UnknownPlaceholderError struct {
+	// Key is the name inside the braces, for example "setting.review_team".
+	Key string
+}
+
+// Error describes e in one line.
+func (e *UnknownPlaceholderError) Error() string {
+	return fmt.Sprintf("prompt: unknown placeholder {{%s}}", e.Key)
+}
+
+// explainSetting adds to a compose error about an unfilled
+// {{setting.NAME}} placeholder the prose files that name it. Any other
+// error returns unchanged.
+func (p *Project) explainSetting(err error) error {
+	var unknown *UnknownPlaceholderError
+	if !errors.As(err, &unknown) {
+		return err
+	}
+	name, ok := strings.CutPrefix(unknown.Key, "setting.")
+	if !ok {
+		return err
+	}
+	files := p.Profile.ProseFilesNaming(placeholderPattern, unknown.Key)
+	where := "a prose file"
+	if len(files) > 0 {
+		where = strings.Join(files, ", ")
+	}
+	return fmt.Errorf("prompt: %s names setting %s, and %s supplies no value for it", where, name, filepath.Join(p.Root, ConfigFile))
 }

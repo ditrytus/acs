@@ -1,0 +1,10 @@
+# The project that uses examples/settings/profile.yaml. It supplies the value
+# of each setting that the profile chain declares: a string, a number or a
+# boolean.
+
+name: demo
+prefix: DEMO
+profile: profile.yaml
+
+settings:
+  review_team: platform

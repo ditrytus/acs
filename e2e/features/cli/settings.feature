@@ -1,0 +1,49 @@
+Feature: a project setting reaches scripts and prose
+  A library declares the values it needs and the project supplies them.
+  Every check, action and probe sees them, and a prose file names one
+  and gets the value.
+
+  Background:
+    Given a fixture project with the e2e profile
+
+  Scenario: a declared setting with no value is refused
+    Given the library profile declares the setting "review_team" as "the team that reviews a PR"
+    And the project supplies no settings
+    When the human runs acs check
+    Then it refuses
+    And the output names the setting, the library profile file and the project file
+
+  Scenario: a value with no declaration is warned and passes
+    Given the project supplies the setting "review_team" with the value "platform"
+    And no profile declares it
+    When the human runs acs check
+    Then it passes
+    And the output warns that the setting has no declaration
+
+  Scenario: a check, an action and a probe each see the value
+    Given the library profile declares the setting "review_team" as "the team that reviews a PR"
+    And the project supplies the setting "review_team" with the value "platform"
+    And the hand-over transition has a check, an action and a trigger probe that each record their environment
+    When the developer hands over the task
+    Then each of the three recorded ACS_SETTING_REVIEW_TEAM as "platform"
+
+  Scenario: a note names a setting and the prompt carries the value
+    Given the library profile declares the setting "review_team" as "the team that reviews a PR"
+    And the project supplies the setting "review_team" with the value "platform"
+    And the reviewer's note for in-review says "ask the {{setting.review_team}} team"
+    When the reviewer's prompt is composed
+    Then it says "ask the platform team"
+
+  Scenario: a reference to a setting with no value fails composition
+    Given the reviewer's agent file says "ask the {{setting.review_team}} team"
+    And the project supplies no settings
+    When the reviewer's prompt is composed
+    Then it fails
+    And the output names the agent file and the setting
+
+  Scenario: a project with no settings is unchanged
+    Given the project supplies no settings
+    And no profile declares one
+    When the human runs acs check
+    Then it passes
+    And the output has no line about settings

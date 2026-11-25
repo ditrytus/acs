@@ -42,6 +42,7 @@ that accept one:
 | `task_types` | map of task type to workflow name | Which [workflow](#workflows) each task type uses. |
 | `triggers` | map of name to [Trigger](#triggers) | The outside events a transition can fire `on:`. See [Running a project](running-a-project.md#triggers). |
 | `actions` | map of name to [Action](#declared-actions) | The script actions a transition's own `actions:` list can name next to a built-in one. See [Declared actions](#declared-actions). |
+| `settings` | map of name to string | The values that a project must supply in its own `acs.yaml`: a setting name, and one line that says what the value is. See [Settings](#settings). |
 | `workflows` | map of name to [Workflow](#workflows) | The workflows this profile declares. |
 
 ## Tracker
@@ -337,7 +338,7 @@ itself declares under `actions:` — see [Declared actions](#declared-actions)
 validator's command does: `sh PATH`, in the same directory, with the
 same environment (`ACS_TASK`, `ACS_BOARD`, `ACS_STATUS`,
 `ACS_STATUS_SINCE`, one `ACS_LINK_<KIND>` per link and one
-`ACS_LABEL_<NAME>` per label, and the four stack variables
+`ACS_LABEL_<NAME>` per label, one `ACS_SETTING_<NAME>` per setting, and the four stack variables
 `ACS_STACKED_ON`, `ACS_STACKED_ON_BRANCH` (the branch the task started from,
 which its pull request targets while the base is open), `ACS_STACKED_ON_STATUS`
 and `ACS_STACKED_BY`, and the two after variables `ACS_AFTER` and
@@ -362,6 +363,51 @@ using them is valid. A transition that would actually need one of them
 at run time stops instead, with the message "not implemented yet" — the
 same message an unbuilt validator would give. A human can use `--force`
 to move past it anyway.
+
+## Settings
+
+A library profile can need a value that is different in each project, such
+as the name of the team that reviews a pull request. It declares the value
+under `settings:`: a name, and one line that says what the value is. A name
+is lower-case letters, digits and underscores, and starts with a letter;
+`acs check` refuses a profile with a name of another shape. A child profile
+adds to the map by the usual merge rule, and
+`acs profile show --merged --origin` names the file that declared each one.
+
+```yaml
+# examples/settings/profile.yaml
+settings:
+  review_team: the team that reviews a pull request
+```
+
+The project supplies each value under `settings:` in its own `acs.yaml`
+(see [The project file](#the-project-file-acsyaml)): a string, a number or a
+boolean.
+
+```yaml
+# examples/settings/acs.yaml
+settings:
+  review_team: platform
+```
+
+A setting reaches the project in two ways:
+
+- A check, a declared action and a trigger's probe get one
+  `ACS_SETTING_<NAME>` variable for each value that the project supplies,
+  with NAME in upper case: `ACS_SETTING_REVIEW_TEAM`. A project with no
+  settings adds nothing. Before it adds them, `acs` removes any
+  `ACS_SETTING_<NAME>` variable that its own process already has.
+- A note or an agent file names the value as `{{setting.NAME}}`, and the
+  composed prompt carries it. See [Prompt composition](prompt-composition.md#project-facts).
+
+`acs check` refuses a project when the profile chain declares a setting and
+`acs.yaml` supplies no value for it. The refusal names the setting, the
+profile file that declares it and `acs.yaml`. A value with no declaration is
+a warning, and the check passes. A profile with no `settings:` and a project
+with no `settings:` see no change. A setting has no default value: a
+library that wants one writes it into the prose. A value in `acs.yaml` that
+is not a scalar, or a name of another shape, is a configuration error that
+names the key.
 
 ## Profile inheritance
 
@@ -438,6 +484,7 @@ backends:
 | `repos` | no | A map of repository name to its own `workdir` and `worktrees`, for a project whose work spans more than one repository. See [Multiple repositories](#multiple-repositories) below. |
 | `otel` | no | The trace exporter, `acs otel`. Its one key is `endpoint`, the base URL of an OTLP/HTTP receiver, used when `OTEL_EXPORTER_OTLP_ENDPOINT` and `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` are not set. It holds no header. See [Sending traces to a backend](running-a-project.md#sending-traces-to-a-backend). |
 | `check` | no | The command that the `repo-check` validator runs for a task on the project's own repository. A string. Default: `make check`. |
+| `settings` | no | The values that the profile chain declares under its own `settings:` key, by name. Each value is a string, a number or a boolean. See [Settings](#settings). |
 | `backends` | no | Each backend's own options, by backend name — see [Workspace groups](agents.md#workspace-groups) for the one option a backend defines today, `group`. |
 
 ### Multiple repositories
