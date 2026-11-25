@@ -18,7 +18,7 @@ const gitEnv = {
   GIT_COMMITTER_EMAIL: 'acs@e2e',
 };
 
-async function git(dir: string, ...args: string[]): Promise<string> {
+export async function git(dir: string, ...args: string[]): Promise<string> {
   return (await execFileAsync('git', ['-C', dir, ...args], { env: gitEnv })).stdout.trim();
 }
 
@@ -27,7 +27,7 @@ async function exists(path: string): Promise<boolean> {
 }
 
 // makeOrigin makes a remote with a main branch, and returns its path.
-async function makeOrigin(world: World): Promise<string> {
+export async function makeOrigin(world: World): Promise<string> {
   const origin = join(world.project.dir, 'origin.git');
   const seed = join(world.project.dir, 'seed');
   await git(world.project.dir, 'init', '-q', '--bare', '-b', 'main', origin);
