@@ -8,6 +8,12 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-11-24) — ACS-231: acs check reads the moves the prose names and refuses one its role cannot run
+
+`acs check` now reads every `acs move TASK STATUS` command in the prose files that a composed prompt includes: the agent files from the last level that sets `prompt_mode: replace`, the nearest note file for each status and role, and the owner's activity file when no level has a note file. It refuses a command when no transition that the role of the file may run leads to STATUS. A note file of one status counts only the transitions out of that status. The refusal names the file, the line, the role, the status and the statuses that the role may move to.
+
+Adopt: nothing; run `acs check` once after the install, a refusal names the prose to fix.
+
 ## PLACEHOLDER_VERSION (2026-11-23) — ACS-230: a tab that cmux refuses to close as the last one closes the workspace
 
 `agents.close` no longer fails when cmux answers `Cannot close the last surface` to the close of a tab. The listing that `agents.close` reads can still show a tab that the previous close just closed, so a task with two sessions in one workspace could fail on the second one. `agents.close` now closes the workspace instead and records `closed`. Any other cmux failure still fails the action.
