@@ -8,6 +8,12 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-11-26) — ACS-248: a stacked task's session knows its base, and the root prose on a merged base points the owner to rebase
+
+The environment of a stacked task's session now holds `ACS_STACKED_ON`, the ID of the base task, and `ACS_STACKED_ON_BRANCH`, the base branch. The coordinator's built-in prose no longer says that a merged base needs nothing: it sends the owner of the stacked task the pointer "base merged: fetch, rebase onto the default branch, hand over".
+
+Adopt: nothing; a stacked task's session now carries ACS_STACKED_ON and ACS_STACKED_ON_BRANCH, and a profile's developer prose may use them.
+
 ## PLACEHOLDER_VERSION (2026-11-25) — ACS-246: the root prose on a newer acs points the architect, who makes the adopt task
 
 When a newer binary is installed than a project adopted, the coordinator's built-in prose now sends the architect one pointer, "adopt acs VERSION", and the architect's built-in prose says to make that ops task and move it to `new`. A profile with no agent type `architect` keeps the old behaviour: the coordinator makes the task and proposes it. The binary now composes its own prose for an agent type named `architect` into the prompt of a profile that declares that name. A level of the profile that sets `prompt_mode: replace` removes it.
