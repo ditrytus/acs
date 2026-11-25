@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
 )
 
 // minimalBody is a workflow with one agent type, dev, and no coordinator of
@@ -125,6 +126,79 @@ agents:
 	}
 	if !strings.Contains(got, "child dev prose, replacing the parent's") {
 		t.Errorf("prompt_mode: replace must keep the child's own prose: %q", got)
+	}
+}
+
+// architectProfile writes a profile that declares a project-scope architect,
+// with the given prompt_mode, and returns its composed prose.
+func architectProfile(t *testing.T, mode string) string {
+	t.Helper()
+	sandboxHome(t)
+	dir := t.TempDir()
+	writeProfile(t, filepath.Join(dir, "profile.yaml"), `
+profile: p
+agents:
+  architect: {model: opus, scope: project`+mode+`}
+task_types: {feature: w}
+workflows:
+  w:
+    statuses:
+      new:  {category: todo, owner: architect}
+      done: {category: done, final: true}
+    transitions:
+      finish: {from: new, to: done, restrict: architect}
+`)
+	writeProfile(t, filepath.Join(dir, "agents", "architect.md"), "level architect prose\n")
+	p, err := Load(filepath.Join(dir, "profile.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := p.AgentProse("architect")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return got
+}
+
+// embeddedProse returns the text of a prose file of the built-in root.
+func embeddedProse(t *testing.T, rel string) string {
+	t.Helper()
+	data, err := fs.ReadFile(rootFS, rel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
+func TestAgentProseAddsRootFileForUndeclaredType(t *testing.T) {
+	got := architectProfile(t, "")
+	want := strings.Join([]string{
+		embeddedProse(t, "root/base/project-agent.md"),
+		embeddedProse(t, "root/agents/architect.md"),
+		"level architect prose\n",
+	}, "\n\n")
+	if got != want {
+		t.Errorf("AgentProse(architect) = %q, want the base, the root's file, then the level's file: %q", got, want)
+	}
+}
+
+func TestAgentProsePromptModeReplaceDropsRootFile(t *testing.T) {
+	got := architectProfile(t, ", prompt_mode: replace")
+	if got != "level architect prose\n" {
+		t.Errorf("prompt_mode: replace must keep only the level's own prose: %q", got)
+	}
+}
+
+func TestAgentProseReadsRootFileOnceForDeclaredType(t *testing.T) {
+	t.Cleanup(SetRootFS(fstest.MapFS{
+		"root/root.yaml":             {Data: []byte("profile: root\nagents:\n  coordinator: {scope: project}\n  architect: {scope: project}\n")},
+		"root/agents/coordinator.md": {Data: []byte("coordinator prose\n")},
+		"root/agents/architect.md":   {Data: []byte("root architect prose\n")},
+		"root/base/project-agent.md": {Data: []byte("project base\n")},
+	}))
+	got := architectProfile(t, "")
+	if n := strings.Count(got, "root architect prose"); n != 1 {
+		t.Errorf("the root's file is in the prompt %d times, want 1: %q", n, got)
 	}
 }
 
@@ -437,10 +511,9 @@ func wholeWord(name string) *regexp.Regexp {
 	return regexp.MustCompile(edge + regexp.QuoteMeta(name) + edge)
 }
 
-// agreedRootPhrases are the phrases of the root prose that name a status on
-// purpose: the adopt task goes to the status of released work, and the human
-// agreed on this wording.
-var agreedRootPhrases = []string{
+// rootPhrasesWithStatus are the phrases of the root prose that name a status
+// on purpose: the adopt task goes to the status of released work.
+var rootPhrasesWithStatus = []string{
 	"releases it to `new`",
 	"move it to new",
 }
@@ -482,7 +555,7 @@ func TestRootProseNamesNothingProfileSpecific(t *testing.T) {
 			t.Fatal(err)
 		}
 		text := strings.Join(strings.Fields(string(data)), " ")
-		for _, phrase := range agreedRootPhrases {
+		for _, phrase := range rootPhrasesWithStatus {
 			text = strings.ReplaceAll(text, phrase, "")
 		}
 		for _, name := range banned {
