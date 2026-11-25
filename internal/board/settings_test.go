@@ -196,3 +196,26 @@ func TestComposeNamesTheFileOfASpacedSettingWithNoValue(t *testing.T) {
 		t.Errorf("error = %v, want it to name only %s", err, spaced)
 	}
 }
+
+func TestSettingsConfigExpandsALeadingTildeOfAString(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	src := "settings:\n  wiki: ~/notes\n  quoted: \"~/a\"\n  plain: /x/~/y\n  other: ~user/x\n  num: 3\n  flag: true\n"
+	var c Config
+	if err := yaml.Unmarshal([]byte(src), &c); err != nil {
+		t.Fatal(err)
+	}
+	want := Settings{
+		"wiki":   filepath.Join(home, "notes"),
+		"quoted": filepath.Join(home, "a"),
+		"plain":  "/x/~/y",
+		"other":  "~user/x",
+		"num":    "3",
+		"flag":   "true",
+	}
+	for k, v := range want {
+		if c.Settings[k] != v {
+			t.Errorf("Settings[%q] = %q, want %q", k, c.Settings[k], v)
+		}
+	}
+}
