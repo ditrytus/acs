@@ -15,7 +15,9 @@ const acsSettingPrefix = "ACS_SETTING_"
 
 // Settings is the `settings` key of acs.yaml: the values that the profile
 // chain declares under its own `settings` key. A value is a scalar; the
-// text of the value is what a script and a prompt receive.
+// text of the value is what a script and a prompt receive. A string value
+// that starts with `~/` is expanded to the home directory when the file is
+// read, as [expandHome] does for `workdir`.
 type Settings map[string]string
 
 // UnmarshalYAML accepts a map of [profile.SettingNamePattern] names to
@@ -33,7 +35,14 @@ func (s *Settings) UnmarshalYAML(n *yaml.Node) error {
 		if v.Kind != yaml.ScalarNode || v.ShortTag() == "!!null" {
 			return fmt.Errorf("line %d: settings.%s: the value must be a string, a number or a boolean", v.Line, k.Value)
 		}
-		out[k.Value] = v.Value
+		val := v.Value
+		if v.ShortTag() == "!!str" && strings.HasPrefix(val, "~/") {
+			var err error
+			if val, err = expandHome(val); err != nil {
+				return fmt.Errorf("line %d: settings.%s: %w", v.Line, k.Value, err)
+			}
+		}
+		out[k.Value] = val
 	}
 	*s = out
 	return nil

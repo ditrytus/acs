@@ -1,4 +1,5 @@
 import { appendFile, chmod, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { expect } from '@playwright/test';
 import { Given, When, Then } from '../support/fixtures.ts';
@@ -39,6 +40,14 @@ Given('the hand-over transition has a check, an action and a trigger probe that 
   );
   await world.project.replaceInProfile('pr-merged: {probe: triggers/never.sh}', 'pr-merged: {probe: triggers/rec-probe.sh}');
   await appendFile(join(world.project.dir, 'profile.yaml'), 'actions:\n  rec-action: {run: actions/rec-action.sh}\n');
+});
+
+Given('the hand-over transition has a check that records its environment', async ({ world }) => {
+  await writeScript(world, 'checks/rec-check.sh', 'env > "$ACS_BOARD/env-check.txt"\n');
+  await world.project.replaceInProfile(
+    'hand-over:  {from: in-development, to: review, restrict: [developer, human]}',
+    'hand-over:  {from: in-development, to: review, restrict: [developer, human], validate: [{check: checks/rec-check.sh}]}',
+  );
 });
 
 Given("the reviewer's note for in-review says {string}", async ({ world }, text: string) => {
@@ -90,6 +99,17 @@ Then('it says {string}', async ({ world }, text: string) => {
   const outcome = outcomes.get(world)!;
   expect(outcome.code).toBe(0);
   expect(outcome.stdout).toContain(text);
+});
+
+Then('it says {string} followed by the home directory and {string}', async ({ world }, head: string, tail: string) => {
+  const outcome = outcomes.get(world)!;
+  expect(outcome.code).toBe(0);
+  expect(outcome.stdout).toContain(head + homedir() + tail);
+});
+
+Then('the check saw ACS_SETTING_WIKI as the home directory followed by {string}', async ({ world }, tail: string) => {
+  const text = await readFile(join(world.project.dir, 'env-check.txt'), 'utf8');
+  expect(text).toContain(`ACS_SETTING_WIKI=${homedir()}${tail}\n`);
 });
 
 Then('it fails', async ({ world }) => {

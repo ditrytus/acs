@@ -383,7 +383,8 @@ settings:
 
 The project supplies each value under `settings:` in its own `acs.yaml`
 (see [The project file](#the-project-file-acsyaml)): a string, a number or a
-boolean.
+boolean. A string that starts with `~/` is expanded to the home directory
+of the user that runs `acs`, as `workdir` is; no other expansion happens.
 
 ```yaml
 # examples/settings/acs.yaml

@@ -47,3 +47,17 @@ Feature: a project setting reaches scripts and prose
     When the human runs acs check
     Then it passes
     And the output has no line about settings
+
+  Scenario: a setting written with a leading tilde reaches a check expanded
+    Given the library profile declares the setting "wiki" as "the root of the knowledge base"
+    And the project supplies the setting "wiki" with the value "~/notes"
+    And the hand-over transition has a check that records its environment
+    When the developer hands over the task
+    Then the check saw ACS_SETTING_WIKI as the home directory followed by "/notes"
+
+  Scenario: a setting written with a leading tilde reaches the prompt expanded
+    Given the library profile declares the setting "wiki" as "the root of the knowledge base"
+    And the project supplies the setting "wiki" with the value "~/notes"
+    And the reviewer's note for in-review says "the page under {{setting.wiki}}"
+    When the reviewer's prompt is composed
+    Then it says "the page under " followed by the home directory and "/notes"

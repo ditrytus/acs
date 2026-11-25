@@ -8,6 +8,12 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-11-25) — ACS-241: a setting value that starts with ~/ is expanded to the home directory, as workdir is
+
+When `acs.yaml` is read, each setting whose value is a string that starts with `~/` is expanded to the home directory of the user that runs `acs`. A check, an action, a probe and a prompt see the expanded path. Only a leading `~/` is expanded; a number, a boolean, `$HOME` and `~user` are left as written.
+
+Adopt: nothing; a path setting may now be written with ~/.
+
 ## PLACEHOLDER_VERSION (2026-11-25) — ACS-232: a project setting reaches scripts and prose: a library declares it, acs.yaml supplies it
 
 A profile can declare `settings:`, a map of a name to a one-line description, and `acs.yaml` can carry `settings:`, a map of the same names to a string, a number or a boolean. A check, a declared action and a trigger's probe get `ACS_SETTING_<NAME>` for each value, and a note or an agent file names one as `{{setting.NAME}}`. `acs check` refuses a declared setting that has no value, and warns about a value that has no declaration. A reference to a setting with no value fails the composition of a prompt.
