@@ -247,6 +247,12 @@ prompt and a launcher script under `prompts/` in the project root
 (added to `.gitignore`), and starts a new session, named
 `acs-<project>-<task-id>-<owner>`, with `ACS_BOARD`, `ACS_TASK`,
 `ACS_AGENT`, `ACS_PROMPT_HASH` and `ACS_PROMPT_FILE` in its environment.
+The session of a stacked task (see `--stacked-on`) also gets
+`ACS_STACKED_ON`, the ID of the base task, and `ACS_STACKED_ON_BRANCH`, the
+base branch as a check gets it. `ACS_STACKED_ON_BRANCH` is not set when there
+is no such branch, and neither variable is set when the task is not stacked.
+Both hold the values from the moment the launcher script was written;
+`acs show` gives the current ones.
 The launcher also exports two variables for the telemetry of the harness.
 `OTEL_RESOURCE_ATTRIBUTES` holds `acs.project`, `acs.task.id` and
 `acs.agent`; pairs that the spawner's own value holds are kept, and an

@@ -277,7 +277,7 @@ func (p *Project) planTaskSession(t *Task, name, cwd, permissionMode string) (Sp
 
 	session := fmt.Sprintf("acs-%s-%s-%s", p.Config.Name, t.ID, name)
 	promptFile := filepath.Join(p.Root, PromptDir, session+".md")
-	return SpawnPlan{
+	plan := SpawnPlan{
 		Place:          taskPlace(t, name),
 		Description:    t.Title,
 		SessionName:    session,
@@ -303,7 +303,18 @@ func (p *Project) planTaskSession(t *Task, name, cwd, permissionMode string) (Sp
 		},
 		CompactAt:        compactAt(agent),
 		KeepQuestionTool: agent.KeepsWindowQuestions(),
-	}, nil
+	}
+	state, err := p.State()
+	if err != nil {
+		return SpawnPlan{}, err
+	}
+	if base, branch := p.stackedOnBase(state, t); base != nil {
+		plan.Env["ACS_STACKED_ON"] = base.ID
+		if branch != "" {
+			plan.Env["ACS_STACKED_ON_BRANCH"] = branch
+		}
+	}
+	return plan, nil
 }
 
 // resourceAttributes returns the value of OTEL_RESOURCE_ATTRIBUTES for a
