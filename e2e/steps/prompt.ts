@@ -45,14 +45,36 @@ Then('it does not say {string}', async ({ world }, text: string) => {
   expect(flat(outcome.stdout)).not.toContain(text);
 });
 
-// The root prose on a stack is the one section "A stack ends"; it ends at the
-// next heading of the same level.
-Then('the root section does not say {string}', async ({ world }, text: string) => {
+// The root prose on a merged base is the first bullet of the section "A stack
+// ends"; it ends at the next bullet.
+function mergedBaseBullet(world: World): string {
   const outcome = promptOutcome(world);
   expect(outcome.code, outcome.stderr).toBe(0);
   const section = outcome.stdout.split(/^## /m).find((part) => part.startsWith('A stack ends\n'));
-  expect(section, outcome.stdout).toBeDefined();
-  expect(flat(section!)).not.toContain(text);
+  const bullet = section?.split(/^- /m).find((part) => part.startsWith('A base whose work was merged'));
+  expect(bullet, outcome.stdout).toBeDefined();
+  return flat(bullet!);
+}
+
+Given('a project whose profile has a coordinator', async ({ world }) => {
+  expect(await readFile(join(world.project.dir, 'profile.yaml'), 'utf8')).toContain('coordinator:');
+});
+
+When("the human prints the coordinator's prompt", async ({ world }) => {
+  outcomes.set(world, await outcomeOf(world.project.acs('prompt', '--role', 'coordinator')));
+});
+
+Then(
+  'the root prose on a merged base says that the note of the status names the stacked tasks that get a pointer and what it carries',
+  async ({ world }) => {
+    expect(mergedBaseBullet(world)).toContain(
+      'The note of your status for a finished task says which stacked tasks get a pointer and what it carries',
+    );
+  },
+);
+
+Then('the root prose names no recipient and no git command for that pointer', async ({ world }) => {
+  expect(mergedBaseBullet(world)).not.toMatch(/\b(send|owner|git|fetch|rebase)\b|each task/i);
 });
 
 Then('it does not say {string} before that sentence', async ({ world }, text: string) => {
