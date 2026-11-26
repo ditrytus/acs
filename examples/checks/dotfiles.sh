@@ -1,11 +1,10 @@
 #!/bin/bash
 # Check for a repository with no make check: look only at the files that the
 # branch changed against its base, each by kind. Run it in the worktree.
-base_ref=${ACS_STACKED_ON_BRANCH:-}
-if [ -n "$base_ref" ] && git rev-parse --verify -q "origin/$base_ref" >/dev/null; then
-  base_ref=origin/$base_ref
+base_ref=origin/main
+if [ -n "${ACS_STACKED_ON_BRANCH:-}" ] && git rev-parse --verify -q "origin/$ACS_STACKED_ON_BRANCH" >/dev/null; then
+  base_ref=origin/$ACS_STACKED_ON_BRANCH
 fi
-: "${base_ref:=origin/main}"
 base=$(git merge-base "$base_ref" HEAD) || exit 1
 
 count=0

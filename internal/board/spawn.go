@@ -308,10 +308,10 @@ func (p *Project) planTaskSession(t *Task, name, cwd, permissionMode string) (Sp
 	if err != nil {
 		return SpawnPlan{}, err
 	}
-	if base, branch := p.stackedOnBase(state, t); base != nil {
+	if base, ok := state.Tasks[t.StackedOn]; ok {
 		plan.Env["ACS_STACKED_ON"] = base.ID
-		if branch != "" {
-			plan.Env["ACS_STACKED_ON_BRANCH"] = branch
+		if base.Branch != "" {
+			plan.Env["ACS_STACKED_ON_BRANCH"] = base.Branch
 		}
 	}
 	return plan, nil

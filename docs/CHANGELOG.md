@@ -10,11 +10,11 @@ changed.
 
 ## PLACEHOLDER_VERSION (2026-11-26) — ACS-256: ACS_STACKED_ON_BRANCH is the current base task's branch, so a restack reports the new base's branch
 
-`ACS_STACKED_ON_BRANCH` is now the branch of the task that `stacked on` names, read when `acs` builds the environment. Before, it was the branch that the task started from. Thus a task that moved to another base with `acs edit --stacked-on` reported the new base's ID and the old base's branch. The variable is empty when the base task has no branch. `branch_from` in `acs show` keeps the recorded start.
+`ACS_STACKED_ON_BRANCH` is now the branch of the task that `stacked on` names, read when `acs` builds the environment. In earlier versions, it was the branch that the task started from. Because of this, a task that moved to another base with `acs edit --stacked-on` reported the new base's ID and the old base's branch. The variable is empty when the base task has no branch. `branch_from` in `acs show` keeps the recorded start.
 
-One other case changes. If the branch of a base is gone from git, `branch.create` starts the task from an earlier base. The variable names the branch that the base task records, not that start.
+One other case changes. If the branch of a base is gone from git, `branch.create` starts the task from an earlier base. The variable names the branch that the base task records, not that start. Because of this, origin possibly does not have the branch that the variable names. `examples/checks/dotfiles.sh` now compares with `origin/main` in that case.
 
-Adopt: nothing; ACS_STACKED_ON_BRANCH now follows a restack.
+Adopt: ACS_STACKED_ON_BRANCH now follows a restack. A check that compares with that branch must work when origin does not have it. A copy of `checks/dotfiles.sh` then compares with `origin/main`. A check of the pull request's base then skips that comparison.
 
 ## PLACEHOLDER_VERSION (2026-11-26) — ACS-268: the profile names the recipients of the merged-base pointer
 

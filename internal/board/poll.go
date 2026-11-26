@@ -262,14 +262,14 @@ func (p *Project) afterEnv(t *Task) []string {
 
 // stackEnv returns the four stack variables of task t: ACS_STACKED_ON,
 // ACS_STACKED_ON_BRANCH, ACS_STACKED_ON_STATUS and ACS_STACKED_BY. Each is
-// empty when it does not apply. [Project.stackedOnBase] gives the base and its branch.
+// empty when it does not apply. ACS_STACKED_ON_BRANCH is the current branch of the
+// base task, which a restack changes. It is empty when the base task has no branch.
 func (p *Project) stackEnv(t *Task) []string {
 	var base, branch, status, by string
 	if s, err := p.State(); err == nil {
 		by = strings.Join(s.StackedBy(t.ID), ",")
-		var b *Task
-		if b, branch = p.stackedOnBase(s, t); b != nil {
-			base, status = b.ID, b.Status
+		if b, ok := s.Tasks[t.StackedOn]; ok {
+			base, branch, status = b.ID, b.Branch, b.Status
 		}
 	}
 	return []string{
@@ -278,17 +278,6 @@ func (p *Project) stackEnv(t *Task) []string {
 		"ACS_STACKED_ON_STATUS=" + status,
 		"ACS_STACKED_BY=" + by,
 	}
-}
-
-// stackedOnBase returns the base task of t, or nil when t is not stacked, and the
-// base branch of t. That branch is the current branch of the base task, which a
-// restack changes. It is empty when the base task has no branch.
-func (p *Project) stackedOnBase(s *State, t *Task) (base *Task, branch string) {
-	base, ok := s.Tasks[t.StackedOn]
-	if !ok {
-		return nil, ""
-	}
-	return base, base.Branch
 }
 
 // linkEnvName returns the ACS_LINK_<KIND> or ACS_LABEL_<NAME> suffix for a
