@@ -29,7 +29,8 @@ export class DashboardPage {
 
   // waitForBoard returns once the page has redrawn for the last event of the
   // board. The page says how far it is with the sequence of the last stream
-  // event it redrew for; an event older than its load needs none.
+  // event it redrew for. It returns at once when the board has no event newer
+  // than the page's load, because the load already shows all of them.
   async waitForBoard(): Promise<void> {
     if (this.openedAt === undefined) return;
     const last = await this.lastSequence();
