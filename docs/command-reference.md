@@ -266,9 +266,10 @@ Before it starts the new session, `--force-new` asks the live session,
 in cmux only, for a handoff note: it types one message into the tab that
 asks for a note that starts with `handoff:` (what is in flight, what was
 tried and failed, what comes next). The request is delivered like a wake
-pointer: it counts only when it starts a turn of that session or is queued
-by it, with one Enter nudge in between. It then waits for the end of that
-session's turn: a `session.stopped` or a `session.waiting` of the session
+pointer: it counts only when it starts a turn of that session or is
+queued by it, with one Enter nudge in between. It then waits for the end
+of that session's turn: a `session.stopped` or a `session.waiting` of
+the session
 after the request. A session that watches may stop only while a wait is
 armed, and the log then records `session.stopped`. A `session.waiting`
 means the session is blocked on a prompt in its own window, so it ends the
@@ -277,8 +278,9 @@ wait too.
 request. When the time is over, the new session starts anyway. Its first
 message says "Your predecessor left a handoff note, sequence N", "No
 handoff note came within DURATION", or "The session did not take the
-handoff request" when the request started no turn and was not queued within 10 seconds and
-again after the nudge; that ends the wait at once. No request goes out when the session's
+handoff request" when the request got neither a started turn nor a
+queued prompt within 10 seconds and again after the nudge; that ends the
+wait at once. No request goes out when the session's
 harness process is gone or the backend cannot type into a tab.
 Every entry point that loads the project sends it: the same request goes
 out before the `agents.close` action closes a session (all live sessions
@@ -1034,8 +1036,9 @@ acs hook EVENT
 Records one harness hook event — `session-start`, `turn-start`, `stop`,
 `session-end` or `waiting` — reading the harness's own JSON from standard input.
 `turn-start` records `session.turn-started`, or `session.prompt-queued` when
-the session's turn is in flight. The sixth event, `tool-use`, records no event in the log: it writes the
-session's heartbeat file (see [Hooks](agents.md#hooks)). Meant
+the session's turn is in flight. The sixth event, `tool-use`, records no event
+in the log: it writes the session's heartbeat file (see
+[Hooks](agents.md#hooks)). Meant
 to run from a hook dispatcher's drop-in, never by hand: it always exits
 0, so that a hook never stops or slows the session that calls it, and
 prints nothing in almost every case. The two exceptions: a watching

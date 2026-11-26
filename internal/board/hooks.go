@@ -264,17 +264,16 @@ func (p *Project) armWaitReason(waiting int) string {
 }
 
 // RecordHook appends the ACS event that kind maps to, from data. With task
-// empty, the caller is a project session (no ACS_TASK): the event's subject
-// is the project, like a project.created event. With task set, RecordHook
-// does nothing, quietly, if it does not name a task that still exists: a
-// stale ACS_TASK must not corrupt the log with an event for a task that
-// nothing can fold. It also does nothing, quietly, if kind is
-// [harness.HookWaiting] and data.WaitMessage is empty: the harness itself
-// classified the notification as not a moment that needs a human, and there
-// is nothing to record. A [harness.HookTurnStart] for a session whose turn
-// is in flight records session.prompt-queued, not session.turn-started. It
-// gives up after [HookLockTimeout] if it cannot get
-// the log's lock.
+// empty, the caller is a project session (no ACS_TASK): the event's subject is
+// the project, like a project.created event. With task set, RecordHook does
+// nothing, quietly, if it does not name a task that still exists: a stale
+// ACS_TASK must not corrupt the log with an event for a task that nothing can
+// fold. It also does nothing, quietly, if kind is [harness.HookWaiting] and
+// data.WaitMessage is empty: the harness itself classified the notification as
+// not a moment that needs a human, and there is nothing to record. A
+// [harness.HookTurnStart] for a session whose turn is in flight records
+// session.prompt-queued, not session.turn-started. It gives up after
+// [HookLockTimeout] if it cannot get the log's lock.
 func (p *Project) RecordHook(a Actor, task string, kind harness.HookKind, data harness.HookData) error {
 	timeout := p.hookLockTimeout
 	if timeout <= 0 {

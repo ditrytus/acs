@@ -280,26 +280,25 @@ spawn` itself, delivers a wake to a session it finds: a fixed pointer,
 "`ID` is now `STATUS`: read `acs show ID`", typed into the session's own
 window so an idle one starts a new turn with it. The text and the Enter
 are two keystrokes: `cmux send` types the text with no line break, and a
-short pause later `cmux send-key enter` submits it, so the harness does not
-take the text and the Enter as one paste. Typing is not
-delivery, so the action then waits up to 10 seconds for a
-`session.turn-started`, or a `session.prompt-queued`, from that agent type
-on the task whose text is the pointer. If none comes and the backend can read the session's screen
-(cmux), it looks at the input box: when the pointer sits there unsent, it
-sends the Enter key once more and waits 10 seconds again. The action's own
-`action.ran` records "found and woken" once the pointer started a turn or
-was queued, or plain
-"found" (with the failure on `wake_error`, for example "wake not
-confirmed within 10s") once it does not — a backend with no way to type
-into a session at all (a plain terminal), a delivery that itself failed,
-or a wake that neither event answered — so a human or the coordinator still knows
-to wake it by hand only when the action could not. `acs move` and `acs
-answer` also print a `wake failed` line for a wake of their own that
-fails. The old reference,
-when finding the session changed what the log had, is still recorded
-alongside either way, as `spawn_prev_ref`. A task's automatic return from
-`awaiting-task` or `awaiting-decision`, and an explicit `acs answer`, run
-this same action for the status they return to — see
+short pause later `cmux send-key enter` submits it, so the harness does
+not take the text and the Enter as one paste. Typing is not delivery, so
+the action then waits up to 10 seconds for a `session.turn-started`, or
+a `session.prompt-queued`, from that agent type on the task whose text
+is the pointer. If none comes and the backend can read the session's
+screen (cmux), it looks at the input box: when the pointer sits there
+unsent, it sends the Enter key once more and waits 10 seconds again. The
+action's own `action.ran` records "found and woken" once the pointer
+started a turn or was queued, or plain "found" (with the failure on
+`wake_error`, for example "wake not confirmed within 10s") once it does
+not — a backend with no way to type into a session at all (a plain
+terminal), a delivery that itself failed, or a wake that neither event
+answered — so a human or the coordinator still knows to wake it by hand
+only when the action could not. `acs move` and `acs answer` also print a
+`wake failed` line for a wake of their own that fails. The old
+reference, when finding the session changed what the log had, is still
+recorded alongside either way, as `spawn_prev_ref`. A task's automatic
+return from `awaiting-task` or `awaiting-decision`, and an explicit `acs
+answer`, run this same action for the status they return to — see
 [Interrupts](concepts.md#interrupts).
 
 ## Closing a session
@@ -383,24 +382,24 @@ a new project](start-a-project.md) for a full, real walkthrough, and
 
 ## Hooks
 
-A **hook** is a point in a harness's own lifecycle: a session starting, a
-turn starting, a turn ending, a session ending, or a session waiting for a human inside
-its own window, for example at a permission prompt. `acs hook EVENT`
-records the matching ACS event — `session.started`,
+A **hook** is a point in a harness's own lifecycle: a session starting,
+a turn starting, a turn ending, a session ending, or a session waiting
+for a human inside its own window, for example at a permission prompt.
+`acs hook EVENT` records the matching ACS event — `session.started`,
 `session.turn-started` (or `session.prompt-queued`), `session.stopped`,
 `session.ended` or `session.waiting` — reading the harness's own JSON
 from standard input. With `ACS_BOARD` and `ACS_AGENT` both set, `acs
 hook` records the event exactly as before. `ACS_TASK` is optional: with
-it set, the event is about that task, as
-usual; without it, the caller is a project-scope session (the
-coordinator, say, working the project rather than one task), and the
-event's subject is the project instead. It always exits 0, because a
-hook must never stop or slow the session that calls it; an error goes to
-`~/.cache/acs/hook.log` instead. It prints nothing to its own standard
-output in almost every case — the two exceptions are a watching
-session's refused stop (see [Watching](#watching)) and a `session-start`
-hook that continues a conversation the session already had (see
-[After a compaction, a resume or a clear](#after-a-compaction-a-resume-or-a-clear)).
+it set, the event is about that task, as usual; without it, the caller
+is a project-scope session (the coordinator, say, working the project
+rather than one task), and the event's subject is the project instead.
+It always exits 0, because a hook must never stop or slow the session
+that calls it; an error goes to `~/.cache/acs/hook.log` instead. It
+prints nothing to its own standard output in almost every case — the two
+exceptions are a watching session's refused stop (see
+[Watching](#watching)) and a `session-start` hook that continues a
+conversation the session already had (see [After a compaction, a resume
+or a clear](#after-a-compaction-a-resume-or-a-clear)).
 
 `acs hooks install [--dir DIR]` writes the harness's drop-in scripts into
 `DIR`, the harness's own dispatcher directory by default. With a project
@@ -441,18 +440,23 @@ a prompt is submitted, also while a turn runs.
   session's state is `started` (the dashboard says "running") from this
   event until a stop, a wait or an end.
 
-Neither event wakes `acs wait`. `agent.spawn` reads both to confirm a wake
-(see [Spawning a session](#spawning-a-session)); a pointer longer than 120
-characters is confirmed by the cut text.
+Neither event wakes `acs wait`. `agent.spawn` reads both to confirm a
+wake (see [Spawning a session](#spawning-a-session)); a pointer longer
+than 120 characters is confirmed by the cut text.
 
 Claude Code runs its prompt hook once, when the prompt is submitted. It
-does not run it again when the queue drains, into the running turn or into
-the next one. So `session.prompt-queued` is the only record of that
-prompt, and the log does not say whether the session received it: a
-prompt that the human takes back from the queue is recorded too. Claude
-Code also runs no stop hook when the human interrupts a turn. The next
+does not run it again when it takes the prompt from its queue, during the
+running turn or at the start of the next one. Claude Code's documentation
+does not say this; it is observed in versions 2.1.304 to 2.1.319. So
+`session.prompt-queued` is the only record of that prompt, and the log does
+not say whether the session received it: a prompt that the human takes back
+from the queue is recorded too.
+
+Claude Code runs no stop hook when the human interrupts a turn. The next
 prompt after an interrupt is therefore recorded as queued, although it
-starts a turn.
+starts a turn. An interrupt at a permission prompt is the same case, and
+the task then also still shows that the session waits for the human, until
+the next stop or the agent's next event on the task.
 
 Some turns start with no prompt: a background task's notification, a
 message from another session, the continuation after a compaction. They

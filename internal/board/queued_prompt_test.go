@@ -11,8 +11,15 @@ import (
 func promptSession(t *testing.T, p *Project, task string, kinds ...harness.HookKind) *Task {
 	t.Helper()
 	for _, k := range kinds {
-		data := harness.HookData{SessionID: "s-1", Prompt: "go", WaitMessage: "needs your permission"}
-		if err := p.RecordHook(developer, task, k, data); err != nil {
+		var err error
+		if k == harness.HookToolUse {
+			a := developer
+			a.Session = "s-1"
+			err = p.RecordToolUse(a, task, "Read")
+		} else {
+			err = p.RecordHook(developer, task, k, harness.HookData{SessionID: "s-1", Prompt: "go", WaitMessage: "needs your permission"})
+		}
+		if err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -35,13 +42,15 @@ func TestPromptIsQueuedOnlyWhileATurnIsInFlight(t *testing.T) {
 		before []harness.HookKind
 		want   string
 	}{
-		"no event":      {nil, TypeSessionTurnStarted},
-		"session start": {[]harness.HookKind{harness.HookSessionStart}, TypeSessionTurnStarted},
-		"turn start":    {[]harness.HookKind{harness.HookTurnStart}, TypeSessionPromptQueued},
-		"waiting":       {[]harness.HookKind{harness.HookTurnStart, harness.HookWaiting}, TypeSessionPromptQueued},
-		"queued twice":  {[]harness.HookKind{harness.HookTurnStart, harness.HookTurnStart}, TypeSessionPromptQueued},
-		"stop":          {[]harness.HookKind{harness.HookTurnStart, harness.HookStop}, TypeSessionTurnStarted},
-		"session end":   {[]harness.HookKind{harness.HookTurnStart, harness.HookSessionEnd}, TypeSessionTurnStarted},
+		"no event":        {nil, TypeSessionTurnStarted},
+		"session start":   {[]harness.HookKind{harness.HookSessionStart}, TypeSessionTurnStarted},
+		"turn start":      {[]harness.HookKind{harness.HookTurnStart}, TypeSessionPromptQueued},
+		"waiting":         {[]harness.HookKind{harness.HookTurnStart, harness.HookWaiting}, TypeSessionPromptQueued},
+		"queued twice":    {[]harness.HookKind{harness.HookTurnStart, harness.HookTurnStart}, TypeSessionPromptQueued},
+		"stop":            {[]harness.HookKind{harness.HookTurnStart, harness.HookStop}, TypeSessionTurnStarted},
+		"session end":     {[]harness.HookKind{harness.HookTurnStart, harness.HookSessionEnd}, TypeSessionTurnStarted},
+		"stop, then tool": {[]harness.HookKind{harness.HookStop, harness.HookToolUse}, TypeSessionPromptQueued},
+		"end, then tool":  {[]harness.HookKind{harness.HookSessionEnd, harness.HookToolUse}, TypeSessionTurnStarted},
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -89,12 +98,33 @@ func TestAQueuedWakePointerConfirmsTheWake(t *testing.T) {
 	task := mustCreate(t, p, "work")
 	b := &fakeNudgeBackend{fakeWakeBackend: fakeWakeBackend{fakeBackend: fakeBackend{name: "fake", startRef: "workspace:1"}}}
 	b.onWake = func(m string) {
-		turnStarted(t, p, task.ID, "go")
-		turnStarted(t, p, task.ID, m)
+		promptHook(t, p, task.ID, "go")
+		promptHook(t, p, task.ID, m)
 	}
 	p.spawnBackend = b
 	got := spawnedResult(t, p, &b.fakeBackend, task)
 	if got.Spawned != "found and woken" || got.WakeError != "" {
 		t.Errorf("got %+v, want found and woken", got)
+	}
+}
+
+func TestAQueuedPromptCountsAsWorkForARestore(t *testing.T) {
+	p := upProject(t)
+	task := mustCreate(t, p, "in progress")
+	mustMove(t, p, coordinator, task.ID, "in-progress")
+	seedSession(t, p, "developer", task.ID, true, false)
+	injectEvent(t, p, "developer", TypeSessionPromptQueued, task.ID, SessionPromptQueued{SessionID: "s-developer" + task.ID, Text: "next"})
+
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tt, err := s.Task(task.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hooks := hookSessions(tt.Events)
+	if len(hooks) != 1 || !hooks[0].turned || hooks[0].state != "started" || hooks[0].message != "" {
+		t.Errorf("session = %+v, want turned with its state unchanged", hooks[0])
 	}
 }

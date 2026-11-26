@@ -300,14 +300,10 @@ type SessionTurnStarted struct {
 
 // SessionPromptQueued is the data of a session.prompt-queued event: a
 // harness's hook reported a prompt that was submitted while the session's
-// turn was in flight. The prompt did not start a turn. Text is the first line
-// of the prompt, at most 120 characters. The event is quiet for
-// [Project.Wait] and changes nothing in the session's state.
-type SessionPromptQueued struct {
-	SessionID string `json:"session_id,omitempty"`
-	Cwd       string `json:"cwd,omitempty"`
-	Text      string `json:"text,omitempty"`
-}
+// turn was in flight. The prompt did not start a turn. The fields are those of
+// [SessionTurnStarted]. The event is quiet for [Project.Wait] and does not
+// change the session's state.
+type SessionPromptQueued SessionTurnStarted
 
 // SessionStopped is the data of a session.stopped event: a harness's hook
 // reported that a session on the task finished a turn. MessageTail is the
@@ -1145,24 +1141,11 @@ func (s *State) apply(e eventlog.Event) error {
 			return err
 		}
 		t.Events = append(t.Events, e)
-	case TypeSessionTurnStarted:
+	case TypeSessionTurnStarted, TypeSessionPromptQueued:
 		if e.Subject == "" {
 			break
 		}
 		var d SessionTurnStarted
-		if err := e.DecodeData(&d); err != nil {
-			return err
-		}
-		t, err := s.Task(e.Subject)
-		if err != nil {
-			return err
-		}
-		t.Events = append(t.Events, e)
-	case TypeSessionPromptQueued:
-		if e.Subject == "" {
-			break
-		}
-		var d SessionPromptQueued
 		if err := e.DecodeData(&d); err != nil {
 			return err
 		}

@@ -46,17 +46,16 @@ func handoffLine(task string, r handoffResult, timeout time.Duration) string {
 	return fmt.Sprintf("No handoff note came within %s.", timeout)
 }
 
-// requestHandoff asks the session that ref names at place for a handoff
-// note on task. It delivers the request the way a wake is delivered: the
-// request is confirmed by the session.turn-started or session.prompt-queued of
-// agent on task that carries it, with one [WakeNudger] try in between. A
-// request that gets neither ends the call at once, with Asked false. Only a confirmed request
-// waits up to timeout for the end of the turn: a session.stopped or a
-// session.waiting of agent on task after the request.
-// A session that watches may stop only while a wait is armed, and the log
-// then records session.stopped. A session.waiting means the session is
-// blocked on a prompt in its own window and makes no progress, so it ends
-// the wait too.
+// requestHandoff asks the session that ref names at place for a handoff note
+// on task. It delivers the request the way a wake is delivered: the request is
+// confirmed by the session.turn-started or session.prompt-queued of agent on
+// task that carries it, with one [WakeNudger] try in between. A request that
+// gets neither ends the call at once, with Asked false. Only a confirmed
+// request waits up to timeout for the end of the turn: a session.stopped or a
+// session.waiting of agent on task after the request. A session that watches
+// may stop only while a wait is armed, and the log then records
+// session.stopped. A session.waiting means the session is blocked on a prompt
+// in its own window and makes no progress, so it ends the wait too.
 //
 // It asks nothing, and returns a zero result, when timeout is zero, when b
 // cannot type into a session (it is not a [Waker]), or when the request fails:
