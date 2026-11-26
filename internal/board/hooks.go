@@ -309,8 +309,8 @@ func (p *Project) RecordHook(a Actor, task string, kind harness.HookKind, data h
 
 // turnInFlight reports whether the session id of agent on task ("" for a
 // project session) runs a turn: its latest hook event is a turn-started or a
-// waiting, or it used a tool after that event. The tool use covers a turn
-// that started with no prompt.
+// waiting, or it used a tool after that event and the event is not an end. The
+// tool use shows a turn that started with no prompt.
 func (p *Project) turnInFlight(s *State, task, agent, id string) bool {
 	if id == "" {
 		return false

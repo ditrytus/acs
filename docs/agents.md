@@ -432,10 +432,13 @@ most 120 characters, as one of two events. The harness runs the hook when
 a prompt is submitted, also while a turn runs.
 
 - `session.prompt-queued`: the session's turn is in flight. Its latest hook
-  event is `session.turn-started` or `session.waiting` (a queued prompt
-  does not count), or it used a tool after its latest hook event. The
+  event is `session.turn-started` or `session.waiting`, where
+  `session.prompt-queued` is not counted as a hook event. Or it used a tool
+  after its latest hook event, unless that event is `session.ended`. The
   history reads "a prompt was queued for AGENT on TASK: TEXT". The
-  session's state does not change, and a wait on the human stays.
+  session's state does not change, and a wait on the human stays. The prompt
+  counts as work for `acs up`, which does not send the restore message to
+  that session. In a trace, the event falls in the open turn.
 - `session.turn-started`: every other case, for example after a stop. The
   session's state is `started` (the dashboard says "running") from this
   event until a stop, a wait or an end.

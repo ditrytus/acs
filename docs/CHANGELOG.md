@@ -10,7 +10,7 @@ changed.
 
 ## PLACEHOLDER_VERSION (2026-11-26) — ACS-269: a prompt submitted while a session's turn runs is recorded as a queued prompt
 
-Changed: a prompt submitted while a session's turn runs is recorded as `session.prompt-queued`, not as a started turn; a queued wake pointer still confirms the wake. The history reads "a prompt was queued for AGENT on TASK: TEXT", and the session's state does not change. A script that reads the log for `session.turn-started` no longer sees such a prompt.
+Changed: a prompt submitted while a session's turn runs is recorded as `session.prompt-queued`, not as a started turn; a queued wake pointer still confirms the wake. The history reads "a prompt was queued for AGENT on TASK: TEXT", and the session's state does not change. `acs up` counts a queued prompt as work, as it counts a started turn. A script that reads the log for `session.turn-started` no longer sees such a prompt.
 
 Known limit: Claude Code runs no stop hook on an interrupt, so the first prompt after an interrupt is recorded as queued, although it starts a turn. After an interrupt at a permission prompt, the task also still shows that the session waits for the human, until the next stop or the agent's next event on the task.
 
