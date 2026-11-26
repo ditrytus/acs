@@ -62,10 +62,12 @@ func (p *Project) applyHeartbeats(views []SessionView) {
 }
 
 // SessionViews returns the sessions of t, each with its heartbeat applied
-// ([Project.applyHeartbeats]).
+// ([Project.applyHeartbeats]) and its prompt marked
+// ([Project.fillPromptStates]).
 func (p *Project) SessionViews(t *Task) []SessionView {
 	views := sessionViews(t)
 	p.applyHeartbeats(views)
+	p.fillPromptStates(views, t)
 	return views
 }
 

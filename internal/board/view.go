@@ -89,9 +89,9 @@ type TaskView struct {
 // Prompt is one of [PromptCurrent], [PromptAcked] or [PromptStale] — empty
 // for a session with no [SessionSpawned.PromptHash] at all: one a human
 // started by hand, or one a version of acs before the stale-prompt notice
-// recorded. [Project.TaskView] fills it in, and PromptHash and PromptSince
-// with it, by recomposing the prompt that a spawn would hand Agent on the
-// task now; [sessionViews] itself, which only reads events, cannot.
+// recorded. [Project.SessionViews] fills it in, by recomposing the prompt
+// that a spawn would hand Agent on the task now; [sessionViews] itself,
+// which only reads events, sets PromptHash and PromptSince only.
 // PromptHash is the session's own current reference: the most recent
 // session.prompt-acked event's NewHash for Agent, or the spawn record's own
 // PromptHash with none. PromptSince is when that reference was set.
@@ -213,15 +213,13 @@ func (p *Project) TaskView(s *State, t *Task, a *Actor) TaskView {
 		Links:          t.Links,
 		Labels:         t.Labels,
 		Emoji:          TaskEmoji(t.ID, t.Labels),
-		Sessions:       sessionViews(t),
+		Sessions:       p.SessionViews(t),
 		Body:           t.Body,
 		History:        historyViews(t.Events),
 	}
 	if base, ok := s.Tasks[t.StackedOn]; ok {
 		v.StackedOnBranch, v.StackedOnStatus = base.Branch, base.Status
 	}
-	p.applyHeartbeats(v.Sessions)
-	p.fillPromptStates(v.Sessions, t)
 	if sv, ok := p.staleView(t, p.Log.Now()); ok {
 		v.Stale = &TaskStale{Since: sv.Since, Session: sv.Session}
 	}

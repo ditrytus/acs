@@ -51,10 +51,16 @@ func writeStaleCLIText(t *testing.T, path, content string) {
 // rewrite the note file under the latter.
 func stalePromptCLIProject(t *testing.T) (root, profileDir string) {
 	t.Helper()
+	return stalePromptCLIProjectOf(t, stalePromptCLIProfileYAML)
+}
+
+// stalePromptCLIProjectOf is [stalePromptCLIProject] with the given profile.
+func stalePromptCLIProjectOf(t *testing.T, profileYAML string) (root, profileDir string) {
+	t.Helper()
 	clearHookEnv(t)
 	profileDir = t.TempDir()
 	path := filepath.Join(profileDir, "profile.yaml")
-	writeStaleCLIText(t, path, stalePromptCLIProfileYAML)
+	writeStaleCLIText(t, path, profileYAML)
 	writeStaleCLIText(t, filepath.Join(profileDir, "agents", "developer.md"), "developer prose\n")
 	writeStaleCLIText(t, filepath.Join(profileDir, "notes", "in-progress", "developer.md"), "note v1\n")
 
@@ -293,5 +299,31 @@ func TestRunPromptDiffAndAckEndToEnd(t *testing.T) {
 		return nil
 	}); err != nil || !strings.Contains(stderr, "acs prompt --diff") {
 		t.Errorf("stderr after the second change = %q, %v, want a fresh notice", stderr, err)
+	}
+}
+
+// TestRunShowMarksASessionInASharedStatusCurrent proves that the text of
+// acs show reads a freshly spawned session as current when two workflows
+// share the status that it was spawned into.
+func TestRunShowMarksASessionInASharedStatusCurrent(t *testing.T) {
+	shared := strings.Replace(stalePromptCLIProfileYAML, "task_types: {feature: delivery}", "task_types: {feature: delivery, ops: operations}", 1) + `  operations:
+    statuses:
+      new:         {category: todo,   owner: coordinator}
+      in-progress: {category: active, owner: developer, instance: reuse}
+      done:        {category: done,   final: true}
+    transitions:
+      - {from: new, to: in-progress, restrict: coordinator}
+      - {from: in-progress, to: done, restrict: developer}
+`
+	root, _ := stalePromptCLIProjectOf(t, shared)
+
+	stdout, _ := captureStdout(t, func() error {
+		if code := runCommand(root, []string{"show", os.Getenv("ACS_TASK")}); code != 0 {
+			t.Errorf("exit code = %d, want 0", code)
+		}
+		return nil
+	})
+	if !strings.Contains(stdout, "), prompt: current") {
+		t.Errorf("stdout = %q, want the developer's session marked current", stdout)
 	}
 }

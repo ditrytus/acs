@@ -23,7 +23,7 @@ Given('the profile has a second workflow whose rollout is also owned by the depl
   expect(shared.length).toBeGreaterThanOrEqual(2);
 });
 
-When('the note of rollout in the task\'s workflow changes', async ({ world }) => {
+When("the deployer's note for rollout changes", async ({ world }) => {
   const dir = join(world.project.dir, 'notes', 'rollout');
   await mkdir(dir, { recursive: true });
   await writeFile(join(dir, 'deployer.md'), 'Check the version after the install.\n');
@@ -36,6 +36,8 @@ When('the human shows the task', async ({ world }) => {
 
 Then("the deployer session's prompt reads {word}", async ({ world }, state: string) => {
   expect(deployerPrompt(world)).toBe(state);
+  const { stdout } = await world.project.acs('show', world.current);
+  expect(stdout).toMatch(new RegExp(`^session deployer: .*, prompt: ${state}\\b`, 'm'));
 });
 
 // With no difference, the command prints one line that says so, and no diff.

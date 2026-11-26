@@ -343,9 +343,9 @@ func referenceParts(promptFile string) ([]ComposedPart, error) {
 // [promptSessionEnv]) into the two [ComposedPart] lists a diff needs: the
 // session's own reference (its [promptRefPath] file, or ACS_PROMPT_FILE's
 // own content if that is missing) and the prompt of
-// [Project.sessionPromptParts]. It is the shared first step of [Project.PromptDiff] and
-// [Project.sessionStartPromptStatus], which also needs promptFile's own
-// name, for its "since" time.
+// [Project.sessionPromptParts]. It is the shared first step of
+// [Project.PromptDiff] and [Project.sessionStartPromptStatus], which also
+// needs promptFile's own name, for its "since" time.
 func (p *Project) promptDiffParts(getenv func(string) string) (oldParts, newParts []ComposedPart, promptFile string, err error) {
 	agent, taskID, promptFile, err := promptSessionEnv(getenv)
 	if err != nil {
@@ -377,12 +377,12 @@ func (p *Project) PromptDiff(getenv func(string) string) (string, error) {
 
 // PromptAck records that the calling session has read its prompt's latest
 // change: it overwrites the session's [promptRefPath] file with the prompt
-// of [Project.sessionPromptParts], and appends a
-// session.prompt-acked event with the old and the new hash. a is the
-// caller's own actor, whose Name is the event's agent, the same rule every
-// other write in this package follows. ok is false, with no error, if the
-// prompt already matches the session's reference: there is nothing to
-// acknowledge, so PromptAck writes nothing.
+// of [Project.sessionPromptParts], and appends a session.prompt-acked event
+// with the old and the new hash. a is the caller's own actor, whose Name is
+// the event's agent, the same rule every other write in this package
+// follows. ok is false, with no error, if the prompt already matches the
+// session's reference: there is nothing to acknowledge, so PromptAck writes
+// nothing.
 func (p *Project) PromptAck(a Actor, getenv func(string) string) (ok bool, err error) {
 	agent, taskID, promptFile, err := promptSessionEnv(getenv)
 	if err != nil {

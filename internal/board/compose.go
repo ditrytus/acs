@@ -58,7 +58,7 @@ func (p *Project) ComposePrompt(role, status string) (Composed, error) {
 }
 
 // ComposePromptParts builds the same composed prompt as [Project.ComposePrompt],
-// as its own named [ComposedPart]s, for `acs prompt --diff`.
+// as its own named [ComposedPart]s, for a project session.
 func (p *Project) ComposePromptParts(role, status string) ([]ComposedPart, error) {
 	refs, err := p.entryRefs(role, status)
 	if err != nil {

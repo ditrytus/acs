@@ -14,6 +14,6 @@ Feature: a session's prompt is stale only when its own prompt changed
   @slow
   Scenario: a change to the session's own prose still makes it stale
     Given a task "Shared" in rollout with a live deployer session
-    When the note of rollout in the task's workflow changes
+    When the deployer's note for rollout changes
     And the human shows the task
     Then the deployer session's prompt reads stale
