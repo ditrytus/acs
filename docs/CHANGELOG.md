@@ -1,7 +1,13 @@
 # Changelog
 
 Each entry is one task's own release, in the format every task after this
-one uses: a heading, `## VERSION (DATE) — TASK: title`, and under it a
+one uses: a heading, `## PLACEHOLDER_VERSION (2026-11-26) — ACS-265: the end-to-end suite passes under machine load
+
+The dashboard page now says how far it is: after it redraws for a stream event, `data-sequence` on `#live-status` holds that event's sequence. The end-to-end steps of the human wait for it before they act, the four scenarios that need more than 30 s carry `@slow`, and the grouping page object reads positions inside one retrying poll.
+
+Adopt: nothing.
+
+## VERSION (DATE) — TASK: title`, and under it a
 line naming what a project must change to keep working with it, `Adopt:
 ...`, or `Adopt: nothing` when it asks a project for nothing at all. `acs`
 names the version a project last adopted (`acs adopt`) when it differs
