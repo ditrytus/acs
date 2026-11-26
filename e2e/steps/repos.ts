@@ -18,7 +18,7 @@ const gitEnv = {
   GIT_COMMITTER_EMAIL: 'acs@e2e',
 };
 
-export async function git(dir: string, ...args: string[]): Promise<string> {
+async function git(dir: string, ...args: string[]): Promise<string> {
   return (await execFileAsync('git', ['-C', dir, ...args], { env: gitEnv })).stdout.trim();
 }
 
@@ -27,7 +27,7 @@ async function exists(path: string): Promise<boolean> {
 }
 
 // makeOrigin makes a remote with a main branch, and returns its path.
-export async function makeOrigin(world: World): Promise<string> {
+async function makeOrigin(world: World): Promise<string> {
   const origin = join(world.project.dir, 'origin.git');
   const seed = join(world.project.dir, 'seed');
   await git(world.project.dir, 'init', '-q', '--bare', '-b', 'main', origin);
@@ -37,6 +37,23 @@ export async function makeOrigin(world: World): Promise<string> {
   await git(seed, 'commit', '-q', '-m', 'init');
   await git(seed, 'push', '-q', origin, 'main');
   return origin;
+}
+
+// plainClone makes a plain clone of a fresh origin the project's own
+// repository, with a worktrees folder beside it.
+export async function plainClone(world: World): Promise<{ origin: string; plain: string }> {
+  const origin = await makeOrigin(world);
+  const plain = join(world.project.dir, 'plain');
+  await git(world.project.dir, 'clone', '-q', origin, plain);
+  world.noted.set('worktrees', join(world.project.dir, 'plain-worktrees'));
+  world.noted.set('repository', plain);
+  await world.project.appendConfig(`workdir: ${plain}\nworktrees: ${world.noted.get('worktrees')}\n`);
+  return { origin, plain };
+}
+
+// currentBranch is the branch that the checkout in dir is on.
+export async function currentBranch(dir: string): Promise<string> {
+  return git(dir, 'rev-parse', '--abbrev-ref', 'HEAD');
 }
 
 Given('a bare repository {string} with a main branch and a remote, mapped in acs.yaml with its own worktrees folder', async ({ world }, name: string) => {
@@ -57,12 +74,7 @@ Given('a task {string} on the repository {string} in new', async ({ world }, tit
 });
 
 Given('a task {string} in new that was started', async ({ world }, title: string) => {
-  const origin = await makeOrigin(world);
-  const plain = join(world.project.dir, 'plain');
-  await git(world.project.dir, 'clone', '-q', origin, plain);
-  world.noted.set('worktrees', join(world.project.dir, 'plain-worktrees'));
-  world.noted.set('repository', plain);
-  await world.project.appendConfig(`workdir: ${plain}\nworktrees: ${world.noted.get('worktrees')}\n`);
+  await plainClone(world);
   world.remember(title, await world.project.createTask(title, { type: 'worktree' }));
   await world.project.acs('move', world.current, 'in-development');
 });
@@ -265,13 +277,8 @@ async function commitIn(dir: string, name: string): Promise<void> {
 // startedOnPlain starts a task on a plain clone of a fresh origin and notes
 // its worktree, its branch, the clone and the origin.
 async function startedOnPlain(world: World, title: string): Promise<string> {
-  const origin = await makeOrigin(world);
-  const plain = join(world.project.dir, 'plain');
-  await git(world.project.dir, 'clone', '-q', origin, plain);
-  world.noted.set('worktrees', join(world.project.dir, 'plain-worktrees'));
-  world.noted.set('repository', plain);
+  const { origin } = await plainClone(world);
   world.noted.set('remote', origin);
-  await world.project.appendConfig(`workdir: ${plain}\nworktrees: ${world.noted.get('worktrees')}\n`);
   world.remember(title, await world.project.createTask(title, { type: 'worktree' }));
   await world.project.acs('move', world.current, 'in-development');
   const dir = join(world.noted.get('worktrees')!, world.current);
