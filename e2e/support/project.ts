@@ -402,7 +402,7 @@ export class Project {
 
   // confirmStart waits until the board records a spawn with a sequence number
   // greater than after, and then starts the session of agent on the task,
-  // as the harness of a new tab does. A hook that came before that record
+  // as the harness of a new tab does. A SessionStart hook that came before that record
   // would not pair with it. It stops when finished says so.
   async confirmStart(agent: string, task: string, after: number, finished: () => boolean, pid?: number): Promise<void> {
     for (;;) {
