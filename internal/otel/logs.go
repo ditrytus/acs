@@ -111,6 +111,12 @@ func (t *taskTrace) spanBefore(e eventlog.Event) ([8]byte, bool) {
 		if s := t.openSession(e.Actor, d.SessionID); s != nil {
 			return s.innermost(), true
 		}
+	case board.TypeSessionPromptQueued:
+		var d board.SessionPromptQueued
+		_ = e.DecodeData(&d)
+		if s := t.openSession(e.Actor, d.SessionID); s != nil {
+			return s.innermost(), true
+		}
 	case board.TypeSessionWaiting:
 		var d board.SessionWaiting
 		_ = e.DecodeData(&d)

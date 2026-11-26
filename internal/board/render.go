@@ -429,6 +429,14 @@ func describe(e eventlog.Event, cut func(string) string) string {
 			s += ": " + cut(cell(d.Text))
 		}
 		return s
+	case TypeSessionPromptQueued:
+		var d SessionPromptQueued
+		_ = e.DecodeData(&d)
+		s := fmt.Sprintf("#%d %s a prompt was queued for %s on **%s**", e.Seq(), stamp(e.Time), actor, e.Subject)
+		if d.Text != "" {
+			s += ": " + cut(cell(d.Text))
+		}
+		return s
 	case TypeSessionStopped:
 		var d SessionStopped
 		_ = e.DecodeData(&d)

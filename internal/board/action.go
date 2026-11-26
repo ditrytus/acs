@@ -929,8 +929,8 @@ const wakeConfirmPoll = 200 * time.Millisecond
 // Typing the pointer is not delivering it: a session that is mid-turn, or in
 // a state that swallows Enter, leaves the text unsent. So after Wake
 // returns, wakeReusedResult waits up to [WakeConfirmTimeout] for a
-// session.turn-started from owner on the task whose text is the pointer
-// ([Project.awaitTurnStarted]). Seeing it, Spawned is "found and woken". Not
+// session.turn-started or session.prompt-queued from owner on the task whose
+// text is the pointer ([Project.awaitTurnStarted]). Seeing it, Spawned is "found and woken". Not
 // seeing it, a b that is a [WakeNudger] gets one try: it reads the screen
 // and, if the pointer sits unsent, submits it; wakeReusedResult then waits
 // the same bound again. Still nothing: Spawned stays "found" and WakeError
@@ -977,10 +977,10 @@ func (p *Project) wakeTimeout() time.Duration {
 }
 
 // deliverWake types pointer into the session that ref names, through b's own
-// [Waker], and waits for the session.turn-started event of agent on subject
-// ("" for a project session) that carries it, with one try of the backend's
+// [Waker], and waits for the prompt event of agent on subject ("" for a
+// project session) that carries it ([Project.awaitTurnStarted]), with one try of the backend's
 // [WakeNudger] in between: the delivery that [Project.wakeReusedResult]
-// describes. seen is false, with no error, when no turn began.
+// describes. seen is false, with no error, when no such event came.
 func (p *Project) deliverWake(b Backend, ref string, place Place, agent, subject, pointer string) (seen bool, err error) {
 	waker, ok := b.(Waker)
 	if !ok {
@@ -996,7 +996,7 @@ func (p *Project) deliverWake(b Backend, ref string, place Place, agent, subject
 	return p.confirmDelivery(b, ref, place, agent, subject, pointer, after)
 }
 
-// confirmDelivery waits for the session.turn-started that carries pointer
+// confirmDelivery waits for the prompt event that carries pointer
 // after sequence number after, with one try of the backend's [WakeNudger] in
 // between: the second half of [Project.deliverWake].
 func (p *Project) confirmDelivery(b Backend, ref string, place Place, agent, subject, pointer string, after int) (seen bool, err error) {
@@ -1027,8 +1027,9 @@ func (p *Project) lastSeq() (int, error) {
 }
 
 // awaitTurnStarted polls the log for up to timeout for a session.turn-started
-// event after sequence number after, whose actor is agent, whose subject is
-// task and whose text is pointer. The text of a turn is the first line of the
+// or session.prompt-queued event after sequence number after, whose actor is
+// agent, whose subject is task and whose text is pointer. A queued prompt
+// counts because the harness delivers its queue itself. The text of a prompt is the first line of the
 // prompt, cut to [harness.PromptMax] characters, so a long pointer matches by
 // that cut. It reports whether it saw one.
 func (p *Project) awaitTurnStarted(agent, task, pointer string, after int, timeout time.Duration) (bool, error) {
@@ -1039,7 +1040,7 @@ func (p *Project) awaitTurnStarted(agent, task, pointer string, after int, timeo
 			return false, p.explain(err)
 		}
 		for _, e := range events {
-			if e.Seq() <= after || e.ShortType() != TypeSessionTurnStarted || e.Actor != agent || e.Subject != task {
+			if e.Seq() <= after || (e.ShortType() != TypeSessionTurnStarted && e.ShortType() != TypeSessionPromptQueued) || e.Actor != agent || e.Subject != task {
 				continue
 			}
 			var d SessionTurnStarted

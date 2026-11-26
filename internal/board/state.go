@@ -30,6 +30,7 @@ const (
 	TypeTaskLabeled            = "task.labeled"
 	TypeSessionStarted         = "session.started"
 	TypeSessionTurnStarted     = "session.turn-started"
+	TypeSessionPromptQueued    = "session.prompt-queued"
 	TypeSessionStopped         = "session.stopped"
 	TypeSessionEnded           = "session.ended"
 	TypeSessionWaiting         = "session.waiting"
@@ -292,6 +293,17 @@ type SessionStarted struct {
 // the first line of the prompt, at most 120 characters. The event is quiet
 // for [Project.Wait]: a turn starting wakes nobody.
 type SessionTurnStarted struct {
+	SessionID string `json:"session_id,omitempty"`
+	Cwd       string `json:"cwd,omitempty"`
+	Text      string `json:"text,omitempty"`
+}
+
+// SessionPromptQueued is the data of a session.prompt-queued event: a
+// harness's hook reported a prompt that was submitted while the session's
+// turn was in flight. The prompt did not start a turn. Text is the first line
+// of the prompt, at most 120 characters. The event is quiet for
+// [Project.Wait] and changes nothing in the session's state.
+type SessionPromptQueued struct {
 	SessionID string `json:"session_id,omitempty"`
 	Cwd       string `json:"cwd,omitempty"`
 	Text      string `json:"text,omitempty"`
@@ -1146,6 +1158,19 @@ func (s *State) apply(e eventlog.Event) error {
 			return err
 		}
 		t.Events = append(t.Events, e)
+	case TypeSessionPromptQueued:
+		if e.Subject == "" {
+			break
+		}
+		var d SessionPromptQueued
+		if err := e.DecodeData(&d); err != nil {
+			return err
+		}
+		t, err := s.Task(e.Subject)
+		if err != nil {
+			return err
+		}
+		t.Events = append(t.Events, e)
 	case TypeSessionStopped:
 		if e.Subject == "" {
 			break
@@ -1192,9 +1217,10 @@ func (s *State) apply(e eventlog.Event) error {
 			t.staleApprovals(e)
 		}
 	}
-	// A later event from the same agent that reported the wait, whatever
-	// its type, proves that agent's session is not stuck silently anymore.
-	if e.ShortType() != TypeSessionWaiting {
+	// A later event from the same agent that reported the wait proves that
+	// agent's session is not stuck silently anymore. A queued prompt is not
+	// proof: the session did not act.
+	if e.ShortType() != TypeSessionWaiting && e.ShortType() != TypeSessionPromptQueued {
 		if t, ok := s.Tasks[e.Subject]; ok && !t.WaitingSince.IsZero() && e.Actor == t.WaitingAgent {
 			t.clearWaiting()
 		}

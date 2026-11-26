@@ -48,9 +48,9 @@ func handoffLine(task string, r handoffResult, timeout time.Duration) string {
 
 // requestHandoff asks the session that ref names at place for a handoff
 // note on task. It delivers the request the way a wake is delivered: the
-// request is confirmed by the session.turn-started of agent on task that
-// carries it, with one [WakeNudger] try in between. A request that starts no
-// turn ends the call at once, with Asked false. Only a confirmed request
+// request is confirmed by the session.turn-started or session.prompt-queued of
+// agent on task that carries it, with one [WakeNudger] try in between. A
+// request that gets neither ends the call at once, with Asked false. Only a confirmed request
 // waits up to timeout for the end of the turn: a session.stopped or a
 // session.waiting of agent on task after the request.
 // A session that watches may stop only while a wait is armed, and the log

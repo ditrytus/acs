@@ -271,7 +271,9 @@ func (p *Project) armWaitReason(waiting int) string {
 // nothing can fold. It also does nothing, quietly, if kind is
 // [harness.HookWaiting] and data.WaitMessage is empty: the harness itself
 // classified the notification as not a moment that needs a human, and there
-// is nothing to record. It gives up after [HookLockTimeout] if it cannot get
+// is nothing to record. A [harness.HookTurnStart] for a session whose turn
+// is in flight records session.prompt-queued, not session.turn-started. It
+// gives up after [HookLockTimeout] if it cannot get
 // the log's lock.
 func (p *Project) RecordHook(a Actor, task string, kind harness.HookKind, data harness.HookData) error {
 	timeout := p.hookLockTimeout
@@ -291,6 +293,9 @@ func (p *Project) RecordHook(a Actor, task string, kind harness.HookKind, data h
 		if typ == "" {
 			return nil, nil
 		}
+		if turn, ok := hdata.(SessionTurnStarted); ok && p.turnInFlight(s, task, a.Name, turn.SessionID) {
+			typ, hdata = TypeSessionPromptQueued, SessionPromptQueued(turn)
+		}
 		if started, ok := hdata.(SessionStarted); ok {
 			hdata = p.withHarnessProcess(started, a.Name)
 		}
@@ -301,6 +306,29 @@ func (p *Project) RecordHook(a Actor, task string, kind harness.HookKind, data h
 		return []eventlog.Event{e}, nil
 	})
 	return p.explain(err)
+}
+
+// turnInFlight reports whether the session id of agent on task ("" for a
+// project session) runs a turn: its latest hook event is a turn-started or a
+// waiting, or it used a tool after that event. The tool use covers a turn
+// that started with no prompt.
+func (p *Project) turnInFlight(s *State, task, agent, id string) bool {
+	if id == "" {
+		return false
+	}
+	var events []eventlog.Event
+	if task == "" {
+		events = projectEvents(s.Events)
+	} else if t, err := s.Task(task); err == nil {
+		events = t.Events
+	}
+	for _, hs := range hookSessions(events) {
+		if hs.agent != agent || hs.id != id {
+			continue
+		}
+		return hs.inTurn || (hs.state != "ended" && p.heartbeat(id).After(hs.stateSince))
+	}
+	return false
 }
 
 // RecordUnwatched appends a session.unwatched event for a: a's session's

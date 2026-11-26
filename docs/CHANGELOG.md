@@ -8,6 +8,12 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-11-26) — ACS-269: a prompt submitted while a session's turn runs is recorded as a queued prompt
+
+Changed: a prompt submitted while a session's turn runs is recorded as `session.prompt-queued`, not as a started turn; a queued wake pointer still confirms the wake. The history reads "a prompt was queued for AGENT on TASK: TEXT", and the session's state does not change. A script that reads the log for `session.turn-started` no longer sees such a prompt.
+
+Adopt: nothing.
+
 ## PLACEHOLDER_VERSION (2026-11-26) — ACS-259: ACS_UPDATE_GOLDEN survives the test environment's clear, so the golden files regenerate as their message says
 
 The tests of the engine keep `ACS_UPDATE_GOLDEN` when they clear the `ACS_*` variables, so `ACS_UPDATE_GOLDEN=1 go test ./internal/board/` writes the composed-prompt golden files again. This changes only the tests of the repository; `acs` behaves as before.
