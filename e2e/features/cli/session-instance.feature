@@ -1,3 +1,4 @@
+@slow
 Feature: A status with instance new gets a fresh session on every entry
   In a status whose instance is new, a move or acs spawn closes the owner's
   live session on the task, after a handoff request, and starts a new one.

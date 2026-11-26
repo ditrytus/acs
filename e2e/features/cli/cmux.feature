@@ -1,3 +1,4 @@
+@slow
 Feature: cmux workspaces and tabs
   In cmux a task is one workspace, each of its sessions a tab named by
   its role, and the project's own sessions share one project workspace.
@@ -47,7 +48,6 @@ Feature: cmux workspaces and tabs
     Then the "deployer" tab was closed
     And cmux has no workspace for the task
 
-  @slow
   Scenario: two sessions in one workspace are closed by one move
     Given a task "Two tabs" in rollout with a live reviewer session and a live deployer session
     And the fake cmux lists a closed surface once more after its close
