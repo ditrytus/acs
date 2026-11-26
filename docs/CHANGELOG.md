@@ -8,6 +8,14 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-11-26) — ACS-267: acs prompt --status prints the workflow sections in one order on every run
+
+Fixed: `acs prompt --status` prints the workflow sections in one order on every run, the order of the workflow names. In earlier versions, the order changed from run to run when more than one workflow had the status. The section that had the full text of a note also changed.
+
+The same order applies to the stale-prompt check of a task session: the notice, `acs prompt --diff`, `acs prompt --ack` and the prompt state in `acs show`. This applies only to a status that more than one workflow has. In earlier versions, the notice could show again after `acs prompt --ack` with no change to the prompt. A session that did `acs prompt --ack` on such a status before the upgrade can get one more notice. Do `acs prompt --ack` again, and the order cannot cause the notice again.
+
+Adopt: nothing.
+
 ## PLACEHOLDER_VERSION (2026-11-26) — ACS-259: ACS_UPDATE_GOLDEN survives the test environment's clear, so the golden files regenerate as their message says
 
 The tests of the engine keep `ACS_UPDATE_GOLDEN` when they clear the `ACS_*` variables, so `ACS_UPDATE_GOLDEN=1 go test ./internal/board/` writes the composed-prompt golden files again. This changes only the tests of the repository; `acs` behaves as before.

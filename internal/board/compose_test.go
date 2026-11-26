@@ -228,3 +228,27 @@ func TestComposePromptSaysAnswerFirstOnce(t *testing.T) {
 		t.Errorf("the answer-first sentence appears %d times, want 1:\n%s", n, c.Text)
 	}
 }
+
+// TestComposePromptStatusPreviewHasOneOrder proves that a preview of one
+// status that several workflows share is one text on every run, with the
+// workflows in the order of their names.
+func TestComposePromptStatusPreviewHasOneOrder(t *testing.T) {
+	p := newProject(t, "testdata/compose/status-order/profile.yaml")
+	const heading = "### awaiting-decision (delivery, operations, sessions)\n"
+	var first string
+	for run := range 20 {
+		c, err := p.ComposePrompt("developer", "awaiting-decision")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(c.Text, heading) {
+			t.Fatalf("run %d: no heading %q:\n%s", run, heading, c.Text)
+		}
+		if run == 0 {
+			first = c.Text
+		}
+		if c.Text != first {
+			t.Fatalf("run %d differs from the first run:\n%s\n--- first ---\n%s", run, c.Text, first)
+		}
+	}
+}

@@ -3,8 +3,10 @@ package board
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/ditrytus/acs/internal/harness"
@@ -215,13 +217,14 @@ func writeSection(b *strings.Builder, text string) {
 // covers for role: [profile.Profile.RoleStatuses] with status empty, or
 // every workflow's own status named status otherwise — status can name
 // more than one workflow's own status of the same name, and a preview
-// shows every one of them.
+// shows every one of them, in the order of the workflow names.
 func (p *Project) entryRefs(role, status string) ([]profile.StatusRef, error) {
 	if status == "" {
 		return p.Profile.RoleStatuses(role)
 	}
 	var out []profile.StatusRef
-	for wname, w := range p.Profile.Workflows {
+	for _, wname := range slices.Sorted(maps.Keys(p.Profile.Workflows)) {
+		w := p.Profile.Workflows[wname]
 		if w == nil {
 			continue
 		}
