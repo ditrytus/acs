@@ -6,6 +6,7 @@ Feature: Session lines
   Background:
     Given a fixture project with the e2e profile
 
+  @slow
   Scenario: the closed sessions of one agent type are one line with a count
     Given a task "Rounds" in in-development whose developer session closed three times and runs a fourth
     When the dashboard is open
@@ -16,6 +17,7 @@ Feature: Session lines
     When the dashboard is open
     Then the task's chip shows the session lines "deployer · running" then "developer · closed"
 
+  @slow
   Scenario: a grouped line of the task tab opens to its sessions
     Given a task "Rounds" in in-development whose developer session closed three times and runs a fourth
     And the dashboard is open

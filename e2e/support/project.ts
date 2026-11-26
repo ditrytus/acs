@@ -551,6 +551,14 @@ export class Project {
     return ((await this.show(id)).history ?? []).map((entry) => entry.summary);
   }
 
+  // lastSequence is the sequence number of the last event in the board's log.
+  // It reads the file, so that a step can ask often without a process start.
+  async lastSequence(): Promise<number> {
+    const text = await readFile(join(this.dir, 'BOARD.log'), 'utf8');
+    const complete = text.slice(0, text.lastIndexOf('\n'));
+    return Number(JSON.parse(complete.slice(complete.lastIndexOf('\n') + 1)).sequence);
+  }
+
   // startDashboard serves the project on a free port and returns its URL.
   async startDashboard(): Promise<string> {
     const port = await freePort();

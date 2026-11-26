@@ -39,7 +39,7 @@ export const test = base.extend<{ world: World }>({
     const queued: (() => Promise<void>)[] = [];
     const world: World = {
       project,
-      dashboard: new DashboardPage(page),
+      dashboard: new DashboardPage(page, () => project.lastSequence()),
       taskTab: new TaskTabPage(page),
       dependencyView: new DependencyViewPage(page),
       grouping: new GroupingPage(page),
@@ -65,4 +65,4 @@ export const test = base.extend<{ world: World }>({
   },
 });
 
-export const { Given, When, Then } = createBdd(test);
+export const { Given, When, Then, BeforeStep } = createBdd(test);

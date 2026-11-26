@@ -26,7 +26,8 @@ Given('a task {string} in {word} with priority {int}', async ({ world }, title: 
 });
 
 Given('the dashboard is open in the dependency view', async ({ world }) => {
-  await world.grouping.open(await world.dashboardUrl());
+  await world.dashboard.open(await world.dashboardUrl());
+  await world.grouping.expectShown();
 });
 
 When('the human groups by {word}', async ({ world }, name: string) => {

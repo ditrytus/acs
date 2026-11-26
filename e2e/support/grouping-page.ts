@@ -165,8 +165,7 @@ export class GroupingPage {
     await this.expectEqualGaps((await this.boxes()).find((b) => b.id === id)!, false);
   }
 
-  async open(url: string): Promise<void> {
-    await this.page.goto(url);
+  async expectShown(): Promise<void> {
     await expect(this.page.locator('#graphs[data-view="dependencies"]')).toBeVisible();
     await this.settled();
   }
