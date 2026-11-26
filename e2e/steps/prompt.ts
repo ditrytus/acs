@@ -45,6 +45,16 @@ Then('it does not say {string}', async ({ world }, text: string) => {
   expect(flat(outcome.stdout)).not.toContain(text);
 });
 
+// The root prose on a stack is the one section "A stack ends"; it ends at the
+// next heading of the same level.
+Then('the root section does not say {string}', async ({ world }, text: string) => {
+  const outcome = promptOutcome(world);
+  expect(outcome.code, outcome.stderr).toBe(0);
+  const section = outcome.stdout.split(/^## /m).find((part) => part.startsWith('A stack ends\n'));
+  expect(section, outcome.stdout).toBeDefined();
+  expect(flat(section!)).not.toContain(text);
+});
+
 Then('it does not say {string} before that sentence', async ({ world }, text: string) => {
   const out = flat(promptOutcome(world).stdout);
   expect(out.slice(0, out.indexOf(said.get(world)!))).not.toContain(text);

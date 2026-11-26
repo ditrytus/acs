@@ -193,6 +193,13 @@ The engine knows no forge. A trigger on a CI run, a file appearing, or a
 different forge entirely is a different script and one line in
 `triggers:` — no change to the engine.
 
+## A merged base
+
+When the pull request of a base task is merged, the pull request of each
+[stacked](concepts.md#tasks) task can need work: its branch can still sit on
+the old base. The coordinator sends each stacked task one pointer, with the
+words of its profile's status note for a finished task.
+
 ## Actions
 
 A transition's own `actions:` list can also run a script the profile

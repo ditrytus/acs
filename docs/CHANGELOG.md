@@ -8,6 +8,12 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-11-26) — ACS-260: the profile owns the words of the merged-base pointer
+
+The coordinator's built-in prose no longer quotes the pointer to send when a base task's work is merged. It says to send each stacked task one pointer, and that the coordinator's status note for a finished task says what the pointer carries.
+
+Adopt: a profile with stacked tasks writes the merged-base pointer in its done note for the coordinator; the personal library has it.
+
 ## PLACEHOLDER_VERSION (2026-11-26) — ACS-252: the root prose leaves the wake to the engine
 
 The coordinator's built-in prose no longer asks it to wake a session after an answer, after a task's return from a wait, or after a move whose spawn found a live session: the engine wakes it. One case stays the coordinator's: a wake that failed. `acs move` and `acs answer` now print a `wake failed` line for it, because `acs wait` skips the caller's own events; for the events of others, the `action.ran` says `found` with a wake error.
