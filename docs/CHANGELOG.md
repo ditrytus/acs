@@ -14,7 +14,7 @@ changed.
 
 One other case changes. If the branch of a base is gone from git, `branch.create` starts the task from an earlier base. The variable names the branch that the base task records, not that start. Because of this, origin possibly does not have the branch that the variable names. `examples/checks/dotfiles.sh` now compares with `origin/main` in that case.
 
-Adopt: ACS_STACKED_ON_BRANCH now follows a restack. A check that compares with that branch must work when origin does not have it. A copy of `checks/dotfiles.sh` then compares with `origin/main`. A check of the pull request's base then skips that comparison.
+Adopt: ACS_STACKED_ON_BRANCH now follows a restack. If your project has a copy of `checks/dotfiles.sh`, copy `examples/checks/dotfiles.sh` again. In each check that compares the pull request's base with `ACS_STACKED_ON_BRANCH`, skip the comparison when `origin` does not have that branch. In that case, skip also each fetch and ancestor test of the branch.
 
 ## PLACEHOLDER_VERSION (2026-11-26) — ACS-268: the profile names the recipients of the merged-base pointer
 

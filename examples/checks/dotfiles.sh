@@ -1,6 +1,7 @@
 #!/bin/bash
 # Check for a repository with no make check: look only at the files that the
-# branch changed against its base, each by kind. Run it in the worktree.
+# branch changed against its base, each by kind. The base is origin/main when
+# origin does not have the base branch. Run it in the worktree.
 base_ref=origin/main
 if [ -n "${ACS_STACKED_ON_BRANCH:-}" ] && git rev-parse --verify -q "origin/$ACS_STACKED_ON_BRANCH" >/dev/null; then
   base_ref=origin/$ACS_STACKED_ON_BRANCH
