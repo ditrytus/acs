@@ -33,3 +33,9 @@ Feature: a prompt submitted during a turn is queued, not a turn
     When the coordinator sends the task back and the developer's session queues the pointer
     Then the action says found and woken
     And the task's history says that the pointer was queued for the developer
+
+  Scenario: a project session's turn says it is for the project
+    Given a project session of the coordinator
+    When a prompt hook arrives from that session after a stop
+    Then the log says the coordinator "started a turn for the project"
+    And no line says "on ****"

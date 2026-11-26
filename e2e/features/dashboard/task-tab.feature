@@ -16,6 +16,16 @@ Feature: The task tab
     And the body shows the heading, the list, the inline code, the bold text and the code block
     And the history lists the task's creation by human
 
+  Scenario: a history line shows its number once and the task id in bold
+    Given a task "Once" in new
+    When the human selects the task
+    Then the history line of the task's creation starts with its sequence number, once
+    And the task's id in that line is bold text, with no asterisk around it
+
+  Scenario: the event panel shows a task id in bold
+    Given a task "Panel" in new
+    Then the event panel's line for the task's creation shows its id in bold, with no asterisk around it
+
   Scenario: markup in a body is shown as text, never as elements
     Given a task "Escaped" whose body contains the text "<b>not bold</b>"
     When the human selects the task
