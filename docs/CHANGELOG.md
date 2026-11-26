@@ -8,6 +8,12 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-11-26) — ACS-259: ACS_UPDATE_GOLDEN survives the test environment's clear, so the golden files regenerate as their message says
+
+The tests of the engine keep `ACS_UPDATE_GOLDEN` when they clear the `ACS_*` variables, so `ACS_UPDATE_GOLDEN=1 go test ./internal/board/` writes the composed-prompt golden files again. This changes only the tests of the repository; `acs` behaves as before.
+
+Adopt: nothing.
+
 ## PLACEHOLDER_VERSION (2026-11-26) — ACS-256: ACS_STACKED_ON_BRANCH is the current base task's branch, so a restack reports the new base's branch
 
 `ACS_STACKED_ON_BRANCH` is now the branch of the task that `stacked on` names, read when `acs` builds the environment. In earlier versions, it was the branch that the task started from. Because of this, a task that moved to another base with `acs edit --stacked-on` reported the new base's ID and the old base's branch. The variable is empty when the base task has no branch. `branch_from` in `acs show` keeps the recorded start.

@@ -66,9 +66,9 @@ func TestRunDashCWithARealDirectoryWorksAsBefore(t *testing.T) {
 // a real SIGTERM, checked first, before either of ClearACS's or Clear's own
 // unsetting reaches it, since it is itself named ACS_*.
 //
-// Otherwise, it clears every ACS_* variable and every variable that
-// identifies a harness session ([testenv.ClearACS], [testenv.Clear]),
-// before any test in this package runs. This package's own commands detect
+// Otherwise, it clears every ACS_* variable but ACS_UPDATE_GOLDEN, and
+// every variable that identifies a harness session ([testenv.ClearACS],
+// [testenv.Clear]), before any test in this package runs. This package's own commands detect
 // the actor and the harness session from the real environment (os.Getenv).
 // Without this clear, a test run inside one of this repository's own agent
 // sessions would inherit that session's own ACS_AGENT, CLAUDECODE and the

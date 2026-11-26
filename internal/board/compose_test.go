@@ -15,7 +15,7 @@ func composeFixture(t *testing.T) *Project {
 	return newProject(t, "testdata/compose/child/profile.yaml")
 }
 
-// readGolden returns the content of testdata/compose/name.golden.
+// checkGolden compares got with testdata/compose/name.golden.
 // Set ACS_UPDATE_GOLDEN=1 to write got as the new golden content instead of
 // comparing, when the fixture or the generator changes on purpose.
 func checkGolden(t *testing.T, name, got string) {

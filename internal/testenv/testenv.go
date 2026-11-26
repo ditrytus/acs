@@ -9,13 +9,16 @@ import (
 	"strings"
 )
 
-// ClearACS unsets every environment variable named ACS_*. A package's
-// TestMain calls it once, before any test in the package runs; a test that
-// needs one of these variables sets it itself with [testing.T.Setenv].
+// ClearACS unsets every environment variable named ACS_*, but not
+// ACS_UPDATE_GOLDEN. That variable controls the test run itself: the person
+// who runs "go test" sets it to write the golden files again. A package's
+// TestMain calls ClearACS once, before any test in the package runs; a test
+// that needs one of the other variables sets it itself with
+// [testing.T.Setenv].
 func ClearACS() {
 	for _, kv := range os.Environ() {
 		name, _, _ := strings.Cut(kv, "=")
-		if strings.HasPrefix(name, "ACS_") {
+		if strings.HasPrefix(name, "ACS_") && name != "ACS_UPDATE_GOLDEN" {
 			_ = os.Unsetenv(name)
 		}
 	}

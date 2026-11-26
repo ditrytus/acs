@@ -8,9 +8,9 @@ import (
 	"github.com/ditrytus/acs/internal/testenv"
 )
 
-// TestMain clears every ACS_* variable, and every variable that
-// identifies a harness session, from the process environment before any
-// test in this package runs. This package's tests start a real probe or
+// TestMain clears every ACS_* variable but ACS_UPDATE_GOLDEN, and every
+// variable that identifies a harness session, from the process environment
+// before any test in this package runs. This package's tests start a real probe or
 // check command in a "sh" subprocess. Without this clear, that subprocess
 // inherits whatever ACS_* variables the process running "go test" carries
 // (for example, this repository's own ACS_LINK_PR, while its own
