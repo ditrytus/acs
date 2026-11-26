@@ -8,6 +8,12 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-11-26) — ACS-259: ACS_UPDATE_GOLDEN survives the test environment's clear, so the golden files regenerate as their message says
+
+The tests of the engine keep `ACS_UPDATE_GOLDEN` when they clear the `ACS_*` variables, so `ACS_UPDATE_GOLDEN=1 go test ./internal/board/` writes the composed-prompt golden files again. This changes only the tests of the repository; `acs` behaves as before.
+
+Adopt: nothing.
+
 ## PLACEHOLDER_VERSION (2026-11-26) — ACS-260: the profile owns the words of the merged-base pointer
 
 The coordinator's built-in prose no longer quotes the pointer to send when a base task's work is merged. It says to send each stacked task one pointer, and that the coordinator's status note for a finished task says what the pointer carries.
