@@ -38,9 +38,10 @@ Then("the deployer session's prompt reads {word}", async ({ world }, state: stri
   expect(deployerPrompt(world)).toBe(state);
 });
 
+// With no difference, the command prints one line that says so, and no diff.
 Then('acs prompt --diff in that session prints nothing', async ({ world }) => {
   const exported = await launcherExports(world, 'deployer');
   const { stdout, stderr } = await world.project.acsWithEnv(Object.fromEntries(exported), 'prompt', '--diff');
-  expect(stdout).toBe('');
+  expect(stdout).toBe('your prompt has not changed.\n');
   expect(stderr).not.toContain('your prompt changed');
 });
