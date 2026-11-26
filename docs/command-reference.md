@@ -228,7 +228,8 @@ acs prompt --ack
 `acs prompt ID` prints the composed prompt of the owner of task `ID`'s
 current status. `acs prompt --role TYPE` (or `--role coordinator`) prints
 that role's full composed prompt, every status it covers; `--status S`
-limits it to one status, as a preview. See
+limits it to one status, as a preview. When more than one workflow has that
+status, their sections come in the order of the workflow names. See
 [Prompt composition](prompt-composition.md).
 
 ```
