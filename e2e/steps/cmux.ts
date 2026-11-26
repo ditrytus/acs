@@ -110,6 +110,28 @@ When('the human answers the question', async ({ world }) => {
   await Promise.all([pending, world.project.confirmWake('developer', world.current, () => finished, before)]);
 });
 
+Given('the fake cmux will fail the next send', async ({ world }) => {
+  await world.project.editFakeCmux((state) => {
+    state.failNext = { command: 'send', message: 'Surface not found' };
+  });
+});
+
+When('the coordinator answers the question', async ({ world }) => {
+  const { stdout } = await world.project.acsAs('coordinator', world.current, 'answer', world.current, 'Blue.');
+  world.noted.set('said', stdout);
+});
+
+When('the coordinator moves the task back to in-development', async ({ world }) => {
+  const { stdout } = await world.project.acsAs('coordinator', world.current, 'move', world.current, 'in-development');
+  world.noted.set('said', stdout);
+});
+
+Then("the command says the wake of the developer's session failed", async ({ world }) => {
+  expect(world.noted.get('said')).toMatch(
+    new RegExp(`${world.current}: wake failed: .*Surface not found.*; send the developer's session \\(\\S+\\) a pointer`),
+  );
+});
+
 Then("the owner's session is woken by the move", async ({ world }) => {
   const sends = (await world.project.cmuxCalls()).filter(([command]) => command === 'send');
   expect(sends.map((call) => call.at(-1))).toContain(`${world.current} is now in-development: read acs show ${world.current}`);

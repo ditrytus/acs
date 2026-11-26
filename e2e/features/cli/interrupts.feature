@@ -23,3 +23,17 @@ Feature: A task in an interrupt
     When the human answers the question
     Then acs show says the task is in in-development
     And the owner's session is woken by the move
+
+  Scenario: an answer whose wake fails says so to the coordinator
+    Given a task in awaiting-decision whose owner has a live session
+    And the fake cmux will fail the next send
+    When the coordinator answers the question
+    Then the command says the wake of the developer's session failed
+
+  Scenario: a move whose wake fails says so to the coordinator
+    Given a fixture project with the e2e profile, backend cmux and a fake cmux
+    And a task "Back" in in-review with a reviewer session that is alive
+    And a developer session on the same task that is alive
+    And the fake cmux will fail the next send
+    When the coordinator moves the task back to in-development
+    Then the command says the wake of the developer's session failed
