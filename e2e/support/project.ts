@@ -324,6 +324,12 @@ export class Project {
     return this.recordHook('waiting', 'Notification', agent, task, 0, { notification_type: 'permission_prompt', message: 'waiting' });
   }
 
+  // recordToolUse sends the hook of a tool call of the session of agent on a
+  // task.
+  recordToolUse(agent: string, task: string, tool: string): Promise<void> {
+    return this.recordHook('tool-use', 'PostToolUse', agent, task, 0, { tool_name: tool });
+  }
+
   // recordSessionEnd sends the hook of the end of the session of agent on a
   // task, for the reason.
   recordSessionEnd(agent: string, task: string, reason: string): Promise<void> {

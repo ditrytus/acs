@@ -1,0 +1,35 @@
+Feature: a prompt submitted during a turn is queued, not a turn
+  The harness fires its prompt hook when a prompt is submitted, also when
+  the session's turn still runs. Such a prompt is recorded as queued.
+
+  Scenario: a prompt hook during a running turn records a queued prompt
+    Given a task "Busy" in in-development with a developer session that has started a turn and not stopped
+    When the developer's session reports a prompt "a question for someone else"
+    Then the task's history says that a prompt was queued for the developer, with that text
+    And the task's history does not say that the developer started a turn with that text
+    And the developer's session still shows its turn as running
+
+  Scenario: a prompt hook during a permission wait records a queued prompt
+    Given a task "Asking" in in-development with a developer session that waits for the human's permission
+    When the developer's session reports a prompt "a question for someone else"
+    Then the task's history says that a prompt was queued for the developer, with that text
+    And the developer's session still shows that it waits for the human
+
+  Scenario: a prompt hook after a stop records a started turn
+    Given a task "Idle" in in-development with a developer session that stopped
+    When the developer's session reports a prompt "read the board"
+    Then the task's history says that the developer started a turn with that text
+
+  Scenario: a prompt hook after a tool call that follows a stop records a queued prompt
+    Given a task "Background" in in-development with a developer session that stopped
+    And the developer's session then used a tool
+    When the developer's session reports a prompt "a question for someone else"
+    Then the task's history says that a prompt was queued for the developer, with that text
+
+  Scenario: a wake pointer queued during a turn confirms the wake
+    Given a fixture project with the e2e profile, backend cmux and a fake cmux
+    And a task "Woken" in in-review with a reviewer session that is alive
+    And a developer session on the same task that is alive
+    When the coordinator sends the task back and the developer's session queues the pointer
+    Then the action says found and woken
+    And the task's history says that the pointer was queued for the developer
