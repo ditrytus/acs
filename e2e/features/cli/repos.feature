@@ -55,7 +55,7 @@ Feature: Tasks on other repositories
     And the task's branch starts from the branch of "A"
     And acs show names "A" as the start and "B" as skipped
 
-  Scenario: a check sees the branch the stacked task started from
+  Scenario: a check sees the branch of the base, not the branch the stacked task started from
     Given a bare repository "mirror" with a main branch and a remote, mapped in acs.yaml with its own worktrees folder
     And tasks "A" on "mirror" with a branch on the bare repository, "B" stacked on "A" with a branch, and "C" in new stacked on "B"
     And the branch of "B" is gone from the bare repository
@@ -63,7 +63,7 @@ Feature: Tasks on other repositories
     When the coordinator starts "C"
     Then acs show prints the branch of "C" and, after it, that it started from the branch of "A"
     When the developer hands "C" over
-    Then the check printed the branch of "A"
+    Then the check printed the branch of "B"
 
   Scenario: a branch whose pushed tip the remote has since rewritten is removed
     Given a started task "Layer" with two commits pushed to origin

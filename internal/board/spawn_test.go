@@ -1055,9 +1055,6 @@ func TestPlanSpawnCarriesTheStackVariablesOfAStackedTaskOnly(t *testing.T) {
 	base := mustCreate(t, p, "base")
 	stacked := mustStack(t, p, "stacked", base.ID)
 	stacked.Status = "in-progress"
-	stacked.BranchFrom = "base-branch"
-	noBranch := *stacked
-	noBranch.BranchFrom = ""
 	alone := mustCreate(t, p, "alone")
 	alone.Status = "in-progress"
 
@@ -1066,8 +1063,7 @@ func TestPlanSpawnCarriesTheStackVariablesOfAStackedTaskOnly(t *testing.T) {
 		task *Task
 		want map[string]string
 	}{
-		{"stacked", stacked, map[string]string{"ACS_STACKED_ON": base.ID, "ACS_STACKED_ON_BRANCH": "base-branch"}},
-		{"stacked on a base with no branch", &noBranch, map[string]string{"ACS_STACKED_ON": base.ID}},
+		{"stacked on a base with no branch", stacked, map[string]string{"ACS_STACKED_ON": base.ID}},
 		{"not stacked", alone, map[string]string{}},
 	} {
 		plan, err := p.PlanSpawn(c.task, t.TempDir(), "")

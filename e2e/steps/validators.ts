@@ -87,13 +87,20 @@ Given('a repository with a committed broken.json and a branch that changes only 
   await git(repo, 'commit', '-q', '-m', 'good');
 });
 
-async function runDotfilesCheck(world: World): Promise<void> {
+async function runDotfilesCheck(world: World, env: Record<string, string> = {}): Promise<void> {
   const script = join(repoRoot, 'examples', 'checks', 'dotfiles.sh');
-  outcomes.set(world, await outcomeOf(execFileAsync(script, [], { cwd: world.noted.get('repo')! })));
+  outcomes.set(world, await outcomeOf(execFileAsync(script, [], {
+    cwd: world.noted.get('repo')!,
+    env: { ...process.env, ACS_STACKED_ON_BRANCH: '', ...env },
+  })));
 }
 
 When('checks\\/dotfiles.sh runs on the branch', async ({ world }) => {
   await runDotfilesCheck(world);
+});
+
+When('checks\\/dotfiles.sh runs on the branch of a task whose base branch origin does not have', async ({ world }) => {
+  await runDotfilesCheck(world, { ACS_STACKED_ON_BRANCH: 'gone' });
 });
 
 When('the branch also changes a file bad.sh with a syntax error', async ({ world }) => {

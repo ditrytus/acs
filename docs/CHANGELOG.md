@@ -8,6 +8,14 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-11-26) — ACS-256: ACS_STACKED_ON_BRANCH is the current base task's branch, so a restack reports the new base's branch
+
+`ACS_STACKED_ON_BRANCH` is now the branch of the task that `stacked on` names, read when `acs` builds the environment. In earlier versions, it was the branch that the task started from. Because of this, a task that moved to another base with `acs edit --stacked-on` reported the new base's ID and the old base's branch. The variable is empty when the base task has no branch. `branch_from` in `acs show` keeps the recorded start.
+
+One other case changes. If the branch of a base is gone from git, `branch.create` starts the task from an earlier base. The variable names the branch that the base task records, not that start. Because of this, origin possibly does not have the branch that the variable names. `examples/checks/dotfiles.sh` now compares with `origin/main` in that case.
+
+Adopt: ACS_STACKED_ON_BRANCH now follows a restack. If your project has a copy of `checks/dotfiles.sh`, copy `examples/checks/dotfiles.sh` again. In each check that compares the pull request's base with `ACS_STACKED_ON_BRANCH`, skip the comparison when `origin` does not have that branch. In that case, skip also each fetch and ancestor test of the branch.
+
 ## PLACEHOLDER_VERSION (2026-11-26) — ACS-268: the profile names the recipients of the merged-base pointer
 
 The coordinator's built-in prose no longer says to send each stacked task one pointer when a base task's work is merged. It says that the coordinator's status note for a finished task says which stacked tasks get a pointer and what the pointer carries.

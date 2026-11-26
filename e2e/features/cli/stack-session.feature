@@ -9,6 +9,13 @@ Feature: a stacked task's session knows its base
     Then the session's environment carries ACS_STACKED_ON as the base's id
     And ACS_STACKED_ON_BRANCH as the base's branch
 
+  Scenario: a restacked task reports its new base's branch
+    Given a task stacked on a base task A that has a branch
+    And the task is restacked on a base task B that has a branch
+    When the coordinator starts the task
+    Then the session's environment carries ACS_STACKED_ON as B's id
+    And ACS_STACKED_ON_BRANCH as B's branch
+
   Scenario: a task that is not stacked carries neither
     Given a task that is not stacked
     When the coordinator starts it

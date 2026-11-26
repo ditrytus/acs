@@ -254,9 +254,8 @@ the ID of the base task, and `ACS_STACKED_ON_BRANCH`, the base branch, with
 variable is set when the task is not stacked. A session does not get
 `ACS_STACKED_ON_STATUS` or `ACS_STACKED_BY`, which can change while it lives.
 The two variables hold the values from when the launcher script was written.
-For the current base branch, read `acs show`: while the base is not done, it is
-the `(from NAME)` part of the `branch` line. When the base is done, or there is
-no such part, it is the branch on the `stacked on` line.
+A restack changes the base branch. For the current one, read the branch on the
+`stacked on` line of `acs show`.
 The launcher also exports two variables for the telemetry of the harness.
 `OTEL_RESOURCE_ATTRIBUTES` holds `acs.project`, `acs.task.id` and
 `acs.agent`; pairs that the spawner's own value holds are kept, and an
