@@ -21,5 +21,5 @@ Feature: A task in an interrupt
   Scenario: a task returning from a wait wakes its owner without the coordinator
     Given a task in awaiting-decision whose owner has a live session
     When the human answers the question
-    Then the task returns to its status
+    Then acs show says the task is in in-development
     And the owner's session is woken by the move
