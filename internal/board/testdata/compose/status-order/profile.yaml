@@ -1,0 +1,39 @@
+# Fixture for the order test of the composed prompt: three workflows that
+# share the status awaiting-decision.
+
+profile: status-order
+description: three workflows that share one status
+
+agents:
+  developer: {model: sonnet}
+
+task_types:
+  feature: delivery
+  chore: operations
+  session: sessions
+
+workflows:
+  delivery:
+    initial: new
+    statuses:
+      new:               {category: todo,   owner: developer}
+      awaiting-decision: {category: frozen, interrupt: decision}
+      done:              {category: done,   final: true}
+    transitions:
+      finish: {from: new, to: done, restrict: developer}
+  operations:
+    initial: new
+    statuses:
+      new:               {category: todo,   owner: developer}
+      awaiting-decision: {category: frozen, interrupt: decision}
+      done:              {category: done,   final: true}
+    transitions:
+      finish: {from: new, to: done, restrict: developer}
+  sessions:
+    initial: new
+    statuses:
+      new:               {category: todo,   owner: developer}
+      awaiting-decision: {category: frozen, interrupt: decision}
+      done:              {category: done,   final: true}
+    transitions:
+      finish: {from: new, to: done, restrict: developer}
