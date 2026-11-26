@@ -71,9 +71,9 @@ async function endSession(world: World, agent: string): Promise<void> {
 async function reopenSession(world: World, agent: string, gone: number, pid: number): Promise<void> {
   await world.project.killProcess(gone);
   let finished = false;
-  const count = await world.project.tabsOpened();
+  const before = await world.project.lastSequence();
   const pending = world.project.acsAs('coordinator', world.current, 'spawn', world.current).finally(() => (finished = true));
-  await Promise.all([pending, world.project.confirmStart(agent, world.current, count, () => finished, pid)]);
+  await Promise.all([pending, world.project.confirmStart(agent, world.current, before, () => finished, pid)]);
 }
 
 Given('a fixture project with the e2e profile, backend cmux and a fake cmux', async ({ world }) => {
@@ -198,9 +198,9 @@ When('the task is handed over and a reviewer session starts', async ({ world }) 
 When('the coordinator runs acs spawn on the task', async ({ world }) => {
   await rememberTabs(world);
   let finished = false;
-  const count = await world.project.tabsOpened();
+  const before = await world.project.lastSequence();
   const pending = world.project.acsAs('coordinator', world.current, 'spawn', world.current).finally(() => (finished = true));
-  const [{ stdout, stderr }] = await Promise.all([pending, world.project.confirmStart('developer', world.current, count, () => finished)]);
+  const [{ stdout, stderr }] = await Promise.all([pending, world.project.confirmStart('developer', world.current, before, () => finished)]);
   world.noted.set('output', stdout + stderr);
 });
 
