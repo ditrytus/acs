@@ -92,10 +92,13 @@ render these events like any other.
 ## React to events
 
 When a task asks a question, answer it yourself if the board or the
-knowledge base already has the answer, and wake its owner. If you
-cannot answer it, pass it to whoever can, and do the same once the
-answer lands. A task that waits on a different task returns by itself
-once that task is complete; wake its owner then, the same way.
+knowledge base already has the answer; the answer returns the task, and
+the move wakes its owner. If you cannot answer it, pass it to whoever
+can, and do the same once the answer lands. A task that waits on a
+different task returns by itself once that task is complete, and that
+return wakes its owner too. A wake that failed is yours: when a move's
+`action.ran` says `found` with a wake error, send that session one
+pointer yourself.
 
 A task can stay active after its own session stops, with no other move
 or question in that time. Then read the tail of the session's last

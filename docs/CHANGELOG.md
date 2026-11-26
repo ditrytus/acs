@@ -8,6 +8,12 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-11-26) — ACS-252: the root prose leaves the wake to the engine
+
+The coordinator's built-in prose no longer asks it to wake a session after an answer, after a task's return from a wait, or after a move whose spawn found a live session: the engine wakes it. One case stays the coordinator's: a move's `action.ran` says `found` with a wake error.
+
+Adopt: nothing; the coordinator's built-in prose no longer asks it to wake sessions the engine wakes.
+
 ## PLACEHOLDER_VERSION (2026-11-26) — ACS-248: a stacked task's session knows its base, and the root prose on a merged base points the owner to rebase
 
 The environment of a stacked task's session now holds `ACS_STACKED_ON`, the ID of the base task, and `ACS_STACKED_ON_BRANCH`, the base branch. The coordinator's built-in prose no longer says that a merged base needs nothing: it sends the owner of the stacked task the pointer "base merged: fetch, rebase onto the default branch, hand over".
