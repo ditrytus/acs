@@ -3,6 +3,7 @@ package board
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -336,60 +337,39 @@ func TestBranchCreateWalksTheStackPastBasesWhoseBranchIsGone(t *testing.T) {
 	}
 }
 
-func TestStackedOnBranchIsTheBranchTheTaskStartedFrom(t *testing.T) {
-	p, repo := stackProject(t)
+func TestStackedOnBranchFollowsARestack(t *testing.T) {
+	p, _ := stackProject(t)
 	a := mustCreate(t, p, "a")
-	b := mustStack(t, p, "b", a.ID)
-	c := mustStack(t, p, "c", b.ID)
-	mustMove(t, p, coordinator, a.ID, "working")
-	aBranch := stackTask(t, p, a.ID).Branch
-	mustMove(t, p, coordinator, b.ID, "working")
-	git(t, repo, "branch", "-D", stackTask(t, p, b.ID).Branch)
-	mustMove(t, p, coordinator, c.ID, "working")
-
-	env := strings.Join(p.stackEnv(stackTask(t, p, c.ID)), "\n")
-	if want := "ACS_STACKED_ON_BRANCH=" + aBranch; !strings.Contains(env, want) {
-		t.Errorf("env = %q, want %q", env, want)
+	b := mustCreate(t, p, "b")
+	c := mustStack(t, p, "c", a.ID)
+	noBranch := mustCreate(t, p, "no branch")
+	for _, id := range []string{a.ID, b.ID, c.ID} {
+		mustMove(t, p, coordinator, id, "working")
 	}
-
-	bTask := stackTask(t, p, b.ID)
-	cOld := *stackTask(t, p, c.ID)
-	cOld.BranchFrom = ""
-	env = strings.Join(p.stackEnv(&cOld), "\n")
-	if want := "ACS_STACKED_ON_BRANCH=" + bTask.Branch; !strings.Contains(env, want) {
-		t.Errorf("env without a recorded start = %q, want %q", env, want)
-	}
-}
-
-func TestStackedOnBranchIsTheBaseBranchWhenTheBaseIsDone(t *testing.T) {
-	p, repo := stackProject(t)
-	a := mustCreate(t, p, "a")
-	b := mustStack(t, p, "b", a.ID)
-	c := mustStack(t, p, "c", b.ID)
-	mustMove(t, p, coordinator, a.ID, "working")
-	mustMove(t, p, coordinator, b.ID, "working")
 	bBranch := stackTask(t, p, b.ID).Branch
-	git(t, repo, "branch", "-D", bBranch)
-	mustMove(t, p, coordinator, c.ID, "working")
-	cTask := stackTask(t, p, c.ID)
-	if cTask.BranchFrom == bBranch || cTask.BranchFrom == "" {
-		t.Fatalf("c started from %q, want a branch other than %q", cTask.BranchFrom, bBranch)
-	}
 
-	for _, id := range []string{a.ID, b.ID} {
-		mustMove(t, p, coordinator, id, "review")
-		mustMove(t, p, coordinator, id, "done")
-	}
-	want := "ACS_STACKED_ON_BRANCH=" + bBranch
-	if env := strings.Join(p.stackEnv(stackTask(t, p, c.ID)), "\n"); !strings.Contains(env, want) {
-		t.Errorf("env = %q, want %q", env, want)
-	}
-	plan, err := p.planTaskSession(stackTask(t, p, c.ID), "developer", t.TempDir(), "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := plan.Env["ACS_STACKED_ON_BRANCH"]; got != bBranch {
-		t.Errorf("session's ACS_STACKED_ON_BRANCH = %q, want %q", got, bBranch)
+	for _, tc := range []struct{ name, base, branch string }{
+		{"a base with a branch", b.ID, bBranch},
+		{"a base with no branch", noBranch.ID, ""},
+	} {
+		if _, err := p.EditTask(human, Edit{ID: c.ID, SetStackedOn: true, StackedOn: tc.base}); err != nil {
+			t.Fatal(err)
+		}
+		task := stackTask(t, p, c.ID)
+
+		env := p.stackEnv(task)
+		for _, want := range []string{"ACS_STACKED_ON=" + tc.base, "ACS_STACKED_ON_BRANCH=" + tc.branch} {
+			if !slices.Contains(env, want) {
+				t.Errorf("%s: env = %q, want %q", tc.name, env, want)
+			}
+		}
+		plan, err := p.planTaskSession(task, "developer", t.TempDir(), "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := plan.Env["ACS_STACKED_ON_BRANCH"]; got != tc.branch {
+			t.Errorf("%s: session's ACS_STACKED_ON_BRANCH = %q, want %q", tc.name, got, tc.branch)
+		}
 	}
 }
 

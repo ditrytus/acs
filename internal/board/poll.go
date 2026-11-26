@@ -281,16 +281,12 @@ func (p *Project) stackEnv(t *Task) []string {
 }
 
 // stackedOnBase returns the base task of t, or nil when t is not stacked, and the
-// base branch of t. That branch is the one t started from, which its pull
-// request targets while the base is open. A task that recorded no start, or
-// whose base is done, gets the base's own branch.
+// base branch of t. That branch is the current branch of the base task, which a
+// restack changes. It is empty when the base task has no branch.
 func (p *Project) stackedOnBase(s *State, t *Task) (base *Task, branch string) {
 	base, ok := s.Tasks[t.StackedOn]
 	if !ok {
 		return nil, ""
-	}
-	if t.BranchFrom != "" && !p.isDone(s, base.ID) {
-		return base, t.BranchFrom
 	}
 	return base, base.Branch
 }
