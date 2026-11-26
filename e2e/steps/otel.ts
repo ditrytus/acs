@@ -481,7 +481,7 @@ Given('a task {string} in in-development that the coordinator started', async ({
 
 // launcherExports are the variables that the launcher script of a session
 // exports, by name.
-async function launcherExports(world: World, agent: string): Promise<Map<string, string>> {
+export async function launcherExports(world: World, agent: string): Promise<Map<string, string>> {
   const session = agent === 'coordinator' ? `acs-${projectName}-coordinator` : `acs-${projectName}-${world.current}-${agent}`;
   const script = await readFile(join(world.project.dir, 'prompts', `${session}.sh`), 'utf8');
   const out = new Map<string, string>();
