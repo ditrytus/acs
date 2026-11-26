@@ -15,6 +15,7 @@ Feature: a stacked task's session knows its base
     Then the session's environment carries no ACS_STACKED_ON variable
 
   Scenario: the root prose on a merged base points at the status note
-    When the coordinator's prompt is composed
-    Then it says "the note of your status for a finished task says what it carries"
-    And the root section does not say "rebase onto the default branch"
+    Given a project whose profile has a coordinator
+    When the human prints the coordinator's prompt
+    Then the root prose on a merged base says that the note of the status names the stacked tasks that get a pointer and what it carries
+    And the root prose names no recipient and no git command for that pointer

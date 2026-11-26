@@ -197,8 +197,8 @@ different forge entirely is a different script and one line in
 
 When the pull request of a base task is merged, the pull request of each
 [stacked](concepts.md#tasks) task can need work: its branch can still sit on
-the old base. The coordinator sends each stacked task one pointer, with the
-words of its profile's status note for a finished task.
+the old base. The coordinator points the stacked tasks that its profile's
+status note for a finished task names, with the words of that note.
 
 ## Actions
 

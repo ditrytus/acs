@@ -47,8 +47,8 @@ reached STATUS" to each task stacked on it.
 
 - A base whose work was merged: GitHub retargets the stacked pull request
   to the default branch, and the stacked branch may still sit on the old
-  base. Send each task stacked on it one pointer; the note of your status for
-  a finished task says what it carries. The move's own wake does not carry it.
+  base. The note of your status for a finished task says which stacked tasks
+  get a pointer and what it carries; the move's own wake does not carry it.
 - A base that ended without its work merged leaves the stacked task on a
   dead branch. Ask the human whether to rebase it on the default branch
   (`acs edit ID --unstack`, and the task's own agent rebases) or to stop

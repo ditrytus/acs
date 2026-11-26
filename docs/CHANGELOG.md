@@ -14,6 +14,12 @@ The tests of the engine keep `ACS_UPDATE_GOLDEN` when they clear the `ACS_*` var
 
 Adopt: nothing.
 
+## PLACEHOLDER_VERSION (2026-11-26) — ACS-268: the profile names the recipients of the merged-base pointer
+
+The coordinator's built-in prose no longer says to send each stacked task one pointer when a base task's work is merged. It says that the coordinator's status note for a finished task says which stacked tasks get a pointer and what the pointer carries.
+
+Adopt: a profile with stacked tasks says in its done note which stacked tasks get the merged-base pointer, and what it carries; the personal library points every one.
+
 ## PLACEHOLDER_VERSION (2026-11-26) — ACS-260: the profile owns the words of the merged-base pointer
 
 The coordinator's built-in prose no longer quotes the pointer to send when a base task's work is merged. It says to send each stacked task one pointer, and that the coordinator's status note for a finished task says what the pointer carries.
