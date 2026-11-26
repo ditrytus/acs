@@ -3577,6 +3577,13 @@ function setLiveState(s) {
   document.getElementById("live-status").dataset.state = s;
 }
 
+// showSequence says on the live status how far the page is: the sequence of
+// the newest stream event the page has redrawn for.
+function showSequence(sequence) {
+  const status = document.getElementById("live-status");
+  status.dataset.sequence = String(Math.max(sequence, Number(status.dataset.sequence || 0)));
+}
+
 function connectStream() {
   const es = new EventSource("/api/stream");
   es.onopen = () => setLiveState("live");
@@ -3594,7 +3601,9 @@ function connectStream() {
       console.error("acs dashboard: could not parse a stream event", err);
     }
     if (ev) onStreamEvent(ev);
-    loadAll().catch((err) => console.error("acs dashboard: refresh failed", err));
+    loadAll()
+      .then(() => ev && showSequence(ev.sequence))
+      .catch((err) => console.error("acs dashboard: refresh failed", err));
   };
 }
 
