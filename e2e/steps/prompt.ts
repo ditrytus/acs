@@ -85,3 +85,43 @@ Then('it does not say {string} before that sentence', async ({ world }, text: st
 Then('it fails', async ({ world }) => {
   expect(promptOutcome(world).code).not.toBe(0);
 });
+
+// A few workflows come out of a Go map in sorted order on most runs. This many
+// do not, so an engine that walks the map cannot pass by chance.
+const extraWorkflows = ['alpha', 'bravo', 'charlie', 'echo', 'foxtrot', 'golf', 'hotel', 'india', 'juliett', 'kilo', 'lima', 'mike'];
+
+const printed = new WeakMap<World, string[]>();
+
+Given('the fixture project, whose profile has more than one workflow with awaiting-decision', async ({ world }) => {
+  const added = extraWorkflows.map(
+    (name) => `  ${name}:
+    initial: new
+    statuses:
+      new:               {category: todo,   owner: coordinator}
+      awaiting-decision: {category: frozen, interrupt: decision}
+      done:              {category: done,   final: true}
+    transitions:
+      finish: {from: new, to: done, restrict: [coordinator, human]}
+`,
+  );
+  await world.project.replaceInProfile('workflows:\n', `workflows:\n${added.join('')}`);
+});
+
+When("the human prints the coordinator's prompt for awaiting-decision five times", async ({ world }) => {
+  const texts: string[] = [];
+  for (let run = 0; run < 5; run++) {
+    texts.push((await world.project.acs('prompt', '--role', 'coordinator', '--status', 'awaiting-decision')).stdout);
+  }
+  printed.set(world, texts);
+});
+
+Then('the five texts are the same', async ({ world }) => {
+  const [first, ...rest] = printed.get(world)!;
+  expect(first).toContain('### awaiting-decision (');
+  for (const text of rest) expect(text).toBe(first);
+});
+
+Then('the workflow sections come in the order of the workflow names', async ({ world }) => {
+  const named = [...printed.get(world)![0].matchAll(/^### awaiting-decision \((.+)\)$/gm)].flatMap((heading) => heading[1].split(', '));
+  expect(named).toEqual([...extraWorkflows, 'delivery'].sort());
+});

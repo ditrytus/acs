@@ -29,3 +29,9 @@ Feature: the root prose on a newer acs points the architect
     And it does not say "wake its owner then, the same way"
     And it does not say "and wake its owner"
     And it does not say "spawn found a live session, wake that session"
+
+  Scenario: the composed prompt for a status is the same on every run
+    Given the fixture project, whose profile has more than one workflow with awaiting-decision
+    When the human prints the coordinator's prompt for awaiting-decision five times
+    Then the five texts are the same
+    And the workflow sections come in the order of the workflow names
