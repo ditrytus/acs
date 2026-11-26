@@ -205,7 +205,7 @@ fields, in `lower_snake_case`, whether the task comes from `show` or
 | `last_note` | The task's last note. |
 | `links` | The task's outside references, by kind, from `acs link`. |
 | `labels` | The task's labels, by name, from `acs create`/`acs edit --label`. |
-| `sessions` | One entry per session on the task. Each has `agent`, `session_id`, `name`, `backend`, `ref`, `started`, `state` (`spawned`, `started`, `waiting`, `stopped`, `ended` or `closed`), `state_since`, `message`, `last_activity`, `last_tool` and `can_focus` (true when `backend` can bring its window to the front, for the dashboard's own "jump to a window" button). `session_id`, `started` and `message` stay empty until a hook fires. A new turn (`session.turn-started`) sets `state` to `started`, and a later stop, wait or end replaces it. `last_activity` and `last_tool` are the time and the tool name of the session's last tool use, empty when it has none. A tool use that is newer than the session's last hook event sets `state` to `started`, as a tool call proves a turn; a closed session stays closed. `acs show` prints it on the session line as `last activity 12s ago (Read)`. `prompt` is `current`, `acked` or `stale`, empty for a session with no recorded prompt hash; `prompt_hash` and `prompt_since` go with it. See [Stale prompts](prompt-composition.md#stale-prompts). |
+| `sessions` | One entry per session on the task. Each has `agent`, `session_id`, `name`, `backend`, `ref`, `started`, `state` (`spawned`, `started`, `waiting`, `stopped`, `ended` or `closed`), `state_since`, `message`, `last_activity`, `last_tool` and `can_focus` (true when `backend` can bring its window to the front, for the dashboard's own "jump to a window" button). `session_id`, `started` and `message` stay empty until a hook fires. A new turn (`session.turn-started`) sets `state` to `started`, and a later stop, wait or end replaces it. A queued prompt (`session.prompt-queued`) does not change `state`. `last_activity` and `last_tool` are the time and the tool name of the session's last tool use, empty when it has none. A tool use that is newer than the session's last hook event sets `state` to `started`, as a tool call proves a turn; a closed session stays closed. `acs show` prints it on the session line as `last activity 12s ago (Read)`. `prompt` is `current`, `acked` or `stale`, empty for a session with no recorded prompt hash; `prompt_hash` and `prompt_since` go with it. See [Stale prompts](prompt-composition.md#stale-prompts). |
 | `stale` | Set only when the task is stale now (see [Stale tasks](running-a-project.md#stale-tasks)): `since`, the time of the task's last event, and `session`, the state of the owner's session (`idle`, `ended`, `gone` or `none`). |
 | `transitions` | The transitions open from the task's current status, for the caller. Each has `name` (empty for the synthetic `ask`/`answer` options), `verb`, `to`, `restrict`, `on`, `blocked` (why the caller cannot do it now) and `info` (a check or an action that runs at the time of the move). |
 | `body` | The task's own text. |
@@ -267,9 +267,10 @@ Before it starts the new session, `--force-new` asks the live session,
 in cmux only, for a handoff note: it types one message into the tab that
 asks for a note that starts with `handoff:` (what is in flight, what was
 tried and failed, what comes next). The request is delivered like a wake
-pointer: it counts only when it starts a turn of that session, with one
-Enter nudge in between. It then waits for the end of that
-session's turn: a `session.stopped` or a `session.waiting` of the session
+pointer: it counts only when it starts a turn of that session or is
+queued by it, with one Enter nudge in between. It then waits for the end
+of that session's turn: a `session.stopped` or a `session.waiting` of
+the session
 after the request. A session that watches may stop only while a wait is
 armed, and the log then records `session.stopped`. A `session.waiting`
 means the session is blocked on a prompt in its own window, so it ends the
@@ -278,8 +279,9 @@ wait too.
 request. When the time is over, the new session starts anyway. Its first
 message says "Your predecessor left a handoff note, sequence N", "No
 handoff note came within DURATION", or "The session did not take the
-handoff request" when the request started no turn within 10 seconds and
-again after the nudge; that ends the wait at once. No request goes out when the session's
+handoff request" when the request got neither a started turn nor a
+queued prompt within 10 seconds and again after the nudge; that ends the
+wait at once. No request goes out when the session's
 harness process is gone or the backend cannot type into a tab.
 Every entry point that loads the project sends it: the same request goes
 out before the `agents.close` action closes a session (all live sessions
@@ -1034,8 +1036,10 @@ acs hook EVENT
 
 Records one harness hook event — `session-start`, `turn-start`, `stop`,
 `session-end` or `waiting` — reading the harness's own JSON from standard input.
-The sixth event, `tool-use`, records no event in the log: it writes the
-session's heartbeat file (see [Hooks](agents.md#hooks)). Meant
+`turn-start` records `session.turn-started`, or `session.prompt-queued` when
+the session's turn is in flight. The sixth event, `tool-use`, records no event
+in the log: it writes the session's heartbeat file (see
+[Hooks](agents.md#hooks)). Meant
 to run from a hook dispatcher's drop-in, never by hand: it always exits
 0, so that a hook never stops or slows the session that calls it, and
 prints nothing in almost every case. The two exceptions: a watching

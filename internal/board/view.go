@@ -353,9 +353,14 @@ type hookSession struct {
 	pid        int
 	pidStarted time.Time
 
-	// turned is true when a session.turn-started event followed the latest
-	// session.started event: somebody gave the session work since it came up.
+	// turned is true when a session.turn-started or session.prompt-queued event
+	// followed the latest session.started event: somebody gave the session work
+	// since it came up.
 	turned bool
+
+	// inTurn is true when the latest hook event of the session shows a turn
+	// in flight: a session.turn-started or a session.waiting.
+	inTurn bool
 }
 
 // hookSessions folds a task's session.started/turn-started/stopped/ended/waiting events
@@ -374,6 +379,14 @@ func hookSessions(events []eventlog.Event) []*hookSession {
 			resets, turn       bool
 		)
 		switch e.ShortType() {
+		case TypeSessionPromptQueued:
+			// A queued prompt is work for the session, but no change of its state.
+			var d SessionPromptQueued
+			_ = e.DecodeData(&d)
+			if hs, ok := byKey[key{e.Actor, d.SessionID}]; ok {
+				hs.turned = true
+			}
+			continue
 		case TypeSessionStarted:
 			var d SessionStarted
 			_ = e.DecodeData(&d)
@@ -422,6 +435,7 @@ func hookSessions(events []eventlog.Event) []*hookSession {
 			hs.pid, hs.pidStarted = pid, pidStarted
 		}
 		hs.state, hs.stateSince, hs.message = state, e.Time, message
+		hs.inTurn = turn || e.ShortType() == TypeSessionWaiting
 	}
 	out := make([]*hookSession, 0, len(order))
 	for _, k := range order {

@@ -1,0 +1,76 @@
+import { expect } from '@playwright/test';
+import { Given, When, Then } from '../support/fixtures.ts';
+import type { World } from '../support/fixtures.ts';
+
+async function developerInTurn(world: World, title: string): Promise<void> {
+  const id = await world.project.createTask(title);
+  world.remember(title, id);
+  await world.project.moveToStatus(id, 'in-development');
+  await world.project.recordSessionStart('developer', id, world.project.runProcess());
+  await world.project.recordTurnStart('developer', id, 'go');
+}
+
+async function history(world: World): Promise<string> {
+  return (await world.project.summaries(world.current)).join('\n');
+}
+
+const queuedLine = (world: World, text: string) => `a prompt was queued for developer on **${world.current}**: ${text}`;
+
+Given('a task {string} in in-development with a developer session that has started a turn and not stopped', async ({ world }, title: string) => {
+  await developerInTurn(world, title);
+});
+
+Given("a task {string} in in-development with a developer session that waits for the human's permission", async ({ world }, title: string) => {
+  await developerInTurn(world, title);
+  await world.project.recordWaiting('developer', world.current);
+});
+
+Given('a task {string} in in-development with a developer session that stopped', async ({ world }, title: string) => {
+  await developerInTurn(world, title);
+  await world.project.recordTurnStop('developer', world.current);
+});
+
+Given("the developer's session then used a tool", async ({ world }) => {
+  await world.project.recordToolUse('developer', world.current, 'Read');
+});
+
+When("the developer's session reports a prompt {string}", async ({ world }, prompt: string) => {
+  world.noted.set('prompt', prompt);
+  await world.project.recordTurnStart('developer', world.current, prompt);
+});
+
+When("the coordinator sends the task back and the developer's session queues the pointer", async ({ world }) => {
+  let finished = false;
+  const pending = world.project.acsAs('coordinator', world.current, 'move', world.current, 'in-development').finally(() => (finished = true));
+  await Promise.all([pending, world.project.confirmWake('developer', world.current, () => finished)]);
+});
+
+Then("the task's history says that a prompt was queued for the developer, with that text", async ({ world }) => {
+  expect(await history(world)).toContain(queuedLine(world, world.noted.get('prompt')!));
+});
+
+Then("the task's history does not say that the developer started a turn with that text", async ({ world }) => {
+  expect(await history(world)).not.toContain(`started a turn on **${world.current}**: ${world.noted.get('prompt')}`);
+});
+
+Then("the task's history says that the developer started a turn with that text", async ({ world }) => {
+  expect(await history(world)).toContain(`developer started a turn on **${world.current}**: ${world.noted.get('prompt')}`);
+});
+
+Then("the developer's session still shows its turn as running", async ({ world }) => {
+  const session = (await world.project.show(world.current)).sessions!.find((s) => s.agent === 'developer')!;
+  expect(session).toMatchObject({ state: 'started', message: 'go' });
+});
+
+Then("the developer's session still shows that it waits for the human", async ({ world }) => {
+  const session = (await world.project.show(world.current)).sessions!.find((s) => s.agent === 'developer')!;
+  expect(session).toMatchObject({ state: 'waiting' });
+});
+
+Then('the action says found and woken', async ({ world }) => {
+  expect(await history(world)).toContain('found and woken');
+});
+
+Then("the task's history says that the pointer was queued for the developer", async ({ world }) => {
+  expect(await history(world)).toContain(queuedLine(world, `${world.current} is now in-development: read acs show ${world.current}`));
+});

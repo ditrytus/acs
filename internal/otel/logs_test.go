@@ -98,3 +98,20 @@ func TestLogRecordAttributes(t *testing.T) {
 		t.Errorf("a list is %q, want its JSON text", acked["acs.sequences"])
 	}
 }
+
+func TestDeriveAllLogsAQueuedPromptInTheOpenTurn(t *testing.T) {
+	var l log
+	l.created("D-1", board.TaskCreated{Title: "x"})                                                                       // 1
+	l.moved("D-1", "draft", "in-development", "start")                                                                    // 2
+	l.add(board.TypeSessionSpawned, "D-1", "human", board.SessionSpawned{Agent: "developer", Backend: "cmux", Ref: "r1"}) // 3
+	l.add(board.TypeSessionStarted, "D-1", "developer", board.SessionStarted{SessionID: "h1"})                            // 4
+	l.add(board.TypeSessionTurnStarted, "D-1", "developer", board.SessionTurnStarted{SessionID: "h1"})                    // 5
+	l.add(board.TypeSessionPromptQueued, "D-1", "developer", board.SessionPromptQueued{SessionID: "h1"})                  // 6
+	l.add(board.TypeSessionStopped, "D-1", "developer", board.SessionStopped{SessionID: "h1"})                            // 7
+
+	spans, logs := DeriveAll(testProject(), l.events)
+
+	if turn := only(t, spans, "turn"); logAt(t, logs, 6).SpanID != turn.SpanID {
+		t.Errorf("the queued prompt's span id = %x, want the open turn %x", logAt(t, logs, 6).SpanID, turn.SpanID)
+	}
+}

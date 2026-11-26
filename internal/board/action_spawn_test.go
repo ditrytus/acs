@@ -257,9 +257,9 @@ func spawnedResult(t *testing.T, p *Project, b interface{ setFound() }, task *Ta
 
 func (f *fakeBackend) setFound() { f.findFound, f.findRef = true, "workspace:1" }
 
-// turnStarted records the turn-started hook of the developer's session for
-// the wake pointer message.
-func turnStarted(t *testing.T, p *Project, task, message string) {
+// promptHook records the prompt hook of the developer's session for the
+// wake pointer message.
+func promptHook(t *testing.T, p *Project, task, message string) {
 	t.Helper()
 	if err := p.RecordHook(developer, task, harness.HookTurnStart, harness.HookData{SessionID: "s-1", Prompt: message}); err != nil {
 		t.Error(err)
@@ -273,7 +273,7 @@ func TestWakeIsConfirmedByTurnStart(t *testing.T) {
 		p := agentSpawnProject(t)
 		task := mustCreate(t, p, "work")
 		b := &fakeNudgeBackend{fakeWakeBackend: fakeWakeBackend{fakeBackend: fakeBackend{name: "fake", startRef: "workspace:1"}}}
-		b.onWake = func(m string) { turnStarted(t, p, task.ID, m) }
+		b.onWake = func(m string) { promptHook(t, p, task.ID, m) }
 		p.spawnBackend = b
 		got := spawnedResult(t, p, &b.fakeBackend, task)
 		if got.Spawned != "found and woken" || got.WakeError != "" || b.nudges != 0 {
@@ -284,7 +284,7 @@ func TestWakeIsConfirmedByTurnStart(t *testing.T) {
 		p := agentSpawnProject(t)
 		task := mustCreate(t, p, "work")
 		b := &fakeNudgeBackend{fakeWakeBackend: fakeWakeBackend{fakeBackend: fakeBackend{name: "fake", startRef: "workspace:1"}}, unsent: true}
-		b.onNudge = func(m string) { turnStarted(t, p, task.ID, m) }
+		b.onNudge = func(m string) { promptHook(t, p, task.ID, m) }
 		p.wakeConfirmTimeout = 300 * time.Millisecond
 		p.spawnBackend = b
 		got := spawnedResult(t, p, &b.fakeBackend, task)
@@ -318,7 +318,7 @@ func TestWakeIsConfirmedByTurnStart(t *testing.T) {
 		p := agentSpawnProject(t)
 		task := mustCreate(t, p, "work")
 		b := &fakeWakeBackend{fakeBackend: fakeBackend{name: "fake", startRef: "workspace:1"}}
-		b.onWake = func(string) { turnStarted(t, p, task.ID, "something else") }
+		b.onWake = func(string) { promptHook(t, p, task.ID, "something else") }
 		p.wakeConfirmTimeout = 300 * time.Millisecond
 		p.spawnBackend = b
 		got := spawnedResult(t, p, &b.fakeBackend, task)
@@ -337,7 +337,7 @@ func TestAgentSpawnActionWakesAFoundSession(t *testing.T) {
 	b := &fakeWakeBackend{fakeBackend: fakeBackend{name: "fake", startRef: "workspace:1"}}
 	p.spawnBackend = b
 	task := mustCreate(t, p, "work")
-	b.onWake = func(m string) { turnStarted(t, p, task.ID, m) }
+	b.onWake = func(m string) { promptHook(t, p, task.ID, m) }
 
 	mustMove(t, p, coordinator, task.ID, "in-progress")
 	mustMove(t, p, developer, task.ID, "review")

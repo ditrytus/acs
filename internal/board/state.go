@@ -30,6 +30,7 @@ const (
 	TypeTaskLabeled            = "task.labeled"
 	TypeSessionStarted         = "session.started"
 	TypeSessionTurnStarted     = "session.turn-started"
+	TypeSessionPromptQueued    = "session.prompt-queued"
 	TypeSessionStopped         = "session.stopped"
 	TypeSessionEnded           = "session.ended"
 	TypeSessionWaiting         = "session.waiting"
@@ -296,6 +297,13 @@ type SessionTurnStarted struct {
 	Cwd       string `json:"cwd,omitempty"`
 	Text      string `json:"text,omitempty"`
 }
+
+// SessionPromptQueued is the data of a session.prompt-queued event: a
+// harness's hook reported a prompt that was submitted while the session's
+// turn was in flight. The prompt did not start a turn. The fields are those of
+// [SessionTurnStarted]. The event is quiet for [Project.Wait] and does not
+// change the session's state.
+type SessionPromptQueued SessionTurnStarted
 
 // SessionStopped is the data of a session.stopped event: a harness's hook
 // reported that a session on the task finished a turn. MessageTail is the
@@ -1133,7 +1141,7 @@ func (s *State) apply(e eventlog.Event) error {
 			return err
 		}
 		t.Events = append(t.Events, e)
-	case TypeSessionTurnStarted:
+	case TypeSessionTurnStarted, TypeSessionPromptQueued:
 		if e.Subject == "" {
 			break
 		}
@@ -1192,9 +1200,10 @@ func (s *State) apply(e eventlog.Event) error {
 			t.staleApprovals(e)
 		}
 	}
-	// A later event from the same agent that reported the wait, whatever
-	// its type, proves that agent's session is not stuck silently anymore.
-	if e.ShortType() != TypeSessionWaiting {
+	// A later event from the same agent that reported the wait proves that
+	// agent's session is not stuck silently anymore. A queued prompt is not
+	// proof: the session did not act.
+	if e.ShortType() != TypeSessionWaiting && e.ShortType() != TypeSessionPromptQueued {
 		if t, ok := s.Tasks[e.Subject]; ok && !t.WaitingSince.IsZero() && e.Actor == t.WaitingAgent {
 			t.clearWaiting()
 		}

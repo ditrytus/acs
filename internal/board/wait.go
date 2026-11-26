@@ -326,7 +326,7 @@ func (p *Project) countWakingIn(s *State, tail []eventlog.Event, caller string) 
 // that changes the title, the body or the blockers of a task whose status
 // category is not todo; session.unwatched
 // and every other event with no task at all. Every other kind is quiet:
-// session.started, session.turn-started, a passed check.ran or action.ran (including agent.spawn's
+// session.started, session.turn-started, session.prompt-queued, a passed check.ran or action.ran (including agent.spawn's
 // own "found and woken", and its "found, not woken (ACS_BACKEND=none)" on
 // [NoneBackend], which never has a real session for anyone to wake by
 // hand), task.linked, task.assumed, an assumption acknowledgement, a prompt
@@ -338,7 +338,7 @@ func (p *Project) classifyEvent(s *State, e eventlog.Event, caller string) bool 
 		return false
 	}
 	switch e.ShortType() {
-	case TypeSessionTurnStarted:
+	case TypeSessionTurnStarted, TypeSessionPromptQueued:
 		return false
 	case TypeTaskMoved, TypeTaskAsked, TypeTaskAnswered, TypeTaskCreated,
 		TypeTaskAssumptionRejected, TypeSessionWaiting, TypeSessionUnwatched:

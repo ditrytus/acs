@@ -107,6 +107,7 @@ func TestClassifyEventTable(t *testing.T) {
 		{"session.started", "in-progress", TypeSessionStarted, SessionStarted{}, false},
 		{"session.turn-started, active task", "in-progress", TypeSessionTurnStarted, SessionTurnStarted{Text: "hello"}, false},
 		{"session.turn-started, no task", "", TypeSessionTurnStarted, SessionTurnStarted{Text: "hello"}, false},
+		{"session.prompt-queued, no task", "", TypeSessionPromptQueued, SessionPromptQueued{Text: "hello"}, false},
 		{"task.linked", "in-progress", TypeTaskLinked, TaskLinked{Kind: "pr", URL: "https://example.invalid/1"}, false},
 		{"task.assumed", "in-progress", TypeTaskAssumed, TaskAssumed{Text: "assumed a default"}, false},
 		{"task.assumption-acked", "in-progress", TypeTaskAssumptionAcked, TaskAssumptionAcked{Sequences: []int{1}}, false},
