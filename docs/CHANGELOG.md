@@ -1,18 +1,18 @@
 # Changelog
 
 Each entry is one task's own release, in the format every task after this
-one uses: a heading, `## PLACEHOLDER_VERSION (2026-11-26) — ACS-265: the end-to-end suite passes under machine load
-
-The dashboard page now says how far it is: after it redraws for a stream event, `data-sequence` on `#live-status` holds that event's sequence. Every end-to-end step waits for it, every scenario that drives the fake cmux carries `@slow`, and the grouping page object reads positions inside one retrying poll.
-
-Adopt: nothing.
-
-## VERSION (DATE) — TASK: title`, and under it a
+one uses: a heading, `## VERSION (DATE) — TASK: title`, and under it a
 line naming what a project must change to keep working with it, `Adopt:
 ...`, or `Adopt: nothing` when it asks a project for nothing at all. `acs`
 names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
+
+## PLACEHOLDER_VERSION (2026-11-27) — ACS-265: the end-to-end suite passes under machine load
+
+The dashboard page now says how far it has drawn the log: `data-sequence` on `#live-status` holds that sequence, which the read endpoints send in `X-Acs-Sequence`. The page also drops a load that a newer load overtook, and loads again each time its stream connects. Every end-to-end step waits for it, every scenario that drives the fake cmux carries `@slow`, and the grouping page object reads positions inside one retrying poll.
+
+Adopt: nothing.
 
 ## PLACEHOLDER_VERSION (2026-11-28) — ACS-279: the dashboard's hub ignores the temporary file of a heartbeat write, so one heartbeat sends one refresh frame
 
