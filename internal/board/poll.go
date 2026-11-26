@@ -262,18 +262,14 @@ func (p *Project) afterEnv(t *Task) []string {
 
 // stackEnv returns the four stack variables of task t: ACS_STACKED_ON,
 // ACS_STACKED_ON_BRANCH, ACS_STACKED_ON_STATUS and ACS_STACKED_BY. Each is
-// empty when it does not apply. ACS_STACKED_ON_BRANCH is the branch that t
-// started from, which its pull request targets while the base is open; a task
-// that recorded no start, or whose base is done, gets the base's own branch.
+// empty when it does not apply. [Project.stackedOnBase] gives the base and its branch.
 func (p *Project) stackEnv(t *Task) []string {
 	var base, branch, status, by string
 	if s, err := p.State(); err == nil {
 		by = strings.Join(s.StackedBy(t.ID), ",")
-		if b, ok := s.Tasks[t.StackedOn]; ok {
-			base, branch, status = b.ID, b.Branch, b.Status
-			if t.BranchFrom != "" && !p.isDone(s, b.ID) {
-				branch = t.BranchFrom
-			}
+		var b *Task
+		if b, branch = p.stackedOnBase(s, t); b != nil {
+			base, status = b.ID, b.Status
 		}
 	}
 	return []string{
@@ -282,6 +278,21 @@ func (p *Project) stackEnv(t *Task) []string {
 		"ACS_STACKED_ON_STATUS=" + status,
 		"ACS_STACKED_BY=" + by,
 	}
+}
+
+// stackedOnBase returns the base task of t, or nil when t is not stacked, and the
+// base branch of t. That branch is the one t started from, which its pull
+// request targets while the base is open. A task that recorded no start, or
+// whose base is done, gets the base's own branch.
+func (p *Project) stackedOnBase(s *State, t *Task) (base *Task, branch string) {
+	base, ok := s.Tasks[t.StackedOn]
+	if !ok {
+		return nil, ""
+	}
+	if t.BranchFrom != "" && !p.isDone(s, base.ID) {
+		return base, t.BranchFrom
+	}
+	return base, base.Branch
 }
 
 // linkEnvName returns the ACS_LINK_<KIND> or ACS_LABEL_<NAME> suffix for a

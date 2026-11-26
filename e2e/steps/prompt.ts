@@ -39,6 +39,12 @@ Then('it says {string}', async ({ world }, text: string) => {
   said.set(world, text);
 });
 
+Then('it does not say {string}', async ({ world }, text: string) => {
+  const outcome = promptOutcome(world);
+  expect(outcome.code, outcome.stderr).toBe(0);
+  expect(flat(outcome.stdout)).not.toContain(text);
+});
+
 Then('it does not say {string} before that sentence', async ({ world }, text: string) => {
   const out = flat(promptOutcome(world).stdout);
   expect(out.slice(0, out.indexOf(said.get(world)!))).not.toContain(text);

@@ -9,6 +9,8 @@ import (
 
 const stackProfileYAML = `
 profile: stack
+agents:
+  developer: {model: sonnet}
 task_types: {feature: delivery, chore: other}
 triggers:
   merged: {probe: merged.sh}
@@ -46,6 +48,12 @@ func stackProject(t *testing.T) (p *Project, repo string) {
 	otherRepo := repoGitCheckout(t, base, "other")
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "merged.sh"), []byte("#!/bin/sh\n[ -f \"$ACS_BOARD/merged-$ACS_TASK\" ]\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "agents"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "agents", "developer.md"), []byte("developer prose\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	path := filepath.Join(dir, "profile.yaml")
@@ -375,6 +383,13 @@ func TestStackedOnBranchIsTheBaseBranchWhenTheBaseIsDone(t *testing.T) {
 	want := "ACS_STACKED_ON_BRANCH=" + bBranch
 	if env := strings.Join(p.stackEnv(stackTask(t, p, c.ID)), "\n"); !strings.Contains(env, want) {
 		t.Errorf("env = %q, want %q", env, want)
+	}
+	plan, err := p.planTaskSession(stackTask(t, p, c.ID), "developer", t.TempDir(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := plan.Env["ACS_STACKED_ON_BRANCH"]; got != bBranch {
+		t.Errorf("session's ACS_STACKED_ON_BRANCH = %q, want %q", got, bBranch)
 	}
 }
 

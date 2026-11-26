@@ -45,8 +45,10 @@ A task can be stacked on a base task (`acs show` prints "stacked on").
 When the base reaches a final status, the board adds a note "base ID
 reached STATUS" to each task stacked on it.
 
-- A base whose work was merged needs nothing: GitHub retargets the pull
-  request when the base branch goes.
+- A base whose work was merged: GitHub retargets the stacked pull request
+  to the default branch, and the stacked branch still sits on the old base.
+  Send its owner a pointer, "base merged: fetch, rebase onto the default
+  branch, hand over"; the move's own wake does not carry it.
 - A base that ended without its work merged leaves the stacked task on a
   dead branch. Ask the human whether to rebase it on the default branch
   (`acs edit ID --unstack`, and the task's own agent rebases) or to stop

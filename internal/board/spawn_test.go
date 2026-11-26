@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -1045,6 +1046,42 @@ func TestStayOrdinalOnMove(t *testing.T) {
 	} {
 		if got := task.StayOrdinalOnMove(c.to, c.transition); got != c.want {
 			t.Errorf("%s: ordinal = %d, want %d", c.name, got, c.want)
+		}
+	}
+}
+
+func TestPlanSpawnCarriesTheStackVariablesOfAStackedTaskOnly(t *testing.T) {
+	p := spawnProject(t)
+	base := mustCreate(t, p, "base")
+	stacked := mustStack(t, p, "stacked", base.ID)
+	stacked.Status = "in-progress"
+	stacked.BranchFrom = "base-branch"
+	noBranch := *stacked
+	noBranch.BranchFrom = ""
+	alone := mustCreate(t, p, "alone")
+	alone.Status = "in-progress"
+
+	for _, c := range []struct {
+		name string
+		task *Task
+		want map[string]string
+	}{
+		{"stacked", stacked, map[string]string{"ACS_STACKED_ON": base.ID, "ACS_STACKED_ON_BRANCH": "base-branch"}},
+		{"stacked on a base with no branch", &noBranch, map[string]string{"ACS_STACKED_ON": base.ID}},
+		{"not stacked", alone, map[string]string{}},
+	} {
+		plan, err := p.PlanSpawn(c.task, t.TempDir(), "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := map[string]string{}
+		for name, value := range plan.Env {
+			if strings.HasPrefix(name, "ACS_STACKED") {
+				got[name] = value
+			}
+		}
+		if !maps.Equal(got, c.want) {
+			t.Errorf("%s: stack variables = %v, want %v", c.name, got, c.want)
 		}
 	}
 }
