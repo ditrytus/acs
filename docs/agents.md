@@ -293,7 +293,9 @@ sends the Enter key once more and waits 10 seconds again. The action's own
 confirmed within 10s") once it does not — a backend with no way to type
 into a session at all (a plain terminal), a delivery that itself failed,
 or a wake that no turn answered — so a human or the coordinator still knows
-to wake it by hand only when the action could not. The old reference,
+to wake it by hand only when the action could not. `acs move` and `acs
+answer` also print a `wake failed` line for a wake of their own that
+fails. The old reference,
 when finding the session changed what the log had, is still recorded
 alongside either way, as `spawn_prev_ref`. A task's automatic return from
 `awaiting-task` or `awaiting-decision`, and an explicit `acs answer`, run

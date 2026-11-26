@@ -238,6 +238,10 @@ type Project struct {
 	Profile *profile.Profile
 	Log     *eventlog.Log
 
+	// OnWakeFailed, when set, is called for each session that agent.spawn
+	// found and could not wake.
+	OnWakeFailed func(WakeFailure)
+
 	// checkTimeout overrides [defaultCheckTimeout] for a check validator's
 	// command. Zero keeps the default; tests set it to run a short time
 	// limit.

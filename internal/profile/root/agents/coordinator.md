@@ -96,9 +96,10 @@ knowledge base already has the answer; the answer returns the task, and
 the move wakes its owner. If you cannot answer it, pass it to whoever
 can, and do the same once the answer lands. A task that waits on a
 different task returns by itself once that task is complete, and that
-return wakes its owner too. A wake that failed is yours: when a move's
-`action.ran` says `found` with a wake error, send that session one
-pointer yourself.
+return wakes its owner too. A wake that failed is yours: when `acs
+answer` or `acs move` prints `wake failed`, or an `action.ran` in
+`acs wait` says `found` with a wake error, send that session one pointer
+yourself.
 
 A task can stay active after its own session stops, with no other move
 or question in that time. Then read the tail of the session's last

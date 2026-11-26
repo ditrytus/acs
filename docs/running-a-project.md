@@ -83,7 +83,9 @@ caller itself:
 - a `check.ran` or an `action.ran` that failed;
 - an `action.ran` of `agent.spawn` whose result is `found`: the action
   found a live session and its wake failed (`wake_error` says why), so the
-  coordinator sends that session a pointer itself;
+  coordinator sends that session a pointer itself. A wait skips the
+  caller's own events, so `acs move` and `acs answer` also print `wake
+  failed` for their own spawns;
 - a note on a task whose status is active, or is an interrupt;
 - `session.unwatched`, and every other event with no task at all;
 - `session.stopped`, but only if, once `--settle` (below) has passed,

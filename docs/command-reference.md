@@ -542,6 +542,13 @@ $ acs move DEMO-1 in-progress
 DEMO-1: new -> in-progress
 ```
 
+When the move's `agent.spawn` finds a live session and cannot wake it, a
+second line says so, with the error and the session:
+
+```
+DEMO-1: wake failed: wake not confirmed within 10s; send the developer's session (workspace:1) a pointer
+```
+
 ## `acs ask`
 
 ```
@@ -581,6 +588,9 @@ status it held before the interrupt.
 $ acs answer DEMO-1 "text, it is easier to debug"
 DEMO-1: awaiting-decision -> in-progress
 ```
+
+A wake of the owner's session that fails prints the same `wake failed` line
+as [`acs move`](#acs-move) does.
 
 If the owner of that status is at its limit, and the actor is not a
 human, the answer is recorded and the return is deferred: the task stays

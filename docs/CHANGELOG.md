@@ -10,7 +10,7 @@ changed.
 
 ## PLACEHOLDER_VERSION (2026-11-26) — ACS-252: the root prose leaves the wake to the engine
 
-The coordinator's built-in prose no longer asks it to wake a session after an answer, after a task's return from a wait, or after a move whose spawn found a live session: the engine wakes it. One case stays the coordinator's: a move's `action.ran` says `found` with a wake error.
+The coordinator's built-in prose no longer asks it to wake a session after an answer, after a task's return from a wait, or after a move whose spawn found a live session: the engine wakes it. One case stays the coordinator's: a wake that failed. `acs move` and `acs answer` now print a `wake failed` line for it, because `acs wait` skips the caller's own events; for the events of others, the `action.ran` says `found` with a wake error.
 
 Adopt: nothing; the coordinator's built-in prose no longer asks it to wake sessions the engine wakes.
 
