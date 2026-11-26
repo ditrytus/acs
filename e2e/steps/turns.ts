@@ -40,6 +40,8 @@ Given('a project session of the coordinator', async ({ world }) => {
 
 When('a prompt hook arrives from that session after a stop', async ({ world }) => {
   await world.project.recordTurnStart('coordinator', '', 'go');
+  // The coordinator watches, so its first stop with no live wait is refused.
+  await world.project.recordTurnStop('coordinator', '');
   await world.project.recordTurnStop('coordinator', '');
   await world.project.recordTurnStart('coordinator', '', 'read the board');
 });

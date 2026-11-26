@@ -2,6 +2,7 @@ package dashboard
 
 import (
 	"encoding/json"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -334,19 +335,28 @@ func historyEntryViews(entries []board.HistoryEntry, l linker) []historyEntryVie
 
 // summaryHTML renders an event's one-line summary and the block of free text
 // that goes under it. A block that is one plain line stays in the line,
-// exactly as [linkify] renders the whole summary; a block of more than one
+// exactly as [summaryLine] renders the whole summary; a block of more than one
 // line, or with any markup, leaves the line — which then ends at the words
 // before it — and renders as a block through [renderMarkdown]. History and
 // the event panel both use this one rule.
 func summaryHTML(summary, block string, l linker) (lineHTML, blockHTML string) {
 	if block == "" {
-		return linkify(summary, l), ""
+		return summaryLine(summary, l), ""
 	}
 	blockHTML = renderMarkdown(block, l)
 	if blockHTML == "<p>"+linkify(strings.TrimSpace(block), l)+"</p>\n" {
-		return linkify(summary, l), ""
+		return summaryLine(summary, l), ""
 	}
-	return linkify(board.Lead(summary, block), l), blockHTML
+	return summaryLine(board.Lead(summary, block), l), blockHTML
+}
+
+// summaryBold matches the bold markup of a summary: a "**" pair that stands
+// apart from the words around it, so that a glob such as "a/**/b" is not one.
+var summaryBold = regexp.MustCompile(`(^|[\s(])\*\*([^*\s](?:[^*]*[^*\s])?)\*\*($|[^\w/*])`)
+
+// summaryLine renders one line of a summary: [linkify], then its bold markup.
+func summaryLine(summary string, l linker) string {
+	return summaryBold.ReplaceAllString(linkify(summary, l), "$1<strong>$2</strong>$3")
 }
 
 // taskColumn returns the status name a taskListItem belongs under: status,

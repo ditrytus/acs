@@ -2853,7 +2853,6 @@ function renderTaskHistory(history) {
     if (e.output) {
       const details = document.createElement("details");
       const summary = document.createElement("summary");
-      summary.appendChild(document.createTextNode(`#${e.sequence} `));
       summary.appendChild(htmlEl("span", e.summary_html));
       appendBlock(details, e.block_html);
       details.appendChild(summary);
@@ -2865,13 +2864,11 @@ function renderTaskHistory(history) {
     } else if (e.type === "check.ran" || e.type === "action.ran") {
       const details = document.createElement("details");
       const summary = document.createElement("summary");
-      summary.appendChild(document.createTextNode(`#${e.sequence} `));
       summary.appendChild(htmlEl("span", e.summary_html));
       appendBlock(details, e.block_html);
       details.appendChild(summary);
       li.appendChild(details);
     } else {
-      li.appendChild(document.createTextNode(`#${e.sequence} `));
       li.appendChild(htmlEl("span", e.summary_html));
       appendBlock(li, e.block_html);
     }

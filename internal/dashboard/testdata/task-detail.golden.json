@@ -75,7 +75,7 @@
       "actor": "human",
       "type": "task.created",
       "summary": "#8 2026-01-02 09:00Z human created **<parser-id>** Add the \"quote\" parser, and comma handling",
-      "summary_html": "#8 2026-01-02 09:00Z human created **\u003ca href=\"#task=<parser-id>\" class=\"task-link\"\u003e🐹 <parser-id>\u003c/a\u003e** Add the \u0026#34;quote\u0026#34; parser, and comma handling"
+      "summary_html": "#8 2026-01-02 09:00Z human created \u003cstrong\u003e\u003ca href=\"#task=<parser-id>\" class=\"task-link\"\u003e🐹 <parser-id>\u003c/a\u003e\u003c/strong\u003e Add the \u0026#34;quote\u0026#34; parser, and comma handling"
     },
     {
       "sequence": 9,
@@ -83,7 +83,7 @@
       "actor": "coordinator",
       "type": "task.moved",
       "summary": "#9 2026-01-02 09:05Z coordinator moved **<parser-id>** new → in-progress (start)",
-      "summary_html": "#9 2026-01-02 09:05Z coordinator moved **\u003ca href=\"#task=<parser-id>\" class=\"task-link\"\u003e🐹 <parser-id>\u003c/a\u003e** new → in-progress (start)"
+      "summary_html": "#9 2026-01-02 09:05Z coordinator moved \u003cstrong\u003e\u003ca href=\"#task=<parser-id>\" class=\"task-link\"\u003e🐹 <parser-id>\u003c/a\u003e\u003c/strong\u003e new → in-progress (start)"
     },
     {
       "sequence": 10,
@@ -91,7 +91,7 @@
       "actor": "developer",
       "type": "session.started",
       "summary": "#10 2026-01-02 09:10Z developer started a session on **<parser-id>**: <root>",
-      "summary_html": "#10 2026-01-02 09:10Z developer started a session on **\u003ca href=\"#task=<parser-id>\" class=\"task-link\"\u003e🐹 <parser-id>\u003c/a\u003e**: <root>"
+      "summary_html": "#10 2026-01-02 09:10Z developer started a session on \u003cstrong\u003e\u003ca href=\"#task=<parser-id>\" class=\"task-link\"\u003e🐹 <parser-id>\u003c/a\u003e\u003c/strong\u003e: <root>"
     },
     {
       "sequence": 11,
@@ -99,7 +99,7 @@
       "actor": "developer",
       "type": "session.waiting",
       "summary": "#11 2026-01-02 09:20Z developer waits for input on **<parser-id>**, in its own window: Claude needs your permission",
-      "summary_html": "#11 2026-01-02 09:20Z developer waits for input on **\u003ca href=\"#task=<parser-id>\" class=\"task-link\"\u003e🐹 <parser-id>\u003c/a\u003e**, in its own window: Claude needs your permission"
+      "summary_html": "#11 2026-01-02 09:20Z developer waits for input on \u003cstrong\u003e\u003ca href=\"#task=<parser-id>\" class=\"task-link\"\u003e🐹 <parser-id>\u003c/a\u003e\u003c/strong\u003e, in its own window: Claude needs your permission"
     },
     {
       "sequence": 12,
@@ -107,7 +107,7 @@
       "actor": "developer",
       "type": "session.stopped",
       "summary": "#12 2026-01-02 09:30Z developer finished a turn on **<parser-id>**: implemented the tokenizer",
-      "summary_html": "#12 2026-01-02 09:30Z developer finished a turn on **\u003ca href=\"#task=<parser-id>\" class=\"task-link\"\u003e🐹 <parser-id>\u003c/a\u003e**: implemented the tokenizer"
+      "summary_html": "#12 2026-01-02 09:30Z developer finished a turn on \u003cstrong\u003e\u003ca href=\"#task=<parser-id>\" class=\"task-link\"\u003e🐹 <parser-id>\u003c/a\u003e\u003c/strong\u003e: implemented the tokenizer"
     },
     {
       "sequence": 13,
@@ -115,7 +115,7 @@
       "actor": "developer",
       "type": "task.noted",
       "summary": "#13 2026-01-02 09:35Z developer noted on **<parser-id>**: working on the tokenizer",
-      "summary_html": "#13 2026-01-02 09:35Z developer noted on **\u003ca href=\"#task=<parser-id>\" class=\"task-link\"\u003e🐹 <parser-id>\u003c/a\u003e**: working on the tokenizer"
+      "summary_html": "#13 2026-01-02 09:35Z developer noted on \u003cstrong\u003e\u003ca href=\"#task=<parser-id>\" class=\"task-link\"\u003e🐹 <parser-id>\u003c/a\u003e\u003c/strong\u003e: working on the tokenizer"
     },
     {
       "sequence": 14,
@@ -123,7 +123,7 @@
       "actor": "coordinator",
       "type": "action.ran",
       "summary": "#14 2026-01-02 09:36Z coordinator ran action on **<parser-id>**: `worktree.create` passed (90ms)",
-      "summary_html": "#14 2026-01-02 09:36Z coordinator ran action on **\u003ca href=\"#task=<parser-id>\" class=\"task-link\"\u003e🐹 <parser-id>\u003c/a\u003e**: `worktree.create` passed (90ms)"
+      "summary_html": "#14 2026-01-02 09:36Z coordinator ran action on \u003cstrong\u003e\u003ca href=\"#task=<parser-id>\" class=\"task-link\"\u003e🐹 <parser-id>\u003c/a\u003e\u003c/strong\u003e: `worktree.create` passed (90ms)"
     },
     {
       "sequence": 15,
@@ -131,7 +131,7 @@
       "actor": "developer",
       "type": "task.assumed",
       "summary": "#15 2026-01-02 09:40Z developer assumed on **<parser-id>**: assuming ASCII input, because the spec does not say otherwise",
-      "summary_html": "#15 2026-01-02 09:40Z developer assumed on **\u003ca href=\"#task=<parser-id>\" class=\"task-link\"\u003e🐹 <parser-id>\u003c/a\u003e**: assuming ASCII input, because the spec does not say otherwise"
+      "summary_html": "#15 2026-01-02 09:40Z developer assumed on \u003cstrong\u003e\u003ca href=\"#task=<parser-id>\" class=\"task-link\"\u003e🐹 <parser-id>\u003c/a\u003e\u003c/strong\u003e: assuming ASCII input, because the spec does not say otherwise"
     },
     {
       "sequence": 16,
@@ -139,7 +139,7 @@
       "actor": "developer",
       "type": "task.linked",
       "summary": "#16 2026-01-02 09:45Z developer linked **<parser-id>** pr: https://example.com/pr/1",
-      "summary_html": "#16 2026-01-02 09:45Z developer linked **\u003ca href=\"#task=<parser-id>\" class=\"task-link\"\u003e🐹 <parser-id>\u003c/a\u003e** pr: \u003ca href=\"https://example.com/pr/1\" target=\"_blank\" rel=\"noopener noreferrer\"\u003ehttps://example.com/pr/1\u003c/a\u003e"
+      "summary_html": "#16 2026-01-02 09:45Z developer linked \u003cstrong\u003e\u003ca href=\"#task=<parser-id>\" class=\"task-link\"\u003e🐹 <parser-id>\u003c/a\u003e\u003c/strong\u003e pr: \u003ca href=\"https://example.com/pr/1\" target=\"_blank\" rel=\"noopener noreferrer\"\u003ehttps://example.com/pr/1\u003c/a\u003e"
     },
     {
       "sequence": 17,
@@ -147,7 +147,7 @@
       "actor": "developer",
       "type": "task.moved",
       "summary": "#17 2026-01-02 09:50Z developer moved **<parser-id>** in-progress → review (hand-over)",
-      "summary_html": "#17 2026-01-02 09:50Z developer moved **\u003ca href=\"#task=<parser-id>\" class=\"task-link\"\u003e🐹 <parser-id>\u003c/a\u003e** in-progress → review (hand-over)"
+      "summary_html": "#17 2026-01-02 09:50Z developer moved \u003cstrong\u003e\u003ca href=\"#task=<parser-id>\" class=\"task-link\"\u003e🐹 <parser-id>\u003c/a\u003e\u003c/strong\u003e in-progress → review (hand-over)"
     }
   ]
 }

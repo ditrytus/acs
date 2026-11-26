@@ -8,6 +8,12 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-11-26) — ACS-273: the dashboard's history shows a line's number once and the task id in bold, and a project session's turn says for the project
+
+Fixed: the dashboard's task history shows each line's number once and the task id in bold, not between asterisks; a project session's turn, session and waiting lines say "for the project" instead of an empty subject.
+
+Adopt: nothing.
+
 ## PLACEHOLDER_VERSION (2026-11-27) — ACS-274: a session is compared with the status it was spawned into after its task moves on
 
 Fixed: a session no longer reads stale when its task moves to a status its role does not own, or waits in an interrupt; it is compared with the status it was spawned into, or the latest status of its role that a move woke it in. A session that `acs up` resumes or starts fresh while another role has the task gets that status's prompt, not every status of its role. A session that acknowledged under the old rule gets one more notice, and one `acs prompt --ack` clears it.

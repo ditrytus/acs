@@ -100,3 +100,12 @@ func TestStopTailCutInsideAFenceStillCloses(t *testing.T) {
 		t.Errorf("block = %q, want a closed fence", block)
 	}
 }
+
+func TestSummaryHTMLRendersABoldTaskIDAsALinkInStrong(t *testing.T) {
+	l := linker{prefix: "T", taskEmoji: func(string) (string, bool) { return "x", true }}
+	line, _ := summaryHTML("#5 developer created **T-1** keep src/**/a and lib/**/b", "", l)
+	want := `#5 developer created <strong><a href="#task=T-1" class="task-link">x T-1</a></strong> keep src/**/a and lib/**/b`
+	if line != want {
+		t.Errorf("line = %q, want %q", line, want)
+	}
+}
