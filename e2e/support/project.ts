@@ -338,10 +338,11 @@ export class Project {
 
   // confirmWake waits for a message that is typed into a cmux tab, and then
   // starts the turn of the session of agent on the task that the message
-  // would start. It stops when finished says so.
-  async confirmWake(agent: string, task: string, finished: () => boolean): Promise<void> {
+  // would start. It passes over the first skip sends, and stops when
+  // finished says so.
+  async confirmWake(agent: string, task: string, finished: () => boolean, skip = 0): Promise<void> {
     while (!finished()) {
-      const sends = (await this.cmuxCalls()).filter(([command]) => command === 'send');
+      const sends = (await this.cmuxCalls()).filter(([command]) => command === 'send').slice(skip);
       if (sends.length > 0) {
         await this.recordTurnStart(agent, task, sends[0].at(-1)!);
         return;

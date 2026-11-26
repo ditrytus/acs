@@ -42,10 +42,19 @@ async function rememberTabs(world: World): Promise<void> {
   world.noted.set('tabs', JSON.stringify(tabs));
 }
 
-async function startTask(world: World, title: string, labels: string[] = []): Promise<void> {
-  const id = await world.project.createTask(title, { type: 'session', labels });
+// startTask starts a task of the given type. A session task starts in new; a feature
+// task, whose workflow has the interrupt statuses, is released to new first.
+async function startTask(world: World, title: string, labels: string[] = [], type: 'session' | 'feature' = 'session'): Promise<void> {
+  const id = await world.project.createTask(title, { type, labels });
   world.remember(title, id);
+  if (type === 'feature') await world.project.acs('move', id, 'new');
   await world.project.acsAs('coordinator', id, 'move', id, 'in-development');
+}
+
+// liveSession makes the session of agent on the task one that is alive.
+async function liveSession(world: World, agent: string): Promise<void> {
+  await world.project.recordSessionStart(agent, world.current, world.project.runProcess());
+  await world.project.recordTurnStart(agent, world.current, 'go');
 }
 
 // endSession makes the session of agent on the task one whose process is
@@ -82,26 +91,66 @@ Given('a task {string} in in-development with a developer session whose process 
 
 Given('a task {string} in in-development with a developer session that is alive', async ({ world }, title: string) => {
   await startTask(world, title);
-  await world.project.recordSessionStart('developer', world.current, world.project.runProcess());
-  await world.project.recordTurnStart('developer', world.current, 'go');
+  await liveSession(world, 'developer');
+});
+
+Given('a task in awaiting-decision whose owner has a live session', async ({ world }) => {
+  await world.project.useFakeCmux();
+  await startTask(world, 'Waiting', [], 'feature');
+  await liveSession(world, 'developer');
+  await world.project.acsAs('developer', world.current, 'ask', world.current, 'Which colour?');
+});
+
+// The answer ends only when the woken session starts a turn, so the step
+// starts that turn while acs answer runs.
+When('the human answers the question', async ({ world }) => {
+  const before = (await world.project.cmuxCalls()).filter(([command]) => command === 'send').length;
+  let finished = false;
+  const pending = world.project.acs('answer', world.current, 'Blue.').finally(() => (finished = true));
+  await Promise.all([pending, world.project.confirmWake('developer', world.current, () => finished, before)]);
+});
+
+Given('the fake cmux will fail the next send', async ({ world }) => {
+  await world.project.editFakeCmux((state) => {
+    state.failNext = { command: 'send', message: 'Surface not found' };
+  });
+});
+
+When('the coordinator answers the question', async ({ world }) => {
+  const { stdout } = await world.project.acsAs('coordinator', world.current, 'answer', world.current, 'Blue.');
+  world.noted.set('said', stdout);
+});
+
+When('the coordinator moves the task back to in-development', async ({ world }) => {
+  const { stdout } = await world.project.acsAs('coordinator', world.current, 'move', world.current, 'in-development');
+  world.noted.set('said', stdout);
+});
+
+Then("the command says the wake of the developer's session failed", async ({ world }) => {
+  expect(world.noted.get('said')).toMatch(
+    new RegExp(`${world.current}: wake failed: .*Surface not found.*; send the developer's session \\(\\S+\\) a pointer`),
+  );
+});
+
+Then("the owner's session is woken by the move", async ({ world }) => {
+  const sends = (await world.project.cmuxCalls()).filter(([command]) => command === 'send');
+  expect(sends.map((call) => call.at(-1))).toContain(`${world.current} is now in-development: read acs show ${world.current}`);
+  expect((await world.project.summaries(world.current)).join('\n')).toContain('found and woken');
 });
 
 Given('a reviewer session on the same task that is alive', async ({ world }) => {
   await world.project.acs('move', world.current, 'in-review');
-  await world.project.recordSessionStart('reviewer', world.current, world.project.runProcess());
-  await world.project.recordTurnStart('reviewer', world.current, 'go');
+  await liveSession(world, 'reviewer');
 });
 
 Given('a task {string} in in-review with a reviewer session that is alive', async ({ world }, title: string) => {
   await startTask(world, title);
   await world.project.acs('move', world.current, 'in-review');
-  await world.project.recordSessionStart('reviewer', world.current, world.project.runProcess());
-  await world.project.recordTurnStart('reviewer', world.current, 'go');
+  await liveSession(world, 'reviewer');
 });
 
 Given('a developer session on the same task that is alive', async ({ world }) => {
-  await world.project.recordSessionStart('developer', world.current, world.project.runProcess());
-  await world.project.recordTurnStart('developer', world.current, 'go');
+  await liveSession(world, 'developer');
 });
 
 Given("the send-back transition closes the task's sessions and spawns the developer", async ({ world }) => {

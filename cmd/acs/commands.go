@@ -752,11 +752,13 @@ func runMove(dir string, args []string) error {
 	if t, ok := before.Tasks[m.ID]; ok {
 		from = t.Status
 	}
+	printWakeFailures := collectWakeFailures(p)
 	t, err := p.MoveTask(a, m)
 	if err != nil {
 		return err
 	}
 	fmt.Printf("%s: %s -> %s\n", t.ID, from, t.Status)
+	printWakeFailures()
 	return afterWrite(p, true)
 }
 
@@ -853,6 +855,7 @@ func runAnswer(dir string, args []string) error {
 	if t, ok := before.Tasks[id]; ok {
 		from = t.Status
 	}
+	printWakeFailures := collectWakeFailures(p)
 	t, err := p.AnswerTask(a, id, text)
 	if err != nil {
 		return err
@@ -862,7 +865,20 @@ func runAnswer(dir string, args []string) error {
 	} else {
 		fmt.Printf("%s: %s -> %s\n", t.ID, from, t.Status)
 	}
+	printWakeFailures()
 	return afterWrite(p, true)
+}
+
+// collectWakeFailures notes each wake of p that fails from now on, and returns
+// the function that prints them, one line for each.
+func collectWakeFailures(p *board.Project) (printAll func()) {
+	var failed []board.WakeFailure
+	p.OnWakeFailed = func(f board.WakeFailure) { failed = append(failed, f) }
+	return func() {
+		for _, f := range failed {
+			fmt.Printf("%s: wake failed: %s; send the %s's session (%s) a pointer\n", f.Task, f.Error, f.Agent, f.Ref)
+		}
+	}
 }
 
 func runNote(dir string, args []string) error {

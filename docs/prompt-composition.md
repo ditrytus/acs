@@ -81,7 +81,10 @@ variants of its own text, for each kind. See
 One paragraph, from the root, for the coordinator only:
 
 - A status passes to a human: tell the human.
-- A status passes to an agent, and a spawn found a live session: wake it.
+- A status passes to an agent: the move's own action starts or wakes the
+  session. When `acs answer` or `acs move` prints `wake failed`, or an
+  `action.ran` in `acs wait` says `found` with a wake error, wake the
+  session with a pointer.
 - A status passes to a status the coordinator itself owns: that is its
   move.
 

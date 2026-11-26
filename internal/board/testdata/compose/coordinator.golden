@@ -92,10 +92,14 @@ render these events like any other.
 ## React to events
 
 When a task asks a question, answer it yourself if the board or the
-knowledge base already has the answer, and wake its owner. If you
-cannot answer it, pass it to whoever can, and do the same once the
-answer lands. A task that waits on a different task returns by itself
-once that task is complete; wake its owner then, the same way.
+knowledge base already has the answer; the answer returns the task, and
+the move wakes its owner. If you cannot answer it, pass it to whoever
+can, and do the same once the answer lands. A task that waits on a
+different task returns by itself once that task is complete, and that
+return wakes its owner too. A wake that failed is yours: when `acs
+answer` or `acs move` prints `wake failed`, or an `action.ran` in
+`acs wait` says `found` with a wake error, send that session one pointer
+yourself.
 
 A task can stay active after its own session stops, with no other move
 or question in that time. Then read the tail of the session's last
@@ -163,10 +167,12 @@ Three rules cover most of what happens on the board, keyed on who owns the
 status a task just entered. When a human owns it, tell the human and point
 at "Needs you": in `BOARD.md`, or in the dashboard (`acs dashboard`) when
 the human has it open; do not carry the command for them. When an agent
-type owns it and its spawn found a live session, wake that session. When
-you own it yourself, that is your move: the entry below names what you may
-do from here. The entries below name the owner of each status, so you look
-the rule up instead of guessing it.
+type owns it, the move's own action starts or wakes the session; when `acs
+answer` or `acs move` prints `wake failed`, or an `action.ran` in `acs
+wait` says `found` with a wake error, wake that session yourself with a
+pointer. When you own it yourself, that is your move: the entry below
+names what you may do from here. The entries below name the owner of each
+status, so you look the rule up instead of guessing it.
 
 ### new (w)
 Owner: coordinator.

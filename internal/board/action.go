@@ -952,7 +952,19 @@ func (p *Project) wakeReusedResult(id, to, owner string, b Backend, res SpawnRes
 	default:
 		ran.Spawned = "found and woken"
 	}
+	if ran.WakeError != "" && p.OnWakeFailed != nil {
+		p.OnWakeFailed(WakeFailure{Task: id, Agent: owner, Ref: res.Ref, Error: ran.WakeError})
+	}
 	return ran
+}
+
+// A WakeFailure is a session that agent.spawn found and could not wake: the
+// session of Agent on Task, at the backend reference Ref. Error says why.
+type WakeFailure struct {
+	Task  string
+	Agent string
+	Ref   string
+	Error string
 }
 
 // wakeTimeout is [WakeConfirmTimeout], or the shorter bound that a test of p
