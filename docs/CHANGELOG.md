@@ -8,6 +8,14 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-11-26) — ACS-272: a session spawned into a status that two workflows share is not marked stale at its start
+
+Fixed: a session spawned into a status that two workflows share is no longer marked stale at its start. The stale check, `acs show`, `acs prompt --diff` and `acs prompt --ack` compare against the prompt that a spawn hands the session. A session that acknowledged under the old rule gets one more notice, and one `acs prompt --ack` clears it.
+
+When a task is in a status that the session's role does not own, such as after a move to the next role, the compared prompt now holds every status that the role owns.
+
+Adopt: nothing.
+
 ## PLACEHOLDER_VERSION (2026-11-26) — ACS-269: a prompt submitted while a session's turn runs is recorded as a queued prompt
 
 Changed: a prompt submitted while a session's turn runs is recorded as `session.prompt-queued`, not as a started turn; a queued wake pointer still confirms the wake. The history reads "a prompt was queued for AGENT on TASK: TEXT", and the session's state does not change. `acs up` counts a queued prompt as work, as it counts a started turn. A script that reads the log for `session.turn-started` no longer sees such a prompt.

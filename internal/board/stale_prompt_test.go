@@ -389,3 +389,112 @@ func TestTaskViewMarksAStaleSession(t *testing.T) {
 		t.Errorf("Prompt = %q after the ack, want %q", sv.Prompt, PromptAcked)
 	}
 }
+
+// sharedStatusProfileYAML has two workflows that share the status
+// "rollout", which the same task-scope agent owns in both.
+const sharedStatusProfileYAML = `
+profile: shared-status-test
+agents:
+  coordinator: {model: opus, scope: project}
+  developer: {model: sonnet}
+task_types: {feature: delivery, ops: operations}
+workflows:
+  delivery:
+    statuses:
+      new:     {category: todo,   owner: coordinator}
+      rollout: {category: active, owner: developer, instance: reuse}
+      done:    {category: done,   final: true}
+    transitions:
+      - {from: new, to: rollout, restrict: coordinator}
+      - {from: rollout, to: done, restrict: developer}
+  operations:
+    statuses:
+      new:     {category: todo,   owner: coordinator}
+      rollout: {category: active, owner: developer, instance: reuse}
+      done:    {category: done,   final: true}
+    transitions:
+      - {from: new, to: rollout, restrict: coordinator}
+      - {from: rollout, to: done, restrict: developer}
+`
+
+// spawnInSharedStatus makes a project from [sharedStatusProfileYAML],
+// moves a delivery task to "rollout" and spawns its developer session.
+func spawnInSharedStatus(t *testing.T) (*Project, SpawnResult) {
+	t.Helper()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "profile.yaml")
+	writeText(t, path, sharedStatusProfileYAML)
+	writeText(t, filepath.Join(dir, "agents", "developer.md"), "developer prose\n")
+	p := newProject(t, path)
+
+	task := mustCreate(t, p, "work")
+	mustMove(t, p, coordinator, task.ID, "rollout")
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := &fakeBackend{name: "fake", startRef: "workspace:1"}
+	res, err := p.Spawn(context.Background(), developer, b, s.Tasks[task.ID], t.TempDir(), "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p, res
+}
+
+// TestCheckStalePromptNoNoticeInASharedStatus proves that a status two
+// workflows share does not make a freshly spawned session stale.
+func TestCheckStalePromptNoNoticeInASharedStatus(t *testing.T) {
+	p, res := spawnInSharedStatus(t)
+
+	notice := p.CheckStalePrompt(envFromPlan(res.Plan), time.Now())
+	if notice.Stale || notice.Message != "" {
+		t.Errorf("CheckStalePrompt = %+v, want nothing stale", notice)
+	}
+}
+
+// TestTaskViewMarksASessionInASharedStatusCurrent proves that acs show
+// reads the same session as current.
+func TestTaskViewMarksASessionInASharedStatusCurrent(t *testing.T) {
+	p, res := spawnInSharedStatus(t)
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	task, err := s.Task(res.Plan.Env["ACS_TASK"])
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	v := p.TaskView(s, task, nil)
+	if len(v.Sessions) != 1 || v.Sessions[0].Prompt != PromptCurrent {
+		t.Errorf("Sessions = %+v, want one with Prompt %q", v.Sessions, PromptCurrent)
+	}
+}
+
+// TestPromptDiffIsEmptyInASharedStatus proves that acs prompt --diff has
+// nothing to show for a freshly spawned session.
+func TestPromptDiffIsEmptyInASharedStatus(t *testing.T) {
+	p, res := spawnInSharedStatus(t)
+
+	diff, err := p.PromptDiff(envFromPlan(res.Plan))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if diff != "" {
+		t.Errorf("PromptDiff = %q, want empty", diff)
+	}
+}
+
+// TestPromptAckDoesNothingInASharedStatus proves that acs prompt --ack has
+// nothing to acknowledge for a freshly spawned session.
+func TestPromptAckDoesNothingInASharedStatus(t *testing.T) {
+	p, res := spawnInSharedStatus(t)
+
+	acked, err := p.PromptAck(developer, envFromPlan(res.Plan))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if acked {
+		t.Error("PromptAck = true, want false: nothing changed")
+	}
+}

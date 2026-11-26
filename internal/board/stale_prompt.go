@@ -45,7 +45,7 @@ func (p *Project) stalePromptLines(s *State) string {
 	for _, id := range s.Order {
 		t := s.Tasks[id]
 		sessions := sessionViews(t)
-		p.fillPromptStates(sessions, t.Status)
+		p.fillPromptStates(sessions, t)
 		for _, sess := range sessions {
 			if sess.Prompt != PromptStale || !sessionIsLive(sess.State) {
 				continue
@@ -184,8 +184,8 @@ func recordNoticeShown(root, taskID, agent string, now time.Time) error {
 }
 
 // A StalePromptNotice is what [Project.CheckStalePrompt] found for the
-// calling session. Stale is true if the prompt composed for the session's
-// role and status now differs from its recorded reference. Message is set,
+// calling session. Stale is true if the prompt that a spawn would hand the
+// session now differs from its recorded reference. Message is set,
 // and must be printed to stderr and nowhere else, only when Stale is true
 // and the notice is due now, by [staleNoticeInterval]; CheckStalePrompt
 // itself already recorded that it is showing it, so a caller must not call
@@ -196,8 +196,8 @@ type StalePromptNotice struct {
 }
 
 // CheckStalePrompt reports whether the session that getenv describes —
-// ACS_TASK, ACS_AGENT and ACS_PROMPT_HASH — still matches the prompt
-// composed for its role and its task's current status now, recomposed the
+// ACS_TASK, ACS_AGENT and ACS_PROMPT_HASH — still matches the prompt that
+// a spawn would hand a session of its role on its task now, recomposed the
 // same cheap way every acs command already loads its profile: from files
 // and the merged profile, no daemon, no separate cache. now is compared
 // against [PromptDir]'s own small notice-throttle file, so that a test can
@@ -239,11 +239,11 @@ func (p *Project) CheckStalePrompt(getenv func(string) string, now time.Time) St
 		break
 	}
 
-	current, err := p.ComposePrompt(agent, t.Status)
+	current, err := p.taskPromptParts(t, agent)
 	if err != nil {
 		return StalePromptNotice{}
 	}
-	if hashText(current.Text) == ref {
+	if hashText(joinParts(current)) == ref {
 		return StalePromptNotice{}
 	}
 
@@ -263,7 +263,7 @@ func (p *Project) CheckStalePrompt(getenv func(string) string, now time.Time) St
 // promptSessionEnv reads the environment variables `acs prompt --diff` and
 // `acs prompt --ack` need from the running session: ACS_AGENT and
 // ACS_PROMPT_FILE always, ACS_TASK only for a task session — empty for a
-// project session, which [Project.promptStatusFor] then reads as "cover
+// project session, which [Project.sessionPromptParts] then reads as "cover
 // every status this role owns" rather than one task's own status. It is an
 // error, naming what a real session would have, if ACS_AGENT or
 // ACS_PROMPT_FILE is empty: a session started by hand, or by a version of
@@ -278,24 +278,23 @@ func promptSessionEnv(getenv func(string) string) (agent, taskID, promptFile str
 	return agent, taskID, promptFile, nil
 }
 
-// promptStatusFor returns the status to compose a prompt for, given the
-// task a session's ACS_TASK names: t's own current status for a task
-// session, or "" for a project session (empty taskID), which
-// [Project.ComposePromptParts] reads as "every status this role owns," a
-// project-scope role's own prompt having no one task or status to prefer.
-func (p *Project) promptStatusFor(taskID string) (string, error) {
+// sessionPromptParts returns the prompt that acs would hand a fresh session
+// of agent now: [Project.taskPromptParts] for the task a session's ACS_TASK
+// names, or, with taskID empty for a project session, every status agent
+// owns.
+func (p *Project) sessionPromptParts(agent, taskID string) ([]ComposedPart, error) {
 	if taskID == "" {
-		return "", nil
+		return p.ComposePromptParts(agent, "")
 	}
 	s, err := p.State()
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	t, err := s.Task(taskID)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	return t.Status, nil
+	return p.taskPromptParts(t, agent)
 }
 
 // refFileModTime returns when promptFile's own [promptRefPath] file was
@@ -343,9 +342,8 @@ func referenceParts(promptFile string) ([]ComposedPart, error) {
 // promptDiffParts resolves the calling session's own environment (see
 // [promptSessionEnv]) into the two [ComposedPart] lists a diff needs: the
 // session's own reference (its [promptRefPath] file, or ACS_PROMPT_FILE's
-// own content if that is missing) and the prompt composed for its role and
-// its task's current status now (every status its role owns, for a project
-// session). It is the shared first step of [Project.PromptDiff] and
+// own content if that is missing) and the prompt of
+// [Project.sessionPromptParts]. It is the shared first step of [Project.PromptDiff] and
 // [Project.sessionStartPromptStatus], which also needs promptFile's own
 // name, for its "since" time.
 func (p *Project) promptDiffParts(getenv func(string) string) (oldParts, newParts []ComposedPart, promptFile string, err error) {
@@ -353,15 +351,11 @@ func (p *Project) promptDiffParts(getenv func(string) string) (oldParts, newPart
 	if err != nil {
 		return nil, nil, "", err
 	}
-	status, err := p.promptStatusFor(taskID)
-	if err != nil {
-		return nil, nil, "", err
-	}
 	oldParts, err = referenceParts(promptFile)
 	if err != nil {
 		return nil, nil, "", err
 	}
-	newParts, err = p.ComposePromptParts(agent, status)
+	newParts, err = p.sessionPromptParts(agent, taskID)
 	if err != nil {
 		return nil, nil, "", err
 	}
@@ -371,8 +365,8 @@ func (p *Project) promptDiffParts(getenv func(string) string) (oldParts, newPart
 // PromptDiff returns a unified diff, grouped by the composition's own named
 // parts (see [ComposedPart]), between the calling session's prompt
 // reference — its [promptRefPath] file, or ACS_PROMPT_FILE's own content if
-// that is missing — and the prompt composed for its role and its task's
-// current status now. It is empty, with no error, if nothing changed.
+// that is missing — and the prompt of [Project.sessionPromptParts]. It is
+// empty, with no error, if nothing changed.
 func (p *Project) PromptDiff(getenv func(string) string) (string, error) {
 	oldParts, newParts, _, err := p.promptDiffParts(getenv)
 	if err != nil {
@@ -383,7 +377,7 @@ func (p *Project) PromptDiff(getenv func(string) string) (string, error) {
 
 // PromptAck records that the calling session has read its prompt's latest
 // change: it overwrites the session's [promptRefPath] file with the prompt
-// composed for its role and its task's current status now, and appends a
+// of [Project.sessionPromptParts], and appends a
 // session.prompt-acked event with the old and the new hash. a is the
 // caller's own actor, whose Name is the event's agent, the same rule every
 // other write in this package follows. ok is false, with no error, if the
@@ -394,12 +388,7 @@ func (p *Project) PromptAck(a Actor, getenv func(string) string) (ok bool, err e
 	if err != nil {
 		return false, err
 	}
-	status, err := p.promptStatusFor(taskID)
-	if err != nil {
-		return false, err
-	}
-
-	newParts, err := p.ComposePromptParts(agent, status)
+	newParts, err := p.sessionPromptParts(agent, taskID)
 	if err != nil {
 		return false, err
 	}

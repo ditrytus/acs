@@ -25,9 +25,7 @@ func (p *Project) Prompt(t *Task) (Composed, error) {
 
 // PromptParts returns the same composed prompt as [Project.Prompt], as its
 // own named [ComposedPart]s, for [Project.PlanSpawn] (which needs both the
-// joined text and the parts, to keep the session's stale-prompt reference)
-// and for `acs prompt --diff` and `acs prompt --ack`, which compare a
-// session's own role and status this same way.
+// joined text and the parts, to keep the session's stale-prompt reference).
 func (p *Project) PromptParts(t *Task) ([]ComposedPart, error) {
 	role, ref, err := p.taskPromptRef(t)
 	if err != nil {
@@ -43,7 +41,8 @@ func (p *Project) PromptParts(t *Task) ([]ComposedPart, error) {
 // taskPromptParts is [Project.PromptParts] for the agent type agent: the
 // parts of the status that t is in when agent owns it, and otherwise the
 // parts of every status that agent owns, which is what a session of agent
-// reads after its task moved on.
+// reads after its task moved on. A spawn hands a session these parts, and
+// the stale check compares the session's reference with them.
 func (p *Project) taskPromptParts(t *Task, agent string) ([]ComposedPart, error) {
 	if role, _, err := p.taskPromptRef(t); err == nil && role == agent {
 		return p.PromptParts(t)
