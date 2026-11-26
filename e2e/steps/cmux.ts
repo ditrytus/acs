@@ -42,7 +42,7 @@ async function rememberTabs(world: World): Promise<void> {
   world.noted.set('tabs', JSON.stringify(tabs));
 }
 
-// startTask starts a task of type. A session task starts in new; a feature
+// startTask starts a task of the given type. A session task starts in new; a feature
 // task, whose workflow has the interrupt statuses, is released to new first.
 async function startTask(world: World, title: string, labels: string[] = [], type: 'session' | 'feature' = 'session'): Promise<void> {
   const id = await world.project.createTask(title, { type, labels });
