@@ -216,6 +216,14 @@ tell when its own prompt goes stale — see
 | `ACS_PROMPT_HASH` | The SHA-256 of the prompt the session started with. |
 | `ACS_PROMPT_FILE` | Where that prompt is written. |
 
+For a [stacked](concepts.md#tasks) task they also set these two — see
+[Agents](agents.md):
+
+| Variable | Names |
+|---|---|
+| `ACS_STACKED_ON` | The ID of the base task. |
+| `ACS_STACKED_ON_BRANCH` | The base branch. Not set when there is no such branch. |
+
 `acs` finds the project root in this order: `-C`, then `ACS_BOARD`, then
 the current directory and its parents. See
 [The command reference](command-reference.md) for every command this
