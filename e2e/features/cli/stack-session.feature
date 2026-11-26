@@ -14,7 +14,7 @@ Feature: a stacked task's session knows its base
     When the coordinator starts it
     Then the session's environment carries no ACS_STACKED_ON variable
 
-  Scenario: the root prose on a merged base points the owner to rebase
+  Scenario: the root prose on a merged base points at the status note
     When the coordinator's prompt is composed
-    Then it says "base merged: fetch, rebase onto the default branch, hand over"
-    And it does not say "needs nothing"
+    Then it says "the note of your status for a finished task says what it carries"
+    And the root section does not say "rebase onto the default branch"
