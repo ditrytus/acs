@@ -38,8 +38,9 @@ When("the {word}'s note for {word} changes", async ({ world }, agent: string, st
   await writeFile(join(dir, `${agent}.md`), 'Check the version after the install.\n');
 });
 
-// A note file serves every workflow with the status, so the prose of one
-// workflow alone is the activity file that only its status names.
+// A note file applies to each workflow that has the status. To change the
+// prose of one workflow only, the step gives that workflow's status its own
+// activity file.
 When("the deployer's note for rollout in the other workflow changes", async ({ world }) => {
   const file = join(world.project.dir, 'profile.yaml');
   const profile = await readFile(file, 'utf8');

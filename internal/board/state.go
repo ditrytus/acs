@@ -460,9 +460,9 @@ func (t *Task) spawnActionRan(d ActionRan, at time.Time) {
 	}
 }
 
-// settleSpawnStatus records a move or an answer to the status to, at the time
-// at: each session whose agent.spawn event has that time gets to as its
-// SpawnStatus.
+// settleSpawnStatus applies a status change of t, a move or an answer, to its
+// sessions. to is the new status, and at is the time of the change. A session
+// whose agent.spawn event has that time gets to as its SpawnStatus.
 func (t *Task) settleSpawnStatus(to string, at time.Time) {
 	for i := range t.Sessions {
 		if s := &t.Sessions[i]; s.actionAt.Equal(at) {
