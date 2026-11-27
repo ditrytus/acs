@@ -10,11 +10,20 @@ interface ShownSession {
   prompt?: string;
 }
 
-// deployerPrompt is how the latest "the human shows the task" marked the
-// prompt of the deployer's session.
-function deployerPrompt(world: World): string | undefined {
+// shownPrompt is how the latest "the human shows the task" marked the prompt
+// of the session of agent.
+function shownPrompt(world: World, agent: string): string | undefined {
   const sessions = JSON.parse(world.noted.get('shown sessions')!) as ShownSession[];
-  return sessions.find((s) => s.agent === 'deployer')?.prompt;
+  return sessions.find((s) => s.agent === agent)?.prompt;
+}
+
+// saysUnchanged runs acs prompt --diff in the session of agent. With no
+// difference, the command prints one line that says so, and no diff.
+async function saysUnchanged(world: World, agent: string): Promise<void> {
+  const exported = await launcherExports(world, agent);
+  const { stdout, stderr } = await world.project.acsWithEnv(Object.fromEntries(exported), 'prompt', '--diff');
+  expect(stdout).toBe('your prompt has not changed.\n');
+  expect(stderr).not.toContain('your prompt changed');
 }
 
 Given('the profile has a second workflow whose rollout is also owned by the deployer', async ({ world }) => {
@@ -23,10 +32,26 @@ Given('the profile has a second workflow whose rollout is also owned by the depl
   expect(shared.length).toBeGreaterThanOrEqual(2);
 });
 
-When("the deployer's note for rollout changes", async ({ world }) => {
-  const dir = join(world.project.dir, 'notes', 'rollout');
+When("the {word}'s note for {word} changes", async ({ world }, agent: string, status: string) => {
+  const dir = join(world.project.dir, 'notes', status);
   await mkdir(dir, { recursive: true });
-  await writeFile(join(dir, 'deployer.md'), 'Check the version after the install.\n');
+  await writeFile(join(dir, `${agent}.md`), 'Check the version after the install.\n');
+});
+
+// A note file applies to each workflow that has the status. To change the
+// prose of one workflow only, the step gives that workflow's status its own
+// activity file.
+When("the deployer's note for rollout in the other workflow changes", async ({ world }) => {
+  const file = join(world.project.dir, 'profile.yaml');
+  const profile = await readFile(file, 'utf8');
+  const status = 'rollout: {category: active, owner: deployer, instance: new}\n      done:    {category: done,   final: true}\n    transitions:\n      start:  {from: new, to: rollout,';
+  expect(profile).toContain(status);
+  await writeFile(file, profile.replace(status, status.replace('instance: new', 'instance: new, activity: other-rollout.md')));
+  await writeFile(join(world.project.dir, 'other-rollout.md'), 'Check the operations dashboard.\n');
+});
+
+When('the developer asks a question on the task', async ({ world }) => {
+  await world.project.acsAs('developer', world.current, 'ask', world.current, 'Which colour?');
 });
 
 When('the human shows the task', async ({ world }) => {
@@ -34,16 +59,12 @@ When('the human shows the task', async ({ world }) => {
   world.noted.set('shown sessions', JSON.stringify(JSON.parse(stdout).sessions));
 });
 
-Then("the deployer session's prompt reads {word}", async ({ world }, state: string) => {
-  expect(deployerPrompt(world)).toBe(state);
+Then("the {word} session's prompt reads {word}", async ({ world }, agent: string, state: string) => {
+  expect(shownPrompt(world, agent)).toBe(state);
   const { stdout } = await world.project.acs('show', world.current);
-  expect(stdout).toMatch(new RegExp(`^session deployer: .*, prompt: ${state}\\b`, 'm'));
+  expect(stdout).toMatch(new RegExp(`^session ${agent}: .*, prompt: ${state}\\b`, 'm'));
 });
 
-// With no difference, the command prints one line that says so, and no diff.
-Then('acs prompt --diff in that session prints nothing', async ({ world }) => {
-  const exported = await launcherExports(world, 'deployer');
-  const { stdout, stderr } = await world.project.acsWithEnv(Object.fromEntries(exported), 'prompt', '--diff');
-  expect(stdout).toBe('your prompt has not changed.\n');
-  expect(stderr).not.toContain('your prompt changed');
+Then("the {word}'s session sees that its prompt has not changed", async ({ world }, agent: string) => {
+  await saysUnchanged(world, agent);
 });

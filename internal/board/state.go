@@ -420,6 +420,11 @@ type SessionClosed struct {
 // most recent session.prompt-acked event that names this session's agent,
 // empty until `acs prompt --ack` runs once; while it is empty, PromptHash
 // is the session's own reference for comparison, and AckedHash afterward.
+// SpawnStatus is the status of the task whose prompt the session was last
+// given. [State.apply] sets it to the status of the task at the
+// session.spawned event. A later move or answer whose agent.spawn started or
+// found the session replaces it with the destination. [Project.State] then
+// keeps only a status that the agent owns; see [ownSpawnStatuses].
 type Session struct {
 	Agent      string
 	Name       string
@@ -435,6 +440,57 @@ type Session struct {
 	// set when acs resumed a dead session, "" for a session that started
 	// fresh.
 	ResumedFrom string
+
+	SpawnStatus string
+
+	// actionAt is the time of the latest agent.spawn event of the session,
+	// which the status change of the same append shares. The log records a
+	// session.spawned event before that change.
+	actionAt time.Time
+}
+
+// spawnActionRan notes which session the agent.spawn event d, recorded at
+// at, started or found.
+func (t *Task) spawnActionRan(d ActionRan, at time.Time) {
+	for i := len(t.Sessions) - 1; i >= 0; i-- {
+		if s := &t.Sessions[i]; !s.Closed && s.Ref == d.SpawnRef {
+			s.actionAt = at
+			return
+		}
+	}
+}
+
+// settleSpawnStatus applies a status change of t, a move or an answer, to its
+// sessions. to is the new status, and at is the time of the change. A session
+// whose agent.spawn event has that time gets to as its SpawnStatus.
+func (t *Task) settleSpawnStatus(to string, at time.Time) {
+	for i := range t.Sessions {
+		if s := &t.Sessions[i]; s.actionAt.Equal(at) {
+			s.SpawnStatus, s.actionAt = to, time.Time{}
+		}
+	}
+}
+
+// spawnStatus returns the SpawnStatus of the latest session of agent, "" if
+// the log records none.
+func (t *Task) spawnStatus(agent string) string {
+	for i := len(t.Sessions) - 1; i >= 0; i-- {
+		if t.Sessions[i].Agent == agent {
+			return t.Sessions[i].SpawnStatus
+		}
+	}
+	return ""
+}
+
+// spawnStatusAt returns the SpawnStatus of the session of agent that the
+// session.spawned event seq started. An event that only moved a session to
+// a new reference started none, and then the latest session of agent
+// applies.
+func (t *Task) spawnStatusAt(agent string, seq int) string {
+	if i := slices.Index(t.spawnSeqs, seq); i >= 0 {
+		return t.Sessions[i].SpawnStatus
+	}
+	return t.spawnStatus(agent)
 }
 
 // resumedFrom returns the harness session ID that d continues, "" for a
@@ -544,6 +600,10 @@ func parsePriorityNote(text string) (n int, ok bool) {
 
 // A Task is the current state of one task.
 type Task struct {
+	// spawnSeqs holds the sequence of the session.spawned event of each
+	// element of Sessions.
+	spawnSeqs []int
+
 	ID        string
 	Title     string
 	Type      string
@@ -857,6 +917,7 @@ func (s *State) apply(e eventlog.Event) error {
 			return fmt.Errorf("task %s is in %s, not %s", t.ID, t.Status, d.From)
 		}
 		t.Status, t.Since, t.SinceSeq = d.To, e.Time, e.Seq()
+		t.settleSpawnStatus(d.To, e.Time)
 		if OpensStay(t.StayStatus, d.To, d.Transition) {
 			t.StayStatus, t.StayCount = d.To, t.StayCount+1
 		}
@@ -893,6 +954,7 @@ func (s *State) apply(e eventlog.Event) error {
 			return fmt.Errorf("task %s is in %s, not %s", t.ID, t.Status, d.From)
 		}
 		t.Status, t.Since, t.SinceSeq = d.To, e.Time, e.Seq()
+		t.settleSpawnStatus(d.To, e.Time)
 		t.ReturnTo, t.WaitingOn = d.From, d.BlockedBy
 		t.Deferred = nil
 		t.Approvals = map[string]*taskApproval{}
@@ -914,6 +976,7 @@ func (s *State) apply(e eventlog.Event) error {
 			return fmt.Errorf("task %s is in %s, not %s", t.ID, t.Status, d.From)
 		}
 		t.Status, t.Since, t.SinceSeq = d.To, e.Time, e.Seq()
+		t.settleSpawnStatus(d.To, e.Time)
 		t.ReturnTo, t.WaitingOn = "", ""
 		t.Deferred = nil
 		t.Approvals = map[string]*taskApproval{}
@@ -1044,6 +1107,9 @@ func (s *State) apply(e eventlog.Event) error {
 			return err
 		}
 		applyActionResult(t, d)
+		if d.Action == "agent.spawn" && d.SpawnRef != "" {
+			t.spawnActionRan(d, e.Time)
+		}
 		t.Events = append(t.Events, e)
 	case TypeTaskLinked:
 		var d TaskLinked
@@ -1093,7 +1159,11 @@ func (s *State) apply(e eventlog.Event) error {
 			}
 		}
 		if !updated {
-			t.Sessions = append(t.Sessions, Session{Agent: d.Agent, Name: d.Name, Backend: d.Backend, Ref: d.Ref, PromptHash: d.PromptHash, ResumedFrom: resumedFrom(d)})
+			t.Sessions = append(t.Sessions, Session{
+				Agent: d.Agent, Name: d.Name, Backend: d.Backend, Ref: d.Ref, PromptHash: d.PromptHash,
+				ResumedFrom: resumedFrom(d), SpawnStatus: t.Status,
+			})
+			t.spawnSeqs = append(t.spawnSeqs, e.Seq())
 		}
 		t.Events = append(t.Events, e)
 	case TypeSessionPromptAcked:

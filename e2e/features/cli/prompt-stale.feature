@@ -9,7 +9,7 @@ Feature: a session's prompt is stale only when its own prompt changed
     Given a task "Shared" in rollout with a live deployer session
     When the human shows the task
     Then the deployer session's prompt reads current
-    And acs prompt --diff in that session prints nothing
+    And the deployer's session sees that its prompt has not changed
 
   @slow
   Scenario: a change to the session's own prose still makes it stale
@@ -17,3 +17,33 @@ Feature: a session's prompt is stale only when its own prompt changed
     When the deployer's note for rollout changes
     And the human shows the task
     Then the deployer session's prompt reads stale
+
+  @slow
+  Scenario: a session stays current after its task moves to another role's status
+    Given a task "Away" in in-development with a developer session that is alive
+    When the task is handed over and a reviewer session starts
+    And the human shows the task
+    Then the developer session's prompt reads current
+    And the developer's session sees that its prompt has not changed
+
+  @slow
+  Scenario: a session stays current while its task waits on a question
+    Given a task "Asks" in in-development with a developer session that is alive
+    When the developer asks a question on the task
+    And the human shows the task
+    Then the developer session's prompt reads current
+
+  @slow
+  Scenario: a change to the prose of the status a session was spawned into reaches it while the task is away
+    Given a task "Edited" in in-development with a developer session that is alive
+    When the task is handed over and a reviewer session starts
+    And the developer's note for in-development changes
+    And the human shows the task
+    Then the developer session's prompt reads stale
+
+  @slow
+  Scenario: a change to the other workflow's rollout leaves the session current
+    Given a task "Shared" in rollout with a live deployer session
+    When the deployer's note for rollout in the other workflow changes
+    And the human shows the task
+    Then the deployer session's prompt reads current

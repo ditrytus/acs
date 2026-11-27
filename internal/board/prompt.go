@@ -38,19 +38,22 @@ func (p *Project) PromptParts(t *Task) ([]ComposedPart, error) {
 	return parts, nil
 }
 
-// taskPromptParts is [Project.PromptParts] for the agent type agent: the
-// parts of the status that t is in when agent owns it, and otherwise the
-// parts of every status that agent owns, which is what a session of agent
-// reads after its task moved on. [Project.PlanSpawn] hands a session these
-// parts. The stale notice, the prompt state of a session, `acs prompt
-// --diff` and `acs prompt --ack` compare the session's reference with them.
-func (p *Project) taskPromptParts(t *Task, agent string) ([]ComposedPart, error) {
+// taskPromptParts is [Project.PromptParts] for a session of the agent type
+// agent: the parts of the status that t is in when agent owns it, and
+// otherwise the parts of spawnStatus, the session's own
+// [Session.SpawnStatus]. With no such status in the workflow, the parts hold
+// no status entry. [Project.PlanSpawn] hands a session these parts. The
+// stale notice, the prompt state of a session, `acs prompt --diff` and `acs
+// prompt --ack` compare the session's reference with them.
+func (p *Project) taskPromptParts(t *Task, agent, spawnStatus string) ([]ComposedPart, error) {
 	if role, _, err := p.taskPromptRef(t); err == nil && role == agent {
 		return p.PromptParts(t)
 	}
-	refs, err := p.Profile.RoleStatuses(agent)
-	if err != nil {
-		return nil, err
+	var refs []profile.StatusRef
+	if w, ok := p.Profile.Workflows[t.Workflow]; ok {
+		if _, ok := w.Statuses[spawnStatus]; ok {
+			refs = append(refs, profile.StatusRef{Workflow: t.Workflow, Status: spawnStatus})
+		}
 	}
 	return p.composeParts(agent, refs)
 }
