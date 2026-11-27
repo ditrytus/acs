@@ -9,7 +9,7 @@ Feature: a session's prompt is stale only when its own prompt changed
     Given a task "Shared" in rollout with a live deployer session
     When the human shows the task
     Then the deployer session's prompt reads current
-    And acs prompt --diff in that session says the prompt has not changed
+    And the deployer's session sees that its prompt has not changed
 
   @slow
   Scenario: a change to the session's own prose still makes it stale
@@ -24,7 +24,7 @@ Feature: a session's prompt is stale only when its own prompt changed
     When the task is handed over and a reviewer session starts
     And the human shows the task
     Then the developer session's prompt reads current
-    And acs prompt --diff in the developer's session says the prompt has not changed
+    And the developer's session sees that its prompt has not changed
 
   @slow
   Scenario: a session stays current while its task waits on a question

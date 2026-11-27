@@ -64,10 +64,6 @@ Then("the {word} session's prompt reads {word}", async ({ world }, agent: string
   expect(stdout).toMatch(new RegExp(`^session ${agent}: .*, prompt: ${state}\\b`, 'm'));
 });
 
-Then('acs prompt --diff in that session says the prompt has not changed', async ({ world }) => {
-  await saysUnchanged(world, 'deployer');
-});
-
-Then("acs prompt --diff in the {word}'s session says the prompt has not changed", async ({ world }, agent: string) => {
+Then("the {word}'s session sees that its prompt has not changed", async ({ world }, agent: string) => {
   await saysUnchanged(world, agent);
 });
