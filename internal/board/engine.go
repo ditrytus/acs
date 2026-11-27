@@ -48,6 +48,7 @@ func (p *Project) fold(events []eventlog.Event) (*State, error) {
 		}
 		t.Workflow = current
 		w := p.Profile.Workflows[current]
+		inheritSpawnStatus(t, w)
 		if _, ok := w.Statuses[t.Status]; !ok {
 			errs = append(errs, fmt.Errorf("task %s is in status %q, which workflow %s does not have", t.ID, t.Status, t.Workflow))
 		}
@@ -56,6 +57,23 @@ func (p *Project) fold(events []eventlog.Event) (*State, error) {
 		return nil, fmt.Errorf("the log does not agree with the profile: %w", errors.Join(errs...))
 	}
 	return s, nil
+}
+
+// inheritSpawnStatus gives each resumed session of t that its agent does not
+// own the status of, in w, the status of the session it resumes: [Project.Up]
+// resumes a session while another role has the task.
+func inheritSpawnStatus(t *Task, w *profile.Workflow) {
+	latest := map[string]string{}
+	for i := range t.Sessions {
+		s := &t.Sessions[i]
+		before, ok := latest[s.Agent]
+		if ok && s.ResumedFrom != "" {
+			if st := w.Statuses[s.SpawnStatus]; st.Owner != s.Agent {
+				s.SpawnStatus = before
+			}
+		}
+		latest[s.Agent] = s.SpawnStatus
+	}
 }
 
 // explainFold adds the physical BOARD.log line number to a [*FoldError]

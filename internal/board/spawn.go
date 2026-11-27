@@ -268,7 +268,7 @@ func (p *Project) planTaskSession(t *Task, name, cwd, permissionMode string) (Sp
 		return SpawnPlan{}, err
 	}
 
-	parts, err := p.taskPromptParts(t, name)
+	parts, err := p.taskPromptParts(t, name, t.spawnStatus(name))
 	if err != nil {
 		return SpawnPlan{}, err
 	}

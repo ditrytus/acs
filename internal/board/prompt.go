@@ -38,48 +38,24 @@ func (p *Project) PromptParts(t *Task) ([]ComposedPart, error) {
 	return parts, nil
 }
 
-// taskPromptParts is [Project.PromptParts] for the agent type agent: the
-// parts of the status that t is in when agent owns it, and otherwise the
-// parts of the status that the session of agent on t was spawned into.
-// [Project.PlanSpawn] hands a session these parts. The stale notice, the
-// prompt state of a session, `acs prompt --diff` and `acs prompt --ack`
-// compare the session's reference with them.
-func (p *Project) taskPromptParts(t *Task, agent string) ([]ComposedPart, error) {
+// taskPromptParts is [Project.PromptParts] for a session of the agent type
+// agent: the parts of the status that t is in when agent owns it, and
+// otherwise the parts of spawnStatus, the session's own
+// [Session.SpawnStatus]. With no such status in the workflow, the parts hold
+// no status entry. [Project.PlanSpawn] hands a session these parts. The
+// stale notice, the prompt state of a session, `acs prompt --diff` and `acs
+// prompt --ack` compare the session's reference with them.
+func (p *Project) taskPromptParts(t *Task, agent, spawnStatus string) ([]ComposedPart, error) {
 	if role, _, err := p.taskPromptRef(t); err == nil && role == agent {
 		return p.PromptParts(t)
 	}
 	var refs []profile.StatusRef
-	if status := p.spawnStatus(t, agent); status != "" {
-		refs = append(refs, profile.StatusRef{Workflow: t.Workflow, Status: status})
+	if w, ok := p.Profile.Workflows[t.Workflow]; ok {
+		if _, ok := w.Statuses[spawnStatus]; ok {
+			refs = append(refs, profile.StatusRef{Workflow: t.Workflow, Status: spawnStatus})
+		}
 	}
 	return p.composeParts(agent, refs)
-}
-
-// spawnStatus returns the status that the latest session of agent on t was
-// spawned into, "" when the log records none. [Project.Up] resumes a session
-// while another role has the task, so the search goes back to the latest
-// status that agent owns. When the profile gives agent none of them, the
-// latest one that the workflow still has applies.
-func (p *Project) spawnStatus(t *Task, agent string) string {
-	w, ok := p.Profile.Workflows[t.Workflow]
-	if !ok {
-		return ""
-	}
-	latest := ""
-	for i := len(t.Sessions) - 1; i >= 0; i-- {
-		s := t.Sessions[i]
-		st, ok := w.Statuses[s.SpawnStatus]
-		if s.Agent != agent || !ok {
-			continue
-		}
-		if st.Owner == agent {
-			return s.SpawnStatus
-		}
-		if latest == "" {
-			latest = s.SpawnStatus
-		}
-	}
-	return latest
 }
 
 // taskPromptRef resolves task t's current status to the role that owns it

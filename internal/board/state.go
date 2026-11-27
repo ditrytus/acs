@@ -5,7 +5,6 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/ditrytus/acs/internal/eventlog"
@@ -421,9 +420,11 @@ type SessionClosed struct {
 // most recent session.prompt-acked event that names this session's agent,
 // empty until `acs prompt --ack` runs once; while it is empty, PromptHash
 // is the session's own reference for comparison, and AckedHash afterward.
-// SpawnStatus is the status of the task that the session was spawned into:
-// the destination of the move or the answer whose agent.spawn started it,
-// and otherwise the status of the task at its session.spawned event.
+// SpawnStatus is the latest status of the task that the session was started
+// in: the destination of the move or the answer whose agent.spawn started or
+// found it, and otherwise the status of the task at its session.spawned
+// event. [Project.State] gives a resumed session whose agent does not own
+// that status the SpawnStatus of the session it resumes.
 type Session struct {
 	Agent      string
 	Name       string
@@ -442,23 +443,19 @@ type Session struct {
 
 	SpawnStatus string
 
-	// The log records a session.spawned event before the move that spawns
-	// the session. unsettled is true until the task's next status change,
-	// and actionAt is the time of the agent.spawn event of this session,
-	// which the status change of the same append shares. adopted marks a
-	// session that the log first knew when agent.spawn found it.
-	unsettled bool
-	adopted   bool
-	actionAt  time.Time
+	// actionAt is the time of the latest agent.spawn event of the session,
+	// which the status change of the same append shares. The log records a
+	// session.spawned event before that change.
+	actionAt time.Time
 }
 
-// spawnActionRan notes which unsettled session the agent.spawn event d,
-// recorded at at, is about.
+// spawnActionRan notes which session the agent.spawn event d, recorded at
+// at, started or found.
 func (t *Task) spawnActionRan(d ActionRan, at time.Time) {
-	found := d.Spawned == "found" || d.Spawned == "found and woken" || strings.HasPrefix(d.Spawned, "found, ")
-	for i := range t.Sessions {
-		if s := &t.Sessions[i]; s.unsettled && s.Ref == d.SpawnRef && (!found || s.adopted) {
+	for i := len(t.Sessions) - 1; i >= 0; i-- {
+		if s := &t.Sessions[i]; !s.Closed && s.Ref == d.SpawnRef {
 			s.actionAt = at
+			return
 		}
 	}
 }
@@ -467,12 +464,32 @@ func (t *Task) spawnActionRan(d ActionRan, at time.Time) {
 // at, to each session whose agent.spawn belongs to that change.
 func (t *Task) settleSpawnStatus(to string, at time.Time) {
 	for i := range t.Sessions {
-		s := &t.Sessions[i]
-		if s.unsettled && s.actionAt.Equal(at) {
-			s.SpawnStatus = to
+		if s := &t.Sessions[i]; s.actionAt.Equal(at) {
+			s.SpawnStatus, s.actionAt = to, time.Time{}
 		}
-		s.unsettled, s.adopted, s.actionAt = false, false, time.Time{}
 	}
+}
+
+// spawnStatus returns the SpawnStatus of the latest session of agent, "" if
+// the log records none.
+func (t *Task) spawnStatus(agent string) string {
+	for i := len(t.Sessions) - 1; i >= 0; i-- {
+		if t.Sessions[i].Agent == agent {
+			return t.Sessions[i].SpawnStatus
+		}
+	}
+	return ""
+}
+
+// spawnStatusAt returns the SpawnStatus of the session of agent that the
+// session.spawned event seq started. An event that only moved a session to
+// a new reference started none, and then the latest session of agent
+// applies.
+func (t *Task) spawnStatusAt(agent string, seq int) string {
+	if i := slices.Index(t.spawnSeqs, seq); i >= 0 {
+		return t.Sessions[i].SpawnStatus
+	}
+	return t.spawnStatus(agent)
 }
 
 // resumedFrom returns the harness session ID that d continues, "" for a
@@ -582,6 +599,10 @@ func parsePriorityNote(text string) (n int, ok bool) {
 
 // A Task is the current state of one task.
 type Task struct {
+	// spawnSeqs holds the sequence of the session.spawned event of each
+	// element of Sessions.
+	spawnSeqs []int
+
 	ID        string
 	Title     string
 	Type      string
@@ -1139,8 +1160,9 @@ func (s *State) apply(e eventlog.Event) error {
 		if !updated {
 			t.Sessions = append(t.Sessions, Session{
 				Agent: d.Agent, Name: d.Name, Backend: d.Backend, Ref: d.Ref, PromptHash: d.PromptHash,
-				ResumedFrom: resumedFrom(d), SpawnStatus: t.Status, unsettled: true, adopted: d.Reused,
+				ResumedFrom: resumedFrom(d), SpawnStatus: t.Status,
 			})
+			t.spawnSeqs = append(t.spawnSeqs, e.Seq())
 		}
 		t.Events = append(t.Events, e)
 	case TypeSessionPromptAcked:

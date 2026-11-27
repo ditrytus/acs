@@ -239,7 +239,7 @@ func (p *Project) CheckStalePrompt(getenv func(string) string, now time.Time) St
 		break
 	}
 
-	current, err := p.taskPromptParts(t, agent)
+	current, err := p.taskPromptParts(t, agent, t.spawnStatus(agent))
 	if err != nil {
 		return StalePromptNotice{}
 	}
@@ -294,7 +294,7 @@ func (p *Project) sessionPromptParts(agent, taskID string) ([]ComposedPart, erro
 	if err != nil {
 		return nil, err
 	}
-	return p.taskPromptParts(t, agent)
+	return p.taskPromptParts(t, agent, t.spawnStatus(agent))
 }
 
 // refFileModTime returns when promptFile's own [promptRefPath] file was

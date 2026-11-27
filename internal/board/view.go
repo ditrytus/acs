@@ -129,6 +129,7 @@ type SessionView struct {
 	// prompt pass; they are not part of the view's own JSON or YAML.
 	promptAgent string
 	promptAcked bool
+	spawnSeq    int
 }
 
 // The three states [SessionView.Prompt] can name.
@@ -262,22 +263,25 @@ func (p *Project) ProjectSessions(s *State) []SessionView {
 // [sessionViews] from its spawn record and any session.prompt-acked event.
 // A session with no PromptHash at all (promptAgent left empty) is not
 // touched: nothing to check, per [Project.CheckStalePrompt]'s own rule.
-// composeCache avoids recomposing once per session of the same agent.
+// composeCache avoids recomposing once per session of the same agent and
+// status.
 func (p *Project) fillPromptStates(sessions []SessionView, t *Task) {
-	composeCache := map[string]string{}
+	type key struct{ agent, status string }
+	composeCache := map[key]string{}
 	for i := range sessions {
 		v := &sessions[i]
 		if v.promptAgent == "" {
 			continue
 		}
-		hash, ok := composeCache[v.promptAgent]
+		k := key{v.promptAgent, t.spawnStatusAt(v.promptAgent, v.spawnSeq)}
+		hash, ok := composeCache[k]
 		if !ok {
-			current, err := p.taskPromptParts(t, v.promptAgent)
+			current, err := p.taskPromptParts(t, k.agent, k.status)
 			if err != nil {
 				continue
 			}
 			hash = hashText(joinParts(current))
-			composeCache[v.promptAgent] = hash
+			composeCache[k] = hash
 		}
 		switch {
 		case hash != v.PromptHash:
@@ -447,6 +451,7 @@ func hookSessions(events []eventlog.Event) []*hookSession {
 // but keeps the time of each event, which [Session] does not.
 type spawnRecord struct {
 	Session
+	seq       int
 	spawnedAt time.Time
 	closedAt  time.Time
 }
@@ -466,6 +471,7 @@ func spawnRecords(events []eventlog.Event) []*spawnRecord {
 			_ = e.DecodeData(&d)
 			out = append(out, &spawnRecord{
 				Session:   Session{Agent: d.Agent, Name: d.Name, Backend: d.Backend, Ref: d.Ref, PromptHash: d.PromptHash},
+				seq:       e.Seq(),
 				spawnedAt: e.Time,
 			})
 		case TypeSessionPromptAcked:
@@ -575,7 +581,7 @@ func matchHooksToSpawns(hooks []*hookSession, spawns []*spawnRecord) []*spawnRec
 // of what the hook events last showed, or whether the spawn has a hook
 // session at all.
 func applySpawn(v *SessionView, sp *spawnRecord, agent string) {
-	v.Name, v.Backend, v.Ref = sp.Name, sp.Backend, sp.Ref
+	v.Name, v.Backend, v.Ref, v.spawnSeq = sp.Name, sp.Backend, sp.Ref, sp.seq
 	if hash, ok := sp.ReferenceHash(); ok {
 		v.promptAgent, v.PromptHash, v.promptAcked = agent, hash, sp.AckedHash != ""
 		since := sp.ReferenceSince(sp.spawnedAt)
