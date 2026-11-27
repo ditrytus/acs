@@ -93,7 +93,8 @@ export class TaskTabPage {
 
   async expectSpawnLineNamesSession(name: string): Promise<void> {
     await expect(this.spawnLine).toContainText(`: ${name} on cmux`);
-    await expect(this.spawnLine.locator('a').filter({ hasText: name })).toHaveCount(0);
+    // The name in the markup as it is in the text: no element splits it.
+    expect(await this.spawnLine.innerHTML()).toContain(`: ${name} on cmux`);
   }
 
   async expectSpawnLineLinks(id: string, word: string): Promise<void> {

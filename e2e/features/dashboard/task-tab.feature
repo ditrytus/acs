@@ -25,9 +25,9 @@ Feature: The task tab
   # A fake cmux starts the session, which is long by itself.
   @slow
   Scenario: a session name in a history line is not a task link
-    Given the project starts its sessions on a fake cmux
+    Given the project runs on a fake cmux
     And a task "Named" in in-development with a developer session that is alive
-    When the human opens the task's tab
+    When the human selects the task
     Then the history line for the developer's spawn shows the session name as one piece of text, with no link and no emoji inside it
     And the same line links the task id that follows "on"
 

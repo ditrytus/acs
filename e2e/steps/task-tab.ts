@@ -127,10 +127,6 @@ Then("the history line of the task's creation starts with its sequence number, o
   await world.taskTab.expectHistoryLineNumberedOnce(world.current, created.sequence);
 });
 
-When("the human opens the task's tab", async ({ world }) => {
-  await world.dashboard.select(world.current);
-});
-
 Then(
   "the history line for the developer's spawn shows the session name as one piece of text, with no link and no emoji inside it",
   async ({ world }) => {

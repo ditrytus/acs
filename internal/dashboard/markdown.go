@@ -329,14 +329,15 @@ func matchBareURL(src string) (out string, n int, ok bool) {
 }
 
 // matchTaskID reports whether src opens a task ID of l's own prefix — the
-// prefix, a dash, then one or more digits, as a word on its own (see
-// [joinsTaskID]), where prev is the byte before src, or 0 for none — that l.taskEmoji reports ok true for: if so, it returns the ID, with
-// its own emoji before it (ACS-126), rendered as an in-page link, and the
+// prefix, a dash, then one or more digits — that stands as a word of its own
+// (see [joinsBefore] and [joinsAfter]), where prev is the byte before src, or
+// 0 for none, and that l.taskEmoji reports ok true for: if so, it returns the
+// ID, with its own emoji before it, rendered as an in-page link, and the
 // number of bytes of src it consumes. A syntactic task ID that l.taskEmoji
-// reports false for is not a match either, so the caller renders it as
-// plain text, byte by byte.
+// reports false for is not a match either, so the caller renders it as plain
+// text, byte by byte.
 func matchTaskID(src string, prev byte, l linker) (out string, n int, ok bool) {
-	if joinsTaskID(prev) || prev == '.' || prev == '~' || !strings.HasPrefix(src, l.prefix) {
+	if joinsBefore(prev) || !strings.HasPrefix(src, l.prefix) {
 		return "", 0, false
 	}
 	rest := src[len(l.prefix):]
@@ -348,9 +349,7 @@ func matchTaskID(src string, prev byte, l linker) (out string, n int, ok bool) {
 	for digits < len(rest) && rest[digits] >= '0' && rest[digits] <= '9' {
 		digits++
 	}
-	after := rest[digits:]
-	extension := len(after) > 1 && after[0] == '.' && isWordByte(after[1])
-	if digits == 0 || extension || (after != "" && joinsTaskID(after[0])) {
+	if digits == 0 || joinsAfter(rest[digits:]) {
 		return "", 0, false
 	}
 	total := len(l.prefix) + 1 + digits
@@ -394,9 +393,23 @@ func isWordByte(b byte) bool {
 	return b == '_' || ('a' <= b && b <= 'z') || ('A' <= b && b <= 'Z') || ('0' <= b && b <= '9')
 }
 
-// joinsTaskID reports whether b, on either side of a task ID, makes the ID a
-// part of a longer word, such as a session name or a path: "XACS-97",
-// "ACS-970", "acs-fx-ACS-97" and "ACS-97/notes" are not task IDs.
-func joinsTaskID(b byte) bool {
-	return isWordByte(b) || b == '-' || b == '/'
+// joinsBefore reports whether prev, the byte before a task ID, makes the ID a
+// part of a longer word, such as a session name or a path: prev is a letter, a
+// digit, "_", "-", "/", "." or "~".
+func joinsBefore(prev byte) bool {
+	return isWordByte(prev) || prev == '-' || prev == '/' || prev == '.' || prev == '~'
+}
+
+// joinsAfter reports whether after, the text that follows a task ID, makes the
+// ID a part of a longer word: after starts with a letter, a digit, "_", "-" or
+// "/", or with a "." that a letter, a digit or "_" follows, as in a file name.
+// A "." that ends a sentence does not join.
+func joinsAfter(after string) bool {
+	if after == "" {
+		return false
+	}
+	if after[0] == '.' {
+		return len(after) > 1 && isWordByte(after[1])
+	}
+	return isWordByte(after[0]) || after[0] == '-' || after[0] == '/'
 }
