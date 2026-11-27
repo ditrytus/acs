@@ -10,7 +10,7 @@ changed.
 
 ## PLACEHOLDER_VERSION (2026-11-26) — ACS-273: the dashboard's history shows a line's number once and the task id in bold, and a project session's turn says for the project
 
-Fixed: the dashboard's task history shows each line's number once and the task id in bold, not between asterisks; a project session's turn, session and waiting lines say "for the project" instead of an empty subject.
+Fixed: the dashboard's task history and event panel show each line's number once and the task id in bold, not between asterisks; a project session's started session, started turn, queued prompt, finished turn, ended session and waiting lines say "for the project" instead of `on ****`, in `acs log` and on the dashboard.
 
 Adopt: nothing.
 

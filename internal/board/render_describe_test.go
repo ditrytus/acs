@@ -7,12 +7,19 @@ import (
 	"github.com/ditrytus/acs/internal/eventlog"
 )
 
-func TestDescribeATurnStartedWithNoSubjectSaysForTheProject(t *testing.T) {
-	var e eventlog.Event
-	e.Type = eventlog.TypePrefix + TypeSessionTurnStarted
-	e.Actor = "coordinator"
-	got := Describe(e)
-	if !strings.HasSuffix(got, "coordinator started a turn for the project") {
-		t.Errorf("Describe = %q, want it to end for the project", got)
+func TestDescribeASessionEventWithNoSubjectSaysForTheProject(t *testing.T) {
+	cases := map[string]string{
+		TypeSessionStarted:      "coordinator started a session for the project",
+		TypeSessionTurnStarted:  "coordinator started a turn for the project",
+		TypeSessionPromptQueued: "a prompt was queued for coordinator for the project",
+		TypeSessionStopped:      "coordinator finished a turn for the project",
+		TypeSessionEnded:        "coordinator ended a session for the project",
+		TypeSessionWaiting:      "coordinator waits for input for the project, in its own window",
+	}
+	for typ, want := range cases {
+		got := Describe(eventlog.Event{Type: eventlog.TypePrefix + typ, Actor: "coordinator"})
+		if !strings.HasSuffix(got, want) {
+			t.Errorf("Describe(%s) = %q, want it to end %q", typ, got, want)
+		}
 	}
 }

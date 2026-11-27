@@ -350,13 +350,16 @@ func summaryHTML(summary, block string, l linker) (lineHTML, blockHTML string) {
 	return summaryLine(board.Lead(summary, block), l), blockHTML
 }
 
-// summaryBold matches the bold markup of a summary: a "**" pair that stands
-// apart from the words around it, so that a glob such as "a/**/b" is not one.
-var summaryBold = regexp.MustCompile(`(^|[\s(])\*\*([^*\s](?:[^*]*[^*\s])?)\*\*($|[^\w/*])`)
+// summaryBold matches a task link between "**", the one bold markup the engine
+// writes in a summary. It cannot match inside a tag, since [linkify] escapes
+// every "<" of its source.
+var summaryBold = regexp.MustCompile(`\*\*(<a href="#task=[^"]*" class="task-link">[^<]*</a>)\*\*`)
 
-// summaryLine renders one line of a summary: [linkify], then its bold markup.
+// summaryLine renders one line of a summary: [linkify], then a task ID's bold.
+// Any other "**" is free text, such as a command or a glob, and stays as
+// written, so [renderInline] does not fit here.
 func summaryLine(summary string, l linker) string {
-	return summaryBold.ReplaceAllString(linkify(summary, l), "$1<strong>$2</strong>$3")
+	return summaryBold.ReplaceAllString(linkify(summary, l), "<strong>$1</strong>")
 }
 
 // taskColumn returns the status name a taskListItem belongs under: status,
