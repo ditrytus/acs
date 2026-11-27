@@ -34,6 +34,28 @@ Given("the developer's session then used a tool", async ({ world }) => {
   await world.project.recordToolUse('developer', world.current, 'Read');
 });
 
+Given('a project session of the coordinator', async ({ world }) => {
+  await world.project.recordSessionStart('coordinator', '', world.project.runProcess());
+});
+
+When('a prompt hook arrives from that session after a stop', async ({ world }) => {
+  await world.project.recordTurnStart('coordinator', '', 'go');
+  // The coordinator watches, so its first stop with no live wait is refused.
+  await world.project.recordTurnStop('coordinator', '');
+  await world.project.recordTurnStop('coordinator', '');
+  await world.project.recordTurnStart('coordinator', '', 'read the board');
+});
+
+Then('the log says the coordinator {string}', async ({ world }, words: string) => {
+  const { stdout } = await world.project.acs('log');
+  expect(stdout).toContain(`coordinator ${words}: read the board`);
+});
+
+Then('no line says {string}', async ({ world }, words: string) => {
+  const { stdout } = await world.project.acs('log');
+  expect(stdout).not.toContain(words);
+});
+
 When("the developer's session reports a prompt {string}", async ({ world }, prompt: string) => {
   world.noted.set('prompt', prompt);
   await world.project.recordTurnStart('developer', world.current, prompt);

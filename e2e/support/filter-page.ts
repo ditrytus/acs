@@ -186,8 +186,19 @@ export class FilterPage {
     await expect(this.page.locator('#event-panel')).toBeVisible();
   }
 
+  async expectCreationBoldId(id: string): Promise<void> {
+    const summary = this.creationRow(id).locator('.event-row-summary');
+    await expect(summary.locator('strong')).toContainText(id);
+    await expect(summary).toHaveText(/^#\d+ (?!#)/);
+    await expect(summary).not.toContainText('*');
+  }
+
+  private creationRow(id: string) {
+    return this.page.locator('.event-row', { hasText: 'task.created' }).filter({ hasText: new RegExp(`${id}(?!\\d)`) });
+  }
+
   async expectCreationListed(id: string, listed: boolean): Promise<void> {
-    const row = this.page.locator('.event-row', { hasText: 'task.created' }).filter({ hasText: new RegExp(`${id}(?!\\d)`) });
+    const row = this.creationRow(id);
     if (listed) await expect(row.first()).toBeVisible();
     else await expect(row).toHaveCount(0);
   }

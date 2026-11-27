@@ -121,6 +121,20 @@ Then("the history lists the task's creation by human", async ({ world }) => {
   await world.taskTab.expectHistoryEntry(new RegExp(`human created .*${world.current}`));
 });
 
+Then("the history line of the task's creation starts with its sequence number, once", async ({ world }) => {
+  const created = (await world.project.show(world.current)).history!.find((e) => e.type === 'task.created')!;
+  await world.taskTab.expectHistoryLineNumberedOnce(world.current, created.sequence);
+});
+
+Then("the task's id in that line is bold text, with no asterisk around it", async ({ world }) => {
+  await world.taskTab.expectHistoryLineBoldId(world.current);
+});
+
+Then("the event panel's line for the task's creation shows its id in bold, with no asterisk around it", async ({ world }) => {
+  await world.filter.openEventPanel();
+  await world.filter.expectCreationBoldId(world.current);
+});
+
 Then('the body shows the text {string} and has no bold element', async ({ world }, text: string) => {
   await world.taskTab.expectBodyText(text);
   await world.taskTab.expectNoBoldElement();

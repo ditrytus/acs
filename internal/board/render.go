@@ -203,9 +203,8 @@ func cutter(maxLen int, id string) func(string) string {
 }
 
 // onSubject returns "on **subject**" for a task's own event, or "for the
-// project" for one with no subject: a session.spawned, session.closed or
-// session.prompt-acked event for a project-scope agent's own session (see
-// [Project.Start]).
+// project" for one with no subject: a session event of a project-scope
+// agent's own session (see [Project.Start]).
 func onSubject(subject string) string {
 	if subject == "" {
 		return "for the project"
@@ -416,7 +415,7 @@ func describe(e eventlog.Event, cut func(string) string) string {
 	case TypeSessionStarted:
 		var d SessionStarted
 		_ = e.DecodeData(&d)
-		s := fmt.Sprintf("%s started a session on **%s**", head, e.Subject)
+		s := fmt.Sprintf("%s started a session %s", head, onSubject(e.Subject))
 		if d.Cwd != "" {
 			s += ": " + cut(d.Cwd)
 		}
@@ -424,7 +423,7 @@ func describe(e eventlog.Event, cut func(string) string) string {
 	case TypeSessionTurnStarted:
 		var d SessionTurnStarted
 		_ = e.DecodeData(&d)
-		s := fmt.Sprintf("%s started a turn on **%s**", head, e.Subject)
+		s := fmt.Sprintf("%s started a turn %s", head, onSubject(e.Subject))
 		if d.Text != "" {
 			s += ": " + cut(cell(d.Text))
 		}
@@ -432,7 +431,7 @@ func describe(e eventlog.Event, cut func(string) string) string {
 	case TypeSessionPromptQueued:
 		var d SessionPromptQueued
 		_ = e.DecodeData(&d)
-		s := fmt.Sprintf("#%d %s a prompt was queued for %s on **%s**", e.Seq(), stamp(e.Time), actor, e.Subject)
+		s := fmt.Sprintf("#%d %s a prompt was queued for %s %s", e.Seq(), stamp(e.Time), actor, onSubject(e.Subject))
 		if d.Text != "" {
 			s += ": " + cut(cell(d.Text))
 		}
@@ -440,7 +439,7 @@ func describe(e eventlog.Event, cut func(string) string) string {
 	case TypeSessionStopped:
 		var d SessionStopped
 		_ = e.DecodeData(&d)
-		s := fmt.Sprintf("%s finished a turn on **%s**", head, e.Subject)
+		s := fmt.Sprintf("%s finished a turn %s", head, onSubject(e.Subject))
 		if d.MessageTail != "" {
 			s += ": " + cut(cell(d.MessageTail))
 		}
@@ -448,7 +447,7 @@ func describe(e eventlog.Event, cut func(string) string) string {
 	case TypeSessionEnded:
 		var d SessionEnded
 		_ = e.DecodeData(&d)
-		s := fmt.Sprintf("%s ended a session on **%s**", head, e.Subject)
+		s := fmt.Sprintf("%s ended a session %s", head, onSubject(e.Subject))
 		if d.Reason != "" {
 			s += " (" + cut(d.Reason) + ")"
 		}
@@ -456,7 +455,7 @@ func describe(e eventlog.Event, cut func(string) string) string {
 	case TypeSessionWaiting:
 		var d SessionWaiting
 		_ = e.DecodeData(&d)
-		s := fmt.Sprintf("%s waits for input on **%s**, in its own window", head, e.Subject)
+		s := fmt.Sprintf("%s waits for input %s, in its own window", head, onSubject(e.Subject))
 		if d.Message != "" {
 			s += ": " + cut(cell(d.Message))
 		}

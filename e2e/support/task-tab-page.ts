@@ -74,6 +74,19 @@ export class TaskTabPage {
     await expect(this.tab.locator('.history-entry').filter({ hasText: text })).not.toHaveCount(0);
   }
 
+  private creationLine(id: string) {
+    return this.tab.locator('.history-entry').filter({ hasText: new RegExp(`human created .*${id}(?!\\d)`) });
+  }
+
+  async expectHistoryLineNumberedOnce(id: string, sequence: number): Promise<void> {
+    await expect(this.creationLine(id)).toHaveText(new RegExp(`^#${sequence} (?!#)`));
+  }
+
+  async expectHistoryLineBoldId(id: string): Promise<void> {
+    await expect(this.creationLine(id).locator('strong')).toContainText(id);
+    await expect(this.creationLine(id)).not.toContainText('*');
+  }
+
   async expectMoveButtons(names: string[]): Promise<void> {
     await expect(this.tab.locator('.move-row:not(.answer-row) .move-btn')).toHaveText(names);
   }

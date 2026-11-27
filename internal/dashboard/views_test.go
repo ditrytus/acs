@@ -100,3 +100,19 @@ func TestStopTailCutInsideAFenceStillCloses(t *testing.T) {
 		t.Errorf("block = %q, want a closed fence", block)
 	}
 }
+
+func TestSummaryHTMLBoldsATaskIDAndNothingElse(t *testing.T) {
+	l := linker{prefix: "D", taskEmoji: func(string) (string, bool) { return "x", true }}
+	id := `<strong><a href="#task=D-1" class="task-link">x D-1</a></strong>`
+	cases := []struct{ summary, want string }{
+		{"created **D-1** Once", "created " + id + " Once"},
+		{"noted on **D-1**: (**x [y](https://e.com/a**)", "noted on " + id + `: (**x <a href="https://e.com/a**" target="_blank" rel="noopener noreferrer">y</a>`},
+		{"created **D-1** **urgent** fix", "created " + id + " **urgent** fix"},
+		{"started a turn for the project: `echo **x**`", "started a turn for the project: `echo **x**`"},
+	}
+	for _, c := range cases {
+		if line, _ := summaryHTML(c.summary, "", l); line != c.want {
+			t.Errorf("summaryHTML(%q) = %q, want %q", c.summary, line, c.want)
+		}
+	}
+}
