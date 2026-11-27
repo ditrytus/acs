@@ -10,7 +10,7 @@ changed.
 
 ## PLACEHOLDER_VERSION (2026-11-27) — ACS-265: the end-to-end suite passes under machine load
 
-The dashboard page now says how far it has drawn the log: `data-sequence` on `#live-status` holds that sequence, which the read endpoints send in `X-Acs-Sequence`. The page also drops a load that a newer load overtook, and loads again each time its stream connects. Every end-to-end step waits for it, every scenario that drives the fake cmux carries `@slow`, and the grouping page object reads positions inside one retrying poll.
+The dashboard page now says how far it has drawn the log: `data-sequence` on `#live-status` holds that sequence, which the read endpoints send in `X-Acs-Sequence`. The page also drops a load that a newer load overtook, and loads again each time its stream connects. Every end-to-end step waits for it, every scenario that drives the fake cmux carries `@slow`, and the grouping and dependency view page objects read positions inside one retrying poll.
 
 Adopt: nothing.
 

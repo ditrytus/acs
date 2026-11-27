@@ -508,8 +508,8 @@ async function fetchRead(url) {
   return { body: await res.json(), sequence: Number(res.headers.get("X-Acs-Sequence")) };
 }
 
-// showSequence says on the live status how far the page has drawn: it shows
-// every event up to this sequence.
+// showSequence says on the live status how far the page has drawn: the
+// answers it drew last hold every event up to this sequence.
 function showSequence(sequence) {
   document.getElementById("live-status").dataset.sequence = String(sequence);
 }
