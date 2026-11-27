@@ -22,7 +22,7 @@ Feature: The task tab
     Then the history line of the task's creation starts with its sequence number, once
     And the task's id in that line is bold text, with no asterisk around it
 
-  # A fake cmux starts the session, which is long by itself.
+  # The scenario is slow because a fake cmux starts a session.
   @slow
   Scenario: a session name in a history line is not a task link
     Given the project runs on a fake cmux

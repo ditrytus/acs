@@ -328,37 +328,62 @@ func matchBareURL(src string) (out string, n int, ok bool) {
 	return fmt.Sprintf(`<a href="%s" target="_blank" rel="noopener noreferrer">%s</a>`, url, url), n, true
 }
 
-// matchTaskID reports whether src opens a task ID of l's own prefix — the
-// prefix, a dash, then one or more digits — that stands as a word of its own
-// (see [joinsBefore] and [joinsAfter]), where prev is the byte before src, or
-// 0 for none, and that l.taskEmoji reports ok true for: if so, it returns the
-// ID, with its own emoji before it, rendered as an in-page link, and the
-// number of bytes of src it consumes. A syntactic task ID that l.taskEmoji
-// reports false for is not a match either, so the caller renders it as plain
-// text, byte by byte.
+// matchTaskID reports whether src opens a task ID of l's own prefix, or a
+// chain of them with one "/" between each two, that stands as a word of its
+// own (see [joinsBefore] and [joinsAfter]), where prev is the byte before src,
+// or 0 for none. A "/" between two task IDs joins neither, but what joins one
+// end of a chain, as in a path, joins all of it. If so, and l.taskEmoji
+// reports ok true for one of the IDs or more, it returns the chain, each such
+// ID with its own emoji before it, rendered as an in-page link, and the number
+// of bytes of src it consumes. Else the caller renders src as plain text, byte
+// by byte.
 func matchTaskID(src string, prev byte, l linker) (out string, n int, ok bool) {
-	if joinsBefore(prev) || !strings.HasPrefix(src, l.prefix) {
+	if joinsBefore(prev) {
 		return "", 0, false
 	}
-	rest := src[len(l.prefix):]
-	if !strings.HasPrefix(rest, "-") {
+	var ids []string
+	for next := 0; ; next = n + 1 {
+		size := taskIDLen(src[next:], l.prefix)
+		if size == 0 {
+			break
+		}
+		n = next + size
+		ids = append(ids, src[next:n])
+		if !strings.HasPrefix(src[n:], "/") {
+			break
+		}
+	}
+	if len(ids) == 0 || joinsAfter(src[n:]) {
 		return "", 0, false
 	}
-	rest = rest[1:]
-	digits := 0
-	for digits < len(rest) && rest[digits] >= '0' && rest[digits] <= '9' {
-		digits++
+	for i, id := range ids {
+		emoji, exists := l.taskEmoji(id)
+		if exists {
+			ids[i] = fmt.Sprintf(`<a href="#task=%s" class="task-link">%s %s</a>`, id, html.EscapeString(emoji), id)
+			ok = true
+		}
 	}
-	if digits == 0 || joinsAfter(rest[digits:]) {
+	if !ok {
 		return "", 0, false
 	}
-	total := len(l.prefix) + 1 + digits
-	id := src[:total]
-	emoji, exists := l.taskEmoji(id)
-	if !exists {
-		return "", 0, false
+	return strings.Join(ids, "/"), n, true
+}
+
+// taskIDLen returns the length of the task ID that s starts with — prefix, a
+// dash, then one or more digits — or 0 if s starts with none.
+func taskIDLen(s, prefix string) int {
+	digits, found := strings.CutPrefix(s, prefix+"-")
+	if !found {
+		return 0
 	}
-	return fmt.Sprintf(`<a href="#task=%s" class="task-link">%s %s</a>`, id, html.EscapeString(emoji), id), total, true
+	n := 0
+	for n < len(digits) && digits[n] >= '0' && digits[n] <= '9' {
+		n++
+	}
+	if n == 0 {
+		return 0
+	}
+	return len(prefix) + 1 + n
 }
 
 // isHTTPURL reports whether s starts with the only two URL schemes
