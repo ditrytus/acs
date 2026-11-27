@@ -40,6 +40,12 @@ export class DashboardPage {
       .toBeGreaterThanOrEqual(last);
   }
 
+  // drawnSequence is the sequence of the board up to which the page says it
+  // has drawn.
+  async drawnSequence(): Promise<number> {
+    return Number(await this.page.locator('#live-status').getAttribute('data-sequence'));
+  }
+
   // expectLive waits for the event stream, so that a change made after the
   // page opened reaches it.
   private async expectLive(): Promise<void> {

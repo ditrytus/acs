@@ -158,3 +158,7 @@ Then('the box titled {string} is at least as wide as its title', async ({ world 
 Then('its left gap equals its right gap within one pixel', async ({ world }) => {
   await world.grouping.expectEqualSideGaps(world.noted.get('box')!);
 });
+
+Given('the dashboard redraws without a pause', async ({ world }) => {
+  await world.dependencyView.redrawWithoutPause();
+});

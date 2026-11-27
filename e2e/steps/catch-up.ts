@@ -16,3 +16,8 @@ When('the dashboard has caught up with the board', async ({ world }) => {
 Then('the step ends at once', async ({ world }) => {
   expect(Number(world.noted.get(waited))).toBeLessThan(1000);
 });
+
+// One read with no retry: the wait before the step has to have done its work.
+Then('the page has drawn the last event of the board', async ({ world }) => {
+  expect(await world.dashboard.drawnSequence()).toBeGreaterThanOrEqual(await world.project.lastSequence());
+});

@@ -12,6 +12,13 @@ interface Pt {
   y: number;
 }
 
+// A Snapshot is the chips and the arrows of the dependency view at one moment.
+interface Snapshot {
+  chips: Record<string, Box>;
+  // arrows are the corners of each arrow, in the page's own coordinates.
+  arrows: { from: string; to: string; points: Pt[] }[];
+}
+
 const edgeTolerance = 2;
 
 // DependencyViewPage holds the selectors of the dependency view and of the
@@ -33,15 +40,67 @@ export class DependencyViewPage {
     return this.page.locator(`#dependency-edges path[data-from="${from}"][data-to="${to}"]`);
   }
 
-  private async box(taskId: string): Promise<Box> {
-    await expect(this.chip(taskId)).toBeVisible();
-    return (await this.chip(taskId).boundingBox())!;
+  // snapshot reads the chips and the arrows in one pass of the page, so that
+  // no redraw falls between two of the positions. It is null while the layout
+  // is not done.
+  private async snapshot(): Promise<Snapshot | null> {
+    return this.page.evaluate(() => {
+      if (!document.querySelector('#dependency-graph[data-layout="done"]')) return null;
+      const chips: Snapshot['chips'] = {};
+      for (const el of document.querySelectorAll<HTMLElement>('.chip[data-chip-id]')) {
+        const r = el.getBoundingClientRect();
+        if (r.width > 0 && r.height > 0 && el.checkVisibility({ visibilityProperty: true }))
+          chips[el.dataset.chipId!] = { x: r.x, y: r.y, width: r.width, height: r.height };
+      }
+      const arrows = [...document.querySelectorAll<SVGPathElement>('#dependency-edges path[data-from]')].map((path) => {
+        const svg = path.ownerSVGElement!.getBoundingClientRect();
+        const numbers = path.getAttribute('d')!.match(/-?\d+(\.\d+)?/g)!.map(Number);
+        const points: Pt[] = [];
+        for (let n = 0; n < numbers.length; n += 2) points.push({ x: svg.left + numbers[n], y: svg.top + numbers[n + 1] });
+        return { from: path.dataset.from!, to: path.dataset.to!, points };
+      });
+      return { chips, arrows };
+    });
+  }
+
+  // expectSnapshot retries until one snapshot of the page passes: fault says
+  // what is wrong with a snapshot, and "" says that nothing is.
+  private async expectSnapshot(fault: (snapshot: Snapshot) => string, timeout = 5000): Promise<void> {
+    await expect
+      .poll(
+        async () => {
+          const snapshot = await this.snapshot();
+          return snapshot ? fault(snapshot) : 'the layout is not done';
+        },
+        { timeout },
+      )
+      .toBe('');
+  }
+
+  // expectChips is expectSnapshot for a check of the places of some chips.
+  private async expectChips(ids: string[], fault: (boxes: Box[], snapshot: Snapshot) => string): Promise<void> {
+    await this.expectSnapshot((snapshot) => {
+      const missing = ids.find((id) => !snapshot.chips[id]);
+      return missing ? `the chip of ${missing} is not drawn` : fault(ids.map((id) => snapshot.chips[id]), snapshot);
+    });
   }
 
   // A layout is settled when the canvas says so; the chips and arrows are in
   // their places only then.
   private async settled(): Promise<void> {
     await expect(this.page.locator('#dependency-graph[data-layout="done"]')).toBeAttached();
+  }
+
+  // redrawWithoutPause loads the page again with a redraw of the graph every
+  // 120 ms, so that a position read in two steps meets a replaced chip.
+  async redrawWithoutPause(): Promise<void> {
+    await this.page.route('**/app.js', async (route) => {
+      const response = await route.fetch();
+      const body = (await response.text()) + '\nsetInterval(() => { if (state.tasks) redrawGraphArea(); }, 120);\n';
+      await route.fulfill({ response, body });
+    });
+    await this.page.reload();
+    await this.settled();
   }
 
   async expectDependencyView(): Promise<void> {
@@ -141,10 +200,7 @@ export class DependencyViewPage {
   }
 
   async expectLeftOf(left: string, right: string): Promise<void> {
-    await this.settled();
-    const a = await this.box(left);
-    const b = await this.box(right);
-    expect(a.x + a.width).toBeLessThan(b.x);
+    await this.expectChips([left, right], ([a, b]) => (a.x + a.width < b.x ? '' : `${left} is not entirely left of ${right}`));
   }
 
   async expectOrderedLeftToRight(ids: string[]): Promise<void> {
@@ -152,22 +208,9 @@ export class DependencyViewPage {
   }
 
   async expectRightEdgeRightOf(later: string, earlier: string): Promise<void> {
-    await this.settled();
-    const a = await this.box(later);
-    const b = await this.box(earlier);
-    expect(a.x + a.width).toBeGreaterThan(b.x + b.width);
-  }
-
-  // points are the corners of an arrow in the page's own coordinates.
-  private async points(arrow: Locator): Promise<Pt[]> {
-    await expect(arrow).toHaveCount(1);
-    return arrow.evaluate((path) => {
-      const svg = (path as unknown as SVGPathElement).ownerSVGElement!.getBoundingClientRect();
-      const numbers = path.getAttribute('d')!.match(/-?\d+(\.\d+)?/g)!.map(Number);
-      const out: { x: number; y: number }[] = [];
-      for (let n = 0; n < numbers.length; n += 2) out.push({ x: svg.left + numbers[n], y: svg.top + numbers[n + 1] });
-      return out;
-    });
+    await this.expectChips([later, earlier], ([a, b]) =>
+      a.x + a.width > b.x + b.width ? '' : `${later} does not end right of ${earlier}`,
+    );
   }
 
   private onEdge(point: Pt, box: Box, side: 'left' | 'right'): boolean {
@@ -176,24 +219,23 @@ export class DependencyViewPage {
   }
 
   async expectArrow(from: string, fromSide: 'left' | 'right', to: string, toSide: 'left' | 'right'): Promise<void> {
-    await this.settled();
-    const a = await this.box(from);
-    const b = await this.box(to);
-    const points = await this.points(this.arrow(from, to));
-    expect(this.onEdge(points[0], a, fromSide), `the arrow leaves the ${fromSide} edge of ${from}`).toBe(true);
-    expect(this.onEdge(points[points.length - 1], b, toSide), `the arrow lands on the ${toSide} edge of ${to}`).toBe(true);
+    await this.expectChips([from, to], ([a, b], { arrows }) => {
+      const found = arrows.filter((arrow) => arrow.from === from && arrow.to === to);
+      if (found.length !== 1) return `${found.length} arrows are drawn from ${from} to ${to}`;
+      const { points } = found[0];
+      if (!this.onEdge(points[0], a, fromSide)) return `the arrow does not leave the ${fromSide} edge of ${from}`;
+      return this.onEdge(points[points.length - 1], b, toSide) ? '' : `the arrow does not land on the ${toSide} edge of ${to}`;
+    });
   }
 
   async expectRightAngles(): Promise<void> {
-    await this.settled();
-    await expect(this.arrows().first()).toBeAttached();
-    for (const path of await this.arrows().all()) {
-      const points = await this.points(path);
-      for (let n = 1; n < points.length; n++) {
-        const flat = Math.abs(points[n].y - points[n - 1].y) < 0.5 || Math.abs(points[n].x - points[n - 1].x) < 0.5;
-        expect(flat, 'every segment is horizontal or vertical').toBe(true);
-      }
-    }
+    await this.expectSnapshot(({ arrows }) => {
+      if (arrows.length === 0) return 'no arrow is drawn';
+      const bent = arrows.some(({ points }) =>
+        points.some((p, n) => n > 0 && Math.abs(p.y - points[n - 1].y) >= 0.5 && Math.abs(p.x - points[n - 1].x) >= 0.5),
+      );
+      return bent ? 'a segment is neither horizontal nor vertical' : '';
+    });
   }
 
   async expectNoArrowTo(taskId: string): Promise<void> {
@@ -219,17 +261,13 @@ export class DependencyViewPage {
   }
 
   async expectRightOfWithArrow(later: string, earlier: string, timeout: number): Promise<void> {
-    await expect(this.chip(later)).toBeVisible({ timeout });
-    await expect
-      .poll(
-        async () => {
-          const a = await this.chip(earlier).boundingBox();
-          const b = await this.chip(later).boundingBox();
-          return a !== null && b !== null && b.x > a.x + a.width && (await this.arrow(earlier, later).count()) === 1;
-        },
-        { timeout },
-      )
-      .toBe(true);
+    await this.expectSnapshot(({ chips, arrows }) => {
+      const a = chips[earlier];
+      const b = chips[later];
+      if (!a || !b) return `the chip of ${a ? later : earlier} is not drawn`;
+      if (b.x <= a.x + a.width) return `${later} is not right of ${earlier}`;
+      return arrows.filter((arrow) => arrow.from === earlier && arrow.to === later).length === 1 ? '' : 'no arrow joins them';
+    }, timeout);
   }
 
   async expectStatusText(taskId: string, status: string, timeout: number): Promise<void> {
