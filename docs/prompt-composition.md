@@ -209,8 +209,12 @@ composed prompt's own SHA-256 hash.
   (the hash) and `ACS_PROMPT_FILE` (the prompt file's own path), and its
   `session.spawned` event records the hash too, as `prompt_hash`.
 - **Every `acs` command that runs with `ACS_PROMPT_HASH` set** recomposes
-  the prompt for the session's own role and its task's current status,
-  and compares the hash. If it differs, the command prints one line to
+  the prompt that a spawn would hand the session's role on its task now,
+  and compares the hash. When the role owns the task's current status,
+  that prompt holds the status of the task's own workflow only, so a
+  status that two workflows share does not make a session stale. When
+  the role does not own it, that prompt holds every status the role
+  owns. If it differs, the command prints one line to
   stderr — never stdout, and never a reason its own exit code changes —
   at most once every 10 minutes for that session, tracked in a small
   state file under `prompts/`:

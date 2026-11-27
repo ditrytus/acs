@@ -89,9 +89,9 @@ type TaskView struct {
 // Prompt is one of [PromptCurrent], [PromptAcked] or [PromptStale] — empty
 // for a session with no [SessionSpawned.PromptHash] at all: one a human
 // started by hand, or one a version of acs before the stale-prompt notice
-// recorded. [Project.TaskView] fills it in, and PromptHash and PromptSince
-// with it, by recomposing the prompt for Agent and the task's own current
-// status; [sessionViews] itself, which only reads events, cannot.
+// recorded. [Project.SessionViews] fills it in, by recomposing the prompt
+// that a spawn would hand Agent on the task now; [sessionViews] itself,
+// which only reads events, sets PromptHash and PromptSince only.
 // PromptHash is the session's own current reference: the most recent
 // session.prompt-acked event's NewHash for Agent, or the spawn record's own
 // PromptHash with none. PromptSince is when that reference was set.
@@ -213,15 +213,13 @@ func (p *Project) TaskView(s *State, t *Task, a *Actor) TaskView {
 		Links:          t.Links,
 		Labels:         t.Labels,
 		Emoji:          TaskEmoji(t.ID, t.Labels),
-		Sessions:       sessionViews(t),
+		Sessions:       p.SessionViews(t),
 		Body:           t.Body,
 		History:        historyViews(t.Events),
 	}
 	if base, ok := s.Tasks[t.StackedOn]; ok {
 		v.StackedOnBranch, v.StackedOnStatus = base.Branch, base.Status
 	}
-	p.applyHeartbeats(v.Sessions)
-	p.fillPromptStates(v.Sessions, t.Status)
 	if sv, ok := p.staleView(t, p.Log.Now()); ok {
 		v.Stale = &TaskStale{Since: sv.Since, Session: sv.Session}
 	}
@@ -259,15 +257,13 @@ func (p *Project) ProjectSessions(s *State) []SessionView {
 }
 
 // fillPromptStates sets each session's own [SessionView.Prompt], by
-// recomposing the prompt for its agent and status (the task's current one,
-// the same status every live session of it works in), and comparing the
-// result's hash to the session's own PromptHash, already resolved by
+// recomposing the prompt that a spawn would hand its agent on t now, and
+// comparing the result's hash to the session's own PromptHash, already resolved by
 // [sessionViews] from its spawn record and any session.prompt-acked event.
 // A session with no PromptHash at all (promptAgent left empty) is not
 // touched: nothing to check, per [Project.CheckStalePrompt]'s own rule.
-// composeCache avoids recomposing once per session of the same agent, since
-// every live session on one task shares the one current status.
-func (p *Project) fillPromptStates(sessions []SessionView, status string) {
+// composeCache avoids recomposing once per session of the same agent.
+func (p *Project) fillPromptStates(sessions []SessionView, t *Task) {
 	composeCache := map[string]string{}
 	for i := range sessions {
 		v := &sessions[i]
@@ -276,11 +272,11 @@ func (p *Project) fillPromptStates(sessions []SessionView, status string) {
 		}
 		hash, ok := composeCache[v.promptAgent]
 		if !ok {
-			current, err := p.ComposePrompt(v.promptAgent, status)
+			current, err := p.taskPromptParts(t, v.promptAgent)
 			if err != nil {
 				continue
 			}
-			hash = hashText(current.Text)
+			hash = hashText(joinParts(current))
 			composeCache[v.promptAgent] = hash
 		}
 		switch {

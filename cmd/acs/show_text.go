@@ -156,7 +156,7 @@ func showSessionsSection(p *board.Project, t *board.Task, paint painter) string 
 		if sess.ResumedFrom != "" {
 			state += ", resumed " + sess.ResumedFrom
 		}
-		fmt.Fprintf(&b, "session %s: %s %s (%s, %s)%s%s\n", sess.Agent, sess.Backend, sess.Ref, sess.Name, state, sessionPromptSuffix(p, t, sess), sessionActivitySuffix(p, views, sess))
+		fmt.Fprintf(&b, "session %s: %s %s (%s, %s)%s%s\n", sess.Agent, sess.Backend, sess.Ref, sess.Name, state, sessionPromptSuffix(views, sess), sessionActivitySuffix(p, views, sess))
 	}
 	if !t.WaitingSince.IsZero() {
 		fmt.Fprintf(&b, "waits for input in its window, since %s: %s\n", t.WaitingSince.UTC().Format("2006-01-02 15:04Z"), t.WaitingMessage)
@@ -191,27 +191,22 @@ func sessionActivitySuffix(p *board.Project, views []board.SessionView, sess boa
 	return ""
 }
 
-// sessionPromptSuffix returns ", prompt: current|acked|stale" for a session
-// that has a [board.Session.ReferenceHash] to compare against — recomposed
-// for sess's own agent and t's current status, the same comparison
-// [board.Project.CheckStalePrompt] makes — or "" for one that has none: a
-// session a human started by hand, or one from before this feature.
-func sessionPromptSuffix(p *board.Project, t *board.Task, sess board.Session) string {
+// sessionPromptSuffix returns ", prompt: current|acked|stale" for the
+// session that sess records, as views marks its [board.SessionView.Prompt],
+// or "" for one with no prompt reference: a session that a human started by
+// hand, or one from before the stale-prompt notice.
+func sessionPromptSuffix(views []board.SessionView, sess board.Session) string {
 	ref, ok := sess.ReferenceHash()
 	if !ok {
 		return ""
 	}
-	current, err := p.ComposePrompt(sess.Agent, t.Status)
-	if err != nil {
-		return ""
+	for _, v := range views {
+		if v.Agent != sess.Agent || v.Backend != sess.Backend || v.Ref != sess.Ref || v.PromptHash != ref || v.Prompt == "" {
+			continue
+		}
+		return ", prompt: " + v.Prompt
 	}
-	if board.PromptHash(current.Text) != ref {
-		return ", prompt: stale"
-	}
-	if sess.AckedHash != "" {
-		return ", prompt: acked"
-	}
-	return ", prompt: current"
+	return ""
 }
 
 // showBodySection is the task's own body text, with a blank line before

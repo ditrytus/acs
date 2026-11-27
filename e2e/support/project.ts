@@ -202,6 +202,12 @@ export class Project {
     return execFileAsync(acsBinary, ['-C', this.dir, ...args], { env });
   }
 
+  // acsWithEnv runs acs with the given variables set, as a session whose
+  // launcher script exports them does.
+  async acsWithEnv(exported: Record<string, string>, ...args: string[]): Promise<CliResult> {
+    return execFileAsync(acsBinary, ['-C', this.dir, ...args], { env: { ...this.env(), ...exported } });
+  }
+
   // makeSendBackCloseSessions makes the send-back of the sessions workflow
   // close the task's sessions before it spawns, and lets the reviewer run it.
   async makeSendBackCloseSessions(): Promise<void> {
