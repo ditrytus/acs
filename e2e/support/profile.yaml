@@ -52,6 +52,7 @@ workflows:
       in-development: {category: active, owner: developer, instance: reuse}
       in-review:      {category: active, owner: reviewer, instance: reuse}
       rollout:        {category: active, owner: deployer, instance: new}
+      awaiting-decision: {category: frozen, interrupt: decision}
       done:           {category: done,   final: true}
     transitions:
       start:     {from: new, to: in-development, restrict: [coordinator, human], actions: [agent.spawn]}
