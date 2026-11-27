@@ -87,6 +87,22 @@ export class TaskTabPage {
     await expect(this.creationLine(id)).not.toContainText('*');
   }
 
+  private get spawnLine() {
+    return this.tab.locator('.history-entry').filter({ hasText: "spawned developer's session on" });
+  }
+
+  async expectSpawnLineNamesSession(name: string): Promise<void> {
+    await expect(this.spawnLine).toContainText(`: ${name} on cmux`);
+    await expect(this.spawnLine.locator('a').filter({ hasText: name })).toHaveCount(0);
+  }
+
+  async expectSpawnLineLinks(id: string, word: string): Promise<void> {
+    const link = this.spawnLine.locator('a.task-link');
+    await expect(link).toHaveCount(1);
+    await expect(link).toContainText(id);
+    await expect(this.spawnLine).toContainText(new RegExp(` ${word} \\S+ ${id}: acs-`));
+  }
+
   async expectMoveButtons(names: string[]): Promise<void> {
     await expect(this.tab.locator('.move-row:not(.answer-row) .move-btn')).toHaveText(names);
   }

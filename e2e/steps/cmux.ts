@@ -80,6 +80,10 @@ Given('a fixture project with the e2e profile, backend cmux and a fake cmux', as
   await world.project.useFakeCmux();
 });
 
+Given('the project starts its sessions on a fake cmux', async ({ world }) => {
+  await world.project.useFakeCmux();
+});
+
 Given("the project's emoji is {word}", async ({ world }, emoji: string) => {
   expect(emoji).toBe(projectEmoji);
 });
