@@ -221,8 +221,8 @@ func (s *Server) handleStream(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "streaming is not supported", http.StatusInternalServerError)
 		return
 	}
-	// The client takes the answer as "events reach me now", so it subscribes
-	// first.
+	// A client takes the answer to mean that events reach it from now on, so
+	// the server subscribes it before it answers.
 	ch, cancel := s.hub.subscribe()
 	defer cancel()
 
