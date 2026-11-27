@@ -8,6 +8,12 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-11-27) — ACS-277: the dashboard links a task id only when it stands as a word of its own
+
+Fixed: the dashboard no longer turns a task id inside a session name or a path into a task link; a copied name or path is the real one.
+
+Adopt: nothing.
+
 ## PLACEHOLDER_VERSION (2026-11-26) — ACS-273: the dashboard's history shows a line's number once and the task id in bold, and a project session's turn says for the project
 
 Fixed: the dashboard's task history and event panel show each line's number once and the task id in bold, not between asterisks; a project session's started session, started turn, queued prompt, finished turn, ended session and waiting lines say "for the project" instead of `on ****`, in `acs log` and on the dashboard.

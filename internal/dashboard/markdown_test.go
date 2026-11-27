@@ -2,6 +2,7 @@ package dashboard
 
 import (
 	"encoding/json"
+	"html"
 	"regexp"
 	"strings"
 	"testing"
@@ -186,6 +187,50 @@ func TestLinkify(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			if got := linkify(c.src, c.l); got != c.want {
 				t.Errorf("linkify(%q) = %q, want %q", c.src, got, c.want)
+			}
+		})
+	}
+}
+
+// TestLinkifyLinksOnlyATaskIDThatStandsAlone checks that an ID joined to its
+// neighbour, as in a session name or a path, stays text.
+func TestLinkifyLinksOnlyATaskIDThatStandsAlone(t *testing.T) {
+	l := linker{prefix: "E", taskEmoji: func(id string) (string, bool) {
+		return "🐶", id == "E-2"
+	}}
+	const link = `<a href="#task=E-2" class="task-link">🐶 E-2</a>`
+	cases := []struct {
+		src    string
+		linked bool
+	}{
+		{"E-2", true},
+		{"on E-2: done", true},
+		{"see (E-2) now", true},
+		{"**E-2**", true},
+		{`"E-2" moved`, true},
+		{"“E-2” moved", true},
+		{"after E-2.", true},
+		{"E-2. Then more", true},
+		{"E-2...", true},
+		{"acs-fx-E-2-developer", false},
+		{"/tmp/x/E-2", false},
+		{"E-2/notes", false},
+		{"read E-2.md", false},
+		{"E-2_old", false},
+		{"x_E-2", false},
+		{"x.E-2", false},
+		{"~E-2", false},
+		{"E-2-developer", false},
+		{"fx-E-2", false},
+	}
+	for _, c := range cases {
+		t.Run(c.src, func(t *testing.T) {
+			want := html.EscapeString(c.src)
+			if c.linked {
+				want = strings.Replace(want, "E-2", link, 1)
+			}
+			if got := linkify(c.src, l); got != want {
+				t.Errorf("linkify(%q) = %q, want %q", c.src, got, want)
 			}
 		})
 	}
