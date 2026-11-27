@@ -22,6 +22,22 @@ Feature: The task tab
     Then the history line of the task's creation starts with its sequence number, once
     And the task's id in that line is bold text, with no asterisk around it
 
+  # The scenario is slow because a fake cmux starts a session.
+  @slow
+  Scenario: a session name in a history line is not a task link
+    Given the project runs on a fake cmux
+    And a task "Named" in in-development with a developer session that is alive
+    When the human selects the task
+    Then the history line for the developer's spawn shows the session name as one piece of text, with no link and no emoji inside it
+    And the same line links the task id that follows "on"
+
+  Scenario: two task ids joined by a slash both link
+    Given a task "First" in new
+    And a task "Second" in new
+    And the human notes both ids joined by a slash on "First"
+    When the human selects "First"
+    Then the note's history line links each of the two ids
+
   Scenario: the event panel shows a task id in bold
     Given a task "Panel" in new
     Then the event panel's line for the task's creation shows its id in bold, with no asterisk around it

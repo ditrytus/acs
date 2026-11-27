@@ -1,6 +1,7 @@
 import { expect } from '@playwright/test';
 import { Given, When, Then } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
+import { projectName } from '../support/project.ts';
 
 const humanParagraph = 'Check the colour before Friday.';
 const bodyHeading = 'body heading';
@@ -124,6 +125,25 @@ Then("the history lists the task's creation by human", async ({ world }) => {
 Then("the history line of the task's creation starts with its sequence number, once", async ({ world }) => {
   const created = (await world.project.show(world.current)).history!.find((e) => e.type === 'task.created')!;
   await world.taskTab.expectHistoryLineNumberedOnce(world.current, created.sequence);
+});
+
+Then(
+  "the history line for the developer's spawn shows the session name as one piece of text, with no link and no emoji inside it",
+  async ({ world }) => {
+    await world.taskTab.expectSpawnLineNamesSession(`acs-${projectName}-${world.current}-developer`);
+  },
+);
+
+Then('the same line links the task id that follows {string}', async ({ world }, word: string) => {
+  await world.taskTab.expectSpawnLineLinks(world.current, word);
+});
+
+Given('the human notes both ids joined by a slash on {string}', async ({ world }, title: string) => {
+  await world.project.acs('note', world.tasks.get(title)!, [...world.tasks.values()].join('/'));
+});
+
+Then("the note's history line links each of the two ids", async ({ world }) => {
+  await world.taskTab.expectNoteLineLinks([...world.tasks.values()]);
 });
 
 Then("the task's id in that line is bold text, with no asterisk around it", async ({ world }) => {

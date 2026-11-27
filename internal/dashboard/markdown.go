@@ -249,29 +249,30 @@ func newLinker(p *board.Project, st *board.State) linker {
 func linkify(src string, l linker) string {
 	var b strings.Builder
 	boundary := true // true at the start of src, and right after any link
+	var prev byte    // the byte before src; 0 at its start and after any link
 	for len(src) > 0 {
 		if out, n, ok := matchMarkdownLink(src); ok {
 			b.WriteString(out)
 			src = src[n:]
-			boundary = true
+			boundary, prev = true, 0
 			continue
 		}
 		if out, n, ok := matchBareURL(src); ok {
 			b.WriteString(out)
 			src = src[n:]
-			boundary = true
+			boundary, prev = true, 0
 			continue
 		}
 		if boundary && l.prefix != "" {
-			if out, n, ok := matchTaskID(src, l); ok {
+			if out, n, ok := matchTaskID(src, prev, l); ok {
 				b.WriteString(out)
 				src = src[n:]
-				boundary = true
+				boundary, prev = true, 0
 				continue
 			}
 		}
 		b.WriteString(html.EscapeString(src[:1]))
-		boundary = !isWordByte(src[0])
+		boundary, prev = !isWordByte(src[0]), src[0]
 		src = src[1:]
 	}
 	return b.String()
@@ -327,36 +328,62 @@ func matchBareURL(src string) (out string, n int, ok bool) {
 	return fmt.Sprintf(`<a href="%s" target="_blank" rel="noopener noreferrer">%s</a>`, url, url), n, true
 }
 
-// matchTaskID reports whether src opens a task ID of l's own prefix — the
-// prefix, a dash, then one or more digits, on a word boundary on both sides
-// — that l.taskEmoji reports ok true for: if so, it returns the ID, with
-// its own emoji before it (ACS-126), rendered as an in-page link, and the
-// number of bytes of src it consumes. A syntactic task ID that l.taskEmoji
-// reports false for is not a match either, so the caller renders it as
-// plain text, byte by byte.
-func matchTaskID(src string, l linker) (out string, n int, ok bool) {
-	if !strings.HasPrefix(src, l.prefix) {
+// matchTaskID reports whether src opens a task ID of l's own prefix, or a
+// chain of them with one "/" between each two, that stands as a word of its
+// own (see [joinsBefore] and [joinsAfter]), where prev is the byte before src,
+// or 0 for none. A "/" between two task IDs joins neither, but what joins one
+// end of a chain, as in a path, joins all of it. If so, and l.taskEmoji
+// reports ok true for one of the IDs or more, it returns the chain, each such
+// ID with its own emoji before it, rendered as an in-page link, and the number
+// of bytes of src it consumes. Else the caller renders src as plain text, byte
+// by byte.
+func matchTaskID(src string, prev byte, l linker) (out string, n int, ok bool) {
+	if joinsBefore(prev) {
 		return "", 0, false
 	}
-	rest := src[len(l.prefix):]
-	if !strings.HasPrefix(rest, "-") {
+	var ids []string
+	for next := 0; ; next = n + 1 {
+		size := taskIDLen(src[next:], l.prefix)
+		if size == 0 {
+			break
+		}
+		n = next + size
+		ids = append(ids, src[next:n])
+		if !strings.HasPrefix(src[n:], "/") {
+			break
+		}
+	}
+	if len(ids) == 0 || joinsAfter(src[n:]) {
 		return "", 0, false
 	}
-	rest = rest[1:]
-	digits := 0
-	for digits < len(rest) && rest[digits] >= '0' && rest[digits] <= '9' {
-		digits++
+	for i, id := range ids {
+		emoji, exists := l.taskEmoji(id)
+		if exists {
+			ids[i] = fmt.Sprintf(`<a href="#task=%s" class="task-link">%s %s</a>`, id, html.EscapeString(emoji), id)
+			ok = true
+		}
 	}
-	if digits == 0 || (digits < len(rest) && isWordByte(rest[digits])) {
+	if !ok {
 		return "", 0, false
 	}
-	total := len(l.prefix) + 1 + digits
-	id := src[:total]
-	emoji, exists := l.taskEmoji(id)
-	if !exists {
-		return "", 0, false
+	return strings.Join(ids, "/"), n, true
+}
+
+// taskIDLen returns the length of the task ID that s starts with — prefix, a
+// dash, then one or more digits — or 0 if s starts with none.
+func taskIDLen(s, prefix string) int {
+	digits, found := strings.CutPrefix(s, prefix+"-")
+	if !found {
+		return 0
 	}
-	return fmt.Sprintf(`<a href="#task=%s" class="task-link">%s %s</a>`, id, html.EscapeString(emoji), id), total, true
+	n := 0
+	for n < len(digits) && digits[n] >= '0' && digits[n] <= '9' {
+		n++
+	}
+	if n == 0 {
+		return 0
+	}
+	return len(prefix) + 1 + n
 }
 
 // isHTTPURL reports whether s starts with the only two URL schemes
@@ -386,9 +413,28 @@ func isURLStopByte(b byte) bool {
 	return false
 }
 
-// isWordByte reports whether b is a letter, a digit or an underscore: the
-// boundary [matchTaskID] requires on both sides of a task ID, so "ACS-97"
-// inside "XACS-97" or "ACS-970" never matches.
+// isWordByte reports whether b is a letter, a digit or an underscore.
 func isWordByte(b byte) bool {
 	return b == '_' || ('a' <= b && b <= 'z') || ('A' <= b && b <= 'Z') || ('0' <= b && b <= '9')
+}
+
+// joinsBefore reports whether prev, the byte before a task ID, makes the ID a
+// part of a longer word, such as a session name or a path: prev is a letter, a
+// digit, "_", "-", "/", "." or "~".
+func joinsBefore(prev byte) bool {
+	return isWordByte(prev) || prev == '-' || prev == '/' || prev == '.' || prev == '~'
+}
+
+// joinsAfter reports whether after, the text that follows a task ID, makes the
+// ID a part of a longer word: after starts with a letter, a digit, "_", "-" or
+// "/", or with a "." that a letter, a digit or "_" follows, as in a file name.
+// A "." that ends a sentence does not join.
+func joinsAfter(after string) bool {
+	if after == "" {
+		return false
+	}
+	if after[0] == '.' {
+		return len(after) > 1 && isWordByte(after[1])
+	}
+	return isWordByte(after[0]) || after[0] == '-' || after[0] == '/'
 }

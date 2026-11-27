@@ -87,6 +87,29 @@ export class TaskTabPage {
     await expect(this.creationLine(id)).not.toContainText('*');
   }
 
+  private get spawnLine() {
+    return this.tab.locator('.history-entry').filter({ hasText: "spawned developer's session on" });
+  }
+
+  async expectSpawnLineNamesSession(name: string): Promise<void> {
+    await expect(this.spawnLine).toContainText(`: ${name} on cmux`);
+    // The name in the markup as it is in the text: no element splits it.
+    expect(await this.spawnLine.innerHTML()).toContain(`: ${name} on cmux`);
+  }
+
+  async expectSpawnLineLinks(id: string, word: string): Promise<void> {
+    const link = this.spawnLine.locator('a.task-link');
+    await expect(link).toHaveCount(1);
+    await expect(link).toContainText(id);
+    await expect(this.spawnLine).toContainText(new RegExp(` ${word} \\S+ ${id}: acs-`));
+  }
+
+  async expectNoteLineLinks(ids: string[]): Promise<void> {
+    const line = this.tab.locator('.history-entry').filter({ hasText: 'human noted on' });
+    // The first link is the id of the task that the note is on.
+    await expect(line.locator('a.task-link')).toHaveText([ids[0], ...ids].map((id) => new RegExp(` ${id}$`)));
+  }
+
   async expectMoveButtons(names: string[]): Promise<void> {
     await expect(this.tab.locator('.move-row:not(.answer-row) .move-btn')).toHaveText(names);
   }
