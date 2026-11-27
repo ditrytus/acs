@@ -123,5 +123,5 @@ Then('the five texts are the same', async ({ world }) => {
 
 Then('the workflow sections come in the order of the workflow names', async ({ world }) => {
   const named = [...printed.get(world)![0].matchAll(/^### awaiting-decision \((.+)\)$/gm)].flatMap((heading) => heading[1].split(', '));
-  expect(named).toEqual([...extraWorkflows, 'delivery'].sort());
+  expect(named).toEqual([...extraWorkflows, 'delivery', 'sessions'].sort());
 });

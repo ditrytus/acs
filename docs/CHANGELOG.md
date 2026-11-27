@@ -8,6 +8,12 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-11-27) — ACS-274: a session is compared with the status it was spawned into after its task moves on
+
+Fixed: a session no longer reads stale when its task moves to a status its role does not own, or waits in an interrupt; it is compared with the status it was spawned into. A resumed session gets that status's prompt, not every status of its role. A session that acknowledged under the old rule gets one more notice, and one `acs prompt --ack` clears it.
+
+Adopt: nothing.
+
 ## PLACEHOLDER_VERSION (2026-11-26) — ACS-272: a session spawned into a status that two workflows share is not marked stale at its start
 
 Fixed: a session spawned into a status that two workflows share is no longer marked stale at its start. The stale check, `acs show`, `acs prompt --diff` and `acs prompt --ack` compare against the prompt that a spawn hands the session. A session that acknowledged under the old rule gets one more notice, and one `acs prompt --ack` clears it.

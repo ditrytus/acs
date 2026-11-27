@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/ditrytus/acs/internal/eventlog"
@@ -420,6 +421,9 @@ type SessionClosed struct {
 // most recent session.prompt-acked event that names this session's agent,
 // empty until `acs prompt --ack` runs once; while it is empty, PromptHash
 // is the session's own reference for comparison, and AckedHash afterward.
+// SpawnStatus is the status of the task that the session was spawned into:
+// the destination of the move or the answer whose agent.spawn started it,
+// and otherwise the status of the task at its session.spawned event.
 type Session struct {
 	Agent      string
 	Name       string
@@ -435,6 +439,40 @@ type Session struct {
 	// set when acs resumed a dead session, "" for a session that started
 	// fresh.
 	ResumedFrom string
+
+	SpawnStatus string
+
+	// The log records a session.spawned event before the move that spawns
+	// the session. unsettled is true until the task's next status change,
+	// and actionAt is the time of the agent.spawn event of this session,
+	// which the status change of the same append shares. adopted marks a
+	// session that the log first knew when agent.spawn found it.
+	unsettled bool
+	adopted   bool
+	actionAt  time.Time
+}
+
+// spawnActionRan notes which unsettled session the agent.spawn event d,
+// recorded at at, is about.
+func (t *Task) spawnActionRan(d ActionRan, at time.Time) {
+	found := d.Spawned == "found" || d.Spawned == "found and woken" || strings.HasPrefix(d.Spawned, "found, ")
+	for i := range t.Sessions {
+		if s := &t.Sessions[i]; s.unsettled && s.Ref == d.SpawnRef && (!found || s.adopted) {
+			s.actionAt = at
+		}
+	}
+}
+
+// settleSpawnStatus gives to, the destination of a status change recorded at
+// at, to each session whose agent.spawn belongs to that change.
+func (t *Task) settleSpawnStatus(to string, at time.Time) {
+	for i := range t.Sessions {
+		s := &t.Sessions[i]
+		if s.unsettled && s.actionAt.Equal(at) {
+			s.SpawnStatus = to
+		}
+		s.unsettled, s.adopted, s.actionAt = false, false, time.Time{}
+	}
 }
 
 // resumedFrom returns the harness session ID that d continues, "" for a
@@ -857,6 +895,7 @@ func (s *State) apply(e eventlog.Event) error {
 			return fmt.Errorf("task %s is in %s, not %s", t.ID, t.Status, d.From)
 		}
 		t.Status, t.Since, t.SinceSeq = d.To, e.Time, e.Seq()
+		t.settleSpawnStatus(d.To, e.Time)
 		if OpensStay(t.StayStatus, d.To, d.Transition) {
 			t.StayStatus, t.StayCount = d.To, t.StayCount+1
 		}
@@ -893,6 +932,7 @@ func (s *State) apply(e eventlog.Event) error {
 			return fmt.Errorf("task %s is in %s, not %s", t.ID, t.Status, d.From)
 		}
 		t.Status, t.Since, t.SinceSeq = d.To, e.Time, e.Seq()
+		t.settleSpawnStatus(d.To, e.Time)
 		t.ReturnTo, t.WaitingOn = d.From, d.BlockedBy
 		t.Deferred = nil
 		t.Approvals = map[string]*taskApproval{}
@@ -914,6 +954,7 @@ func (s *State) apply(e eventlog.Event) error {
 			return fmt.Errorf("task %s is in %s, not %s", t.ID, t.Status, d.From)
 		}
 		t.Status, t.Since, t.SinceSeq = d.To, e.Time, e.Seq()
+		t.settleSpawnStatus(d.To, e.Time)
 		t.ReturnTo, t.WaitingOn = "", ""
 		t.Deferred = nil
 		t.Approvals = map[string]*taskApproval{}
@@ -1044,6 +1085,9 @@ func (s *State) apply(e eventlog.Event) error {
 			return err
 		}
 		applyActionResult(t, d)
+		if d.Action == "agent.spawn" && d.SpawnRef != "" {
+			t.spawnActionRan(d, e.Time)
+		}
 		t.Events = append(t.Events, e)
 	case TypeTaskLinked:
 		var d TaskLinked
@@ -1093,7 +1137,10 @@ func (s *State) apply(e eventlog.Event) error {
 			}
 		}
 		if !updated {
-			t.Sessions = append(t.Sessions, Session{Agent: d.Agent, Name: d.Name, Backend: d.Backend, Ref: d.Ref, PromptHash: d.PromptHash, ResumedFrom: resumedFrom(d)})
+			t.Sessions = append(t.Sessions, Session{
+				Agent: d.Agent, Name: d.Name, Backend: d.Backend, Ref: d.Ref, PromptHash: d.PromptHash,
+				ResumedFrom: resumedFrom(d), SpawnStatus: t.Status, unsettled: true, adopted: d.Reused,
+			})
 		}
 		t.Events = append(t.Events, e)
 	case TypeSessionPromptAcked:

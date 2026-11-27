@@ -498,3 +498,162 @@ func TestPromptAckDoesNothingInASharedStatus(t *testing.T) {
 		t.Error("PromptAck = true, want false: nothing changed")
 	}
 }
+
+// movingOnProfileYAML has a developer status that a move with agent.spawn
+// enters, a reviewer status after it, and an interrupt.
+const movingOnProfileYAML = `
+profile: moving-on-test
+agents:
+  coordinator: {model: opus, scope: project}
+  developer: {model: sonnet}
+  reviewer: {model: sonnet}
+task_types: {feature: delivery}
+workflows:
+  delivery:
+    statuses:
+      new:               {category: todo,   owner: coordinator}
+      in-progress:       {category: active, owner: developer, instance: reuse}
+      in-review:         {category: active, owner: reviewer, instance: reuse}
+      awaiting-decision: {category: frozen, interrupt: decision}
+      done:              {category: done,   final: true}
+    transitions:
+      - {from: new, to: in-progress, restrict: coordinator, actions: [agent.spawn]}
+      - {from: in-progress, to: in-review, restrict: developer, actions: [agent.spawn]}
+      - {from: in-review, to: done, restrict: coordinator}
+`
+
+// spawnByMove makes a project from [movingOnProfileYAML] and starts a task
+// with the move that spawns its developer session, so that the log records
+// the session before the move, as a real board does. It returns the task's
+// ID, the session's environment and the profile's directory.
+func spawnByMove(t *testing.T) (p *Project, id string, getenv func(string) string, dir string) {
+	t.Helper()
+	dir = t.TempDir()
+	path := filepath.Join(dir, "profile.yaml")
+	writeText(t, path, movingOnProfileYAML)
+	writeText(t, filepath.Join(dir, "agents", "developer.md"), "developer prose\n")
+	writeText(t, filepath.Join(dir, "agents", "reviewer.md"), "reviewer prose\n")
+	writeText(t, filepath.Join(dir, "notes", "in-progress", "developer.md"), "note v1\n")
+	p = newProject(t, path)
+	b := &fakeBackend{name: "fake", startRef: "workspace:1"}
+	p.spawnBackend = b
+
+	task := mustCreate(t, p, "work")
+	mustMove(t, p, coordinator, task.ID, "in-progress")
+	env := b.startPlan.Env
+	return p, task.ID, func(key string) string { return env[key] }, dir
+}
+
+// wantCurrent fails t unless the session that getenv describes has no
+// notice, no diff, nothing to acknowledge, and is marked current.
+func wantCurrent(t *testing.T, p *Project, id string, getenv func(string) string) {
+	t.Helper()
+	if n := p.CheckStalePrompt(getenv, time.Now()); n.Stale {
+		t.Errorf("CheckStalePrompt = %+v, want nothing stale", n)
+	}
+	diff, err := p.PromptDiff(getenv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if diff != "" {
+		t.Errorf("PromptDiff = %q, want empty", diff)
+	}
+	acked, err := p.PromptAck(developer, getenv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if acked {
+		t.Error("PromptAck = true, want false: nothing changed")
+	}
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	task, err := s.Task(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, v := range p.TaskView(s, task, nil).Sessions {
+		if v.Agent == "developer" && v.Prompt != PromptCurrent {
+			t.Errorf("developer session Prompt = %q, want %q", v.Prompt, PromptCurrent)
+		}
+	}
+}
+
+// TestSessionStaysCurrentWhenItsTaskMovesToAnotherRole proves that a
+// developer session is not stale once its task waits for a reviewer.
+func TestSessionStaysCurrentWhenItsTaskMovesToAnotherRole(t *testing.T) {
+	p, id, getenv, _ := spawnByMove(t)
+	mustMove(t, p, developer, id, "in-review")
+
+	wantCurrent(t, p, id, getenv)
+}
+
+// TestSessionStaysCurrentThroughAnInterrupt proves the same for a task that
+// waits on a question and then returns.
+func TestSessionStaysCurrentThroughAnInterrupt(t *testing.T) {
+	p, id, getenv, _ := spawnByMove(t)
+	mustAsk(t, p, developer, id, "which colour?")
+	wantCurrent(t, p, id, getenv)
+
+	if _, err := p.AnswerTask(human, id, "blue"); err != nil {
+		t.Fatal(err)
+	}
+	wantCurrent(t, p, id, getenv)
+}
+
+// TestSpawnStatusProseChangeReachesASessionWhileItsTaskIsAway proves that
+// the comparison still covers the status the session was spawned into.
+func TestSpawnStatusProseChangeReachesASessionWhileItsTaskIsAway(t *testing.T) {
+	p, id, getenv, dir := spawnByMove(t)
+	mustMove(t, p, developer, id, "in-review")
+
+	writeText(t, filepath.Join(dir, "notes", "in-progress", "developer.md"), "note v2, changed\n")
+
+	if n := p.CheckStalePrompt(getenv, time.Now()); !n.Stale {
+		t.Fatal("CheckStalePrompt did not notice the note of the spawn status changed")
+	}
+	diff, err := p.PromptDiff(getenv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(diff, "note v2, changed") {
+		t.Errorf("PromptDiff = %q, want the changed note", diff)
+	}
+	acked, err := p.PromptAck(developer, getenv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !acked {
+		t.Error("PromptAck = false, want true")
+	}
+}
+
+// TestResumedSessionKeepsTheStatusItWasSpawnedInto proves that a session
+// that acs up resumes while its task is with another role gets the prompt of
+// its own status, and stays current.
+func TestResumedSessionKeepsTheStatusItWasSpawnedInto(t *testing.T) {
+	p, id, getenv, _ := spawnByMove(t)
+	mustMove(t, p, developer, id, "in-review")
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	task, err := s.Task(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	plan, err := p.planTaskSession(task, "developer", t.TempDir(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plan.PromptHash != getenv("ACS_PROMPT_HASH") {
+		t.Errorf("resumed prompt = %q, want the prompt of the spawn", plan.PromptText)
+	}
+	if err := p.recordSessionSpawned(developer, id, plan, SpawnResult{Backend: "fake", Ref: "workspace:9", Resumed: true}); err != nil {
+		t.Fatal(err)
+	}
+
+	wantCurrent(t, p, id, envFromPlan(plan))
+}

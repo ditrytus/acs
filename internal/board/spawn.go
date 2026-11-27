@@ -240,7 +240,7 @@ func (p *Project) PlanSpawn(t *Task, cwd, permissionMode string) (SpawnPlan, err
 // planTaskSession is [Project.PlanSpawn] for the task-scope agent type
 // name, which owns the current status of t or, for [Project.Up], owned an
 // earlier one. A type that does not own the status gets the prompt of the
-// statuses that it owns.
+// status that its session was spawned into.
 func (p *Project) planTaskSession(t *Task, name, cwd, permissionMode string) (SpawnPlan, error) {
 	if cwd == "" {
 		return SpawnPlan{}, errors.New("spawn needs a working directory: the task's worktree")

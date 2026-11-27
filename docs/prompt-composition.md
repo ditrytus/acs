@@ -213,8 +213,10 @@ composed prompt's own SHA-256 hash.
   and compares the hash. When the role owns the task's current status,
   that prompt holds the status of the task's own workflow only, so a
   status that two workflows share does not make a session stale. When
-  the role does not own it, that prompt holds every status the role
-  owns. If it differs, the command prints one line to
+  the role does not own it, such as after a hand-over or while the task
+  waits on a question, that prompt holds the status that the session was
+  spawned into, in the task's workflow. A session that `acs up` resumes
+  at that time gets the same prompt. If it differs, the command prints one line to
   stderr — never stdout, and never a reason its own exit code changes —
   at most once every 10 minutes for that session, tracked in a small
   state file under `prompts/`:
