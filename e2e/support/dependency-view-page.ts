@@ -32,10 +32,6 @@ export class DependencyViewPage {
     return this.page.locator(`.chip[data-chip-id="${taskId}"]`);
   }
 
-  private arrows(): Locator {
-    return this.page.locator('#dependency-edges path[data-from]');
-  }
-
   private arrow(from: string, to: string): Locator {
     return this.page.locator(`#dependency-edges path[data-from="${from}"][data-to="${to}"]`);
   }
