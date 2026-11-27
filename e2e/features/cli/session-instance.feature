@@ -37,6 +37,8 @@ Feature: A status with instance new gets a fresh session on every entry
     Then the reviewer's tab was neither asked nor closed
     And a deployer session with a new tab is started for the task
 
+  # The wait for a turn that never starts, with its one retry, is long by itself.
+  @slow
   Scenario: a handoff request that starts no turn ends the wait at once
     Given a task "Silent" in in-development with a developer session that is alive
     When the human runs acs spawn on it with --force-new and --handoff-timeout 2m
