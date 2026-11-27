@@ -420,11 +420,11 @@ type SessionClosed struct {
 // most recent session.prompt-acked event that names this session's agent,
 // empty until `acs prompt --ack` runs once; while it is empty, PromptHash
 // is the session's own reference for comparison, and AckedHash afterward.
-// SpawnStatus is the latest status of the task that the session was started
-// in: the destination of the move or the answer whose agent.spawn started or
-// found it, and otherwise the status of the task at its session.spawned
-// event. [Project.State] gives a resumed session whose agent does not own
-// that status the SpawnStatus of the session it resumes.
+// SpawnStatus is the status of the task whose prompt the session was last
+// given. [State.apply] sets it to the status of the task at the
+// session.spawned event. A later move or answer whose agent.spawn started or
+// found the session replaces it with the destination. [Project.State] then
+// keeps only a status that the agent owns; see [ownSpawnStatuses].
 type Session struct {
 	Agent      string
 	Name       string
@@ -460,8 +460,9 @@ func (t *Task) spawnActionRan(d ActionRan, at time.Time) {
 	}
 }
 
-// settleSpawnStatus gives to, the destination of a status change recorded at
-// at, to each session whose agent.spawn belongs to that change.
+// settleSpawnStatus records a move or an answer to the status to, at the time
+// at: each session whose agent.spawn event has that time gets to as its
+// SpawnStatus.
 func (t *Task) settleSpawnStatus(to string, at time.Time) {
 	for i := range t.Sessions {
 		if s := &t.Sessions[i]; s.actionAt.Equal(at) {

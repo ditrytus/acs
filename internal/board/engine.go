@@ -48,7 +48,7 @@ func (p *Project) fold(events []eventlog.Event) (*State, error) {
 		}
 		t.Workflow = current
 		w := p.Profile.Workflows[current]
-		inheritSpawnStatus(t, w)
+		ownSpawnStatuses(t, w)
 		if _, ok := w.Statuses[t.Status]; !ok {
 			errs = append(errs, fmt.Errorf("task %s is in status %q, which workflow %s does not have", t.ID, t.Status, t.Workflow))
 		}
@@ -59,18 +59,17 @@ func (p *Project) fold(events []eventlog.Event) (*State, error) {
 	return s, nil
 }
 
-// inheritSpawnStatus gives each resumed session of t that its agent does not
-// own the status of, in w, the status of the session it resumes: [Project.Up]
-// resumes a session while another role has the task.
-func inheritSpawnStatus(t *Task, w *profile.Workflow) {
+// ownSpawnStatuses makes the SpawnStatus of each session of t a status that
+// its agent owns in w, or "". [Project.Up] resumes or replaces a session
+// while another role has the task, and the log then records that role's
+// status. Such a session takes the SpawnStatus of the session of its agent
+// before it.
+func ownSpawnStatuses(t *Task, w *profile.Workflow) {
 	latest := map[string]string{}
 	for i := range t.Sessions {
 		s := &t.Sessions[i]
-		before, ok := latest[s.Agent]
-		if ok && s.ResumedFrom != "" {
-			if st := w.Statuses[s.SpawnStatus]; st.Owner != s.Agent {
-				s.SpawnStatus = before
-			}
+		if w.Statuses[s.SpawnStatus].Owner != s.Agent {
+			s.SpawnStatus = latest[s.Agent]
 		}
 		latest[s.Agent] = s.SpawnStatus
 	}

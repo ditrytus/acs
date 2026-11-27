@@ -10,7 +10,7 @@ changed.
 
 ## PLACEHOLDER_VERSION (2026-11-27) — ACS-274: a session is compared with the status it was spawned into after its task moves on
 
-Fixed: a session no longer reads stale when its task moves to a status its role does not own, or waits in an interrupt; it is compared with the status it was spawned into, or the latest status of its role that a move woke it in. A resumed session gets that status's prompt, not every status of its role. A session that acknowledged under the old rule gets one more notice, and one `acs prompt --ack` clears it.
+Fixed: a session no longer reads stale when its task moves to a status its role does not own, or waits in an interrupt; it is compared with the status it was spawned into, or the latest status of its role that a move woke it in. A session that `acs up` resumes or starts fresh while another role has the task gets that status's prompt, not every status of its role. A session that acknowledged under the old rule gets one more notice, and one `acs prompt --ack` clears it.
 
 Adopt: nothing.
 

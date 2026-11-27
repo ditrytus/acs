@@ -10,6 +10,7 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/ditrytus/acs/internal/harness"
 	"github.com/ditrytus/acs/internal/profile"
 )
 
@@ -787,9 +788,9 @@ func TestSessionWithNoSpawnStatusGetsNoStatusEntry(t *testing.T) {
 	}
 }
 
-// TestSessionKeepsItsSpawnStatusWhenTheProfileMovesItToAnotherRole proves
+// TestSessionGetsANoticeWhenTheProfileMovesItsStatusToAnotherRole proves
 // that a change of owner is a change of prompt, not the end of the check.
-func TestSessionKeepsItsSpawnStatusWhenTheProfileMovesItToAnotherRole(t *testing.T) {
+func TestSessionGetsANoticeWhenTheProfileMovesItsStatusToAnotherRole(t *testing.T) {
 	p, id, getenv, dir := spawnByMove(t)
 	mustMove(t, p, developer, id, "in-review")
 	writeText(t, filepath.Join(dir, "profile.yaml"), strings.Replace(movingOnProfileYAML,
@@ -804,6 +805,77 @@ func TestSessionKeepsItsSpawnStatusWhenTheProfileMovesItToAnotherRole(t *testing
 		t.Fatal(err)
 	}
 	if !strings.Contains(diff, "in-progress (delivery)") {
-		t.Errorf("PromptDiff = %q, want the entry of the spawn status", diff)
+		t.Errorf("PromptDiff = %q, want the entry of the spawn status removed", diff)
+	}
+}
+
+// TestSessionThatAcsUpStartsFreshKeepsTheStatus proves that a session that
+// acs up starts after a resume that did not come up, while another role has
+// the task, is compared with the status of the session it replaces, and
+// that a later resume of it gets the same prompt.
+func TestSessionThatAcsUpStartsFreshKeepsTheStatus(t *testing.T) {
+	for _, away := range []string{"in-review", "awaiting-decision"} {
+		t.Run(away, func(t *testing.T) {
+			p, id, getenv, _ := spawnByMove(t)
+			b := p.spawnBackend.(*fakeBackend)
+			b.startRef = "workspace:2"
+			if away == "in-review" {
+				mustMove(t, p, developer, id, away)
+			} else {
+				mustAsk(t, p, developer, id, "which colour?")
+			}
+			p.processTableFunc = func() ([]harness.Process, error) { return nil, nil }
+			mustRawEvent(t, p, developer, time.Now(), TypeSessionStarted, id, SessionStarted{SessionID: "s-dev", PID: 4242, PIDStarted: reviveBase})
+
+			b.startRef = "workspace:3"
+			lines := upLines(t, p, b, UpOptions{})
+			if !strings.Contains(strings.Join(lines, "\n"), "started fresh") {
+				t.Fatalf("acs up = %q, want a fresh developer session", lines)
+			}
+			fresh := b.startPlan
+			if fresh.Agent != "developer" || fresh.PromptHash != getenv("ACS_PROMPT_HASH") {
+				t.Fatalf("fresh session = %s, prompt %q, want the developer's spawn prompt", fresh.Agent, fresh.PromptText)
+			}
+			wantCurrent(t, p, id, envFromPlan(fresh))
+
+			s, err := p.State()
+			if err != nil {
+				t.Fatal(err)
+			}
+			task, err := s.Task(id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := task.spawnStatus("developer"); got != "in-progress" {
+				t.Errorf("spawnStatus = %q, want in-progress", got)
+			}
+		})
+	}
+}
+
+// TestSessionFirstRecordedInAnotherRolesStatusGetsNoStatusEntry proves that
+// a session with no earlier one, which the log records while another role has
+// the task, is not compared with that role's status.
+func TestSessionFirstRecordedInAnotherRolesStatusGetsNoStatusEntry(t *testing.T) {
+	p, _ := movingOnProject(t, movingOnProfileYAML)
+	p.spawnBackend = &fakeBackend{name: "fake", startRef: "workspace:1"}
+	task := mustCreate(t, p, "work")
+	mustMove(t, p, coordinator, task.ID, "in-progress")
+	mustMove(t, p, developer, task.ID, "in-review")
+	if err := p.recordSessionSpawned(Actor{Name: "tester"}, task.ID, SpawnPlan{Agent: "tester", SessionName: "late"},
+		SpawnResult{Backend: "fake", Ref: "workspace:9"}); err != nil {
+		t.Fatal(err)
+	}
+
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.Task(task.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if status := got.spawnStatus("tester"); status != "" {
+		t.Errorf("spawnStatus = %q, want none", status)
 	}
 }
