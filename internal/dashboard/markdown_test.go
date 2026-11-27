@@ -193,12 +193,15 @@ func TestLinkify(t *testing.T) {
 }
 
 // TestLinkifyLinksOnlyATaskIDThatStandsAlone checks that an ID joined to its
-// neighbour, as in a session name or a path, stays text.
+// neighbour, as in a session name or a path, stays text, and that ids joined to
+// each other by a slash link each on its own.
 func TestLinkifyLinksOnlyATaskIDThatStandsAlone(t *testing.T) {
 	l := linker{prefix: "E", taskEmoji: func(id string) (string, bool) {
-		return "🐶", id == "E-2"
+		return "🐶", id == "E-1" || id == "E-2" || id == "E-3"
 	}}
-	const link = `<a href="#task=E-2" class="task-link">🐶 E-2</a>`
+	link := func(id string) string {
+		return `<a href="#task=` + id + `" class="task-link">🐶 ` + id + `</a>`
+	}
 	cases := []struct {
 		src    string
 		linked bool
@@ -212,6 +215,16 @@ func TestLinkifyLinksOnlyATaskIDThatStandsAlone(t *testing.T) {
 		{"after E-2.", true},
 		{"E-2. Then more", true},
 		{"E-2...", true},
+		{"E-2/E-3", true},
+		{"E-1/E-2/E-3", true},
+		{"(E-2/E-3).", true},
+		{"E-2/E-999", true},
+		{"/tmp/E-2/E-3", false},
+		{"E-2/E-3/notes", false},
+		{"E-2/E-3.md", false},
+		{"E-2/E-3-developer", false},
+		{"fx-E-2/E-3", false},
+		{"E-2//E-3", false},
 		{"acs-fx-E-2-developer", false},
 		{"/tmp/x/E-2", false},
 		{"E-2/notes", false},
@@ -227,7 +240,7 @@ func TestLinkifyLinksOnlyATaskIDThatStandsAlone(t *testing.T) {
 		t.Run(c.src, func(t *testing.T) {
 			want := html.EscapeString(c.src)
 			if c.linked {
-				want = strings.Replace(want, "E-2", link, 1)
+				want = strings.NewReplacer("E-1", link("E-1"), "E-2", link("E-2"), "E-3", link("E-3")).Replace(want)
 			}
 			if got := linkify(c.src, l); got != want {
 				t.Errorf("linkify(%q) = %q, want %q", c.src, got, want)

@@ -138,6 +138,14 @@ Then('the same line links the task id that follows {string}', async ({ world }, 
   await world.taskTab.expectSpawnLineLinks(world.current, word);
 });
 
+Given('the human notes both ids joined by a slash on {string}', async ({ world }, title: string) => {
+  await world.project.acs('note', world.tasks.get(title)!, [...world.tasks.values()].join('/'));
+});
+
+Then("the note's history line links each of the two ids", async ({ world }) => {
+  await world.taskTab.expectNoteLineLinks([...world.tasks.values()]);
+});
+
 Then("the task's id in that line is bold text, with no asterisk around it", async ({ world }) => {
   await world.taskTab.expectHistoryLineBoldId(world.current);
 });
