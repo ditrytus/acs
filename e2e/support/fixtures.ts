@@ -66,3 +66,17 @@ export const test = base.extend<{ world: World }>({
 });
 
 export const { Given, When, Then, BeforeStep } = createBdd(test);
+
+// Every step waits until the page has what was written before it, so that no
+// step acts on the page, or looks at it, while it is behind the board. A
+// scenario with no page open has nothing to wait for.
+BeforeStep(async ({ world }) => {
+  await world.dashboard.waitForBoard();
+});
+
+// createTaskIn makes a task, moves it to status and makes it the current one.
+export async function createTaskIn(world: World, title: string, status: string): Promise<void> {
+  const id = await world.project.createTask(title);
+  await world.project.moveToStatus(id, status);
+  world.remember(title, id);
+}

@@ -25,6 +25,7 @@ import {
 } from "./panel_resize.js";
 import { dashboardTitle } from "./tab_title.js";
 import { emojiPrefix } from "./emoji_prefix.js";
+import { createLoadOrder, drawnSequence } from "./load_order.js";
 import { applyDoneSelection, renderDoneList } from "./done_list.js";
 import { keepFocus, keyFocus } from "./focus_keeper.js";
 import { appendRejectControl, rejectKey } from "./assumption_actions.js";
@@ -497,32 +498,50 @@ async function postJSON(path, body) {
   return { ok: res.ok, status: res.status, body: data };
 }
 
+const loadOrder = createLoadOrder();
+
+// fetchRead is [fetchJSON] for a read of the board: it also gives the last
+// event of the state the server answered from.
+async function fetchRead(url) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`${url}: ${res.status}`);
+  return { body: await res.json(), sequence: Number(res.headers.get("X-Acs-Sequence")) };
+}
+
+// showSequence says on the live status how far the page has drawn: it shows
+// every event up to this sequence.
+function showSequence(sequence) {
+  document.getElementById("live-status").dataset.sequence = String(sequence);
+}
+
 async function loadAll() {
-  const [project, workflows, tasks, needsYou] = await Promise.all([
-    fetchJSON("/api/project"),
-    fetchJSON("/api/workflows"),
-    fetchJSON("/api/tasks"),
-    fetchJSON("/api/needs-you"),
-  ]);
+  const load = loadOrder.start();
+  const reads = await Promise.all(["/api/project", "/api/workflows", "/api/tasks", "/api/needs-you"].map(fetchRead));
+  if (!loadOrder.apply(load)) return;
+  const [project, workflows, tasks, needsYou] = reads.map((read) => read.body);
   state.project = project;
   state.workflows = workflows;
   state.tasks = tasks;
   state.needsYou = needsYou;
   state.tasksById = new Map(tasks.map((t) => [t.id, t]));
   if (state.selectedId) {
-    await refreshSelectedTask();
+    await refreshSelectedTask(load);
   }
+  // A newer load that came in meanwhile draws, and says how far it is.
+  if (loadOrder.superseded(load)) return;
   render();
+  showSequence(drawnSequence(reads.map((read) => read.sequence)));
 }
 
 // refreshSelectedTask reloads the full detail view of the selected task —
 // its transitions, body and history — which `GET /api/tasks` never carries.
 // A failure leaves the previous selectedTask in place rather than blanking
 // the panel: a transient read error must not flash the buttons away.
-async function refreshSelectedTask() {
+async function refreshSelectedTask(load) {
   const id = state.selectedId;
   try {
     const detail = await fetchJSON(`/api/tasks/${encodeURIComponent(id)}`);
+    if (load !== undefined && loadOrder.superseded(load)) return;
     if (state.selectedId === id) state.selectedTask = detail;
   } catch (err) {
     console.error("acs dashboard: failed to load task detail", err);
@@ -3577,16 +3596,14 @@ function setLiveState(s) {
   document.getElementById("live-status").dataset.state = s;
 }
 
-// showSequence says on the live status how far the page is: the sequence of
-// the newest stream event the page has redrawn for.
-function showSequence(sequence) {
-  const status = document.getElementById("live-status");
-  status.dataset.sequence = String(Math.max(sequence, Number(status.dataset.sequence || 0)));
-}
-
 function connectStream() {
   const es = new EventSource("/api/stream");
-  es.onopen = () => setLiveState("live");
+  es.onopen = () => {
+    setLiveState("live");
+    // An event written between the last load and this connection sends the
+    // page no frame, at the start and after a lost connection alike.
+    loadAll().catch((err) => console.error("acs dashboard: refresh failed", err));
+  };
   es.onerror = () => setLiveState("lost");
   for (const name of ["project", "refresh"]) {
     es.addEventListener(name, () => {
@@ -3601,9 +3618,7 @@ function connectStream() {
       console.error("acs dashboard: could not parse a stream event", err);
     }
     if (ev) onStreamEvent(ev);
-    loadAll()
-      .then(() => ev && showSequence(ev.sequence))
-      .catch((err) => console.error("acs dashboard: refresh failed", err));
+    loadAll().catch((err) => console.error("acs dashboard: refresh failed", err));
   };
 }
 

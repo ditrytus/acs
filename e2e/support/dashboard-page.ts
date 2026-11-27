@@ -10,8 +10,7 @@ export class DashboardPage {
   private tops?: Record<Part, number>;
   private columnWidth?: number;
 
-  // openedAt is the board's last sequence when the page was last loaded: the
-  // load holds every event up to it.
+  // openedAt is the board's last sequence when the page was last opened.
   openedAt?: number;
 
   constructor(
@@ -27,18 +26,15 @@ export class DashboardPage {
     await this.expectLive();
   }
 
-  // waitForBoard returns once the page has redrawn for the last event of the
-  // board. The page says how far it is with the sequence of the last stream
-  // event it redrew for. It returns at once when the board has no event newer
-  // than the page's load, because the load already shows all of them.
+  // waitForBoard returns once the page has drawn the last event of the board.
+  // With no page open there is nothing to wait for.
   async waitForBoard(): Promise<void> {
     if (this.openedAt === undefined) return;
     const last = await this.lastSequence();
-    if (last <= this.openedAt) return;
     const status = this.page.locator('#live-status');
     await expect
       .poll(async () => Number(await status.getAttribute('data-sequence')), {
-        message: `the page has redrawn for event ${last} of the board`,
+        message: `the page has drawn event ${last} of the board`,
         timeout: 10000,
       })
       .toBeGreaterThanOrEqual(last);
