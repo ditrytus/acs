@@ -409,7 +409,7 @@ func hookSessions(events []eventlog.Event) []*hookSession {
 		case TypeSessionWaiting:
 			var d SessionWaiting
 			_ = e.DecodeData(&d)
-			id, state, message = d.SessionID, "waiting", d.Message
+			id, state, message = d.SessionID, "waiting", d.Text()
 		default:
 			continue
 		}

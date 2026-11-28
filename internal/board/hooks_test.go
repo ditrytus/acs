@@ -437,11 +437,14 @@ func TestWaitingClearsWhenTheTaskMoves(t *testing.T) {
 	}
 }
 
-func TestANewWaitingEventUpdatesTheSince(t *testing.T) {
+func TestAWaitAfterAnotherEventOfTheSessionIsANewWait(t *testing.T) {
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress")
 	mustWait(t, p, developer, task.ID, "first")
+	if err := p.NoteTask(developer, task.ID, "back now"); err != nil {
+		t.Fatal(err)
+	}
 	mustWait(t, p, developer, task.ID, "second")
 
 	s, err := p.State()

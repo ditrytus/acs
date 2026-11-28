@@ -1,6 +1,7 @@
 package board
 
 import (
+	"cmp"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -455,7 +456,8 @@ func describe(e eventlog.Event, cut func(string) string) string {
 	case TypeSessionWaiting:
 		var d SessionWaiting
 		_ = e.DecodeData(&d)
-		s := fmt.Sprintf("%s waits for input %s, in its own window", head, onSubject(e.Subject))
+		waits := cmp.Or(cell(d.Waits()), "waits for input")
+		s := fmt.Sprintf("%s %s %s, in its own window", head, waits, onSubject(e.Subject))
 		if d.Message != "" {
 			s += ": " + cut(cell(d.Message))
 		}

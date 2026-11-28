@@ -1035,9 +1035,13 @@ acs hook EVENT
 ```
 
 Records one harness hook event — `session-start`, `turn-start`, `stop`,
-`session-end` or `waiting` — reading the harness's own JSON from standard input.
+`session-end`, `waiting` or `permission-request` — reading the harness's own JSON from standard input.
 `turn-start` records `session.turn-started`, or `session.prompt-queued` when
-the session's turn is in flight. The sixth event, `tool-use`, records no event
+the session's turn is in flight. `waiting` and `permission-request` both
+record `session.waiting`, and the second adds the tool and the kind of the
+wait; neither records anything for a session that already waits (see
+[Sessions waiting for input](agents.md#sessions-waiting-for-input)). The
+seventh event, `tool-use`, records no event
 in the log: it writes the session's heartbeat file (see
 [Hooks](agents.md#hooks)). `acs hook` prints
 no stale-prompt notice and no version notice. Meant
@@ -1075,6 +1079,7 @@ project root /tmp/demo
   SessionEnd.d/50-acs.sh: installed
   Notification.d/50-acs.sh: installed
   PostToolUse.d/50-acs.sh: installed
+  PermissionRequest.d/50-acs.sh: installed
 ```
 
 ## `acs version`

@@ -250,7 +250,7 @@ Once on, and once the browser has granted permission, an event with `notify: tru
 
 - a task that enters a status a human owns: the title is the task, the text is that status's own needs line;
 - a task that opens a new decision interrupt (a new open question): the title is the task, the text is the question;
-- `session.waiting`: the title is the task, the text is the session's own wait message;
+- `session.waiting`: the title is the task, the text is the session's own wait message, or what it waits for and for which tool, for example "developer waits for a permission to use Bash";
 - `session.unwatched`, for an agent type the profile marks `watch: true`: the title is the agent type, the text says it has no wait armed.
 
 Nothing else notifies — in particular, never a `task.assumed` event. Clicking a notification focuses the page and selects the event's own task.

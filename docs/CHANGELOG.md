@@ -8,6 +8,12 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-11-28) — ACS-290: a session that waits for a dialog shows within a second, with its kind and its tool
+
+Changed: a session that waits for a permission, a plan approval or an answer to its own question shows within a second, not after 6 to 12, and the line says which and for which tool. A second report of a wait with no sign of the session in between writes nothing.
+
+Adopt: run acs hooks install once on the machine. The harness must also run its hook dispatcher for `PermissionRequest`: register it in the harness settings, as the other events are, if it is not there.
+
 ## PLACEHOLDER_VERSION (2026-11-29) — ACS-296: the dashboard's list of tasks can be asked for only what changed since a sequence
 
 Added: the dashboard's list of tasks can be asked for only what changed since a sequence.

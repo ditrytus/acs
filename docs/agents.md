@@ -383,7 +383,7 @@ a new project](start-a-project.md) for a full, real walkthrough, and
 ## Hooks
 
 A **hook** is a point in a harness's own lifecycle: a session starting,
-a turn starting, a turn ending, a session ending, or a session waiting
+a turn starting, a turn ending, a session ending, a dialog opening, or a session waiting
 for a human inside its own window, for example at a permission prompt.
 `acs hook EVENT` records the matching ACS event — `session.started`,
 `session.turn-started` (or `session.prompt-queued`), `session.stopped`,
@@ -546,6 +546,32 @@ notifications mean this, and gives its own message for it. A
 notification that does not need a human — Claude Code's own idle
 notification, for example — records nothing, because `session.stopped`
 already reports every ordinary end of a turn.
+
+Claude Code reports a wait in two ways. Its `PermissionRequest` hook runs
+as soon as a dialog opens, and `acs hook permission-request` records the
+tool and the kind of the wait. The line of `acs log` and of the dashboard
+then names both:
+
+| Tool of the dialog | `kind` | The line says |
+|---|---|---|
+| `ExitPlanMode` | `plan` | waits for the approval of its plan |
+| `AskUserQuestion` | `question` | waits for an answer to its question |
+| any other tool | `permission` | waits for a permission to use TOOL |
+
+Its `Notification` hook runs some seconds later, and `acs hook waiting`
+records the notification's own text. It is the only report of a dialog
+that `PermissionRequest` does not cover. That line has no kind and no
+tool, and says "waits for input".
+
+A wait of a session that already waits writes nothing, so one dialog gives
+one line. A session no longer counts as waiting after any other event of
+it, a queued prompt included, or after a tool use. No hook reports the
+answer to a dialog: after an approval, the session reads "waits" until the
+tool it asked about ends.
+
+The hook runs only if the harness runs it. A dispatcher that the harness
+calls once for each event must be registered for `PermissionRequest` too;
+`acs hooks status` reports the drop-in script, not that registration.
 
 `acs show` prints "waiting since" for such a task, and the board's
 Active table marks it. This lasts until a `session.stopped`, a
