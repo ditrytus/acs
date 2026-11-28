@@ -11,10 +11,20 @@ import (
 
 // SessionRecordDir is the directory, relative to [PromptDir], where a
 // session started with its environment present records itself: one
-// [SessionRecord] file named after its own harness session ID. Only a name
-// that ends in .json is a session file; a reader of the directory skips any
-// other, such as the temporary file of a write in progress.
+// [SessionRecord] file named after its own harness session ID. A reader of
+// the directory skips each name that [SessionIDFromRecordName] refuses, such
+// as the temporary file of a write in progress.
 const SessionRecordDir = "sessions"
+
+// sessionRecordSuffix ends the name of each [SessionRecord] file.
+const sessionRecordSuffix = ".json"
+
+// SessionIDFromRecordName returns the session ID in name, the name of a file
+// in [SessionRecordDir]. ok is false when name is not the name of a
+// [SessionRecord] file.
+func SessionIDFromRecordName(name string) (session string, ok bool) {
+	return strings.CutSuffix(name, sessionRecordSuffix)
+}
 
 // A SessionRecord is what a session's SessionStart hook writes about
 // itself while its environment (ACS_BOARD, ACS_AGENT, and ACS_TASK if it
@@ -44,7 +54,7 @@ type SessionRecord struct {
 // sessionRecordPath returns the file that records session under root, an
 // existing project's own root.
 func sessionRecordPath(root, session string) string {
-	return filepath.Join(root, PromptDir, SessionRecordDir, session+".json")
+	return filepath.Join(root, PromptDir, SessionRecordDir, session+sessionRecordSuffix)
 }
 
 // readSessionRecord returns the [SessionRecord] stored under root for
@@ -153,7 +163,7 @@ func (p *Project) PruneSessionRecords(s *State) ([]string, error) {
 	ended := p.finishedSessionIDs(s)
 	var removed []string
 	for _, entry := range entries {
-		session, isRecord := strings.CutSuffix(entry.Name(), ".json")
+		session, isRecord := SessionIDFromRecordName(entry.Name())
 		if entry.IsDir() || !isRecord || !ended[session] {
 			continue
 		}
