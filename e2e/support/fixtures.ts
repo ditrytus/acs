@@ -3,6 +3,7 @@ import { DashboardPage, type Point } from './dashboard-page.ts';
 import { DependencyViewPage } from './dependency-view-page.ts';
 import { FilterPage } from './filter-page.ts';
 import { GroupingPage } from './grouping-page.ts';
+import { NextPage } from './next-page.ts';
 import { TaskTabPage } from './task-tab-page.ts';
 import { Project } from './project.ts';
 
@@ -15,6 +16,7 @@ export interface World {
   dependencyView: DependencyViewPage;
   grouping: GroupingPage;
   filter: FilterPage;
+  next: NextPage;
   dashboardUrl: () => Promise<string>;
   // restartDashboard stops the dashboard and serves the project again at the
   // same address.
@@ -47,6 +49,7 @@ export const test = base.extend<{ world: World }>({
       dependencyView: new DependencyViewPage(page),
       grouping: new GroupingPage(page),
       filter: new FilterPage(page),
+      next: new NextPage(page),
       dashboardUrl: async () => {
         for (const work of queued.splice(0)) await work();
         return (url ??= await project.startDashboard());
