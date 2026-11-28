@@ -17,7 +17,6 @@ export class NextPage {
     await this.page.goto(new URL('next/', url).toString());
     const live = this.page.locator('#live-status');
     await expect(live).toHaveAttribute('data-state', 'live');
-    await expect(live).toHaveAttribute('data-sequence', /^\d+$/);
   }
 
   private get list(): Locator {

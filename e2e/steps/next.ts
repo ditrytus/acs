@@ -6,6 +6,7 @@ When('the human opens the new dashboard', async ({ world }) => {
 
 Given('the new dashboard is open', async ({ world }) => {
   await world.next.open(await world.dashboardUrl());
+  for (const [title, id] of world.tasks) await world.next.expectRow(id, title);
   await world.next.noteRows();
 });
 

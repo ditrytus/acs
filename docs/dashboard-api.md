@@ -8,6 +8,8 @@
 
 ![The dashboard acting on a task: the task's details on a selected chip, with its move buttons, one of them showing a note box with a refusal from a failed check underneath it.](img/dashboard-acting-light-1600.png)
 
+`GET /next/` serves the start of a new page that will replace this one. It is beside the old page, which is unchanged. It is a plain shell with three regions, and its list shows the id and title of each task of `GET /api/tasks`, kept up to date from `GET /api/stream`. `GET /next/manifest.webmanifest` is its web app manifest, under the project's name: use "Install page as app" in Chrome, or "Add to Dock" in Safari.
+
 ## Bind and start
 
 - The server listens on `127.0.0.1` only, on one port.
