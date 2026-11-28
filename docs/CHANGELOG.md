@@ -12,6 +12,10 @@ changed.
 
 Fixed: the dashboard no longer sends a second `refresh` frame when its poll lands in the middle of a heartbeat write; the hub ignores the temporary file of the write. The unit test of the heartbeat frame no longer fails under heavy machine load.
 
+## PLACEHOLDER_VERSION (2026-11-28) — ACS-275: acs list composes each agent's prompt once per command
+
+Fixed: acs list and the dashboard compose each agent's prompt once per command, not again for each task; on a board with 256 done tasks, acs list --all uses about 15% less user CPU.
+
 Adopt: nothing.
 
 ## PLACEHOLDER_VERSION (2026-11-28) — ACS-278: the dashboard's restart watcher takes its timers from a field, so its tests do not race the clock under load

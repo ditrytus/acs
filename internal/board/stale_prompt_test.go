@@ -46,6 +46,10 @@ func writeText(t *testing.T, path, content string) {
 	}
 }
 
+// nextCommand stands for a new `acs` command on the same project: a command
+// is one process, so it reads the prose again.
+func nextCommand(p *Project) { p.ResetPromptCache() }
+
 // stalePromptFixture writes [stalePromptProfileYAML], the developer's own
 // agent prose, and its note on "in-progress", into dir, and returns the
 // profile's own path.
@@ -123,6 +127,7 @@ func TestCheckStalePromptNoticeAfterANoteFileChanges(t *testing.T) {
 	}
 
 	writeText(t, filepath.Join(dir, "notes", "in-progress", "developer.md"), "note v2, changed\n")
+	nextCommand(p)
 
 	notice := p.CheckStalePrompt(getenv, time.Now())
 	if !notice.Stale {
@@ -179,6 +184,7 @@ func TestCheckStalePromptNoticeAfterTheEmbeddedRootChanges(t *testing.T) {
 		"root/base/task-agent.md": &fstest.MapFile{Data: []byte("an upgraded root's own new sentence.\n")},
 	})
 	defer restore()
+	nextCommand(p)
 
 	notice := p.CheckStalePrompt(getenv, time.Now())
 	if !notice.Stale {
@@ -195,6 +201,7 @@ func TestCheckStalePromptThrottles(t *testing.T) {
 	res := spawnInProgress(t, p)
 	getenv := envFromPlan(res.Plan)
 	writeText(t, filepath.Join(dir, "notes", "in-progress", "developer.md"), "note v2, changed\n")
+	nextCommand(p)
 
 	now := time.Now()
 	first := p.CheckStalePrompt(getenv, now)
@@ -238,6 +245,7 @@ func TestPromptDiffNamesTheChangedStatusEntry(t *testing.T) {
 	}
 
 	writeText(t, filepath.Join(dir, "notes", "in-progress", "developer.md"), "note v2, changed\n")
+	nextCommand(p)
 
 	out, err := p.PromptDiff(getenv)
 	if err != nil {
@@ -263,6 +271,7 @@ func TestPromptAckStopsTheNoticeAndWritesTheEvent(t *testing.T) {
 	res := spawnInProgress(t, p)
 	getenv := envFromPlan(res.Plan)
 	writeText(t, filepath.Join(dir, "notes", "in-progress", "developer.md"), "note v2, changed\n")
+	nextCommand(p)
 
 	if n := p.CheckStalePrompt(getenv, time.Now()); !n.Stale {
 		t.Fatal("expected the prompt to be stale before the ack")
@@ -316,6 +325,7 @@ func TestPromptAckThenANewChangeGivesANewNotice(t *testing.T) {
 	notePath := filepath.Join(dir, "notes", "in-progress", "developer.md")
 
 	writeText(t, notePath, "note v2\n")
+	nextCommand(p)
 	if acked, err := p.PromptAck(developer, getenv); err != nil || !acked {
 		t.Fatalf("PromptAck = %v, %v", acked, err)
 	}
@@ -324,6 +334,7 @@ func TestPromptAckThenANewChangeGivesANewNotice(t *testing.T) {
 	}
 
 	writeText(t, notePath, "note v3\n")
+	nextCommand(p)
 	notice := p.CheckStalePrompt(getenv, time.Now())
 	if !notice.Stale || notice.Message == "" {
 		t.Errorf("CheckStalePrompt after a second change = %+v, want a fresh notice", notice)
@@ -376,6 +387,7 @@ func TestTaskViewMarksAStaleSession(t *testing.T) {
 	}
 
 	writeText(t, filepath.Join(dir, "notes", "in-progress", "developer.md"), "note v2, changed\n")
+	nextCommand(p)
 	sv := view()
 	if sv.Prompt != PromptStale {
 		t.Errorf("Prompt = %q after the note changed, want %q", sv.Prompt, PromptStale)
@@ -622,6 +634,7 @@ func TestSpawnStatusProseChangeReachesASessionWhileItsTaskIsAway(t *testing.T) {
 	mustMove(t, p, developer, id, "in-review")
 
 	writeText(t, filepath.Join(dir, "notes", "in-progress", "developer.md"), "note v2, changed\n")
+	nextCommand(p)
 
 	if n := p.CheckStalePrompt(getenv, time.Now()); !n.Stale {
 		t.Fatal("CheckStalePrompt did not notice the note of the spawn status changed")

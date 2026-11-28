@@ -65,6 +65,7 @@ type PollResult struct {
 // different actor moved the task while a probe ran. If one did, Poll makes
 // no move for that task in this run. A later run tries again.
 func (p *Project) Poll() (PollResult, error) {
+	p.ResetPromptCache()
 	first, err := p.State()
 	if err != nil {
 		return PollResult{}, p.explain(err)

@@ -49,13 +49,20 @@ func (p *Project) taskPromptParts(t *Task, agent, spawnStatus string) ([]Compose
 	if role, _, err := p.taskPromptRef(t); err == nil && role == agent {
 		return p.PromptParts(t)
 	}
-	var refs []profile.StatusRef
+	return p.composeParts(agent, p.taskPromptRefs(t, agent, spawnStatus))
+}
+
+// taskPromptRefs returns the status entries of [Project.taskPromptParts].
+func (p *Project) taskPromptRefs(t *Task, agent, spawnStatus string) []profile.StatusRef {
+	if role, ref, err := p.taskPromptRef(t); err == nil && role == agent {
+		return []profile.StatusRef{ref}
+	}
 	if w, ok := p.Profile.Workflows[t.Workflow]; ok {
 		if _, ok := w.Statuses[spawnStatus]; ok {
-			refs = append(refs, profile.StatusRef{Workflow: t.Workflow, Status: spawnStatus})
+			return []profile.StatusRef{{Workflow: t.Workflow, Status: spawnStatus}}
 		}
 	}
-	return p.composeParts(agent, refs)
+	return nil
 }
 
 // taskPromptRef resolves task t's current status to the role that owns it
