@@ -8,6 +8,12 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-11-28) — ACS-282: each answer box and note box of the dashboard keeps its own text
+
+Fixed: on the dashboard, text typed into the answer box of one question no longer appears in the answer box of another, and a note typed for one task no longer follows the selection to another task.
+
+Adopt: nothing.
+
 ## PLACEHOLDER_VERSION (2026-11-27) — ACS-265: the end-to-end suite passes under machine load
 
 The dashboard page now says how far it has drawn the log: `data-sequence` on `#live-status` holds that sequence, which the read endpoints send in `X-Acs-Sequence`. The page also drops a load that a newer load overtook, and loads again each time its stream connects. Every end-to-end step waits for it, every scenario that drives the fake cmux carries `@slow`, and the grouping and dependency view page objects read positions inside one retrying poll.

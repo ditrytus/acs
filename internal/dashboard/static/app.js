@@ -116,8 +116,10 @@ const ui = {
   forceFor: null,
   errorFor: null,
   errorText: "",
-  standaloneNoteText: "",
-  answerText: "",
+  // standaloneNoteTexts and answerTexts map a task id to the text typed for
+  // that task and not yet sent.
+  standaloneNoteTexts: new Map(),
+  answerTexts: new Map(),
   priorityDraft: null,
 
   // pendingFor is the actionKey of a move, an answer or a force whose
@@ -2412,18 +2414,18 @@ function renderAnswerRow(task) {
   keyFocus(textarea, "answer:" + task.id);
   textarea.rows = 2;
   textarea.placeholder = "your answer (required)";
-  textarea.value = ui.answerText;
+  textarea.value = ui.answerTexts.get(task.id) || "";
   textarea.addEventListener("input", (e) => {
-    ui.answerText = e.target.value;
-    sendBtn.disabled = !ui.answerText.trim();
+    ui.answerTexts.set(task.id, e.target.value);
+    sendBtn.disabled = !textarea.value.trim();
   });
   row.appendChild(textarea);
   const sendBtn = document.createElement("button");
   sendBtn.type = "button";
   sendBtn.className = "move-btn";
   sendBtn.textContent = "send answer";
-  sendBtn.disabled = !ui.answerText.trim();
-  sendBtn.addEventListener("click", () => sendAnswer(task.id, key, ui.answerText));
+  sendBtn.disabled = !textarea.value.trim();
+  sendBtn.addEventListener("click", () => sendAnswer(task.id, key, textarea.value));
   row.appendChild(sendBtn);
   if (ui.errorFor === key) row.appendChild(textEl("div", ui.errorText, "move-error"));
   return row;
@@ -2473,7 +2475,7 @@ async function sendAnswer(taskID, key, text) {
     rerenderSelectionUI();
     return;
   }
-  ui.answerText = "";
+  ui.answerTexts.delete(taskID);
   ui.errorFor = null;
   await loadAll();
 }
@@ -2540,7 +2542,7 @@ async function sendNote(taskID, text) {
     console.error("acs dashboard: note refused", body.error);
     return;
   }
-  ui.standaloneNoteText = "";
+  ui.standaloneNoteTexts.delete(taskID);
   await loadAll();
 }
 
@@ -2844,17 +2846,17 @@ function renderTaskNote(task) {
   textarea.rows = 2;
   keyFocus(textarea, "note:" + task.id);
   textarea.placeholder = "add a note";
-  textarea.value = ui.standaloneNoteText;
+  textarea.value = ui.standaloneNoteTexts.get(task.id) || "";
   textarea.addEventListener("input", (e) => {
-    ui.standaloneNoteText = e.target.value;
+    ui.standaloneNoteTexts.set(task.id, e.target.value);
   });
   box.appendChild(textarea);
   const addBtn = document.createElement("button");
   addBtn.type = "button";
   addBtn.textContent = "add note";
   addBtn.addEventListener("click", () => {
-    if (!ui.standaloneNoteText.trim()) return;
-    sendNote(task.id, ui.standaloneNoteText);
+    if (!textarea.value.trim()) return;
+    sendNote(task.id, textarea.value);
   });
   box.appendChild(addBtn);
   return box;
@@ -3126,17 +3128,17 @@ function renderQuestionItem(q) {
   keyFocus(textarea, "answer:" + q.id);
   textarea.rows = 2;
   textarea.placeholder = "your answer (required)";
-  textarea.value = ui.answerText;
+  textarea.value = ui.answerTexts.get(q.id) || "";
   textarea.addEventListener("input", (e) => {
-    ui.answerText = e.target.value;
-    sendBtn.disabled = !ui.answerText.trim();
+    ui.answerTexts.set(q.id, e.target.value);
+    sendBtn.disabled = !textarea.value.trim();
   });
   box.appendChild(textarea);
   const sendBtn = document.createElement("button");
   sendBtn.type = "button";
   sendBtn.textContent = "answer";
-  sendBtn.disabled = !ui.answerText.trim();
-  sendBtn.addEventListener("click", () => sendAnswer(q.id, key, ui.answerText));
+  sendBtn.disabled = !textarea.value.trim();
+  sendBtn.addEventListener("click", () => sendAnswer(q.id, key, textarea.value));
   box.appendChild(sendBtn);
   if (ui.errorFor === key) box.appendChild(textEl("div", ui.errorText, "move-error"));
   return box;
