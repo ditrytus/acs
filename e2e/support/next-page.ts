@@ -11,12 +11,18 @@ declare global {
 
 // NextPage holds every selector of the new dashboard; a step never names one.
 export class NextPage {
-  constructor(private readonly page: Page) {}
+  constructor(
+    private readonly page: Page,
+    private readonly lastSequence: () => Promise<number>,
+  ) {}
 
+  // open returns once the page is live and has drawn the board as it was.
   async open(url: string): Promise<void> {
+    const last = await this.lastSequence();
     await this.page.goto(new URL('next/', url).toString());
     const live = this.page.locator('#live-status');
     await expect(live).toHaveAttribute('data-state', 'live');
+    await expect.poll(async () => Number(await live.getAttribute('data-sequence'))).toBeGreaterThanOrEqual(last);
   }
 
   private get list(): Locator {

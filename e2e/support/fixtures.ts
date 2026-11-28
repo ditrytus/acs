@@ -49,7 +49,7 @@ export const test = base.extend<{ world: World }>({
       dependencyView: new DependencyViewPage(page),
       grouping: new GroupingPage(page),
       filter: new FilterPage(page),
-      next: new NextPage(page),
+      next: new NextPage(page, () => project.lastSequence()),
       dashboardUrl: async () => {
         for (const work of queued.splice(0)) await work();
         return (url ??= await project.startDashboard());
