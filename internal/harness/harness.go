@@ -46,8 +46,9 @@ type Arg struct {
 // A HookKind names one of the seven moments that `acs hook` handles: a
 // session starting, a turn starting, a turn finishing, a session ending, a
 // session waiting for a human in its own window, a session using a tool, or a
-// session opening a dialog that asks a human about a tool call. The engine defines what each one means and what it writes; a harness maps its
-// own hook events onto them.
+// session opening a dialog that asks a human about a tool call. The engine
+// defines what each one means and what it writes; a harness maps its own hook
+// events onto them.
 type HookKind string
 
 // The seven hook kinds that `acs hook` accepts.

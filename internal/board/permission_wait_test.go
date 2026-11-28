@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/ditrytus/acs/internal/harness"
+	"github.com/ditrytus/acs/internal/profile"
 )
 
 // permissionWaitBoard returns a project with a task whose developer session
@@ -131,5 +132,47 @@ func TestAPermissionRequestWithNoToolNameWritesNothing(t *testing.T) {
 
 	if lines := waitingLines(t, p, id); len(lines) != 0 {
 		t.Errorf("waiting lines = %q, want none", lines)
+	}
+}
+
+func TestAToolUseAfterAWaitEndsTheTasksWaitingMark(t *testing.T) {
+	p, id, env := permissionWaitBoard(t)
+	mustHook(t, env, harness.HookPermissionRequest, permissionRequest("Bash"))
+	marked := func() (needs int, cell string) {
+		t.Helper()
+		s, err := p.State()
+		if err != nil {
+			t.Fatal(err)
+		}
+		task, _ := s.Task(id)
+		return len(p.NeedsYouView(s).Waiting), strings.Join(p.waitsFor(s, task, profile.CategoryActive), ", ")
+	}
+	if needs, cell := marked(); needs != 1 || !strings.Contains(cell, "waits for input") {
+		t.Fatalf("before the tool use: %d waiting, cell %q", needs, cell)
+	}
+
+	mustHook(t, env, harness.HookToolUse, `{"session_id":"s-hook-1","tool_name":"Bash"}`)
+
+	if needs, cell := marked(); needs != 0 || cell != "" {
+		t.Errorf("after the tool use: %d waiting, cell %q, want no mark", needs, cell)
+	}
+}
+
+func TestTheSessionAndTheNeedsYouViewsNameWhatTheSessionWaitsFor(t *testing.T) {
+	p, id, env := permissionWaitBoard(t)
+	mustHook(t, env, harness.HookPermissionRequest, permissionRequest("Bash"))
+
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	task, _ := s.Task(id)
+	const words = "waits for a permission to use Bash"
+	views := p.SessionViews(task)
+	if len(views) != 1 || views[0].State != "waiting" || views[0].Message != words || views[0].Waits != words {
+		t.Errorf("session views = %+v, want one that %s", views, words)
+	}
+	if w := p.NeedsYouView(s).Waiting; len(w) != 1 || w[0].Message != words || w[0].Waits != words {
+		t.Errorf("needs-you waiting = %+v, want one that %s", w, words)
 	}
 }

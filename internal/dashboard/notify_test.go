@@ -8,6 +8,7 @@ import (
 
 	"github.com/ditrytus/acs/internal/board"
 	"github.com/ditrytus/acs/internal/eventlog"
+	"github.com/ditrytus/acs/internal/harness"
 )
 
 // TestEventViewsNotifyDecision covers the notify decision of D23/ACS-75
@@ -187,5 +188,21 @@ func TestEventOutputCarriesTails(t *testing.T) {
 	}
 	if views[1].Type != board.TypeActionRan || views[1].Output != "exit status 1" {
 		t.Errorf("action.ran output = %q, want the action's own error", views[1].Output)
+	}
+}
+
+func TestEventViewsNotifyNamesWhatTheSessionWaitsFor(t *testing.T) {
+	p, _, parserID := fixture(t)
+	appendRawEvent(t, p, board.TypeSessionWaiting, parserID, "developer",
+		board.SessionWaiting{SessionID: "s-9", Tool: "Bash", Kind: harness.WaitPermission})
+
+	st, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	views := eventViews(p, st, 0)
+	last := views[len(views)-1]
+	if want := "developer waits for a permission to use Bash"; !last.Notify || last.NotifyText != want {
+		t.Errorf("notify = %v, text = %q, want %q", last.Notify, last.NotifyText, want)
 	}
 }

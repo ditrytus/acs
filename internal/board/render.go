@@ -567,7 +567,7 @@ func (p *Project) openBlockers(s *State, t *Task) []string {
 // active status can have a running session.
 func (p *Project) waitsFor(s *State, t *Task, cat string) []string {
 	waits := p.openBlockers(s, t)
-	if cat == profile.CategoryActive && !t.WaitingSince.IsZero() {
+	if cat == profile.CategoryActive && p.Waits(t) {
 		waits = append(waits, fmt.Sprintf("waits for input in its window, since %s", stamp(t.WaitingSince)))
 	}
 	return waits

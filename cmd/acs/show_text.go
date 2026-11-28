@@ -158,8 +158,13 @@ func showSessionsSection(p *board.Project, t *board.Task, paint painter) string 
 		}
 		fmt.Fprintf(&b, "session %s: %s %s (%s, %s)%s%s\n", sess.Agent, sess.Backend, sess.Ref, sess.Name, state, sessionPromptSuffix(views, sess), sessionActivitySuffix(p, views, sess))
 	}
-	if !t.WaitingSince.IsZero() {
-		fmt.Fprintf(&b, "waits for input in its window, since %s: %s\n", t.WaitingSince.UTC().Format("2006-01-02 15:04Z"), t.WaitingMessage)
+	if p.Waits(t) {
+		since := t.WaitingSince.UTC().Format("2006-01-02 15:04Z")
+		if t.WaitingWords != "" {
+			fmt.Fprintf(&b, "%s in its window, since %s\n", t.WaitingWords, since)
+		} else {
+			fmt.Fprintf(&b, "waits for input in its window, since %s: %s\n", since, t.WaitingMessage)
+		}
 	}
 	if text := p.ReturnDeferredText(t); text != "" {
 		fmt.Fprintf(&b, "%s\n", text)

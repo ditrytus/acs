@@ -532,3 +532,22 @@ func TestRunListWhereEmptyResultPerFormat(t *testing.T) {
 		t.Errorf("csv rows = %v, want the header row only", rows)
 	}
 }
+
+func TestShowSaysWhatTheSessionWaitsForOnce(t *testing.T) {
+	p, _, parserID := outputFixture(t)
+	developer := board.Actor{Name: "developer", Session: "sess-2"}
+	p.Log.Now = func() time.Time { return time.Date(2026, 1, 3, 9, 0, 0, 0, time.UTC) }
+	if err := p.RecordHook(developer, parserID, harness.HookPermissionRequest, harness.HookData{SessionID: "sess-2", ToolName: "Bash", WaitKind: harness.WaitPermission}); err != nil {
+		t.Fatal(err)
+	}
+
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	task, _ := s.Task(parserID)
+	got := showSessionsSection(p, task, painter(false))
+	if want := "waits for a permission to use Bash in its window, since 2026-01-03 09:00Z\n"; !strings.Contains(got, want) {
+		t.Errorf("show =\n%s\nwant the line %q", got, want)
+	}
+}

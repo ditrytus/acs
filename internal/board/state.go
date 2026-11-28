@@ -672,7 +672,8 @@ type Task struct {
 	// WaitingSince is when a session on this task last reported that it
 	// waits for a human in its own window, zero if nothing does now.
 	// WaitingAgent is the actor of that session.waiting event, and
-	// WaitingMessage is the [SessionWaiting.Text] of that event. A
+	// WaitingMessage is the [SessionWaiting.Text] of that event, WaitingWords
+	// its [SessionWaiting.Waits], and WaitingSession the ID of the session. A
 	// later session.stopped, session.ended, or any other event from
 	// WaitingAgent on this task clears all three, because it proves the
 	// session is not stuck silently anymore; so does any move of the task
@@ -680,6 +681,8 @@ type Task struct {
 	WaitingSince   time.Time
 	WaitingAgent   string
 	WaitingMessage string
+	WaitingWords   string
+	WaitingSession string
 
 	Workdir     string            // the task's git worktree, from the worktree.create action
 	Branch      string            // the task's git branch, from the branch.create action
@@ -764,6 +767,7 @@ func (t *Task) StayOrdinalOnMove(to, transition string) int {
 // WaitingMessage: the task is no longer known to wait for a human.
 func (t *Task) clearWaiting() {
 	t.WaitingSince, t.WaitingAgent, t.WaitingMessage = time.Time{}, "", ""
+	t.WaitingWords, t.WaitingSession = "", ""
 }
 
 // taskApproval is the most recent approval.given event for one actor kind
@@ -1289,6 +1293,7 @@ func (s *State) apply(e eventlog.Event) error {
 			return err
 		}
 		t.WaitingSince, t.WaitingAgent, t.WaitingMessage = e.Time, e.Actor, d.Text()
+		t.WaitingWords, t.WaitingSession = d.Waits(), e.ActorSession
 		t.Events = append(t.Events, e)
 	}
 	if isContentEvent(e) {

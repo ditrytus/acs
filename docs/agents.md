@@ -383,8 +383,8 @@ a new project](start-a-project.md) for a full, real walkthrough, and
 ## Hooks
 
 A **hook** is a point in a harness's own lifecycle: a session starting,
-a turn starting, a turn ending, a session ending, a dialog opening, or a session waiting
-for a human inside its own window, for example at a permission prompt.
+a turn starting, a turn ending, a session ending, or a session stopping at
+a dialog inside its own window, for example a permission prompt.
 `acs hook EVENT` records the matching ACS event — `session.started`,
 `session.turn-started` (or `session.prompt-queued`), `session.stopped`,
 `session.ended` or `session.waiting` — reading the harness's own JSON
@@ -559,24 +559,30 @@ then names both:
 | any other tool | `permission` | waits for a permission to use TOOL |
 
 Its `Notification` hook runs some seconds later, and `acs hook waiting`
-records the notification's own text. It is the only report of a dialog
-that `PermissionRequest` does not cover. That line has no kind and no
-tool, and says "waits for input".
+records the text of the notification. For a dialog that runs no
+`PermissionRequest` hook, this is the only report. Its line has no kind
+and no tool, and says "waits for input".
 
-A wait of a session that already waits writes nothing, so one dialog gives
-one line. A session no longer counts as waiting after any other event of
-it, a queued prompt included, or after a tool use. No hook reports the
-answer to a dialog: after an approval, the session reads "waits" until the
-tool it asked about ends.
+One dialog gives one line: a waiting hook writes nothing when the latest
+event of the session is already `session.waiting` and the session used no
+tool after it. A queued prompt is such an event, so it lets the next wait
+be written.
 
 The hook runs only if the harness runs it. A dispatcher that the harness
 calls once for each event must be registered for `PermissionRequest` too;
 `acs hooks status` reports the drop-in script, not that registration.
 
-`acs show` prints "waiting since" for such a task, and the board's
-Active table marks it. This lasts until a `session.stopped`, a
-`session.ended`, or any other event from that same agent on the task
-clears it, or until the task moves to a different status.
+`acs show` says what such a task's session waits for and since when, the
+board's Active table marks it, and the dashboard lists it under "Needs
+you". The mark ends with the first of these:
+
+- a `session.stopped`, a `session.ended`, or any other event from that
+  agent on the task, a queued prompt excepted;
+- a tool use of the session;
+- a move of the task to a different status.
+
+No hook reports the answer to a dialog. After an approval, the mark stays
+until the tool that the session asked about ends.
 
 ## How to write a brief
 
