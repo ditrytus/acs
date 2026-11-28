@@ -10,7 +10,7 @@ changed.
 
 ## PLACEHOLDER_VERSION (2026-11-28) — ACS-282: each answer box and note box of the dashboard keeps its own text
 
-Fixed: on the dashboard, text typed into the answer box of one question no longer appears in the answer box of another, and a note typed for one task no longer follows the selection to another task. An answer typed and not sent no longer appears under a later question of the same task. For this, each of the `questions` of `GET /api/needs-you` gains `sequence`, and `GET /api/tasks` and `GET /api/tasks/{id}` gain `question_sequence`.
+Fixed: on the dashboard, text typed into the answer box of one question no longer appears in the answer box of another, and a note typed for one task no longer follows the selection to another task. An answer typed and not sent no longer appears under a later question of the same task: when its question is answered elsewhere, its box stays apart, marked, until you discard it. For this, each of the `questions` of `GET /api/needs-you` gains `sequence`, and `GET /api/tasks` and `GET /api/tasks/{id}` gain `question_sequence`.
 
 Adopt: nothing.
 

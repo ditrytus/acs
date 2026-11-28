@@ -542,3 +542,7 @@ Then('the empty box with the focus says that its question was answered elsewhere
 Then('the tab keeps {string}, marked as belonging to a question that was answered elsewhere', async ({ world }, text: string) => {
   await world.taskTab.expectAnsweredElsewhere(text);
 });
+
+Then('no box is marked as answered elsewhere', async ({ world }) => {
+  await world.dashboard.expectNoneAnsweredElsewhere();
+});

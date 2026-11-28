@@ -341,6 +341,10 @@ export class DashboardPage {
     return this.page.locator('#needs-you-content .answered-item');
   }
 
+  async expectNoneAnsweredElsewhere(): Promise<void> {
+    await expect(this.answeredElsewhere).toHaveCount(0);
+  }
+
   async expectAnsweredElsewhere(text: string): Promise<void> {
     await expect(this.answeredElsewhere).toContainText('this question was answered elsewhere; your text was not sent');
     await expect(this.answeredElsewhere.locator('textarea')).toHaveValue(text);

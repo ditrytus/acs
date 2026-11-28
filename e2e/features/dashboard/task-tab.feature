@@ -219,6 +219,7 @@ Feature: The task tab
     And the held read arrives
     And one more note is added to another task
     Then the answer box of "First" holds "blue"
+    And no box is marked as answered elsewhere
 
   Scenario: an assumption is acknowledged from the tab
     Given a task "Assumer" in in-development with a developer session
