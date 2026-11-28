@@ -8,6 +8,12 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-11-28) — ACS-278: the dashboard's restart watcher takes its timers from a field, so its tests do not race the clock under load
+
+Fixed: the unit tests of the dashboard's restart watcher no longer depend on a fast machine; the watcher takes its timers from a field that the tests drive.
+
+Adopt: nothing.
+
 ## PLACEHOLDER_VERSION (2026-11-27) — ACS-277: the dashboard links a task id only when it stands as a word of its own
 
 Fixed: the dashboard no longer turns a task id inside a session name or a path into a task link; a copied name or path is the real one.
