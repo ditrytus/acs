@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"testing"
@@ -651,5 +652,40 @@ func TestPruneSessionRecordsRemovesOnlyEndedSessions(t *testing.T) {
 	}
 	if _, ok, _ := readSessionRecord(p.Root, "s-live"); !ok {
 		t.Error("PruneSessionRecords removed a record for a session that has not ended")
+	}
+}
+
+// TestPruneSessionRecordsLeavesAFileThatIsNoSessionRecord covers a name
+// that does not end in .json: it is no session record, even when the whole
+// name is the ID of an ended session.
+func TestPruneSessionRecordsLeavesAFileThatIsNoSessionRecord(t *testing.T) {
+	p := personal(t)
+	task := mustCreate(t, p, "work")
+	mustMove(t, p, coordinator, task.ID, "in-progress")
+	injectEvent(t, p, "developer", TypeSessionStarted, task.ID, SessionStarted{SessionID: "s-ended"})
+	injectEvent(t, p, "developer", TypeSessionEnded, task.ID, SessionEnded{SessionID: "s-ended"})
+
+	dir := filepath.Join(p.Root, PromptDir, SessionRecordDir)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	other := filepath.Join(dir, "s-ended")
+	if err := os.WriteFile(other, []byte("{}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	removed, err := p.PruneSessionRecords(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(removed) != 0 {
+		t.Errorf("removed = %v, want nothing", removed)
+	}
+	if _, err := os.Stat(other); err != nil {
+		t.Errorf("the file is gone: %v", err)
 	}
 }

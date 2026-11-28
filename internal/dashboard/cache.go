@@ -103,13 +103,14 @@ func newHub(p *board.Project) (*hub, error) {
 }
 
 // sessionSigs returns the signature of the session record directory, and
-// of each file in it. The caller holds h.mu, or h is not shared yet.
+// of each session file in it ([board.SessionIDFromRecordName]). The caller holds
+// h.mu, or h is not shared yet.
 func (h *hub) sessionSigs() (fileSig, map[string]fileSig) {
 	dir := filepath.Join(h.proj.Root, board.PromptDir, board.SessionRecordDir)
 	files := map[string]fileSig{}
 	entries, _ := os.ReadDir(dir)
 	for _, e := range entries {
-		if !e.IsDir() {
+		if _, ok := board.SessionIDFromRecordName(e.Name()); ok && !e.IsDir() {
 			files[e.Name()] = statSig(filepath.Join(dir, e.Name()))
 		}
 	}
