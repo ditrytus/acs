@@ -10,7 +10,7 @@ changed.
 
 ## PLACEHOLDER_VERSION (2026-11-28) — ACS-275: acs list composes each agent's prompt once per command
 
-Fixed: acs list and the dashboard compose each agent's prompt once per command, not once per session; on a board with hundreds of done tasks acs list used about 40% more CPU since the stale check of every session.
+Fixed: acs list and the dashboard compose each agent's prompt once per command, not again for each task; on a board with 256 done tasks, acs list --all uses about 15% less user CPU.
 
 Adopt: nothing.
 

@@ -105,8 +105,9 @@ func (p *Project) composeParts(role string, refs []profile.StatusRef) ([]Compose
 
 // composed returns the composed prompt for role and refs from the prompt
 // cache, and builds it first if the cache does not have it. A command thus
-// reads the prose of a role once, however many tasks it shows. A process that
-// outlives one command calls [Project.ResetPromptCache].
+// reads the prose once for each role and set of status entries, however many
+// tasks it shows. A process that outlives one command calls
+// [Project.ResetPromptCache].
 func (p *Project) composed(role string, refs []profile.StatusRef) (composedPrompt, error) {
 	key := fmt.Sprintf("%q %q", role, refs)
 	if c, ok := p.prompts.Load(key); ok {
