@@ -8,6 +8,12 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-11-28) — ACS-279: the dashboard's hub ignores the temporary file of a heartbeat write, so one heartbeat sends one refresh frame
+
+Fixed: the dashboard no longer sends a second `refresh` frame when its poll lands in the middle of a heartbeat write; the hub ignores the temporary file of the write. The unit test of the heartbeat frame no longer fails under heavy machine load.
+
+Adopt: nothing.
+
 ## PLACEHOLDER_VERSION (2026-11-28) — ACS-278: the dashboard's restart watcher takes its timers from a field, so its tests do not race the clock under load
 
 Fixed: the unit tests of the dashboard's restart watcher no longer depend on a fast machine; the watcher takes its timers from a field that the tests drive.

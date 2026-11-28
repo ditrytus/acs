@@ -11,7 +11,9 @@ import (
 
 // SessionRecordDir is the directory, relative to [PromptDir], where a
 // session started with its environment present records itself: one
-// [SessionRecord] file named after its own harness session ID.
+// [SessionRecord] file named after its own harness session ID. Only a name
+// that ends in .json is a session file; a reader of the directory skips any
+// other, such as the temporary file of a write in progress.
 const SessionRecordDir = "sessions"
 
 // A SessionRecord is what a session's SessionStart hook writes about
@@ -151,11 +153,8 @@ func (p *Project) PruneSessionRecords(s *State) ([]string, error) {
 	ended := p.finishedSessionIDs(s)
 	var removed []string
 	for _, entry := range entries {
-		if entry.IsDir() {
-			continue
-		}
-		session := strings.TrimSuffix(entry.Name(), ".json")
-		if !ended[session] {
+		session, isRecord := strings.CutSuffix(entry.Name(), ".json")
+		if entry.IsDir() || !isRecord || !ended[session] {
 			continue
 		}
 		if err := os.Remove(filepath.Join(dir, entry.Name())); err != nil {
