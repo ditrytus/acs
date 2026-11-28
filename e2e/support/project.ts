@@ -331,6 +331,12 @@ export class Project {
     return this.recordHook('waiting', 'Notification', agent, task, 0, { notification_type: 'permission_prompt', message: 'waiting' });
   }
 
+  // recordPermissionRequest sends the hook of a session of agent on a task
+  // that opens a dialog for the tool.
+  recordPermissionRequest(agent: string, task: string, tool: string): Promise<void> {
+    return this.recordHook('permission-request', 'PermissionRequest', agent, task, 0, { tool_name: tool });
+  }
+
   // recordToolUse sends the hook of a tool call of the session of agent on a
   // task, with the variables that exported adds to the environment of the
   // hook.
