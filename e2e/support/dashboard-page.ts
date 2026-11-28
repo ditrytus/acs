@@ -305,6 +305,10 @@ export class DashboardPage {
     await expect.poll(() => box.evaluate((el) => el.isConnected)).toBe(false);
   }
 
+  async expectNeedsYouQuestion(taskId: string, question: string): Promise<void> {
+    await expect(this.needsYouQuestion(taskId)).toContainText(question);
+  }
+
   async expectNeedsYouAnswer(taskId: string, text: string): Promise<void> {
     await expect(this.needsYouQuestion(taskId).locator('textarea')).toHaveValue(text);
   }

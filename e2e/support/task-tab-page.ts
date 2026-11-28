@@ -186,6 +186,10 @@ export class TaskTabPage {
     await expect(this.tab.locator('.answer-row textarea')).toBeVisible();
   }
 
+  async expectAnswerText(text: string): Promise<void> {
+    await expect(this.tab.locator('.answer-row textarea')).toHaveValue(text);
+  }
+
   async sendAnswer(text: string): Promise<void> {
     const row = this.tab.locator('.answer-row');
     await row.locator('textarea').fill(text);

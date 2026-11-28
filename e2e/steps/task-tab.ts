@@ -447,3 +447,21 @@ Then('the note box of {string} still holds {string} when its tab is opened again
   await world.dashboard.expectTaskTab(world.tasks.get(title)!);
   await world.taskTab.expectNoteText(text);
 });
+
+When('the human types {string} in the answer box of {string} and does not send it', async ({ world }, text: string, title: string) => {
+  await world.dashboard.typeNeedsYouAnswer(world.tasks.get(title)!, text);
+});
+
+When('the question of {string} is answered from the command line', async ({ world }, title: string) => {
+  await world.project.acs('answer', world.tasks.get(title)!, 'green');
+});
+
+When('{string} asks the human a second question', async ({ world }, title: string) => {
+  const id = world.tasks.get(title)!;
+  await world.project.acsAs('developer', id, 'ask', id, 'Which size?');
+  await world.dashboard.expectNeedsYouQuestion(id, 'Which size?');
+});
+
+Then("the tab's answer box holds {string}", async ({ world }, text: string) => {
+  await world.taskTab.expectAnswerText(text);
+});

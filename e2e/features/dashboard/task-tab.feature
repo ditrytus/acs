@@ -160,6 +160,21 @@ Feature: The task tab
     Then the note box of "Second" is empty
     And the note box of "First" still holds "remember" when its tab is opened again
 
+  Scenario: an unsent answer does not reach the next question of the same task
+    Given a task "First" that asks the human a question
+    And the dashboard is open
+    When the human types "blue" in the answer box of "First" and does not send it
+    And the question of "First" is answered from the command line
+    And "First" asks the human a second question
+    Then the answer box of "First" is empty
+
+  Scenario: the task tab shows the text typed for the question under Needs you
+    Given a task "First" that asks the human a question
+    And the dashboard is open
+    When the human types "blue" in the answer box of "First" under Needs you
+    And the human opens the tab of "First"
+    Then the tab's answer box holds "blue"
+
   Scenario: an assumption is acknowledged from the tab
     Given a task "Assumer" in in-development with a developer session
     And the developer assumed "the port is free" on the task
