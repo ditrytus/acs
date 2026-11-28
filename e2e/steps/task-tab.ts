@@ -386,9 +386,11 @@ Given('a task {string} that asks the human a question', async ({ world }, title:
   world.remember(title, id);
 });
 
-When('the human types {string} in the answer box of {string} under Needs you', async ({ world }, text: string, title: string) => {
+const typeUnderNeedsYou = async ({ world }: { world: World }, text: string, title: string) => {
   await world.dashboard.typeNeedsYouAnswer(world.tasks.get(title)!, text);
-});
+};
+
+When('the human types {string} in the answer box of {string} under Needs you', typeUnderNeedsYou);
 
 When(
   'the human types {string} in the answer box of {string} under Needs you and sends it',
@@ -400,7 +402,7 @@ When(
 
 When('a note is added to another task', async ({ world }) => {
   const id = await world.project.createTask('Another');
-  await world.dashboard.redrawNeedsYou(() => world.project.acs('note', id, 'unrelated'));
+  await world.dashboard.redrawAnswerBox(() => world.project.acs('note', id, 'unrelated'));
 });
 
 Then('the answer box of {string} holds {string}', async ({ world }, title: string, text: string) => {
@@ -426,16 +428,17 @@ Then('{string} still waits for its answer', async ({ world }, title: string) => 
   expect((await world.project.summaries(id)).filter((line) => / answered /.test(line))).toHaveLength(0);
 });
 
-When('the human opens the tab of {string} and types {string} in the note box', async ({ world }, title: string, text: string) => {
+const openTab = async ({ world }: { world: World }, title: string) => {
   await world.dashboard.clickChip(world.tasks.get(title)!);
   await world.dashboard.expectTaskTab(world.tasks.get(title)!);
+};
+
+When('the human opens the tab of {string} and types {string} in the note box', async ({ world }, title: string, text: string) => {
+  await openTab({ world }, title);
   await world.dashboard.typeInNoteBox(text);
 });
 
-When('the human opens the tab of {string}', async ({ world }, title: string) => {
-  await world.dashboard.clickChip(world.tasks.get(title)!);
-  await world.dashboard.expectTaskTab(world.tasks.get(title)!);
-});
+When('the human opens the tab of {string}', openTab);
 
 Then('the note box of {string} is empty', async ({ world }, title: string) => {
   await world.dashboard.expectTaskTab(world.tasks.get(title)!);
@@ -448,9 +451,7 @@ Then('the note box of {string} still holds {string} when its tab is opened again
   await world.taskTab.expectNoteText(text);
 });
 
-When('the human types {string} in the answer box of {string} and does not send it', async ({ world }, text: string, title: string) => {
-  await world.dashboard.typeNeedsYouAnswer(world.tasks.get(title)!, text);
-});
+When('the human types {string} in the answer box of {string} and does not send it', typeUnderNeedsYou);
 
 When('the question of {string} is answered from the command line', async ({ world }, title: string) => {
   await world.project.acs('answer', world.tasks.get(title)!, 'green');
@@ -464,4 +465,33 @@ When('{string} asks the human a second question', async ({ world }, title: strin
 
 Then("the tab's answer box holds {string}", async ({ world }, text: string) => {
   await world.taskTab.expectAnswerText(text);
+});
+
+Given('a task {string} that waits on another task', async ({ world }, title: string) => {
+  const other = await world.project.createTask('Other');
+  const id = await world.project.createTask(title);
+  await world.project.moveToStatus(id, 'in-development');
+  await world.project.acsAs('developer', id, 'ask', id, '--blocked-by', other);
+  world.remember(title, id);
+});
+
+When("the human types {string} in the tab's answer box", async ({ world }, text: string) => {
+  await world.taskTab.typeAnswer(text);
+});
+
+Given('a read of the tasks is held back after a note on another task', async ({ world }) => {
+  const id = await world.project.createTask('Another');
+  await world.dashboard.holdNextTasksRead(() => world.project.acs('note', id, 'unrelated'));
+});
+
+When('the held read arrives', async ({ world }) => {
+  await world.dashboard.releaseTasksRead();
+  // The late read is older than the question, so the page drops its box
+  // until the next read.
+  await world.dashboard.expectNoNeedsYouQuestion(world.tasks.get('First')!);
+});
+
+When('one more note is added to another task', async ({ world }) => {
+  const id = await world.project.createTask('Third');
+  await world.project.acs('note', id, 'unrelated');
 });

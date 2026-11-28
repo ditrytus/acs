@@ -175,6 +175,24 @@ Feature: The task tab
     And the human opens the tab of "First"
     Then the tab's answer box holds "blue"
 
+  Scenario: an answer typed for a task that waits on another task survives a refresh
+    Given a task "First" that waits on another task
+    And the dashboard is open
+    When the human opens the tab of "First"
+    And the human types "blue" in the tab's answer box
+    And a note is added to another task
+    Then the tab's answer box holds "blue"
+
+  Scenario: a late read of the board does not drop the text of a newer question
+    Given a task "First" in in-development with a developer session
+    And the dashboard is open
+    And a read of the tasks is held back after a note on another task
+    When "First" asks the human a second question
+    And the human types "blue" in the answer box of "First" under Needs you
+    And the held read arrives
+    And one more note is added to another task
+    Then the answer box of "First" holds "blue"
+
   Scenario: an assumption is acknowledged from the tab
     Given a task "Assumer" in in-development with a developer session
     And the developer assumed "the port is free" on the task

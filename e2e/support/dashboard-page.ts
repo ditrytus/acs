@@ -297,12 +297,44 @@ export class DashboardPage {
     await this.needsYouQuestion(taskId).getByRole('button', { name: 'answer', exact: true }).click();
   }
 
-  // redrawNeedsYou runs write and returns when the page has rebuilt the
-  // Needs you column: a check of a box before that rebuild proves nothing.
-  async redrawNeedsYou(write: () => Promise<unknown>): Promise<void> {
-    const box = (await this.page.locator('#needs-you-content .question-item textarea').first().elementHandle())!;
+  // redrawAnswerBox runs write and returns when the page has rebuilt the
+  // answer box that shows: a check of a box before that rebuild proves
+  // nothing.
+  async redrawAnswerBox(write: () => Promise<unknown>): Promise<void> {
+    const shown = '#needs-you-content:not([hidden]) .question-item textarea, #task-content:not([hidden]) .answer-row textarea';
+    const box = (await this.page.locator(shown).first().elementHandle())!;
     await write();
     await expect.poll(() => box.evaluate((el) => el.isConnected)).toBe(false);
+  }
+
+  private release: () => void = () => {};
+
+  // holdNextTasksRead keeps the answer to the page's next read of the tasks
+  // from the page until releaseTasksRead. write causes that read.
+  async holdNextTasksRead(write: () => Promise<unknown>): Promise<void> {
+    const gate = new Promise<void>((resolve) => (this.release = resolve));
+    let fetched!: () => void;
+    const held = new Promise<void>((resolve) => (fetched = resolve));
+    await this.page.route(
+      '**/api/tasks',
+      async (route) => {
+        const response = await route.fetch();
+        fetched();
+        await gate;
+        await route.fulfill({ response });
+      },
+      { times: 1 },
+    );
+    await write();
+    await held;
+  }
+
+  async releaseTasksRead(): Promise<void> {
+    this.release();
+  }
+
+  async expectNoNeedsYouQuestion(taskId: string): Promise<void> {
+    await expect(this.needsYouQuestion(taskId)).toHaveCount(0);
   }
 
   async expectNeedsYouQuestion(taskId: string, question: string): Promise<void> {

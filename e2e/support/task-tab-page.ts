@@ -244,9 +244,13 @@ export class TaskTabPage {
     await expect(this.tab.locator('.task-note textarea')).toHaveValue(text);
   }
 
+  async typeAnswer(text: string): Promise<void> {
+    await this.tab.locator('.answer-row textarea').fill(text);
+  }
+
   async expectNoteBoxHolds(text: string): Promise<void> {
     const box = this.tab.locator('.task-note textarea');
-    await expect(box).toHaveValue(text);
+    await this.expectNoteText(text);
     await expect(box).toBeFocused();
     expect(await box.evaluate((el: HTMLTextAreaElement) => [el.selectionStart, el.selectionEnd])).toEqual([text.length, text.length]);
   }
