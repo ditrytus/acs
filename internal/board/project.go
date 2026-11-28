@@ -318,6 +318,10 @@ type Project struct {
 	// resumed session has to send its session.started event. Zero (the
 	// default) uses the constant.
 	resumeConfirmTimeout time.Duration
+
+	// onCompose, when set, is called with the role of each prompt that is
+	// built from its files, and not read from the prompt cache.
+	onCompose func(role string)
 }
 
 // Source returns the CloudEvents source of the events of the project.

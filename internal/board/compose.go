@@ -91,6 +91,9 @@ func (p *Project) compose(role string, refs []profile.StatusRef) (Composed, erro
 // composeParts returns, so a caller never sees one, whether it reads the
 // parts individually or joined by [joinParts].
 func (p *Project) composeParts(role string, refs []profile.StatusRef) ([]ComposedPart, error) {
+	if p.onCompose != nil {
+		p.onCompose(role)
+	}
 	kind, err := p.Profile.AgentKind(role)
 	if err != nil {
 		return nil, err
