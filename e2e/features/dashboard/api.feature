@@ -12,7 +12,7 @@ Feature: the dashboard's list of tasks, asked for only what changed
     Given a task "Busy" in in-development with a developer session that is alive
     And a task "Idle" in new
     And a reader of the dashboard's API has the whole list of tasks
-    When the developer's session reports that it used a tool
+    When the developer's session of "Busy" reports that it used a tool
     And the reader asks for what changed since its list
     Then the answer holds "Busy" and no other task
 

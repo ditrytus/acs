@@ -29,14 +29,8 @@ When('a note is added to {string}', async ({ world }, title: string) => {
   await world.project.acs('note', world.tasks.get(title)!, 'One more fact.');
 });
 
-When("the developer's session reports that it used a tool", async ({ world }) => {
-  for (const id of world.tasks.values()) {
-    if ((await world.project.show(id)).sessions?.some((session) => session.agent === 'developer')) {
-      await world.project.recordToolUse('developer', id, 'Read');
-      return;
-    }
-  }
-  throw new Error('no task has a developer session');
+When("the developer's session of {string} reports that it used a tool", async ({ world }, title: string) => {
+  await world.project.recordToolUse('developer', world.tasks.get(title)!, 'Read');
 });
 
 When('the dashboard restarts', async ({ world }) => {

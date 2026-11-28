@@ -58,7 +58,7 @@ A query parameter narrows the list. Its key must be one of the keys of `acs list
 
 This is smaller than the full `--where` grammar of the CLI. It has no `!=` and no `~`. A client that needs those reads the full list, and narrows it on its own side.
 
-The answer has two headers. `X-Acs-Sequence` is the sequence of the last event of the log that the answer was built from. `X-Acs-Epoch` names the epoch of the server that answered: a new one begins when the server restarts, and when it loads the project again.
+Besides `X-Acs-Sequence` (see [Read endpoints](#read-endpoints)), the answer has the header `X-Acs-Epoch`. It names the epoch of the server that answered: a new one begins when the server restarts, and when it loads the project again.
 
 #### Only what changed
 
