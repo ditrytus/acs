@@ -221,7 +221,9 @@ composed prompt's own SHA-256 hash.
   gets the same prompt as the session before it. If the prompt differs, the
   command prints one line to stderr — never stdout, and never a reason its
   own exit code changes — at most once every 10 minutes for that session,
-  tracked in a small state file under `prompts/`:
+  tracked in a small state file under `prompts/`. `acs hook` never prints
+  it, because the harness does not give a hook's stderr to the session;
+  the next other command of the session prints it:
 
   ```
   your prompt changed since this session started; run: acs prompt --diff

@@ -23,6 +23,7 @@ import (
 	"io/fs"
 	"os"
 	"strconv"
+	"sync/atomic"
 	"syscall"
 	"time"
 )
@@ -406,7 +407,16 @@ func FormatSeq(n int) string {
 // A writer that stopped during a write can cause it.
 var ErrPartialLine = errors.New("the log ends in a partial line")
 
+// decodes counts the calls of decode. It belongs to the process and not to
+// one [Log], because one command can open the same log more than one time.
+var decodes atomic.Int64
+
+// Decodes returns the number of times that this process decoded a whole log.
+// Tests use it to count the reads of one command.
+func Decodes() int64 { return decodes.Load() }
+
 func decode(r io.Reader) ([]Event, error) {
+	decodes.Add(1)
 	var events []Event
 	br := bufio.NewReader(r)
 	for n := 1; ; n++ {
