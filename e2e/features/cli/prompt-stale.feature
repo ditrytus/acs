@@ -47,3 +47,11 @@ Feature: a session's prompt is stale only when its own prompt changed
     When the deployer's note for rollout in the other workflow changes
     And the human shows the task
     Then the deployer session's prompt reads current
+
+  @slow
+  Scenario: a hook does not consume the stale-prompt notice
+    Given a task "Shared" in rollout with a live deployer session
+    And the deployer's note for rollout changes
+    When the deployer's session reports that it used a tool
+    And the deployer's session runs a command
+    Then that command tells the session that its prompt changed

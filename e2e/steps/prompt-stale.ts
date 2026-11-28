@@ -65,6 +65,21 @@ Then("the {word} session's prompt reads {word}", async ({ world }, agent: string
   expect(stdout).toMatch(new RegExp(`^session ${agent}: .*, prompt: ${state}\\b`, 'm'));
 });
 
+When("the {word}'s session reports that it used a tool", async ({ world }, agent: string) => {
+  const exported = await launcherExports(world, agent);
+  await world.project.recordToolUse(agent, world.current, 'Read', Object.fromEntries(exported));
+});
+
+When("the {word}'s session runs a command", async ({ world }, agent: string) => {
+  const exported = await launcherExports(world, agent);
+  const { stderr } = await world.project.acsWithEnv(Object.fromEntries(exported), 'list');
+  world.noted.set('session stderr', stderr);
+});
+
+Then('that command tells the session that its prompt changed', async ({ world }) => {
+  expect(world.noted.get('session stderr')).toContain('your prompt changed since this session started');
+});
+
 Then("the {word}'s session sees that its prompt has not changed", async ({ world }, agent: string) => {
   await saysUnchanged(world, agent);
 });
