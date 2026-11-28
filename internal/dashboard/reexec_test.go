@@ -48,120 +48,158 @@ func rewrite(t *testing.T, path string, data string, at time.Time) {
 	}
 }
 
+// The intervals of a driven watcher. No test waits for them: they only
+// name which wait the watcher is in.
+const (
+	testPoll   = time.Second
+	testSettle = time.Minute
+)
+
+// pendingWait is one wait that a driven watcher is blocked in.
+type pendingWait struct {
+	d    time.Duration
+	fire chan time.Time
+}
+
+// drivenWatcher is a running [reexecWatcher] whose waits end only when the
+// test releases them. A watcher that asks for its next wait has done all the
+// work of the wait before, so the test can then examine calls.
+type drivenWatcher struct {
+	path    string
+	waits   chan pendingWait
+	calls   chan string
+	pending pendingWait
+}
+
+// driveWatcher starts a watcher on a new file whose exec returns execErr,
+// and returns when the watcher is in its first poll wait.
+func driveWatcher(t *testing.T, execErr error) *drivenWatcher {
+	t.Helper()
+	d := &drivenWatcher{
+		path:  filepath.Join(t.TempDir(), "acs"),
+		waits: make(chan pendingWait),
+		calls: make(chan string, 8),
+	}
+	rewrite(t, d.path, "v1", time.Unix(1000, 0))
+	started, err := statExecutable(d.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	w := &reexecWatcher{
+		path:   d.path,
+		exec:   func(path string) error { d.calls <- path; return execErr },
+		poll:   testPoll,
+		settle: testSettle,
+		after: func(dur time.Duration) <-chan time.Time {
+			fire := make(chan time.Time, 1)
+			select {
+			case d.waits <- pendingWait{dur, fire}:
+			case <-ctx.Done():
+			}
+			return fire
+		},
+	}
+	go w.run(ctx, started)
+	d.pending = <-d.waits
+	d.wantWait(t, testPoll)
+	return d
+}
+
+// release ends the current wait and returns when the watcher is in the next.
+func (d *drivenWatcher) release() {
+	d.pending.fire <- time.Time{}
+	d.pending = <-d.waits
+}
+
+// wantWait fails the test if the watcher is not in a wait of dur.
+func (d *drivenWatcher) wantWait(t *testing.T, dur time.Duration) {
+	t.Helper()
+	if d.pending.d != dur {
+		t.Fatalf("the watcher waits %v, want %v", d.pending.d, dur)
+	}
+}
+
+// wantNoExec fails the test if there is an exec call that no test examined.
+func (d *drivenWatcher) wantNoExec(t *testing.T, when string) {
+	t.Helper()
+	if n := len(d.calls); n != 0 {
+		t.Fatalf("exec was called %d times (%q) %s", n, <-d.calls, when)
+	}
+}
+
+// wantOneExec fails the test unless exec was called once, with the path.
+func (d *drivenWatcher) wantOneExec(t *testing.T, when string) {
+	t.Helper()
+	if n := len(d.calls); n != 1 {
+		t.Fatalf("exec was called %d times %s, want 1", n, when)
+	}
+	if got := <-d.calls; got != d.path {
+		t.Errorf("exec called with %q, want %q", got, d.path)
+	}
+}
+
 // TestWatchExecutableRestartsAfterTheFileGoesStable checks the happy path:
 // a changed file, left alone, is exec'd once it has gone settle without
 // changing again.
 func TestWatchExecutableRestartsAfterTheFileGoesStable(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "acs")
-	rewrite(t, path, "v1", time.Now())
-	started, err := statExecutable(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	calls := make(chan string, 8)
-	w := &reexecWatcher{
-		path:   path,
-		exec:   func(path string) error { calls <- path; return nil },
-		poll:   5 * time.Millisecond,
-		settle: 20 * time.Millisecond,
-	}
-	ctx := t.Context()
-	go w.run(ctx, started)
+	d := driveWatcher(t, nil)
 
-	time.Sleep(10 * time.Millisecond)
-	rewrite(t, path, "v2", time.Now().Add(time.Second))
+	rewrite(t, d.path, "v2", time.Unix(2000, 0))
+	d.release()
+	d.wantNoExec(t, "before the settle wait")
+	d.wantWait(t, testSettle)
 
-	select {
-	case got := <-calls:
-		if got != path {
-			t.Errorf("exec called with %q, want %q", got, path)
-		}
-	case <-time.After(2 * time.Second):
-		t.Fatal("exec was never called after the file changed and settled")
-	}
+	d.release()
+	d.wantOneExec(t, "after the file changed and settled")
+	d.wantWait(t, testPoll)
 }
 
 // TestWatchExecutableWaitsForTheFileToStopChanging checks the stability
-// wait: a file rewritten far more often than the settle window must not be
-// exec'd while that keeps up — an install still writing the binary — only
-// once it finally goes quiet.
+// wait: a file rewritten in each settle window must not be exec'd while that
+// keeps up — an install still writing the binary — only once it finally goes
+// quiet.
 func TestWatchExecutableWaitsForTheFileToStopChanging(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "acs")
-	rewrite(t, path, "v1", time.Now())
-	started, err := statExecutable(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	calls := make(chan string, 8)
-	w := &reexecWatcher{
-		path:   path,
-		exec:   func(path string) error { calls <- path; return nil },
-		poll:   5 * time.Millisecond,
-		settle: 40 * time.Millisecond,
-	}
-	ctx := t.Context()
-	go w.run(ctx, started)
+	d := driveWatcher(t, nil)
 
-	base := time.Now()
-	deadline := base.Add(150 * time.Millisecond)
-	for n := 1; time.Now().Before(deadline); n++ {
-		select {
-		case got := <-calls:
-			t.Fatalf("exec called with %q while the file was still changing", got)
-		case <-time.After(10 * time.Millisecond):
-		}
-		rewrite(t, path, "still writing", base.Add(time.Duration(n)*time.Second))
+	rewrite(t, d.path, "v2", time.Unix(2000, 0))
+	d.release()
+	for n := range 10 {
+		d.wantNoExec(t, "while the file was still changing")
+		d.wantWait(t, testSettle)
+		rewrite(t, d.path, "still writing", time.Unix(2001+int64(n), 0))
+		d.release()
 	}
+	d.wantNoExec(t, "while the file was still changing")
+	d.wantWait(t, testSettle)
 
-	select {
-	case got := <-calls:
-		if got != path {
-			t.Errorf("exec called with %q, want %q", got, path)
-		}
-	case <-time.After(2 * time.Second):
-		t.Fatal("exec was never called once the file stopped changing")
-	}
+	d.release()
+	d.wantOneExec(t, "once the file stopped changing")
+	d.wantWait(t, testPoll)
 }
 
 // TestWatchExecutableRetriesOnlyAfterTheNextChange checks the failure
 // rule: a failed exec leaves the process running and is not retried until
 // the file changes again, not on every following poll.
 func TestWatchExecutableRetriesOnlyAfterTheNextChange(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "acs")
-	rewrite(t, path, "v1", time.Now())
-	started, err := statExecutable(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	calls := make(chan string, 8)
-	w := &reexecWatcher{
-		path:   path,
-		exec:   func(path string) error { calls <- path; return errFailingExec },
-		poll:   5 * time.Millisecond,
-		settle: 10 * time.Millisecond,
-	}
-	ctx := t.Context()
-	go w.run(ctx, started)
+	d := driveWatcher(t, errFailingExec)
 
-	rewrite(t, path, "v2", time.Now().Add(time.Second))
-	select {
-	case <-calls:
-	case <-time.After(2 * time.Second):
-		t.Fatal("exec was never called for the first change")
+	rewrite(t, d.path, "v2", time.Unix(2000, 0))
+	d.release()
+	d.release()
+	d.wantOneExec(t, "for the first change")
+
+	for range 10 {
+		d.wantWait(t, testPoll)
+		d.release()
+		d.wantNoExec(t, "with no further change to the file")
 	}
 
-	select {
-	case got := <-calls:
-		t.Fatalf("exec was called again (%q) with no further change to the file", got)
-	case <-time.After(100 * time.Millisecond):
-	}
-
-	rewrite(t, path, "v3", time.Now().Add(2*time.Second))
-	select {
-	case <-calls:
-	case <-time.After(2 * time.Second):
-		t.Fatal("exec was never retried after the file changed again")
-	}
+	rewrite(t, d.path, "v3", time.Unix(3000, 0))
+	d.release()
+	d.wantWait(t, testSettle)
+	d.release()
+	d.wantOneExec(t, "after the file changed again")
 }
 
 // errFailingExec stands in for whatever [syscall.Exec] itself could

@@ -45,14 +45,17 @@ func changed(a, b executableStat) bool {
 
 // reexecWatcher restarts the process it runs in when the binary it started
 // from changes on disk (d37: a running dashboard otherwise keeps the
-// binary it started with until a human restarts it by hand). Its exec,
-// poll and settle fields are overridden in tests, so a test never calls
-// the real [syscall.Exec] and never waits the production intervals.
+// binary it started with until a human restarts it by hand). A test sets
+// its exec, poll, settle and after fields, so it never calls the real
+// [syscall.Exec] and never waits the production intervals.
 type reexecWatcher struct {
 	path   string
 	exec   func(path string) error
 	poll   time.Duration
 	settle time.Duration
+	// after is the timer of both the poll and the settle wait. A test sets
+	// it to control when each wait ends. A nil value means [time.After].
+	after func(time.Duration) <-chan time.Time
 }
 
 // WatchExecutable resolves the binary this process started from
@@ -89,13 +92,11 @@ func WatchExecutable(ctx context.Context) {
 // is canceled or an exec succeeds — which never returns in production; a
 // test's fake exec does, so the loop can go on to prove a retry rule.
 func (w *reexecWatcher) run(ctx context.Context, started executableStat) {
-	ticker := time.NewTicker(w.poll)
-	defer ticker.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case <-ticker.C:
+		case <-w.wait(w.poll):
 		}
 		cur, err := statExecutable(w.path)
 		if err != nil || !changed(started, cur) {
@@ -113,6 +114,14 @@ func (w *reexecWatcher) run(ctx context.Context, started executableStat) {
 	}
 }
 
+// wait returns the channel that fires when a wait of d ends.
+func (w *reexecWatcher) wait(d time.Duration) <-chan time.Time {
+	if w.after != nil {
+		return w.after(d)
+	}
+	return time.After(d)
+}
+
 // waitStable blocks until two stats of w.path taken w.settle apart agree,
 // or ctx is canceled, and reports which happened first.
 func (w *reexecWatcher) waitStable(ctx context.Context, last executableStat) (stable executableStat, ok bool) {
@@ -120,7 +129,7 @@ func (w *reexecWatcher) waitStable(ctx context.Context, last executableStat) (st
 		select {
 		case <-ctx.Done():
 			return last, false
-		case <-time.After(w.settle):
+		case <-w.wait(w.settle):
 		}
 		cur, err := statExecutable(w.path)
 		if err != nil {
