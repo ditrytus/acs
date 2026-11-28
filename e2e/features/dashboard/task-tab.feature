@@ -195,6 +195,27 @@ Feature: The task tab
     And the question of "First" is answered from the command line
     Then the tab keeps "blue", marked as belonging to a question that was answered elsewhere
 
+  Scenario: an answer sent from the page is never marked as answered elsewhere
+    Given a task "First" that asks the human a question
+    And the dashboard is open
+    And the response to the next answer is held back
+    When the human types "blue" in the answer box of "First" under Needs you and sends it
+    And the board has closed the question of "First" on the page
+    Then no box is marked as answered elsewhere
+    When the held response arrives
+    Then no box is marked as answered elsewhere
+
+  Scenario: a refused answer to a closed question stays, marked, with its refusal
+    Given a task "First" that asks the human a question
+    And the dashboard is open
+    And the next answer is held back before it reaches the board
+    When the human types "blue" in the answer box of "First" under Needs you and sends it
+    And the question of "First" is answered from the command line
+    And the board has closed the question of "First" on the page
+    And the held answer reaches the board
+    Then the unsent text "blue" is shown apart, marked as belonging to a question that was answered elsewhere
+    And the marked box shows why the answer was refused
+
   Scenario: the task tab shows the text typed for the question under Needs you
     Given a task "First" that asks the human a question
     And the dashboard is open

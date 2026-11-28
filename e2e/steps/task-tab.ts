@@ -546,3 +546,27 @@ Then('the tab keeps {string}, marked as belonging to a question that was answere
 Then('no box is marked as answered elsewhere', async ({ world }) => {
   await world.dashboard.expectNoneAnsweredElsewhere();
 });
+
+Given('the response to the next answer is held back', async ({ world }) => {
+  await world.dashboard.holdNextAnswer('response');
+});
+
+Given('the next answer is held back before it reaches the board', async ({ world }) => {
+  await world.dashboard.holdNextAnswer('request');
+});
+
+When('the board has closed the question of {string} on the page', async ({ world }, title: string) => {
+  await world.dashboard.expectQuestionClosed(world.tasks.get(title)!);
+});
+
+When('the held response arrives', async ({ world }) => {
+  await world.dashboard.releaseAnswer();
+});
+
+When('the held answer reaches the board', async ({ world }) => {
+  await world.dashboard.releaseAnswer();
+});
+
+Then('the marked box shows why the answer was refused', async ({ world }) => {
+  await world.dashboard.expectAnsweredElsewhereRefusal();
+});

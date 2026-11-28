@@ -337,6 +337,42 @@ export class DashboardPage {
     await this.page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 100)));
   }
 
+  // holdNextAnswer keeps the page's next answer waiting until releaseAnswer:
+  // either its request from the board, or the board's response from the page.
+  async holdNextAnswer(held: 'request' | 'response'): Promise<void> {
+    const gate = new Promise<void>((resolve) => (this.release = resolve));
+    await this.page.route(
+      '**/api/tasks/*/answer',
+      async (route) => {
+        if (held === 'request') {
+          await gate;
+          await route.continue();
+          return;
+        }
+        const response = await route.fetch();
+        await gate;
+        await route.fulfill({ response });
+      },
+      { times: 1 },
+    );
+  }
+
+  async releaseAnswer(): Promise<void> {
+    const response = this.page.waitForResponse('**/api/tasks/*/answer');
+    this.release();
+    await (await response).finished();
+  }
+
+  // expectQuestionClosed returns when the page no longer offers to answer the
+  // question of the task.
+  async expectQuestionClosed(taskId: string): Promise<void> {
+    await expect(this.needsYouQuestion(taskId).getByRole('button', { name: 'answer', exact: true })).toHaveCount(0);
+  }
+
+  async expectAnsweredElsewhereRefusal(): Promise<void> {
+    await expect(this.answeredElsewhere.locator('.move-error')).not.toBeEmpty();
+  }
+
   private get answeredElsewhere(): Locator {
     return this.page.locator('#needs-you-content .answered-item');
   }
