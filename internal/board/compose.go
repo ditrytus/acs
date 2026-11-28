@@ -85,12 +85,52 @@ func (p *Project) compose(role string, refs []profile.StatusRef) (Composed, erro
 	return Composed{Role: role, Text: joinParts(parts)}, nil
 }
 
-// composeParts builds the named parts of the composed prompt for role, with
+// A composedPrompt is one entry of the prompt cache: the parts that
+// [Project.buildParts] built, and the hash of their joined text.
+type composedPrompt struct {
+	parts []ComposedPart
+	hash  string
+}
+
+// composeParts returns the named parts of the composed prompt for role, with
 // refs as its generated entries: the shared core of [Project.compose] and
-// [Project.ComposePromptParts]. Every placeholder is filled in before
-// composeParts returns, so a caller never sees one, whether it reads the
-// parts individually or joined by [joinParts].
+// [Project.ComposePromptParts]. The caller owns the returned slice.
 func (p *Project) composeParts(role string, refs []profile.StatusRef) ([]ComposedPart, error) {
+	c, err := p.composed(role, refs)
+	if err != nil {
+		return nil, err
+	}
+	return slices.Clone(c.parts), nil
+}
+
+// composed returns the composed prompt for role and refs from the prompt
+// cache, and builds it first if the cache does not have it. A command thus
+// reads the prose of a role once, however many tasks it shows. A process that
+// outlives one command calls [Project.ResetPromptCache].
+func (p *Project) composed(role string, refs []profile.StatusRef) (composedPrompt, error) {
+	key := fmt.Sprintf("%q %q", role, refs)
+	if c, ok := p.prompts.Load(key); ok {
+		return c.(composedPrompt), nil
+	}
+	parts, err := p.buildParts(role, refs)
+	if err != nil {
+		return composedPrompt{}, err
+	}
+	c := composedPrompt{parts: parts, hash: hashText(joinParts(parts))}
+	p.prompts.Store(key, c)
+	return c, nil
+}
+
+// ResetPromptCache makes the next composition of each prompt read its files
+// again. A process that outlives one command calls it at the start of each
+// unit of work, because a prose file can change while the process runs.
+func (p *Project) ResetPromptCache() { p.prompts.Clear() }
+
+// buildParts builds the parts that [Project.composeParts] returns from the
+// profile's files. Every placeholder is filled in before buildParts returns,
+// so a caller never sees one, whether it reads the parts individually or
+// joined by [joinParts].
+func (p *Project) buildParts(role string, refs []profile.StatusRef) ([]ComposedPart, error) {
 	if p.onCompose != nil {
 		p.onCompose(role)
 	}

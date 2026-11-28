@@ -263,28 +263,19 @@ func (p *Project) ProjectSessions(s *State) []SessionView {
 // [sessionViews] from its spawn record and any session.prompt-acked event.
 // A session with no PromptHash at all (promptAgent left empty) is not
 // touched: nothing to check, per [Project.CheckStalePrompt]'s own rule.
-// composeCache avoids recomposing once per session of the same agent and
-// status.
 func (p *Project) fillPromptStates(sessions []SessionView, t *Task) {
-	type key struct{ agent, status string }
-	composeCache := map[key]string{}
 	for i := range sessions {
 		v := &sessions[i]
 		if v.promptAgent == "" {
 			continue
 		}
-		k := key{v.promptAgent, t.spawnStatusAt(v.promptAgent, v.spawnSeq)}
-		hash, ok := composeCache[k]
-		if !ok {
-			current, err := p.taskPromptParts(t, k.agent, k.status)
-			if err != nil {
-				continue
-			}
-			hash = hashText(joinParts(current))
-			composeCache[k] = hash
+		spawnStatus := t.spawnStatusAt(v.promptAgent, v.spawnSeq)
+		current, err := p.composed(v.promptAgent, p.taskPromptRefs(t, v.promptAgent, spawnStatus))
+		if err != nil {
+			continue
 		}
 		switch {
-		case hash != v.PromptHash:
+		case current.hash != v.PromptHash:
 			v.Prompt = PromptStale
 		case v.promptAcked:
 			v.Prompt = PromptAcked

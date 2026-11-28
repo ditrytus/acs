@@ -248,6 +248,7 @@ func TestPromptDiffAndAckWorkForAProjectSession(t *testing.T) {
 	}
 
 	writeText(t, filepath.Join(dir, "agents", "coordinator.md"), "coordinator prose, changed\n")
+	nextCommand(p)
 
 	out, err := p.PromptDiff(getenv)
 	if err != nil {
