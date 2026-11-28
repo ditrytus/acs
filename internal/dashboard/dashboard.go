@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/ditrytus/acs/internal/board"
@@ -133,6 +134,19 @@ func (s *Server) routes() *http.ServeMux {
 	mux.HandleFunc("POST /api/tasks/{id}/priority", s.handlePriority)
 	mux.HandleFunc("POST /api/sessions/focus", s.handleFocus)
 	return mux
+}
+
+// sequenceHeader names the last event of the state a read was answered from.
+const sequenceHeader = "X-Acs-Sequence"
+
+// readState is [Server.state] for a read whose answer the page draws: it
+// also names the state's last event in [sequenceHeader].
+func (s *Server) readState(w http.ResponseWriter) (*board.State, error) {
+	st, err := s.state()
+	if err == nil && len(st.Events) > 0 {
+		w.Header().Set(sequenceHeader, strconv.Itoa(st.Events[len(st.Events)-1].Seq()))
+	}
+	return st, err
 }
 
 // state returns the cached, folded state of the project, refreshed if the

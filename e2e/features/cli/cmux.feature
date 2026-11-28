@@ -1,3 +1,4 @@
+@slow
 Feature: cmux workspaces and tabs
   In cmux a task is one workspace, each of its sessions a tab named by
   its role, and the project's own sessions share one project workspace.

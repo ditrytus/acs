@@ -15,7 +15,7 @@ import (
 
 // handleProject serves `GET /api/project`.
 func (s *Server) handleProject(w http.ResponseWriter, r *http.Request) {
-	st, err := s.state()
+	st, err := s.readState(w)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return
@@ -26,7 +26,7 @@ func (s *Server) handleProject(w http.ResponseWriter, r *http.Request) {
 // handleWorkflows serves `GET /api/workflows`: the workflows of the
 // profile, each with its own live counts from the current state (ACS-112).
 func (s *Server) handleWorkflows(w http.ResponseWriter, r *http.Request) {
-	st, err := s.state()
+	st, err := s.readState(w)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return
@@ -42,7 +42,7 @@ func (s *Server) handleWorkflows(w http.ResponseWriter, r *http.Request) {
 // client that needs those reads `GET /api/tasks` unfiltered and narrows the
 // result itself.
 func (s *Server) handleTaskList(w http.ResponseWriter, r *http.Request) {
-	st, err := s.state()
+	st, err := s.readState(w)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return
@@ -99,7 +99,7 @@ func queryWhereFilters(q url.Values) ([]board.WhereFilter, error) {
 // -o json`, with the transitions a human can do now, since the dashboard is
 // always the human's own view.
 func (s *Server) handleTaskDetail(w http.ResponseWriter, r *http.Request) {
-	st, err := s.state()
+	st, err := s.readState(w)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return
@@ -204,7 +204,7 @@ func queryInt(q url.Values, key string, def int) (int, error) {
 // handleNeedsYou serves `GET /api/needs-you`: the structured shape of the
 // board's own "Needs you" section.
 func (s *Server) handleNeedsYou(w http.ResponseWriter, r *http.Request) {
-	st, err := s.state()
+	st, err := s.readState(w)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return
@@ -221,14 +221,16 @@ func (s *Server) handleStream(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "streaming is not supported", http.StatusInternalServerError)
 		return
 	}
+	// A client takes the answer to mean that events reach it from now on, so
+	// the server subscribes it before it answers.
+	ch, cancel := s.hub.subscribe()
+	defer cancel()
+
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Connection", "keep-alive")
 	w.WriteHeader(http.StatusOK)
 	flusher.Flush()
-
-	ch, cancel := s.hub.subscribe()
-	defer cancel()
 
 	keepAlive := time.NewTicker(keepAliveInterval)
 	defer keepAlive.Stop()

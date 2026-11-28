@@ -400,17 +400,19 @@ export class Project {
     }
   }
 
-  // confirmStart waits for a tab to open in cmux after the first count tabs,
-  // and then sends the SessionStart hook of the session of agent on the task
-  // that the tab runs, with pid as its harness process when one is given. It
-  // stops when finished says so.
-  async confirmStart(agent: string, task: string, count: number, finished: () => boolean, pid?: number): Promise<void> {
-    while (!finished()) {
-      const opened = (await this.cmuxCalls()).filter(([command]) => command === 'rename-tab').length;
-      if (opened > count) {
+  // confirmStart waits until the board records a spawn with a sequence number
+  // greater than after, and then sends the SessionStart hook of the session of
+  // agent on the task, with pid as its harness process when one is given. A
+  // hook that came before that record would not pair with it. It stops when
+  // finished says so.
+  async confirmStart(agent: string, task: string, after: number, finished: () => boolean, pid?: number): Promise<void> {
+    for (;;) {
+      const done = finished();
+      if ((await this.events()).some((e) => Number(e.sequence) > after && e.type.endsWith('.session.spawned'))) {
         await this.recordSessionStart(agent, task, pid ?? this.runProcess());
         return;
       }
+      if (done) return;
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
   }
@@ -549,6 +551,18 @@ export class Project {
   // prints them.
   async summaries(id: string): Promise<string[]> {
     return ((await this.show(id)).history ?? []).map((entry) => entry.summary);
+  }
+
+  // lastSequence is the sequence number of the last event in the board's log.
+  // It reads the file, so that a step can ask often without a process start.
+  async lastSequence(): Promise<number> {
+    return Number((await this.events()).at(-1)!.sequence);
+  }
+
+  // events are the complete lines of the board's log.
+  private async events(): Promise<{ sequence: string; type: string }[]> {
+    const text = await readFile(join(this.dir, 'BOARD.log'), 'utf8');
+    return text.slice(0, text.lastIndexOf('\n')).split('\n').map((line) => JSON.parse(line));
   }
 
   // startDashboard serves the project on a free port and returns its URL.

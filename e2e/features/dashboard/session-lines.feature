@@ -1,3 +1,4 @@
+@slow
 Feature: Session lines
   A task's chip and its tab show one line for each session that may still
   run. The sessions that are over, closed or ended, are one line for each

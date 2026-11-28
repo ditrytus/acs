@@ -140,3 +140,11 @@ Feature: Boxes by properties
     When the human opens the dashboard with group set to label1
     Then a box titled "value1" holds the chips of "A", "B" and "C"
     And the address carries group set to label:label1
+
+  Scenario: arrow and edge checks hold while the page redraws
+    Given a task "Blocked" with the label label1=value2 that is blocked by "A"
+    And the dashboard redraws without a pause
+    When the human groups by label1
+    Then the chip of "A" is entirely left of the chip of "Blocked"
+    And an arrow leaves the right edge of "A" and lands on the left edge of "Blocked"
+    And every arrow is made of horizontal and vertical segments only

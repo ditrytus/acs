@@ -26,6 +26,7 @@ Feature: a prompt submitted during a turn is queued, not a turn
     When the developer's session reports a prompt "a question for someone else"
     Then the task's history says that a prompt was queued for the developer, with that text
 
+  @slow
   Scenario: a wake pointer queued during a turn confirms the wake
     Given a fixture project with the e2e profile, backend cmux and a fake cmux
     And a task "Woken" in in-review with a reviewer session that is alive

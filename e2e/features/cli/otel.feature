@@ -187,6 +187,7 @@ Feature: Traces from the board
     When the human runs acs otel once with logs
     Then the receiver got log records task.created for the task
 
+  @slow
   Scenario: a task session's launcher carries the task's trace context
     Given the project runs on a fake cmux
     And a task "Joined" in in-development that the coordinator started
@@ -197,6 +198,7 @@ Feature: Traces from the board
     And the human runs acs otel once
     Then the receiver got the in-development span of the task with that trace id and that span id
 
+  @slow
   Scenario: a project session's launcher carries the project, not a trace
     Given the project runs on a fake cmux
     When the human runs acs start
@@ -204,6 +206,7 @@ Feature: Traces from the board
     Then it exports OTEL_RESOURCE_ATTRIBUTES with acs.project "e2e" and acs.agent "coordinator" and no acs.task.id
     And it exports no TRACEPARENT
 
+  @slow
   Scenario: resource attributes already in the environment are kept
     Given the project runs on a fake cmux
     And the environment sets OTEL_RESOURCE_ATTRIBUTES to "team=me,acs.agent=wrong"
@@ -211,6 +214,7 @@ Feature: Traces from the board
     When the human reads the launcher script of the developer's session
     Then it exports OTEL_RESOURCE_ATTRIBUTES with team "me", acs.agent "developer" and the acs keys once each
 
+  @slow
   Scenario: a resumed session gets the same variables
     Given the project runs on a fake cmux
     And a task "Back" in in-development with a developer session whose process is gone

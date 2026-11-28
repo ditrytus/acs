@@ -10,13 +10,40 @@ export class DashboardPage {
   private tops?: Record<Part, number>;
   private columnWidth?: number;
 
-  constructor(private readonly page: Page) {}
+  // openedAt is the board's last sequence when the page was last opened.
+  openedAt?: number;
+
+  constructor(
+    private readonly page: Page,
+    private readonly lastSequence: () => Promise<number>,
+  ) {}
 
   async open(url: string, params: Record<string, string> = {}): Promise<void> {
     const target = new URL(url);
     for (const [name, value] of Object.entries(params)) target.searchParams.set(name, value);
+    this.openedAt = await this.lastSequence();
     await this.page.goto(target.toString());
     await this.expectLive();
+  }
+
+  // waitForBoard returns once the page has drawn the last event of the board.
+  // With no page open there is nothing to wait for.
+  async waitForBoard(): Promise<void> {
+    if (this.openedAt === undefined) return;
+    const last = await this.lastSequence();
+    const status = this.page.locator('#live-status');
+    await expect
+      .poll(async () => Number(await status.getAttribute('data-sequence')), {
+        message: `the page has drawn event ${last} of the board`,
+        timeout: 10000,
+      })
+      .toBeGreaterThanOrEqual(last);
+  }
+
+  // drawnSequence is the sequence of the board up to which the page says it
+  // has drawn.
+  async drawnSequence(): Promise<number> {
+    return Number(await this.page.locator('#live-status').getAttribute('data-sequence'));
   }
 
   // expectLive waits for the event stream, so that a change made after the
@@ -26,6 +53,7 @@ export class DashboardPage {
   }
 
   async reload(): Promise<void> {
+    this.openedAt = await this.lastSequence();
     await this.page.reload();
     await this.expectLive();
   }
