@@ -9,12 +9,6 @@ Given('the new dashboard is open', async ({ world }) => {
   await world.next.noteRows();
 });
 
-When('the human creates a task {string} in {word}', async ({ world }, title: string, status: string) => {
-  const id = await world.project.createTask(title);
-  await world.project.moveToStatus(id, status);
-  world.remember(title, id);
-});
-
 When('the human renames {string} to {string}', async ({ world }, title: string, renamed: string) => {
   const id = world.tasks.get(title)!;
   await world.project.acs('edit', id, '--title', renamed);
