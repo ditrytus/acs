@@ -6,8 +6,8 @@ import (
 	"net/http"
 )
 
-// nextEmbed holds the new page, which lives beside the old one until it
-// replaces it: its shell, its modules, their vendored libraries and the icons.
+// nextEmbed holds the new page, which stays with the old page until it
+// replaces that page: its shell, its modules, their vendored libraries and the icons.
 //
 //go:embed next
 var nextEmbed embed.FS
@@ -32,7 +32,7 @@ type manifestIcon struct {
 }
 
 // handleNextManifest serves the web app manifest of the new page. The server
-// makes it, because the installed app takes the project's name.
+// makes it, because the installed app has the name of the project.
 func (s *Server) handleNextManifest(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/manifest+json")
 	_ = json.NewEncoder(w).Encode(webManifest{
