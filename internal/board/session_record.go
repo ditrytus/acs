@@ -20,8 +20,8 @@ const SessionRecordDir = "sessions"
 const sessionRecordSuffix = ".json"
 
 // SessionIDFromRecordName returns the session ID in name, the name of a file
-// in [SessionRecordDir]. ok is false when name is not the name of a
-// [SessionRecord] file.
+// in [SessionRecordDir]. ok is false when name does not end in .json, such as
+// the temporary file of a write in progress.
 func SessionIDFromRecordName(name string) (session string, ok bool) {
 	return strings.CutSuffix(name, sessionRecordSuffix)
 }
