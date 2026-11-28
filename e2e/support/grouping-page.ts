@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
 interface Rect {
   x: number;
@@ -11,6 +11,11 @@ interface DrawnBox extends Rect {
   id: string;
   parent: string;
   title: string;
+}
+
+interface Snapshot {
+  boxes: (DrawnBox & { titleRect: Rect | null })[];
+  chips: Record<string, Rect>;
 }
 
 const slack = 1;
@@ -26,6 +31,50 @@ const propertyKey = (name: string): string => (fixedProperties.includes(name) ? 
 export class GroupingPage {
   constructor(private readonly page: Page) {}
 
+  // snapshot reads the boxes, their titles and the visible chips in one pass
+  // of the page, so that no redraw falls between two of the positions. It is
+  // null while the layout is not done.
+  private async snapshot(): Promise<Snapshot | null> {
+    return this.page.evaluate(() => {
+      const graph = document.querySelector('#dependency-graph[data-layout="done"]');
+      if (!graph) return null;
+      const rectOf = (el: Element) => {
+        const r = el.getBoundingClientRect();
+        return { x: r.x, y: r.y, width: r.width, height: r.height };
+      };
+      const boxes = [...graph.querySelectorAll<HTMLElement>('.dep-box')].map((el) => {
+        const title = el.querySelector('.dep-box-title');
+        return {
+          id: el.dataset.boxId!,
+          parent: el.dataset.boxParent ?? '',
+          title: el.dataset.boxTitle!,
+          titleRect: title ? rectOf(title) : null,
+          ...rectOf(el),
+        };
+      });
+      const chips: Record<string, { x: number; y: number; width: number; height: number }> = {};
+      for (const el of graph.querySelectorAll<HTMLElement>('.chip[data-chip-id]')) {
+        const rect = rectOf(el);
+        if (rect.width > 0 && rect.height > 0 && el.checkVisibility({ visibilityProperty: true })) chips[el.dataset.chipId!] = rect;
+      }
+      return { boxes, chips };
+    });
+  }
+
+  // expectSnapshot retries until one snapshot of the page passes: fault says
+  // what is wrong with a snapshot, and "" says that nothing is.
+  private async expectSnapshot(fault: (snapshot: Snapshot) => string, timeout = 5000): Promise<void> {
+    await expect
+      .poll(
+        async () => {
+          const snapshot = await this.snapshot();
+          return snapshot ? fault(snapshot) : 'the layout is not done';
+        },
+        { timeout },
+      )
+      .toBe('');
+  }
+
   private async settled(): Promise<void> {
     await expect(this.page.locator('#dependency-graph[data-layout="done"]')).toBeAttached();
   }
@@ -39,14 +88,6 @@ export class GroupingPage {
         return { id: d.boxId!, parent: d.boxParent ?? '', title: d.boxTitle!, x: r.x, y: r.y, width: r.width, height: r.height };
       }),
     );
-  }
-
-  private chip(taskId: string): Locator {
-    return this.page.locator(`.chip[data-chip-id="${taskId}"]`);
-  }
-
-  private async chipRect(taskId: string): Promise<Rect | null> {
-    return this.chip(taskId).boundingBox();
   }
 
   private inside(inner: Rect, outer: Rect): boolean {
@@ -70,18 +111,18 @@ export class GroupingPage {
   }
 
   private async expectHolds(drawn: DrawnBox, taskIds: string[], directly: boolean): Promise<void> {
-    for (const id of taskIds) await expect(this.chip(id)).toBeVisible();
-    const boxes = await this.boxes();
-    const box = boxes.find((b) => b.id === drawn.id) ?? drawn;
-    const children = boxes.filter((b) => b.parent === box.id);
-    for (const id of taskIds) {
-      const rect = await this.chipRect(id);
-      expect(rect, `the chip of ${id} is drawn`).not.toBeNull();
-      expect(this.inside(rect!, box), `the box "${box.title}" holds the chip of ${id}`).toBe(true);
-      if (directly) {
-        for (const child of children) expect(this.inside(rect!, child), `the chip of ${id} is not in a box inside "${box.title}"`).toBe(false);
+    await this.expectSnapshot(({ boxes, chips }) => {
+      const box = boxes.find((b) => b.id === drawn.id);
+      if (!box) return `the box "${drawn.title}" is not drawn`;
+      const children = boxes.filter((b) => b.parent === box.id);
+      for (const id of taskIds) {
+        const rect = chips[id];
+        if (!rect) return `the chip of ${id} is not drawn`;
+        if (!this.inside(rect, box)) return `the box "${box.title}" does not hold the chip of ${id}`;
+        if (directly && children.some((child) => this.inside(rect, child))) return `the chip of ${id} is in a box inside "${box.title}"`;
       }
-    }
+      return '';
+    });
   }
 
   // content returns the rectangles a box pads: the boxes directly in it and
@@ -111,8 +152,11 @@ export class GroupingPage {
   }
 
   private async titleRect(box: DrawnBox): Promise<Rect> {
-    const rect = await this.page.locator(`#dependency-graph .dep-box[data-box-id="${box.id}"] .dep-box-title`).boundingBox();
-    expect(rect, `the title of "${box.title}" is drawn`).not.toBeNull();
+    let rect: Rect | null | undefined;
+    await this.expectSnapshot(({ boxes }) => {
+      rect = boxes.find((b) => b.id === box.id)?.titleRect;
+      return rect ? '' : `the title of "${box.title}" is not drawn`;
+    });
     return rect!;
   }
 
@@ -165,8 +209,7 @@ export class GroupingPage {
     await this.expectEqualGaps((await this.boxes()).find((b) => b.id === id)!, false);
   }
 
-  async open(url: string): Promise<void> {
-    await this.page.goto(url);
+  async expectShown(): Promise<void> {
     await expect(this.page.locator('#graphs[data-view="dependencies"]')).toBeVisible();
     await this.settled();
   }
@@ -220,26 +263,21 @@ export class GroupingPage {
   }
 
   async expectOutsideEveryBox(taskId: string): Promise<void> {
-    const rect = await this.chipRect(taskId);
-    expect(rect, `the chip of ${taskId} is drawn`).not.toBeNull();
-    for (const box of await this.boxes()) expect(this.inside(rect!, box), `the chip of ${taskId} is outside "${box.title}"`).toBe(false);
+    await this.expectSnapshot(({ boxes, chips }) => {
+      const rect = chips[taskId];
+      if (!rect) return `the chip of ${taskId} is not drawn`;
+      const holder = boxes.find((box) => this.inside(rect, box));
+      return holder ? `the chip of ${taskId} is inside "${holder.title}"` : '';
+    });
   }
 
   async expectBoxHoldsWithin(title: string, taskIds: string[], timeout: number): Promise<void> {
-    await expect
-      .poll(
-        async () => {
-          const box = (await this.boxes()).find((b) => b.title === title && b.parent === '');
-          if (!box) return false;
-          for (const id of taskIds) {
-            const rect = await this.chipRect(id);
-            if (!rect || !this.inside(rect, box)) return false;
-          }
-          return true;
-        },
-        { timeout },
-      )
-      .toBe(true);
+    await this.expectSnapshot(({ boxes, chips }) => {
+      const box = boxes.find((b) => b.title === title && b.parent === '');
+      if (!box) return `no box titled "${title}" is drawn`;
+      const missing = taskIds.find((id) => !chips[id] || !this.inside(chips[id], box));
+      return missing ? `the box "${title}" does not hold the chip of ${missing}` : '';
+    }, timeout);
   }
 
   async group(...names: string[]): Promise<void> {
@@ -266,12 +304,16 @@ export class GroupingPage {
   }
 
   async expectBoxDoesNotHold(title: string, taskIds: string[]): Promise<void> {
-    const box = await this.find(title, null);
-    for (const id of taskIds) {
-      const rect = await this.chipRect(id);
-      expect(rect, `the chip of ${id} is drawn`).not.toBeNull();
-      expect(this.inside(rect!, box), `the box "${title}" does not hold the chip of ${id}`).toBe(false);
-    }
+    const drawn = await this.find(title, null);
+    await this.expectSnapshot(({ boxes, chips }) => {
+      const box = boxes.find((b) => b.id === drawn.id);
+      if (!box) return `the box "${title}" is not drawn`;
+      for (const id of taskIds) {
+        if (!chips[id]) return `the chip of ${id} is not drawn`;
+        if (this.inside(chips[id], box)) return `the box "${title}" holds the chip of ${id}`;
+      }
+      return '';
+    });
   }
 
   expectAddressGroup(value: string): void {

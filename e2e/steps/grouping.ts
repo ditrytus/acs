@@ -26,7 +26,8 @@ Given('a task {string} in {word} with priority {int}', async ({ world }, title: 
 });
 
 Given('the dashboard is open in the dependency view', async ({ world }) => {
-  await world.grouping.open(await world.dashboardUrl());
+  await world.dashboard.open(await world.dashboardUrl());
+  await world.grouping.expectShown();
 });
 
 When('the human groups by {word}', async ({ world }, name: string) => {
@@ -156,4 +157,8 @@ Then('the box titled {string} is at least as wide as its title', async ({ world 
 
 Then('its left gap equals its right gap within one pixel', async ({ world }) => {
   await world.grouping.expectEqualSideGaps(world.noted.get('box')!);
+});
+
+Given('the dashboard redraws without a pause', async ({ world }) => {
+  await world.dependencyView.redrawWithoutPause();
 });

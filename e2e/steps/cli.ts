@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { When, Then } from '../support/fixtures.ts';
+import { When, Then, createTaskIn } from '../support/fixtures.ts';
 
 When('the human creates a task {string}', async ({ world }, title: string) => {
   world.remember(title, await world.project.createTask(title));
@@ -7,6 +7,10 @@ When('the human creates a task {string}', async ({ world }, title: string) => {
 
 When('the human creates a task {string} of type {word}', async ({ world }, title: string, type: string) => {
   world.remember(title, await world.project.createTask(title, { type }));
+});
+
+When('the human creates a task {string} in {word}', async ({ world }, title: string, status: string) => {
+  await createTaskIn(world, title, status);
 });
 
 When('the human releases the task to new with the CLI', async ({ world }) => {

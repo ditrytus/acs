@@ -12,11 +12,17 @@ changed.
 
 Fixed: a session's hook no longer consumes its stale-prompt notice, and no longer reads the whole log to look for one; a tool-use hook is about four times faster on a long log.
 
+## PLACEHOLDER_VERSION (2026-11-27) — ACS-265: the end-to-end suite passes under machine load
+
+The dashboard page now says how far it has drawn the log: `data-sequence` on `#live-status` holds that sequence, which the read endpoints send in `X-Acs-Sequence`. The page also drops a load that a newer load overtook, and loads again each time its stream connects. Every end-to-end step waits for it, every scenario that drives the fake cmux carries `@slow`, and the grouping and dependency view page objects read positions inside one retrying poll.
+
 Adopt: nothing.
 
 ## PLACEHOLDER_VERSION (2026-11-28) — ACS-279: the dashboard's hub ignores the temporary file of a heartbeat write, so one heartbeat sends one refresh frame
 
 Fixed: the dashboard no longer sends a second `refresh` frame when its poll lands in the middle of a heartbeat write; the hub ignores the temporary file of the write. The unit test of the heartbeat frame no longer fails under heavy machine load.
+
+Adopt: nothing.
 
 ## PLACEHOLDER_VERSION (2026-11-28) — ACS-275: acs list composes each agent's prompt once per command
 

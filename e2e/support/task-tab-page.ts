@@ -157,7 +157,11 @@ export class TaskTabPage {
     await box.getByRole('button', { name: 'send', exact: true }).click();
   }
 
+  // expectMoveError first waits out the move's request, which runs the check
+  // and can take long on a busy machine: until it returns, the buttons of the
+  // move read "running…".
   async expectMoveError(name: string, text: string): Promise<void> {
+    await expect(this.tab.locator('.move-row button', { hasText: 'running…' })).toHaveCount(0, { timeout: 20000 });
     await expect(this.moveRow(name).locator('.move-error')).toContainText(text);
   }
 
