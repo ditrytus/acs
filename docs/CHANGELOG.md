@@ -8,6 +8,12 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-11-28) — ACS-275: acs list composes each agent's prompt once per command
+
+Fixed: acs list and the dashboard compose each agent's prompt once per command, not again for each task; on a board with 256 done tasks, acs list --all uses about 15% less user CPU.
+
+Adopt: nothing.
+
 ## PLACEHOLDER_VERSION (2026-11-28) — ACS-278: the dashboard's restart watcher takes its timers from a field, so its tests do not race the clock under load
 
 Fixed: the unit tests of the dashboard's restart watcher no longer depend on a fast machine; the watcher takes its timers from a field that the tests drive.

@@ -73,8 +73,18 @@ func newServer(p *board.Project, ln net.Listener) (*Server, error) {
 	s.focusProject = func(ctx context.Context, st *board.State, agent string) error {
 		return h.project().FocusProject(ctx, st, agent)
 	}
-	s.http = &http.Server{Handler: guard(s.origin)(s.routes())}
+	s.http = &http.Server{Handler: guard(s.origin)(freshPrompts(h, s.routes()))}
 	return s, nil
+}
+
+// freshPrompts makes each request one unit of work for the prompt cache of the
+// project: a prose file can change while the dashboard runs, and no reload of
+// the project follows from that.
+func freshPrompts(h *hub, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h.project().ResetPromptCache()
+		next.ServeHTTP(w, r)
+	})
 }
 
 // URL returns the address the dashboard listens on: the line `acs
