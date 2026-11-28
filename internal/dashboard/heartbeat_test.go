@@ -3,6 +3,7 @@ package dashboard
 import (
 	"context"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -49,6 +50,43 @@ func TestHubPushesAFrameWhenASessionFileChanges(t *testing.T) {
 	case frame := <-ch:
 		t.Fatalf("a second frame with nothing changed: %q", frame)
 	case <-time.After(100 * time.Millisecond):
+	}
+}
+
+// TestHubIgnoresTheTemporaryFileOfAHeartbeatWrite covers a poll that lands
+// between the temporary write of a heartbeat and its rename: the temporary
+// file is not a session file, so only the rename gets a frame.
+func TestHubIgnoresTheTemporaryFileOfAHeartbeatWrite(t *testing.T) {
+	p, _, _ := fixture(t)
+	dir := filepath.Join(p.Root, board.PromptDir, board.SessionRecordDir)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	h, err := newHub(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ch, unsubscribe := h.subscribe()
+	defer unsubscribe()
+
+	tmp := filepath.Join(dir, ".tmp-x")
+	if err := os.WriteFile(tmp, []byte("{}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	h.tick()
+	if len(ch) != 0 {
+		t.Fatalf("a frame arrived for a temporary file: %q", <-ch)
+	}
+
+	if err := os.Rename(tmp, filepath.Join(dir, "sess.json")); err != nil {
+		t.Fatal(err)
+	}
+	h.tick()
+	if len(ch) != 1 {
+		t.Fatalf("%d frames after the rename, want 1", len(ch))
+	}
+	if frame := <-ch; string(frame) != refreshFrame {
+		t.Errorf("frame = %q, want %q", frame, refreshFrame)
 	}
 }
 
