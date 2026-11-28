@@ -109,7 +109,9 @@ func (s *Server) handleTaskDetail(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, newTaskDetailView(s.hub.project().TaskView(st, t, &board.Actor{Name: profile.ActorHuman}), newLinker(s.hub.project(), st)))
+	d := newTaskDetailView(s.hub.project().TaskView(st, t, &board.Actor{Name: profile.ActorHuman}), newLinker(s.hub.project(), st))
+	d.QuestionSequence = t.AskSequence()
+	writeJSON(w, http.StatusOK, d)
 }
 
 // handleEvents serves `GET

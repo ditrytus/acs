@@ -68,9 +68,10 @@ type NeedsTaskView struct {
 }
 
 // A QuestionView is one task waiting in a decision interrupt: who asked it,
-// and the question.
+// the question, and the sequence number of the event that asked it.
 type QuestionView struct {
 	ID       string `json:"id"`
+	Sequence int    `json:"sequence"`
 	Emoji    string `json:"emoji"`
 	Actor    string `json:"actor"`
 	Question string `json:"question"`
@@ -156,8 +157,8 @@ func (p *Project) NeedsYouView(s *State) NeedsYouView {
 	}
 
 	for _, t := range asked {
-		actor, question := lastAsk(t)
-		v.Questions = append(v.Questions, QuestionView{ID: t.ID, Emoji: TaskEmoji(t.ID, t.Labels), Actor: actor, Question: question})
+		sequence, actor, question := lastAsk(t)
+		v.Questions = append(v.Questions, QuestionView{ID: t.ID, Sequence: sequence, Emoji: TaskEmoji(t.ID, t.Labels), Actor: actor, Question: question})
 	}
 
 	for _, oa := range openAssumptions(s) {

@@ -116,8 +116,8 @@ const ui = {
   forceFor: null,
   errorFor: null,
   errorText: "",
-  // standaloneNoteTexts and answerTexts map a task id to the text typed for
-  // that task and not yet sent.
+  // standaloneNoteTexts maps a task id, and answerTexts an [answerKey], to
+  // the text typed there and not yet sent.
   standaloneNoteTexts: new Map(),
   answerTexts: new Map(),
   priorityDraft: null,
@@ -525,6 +525,7 @@ async function loadAll() {
   state.workflows = workflows;
   state.tasks = tasks;
   state.needsYou = needsYou;
+  dropAnsweredTexts();
   state.tasksById = new Map(tasks.map((t) => [t.id, t]));
   if (state.selectedId) {
     await refreshSelectedTask(load);
@@ -533,6 +534,15 @@ async function loadAll() {
   if (loadOrder.superseded(load)) return;
   render();
   showSequence(drawnSequence(reads.map((read) => read.sequence)));
+}
+
+// dropAnsweredTexts forgets the text typed for a question that is no longer
+// open, whoever answered it.
+function dropAnsweredTexts() {
+  const open = new Set((state.needsYou.questions || []).map((q) => answerKey(q.id, q.sequence)));
+  for (const key of ui.answerTexts.keys()) {
+    if (!open.has(key)) ui.answerTexts.delete(key);
+  }
 }
 
 // refreshSelectedTask reloads the full detail view of the selected task —
@@ -1660,6 +1670,12 @@ function actionKey(taskID, transitionName) {
   return `${taskID}:${transitionName}`;
 }
 
+// answerKey names one question: its task and the number of the event that
+// asked it.
+function answerKey(taskID, askSequence) {
+  return actionKey(taskID, `answer:${askSequence}`);
+}
+
 function updateSelectionNote() {
   const note = document.getElementById("selection-note");
   if (state.selectedId) {
@@ -2408,15 +2424,15 @@ function renderForceConfirm(task, tr, key, meta) {
 function renderAnswerRow(task) {
   const row = document.createElement("div");
   row.className = "move-row answer-row";
-  const key = actionKey(task.id, "answer");
+  const key = answerKey(task.id, task.question_sequence);
   row.appendChild(textEl("div", "answer:", "move-label"));
   const textarea = document.createElement("textarea");
   keyFocus(textarea, "answer:" + task.id);
   textarea.rows = 2;
   textarea.placeholder = "your answer (required)";
-  textarea.value = ui.answerTexts.get(task.id) || "";
+  textarea.value = ui.answerTexts.get(key) || "";
   textarea.addEventListener("input", (e) => {
-    ui.answerTexts.set(task.id, e.target.value);
+    ui.answerTexts.set(key, e.target.value);
     sendBtn.disabled = !textarea.value.trim();
   });
   row.appendChild(textarea);
@@ -2475,7 +2491,7 @@ async function sendAnswer(taskID, key, text) {
     rerenderSelectionUI();
     return;
   }
-  ui.answerTexts.delete(taskID);
+  ui.answerTexts.delete(key);
   ui.errorFor = null;
   await loadAll();
 }
@@ -3123,14 +3139,14 @@ function renderQuestionItem(q) {
   detail.appendChild(htmlEl("div", q.question_html, "md"));
   box.appendChild(detail);
 
-  const key = actionKey(q.id, "answer");
+  const key = answerKey(q.id, q.sequence);
   const textarea = document.createElement("textarea");
   keyFocus(textarea, "answer:" + q.id);
   textarea.rows = 2;
   textarea.placeholder = "your answer (required)";
-  textarea.value = ui.answerTexts.get(q.id) || "";
+  textarea.value = ui.answerTexts.get(key) || "";
   textarea.addEventListener("input", (e) => {
-    ui.answerTexts.set(q.id, e.target.value);
+    ui.answerTexts.set(key, e.target.value);
     sendBtn.disabled = !textarea.value.trim();
   });
   box.appendChild(textarea);

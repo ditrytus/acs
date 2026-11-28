@@ -293,10 +293,12 @@ type taskListItem struct {
 // or looks for a link in plain text, itself.
 type taskDetailView struct {
 	board.TaskView
-	BodyHumanHTML string             `json:"body_human_html,omitempty"`
-	BodyHTML      string             `json:"body_html,omitempty"`
-	LastNoteHTML  string             `json:"last_note_html,omitempty"`
-	History       []historyEntryView `json:"history,omitempty"`
+	// QuestionSequence is [board.Task.AskSequence].
+	QuestionSequence int                `json:"question_sequence,omitempty"`
+	BodyHumanHTML    string             `json:"body_human_html,omitempty"`
+	BodyHTML         string             `json:"body_html,omitempty"`
+	LastNoteHTML     string             `json:"last_note_html,omitempty"`
+	History          []historyEntryView `json:"history,omitempty"`
 }
 
 // A historyEntryView is one [board.HistoryEntry], with its own summary
