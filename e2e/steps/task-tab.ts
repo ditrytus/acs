@@ -378,3 +378,72 @@ Then('{int} rows read {string}, each with its session\'s message, in the order o
   expect(ids).toHaveLength(count);
   await world.taskTab.expectGroupRows(ids, text);
 });
+
+Given('a task {string} that asks the human a question', async ({ world }, title: string) => {
+  const id = await world.project.createTask(title);
+  await world.project.moveToStatus(id, 'in-development');
+  await world.project.acsAs('developer', id, 'ask', id, 'Which colour?');
+  world.remember(title, id);
+});
+
+When('the human types {string} in the answer box of {string} under Needs you', async ({ world }, text: string, title: string) => {
+  await world.dashboard.typeNeedsYouAnswer(world.tasks.get(title)!, text);
+});
+
+When(
+  'the human types {string} in the answer box of {string} under Needs you and sends it',
+  async ({ world }, text: string, title: string) => {
+    await world.dashboard.typeNeedsYouAnswer(world.tasks.get(title)!, text);
+    await world.dashboard.sendNeedsYouAnswer(world.tasks.get(title)!);
+  },
+);
+
+When('a note is added to another task', async ({ world }) => {
+  const id = await world.project.createTask('Another');
+  await world.dashboard.redrawNeedsYou(() => world.project.acs('note', id, 'unrelated'));
+});
+
+Then('the answer box of {string} holds {string}', async ({ world }, title: string, text: string) => {
+  await world.dashboard.expectNeedsYouAnswer(world.tasks.get(title)!, text);
+});
+
+Then('the answer box of {string} is empty', async ({ world }, title: string) => {
+  await world.dashboard.expectNeedsYouAnswer(world.tasks.get(title)!, '');
+});
+
+Then('the answer button of {string} is disabled', async ({ world }, title: string) => {
+  await world.dashboard.expectNeedsYouAnswerDisabled(world.tasks.get(title)!);
+});
+
+Then('the board holds the answer {string} on {string}', async ({ world }, text: string, title: string) => {
+  world.current = world.tasks.get(title)!;
+  await expectSummary(world, new RegExp(`human answered .*: ${escaped(text)}$`));
+});
+
+Then('{string} still waits for its answer', async ({ world }, title: string) => {
+  const id = world.tasks.get(title)!;
+  expect((await world.project.show(id)).status).toBe('awaiting-decision');
+  expect((await world.project.summaries(id)).filter((line) => / answered /.test(line))).toHaveLength(0);
+});
+
+When('the human opens the tab of {string} and types {string} in the note box', async ({ world }, title: string, text: string) => {
+  await world.dashboard.clickChip(world.tasks.get(title)!);
+  await world.dashboard.expectTaskTab(world.tasks.get(title)!);
+  await world.dashboard.typeInNoteBox(text);
+});
+
+When('the human opens the tab of {string}', async ({ world }, title: string) => {
+  await world.dashboard.clickChip(world.tasks.get(title)!);
+  await world.dashboard.expectTaskTab(world.tasks.get(title)!);
+});
+
+Then('the note box of {string} is empty', async ({ world }, title: string) => {
+  await world.dashboard.expectTaskTab(world.tasks.get(title)!);
+  await world.taskTab.expectNoteText('');
+});
+
+Then('the note box of {string} still holds {string} when its tab is opened again', async ({ world }, title: string, text: string) => {
+  await world.dashboard.clickChip(world.tasks.get(title)!);
+  await world.dashboard.expectTaskTab(world.tasks.get(title)!);
+  await world.taskTab.expectNoteText(text);
+});

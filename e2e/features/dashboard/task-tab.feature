@@ -135,6 +135,31 @@ Feature: The task tab
     Then acs show says the task is in in-development
     And the history has the answer "blue" by human
 
+  Scenario: an answer typed for one question stays out of the other question's box
+    Given a task "First" that asks the human a question
+    And a task "Second" that asks the human a question
+    And the dashboard is open
+    When the human types "blue" in the answer box of "First" under Needs you
+    And a note is added to another task
+    Then the answer box of "First" holds "blue"
+    And the answer box of "Second" is empty
+    And the answer button of "Second" is disabled
+
+  Scenario: an answer sent for one question does not reach the other
+    Given a task "First" that asks the human a question
+    And a task "Second" that asks the human a question
+    And the dashboard is open
+    When the human types "blue" in the answer box of "First" under Needs you and sends it
+    Then the board holds the answer "blue" on "First"
+    And "Second" still waits for its answer
+
+  Scenario: a note typed for one task does not follow the selection
+    Given tasks "First" and "Second" in new
+    When the human opens the tab of "First" and types "remember" in the note box
+    And the human opens the tab of "Second"
+    Then the note box of "Second" is empty
+    And the note box of "First" still holds "remember" when its tab is opened again
+
   Scenario: an assumption is acknowledged from the tab
     Given a task "Assumer" in in-development with a developer session
     And the developer assumed "the port is free" on the task

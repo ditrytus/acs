@@ -283,6 +283,36 @@ export class DashboardPage {
     await this.page.keyboard.press(key);
   }
 
+  private needsYouQuestion(taskId: string): Locator {
+    return this.page.locator('#needs-you-content .question-item', {
+      has: this.page.locator('.needs-task-link', { hasText: new RegExp(`${taskId}$`) }),
+    });
+  }
+
+  async typeNeedsYouAnswer(taskId: string, text: string): Promise<void> {
+    await this.needsYouQuestion(taskId).locator('textarea').fill(text);
+  }
+
+  async sendNeedsYouAnswer(taskId: string): Promise<void> {
+    await this.needsYouQuestion(taskId).getByRole('button', { name: 'answer', exact: true }).click();
+  }
+
+  // redrawNeedsYou runs write and returns when the page has rebuilt the
+  // Needs you column: a check of a box before that rebuild proves nothing.
+  async redrawNeedsYou(write: () => Promise<unknown>): Promise<void> {
+    const box = (await this.page.locator('#needs-you-content .question-item textarea').first().elementHandle())!;
+    await write();
+    await expect.poll(() => box.evaluate((el) => el.isConnected)).toBe(false);
+  }
+
+  async expectNeedsYouAnswer(taskId: string, text: string): Promise<void> {
+    await expect(this.needsYouQuestion(taskId).locator('textarea')).toHaveValue(text);
+  }
+
+  async expectNeedsYouAnswerDisabled(taskId: string): Promise<void> {
+    await expect(this.needsYouQuestion(taskId).getByRole('button', { name: 'answer', exact: true })).toBeDisabled();
+  }
+
   async typeInNoteBox(text: string): Promise<void> {
     await this.page.locator('#task-content .task-note textarea').fill(text);
   }

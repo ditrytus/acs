@@ -236,6 +236,10 @@ export class TaskTabPage {
     await expect(block.locator('.copy-btn')).toBeVisible();
   }
 
+  async expectNoteText(text: string): Promise<void> {
+    await expect(this.tab.locator('.task-note textarea')).toHaveValue(text);
+  }
+
   async expectNoteBoxHolds(text: string): Promise<void> {
     const box = this.tab.locator('.task-note textarea');
     await expect(box).toHaveValue(text);
