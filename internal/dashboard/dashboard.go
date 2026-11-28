@@ -26,6 +26,9 @@ type Server struct {
 	http     *http.Server
 	hub      *hub
 
+	// changes is what [Server.handleTaskList] compares a `since` with.
+	changes changeLog
+
 	// started is when this Server was built: a new, later time after
 	// [WatchExecutable] restarts the process, until the binary carries a
 	// version a running dashboard can show instead (see [Server.projectView]).

@@ -1,0 +1,56 @@
+package board
+
+import (
+	"testing"
+	"time"
+)
+
+// The reader must name the same facts as the views, or a client that merges
+// what changed drifts from the whole list.
+func checkFacts(t *testing.T, p *Project, r *FactsReader, step string) {
+	t.Helper()
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := r.Read(p, s)
+	for _, id := range s.Order {
+		if want := p.TaskView(s, s.Tasks[id], nil).OutsideFacts(); got[id] != want {
+			t.Errorf("%s: %s\ngot  %s\nwant %s", step, id, got[id], want)
+		}
+	}
+}
+
+func TestFactsReaderAgreesWithTheViews(t *testing.T) {
+	p := personal(t)
+	now := staleClock(p)
+	base, id := staleTask(t, p, "in-progress"), staleTask(t, p, "in-progress")
+	other := staleTask(t, p, "in-progress")
+	r := &FactsReader{}
+	checkFacts(t, p, r, "start")
+
+	human := Actor{Name: "human"}
+	if _, err := p.EditTask(human, Edit{ID: id, AddBlockedBy: []string{base}, AddAfter: []string{other}}); err != nil {
+		t.Fatal(err)
+	}
+	checkFacts(t, p, r, "blocker and after")
+	if _, err := p.EditTask(human, Edit{ID: other, SetStackedOn: true, StackedOn: base}); err != nil {
+		t.Fatal(err)
+	}
+	checkFacts(t, p, r, "stacked")
+
+	injectEvent(t, p, "developer", TypeSessionStarted, id, SessionStarted{SessionID: "s1"})
+	injectEvent(t, p, "developer", TypeSessionStopped, id, SessionStopped{SessionID: "s1"})
+	checkFacts(t, p, r, "stopped session")
+	*now = now.Add(time.Minute)
+	if err := p.RecordToolUse(Actor{Name: "developer", Session: "s1"}, id, "Read"); err != nil {
+		t.Fatal(err)
+	}
+	checkFacts(t, p, r, "tool use")
+	*now = now.Add(24 * time.Hour)
+	checkFacts(t, p, r, "stale")
+	if _, err := p.EditTask(human, Edit{ID: id, RemoveBlockedBy: []string{base}}); err != nil {
+		t.Fatal(err)
+	}
+	checkFacts(t, p, r, "blocker removed")
+}

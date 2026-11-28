@@ -41,6 +41,9 @@ func (s *Server) handleWorkflows(w http.ResponseWriter, r *http.Request) {
 // narrower than the CLI's own `--where`, which also has `!=` and `~`; a
 // client that needs those reads `GET /api/tasks` unfiltered and narrows the
 // result itself.
+//
+// With `since`, the answer is a [taskChanges] instead: the tasks that changed
+// since that answer, or the whole list when [changeLog] cannot tell.
 func (s *Server) handleTaskList(w http.ResponseWriter, r *http.Request) {
 	st, err := s.readState(w)
 	if err != nil {
@@ -52,29 +55,64 @@ func (s *Server) handleTaskList(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
+	p := s.hub.project()
+	q := querySince(r.URL.Query())
+	if s.changes.canServe(p, lastSequence(st), q) {
+		epoch, changed, ok := s.changes.observe(p, st, s.changes.reader.Read(p, st), q)
+		if ok {
+			answer := taskChanges{Tasks: []taskListItem{}, Gone: []string{}}
+			for _, id := range changed {
+				item, shown, err := newTaskListItem(p, st, st.Tasks[id], filters)
+				if err != nil {
+					writeError(w, http.StatusBadRequest, err)
+					return
+				}
+				if shown {
+					answer.Tasks = append(answer.Tasks, item)
+				} else {
+					answer.Gone = append(answer.Gone, id)
+				}
+			}
+			w.Header().Set(epochHeader, epoch)
+			writeJSON(w, http.StatusOK, answer)
+			return
+		}
+	}
 	items := make([]taskListItem, 0, len(st.Order))
+	facts := make(map[string]string, len(st.Order))
 	for _, id := range st.Order {
-		t := st.Tasks[id]
-		v := s.hub.project().TaskView(st, t, nil)
-		v.Body, v.History = "", nil
-		ok, err := board.MatchesAllWhere(filters, v)
+		item, shown, err := newTaskListItem(p, st, st.Tasks[id], filters)
 		if err != nil {
 			writeError(w, http.StatusBadRequest, err)
 			return
 		}
-		if !ok {
-			continue
+		facts[id] = item.OutsideFacts()
+		if shown {
+			items = append(items, item)
 		}
-		items = append(items, taskListItem{
-			TaskView:         v,
-			ReturnTo:         t.ReturnTo,
-			OpenAssumptions:  len(t.OpenAssumptions()),
-			OpenQuestion:     openQuestion(t),
-			QuestionSequence: t.AskSequence(),
-			Column:           taskColumn(v.Status, t.ReturnTo),
-		})
+	}
+	epoch, _, _ := s.changes.observe(p, st, facts, nil)
+	w.Header().Set(epochHeader, epoch)
+	if q != nil {
+		writeJSON(w, http.StatusOK, taskChanges{Full: true, Tasks: items, Gone: []string{}})
+		return
 	}
 	writeJSON(w, http.StatusOK, items)
+}
+
+// newTaskListItem returns the list entry of t, and whether it matches filters.
+func newTaskListItem(p *board.Project, st *board.State, t *board.Task, filters []board.WhereFilter) (taskListItem, bool, error) {
+	v := p.TaskView(st, t, nil)
+	v.Body, v.History = "", nil
+	shown, err := board.MatchesAllWhere(filters, v)
+	return taskListItem{
+		TaskView:         v,
+		ReturnTo:         t.ReturnTo,
+		OpenAssumptions:  len(t.OpenAssumptions()),
+		OpenQuestion:     openQuestion(t),
+		QuestionSequence: t.AskSequence(),
+		Column:           taskColumn(v.Status, t.ReturnTo),
+	}, shown, err
 }
 
 // queryWhereFilters builds the `acs list --where`-style filters that

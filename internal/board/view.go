@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/ditrytus/acs/internal/eventlog"
+	"github.com/ditrytus/acs/internal/profile"
 )
 
 // A TaskView is the complete, structured description of one task: every
@@ -264,13 +265,19 @@ func (p *Project) ProjectSessions(s *State) []SessionView {
 // A session with no PromptHash at all (promptAgent left empty) is not
 // touched: nothing to check, per [Project.CheckStalePrompt]'s own rule.
 func (p *Project) fillPromptStates(sessions []SessionView, t *Task) {
+	p.fillPromptStatesWith(sessions, t, p.composed)
+}
+
+// fillPromptStatesWith is [Project.fillPromptStates] with the prompts that
+// compose gives.
+func (p *Project) fillPromptStatesWith(sessions []SessionView, t *Task, compose func(string, []profile.StatusRef) (composedPrompt, error)) {
 	for i := range sessions {
 		v := &sessions[i]
 		if v.promptAgent == "" {
 			continue
 		}
 		spawnStatus := t.spawnStatusAt(v.promptAgent, v.spawnSeq)
-		current, err := p.composed(v.promptAgent, p.taskPromptRefs(t, v.promptAgent, spawnStatus))
+		current, err := compose(v.promptAgent, p.taskPromptRefs(t, v.promptAgent, spawnStatus))
 		if err != nil {
 			continue
 		}
