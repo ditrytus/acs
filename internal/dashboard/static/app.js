@@ -124,6 +124,9 @@ const ui = {
   // answered elsewhere while its box had the focus or unsent text. The box
   // stays until the human discards it.
   answeredElsewhere: new Set(),
+  // sendingAnswers holds the [answerKey] of each answer whose request is in
+  // flight.
+  sendingAnswers: new Set(),
   // questionsSeen maps an [answerKey] to the question that "Needs you" drew
   // for it, for the box that stays after the question closes.
   questionsSeen: new Map(),
@@ -547,6 +550,9 @@ async function loadAll() {
 // longer open: a box with the focus or unsent text stays as answered
 // elsewhere, and the text of any other is forgotten. It reads the task list,
 // which holds the question of each interrupt kind that has an answer box.
+//
+// A box whose answer is in flight waits for the response: the board can show
+// the question closed by that same answer before the response arrives.
 function settleAnswers() {
   const waiting = state.tasks.filter((t) => t.question_sequence);
   const open = new Set(waiting.map((t) => answerKey(t.id, t.question_sequence)));
@@ -554,7 +560,7 @@ function settleAnswers() {
   const keys = new Set(ui.answerTexts.keys());
   if (focused) keys.add(focused);
   for (const key of keys) {
-    if (open.has(key) || ui.answeredElsewhere.has(key)) continue;
+    if (open.has(key) || ui.answeredElsewhere.has(key) || ui.sendingAnswers.has(key)) continue;
     if (key === focused || ui.answerTexts.get(key).trim()) ui.answeredElsewhere.add(key);
     else ui.answerTexts.delete(key);
   }
@@ -2543,10 +2549,14 @@ async function sendMove(taskID, key, to, note, force) {
 }
 
 async function sendAnswer(taskID, key, text) {
+  if (ui.sendingAnswers.has(key)) return;
+  ui.sendingAnswers.add(key);
   const { ok, body } = await postJSON(`/api/tasks/${encodeURIComponent(taskID)}/answer`, { text });
+  ui.sendingAnswers.delete(key);
   if (!ok) {
     ui.errorFor = key;
     ui.errorText = body.error || "the answer was refused.";
+    settleAnswers();
     rerenderSelectionUI();
     return;
   }
