@@ -52,6 +52,16 @@ export class DashboardPage {
     await expect(this.page.locator('#live-status')).toHaveAttribute('data-state', 'live');
   }
 
+  // markLoad leaves a value that only this load of the page holds.
+  async markLoad(): Promise<void> {
+    await this.page.evaluate(() => Object.assign(window, { loadMark: true }));
+  }
+
+  async expectLiveAgainWithoutReload(): Promise<void> {
+    await this.expectLive();
+    expect(await this.page.evaluate(() => 'loadMark' in window)).toBe(true);
+  }
+
   async reload(): Promise<void> {
     this.openedAt = await this.lastSequence();
     await this.page.reload();
