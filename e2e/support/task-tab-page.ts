@@ -244,6 +244,13 @@ export class TaskTabPage {
     await expect(this.tab.locator('.task-note textarea')).toHaveValue(text);
   }
 
+  async expectAnsweredElsewhere(text: string): Promise<void> {
+    const box = this.tab.locator('.answered-item');
+    await expect(box).toContainText('this question was answered elsewhere; your text was not sent');
+    await expect(box.locator('textarea')).toHaveValue(text);
+    await expect(box.getByRole('button', { name: 'send answer' })).toHaveCount(0);
+  }
+
   async typeAnswer(text: string): Promise<void> {
     await this.tab.locator('.answer-row textarea').fill(text);
   }

@@ -166,7 +166,34 @@ Feature: The task tab
     When the human types "blue" in the answer box of "First" and does not send it
     And the question of "First" is answered from the command line
     And "First" asks the human a second question
-    Then the answer box of "First" is empty
+    Then the answer box of the second question is empty
+    And the unsent text "blue" is shown apart, marked as belonging to a question that was answered elsewhere
+
+  Scenario: a question answered elsewhere while the human types keeps the typed text out of the next question
+    Given a task "First" that asks the human a question
+    And the dashboard is open
+    When the human types "blue" in the answer box of "First" under Needs you and keeps the focus there
+    And the question of "First" is answered from the command line
+    And "First" asks the human a second question
+    Then the box with "blue" says that its question was answered elsewhere, and has no send button
+    And the second question has its own empty answer box, without the focus
+    When the human discards the box with "blue"
+    Then only the second question's answer box is left
+
+  Scenario: an empty box with the focus stays when its question is answered elsewhere
+    Given a task "First" that asks the human a question
+    And the dashboard is open
+    When the human puts the focus in the answer box of "First" under Needs you
+    And the question of "First" is answered from the command line
+    Then the empty box with the focus says that its question was answered elsewhere
+
+  Scenario: the task tab keeps the text of a question that was answered elsewhere
+    Given a task "First" that asks the human a question
+    And the dashboard is open
+    When the human opens the tab of "First"
+    And the human types "blue" in the tab's answer box
+    And the question of "First" is answered from the command line
+    Then the tab keeps "blue", marked as belonging to a question that was answered elsewhere
 
   Scenario: the task tab shows the text typed for the question under Needs you
     Given a task "First" that asks the human a question

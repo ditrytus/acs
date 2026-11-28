@@ -486,12 +486,59 @@ Given('a read of the tasks is held back after a note on another task', async ({ 
 
 When('the held read arrives', async ({ world }) => {
   await world.dashboard.releaseTasksRead();
-  // The late read is older than the question, so the page drops its box
-  // until the next read.
-  await world.dashboard.expectNoNeedsYouQuestion(world.tasks.get('First')!);
 });
 
 When('one more note is added to another task', async ({ world }) => {
   const id = await world.project.createTask('Third');
   await world.project.acs('note', id, 'unrelated');
+});
+
+Then('the answer box of the second question is empty', async ({ world }) => {
+  await world.dashboard.expectNeedsYouAnswer(world.tasks.get('First')!, '');
+});
+
+Then(
+  'the unsent text {string} is shown apart, marked as belonging to a question that was answered elsewhere',
+  async ({ world }, text: string) => {
+    await world.dashboard.expectAnsweredElsewhere(text);
+  },
+);
+
+When(
+  'the human types {string} in the answer box of {string} under Needs you and keeps the focus there',
+  async ({ world }, text: string, title: string) => {
+    await typeUnderNeedsYou({ world }, text, title);
+    await world.dashboard.expectNeedsYouAnswerFocused(world.tasks.get(title)!);
+  },
+);
+
+Then('the box with {string} says that its question was answered elsewhere, and has no send button', async ({ world }, text: string) => {
+  await world.dashboard.expectAnsweredElsewhere(text);
+  await world.dashboard.expectAnsweredElsewhereFocusedWithoutSend();
+});
+
+Then('the second question has its own empty answer box, without the focus', async ({ world }) => {
+  await world.dashboard.expectNeedsYouAnswer(world.tasks.get('First')!, '');
+  await world.dashboard.expectNeedsYouAnswerNotFocused(world.tasks.get('First')!);
+});
+
+When('the human discards the box with {string}', async ({ world }, text: string) => {
+  await world.dashboard.discardAnsweredElsewhere(text);
+});
+
+Then("only the second question's answer box is left", async ({ world }) => {
+  await world.dashboard.expectOnlyOpenAnswerBox(world.tasks.get('First')!);
+});
+
+When('the human puts the focus in the answer box of {string} under Needs you', async ({ world }, title: string) => {
+  await world.dashboard.focusNeedsYouAnswer(world.tasks.get(title)!);
+});
+
+Then('the empty box with the focus says that its question was answered elsewhere', async ({ world }) => {
+  await world.dashboard.expectAnsweredElsewhere('');
+  await world.dashboard.expectAnsweredElsewhereFocusedWithoutSend();
+});
+
+Then('the tab keeps {string}, marked as belonging to a question that was answered elsewhere', async ({ world }, text: string) => {
+  await world.taskTab.expectAnsweredElsewhere(text);
 });

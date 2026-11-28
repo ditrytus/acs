@@ -329,12 +329,48 @@ export class DashboardPage {
     await held;
   }
 
+  // releaseTasksRead returns when the page has taken in the held read.
   async releaseTasksRead(): Promise<void> {
+    const response = this.page.waitForResponse('**/api/tasks');
     this.release();
+    await (await response).finished();
+    await this.page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 100)));
   }
 
-  async expectNoNeedsYouQuestion(taskId: string): Promise<void> {
-    await expect(this.needsYouQuestion(taskId)).toHaveCount(0);
+  private get answeredElsewhere(): Locator {
+    return this.page.locator('#needs-you-content .answered-item');
+  }
+
+  async expectAnsweredElsewhere(text: string): Promise<void> {
+    await expect(this.answeredElsewhere).toContainText('this question was answered elsewhere; your text was not sent');
+    await expect(this.answeredElsewhere.locator('textarea')).toHaveValue(text);
+  }
+
+  async expectAnsweredElsewhereFocusedWithoutSend(): Promise<void> {
+    await expect(this.answeredElsewhere.locator('textarea')).toBeFocused();
+    await expect(this.answeredElsewhere.getByRole('button', { name: 'answer', exact: true })).toHaveCount(0);
+  }
+
+  async discardAnsweredElsewhere(text: string): Promise<void> {
+    await this.expectAnsweredElsewhere(text);
+    await this.answeredElsewhere.getByRole('button', { name: 'discard', exact: true }).click();
+  }
+
+  async expectOnlyOpenAnswerBox(taskId: string): Promise<void> {
+    await expect(this.answeredElsewhere).toHaveCount(0);
+    await expect(this.needsYouQuestion(taskId).locator('textarea')).toHaveCount(1);
+  }
+
+  async focusNeedsYouAnswer(taskId: string): Promise<void> {
+    await this.needsYouQuestion(taskId).locator('textarea').focus();
+  }
+
+  async expectNeedsYouAnswerFocused(taskId: string): Promise<void> {
+    await expect(this.needsYouQuestion(taskId).locator('textarea')).toBeFocused();
+  }
+
+  async expectNeedsYouAnswerNotFocused(taskId: string): Promise<void> {
+    await expect(this.needsYouQuestion(taskId).locator('textarea')).not.toBeFocused();
   }
 
   async expectNeedsYouQuestion(taskId: string, question: string): Promise<void> {
