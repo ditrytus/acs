@@ -53,7 +53,9 @@ async function startTask(world: World, title: string, labels: string[] = [], typ
 
 // liveSession makes the session of agent on the task one that is alive.
 async function liveSession(world: World, agent: string): Promise<void> {
-  await world.project.recordSessionStart(agent, world.current, world.project.runProcess());
+  const pid = world.project.runProcess();
+  world.noted.set(`${agent} pid`, String(pid));
+  await world.project.recordSessionStart(agent, world.current, pid);
   await world.project.recordTurnStart(agent, world.current, 'go');
 }
 
@@ -92,6 +94,11 @@ Given('a task {string} in in-development with a developer session whose process 
 Given('a task {string} in in-development with a developer session that is alive', async ({ world }, title: string) => {
   await startTask(world, title);
   await liveSession(world, 'developer');
+});
+
+When("the developer session's process is killed", async ({ world }) => {
+  await world.dashboard.expectChipSessionLines(world.current, ['developer · running']);
+  await world.project.killProcess(Number(world.noted.get('developer pid')));
 });
 
 Given('a task in awaiting-decision whose owner has a live session', async ({ world }) => {
