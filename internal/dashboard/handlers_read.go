@@ -66,11 +66,12 @@ func (s *Server) handleTaskList(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		items = append(items, taskListItem{
-			TaskView:        v,
-			ReturnTo:        t.ReturnTo,
-			OpenAssumptions: len(t.OpenAssumptions()),
-			OpenQuestion:    openQuestion(t),
-			Column:          taskColumn(v.Status, t.ReturnTo),
+			TaskView:         v,
+			ReturnTo:         t.ReturnTo,
+			OpenAssumptions:  len(t.OpenAssumptions()),
+			OpenQuestion:     openQuestion(t),
+			QuestionSequence: t.AskSequence(),
+			Column:           taskColumn(v.Status, t.ReturnTo),
 		})
 	}
 	writeJSON(w, http.StatusOK, items)
@@ -109,9 +110,7 @@ func (s *Server) handleTaskDetail(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, err)
 		return
 	}
-	d := newTaskDetailView(s.hub.project().TaskView(st, t, &board.Actor{Name: profile.ActorHuman}), newLinker(s.hub.project(), st))
-	d.QuestionSequence = t.AskSequence()
-	writeJSON(w, http.StatusOK, d)
+	writeJSON(w, http.StatusOK, newTaskDetailView(s.hub.project().TaskView(st, t, &board.Actor{Name: profile.ActorHuman}), t, newLinker(s.hub.project(), st)))
 }
 
 // handleEvents serves `GET

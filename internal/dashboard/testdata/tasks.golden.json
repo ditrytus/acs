@@ -77,6 +77,7 @@
     "emoji": "🐓",
     "return_to": "in-progress",
     "open_question": "Use library A or library B?",
+    "question_sequence": 20,
     "column": "in-progress"
   }
 ]

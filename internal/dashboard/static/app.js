@@ -525,21 +525,23 @@ async function loadAll() {
   state.workflows = workflows;
   state.tasks = tasks;
   state.needsYou = needsYou;
-  dropAnsweredTexts();
   state.tasksById = new Map(tasks.map((t) => [t.id, t]));
   if (state.selectedId) {
     await refreshSelectedTask(load);
   }
   // A newer load that came in meanwhile draws, and says how far it is.
   if (loadOrder.superseded(load)) return;
+  dropAnsweredTexts();
   render();
   showSequence(drawnSequence(reads.map((read) => read.sequence)));
 }
 
 // dropAnsweredTexts forgets the text typed for a question that is no longer
-// open, whoever answered it.
+// open, whoever answered it. It reads the task list, which holds the question
+// of each interrupt kind that has an answer box.
 function dropAnsweredTexts() {
-  const open = new Set((state.needsYou.questions || []).map((q) => answerKey(q.id, q.sequence)));
+  const waiting = state.tasks.filter((t) => t.question_sequence);
+  const open = new Set(waiting.map((t) => answerKey(t.id, t.question_sequence)));
   for (const key of ui.answerTexts.keys()) {
     if (!open.has(key)) ui.answerTexts.delete(key);
   }

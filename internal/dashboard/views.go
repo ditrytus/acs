@@ -267,13 +267,14 @@ func validatorWords(vs []profile.Validator) []string {
 // no actor, its body and its history cut (the same shape `acs list` gives
 // without `--full`), plus the facts that view leaves out because they only
 // make sense across the whole board: whether the task waits in an
-// interrupt, how many open assumptions it has, and its open question, if
-// it is in a decision interrupt.
+// interrupt, how many open assumptions it has, its open question, if it is
+// in a decision interrupt, and [board.Task.AskSequence].
 type taskListItem struct {
 	board.TaskView
-	ReturnTo        string `json:"return_to,omitempty"`
-	OpenAssumptions int    `json:"open_assumptions,omitempty"`
-	OpenQuestion    string `json:"open_question,omitempty"`
+	ReturnTo         string `json:"return_to,omitempty"`
+	OpenAssumptions  int    `json:"open_assumptions,omitempty"`
+	OpenQuestion     string `json:"open_question,omitempty"`
+	QuestionSequence int    `json:"question_sequence,omitempty"`
 
 	// Column is the status the picture draws this task's chip under: Status
 	// itself, unless the task waits in an interrupt, when it is ReturnTo
@@ -311,13 +312,14 @@ type historyEntryView struct {
 
 // newTaskDetailView wraps v as the response body of a task endpoint, its
 // own free-text fields rendered through l (see [linkify], [renderMarkdown]).
-func newTaskDetailView(v board.TaskView, l linker) taskDetailView {
+func newTaskDetailView(v board.TaskView, t *board.Task, l linker) taskDetailView {
 	header, rest := humanHeaderAndRest(v.Body)
 	d := taskDetailView{
-		TaskView:     v,
-		BodyHTML:     renderMarkdown(rest, l),
-		LastNoteHTML: renderMarkdown(v.LastNote, l),
-		History:      historyEntryViews(v.History, l),
+		TaskView:         v,
+		QuestionSequence: t.AskSequence(),
+		BodyHTML:         renderMarkdown(rest, l),
+		LastNoteHTML:     renderMarkdown(v.LastNote, l),
+		History:          historyEntryViews(v.History, l),
 	}
 	if header != "" {
 		d.BodyHumanHTML = renderMarkdown(header, l)
