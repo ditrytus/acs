@@ -345,8 +345,9 @@ export class DashboardPage extends LivePage {
   tasksReads = 0;
 
   // countTasksReadsOf counts the page's reads of the list of tasks from now
-  // on, in tasksReads. It answers none until write has run and the page shows lastEvent, so
-  // that each event of write reaches a page whose reload has not ended.
+  // on, in tasksReads. No read gets an
+  // answer until write has run and the page shows lastEvent, so that each
+  // event of write reaches a page whose reload has not ended.
   async countTasksReadsOf(write: () => Promise<unknown>, lastEvent: string): Promise<void> {
     this.tasksReads = 0;
     const gate = new Promise<void>((resolve) => (this.release = resolve));

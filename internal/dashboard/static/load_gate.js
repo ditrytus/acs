@@ -2,9 +2,9 @@
 // the loads end.
 
 // createLoadGate gives a function that runs load, one at a time. A call during
-// a load asks for one more after it, and every such call shares that one: it
-// starts after each of them, so it holds what they ask for. The promise of a
-// call ends with the load that answers it.
+// a load asks for one more load after it. All such calls share that one load.
+// It starts after the last of them, so it reads what each of them wrote. The
+// promise of a call ends when the load that serves the call ends.
 //
 // load gets a signal that aborts after limit milliseconds, for its requests: a
 // request with no answer would hold every later load.

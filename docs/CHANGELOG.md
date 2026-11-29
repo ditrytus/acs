@@ -10,7 +10,7 @@ changed.
 
 ## PLACEHOLDER_VERSION (2026-11-29) — ACS-298: the dashboard runs one reload at a time
 
-Fixed: the dashboard runs one reload at a time; a burst of events costs two reloads, not one per event.
+Fixed: the dashboard runs one reload at a time; a burst of events costs two reloads, not one per event. A reload that gets no answer in 30 seconds is given up.
 
 Adopt: nothing.
 
