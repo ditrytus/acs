@@ -1,6 +1,7 @@
-// createLoader returns the page's one read of the tasks. An older load never
-// replaces what a newer one drew. mark gets the last event of the drawn
-// answer (the X-Acs-Sequence header).
+// createLoader returns a function that reads the tasks and draws them. The
+// answer to an older read never replaces the drawing of a newer one. After each
+// drawing, mark gets the sequence number of the last event that the answer
+// includes (the X-Acs-Sequence header).
 export function createLoader({ fetch, draw, mark }) {
   let started = 0;
   let applied = 0;

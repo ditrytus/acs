@@ -1,6 +1,6 @@
 // next_load_test.mjs checks [createLoader] (next/load.js): the new page never
-// replaces a newer load with an older one, and says how far it drew. See
-// TestNextLoad, which shells out to it.
+// replaces a newer load with an older one, and passes on the sequence number of
+// the last event in what it drew. See TestNextLoad, which shells out to it.
 import assert from "node:assert/strict";
 import { createLoader } from "./next/load.js";
 

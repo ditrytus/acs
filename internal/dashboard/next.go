@@ -6,8 +6,9 @@ import (
 	"net/http"
 )
 
-// nextEmbed holds the new page, which stays with the old page until it
-// replaces that page: its shell, its modules, their vendored libraries and the icons.
+// nextEmbed holds the files of the new page: its shell, its modules, their
+// vendored libraries and the icons. The server also keeps the old page until
+// the new page replaces it.
 //
 //go:embed next
 var nextEmbed embed.FS
