@@ -1,9 +1,11 @@
 package main
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
+	"github.com/ditrytus/acs/internal/dashboard"
 	"github.com/ditrytus/acs/internal/version"
 )
 
@@ -43,5 +45,53 @@ func TestRunDashboardAcceptsNoReexecFlag(t *testing.T) {
 	err := runDashboard(root, []string{"--no-reexec"})
 	if err == nil || !strings.Contains(err.Error(), "developer") {
 		t.Fatalf("err = %v, want the same agent-shell refusal as with no flags", err)
+	}
+}
+
+// TestRunDashboardURLPrintsTheAddress checks that `--url` answers an agent's
+// shell, which the serving command refuses, with the default port or the
+// port that `--port` names.
+func TestRunDashboardURLPrintsTheAddress(t *testing.T) {
+	t.Setenv("ACS_AGENT", "developer")
+	asReleaseBuild(t)
+	p, root, _ := outputFixture(t)
+
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"--url"}, fmt.Sprintf("http://127.0.0.1:%d\n", dashboard.DefaultPort(p.Config.Name))},
+		{[]string{"--url", "--port", "7900"}, "http://127.0.0.1:7900\n"},
+	} {
+		got, err := captureStdout(t, func() error { return runDashboard(root, tc.args) })
+		if err != nil || got != tc.want {
+			t.Errorf("runDashboard(%v) printed %q, err %v; want %q", tc.args, got, err, tc.want)
+		}
+	}
+}
+
+// TestRunDashboardURLRefusesAPortOutOfRange checks that `--url`, which never
+// binds the port, does not print an address that nothing can listen on.
+func TestRunDashboardURLRefusesAPortOutOfRange(t *testing.T) {
+	_, root, _ := outputFixture(t)
+
+	for _, port := range []string{"-1", "65536"} {
+		got, err := captureStdout(t, func() error { return runDashboard(root, []string{"--url", "--port", port}) })
+		if err == nil || !strings.Contains(err.Error(), port) || got != "" {
+			t.Errorf("--url --port %s printed %q, err %v; want a refusal that names the port", port, got, err)
+		}
+	}
+}
+
+// TestRunDashboardURLRefusesTheFlagsOfAServer checks that `--url`, which
+// starts nothing, does not silently drop a flag that acts on a server.
+func TestRunDashboardURLRefusesTheFlagsOfAServer(t *testing.T) {
+	_, root, _ := outputFixture(t)
+
+	for _, flag := range []string{"--open", "--no-reexec"} {
+		got, err := captureStdout(t, func() error { return runDashboard(root, []string{"--url", flag}) })
+		if err == nil || !strings.Contains(err.Error(), flag) || got != "" {
+			t.Errorf("--url %s printed %q, err %v; want a refusal that names the flag", flag, got, err)
+		}
 	}
 }

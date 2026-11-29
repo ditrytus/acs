@@ -8,6 +8,12 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-11-29) — ACS-319: acs dashboard --url prints the address of the project's dashboard
+
+Added: `acs dashboard --url` prints the address of the project's dashboard and starts nothing.
+
+Adopt: nothing.
+
 ## PLACEHOLDER_VERSION (2026-11-29) — ACS-296: the dashboard's list of tasks can be asked for only what changed since a sequence
 
 Added: the dashboard's list of tasks can be asked for only what changed since a sequence.
