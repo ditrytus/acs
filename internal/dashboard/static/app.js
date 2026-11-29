@@ -2497,15 +2497,11 @@ function renderForceConfirm(task, tr, key, meta) {
   const box = document.createElement("div");
   box.className = "force-confirm";
   const validators = (meta && meta.validators) || [];
-  const actions = (meta && meta.actions) || [];
-  const skipped = [];
-  if (validators.length) skipped.push(`validators: ${validators.join(", ")}`);
-  if (actions.length) skipped.push(`actions: ${actions.join(", ")}`);
   box.appendChild(
     textEl(
       "p",
-      skipped.length
-        ? `Force skips: ${skipped.join("; ")}.`
+      validators.length
+        ? `Force skips: validators: ${validators.join(", ")}.`
         : "Force skips nothing declared on this move, but still records it as forced.",
       "force-confirm-text"
     )

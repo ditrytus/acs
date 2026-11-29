@@ -69,6 +69,13 @@ func (p *Project) actionKnown(name string) bool {
 	return ok
 }
 
+// knownActions returns the names that [Project.actionKnown] is true of, in
+// their order. A forced move runs these: it passes a feature that the engine
+// does not do at this time.
+func (p *Project) knownActions(names []string) []string {
+	return slices.DeleteFunc(slices.Clone(names), func(name string) bool { return !p.actionKnown(name) })
+}
+
 // allKnown reports whether [Project.actionKnown] is true of every name in
 // names.
 func (p *Project) allKnown(names []string) bool {

@@ -177,6 +177,10 @@ export class TaskTabPage {
     await expect(this.tab.locator('.force-confirm')).toContainText(text);
   }
 
+  async expectForceDoesNotName(text: string): Promise<void> {
+    await expect(this.tab.locator('.force-confirm')).not.toContainText(text);
+  }
+
   async confirmForce(): Promise<void> {
     await this.tab.locator('.force-confirm-btn').click();
   }

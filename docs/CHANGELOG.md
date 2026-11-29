@@ -8,6 +8,12 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-11-29) — ACS-353: a forced move runs the actions of its transition
+
+Fixed: a forced move runs the actions of its transition, so a forced send-back wakes the session and a forced start creates the branch and the worktree. It still skips the checks.
+
+Adopt: nothing.
+
 ## PLACEHOLDER_VERSION (2026-11-29) — ACS-335: the new dashboard page lists each task as a row of two lines
 
 Changed: the page at `/next/` shows each task as a row of two lines, with its status, owner and session mark, and reads only what changed.
