@@ -3,6 +3,19 @@ import { Given, When, Then } from '../support/fixtures.ts';
 
 const waited = 'milliseconds waited for the board';
 
+When('five notes are written to one task in the same second', async ({ world }) => {
+  const id = await world.project.createTask('Burst');
+  await world.dashboard.waitForBoard();
+  const time = new Date().toISOString();
+  await world.dashboard.countTasksReadsOf(async () => {
+    for (let i = 1; i <= 5; i++) await world.project.acsAt(time, 'note', id, `burst note ${i}`);
+  }, 'burst note 5');
+});
+
+Then('the page has asked for the list of tasks at most twice since the first note', async ({ world }) => {
+  expect(world.dashboard.tasksReads).toBeLessThanOrEqual(2);
+});
+
 Given('no event was written since the page opened', async ({ world }) => {
   expect(await world.project.lastSequence()).toBe(world.dashboard.openedAt);
 });
