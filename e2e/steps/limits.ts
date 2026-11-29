@@ -1,0 +1,104 @@
+import { copyFile, readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { expect } from '@playwright/test';
+import { Given, When, Then, createTaskIn } from '../support/fixtures.ts';
+import type { World } from '../support/fixtures.ts';
+import { supportDir } from '../support/paths.ts';
+import type { CliOutcome } from '../support/project.ts';
+
+const polls = new WeakMap<World, CliOutcome>();
+
+const id = (world: World, title: string) => world.tasks.get(title)!;
+
+const statusOf = async (world: World, title: string) => (await world.project.show(id(world, title))).status;
+
+Given('a project whose profile limits the statuses in-development and in-review together to 1 task', async ({ world }) => {
+  await copyFile(join(supportDir, 'limits.yaml'), join(world.project.dir, 'profile.yaml'));
+});
+
+Given('a task {string} that asked a question from in-development', async ({ world }, title: string) => {
+  await createTaskIn(world, title, 'in-development');
+  await world.project.acsAs('developer', world.current, 'ask', world.current, 'Which colour?');
+});
+
+Given('a task {string} in human-review whose trigger for a conflict fires', async ({ world }, title: string) => {
+  await createTaskIn(world, title, 'human-review');
+  await writeFile(join(world.project.dir, `conflict-${world.current}`), '');
+});
+
+When('the reviewer sends {string} back', async ({ world }, title: string) => {
+  await world.project.acsAs('reviewer', id(world, title), 'move', id(world, title), 'in-development');
+});
+
+// The owner of the status that the task is in makes the move, so that the
+// limit applies to it.
+When('{string} moves to human-review', async ({ world }, title: string) => {
+  const owner = (await statusOf(world, title)) === 'in-review' ? 'reviewer' : 'developer';
+  await world.project.acsAs(owner, id(world, title), 'move', id(world, title), 'human-review');
+});
+
+When('the human starts {string}', async ({ world }, title: string) => {
+  await world.project.acs('move', id(world, title), 'in-development');
+});
+
+When('the coordinator answers the question of {string}', async ({ world }, title: string) => {
+  await world.project.acsAs('coordinator', id(world, title), 'answer', id(world, title), 'Blue.');
+});
+
+When('the board is polled', async ({ world }) => {
+  polls.set(world, await world.project.acsOutcome('poll'));
+});
+
+Then('the move is refused and names the limit and {string}', async ({ world }, title: string) => {
+  const outcome = JSON.parse(world.noted.get('outcome')!);
+  expect(outcome.code).not.toBe(0);
+  expect(outcome.stderr).toContain(`limit in-flight is full (1 of 1): ${id(world, title)}`);
+});
+
+Then(/^"([^"]*)" is (?:still )?in ([\w-]+)$/, async ({ world }, title: string, status: string) => {
+  expect(await statusOf(world, title)).toBe(status);
+});
+
+Then('{string} still waits, and says that it returns when the limit frees', async ({ world }, title: string) => {
+  expect(await statusOf(world, title)).toBe('awaiting-decision');
+  const { stdout } = await world.project.acs('show', id(world, title));
+  expect(stdout).toContain('returns to in-development when the limit in-flight frees');
+});
+
+Then('{string} is still in human-review, and the poll reports no error', async ({ world }, title: string) => {
+  expect(await statusOf(world, title)).toBe('human-review');
+  const outcome = polls.get(world)!;
+  expect(outcome.code).toBe(0);
+  expect(outcome.stderr).toBe('');
+});
+
+Then('acs show of {string} says under the conflict transition that the limit in-flight is full', async ({ world }, title: string) => {
+  const { stdout } = await world.project.acs('show', id(world, title));
+  const conflict = stdout.slice(stdout.indexOf('  conflict:'), stdout.indexOf('  accept:'));
+  expect(conflict).toContain(`limit in-flight is full (1 of 1): ${id(world, 'Second')}`);
+});
+
+const merged = new WeakMap<World, string>();
+
+Given('a library profile with the limits {string} and {string}', async ({ world }, first: string, second: string) => {
+  const text = await readFile(join(supportDir, 'limits.yaml'), 'utf8');
+  const added = `limits:\n  ${second}:\n    max: 1\n    statuses:\n      delivery: [in-review]\n`;
+  expect(text).toContain(`  ${first}:\n`);
+  await writeFile(join(world.project.dir, 'library.yaml'), text.replace('limits:\n', added));
+});
+
+Given('a project profile that sets only the max of {string}', async ({ world }, name: string) => {
+  await writeFile(
+    join(world.project.dir, 'profile.yaml'),
+    `profile: child\nextends: ./library.yaml\nlimits:\n  ${name}:\n    max: 2\n`,
+  );
+});
+
+When('the human prints the merged profile with origins', async ({ world }) => {
+  merged.set(world, (await world.project.acs('profile', 'show', '--merged', '--origin')).stdout);
+});
+
+Then(/^"([^"]*)" is marked as from the (project|library) profile$/, async ({ world }, name: string, level: string) => {
+  const file = level === 'project' ? 'profile.yaml' : 'library.yaml';
+  expect(merged.get(world)).toMatch(new RegExp(`^ +${name}: # from .*/${file}$`, 'm'));
+});

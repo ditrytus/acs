@@ -284,13 +284,13 @@ Feature: The task tab
     And a note is added to another task
     Then the tab's answer box holds "blue"
 
-  Scenario: a late read of the board does not drop the text of a newer question
+  Scenario: a question asked during a slow read of the board gets its own answer box
     Given a task "First" in in-development with a developer session
     And the dashboard is open
     And a read of the tasks is held back after a note on another task
-    When "First" asks the human a second question
-    And the human types "blue" in the answer box of "First" under Needs you
+    When "First" asks the human while that read is held back
     And the held read arrives
+    And the human types "blue" in the answer box of "First" under Needs you
     And one more note is added to another task
     Then the answer box of "First" holds "blue"
     And no box is marked as answered elsewhere

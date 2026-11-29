@@ -29,6 +29,8 @@ const pathTo: Record<string, string[]> = {
   new: ['new'],
   'in-development': ['new', 'in-development'],
   review: ['new', 'in-development', 'review'],
+  'in-review': ['new', 'in-development', 'in-review'],
+  'human-review': ['new', 'in-development', 'in-review', 'human-review'],
   done: ['new', 'in-development', 'review', 'done'],
   parked: ['parked'],
   dropped: ['dropped'],

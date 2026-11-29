@@ -25,7 +25,7 @@ import {
 } from "./panel_resize.js";
 import { dashboardTitle } from "./tab_title.js";
 import { emojiPrefix } from "./emoji_prefix.js";
-import { createLoadOrder, drawnSequence } from "./load_order.js";
+import { createLoadGate, drawnSequence } from "./load_gate.js";
 import { applyDoneSelection, renderDoneList } from "./done_list.js";
 import { keepFocus, keyFocus } from "./focus_keeper.js";
 import { appendRejectControl, rejectKey } from "./assumption_actions.js";
@@ -488,8 +488,8 @@ function maybeNotify(ev) {
   };
 }
 
-async function fetchJSON(url) {
-  const res = await fetch(url);
+async function fetchJSON(url, signal) {
+  const res = await fetch(url, { signal });
   if (!res.ok) throw new Error(`${url}: ${res.status}`);
   return res.json();
 }
@@ -518,12 +518,10 @@ async function postJSON(path, body) {
   return { ok: res.ok, status: res.status, body: data };
 }
 
-const loadOrder = createLoadOrder();
-
 // fetchRead is [fetchJSON] for a read of the board: it also gives the last
 // event of the state the server answered from.
-async function fetchRead(url) {
-  const res = await fetch(url);
+async function fetchRead(url, signal) {
+  const res = await fetch(url, { signal });
   if (!res.ok) throw new Error(`${url}: ${res.status}`);
   return { body: await res.json(), sequence: Number(res.headers.get("X-Acs-Sequence")) };
 }
@@ -534,10 +532,11 @@ function showSequence(sequence) {
   document.getElementById("live-status").dataset.sequence = String(sequence);
 }
 
-async function loadAll() {
-  const load = loadOrder.start();
-  const reads = await Promise.all(["/api/project", "/api/workflows", "/api/tasks", "/api/needs-you"].map(fetchRead));
-  if (!loadOrder.apply(load)) return;
+const loadAll = createLoadGate(loadBoard);
+
+async function loadBoard(signal) {
+  const urls = ["/api/project", "/api/workflows", "/api/tasks", "/api/needs-you"];
+  const reads = await Promise.all(urls.map((url) => fetchRead(url, signal)));
   const [project, workflows, tasks, needsYou] = reads.map((read) => read.body);
   state.project = project;
   state.workflows = workflows;
@@ -545,10 +544,8 @@ async function loadAll() {
   state.needsYou = needsYou;
   state.tasksById = new Map(tasks.map((t) => [t.id, t]));
   if (state.selectedId) {
-    await refreshSelectedTask(load);
+    await refreshSelectedTask(signal);
   }
-  // A newer load that came in meanwhile draws, and says how far it is.
-  if (loadOrder.superseded(load)) return;
   settleAnswers();
   settleNotes();
   render();
@@ -630,11 +627,10 @@ function withAnsweredQuestions(view) {
 // its transitions, body and history — which `GET /api/tasks` never carries.
 // A failure leaves the previous selectedTask in place rather than blanking
 // the panel: a transient read error must not flash the buttons away.
-async function refreshSelectedTask(load) {
+async function refreshSelectedTask(signal) {
   const id = state.selectedId;
   try {
-    const detail = await fetchJSON(`/api/tasks/${encodeURIComponent(id)}`);
-    if (load !== undefined && loadOrder.superseded(load)) return;
+    const detail = await fetchJSON(`/api/tasks/${encodeURIComponent(id)}`, signal);
     if (state.selectedId === id) state.selectedTask = detail;
   } catch (err) {
     console.error("acs dashboard: failed to load task detail", err);
