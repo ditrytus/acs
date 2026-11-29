@@ -20,7 +20,15 @@ Feature: the new dashboard page, beside the old one
     And the rows that were there are the same elements as before
     And nothing was redrawn outside the row of "Renamed"
 
+  Scenario: a row stays with its task when the order changes
+    Given a task "First" in new
+    And the new dashboard is open
+    When the server starts to list the tasks newest first
+    And the human creates a task "Late" in new
+    Then the list shows "Late"
+    And the rows that were there are the same elements as before
+
   Scenario: the old page is still there
     Given a task "First" in new
-    When the dashboard is open
-    Then the task's chip is drawn
+    When the human opens the dashboard
+    Then the chip of "First" is shown

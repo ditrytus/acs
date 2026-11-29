@@ -6,7 +6,12 @@ When('the human opens the new dashboard', async ({ world }) => {
 
 Given('the new dashboard is open', async ({ world }) => {
   await world.next.open(await world.dashboardUrl());
+  await world.next.waitForBoard();
   await world.next.noteRows();
+});
+
+When('the server starts to list the tasks newest first', async ({ world }) => {
+  await world.next.serveNewestFirst();
 });
 
 When('the human renames {string} to {string}', async ({ world }, title: string, renamed: string) => {
@@ -29,8 +34,4 @@ Then('the rows that were there are the same elements as before', async ({ world 
 
 Then('nothing was redrawn outside the row of {string}', async ({ world }, title: string) => {
   await world.next.expectRedrawnOnly(world.tasks.get(title)!);
-});
-
-Then("the task's chip is drawn", async ({ world }) => {
-  await world.dashboard.expectChip(world.current);
 });

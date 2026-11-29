@@ -10,7 +10,7 @@
 
 `GET /next/` serves the start of a new page that will replace this one. The old page does not change.
 
-The new page is a shell with three regions. Its list shows the id and title of each task of `GET /api/tasks`. `GET /api/stream` keeps the list current. `GET /next/manifest.webmanifest` is its web app manifest, with the name of the project. To install the page as an app, use "Install page as app" in Chrome, or "Add to Dock" in Safari.
+The new page is a shell with three regions. Its list shows the id and title of each task of `GET /api/tasks`. `GET /api/stream` keeps the list current. `GET /next/manifest.webmanifest` is its web app manifest, with the name of the project. Chrome ("Install page as app") and Safari ("Add to Dock") can offer to install the page as an app. No test covers this.
 
 ## Bind and start
 

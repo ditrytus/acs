@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
+import { LivePage } from './live-page.ts';
 
 export interface Point {
   x: number;
@@ -6,51 +7,14 @@ export interface Point {
 }
 
 // DashboardPage holds every selector of the dashboard; a step never names one.
-export class DashboardPage {
+export class DashboardPage extends LivePage {
   private tops?: Record<Part, number>;
   private columnWidth?: number;
-
-  // openedAt is the board's last sequence when the page was last opened.
-  openedAt?: number;
-
-  constructor(
-    private readonly page: Page,
-    private readonly lastSequence: () => Promise<number>,
-  ) {}
 
   async open(url: string, params: Record<string, string> = {}): Promise<void> {
     const target = new URL(url);
     for (const [name, value] of Object.entries(params)) target.searchParams.set(name, value);
-    this.openedAt = await this.lastSequence();
-    await this.page.goto(target.toString());
-    await this.expectLive();
-  }
-
-  // waitForBoard returns once the page has drawn the last event of the board.
-  // With no page open, or with its reads of the tasks held, there is nothing to
-  // wait for.
-  async waitForBoard(): Promise<void> {
-    if (this.openedAt === undefined || this.readsHeld) return;
-    const last = await this.lastSequence();
-    const status = this.page.locator('#live-status');
-    await expect
-      .poll(async () => Number(await status.getAttribute('data-sequence')), {
-        message: `the page has drawn event ${last} of the board`,
-        timeout: 10000,
-      })
-      .toBeGreaterThanOrEqual(last);
-  }
-
-  // drawnSequence is the sequence of the board up to which the page says it
-  // has drawn.
-  async drawnSequence(): Promise<number> {
-    return Number(await this.page.locator('#live-status').getAttribute('data-sequence'));
-  }
-
-  // expectLive waits for the event stream, so that a change made after the
-  // page opened reaches it.
-  async expectLive(timeout?: number): Promise<void> {
-    await expect(this.page.locator('#live-status')).toHaveAttribute('data-state', 'live', { timeout });
+    await this.goTo(target);
   }
 
   // markLoad leaves a value that only this load of the page holds.
@@ -352,7 +316,6 @@ export class DashboardPage {
   }
 
   private releaseReads: () => void = () => {};
-  private readsHeld = false;
 
   // holdTasksReads keeps every later read of the tasks from the board until
   // the end of the scenario, so the page cannot redraw.

@@ -1,22 +1,13 @@
-import { h, render, Component } from "preact";
+import { h, render } from "preact";
 import htm from "htm";
 import { createLoader } from "./load.js";
 
 const html = htm.bind(h);
 
-// Row renders again only when its own id or title changes.
-class Row extends Component {
-  shouldComponentUpdate(next) {
-    return next.id !== this.props.id || next.title !== this.props.title;
-  }
-
-  render({ id, title }) {
-    return html`<li data-task=${id}><span class="task-id">${id}</span> <span class="task-title">${title}</span></li>`;
-  }
-}
-
 function TaskList({ tasks }) {
-  return html`<ul>${tasks.map((t) => html`<${Row} key=${t.id} id=${t.id} title=${t.title} />`)}</ul>`;
+  return html`<ul>
+    ${tasks.map((t) => html`<li key=${t.id} data-task=${t.id}><span class="task-id">${t.id}</span> <span class="task-title">${t.title}</span></li>`)}
+  </ul>`;
 }
 
 const live = document.getElementById("live-status");

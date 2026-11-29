@@ -1,0 +1,48 @@
+import { expect, type Page } from '@playwright/test';
+
+// LivePage is a page of the dashboard that follows the event stream and says
+// how far it has drawn the board.
+export class LivePage {
+  // openedAt is the board's last sequence when the page was last opened.
+  openedAt?: number;
+  // readsHeld says that a step holds the reads of the tasks.
+  protected readsHeld = false;
+
+  constructor(
+    protected readonly page: Page,
+    protected readonly lastSequence: () => Promise<number>,
+  ) {}
+
+  protected async goTo(url: URL): Promise<void> {
+    this.openedAt = await this.lastSequence();
+    await this.page.goto(url.toString());
+    await this.expectLive();
+  }
+
+  // waitForBoard returns once the page has drawn the last event of the board.
+  // With no page open, or with its reads of the tasks held, there is nothing to
+  // wait for.
+  async waitForBoard(): Promise<void> {
+    if (this.openedAt === undefined || this.readsHeld) return;
+    const last = await this.lastSequence();
+    const status = this.page.locator('#live-status');
+    await expect
+      .poll(async () => Number(await status.getAttribute('data-sequence')), {
+        message: `the page has drawn event ${last} of the board`,
+        timeout: 10000,
+      })
+      .toBeGreaterThanOrEqual(last);
+  }
+
+  // drawnSequence is the sequence of the board up to which the page says it
+  // has drawn.
+  async drawnSequence(): Promise<number> {
+    return Number(await this.page.locator('#live-status').getAttribute('data-sequence'));
+  }
+
+  // expectLive waits for the event stream, so that a change made after the
+  // page opened reaches it.
+  async expectLive(timeout?: number): Promise<void> {
+    await expect(this.page.locator('#live-status')).toHaveAttribute('data-state', 'live', { timeout });
+  }
+}

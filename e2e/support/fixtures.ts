@@ -84,6 +84,7 @@ export const { Given, When, Then, BeforeStep } = createBdd(test);
 // scenario with no page open has nothing to wait for.
 BeforeStep(async ({ world }) => {
   await world.dashboard.waitForBoard();
+  await world.next.waitForBoard();
 });
 
 // createTaskIn makes a task, moves it to status and makes it the current one.

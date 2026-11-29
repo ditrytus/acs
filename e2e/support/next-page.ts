@@ -1,28 +1,29 @@
 import { expect, type Locator, type Page } from '@playwright/test';
+import { LivePage } from './live-page.ts';
 
 // A mutation of the list, by the id of the row it is in; "" is outside every row.
 type Redrawn = { rows: string[] };
 
 declare global {
   interface Window {
-    before?: { rows: Element[]; redrawn: Redrawn };
+    before?: { rows: [Element, string | null][]; redrawn: Redrawn };
   }
 }
 
 // NextPage holds every selector of the new dashboard; a step never names one.
-export class NextPage {
-  constructor(
-    private readonly page: Page,
-    private readonly lastSequence: () => Promise<number>,
-  ) {}
-
-  // open returns once the page is live and has drawn the board as it was.
+export class NextPage extends LivePage {
   async open(url: string): Promise<void> {
-    const last = await this.lastSequence();
-    await this.page.goto(new URL('next/', url).toString());
-    const live = this.page.locator('#live-status');
-    await expect(live).toHaveAttribute('data-state', 'live');
-    await expect.poll(async () => Number(await live.getAttribute('data-sequence'))).toBeGreaterThanOrEqual(last);
+    await this.goTo(new URL('next/', url));
+  }
+
+  // serveNewestFirst makes each later list of tasks reach the page in the
+  // opposite order. The board itself never changes the order of its tasks.
+  async serveNewestFirst(): Promise<void> {
+    await this.page.route('**/api/tasks', async (route) => {
+      const response = await route.fetch();
+      const tasks: unknown[] = await response.json();
+      await route.fulfill({ response, json: tasks.reverse() });
+    });
   }
 
   private get list(): Locator {
@@ -52,7 +53,8 @@ export class NextPage {
           redrawn.rows.push(rowOf(r.target));
         }
       }).observe(list, { subtree: true, childList: true, attributes: true, characterData: true });
-      window.before = { rows: [...list.querySelectorAll('[data-task]')], redrawn };
+      const rows = [...list.querySelectorAll('[data-task]')];
+      window.before = { rows: rows.map((row) => [row, row.getAttribute('data-task')]), redrawn };
     });
   }
 
@@ -60,7 +62,7 @@ export class NextPage {
     const same = await this.list.evaluate((list) => {
       const rows = window.before?.rows ?? [];
       const now = new Set(list.querySelectorAll('[data-task]'));
-      return rows.length > 0 && rows.every((row) => now.has(row));
+      return rows.length > 0 && rows.every(([row, id]) => now.has(row) && row.getAttribute('data-task') === id);
     });
     expect(same).toBe(true);
   }
