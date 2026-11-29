@@ -146,14 +146,15 @@ func (p *Project) removeSessionRecord(session string) error {
 	return err
 }
 
-// PruneSessionRecords removes every [SessionRecord] under
-// [SessionRecordDir] whose own session already has a session.ended event in
-// s, or whose spawn record has closed: [Project.recordSessionEnd] should have removed it already, so one
-// still on disk only means its session ended without ever reaching that
-// point — a crash, a kill, a machine that slept between the event and the
-// file. It returns the file names it removed, in directory order, the way
-// [Project.PruneWaitRecords] does for its own records, for `acs check` to
-// report them the same way.
+// PruneSessionRecords finds every [SessionRecord] under [SessionRecordDir]
+// whose own session already has a session.ended event in s, or whose spawn
+// record has closed: [Project.recordSessionEnd] should have removed it
+// already, so one still on disk only means its session ended without ever
+// reaching that point — a crash, a kill, a machine that slept between the
+// event and the file. It removes each one unless [Project.KeepsStaleRecords],
+// and returns the file names of the stale records, in directory order, the
+// way [Project.PruneWaitRecords] does for its own records, for `acs check`
+// to report them the same way.
 func (p *Project) PruneSessionRecords(s *State) ([]string, error) {
 	dir := filepath.Join(p.Root, PromptDir, SessionRecordDir)
 	entries, err := os.ReadDir(dir)
@@ -164,18 +165,21 @@ func (p *Project) PruneSessionRecords(s *State) ([]string, error) {
 		return nil, err
 	}
 	ended := p.finishedSessionIDs(s)
-	var removed []string
+	keep := p.KeepsStaleRecords()
+	var stale []string
 	for _, entry := range entries {
 		session, isRecord := SessionIDFromRecordName(entry.Name())
 		if entry.IsDir() || !isRecord || !ended[session] {
 			continue
 		}
-		if err := os.Remove(filepath.Join(dir, entry.Name())); err != nil {
-			return nil, err
+		if !keep {
+			if err := os.Remove(filepath.Join(dir, entry.Name())); err != nil {
+				return nil, err
+			}
 		}
-		removed = append(removed, entry.Name())
+		stale = append(stale, entry.Name())
 	}
-	return removed, nil
+	return stale, nil
 }
 
 // finishedSessionIDs returns the session ID of every session.ended event s

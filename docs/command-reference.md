@@ -1067,7 +1067,15 @@ setting "review_team" (the team that reviews a pull request) is declared in /src
 A check of the current project also examines `prompts/waits/` for a
 stale wait record. A stale record is one where the process is gone, or
 where a different process holds that pid at this time. `acs check`
-removes it, gives a warning about it, and names its file. See
+removes it, gives a warning about it, and names its file. It does the
+same for a stale record in `prompts/sessions/`, the record of a session
+that already ended.
+
+The cleanup follows the guard of a development build. A development build
+removes no record from a board whose `acs.yaml` does not carry
+`fixture: true`, unless `ACS_ALLOW_LIVE_BOARD=1` is set. The warning then
+says that the record was left in place, and why. The exit status does not
+change. See
 [Spawning a session](troubleshooting.md#spawning-a-session) for more
 information.
 

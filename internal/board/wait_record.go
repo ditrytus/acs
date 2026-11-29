@@ -99,7 +99,7 @@ func (p *Project) LiveWait(session string) (bool, error) {
 	if session == "" {
 		return false, nil
 	}
-	_, live, _, err := p.readWaitRecordLive(p.waitRecordPath(session))
+	_, live, err := p.readWaitRecordLive(p.waitRecordPath(session))
 	return live, err
 }
 
@@ -130,7 +130,7 @@ func (p *Project) LiveWaitRecordForAgent(agent string) (WaitRecord, bool, error)
 		if entry.IsDir() || strings.HasSuffix(entry.Name(), refusalSuffix) {
 			continue
 		}
-		rec, live, _, err := p.readWaitRecordLive(filepath.Join(dir, entry.Name()))
+		rec, live, err := p.readWaitRecordLive(filepath.Join(dir, entry.Name()))
 		if err != nil {
 			continue
 		}
@@ -141,13 +141,13 @@ func (p *Project) LiveWaitRecordForAgent(agent string) (WaitRecord, bool, error)
 	return WaitRecord{}, false, nil
 }
 
-// PruneWaitRecords removes every [WaitRecord] under [WaitDir] whose
-// process is no longer the one that wrote it ([Project.waitRecordLive]),
-// and returns the file names it removed, in directory order.
-// [Project.LiveWait] and [Project.LiveWaitRecordForAgent] prune the one
-// record each happens to read, the same way, but silently; `acs check`
-// calls this instead, to sweep the whole directory in one pass and report
-// what a killed `acs wait` left behind.
+// PruneWaitRecords finds every [WaitRecord] under [WaitDir] whose process
+// is no longer the one that wrote it ([Project.waitRecordLive]), removes it
+// unless [Project.KeepsStaleRecords], and returns the file names of the
+// stale records, in directory order. [Project.LiveWait] and
+// [Project.LiveWaitRecordForAgent] remove each stale record that they read,
+// silently; `acs check` calls this instead, to sweep the whole directory in
+// one pass and report what a killed `acs wait` left behind.
 func (p *Project) PruneWaitRecords() ([]string, error) {
 	dir := filepath.Join(p.Root, PromptDir, WaitDir)
 	entries, err := os.ReadDir(dir)
@@ -157,20 +157,23 @@ func (p *Project) PruneWaitRecords() ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	var removed []string
+	keep := p.KeepsStaleRecords()
+	var stale []string
 	for _, entry := range entries {
 		if entry.IsDir() || strings.HasSuffix(entry.Name(), refusalSuffix) {
 			continue
 		}
-		_, _, wasRemoved, err := p.readWaitRecordLive(filepath.Join(dir, entry.Name()))
-		if err != nil {
+		path := filepath.Join(dir, entry.Name())
+		rec, ok, err := readWaitRecord(path)
+		if err != nil || !ok || p.waitRecordLive(rec) {
 			continue
 		}
-		if wasRemoved {
-			removed = append(removed, entry.Name())
+		if !keep {
+			_ = os.Remove(path)
 		}
+		stale = append(stale, entry.Name())
 	}
-	return removed, nil
+	return stale, nil
 }
 
 // readWaitRecord reads and decodes the [WaitRecord] at path. ok is false,
@@ -209,19 +212,18 @@ func (p *Project) waitRecordLive(rec WaitRecord) bool {
 
 // readWaitRecordLive reads the [WaitRecord] at path and reports whether it
 // is live ([Project.waitRecordLive]). A record that exists but is not live
-// is removed on the spot — this is the one place that happens — and
-// removed reports that. ok is false, with no error, when path names no
-// record.
-func (p *Project) readWaitRecordLive(path string) (rec WaitRecord, live, removed bool, err error) {
+// is removed on the spot. A path that names no record is not live, with no
+// error.
+func (p *Project) readWaitRecordLive(path string) (rec WaitRecord, live bool, err error) {
 	rec, ok, err := readWaitRecord(path)
 	if err != nil || !ok {
-		return WaitRecord{}, false, false, err
+		return WaitRecord{}, false, err
 	}
 	if p.waitRecordLive(rec) {
-		return rec, true, false, nil
+		return rec, true, nil
 	}
 	_ = os.Remove(path)
-	return rec, false, true, nil
+	return rec, false, nil
 }
 
 // processStartTime returns the time the OS recorded as when the process

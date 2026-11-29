@@ -424,7 +424,9 @@ does nothing, the same as always with nothing to go on.
 
 `acs check` removes a record like this. It comes from a session that
 ended but did not remove its own record — a crash, a kill, or a machine
-that slept. It already sweeps a stale wait record the same way. See
+that slept. It already sweeps a stale wait record the same way. A
+development build removes neither from a board that is not a fixture
+(see [`acs check`](command-reference.md#acs-check)). See
 [A session resumed by hand](troubleshooting.md#a-session-resumed-by-hand).
 
 A `turn-start` hook records the first line of the submitted prompt, at

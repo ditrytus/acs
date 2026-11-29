@@ -309,9 +309,10 @@ so a development build run by hand can reach a real project by accident.
 A development build refuses every command that would write to the log
 unless the project's own `acs.yaml` carries `fixture: true`, or
 `ACS_ALLOW_LIVE_BOARD=1` is set for that one command (see
-[Troubleshooting](troubleshooting.md#the-log-itself)). Reading — `acs
-show`, `acs list`, `acs check`, and the rest — is unaffected. A release
-build ignores all of it.
+[Troubleshooting](troubleshooting.md#the-log-itself)). The cleanup of
+stale records by [`acs check`](command-reference.md#acs-check) follows the
+same guard. Reading — `acs show`, `acs list`, and the rest — is
+unaffected. A release build ignores all of it.
 
 `acs init` from a development build writes `fixture: true` into a fresh
 `acs.yaml` by default, so a scratch project a developer makes to try
