@@ -321,3 +321,10 @@ Feature: The task tab
     When the human opens the task's tab and presses open on the wiki link
     Then the tab says that the file does not exist
     And the dashboard has asked the system to open nothing
+
+  Scenario: a withdrawn assumption leaves Needs you and shows its reason in the tab
+    Given a task "First" in draft with an assumption by the architect
+    And the dashboard is open
+    When the architect withdraws that assumption with the note "the plan changed"
+    Then Needs you lists no assumption of "First"
+    And the tab of "First" shows the assumption as withdrawn, with "the plan changed", and no button to acknowledge or reject it

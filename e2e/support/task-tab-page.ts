@@ -218,6 +218,21 @@ export class TaskTabPage {
     await expect(this.tab.locator('.assumption-row')).toHaveCount(0);
   }
 
+  // expectNoNeedsYouAssumption waits for the task's own item under Needs
+  // you, so that the absent assumption is not that of a page still loading.
+  async expectNoNeedsYouAssumption(taskId: string): Promise<void> {
+    const named = new RegExp(`${taskId}(?!\\d)`);
+    await expect(this.page.locator('#needs-you-content .needs-item', { hasText: named }).first()).toBeAttached();
+    await expect(this.page.locator('#needs-you-content .assumption-group', { hasText: named })).toHaveCount(0);
+  }
+
+  async expectWithdrawnAssumption(text: string, reason: string): Promise<void> {
+    const row = this.tab.locator('.withdrawn-assumption-row').filter({ hasText: text });
+    await expect(row).toContainText(reason);
+    await expect(row.getByRole('button')).toHaveCount(0);
+    await expect(this.assumption(text)).toHaveCount(0);
+  }
+
   async acknowledge(): Promise<void> {
     await this.tab.getByRole('button', { name: 'acknowledge', exact: true }).click();
   }

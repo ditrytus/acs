@@ -83,6 +83,18 @@ Given('the developer assumed {string} on the task', async ({ world }, text: stri
   await world.project.acsAs('developer', world.current, 'assume', world.current, text);
 });
 
+Then('Needs you lists no assumption of {string}', async ({ world }, title: string) => {
+  await world.taskTab.expectNoNeedsYouAssumption(world.tasks.get(title)!);
+});
+
+Then(
+  'the tab of {string} shows the assumption as withdrawn, with {string}, and no button to acknowledge or reject it',
+  async ({ world }, title: string, reason: string) => {
+    await world.dashboard.select(world.tasks.get(title)!);
+    await world.taskTab.expectWithdrawnAssumption('the port is free', reason);
+  },
+);
+
 When('the human selects the task', async ({ world }) => {
   await world.dashboard.select(world.current);
 });
