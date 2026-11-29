@@ -101,6 +101,15 @@ func checkOpenable(path string) error {
 	return nil
 }
 
+// SystemOpener returns the command that opens its one argument with the
+// default application: open on macOS, xdg-open on other Unix systems.
+func SystemOpener() string {
+	if runtime.GOOS == "darwin" {
+		return "open"
+	}
+	return "xdg-open"
+}
+
 // openerWait is how long [openWithSystem] waits for the opener to fail.
 const openerWait = 5 * time.Second
 
@@ -108,10 +117,7 @@ const openerWait = 5 * time.Second
 // that still runs after [openerWait] counts as a success, since xdg-open can
 // run as long as the application that it starts.
 func openWithSystem(path string) error {
-	name := "xdg-open"
-	if runtime.GOOS == "darwin" {
-		name = "open"
-	}
+	name := SystemOpener()
 	// A file, not a pipe: the application inherits it, and a pipe would hold
 	// Wait until the application ends.
 	printed, err := os.CreateTemp("", "acs-open-*")

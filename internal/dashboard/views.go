@@ -309,12 +309,13 @@ type taskChanges struct {
 type taskDetailView struct {
 	board.TaskView
 	// QuestionSequence is [board.Task.AskSequence].
-	QuestionSequence int                `json:"question_sequence,omitempty"`
-	OpenableLinks    []string           `json:"openable_links,omitempty"`
-	BodyHumanHTML    string             `json:"body_human_html,omitempty"`
-	BodyHTML         string             `json:"body_html,omitempty"`
-	LastNoteHTML     string             `json:"last_note_html,omitempty"`
-	History          []historyEntryView `json:"history,omitempty"`
+	QuestionSequence int `json:"question_sequence,omitempty"`
+	// OpenableLinks is [openableLinks] of the task's links.
+	OpenableLinks []string           `json:"openable_links,omitempty"`
+	BodyHumanHTML string             `json:"body_human_html,omitempty"`
+	BodyHTML      string             `json:"body_html,omitempty"`
+	LastNoteHTML  string             `json:"last_note_html,omitempty"`
+	History       []historyEntryView `json:"history,omitempty"`
 }
 
 // A historyEntryView is one [board.HistoryEntry], with its own summary

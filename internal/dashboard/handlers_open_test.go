@@ -123,6 +123,21 @@ func TestHandleOpenRefusals(t *testing.T) {
 	}
 }
 
+// TestHandleOpenRefusesPRLink checks that a pr link with an https URL is
+// refused.
+func TestHandleOpenRefusesPRLink(t *testing.T) {
+	s, id := newFixtureServer(t)
+	opened := recordOpens(s)
+	link(t, s, id, "pr", "https://example.com/pr/1")
+	status, resp := postOpen(t, s, id, "application/json", "", `{"kind":"pr"}`)
+	if status != http.StatusConflict || !strings.Contains(resp["error"], "not a file link") {
+		t.Errorf("answer = %d %v, want 409 naming a link that is not a file link", status, resp)
+	}
+	if len(*opened) != 0 {
+		t.Errorf("opened = %q, want nothing", *opened)
+	}
+}
+
 // TestHandleOpenUnknownTask checks that an unknown task refuses with 404.
 func TestHandleOpenUnknownTask(t *testing.T) {
 	s, _ := newFixtureServer(t)
