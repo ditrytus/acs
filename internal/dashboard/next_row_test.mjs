@@ -33,8 +33,8 @@ assert.equal(shown([session("developer", "waiting", 3700)]), "developer waiting 
 assert.equal(shown([session("developer", "spawned", 200000)]), "developer spawned starting · 2d");
 assert.equal(shown([session("developer", "started", 4, { process_gone: true })]), "developer gone process gone · 4s");
 
-// The owner reads as the design names it, and the note is its first line
-// without its markup.
+// A human owner reads as "you", and the note is its first line that is not
+// empty, without its markdown marks.
 assert.equal(rowView(task([], { owner: "human" }), now).owner, "you");
 assert.equal(rowView(task([], { owner: "human" }), now).pill, "human");
 assert.equal(rowView(task([], { category: "done", owner: undefined }), now).pill, "done");

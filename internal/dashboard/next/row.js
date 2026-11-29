@@ -48,8 +48,8 @@ function sessionOf(task, now) {
   return { agent: best.agent, kind, before, after, age: formatAge(now - lastSign(best)) };
 }
 
-// firstLine returns the first line of a note that says something, without its
-// markup.
+// firstLine returns the first line of markdown that is not empty, without its
+// heading, quote and list marks, its asterisks and its backticks.
 const firstLine = (markdown) =>
   (markdown || "")
     .split("\n")

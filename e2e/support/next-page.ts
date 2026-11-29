@@ -152,8 +152,8 @@ export class NextPage extends LivePage {
     await this.open(url);
   }
 
-  // expectDarkColours checks the ground, the surface of the list and the ink
-  // against the design's dark theme.
+  // expectDarkColours checks the dark theme's colour of the page's ground, of
+  // the list's surface and of the text.
   async expectDarkColours(): Promise<void> {
     await expect(this.page.locator('body')).toHaveCSS('background-color', 'rgb(21, 20, 19)');
     await expect(this.page.locator('body')).toHaveCSS('color', 'rgb(236, 234, 229)');

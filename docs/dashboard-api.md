@@ -13,19 +13,19 @@
 The new page has a list of tasks, with a column on its left that holds only the state of the stream. Each task of `GET /api/tasks` is a row of two lines with a fixed height. A long text is cut with an ellipsis.
 
 - Line 1: the task's emoji, ID, title and status, and the mark of one session with its agent.
-- Line 2: the first line of the last note, the owner of the status (`you` for the human), and the age of that session's last sign of life.
+- Line 2: the first line of the last note that is not empty, without its markdown marks, the owner of the status (`you` for the human), and the age of that session's last sign of life.
 
 The row shows the session of the status's owner. With none, it shows the session with the youngest sign of life. A session that is `closed` or `ended` does not count, and a task with no session has no mark. The sign of life is the latest of the session's start, its last change of state and its last tool use.
 
 - Moving bars, `12s ago`: the session is in a turn and its sign is younger than 90 seconds.
 - A dashed `?`, `no sign for 10m`: the session is in a turn and its sign is older.
 - `!`, `waits for you · 2m`: the session waits in its window.
-- `×`, `process gone · 5s`: its process is gone.
+- `×`, `process gone · 5s`: its process is gone. The age counts from the last sign of life, not from the time the dashboard saw the process gone, as the old page does.
 - A ring, `starting · 4s`, or a dot, `idle · ended 3m ago`: the session has not started a turn, or its turn is over.
 
-The colours follow the light or dark setting of the browser. In a narrow window, the session column gives way: the mark moves to line 2, and the age does not show. In a narrower one, the status column gives way too.
+The colours follow the light or dark setting of the browser. When the list is 640 pixels wide or less, the session column gives way: the mark moves to line 2, and the agent and the age do not show. At 430 pixels or less, the status column gives way too, and with it the status and the owner.
 
-The page reads the whole list once, and then asks `GET /api/tasks?since=N` for what changed. It writes only the part of a row that differs. Between two events, it counts the ages itself. `GET /api/stream` keeps the list current. `GET /next/manifest.webmanifest` is its web app manifest, with the name of the project. Chrome ("Install page as app") and Safari ("Add to Dock") can offer to install the page as an app. No test covers this.
+The page reads the whole list once, and then asks `GET /api/tasks?since=N&epoch=E` for what changed. It writes only the part of a row that differs. Between two events, it counts the ages itself. `GET /api/stream` keeps the list current. `GET /next/manifest.webmanifest` is its web app manifest, with the name of the project. Chrome ("Install page as app") and Safari ("Add to Dock") can offer to install the page as an app. No test covers this.
 
 ## Bind and start
 
