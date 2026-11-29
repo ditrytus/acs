@@ -47,6 +47,11 @@ async function expectStatus(world: World, status: string): Promise<void> {
 
 const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+async function expectMovedWithNote(world: World, status: string, note: string): Promise<void> {
+  await expectSummary(world, new RegExp(`human moved \\*\\*${world.current}\\*\\* \\S+ → ${status} .*: ${escaped(note)}$`));
+  await expectStatus(world, status);
+}
+
 // noteClick records the state a click starts from. The page is open when the
 // CLI moves the task, and the chip follows over the event stream, behind the
 // CLI: the status is read once the chip shows it.
@@ -222,8 +227,7 @@ When('the human types {string} in the note box and sends it', async ({ world }, 
 });
 
 Then('acs show says the task is in {word} with the note {string}', async ({ world }, status: string, note: string) => {
-  await expectSummary(world, new RegExp(`human moved \\*\\*${world.current}\\*\\* \\S+ → ${status} .*: ${escaped(note)}$`));
-  await expectStatus(world, status);
+  await expectMovedWithNote(world, status, note);
 });
 
 When('the human opens {string} on the {word} button', async ({ world }, toggle: string, name: string) => {
@@ -653,4 +657,96 @@ Then('the tab says that the file does not exist', async ({ world }) => {
 
 Then('the dashboard has asked the system to open nothing', async ({ world }) => {
   expect(await world.project.opened()).toEqual([]);
+});
+
+const sendBack = 'send-back-proposal';
+const noteBoxTask = 'the task of the open note box';
+
+// The proposed status is added for these steps only, so that the other
+// scenarios keep the moves and the columns of the e2e profile.
+Given('a task {string} in proposed and a task {string} in proposed', async ({ world }, first: string, second: string) => {
+  await world.project.addProposedStatus();
+  for (const title of [first, second]) {
+    const id = await world.project.createTask(title);
+    await world.project.acs('move', id, 'proposed');
+    world.remember(title, id);
+  }
+});
+
+Given('the human has the tab of {string} open', async ({ world }, title: string) => {
+  await openTab({ world }, title);
+  await world.dashboard.clickNeedsYouTab();
+});
+
+const openNoteUnderNeedsYou = async (world: World, title: string): Promise<void> => {
+  await world.dashboard.clickNeedsYouTab();
+  await world.dashboard.pressNeedsYouMove(world.tasks.get(title)!, sendBack);
+  world.noted.set(noteBoxTask, world.tasks.get(title)!);
+};
+
+const expectNeedsYouNote = async (world: World, taskId: string, text: string): Promise<void> => {
+  await expect(world.dashboard.needsYouNoteBox(taskId)).toHaveValue(text);
+};
+
+const typeNoteUnderNeedsYou = async (world: World, title: string, text: string): Promise<void> => {
+  await openNoteUnderNeedsYou(world, title);
+  await world.dashboard.needsYouNoteBox(world.tasks.get(title)!).fill(text);
+};
+
+When(
+  'the human opens the note box of the move that sends {string} back, under Needs you, and types {string}',
+  async ({ world }, title: string, text: string) => {
+    await typeNoteUnderNeedsYou(world, title, text);
+  },
+);
+
+When('the human opens the tab of {string} and presses the move that sends it back', async ({ world }, title: string) => {
+  await world.dashboard.clickTaskTabOf(world.tasks.get(title)!);
+  await world.taskTab.clickMove(sendBack);
+});
+
+Then('the note box of that move is empty', async ({ world }) => {
+  await expect(world.taskTab.noteBoxOfMove(sendBack)).toHaveValue('');
+});
+
+When('the human opens the note box of the move that sends {string} back again', async ({ world }, title: string) => {
+  await openNoteUnderNeedsYou(world, title);
+});
+
+Then('that note box holds {string}', async ({ world }, text: string) => {
+  await expectNeedsYouNote(world, world.noted.get(noteBoxTask)!, text);
+});
+
+When(
+  'the human types {string} for the move that sends {string} back, and {string} for the move that sends {string} back',
+  async ({ world }, firstText: string, first: string, secondText: string, second: string) => {
+    await typeNoteUnderNeedsYou(world, first, firstText);
+    await typeNoteUnderNeedsYou(world, second, secondText);
+  },
+);
+
+When('the human sends the move of {string}', async ({ world }, title: string) => {
+  await world.dashboard.sendNeedsYouNote(world.tasks.get(title)!);
+});
+
+Then('{string} is in draft with the note {string}', async ({ world }, title: string, note: string) => {
+  world.current = world.tasks.get(title)!;
+  await expectMovedWithNote(world, 'draft', note);
+});
+
+Then('the note box of the move that sends {string} back still holds {string}', async ({ world }, title: string, text: string) => {
+  await openNoteUnderNeedsYou(world, title);
+  await expectNeedsYouNote(world, world.tasks.get(title)!, text);
+});
+
+When('{string} leaves proposed and comes back, from the command line', async ({ world }, title: string) => {
+  const id = world.tasks.get(title)!;
+  await world.project.acs('move', id, 'draft', '--note', 'again');
+  await world.project.acs('move', id, 'proposed');
+  const last = await world.project.lastSequence();
+  await expect.poll(() => world.dashboard.drawnSequence()).toBeGreaterThanOrEqual(last);
+});
+
+Then('the note box of that task under Needs you is empty', async ({ world }) => {
+  await expectNeedsYouNote(world, world.noted.get(noteBoxTask)!, '');
 });

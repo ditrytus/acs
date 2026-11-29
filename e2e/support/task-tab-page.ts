@@ -140,7 +140,11 @@ export class TaskTabPage {
   }
 
   async typeNoteOnMove(name: string, text: string): Promise<void> {
-    await this.moveRow(name).locator('.note-box textarea').fill(text);
+    await this.noteBoxOfMove(name).fill(text);
+  }
+
+  noteBoxOfMove(name: string): Locator {
+    return this.moveRow(name).locator('.note-box textarea');
   }
 
   async expectNoteBoxUnder(name: string): Promise<void> {
@@ -178,7 +182,7 @@ export class TaskTabPage {
   }
 
   async expectOpenMoveNote(name: string): Promise<void> {
-    await expect(this.moveRow(name).locator('.note-box textarea')).toBeVisible();
+    await expect(this.noteBoxOfMove(name)).toBeVisible();
   }
 
   async expectQuestion(text: string): Promise<void> {
