@@ -310,3 +310,14 @@ Feature: The task tab
     When the human selects the task
     And the human clicks the release button
     Then acs show lists the move as done by human
+
+  Scenario: a file link of a task is opened by the server
+    Given a task "Paged" with a wiki link to a file that exists
+    When the human opens the task's tab and presses open on the wiki link
+    Then the dashboard has asked the system to open that file, once
+
+  Scenario: a link to a file that is gone says so
+    Given a task "Paged" with a wiki link to a file that does not exist
+    When the human opens the task's tab and presses open on the wiki link
+    Then the tab says that the file does not exist
+    And the dashboard has asked the system to open nothing

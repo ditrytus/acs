@@ -1,0 +1,3 @@
+#!/bin/sh
+# Stands in for the system's opener: records its arguments and opens nothing.
+echo "$*" >>"$FAKE_OPEN_LOG"

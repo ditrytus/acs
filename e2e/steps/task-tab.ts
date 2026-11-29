@@ -1,3 +1,6 @@
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { expect } from '@playwright/test';
 import { Given, When, Then } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
@@ -612,4 +615,42 @@ When("the human sends the tab's answer box", async ({ world }) => {
 
 Then('the tab offers no answer to send', async ({ world }) => {
   await world.taskTab.expectNoAnswerRow();
+});
+
+const linkedFile = 'linked file';
+
+// createLinkedTask makes a task whose wiki link names a file in the fixture
+// project, with a space in its name, so that the link's URL is escaped.
+async function createLinkedTask(world: World, title: string, exists: boolean): Promise<void> {
+  const path = join(world.project.dir, 'a page.md');
+  if (exists) await writeFile(path, '# A page\n');
+  const id = await world.project.createTask(title);
+  await world.project.acs('link', id, 'wiki', pathToFileURL(path).href);
+  world.noted.set(linkedFile, path);
+  world.remember(title, id);
+}
+
+Given('a task {string} with a wiki link to a file that exists', async ({ world }, title: string) => {
+  await createLinkedTask(world, title, true);
+});
+
+Given('a task {string} with a wiki link to a file that does not exist', async ({ world }, title: string) => {
+  await createLinkedTask(world, title, false);
+});
+
+When("the human opens the task's tab and presses open on the wiki link", async ({ world }) => {
+  await world.dashboard.select(world.current);
+  await world.taskTab.pressOpen('wiki');
+});
+
+Then('the dashboard has asked the system to open that file, once', async ({ world }) => {
+  await expect.poll(() => world.project.opened(), { timeout: 5000 }).toEqual([world.noted.get(linkedFile)!]);
+});
+
+Then('the tab says that the file does not exist', async ({ world }) => {
+  await world.taskTab.expectLinkRefusal('wiki', 'the file does not exist');
+});
+
+Then('the dashboard has asked the system to open nothing', async ({ world }) => {
+  expect(await world.project.opened()).toEqual([]);
 });

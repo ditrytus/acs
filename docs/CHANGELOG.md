@@ -8,6 +8,10 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-11-29) — ACS-311: the dashboard's server opens a task's file link with the system's default application
+
+Added: the dashboard opens a task's file link with the system's default application.
+
 ## PLACEHOLDER_VERSION (2026-11-29) — ACS-293: the dashboard shows a session whose process is gone within two seconds
 
 Added: the dashboard shows a session whose process is gone within two seconds, not after the task's silence limit. `acs show` says it too.

@@ -286,6 +286,9 @@ type taskListItem struct {
 	// instead (see [layoutWorkflow]'s own doc comment on where an interrupt
 	// status goes). The page never computes this itself.
 	Column string `json:"column"`
+
+	// OpenableLinks is [openableLinks] of the task's links.
+	OpenableLinks []string `json:"openable_links,omitempty"`
 }
 
 // A taskChanges is the response of `GET /api/tasks?since=N`. Full says that
@@ -310,11 +313,13 @@ type taskChanges struct {
 type taskDetailView struct {
 	board.TaskView
 	// QuestionSequence is [board.Task.AskSequence].
-	QuestionSequence int                `json:"question_sequence,omitempty"`
-	BodyHumanHTML    string             `json:"body_human_html,omitempty"`
-	BodyHTML         string             `json:"body_html,omitempty"`
-	LastNoteHTML     string             `json:"last_note_html,omitempty"`
-	History          []historyEntryView `json:"history,omitempty"`
+	QuestionSequence int `json:"question_sequence,omitempty"`
+	// OpenableLinks is [openableLinks] of the task's links.
+	OpenableLinks []string           `json:"openable_links,omitempty"`
+	BodyHumanHTML string             `json:"body_human_html,omitempty"`
+	BodyHTML      string             `json:"body_html,omitempty"`
+	LastNoteHTML  string             `json:"last_note_html,omitempty"`
+	History       []historyEntryView `json:"history,omitempty"`
 }
 
 // A historyEntryView is one [board.HistoryEntry], with its own summary
@@ -332,6 +337,7 @@ func newTaskDetailView(v board.TaskView, t *board.Task, l linker) taskDetailView
 	d := taskDetailView{
 		TaskView:         v,
 		QuestionSequence: t.AskSequence(),
+		OpenableLinks:    openableLinks(t.Links),
 		BodyHTML:         renderMarkdown(rest, l),
 		LastNoteHTML:     renderMarkdown(v.LastNote, l),
 		History:          historyEntryViews(v.History, l),

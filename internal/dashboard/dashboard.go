@@ -43,6 +43,10 @@ type Server struct {
 	// own analogue for a project-scope agent type, which has no task
 	// (ACS-124).
 	focusProject func(ctx context.Context, s *board.State, agent string) error
+
+	// open is [openWithSystem] by default; a test replaces it, so that no
+	// test opens a window.
+	open func(path string) error
 }
 
 // New returns a dashboard for p, listening on 127.0.0.1:port. Port 0 asks
@@ -70,6 +74,7 @@ func newServer(p *board.Project, ln net.Listener) (*Server, error) {
 		origin:   Address(addr.Port),
 		hub:      h,
 		started:  time.Now(),
+		open:     openWithSystem,
 	}
 	s.changes.reader.Mark = h.markGone
 	s.focus = func(ctx context.Context, t *board.Task, agent string) error {
@@ -138,6 +143,7 @@ func (s *Server) routes() *http.ServeMux {
 	mux.HandleFunc("POST /api/tasks/{id}/reject", s.handleReject)
 	mux.HandleFunc("POST /api/tasks/{id}/note", s.handleNote)
 	mux.HandleFunc("POST /api/tasks/{id}/priority", s.handlePriority)
+	mux.HandleFunc("POST /api/tasks/{id}/open", s.handleOpen)
 	mux.HandleFunc("POST /api/sessions/focus", s.handleFocus)
 	return mux
 }

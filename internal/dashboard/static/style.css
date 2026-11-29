@@ -1440,6 +1440,12 @@ svg.transitions-overlay text.edge-label {
 
 .task-links a {
   color: var(--accent);
+  overflow-wrap: anywhere;
+}
+
+.open-link-btn {
+  margin-left: 0.5em;
+  cursor: pointer;
 }
 
 /* A link the server renders into a body, a note, an assumption, a history
