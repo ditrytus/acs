@@ -44,7 +44,7 @@ func TestFactsReaderAgreesWithTheViews(t *testing.T) {
 			Agent: "developer", Name: "n", Backend: "cmux", Ref: ref, PromptHash: hash,
 		})
 	}
-	composed, err := p.ComposePrompt("developer", "in-progress")
+	composed, err := p.ComposePrompt("developer", "in-progress", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

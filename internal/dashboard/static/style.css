@@ -1215,6 +1215,15 @@ svg.transitions-overlay text.edge-label {
   color: var(--text-muted);
 }
 
+.withdrawn-assumption-row {
+  margin: 0.3em 0 0.6em;
+}
+
+.withdrawn-reason {
+  margin-left: 1em;
+  color: var(--text-muted);
+}
+
 .ack-all-btn {
   margin-top: 0.3em;
 }

@@ -180,6 +180,10 @@ The dashboard's "jump to a window" button (see [Jump to a window](dashboard-api.
 | `only a human can acknowledge an assumption; you are ACTOR` | `acs ack` is human only. | Ask a human to run it. |
 | `TASK has no open assumption` | `acs ack ID`, with no `SEQ`, found no open assumption on the task. | Nothing to acknowledge; check `acs show ID`. |
 | `TASK has no open assumption #N` | `acs ack ID N` named a sequence that is not an open assumption on the task. | Check `acs show ID` for the open ones. |
+| `only a TYPE session on TASK or for the project, or a human, can withdraw assumption #N; you are ACTOR` | The caller did not record the assumption, or its session is on another task. | Leave it to the agent type that recorded it, or to the human. |
+| `only a human can withdraw assumption #N; you are ACTOR` | The human recorded the assumption. | Ask the human. |
+| `assumption #N of TASK is not open: it was STATE` | `acs withdraw` named an assumption that is acknowledged, rejected or withdrawn. | Nothing to withdraw. |
+| `TASK has no assumption #N` | `acs withdraw` named a sequence that is not an assumption of the task. | Check `acs show ID` for the sequence numbers. |
 
 ## Checkpoints and restore
 

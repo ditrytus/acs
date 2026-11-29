@@ -343,7 +343,7 @@ func TestTasksSinceCorrectsAViewThatDifferedFromTheStoredFacts(t *testing.T) {
 	if _, err := p.MoveTask(board.Actor{Name: "human"}, board.Move{ID: id, To: "in-progress"}); err != nil {
 		t.Fatal(err)
 	}
-	composed, err := p.ComposePrompt("developer", "in-progress")
+	composed, err := p.ComposePrompt("developer", "in-progress", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

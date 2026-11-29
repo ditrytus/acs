@@ -298,14 +298,14 @@ func (p *Project) fillPromptStates(sessions []SessionView, t *Task) {
 
 // fillPromptStatesWith is [Project.fillPromptStates] with the prompts that
 // compose gives.
-func (p *Project) fillPromptStatesWith(sessions []SessionView, t *Task, compose func(string, []profile.StatusRef) (composedPrompt, error)) {
+func (p *Project) fillPromptStatesWith(sessions []SessionView, t *Task, compose func(string, []profile.StatusRef, *Task) (composedPrompt, error)) {
 	for i := range sessions {
 		v := &sessions[i]
 		if v.promptAgent == "" {
 			continue
 		}
 		spawnStatus := t.spawnStatusAt(v.promptAgent, v.spawnSeq)
-		current, err := compose(v.promptAgent, p.taskPromptRefs(t, v.promptAgent, spawnStatus))
+		current, err := compose(v.promptAgent, p.taskPromptRefs(t, v.promptAgent, spawnStatus), t)
 		if err != nil {
 			continue
 		}

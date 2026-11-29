@@ -159,6 +159,10 @@ func EventBlock(e eventlog.Event) string {
 		var d TaskAssumptionRejected
 		_ = e.DecodeData(&d)
 		return d.Note
+	case TypeTaskAssumptionWithdrawn:
+		var d TaskAssumptionWithdrawn
+		_ = e.DecodeData(&d)
+		return d.Note
 	case TypeApprovalGiven:
 		var d ApprovalGiven
 		_ = e.DecodeData(&d)
@@ -341,6 +345,10 @@ func describe(e eventlog.Event, cut func(string) string) string {
 		var d TaskAssumptionRejected
 		_ = e.DecodeData(&d)
 		return fmt.Sprintf("%s rejected assumption #%d on **%s**: %s", head, d.Sequence, e.Subject, cut(cell(d.Note)))
+	case TypeTaskAssumptionWithdrawn:
+		var d TaskAssumptionWithdrawn
+		_ = e.DecodeData(&d)
+		return fmt.Sprintf("%s withdrew assumption #%d on **%s**: %s", head, d.Sequence, e.Subject, cut(cell(d.Note)))
 	case TypeApprovalGiven:
 		var d ApprovalGiven
 		_ = e.DecodeData(&d)

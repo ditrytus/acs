@@ -220,7 +220,7 @@ carries them — in text, `yaml` and `json` alike.
 
 ```
 acs prompt ID
-acs prompt --role TYPE [--status S]
+acs prompt --role TYPE [--status S] [--task ID]
 acs prompt --diff
 acs prompt --ack
 ```
@@ -229,7 +229,9 @@ acs prompt --ack
 current status. `acs prompt --role TYPE` (or `--role coordinator`) prints
 that role's full composed prompt, every status it covers; `--status S`
 limits it to one status, as a preview. When more than one workflow has that
-status, their sections come in the order of the workflow names. See
+status, their sections come in the order of the workflow names. `--task ID`
+composes the prompt for that task, so that a condition in the prose sees its
+facts; without it, the prompt is the one for no task. See
 [Prompt composition](prompt-composition.md).
 
 ```
@@ -242,7 +244,7 @@ only a human uses `--force`.
 `acs prompt --diff` and `acs prompt --ack` act on the calling session's own
 prompt, from its `ACS_AGENT`, `ACS_TASK`, `ACS_PROMPT_HASH` and
 `ACS_PROMPT_FILE` environment — the ones `acs spawn` and `agent.spawn` set;
-neither takes `--role` or `--status`, or any argument. `--diff` prints a
+neither takes `--role`, `--status` or `--task`, or any argument. `--diff` prints a
 unified diff, grouped by the composition's own named parts, between the
 session's own reference and the prompt composed now; empty, it says so
 instead. `--ack` records that the session has read the change: a
@@ -702,6 +704,28 @@ $ acs reject DEMO-1 12 "use the project timeout, not a fixed 10 minutes"
 DEMO-1: assumption #12 rejected by human (from session 77982911)
 ```
 
+## `acs withdraw`
+
+```
+acs withdraw ID SEQ [--file F] NOTE
+```
+
+`--file F` reads the text from the file `F`, in place of `NOTE`; `--file -`
+reads standard input. The text keeps its newlines. Give `NOTE` or `--file`,
+not both.
+
+Records that the open assumption `SEQ` of a task no longer holds, with
+`NOTE`, which is required, as the reason. The human can withdraw it. So can
+the agent type that recorded it, from a session on that task or for the
+project; the task of a session is its `ACS_TASK`. The assumption closes,
+and `acs show` marks it `(withdrawn)` and prints the reason under it. The
+command moves nothing and wakes nobody.
+
+```
+$ acs withdraw DEMO-1 12 "the plan changed"
+DEMO-1: assumption #12 withdrawn by architect
+```
+
 ## `acs link`
 
 ```
@@ -940,6 +964,12 @@ log against it. `acs check FILE` validates a profile file alone, with no
 project and no log. `acs check DIR...` validates each project directory
 in turn, and names every one that fails — the check to run across
 several projects before a change to a shared library profile lands.
+
+`acs check` parses each prose file as a
+[template](prompt-composition.md#templates) and executes it with no task. It
+prints one line for each file that fails, with the file and the line, and
+refuses the project. `acs check FILE` only parses the prose files, because
+it has no project to execute them in.
 
 `acs check` makes sure that each script that the profile names is a
 file that `acs` can read. It does this for the profile after the merge of its

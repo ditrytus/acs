@@ -25,6 +25,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/ditrytus/acs/internal/board"
 	_ "github.com/ditrytus/acs/internal/harness/claudecode" // registers the default harness
 )
 
@@ -44,7 +45,7 @@ func init() {
 		{"edit", "ID [--title T] [--body B | --body-file F] [--blocked-by IDS | --add-blocker ID | --remove-blocker ID] [--after IDS | --add-after ID | --remove-after ID] [--stacked-on ID | --unstack] [--priority N] [--label NAME=VALUE] [--unlabel NAME]", "Change the title, the body, the blockers, the base task, the priority or the labels of a task", runEdit},
 		{"list", "[-o table|yaml|json|csv|mermaid] [--full] [--all] [--label NAME=VALUE]", "Show all the tasks and their statuses", runList},
 		{"show", "ID [-o text|yaml|json] [--history-full] [--sections LIST] [--color auto|always|never]", "Show one task and the transitions that you can do", runShow},
-		{"prompt", "ID | --role TYPE [--status S]", "Print the composed prompt of a task's owner, or of a role", runPrompt},
+		{"prompt", "ID | --role TYPE [--status S] [--task ID]", "Print the composed prompt of a task's owner, or of a role", runPrompt},
 		{"spawn", "ID [--cwd DIR] [--permission-mode MODE]", "Start, or reuse, the session that owns a task's current status", runSpawn},
 		{"start", "TYPE [--permission-mode MODE] [--force-new] [--handoff-timeout DURATION]", "Start the coordinator, or another project-scope agent type, from the composed prompt (a human only)", runStart},
 		{"up", "[--dry-run] [--no-dashboard] [--no-otel]", "Bring back every session of the project that acs did not close, the dashboard and, when an OTLP endpoint is set, the trace exporter, after a restart (a human only)", runUp},
@@ -57,6 +58,7 @@ func init() {
 		{"assume", "ID [--file F] TEXT", "Record a default that was taken instead of asking", runAssume},
 		{"ack", "ID [SEQ...]", "Acknowledge a task's assumptions (human only)", runAck},
 		{"reject", "ID SEQ [--file F] NOTE", "Reject a task's assumption, with a note that says why (human only)", runReject},
+		{"withdraw", "ID SEQ [--file F] NOTE", "Withdraw an open assumption that no longer holds, with a note that says why (the agent type that recorded it, or a human)", runWithdraw},
 		{"link", "ID KIND URL", "Record an outside reference of a task, for example its pull request", runLink},
 		{"approve", "ID [--note TEXT]", "Record an approval on a task", runApprove},
 		{"render", "", "Write BOARD.md from the log", runRender},
@@ -108,6 +110,10 @@ func run(args []string) int {
 	return runCommand(dir, args)
 }
 
+// longRunning names the commands that read the log and the profile again
+// each time they need them: they run for a long time.
+var longRunning = map[string]bool{"dashboard": true, "wait": true}
+
 // versionNoticeExcluded names the commands [runCommand] never prints the
 // version notice after, because they already tell the caller what it would
 // say.
@@ -124,6 +130,8 @@ var versionNoticeExcluded = map[string]bool{"version": true, "adopt": true}
 func runCommand(dir string, args []string) int {
 	for _, c := range commands {
 		if c.name == args[0] {
+			commandProject.loaded, commandProject.keepsState = nil, !longRunning[c.name]
+			defer func() { commandProject.loaded, commandProject.keepsState = nil, false }()
 			err := c.run(dir, args[1:])
 			code, message := exitCode(err)
 			if message {
@@ -149,7 +157,7 @@ func runCommand(dir string, args []string) int {
 // changes the command that just ran: a project dir does not load, or the
 // check itself errors, means it silently prints nothing.
 func printStalePromptNotice(dir string) {
-	p, err := load(dir)
+	p, err := noticeProject(dir)
 	if err != nil {
 		return
 	}
@@ -165,7 +173,7 @@ func printStalePromptNotice(dir string) {
 // project adopted. It never fails or changes the command that just ran: a
 // project dir does not load means it silently prints nothing.
 func printVersionNotice(dir string) {
-	p, err := load(dir)
+	p, err := noticeProject(dir)
 	if err != nil {
 		return
 	}
@@ -173,6 +181,15 @@ func printVersionNotice(dir string) {
 	if notice.Message != "" {
 		fmt.Fprintln(os.Stderr, notice.Message)
 	}
+}
+
+// noticeProject returns the project that the command loaded, or loads the
+// one at dir if the command loaded none that a notice can use.
+func noticeProject(dir string) (*board.Project, error) {
+	if p := commandProject.loaded; p != nil {
+		return p, nil
+	}
+	return load(dir)
 }
 
 // exitCode returns the process exit code for the error that a command

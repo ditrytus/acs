@@ -320,6 +320,18 @@ type taskDetailView struct {
 	BodyHTML      string             `json:"body_html,omitempty"`
 	LastNoteHTML  string             `json:"last_note_html,omitempty"`
 	History       []historyEntryView `json:"history,omitempty"`
+
+	WithdrawnAssumptions []withdrawnAssumptionView `json:"withdrawn_assumptions,omitempty"`
+}
+
+// A withdrawnAssumptionView is one withdrawn assumption of the task, for the
+// task tab.
+type withdrawnAssumptionView struct {
+	Sequence    int    `json:"sequence"`
+	Actor       string `json:"actor"`
+	TextHTML    string `json:"text_html"`
+	WithdrawnBy string `json:"withdrawn_by"`
+	ReasonHTML  string `json:"reason_html"`
 }
 
 // A historyEntryView is one [board.HistoryEntry], with its own summary
@@ -344,6 +356,17 @@ func newTaskDetailView(v board.TaskView, t *board.Task, l linker) taskDetailView
 	}
 	if header != "" {
 		d.BodyHumanHTML = renderMarkdown(header, l)
+	}
+	for _, a := range t.Assumptions {
+		if a.Withdrawn {
+			d.WithdrawnAssumptions = append(d.WithdrawnAssumptions, withdrawnAssumptionView{
+				Sequence:    a.Seq,
+				Actor:       a.Actor,
+				TextHTML:    renderMarkdown(a.Text, l),
+				WithdrawnBy: a.WithdrawnBy,
+				ReasonHTML:  renderMarkdown(a.Note, l),
+			})
+		}
 	}
 	return d
 }

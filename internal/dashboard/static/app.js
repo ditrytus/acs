@@ -112,7 +112,12 @@ const ui = {
   // the human opened, each keyed by task, agent and state.
   openSessionGroups: new Set(),
   noteFor: null,
-  noteText: "",
+  // noteTexts maps the [actionKey] of a move, or the key of a rejection, to
+  // the note typed for it and not yet sent.
+  noteTexts: new Map(),
+  // noteRounds maps the [actionKey] of a typed move note to its task and the
+  // time that the task entered the status it then had ([settleNotes]).
+  noteRounds: new Map(),
   forceFor: null,
   errorFor: null,
   errorText: "",
@@ -211,7 +216,6 @@ function applyDeepLinkOverride() {
   revealChip(select, { block: "center" });
   if (q.get("open_move")) {
     ui.noteFor = actionKey(select, q.get("open_move"));
-    ui.noteText = "";
   }
   rerenderSelectionUI();
 }
@@ -546,6 +550,7 @@ async function loadAll() {
   // A newer load that came in meanwhile draws, and says how far it is.
   if (loadOrder.superseded(load)) return;
   settleAnswers();
+  settleNotes();
   render();
   showSequence(drawnSequence(reads.map((read) => read.sequence)));
 }
@@ -1729,7 +1734,7 @@ async function sendFocus(taskID, agent, el) {
 
 // selectTask sets the selection to id, or clears it if id is already
 // selected and toggle is true (a chip click toggles; keyboard navigation
-// does not). It resets any open note or force box: it belongs to the move
+// does not). It closes any open note or force box: it belongs to the move
 // of the task that was selected before.
 function selectTask(id, { toggle = true } = {}) {
   const next = toggle && state.selectedId === id ? null : id;
@@ -1750,10 +1755,32 @@ function selectTask(id, { toggle = true } = {}) {
 
 function resetActionUI() {
   ui.noteFor = null;
-  ui.noteText = "";
   ui.forceFor = null;
   ui.errorFor = null;
   ui.errorText = "";
+}
+
+function noteText(key) {
+  return ui.noteTexts.get(key) || "";
+}
+
+function setMoveNote(taskID, key, text) {
+  ui.noteTexts.set(key, text);
+  ui.noteRounds.set(key, { taskID, since: state.tasksById.get(taskID)?.since });
+}
+
+function forgetNote(key) {
+  ui.noteTexts.delete(key);
+  ui.noteRounds.delete(key);
+  if (ui.noteFor === key) ui.noteFor = null;
+}
+
+// settleNotes forgets the note of each move whose task changed status after
+// the note was typed: the same move of a later round is another move.
+function settleNotes() {
+  for (const [key, { taskID, since }] of ui.noteRounds) {
+    if (state.tasksById.get(taskID)?.since !== since) forgetNote(key);
+  }
 }
 
 function actionKey(taskID, transitionName) {
@@ -2380,7 +2407,6 @@ function renderMoveRow(task, tr, opts) {
     addNote.title = mandatory ? "this move needs a note" : "add an optional note";
     addNote.addEventListener("click", () => {
       ui.noteFor = key;
-      ui.noteText = "";
       rerenderSelectionUI();
     });
     btnRow.appendChild(addNote);
@@ -2412,11 +2438,10 @@ function renderMoveRow(task, tr, opts) {
 function onMoveButtonClick(task, tr, key, mandatory) {
   if (mandatory) {
     ui.noteFor = key;
-    ui.noteText = ui.noteText || "";
     rerenderSelectionUI();
     return;
   }
-  const note = ui.noteFor === key ? ui.noteText : "";
+  const note = ui.noteFor === key ? noteText(key) : "";
   sendMove(task.id, key, tr.to, note, false);
 }
 
@@ -2425,12 +2450,12 @@ function renderNoteBox(task, tr, key, mandatory) {
   box.className = "note-box";
   const textarea = document.createElement("textarea");
   keyFocus(textarea, key);
-  textarea.value = ui.noteText;
+  textarea.value = noteText(key);
   textarea.rows = 2;
   textarea.placeholder = mandatory ? "say what to change (required)" : "an optional note";
   textarea.addEventListener("input", (e) => {
-    ui.noteText = e.target.value;
-    sendBtn.disabled = mandatory && !ui.noteText.trim();
+    setMoveNote(task.id, key, e.target.value);
+    sendBtn.disabled = mandatory && !e.target.value.trim();
   });
   box.appendChild(textarea);
 
@@ -2439,8 +2464,8 @@ function renderNoteBox(task, tr, key, mandatory) {
   const sendBtn = document.createElement("button");
   sendBtn.type = "button";
   sendBtn.textContent = "send";
-  sendBtn.disabled = mandatory && !ui.noteText.trim();
-  sendBtn.addEventListener("click", () => sendMove(task.id, key, tr.to, ui.noteText, false));
+  sendBtn.disabled = mandatory && !noteText(key).trim();
+  sendBtn.addEventListener("click", () => sendMove(task.id, key, tr.to, noteText(key), false));
   markPending(sendBtn, key);
   actions.appendChild(sendBtn);
 
@@ -2448,8 +2473,7 @@ function renderNoteBox(task, tr, key, mandatory) {
   cancelBtn.type = "button";
   cancelBtn.textContent = "cancel";
   cancelBtn.addEventListener("click", () => {
-    ui.noteFor = null;
-    ui.noteText = "";
+    forgetNote(key);
     rerenderSelectionUI();
   });
   actions.appendChild(cancelBtn);
@@ -2497,7 +2521,7 @@ function renderForceConfirm(task, tr, key, meta) {
   confirmBtn.className = "force-confirm-btn";
   confirmBtn.textContent = "force the move";
   confirmBtn.addEventListener("click", () => {
-    const note = ui.noteFor === key ? ui.noteText : "";
+    const note = ui.noteFor === key ? noteText(key) : "";
     sendMove(task.id, key, tr.to, note, true);
   });
   markPending(confirmBtn, key, "forcing…");
@@ -2563,8 +2587,7 @@ async function sendMove(taskID, key, to, note, force) {
     rerenderSelectionUI();
     return;
   }
-  ui.noteFor = null;
-  ui.noteText = "";
+  forgetNote(key);
   ui.forceFor = null;
   ui.errorFor = null;
   await loadAll();
@@ -2614,8 +2637,7 @@ async function sendReject(taskID, sequence, key, note, rerender) {
     rerender();
     return;
   }
-  ui.noteFor = null;
-  ui.noteText = "";
+  forgetNote(key);
   ui.errorFor = null;
   await loadAll();
 }
@@ -2628,22 +2650,22 @@ function addRejectControl(row, taskID, a, rerender) {
   appendRejectControl(document, row, {
     key,
     open: ui.noteFor === key,
-    text: ui.noteText,
+    text: noteText(key),
     pending: ui.pendingFor === key,
     error: ui.errorFor === key ? ui.errorText : "",
     focus: keyFocus,
     onToggle: () => {
       ui.noteFor = ui.noteFor === key ? null : key;
-      ui.noteText = "";
+      ui.noteTexts.delete(key);
       rerender();
     },
     onInput: (v) => {
-      ui.noteText = v;
+      ui.noteTexts.set(key, v);
     },
-    onSend: () => sendReject(taskID, a.sequence, key, ui.noteText, rerender),
+    onSend: () => sendReject(taskID, a.sequence, key, noteText(key), rerender),
     onCancel: () => {
       ui.noteFor = null;
-      ui.noteText = "";
+      ui.noteTexts.delete(key);
       rerender();
     },
   });
@@ -2801,6 +2823,7 @@ function renderTaskTabNow() {
   content.appendChild(renderMoveList(task, { allowForce: true }));
 
   content.appendChild(renderTaskAssumptions(task));
+  content.appendChild(renderWithdrawnAssumptions(task));
   content.appendChild(renderTaskPriority(task));
   content.appendChild(renderTaskNote(task));
   content.appendChild(renderTaskHistory(task.history || []));
@@ -2943,6 +2966,28 @@ function renderTaskAssumptions(task) {
     ackAll.textContent = "acknowledge all";
     ackAll.addEventListener("click", () => sendAck(task.id, []));
     box.appendChild(ackAll);
+  }
+  return box;
+}
+
+// renderWithdrawnAssumptions lists each withdrawn assumption with its
+// reason. It has no controls: a withdrawal is final.
+function renderWithdrawnAssumptions(task) {
+  const box = document.createElement("div");
+  box.className = "task-assumptions";
+  const withdrawn = task.withdrawn_assumptions || [];
+  if (!withdrawn.length) return box;
+  box.appendChild(textEl("h3", "Withdrawn assumptions", "task-section-heading"));
+  for (const a of withdrawn) {
+    const row = document.createElement("div");
+    row.className = "withdrawn-assumption-row";
+    row.appendChild(renderAssumptionText(a));
+    const reason = document.createElement("div");
+    reason.className = "withdrawn-reason";
+    reason.appendChild(document.createTextNode(`withdrawn by ${a.withdrawn_by}: `));
+    reason.appendChild(htmlEl("div", a.reason_html, "md"));
+    row.appendChild(reason);
+    box.appendChild(row);
   }
   return box;
 }
@@ -3234,10 +3279,10 @@ function renderNeedsYouNow() {
   }
 }
 
-// renderAssumptionText builds one open assumption's own line — "#N actor:
+// renderAssumptionText builds one assumption's own line — "#N actor:
 // text", with a link for a URL or a task ID in text ([linkify], ACS-106) —
 // shared by the "Needs you" column's own assumptions section and the
-// task tab's.
+// task tab's open and withdrawn ones.
 function renderAssumptionText(a) {
   const span = document.createElement("span");
   span.className = "assumption-text";
@@ -3304,7 +3349,9 @@ function renderNeedsTaskItem(t) {
   if (t.needs) box.appendChild(htmlEl("div", t.needs_html, "needs-item-needs md"));
   if (t.excerpt) box.appendChild(htmlEl("blockquote", t.excerpt_html, "needs-item-excerpt md"));
 
-  const wf = workflowByName(t.workflow);
+  // A "Needs you" item does not name its workflow; the task list does.
+  const workflow = state.tasksById.get(t.id)?.workflow;
+  const wf = workflowByName(workflow);
   const renderNeedsMove = (move) => {
     const row = document.createElement("div");
     row.className = "move-row";
@@ -3315,13 +3362,12 @@ function renderNeedsTaskItem(t) {
     const blocked = !!(move.blocked && move.blocked.length);
     btn.disabled = blocked;
     if (blocked) btn.title = move.blocked.join("; ");
-    const meta = transitionMeta(t.workflow, move.name);
+    const meta = transitionMeta(workflow, move.name);
     const mandatory = !!(meta && meta.note_mandatory);
     const key = actionKey(t.id, move.name);
     btn.addEventListener("click", () => {
       if (mandatory) {
         ui.noteFor = key;
-        ui.noteText = "";
         renderNeedsYou();
         return;
       }
@@ -3351,12 +3397,12 @@ function renderNoteBoxStandalone(taskID, to, key, mandatory, onChange) {
   box.className = "note-box";
   const textarea = document.createElement("textarea");
   keyFocus(textarea, key);
-  textarea.value = ui.noteText;
+  textarea.value = noteText(key);
   textarea.rows = 2;
   textarea.placeholder = mandatory ? "say what to change (required)" : "an optional note";
   textarea.addEventListener("input", (e) => {
-    ui.noteText = e.target.value;
-    sendBtn.disabled = mandatory && !ui.noteText.trim();
+    setMoveNote(taskID, key, e.target.value);
+    sendBtn.disabled = mandatory && !e.target.value.trim();
   });
   box.appendChild(textarea);
 
@@ -3365,16 +3411,15 @@ function renderNoteBoxStandalone(taskID, to, key, mandatory, onChange) {
   const sendBtn = document.createElement("button");
   sendBtn.type = "button";
   sendBtn.textContent = "send";
-  sendBtn.disabled = mandatory && !ui.noteText.trim();
-  sendBtn.addEventListener("click", () => sendMove(taskID, key, to, ui.noteText, false));
+  sendBtn.disabled = mandatory && !noteText(key).trim();
+  sendBtn.addEventListener("click", () => sendMove(taskID, key, to, noteText(key), false));
   markPending(sendBtn, key);
   actions.appendChild(sendBtn);
   const cancelBtn = document.createElement("button");
   cancelBtn.type = "button";
   cancelBtn.textContent = "cancel";
   cancelBtn.addEventListener("click", () => {
-    ui.noteFor = null;
-    ui.noteText = "";
+    forgetNote(key);
     onChange();
   });
   actions.appendChild(cancelBtn);
@@ -3398,7 +3443,7 @@ function renderNoteBoxStandalone(taskID, to, key, mandatory, onChange) {
 const EVENT_KINDS = [
   "project.created", "task.created", "task.moved", "task.noted", "task.asked",
   "task.answered", "task.edited", "task.assumed", "task.assumption-acked",
-  "task.assumption-rejected", "approval.given", "check.ran", "action.ran", "task.linked",
+  "task.assumption-rejected", "task.assumption-withdrawn", "approval.given", "check.ran", "action.ran", "task.linked",
   "session.spawned", "session.started", "session.waiting", "session.stopped",
   "session.ended", "session.closed", "session.unwatched", "session.prompt-acked",
 ];
