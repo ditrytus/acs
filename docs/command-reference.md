@@ -1069,15 +1069,16 @@ stale wait record. A stale record is one where the process is gone, or
 where a different process holds that pid at this time. `acs check`
 removes it, gives a warning about it, and names its file. It does the
 same for a stale record in `prompts/sessions/`, the record of a session
-that already ended.
-
-The cleanup follows the guard of a development build. A development build
-removes no record from a board whose `acs.yaml` does not carry
-`fixture: true`, unless `ACS_ALLOW_LIVE_BOARD=1` is set. The warning then
-says that the record was left in place, and why. The exit status does not
-change. See
+that already ended. See
 [Spawning a session](troubleshooting.md#spawning-a-session) for more
-information.
+information about wait records.
+
+This cleanup follows the guard of a development build. The `acs check` of a
+development build removes no record from a board whose `acs.yaml` does not
+carry `fixture: true`, unless `ACS_ALLOW_LIVE_BOARD=1` is set. The warning
+then says that the record was left in place, and why. The exit status does
+not change. Only `acs check` follows the guard here: another command that
+reads one stale wait record still deletes it, in a development build too.
 
 ```
 $ acs check

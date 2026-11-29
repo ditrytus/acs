@@ -1591,9 +1591,8 @@ func warnStaleSessionRecords(p *board.Project, s *board.State) error {
 }
 
 // warnStaleRecord prints the warning for one stale record of the given kind.
-// It says that the record was removed, with the reason why it was stale, or
-// that it was left in place ([board.Project.KeepsStaleRecords]), with the
-// reason why.
+// A removed record's warning says why the record was stale. The warning for a
+// record left in place ([board.Project.KeepsStaleRecords]) says why it stays.
 func warnStaleRecord(p *board.Project, dir, name, kind, whyStale string) {
 	verdict := fmt.Sprintf("removed (%s)", whyStale)
 	if p.KeepsStaleRecords() {

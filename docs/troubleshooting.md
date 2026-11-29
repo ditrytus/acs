@@ -131,9 +131,10 @@ A wait that stops without a clean exit does not remove its own record.
 This can occur after a crash, a `kill -9`, or a machine that goes to
 sleep. But nobody has to move a file by hand: the next `acs wait`, `acs
 check`, or Stop hook removes the record on its own. `acs check` also
-gives a warning about each stale record it finds, with the file name. A
-development build's `acs check` leaves the record in place on a board that
-is not a fixture (see [`acs check`](command-reference.md#acs-check)).
+gives a warning about each stale record it finds, with the file name. On a
+board that is not a fixture, a development build's `acs check` leaves the
+record in place, but another command that reads the record still removes
+it (see [`acs check`](command-reference.md#acs-check)).
 
 | Message | Meaning | Do this |
 |---|---|---|
