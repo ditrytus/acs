@@ -270,6 +270,8 @@ profile has two kinds:
   See [Limits](profile-reference.md#limits).
 
 A task counts against a limit while its status is in the set.
+[`acs limits`](command-reference.md#acs-limits) shows how full each limit
+is, and the dashboard's header shows the named limits.
 
 **The entry rule.** A move from a status outside the set to a status
 inside it is an entry. The limit refuses an entry when the set is full,
