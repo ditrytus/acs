@@ -369,3 +369,26 @@ Feature: The task tab
     When the architect withdraws that assumption with the note "the plan changed"
     Then Needs you lists no assumption of "First"
     And the tab of "First" shows the assumption as withdrawn, with "the plan changed", and no button to acknowledge or reject it
+
+  Scenario: an answered question whose return waits is not under Needs you
+    Given a limit that is full
+    And a task "First" that asked "Which colour?" from a status inside the limit
+    And the dashboard is open
+    When the coordinator answers "First" with "Blue"
+    Then "First" still waits for its return
+    And Needs you does not list the question of "First"
+
+  Scenario: the task tab says that the return waits
+    Given a limit that is full
+    And a task "First" whose question was answered and whose return waits
+    When the human opens the tab of "First"
+    Then the tab shows no answer box
+    And the tab says that the return waits, with the reason
+
+  Scenario: unsent text stays when the return of its question waits
+    Given a limit that is full
+    And a task "First" that asked "Which colour?" from a status inside the limit
+    And the dashboard is open
+    When the human types "blue" in the answer box of "First" under Needs you
+    And the coordinator answers "First" with "Red"
+    Then the unsent text "blue" is shown apart, marked as belonging to a question that was answered elsewhere
