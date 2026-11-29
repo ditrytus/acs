@@ -68,7 +68,7 @@ Besides `X-Acs-Sequence` (see [Read endpoints](#read-endpoints)), the answer has
 - `tasks`: entries of the same shape as in the whole list. With `full` false, it holds each task that has an event after `N`. It also holds each task that changed with no event of its own after the answer that gave `N`. Such a change is a new heartbeat, a task that turned stale, a prompt that is not current, or a field that comes from a different task, for example `blocks` or `waits_for`.
 - `gone`: the IDs of changed tasks that the filters of the query leave out. The client removes them. It is empty when `full` is true.
 
-A client sends the same filters on each read, and replaces each task it gets, by ID. A task can come again although it did not change. A change to a prose file reaches this answer up to 10 seconds late.
+A client sends the same filters on each read, and replaces each task it gets, by ID. A task can come again although it did not change: after a change with no event, each read with the same `since` holds the task, until a new event gives a higher sequence. A change to a prose file reaches this answer up to 10 seconds late.
 
 A `since` that the server cannot serve never gives an error: the answer is the whole list, with `full` true. These are examples:
 
@@ -76,7 +76,7 @@ A `since` that the server cannot serve never gives an error: the answer is the w
 - a value that is not a sequence of this log;
 - an `epoch` that is not the current one.
 
-Without `epoch`, the server cannot always tell an `N` from before a restart or a new load from a current one: when no event came in between, and a different client read the list first, it answers with only what changed after that client's read. A client that does not send `epoch` reads without `since` after the stream connects again, and after a `project` frame.
+Without `epoch`, the server cannot always tell an `N` from before a restart or a new load from a current one: when no event came in between, and a different client read the list first, it answers with only what changed after that client's read. A client that does not send `epoch` must read without `since` after the stream connects again, and after a `project` frame.
 
 ### `GET /api/tasks/{id}`
 

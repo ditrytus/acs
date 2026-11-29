@@ -109,7 +109,7 @@ func (p *Project) composeParts(role string, refs []profile.StatusRef) ([]Compose
 // tasks it shows. A process that outlives one command calls
 // [Project.ResetPromptCache].
 func (p *Project) composed(role string, refs []profile.StatusRef) (composedPrompt, error) {
-	key := fmt.Sprintf("%q %q", role, refs)
+	key := promptCacheKey(role, refs)
 	if c, ok := p.prompts.Load(key); ok {
 		return c.(composedPrompt), nil
 	}
@@ -120,6 +120,11 @@ func (p *Project) composed(role string, refs []profile.StatusRef) (composedPromp
 	c := composedPrompt{parts: parts, hash: hashText(joinParts(parts))}
 	p.prompts.Store(key, c)
 	return c, nil
+}
+
+// promptCacheKey names the prompt of role for refs in a cache.
+func promptCacheKey(role string, refs []profile.StatusRef) string {
+	return fmt.Sprintf("%q %q", role, refs)
 }
 
 // ResetPromptCache makes the next composition of each prompt read its files

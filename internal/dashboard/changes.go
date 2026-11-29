@@ -38,6 +38,10 @@ func querySince(q url.Values) *sinceQuery {
 // name the tasks that changed. An epoch starts with the first answer from a
 // project. A restart of the server or a new load of the project starts the
 // next epoch, which cannot compare with an earlier answer.
+//
+// The caller holds mu from before it reads the state of an answer until it
+// has recorded each view of that answer, so that the log keeps what the last
+// answer showed.
 type changeLog struct {
 	reader board.FactsReader
 
@@ -53,14 +57,8 @@ type changeLog struct {
 	marks map[string]int
 }
 
-// canServe reports whether the log can name what changed since q, for a state
+// serves reports whether the log can name what changed since q, for a state
 // of p whose last event is seq.
-func (c *changeLog) canServe(p *board.Project, seq int, q *sinceQuery) bool {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.serves(p, seq, q)
-}
-
 func (c *changeLog) serves(p *board.Project, seq int, q *sinceQuery) bool {
 	return q != nil && c.project == p && (q.epoch == "" || q.epoch == c.epoch) &&
 		q.since >= c.first && q.since <= seq
@@ -70,21 +68,14 @@ func (c *changeLog) serves(p *board.Project, seq int, q *sinceQuery) bool {
 // returns the epoch of that answer. When the log can serve q, ok is true and
 // changed holds, in board order, the tasks that changed since q.
 func (c *changeLog) observe(p *board.Project, st *board.State, facts map[string]string, q *sinceQuery) (epoch string, changed []string, ok bool) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
 	seq := lastSequence(st)
 	ok = c.serves(p, seq, q)
-	if c.project != p || seq < c.first {
+	if c.project != p {
 		c.project, c.first, c.latest = p, seq, seq
 		c.epoch = strconv.FormatInt(time.Now().UnixNano(), 36)
 		c.facts, c.marks = map[string]string{}, map[string]int{}
 	}
-	for id, f := range facts {
-		if old, seen := c.facts[id]; seen && old != f {
-			c.marks[id] = c.latest
-		}
-		c.facts[id] = f
-	}
+	c.record(facts)
 	c.latest = max(c.latest, seq)
 	if !ok {
 		return c.epoch, nil, false
@@ -97,6 +88,17 @@ func (c *changeLog) observe(p *board.Project, st *board.State, facts map[string]
 		}
 	}
 	return c.epoch, changed, true
+}
+
+// record keeps facts as what the answers show now, and marks each task whose
+// facts differ from the ones the log kept.
+func (c *changeLog) record(facts map[string]string) {
+	for id, f := range facts {
+		if old, seen := c.facts[id]; seen && old != f {
+			c.marks[id] = c.latest
+		}
+		c.facts[id] = f
+	}
 }
 
 // lastSequence returns the sequence of the last event of st, 0 with none.

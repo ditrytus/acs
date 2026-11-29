@@ -39,6 +39,28 @@ func TestFactsReaderAgreesWithTheViews(t *testing.T) {
 	}
 	checkFacts(t, p, r, "stacked")
 
+	spawn := func(task, ref, hash string) {
+		injectEvent(t, p, "coordinator", TypeSessionSpawned, task, SessionSpawned{
+			Agent: "developer", Name: "n", Backend: "cmux", Ref: ref, PromptHash: hash,
+		})
+	}
+	composed, err := p.ComposePrompt("developer", "in-progress")
+	if err != nil {
+		t.Fatal(err)
+	}
+	spawn(id, "surface:1", PromptHash(composed.Text))
+	spawn(base, "surface:2", "an older prompt")
+	checkFacts(t, p, r, "spawned with a prompt")
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for task, want := range map[string]string{id: PromptCurrent, base: PromptStale} {
+		if v := p.SessionViews(s.Tasks[task])[0]; v.Prompt != want || !p.CanFocus(v.Backend) {
+			t.Fatalf("%s: prompt %q, can focus %v; want %q and true", task, v.Prompt, p.CanFocus(v.Backend), want)
+		}
+	}
+
 	injectEvent(t, p, "developer", TypeSessionStarted, id, SessionStarted{SessionID: "s1"})
 	injectEvent(t, p, "developer", TypeSessionStopped, id, SessionStopped{SessionID: "s1"})
 	checkFacts(t, p, r, "stopped session")

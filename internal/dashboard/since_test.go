@@ -5,12 +5,15 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/ditrytus/acs/internal/board"
+	"github.com/ditrytus/acs/internal/eventlog"
 	"github.com/ditrytus/acs/internal/harness"
 )
 
@@ -44,7 +47,7 @@ func taskID(t *testing.T, raw json.RawMessage) string {
 func getOK(t *testing.T, s *Server, path string) *httptest.ResponseRecorder {
 	t.Helper()
 	rec := httptest.NewRecorder()
-	s.routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+	freshPrompts(s.hub, s.routes()).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET %s = %d: %s", path, rec.Code, rec.Body)
 	}
@@ -130,10 +133,6 @@ func compact(t *testing.T, raw json.RawMessage) string {
 	return string(out)
 }
 
-func hookData(session string) harness.HookData {
-	return harness.HookData{SessionID: session}
-}
-
 func create(t *testing.T, p *board.Project, title string) string {
 	t.Helper()
 	task, err := p.CreateTask(board.Actor{Name: "human"}, board.NewTask{Title: title, Type: "feature"})
@@ -170,7 +169,7 @@ func TestTasksSinceANoteHoldsThatTaskAlone(t *testing.T) {
 func TestTasksSinceAToolUseHoldsItsTaskAlone(t *testing.T) {
 	p, _, id := fixture(t)
 	developer := board.Actor{Name: "developer", Session: "sess-since"}
-	if err := p.RecordHook(developer, id, "session-start", hookData("sess-since")); err != nil {
+	if err := p.RecordHook(developer, id, harness.HookSessionStart, harness.HookData{SessionID: "sess-since"}); err != nil {
 		t.Fatal(err)
 	}
 	s := newTestServer(t, p)
@@ -243,7 +242,7 @@ func TestTasksSinceHoldsATaskThatTurnedStale(t *testing.T) {
 func TestTasksSinceAnotherReadersAnswerStillHoldsTheChange(t *testing.T) {
 	p, _, id := fixture(t)
 	developer := board.Actor{Name: "developer", Session: "sess-two"}
-	if err := p.RecordHook(developer, id, "session-start", hookData("sess-two")); err != nil {
+	if err := p.RecordHook(developer, id, harness.HookSessionStart, harness.HookData{SessionID: "sess-two"}); err != nil {
 		t.Fatal(err)
 	}
 	s := newTestServer(t, p)
@@ -333,5 +332,77 @@ func TestTasksSinceThatTheServerCannotServeGetsTheFullList(t *testing.T) {
 		if !b.Full || len(b.Tasks) != len(r.views) || b.Gone == nil {
 			t.Errorf("since=%q: full %v with %d tasks, gone %v; want the full list of %d", since, b.Full, len(b.Tasks), b.Gone, len(r.views))
 		}
+	}
+}
+
+// The prompt files change and change back between the reads, so only the view
+// that the reader got tells that its copy is old.
+func TestTasksSinceCorrectsAViewThatDifferedFromTheStoredFacts(t *testing.T) {
+	p, _, _ := fixture(t)
+	id := create(t, p, "prompted")
+	if _, err := p.MoveTask(board.Actor{Name: "human"}, board.Move{ID: id, To: "in-progress"}); err != nil {
+		t.Fatal(err)
+	}
+	composed, err := p.ComposePrompt("developer", "in-progress")
+	if err != nil {
+		t.Fatal(err)
+	}
+	spawned(t, p, id, board.PromptHash(composed.Text))
+	s := newTestServer(t, p)
+	r := readList(t, s)
+	r.poll(t, s)
+	if got := compact(t, r.views[id]); !strings.Contains(got, `"prompt":"current"`) {
+		t.Fatalf("the prompt of the session is not current: %s", got)
+	}
+	prose := filepath.Join(filepath.Dir(p.SourceFiles()[len(p.SourceFiles())-1]), "agents", "developer.md")
+
+	rewriteProfile(t, prose, "other prose\n")
+	note(t, p, id)
+	r.poll(t, s)
+	rewriteProfile(t, prose, "developer prose\n")
+	r.poll(t, s)
+
+	r.checkMatchesFull(t, s, "prose changed back")
+}
+
+func spawned(t *testing.T, p *board.Project, id, promptHash string) {
+	t.Helper()
+	_, err := p.Log.Transact(func([]eventlog.Event) ([]eventlog.Event, error) {
+		e, err := eventlog.New(board.TypeSessionSpawned, id, board.SessionSpawned{
+			Agent: "developer", Name: "n", Backend: "terminal", Ref: "terminal:x", PromptHash: promptHash,
+		})
+		e.Actor = "coordinator"
+		return []eventlog.Event{e}, err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Two first reads can record their answers in the other order than they read
+// the log. The older one must not begin the comparison again.
+func TestChangeLogKeepsItsEpochWhenAnOlderAnswerIsRecordedLate(t *testing.T) {
+	p, _, id := fixture(t)
+	older, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	note(t, p, id)
+	newer, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := newer.Order[len(newer.Order)-1]
+	var c changeLog
+
+	first, _, _ := c.observe(p, newer, map[string]string{other: "before"}, nil)
+	second, _, _ := c.observe(p, older, map[string]string{other: "after"}, nil)
+	_, changed, ok := c.observe(p, newer, map[string]string{other: "after"}, &sinceQuery{since: lastSequence(newer)})
+
+	if first != second {
+		t.Errorf("the older answer began a new epoch")
+	}
+	if !ok || !slices.Contains(changed, other) {
+		t.Errorf("served %v, changed %v; want %s, which changed after the first answer", ok, changed, other)
 	}
 }

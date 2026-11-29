@@ -2,7 +2,6 @@ package board
 
 import (
 	"encoding/json"
-	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -119,7 +118,7 @@ func addOnce(lists map[string][]string, keys []string, id string) {
 
 // sessionViews is [Project.SessionViews] of t with CanFocus set, from the
 // cache when t has no new event. It opens a session file only for a session
-// that records names, since most sessions of a long board have none.
+// whose ID is in records, since most sessions of a long board have none.
 func (r *FactsReader) sessionViews(p *Project, t *Task, records map[string]bool) []SessionView {
 	if len(t.Events) == 0 {
 		return nil
@@ -145,7 +144,7 @@ func (r *FactsReader) sessionViews(p *Project, t *Task, records map[string]bool)
 // composed is [Project.composed] of the reader's project, kept for
 // [promptRecheck].
 func (r *FactsReader) composed(role string, refs []profile.StatusRef) (composedPrompt, error) {
-	key := fmt.Sprintf("%q %q", role, refs)
+	key := promptCacheKey(role, refs)
 	if c, ok := r.prompts[key]; ok {
 		return c, nil
 	}
