@@ -865,7 +865,7 @@ func runAnswer(dir string, args []string) error {
 		from = t.Status
 	}
 	printWakeFailures := collectWakeFailures(p)
-	t, err := p.AnswerTask(a, id, text, board.Question(question))
+	t, err := p.AnswerTask(a, board.Answer{ID: id, Text: text, Question: question})
 	if err != nil {
 		return err
 	}

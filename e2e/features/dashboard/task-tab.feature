@@ -234,6 +234,7 @@ Feature: The task tab
     And the question of "First" is answered from the command line, and "First" asks again, before the page redraws
     And the human sends the tab's answer box
     Then the tab keeps "blue", marked as belonging to a question that was answered elsewhere
+    And the tab offers no answer to send
 
   Scenario: the task tab shows the text typed for the question under Needs you
     Given a task "First" that asks the human a question

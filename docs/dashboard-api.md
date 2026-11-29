@@ -288,6 +288,6 @@ A refusal from the engine gives status 409, with `{"error": "..."}`, the same te
 | `POST /api/tasks/{id}/note` | `{"text"}` | `acs note` |
 | `POST /api/tasks/{id}/priority` | `{"priority"}` (a number, or `null` to clear it) | `acs edit --priority` |
 
-An answer that names a `question` is refused when that question is not the open question of the task, and nothing is written. The status is 409, and the body is `{"error": "...", "question_closed": true}`. The error is `that question was already answered; the task now asks another`, or `that question was already answered` when the task waits on no question. An answer with no `question` answers the open question, whichever it is.
+An answer that names a `question` is refused when that question is not the open question of the task, and nothing is written. The status is 409, and the body is `{"error": "...", "question_closed": true}`. The error is `that question was already answered; the task now asks another`, or `that question was already answered` when the task waits on no question. A question whose answer is recorded and whose return is deferred is still open, so an answer that names it is accepted. An answer with no `question` answers the open question, whichever it is.
 
 A move that runs a check validator, or an action, does not answer until the check or the action stops. The request waits as long as the move itself takes.

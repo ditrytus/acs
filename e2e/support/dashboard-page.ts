@@ -351,7 +351,7 @@ export class DashboardPage {
   private readsHeld = false;
 
   // holdTasksReads keeps every later read of the tasks from the board until
-  // releaseTasksReads, so the page cannot redraw.
+  // the end of the scenario, so the page cannot redraw.
   async holdTasksReads(): Promise<void> {
     const gate = new Promise<void>((resolve) => (this.releaseReads = resolve));
     this.readsHeld = true;
@@ -361,9 +361,11 @@ export class DashboardPage {
     });
   }
 
-  releaseTasksReads(): void {
-    this.readsHeld = false;
+  // dispose lets the held reads go, however the scenario ended.
+  async dispose(): Promise<void> {
+    if (!this.readsHeld) return;
     this.releaseReads();
+    await this.page.unrouteAll({ behavior: 'ignoreErrors' });
   }
 
   // pressAnswerOfBoxWith presses the answer button of the box under Needs you

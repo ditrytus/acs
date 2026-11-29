@@ -426,7 +426,7 @@ Then('{string} still waits for its answer', async ({ world }, title: string) => 
   const id = world.tasks.get(title)!;
   expect((await world.project.show(id)).status).toBe('awaiting-decision');
   const types = (await world.project.history(id)).map((event) => event.type);
-  const sinceAsk = types.slice(types.lastIndexOf(types.filter((type) => type.endsWith('task.asked')).at(-1)!));
+  const sinceAsk = types.slice(types.findLastIndex((type) => type.endsWith('task.asked')));
   expect(sinceAsk.filter((type) => type.endsWith('task.answered'))).toHaveLength(0);
 });
 
@@ -595,17 +595,21 @@ Then('the board holds no answer {string} on {string}', async ({ world }, text: s
 Then('the box with {string} says that its question was answered elsewhere', async ({ world }, text: string) => {
   await world.dashboard.expectAnsweredElsewhere(text);
   await world.dashboard.expectAnsweredElsewhereRefusal('that question was already answered; the task now asks another');
-  await world.dashboard.expectQuestionClosed(world.tasks.get('First')!);
+  await world.dashboard.expectQuestionClosed(world.current);
 });
 
 Then('the second question of {string} still waits for its answer', async ({ world }, title: string) => {
   const id = world.tasks.get(title)!;
   expect((await world.project.show(id)).status).toBe('awaiting-decision');
-  world.dashboard.releaseTasksReads();
-  await world.dashboard.expectNeedsYouQuestion(id, 'Which size?');
-  await world.dashboard.expectNeedsYouAnswer(id, '');
+  const types = (await world.project.history(id)).map((event) => event.type);
+  const sinceAsk = types.slice(types.findLastIndex((type) => type.endsWith('task.asked')));
+  expect(sinceAsk.filter((type) => type.endsWith('task.answered'))).toHaveLength(0);
 });
 
 When("the human sends the tab's answer box", async ({ world }) => {
   await world.taskTab.pressSendAnswer();
+});
+
+Then('the tab offers no answer to send', async ({ world }) => {
+  await world.taskTab.expectNoAnswerRow();
 });

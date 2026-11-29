@@ -143,7 +143,7 @@ func TestDeferredAnswerIsOnTheBoardAndAHumanMoveThatFreesASlotReturnsIt(t *testi
 		t.Fatal(err)
 	}
 	mustMove(t, p, coordinator, c.ID, "in-progress")
-	if _, err := p.AnswerTask(coordinator, b.ID, "this way"); err != nil {
+	if _, err := p.AnswerTask(coordinator, Answer{ID: b.ID, Text: "this way"}); err != nil {
 		t.Fatal(err)
 	}
 	got := mustState(t, p).Tasks[b.ID]
@@ -169,7 +169,7 @@ func TestCoordinatorAnswerIsDeferredAndAHumanAnswerReturnsAtOnce(t *testing.T) {
 	mustAsk(t, p, developer, a.ID, "which way?")
 	mustMove(t, p, coordinator, b.ID, "in-progress")
 
-	got, err := p.AnswerTask(coordinator, a.ID, "left")
+	got, err := p.AnswerTask(coordinator, Answer{ID: a.ID, Text: "left"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -184,7 +184,7 @@ func TestCoordinatorAnswerIsDeferredAndAHumanAnswerReturnsAtOnce(t *testing.T) {
 		t.Errorf("reason %q names the waiting task", def.Reason)
 	}
 
-	got, err = p.AnswerTask(human, a.ID, "right")
+	got, err = p.AnswerTask(human, Answer{ID: a.ID, Text: "right"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -209,7 +209,7 @@ func TestDeferredReturnIsInTheTaskView(t *testing.T) {
 	mustMove(t, p, coordinator, a.ID, "in-progress")
 	mustAsk(t, p, developer, a.ID, "which way?")
 	mustMove(t, p, coordinator, b.ID, "in-progress")
-	if _, err := p.AnswerTask(coordinator, a.ID, "left"); err != nil {
+	if _, err := p.AnswerTask(coordinator, Answer{ID: a.ID, Text: "left"}); err != nil {
 		t.Fatal(err)
 	}
 

@@ -1163,13 +1163,13 @@ func (p *Project) AskTask(a Actor, ak Ask) (*Task, error) {
 // is not the open question of its task.
 var ErrQuestionClosed = errors.New("that question was already answered")
 
-// An AnswerOption narrows what [Project.AnswerTask] answers.
-type AnswerOption func(question *int)
-
-// Question names the question that an answer is for, by the sequence number
-// of the event that asked it ([Task.AskSequence]). Zero names no question.
-func Question(sequence int) AnswerOption {
-	return func(question *int) { *question = sequence }
+// An Answer names the task that [Project.AnswerTask] answers and gives the
+// text. Question, when not zero, names the question that the text answers, by
+// the sequence number of the event that asked it ([Task.AskSequence]).
+type Answer struct {
+	ID       string
+	Text     string
+	Question int
 }
 
 func checkQuestion(t *Task, question int) error {
@@ -1183,7 +1183,7 @@ func checkQuestion(t *Task, question int) error {
 	}
 }
 
-// AnswerTask records the answer to the question of task id. It returns the
+// AnswerTask records the answer to the question of task ans.ID. It returns the
 // task from its interrupt status to the status that it asked from, running
 // that status's own agent.spawn first — starting or waking its owner
 // exactly as a transition into it would (ACS-140), the same as the engine's
@@ -1198,13 +1198,12 @@ func checkQuestion(t *Task, question int) error {
 // The task must wait for an answer. Only the coordinator can answer.
 // A human can always answer, and then the event records an override.
 //
-// With [Question], the answer is refused with [ErrQuestionClosed], and
-// nothing is written, when that question is not the open one of the task.
-func (p *Project) AnswerTask(a Actor, id, text string, opts ...AnswerOption) (*Task, error) {
-	var question int
-	for _, opt := range opts {
-		opt(&question)
-	}
+// When ans.Question is given and is not the open question of the task, the
+// answer is refused with [ErrQuestionClosed] and nothing is written. A
+// question whose answer is recorded and whose return is deferred is still
+// open.
+func (p *Project) AnswerTask(a Actor, ans Answer) (*Task, error) {
+	id, text, question := ans.ID, ans.Text, ans.Question
 	s, err := p.State()
 	if err != nil {
 		return nil, p.explain(err)

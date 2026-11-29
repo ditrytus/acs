@@ -65,7 +65,7 @@ func (s *Server) handleAnswer(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	if _, err := s.hub.project().AnswerTask(human, id, in.Text, board.Question(in.Question)); err != nil {
+	if _, err := s.hub.project().AnswerTask(human, board.Answer{ID: id, Text: in.Text, Question: in.Question}); err != nil {
 		if errors.Is(err, board.ErrQuestionClosed) {
 			writeJSON(w, http.StatusConflict, answerRefusal{Error: err.Error(), QuestionClosed: true})
 			return

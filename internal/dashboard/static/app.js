@@ -2552,8 +2552,8 @@ async function sendMove(taskID, key, to, note, force) {
   await loadAll();
 }
 
-// sendAnswer sends text as the answer to the question that event question
-// asked. A board that holds that question closed leaves the box as answered
+// sendAnswer sends text as the answer to the question that the event with
+// sequence number question asked. A board that holds that question closed leaves the box as answered
 // elsewhere, even before the page has drawn the close.
 async function sendAnswer(taskID, question, text) {
   const key = answerKey(taskID, question);
