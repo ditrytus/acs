@@ -67,3 +67,57 @@ Then('the output names the library file by its path', async ({ world }) => {
   expect(out).toContain('lib/agents/developer.md:2:');
   expect(out).toContain('nowhere');
 });
+
+Given('a project whose profile gives a transition a check script that is not there', async ({ world }) => {
+  await world.project.replaceInProfile('checks/pass.sh', 'checks/gone.sh');
+});
+
+Given("a project that extends a library, and overrides one of its transitions with a check path that exists only in the library's folder", async ({ world }) => {
+  const lib = join(world.project.dir, 'lib');
+  await mkdir(lib, { recursive: true });
+  await cp(join(supportDir, 'profile.yaml'), join(lib, 'profile.yaml'));
+  for (const sub of ['checks', 'triggers', 'agents']) await cp(join(supportDir, sub), join(lib, sub), { recursive: true });
+  await cp(join(supportDir, 'checks', 'pass.sh'), join(lib, 'checks', 'only-library.sh'));
+  await writeFile(
+    join(world.project.dir, 'profile.yaml'),
+    `profile: e2e-lib
+extends: lib/profile.yaml
+workflows:
+  delivery:
+    transitions:
+      accept: {validate: [{check: checks/only-library.sh}]}
+`,
+  );
+});
+
+Given('a project whose profile names a probe and an action script that are not there', async ({ world }) => {
+  await world.project.replaceInProfile('triggers/never.sh', 'triggers/gone.sh');
+  await world.project.replaceInProfile('triggers:\n', 'actions:\n  announce: {run: actions/gone.sh}\ntriggers:\n');
+});
+
+When('the human runs the check', async ({ world }) => {
+  outcomes.set(world, await outcomeOf(world.project.acs('check')));
+});
+
+Then('the check fails and names the transition, the script and where it looked', async ({ world }) => {
+  const { code, stdout } = checkOutcome(world);
+  expect(code).toBe(1);
+  expect(stdout).toMatch(/transition accept of workflow delivery: check checks\/gone\.sh not found at \/\S+\/checks\/gone\.sh\n/);
+});
+
+Then('the check fails and names that transition', async ({ world }) => {
+  const { code, stdout } = checkOutcome(world);
+  expect(code).toBe(1);
+  expect(stdout).toMatch(/transition accept of workflow delivery: check checks\/only-library\.sh not found at \/\S+\/checks\/only-library\.sh\n/);
+});
+
+Then('the check names both', async ({ world }) => {
+  const { code, stdout } = checkOutcome(world);
+  expect(code).toBe(1);
+  expect(stdout).toMatch(/trigger pr-merged: probe triggers\/gone\.sh not found at \/\S+\/triggers\/gone\.sh\n/);
+  expect(stdout).toMatch(/action announce: script actions\/gone\.sh not found at \/\S+\/actions\/gone\.sh\n/);
+});
+
+Then('the check passes', async ({ world }) => {
+  expect(checkOutcome(world).code).toBe(0);
+});
