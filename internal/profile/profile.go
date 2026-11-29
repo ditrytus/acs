@@ -1246,8 +1246,8 @@ func (p *Profile) LegacyWorkflows() []string {
 // TriggerProbePath returns the resolved path of the probe of the trigger
 // named name, relative to the directory of the profile file that last set
 // that trigger, among an extends chain. [Profile.Validate] guarantees that
-// this succeeds, and that the file exists, for every trigger that a
-// transition's `on:` names.
+// this succeeds for every trigger that a transition's `on:` names, and, but
+// for a profile from [LoadAllowingMissingScripts], that the file exists.
 func (p *Profile) TriggerProbePath(name string) (string, error) {
 	tr, ok := p.Triggers[name]
 	if !ok {
@@ -1259,9 +1259,9 @@ func (p *Profile) TriggerProbePath(name string) (string, error) {
 // ActionScriptPath returns the resolved path of the script of the
 // profile-declared action named name, relative to the directory of the
 // profile file that last set that action, among an extends chain.
-// [Profile.Validate] guarantees that this succeeds, and that the file
-// exists, for every declared name a transition's own `actions:` list
-// uses.
+// [Profile.Validate] guarantees that this succeeds for every declared name
+// that a transition's own `actions:` list uses, and, but for a profile from
+// [LoadAllowingMissingScripts], that the file exists.
 func (p *Profile) ActionScriptPath(name string) (string, error) {
 	act, ok := p.Actions[name]
 	if !ok {

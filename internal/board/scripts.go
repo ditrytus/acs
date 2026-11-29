@@ -8,7 +8,7 @@ import (
 )
 
 // MissingScripts returns each script that the profile of p or its acs.yaml
-// names and that is not a readable file.
+// names and that is not a file that acs can read.
 func (p *Project) MissingScripts() []profile.MissingScript {
 	names := slices.Sorted(maps.Keys(p.Config.Repos))
 	workdirs := []string{p.workdirOrRoot()}

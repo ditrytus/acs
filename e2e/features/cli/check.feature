@@ -1,7 +1,9 @@
-Feature: acs check reads the moves the prose names
+Feature: acs check reads what a profile names
   A role's prose tells it where to move a task. acs check refuses a move
   that the role has no transition to, so a rerouted transition does not
   leave the prose pointing at the old target.
+  A profile also names scripts. acs check refuses a script that is not
+  there, so the fault does not wait for the move that runs the script.
 
   Background:
     Given a fixture project with the e2e profile

@@ -16,8 +16,8 @@ import (
 // shell syntax: the engine cannot tell which file the shell reads for it.
 const shellSyntax = "$`'\"\\*?[](){};|&<>=~!#"
 
-// A MissingScript is a script that a project names and that is not a readable
-// file.
+// A MissingScript is a script that a profile or acs.yaml names and that is not
+// a file that acs can read.
 type MissingScript struct {
 	// NamedBy says what names the script, for example "trigger pr-merged".
 	NamedBy string
@@ -40,8 +40,8 @@ func (s MissingScript) String() string {
 	return fmt.Sprintf("%s: %s %s %s at %s", s.NamedBy, s.Kind, s.Script, problem, s.Path)
 }
 
-// MissingScripts returns each script that p names and that is not a readable
-// file: the check validators of the transitions, the probes of the triggers and
+// MissingScripts returns each script that p names and that is not a file that
+// acs can read: the check validators of the transitions, the probes of the triggers and
 // the scripts of the actions, whether or not a transition uses them.
 // workdirs holds the directories that a check can run in, for
 // [MissingCheckScript].
@@ -73,12 +73,16 @@ func (p *Profile) MissingScripts(workdirs []string) []MissingScript {
 }
 
 // MissingCheckScript reports whether the first word of command names a script
-// that is not a readable file.
+// that is not a file that acs can read.
 // It looks for the script as the engine does when it runs the check.
 // It looks first in dir, the directory of the file that names the command.
-// For a relative path, it then looks in workdirs, the directories that the
-// check can run in.
+// If a stat of that path fails, it looks where the shell looks.
+// For a relative path with a "/", that is workdirs, the directories that the
+// check can run in. For a word with no "/", that is PATH.
+// With no workdirs, it cannot judge a relative path with a "/", and does not
+// report it.
 // A command such as "make check" names no script.
+// The Path of the result is always the path in dir.
 func MissingCheckScript(namedBy, dir, command string, workdirs []string) (MissingScript, bool) {
 	script, _ := cutFirstWord(command)
 	if script == "" || strings.HasPrefix(script, "-") || strings.ContainsAny(script, shellSyntax) {
@@ -89,25 +93,26 @@ func MissingCheckScript(namedBy, dir, command string, workdirs []string) (Missin
 		return MissingScript{}, false
 	}
 	s, missing := missingFile(namedBy, "check", dir, script)
-	if !missing || s.exists {
+	if _, err := os.Stat(s.Path); !missing || err == nil {
 		return s, missing
 	}
 	if !hasPath {
 		_, err := exec.LookPath(script)
 		return s, err != nil
 	}
-	if !filepath.IsAbs(script) {
-		for _, workdir := range workdirs {
-			if _, missing := missingFile(namedBy, "check", workdir, script); !missing {
-				return MissingScript{}, false
-			}
+	if filepath.IsAbs(script) {
+		return s, true
+	}
+	for _, workdir := range workdirs {
+		if _, missing := missingFile(namedBy, "check", workdir, script); !missing {
+			return MissingScript{}, false
 		}
 	}
-	return s, true
+	return s, len(workdirs) > 0
 }
 
-// missingFile reports whether ref, resolved against dir, is not a readable
-// regular file. An empty ref names no file.
+// missingFile reports whether ref, resolved against dir, is not a regular file
+// that acs can read. An empty ref names no file.
 func missingFile(namedBy, kind, dir, ref string) (MissingScript, bool) {
 	if ref == "" {
 		return MissingScript{}, false

@@ -22,11 +22,15 @@ import (
 )
 
 func load(dir string) (*board.Project, error) {
+	return loadWith(dir, board.Load)
+}
+
+func loadWith(dir string, loadRoot func(string) (*board.Project, error)) (*board.Project, error) {
 	root, err := board.FindRoot(dir, os.Getenv)
 	if err != nil {
 		return nil, err
 	}
-	return board.Load(root)
+	return loadRoot(root)
 }
 
 func loadWithActor(dir string) (*board.Project, board.Actor, error) {
@@ -1307,11 +1311,7 @@ func checkProfileFile(path string) error {
 // checkProject validates the project found from dir: its profile, and its
 // log against the profile.
 func checkProject(dir string) error {
-	root, err := board.FindRoot(dir, os.Getenv)
-	if err != nil {
-		return err
-	}
-	p, err := board.LoadForCheck(root)
+	p, err := loadWith(dir, board.LoadForCheck)
 	if err != nil {
 		return err
 	}
@@ -1349,13 +1349,13 @@ func checkProject(dir string) error {
 }
 
 // reportMissingScripts prints one line for each of scripts, and returns an
-// error if there is one.
+// error if scripts is not empty.
 func reportMissingScripts(scripts []profile.MissingScript) error {
 	for _, s := range scripts {
 		fmt.Println(s)
 	}
 	if len(scripts) > 0 {
-		return fmt.Errorf("%d script(s) named that are not readable files", len(scripts))
+		return fmt.Errorf("%d script(s) named that acs cannot read as a file", len(scripts))
 	}
 	return nil
 }

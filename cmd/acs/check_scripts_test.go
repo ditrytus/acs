@@ -110,3 +110,25 @@ func TestCheckReportsADirectoryAndAnUnusedTriggerAsMissingScripts(t *testing.T) 
 		}
 	}
 }
+
+func TestCheckOfAProfileFileDoesNotReportAScriptThatAWorkdirCanHold(t *testing.T) {
+	root := t.TempDir()
+	writeFiles(t, root, map[string]string{"profile.yaml": scriptsProfile})
+
+	out, err := captureStdout(t, func() error { return runCheck("", []string{filepath.Join(root, "profile.yaml")}) })
+	if err != nil {
+		t.Fatalf("runCheck: %v\n%s", err, out)
+	}
+}
+
+func TestCheckLooksInTheWorkdirWhenTheStatBesideTheProfileFails(t *testing.T) {
+	root := initScriptsProject(t, board.Config{Workdir: "code"})
+	writeFiles(t, root, map[string]string{
+		"tools":                    "a file where the profile's folder has no folder",
+		"code/tools/in-workdir.sh": "",
+	})
+
+	if out, err := captureStdout(t, func() error { return runCheck(root, nil) }); err != nil {
+		t.Fatalf("runCheck: %v\n%s", err, out)
+	}
+}

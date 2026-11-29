@@ -942,7 +942,7 @@ in turn, and names every one that fails — the check to run across
 several projects before a change to a shared library profile lands.
 
 `acs check` makes sure that each script that the profile names is a
-readable file. It does this for the profile after the merge of its
+file that `acs` can read. It does this for the profile after the merge of its
 `extends:` chain:
 
 - a `check` validator of a transition;
@@ -955,15 +955,23 @@ It looks for each script where the engine looks when it runs the script.
 The first word of a `check` command names a script when it contains a `/`,
 or when it ends in `.sh` and is not a command in `PATH`. A command such as
 `make check` names no script, and neither does a first word with shell
-syntax, such as `$HOME/check.sh`. A script of a `check` can be beside the
-profile file that sets the transition, or in the workdir of the project or
-of a repository, because the check runs there. For `acs.yaml`, it can be
-beside `acs.yaml` or in the workdir of that repository. `acs check FILE`
-has no workdir, so it looks only beside the profile.
+syntax, such as `$HOME/check.sh`.
 
-Each missing script is one line with what names it and where `acs check`
-looked, and `acs check` exits with a non-zero code. It does not run a
-script.
+`acs check` looks for the script of a `check` beside the profile file that
+sets the transition, or beside `acs.yaml` for its own `check`. If it is not
+there:
+
+- A relative path with a `/` can be in a workdir, because the check runs
+  there. For a profile, that is the workdir of the project or of a
+  repository. For `acs.yaml`, it is the workdir of that repository.
+- A word with no `/` can be a command in `PATH`.
+
+`acs check FILE` has no workdir. It does not report a relative path with a
+`/` that is not beside the profile.
+
+Each missing script is one line with what names it and its path beside the
+file that names it, and `acs check` exits with a non-zero code. It does not
+run a script.
 
 ```
 transition superseded of workflow delivery: check checks/pr-merged.sh not found at /src/demo/checks/pr-merged.sh
