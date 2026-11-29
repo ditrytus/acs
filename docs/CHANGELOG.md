@@ -8,6 +8,10 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-11-29) — ACS-293: the dashboard shows a session whose process is gone within two seconds
+
+Added: the dashboard shows a session whose process is gone within two seconds, not after the task's silence limit. `acs show` says it too.
+
 ## PLACEHOLDER_VERSION (2026-11-29) — ACS-322: acs check reports a script that does not exist
 
 Added: `acs check` reports a check, probe, action or repository check script that the profile names and that does not exist.

@@ -171,4 +171,20 @@ const now = new Date("2026-10-01T10:00:00Z").getTime();
 assert.equal(ageText("2026-10-01T09:59:48Z", now), "12s ago");
 assert.equal(silentText("2026-10-01T09:35:00Z", now), "silent 25m");
 
+// a live session whose process is gone: the line says so, with the age since
+// the dashboard first saw that, and not the age of its last tool use.
+{
+  const [line] = chipSessionLines([
+    {
+      agent: "developer",
+      state: "started",
+      last_activity: "2026-10-01T09:00:00Z",
+      process_gone: true,
+      process_gone_since: "2026-10-01T09:59:00Z",
+    },
+  ]);
+  assert.equal(line.gone, true);
+  assert.equal(line.activity, "2026-10-01T09:59:00Z");
+}
+
 console.log("ok");

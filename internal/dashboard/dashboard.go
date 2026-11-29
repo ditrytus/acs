@@ -71,6 +71,7 @@ func newServer(p *board.Project, ln net.Listener) (*Server, error) {
 		hub:      h,
 		started:  time.Now(),
 	}
+	s.changes.reader.Mark = h.markGone
 	s.focus = func(ctx context.Context, t *board.Task, agent string) error {
 		return h.project().Focus(ctx, t, agent)
 	}

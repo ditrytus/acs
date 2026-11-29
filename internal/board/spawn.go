@@ -555,7 +555,7 @@ func (p *Project) CanFocus(backend string) bool {
 // whose [SessionView.State] is not "ended" or "closed" — for [Project.Focus].
 func liveSessionView(t *Task, agent string) (SessionView, bool) {
 	for _, sess := range sessionViews(t) {
-		if sess.Agent == agent && sessionIsLive(sess.State) {
+		if sess.Agent == agent && SessionIsLive(sess.State) {
 			return sess, true
 		}
 	}
@@ -569,7 +569,7 @@ func liveSessionView(t *Task, agent string) (SessionView, bool) {
 func liveProjectSessionView(s *State, agent string) (SessionView, bool) {
 	for _, sess := range ProjectSessionViews(s.Events) {
 		if sess.Agent == agent {
-			return sess, sessionIsLive(sess.State)
+			return sess, SessionIsLive(sess.State)
 		}
 	}
 	return SessionView{}, false

@@ -26,9 +26,9 @@ const staleNoticeInterval = 10 * time.Minute
 // up the moment its prompt drifts.
 const stalePromptThreshold = 30 * time.Minute
 
-// sessionIsLive reports whether state, a [SessionView.State], names a
+// SessionIsLive reports whether state, a [SessionView.State], names a
 // session that could still be running: anything but "ended" or "closed".
-func sessionIsLive(state string) bool {
+func SessionIsLive(state string) bool {
 	return state != "ended" && state != "closed"
 }
 
@@ -47,7 +47,7 @@ func (p *Project) stalePromptLines(s *State) string {
 		sessions := sessionViews(t)
 		p.fillPromptStates(sessions, t)
 		for _, sess := range sessions {
-			if sess.Prompt != PromptStale || !sessionIsLive(sess.State) {
+			if sess.Prompt != PromptStale || !SessionIsLive(sess.State) {
 				continue
 			}
 			if sess.PromptSince == nil || now.Sub(*sess.PromptSince) < stalePromptThreshold {

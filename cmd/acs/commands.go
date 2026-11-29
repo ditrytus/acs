@@ -521,6 +521,7 @@ func runShow(dir string, args []string) error {
 			actor = &a
 		}
 		v := p.TaskView(s, t, actor)
+		p.MarkGoneProcesses(v.Sessions)
 		for i := range v.History {
 			v.History[i].Summary = describe(t.Events[i])
 		}

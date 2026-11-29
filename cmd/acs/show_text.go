@@ -148,6 +148,7 @@ func showRepoLine(p *board.Project, t *board.Task) string {
 func showSessionsSection(p *board.Project, t *board.Task, paint painter) string {
 	var b strings.Builder
 	views := p.SessionViews(t)
+	p.MarkGoneProcesses(views)
 	for _, sess := range t.Sessions {
 		state := "open"
 		if sess.Closed {
@@ -156,7 +157,7 @@ func showSessionsSection(p *board.Project, t *board.Task, paint painter) string 
 		if sess.ResumedFrom != "" {
 			state += ", resumed " + sess.ResumedFrom
 		}
-		fmt.Fprintf(&b, "session %s: %s %s (%s, %s)%s%s\n", sess.Agent, sess.Backend, sess.Ref, sess.Name, state, sessionPromptSuffix(views, sess), sessionActivitySuffix(p, views, sess))
+		fmt.Fprintf(&b, "session %s: %s %s (%s, %s)%s%s\n", sess.Agent, sess.Backend, sess.Ref, sess.Name, state, sessionPromptSuffix(views, sess), sessionActivitySuffix(p, views, sess)+sessionGoneSuffix(views, sess))
 	}
 	if p.Waits(t) {
 		since := t.WaitingSince.UTC().Format("2006-01-02 15:04Z")
@@ -192,6 +193,18 @@ func sessionActivitySuffix(p *board.Project, views []board.SessionView, sess boa
 			suffix += " (" + v.LastTool + ")"
 		}
 		return suffix
+	}
+	return ""
+}
+
+// sessionGoneSuffix returns ", its process is gone" for the session that
+// sess records when views marks it so, or "". A closed session gets "": with
+// the Terminal backend it has the same ref as the session spawned after it.
+func sessionGoneSuffix(views []board.SessionView, sess board.Session) string {
+	for _, v := range views {
+		if v.Agent == sess.Agent && v.Backend == sess.Backend && v.Ref == sess.Ref && v.ProcessGone && !sess.Closed {
+			return ", its process is gone"
+		}
 	}
 	return ""
 }
