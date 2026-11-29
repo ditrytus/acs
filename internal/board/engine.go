@@ -474,7 +474,7 @@ func (p *Project) MoveTask(a Actor, m Move) (*Task, error) {
 	if actionErr != nil {
 		return nil, actionErr
 	}
-	if p.leavesOwner(w, t.Status, m.To) {
+	if p.leavesLimit(t.Workflow, t.Status, m.To) {
 		p.runDeferredReturns()
 	}
 	s, err = p.latest()
@@ -593,13 +593,15 @@ func (p *Project) planReturns(s *State, blocker string) []returnSpawn {
 		if t.WaitingOn != blocker || t.Deferred != nil {
 			continue
 		}
-		w := p.Profile.Workflows[t.Workflow]
-		if err := p.wipLimit(s, t, w.Statuses[t.ReturnTo]); err != nil {
+		if err := p.wipLimit(s, t, t.ReturnTo); err != nil {
 			out = append(out, returnSpawn{taskID: t.ID, sinceSeq: t.SinceSeq, deferReason: err.Error()})
 			continue
 		}
 		ran, extras, _ := p.runAction(sys, t, "agent.spawn", profile.Transition{To: t.ReturnTo, Return: true})
 		out = append(out, returnSpawn{taskID: t.ID, sinceSeq: t.SinceSeq, ran: ran, extras: extras})
+		if ran.Pass {
+			s = returned(s, t.ID)
+		}
 	}
 	return out
 }
@@ -1247,8 +1249,7 @@ func (p *Project) AnswerTask(a Actor, ans Answer) (*Task, error) {
 	}
 
 	if !a.IsHuman() {
-		w := p.Profile.Workflows[t.Workflow]
-		if limitErr := p.wipLimit(s, t, w.Statuses[t.ReturnTo]); limitErr != nil {
+		if limitErr := p.wipLimit(s, t, t.ReturnTo); limitErr != nil {
 			return p.deferReturn(a, t, text, question, limitErr)
 		}
 	}
@@ -1336,21 +1337,13 @@ func (p *Project) deferReturn(a Actor, t *Task, text string, question int, limit
 	return s.Task(t.ID)
 }
 
-// leavesOwner reports whether a move of a task in workflow w from status
-// from to status to leaves the status of an agent type that owns work: a
-// slot of that type may free.
-func (p *Project) leavesOwner(w *profile.Workflow, from, to string) bool {
-	owner := w.Statuses[from].Owner
-	return owner != "" && owner != w.Statuses[to].Owner
-}
-
 // runDeferredReturns runs, in deferral order, each return that a limit
 // refused earlier ([TaskReturnDeferred]) and that the limit now lets
 // through: agent.spawn of the status it returns to first, as
 // [Project.AnswerTask] does, then the ordinary task.answered, with a note
-// that names the deferral. A return that the limit still refuses stays
-// deferred, and so do all later returns to the same owner, which keeps their
-// order. It is best effort: a failed spawn is recorded, and the task stays
+// that names the deferral. A return that a limit still refuses stays
+// deferred, and so do all later returns that enter that limit, which keeps
+// their order. It is best effort: a failed spawn is recorded, and the task stays
 // deferred for the next run. It runs after a command commits, never under
 // the log's lock.
 func (p *Project) runDeferredReturns() {
@@ -1367,6 +1360,7 @@ func (p *Project) runDeferredReturns() {
 	sort.SliceStable(ids, func(i, j int) bool { return s.Tasks[ids[i]].Deferred.Seq < s.Tasks[ids[j]].Deferred.Seq })
 	sys := Actor{Name: profile.ActorSystem}
 	full := map[string]bool{}
+	key := func(l workLimit) string { return fmt.Sprint(l.agent, l.name) }
 	for _, id := range ids {
 		s, err := p.State()
 		if err != nil {
@@ -1376,13 +1370,13 @@ func (p *Project) runDeferredReturns() {
 		if err != nil || t.Deferred == nil {
 			continue
 		}
-		w := p.Profile.Workflows[t.Workflow]
-		owner := w.Statuses[t.ReturnTo].Owner
-		if full[owner] {
+		if slices.ContainsFunc(p.entered(t, t.ReturnTo), func(l workLimit) bool { return full[key(l)] }) {
 			continue
 		}
-		if p.wipLimit(s, t, w.Statuses[t.ReturnTo]) != nil {
-			full[owner] = true
+		if refusing := p.full(s, t, t.ReturnTo); len(refusing) > 0 {
+			for _, l := range refusing {
+				full[key(l)] = true
+			}
 			continue
 		}
 		ran, extras, actionErr := p.runAction(sys, t, "agent.spawn", profile.Transition{To: t.ReturnTo, Return: true})
@@ -1392,7 +1386,7 @@ func (p *Project) runDeferredReturns() {
 			if err != nil || t.SinceSeq != sinceSeq || t.Deferred == nil {
 				return nil, err
 			}
-			if p.wipLimit(s, t, w.Statuses[t.ReturnTo]) != nil {
+			if p.wipLimit(s, t, t.ReturnTo) != nil {
 				return nil, nil
 			}
 			var added []eventlog.Event
@@ -1687,8 +1681,9 @@ func checkRestrict(a Actor, tr profile.Transition) (override bool, err error) {
 // [builtActions] does not implement (pr.create, pr.merge), never a
 // profile-declared script action. It refuses the other features that the
 // engine does not do at this time. It does not enforce the
-// work-in-progress limit for a human actor: a limit applies to the
-// coordinator, the system and the agent types, never to a human.
+// work-in-progress limits for a human actor: a limit applies to the
+// coordinator, the system and the agent types, never to a human. A refusal
+// that a limit alone makes is a [limitOnlyError].
 func (p *Project) checkTransition(s *State, t *Task, tr profile.Transition, to profile.Status, a Actor) error {
 	var errs []error
 	for _, v := range tr.Validate {
@@ -1725,10 +1720,9 @@ func (p *Project) checkTransition(s *State, t *Task, tr profile.Transition, to p
 			errs = append(errs, fmt.Errorf("action %q: %w", name, ErrNotImplemented))
 		}
 	}
+	var limitErr error
 	if !a.IsHuman() {
-		if err := p.wipLimit(s, t, to); err != nil {
-			errs = append(errs, err)
-		}
+		limitErr = p.wipLimit(s, t, tr.To)
 	}
 	if len(to.Holds) > 0 {
 		errs = append(errs, fmt.Errorf("status %s holds %s, and leases are %w", tr.To, strings.Join(to.Holds, ", "), ErrNotImplemented))
@@ -1736,7 +1730,10 @@ func (p *Project) checkTransition(s *State, t *Task, tr profile.Transition, to p
 	if to.Interrupt != "" {
 		errs = append(errs, fmt.Errorf("status %s is an interrupt, and interrupts are %w", tr.To, ErrNotImplemented))
 	}
-	return errors.Join(errs...)
+	if limitErr != nil && len(errs) == 0 {
+		return limitOnlyError{limitErr}
+	}
+	return errors.Join(append(errs, unjoin(limitErr)...)...)
 }
 
 // checkStackedOn judges the stacked_on validator named kind for task t:

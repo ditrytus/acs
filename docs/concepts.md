@@ -211,8 +211,8 @@ as a profile-declared transition into it would (see [Actions](profile-reference.
 a status whose owner is a task-scope agent type is started, or its session
 found and woken, without a human or the coordinator having to notice the
 task came back and act on it by hand. A return into a status a human or
-the coordinator owns runs nothing. A return into a status whose owner is
-at its limit is deferred: see [Work-in-progress
+the coordinator owns runs nothing. A return that a limit refuses is
+deferred: see [Work-in-progress
 limits](#work-in-progress-limits).
 
 ## Approvals and staleness
@@ -261,33 +261,57 @@ under it. A withdrawn assumption cannot be acknowledged or rejected, and
 
 ## Work-in-progress limits
 
-An agent type can set `limit:` in the profile: the most tasks that may
-count against it at one time, across every workflow. A move into a
-status that agent type owns is refused once its tasks reach the limit,
-naming them: "developer is at its limit (2 of 2): ACS-4, ACS-17." A move
-between two statuses the same owner holds does not change the count. The
-limit never refuses a human's move — a human can push the count over the
-limit, and no `--force` is necessary for that.
+A limit is the most tasks that can be in a set of statuses at one time. A
+profile has two kinds:
 
-A task that waits in an interrupt counts against nobody: it holds no
-slot, so a chain of tasks that wait on each other cannot fill the limit.
-Its return into the status it asked from is an entry, and the limit
-checks it for every actor except a human. The automatic return of a task
-interrupt (system) and `acs answer` by the coordinator are checked; a
-human's `acs answer` skips the limit, like every human move.
+- An agent type can set `limit:`. Its set is the statuses that the type
+  owns, in all workflows.
+- A named limit under `limits:` lists its set by workflow, with a `max`.
+  See [Limits](profile-reference.md#limits).
 
-When the limit refuses a return, the return is deferred, not lost. The
-task stays in its interrupt, and the engine records one
-`task.return-deferred` event with the refusal and, for an answer, the
-answer text. `acs show` says "returns to STATUS when a AGENT slot
-frees", and so does the interrupt badge of the task in the dashboard. The
-engine runs the deferred returns itself: after a command that commits and
-leaves the status of an agent type (a move, or `acs ask`), and in each
-`acs poll` run, it returns the deferred tasks of that owner in the order
-of their deferral, each through the `agent.spawn` of the status it
-returns to, until the limit refuses again. The ordinary `task.answered`
-event of that return carries a note that names the deferral. A waiting
-session keeps its window: the limit counts tasks, not sessions.
+A task counts against a limit while its status is in the set.
+
+**The entry rule.** A move from a status outside the set to a status
+inside it is an entry. The limit refuses an entry when the set is full,
+and the refusal names the tasks in it: "developer is at its limit (2 of
+2): ACS-4, ACS-17." for an agent limit, or "limit in-flight is full (8 of
+8): ACS-4, ACS-17, ..." for a named limit. A limit never refuses a move
+between two statuses of its set. A move must pass each limit whose set it
+enters. A move out of the set frees a slot.
+
+A limit never refuses a human's move. A human can put more tasks in a
+set than its maximum, and `--force` is not necessary for that.
+
+**The interrupt rule.** A task that waits in an interrupt counts against
+no limit. Thus a chain of tasks that wait on each other cannot fill a
+set.
+Its return into the status that it asked from is an entry. The limits
+examine it for each actor except a human: they examine the automatic
+return of a task interrupt (system) and `acs answer` by the coordinator.
+A human's `acs answer` skips them.
+
+When a limit refuses a return, the return is deferred, not lost. The task
+stays in its interrupt, and the engine records one `task.return-deferred`
+event with the refusal and, for an answer, the answer text. `acs show`
+and the interrupt badge of the task in the dashboard say "returns to
+STATUS when a AGENT slot frees" or "returns to STATUS when the limit NAME
+frees".
+
+The engine runs the deferred returns itself, in the order of their
+deferral. It does this in each `acs poll` run and after `acs ask`. It
+also does this after a move that leaves the status of an agent type or
+the set of a named limit. Each return runs the `agent.spawn` of its status. A return
+that a limit still refuses stays deferred, and so do all later returns
+that enter the same limit. The `task.answered` event of the return
+carries a note that names the deferral. A session that waits keeps its
+window: a limit counts tasks, not sessions.
+
+**The poll rule.** A triggered move that only a limit refuses is not an
+error of `acs poll`. The run writes nothing for it, and a later run makes
+the move when each set has room. `acs show` gives the reason under the
+transition ("not now: ...").
+
+The composed prompt of a status names each limit that applies to it.
 
 ## Prompt composition
 

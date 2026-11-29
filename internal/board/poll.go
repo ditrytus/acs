@@ -45,8 +45,9 @@ type PollResult struct {
 
 	// Errors lists what went wrong in the run: a probe with an exit code
 	// other than 0 or 1, a probe that ran longer than its time limit, or a
-	// move that a probe found correct but a validator then refused.
-	// None of these write anything. A later run tries again.
+	// move that a probe found correct but a validator then refused. A move
+	// that only a work-in-progress limit refuses is not listed: it waits for
+	// room. None of these write anything. A later run tries again.
 	Errors []error
 }
 
@@ -58,7 +59,7 @@ type PollResult struct {
 // [profile.ActorSystem], naming the transition whose probe fired, so
 // [Project.MoveTask] uses exactly that one even when another transition
 // shares its from and to. Validators and limits apply as for any move. A
-// refusal writes nothing.
+// refusal writes nothing, and a later run tries again.
 //
 // Before it runs the probes of a task, Poll reads the status of the task.
 // It reads the status of the task again right after, to make sure that no
@@ -103,6 +104,10 @@ func (p *Project) Poll() (PollResult, error) {
 				break // the task moved while the probe ran. A later run tries again.
 			}
 			_, merr := p.MoveTask(Actor{Name: profile.ActorSystem}, Move{ID: id, To: tr.To, Transition: tr.Name, On: tr.On, Evidence: evidence})
+			var waits limitOnlyError
+			if errors.As(merr, &waits) {
+				break
+			}
 			if merr != nil {
 				res.Errors = append(res.Errors, fmt.Errorf("%s: %w", id, merr))
 			} else {

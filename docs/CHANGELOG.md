@@ -8,6 +8,14 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-11-29) — ACS-327: a limit over a named set of statuses
+
+Added: a limit over a named set of statuses (`limits:` in the profile). A move into the set is refused when the set is full; a move inside it never is. A human's move is never refused.
+
+Fixed: when one task finishes, the returns of the tasks that wait on it no longer share one free slot.
+
+Adopt: nothing; a profile without `limits:` needs no change.
+
 ## PLACEHOLDER_VERSION (2026-11-29) — ACS-291: a session's line says which tool runs and for how long
 
 Added: a session's line says which tool runs and for how long, from the moment the tool starts.

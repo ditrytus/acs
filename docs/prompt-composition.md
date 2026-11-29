@@ -113,7 +113,8 @@ themselves. This order is for the generated entries alone. `acs profile
 show` and the board still list statuses in the profile's own declared
 order.
 
-Each entry names the status's owner and the owner's limit, then every
+Each entry names the status's owner, the owner's limit and each named
+limit that holds the status, then every
 transition from that status: its name, its target status, who may do it,
 its validators and its actions in words, and whether it starts or finds a
 session.

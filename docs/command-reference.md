@@ -622,9 +622,9 @@ DEMO-1: awaiting-decision -> in-progress
 A wake of the owner's session that fails prints the same `wake failed` line
 as [`acs move`](#acs-move) does.
 
-If the owner of that status is at its limit, and the actor is not a
-human, the answer is recorded and the return is deferred: the task stays
-in its interrupt until a slot frees. See [Work-in-progress
+If a limit refuses the return, and the actor is not a human, the answer
+is recorded and the return is deferred: the task stays in its interrupt
+until the limit has room. See [Work-in-progress
 limits](concepts.md#work-in-progress-limits).
 
 ```
@@ -929,7 +929,9 @@ status, and moves a task whose probe exits 0. See
 $ acs poll
 ```
 
-With nothing to move, `acs poll` prints nothing and exits 0.
+With nothing to move, `acs poll` prints nothing and exits 0. A triggered
+move that only a limit refuses is not an error: see [Work-in-progress
+limits](concepts.md#work-in-progress-limits).
 
 ## `acs workflow`
 
