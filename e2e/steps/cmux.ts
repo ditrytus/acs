@@ -383,6 +383,13 @@ Then('no workspace was closed', async ({ world }) => {
   expect(closes).toEqual([]);
 });
 
+Then("acs show says that the developer session's process is gone", async ({ world }) => {
+  const { stdout } = await world.project.acs('show', world.current);
+  expect(stdout).toMatch(/^session developer: .*, its process is gone/m);
+  const json = await world.project.acs('show', world.current, '-o', 'json');
+  expect(JSON.parse(json.stdout).sessions).toContainEqual(expect.objectContaining({ agent: 'developer', process_gone: true }));
+});
+
 Then('acs up says the session is alive', async ({ world }) => {
   expect(world.noted.get('up')).toMatch(new RegExp(`${world.current} developer: alive`));
 });

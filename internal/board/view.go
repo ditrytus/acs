@@ -117,6 +117,18 @@ type SessionView struct {
 	LastActivity time.Time `json:"last_activity,omitzero" yaml:"last_activity,omitempty"`
 	LastTool     string    `json:"last_tool,omitempty" yaml:"last_tool,omitempty"`
 
+	// ProcessGone is true for a live session whose recorded process no
+	// longer runs, and ProcessGoneSince is when the dashboard first saw
+	// that; it is zero outside the dashboard. Both are computed for each
+	// view and are not in the log. [Project.TaskView] leaves them unset:
+	// see [Project.MarkGoneProcesses].
+	ProcessGone      bool      `json:"process_gone,omitempty" yaml:"process_gone,omitempty"`
+	ProcessGoneSince time.Time `json:"process_gone_since,omitzero" yaml:"process_gone_since,omitempty"`
+
+	// Process is the harness process that the session recorded at its
+	// start.
+	Process SessionProcess `json:"-" yaml:"-"`
+
 	Prompt      string     `json:"prompt,omitempty" yaml:"prompt,omitempty"`
 	PromptHash  string     `json:"prompt_hash,omitempty" yaml:"prompt_hash,omitempty"`
 	PromptSince *time.Time `json:"prompt_since,omitempty" yaml:"prompt_since,omitempty"`
@@ -649,7 +661,7 @@ func sessionViewsOf(events []eventlog.Event) []SessionView {
 			}
 		}
 		for i, hs := range hooks {
-			v := SessionView{Agent: agent, SessionID: hs.id, Started: hs.started}
+			v := SessionView{Agent: agent, SessionID: hs.id, Started: hs.started, Process: sessionProcess(hs)}
 			v.State, v.StateSince, v.Message, v.Waits = hs.state, hs.stateSince, hs.message, hs.waits
 			order := hs.firstSeen
 			if sp := matched[i]; sp != nil {

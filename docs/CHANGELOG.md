@@ -8,6 +8,12 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-11-29) — ACS-293: the dashboard shows a session whose process is gone within two seconds
+
+Added: the dashboard shows a session whose process is gone within two seconds, not after the task's silence limit. `acs show` says it too.
+
+Adopt: nothing.
+
 ## PLACEHOLDER_VERSION (2026-11-29) — ACS-308: an answer names the question it answers
 
 Fixed: an answer sent from the dashboard names the question it answers, and is refused when that question was answered elsewhere in the meantime. `acs answer` takes `--question N` for the same.

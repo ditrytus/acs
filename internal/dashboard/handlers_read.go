@@ -99,6 +99,7 @@ func (s *Server) taskListAnswer(w http.ResponseWriter, r *http.Request) (any, in
 			return nil, http.StatusBadRequest, err
 		}
 		facts[id] = item.OutsideFacts()
+		s.hub.markGone(item.Sessions)
 		if shown {
 			items = append(items, item)
 		}
@@ -159,7 +160,7 @@ func (s *Server) handleTaskDetail(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, newTaskDetailView(s.hub.project().TaskView(st, t, &board.Actor{Name: profile.ActorHuman}), t, newLinker(s.hub.project(), st)))
+	writeJSON(w, http.StatusOK, newTaskDetailView(s.taskView(st, t, &board.Actor{Name: profile.ActorHuman}), t, newLinker(s.hub.project(), st)))
 }
 
 // handleEvents serves `GET

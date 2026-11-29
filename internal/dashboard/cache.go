@@ -88,17 +88,29 @@ type hub struct {
 	sent int
 
 	interval time.Duration
+
+	// live is the recorded process of each live session of the state. gone
+	// holds, for each of them that no longer runs, when the hub first saw
+	// that, and alive those that ran at the last look.
+	live  []board.SessionProcess
+	gone  map[board.SessionProcess]time.Time
+	alive map[board.SessionProcess]bool
 }
 
 // newHub returns a hub for p, primed with one fold of the current log.
 func newHub(p *board.Project) (*hub, error) {
-	h := &hub{proj: p, sources: sourceSigs(p), subs: map[chan []byte]struct{}{}, interval: defaultPollInterval}
+	h := &hub{
+		proj: p, sources: sourceSigs(p), subs: map[chan []byte]struct{}{}, interval: defaultPollInterval,
+		gone: map[board.SessionProcess]time.Time{}, alive: map[board.SessionProcess]bool{},
+	}
 	h.sessionsDir, h.sessionFiles = h.sessionSigs()
 	state, _, err := h.refresh()
 	if err != nil {
 		return nil, err
 	}
 	h.sent = len(state.Events)
+	h.live = p.LiveSessionProcesses(state)
+	h.checkProcesses()
 	return h, nil
 }
 
@@ -307,7 +319,14 @@ func (h *hub) tick() {
 
 	newEvents := from < len(state.Events)
 	beat := h.activityChanged()
-	if h.staleDue(state, newEvents || beat) || beat {
+	if newEvents || beat {
+		live := h.project().LiveSessionProcesses(state)
+		h.mu.Lock()
+		h.live = live
+		h.mu.Unlock()
+	}
+	died := h.checkProcesses()
+	if h.staleDue(state, newEvents || beat) || beat || died {
 		h.broadcast([]byte(refreshFrame))
 	}
 	if !newEvents {
@@ -316,4 +335,60 @@ func (h *hub) tick() {
 	for _, v := range eventViews(h.project(), state, from) {
 		h.broadcast(sseFrame(v))
 	}
+}
+
+// checkProcesses asks whether the process of each live session runs, and
+// reports whether that answer changed for any of them since the last call.
+// A session that is no longer live is forgotten, which is no change: the
+// event that ended it has its own frame. Only [hub.tick] and [newHub] call
+// it, never both at once.
+func (h *hub) checkProcesses() bool {
+	h.mu.Lock()
+	p, live, wasGone, wasAlive := h.proj, h.live, h.gone, h.alive
+	h.mu.Unlock()
+
+	// The lookups run with no lock held, so that a read handler never waits
+	// for them.
+	gone, alive := map[board.SessionProcess]time.Time{}, map[board.SessionProcess]bool{}
+	changed := false
+	for _, proc := range live {
+		isGone := p.ProcessGone(proc, wasAlive[proc])
+		since, before := wasGone[proc]
+		changed = changed || isGone != before
+		switch {
+		case !isGone:
+			alive[proc] = true
+		case before:
+			gone[proc] = since
+		default:
+			gone[proc] = p.Log.Now()
+		}
+	}
+
+	h.mu.Lock()
+	h.gone, h.alive = gone, alive
+	h.mu.Unlock()
+	return changed
+}
+
+// markGone sets [board.SessionView.ProcessGone] and its time on each of
+// views whose process the last look of the hub did not find.
+func (h *hub) markGone(views []board.SessionView) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for i := range views {
+		v := &views[i]
+		since, gone := h.gone[v.Process]
+		if gone && v.State != "ended" && v.State != "closed" {
+			v.ProcessGone, v.ProcessGoneSince = true, since
+		}
+	}
+}
+
+// taskView is [board.Project.TaskView] with the sessions marked whose
+// process the hub did not find.
+func (s *Server) taskView(st *board.State, t *board.Task, a *board.Actor) board.TaskView {
+	v := s.hub.project().TaskView(st, t, a)
+	s.hub.markGone(v.Sessions)
+	return v
 }
