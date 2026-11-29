@@ -375,6 +375,10 @@ type hookSession struct {
 	pid        int
 	pidStarted time.Time
 
+	// process is the harness process that the latest session.started event
+	// recorded, zero when that one recorded none.
+	process SessionProcess
+
 	// turned is true when a session.turn-started or session.prompt-queued event
 	// followed the latest session.started event: somebody gave the session work
 	// since it came up.
@@ -450,6 +454,7 @@ func hookSessions(events []eventlog.Event) []*hookSession {
 		}
 		if resets {
 			hs.turned = false
+			hs.process = sessionProcess(pid, pidStarted)
 		}
 		if turn {
 			hs.turned = true
@@ -669,7 +674,7 @@ func sessionViewsOf(events []eventlog.Event) []SessionView {
 			}
 		}
 		for i, hs := range hooks {
-			v := SessionView{Agent: agent, SessionID: hs.id, Started: hs.started, Process: sessionProcess(hs)}
+			v := SessionView{Agent: agent, SessionID: hs.id, Started: hs.started, Process: hs.process}
 			v.State, v.StateSince, v.Message, v.Waits = hs.state, hs.stateSince, hs.message, hs.waits
 			order := hs.firstSeen
 			if sp := matched[i]; sp != nil {

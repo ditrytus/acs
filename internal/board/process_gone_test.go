@@ -94,3 +94,21 @@ func TestLiveSessionProcessesTakesTheProjectSessionsThatTheViewShows(t *testing.
 		t.Errorf("live processes = %+v, want the coordinator's alone", got)
 	}
 }
+
+// TestResumeWithNoRecordedProcessHasNone covers a session that a hand
+// resume brought back with no process found: the process of its earlier
+// start is gone, and the session runs.
+func TestResumeWithNoRecordedProcessHasNone(t *testing.T) {
+	p := projectSessionsProject(t)
+	started := time.Date(2026, 1, 1, 9, 0, 0, 0, time.UTC)
+	mustRawEvent(t, p, coordinator, started, TypeSessionStarted, "", SessionStarted{SessionID: "s", PID: 100, PIDStarted: started})
+	mustRawEvent(t, p, coordinator, started.Add(time.Hour), TypeSessionStarted, "", SessionStarted{SessionID: "s"})
+
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := p.LiveSessionProcesses(s); len(got) != 0 {
+		t.Errorf("live processes = %+v, want none", got)
+	}
+}

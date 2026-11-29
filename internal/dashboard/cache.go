@@ -325,9 +325,9 @@ func (h *hub) tick() {
 
 	newEvents := from < len(state.Events)
 	beat := h.activityChanged()
-	// A read handler can fold a replaced log first, and such a log can hold
-	// no event more than the hub sent, so the state itself says that the
-	// list is out of date.
+	// A replaced log can have as many events as the one before it, or fewer,
+	// so newEvents does not show it. A new fold gives a new state, also when
+	// a read handler did the fold.
 	if state != h.liveState || beat {
 		h.listProcesses(state)
 	}

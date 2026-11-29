@@ -15,11 +15,11 @@ type SessionProcess struct {
 	Started int64
 }
 
-func sessionProcess(hook *hookSession) SessionProcess {
-	if hook.pid <= 0 || hook.pidStarted.IsZero() {
+func sessionProcess(pid int, started time.Time) SessionProcess {
+	if pid <= 0 || started.IsZero() {
 		return SessionProcess{}
 	}
-	return SessionProcess{PID: hook.pid, Started: hook.pidStarted.UnixNano()}
+	return SessionProcess{PID: pid, Started: started.UnixNano()}
 }
 
 // ProcessGone reports whether proc no longer runs. It is false for the zero
