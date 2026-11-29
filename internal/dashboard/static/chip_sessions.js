@@ -22,11 +22,15 @@ export function formatAge(ms) {
 }
 
 // ageText is the age that a running session's line adds after its state:
-// "12s ago", counted from the time of its last activity, at nowMs, or "in
-// Bash for 12s", counted from the start of the tool that it runs.
-export function ageText(sinceISO, nowMs, tool) {
-  const age = formatAge(nowMs - new Date(sinceISO).getTime());
-  return tool ? `in ${tool} for ${age}` : `${age} ago`;
+// "12s ago", counted from the time of its last activity, at nowMs.
+export function ageText(sinceISO, nowMs) {
+  return `${formatAge(nowMs - new Date(sinceISO).getTime())} ago`;
+}
+
+// toolAgeText is the age that follows the name of a running tool: "for 40s",
+// counted from the start of the tool, at nowMs.
+export function toolAgeText(sinceISO, nowMs) {
+  return `for ${formatAge(nowMs - new Date(sinceISO).getTime())}`;
 }
 
 // silentText is what a stale task's session line adds: "silent 25m",

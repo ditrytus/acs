@@ -4,7 +4,7 @@
 // to it.
 
 import assert from "node:assert/strict";
-import { ageText, chipSessionLines, formatAge, silentText } from "./static/chip_sessions.js";
+import { ageText, chipSessionLines, formatAge, silentText, toolAgeText } from "./static/chip_sessions.js";
 
 // one session: one line, its own agent and state, no focus control — this
 // session cannot be focused (no backend ref recorded).
@@ -169,7 +169,7 @@ assert.equal(formatAge(65 * 60_000), "1h5m");
 assert.equal(formatAge(120 * 60_000), "2h");
 const now = new Date("2026-10-01T10:00:00Z").getTime();
 assert.equal(ageText("2026-10-01T09:59:48Z", now), "12s ago");
-assert.equal(ageText("2026-10-01T09:59:20Z", now, "Bash"), "in Bash for 40s");
+assert.equal(toolAgeText("2026-10-01T09:59:20Z", now), "for 40s");
 assert.deepEqual(
   chipSessionLines([
     { agent: "developer", state: "started", last_activity: "t1", in_tool: "Bash", in_tool_since: "t2" },

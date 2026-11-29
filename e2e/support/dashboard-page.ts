@@ -148,6 +148,19 @@ export class DashboardPage extends LivePage {
     await expect(this.chip(taskId).locator('.chip-session-text')).toHaveText([text]);
   }
 
+  // expectInView checks that a part of the one session line of a chip, which
+  // can jump to a window, shows in full: neither it nor the line cuts it off.
+  async expectInView(taskId: string, part: string): Promise<void> {
+    const line = this.chip(taskId).locator('.chip-session-line');
+    await expect(line.locator('.focus-btn')).toBeVisible();
+    await expect(line.locator(part)).toHaveText(/\S/);
+    const cut = await line.locator(part).evaluate((el) => {
+      const text = el.closest('.chip-session-text')!;
+      return el.scrollWidth > el.clientWidth + 1 || el.getBoundingClientRect().right > text.getBoundingClientRect().right + 0.5;
+    });
+    expect(cut, `${part} is cut off`).toBe(false);
+  }
+
   async expectChipFirstLine(taskId: string): Promise<void> {
     await expect(this.chip(taskId).locator('.chip-id')).toHaveText(new RegExp(`^\\S+ ${taskId}$`));
   }
