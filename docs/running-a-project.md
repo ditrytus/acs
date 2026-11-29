@@ -98,7 +98,8 @@ caller itself:
 
 Every other event is quiet: `session.started`, a passed `check.ran` or
 `action.ran`, `task.linked`, `task.assumed`, an assumption
-acknowledgement (`task.assumption-acked`), a prompt acknowledgement,
+acknowledgement (`task.assumption-acked`) or withdrawal
+(`task.assumption-withdrawn`), a prompt acknowledgement,
 `task.edited`, and a note on a task in a `todo`, a `done`, or a frozen
 non-interrupt status.
 

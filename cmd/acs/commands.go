@@ -562,16 +562,16 @@ func runShow(dir string, args []string) error {
 	return renderShowText(os.Stdout, p, s, t, a, aerr, describe, sections, painter(colorOn))
 }
 
-// assumptionState reports whether an assumption is open or acknowledged,
-// for one line of `acs show`'s history.
+// assumptionState is the state of an assumption, for one line of `acs show`'s
+// history.
 func assumptionState(a *board.Assumption) string {
-	if a != nil && a.Acked {
+	if a == nil {
+		return board.AssumptionOpen
+	}
+	if a.Acked {
 		return "acked"
 	}
-	if a != nil && a.Rejected {
-		return "rejected"
-	}
-	return "open"
+	return a.State()
 }
 
 func runPrompt(dir string, args []string) error {
@@ -992,6 +992,35 @@ func runReject(dir string, args []string) error {
 		return err
 	}
 	fmt.Printf("%s: assumption #%d rejected by %s\n", pos[0], seqs[0], a)
+	return afterWrite(p, false)
+}
+
+func runWithdraw(dir string, args []string) error {
+	fs := newFlags("withdraw")
+	file := textFileFlag(fs)
+	pos, err := parse(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(pos) < 2 || (*file == "" && len(pos) < 3) {
+		return errors.New("usage: acs withdraw ID SEQ [--file F] NOTE")
+	}
+	text, err := textOrFile(*file, pos[2:])
+	if err != nil {
+		return err
+	}
+	seqs, err := parseSeqs(pos[1:2])
+	if err != nil {
+		return err
+	}
+	p, a, err := loadWithActor(dir)
+	if err != nil {
+		return err
+	}
+	if err := p.WithdrawAssumption(a, os.Getenv("ACS_TASK"), pos[0], seqs[0], text); err != nil {
+		return err
+	}
+	fmt.Printf("%s: assumption #%d withdrawn by %s\n", pos[0], seqs[0], a)
 	return afterWrite(p, false)
 }
 

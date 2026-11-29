@@ -329,7 +329,8 @@ func (p *Project) countWakingIn(s *State, tail []eventlog.Event, caller string) 
 // session.started, session.turn-started, session.prompt-queued, a passed check.ran or action.ran (including agent.spawn's
 // own "found and woken", and its "found, not woken (ACS_BACKEND=none)" on
 // [NoneBackend], which never has a real session for anyone to wake by
-// hand), task.linked, task.assumed, an assumption acknowledgement, a prompt
+// hand), task.linked, task.assumed, an assumption acknowledgement or
+// withdrawal, a prompt
 // acknowledgement, approval.given, a task.edited that changes only the
 // priority or that names a task in a todo status, and a note on a task in a
 // todo, a done, or a frozen non-interrupt status.

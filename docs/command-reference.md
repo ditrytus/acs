@@ -702,6 +702,28 @@ $ acs reject DEMO-1 12 "use the project timeout, not a fixed 10 minutes"
 DEMO-1: assumption #12 rejected by human (from session 77982911)
 ```
 
+## `acs withdraw`
+
+```
+acs withdraw ID SEQ [--file F] NOTE
+```
+
+`--file F` reads the text from the file `F`, in place of `NOTE`; `--file -`
+reads standard input. The text keeps its newlines. Give `NOTE` or `--file`,
+not both.
+
+Records that the open assumption `SEQ` of a task no longer holds, with
+`NOTE`, which is required, as the reason. The human can withdraw it. So can
+the agent type that recorded it, from a session on that task or for the
+project; the task of a session is its `ACS_TASK`. The assumption closes,
+and `acs show` marks it `(withdrawn)` and prints the reason under it. The
+command moves nothing and wakes nobody.
+
+```
+$ acs withdraw DEMO-1 12 "the plan changed"
+DEMO-1: assumption #12 withdrawn by architect
+```
+
 ## `acs link`
 
 ```

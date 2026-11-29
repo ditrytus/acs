@@ -8,6 +8,12 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-11-29) — ACS-321: the role that recorded an assumption can withdraw it
+
+Added: `acs withdraw ID SEQ NOTE` lets the role that recorded an assumption withdraw it while it is open; it leaves Needs you and stays in the history with its reason.
+
+Adopt: restart the dashboard, so that it knows the new event.
+
 ## PLACEHOLDER_VERSION (2026-11-29) — ACS-311: the dashboard's server opens a task's file link with the system's default application
 
 Added: the dashboard opens a task's file link with the system's default application.

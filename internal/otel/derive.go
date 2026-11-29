@@ -222,6 +222,10 @@ func (t *taskTrace) apply(e eventlog.Event) {
 		var a board.TaskAssumptionRejected
 		_ = e.DecodeData(&a)
 		t.stayEvent(e, attribute.Int("acs.assumption", a.Sequence), attribute.String("acs.note", a.Note))
+	case board.TypeTaskAssumptionWithdrawn:
+		var a board.TaskAssumptionWithdrawn
+		_ = e.DecodeData(&a)
+		t.stayEvent(e, attribute.Int("acs.assumption", a.Sequence), attribute.String("acs.note", a.Note))
 	case board.TypeTaskLabeled:
 		var l board.TaskLabeled
 		_ = e.DecodeData(&l)
