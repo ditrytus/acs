@@ -345,12 +345,13 @@ export class DashboardPage extends LivePage {
   tasksReads = 0;
 
   // countTasksReadsOf counts the page's reads of the list of tasks from now
-  // on, in tasksReads. No read gets an
-  // answer until write has run and the page shows lastEvent, so that each
-  // event of write reaches a page whose reload has not ended.
+  // on, in tasksReads. No such read gets an answer until write has run and the
+  // page shows lastEvent, so that each event of write reaches a page whose
+  // load has not ended.
   async countTasksReadsOf(write: () => Promise<unknown>, lastEvent: string): Promise<void> {
     this.tasksReads = 0;
-    const gate = new Promise<void>((resolve) => (this.release = resolve));
+    const gate = new Promise<void>((resolve) => (this.releaseReads = resolve));
+    this.readsHeld = true;
     await this.page.route('**/api/tasks', async (route) => {
       this.tasksReads++;
       await gate;
@@ -358,14 +359,17 @@ export class DashboardPage extends LivePage {
     });
     await write();
     await expect(this.page.locator('#event-bar-latest')).toContainText(lastEvent);
-    this.release();
+    this.releaseReads();
+    this.readsHeld = false;
   }
 
   // holdNextTasksRead keeps the answer to the page's next read of the tasks
   // from the page until releaseTasksRead. write causes that read. The page
-  // reads nothing newer in that time, so no step waits for it to catch up.
+  // reads nothing newer in that time, so the wait before each step, for the
+  // page to catch up, is off.
   async holdNextTasksRead(write: () => Promise<unknown>): Promise<void> {
-    const gate = new Promise<void>((resolve) => (this.release = resolve));
+    const gate = new Promise<void>((resolve) => (this.releaseReads = resolve));
+    this.readsHeld = true;
     let fetched!: () => void;
     const held = new Promise<void>((resolve) => (fetched = resolve));
     await this.page.route(
@@ -380,13 +384,12 @@ export class DashboardPage extends LivePage {
     );
     await write();
     await held;
-    this.readsHeld = true;
   }
 
   // releaseTasksRead returns when the page has taken in the held read.
   async releaseTasksRead(): Promise<void> {
     const response = this.page.waitForResponse('**/api/tasks');
-    this.release();
+    this.releaseReads();
     await (await response).finished();
     this.readsHeld = false;
   }
