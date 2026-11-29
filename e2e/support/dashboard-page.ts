@@ -69,10 +69,6 @@ export class DashboardPage extends LivePage {
     await expect(this.chip(taskId, this.statusBox(status))).toHaveCount(0, { timeout });
   }
 
-  async expectChip(taskId: string): Promise<void> {
-    await expect(this.chip(taskId).first()).toBeVisible();
-  }
-
   async select(taskId: string): Promise<void> {
     await this.chip(taskId).click();
   }
