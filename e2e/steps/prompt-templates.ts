@@ -13,6 +13,9 @@ const linkSentence = 'Read the pull request first.';
 
 const agentFile = (agent: string) => join('agents', `${agent}.md`);
 
+// The key of the line of the developer's prose that the check must name.
+const badLine = 'bad line';
+
 // A label repo=tool names a repository of the project, so a task can carry it.
 const labelValue = 'tool';
 
@@ -51,7 +54,13 @@ Given('a project whose developer prose names the project\'s prefix and a setting
   await writeProse(world, agentFile('developer'), 'Prefix: {{project.prefix}}.\nTeam: {{ setting.review_team }}.');
 });
 
+Given('a project whose developer prose holds {string}', async ({ world }, text: string) => {
+  world.noted.set(badLine, '2');
+  await writeProse(world, agentFile('developer'), `You are the developer.\n${text}`);
+});
+
 Given('a project whose developer prose holds a condition that is never closed', async ({ world }) => {
+  world.noted.set(badLine, '4');
   await writeProse(world, agentFile('developer'), ['You are the developer.', '{{if label "repo"}}', paragraph].join('\n'));
 });
 
@@ -120,7 +129,7 @@ When('the human checks the project', async ({ world }) => {
 Then('the check fails and names the prose file and the line', async ({ world }) => {
   const outcome = checkOutcome(world);
   expect(outcome.code).not.toBe(0);
-  expect(outcome.stdout + outcome.stderr).toContain(`${agentFile('developer')}:4:`);
+  expect(outcome.stdout + outcome.stderr).toContain(`${agentFile('developer')}:${world.noted.get(badLine)}:`);
 });
 
 When('the human labels {string} with {string}', async ({ world }, title: string, label: string) => {

@@ -112,7 +112,8 @@ func templateError(file string, skipped int, err error) *TemplateError {
 
 // parseTemplate parses text as a template of the prose: the Go
 // [text/template] language with the functions project, setting, task, label
-// and link, and no other. No function reads the time, the environment or a
+// and link, and no other. A text has no data, so a read of the dot where no
+// block sets it is an error (see [unsetDot]). No function reads the time, the environment or a
 // file, so the output depends on the project and the facts only. reads
 // receives each fact of facts that the template reads.
 func (p *Project) parseTemplate(file, text string, facts taskFacts, reads factReads) (*template.Template, error) {
@@ -155,64 +156,141 @@ func (p *Project) parseTemplate(file, text string, facts taskFacts, reads factRe
 	if err != nil {
 		return nil, err
 	}
+	// A named template has a value unless some call of it gives none.
+	bare := map[string]bool{file: true}
 	for _, t := range tmpl.Templates() {
 		if t.Tree != nil {
-			usedTaskFields(t.Root, fields)
+			callsWithNoValue(t.Root, bare)
 		}
 	}
+	for _, t := range tmpl.Templates() {
+		if t.Tree == nil {
+			continue
+		}
+		set := !bare[t.Name()]
+		if n := unsetDot(t.Root, set, set); n != nil {
+			at, context := t.ErrorContext(n)
+			return nil, fmt.Errorf(`template: %s: at <%s>: there is no value here; for a literal {{ write {{"{{"}}`, at, context)
+		}
+		usedTaskFields(t.Root, fields)
+	}
 	return tmpl, nil
+}
+
+// children returns the nodes directly under n, other than those of a branch.
+func children(n parse.Node) []parse.Node {
+	switch n := n.(type) {
+	case *parse.ListNode:
+		if n != nil {
+			return n.Nodes
+		}
+	case *parse.PipeNode:
+		if n != nil {
+			out := make([]parse.Node, len(n.Cmds))
+			for i, c := range n.Cmds {
+				out[i] = c
+			}
+			return out
+		}
+	case *parse.CommandNode:
+		return n.Args
+	case *parse.ActionNode:
+		return []parse.Node{n.Pipe}
+	case *parse.TemplateNode:
+		return []parse.Node{n.Pipe}
+	case *parse.ChainNode:
+		return []parse.Node{n.Node}
+	}
+	return nil
+}
+
+// branchOf returns the branch of an if, range or with node, or nil.
+func branchOf(n parse.Node) *parse.BranchNode {
+	switch n := n.(type) {
+	case *parse.IfNode:
+		return &n.BranchNode
+	case *parse.RangeNode:
+		return &n.BranchNode
+	case *parse.WithNode:
+		return &n.BranchNode
+	}
+	return nil
+}
+
+// callsWithNoValue adds to out the name of each template that the tree of n
+// calls without a value.
+func callsWithNoValue(n parse.Node, out map[string]bool) {
+	if t, ok := n.(*parse.TemplateNode); ok && t.Pipe == nil {
+		out[t.Name] = true
+	}
+	if b := branchOf(n); b != nil {
+		callsWithNoValue(b.List, out)
+		callsWithNoValue(b.ElseList, out)
+		return
+	}
+	for _, c := range children(n) {
+		callsWithNoValue(c, out)
+	}
+}
+
+// unsetDot returns the first node of the tree of n that reads the dot or $
+// where it has no value, or nil. dot and dollar report whether each has one.
+// The block of a with or a range sets the dot. Without this check, such a
+// read prints <no value> or <nil> into the prompt.
+func unsetDot(n parse.Node, dot, dollar bool) parse.Node {
+	switch v := n.(type) {
+	case *parse.DotNode, *parse.FieldNode:
+		if !dot {
+			return n
+		}
+	case *parse.VariableNode:
+		if v.Ident[0] == "$" && !dollar {
+			return n
+		}
+	}
+	if b := branchOf(n); b != nil {
+		inBlock := dot || b.NodeType != parse.NodeIf
+		if found := unsetDot(b.Pipe, dot, dollar); found != nil {
+			return found
+		}
+		if found := unsetDot(b.List, inBlock, dollar); found != nil {
+			return found
+		}
+		return unsetDot(b.ElseList, dot, dollar)
+	}
+	for _, c := range children(n) {
+		if found := unsetDot(c, dot, dollar); found != nil {
+			return found
+		}
+	}
+	return nil
 }
 
 // usedTaskFields adds to out each field of task that the tree of n names. A
 // use of task as a whole adds all of them. It lets a composition that reads
 // only {{task.type}} serve each task of that type.
 func usedTaskFields(n parse.Node, out map[string]bool) {
-	branch := func(b *parse.BranchNode) {
-		usedTaskFields(b.Pipe, out)
-		usedTaskFields(b.List, out)
-		usedTaskFields(b.ElseList, out)
-	}
-	switch n := n.(type) {
-	case *parse.ListNode:
-		if n == nil {
-			return
-		}
-		for _, c := range n.Nodes {
-			usedTaskFields(c, out)
-		}
-	case *parse.PipeNode:
-		if n == nil {
-			return
-		}
-		for _, c := range n.Cmds {
-			usedTaskFields(c, out)
-		}
-	case *parse.CommandNode:
-		for _, a := range n.Args {
-			usedTaskFields(a, out)
-		}
-	case *parse.ActionNode:
-		usedTaskFields(n.Pipe, out)
-	case *parse.TemplateNode:
-		usedTaskFields(n.Pipe, out)
-	case *parse.IfNode:
-		branch(&n.BranchNode)
-	case *parse.RangeNode:
-		branch(&n.BranchNode)
-	case *parse.WithNode:
-		branch(&n.BranchNode)
+	switch v := n.(type) {
 	case *parse.ChainNode:
-		if id, ok := n.Node.(*parse.IdentifierNode); ok && id.Ident == factTask && len(n.Field) > 0 {
-			out[n.Field[0]] = true
+		if id, ok := v.Node.(*parse.IdentifierNode); ok && id.Ident == factTask && len(v.Field) > 0 {
+			out[v.Field[0]] = true
 			return
 		}
-		usedTaskFields(n.Node, out)
 	case *parse.IdentifierNode:
-		if n.Ident == factTask {
+		if v.Ident == factTask {
 			for _, f := range taskFieldNames {
 				out[f] = true
 			}
 		}
+	}
+	if b := branchOf(n); b != nil {
+		usedTaskFields(b.Pipe, out)
+		usedTaskFields(b.List, out)
+		usedTaskFields(b.ElseList, out)
+		return
+	}
+	for _, c := range children(n) {
+		usedTaskFields(c, out)
 	}
 }
 

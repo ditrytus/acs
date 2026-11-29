@@ -189,6 +189,11 @@ A line that holds only an action stays as an empty line. Write `{{-` or
 `-}}` to remove the white space before or after an action. An agent file or
 a note that is blank after execution adds nothing to the prompt.
 
+A template gets no data. The dot, `.`, and `$` have a value only in the
+block of a `with` or a `range` (the dot), and in a named template that each
+call gives a value. A read in any other place, such as `{{.}}`, refuses the
+composition.
+
 A prompt is composed for a role, a status and a task. A project session,
 such as the coordinator's, has no task: each `task` fact, each `label` and
 each `link` gives the empty text. `acs prompt --role TYPE --task ID` prints

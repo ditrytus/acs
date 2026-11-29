@@ -38,3 +38,8 @@ Feature: a prose file is a template over the facts of the session's task
     And a task "Tool" in in-development with a developer session whose prompt is current
     When the human labels "Tool" with "repo"
     Then the developer's session is not told that its prompt changed
+
+  Scenario: a prose file that reads the dot outside a block fails the check
+    Given a project whose developer prose holds "{{.}}"
+    When the human checks the project
+    Then the check fails and names the prose file and the line

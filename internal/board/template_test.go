@@ -182,3 +182,33 @@ func TestCheckProseTemplatesLeavesADeclaredSettingToTheSettingCheck(t *testing.T
 		}
 	}
 }
+
+// A template runs with no data, so an action that reads the dot there would
+// print <no value> or <nil> into the prompt.
+func TestCheckProseTemplatesRefusesAnActionThatReadsNoValue(t *testing.T) {
+	for _, prose := range []string{
+		"{{.}}\n", "{{$}}\n", "{{print .}}\n", `{{printf "%s" .}}` + "\n",
+		`{{define "a"}}A{{.}}{{end}}{{template "a"}}` + "\n",
+		`{{if label "x"}}{{.}}{{end}}` + "\n",
+		`{{with label "x"}}{{$}}{{end}}` + "\n",
+		`{{with label "x"}}a{{else}}{{.}}{{end}}` + "\n",
+	} {
+		p, file := templateProject(t, nil, prose)
+		errs := p.CheckProseTemplates()
+		if len(errs) != 1 || !strings.Contains(errs[0].Error(), file+":1") {
+			t.Errorf("%q: errors = %v, want one for %s line 1", prose, errs, file)
+		}
+		if _, err := p.ComposePrompt("dev", "", nil); err == nil {
+			t.Errorf("%q: composed, want a refusal", prose)
+		}
+	}
+}
+
+func TestTemplateDotThatABlockSetsIsRead(t *testing.T) {
+	p, _ := templateProject(t, nil, `{{with label "repo"}}in {{.}}{{end}} {{range len "ab"}}{{.}}{{end}}`+
+		` {{define "a"}}[{{.}}{{$}}]{{end}}{{template "a" "x"}}`)
+	task := &Task{ID: "T-1", Labels: map[string]string{"repo": "tool"}}
+	if got, want := composeFor(t, p, task), "in tool 01 [xx]"; !strings.Contains(got, want) {
+		t.Errorf("prompt = %q, want it to hold %q", got, want)
+	}
+}
