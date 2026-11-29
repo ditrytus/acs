@@ -11,11 +11,11 @@ import (
 // RecordToolUse writes the heartbeat of a's session: the time of now, and
 // the name of the tool the session just used, into the session's own
 // [SessionRecord] file. It clears the mark of a running tool
-// ([Project.RecordToolStart]). It never takes the log's lock and never appends to
-// the log, because a session makes a tool call very often. The file is
-// replaced with a rename, so a reader never sees half of it. A record that
-// already exists keeps its own fields; with none, RecordToolUse writes one
-// the way [Project.writeSessionRecord] does. a.Session empty does nothing.
+// ([Project.RecordToolStart]). It never takes the log's lock and never
+// appends to the log, because a session makes a tool call very often. The
+// file is replaced with a rename, so a reader never sees half of it. A record
+// that already exists keeps its own fields; with none, RecordToolUse writes
+// one the way [Project.writeSessionRecord] does. a.Session empty does nothing.
 func (p *Project) RecordToolUse(a Actor, task, tool string) error {
 	return p.writeHeartbeat(a, task, func(rec *SessionRecord, now time.Time) {
 		rec.LastActivity, rec.LastTool = now, tool
@@ -66,7 +66,7 @@ func (p *Project) Waits(t *Task) bool {
 	if t.WaitingSince.IsZero() {
 		return false
 	}
-	return t.WaitingSession == "" || !p.heartbeat(t.WaitingSession).After(t.WaitingSince)
+	return t.WaitingSession == "" || !p.heartbeat(t.WaitingSession).LastActivity.After(t.WaitingSince)
 }
 
 // applyHeartbeats sets [SessionView.LastActivity], [SessionView.LastTool],
@@ -127,22 +127,12 @@ func FormatAge(d time.Duration) string {
 	return formatSilent(d)
 }
 
-// heartbeat returns the time of session's last tool use, zero when it has
-// none.
-func (p *Project) heartbeat(session string) time.Time {
+// heartbeat returns the record that holds session's heartbeat, zero when it
+// has none.
+func (p *Project) heartbeat(session string) SessionRecord {
 	rec, ok, err := readSessionRecord(p.Root, session)
 	if err != nil || !ok {
-		return time.Time{}
+		return SessionRecord{}
 	}
-	return rec.LastActivity
-}
-
-// runningSince returns the start of the tool that session's heartbeat marks as
-// running, zero when it marks none.
-func (p *Project) runningSince(session string) time.Time {
-	rec, ok, err := readSessionRecord(p.Root, session)
-	if err != nil || !ok {
-		return time.Time{}
-	}
-	return rec.RunningSince
+	return rec
 }

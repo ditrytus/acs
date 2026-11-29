@@ -12,7 +12,7 @@ changed.
 
 Added: a session's line says which tool runs and for how long, from the moment the tool starts.
 
-Adopt: run `acs hooks install` once on the machine. A dispatcher that the harness calls once for each event also needs a `PreToolUse` and a `PostToolUseFailure` entry under `hooks` in `~/.claude/settings.json`, each as the `PermissionRequest` entry with its own event name.
+Adopt: run `acs hooks install` once on the machine. A dispatcher that the harness calls once for each event also needs these entries under `hooks` in `~/.claude/settings.json`, with the path of your dispatcher: `"PreToolUse": [ { "hooks": [ { "type": "command", "command": "~/.claude/scripts/hooks/dispatch.sh PreToolUse" } ] } ]`, and the same for `PostToolUseFailure`.
 
 ## PLACEHOLDER_VERSION (2026-11-29) — ACS-311: the dashboard's server opens a task's file link with the system's default application
 

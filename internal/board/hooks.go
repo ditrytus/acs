@@ -332,8 +332,9 @@ func (p *Project) turnInFlight(s *State, task, agent, id string) bool {
 		if hs.agent != agent || hs.id != id {
 			continue
 		}
+		beat := p.heartbeat(id)
 		return hs.inTurn || (hs.state != "ended" &&
-			(p.heartbeat(id).After(hs.stateSince) || p.runningSince(id).After(hs.stateSince)))
+			(beat.LastActivity.After(hs.stateSince) || beat.RunningSince.After(hs.stateSince)))
 	}
 	return false
 }
@@ -354,7 +355,7 @@ func (p *Project) alreadyWaits(s *State, task, agent, id string) bool {
 	}
 	for _, e := range slices.Backward(events) {
 		if e.Actor == agent && e.ActorSession == id {
-			return e.ShortType() == TypeSessionWaiting && !p.heartbeat(id).After(e.Time)
+			return e.ShortType() == TypeSessionWaiting && !p.heartbeat(id).LastActivity.After(e.Time)
 		}
 	}
 	return false

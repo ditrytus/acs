@@ -492,7 +492,8 @@ in its place for a tool that ends with an error. The rules:
 - The file holds one mark. When tools run in parallel, or a subagent calls
   one (it shares the session ID), the first end clears the mark of all.
 
-The `tool-start` hook runs before the tool, and the session waits for it.
+The `tool-start` hook runs before the tool, and the harness does not run the
+tool until the hook ends.
 Claude Code has an `async` option for a command hook, but it is a property
 of the entry in its settings, not of a drop-in script: on a dispatcher's
 entry it would also stop every other `PreToolUse` drop-in from blocking a

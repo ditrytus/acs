@@ -144,7 +144,6 @@ Then("the project's log holds one waiting line for the coordinator", async ({ wo
 Given('a task {string} in in-development with a developer session that is in the tool {string}', async ({ world }, title: string, tool: string) => {
   await developerInTurn(world, title);
   await world.project.recordToolStart('developer', world.current, tool);
-  expect((await world.project.acs('show', world.current)).stdout).toContain(`in ${tool} for `);
 });
 
 Given('a task {string} in in-development with a developer session that waits for a permission', async ({ world }, title: string) => {
@@ -158,4 +157,13 @@ When("the developer's session reports that the tool {string} starts", async ({ w
 
 When("the developer's session reports that it used the tool {string}", async ({ world }, tool: string) => {
   await world.project.recordToolUse('developer', world.current, tool);
+});
+
+When("the developer's session reports that the tool {string} failed", async ({ world }, tool: string) => {
+  await world.project.recordToolFailure('developer', world.current, tool);
+});
+
+Then("the task's session line says that the developer is in {word}", async ({ world }, tool: string) => {
+  const { stdout } = await world.project.acs('show', world.current);
+  expect(stdout).toMatch(new RegExp(`session developer: .*, in ${tool} for \\d+s`));
 });

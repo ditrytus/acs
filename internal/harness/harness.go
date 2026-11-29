@@ -43,15 +43,15 @@ type Arg struct {
 	Literal bool
 }
 
-// A HookKind names one of the seven moments that `acs hook` handles: a
-// session starting, a turn starting, a turn finishing, a session ending, a
-// session waiting for a human in its own window, a session using a tool, or a
-// session opening a dialog that asks a human about a tool call. The engine
-// defines what each one means and what it writes; a harness maps its own hook
-// events onto them.
+// A HookKind names one of the nine moments that `acs hook` handles: a session
+// starting, a turn starting, a turn finishing, a session ending, a session
+// waiting for a human in its own window, a session starting a tool, a session
+// using a tool, a tool of a session ending with an error, or a session opening
+// a dialog that asks a human about a tool call. The engine defines what each
+// one means and what it writes; a harness maps its own hook events onto them.
 type HookKind string
 
-// The seven hook kinds that `acs hook` accepts.
+// The nine hook kinds that `acs hook` accepts.
 const (
 	HookSessionStart HookKind = "session-start"
 	HookTurnStart    HookKind = "turn-start"
@@ -102,18 +102,18 @@ func HookKinds() []HookKind {
 // harness's own hook input. Reason is set only for [HookSessionEnd];
 // MessageTail only for [HookStop]; Prompt only for [HookTurnStart], as the
 // first line of the prompt that began the turn, at most [PromptMax]
-// characters. ToolName is set only for [HookToolStart],
-// [HookToolUse], [HookToolFailure] and [HookPermissionRequest], as the
-// harness's own name for the tool that the session starts, used or asks about. WaitKind is set only for
-// [HookPermissionRequest]: an empty WaitKind tells the engine to record
-// nothing. WaitMessage is set only for [HookWaiting],
-// and only when the harness's own notification means that the session needs
-// a human: an empty WaitMessage tells the engine to record nothing, because
-// the harness classified the notification as not that. StartReason is set
-// only for [HookSessionStart], and empty, the zero value, for a harness
-// that reports a source [Harness.ParseHook] does not recognize: the engine
-// treats that the same as [StartNew], since printing nothing is the safe
-// default for a reason it cannot place.
+// characters. ToolName is set only for [HookToolStart], [HookToolUse],
+// [HookToolFailure] and [HookPermissionRequest], as the harness's own name
+// for the tool that the session starts, used or asks about. WaitKind is set
+// only for [HookPermissionRequest]: an empty WaitKind tells the engine to
+// record nothing. WaitMessage is set only for [HookWaiting], and only when
+// the harness's own notification means that the session needs a human: an
+// empty WaitMessage tells the engine to record nothing, because the harness
+// classified the notification as not that. StartReason is set only for
+// [HookSessionStart], and empty, the zero value, for a harness that reports a
+// source [Harness.ParseHook] does not recognize: the engine treats that the
+// same as [StartNew], since printing nothing is the safe default for a reason
+// it cannot place.
 type HookData struct {
 	SessionID   string
 	Cwd         string

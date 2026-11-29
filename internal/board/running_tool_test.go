@@ -125,3 +125,21 @@ func TestHeartbeatFileWithNoRunningToolReadsAsBefore(t *testing.T) {
 		t.Errorf("state %q tool %q activity %s in %q", v.State, v.LastTool, v.LastActivity, v.InTool)
 	}
 }
+
+func TestTheToolHooksSetAndClearTheMark(t *testing.T) {
+	for _, end := range []harness.HookKind{harness.HookToolUse, harness.HookToolFailure} {
+		t.Run(string(end), func(t *testing.T) {
+			p, id, env := permissionWaitBoard(t)
+			stdin := `{"session_id":"s-hook-1","tool_name":"Bash"}`
+
+			mustHook(t, env, harness.HookToolStart, stdin)
+			if v := sessionState(t, p, id); v.InTool != "Bash" {
+				t.Fatalf("after %s: in %q, want Bash", harness.HookToolStart, v.InTool)
+			}
+			mustHook(t, env, end, stdin)
+			if v := sessionState(t, p, id); v.InTool != "" || v.LastTool != "Bash" {
+				t.Errorf("after %s: in %q, last tool %q, want none and Bash", end, v.InTool, v.LastTool)
+			}
+		})
+	}
+}

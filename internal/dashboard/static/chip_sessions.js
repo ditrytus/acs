@@ -50,8 +50,8 @@ export function silentText(sinceISO, nowMs) {
 //
 // A running session that has a last_activity also carries activity, that
 // time, for the age after its state. One that runs a tool carries tool, the
-// tool's name, and activity is then in_tool_since. A live session whose process is gone
-// carries gone, and activity is then process_gone_since.
+// tool's name, and activity is then in_tool_since. A live session whose
+// process is gone carries gone, and activity is then process_gone_since.
 //
 // stale is the task's own stale value (empty for a task that is not) and
 // owner the agent type that owns its status: the line of the owner's last

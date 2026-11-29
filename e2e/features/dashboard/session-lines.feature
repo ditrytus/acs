@@ -46,3 +46,8 @@ Feature: Session lines
     Given a task "Busy" in in-development with a developer session that waits for a permission
     When the developer's session reports that the tool "Bash" starts
     Then the developer's session line still says that it waits
+
+  Scenario: the line clears when the tool fails
+    Given a task "Busy" in in-development with a developer session that is in the tool "Bash"
+    When the developer's session reports that the tool "Bash" failed
+    Then the developer's session line does not say that it is in a tool
