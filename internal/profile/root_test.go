@@ -595,3 +595,14 @@ func TestRootProseNamesNoHarnessTool(t *testing.T) {
 		}
 	}
 }
+
+func TestBothRootRulesTellARoleToWithdrawAnOutdatedDefault(t *testing.T) {
+	const want = "When a default you recorded no longer holds, withdraw it: " +
+		"`acs withdraw ID SEQ \"why\"`; do not leave it for the human to clear."
+	for _, name := range []string{"root/base/task-agent.md", "root/base/project-agent.md"} {
+		prose := strings.Join(strings.Fields(embeddedProse(t, name)), " ")
+		if !strings.Contains(prose, want) {
+			t.Errorf("%s does not carry %q", name, want)
+		}
+	}
+}
