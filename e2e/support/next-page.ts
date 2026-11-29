@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page } from '@playwright/test';
+import { expect, type Locator, type Page, type Response } from '@playwright/test';
 import { LivePage } from './live-page.ts';
 
 // A mutation of the list, by the id of the row and the name of the cell it is
@@ -14,9 +14,9 @@ declare global {
 
 // NextPage holds every selector of the new dashboard; a step never names one.
 export class NextPage extends LivePage {
-  // asked holds the address of each read of the tasks since noteRows, and
-  // drawnAtNote the sequence the page had drawn then.
-  private asked: URL[] = [];
+  // answers holds the answer to each read of the tasks that the page started
+  // since noteRows, and drawnAtNote the sequence it had drawn then.
+  private answers: Promise<Response>[] = [];
   private drawnAtNote = 0;
   private ageAtNote = '';
 
@@ -54,10 +54,10 @@ export class NextPage extends LivePage {
   // later change of the list, but not a change that only adds a row.
   async noteRows(): Promise<void> {
     this.drawnAtNote = await this.drawnSequence();
-    this.asked = [];
+    this.answers = [];
     this.page.on('request', (request) => {
-      const url = new URL(request.url());
-      if (url.pathname === '/api/tasks') this.asked.push(url);
+      if (new URL(request.url()).pathname !== '/api/tasks') return;
+      this.answers.push(request.response().then((response) => response!));
     });
     await this.list.evaluate((list) => {
       const redrawn: Redrawn = { rows: [], cells: [], page: [] };
@@ -140,11 +140,20 @@ export class NextPage extends LivePage {
     expect([...new Set(redrawn.cells)]).toEqual([cell]);
   }
 
-  async expectAskedForChanges(): Promise<void> {
-    expect(this.asked.length).toBeGreaterThan(0);
-    for (const url of this.asked) {
+  // expectAskedForChanges checks that each read since noteRows named a
+  // sequence the page had drawn and was answered with changes only, and that
+  // one of those answers brought the task.
+  async expectAskedForChanges(taskId: string): Promise<void> {
+    expect(this.answers.length).toBeGreaterThan(0);
+    const brought: string[] = [];
+    for (const response of await Promise.all(this.answers)) {
+      const url = new URL(response.url());
       expect(Number(url.searchParams.get('since')), url.toString()).toBeGreaterThanOrEqual(this.drawnAtNote);
+      const answer: { full: boolean; tasks: { id: string }[] } = await response.json();
+      expect(answer.full, `${url} answered with the whole list`).toBe(false);
+      brought.push(...answer.tasks.map((task) => task.id));
     }
+    expect(brought).toContain(taskId);
   }
 
   async openDark(url: string): Promise<void> {

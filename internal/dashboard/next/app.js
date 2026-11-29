@@ -61,7 +61,10 @@ function draw(tasks = shown) {
 const load = createLoader({
   fetch,
   draw,
-  mark: (sequence) => (live.dataset.sequence = sequence),
+  // A write of the same value is a change of the page too.
+  mark: (sequence) => {
+    if (live.dataset.sequence !== sequence) live.dataset.sequence = sequence;
+  },
 });
 
 setInterval(() => draw(), TICK);
@@ -71,6 +74,7 @@ function reload() {
 }
 
 function setLiveState(state) {
+  if (live.dataset.state === state) return;
   live.dataset.state = state;
   live.textContent = state;
 }

@@ -40,3 +40,17 @@ assert.equal(rowView(task([], { owner: "human" }), now).pill, "human");
 assert.equal(rowView(task([], { category: "done", owner: undefined }), now).pill, "done");
 assert.equal(rowView(task([], { last_note: "\n## **Done**: `make`\nmore" }), now).note, "Done: make");
 assert.equal(rowView(task([]), now).note, "");
+
+// A character that is no markdown mark stays: a mark at the start of a line
+// takes a space after it, emphasis comes in pairs around words, and code is as
+// written.
+const note = (markdown) => rowView(task([], { last_note: markdown }), now).note;
+for (const kept of ["-5 retries", "#123 fixed", "2*3 is 6", "a * b * c", "run *.go and *.js", "2**8 and 3**4", "one ` backtick"]) {
+  assert.equal(note(kept), kept);
+}
+assert.equal(note("- first item"), "first item");
+assert.equal(note("> - quoted item"), "quoted item");
+assert.equal(note("* *new*, **bold** and ***both***."), "new, bold and both.");
+assert.equal(note("set `a*b*` and **`x` now**"), "set a*b* and x now");
+assert.equal(note("---\n```sh\nmake check\n```"), "make check");
+assert.equal(note("##\n\nafter an empty heading"), "after an empty heading");

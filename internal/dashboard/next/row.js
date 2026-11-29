@@ -48,12 +48,32 @@ function sessionOf(task, now) {
   return { agent: best.agent, kind, before, after, age: formatAge(now - lastSign(best)) };
 }
 
-// firstLine returns the first line of markdown that is not empty, without its
-// heading, quote and list marks, its asterisks and its backticks.
+// A line that only draws: the fence of a code block, or a rule.
+const DRAWN = /^\s*(```|~~~|([-*_]\s*){3,}$)/;
+// The marks of a heading, a quote or a list at the start of a line. Each takes a
+// space after it, so that "-5" and "#12" stay.
+const LEADING = /^\s*((#{1,6}|>|[-*+])(\s+|$))+/;
+const CODE = /`([^`]+)`/g;
+// Asterisks in a pair around words. One beside a letter or a space is no mark.
+const EMPHASIS = /(?<![\w*])(\*{1,3})(?![\s*])(.*?[^\s*])\1(?![\w*])/g;
+
+// plain returns line without its marks. The text of code stays as written.
+function plain(line) {
+  const code = [];
+  return line
+    .replace(LEADING, "")
+    .replace(CODE, (_, text) => `\0${code.push(text) - 1}\0`)
+    .replace(EMPHASIS, "$2")
+    .replace(/\0(\d+)\0/g, (_, i) => code[i])
+    .trim();
+}
+
+// firstLine returns the first line of markdown that says something, without its
+// marks.
 const firstLine = (markdown) =>
   (markdown || "")
     .split("\n")
-    .map((line) => line.replace(/^[#>\-*\s]+/, "").replace(/[*`]/g, "").trim())
+    .map((line) => (DRAWN.test(line) ? "" : plain(line)))
     .find(Boolean) || "";
 
 // rowView returns what the row of task shows at the time now.

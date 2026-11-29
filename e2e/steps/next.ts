@@ -39,14 +39,16 @@ Then('nothing was redrawn outside the row of {string}', async ({ world }, title:
 
 // developerSession makes a task of the delivery workflow in development whose
 // developer session started a turn. With ago, the whole of it happened that
-// many minutes ago.
+// many minutes ago; else each part has its own time, so that the sign of life is
+// that of the last one.
 async function developerSession(world: World, title: string, ago = 0): Promise<void> {
-  const time = new Date(Date.now() - ago * 60_000).toISOString();
-  const { stdout } = await world.project.acsAt(time, 'create', '--title', title, '--type', 'feature');
+  const time = ago ? new Date(Date.now() - ago * 60_000).toISOString() : undefined;
+  const acs = (...args: string[]) => (time ? world.project.acsAt(time, ...args) : world.project.acs(...args));
+  const { stdout } = await acs('create', '--title', title, '--type', 'feature');
   const id = stdout.split(/\s+/)[0];
   world.remember(title, id);
-  for (const status of ['new', 'in-development']) await world.project.acsAt(time, 'move', id, status);
-  const clock = { ACS_FIXTURE_NOW: time };
+  for (const status of ['new', 'in-development']) await acs('move', id, status);
+  const clock: Record<string, string> = time ? { ACS_FIXTURE_NOW: time } : {};
   await world.project.recordSessionStart('developer', id, world.project.runProcess(), clock);
   await world.project.recordTurnStart('developer', id, 'go', clock);
 }
@@ -124,7 +126,7 @@ Then('nothing was redrawn outside the note of {string}', async ({ world }, title
 });
 
 Then('the page asked the server for the changes since its last answer, not for the whole list', async ({ world }) => {
-  await world.next.expectAskedForChanges();
+  await world.next.expectAskedForChanges(world.current);
 });
 
 Then('the age on the row of {string} is a minute older', async ({ world }, title: string) => {
