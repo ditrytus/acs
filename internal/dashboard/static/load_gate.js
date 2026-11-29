@@ -5,11 +5,14 @@
 // a load asks for one more after it, and every such call shares that one: it
 // starts after each of them, so it holds what they ask for. The promise of a
 // call ends with the load that answers it.
-export function createLoadGate(load) {
+//
+// load gets a signal that aborts after limit milliseconds, for its requests: a
+// request with no answer would hold every later load.
+export function createLoadGate(load, limit = 30000) {
   let running = null;
   let next = null;
   const start = () => {
-    running = load().finally(() => {
+    running = load(AbortSignal.timeout(limit)).finally(() => {
       if (!next) running = null;
     });
     return running;

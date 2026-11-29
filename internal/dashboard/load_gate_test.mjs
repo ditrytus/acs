@@ -47,5 +47,20 @@ await settle();
 gate();
 assert.equal(loads.length, 5);
 
+// A load that gets no answer is given up at the limit, and the next one runs.
+let hungLoads = 0;
+const limited = createLoadGate((signal) => {
+  if (++hungLoads > 1) return Promise.resolve();
+  return new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason)));
+}, 20);
+const hung = limited();
+const after = limited();
+// The timer of the limit does not keep node running.
+const alive = setTimeout(() => {}, 5000);
+await assert.rejects(hung, { name: "TimeoutError" });
+await after;
+assert.equal(hungLoads, 2);
+clearTimeout(alive);
+
 // The answers of one load can come from different states of the log.
 assert.equal(drawnSequence([7, 5, 6]), 5);
