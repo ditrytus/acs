@@ -1,0 +1,87 @@
+// What a row says about its task. Nothing here touches the page.
+
+// A session in a turn reads as working only while its last sign of life is
+// younger than this.
+const WORKING_WITHIN = 90e3;
+
+const OVER = new Set(["closed", "ended"]);
+
+// Each mark of a session: what its tooltip says, and the words around the age
+// of its last sign of life.
+export const MARKS = {
+  working: { title: "working now", after: " ago" },
+  unknown: { title: "not known", before: "no sign for " },
+  waiting: { title: "waits in its window", before: "waits for you · " },
+  gone: { title: "process gone", before: "process gone · " },
+  spawned: { title: "starting", before: "starting · " },
+  idle: { title: "idle", before: "idle · ended ", after: " ago" },
+};
+
+// formatAge writes ms in the largest whole unit: "12s", "5m", "2h", "3d".
+export function formatAge(ms) {
+  const s = Math.max(0, Math.round(ms / 1000));
+  if (s < 60) return `${s}s`;
+  if (s < 3600) return `${Math.floor(s / 60)}m`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h`;
+  return `${Math.floor(s / 86400)}d`;
+}
+
+const lastSign = (s) =>
+  Math.max(...[s.last_activity, s.in_tool_since, s.state_since, s.started].map((time) => Date.parse(time) || 0));
+
+function kindOf(s, now) {
+  if (s.process_gone) return "gone";
+  if (s.state === "waiting") return "waiting";
+  if (s.state === "started") return now - lastSign(s) < WORKING_WITHIN ? "working" : "unknown";
+  return s.state === "spawned" ? "spawned" : "idle";
+}
+
+// The session that matters most: one of the status's owner, else any, and of
+// those the one with the youngest sign of life.
+function sessionOf(task, now) {
+  const live = (task.sessions || []).filter((s) => !OVER.has(s.state));
+  const owners = live.filter((s) => s.agent === task.owner);
+  const [best] = (owners.length ? owners : live).sort((a, b) => lastSign(b) - lastSign(a));
+  if (!best) return null;
+  const kind = kindOf(best, now);
+  const { before = "", after = "" } = MARKS[kind];
+  return { agent: best.agent, kind, before, after, age: formatAge(now - lastSign(best)) };
+}
+
+// A line that only draws: the fence of a code block, or a rule.
+const DRAWN = /^\s*(```|~~~|([-*_]\s*){3,}$)/;
+// The marks of a heading, a quote or a list at the start of a line. Each takes a
+// space after it, so that "-5" and "#12" stay.
+const LEADING = /^\s*((#{1,6}|>|[-*+])(\s+|$))+/;
+const CODE = /`([^`]+)`/g;
+// Asterisks in a pair around words. One beside a letter or a space is no mark.
+const EMPHASIS = /(?<![\w*])(\*{1,3})(?![\s*])(.*?[^\s*])\1(?![\w*])/g;
+
+// plain returns line without its marks. The text of code stays as written.
+function plain(line) {
+  const code = [];
+  return line
+    .replace(LEADING, "")
+    .replace(CODE, (_, text) => `\0${code.push(text) - 1}\0`)
+    .replace(EMPHASIS, "$2")
+    .replace(/\0(\d+)\0/g, (_, i) => code[i])
+    .trim();
+}
+
+// firstLine returns the first line of markdown that says something, without its
+// marks.
+const firstLine = (markdown) =>
+  (markdown || "")
+    .split("\n")
+    .map((line) => (DRAWN.test(line) ? "" : plain(line)))
+    .find(Boolean) || "";
+
+// rowView returns what the row of task shows at the time now.
+export function rowView(task, now) {
+  return {
+    note: firstLine(task.last_note),
+    owner: task.owner === "human" ? "you" : task.owner || "",
+    pill: task.owner === "human" && task.category !== "done" ? "human" : task.category,
+    session: sessionOf(task, now),
+  };
+}

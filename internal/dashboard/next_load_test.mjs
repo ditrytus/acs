@@ -41,3 +41,62 @@ const refused = load();
 waiting[4](new Response("no", { status: 500 }));
 await assert.rejects(refused, /500/);
 assert.equal(drawn.length, 3);
+
+// After the first read, the loader asks for the changes since its last answer,
+// replaces the changed tasks, drops the gone ones and adds the new ones at the
+// end.
+const since = [];
+const states = [];
+const queue = [];
+const delta = (body, sequence, epoch) =>
+  new Response(JSON.stringify(body), { headers: { "X-Acs-Sequence": sequence, "X-Acs-Epoch": epoch } });
+const changes = createLoader({
+  fetch: async (url) => {
+    since.push(url);
+    return queue.shift();
+  },
+  draw: (tasks) => states.push(tasks.map((t) => `${t.id}:${t.title}`)),
+  mark: () => {},
+});
+queue.push(delta([{ id: "A", title: "a" }, { id: "B", title: "b" }], "3", "e1"));
+await changes();
+queue.push(delta({ full: false, tasks: [{ id: "B", title: "b2" }, { id: "C", title: "c" }], gone: ["A"] }, "5", "e1"));
+await changes();
+assert.deepEqual(states.at(-1), ["B:b2", "C:c"]);
+queue.push(delta({ full: false, tasks: [], gone: [] }, "5", "e1"));
+await changes();
+assert.deepEqual(states.at(-1), ["B:b2", "C:c"]);
+
+// A full answer, which a restarted server gives, replaces the whole list, and
+// the next read names the new epoch.
+queue.push(delta({ full: true, tasks: [{ id: "D", title: "d" }], gone: [] }, "9", "e2"));
+await changes();
+assert.deepEqual(states.at(-1), ["D:d"]);
+queue.push(delta({ full: false, tasks: [], gone: [] }, "9", "e2"));
+await changes();
+assert.deepEqual(since, [
+  "/api/tasks",
+  "/api/tasks?since=3&epoch=e1",
+  "/api/tasks?since=5&epoch=e1",
+  "/api/tasks?since=5&epoch=e1",
+  "/api/tasks?since=9&epoch=e2",
+]);
+
+// An older answer of changes that arrives after a newer one changes nothing.
+const late = [];
+const holds = [];
+const race = createLoader({
+  fetch: () => new Promise((resolve) => holds.push(resolve)),
+  draw: (tasks) => late.push(tasks.map((t) => t.title)),
+  mark: () => {},
+});
+const initial = race();
+holds[0](delta([{ id: "A", title: "a" }], "1", "e"));
+await initial;
+const slow = race();
+const fast = race();
+holds[2](delta({ full: false, tasks: [{ id: "A", title: "newer" }], gone: [] }, "3", "e"));
+await fast;
+holds[1](delta({ full: false, tasks: [{ id: "A", title: "older" }], gone: [] }, "2", "e"));
+await slow;
+assert.deepEqual(late, [["a"], ["newer"]]);

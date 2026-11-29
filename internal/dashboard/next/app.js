@@ -1,29 +1,80 @@
 import { h, render } from "preact";
 import htm from "htm";
 import { createLoader } from "./load.js";
+import { MARKS, rowView } from "./row.js";
 
 const html = htm.bind(h);
 
-function TaskList({ tasks }) {
+// How often the page draws the ages again, in milliseconds.
+const TICK = 1000;
+
+function Mark({ kind }) {
+  return html`<span class="mk ${kind}" title=${MARKS[kind].title}>${kind === "working" ? [html`<i />`, html`<i />`, html`<i />`] : null}</span>`;
+}
+
+// A value that can be empty is drawn as null: Preact writes an empty text node
+// again on every draw.
+function Row({ task, now }) {
+  const { note, owner, pill, session } = rowView(task, now);
+  return html`<li class=${task.category === "done" ? "row isdone" : "row"} data-task=${task.id}>
+    <div key="id" class="s-id">
+      <div class="l1"><span key="emoji" class="emo" data-cell="emoji">${task.emoji}</span><span key="id" class="task-id" data-cell="id">${task.id}</span></div>
+    </div>
+    <div key="main" class="s-main">
+      <div class="l1"><span key="title" class="ttl task-title" data-cell="title" title=${task.title}>${task.title}</span></div>
+      <div class="l2">
+        <span key="mark" class="ns" data-cell="mark">${session && html`<${Mark} kind=${session.kind} />`}</span>
+        <span key="note" class="txt note" data-cell="note">${note || null}</span>
+      </div>
+    </div>
+    <div key="status" class="s-status">
+      <div class="l1"><span key="status" class="pill ${pill}" data-cell="status">${task.status}</span></div>
+      <div class="l2"><span key="owner" class="owner" data-cell="owner">${owner || null}</span></div>
+    </div>
+    <div key="session" class="s-sess">
+      <div key="agent" class="l1" data-cell="session">
+        ${session && html`<${Mark} kind=${session.kind} /><span class="sk-${session.kind}">${session.agent}</span>`}
+      </div>
+      <div key="sign" class="l2 sessline" data-cell="sign">
+        ${session && [session.before || null, html`<span class="age">${session.age}</span>`, session.after || null]}
+      </div>
+    </div>
+  </li>`;
+}
+
+function TaskList({ tasks, now }) {
   return html`<ul>
-    ${tasks.map((t) => html`<li key=${t.id} data-task=${t.id}><span class="task-id">${t.id}</span> <span class="task-title">${t.title}</span></li>`)}
+    ${tasks.map((t) => html`<${Row} key=${t.id} task=${t} now=${now} />`)}
   </ul>`;
 }
 
 const live = document.getElementById("live-status");
 const list = document.getElementById("list");
 
+let shown = [];
+
+function draw(tasks = shown) {
+  shown = tasks;
+  render(html`<${TaskList} tasks=${tasks} now=${Date.now()} />`, list);
+}
+
 const load = createLoader({
   fetch,
-  draw: (tasks) => render(html`<${TaskList} tasks=${tasks} />`, list),
-  mark: (sequence) => (live.dataset.sequence = sequence),
+  draw,
+  // A write of the same value is a change of the page too.
+  mark: (sequence) => {
+    if (live.dataset.sequence !== sequence) live.dataset.sequence = sequence;
+  },
 });
+
+setInterval(() => draw(), TICK);
 
 function reload() {
   load().catch((err) => console.error("acs dashboard: could not load the tasks", err));
 }
 
 function setLiveState(state) {
+  if (live.dataset.state === state) return;
   live.dataset.state = state;
   live.textContent = state;
 }
