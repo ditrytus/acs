@@ -106,3 +106,39 @@ Then('the output names the agent file and the setting', async ({ world }) => {
   expect(text).toContain(join(world.project.dir, 'agents', 'reviewer.md'));
   expect(text).toContain('review_team');
 });
+
+const addressKey = 'dashboard address';
+const nameKey = 'project name';
+
+// dashboardName is the name of the project whose dashboard answers at address,
+// or undefined when none does.
+async function dashboardName(address: string): Promise<string | undefined> {
+  try {
+    const response = await fetch(new URL('api/project', address));
+    return ((await response.json()) as { name: string }).name;
+  } catch {
+    return undefined;
+  }
+}
+
+When('the human asks for the dashboard\'s address', async ({ world }) => {
+  world.noted.set(nameKey, await world.project.takeFreeDefaultPort());
+  const { stdout } = await world.project.acs('dashboard', '--url');
+  world.noted.set(addressKey, stdout);
+});
+
+When('the dashboard is started', async ({ world }) => {
+  await world.project.startDashboardOnDefaultPort();
+});
+
+Then('the command prints one address on the local machine', async ({ world }) => {
+  expect(world.noted.get(addressKey)).toMatch(/^http:\/\/127\.0\.0\.1:\d+\n$/);
+});
+
+Then('no dashboard runs for the project', async ({ world }) => {
+  expect(await dashboardName(world.noted.get(addressKey)!.trim())).not.toBe(world.noted.get(nameKey));
+});
+
+Then('the dashboard answers at the printed address', async ({ world }) => {
+  expect(await dashboardName(world.noted.get(addressKey)!.trim())).toBe(world.noted.get(nameKey));
+});
