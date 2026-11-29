@@ -1683,7 +1683,7 @@ func checkRestrict(a Actor, tr profile.Transition) (override bool, err error) {
 // engine does not do at this time. It does not enforce the
 // work-in-progress limits for a human actor: a limit applies to the
 // coordinator, the system and the agent types, never to a human. A refusal
-// that a limit alone makes is a [limitOnlyError].
+// of limits alone, a named one among them, is a [waitError].
 func (p *Project) checkTransition(s *State, t *Task, tr profile.Transition, to profile.Status, a Actor) error {
 	var errs []error
 	for _, v := range tr.Validate {
@@ -1720,9 +1720,9 @@ func (p *Project) checkTransition(s *State, t *Task, tr profile.Transition, to p
 			errs = append(errs, fmt.Errorf("action %q: %w", name, ErrNotImplemented))
 		}
 	}
-	var limitErr error
+	var full []workLimit
 	if !a.IsHuman() {
-		limitErr = p.wipLimit(s, t, tr.To)
+		full = p.full(s, t, tr.To)
 	}
 	if len(to.Holds) > 0 {
 		errs = append(errs, fmt.Errorf("status %s holds %s, and leases are %w", tr.To, strings.Join(to.Holds, ", "), ErrNotImplemented))
@@ -1730,10 +1730,10 @@ func (p *Project) checkTransition(s *State, t *Task, tr profile.Transition, to p
 	if to.Interrupt != "" {
 		errs = append(errs, fmt.Errorf("status %s is an interrupt, and interrupts are %w", tr.To, ErrNotImplemented))
 	}
-	if limitErr != nil && len(errs) == 0 {
-		return limitOnlyError{limitErr}
+	if len(errs) == 0 && slices.ContainsFunc(full, func(l workLimit) bool { return !l.agent }) {
+		return waitError{refusals(s, full)}
 	}
-	return errors.Join(append(errs, unjoin(limitErr)...)...)
+	return errors.Join(append(errs, refusals(s, full)...)...)
 }
 
 // checkStackedOn judges the stacked_on validator named kind for task t:

@@ -160,3 +160,22 @@ func TestTwoReturnsDoNotShareOneFreeSlot(t *testing.T) {
 	mustStatus(t, p, waiting[0], "building")
 	mustStatus(t, p, waiting[1], "awaiting-task")
 }
+
+func TestPollStillReportsAnAgentLimitAlone(t *testing.T) {
+	p := namedLimitProject(t)
+	task := mustCreate(t, p, "work")
+	mustMove(t, p, human, task.ID, "building")
+	mustMove(t, p, human, task.ID, "review")
+	for _, title := range []string{"holder", "other holder"} {
+		mustMove(t, p, human, mustCreate(t, p, title).ID, "building")
+	}
+	p.Profile.Limits = nil
+
+	res, err := p.Poll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Errors) != 1 || !strings.Contains(res.Errors[0].Error(), "developer is at its limit (2 of 2)") {
+		t.Fatalf("Errors = %v, want the refusal of the agent limit", res.Errors)
+	}
+}

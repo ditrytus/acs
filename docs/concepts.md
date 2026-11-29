@@ -306,9 +306,10 @@ that enter the same limit. The `task.answered` event of the return
 carries a note that names the deferral. A session that waits keeps its
 window: a limit counts tasks, not sessions.
 
-**The poll rule.** A triggered move that only a limit refuses is not an
-error of `acs poll`. The run writes nothing for it, and a later run makes
-the move when each set has room. `acs show` gives the reason under the
+**The poll rule.** A triggered move that a named limit refuses is not an
+error of `acs poll`, when nothing but limits refuses it. The run writes
+nothing for it, and a later run makes the move when each set has room. A
+refusal of an agent limit alone is still an error of the run. `acs show` gives the reason under the
 transition ("not now: ...").
 
 The composed prompt of a status names each limit that applies to it.

@@ -119,11 +119,16 @@ func (p *Project) full(s *State, t *Task, to string) []workLimit {
 // and the agent types; a human's move always skips them, so
 // [Project.checkTransition] does not call wipLimit for a human actor.
 func (p *Project) wipLimit(s *State, t *Task, to string) error {
+	return errors.Join(refusals(s, p.full(s, t, to))...)
+}
+
+// refusals returns the refusal of each of the full limits.
+func refusals(s *State, full []workLimit) []error {
 	var errs []error
-	for _, l := range p.full(s, t, to) {
+	for _, l := range full {
 		errs = append(errs, l.refusal(l.holding(s)))
 	}
-	return errors.Join(errs...)
+	return errs
 }
 
 // leavesLimit reports whether a move of a task in workflow from status from
@@ -142,12 +147,14 @@ func (p *Project) leavesLimit(workflow, from, to string) bool {
 	return false
 }
 
-// A limitOnlyError is the refusal of a move that a limit alone refuses: the
-// move is correct, and waits for room.
-type limitOnlyError struct{ error }
+// A waitError is the refusal of a move that only limits refuse, at least one
+// of them a named limit: the move is correct, and waits for room.
+type waitError struct{ errs []error }
+
+func (e waitError) Error() string { return errors.Join(e.errs...).Error() }
 
 // Unwrap returns one error for each limit that refuses the move.
-func (e limitOnlyError) Unwrap() []error { return unjoin(e.error) }
+func (e waitError) Unwrap() []error { return e.errs }
 
 // returned is state s as it is once task id is back from its interrupt, so
 // that the next return of the same command counts it.
