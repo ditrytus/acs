@@ -44,6 +44,7 @@ that accept one:
 | `actions` | map of name to [Action](#declared-actions) | The script actions a transition's own `actions:` list can name next to a built-in one. See [Declared actions](#declared-actions). |
 | `settings` | map of name to string | The values that a project must supply in its own `acs.yaml`: a setting name, and one line that says what the value is. See [Settings](#settings). |
 | `workflows` | map of name to [Workflow](#workflows) | The workflows this profile declares. |
+| `limits` | map of name to [Limit](#limits) | The most tasks that can be in a named set of statuses at one time. |
 
 ## Tracker
 
@@ -150,6 +151,36 @@ answer. See [The harness](agents.md#the-harness).
 A harness that has no in-window question tool at all has nothing for
 `questions: window` to keep; `acs check` warns about it, as a warning,
 not an error, naming the agent type and its harness.
+
+## Limits
+
+```yaml
+limits:
+  in-flight:
+    max: 8
+    statuses:
+      delivery: [in-development, reading-pr, in-review, blocked]
+```
+
+| Field | Type | Meaning |
+|---|---|---|
+| `max` | whole number, 1 or more, required | The most tasks that can be in the set at one time. |
+| `statuses` | map of workflow name to list of status names, required | The set. The statuses of all the workflows that it names share one count. |
+
+A move into the set is refused when the set is full. A move inside the
+set is not. See [Work-in-progress
+limits](concepts.md#work-in-progress-limits).
+
+A status can be in more than one limit. The profile is refused when:
+
+- A limit names a workflow or a status that does not exist.
+- A limit names an interrupt status or a final status.
+- A limit names no status.
+- `max` is not a whole number of 1 or more.
+
+A profile that extends another merges
+`limits` by name, as it merges `agents`: see [Profile
+inheritance](#profile-inheritance).
 
 ## Resources
 

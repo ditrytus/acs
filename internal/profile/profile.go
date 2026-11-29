@@ -136,6 +136,9 @@ type Profile struct {
 	Actions     map[string]Action    `yaml:"actions"`
 	Workflows   map[string]*Workflow `yaml:"workflows"`
 
+	// Limits declares the named limits, by name; see [Limit].
+	Limits map[string]Limit `yaml:"limits"`
+
 	// Settings declares the values that a project must supply in its
 	// acs.yaml: a setting name, and a one-line description of it. See
 	// [SettingNamePattern].
@@ -167,7 +170,7 @@ type Profile struct {
 
 	// origin maps a document entry that [recordOrigin] tracks — a
 	// top-level scalar, "agents.NAME", "resources.NAME", "task_types.NAME",
-	// "triggers.NAME", "actions.NAME", "workflows.WORKFLOW.statuses.STATUS"
+	// "triggers.NAME", "actions.NAME", "limits.NAME", "workflows.WORKFLOW.statuses.STATUS"
 	// or "workflows.WORKFLOW.transitions.TRANSITION" — to the path, among
 	// chain, of the level whose own content last set it. It is used both
 	// to resolve a path inside the profile (a probe, a prompt, an
@@ -208,6 +211,34 @@ type Project struct {
 // the effective list either way.
 type Adopt struct {
 	Restrict Actors `yaml:"restrict"`
+}
+
+// A Limit caps how many tasks may be in a set of statuses at once. Statuses
+// lists the set by workflow name; the statuses of every workflow share the
+// one count.
+type Limit struct {
+	Max      WholeNumber         `yaml:"max"`
+	Statuses map[string][]string `yaml:"statuses"`
+}
+
+// A WholeNumber is a number of a profile that cannot have a fraction. The
+// decoder cuts the fraction off a plain int. A WholeNumber reads each value
+// that is not a whole number as 0, which [Profile.Validate] refuses.
+type WholeNumber int
+
+// UnmarshalYAML implements [yaml.Unmarshaler]. The decoder resolves an alias
+// and a merge key before it calls this method.
+func (n *WholeNumber) UnmarshalYAML(value *yaml.Node) error {
+	if value.Tag != "!!int" {
+		*n = 0
+		return nil
+	}
+	return value.Decode((*int)(n))
+}
+
+// Has reports whether the set of l holds the status of the workflow.
+func (l Limit) Has(workflow, status string) bool {
+	return slices.Contains(l.Statuses[workflow], status)
 }
 
 // An Agent is one agent type. Limit caps how many tasks may count against
@@ -812,6 +843,7 @@ func (p *Profile) Validate() error {
 			add("task_types.%s: workflow %q does not exist", t, w)
 		}
 	}
+	errs = append(errs, p.validateLimits()...)
 	claimed := map[string]string{}
 	for _, name := range slices.Sorted(maps.Keys(p.Workflows)) {
 		w := p.Workflows[name]
@@ -831,6 +863,43 @@ func (p *Profile) Validate() error {
 		}
 	}
 	return errors.Join(errs...)
+}
+
+func (p *Profile) validateLimits() []error {
+	var errs []error
+	for _, name := range slices.Sorted(maps.Keys(p.Limits)) {
+		l := p.Limits[name]
+		add := func(format string, args ...any) {
+			errs = append(errs, fmt.Errorf("limits.%s: "+format, append([]any{name}, args...)...))
+		}
+		if l.Max < 1 {
+			add("max must be a whole number, 1 or more")
+		}
+		named := 0
+		for _, wname := range slices.Sorted(maps.Keys(l.Statuses)) {
+			named += len(l.Statuses[wname])
+			w := p.Workflows[wname]
+			if w == nil {
+				add("workflow %q does not exist", wname)
+				continue
+			}
+			for _, sname := range l.Statuses[wname] {
+				s, ok := w.Statuses[sname]
+				switch {
+				case !ok:
+					add("status %q does not exist in workflow %s", sname, wname)
+				case s.Interrupt != "":
+					add("status %q of workflow %s is an interrupt, and a limit cannot name it", sname, wname)
+				case s.Final:
+					add("status %q of workflow %s is final, and a limit cannot name it", sname, wname)
+				}
+			}
+		}
+		if named == 0 {
+			add("names no status")
+		}
+	}
+	return errs
 }
 
 func (p *Profile) validateWorkflow(name string, w *Workflow) []error {

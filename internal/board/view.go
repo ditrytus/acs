@@ -230,7 +230,7 @@ func (p *Project) TaskView(s *State, t *Task, a *Actor) TaskView {
 		StackedBy:      s.StackedBy(t.ID),
 		After:          append([]string(nil), t.After...),
 		AwaitedBy:      s.AwaitedBy(t.ID),
-		ReturnDeferred: p.ReturnDeferredText(t),
+		ReturnDeferred: p.ReturnDeferredText(s, t),
 		LastNote:       t.LastNote,
 		Links:          t.Links,
 		Labels:         t.Labels,
@@ -707,12 +707,11 @@ func sessionViewsOf(events []eventlog.Event) []SessionView {
 	return out
 }
 
-// ReturnDeferredText says when the deferred return of t will run, or is ""
-// if t has no deferred return.
-func (p *Project) ReturnDeferredText(t *Task) string {
+// ReturnDeferredText says when the deferred return of t will run, in state s,
+// or is "" if t has no deferred return.
+func (p *Project) ReturnDeferredText(s *State, t *Task) string {
 	if t.Deferred == nil {
 		return ""
 	}
-	owner := p.Profile.Workflows[t.Workflow].Statuses[t.ReturnTo].Owner
-	return "returns to " + t.ReturnTo + " when a " + owner + " slot frees"
+	return "returns to " + t.ReturnTo + " " + p.returnsWhen(s, t)
 }

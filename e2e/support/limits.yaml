@@ -1,0 +1,33 @@
+profile: limits
+agents:
+  coordinator: {model: opus, watch: true}
+  developer:   {model: sonnet}
+  reviewer:    {model: sonnet}
+task_types: {feature: delivery}
+triggers:
+  pr-conflict: {probe: triggers/conflict.sh}
+limits:
+  in-flight:
+    max: 1
+    statuses:
+      delivery: [in-development, in-review]
+workflows:
+  delivery:
+    initial: draft
+    statuses:
+      draft:             {category: todo,   owner: human, needs: "Shape it."}
+      new:               {category: todo,   owner: coordinator}
+      in-development:    {category: active, owner: developer, instance: reuse}
+      in-review:         {category: active, owner: reviewer, instance: reuse}
+      human-review:      {category: active, owner: human, needs: "Review the PR.", excerpt: note}
+      awaiting-decision: {category: frozen, interrupt: decision}
+      done:              {category: done,   final: true}
+    transitions:
+      release:   {from: draft, to: new, restrict: human}
+      start:     {from: new, to: in-development, restrict: [coordinator, human], actions: [agent.spawn]}
+      hand-over: {from: in-development, to: in-review, restrict: [developer, human]}
+      present:   {from: in-development, to: human-review, restrict: [developer, human]}
+      send-back: {from: in-review, to: in-development, restrict: [reviewer, human]}
+      pass:      {from: in-review, to: human-review, restrict: [reviewer, human]}
+      conflict:  {from: human-review, to: in-development, on: pr-conflict}
+      accept:    {from: human-review, to: done, restrict: human}

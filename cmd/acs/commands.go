@@ -895,10 +895,14 @@ func runAnswer(dir string, args []string) error {
 	if err != nil {
 		return err
 	}
-	if text := p.ReturnDeferredText(t); text != "" {
-		fmt.Printf("%s: answer recorded; %s\n", t.ID, text)
-	} else {
+	if t.Deferred == nil {
 		fmt.Printf("%s: %s -> %s\n", t.ID, from, t.Status)
+	} else {
+		after, err := p.State()
+		if err != nil {
+			return err
+		}
+		fmt.Printf("%s: answer recorded; %s\n", t.ID, p.ReturnDeferredText(after, t))
 	}
 	printWakeFailures()
 	return afterWrite(p, true)

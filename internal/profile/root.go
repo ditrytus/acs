@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -440,7 +441,8 @@ func (w *Workflow) generatedStatusOrder() []string {
 }
 
 // StatusEntry returns the generated text for one status of one workflow:
-// its owner and the owning agent type's limit, then every transition from
+// its owner, the owning agent type's limit and the named limits that hold the
+// status, then every transition from
 // it — its name, its target, who may do it, its validators and its
 // actions in words, and whether it starts or finds a session — regardless
 // of which role reads the entry, so that every transition of a merged
@@ -468,7 +470,7 @@ func (p *Profile) StatusEntry(wname, sname string) (string, error) {
 	case st.Owner == "":
 		b.WriteString("This status has no owner.\n")
 	default:
-		fmt.Fprintf(&b, "Owner: %s.%s\n", st.Owner, p.limitNote(st.Owner))
+		fmt.Fprintf(&b, "Owner: %s.%s%s\n", st.Owner, p.limitNote(st.Owner), p.namedLimitNotes(wname, sname))
 	}
 
 	trs := w.From(sname)
@@ -492,6 +494,39 @@ func (p *Profile) limitNote(owner string) string {
 		return ""
 	}
 	return fmt.Sprintf(" %s's limit: %d at a time.", owner, *a.Limit)
+}
+
+// namedLimitNotes returns one " limit NAME: N at a time, over ..." sentence
+// for each of [Profile.Limits] that holds the status, or "".
+func (p *Profile) namedLimitNotes(wname, sname string) string {
+	var b strings.Builder
+	for _, name := range slices.Sorted(maps.Keys(p.Limits)) {
+		l := p.Limits[name]
+		if !l.Has(wname, sname) {
+			continue
+		}
+		fmt.Fprintf(&b, " limit %s: %d at a time, over %s.", name, l.Max, l.describeSet())
+	}
+	return b.String()
+}
+
+// describeSet lists the statuses of l, naming each workflow only when there is
+// more than one.
+func (l Limit) describeSet() string {
+	var workflows []string
+	for _, wname := range slices.Sorted(maps.Keys(l.Statuses)) {
+		if len(l.Statuses[wname]) > 0 {
+			workflows = append(workflows, wname)
+		}
+	}
+	if len(workflows) == 1 {
+		return strings.Join(l.Statuses[workflows[0]], ", ")
+	}
+	parts := make([]string, len(workflows))
+	for i, wname := range workflows {
+		parts[i] = wname + ": " + strings.Join(l.Statuses[wname], ", ")
+	}
+	return strings.Join(parts, "; ")
 }
 
 // describeTransition renders one transition of a [Profile.StatusEntry] in
