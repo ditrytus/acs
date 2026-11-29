@@ -401,7 +401,9 @@ A setting reaches the project in two ways:
   settings adds nothing. Before it adds them, `acs` removes any
   `ACS_SETTING_<NAME>` variable that its own process already has.
 - A note or an agent file names the value as `{{setting.NAME}}`, and the
-  composed prompt carries it. See [Prompt composition](prompt-composition.md#project-facts).
+  composed prompt carries it. Each prose file is a template, which can also
+  hold a condition on the facts of the session's task. See
+  [Templates](prompt-composition.md#templates).
 
 `acs check` refuses a project when the profile chain declares a setting and
 `acs.yaml` supplies no value for it. The refusal names the setting, the

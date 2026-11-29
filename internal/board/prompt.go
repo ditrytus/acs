@@ -16,7 +16,7 @@ func (p *Project) Prompt(t *Task) (Composed, error) {
 	if err != nil {
 		return Composed{}, err
 	}
-	c, err := p.compose(role, []profile.StatusRef{ref})
+	c, err := p.compose(role, []profile.StatusRef{ref}, t)
 	if err != nil {
 		return Composed{}, fmt.Errorf("task %s, status %s: %w", t.ID, t.Status, err)
 	}
@@ -31,7 +31,7 @@ func (p *Project) PromptParts(t *Task) ([]ComposedPart, error) {
 	if err != nil {
 		return nil, err
 	}
-	parts, err := p.composeParts(role, []profile.StatusRef{ref})
+	parts, err := p.composeParts(role, []profile.StatusRef{ref}, t)
 	if err != nil {
 		return nil, fmt.Errorf("task %s, status %s: %w", t.ID, t.Status, err)
 	}
@@ -49,7 +49,7 @@ func (p *Project) taskPromptParts(t *Task, agent, spawnStatus string) ([]Compose
 	if role, _, err := p.taskPromptRef(t); err == nil && role == agent {
 		return p.PromptParts(t)
 	}
-	return p.composeParts(agent, p.taskPromptRefs(t, agent, spawnStatus))
+	return p.composeParts(agent, p.taskPromptRefs(t, agent, spawnStatus), t)
 }
 
 // taskPromptRefs returns the status entries of [Project.taskPromptParts].

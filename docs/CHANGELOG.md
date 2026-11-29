@@ -8,6 +8,12 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-11-29) — ACS-329: a prose file is a Go template
+
+Added: a prose file is a Go template. It can hold a condition on the type, a label, the repository or a link of the session's task. `acs prompt --role TYPE --task ID` prints the prompt for a task.
+
+Adopt: run acs check; a prose file that holds a literal {{ other than a placeholder (`{{project.NAME}}` or `{{setting.NAME}}`) must escape it.
+
 ## PLACEHOLDER_VERSION (2026-11-29) — ACS-314: a note belongs to one move of one task
 
 Fixed: on the dashboard, a note typed for a move of one task no longer shows in the note box of another task's move.
