@@ -1039,7 +1039,8 @@ Records one harness hook event — `session-start`, `turn-start`, `stop`,
 `turn-start` records `session.turn-started`, or `session.prompt-queued` when
 the session's turn is in flight. The sixth event, `tool-use`, records no event
 in the log: it writes the session's heartbeat file (see
-[Hooks](agents.md#hooks)). Meant
+[Hooks](agents.md#hooks)). `acs hook` prints
+no stale-prompt notice and no version notice. Meant
 to run from a hook dispatcher's drop-in, never by hand: it always exits
 0, so that a hook never stops or slows the session that calls it, and
 prints nothing in almost every case. The two exceptions: a watching

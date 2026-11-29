@@ -109,17 +109,18 @@ func run(args []string) int {
 }
 
 // versionNoticeExcluded names the commands [runCommand] never prints the
-// version notice after: `acs version` and `acs adopt`, which already tell
-// the caller what it would say, and `acs hook`, which must print nothing
-// on stderr at all.
-var versionNoticeExcluded = map[string]bool{"version": true, "adopt": true, "hook": true}
+// version notice after, because they already tell the caller what it would
+// say.
+var versionNoticeExcluded = map[string]bool{"version": true, "adopt": true}
 
 // runCommand finds the command named args[0], runs it with args[1:], and
 // returns the process exit code: main's own body, pulled out of main so a
 // test can call it without os.Exit ending the test binary. Past the
 // command's own error, it prints this session's stale-prompt notice and
 // its version notice, if either is due — never on stdout, and never a
-// reason to change the exit code it already decided.
+// reason to change the exit code it already decided. After `acs hook` it
+// prints no notice: the harness does not give a hook's stderr to the
+// session, and the session waits while the hook runs.
 func runCommand(dir string, args []string) int {
 	for _, c := range commands {
 		if c.name == args[0] {
@@ -128,9 +129,11 @@ func runCommand(dir string, args []string) int {
 			if message {
 				fmt.Fprintf(os.Stderr, "acs %s: %v\n", c.name, err)
 			}
-			printStalePromptNotice(dir)
-			if !versionNoticeExcluded[c.name] {
-				printVersionNotice(dir)
+			if c.name != "hook" {
+				printStalePromptNotice(dir)
+				if !versionNoticeExcluded[c.name] {
+					printVersionNotice(dir)
+				}
 			}
 			return code
 		}

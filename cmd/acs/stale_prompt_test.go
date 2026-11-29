@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/ditrytus/acs/internal/board"
+	"github.com/ditrytus/acs/internal/eventlog"
 )
 
 // stalePromptCLIProfileYAML is cmd/acs's own copy of the small profile
@@ -325,5 +326,69 @@ func TestRunShowMarksASessionInASharedStatusCurrent(t *testing.T) {
 	})
 	if !strings.Contains(stdout, "), prompt: current") {
 		t.Errorf("stdout = %q, want the developer's session marked current", stdout)
+	}
+}
+
+// runHookCommand runs `acs hook kind` through runCommand with input on
+// standard input, as the harness of the session that
+// [stalePromptCLIProject] set up would, and returns what it wrote to stderr.
+func runHookCommand(t *testing.T, root, kind, input string) string {
+	t.Helper()
+	t.Setenv("CLAUDECODE", "1")
+	t.Setenv("CLAUDE_CODE_SESSION_ID", "s-hook-notice")
+	var code int
+	var stderr string
+	withStdin(t, input, func() {
+		stderr, _ = captureStderr(t, func() error {
+			code = runCommand(root, []string{"hook", kind})
+			return nil
+		})
+	})
+	if code != 0 {
+		t.Fatalf("acs hook %s: exit code = %d, want 0", kind, code)
+	}
+	return stderr
+}
+
+func TestAHookLeavesTheStaleNoticeForTheNextCommand(t *testing.T) {
+	root, profileDir := stalePromptCLIProject(t)
+	writeStaleCLIText(t, filepath.Join(profileDir, "notes", "in-progress", "developer.md"), "note v2, changed\n")
+
+	if stderr := runHookCommand(t, root, "tool-use", `{"tool_name":"Read"}`); stderr != "" {
+		t.Errorf("stderr of the hook = %q, want empty", stderr)
+	}
+
+	stderr, _ := captureStderr(t, func() error {
+		captureStdout(t, func() error {
+			runCommand(root, []string{"whoami"})
+			return nil
+		})
+		return nil
+	})
+	if !strings.Contains(stderr, "your prompt changed since this session started") {
+		t.Errorf("stderr of the next command = %q, want the stale-prompt notice", stderr)
+	}
+}
+
+func TestAHookDecodesTheWholeLogOnlyToWrite(t *testing.T) {
+	root, _ := stalePromptCLIProject(t)
+
+	for _, tc := range []struct {
+		kind, input string
+		want        int64
+	}{
+		{"tool-use", `{"tool_name":"Read"}`, 0},
+		{"turn-start", `{"prompt":"go"}`, 1},
+		{"waiting", `{"notification_type":"permission_prompt","message":"may I?"}`, 1},
+		{"stop", `{"last_assistant_message":"done"}`, 1},
+		{"session-end", `{"reason":"other"}`, 1},
+	} {
+		t.Run(tc.kind, func(t *testing.T) {
+			before := eventlog.Decodes()
+			runHookCommand(t, root, tc.kind, tc.input)
+			if got := eventlog.Decodes() - before; got != tc.want {
+				t.Errorf("acs hook %s decoded the whole log %d times, want %d", tc.kind, got, tc.want)
+			}
+		})
 	}
 }

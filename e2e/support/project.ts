@@ -290,7 +290,7 @@ export class Project {
 
   // recordHook sends a hook event of a harness session of agent on a task,
   // as the harness does. pid is the harness process of the session.
-  private async recordHook(kind: string, event: string, agent: string, task: string, pid: number, extra: object = {}): Promise<void> {
+  private async recordHook(kind: string, event: string, agent: string, task: string, pid: number, extra: object = {}, exported: Record<string, string> = {}): Promise<void> {
     const key = `${agent}-${task}`;
     this.rounds.set(key, (this.rounds.get(key) ?? 0) + (kind === 'session-start' ? 1 : 0));
     const sessionId = this.sessionId(agent, task);
@@ -300,6 +300,7 @@ export class Project {
     const child = spawn('sh', ['-c', 'exec 3<&0; "$@" <&3 3<&- &', 'sh', acsBinary, '-C', this.dir, 'hook', kind], {
       env: {
         ...this.env({ agent, task }),
+        ...exported,
         ACS_BOARD: this.dir,
         ACS_HARNESS_PID: String(pid),
         CLAUDECODE: '1',
@@ -331,9 +332,10 @@ export class Project {
   }
 
   // recordToolUse sends the hook of a tool call of the session of agent on a
-  // task.
-  recordToolUse(agent: string, task: string, tool: string): Promise<void> {
-    return this.recordHook('tool-use', 'PostToolUse', agent, task, 0, { tool_name: tool });
+  // task, with the variables that exported adds to the environment of the
+  // hook.
+  recordToolUse(agent: string, task: string, tool: string, exported: Record<string, string> = {}): Promise<void> {
+    return this.recordHook('tool-use', 'PostToolUse', agent, task, 0, { tool_name: tool }, exported);
   }
 
   // recordSessionEnd sends the hook of the end of the session of agent on a
