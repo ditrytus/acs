@@ -1,4 +1,5 @@
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { appendFile, chmod, copyFile, cp, mkdir, mkdtemp, readFile, realpath, rename, rm, utimes, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -596,21 +597,42 @@ export class Project {
   // dashboardVersion is the version of the binary that serves the dashboard
   // at url, or "not answering" while no process serves it.
   async dashboardVersion(url: string): Promise<string> {
-    try {
-      const response = await fetch(new URL('api/project', url));
-      return ((await response.json()) as { version: string }).version;
-    } catch {
-      return 'not answering';
-    }
+    return (await servedProject(url))?.version ?? 'not answering';
   }
 
   private get ownBinary(): string {
     return join(this.dir, 'acs-own');
   }
 
+  // takeFreeDefaultPort renames the project until the port that acs derives
+  // from its name is free, so that a scenario can serve on it beside other
+  // runs of the suite. It returns the new name.
+  async takeFreeDefaultPort(): Promise<string> {
+    const file = join(this.dir, 'acs.yaml');
+    const config = await readFile(file, 'utf8');
+    for (let attempt = 0; attempt < 20; attempt++) {
+      const name = `${projectName}-${randomUUID().slice(0, 8)}`;
+      const renamed = config.replace(`name: ${projectName}`, `name: ${name}`);
+      if (renamed === config) throw new Error(`acs.yaml has no text name: ${projectName}`);
+      await writeFile(file, renamed);
+      const { stdout } = await this.acs('dashboard', '--url');
+      if (await isFree(Number(new URL(stdout.trim()).port))) return name;
+    }
+    throw new Error('no project name gave a free default port');
+  }
+
+  // startDashboardOnDefaultPort serves the project with no port given.
+  async startDashboardOnDefaultPort(): Promise<string> {
+    return this.spawnDashboard(acsBinary, '--no-reexec');
+  }
+
   private async serve(binary: string, port: number | undefined, ...flags: string[]): Promise<string> {
     port ??= await freePort();
-    const child = spawn(binary, ['-C', this.dir, 'dashboard', '--port', String(port), ...flags], {
+    return this.spawnDashboard(binary, '--port', String(port), ...flags);
+  }
+
+  private async spawnDashboard(binary: string, ...flags: string[]): Promise<string> {
+    const child = spawn(binary, ['-C', this.dir, 'dashboard', ...flags], {
       env: this.env(),
       stdio: ['ignore', 'pipe', 'ignore'],
     });
@@ -640,6 +662,25 @@ export class Project {
     for (const child of this.processes) child.kill('SIGKILL');
     await rm(this.dir, { recursive: true, force: true });
   }
+}
+
+// servedProject is the project that the dashboard at url serves, or undefined
+// when none answers.
+export async function servedProject(url: string): Promise<{ name: string; version: string } | undefined> {
+  try {
+    const response = await fetch(new URL('api/project', url));
+    return (await response.json()) as { name: string; version: string };
+  } catch {
+    return undefined;
+  }
+}
+
+function isFree(port: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const server = createServer();
+    server.once('error', () => resolve(false));
+    server.listen(port, '127.0.0.1', () => server.close(() => resolve(true)));
+  });
 }
 
 function freePort(): Promise<number> {
