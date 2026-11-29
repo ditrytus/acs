@@ -75,7 +75,7 @@ func (s *Server) taskListAnswer(w http.ResponseWriter, r *http.Request) (any, in
 			answer := taskChanges{Tasks: []taskListItem{}, Gone: []string{}}
 			sent := make(map[string]string, len(changed))
 			for _, id := range changed {
-				item, shown, err := newTaskListItem(p, st, st.Tasks[id], filters)
+				item, shown, err := s.newTaskListItem(st, st.Tasks[id], filters)
 				if err != nil {
 					return nil, http.StatusBadRequest, err
 				}
@@ -94,12 +94,11 @@ func (s *Server) taskListAnswer(w http.ResponseWriter, r *http.Request) (any, in
 	items := make([]taskListItem, 0, len(st.Order))
 	facts := make(map[string]string, len(st.Order))
 	for _, id := range st.Order {
-		item, shown, err := newTaskListItem(p, st, st.Tasks[id], filters)
+		item, shown, err := s.newTaskListItem(st, st.Tasks[id], filters)
 		if err != nil {
 			return nil, http.StatusBadRequest, err
 		}
 		facts[id] = item.OutsideFacts()
-		s.hub.markGone(item.Sessions)
 		if shown {
 			items = append(items, item)
 		}
@@ -113,8 +112,8 @@ func (s *Server) taskListAnswer(w http.ResponseWriter, r *http.Request) (any, in
 }
 
 // newTaskListItem returns the list entry of t, and whether it matches filters.
-func newTaskListItem(p *board.Project, st *board.State, t *board.Task, filters []board.WhereFilter) (taskListItem, bool, error) {
-	v := p.TaskView(st, t, nil)
+func (s *Server) newTaskListItem(st *board.State, t *board.Task, filters []board.WhereFilter) (taskListItem, bool, error) {
+	v := s.taskView(st, t, nil)
 	v.Body, v.History = "", nil
 	shown, err := board.MatchesAllWhere(filters, v)
 	return taskListItem{

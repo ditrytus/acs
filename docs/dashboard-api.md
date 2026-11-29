@@ -65,7 +65,7 @@ Besides `X-Acs-Sequence` (see [Read endpoints](#read-endpoints)), the answer has
 `GET /api/tasks?since=N` asks for what changed since an earlier answer, where `N` is the `X-Acs-Sequence` of that answer. Send its `X-Acs-Epoch` too, as `&epoch=E`. The answer is an object, not a list:
 
 - `full`: true when `tasks` is the whole list, which replaces what the client has.
-- `tasks`: entries of the same shape as in the whole list. With `full` false, it holds each task that has an event after `N`. It also holds each task that changed with no event of its own after the answer that gave `N`. Such a change is a new heartbeat, a task that turned stale, a prompt that is not current, or a field that comes from a different task, for example `blocks` or `waits_for`.
+- `tasks`: entries of the same shape as in the whole list. With `full` false, it holds each task that has an event after `N`. It also holds each task that changed with no event of its own after the answer that gave `N`. Such a change is a new heartbeat, a session process that is gone, a task that turned stale, a prompt that is not current, or a field that comes from a different task, for example `blocks` or `waits_for`.
 - `gone`: the IDs of changed tasks that the filters of the query leave out. The client removes them. It is empty when `full` is true.
 
 A client sends the same filters on each read, and replaces each task it gets, by ID. A task can come again although it did not change: after a change with no event, each read with the same `since` holds the task, until a new event gives a higher sequence. A change to a prose file reaches this answer up to 10 seconds late.

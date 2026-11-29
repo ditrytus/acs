@@ -33,6 +33,19 @@ When("the developer's session of {string} reports that it used a tool", async ({
   await world.project.recordToolUse('developer', world.tasks.get(title)!, 'Read');
 });
 
+When("the developer's process dies", async ({ world }) => {
+  await world.project.killProcess(Number(world.noted.get('developer pid')));
+});
+
+Then('what changed since its list soon holds {string} with its process gone', async ({ world }, title: string) => {
+  await expect
+    .poll(async () => {
+      const response = await read(world, `/api/tasks?since=${world.noted.get('since')}`);
+      return ((await response.json()) as Answer).tasks;
+    })
+    .toEqual([expect.objectContaining({ title, sessions: [expect.objectContaining({ process_gone: true })] })]);
+});
+
 When('the dashboard restarts', async ({ world }) => {
   await world.restartDashboard();
 });

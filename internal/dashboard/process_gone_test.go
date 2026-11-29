@@ -2,7 +2,10 @@ package dashboard
 
 import (
 	"bytes"
+	"net"
 	"os"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -137,4 +140,36 @@ func TestHubChecksTheSessionsOfAReplacedLog(t *testing.T) {
 	if processes.looked[4343] == 0 {
 		t.Error("the hub did not look up the session of the replaced log")
 	}
+}
+
+// TestSinceHoldsATaskWhoseSessionProcessDied covers the list of changes: a
+// death is a change of the task, with no event of it.
+func TestSinceHoldsATaskWhoseSessionProcessDied(t *testing.T) {
+	p, _, id := fixture(t)
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	s, err := newServer(p, ln)
+	if err != nil {
+		t.Fatal(err)
+	}
+	processes := fakeProcessesOf(s.hub)
+	startSession(t, p, id, "sess-since", 4242)
+	s.hub.tick()
+	reader := readList(t, s)
+	reader.poll(t, s)
+
+	processes.dead[4242] = true
+	s.hub.tick()
+	b := reader.poll(t, s)
+
+	if got := b.ids(t); !slices.Equal(got, []string{id}) {
+		t.Fatalf("changed tasks after the death = %v, want %v", got, []string{id})
+	}
+	if got := compact(t, b.Tasks[0]); !strings.Contains(got, `"process_gone":true`) {
+		t.Errorf("the task does not say its process is gone: %s", got)
+	}
+	reader.checkMatchesFull(t, s, "after the death")
 }
