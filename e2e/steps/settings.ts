@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { expect } from '@playwright/test';
 import { Given, When, Then } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
+import { servedProject } from '../support/project.ts';
 import { checkOutcome } from './check.ts';
 import { promptOutcome } from './prompt.ts';
 
@@ -110,17 +111,6 @@ Then('the output names the agent file and the setting', async ({ world }) => {
 const addressKey = 'dashboard address';
 const nameKey = 'project name';
 
-// dashboardName is the name of the project whose dashboard answers at address,
-// or undefined when none does.
-async function dashboardName(address: string): Promise<string | undefined> {
-  try {
-    const response = await fetch(new URL('api/project', address));
-    return ((await response.json()) as { name: string }).name;
-  } catch {
-    return undefined;
-  }
-}
-
 When('the human asks for the dashboard\'s address', async ({ world }) => {
   world.noted.set(nameKey, await world.project.takeFreeDefaultPort());
   const { stdout } = await world.project.acs('dashboard', '--url');
@@ -136,9 +126,9 @@ Then('the command prints one address on the local machine', async ({ world }) =>
 });
 
 Then('no dashboard runs for the project', async ({ world }) => {
-  expect(await dashboardName(world.noted.get(addressKey)!.trim())).not.toBe(world.noted.get(nameKey));
+  expect((await servedProject(world.noted.get(addressKey)!.trim()))?.name).not.toBe(world.noted.get(nameKey));
 });
 
 Then('the dashboard answers at the printed address', async ({ world }) => {
-  expect(await dashboardName(world.noted.get(addressKey)!.trim())).toBe(world.noted.get(nameKey));
+  expect((await servedProject(world.noted.get(addressKey)!.trim()))?.name).toBe(world.noted.get(nameKey));
 });

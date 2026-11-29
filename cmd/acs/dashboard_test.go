@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"net"
 	"strings"
 	"testing"
 
@@ -67,6 +68,22 @@ func TestRunDashboardURLPrintsTheAddress(t *testing.T) {
 		if err != nil || got != tc.want {
 			t.Errorf("runDashboard(%v) printed %q, err %v; want %q", tc.args, got, err, tc.want)
 		}
+	}
+}
+
+// TestRunDashboardURLAnswersWhileThePortIsTaken checks that `--url` binds no
+// port: it prints the default address while another listener holds the port.
+func TestRunDashboardURLAnswersWhileThePortIsTaken(t *testing.T) {
+	p, root, _ := outputFixture(t)
+	port := dashboard.DefaultPort(p.Config.Name)
+	// A failure to listen means that another process holds the port already.
+	if ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port)); err == nil {
+		t.Cleanup(func() { _ = ln.Close() })
+	}
+
+	got, err := captureStdout(t, func() error { return runDashboard(root, []string{"--url"}) })
+	if want := dashboard.Address(port) + "\n"; err != nil || got != want {
+		t.Errorf("--url printed %q, err %v; want %q", got, err, want)
 	}
 }
 

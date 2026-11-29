@@ -84,7 +84,7 @@ func runUp(dir string, args []string) error {
 func dashboardAnswers(ctx context.Context, name string, port int) bool {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("http://127.0.0.1:%d/api/project", port), nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, dashboard.Address(port)+"/api/project", nil)
 	if err != nil {
 		return false
 	}

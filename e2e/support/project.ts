@@ -597,12 +597,7 @@ export class Project {
   // dashboardVersion is the version of the binary that serves the dashboard
   // at url, or "not answering" while no process serves it.
   async dashboardVersion(url: string): Promise<string> {
-    try {
-      const response = await fetch(new URL('api/project', url));
-      return ((await response.json()) as { version: string }).version;
-    } catch {
-      return 'not answering';
-    }
+    return (await servedProject(url))?.version ?? 'not answering';
   }
 
   private get ownBinary(): string {
@@ -617,7 +612,9 @@ export class Project {
     const config = await readFile(file, 'utf8');
     for (let attempt = 0; attempt < 20; attempt++) {
       const name = `${projectName}-${randomUUID().slice(0, 8)}`;
-      await writeFile(file, config.replace(`name: ${projectName}`, `name: ${name}`));
+      const renamed = config.replace(`name: ${projectName}`, `name: ${name}`);
+      if (renamed === config) throw new Error(`acs.yaml has no text name: ${projectName}`);
+      await writeFile(file, renamed);
       const { stdout } = await this.acs('dashboard', '--url');
       if (await isFree(Number(new URL(stdout.trim()).port))) return name;
     }
@@ -664,6 +661,17 @@ export class Project {
     this.dashboardProcess?.kill();
     for (const child of this.processes) child.kill('SIGKILL');
     await rm(this.dir, { recursive: true, force: true });
+  }
+}
+
+// servedProject is the project that the dashboard at url serves, or undefined
+// when none answers.
+export async function servedProject(url: string): Promise<{ name: string; version: string } | undefined> {
+  try {
+    const response = await fetch(new URL('api/project', url));
+    return (await response.json()) as { name: string; version: string };
+  } catch {
+    return undefined;
   }
 }
 
