@@ -12,7 +12,7 @@ changed.
 
 Changed: a session that waits for a permission, a plan approval or an answer to its own question shows within a second, not after 6 to 12, and the line says which and for which tool. A second report of a wait writes nothing when the session had no other event and used no tool in between. A tool use of the session also ends the task's waiting mark.
 
-Adopt: run acs hooks install once on the machine. The harness must also run its hook dispatcher for `PermissionRequest`: register it in the harness settings, as the other events are, if it is not there.
+Adopt: run acs hooks install once on the machine. The harness must also run its hook dispatcher for `PermissionRequest`: register it in the harness settings, as the other events are, if it is not there (the entry is in [Sessions waiting for input](agents.md#sessions-waiting-for-input)).
 
 ## PLACEHOLDER_VERSION (2026-11-29) — ACS-296: the dashboard's list of tasks can be asked for only what changed since a sequence
 

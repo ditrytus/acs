@@ -21,9 +21,9 @@ type NeedsYouView struct {
 // A WaitingView is one active task whose most recent session reported that
 // it waits for a human in its own window — a permission prompt, for
 // example — and has reported nothing and used no tool since: see
-// [Project.Waits]. This is not the same as [UnwatchedView]: here a wait is armed and live, but it
-// blocks in a window of its own that the board cannot reach; the human must
-// go to that window, not to the board, to clear it.
+// [Project.Waits]. This is not the same as [UnwatchedView]: here a wait is
+// armed and live, but it blocks in a window of its own that the board cannot
+// reach; the human must go to that window, not to the board, to clear it.
 type WaitingView struct {
 	ID      string    `json:"id"`
 	Title   string    `json:"title"`

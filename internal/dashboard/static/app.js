@@ -1556,7 +1556,8 @@ function renderChip(task, status, opts = {}) {
 
 // sessionLineText is the wording one session's own line reads, on the chip
 // and in the task tab alike: "<agent> · <state>", and " ×N" after it for a
-// line that groups N sessions.
+// line that groups N sessions. waits, when given, takes the place of the
+// state: the words for what the session waits for.
 function sessionLineText(line, waits) {
   const text = `${line.agent} · ${waits || SESSION_LABEL[line.state] || line.state}`;
   return line.count ? `${text} \u00d7${line.count}` : text;

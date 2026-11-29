@@ -669,15 +669,15 @@ type Task struct {
 	// as the renamed workflow.
 	recordedWorkflow string
 
-	// WaitingSince is when a session on this task last reported that it
-	// waits for a human in its own window, zero if nothing does now.
-	// WaitingAgent is the actor of that session.waiting event, and
-	// WaitingMessage is the [SessionWaiting.Text] of that event, WaitingWords
-	// its [SessionWaiting.Waits], and WaitingSession the ID of the session. A
-	// later session.stopped, session.ended, or any other event from
-	// WaitingAgent on this task clears all three, because it proves the
-	// session is not stuck silently anymore; so does any move of the task
-	// itself, whoever moves it.
+	// WaitingSince is the time of the last report that a session on this task
+	// waits for a human in its own window, zero if no report stands. It does
+	// not say that the session still waits: a tool use leaves it set. Use
+	// [Project.Waits] for that. WaitingAgent is the actor of that
+	// session.waiting event, WaitingMessage its [SessionWaiting.Text],
+	// WaitingWords its [SessionWaiting.Waits], and WaitingSession the ID of
+	// the session. A later session.stopped, session.ended, or any other event
+	// from WaitingAgent on this task clears all five, a queued prompt
+	// excepted; so does any move of the task itself, whoever moves it.
 	WaitingSince   time.Time
 	WaitingAgent   string
 	WaitingMessage string
@@ -763,8 +763,8 @@ func (t *Task) StayOrdinalOnMove(to, transition string) int {
 	return t.StayCount
 }
 
-// clearWaiting resets the task's WaitingSince, WaitingAgent and
-// WaitingMessage: the task is no longer known to wait for a human.
+// clearWaiting drops the report of a wait, [Task.WaitingSince] and the fields
+// that go with it: the task is no longer known to wait for a human.
 func (t *Task) clearWaiting() {
 	t.WaitingSince, t.WaitingAgent, t.WaitingMessage = time.Time{}, "", ""
 	t.WaitingWords, t.WaitingSession = "", ""

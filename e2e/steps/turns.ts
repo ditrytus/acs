@@ -113,6 +113,10 @@ Then("the task's history says that the developer waits for the approval of its p
   expect(await history(world)).toContain(`developer waits for the approval of its plan on **${world.current}**`);
 });
 
+Then("the task's history says that the developer waits for an answer to its question", async ({ world }) => {
+  expect(await history(world)).toContain(`developer waits for an answer to its question on **${world.current}**`);
+});
+
 Then("the task's history holds one waiting line for the developer", async ({ world }) => {
   const lines = (await world.project.summaries(world.current)).filter((line) => line.includes('developer waits'));
   expect(lines).toEqual([expect.stringContaining('waits for a permission to use Bash')]);

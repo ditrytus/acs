@@ -550,7 +550,7 @@ already reports every ordinary end of a turn.
 Claude Code reports a wait in two ways. Its `PermissionRequest` hook runs
 as soon as a dialog opens, and `acs hook permission-request` records the
 tool and the kind of the wait. The line of `acs log` and of the dashboard
-then names both:
+then says what the session waits for:
 
 | Tool of the dialog | `kind` | The line says |
 |---|---|---|
@@ -563,14 +563,29 @@ records the text of the notification. For a dialog that runs no
 `PermissionRequest` hook, this is the only report. Its line has no kind
 and no tool, and says "waits for input".
 
-One dialog gives one line: a waiting hook writes nothing when the latest
-event of the session is already `session.waiting` and the session used no
-tool after it. A queued prompt is such an event, so it lets the next wait
-be written.
+So that one dialog gives one line, neither `acs hook waiting` nor `acs
+hook permission-request` writes anything when the latest event of the
+session is already `session.waiting` and the session used no tool after it.
+A queued prompt counts as an event of the session, so the next of the two
+hooks after it writes a line.
+
+This has two limits. After a denial, a second dialog with no event or tool
+use before it writes nothing, and the first line keeps its tool. A tool
+that runs while the dialog is open, in parallel or in a subagent (which
+shares the session ID), counts as a tool use of the session: it ends the
+mark, and the late notification then writes a second line.
 
 The hook runs only if the harness runs it. A dispatcher that the harness
 calls once for each event must be registered for `PermissionRequest` too;
-`acs hooks status` reports the drop-in script, not that registration.
+`acs hooks status` reports the drop-in script, not that registration. For
+Claude Code with such a dispatcher, the entry under `hooks` in
+`~/.claude/settings.json` is, with the path of your dispatcher:
+
+```json
+"PermissionRequest": [
+  { "hooks": [ { "type": "command", "command": "~/.claude/scripts/hooks/dispatch.sh PermissionRequest" } ] }
+]
+```
 
 `acs show` says what such a task's session waits for and since when, the
 board's Active table marks it, and the dashboard lists it under "Needs

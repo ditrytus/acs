@@ -50,6 +50,9 @@ Feature: a prompt submitted during a turn is queued, not a turn
     Given a task "Busy" in in-development with a developer session that has started a turn and not stopped
     When the developer's session reports a permission request for the tool "ExitPlanMode"
     Then the task's history says that the developer waits for the approval of its plan
+    And the developer's session then used a tool
+    When the developer's session reports a permission request for the tool "AskUserQuestion"
+    Then the task's history says that the developer waits for an answer to its question
 
   Scenario: the late notification of the same dialog adds no second line
     Given a task "Busy" in in-development with a developer session that has started a turn and not stopped
