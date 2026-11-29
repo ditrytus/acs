@@ -27,7 +27,7 @@ export function formatAge(ms) {
 }
 
 const lastSign = (s) =>
-  Math.max(...[s.last_activity, s.state_since, s.started].map((time) => Date.parse(time) || 0));
+  Math.max(...[s.last_activity, s.in_tool_since, s.state_since, s.started].map((time) => Date.parse(time) || 0));
 
 function kindOf(s, now) {
   if (s.process_gone) return "gone";

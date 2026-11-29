@@ -15,7 +15,7 @@ The new page has a list of tasks, with a column on its left that holds only the 
 - Line 1: the task's emoji, ID, title and status, and the mark of one session with its agent.
 - Line 2: the first line of the last note that is not empty, without its markdown marks, the owner of the status (`you` for the human, whose status also has its own colour until the task is done), and the age of that session's last sign of life.
 
-The row shows the session of the status's owner. With none, it shows the session with the youngest sign of life. A session that is `closed` or `ended` does not count, and a task with no session has no mark. The sign of life is the latest of the session's start, its last change of state and its last tool use.
+The row shows the session of the status's owner. With none, it shows the session with the youngest sign of life. A session that is `closed` or `ended` does not count, and a task with no session has no mark. The sign of life is the latest of the session's start, its last change of state, its last tool use and the start of the tool that it runs now.
 
 - Moving bars, `12s ago`: the session is in a turn and its sign is younger than 90 seconds.
 - A dashed `?`, `no sign for 10m`: the session is in a turn and its sign is older.
