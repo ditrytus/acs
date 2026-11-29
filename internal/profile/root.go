@@ -81,21 +81,45 @@ func builtinRel(path string) string {
 // file is also a wiki page, or an Agent Skill's own SKILL.md, and neither
 // format's frontmatter belongs in a composed prompt.
 func ReadProse(path string) (string, error) {
+	text, _, err := ReadProseAt(path)
+	return text, err
+}
+
+// ReadProseAt is [ReadProse] with skipped, the number of lines that the
+// frontmatter takes from the head of the file: line N of text is line
+// N+skipped of the file.
+func ReadProseAt(path string) (text string, skipped int, err error) {
 	var data []byte
-	var err error
 	if isBuiltinPath(path) {
 		data, err = fs.ReadFile(rootFS, builtinRel(path))
 	} else {
 		data, err = os.ReadFile(path)
 	}
 	if err != nil {
+		return "", 0, err
+	}
+	text, err = frontmatter.Strip(string(data))
+	if err != nil {
+		return "", 0, fmt.Errorf("%s: %w", displayPath(path), err)
+	}
+	return text, strings.Count(string(data), "\n") - strings.Count(text, "\n"), nil
+}
+
+// A Renderer turns the text of one prose file into the text that a prompt
+// takes. skipped is the number of lines of the file ahead of text.
+type Renderer func(file string, skipped int, text string) (string, error)
+
+// renderFile reads the prose file at path, refuses an unfilled marker, and
+// renders the text with render.
+func renderFile(path string, render Renderer) (string, error) {
+	text, skipped, err := ReadProseAt(path)
+	if err != nil {
 		return "", err
 	}
-	text, err := frontmatter.Strip(string(data))
-	if err != nil {
-		return "", fmt.Errorf("%s: %w", displayPath(path), err)
+	if err := checkFilled(path, text); err != nil {
+		return "", err
 	}
-	return text, nil
+	return render(displayPath(path), skipped, text)
 }
 
 // displayPath returns path in a form fit for an error message a human
@@ -230,7 +254,8 @@ func rootNamedProse(name string) (string, error) {
 //     The root is one of these levels for a type that root.yaml declares.
 //
 // A level whose agent entry sets prompt_mode: replace removes all the parts
-// before its own file.
+// before its own file. render renders each file, and a file that renders to
+// blank text takes no place in the result.
 //
 // Every level's own file is optional, and silently skipped if it is not
 // there, except: a level whose own entry sets an explicit prompt: path,
@@ -238,18 +263,26 @@ func rootNamedProse(name string) (string, error) {
 // that declares name, the one [Profile.AgentPromptPath] resolves, whose
 // file must exist, the same rule [Profile.ActivityPath]'s sibling, d05,
 // gives the agent prose today.
-func (p *Profile) AgentProse(name string) (string, error) {
+func (p *Profile) AgentProse(name string, render Renderer) (string, error) {
 	kind, err := p.AgentKind(name)
 	if err != nil {
 		return "", err
 	}
 	var parts []string
+	add := func(text string) {
+		if strings.TrimSpace(text) != "" {
+			parts = append(parts, text)
+		}
+	}
 	if kind != promptkind.Coordinator {
 		base, err := rootKindBase(kind)
 		if err != nil {
 			return "", err
 		}
-		parts = []string{base}
+		if base, err = render("the base prose of "+string(kind), 0, base); err != nil {
+			return "", err
+		}
+		add(base)
 	}
 
 	levels := p.agentLevelRefs(name)
@@ -260,8 +293,11 @@ func (p *Profile) AgentProse(name string) (string, error) {
 			return "", err
 		}
 		if named != "" {
-			parts = append(parts, named)
+			if named, err = render(filepath.Join(rootChainPath, "agents", name+".md"), 0, named); err != nil {
+				return "", err
+			}
 		}
+		add(named)
 	}
 	for i, lvl := range levels {
 		last := i == len(levels)-1
@@ -271,22 +307,20 @@ func (p *Profile) AgentProse(name string) (string, error) {
 			ref = filepath.Join("agents", name+".md")
 		}
 		path := resolveInDir(lvl.dir, ref)
-		text, err := ReadProse(path)
+		text, err := renderFile(path, render)
 		switch {
 		case err == nil:
 		case !last && !explicit && errors.Is(err, os.ErrNotExist):
 			continue
-		default:
+		case errors.Is(err, os.ErrNotExist):
 			return "", fmt.Errorf("agent prose for %s: %w", name, err)
-		}
-		if err := checkFilled(path, text); err != nil {
+		default:
 			return "", err
 		}
 		if lvl.mode == PromptModeReplace {
-			parts = []string{text}
-		} else {
-			parts = append(parts, text)
+			parts = nil
 		}
+		add(text)
 	}
 	return strings.Join(parts, "\n\n"), nil
 }
@@ -540,9 +574,17 @@ func describeAction(act string) string {
 // nearest chain level, leaf to root, that has one; or, if role is the
 // status's own owner and no chain level has one, the status's own
 // activity prose (see [Profile.ActivityPath]) — today's
-// activities/<status>/SKILL.md stays valid as the owner's note. ok is
-// false if neither exists.
-func (p *Profile) Note(wname, sname, role string) (text string, ok bool, err error) {
+// activities/<status>/SKILL.md stays valid as the owner's note. render
+// renders the file. ok is false if neither exists, or the file renders to
+// blank text.
+func (p *Profile) Note(wname, sname, role string, render Renderer) (text string, ok bool, err error) {
+	found := func(path string) (string, bool, error) {
+		text, err := renderFile(path, render)
+		if err != nil || strings.TrimSpace(text) == "" {
+			return "", false, err
+		}
+		return text, true, nil
+	}
 	w, exists := p.Workflows[wname]
 	if !exists || w == nil {
 		return "", false, fmt.Errorf("workflow %q does not exist", wname)
@@ -557,14 +599,7 @@ func (p *Profile) Note(wname, sname, role string) (text string, ok bool, err err
 		dir := profileDir(p.levels[i].path)
 		path := resolveInDir(dir, ref)
 		if ProseExists(path) {
-			text, err := ReadProse(path)
-			if err != nil {
-				return "", false, err
-			}
-			if err := checkFilled(path, text); err != nil {
-				return "", false, err
-			}
-			return text, true, nil
+			return found(path)
 		}
 	}
 
@@ -578,12 +613,5 @@ func (p *Profile) Note(wname, sname, role string) (text string, ok bool, err err
 		}
 		return "", false, nil
 	}
-	text, err = ReadProse(actPath)
-	if err != nil {
-		return "", false, err
-	}
-	if err := checkFilled(actPath, text); err != nil {
-		return "", false, err
-	}
-	return text, true, nil
+	return found(actPath)
 }

@@ -45,7 +45,7 @@ func init() {
 		{"edit", "ID [--title T] [--body B | --body-file F] [--blocked-by IDS | --add-blocker ID | --remove-blocker ID] [--after IDS | --add-after ID | --remove-after ID] [--stacked-on ID | --unstack] [--priority N] [--label NAME=VALUE] [--unlabel NAME]", "Change the title, the body, the blockers, the base task, the priority or the labels of a task", runEdit},
 		{"list", "[-o table|yaml|json|csv|mermaid] [--full] [--all] [--label NAME=VALUE]", "Show all the tasks and their statuses", runList},
 		{"show", "ID [-o text|yaml|json] [--history-full] [--sections LIST] [--color auto|always|never]", "Show one task and the transitions that you can do", runShow},
-		{"prompt", "ID | --role TYPE [--status S]", "Print the composed prompt of a task's owner, or of a role", runPrompt},
+		{"prompt", "ID | --role TYPE [--status S] [--task ID]", "Print the composed prompt of a task's owner, or of a role", runPrompt},
 		{"spawn", "ID [--cwd DIR] [--permission-mode MODE]", "Start, or reuse, the session that owns a task's current status", runSpawn},
 		{"start", "TYPE [--permission-mode MODE] [--force-new] [--handoff-timeout DURATION]", "Start the coordinator, or another project-scope agent type, from the composed prompt (a human only)", runStart},
 		{"up", "[--dry-run] [--no-dashboard] [--no-otel]", "Bring back every session of the project that acs did not close, the dashboard and, when an OTLP endpoint is set, the trace exporter, after a restart (a human only)", runUp},

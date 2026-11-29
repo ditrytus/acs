@@ -12,6 +12,22 @@ changed.
 
 Changed: a command that writes reads the log fewer times. `note`, `assume`, `link`, `approve`, `ack` and `reject` read it once, not four or more times. `create`, `edit`, `ask`, `answer` and `move` still read it more than once. `acs note` on a long log takes about a quarter of the time.
 
+## PLACEHOLDER_VERSION (2026-11-29) — ACS-329: a prose file is a Go template
+
+Added: a prose file is a Go template. It can hold a condition on the type, a label, the repository or a link of the session's task. `acs prompt --role TYPE --task ID` prints the prompt for a task.
+
+Adopt: run acs check; a prose file that holds a literal {{ other than a placeholder (`{{project.NAME}}` or `{{setting.NAME}}`) must escape it.
+
+## PLACEHOLDER_VERSION (2026-11-29) — ACS-314: a note belongs to one move of one task
+
+Fixed: on the dashboard, a note typed for a move of one task no longer shows in the note box of another task's move.
+
+Fixed: on the dashboard, a move under "Needs you" that needs a note opens its note box; it no longer sends at once with no note.
+
+Changed: on the dashboard, the moves of a task under "Needs you" follow the order and the colours of the profile, as in the task tab.
+
+Changed: on the dashboard, an unsent note of a move is dropped when its task changes status, so it cannot come back in a later round.
+
 Adopt: nothing.
 
 ## PLACEHOLDER_VERSION (2026-11-29) — ACS-311: the dashboard's server opens a task's file link with the system's default application

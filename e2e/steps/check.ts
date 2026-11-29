@@ -13,7 +13,7 @@ export function checkOutcome(world: World): CliOutcome {
   return outcomes.get(world)!;
 }
 
-async function writeProse(world: World, path: string, text: string): Promise<void> {
+export async function writeProse(world: World, path: string, text: string): Promise<void> {
   const file = join(world.project.dir, path);
   await mkdir(join(file, '..'), { recursive: true });
   await writeFile(file, `${text}\n`);

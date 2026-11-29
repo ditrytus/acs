@@ -157,19 +157,66 @@ covers every source above, the built-in root's own files and the harness
 section included, so a composed prompt never carries one; a `---` that is
 not a file's first line, a horizontal rule in the body, is left alone.
 
-## Project facts
+## Templates
 
-A composed prompt is deterministic. Where its prose needs a project fact,
-such as the project's own name, it names a placeholder,
-`{{project.name}}`, and the generator fills it in. A placeholder the
-generator does not know is an error that names it, not a token a session
-would see unfilled.
+Each text of a composed prompt is a Go
+[`text/template`](https://pkg.go.dev/text/template): the prose files of the
+agent types, the notes of a status, the harness section and the rules. It is
+parsed and executed on its own, so a condition opens and closes in one file.
+A generated entry is not a template, because it quotes strings of the
+profile, such as a check command; only `{{project.NAME}}` and
+`{{setting.NAME}}` are filled in it. A template has the whole language and
+these names:
 
-A note or an agent file names a [setting](profile-reference.md#settings)
-as `{{setting.NAME}}`, for example `{{setting.review_team}}`, and the
-composed prompt carries the value that `acs.yaml` supplies. A reference to
-a setting that the project does not supply is an error that names the prose
-file and the setting.
+| In the text | Gives |
+|---|---|
+| `{{project.name}}`, `{{project.prefix}}`, `{{project.root}}` | the name, the prefix and the root of the project |
+| `{{setting.NAME}}` | the value of the [setting](profile-reference.md#settings) |
+| `{{task.id}}`, `{{task.type}}`, `{{task.workflow}}`, `{{task.repo}}` | the facts of the session's task; `task.repo` is the name of the repository that the engine uses for the task, empty for the project's own `workdir` |
+| `{{label "NAME"}}` | the value of that label of the task, or the empty text |
+| `{{link "KIND"}}` | the link of that kind of the task, or the empty text |
+
+For example, this paragraph reaches only a session whose task has the label
+`repo`:
+
+```
+{{if label "repo"}}
+This task works in the repository {{task.repo}}. Open its pull request there.
+{{end}}
+```
+
+A line that holds only an action stays as an empty line. Write `{{-` or
+`-}}` to remove the white space before or after an action. An agent file or
+a note that is blank after execution adds nothing to the prompt.
+
+A template gets no data. The dot, `.`, and `$` have a value only in the
+block of a `with` or a `range` (the dot), and in a named template that each
+call gives a value. A read in any other place, such as `{{.}}`, refuses the
+composition.
+
+A prompt is composed for a role, a status and a task. A project session,
+such as the coordinator's, has no task: each `task` fact, each `label` and
+each `link` gives the empty text. `acs prompt --role TYPE --task ID` prints
+the prompt for a task.
+
+The output is deterministic: no function reads the time, the environment or
+a file.
+
+A text that does not parse, or that fails when it is executed, refuses the
+composition, and the error names the file and the line. A setting that the
+project does not supply also refuses it; that error names the setting and the
+prose files that use it. `acs check` parses each prose file of the project and
+its
+libraries, and executes it with no task. Thus it does not execute the text
+inside a condition that is false with no task, such as
+`{{if label "repo"}}`. An error there, such as a setting with no value, can
+pass the check and show only when a prompt is composed for a task.
+
+A literal `{{` in prose must be written as a template action, for example
+`{{"{{"}}`.
+
+A change of a fact, such as a new label, changes the prompt of the task's
+sessions only when it changes the text. See [Stale prompts](#stale-prompts).
 
 ## Worked example
 
@@ -200,8 +247,8 @@ the `in-progress` entry.
 
 ## Stale prompts
 
-A binary install, a profile change or a prose edit can leave a running
-session's own composed prompt out of date. A session started through
+A binary install, a profile change, a prose edit or a change of a fact of
+the task can leave a running session's own composed prompt out of date. A session started through
 `acs spawn` or the `agent.spawn` action learns this by itself, from the
 composed prompt's own SHA-256 hash.
 

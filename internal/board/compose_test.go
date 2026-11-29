@@ -46,7 +46,7 @@ func checkGolden(t *testing.T, name, got string) {
 // overrides.
 func TestComposePromptCoordinatorGolden(t *testing.T) {
 	p := composeFixture(t)
-	c, err := p.ComposePrompt("coordinator", "")
+	c, err := p.ComposePrompt("coordinator", "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +62,7 @@ func TestComposePromptCoordinatorGolden(t *testing.T) {
 // inherits from the parent, untouched.
 func TestComposePromptDeveloperGolden(t *testing.T) {
 	p := composeFixture(t)
-	c, err := p.ComposePrompt("developer", "")
+	c, err := p.ComposePrompt("developer", "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +75,7 @@ func TestComposePromptDeveloperGolden(t *testing.T) {
 // because the coordinator's prompt covers every status of every workflow.
 func TestComposePromptCoversEveryTransitionAndStatus(t *testing.T) {
 	p := composeFixture(t)
-	c, err := p.ComposePrompt("coordinator", "")
+	c, err := p.ComposePrompt("coordinator", "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,7 +101,7 @@ func TestComposePromptCoversEveryTransitionAndStatus(t *testing.T) {
 // first instead of repeating it.
 func TestComposePromptSharedNotePrintedOnce(t *testing.T) {
 	p := newProject(t, "testdata/compose/shared-note/profile.yaml")
-	c, err := p.ComposePrompt("coordinator", "")
+	c, err := p.ComposePrompt("coordinator", "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,7 +125,7 @@ func TestComposePromptSharedNotePrintedOnce(t *testing.T) {
 func TestComposePromptQuestionsWindowGivesTheWindowVariant(t *testing.T) {
 	p := newProject(t, "testdata/spawn/profile.yaml")
 
-	tester, err := p.ComposePrompt("tester", "")
+	tester, err := p.ComposePrompt("tester", "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,7 +136,7 @@ func TestComposePromptQuestionsWindowGivesTheWindowVariant(t *testing.T) {
 		t.Errorf("tester's composed prompt = %q, want no trace of the board variant", tester.Text)
 	}
 
-	developer, err := p.ComposePrompt("developer", "")
+	developer, err := p.ComposePrompt("developer", "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -148,28 +148,12 @@ func TestComposePromptQuestionsWindowGivesTheWindowVariant(t *testing.T) {
 	}
 }
 
-// TestComposePromptUnknownPlaceholder proves that a placeholder the
-// generator does not know is an error naming it, not a token left in the
-// text a session would see.
-func TestComposePromptUnknownPlaceholder(t *testing.T) {
-	if _, err := fillPlaceholders("before {{no.such.fact}} after", map[string]string{"project.name": "x"}); err == nil {
-		t.Error("an unknown placeholder must be an error")
-	} else if !strings.Contains(err.Error(), "no.such.fact") {
-		t.Errorf("error = %q, want it to name the unknown placeholder", err)
-	}
-
-	got, err := fillPlaceholders("project {{project.name}}", map[string]string{"project.name": "acs"})
-	if err != nil || got != "project acs" {
-		t.Errorf("a known placeholder must be filled in: got = %q, err = %v", got, err)
-	}
-}
-
 // TestComposePromptMergesIdenticalInterruptEntries proves that two
 // workflows that generate the same entry for a status share one block under
 // a heading that names both, and that no status heading appears twice.
 func TestComposePromptMergesIdenticalInterruptEntries(t *testing.T) {
 	p := newProject(t, "testdata/compose/merge-entries/profile.yaml")
-	c, err := p.ComposePrompt("developer", "")
+	c, err := p.ComposePrompt("developer", "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -203,7 +187,7 @@ func TestComposePromptMergesIdenticalInterruptEntries(t *testing.T) {
 // whose entries for one status differ keep two blocks.
 func TestComposePromptKeepsDifferingEntriesApart(t *testing.T) {
 	p := newProject(t, "testdata/compose/merge-entries/profile.yaml")
-	c, err := p.ComposePrompt("coordinator", "")
+	c, err := p.ComposePrompt("coordinator", "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -219,7 +203,7 @@ func TestComposePromptKeepsDifferingEntriesApart(t *testing.T) {
 // the whole prompt.
 func TestComposePromptSaysAnswerFirstOnce(t *testing.T) {
 	p := newProject(t, "testdata/compose/merge-entries/profile.yaml")
-	c, err := p.ComposePrompt("developer", "")
+	c, err := p.ComposePrompt("developer", "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -237,7 +221,7 @@ func TestComposePromptStatusPreviewHasOneOrder(t *testing.T) {
 	const heading = "### awaiting-decision (delivery, operations, sessions)\n"
 	var first string
 	for run := range 20 {
-		c, err := p.ComposePrompt("developer", "awaiting-decision")
+		c, err := p.ComposePrompt("developer", "awaiting-decision", nil)
 		if err != nil {
 			t.Fatal(err)
 		}

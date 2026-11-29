@@ -13,7 +13,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"gopkg.in/yaml.v3"
@@ -324,7 +323,7 @@ type Project struct {
 	resumeConfirmTimeout time.Duration
 
 	// prompts is the prompt cache of [Project.composed].
-	prompts sync.Map
+	prompts promptCache
 
 	// onCompose, when set, is called with the role of each prompt that is
 	// built from its files, and not read from the prompt cache.

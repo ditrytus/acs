@@ -61,7 +61,7 @@ type FactsReader struct {
 	sessions map[string]cachedSessions
 
 	project    *Project
-	prompts    map[string]composedPrompt
+	prompts    promptCache
 	composedAt time.Time
 }
 
@@ -80,10 +80,11 @@ func (r *FactsReader) Read(p *Project, s *State) map[string]string {
 	defer r.mu.Unlock()
 	now := p.Log.Now()
 	if r.project != p {
-		r.project, r.sessions, r.prompts = p, map[string]cachedSessions{}, nil
+		r.project, r.sessions, r.composedAt = p, map[string]cachedSessions{}, time.Time{}
 	}
-	if r.prompts == nil || now.Sub(r.composedAt) >= promptRecheck {
-		r.prompts, r.composedAt = map[string]composedPrompt{}, now
+	if now.Sub(r.composedAt) >= promptRecheck {
+		r.prompts.clear()
+		r.composedAt = now
 	}
 	blocks, stackedBy, awaitedBy := map[string][]string{}, map[string][]string{}, map[string][]string{}
 	for _, id := range s.Order {
@@ -150,14 +151,14 @@ func (r *FactsReader) sessionViews(p *Project, t *Task, records map[string]bool)
 
 // composed is [Project.composed] of the reader's project, kept for
 // [promptRecheck].
-func (r *FactsReader) composed(role string, refs []profile.StatusRef) (composedPrompt, error) {
+func (r *FactsReader) composed(role string, refs []profile.StatusRef, t *Task) (composedPrompt, error) {
 	key := promptCacheKey(role, refs)
-	if c, ok := r.prompts[key]; ok {
+	if c, ok := r.prompts.get(key, taskFacts{r.project, t}); ok {
 		return c, nil
 	}
-	c, err := r.project.composed(role, refs)
+	c, err := r.project.composed(role, refs, t)
 	if err == nil {
-		r.prompts[key] = c
+		r.prompts.put(key, c)
 	}
 	return c, err
 }

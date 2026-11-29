@@ -117,7 +117,7 @@ agents:
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := p.AgentProse("dev")
+	got, err := p.AgentProse("dev", verbatim)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -153,7 +153,7 @@ workflows:
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := p.AgentProse("architect")
+	got, err := p.AgentProse("architect", verbatim)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -269,7 +269,7 @@ agents:
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := p.AgentProse("dev")
+	got, err := p.AgentProse("dev", verbatim)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -325,7 +325,7 @@ profile: child
 		t.Fatal(err)
 	}
 
-	text, ok, err := p.Note("w", "new", "dev")
+	text, ok, err := p.Note("w", "new", "dev", verbatim)
 	if err != nil || !ok {
 		t.Fatalf("Note(new, dev) = %q, %v, %v", text, ok, err)
 	}
@@ -333,7 +333,7 @@ profile: child
 		t.Errorf("Note(new, dev) = %q, want the child's own override", text)
 	}
 
-	text, ok, err = p.Note("w", "old", "dev")
+	text, ok, err = p.Note("w", "old", "dev", verbatim)
 	if err != nil || !ok {
 		t.Fatalf("Note(old, dev) = %q, %v, %v", text, ok, err)
 	}
@@ -341,7 +341,7 @@ profile: child
 		t.Errorf("Note(old, dev) = %q, want the fallback to old's own activity prose", text)
 	}
 
-	if _, ok, err := p.Note("w", "done", "dev"); err != nil || ok {
+	if _, ok, err := p.Note("w", "done", "dev", verbatim); err != nil || ok {
 		t.Errorf("Note(done, dev) = %v, %v, want no note and no error", ok, err)
 	}
 }
@@ -595,3 +595,6 @@ func TestRootProseNamesNoHarnessTool(t *testing.T) {
 		}
 	}
 }
+
+// verbatim renders a prose file as it is.
+func verbatim(_ string, _ int, text string) (string, error) { return text, nil }

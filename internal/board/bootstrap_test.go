@@ -70,7 +70,7 @@ func TestBootstrapWritesAProfileThatExtendsRefAndPasses(t *testing.T) {
 
 	// AgentProse refuses while a placeholder is left in a file it needs:
 	// the same rule that makes a composed prompt (acs prompt) refuse.
-	if _, err := prof.AgentProse("coordinator"); err == nil {
+	if _, err := prof.AgentProse("coordinator", verbatim); err == nil {
 		t.Error("AgentProse must refuse while agents/coordinator.md still has a placeholder")
 	}
 }
@@ -87,7 +87,7 @@ func TestBootstrapFillsFactsFromFlags(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	text, err := prof.AgentProse("coordinator")
+	text, err := prof.AgentProse("coordinator", verbatim)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +112,7 @@ func TestComposedCoordinatorPromptHasProjectNameAndFacts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c, err := p.ComposePrompt("coordinator", "")
+	c, err := p.ComposePrompt("coordinator", "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -217,3 +217,6 @@ func TestScanPlaceholdersSkipsGeneratedFiles(t *testing.T) {
 		t.Errorf("ScanPlaceholders = %+v, want none: only generated files carry a marker here", refs)
 	}
 }
+
+// verbatim renders a prose file as it is.
+func verbatim(_ string, _ int, text string) (string, error) { return text, nil }
