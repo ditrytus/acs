@@ -38,8 +38,8 @@ export class NextPage {
     await expect(this.row(taskId).locator('.task-title')).toHaveText(title);
   }
 
-  // noteRows keeps the rows of the list as they are now, and records each
-  // later change of the list.
+  // noteRows keeps the rows of the list as they are now. It then records each
+  // later change of the list, but not a change that only adds a row.
   async noteRows(): Promise<void> {
     await this.list.evaluate((list) => {
       const redrawn: Redrawn = { rows: [] };
