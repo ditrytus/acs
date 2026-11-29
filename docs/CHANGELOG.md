@@ -8,6 +8,12 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-11-29) — ACS-298: the dashboard runs one reload at a time
+
+Fixed: the dashboard runs one reload at a time; a burst of events costs two reloads, not one per event.
+
+Adopt: nothing.
+
 ## PLACEHOLDER_VERSION (2026-11-29) — ACS-291: a session's line says which tool runs and for how long
 
 Added: a session's line says which tool runs and for how long, from the moment the tool starts.

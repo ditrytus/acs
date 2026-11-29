@@ -485,6 +485,11 @@ When('{string} asks the human a second question', async ({ world }, title: strin
   await world.dashboard.expectNeedsYouQuestion(id, 'Which size?');
 });
 
+When('{string} asks the human while that read is held back', async ({ world }, title: string) => {
+  const id = world.tasks.get(title)!;
+  await world.project.acsAs('developer', id, 'ask', id, 'Which size?');
+});
+
 Then("the tab's answer box holds {string}", async ({ world }, text: string) => {
   await world.taskTab.expectAnswerText(text);
 });

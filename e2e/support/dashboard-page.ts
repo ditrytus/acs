@@ -361,7 +361,8 @@ export class DashboardPage extends LivePage {
   }
 
   // holdNextTasksRead keeps the answer to the page's next read of the tasks
-  // from the page until releaseTasksRead. write causes that read.
+  // from the page until releaseTasksRead. write causes that read. The page
+  // reads nothing newer in that time, so no step waits for it to catch up.
   async holdNextTasksRead(write: () => Promise<unknown>): Promise<void> {
     const gate = new Promise<void>((resolve) => (this.release = resolve));
     let fetched!: () => void;
@@ -378,6 +379,7 @@ export class DashboardPage extends LivePage {
     );
     await write();
     await held;
+    this.readsHeld = true;
   }
 
   // releaseTasksRead returns when the page has taken in the held read.
@@ -385,7 +387,7 @@ export class DashboardPage extends LivePage {
     const response = this.page.waitForResponse('**/api/tasks');
     this.release();
     await (await response).finished();
-    await this.page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 100)));
+    this.readsHeld = false;
   }
 
   private releaseReads: () => void = () => {};
