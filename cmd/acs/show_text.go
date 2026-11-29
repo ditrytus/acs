@@ -23,7 +23,7 @@ func renderShowText(w io.Writer, p *board.Project, s *board.State, t *board.Task
 		case "header":
 			out.WriteString(showHeaderSection(p, s, t, st, paint))
 		case "sessions":
-			out.WriteString(showSessionsSection(p, t, paint))
+			out.WriteString(showSessionsSection(p, s, t, paint))
 		case "body":
 			out.WriteString(showBodySection(t))
 		case "notes":
@@ -145,7 +145,7 @@ func showRepoLine(p *board.Project, t *board.Task) string {
 // lines, in the text `acs show` always printed. [showLinksSection] follows
 // it the same way, with no blank line, since a link printed right after
 // blocked-by too.
-func showSessionsSection(p *board.Project, t *board.Task, paint painter) string {
+func showSessionsSection(p *board.Project, s *board.State, t *board.Task, paint painter) string {
 	var b strings.Builder
 	views := p.SessionViews(t)
 	p.MarkGoneProcesses(views)
@@ -167,7 +167,7 @@ func showSessionsSection(p *board.Project, t *board.Task, paint painter) string 
 			fmt.Fprintf(&b, "waits for input in its window, since %s: %s\n", since, t.WaitingMessage)
 		}
 	}
-	if text := p.ReturnDeferredText(t); text != "" {
+	if text := p.ReturnDeferredText(s, t); text != "" {
 		fmt.Fprintf(&b, "%s\n", text)
 	}
 	if len(t.BlockedBy) > 0 {
