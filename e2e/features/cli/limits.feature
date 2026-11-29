@@ -1,0 +1,46 @@
+Feature: a limit over a set of statuses
+
+  Background:
+    Given a project whose profile limits the statuses in-development and in-review together to 1 task
+
+  Scenario: a start into a full set is refused
+    Given a task "First" in in-development
+    And a task "Second" in new
+    When the coordinator starts "Second"
+    Then the move is refused and names the limit and "First"
+    And "Second" is still in new
+
+  Scenario: a move inside a full set passes
+    Given a task "First" in in-review
+    When the reviewer sends "First" back
+    Then "First" is in in-development
+
+  Scenario: a task that leaves the set makes room
+    Given a task "First" in in-review
+    And a task "Second" in new
+    When "First" moves to human-review
+    And the coordinator starts "Second"
+    Then "Second" is in in-development
+
+  Scenario: a human's move passes a full set
+    Given a task "First" in in-development
+    And a task "Second" in new
+    When the human starts "Second"
+    Then "Second" is in in-development
+
+  Scenario: a return from a question into a full set is deferred, and runs when the set has room
+    Given a task "First" that asked a question from in-development
+    And a task "Second" in in-development
+    When the coordinator answers the question of "First"
+    Then "First" still waits, and says that it returns when the limit frees
+    When "Second" moves to human-review
+    Then "First" is in in-development
+
+  Scenario: a triggered move into a full set waits for a later poll
+    Given a task "First" in human-review whose trigger for a conflict fires
+    And a task "Second" in in-development
+    When the board is polled
+    Then "First" is still in human-review, and the poll reports no error
+    When "Second" moves to human-review
+    And the board is polled
+    Then "First" is in in-development
