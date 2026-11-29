@@ -135,6 +135,113 @@ Feature: The task tab
     Then acs show says the task is in in-development
     And the history has the answer "blue" by human
 
+  Scenario: an answer typed for one question stays out of the other question's box
+    Given a task "First" that asks the human a question
+    And a task "Second" that asks the human a question
+    And the dashboard is open
+    When the human types "blue" in the answer box of "First" under Needs you
+    And a note is added to another task
+    Then the answer box of "First" holds "blue"
+    And the answer box of "Second" is empty
+    And the answer button of "Second" is disabled
+
+  Scenario: an answer sent for one question does not reach the other
+    Given a task "First" that asks the human a question
+    And a task "Second" that asks the human a question
+    And the dashboard is open
+    When the human types "blue" in the answer box of "First" under Needs you and sends it
+    Then the board holds the answer "blue" on "First"
+    And "Second" still waits for its answer
+
+  Scenario: a note typed for one task does not follow the selection
+    Given tasks "First" and "Second" in new
+    When the human opens the tab of "First" and types "remember" in the note box
+    And the human opens the tab of "Second"
+    Then the note box of "Second" is empty
+    And the note box of "First" still holds "remember" when its tab is opened again
+
+  Scenario: an unsent answer does not reach the next question of the same task
+    Given a task "First" that asks the human a question
+    And the dashboard is open
+    When the human types "blue" in the answer box of "First" and does not send it
+    And the question of "First" is answered from the command line
+    And "First" asks the human a second question
+    Then the answer box of the second question is empty
+    And the unsent text "blue" is shown apart, marked as belonging to a question that was answered elsewhere
+
+  Scenario: a question answered elsewhere while the human types keeps the typed text out of the next question
+    Given a task "First" that asks the human a question
+    And the dashboard is open
+    When the human types "blue" in the answer box of "First" under Needs you and keeps the focus there
+    And the question of "First" is answered from the command line
+    And "First" asks the human a second question
+    Then the box with "blue" says that its question was answered elsewhere, and has no send button
+    And the second question has its own empty answer box, without the focus
+    When the human discards the box with "blue"
+    Then only the second question's answer box is left
+
+  Scenario: an empty box with the focus stays when its question is answered elsewhere
+    Given a task "First" that asks the human a question
+    And the dashboard is open
+    When the human puts the focus in the answer box of "First" under Needs you
+    And the question of "First" is answered from the command line
+    Then the empty box with the focus says that its question was answered elsewhere
+
+  Scenario: the task tab keeps the text of a question that was answered elsewhere
+    Given a task "First" that asks the human a question
+    And the dashboard is open
+    When the human opens the tab of "First"
+    And the human types "blue" in the tab's answer box
+    And the question of "First" is answered from the command line
+    Then the tab keeps "blue", marked as belonging to a question that was answered elsewhere
+
+  Scenario: an answer sent from the page is never marked as answered elsewhere
+    Given a task "First" that asks the human a question
+    And the dashboard is open
+    And the response to the next answer is held back
+    When the human types "blue" in the answer box of "First" under Needs you and sends it
+    And the board has closed the question of "First" on the page
+    Then no box is marked as answered elsewhere
+    When the held response arrives
+    Then no box is marked as answered elsewhere
+
+  Scenario: a refused answer to a closed question stays, marked, with its refusal
+    Given a task "First" that asks the human a question
+    And the dashboard is open
+    And the next answer is held back before it reaches the board
+    When the human types "blue" in the answer box of "First" under Needs you and sends it
+    And the question of "First" is answered from the command line
+    And the board has closed the question of "First" on the page
+    And the held answer reaches the board
+    Then the unsent text "blue" is shown apart, marked as belonging to a question that was answered elsewhere
+    And the marked box shows why the answer was refused
+
+  Scenario: the task tab shows the text typed for the question under Needs you
+    Given a task "First" that asks the human a question
+    And the dashboard is open
+    When the human types "blue" in the answer box of "First" under Needs you
+    And the human opens the tab of "First"
+    Then the tab's answer box holds "blue"
+
+  Scenario: an answer typed for a task that waits on another task survives a refresh
+    Given a task "First" that waits on another task
+    And the dashboard is open
+    When the human opens the tab of "First"
+    And the human types "blue" in the tab's answer box
+    And a note is added to another task
+    Then the tab's answer box holds "blue"
+
+  Scenario: a late read of the board does not drop the text of a newer question
+    Given a task "First" in in-development with a developer session
+    And the dashboard is open
+    And a read of the tasks is held back after a note on another task
+    When "First" asks the human a second question
+    And the human types "blue" in the answer box of "First" under Needs you
+    And the held read arrives
+    And one more note is added to another task
+    Then the answer box of "First" holds "blue"
+    And no box is marked as answered elsewhere
+
   Scenario: an assumption is acknowledged from the tab
     Given a task "Assumer" in in-development with a developer session
     And the developer assumed "the port is free" on the task

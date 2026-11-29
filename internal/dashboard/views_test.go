@@ -23,7 +23,7 @@ func TestNewTaskDetailViewRendersLastNoteAndHistory(t *testing.T) {
 		LastNote: "see ACS-1",
 		History:  []board.HistoryEntry{{Sequence: 1, Summary: "did something, see ACS-1"}},
 	}
-	d := newTaskDetailView(v, l)
+	d := newTaskDetailView(v, &board.Task{}, l)
 
 	wantLink := `<a href="#task=ACS-1" class="task-link">🐶 ACS-1</a>`
 	if !strings.Contains(d.LastNoteHTML, wantLink) {

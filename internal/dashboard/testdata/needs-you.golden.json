@@ -32,6 +32,7 @@
   "questions": [
     {
       "id": "D-4",
+      "sequence": 20,
       "emoji": "🐓",
       "actor": "developer",
       "question": "Use library A or library B?",

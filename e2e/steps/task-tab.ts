@@ -378,3 +378,195 @@ Then('{int} rows read {string}, each with its session\'s message, in the order o
   expect(ids).toHaveLength(count);
   await world.taskTab.expectGroupRows(ids, text);
 });
+
+Given('a task {string} that asks the human a question', async ({ world }, title: string) => {
+  const id = await world.project.createTask(title);
+  await world.project.moveToStatus(id, 'in-development');
+  await world.project.acsAs('developer', id, 'ask', id, 'Which colour?');
+  world.remember(title, id);
+});
+
+const typeUnderNeedsYou = async ({ world }: { world: World }, text: string, title: string) => {
+  await world.dashboard.typeNeedsYouAnswer(world.tasks.get(title)!, text);
+};
+
+When('the human types {string} in the answer box of {string} under Needs you', typeUnderNeedsYou);
+
+When(
+  'the human types {string} in the answer box of {string} under Needs you and sends it',
+  async ({ world }, text: string, title: string) => {
+    await world.dashboard.typeNeedsYouAnswer(world.tasks.get(title)!, text);
+    await world.dashboard.sendNeedsYouAnswer(world.tasks.get(title)!);
+  },
+);
+
+When('a note is added to another task', async ({ world }) => {
+  const id = await world.project.createTask('Another');
+  await world.dashboard.redrawAnswerBox(() => world.project.acs('note', id, 'unrelated'));
+});
+
+Then('the answer box of {string} holds {string}', async ({ world }, title: string, text: string) => {
+  await world.dashboard.expectNeedsYouAnswer(world.tasks.get(title)!, text);
+});
+
+Then('the answer box of {string} is empty', async ({ world }, title: string) => {
+  await world.dashboard.expectNeedsYouAnswer(world.tasks.get(title)!, '');
+});
+
+Then('the answer button of {string} is disabled', async ({ world }, title: string) => {
+  await world.dashboard.expectNeedsYouAnswerDisabled(world.tasks.get(title)!);
+});
+
+Then('the board holds the answer {string} on {string}', async ({ world }, text: string, title: string) => {
+  world.current = world.tasks.get(title)!;
+  await expectSummary(world, new RegExp(`human answered .*: ${escaped(text)}$`));
+});
+
+Then('{string} still waits for its answer', async ({ world }, title: string) => {
+  const id = world.tasks.get(title)!;
+  expect((await world.project.show(id)).status).toBe('awaiting-decision');
+  expect((await world.project.summaries(id)).filter((line) => / answered /.test(line))).toHaveLength(0);
+});
+
+const openTab = async ({ world }: { world: World }, title: string) => {
+  await world.dashboard.clickChip(world.tasks.get(title)!);
+  await world.dashboard.expectTaskTab(world.tasks.get(title)!);
+};
+
+When('the human opens the tab of {string} and types {string} in the note box', async ({ world }, title: string, text: string) => {
+  await openTab({ world }, title);
+  await world.dashboard.typeInNoteBox(text);
+});
+
+When('the human opens the tab of {string}', openTab);
+
+Then('the note box of {string} is empty', async ({ world }, title: string) => {
+  await world.dashboard.expectTaskTab(world.tasks.get(title)!);
+  await world.taskTab.expectNoteText('');
+});
+
+Then('the note box of {string} still holds {string} when its tab is opened again', async ({ world }, title: string, text: string) => {
+  await world.dashboard.clickChip(world.tasks.get(title)!);
+  await world.dashboard.expectTaskTab(world.tasks.get(title)!);
+  await world.taskTab.expectNoteText(text);
+});
+
+When('the human types {string} in the answer box of {string} and does not send it', typeUnderNeedsYou);
+
+When('the question of {string} is answered from the command line', async ({ world }, title: string) => {
+  await world.project.acs('answer', world.tasks.get(title)!, 'green');
+});
+
+When('{string} asks the human a second question', async ({ world }, title: string) => {
+  const id = world.tasks.get(title)!;
+  await world.project.acsAs('developer', id, 'ask', id, 'Which size?');
+  await world.dashboard.expectNeedsYouQuestion(id, 'Which size?');
+});
+
+Then("the tab's answer box holds {string}", async ({ world }, text: string) => {
+  await world.taskTab.expectAnswerText(text);
+});
+
+Given('a task {string} that waits on another task', async ({ world }, title: string) => {
+  const other = await world.project.createTask('Other');
+  const id = await world.project.createTask(title);
+  await world.project.moveToStatus(id, 'in-development');
+  await world.project.acsAs('developer', id, 'ask', id, '--blocked-by', other);
+  world.remember(title, id);
+});
+
+When("the human types {string} in the tab's answer box", async ({ world }, text: string) => {
+  await world.taskTab.typeAnswer(text);
+});
+
+Given('a read of the tasks is held back after a note on another task', async ({ world }) => {
+  const id = await world.project.createTask('Another');
+  await world.dashboard.holdNextTasksRead(() => world.project.acs('note', id, 'unrelated'));
+});
+
+When('the held read arrives', async ({ world }) => {
+  await world.dashboard.releaseTasksRead();
+});
+
+When('one more note is added to another task', async ({ world }) => {
+  const id = await world.project.createTask('Third');
+  await world.project.acs('note', id, 'unrelated');
+});
+
+Then('the answer box of the second question is empty', async ({ world }) => {
+  await world.dashboard.expectNeedsYouAnswer(world.tasks.get('First')!, '');
+});
+
+Then(
+  'the unsent text {string} is shown apart, marked as belonging to a question that was answered elsewhere',
+  async ({ world }, text: string) => {
+    await world.dashboard.expectAnsweredElsewhere(text);
+  },
+);
+
+When(
+  'the human types {string} in the answer box of {string} under Needs you and keeps the focus there',
+  async ({ world }, text: string, title: string) => {
+    await typeUnderNeedsYou({ world }, text, title);
+    await world.dashboard.expectNeedsYouAnswerFocused(world.tasks.get(title)!);
+  },
+);
+
+Then('the box with {string} says that its question was answered elsewhere, and has no send button', async ({ world }, text: string) => {
+  await world.dashboard.expectAnsweredElsewhere(text);
+  await world.dashboard.expectAnsweredElsewhereFocusedWithoutSend();
+});
+
+Then('the second question has its own empty answer box, without the focus', async ({ world }) => {
+  await world.dashboard.expectNeedsYouAnswer(world.tasks.get('First')!, '');
+  await world.dashboard.expectNeedsYouAnswerNotFocused(world.tasks.get('First')!);
+});
+
+When('the human discards the box with {string}', async ({ world }, text: string) => {
+  await world.dashboard.discardAnsweredElsewhere(text);
+});
+
+Then("only the second question's answer box is left", async ({ world }) => {
+  await world.dashboard.expectOnlyOpenAnswerBox(world.tasks.get('First')!);
+});
+
+When('the human puts the focus in the answer box of {string} under Needs you', async ({ world }, title: string) => {
+  await world.dashboard.focusNeedsYouAnswer(world.tasks.get(title)!);
+});
+
+Then('the empty box with the focus says that its question was answered elsewhere', async ({ world }) => {
+  await world.dashboard.expectAnsweredElsewhere('');
+  await world.dashboard.expectAnsweredElsewhereFocusedWithoutSend();
+});
+
+Then('the tab keeps {string}, marked as belonging to a question that was answered elsewhere', async ({ world }, text: string) => {
+  await world.taskTab.expectAnsweredElsewhere(text);
+});
+
+Then('no box is marked as answered elsewhere', async ({ world }) => {
+  await world.dashboard.expectNoneAnsweredElsewhere();
+});
+
+Given('the response to the next answer is held back', async ({ world }) => {
+  await world.dashboard.holdNextAnswer('response');
+});
+
+Given('the next answer is held back before it reaches the board', async ({ world }) => {
+  await world.dashboard.holdNextAnswer('request');
+});
+
+When('the board has closed the question of {string} on the page', async ({ world }, title: string) => {
+  await world.dashboard.expectQuestionClosed(world.tasks.get(title)!);
+});
+
+When('the held response arrives', async ({ world }) => {
+  await world.dashboard.releaseAnswer();
+});
+
+When('the held answer reaches the board', async ({ world }) => {
+  await world.dashboard.releaseAnswer();
+});
+
+Then('the marked box shows why the answer was refused', async ({ world }) => {
+  await world.dashboard.expectAnsweredElsewhereRefusal();
+});

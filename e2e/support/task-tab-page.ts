@@ -186,6 +186,10 @@ export class TaskTabPage {
     await expect(this.tab.locator('.answer-row textarea')).toBeVisible();
   }
 
+  async expectAnswerText(text: string): Promise<void> {
+    await expect(this.tab.locator('.answer-row textarea')).toHaveValue(text);
+  }
+
   async sendAnswer(text: string): Promise<void> {
     const row = this.tab.locator('.answer-row');
     await row.locator('textarea').fill(text);
@@ -236,9 +240,24 @@ export class TaskTabPage {
     await expect(block.locator('.copy-btn')).toBeVisible();
   }
 
+  async expectNoteText(text: string): Promise<void> {
+    await expect(this.tab.locator('.task-note textarea')).toHaveValue(text);
+  }
+
+  async expectAnsweredElsewhere(text: string): Promise<void> {
+    const box = this.tab.locator('.answered-item');
+    await expect(box).toContainText('this question was answered elsewhere; your text was not sent');
+    await expect(box.locator('textarea')).toHaveValue(text);
+    await expect(box.getByRole('button', { name: 'send answer' })).toHaveCount(0);
+  }
+
+  async typeAnswer(text: string): Promise<void> {
+    await this.tab.locator('.answer-row textarea').fill(text);
+  }
+
   async expectNoteBoxHolds(text: string): Promise<void> {
     const box = this.tab.locator('.task-note textarea');
-    await expect(box).toHaveValue(text);
+    await this.expectNoteText(text);
     await expect(box).toBeFocused();
     expect(await box.evaluate((el: HTMLTextAreaElement) => [el.selectionStart, el.selectionEnd])).toEqual([text.length, text.length]);
   }

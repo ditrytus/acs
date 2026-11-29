@@ -116,8 +116,20 @@ const ui = {
   forceFor: null,
   errorFor: null,
   errorText: "",
-  standaloneNoteText: "",
-  answerText: "",
+  // standaloneNoteTexts maps a task id, and answerTexts an [answerKey], to
+  // the text typed there and not yet sent.
+  standaloneNoteTexts: new Map(),
+  answerTexts: new Map(),
+  // answeredElsewhere holds the [answerKey] of each question that was
+  // answered elsewhere while its box had the focus or unsent text. The box
+  // stays until the human discards it.
+  answeredElsewhere: new Set(),
+  // sendingAnswers holds the [answerKey] of each answer whose request is in
+  // flight.
+  sendingAnswers: new Set(),
+  // questionsSeen maps an [answerKey] to the question that "Needs you" drew
+  // for it, for the box that stays after the question closes.
+  questionsSeen: new Map(),
   priorityDraft: null,
 
   // pendingFor is the actionKey of a move, an answer or a force whose
@@ -529,8 +541,79 @@ async function loadAll() {
   }
   // A newer load that came in meanwhile draws, and says how far it is.
   if (loadOrder.superseded(load)) return;
+  settleAnswers();
   render();
   showSequence(drawnSequence(reads.map((read) => read.sequence)));
+}
+
+// settleAnswers decides what stays of an answer box whose question is no
+// longer open: a box with the focus or unsent text stays as answered
+// elsewhere, and the text of any other is forgotten. It reads the task list,
+// which holds the question of each interrupt kind that has an answer box.
+//
+// A box whose answer is in flight waits for the response: the board can show
+// the question closed by that same answer before the response arrives.
+function settleAnswers() {
+  const waiting = state.tasks.filter((t) => t.question_sequence);
+  const open = new Set(waiting.map((t) => answerKey(t.id, t.question_sequence)));
+  const focused = document.activeElement?.dataset?.answerKey;
+  const keys = new Set(ui.answerTexts.keys());
+  if (focused) keys.add(focused);
+  for (const key of keys) {
+    if (open.has(key) || ui.answeredElsewhere.has(key) || ui.sendingAnswers.has(key)) continue;
+    if (key === focused || ui.answerTexts.get(key).trim()) ui.answeredElsewhere.add(key);
+    else ui.answerTexts.delete(key);
+  }
+}
+
+function forgetAnswer(key) {
+  ui.answerTexts.delete(key);
+  ui.answeredElsewhere.delete(key);
+  ui.questionsSeen.delete(key);
+}
+
+// answerTextarea builds the text box of one question. Its focus key names the
+// question, so focus never moves to the box of a later one.
+function answerTextarea(key, onInput) {
+  const textarea = document.createElement("textarea");
+  keyFocus(textarea, key);
+  textarea.dataset.answerKey = key;
+  textarea.rows = 2;
+  textarea.placeholder = "your answer (required)";
+  textarea.value = ui.answerTexts.get(key) || "";
+  textarea.addEventListener("input", () => {
+    ui.answerTexts.set(key, textarea.value);
+    if (onInput) onInput();
+  });
+  return textarea;
+}
+
+// appendAnsweredElsewhere adds to box what stays of an answer box after its
+// question was answered elsewhere: the text, and no way to send it.
+function appendAnsweredElsewhere(box, key) {
+  box.appendChild(textEl("div", "this question was answered elsewhere; your text was not sent", "answered-note"));
+  box.appendChild(answerTextarea(key));
+  const discard = document.createElement("button");
+  discard.type = "button";
+  discard.textContent = "discard";
+  discard.addEventListener("click", () => {
+    forgetAnswer(key);
+    rerenderSelectionUI();
+  });
+  box.appendChild(discard);
+  if (ui.errorFor === key) box.appendChild(textEl("div", ui.errorText, "move-error"));
+}
+
+// withAnsweredQuestions adds to view's questions each one that stays as
+// answered elsewhere, before the later questions of its task.
+function withAnsweredQuestions(view) {
+  const stays = [...ui.answeredElsewhere]
+    .filter((key) => ui.questionsSeen.has(key))
+    .map((key) => ({ ...ui.questionsSeen.get(key), answeredKey: key }));
+  if (!stays.length) return view;
+  const order = new Map(state.tasks.map((t, i) => [t.id, i]));
+  const questions = [...stays, ...(view.questions || [])].sort((a, b) => order.get(a.id) - order.get(b.id));
+  return { ...view, questions };
 }
 
 // refreshSelectedTask reloads the full detail view of the selected task —
@@ -1658,6 +1741,12 @@ function actionKey(taskID, transitionName) {
   return `${taskID}:${transitionName}`;
 }
 
+// answerKey names one question: its task and the number of the event that
+// asked it.
+function answerKey(taskID, askSequence) {
+  return actionKey(taskID, `answer:${askSequence}`);
+}
+
 function updateSelectionNote() {
   const note = document.getElementById("selection-note");
   if (state.selectedId) {
@@ -2406,24 +2495,18 @@ function renderForceConfirm(task, tr, key, meta) {
 function renderAnswerRow(task) {
   const row = document.createElement("div");
   row.className = "move-row answer-row";
-  const key = actionKey(task.id, "answer");
+  const key = answerKey(task.id, task.question_sequence);
   row.appendChild(textEl("div", "answer:", "move-label"));
-  const textarea = document.createElement("textarea");
-  keyFocus(textarea, "answer:" + task.id);
-  textarea.rows = 2;
-  textarea.placeholder = "your answer (required)";
-  textarea.value = ui.answerText;
-  textarea.addEventListener("input", (e) => {
-    ui.answerText = e.target.value;
-    sendBtn.disabled = !ui.answerText.trim();
+  const textarea = answerTextarea(key, () => {
+    sendBtn.disabled = !textarea.value.trim();
   });
   row.appendChild(textarea);
   const sendBtn = document.createElement("button");
   sendBtn.type = "button";
   sendBtn.className = "move-btn";
   sendBtn.textContent = "send answer";
-  sendBtn.disabled = !ui.answerText.trim();
-  sendBtn.addEventListener("click", () => sendAnswer(task.id, key, ui.answerText));
+  sendBtn.disabled = !textarea.value.trim();
+  sendBtn.addEventListener("click", () => sendAnswer(task.id, key, textarea.value));
   row.appendChild(sendBtn);
   if (ui.errorFor === key) row.appendChild(textEl("div", ui.errorText, "move-error"));
   return row;
@@ -2466,14 +2549,18 @@ async function sendMove(taskID, key, to, note, force) {
 }
 
 async function sendAnswer(taskID, key, text) {
+  if (ui.sendingAnswers.has(key)) return;
+  ui.sendingAnswers.add(key);
   const { ok, body } = await postJSON(`/api/tasks/${encodeURIComponent(taskID)}/answer`, { text });
+  ui.sendingAnswers.delete(key);
   if (!ok) {
     ui.errorFor = key;
     ui.errorText = body.error || "the answer was refused.";
+    settleAnswers();
     rerenderSelectionUI();
     return;
   }
-  ui.answerText = "";
+  forgetAnswer(key);
   ui.errorFor = null;
   await loadAll();
 }
@@ -2540,7 +2627,7 @@ async function sendNote(taskID, text) {
     console.error("acs dashboard: note refused", body.error);
     return;
   }
-  ui.standaloneNoteText = "";
+  ui.standaloneNoteTexts.delete(taskID);
   await loadAll();
 }
 
@@ -2676,6 +2763,13 @@ function renderTaskTabNow() {
   }
 
   content.appendChild(textEl("h3", "Actions", "task-section-heading"));
+  for (const key of ui.answeredElsewhere) {
+    if (!key.startsWith(`${task.id}:`)) continue;
+    const box = document.createElement("div");
+    box.className = "answered-item";
+    appendAnsweredElsewhere(box, key);
+    content.appendChild(box);
+  }
   content.appendChild(renderMoveList(task, { allowForce: true }));
 
   content.appendChild(renderTaskAssumptions(task));
@@ -2844,17 +2938,17 @@ function renderTaskNote(task) {
   textarea.rows = 2;
   keyFocus(textarea, "note:" + task.id);
   textarea.placeholder = "add a note";
-  textarea.value = ui.standaloneNoteText;
+  textarea.value = ui.standaloneNoteTexts.get(task.id) || "";
   textarea.addEventListener("input", (e) => {
-    ui.standaloneNoteText = e.target.value;
+    ui.standaloneNoteTexts.set(task.id, e.target.value);
   });
   box.appendChild(textarea);
   const addBtn = document.createElement("button");
   addBtn.type = "button";
   addBtn.textContent = "add note";
   addBtn.addEventListener("click", () => {
-    if (!ui.standaloneNoteText.trim()) return;
-    sendNote(task.id, ui.standaloneNoteText);
+    if (!textarea.value.trim()) return;
+    sendNote(task.id, textarea.value);
   });
   box.appendChild(addBtn);
   return box;
@@ -2909,8 +3003,8 @@ function renderNeedsYouNow() {
   aside.hidden = state.rightTab === "task" && !!state.selectedId;
   aside.innerHTML = "";
   aside.appendChild(textEl("h2", "Needs you", "needs-you-heading"));
-  const full = state.needsYou;
-  if (!full) return;
+  if (!state.needsYou) return;
+  const full = withAnsweredQuestions(state.needsYou);
   const { view: n, hidden } = filterNeedsYou(full, state.tasks, state.filter);
   if (hidden > 0) {
     const note = document.createElement("p");
@@ -3108,7 +3202,7 @@ function focusTask(id) {
 
 function renderQuestionItem(q) {
   const box = document.createElement("div");
-  box.className = "needs-item question-item";
+  box.className = q.answeredKey ? "needs-item answered-item" : "needs-item question-item";
   const link = document.createElement("button");
   link.type = "button";
   link.className = "needs-task-link";
@@ -3121,22 +3215,22 @@ function renderQuestionItem(q) {
   detail.appendChild(htmlEl("div", q.question_html, "md"));
   box.appendChild(detail);
 
-  const key = actionKey(q.id, "answer");
-  const textarea = document.createElement("textarea");
-  keyFocus(textarea, "answer:" + q.id);
-  textarea.rows = 2;
-  textarea.placeholder = "your answer (required)";
-  textarea.value = ui.answerText;
-  textarea.addEventListener("input", (e) => {
-    ui.answerText = e.target.value;
-    sendBtn.disabled = !ui.answerText.trim();
+  if (q.answeredKey) {
+    appendAnsweredElsewhere(box, q.answeredKey);
+    return box;
+  }
+
+  const key = answerKey(q.id, q.sequence);
+  ui.questionsSeen.set(key, q);
+  const textarea = answerTextarea(key, () => {
+    sendBtn.disabled = !textarea.value.trim();
   });
   box.appendChild(textarea);
   const sendBtn = document.createElement("button");
   sendBtn.type = "button";
   sendBtn.textContent = "answer";
-  sendBtn.disabled = !ui.answerText.trim();
-  sendBtn.addEventListener("click", () => sendAnswer(q.id, key, ui.answerText));
+  sendBtn.disabled = !textarea.value.trim();
+  sendBtn.addEventListener("click", () => sendAnswer(q.id, key, textarea.value));
   box.appendChild(sendBtn);
   if (ui.errorFor === key) box.appendChild(textEl("div", ui.errorText, "move-error"));
   return box;

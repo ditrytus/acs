@@ -202,13 +202,23 @@ func (p *Project) writeNeedsBlock(b *strings.Builder, s *State, t *Task) {
 // is in a decision interrupt: its question, who asked it, and the command
 // that answers it.
 func writeQuestion(b *strings.Builder, t *Task) {
-	actor, question := lastAsk(t)
+	_, actor, question := lastAsk(t)
 	fmt.Fprintf(b, "- **%s** %s — asked by %s — `acs answer %s \"...\"`\n", t.ID, cell(question), actor, t.ID)
 }
 
-// lastAsk returns the actor and the question of the [TaskAsked] event that
-// moved t to its current decision interrupt.
-func lastAsk(t *Task) (actor, question string) {
+// AskSequence returns the sequence number of the [TaskAsked] event that moved
+// t to the interrupt it waits in, or 0 if t waits in none.
+func (t *Task) AskSequence() int {
+	if t.ReturnTo == "" {
+		return 0
+	}
+	sequence, _, _ := lastAsk(t)
+	return sequence
+}
+
+// lastAsk returns the sequence number, the actor and the question of the
+// last [TaskAsked] event of t.
+func lastAsk(t *Task) (sequence int, actor, question string) {
 	for i := len(t.Events) - 1; i >= 0; i-- {
 		e := t.Events[i]
 		if e.ShortType() != TypeTaskAsked {
@@ -218,9 +228,9 @@ func lastAsk(t *Task) (actor, question string) {
 		if err := e.DecodeData(&d); err != nil {
 			continue
 		}
-		return e.Actor, d.Question
+		return e.Seq(), e.Actor, d.Question
 	}
-	return "", ""
+	return 0, "", ""
 }
 
 // IsBackward reports whether to comes at or before from in the declared

@@ -1132,6 +1132,8 @@ svg.transitions-overlay text.edge-label {
 
 .needs-item.waiting-item { border-color: var(--warn); }
 .needs-item.question-item { border-color: var(--danger); }
+.needs-item.answered-item { border-color: var(--warn); }
+.answered-note { color: var(--warn); }
 
 .needs-task-link {
   display: block;

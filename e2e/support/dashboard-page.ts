@@ -283,6 +283,148 @@ export class DashboardPage {
     await this.page.keyboard.press(key);
   }
 
+  private needsYouQuestion(taskId: string): Locator {
+    return this.page.locator('#needs-you-content .question-item', {
+      has: this.page.locator('.needs-task-link', { hasText: new RegExp(`${taskId}$`) }),
+    });
+  }
+
+  async typeNeedsYouAnswer(taskId: string, text: string): Promise<void> {
+    await this.needsYouQuestion(taskId).locator('textarea').fill(text);
+  }
+
+  async sendNeedsYouAnswer(taskId: string): Promise<void> {
+    await this.needsYouQuestion(taskId).getByRole('button', { name: 'answer', exact: true }).click();
+  }
+
+  // redrawAnswerBox runs write and returns when the page has rebuilt the
+  // answer box that shows: a check of a box before that rebuild proves
+  // nothing.
+  async redrawAnswerBox(write: () => Promise<unknown>): Promise<void> {
+    const shown = '#needs-you-content:not([hidden]) .question-item textarea, #task-content:not([hidden]) .answer-row textarea';
+    const box = (await this.page.locator(shown).first().elementHandle())!;
+    await write();
+    await expect.poll(() => box.evaluate((el) => el.isConnected)).toBe(false);
+  }
+
+  private release: () => void = () => {};
+
+  // holdNextTasksRead keeps the answer to the page's next read of the tasks
+  // from the page until releaseTasksRead. write causes that read.
+  async holdNextTasksRead(write: () => Promise<unknown>): Promise<void> {
+    const gate = new Promise<void>((resolve) => (this.release = resolve));
+    let fetched!: () => void;
+    const held = new Promise<void>((resolve) => (fetched = resolve));
+    await this.page.route(
+      '**/api/tasks',
+      async (route) => {
+        const response = await route.fetch();
+        fetched();
+        await gate;
+        await route.fulfill({ response });
+      },
+      { times: 1 },
+    );
+    await write();
+    await held;
+  }
+
+  // releaseTasksRead returns when the page has taken in the held read.
+  async releaseTasksRead(): Promise<void> {
+    const response = this.page.waitForResponse('**/api/tasks');
+    this.release();
+    await (await response).finished();
+    await this.page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 100)));
+  }
+
+  // holdNextAnswer keeps the page's next answer waiting until releaseAnswer:
+  // either its request from the board, or the board's response from the page.
+  async holdNextAnswer(held: 'request' | 'response'): Promise<void> {
+    const gate = new Promise<void>((resolve) => (this.release = resolve));
+    await this.page.route(
+      '**/api/tasks/*/answer',
+      async (route) => {
+        if (held === 'request') {
+          await gate;
+          await route.continue();
+          return;
+        }
+        const response = await route.fetch();
+        await gate;
+        await route.fulfill({ response });
+      },
+      { times: 1 },
+    );
+  }
+
+  async releaseAnswer(): Promise<void> {
+    const response = this.page.waitForResponse('**/api/tasks/*/answer');
+    this.release();
+    await (await response).finished();
+  }
+
+  // expectQuestionClosed returns when the page no longer offers to answer the
+  // question of the task.
+  async expectQuestionClosed(taskId: string): Promise<void> {
+    await expect(this.needsYouQuestion(taskId).getByRole('button', { name: 'answer', exact: true })).toHaveCount(0);
+  }
+
+  async expectAnsweredElsewhereRefusal(): Promise<void> {
+    await expect(this.answeredElsewhere.locator('.move-error')).not.toBeEmpty();
+  }
+
+  private get answeredElsewhere(): Locator {
+    return this.page.locator('#needs-you-content .answered-item');
+  }
+
+  async expectNoneAnsweredElsewhere(): Promise<void> {
+    await expect(this.answeredElsewhere).toHaveCount(0);
+  }
+
+  async expectAnsweredElsewhere(text: string): Promise<void> {
+    await expect(this.answeredElsewhere).toContainText('this question was answered elsewhere; your text was not sent');
+    await expect(this.answeredElsewhere.locator('textarea')).toHaveValue(text);
+  }
+
+  async expectAnsweredElsewhereFocusedWithoutSend(): Promise<void> {
+    await expect(this.answeredElsewhere.locator('textarea')).toBeFocused();
+    await expect(this.answeredElsewhere.getByRole('button', { name: 'answer', exact: true })).toHaveCount(0);
+  }
+
+  async discardAnsweredElsewhere(text: string): Promise<void> {
+    await this.expectAnsweredElsewhere(text);
+    await this.answeredElsewhere.getByRole('button', { name: 'discard', exact: true }).click();
+  }
+
+  async expectOnlyOpenAnswerBox(taskId: string): Promise<void> {
+    await expect(this.answeredElsewhere).toHaveCount(0);
+    await expect(this.needsYouQuestion(taskId).locator('textarea')).toHaveCount(1);
+  }
+
+  async focusNeedsYouAnswer(taskId: string): Promise<void> {
+    await this.needsYouQuestion(taskId).locator('textarea').focus();
+  }
+
+  async expectNeedsYouAnswerFocused(taskId: string): Promise<void> {
+    await expect(this.needsYouQuestion(taskId).locator('textarea')).toBeFocused();
+  }
+
+  async expectNeedsYouAnswerNotFocused(taskId: string): Promise<void> {
+    await expect(this.needsYouQuestion(taskId).locator('textarea')).not.toBeFocused();
+  }
+
+  async expectNeedsYouQuestion(taskId: string, question: string): Promise<void> {
+    await expect(this.needsYouQuestion(taskId)).toContainText(question);
+  }
+
+  async expectNeedsYouAnswer(taskId: string, text: string): Promise<void> {
+    await expect(this.needsYouQuestion(taskId).locator('textarea')).toHaveValue(text);
+  }
+
+  async expectNeedsYouAnswerDisabled(taskId: string): Promise<void> {
+    await expect(this.needsYouQuestion(taskId).getByRole('button', { name: 'answer', exact: true })).toBeDisabled();
+  }
+
   async typeInNoteBox(text: string): Promise<void> {
     await this.page.locator('#task-content .task-note textarea').fill(text);
   }
