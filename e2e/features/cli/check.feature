@@ -1,7 +1,9 @@
-Feature: acs check reads the moves the prose names
+Feature: acs check reads what a profile names
   A role's prose tells it where to move a task. acs check refuses a move
   that the role has no transition to, so a rerouted transition does not
   leave the prose pointing at the old target.
+  A profile also names scripts. acs check refuses a script that is not
+  there, so the fault does not wait for the move that runs the script.
 
   Background:
     Given a fixture project with the e2e profile
@@ -27,3 +29,23 @@ Feature: acs check reads the moves the prose names
     When the human runs acs check
     Then it refuses
     And the output names the library file by its path
+
+  Scenario: a transition names a check script that does not exist
+    Given a project whose profile gives a transition a check script that is not there
+    When the human runs the check
+    Then the check fails and names the transition, the script and where it looked
+
+  Scenario: a project profile that overrides a library transition names a script only the library has
+    Given a project that extends a library, and overrides one of its transitions with a check path that exists only in the library's folder
+    When the human runs the check
+    Then the check fails and names that transition
+
+  Scenario: a trigger's probe and an action's script are checked too
+    Given a project whose profile names a probe and an action script that are not there
+    When the human runs the check
+    Then the check names both
+
+  Scenario: a project with every script in place passes
+    Given a fixture project with the e2e profile
+    When the human runs the check
+    Then the check passes

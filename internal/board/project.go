@@ -376,6 +376,16 @@ func FindRoot(dir string, getenv func(string) string) (string, error) {
 
 // Load returns the project at root.
 func Load(root string) (*Project, error) {
+	return loadProject(root, profile.Load)
+}
+
+// LoadForCheck is [Load] for acs check, which reports each missing script
+// itself, with [Project.MissingScripts].
+func LoadForCheck(root string) (*Project, error) {
+	return loadProject(root, profile.LoadAllowingMissingScripts)
+}
+
+func loadProject(root string, loadProfile func(string) (*profile.Profile, error)) (*Project, error) {
 	data, err := os.ReadFile(filepath.Join(root, ConfigFile))
 	if err != nil {
 		return nil, err
@@ -408,7 +418,7 @@ func Load(root string) (*Project, error) {
 	if err != nil {
 		return nil, err
 	}
-	prof, err := profile.Load(path)
+	prof, err := loadProfile(path)
 	if err != nil {
 		return nil, err
 	}

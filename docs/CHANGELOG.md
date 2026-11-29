@@ -8,6 +8,12 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-11-29) — ACS-322: acs check reports a script that does not exist
+
+Added: `acs check` reports a check, probe, action or repository check script that the profile names and that does not exist.
+
+Adopt: run acs check once; a project that names a missing script now fails it and must fix the path.
+
 ## PLACEHOLDER_VERSION (2026-11-28) — ACS-310: the start of a new dashboard page
 
 Added: the start of a new dashboard page at `/next/`, beside the old one, which is unchanged.
