@@ -8,6 +8,10 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-11-29) — ACS-308: an answer names the question it answers
+
+Fixed: an answer sent from the dashboard names the question it answers, and is refused when that question was answered elsewhere in the meantime. `acs answer` takes `--question N` for the same.
+
 ## PLACEHOLDER_VERSION (2026-11-28) — ACS-290: a session that waits for a dialog shows within a second, with its kind and its tool
 
 Changed: a session that waits for a permission, a plan approval or an answer to its own question shows within a second, not after 6 to 12 seconds, and the line says which and for which tool. A second report of a wait writes nothing when the session had no other event and used no tool in between. A tool use of the session also ends the task's waiting mark.

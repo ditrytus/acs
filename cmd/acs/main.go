@@ -52,7 +52,7 @@ func init() {
 		{"otel", "[--once] [--replay] [--logs]", "Export every task as an OpenTelemetry trace, derived from the log, to an OTLP/HTTP endpoint", runOtel},
 		{"move", "ID STATUS [--note TEXT] [--force]", "Move a task to a different status", runMove},
 		{"ask", "ID [--blocked-by OTHER-ID] [--file F] [TEXT]", "Wait on a decision, or on another task", runAsk},
-		{"answer", "ID [--file F] TEXT", "Record an answer, and return the task from its wait", runAnswer},
+		{"answer", "ID [--question N] [--file F] TEXT", "Record an answer, and return the task from its wait", runAnswer},
 		{"note", "ID [--file F] TEXT", "Record a progress note on a task", runNote},
 		{"assume", "ID [--file F] TEXT", "Record a default that was taken instead of asking", runAssume},
 		{"ack", "ID [SEQ...]", "Acknowledge a task's assumptions (human only)", runAck},

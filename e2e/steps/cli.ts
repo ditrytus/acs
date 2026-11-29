@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { When, Then, createTaskIn } from '../support/fixtures.ts';
+import { Given, When, Then, createTaskIn } from '../support/fixtures.ts';
 
 When('the human creates a task {string}', async ({ world }, title: string) => {
   world.remember(title, await world.project.createTask(title));
@@ -59,4 +59,25 @@ Then('acs show for the human says to answer first in place of the transitions', 
   const section = stdout.slice(stdout.indexOf('transitions for human:'));
   expect(section).toContain(`answer it first with acs answer ${world.current}`);
   expect(section).not.toContain('->');
+});
+
+Given('a task {string} whose first question was answered and that asks a second question', async ({ world }, title: string) => {
+  const id = await world.project.createTask(title);
+  await world.project.moveToStatus(id, 'in-development');
+  await world.project.acsAs('developer', id, 'ask', id, 'Which colour?');
+  await world.project.acs('answer', id, 'green');
+  await world.project.acsAs('developer', id, 'ask', id, 'Which size?');
+  world.remember(title, id);
+});
+
+When('the human answers {string} naming the first question', async ({ world }, title: string) => {
+  const id = world.tasks.get(title)!;
+  const first = (await world.project.history(id)).find((event) => event.type.endsWith('task.asked'))!;
+  world.noted.set('outcome', JSON.stringify(await world.project.acsOutcome('answer', id, '--question', first.sequence, 'blue')));
+});
+
+Then('the command is refused and says that the question was already answered', async ({ world }) => {
+  const { code, stderr } = JSON.parse(world.noted.get('outcome')!);
+  expect(code).not.toBe(0);
+  expect(stderr).toContain('that question was already answered; the task now asks another');
 });

@@ -514,10 +514,10 @@ func TestAskDecisionAndAnswerReturnToHistory(t *testing.T) {
 		t.Fatalf("asked task = %+v", asked)
 	}
 
-	if _, err := p.AnswerTask(developer, task.ID, "approach B"); err == nil {
+	if _, err := p.AnswerTask(developer, Answer{ID: task.ID, Text: "approach B"}); err == nil {
 		t.Fatal("only the coordinator, or a human, must be able to answer")
 	}
-	answered, err := p.AnswerTask(coordinator, task.ID, "approach B")
+	answered, err := p.AnswerTask(coordinator, Answer{ID: task.ID, Text: "approach B"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -548,7 +548,7 @@ func TestAskAndAnswerErrorsNameTheTargetStatus(t *testing.T) {
 	}
 
 	mustAsk(t, p, developer, task.ID, "why?")
-	if _, err := p.AnswerTask(developer, task.ID, "because"); err == nil ||
+	if _, err := p.AnswerTask(developer, Answer{ID: task.ID, Text: "because"}); err == nil ||
 		!strings.Contains(err.Error(), "move a task to in-progress") {
 		t.Errorf("answer err = %v, want it to name in-progress", err)
 	}
@@ -569,7 +569,7 @@ func TestAskAndAnswerRecordOverrideForAHuman(t *testing.T) {
 		t.Errorf("ask override not recorded: %+v, %v", askedData, err)
 	}
 
-	answered, err := p.AnswerTask(human, task.ID, "because")
+	answered, err := p.AnswerTask(human, Answer{ID: task.ID, Text: "because"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -600,7 +600,7 @@ func TestAnswerRefusesATaskThatIsNotWaiting(t *testing.T) {
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress")
-	if _, err := p.AnswerTask(coordinator, task.ID, "..."); err == nil || !strings.Contains(err.Error(), "not waiting for an answer") {
+	if _, err := p.AnswerTask(coordinator, Answer{ID: task.ID, Text: "..."}); err == nil || !strings.Contains(err.Error(), "not waiting for an answer") {
 		t.Errorf("err = %v", err)
 	}
 }

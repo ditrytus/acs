@@ -78,6 +78,37 @@ func TestHandleAnswerReturnsTheTaskFromItsInterrupt(t *testing.T) {
 	}
 }
 
+func TestHandleAnswerRefusesAClosedQuestion(t *testing.T) {
+	s, _ := newFixtureServer(t)
+	status, body := post(t, s, "/api/tasks/D-4/answer", `{"text":"use library A","question":1}`)
+	if status != http.StatusConflict {
+		t.Fatalf("status = %d, body = %s", status, body)
+	}
+	for _, want := range []string{`"error": "that question was already answered; the task now asks another"`, `"question_closed": true`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("body = %s, want %s", body, want)
+		}
+	}
+	if _, after := get(t, s, "/api/tasks/D-4"); !strings.Contains(after, `"status": "awaiting-decision"`) {
+		t.Errorf("task = %s, want it still waiting", after)
+	}
+}
+
+func TestHandleAnswerAcceptsTheOpenQuestion(t *testing.T) {
+	s, _ := newFixtureServer(t)
+	var task struct {
+		QuestionSequence int `json:"question_sequence"`
+	}
+	_, detail := get(t, s, "/api/tasks/D-4")
+	if err := json.Unmarshal([]byte(detail), &task); err != nil {
+		t.Fatal(err)
+	}
+	status, body := post(t, s, "/api/tasks/D-4/answer", fmt.Sprintf(`{"text":"use library A","question":%d}`, task.QuestionSequence))
+	if status != http.StatusOK || !strings.Contains(body, `"status": "in-progress"`) {
+		t.Errorf("status = %d, body = %s", status, body)
+	}
+}
+
 func TestHandleAckClearsOpenAssumptions(t *testing.T) {
 	s, id := newFixtureServer(t)
 	_, before := get(t, s, "/api/tasks")

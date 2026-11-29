@@ -612,7 +612,8 @@ function withAnsweredQuestions(view) {
     .map((key) => ({ ...ui.questionsSeen.get(key), answeredKey: key }));
   if (!stays.length) return view;
   const order = new Map(state.tasks.map((t, i) => [t.id, i]));
-  const questions = [...stays, ...(view.questions || [])].sort((a, b) => order.get(a.id) - order.get(b.id));
+  const open = (view.questions || []).filter((q) => !ui.answeredElsewhere.has(answerKey(q.id, q.sequence)));
+  const questions = [...stays, ...open].sort((a, b) => order.get(a.id) - order.get(b.id));
   return { ...view, questions };
 }
 
@@ -2316,7 +2317,10 @@ function addCopyButtons(root) {
 function renderMoveList(task, opts) {
   const wrap = document.createElement("div");
   wrap.className = "move-list";
-  const human = (task.transitions || []).filter((tr) => tr.verb !== "ask" && tr.verb !== "ask --blocked-by"); // not a human action from the dashboard
+  const closed = ui.answeredElsewhere.has(answerKey(task.id, task.question_sequence));
+  // Asking is not a human action from the dashboard, and a question that the
+  // board holds closed has no row to send from.
+  const human = (task.transitions || []).filter((tr) => tr.verb !== "ask" && tr.verb !== "ask --blocked-by" && !(closed && tr.verb === "answer"));
   const wf = workflowByName(task.workflow);
   const groups = buildMoveGroups(document, human, wf ? wf.statuses : [], (tr) => {
     if (tr.verb === "answer") return renderAnswerRow(task);
@@ -2507,7 +2511,7 @@ function renderAnswerRow(task) {
   sendBtn.className = "move-btn";
   sendBtn.textContent = "send answer";
   sendBtn.disabled = !textarea.value.trim();
-  sendBtn.addEventListener("click", () => sendAnswer(task.id, key, textarea.value));
+  sendBtn.addEventListener("click", () => sendAnswer(task.id, task.question_sequence, textarea.value));
   row.appendChild(sendBtn);
   if (ui.errorFor === key) row.appendChild(textEl("div", ui.errorText, "move-error"));
   return row;
@@ -2549,16 +2553,22 @@ async function sendMove(taskID, key, to, note, force) {
   await loadAll();
 }
 
-async function sendAnswer(taskID, key, text) {
+// sendAnswer sends text as the answer to the question that the event with
+// sequence number question asked. A board that holds that question closed leaves the box as answered
+// elsewhere, even before the page has drawn the close.
+async function sendAnswer(taskID, question, text) {
+  const key = answerKey(taskID, question);
   if (ui.sendingAnswers.has(key)) return;
   ui.sendingAnswers.add(key);
-  const { ok, body } = await postJSON(`/api/tasks/${encodeURIComponent(taskID)}/answer`, { text });
+  const { ok, body } = await postJSON(`/api/tasks/${encodeURIComponent(taskID)}/answer`, { text, question });
   ui.sendingAnswers.delete(key);
   if (!ok) {
     ui.errorFor = key;
     ui.errorText = body.error || "the answer was refused.";
+    if (body.question_closed) ui.answeredElsewhere.add(key);
     settleAnswers();
     rerenderSelectionUI();
+    if (body.question_closed) await loadAll();
     return;
   }
   forgetAnswer(key);
@@ -3232,7 +3242,7 @@ function renderQuestionItem(q) {
   sendBtn.type = "button";
   sendBtn.textContent = "answer";
   sendBtn.disabled = !textarea.value.trim();
-  sendBtn.addEventListener("click", () => sendAnswer(q.id, key, textarea.value));
+  sendBtn.addEventListener("click", () => sendAnswer(q.id, q.sequence, textarea.value));
   box.appendChild(sendBtn);
   if (ui.errorFor === key) box.appendChild(textEl("div", ui.errorText, "move-error"));
   return box;

@@ -190,6 +190,14 @@ export class TaskTabPage {
     await expect(this.tab.locator('.answer-row textarea')).toHaveValue(text);
   }
 
+  async expectNoAnswerRow(): Promise<void> {
+    await expect(this.tab.locator('.answer-row')).toHaveCount(0);
+  }
+
+  async pressSendAnswer(): Promise<void> {
+    await this.tab.locator('.answer-row').getByRole('button', { name: 'send answer' }).click();
+  }
+
   async sendAnswer(text: string): Promise<void> {
     const row = this.tab.locator('.answer-row');
     await row.locator('textarea').fill(text);

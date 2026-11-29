@@ -425,7 +425,9 @@ Then('the board holds the answer {string} on {string}', async ({ world }, text: 
 Then('{string} still waits for its answer', async ({ world }, title: string) => {
   const id = world.tasks.get(title)!;
   expect((await world.project.show(id)).status).toBe('awaiting-decision');
-  expect((await world.project.summaries(id)).filter((line) => / answered /.test(line))).toHaveLength(0);
+  const types = (await world.project.history(id)).map((event) => event.type);
+  const sinceAsk = types.slice(types.findLastIndex((type) => type.endsWith('task.asked')));
+  expect(sinceAsk.filter((type) => type.endsWith('task.answered'))).toHaveLength(0);
 });
 
 const openTab = async ({ world }: { world: World }, title: string) => {
@@ -569,4 +571,45 @@ When('the held answer reaches the board', async ({ world }) => {
 
 Then('the marked box shows why the answer was refused', async ({ world }) => {
   await world.dashboard.expectAnsweredElsewhereRefusal();
+});
+
+When(
+  'the question of {string} is answered from the command line, and {string} asks again, before the page redraws',
+  async ({ world }, answered: string, asking: string) => {
+    await world.dashboard.holdTasksReads();
+    await world.project.acs('answer', world.tasks.get(answered)!, 'green');
+    const id = world.tasks.get(asking)!;
+    await world.project.acsAs('developer', id, 'ask', id, 'Which size?');
+  },
+);
+
+When('the human presses the answer button of the box with {string}', async ({ world }, text: string) => {
+  await world.dashboard.pressAnswerOfBoxWith(text);
+});
+
+Then('the board holds no answer {string} on {string}', async ({ world }, text: string, title: string) => {
+  const summaries = await world.project.summaries(world.tasks.get(title)!);
+  expect(summaries.filter((line) => line.includes(' answered ') && line.endsWith(`: ${text}`))).toHaveLength(0);
+});
+
+Then('the box with {string} says that its question was answered elsewhere', async ({ world }, text: string) => {
+  await world.dashboard.expectAnsweredElsewhere(text);
+  await world.dashboard.expectAnsweredElsewhereRefusal('that question was already answered; the task now asks another');
+  await world.dashboard.expectQuestionClosed(world.current);
+});
+
+Then('the second question of {string} still waits for its answer', async ({ world }, title: string) => {
+  const id = world.tasks.get(title)!;
+  expect((await world.project.show(id)).status).toBe('awaiting-decision');
+  const types = (await world.project.history(id)).map((event) => event.type);
+  const sinceAsk = types.slice(types.findLastIndex((type) => type.endsWith('task.asked')));
+  expect(sinceAsk.filter((type) => type.endsWith('task.answered'))).toHaveLength(0);
+});
+
+When("the human sends the tab's answer box", async ({ world }) => {
+  await world.taskTab.pressSendAnswer();
+});
+
+Then('the tab offers no answer to send', async ({ world }) => {
+  await world.taskTab.expectNoAnswerRow();
 });

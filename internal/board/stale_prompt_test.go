@@ -621,7 +621,7 @@ func TestSessionStaysCurrentThroughAnInterrupt(t *testing.T) {
 	mustAsk(t, p, developer, id, "which colour?")
 	wantCurrent(t, p, id, getenv)
 
-	if _, err := p.AnswerTask(human, id, "blue"); err != nil {
+	if _, err := p.AnswerTask(human, Answer{ID: id, Text: "blue"}); err != nil {
 		t.Fatal(err)
 	}
 	wantCurrent(t, p, id, getenv)

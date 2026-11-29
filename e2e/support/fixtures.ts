@@ -69,6 +69,7 @@ export const test = base.extend<{ world: World }>({
       noted: new Map(),
     };
     await use(world);
+    await world.dashboard.dispose();
     await project.dispose();
   },
 });
