@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { expect } from '@playwright/test';
 import { Given, When, Then, createTaskIn } from '../support/fixtures.ts';
 
@@ -80,4 +82,15 @@ Then('the command is refused and says that the question was already answered', a
   const { code, stderr } = JSON.parse(world.noted.get('outcome')!);
   expect(code).not.toBe(0);
   expect(stderr).toContain('that question was already answered; the task now asks another');
+});
+
+When('the human adds a note {string} to {string}', async ({ world }, text: string, title: string) => {
+  await world.project.acs('note', world.tasks.get(title)!, text);
+});
+
+Then('the board file names {string} with its note {string}', async ({ world }, title: string, text: string) => {
+  const board = await readFile(join(world.project.dir, 'BOARD.md'), 'utf8');
+  const row = board.split('\n').find((line) => line.startsWith(`| ${world.tasks.get(title)} |`));
+  expect(row).toContain(title);
+  expect(row).toContain(text);
 });

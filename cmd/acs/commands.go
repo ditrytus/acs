@@ -21,8 +21,21 @@ import (
 	"github.com/ditrytus/acs/internal/version"
 )
 
+// commandProject is the project that the running command loaded with
+// [load], so that its notices use the same one. keepsState is false for a
+// command that runs for a long time, whose state and profile go out of date.
+var commandProject struct {
+	loaded     *board.Project
+	keepsState bool
+}
+
 func load(dir string) (*board.Project, error) {
-	return loadWith(dir, board.Load)
+	p, err := loadWith(dir, board.Load)
+	if err == nil && commandProject.keepsState {
+		p.KeepState()
+		commandProject.loaded = p
+	}
+	return p, err
 }
 
 func loadWith(dir string, loadRoot func(string) (*board.Project, error)) (*board.Project, error) {
@@ -577,10 +590,11 @@ func assumptionState(a *board.Assumption) string {
 }
 
 func runPrompt(dir string, args []string) error {
-	const usage = "acs prompt ID | acs prompt --role TYPE [--status S] | acs prompt --diff | acs prompt --ack"
+	const usage = "acs prompt ID | acs prompt --role TYPE [--status S] [--task ID] | acs prompt --diff | acs prompt --ack"
 	fs := newFlags("prompt")
 	role := fs.String("role", "", "print the composed prompt for this agent type or the coordinator, instead of a task's owner")
 	status := fs.String("status", "", "with --role, limit the generated entries to this status, as a preview")
+	task := fs.String("task", "", "with --role, compose the prompt for this task, so that a condition in the prose sees its facts")
 	diff := fs.Bool("diff", false, "show what changed in this session's own prompt, grouped by part, since it started or was last acknowledged")
 	ack := fs.Bool("ack", false, "record that this session has read its prompt's latest change")
 	pos, err := parse(fs, args)
@@ -597,8 +611,8 @@ func runPrompt(dir string, args []string) error {
 		if *diff && *ack {
 			return errors.New("usage: --diff and --ack are exclusive: " + usage)
 		}
-		if *role != "" || *status != "" {
-			return errors.New("usage: --diff and --ack take no --role or --status: " + usage)
+		if *role != "" || *status != "" || *task != "" {
+			return errors.New("usage: --diff and --ack take no --role, --status or --task: " + usage)
 		}
 		if err := exactly(0, pos, usage); err != nil {
 			return err
@@ -635,7 +649,17 @@ func runPrompt(dir string, args []string) error {
 		if err := exactly(0, pos, usage); err != nil {
 			return err
 		}
-		c, err := p.ComposePrompt(*role, *status)
+		var t *board.Task
+		if *task != "" {
+			s, err := p.State()
+			if err != nil {
+				return err
+			}
+			if t, err = s.Task(*task); err != nil {
+				return err
+			}
+		}
+		c, err := p.ComposePrompt(*role, *status, t)
 		if err != nil {
 			return err
 		}
@@ -644,6 +668,9 @@ func runPrompt(dir string, args []string) error {
 	}
 	if *status != "" {
 		return errors.New("usage: --status needs --role: " + usage)
+	}
+	if *task != "" {
+		return errors.New("usage: --task needs --role: " + usage)
 	}
 	if err := exactly(1, pos, usage); err != nil {
 		return err
@@ -819,19 +846,11 @@ func runAsk(dir string, args []string) error {
 	if err != nil {
 		return err
 	}
-	before, err := p.State()
-	if err != nil {
-		return err
-	}
-	from := ""
-	if t, ok := before.Tasks[ak.ID]; ok {
-		from = t.Status
-	}
 	t, err := p.AskTask(a, ak)
 	if err != nil {
 		return err
 	}
-	fmt.Printf("%s: %s -> %s\n", t.ID, from, t.Status)
+	fmt.Printf("%s: %s -> %s\n", t.ID, t.ReturnTo, t.Status)
 	return afterWrite(p, true)
 }
 
@@ -1337,7 +1356,7 @@ func checkProfileFile(path string) error {
 	warnLegacyTransitions(prof, path)
 	warnUnsupportedCompactAt(prof)
 	warnUnsupportedQuestionsWindow(prof)
-	return errors.Join(reportMissingScripts(prof.MissingScripts(nil)), checkProseMoves(prof))
+	return errors.Join(reportProseTemplates(board.ParseProseTemplates(prof)), reportMissingScripts(prof.MissingScripts(nil)), checkProseMoves(prof))
 }
 
 // checkProject validates the project found from dir: its profile, and its
@@ -1371,13 +1390,14 @@ func checkProject(dir string) error {
 		return err
 	}
 	scripts := reportMissingScripts(p.MissingScripts())
+	templates := reportProseTemplates(p.CheckProseTemplates())
 	for _, m := range missing {
 		fmt.Println(m)
 	}
 	if len(missing) > 0 {
-		return errors.Join(fmt.Errorf("%d setting(s) declared with no value", len(missing)), scripts)
+		return errors.Join(fmt.Errorf("%d setting(s) declared with no value", len(missing)), templates, scripts)
 	}
-	return errors.Join(scripts, checkProseMoves(p.Profile))
+	return errors.Join(templates, scripts, checkProseMoves(p.Profile))
 }
 
 // reportMissingScripts prints one line for each of scripts, and returns an
@@ -1388,6 +1408,18 @@ func reportMissingScripts(scripts []profile.MissingScript) error {
 	}
 	if len(scripts) > 0 {
 		return fmt.Errorf("%d script(s) named that acs cannot read as a file", len(scripts))
+	}
+	return nil
+}
+
+// reportProseTemplates prints one line for each prose file that fails as a
+// template, and returns an error if there is one.
+func reportProseTemplates(errs []error) error {
+	for _, e := range errs {
+		fmt.Println(e)
+	}
+	if len(errs) > 0 {
+		return fmt.Errorf("%d prose file(s) fail as a template", len(errs))
 	}
 	return nil
 }

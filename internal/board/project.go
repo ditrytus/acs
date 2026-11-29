@@ -13,7 +13,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"gopkg.in/yaml.v3"
@@ -243,6 +242,9 @@ type Project struct {
 	// found and could not wake.
 	OnWakeFailed func(WakeFailure)
 
+	// kept is nil until [Project.KeepState].
+	kept *keptState
+
 	// checkTimeout overrides [defaultCheckTimeout] for a check validator's
 	// command. Zero keeps the default; tests set it to run a short time
 	// limit.
@@ -321,7 +323,7 @@ type Project struct {
 	resumeConfirmTimeout time.Duration
 
 	// prompts is the prompt cache of [Project.composed].
-	prompts sync.Map
+	prompts promptCache
 
 	// onCompose, when set, is called with the role of each prompt that is
 	// built from its files, and not read from the prompt cache.

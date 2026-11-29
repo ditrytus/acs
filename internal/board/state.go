@@ -933,25 +933,32 @@ func Fold(events []eventlog.Event) (*State, error) {
 	return s, nil
 }
 
-// checkAppend applies each event of added to s, in order, exactly as [Fold]
-// would once BOARD.log held them, and returns the same kind of
-// [*FoldError] that [Fold] would give if one of them does not agree with
-// the state before it. It is the guard that stops a command from writing a
-// line that the fold itself would refuse: [Project.transact] and
-// [Project.transactTimeout] call it on every event a write builds, right
-// before the log would otherwise hold it.
+// checkAppend applies each event of added to s, in order, as [Fold] would
+// once BOARD.log held them, and returns the same kind of [*FoldError] that
+// [Fold] would give if one of them does not agree with the state before it. It
+// is the guard that stops a command from writing a line that the fold itself
+// would refuse: [Project.transactTimeout] calls it on every event a write
+// builds, right before the log would otherwise hold it.
 //
-// s is spent by the check: apply mutates it, and by design nothing reads it
-// again afterward in the same transaction.
-func checkAppend(s *State, added []eventlog.Event) ([]eventlog.Event, error) {
-	base := len(s.Events)
-	for i, e := range added {
-		e.Sequence = eventlog.FormatSeq(base + i + 1)
+// The events carry the time and the sequence that the log gives them.
+// checkAppend also adds them to s.Events, and gives the sessions of their
+// tasks the status that [Project.State] gives them. On success, s is thus the
+// state that [Project.State] would return after the write.
+func (p *Project) checkAppend(s *State, added []eventlog.Event) error {
+	for _, e := range added {
 		if err := s.apply(e); err != nil {
-			return nil, &FoldError{Seq: base + i + 1, Type: e.ShortType(), Err: err}
+			return &FoldError{Seq: e.Seq(), Type: e.ShortType(), Err: err}
+		}
+		s.Events = append(s.Events, e)
+	}
+	for _, e := range added {
+		if t := s.Tasks[e.Subject]; t != nil {
+			if w := p.Profile.Workflows[t.Workflow]; w != nil {
+				ownSpawnStatuses(t, w)
+			}
 		}
 	}
-	return added, nil
+	return nil
 }
 
 func (s *State) apply(e eventlog.Event) error {

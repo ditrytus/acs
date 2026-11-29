@@ -759,7 +759,7 @@ func TestSessionTakesTheStatusThatALaterMoveFindsItIn(t *testing.T) {
 func TestEachSessionIsComparedWithItsOwnSpawnStatus(t *testing.T) {
 	p, id, _, _ := spawnByMove(t)
 	mustMove(t, p, developer, id, "in-review")
-	parts, err := p.composeParts("developer", []profile.StatusRef{{Workflow: "delivery", Status: "rework"}})
+	parts, err := p.composeParts("developer", []profile.StatusRef{{Workflow: "delivery", Status: "rework"}}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

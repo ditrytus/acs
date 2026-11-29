@@ -55,3 +55,10 @@ Feature: a session's prompt is stale only when its own prompt changed
     When the deployer's session reports that it used a tool
     And the deployer's session runs a command
     Then that command tells the session that its prompt changed
+
+  @slow
+  Scenario: a command that writes still tells a stale session
+    Given a task "Shared" in rollout with a live deployer session
+    And the deployer's note for rollout changes
+    When the deployer's session adds a note "seen" to the task
+    Then that command tells the session that its prompt changed

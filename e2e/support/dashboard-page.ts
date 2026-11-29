@@ -220,8 +220,12 @@ export class DashboardPage extends LivePage {
     await expect.poll(async () => Object.fromEntries(await this.chipPositions())).toEqual(Object.fromEntries(before));
   }
 
+  private taskTabButton(taskId: string): Locator {
+    return this.tabStrip.locator('.right-tab', { hasText: taskId });
+  }
+
   async expectTaskTab(taskId: string, emojiAndId?: string): Promise<void> {
-    const tab = this.tabStrip.locator('.right-tab', { hasText: taskId });
+    const tab = this.taskTabButton(taskId);
     await expect(tab).toBeVisible();
     await expect(tab).toHaveClass(/\bactive\b/);
     if (emojiAndId) await expect(tab).toHaveText(emojiAndId);
@@ -230,7 +234,7 @@ export class DashboardPage extends LivePage {
   }
 
   async expectTaskTabOffered(taskId: string): Promise<void> {
-    await expect(this.tabStrip.locator('.right-tab', { hasText: taskId })).toBeVisible();
+    await expect(this.taskTabButton(taskId)).toBeVisible();
   }
 
   async expectNeedsYouTab(): Promise<void> {
@@ -255,6 +259,28 @@ export class DashboardPage extends LivePage {
 
   async pressKey(key: string): Promise<void> {
     await this.page.keyboard.press(key);
+  }
+
+  private needsYouTaskItem(taskId: string): Locator {
+    return this.page.locator('#needs-you-content .task-item', {
+      has: this.page.locator('.needs-task-link', { hasText: new RegExp(`${taskId} `) }),
+    });
+  }
+
+  async pressNeedsYouMove(taskId: string, move: string): Promise<void> {
+    await this.needsYouTaskItem(taskId).getByRole('button', { name: move, exact: true }).click();
+  }
+
+  needsYouNoteBox(taskId: string): Locator {
+    return this.needsYouTaskItem(taskId).locator('.note-box textarea');
+  }
+
+  async sendNeedsYouNote(taskId: string): Promise<void> {
+    await this.needsYouTaskItem(taskId).locator('.note-box').getByRole('button', { name: 'send', exact: true }).click();
+  }
+
+  async clickTaskTabOf(taskId: string): Promise<void> {
+    await this.taskTabButton(taskId).click();
   }
 
   private needsYouQuestion(taskId: string): Locator {
