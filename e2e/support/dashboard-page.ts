@@ -27,9 +27,10 @@ export class DashboardPage {
   }
 
   // waitForBoard returns once the page has drawn the last event of the board.
-  // With no page open there is nothing to wait for.
+  // With no page open, or with its reads of the tasks held, there is nothing to
+  // wait for.
   async waitForBoard(): Promise<void> {
-    if (this.openedAt === undefined) return;
+    if (this.openedAt === undefined || this.readsHeld) return;
     const last = await this.lastSequence();
     const status = this.page.locator('#live-status');
     await expect
@@ -346,6 +347,35 @@ export class DashboardPage {
     await this.page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 100)));
   }
 
+  private releaseReads: () => void = () => {};
+  private readsHeld = false;
+
+  // holdTasksReads keeps every later read of the tasks from the board until
+  // releaseTasksReads, so the page cannot redraw.
+  async holdTasksReads(): Promise<void> {
+    const gate = new Promise<void>((resolve) => (this.releaseReads = resolve));
+    this.readsHeld = true;
+    await this.page.route('**/api/tasks', async (route) => {
+      await gate;
+      await route.continue();
+    });
+  }
+
+  releaseTasksReads(): void {
+    this.readsHeld = false;
+    this.releaseReads();
+  }
+
+  // pressAnswerOfBoxWith presses the answer button of the box under Needs you
+  // that holds text, and returns when the page has the board's response.
+  async pressAnswerOfBoxWith(text: string): Promise<void> {
+    const box = this.page.locator('#needs-you-content .question-item');
+    await expect(box.locator('textarea')).toHaveValue(text);
+    const response = this.page.waitForResponse('**/api/tasks/*/answer');
+    await box.getByRole('button', { name: 'answer', exact: true }).click();
+    await (await response).finished();
+  }
+
   // holdNextAnswer keeps the page's next answer waiting until releaseAnswer:
   // either its request from the board, or the board's response from the page.
   async holdNextAnswer(held: 'request' | 'response'): Promise<void> {
@@ -378,8 +408,10 @@ export class DashboardPage {
     await expect(this.needsYouQuestion(taskId).getByRole('button', { name: 'answer', exact: true })).toHaveCount(0);
   }
 
-  async expectAnsweredElsewhereRefusal(): Promise<void> {
-    await expect(this.answeredElsewhere.locator('.move-error')).not.toBeEmpty();
+  async expectAnsweredElsewhereRefusal(words?: string): Promise<void> {
+    const refusal = this.answeredElsewhere.locator('.move-error');
+    if (words) await expect(refusal).toHaveText(words);
+    else await expect(refusal).not.toBeEmpty();
   }
 
   private get answeredElsewhere(): Locator {

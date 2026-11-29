@@ -18,6 +18,12 @@ Feature: A task in an interrupt
     And the developer asked "Which colour?" on the task
     Then acs show for the human says to answer first in place of the transitions
 
+  Scenario: an answer that names a closed question is refused
+    Given a task "First" whose first question was answered and that asks a second question
+    When the human answers "First" naming the first question
+    Then the command is refused and says that the question was already answered
+    And "First" still waits for its answer
+
   @slow
   Scenario: a task returning from a wait wakes its owner without the coordinator
     Given a task in awaiting-decision whose owner has a live session
