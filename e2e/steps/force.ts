@@ -49,15 +49,6 @@ Then('{string} is in development, moved by the human with force', async ({ world
   expect(moves.at(-1)).toMatch(/ human moved .*\(forced\)/);
 });
 
-Then('{string} is in development', async ({ world }, title: string) => {
-  expect(outcomes.get(world)!.code).toBe(0);
-  expect((await world.project.show(world.tasks.get(title)!)).status).toBe('in-development');
-});
-
-Then('{string} is in review', async ({ world }, title: string) => {
-  expect((await world.project.show(world.tasks.get(title)!)).status).toBe('review');
-});
-
 Then('the action of "send-back" ran', async ({ world }) => {
   await access(join(world.project.dir, marker));
   expect(await world.project.summaries(world.current)).toContainEqual(expect.stringContaining('`notify` passed'));

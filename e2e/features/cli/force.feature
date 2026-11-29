@@ -21,4 +21,4 @@ Feature: a forced move skips the checks and runs the actions
   Scenario: a forced move still passes a condition that is not met
     Given a task "Second" in new that is blocked by a task that is not done
     When the human forces "Second" to development
-    Then "Second" is in development
+    Then "Second" is in in-development
