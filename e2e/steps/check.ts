@@ -1,9 +1,9 @@
-import { access, cp, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect } from '@playwright/test';
 import { Given, When, Then } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
-import { supportDir } from '../support/paths.ts';
+import { exists, supportDir } from '../support/paths.ts';
 import { outcomeOf, type CliOutcome } from '../support/project.ts';
 
 export const outcomes = new WeakMap<World, CliOutcome>();
@@ -122,14 +122,8 @@ Then('the check passes', async ({ world }) => {
   expect(checkOutcome(world).code).toBe(0);
 });
 
-const staleSessionRecord = ['prompts', 'sessions', 'session-developer-E-1.json'];
-const staleWaitRecord = ['prompts', 'waits', 'session-gone.json'];
-
-async function writeRecord(world: World, path: string[], record: object): Promise<void> {
-  const file = join(world.project.dir, ...path);
-  await mkdir(join(file, '..'), { recursive: true });
-  await writeFile(file, JSON.stringify(record));
-}
+const staleSessionRecord = 'prompts/sessions/session-developer-E-1.json';
+const staleWaitRecord = 'prompts/waits/session-gone.json';
 
 // leaveStaleRecords leaves the record of a session that already ended, and
 // the record of a wait whose process is gone.
@@ -137,11 +131,11 @@ async function leaveStaleRecords(world: World): Promise<void> {
   await world.project.acs('create', '--title', 'stale', '--type', 'feature');
   await world.project.recordSessionStart('developer', 'E-1', 0);
   await world.project.recordSessionEnd('developer', 'E-1', 'other');
-  await writeRecord(world, staleSessionRecord, { agent: 'developer', board: world.project.dir, task: 'E-1', name: 'e2e' });
+  await writeProse(world, staleSessionRecord, JSON.stringify({ agent: 'developer', board: world.project.dir, task: 'E-1', name: 'e2e' }));
   // A pid past the range of any process table.
-  await writeRecord(world, staleWaitRecord, {
+  await writeProse(world, staleWaitRecord, JSON.stringify({
     project: 'e2e', agent: 'coordinator', session: 'session-gone', pid: 999999999, started: '2020-01-01T00:00:00Z',
-  });
+  }));
 }
 
 Given('a fixture board with a stale session record and a stale wait record', async ({ world }) => {
@@ -163,8 +157,8 @@ When('a development build checks the board', async ({ world }) => {
 function expectRecordWarnings(world: World, verdict: (kind: string) => string): void {
   const { code, stderr } = checkOutcome(world);
   expect(code).toBe(0);
-  expect(stderr).toContain(`${staleSessionRecord.join('/')}: ${verdict('session')}`);
-  expect(stderr).toContain(`${staleWaitRecord.join('/')}: ${verdict('wait')}`);
+  expect(stderr).toContain(`${staleSessionRecord}: ${verdict('session')}`);
+  expect(stderr).toContain(`${staleWaitRecord}: ${verdict('wait')}`);
 }
 
 Then('the check names both records and says that it left them in place', async ({ world }) => {
@@ -176,16 +170,12 @@ Then('the check says that it removed both records', async ({ world }) => {
   expectRecordWarnings(world, (kind) => `stale ${kind} record removed`);
 });
 
-async function exists(world: World, path: string[]): Promise<boolean> {
-  return access(join(world.project.dir, ...path)).then(() => true, () => false);
-}
-
 Then('both records are still there', async ({ world }) => {
-  expect(await exists(world, staleSessionRecord)).toBe(true);
-  expect(await exists(world, staleWaitRecord)).toBe(true);
+  expect(await exists(join(world.project.dir, staleSessionRecord))).toBe(true);
+  expect(await exists(join(world.project.dir, staleWaitRecord))).toBe(true);
 });
 
 Then('neither record is there', async ({ world }) => {
-  expect(await exists(world, staleSessionRecord)).toBe(false);
-  expect(await exists(world, staleWaitRecord)).toBe(false);
+  expect(await exists(join(world.project.dir, staleSessionRecord))).toBe(false);
+  expect(await exists(join(world.project.dir, staleWaitRecord))).toBe(false);
 });
