@@ -1,6 +1,7 @@
 package board
 
 import (
+	"os/exec"
 	"testing"
 	"time"
 )
@@ -46,5 +47,50 @@ func TestMarkGoneProcessesMarksOnlyLiveSessions(t *testing.T) {
 		if v.ProcessGone != want[i] {
 			t.Errorf("%s session %d: gone = %v, want %v", v.State, i, v.ProcessGone, want[i])
 		}
+	}
+}
+
+func TestProcessGoneWithARealProcess(t *testing.T) {
+	p := &Project{}
+	child := exec.Command("sleep", "60")
+	if err := child.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = child.Process.Kill() }()
+	started, ok, err := p.processStartTime(child.Process.Pid)
+	if err != nil || !ok {
+		t.Fatalf("start time of the child: %v, %v", ok, err)
+	}
+	proc := SessionProcess{PID: child.Process.Pid, Started: started.UnixNano()}
+	for _, seenAlive := range []bool{false, true} {
+		if p.ProcessGone(proc, seenAlive) {
+			t.Errorf("seenAlive %v: a process that runs is gone", seenAlive)
+		}
+	}
+
+	if err := child.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	_ = child.Wait()
+	for _, seenAlive := range []bool{false, true} {
+		if !p.ProcessGone(proc, seenAlive) {
+			t.Errorf("seenAlive %v: a killed process is not gone", seenAlive)
+		}
+	}
+}
+
+func TestLiveSessionProcessesTakesTheProjectSessionsThatTheViewShows(t *testing.T) {
+	p := projectSessionsProject(t)
+	started := time.Date(2026, 1, 1, 9, 0, 0, 0, time.UTC)
+	mustRawEvent(t, p, coordinator, started, TypeSessionStarted, "", SessionStarted{SessionID: "shown", PID: 100, PIDStarted: started})
+	mustRawEvent(t, p, Actor{Name: "developer"}, started, TypeSessionStarted, "", SessionStarted{SessionID: "not-shown", PID: 200, PIDStarted: started})
+
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := p.LiveSessionProcesses(s)
+	if len(got) != 1 || got[0].PID != 100 {
+		t.Errorf("live processes = %+v, want the coordinator's alone", got)
 	}
 }

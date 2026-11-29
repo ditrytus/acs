@@ -60,7 +60,7 @@ func (p *Project) LiveSessionProcesses(s *State) []SessionProcess {
 	for _, id := range s.Order {
 		views = append(views, sessionViews(s.Tasks[id])...)
 	}
-	views = append(views, ProjectSessionViews(s.Events)...)
+	views = append(views, p.shownProjectSessions(s)...)
 
 	open := views[:0]
 	for _, v := range views {
@@ -73,7 +73,7 @@ func (p *Project) LiveSessionProcesses(s *State) []SessionProcess {
 	var out []SessionProcess
 	seen := map[SessionProcess]bool{}
 	for _, v := range open {
-		if sessionIsLive(v.State) && !seen[v.Process] {
+		if SessionIsLive(v.State) && !seen[v.Process] {
 			seen[v.Process] = true
 			out = append(out, v.Process)
 		}
@@ -86,6 +86,6 @@ func (p *Project) LiveSessionProcesses(s *State) []SessionProcess {
 func (p *Project) MarkGoneProcesses(views []SessionView) {
 	for i := range views {
 		v := &views[i]
-		v.ProcessGone = sessionIsLive(v.State) && p.ProcessGone(v.Process, false)
+		v.ProcessGone = SessionIsLive(v.State) && p.ProcessGone(v.Process, false)
 	}
 }

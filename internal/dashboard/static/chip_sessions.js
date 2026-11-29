@@ -5,7 +5,7 @@
 // ../chip_sessions_test.mjs, run through node by TestChipSessionLines in
 // chip_sessions_test.go).
 
-// sessionIsLive mirrors the engine's own board.sessionIsLive: a session
+// sessionIsLive mirrors the engine's own board.SessionIsLive: a session
 // could still be running unless its own state is "ended" or "closed".
 export function sessionIsLive(state) {
   return state !== "ended" && state !== "closed";
@@ -48,12 +48,13 @@ export function silentText(sinceISO, nowMs) {
 //
 // A running session that has a last_activity also carries activity, that
 // time, for the age after its state. A live session whose process is gone
-// carries gone, and activity is then process_gone_since. stale is the task's own stale value
-// (empty for a task that is not) and owner the agent type that owns its
-// status: the line of the owner's last session carries silentSince, the
-// time of the task's last event, for the "silent" mark. A stale task whose
-// owner has no session gets a line of its own, in state "none", with no
-// indices.
+// carries gone, and activity is then process_gone_since.
+//
+// stale is the task's own stale value (empty for a task that is not) and
+// owner the agent type that owns its status: the line of the owner's last
+// session carries silentSince, the time of the task's last event, for the
+// "silent" mark. A stale task whose owner has no session gets a line of its
+// own, in state "none", with no indices.
 export function chipSessionLines(sessions, stale, owner) {
   const all = sessions || [];
   const lines = [];

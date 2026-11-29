@@ -89,12 +89,17 @@ type hub struct {
 
 	interval time.Duration
 
-	// live is the recorded process of each live session of the state. gone
+	// live is the recorded process of each live session of liveState. gone
 	// holds, for each of them that no longer runs, when the hub first saw
-	// that, and alive those that ran at the last look.
-	live  []board.SessionProcess
-	gone  map[board.SessionProcess]time.Time
-	alive map[board.SessionProcess]bool
+	// that. alive holds each of them that ran at the last look.
+	live      []board.SessionProcess
+	liveState *board.State
+	gone      map[board.SessionProcess]time.Time
+	alive     map[board.SessionProcess]bool
+
+	// processGone is [board.Project.ProcessGone], so that a test can
+	// answer for the process table.
+	processGone func(p *board.Project, proc board.SessionProcess, seenAlive bool) bool
 }
 
 // newHub returns a hub for p, primed with one fold of the current log.
@@ -102,6 +107,7 @@ func newHub(p *board.Project) (*hub, error) {
 	h := &hub{
 		proj: p, sources: sourceSigs(p), subs: map[chan []byte]struct{}{}, interval: defaultPollInterval,
 		gone: map[board.SessionProcess]time.Time{}, alive: map[board.SessionProcess]bool{},
+		processGone: (*board.Project).ProcessGone,
 	}
 	h.sessionsDir, h.sessionFiles = h.sessionSigs()
 	state, _, err := h.refresh()
@@ -109,7 +115,7 @@ func newHub(p *board.Project) (*hub, error) {
 		return nil, err
 	}
 	h.sent = len(state.Events)
-	h.live = p.LiveSessionProcesses(state)
+	h.listProcesses(state)
 	h.checkProcesses()
 	return h, nil
 }
@@ -319,11 +325,11 @@ func (h *hub) tick() {
 
 	newEvents := from < len(state.Events)
 	beat := h.activityChanged()
-	if newEvents || beat {
-		live := h.project().LiveSessionProcesses(state)
-		h.mu.Lock()
-		h.live = live
-		h.mu.Unlock()
+	// A read handler can fold a replaced log first, and such a log can hold
+	// no event more than the hub sent, so the state itself says that the
+	// list is out of date.
+	if state != h.liveState || beat {
+		h.listProcesses(state)
 	}
 	died := h.checkProcesses()
 	if h.staleDue(state, newEvents || beat) || beat || died {
@@ -337,10 +343,21 @@ func (h *hub) tick() {
 	}
 }
 
+// listProcesses builds the list of processes that [hub.checkProcesses]
+// looks up. Only [hub.tick] and [newHub] call it, never both at once.
+func (h *hub) listProcesses(state *board.State) {
+	live := h.project().LiveSessionProcesses(state)
+	h.mu.Lock()
+	h.live, h.liveState = live, state
+	h.mu.Unlock()
+}
+
 // checkProcesses asks whether the process of each live session runs, and
 // reports whether that answer changed for any of them since the last call.
-// A session that is no longer live is forgotten, which is no change: the
-// event that ended it has its own frame. Only [hub.tick] and [newHub] call
+// A process that is gone stays gone, because no later process has both its
+// pid and its start time, so it is not looked up again. A session that is no
+// longer live is forgotten, which is no change: the event that ended it has
+// its own frame. Only [hub.tick] and [newHub] call
 // it, never both at once.
 func (h *hub) checkProcesses() bool {
 	h.mu.Lock()
@@ -352,16 +369,14 @@ func (h *hub) checkProcesses() bool {
 	gone, alive := map[board.SessionProcess]time.Time{}, map[board.SessionProcess]bool{}
 	changed := false
 	for _, proc := range live {
-		isGone := p.ProcessGone(proc, wasAlive[proc])
-		since, before := wasGone[proc]
-		changed = changed || isGone != before
-		switch {
-		case !isGone:
-			alive[proc] = true
-		case before:
+		if since, ok := wasGone[proc]; ok {
 			gone[proc] = since
-		default:
-			gone[proc] = p.Log.Now()
+			continue
+		}
+		if h.processGone(p, proc, wasAlive[proc]) {
+			gone[proc], changed = p.Log.Now(), true
+		} else {
+			alive[proc] = true
 		}
 	}
 
@@ -379,7 +394,7 @@ func (h *hub) markGone(views []board.SessionView) {
 	for i := range views {
 		v := &views[i]
 		since, gone := h.gone[v.Process]
-		if gone && v.State != "ended" && v.State != "closed" {
+		if gone && board.SessionIsLive(v.State) {
 			v.ProcessGone, v.ProcessGoneSince = true, since
 		}
 	}

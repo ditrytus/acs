@@ -257,11 +257,19 @@ func (p *Project) TaskView(s *State, t *Task, a *Actor) TaskView {
 // task's. An agent type the log never recorded a project session for is
 // left out entirely, not given an empty entry.
 func (p *Project) ProjectSessions(s *State) []SessionView {
-	byAgent := map[string]SessionView{}
-	views := ProjectSessionViews(s.Events)
+	views := p.shownProjectSessions(s)
 	p.applyHeartbeats(views)
-	for _, v := range views {
-		v.CanFocus = p.CanFocus(v.Backend)
+	for i := range views {
+		views[i].CanFocus = p.CanFocus(views[i].Backend)
+	}
+	return views
+}
+
+// shownProjectSessions returns the entries of [ProjectSessionViews] for the
+// project-scope agent types of the profile, in their order.
+func (p *Project) shownProjectSessions(s *State) []SessionView {
+	byAgent := map[string]SessionView{}
+	for _, v := range ProjectSessionViews(s.Events) {
 		byAgent[v.Agent] = v
 	}
 	var out []SessionView

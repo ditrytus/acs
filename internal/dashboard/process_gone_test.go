@@ -1,9 +1,8 @@
 package dashboard
 
 import (
-	"os/exec"
-	"strconv"
-	"strings"
+	"bytes"
+	"os"
 	"testing"
 	"time"
 
@@ -11,27 +10,13 @@ import (
 	"github.com/ditrytus/acs/internal/eventlog"
 )
 
-// processStart returns the start time of pid as acs records it.
-func processStart(t *testing.T, pid int) time.Time {
-	t.Helper()
-	out, err := exec.Command("ps", "-o", "lstart=", "-p", strconv.Itoa(pid)).Output()
-	if err != nil {
-		t.Fatal(err)
-	}
-	started, err := time.ParseInLocation("Mon Jan  2 15:04:05 2006", strings.TrimSpace(string(out)), time.Local)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return started
-}
-
 // startSession appends the session.started event of a developer session of
 // task whose harness process is pid. It writes the event itself, because
 // the hook takes the process from the ancestors of the test run.
-func startSession(t *testing.T, p *board.Project, task, session string, pid int, started time.Time) {
+func startSession(t *testing.T, p *board.Project, task, session string, pid int) {
 	t.Helper()
 	_, err := p.Log.Transact(func([]eventlog.Event) ([]eventlog.Event, error) {
-		e, err := eventlog.New(board.TypeSessionStarted, task, board.SessionStarted{SessionID: session, PID: pid, PIDStarted: started})
+		e, err := eventlog.New(board.TypeSessionStarted, task, board.SessionStarted{SessionID: session, PID: pid, PIDStarted: time.Date(2026, 1, 1, 10, 0, 0, 0, time.UTC)})
 		if err != nil {
 			return nil, err
 		}
@@ -52,19 +37,31 @@ func drain(ch chan []byte) []string {
 	return frames
 }
 
+// A fakeProcesses answers the hub for the process table: the pids in dead
+// are gone, and looked counts the lookups of each pid.
+type fakeProcesses struct {
+	dead   map[int]bool
+	looked map[int]int
+}
+
+func fakeProcessesOf(h *hub) *fakeProcesses {
+	f := &fakeProcesses{dead: map[int]bool{}, looked: map[int]int{}}
+	h.processGone = func(_ *board.Project, proc board.SessionProcess, _ bool) bool {
+		f.looked[proc.PID]++
+		return f.dead[proc.PID]
+	}
+	return f
+}
+
 func TestHubSendsOneRefreshFrameForOneDeadProcess(t *testing.T) {
 	p, _, id := fixture(t)
-	child := exec.Command("sleep", "60")
-	if err := child.Start(); err != nil {
-		t.Fatal(err)
-	}
-	defer child.Process.Kill()
-	startSession(t, p, id, "sess-live", child.Process.Pid, processStart(t, child.Process.Pid))
-
 	h, err := newHub(p)
 	if err != nil {
 		t.Fatal(err)
 	}
+	processes := fakeProcessesOf(h)
+	startSession(t, p, id, "sess-live", 4242)
+	h.tick()
 	ch, unsubscribe := h.subscribe()
 	defer unsubscribe()
 
@@ -74,10 +71,7 @@ func TestHubSendsOneRefreshFrameForOneDeadProcess(t *testing.T) {
 		t.Fatalf("frames with a live process = %q, want none", got)
 	}
 
-	if err := child.Process.Kill(); err != nil {
-		t.Fatal(err)
-	}
-	_ = child.Wait()
+	processes.dead[4242] = true
 	h.tick()
 	if got := drain(ch); len(got) != 1 || got[0] != refreshFrame {
 		t.Fatalf("frames after the death = %q, want one refresh frame", got)
@@ -86,5 +80,61 @@ func TestHubSendsOneRefreshFrameForOneDeadProcess(t *testing.T) {
 	h.tick()
 	if got := drain(ch); len(got) != 0 {
 		t.Fatalf("frames with nothing changed = %q, want none", got)
+	}
+}
+
+func TestHubDoesNotLookUpAGoneProcessAgain(t *testing.T) {
+	p, _, id := fixture(t)
+	h, err := newHub(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	processes := fakeProcessesOf(h)
+	startSession(t, p, id, "sess-dead", 4242)
+	processes.dead[4242] = true
+	h.tick()
+	looked := processes.looked[4242]
+
+	processes.dead[4242] = false
+	ch, unsubscribe := h.subscribe()
+	defer unsubscribe()
+	h.tick()
+	h.tick()
+
+	if got := processes.looked[4242]; got != looked {
+		t.Errorf("lookups of a gone process = %d, want %d", got, looked)
+	}
+	if got := drain(ch); len(got) != 0 {
+		t.Errorf("frames for a gone process = %q, want none", got)
+	}
+}
+
+// TestHubChecksTheSessionsOfAReplacedLog covers a log that changed with no
+// event more than the hub sent, as a restore leaves it.
+func TestHubChecksTheSessionsOfAReplacedLog(t *testing.T) {
+	p, _, id := fixture(t)
+	if err := p.NoteTask(board.Actor{Name: "human"}, id, "an event to replace"); err != nil {
+		t.Fatal(err)
+	}
+	h, err := newHub(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	processes := fakeProcessesOf(h)
+	h.tick()
+
+	data, err := os.ReadFile(p.Log.Path())
+	if err != nil {
+		t.Fatal(err)
+	}
+	last := bytes.LastIndexByte(bytes.TrimSuffix(data, []byte("\n")), '\n')
+	if err := os.WriteFile(p.Log.Path(), data[:last+1], 0o644); err != nil {
+		t.Fatal(err)
+	}
+	startSession(t, p, id, "sess-restored", 4343)
+	h.tick()
+
+	if processes.looked[4343] == 0 {
+		t.Error("the hub did not look up the session of the replaced log")
 	}
 }
