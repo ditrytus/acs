@@ -17,3 +17,10 @@ Feature: the dashboard catches up with the board before a step acts
     Given the dashboard is open
     When the human creates a task "Late" in new
     Then the page has drawn the last event of the board
+
+  Scenario: a burst of events costs at most two reloads
+    Given the dashboard is open
+    When five notes are written to one task in the same second
+    And the dashboard has caught up with the board
+    Then the page has asked for the list of tasks at most twice since the first note
+    And the page has drawn the last event of the board
