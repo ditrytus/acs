@@ -202,6 +202,13 @@ func TestWatchExecutableRetriesOnlyAfterTheNextChange(t *testing.T) {
 	d.wantOneExec(t, "after the file changed again")
 }
 
+// TestWatchExecutableWaitFiresWithNoTimerSet checks the production timer: a
+// watcher with no after field ends its waits on its own.
+func TestWatchExecutableWaitFiresWithNoTimerSet(t *testing.T) {
+	w := &reexecWatcher{}
+	<-w.wait(time.Millisecond)
+}
+
 // errFailingExec stands in for whatever [syscall.Exec] itself could
 // return: a permission error, a missing file. Its message plays no part in
 // the retry rule the test above checks.

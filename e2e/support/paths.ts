@@ -6,4 +6,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 export const repoRoot = join(here, '..', '..');
 export const acsBinary = join(repoRoot, 'bin', 'acs');
 export const supportDir = here;
+// A second development build that differs only in its version, to replace the first.
+export const nextAcsBinary = join(repoRoot, 'bin', 'acs-next');
+export const nextAcsVersion = 'e2e-next-build';
 export const fakeOtlpBinary = join(repoRoot, 'bin', 'fake-otlp');

@@ -1,10 +1,10 @@
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
-import { appendFile, chmod, cp, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { appendFile, chmod, copyFile, cp, mkdir, mkdtemp, readFile, realpath, rename, rm, utimes, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { acsBinary, fakeOtlpBinary, supportDir } from './paths.ts';
+import { acsBinary, fakeOtlpBinary, nextAcsBinary, supportDir } from './paths.ts';
 
 const execFileAsync = promisify(execFile);
 
@@ -569,8 +569,47 @@ export class Project {
 
   // startDashboard serves the project on a free port and returns its URL.
   async startDashboard(): Promise<string> {
+    return this.serve(acsBinary, '--no-reexec');
+  }
+
+  // startRestartingDashboard serves the project from a copy of the binary that
+  // belongs to this project, and restarts when that copy changes.
+  async startRestartingDashboard(): Promise<string> {
+    await copyFile(acsBinary, this.ownBinary);
+    return this.serve(this.ownBinary);
+  }
+
+  // replaceOwnBinary installs the other build over the project's copy. The
+  // rename gives the path a new file: macOS kills a process whose binary is
+  // written in place.
+  async replaceOwnBinary(): Promise<void> {
+    const staged = `${this.ownBinary}.new`;
+    await copyFile(nextAcsBinary, staged);
+    // The watcher compares times and sizes, and a copy can keep the time of
+    // its source.
+    const now = new Date();
+    await utimes(staged, now, now);
+    await rename(staged, this.ownBinary);
+  }
+
+  // dashboardVersion is the version of the binary that serves the dashboard
+  // at url, or "not answering" while no process serves it.
+  async dashboardVersion(url: string): Promise<string> {
+    try {
+      const response = await fetch(new URL('api/project', url));
+      return ((await response.json()) as { version: string }).version;
+    } catch {
+      return 'not answering';
+    }
+  }
+
+  private get ownBinary(): string {
+    return join(this.dir, 'acs-own');
+  }
+
+  private async serve(binary: string, ...flags: string[]): Promise<string> {
     const port = await freePort();
-    const child = spawn(acsBinary, ['-C', this.dir, 'dashboard', '--port', String(port), '--no-reexec'], {
+    const child = spawn(binary, ['-C', this.dir, 'dashboard', '--port', String(port), ...flags], {
       env: this.env(),
       stdio: ['ignore', 'pipe', 'ignore'],
     });
