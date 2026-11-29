@@ -351,12 +351,12 @@ Given("the project's sessions run in cmux", async ({ world }) => {
 });
 
 Then("the developer's session line shows how long it is in the tool, not cut off", async ({ world }) => {
-  await world.dashboard.expectInView(world.current, '.session-age');
+  await world.dashboard.expectToolTimeInView(world.current);
 });
 
 Then("the developer's session line shows how long it is in {word}, not cut off", async ({ world }, tool: string) => {
-  await world.dashboard.expectInView(world.current, '.chip-session-tool');
-  await world.dashboard.expectInView(world.current, '.session-age');
+  await world.dashboard.expectToolNameInView(world.current, tool);
+  await world.dashboard.expectToolTimeInView(world.current);
 });
 
 Then("the task's chip shows the session lines {string} then {string}", async ({ world }, first: string, second: string) => {
