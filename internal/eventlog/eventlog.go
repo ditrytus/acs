@@ -176,23 +176,15 @@ func (l *Log) Create() error {
 // If there is no log file, Transact returns [ErrNoLog].
 //
 // Transact waits as long as it takes to get the exclusive lock. A caller
-// that must not wait forever, such as a hook, uses [Log.TransactTimeout].
+// that must not wait forever, such as a hook, uses [Log.TransactObserved].
 func (l *Log) Transact(fn func(events []Event) ([]Event, error)) ([]Event, error) {
 	return l.transact(0, fn, Observer{})
 }
 
 // ErrLockTimeout means that a writer could not get the log's exclusive lock
-// within the time that [Log.TransactTimeout] gave it. Something else is
+// within the time that [Log.TransactObserved] gave it. Something else is
 // holding the lock, most likely a slow writer elsewhere.
 var ErrLockTimeout = errors.New("timed out waiting for the log lock")
-
-// TransactTimeout behaves like [Log.Transact], except that it gives up and
-// returns [ErrLockTimeout] if it cannot get the log's exclusive lock within
-// timeout, instead of waiting for as long as it takes. A hook must never
-// hang the session that runs it because a different writer is slow.
-func (l *Log) TransactTimeout(timeout time.Duration, fn func(events []Event) ([]Event, error)) ([]Event, error) {
-	return l.transact(timeout, fn, Observer{})
-}
 
 // An Observer follows one write of [Log.TransactObserved]. The log calls
 // each function that is set while it holds the exclusive lock.
@@ -205,8 +197,11 @@ type Observer struct {
 	Done func(v Version)
 }
 
-// TransactObserved behaves like [Log.TransactTimeout], and tells o about the
-// write. A timeout of zero or less waits with no limit.
+// TransactObserved behaves like [Log.Transact], and tells o about the write.
+// With a timeout of more than zero, it gives up and returns [ErrLockTimeout]
+// if it cannot get the log's exclusive lock in that time, so that a hook never
+// hangs the session that runs it. A timeout of zero or less waits with no
+// limit.
 func (l *Log) TransactObserved(timeout time.Duration, fn func(events []Event) ([]Event, error), o Observer) ([]Event, error) {
 	return l.transact(timeout, fn, o)
 }
@@ -267,6 +262,8 @@ func (l *Log) transact(timeout time.Duration, fn func(events []Event) ([]Event, 
 	}
 
 	var buf bytes.Buffer
+	// Round(0) drops the monotonic clock reading, so that the time of an
+	// event here equals the time that a later read decodes.
 	now := l.Now().UTC().Round(0)
 	for i := range added {
 		e := &added[i]

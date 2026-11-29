@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/ditrytus/acs/internal/eventlog"
@@ -26,7 +27,7 @@ workflows:
       done:        {category: done,   final: true}
     transitions:
       - {from: new, to: in-progress, restrict: coordinator, actions: [agent.spawn]}
-      - {from: in-progress, to: in-review, restrict: developer, actions: [agent.spawn]}
+      - {from: in-progress, to: in-review, restrict: developer, actions: [agents.close, agent.spawn]}
       - {from: in-review, to: done, restrict: reviewer}
 `
 
@@ -159,5 +160,41 @@ func TestAKeptStateIsReadAgainAfterAnotherProcessWrites(t *testing.T) {
 	}
 	if got := s.Tasks["T-1"].LastNote; got != "from outside" {
 		t.Errorf("last note = %q, want the note of the other process", got)
+	}
+}
+
+// TestAMoveDoesNotChangeAStateThatTheProjectHandedOut proves that the actions
+// of a move, which see what the earlier ones did, do it on a copy: a later
+// read of the same command must not get a session closed twice.
+func TestAMoveDoesNotChangeAStateThatTheProjectHandedOut(t *testing.T) {
+	p := keptStateProject(t)
+	_, err := p.CreateTask(Actor{Name: "human"}, NewTask{Title: "work", Type: "feature"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.MoveTask(Actor{Name: "coordinator"}, Move{ID: "T-1", To: "in-progress"}); err != nil {
+		t.Fatal(err)
+	}
+
+	held, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, err := p.read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.MoveTask(Actor{Name: "developer"}, Move{ID: "T-1", To: "in-review"}); err != nil {
+		t.Fatal(err)
+	}
+	after, err := p.read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(after.Tasks["T-1"].Sessions, func(s Session) bool { return s.Closed }) {
+		t.Fatal("the move closed no session, so it tests nothing")
+	}
+	if !reflect.DeepEqual(held, before) {
+		t.Errorf("the move changed the state that State returned before it:\n%+v\nwant\n%+v", held.Tasks["T-1"], before.Tasks["T-1"])
 	}
 }

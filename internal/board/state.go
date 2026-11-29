@@ -889,16 +889,17 @@ func Fold(events []eventlog.Event) (*State, error) {
 	return s, nil
 }
 
-// checkAppend applies each event of added to s, in order, exactly as [Fold]
-// would once BOARD.log held them, and returns the same kind of
-// [*FoldError] that [Fold] would give if one of them does not agree with
-// the state before it. It is the guard that stops a command from writing a
-// line that the fold itself would refuse: [Project.transact] and
-// [Project.transactTimeout] call it on every event a write builds, right
-// before the log would otherwise hold it.
+// checkAppend applies each event of added to s, in order, as [Fold] would
+// once BOARD.log held them, and returns the same kind of [*FoldError] that
+// [Fold] would give if one of them does not agree with the state before it. It
+// is the guard that stops a command from writing a line that the fold itself
+// would refuse: [Project.transactTimeout] calls it on every event a write
+// builds, right before the log would otherwise hold it.
 //
-// The events carry the time and the sequence that the log gives them. On
-// success, s is the state that [Project.State] would return after the write.
+// The events carry the time and the sequence that the log gives them.
+// checkAppend also adds them to s.Events, and gives the sessions of their
+// tasks the status that [Project.State] gives them. On success, s is thus the
+// state that [Project.State] would return after the write.
 func (p *Project) checkAppend(s *State, added []eventlog.Event) error {
 	for _, e := range added {
 		if err := s.apply(e); err != nil {

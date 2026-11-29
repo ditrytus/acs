@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -82,13 +83,15 @@ func (p *Project) allKnown(names []string) bool {
 // runActions runs each action of tr, in the order that the profile
 // declares, and stops at the first one that fails. It holds no lock on the
 // log, so a slow action does not stop other agents from working. Each
-// action's result is folded onto t before the next one runs, the same way
+// action's result is folded onto a copy of t before the next one runs, because
+// t can be part of a state that other reads share. It is folded the same way
 // the fold of its action.ran event would, and so are its extras, so that a
 // later action in the same list sees the workdir or the branch that an
 // earlier one just made, or the session that it closed:
 // agent.spawn, last in the list, needs the workdir that worktree.create made
 // earlier in it.
 func (p *Project) runActions(a Actor, t *Task, tr profile.Transition) (ran []ActionRan, extra []actionExtra, failed *ActionRan, failErr error) {
+	t = t.withOwnHistory()
 	for _, name := range tr.Actions {
 		r, ex, err := p.runAction(a, t, name, tr)
 		ran = append(ran, r)
@@ -102,6 +105,15 @@ func (p *Project) runActions(a Actor, t *Task, tr profile.Transition) (ran []Act
 		}
 	}
 	return ran, extra, nil, nil
+}
+
+// withOwnHistory returns a copy of t whose fields, sessions and events can
+// change without a change to t.
+func (t *Task) withOwnHistory() *Task {
+	c := *t
+	c.Sessions = slices.Clone(t.Sessions)
+	c.Events = slices.Clone(t.Events)
+	return &c
 }
 
 // applyActionResult folds r onto t exactly as the fold of an action.ran

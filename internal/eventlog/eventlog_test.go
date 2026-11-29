@@ -123,28 +123,28 @@ func holdExclusiveLock(t *testing.T, path string) {
 	})
 }
 
-func TestTransactTimeoutGivesUpWhenTheLockIsHeld(t *testing.T) {
+func TestATimedTransactionGivesUpWhenTheLockIsHeld(t *testing.T) {
 	l := newLog(t)
 	holdExclusiveLock(t, l.Path())
 
 	start := time.Now()
-	_, err := l.TransactTimeout(100*time.Millisecond, func([]Event) ([]Event, error) {
+	_, err := l.TransactObserved(100*time.Millisecond, func([]Event) ([]Event, error) {
 		t.Fatal("fn must not run: the lock is held")
 		return nil, nil
-	})
+	}, Observer{})
 	if !errors.Is(err, ErrLockTimeout) {
 		t.Fatalf("err = %v, want ErrLockTimeout", err)
 	}
 	if elapsed := time.Since(start); elapsed > time.Second {
-		t.Errorf("TransactTimeout took %s, want it to give up near its timeout", elapsed)
+		t.Errorf("TransactObserved took %s, want it to give up near its timeout", elapsed)
 	}
 }
 
-func TestTransactTimeoutSucceedsWhenTheLockIsFree(t *testing.T) {
+func TestATimedTransactionSucceedsWhenTheLockIsFree(t *testing.T) {
 	l := newLog(t)
-	_, err := l.TransactTimeout(time.Second, func([]Event) ([]Event, error) {
+	_, err := l.TransactObserved(time.Second, func([]Event) ([]Event, error) {
 		return []Event{mustNew(t, "task.noted", "T-1")}, nil
-	})
+	}, Observer{})
 	if err != nil {
 		t.Fatal(err)
 	}
