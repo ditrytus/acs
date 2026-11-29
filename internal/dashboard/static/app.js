@@ -145,6 +145,10 @@ const ui = {
   // until the next click.
   focusErrorFor: null,
   focusErrorText: "",
+  // openErrorFor/openErrorText hold the refusal to open a file link, keyed
+  // by [actionKey] of the task and the link's kind.
+  openErrorFor: null,
+  openErrorText: "",
 
   // filterOpen names which of the filter's own dropdowns is
   // open — a property key for its chip's own values dropdown, "__add__" for
@@ -2763,7 +2767,7 @@ function renderTaskTabNow() {
   }
 
   if (task.links && Object.keys(task.links).length) {
-    content.appendChild(renderTaskLinks(task.links));
+    content.appendChild(renderTaskLinks(task));
   }
 
   const rel = renderTaskRelations(task);
@@ -2789,19 +2793,45 @@ function renderTaskTabNow() {
   content.appendChild(renderTaskHistory(task.history || []));
 }
 
-function renderTaskLinks(links) {
+function renderTaskLinks(task) {
   const box = document.createElement("div");
   box.className = "task-links";
-  for (const [kind, url] of Object.entries(links)) {
+  const openable = new Set(task.openable_links || []);
+  for (const [kind, url] of Object.entries(task.links)) {
+    const row = document.createElement("div");
+    row.className = "task-link-row";
     const a = document.createElement("a");
     a.href = url;
     a.target = "_blank";
     a.rel = "noopener noreferrer";
     a.textContent = `${kind}: ${url}`;
-    box.appendChild(a);
-    box.appendChild(document.createElement("br"));
+    row.appendChild(a);
+    if (openable.has(kind)) appendOpenButton(row, task.id, kind);
+    box.appendChild(row);
   }
   return box;
+}
+
+// appendOpenButton appends the button that has the server open a file link,
+// which a page cannot do itself, and the refusal of its last press.
+function appendOpenButton(row, taskID, kind) {
+  const btn = textEl("button", "open", "open-link-btn");
+  btn.type = "button";
+  btn.addEventListener("click", () => sendOpen(taskID, kind));
+  row.appendChild(btn);
+  if (ui.openErrorFor === actionKey(taskID, kind)) {
+    row.appendChild(textEl("div", ui.openErrorText, "move-error"));
+  }
+}
+
+async function sendOpen(taskID, kind) {
+  ui.openErrorFor = null;
+  const { ok, body } = await postJSON(`/api/tasks/${taskID}/open`, { kind });
+  if (!ok) {
+    ui.openErrorFor = actionKey(taskID, kind);
+    ui.openErrorText = body.error || "could not open the file.";
+  }
+  renderTaskTab();
 }
 
 function renderTaskRelations(task) {

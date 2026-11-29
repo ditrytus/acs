@@ -8,6 +8,12 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-11-29) — ACS-311: the dashboard's server opens a task's file link with the system's default application
+
+Added: the dashboard opens a task's file link with the system's default application.
+
+Adopt: nothing.
+
 ## PLACEHOLDER_VERSION (2026-11-29) — ACS-308: an answer names the question it answers
 
 Fixed: an answer sent from the dashboard names the question it answers, and is refused when that question was answered elsewhere in the meantime. `acs answer` takes `--question N` for the same.

@@ -123,6 +123,7 @@ func newTaskListItem(p *board.Project, st *board.State, t *board.Task, filters [
 		OpenQuestion:     openQuestion(t),
 		QuestionSequence: t.AskSequence(),
 		Column:           taskColumn(v.Status, t.ReturnTo),
+		OpenableLinks:    openableLinks(t.Links),
 	}, shown, err
 }
 
