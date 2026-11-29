@@ -3154,13 +3154,18 @@ function renderNeedsYouNow() {
       const head = document.createElement("div");
       head.className = "needs-item-head";
       head.appendChild(link);
-      head.appendChild(renderFocusControl(w.id, w.agent, "button"));
+      if (!w.process_gone) head.appendChild(renderFocusControl(w.id, w.agent, "button"));
       row.appendChild(head);
       appendFocusError(row, w.id, w.agent);
       const detail = document.createElement("div");
       detail.className = "needs-item-detail";
+      const ago = `${formatSince(w.since)} ago`;
       detail.appendChild(
-        document.createTextNode(`${w.agent} ${w.waits || "waits"} in its own window, since ${formatSince(w.since)} ago`)
+        document.createTextNode(
+          w.process_gone
+            ? `${w.agent} · its process is gone · it began to wait ${ago}`
+            : `${w.agent} ${w.waits || "waits"} in its own window, since ${ago}`
+        )
       );
       if (w.message && !w.waits) {
         detail.appendChild(document.createTextNode(": "));

@@ -400,6 +400,16 @@ func (h *hub) markGone(views []board.SessionView) {
 	}
 }
 
+// markGoneWaiting sets [board.WaitingView.ProcessGone] on each of waiting
+// whose process the last look of the hub did not find.
+func (h *hub) markGoneWaiting(waiting []board.WaitingView) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for i := range waiting {
+		_, waiting[i].ProcessGone = h.gone[waiting[i].Process]
+	}
+}
+
 // taskView is [board.Project.TaskView] with the sessions marked whose
 // process the hub did not find.
 func (s *Server) taskView(st *board.State, t *board.Task, a *board.Actor) board.TaskView {

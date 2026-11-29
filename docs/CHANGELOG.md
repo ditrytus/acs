@@ -8,6 +8,10 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-11-29) — ACS-325: Needs you says that a waiting session's process is gone
+
+Fixed: a session that waited for input when its process died no longer shows under Needs you as waiting in its window; the row says that its process is gone.
+
 ## PLACEHOLDER_VERSION (2026-11-30) — ACS-356: the coordinator's root rules except a move that a full limit refuses
 
 Changed: the coordinator's root rules no longer ask it to show the human a move that a full limit refused.

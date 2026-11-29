@@ -2,6 +2,7 @@ package dashboard
 
 import (
 	"bytes"
+	"encoding/json"
 	"net"
 	"os"
 	"slices"
@@ -189,5 +190,67 @@ func TestSinceHoldsATaskWhoseSessionProcessDied(t *testing.T) {
 	reader.poll(t, s)
 	if got := reader.poll(t, s).ids(t); slices.Contains(got, id) {
 		t.Errorf("changed tasks once a later read sent the death = %v, want %s not among them", got, id)
+	}
+}
+
+// waitSession appends the session.waiting event of a developer session of
+// task.
+func waitSession(t *testing.T, p *board.Project, task, session string) {
+	t.Helper()
+	_, err := p.Log.Transact(func([]eventlog.Event) ([]eventlog.Event, error) {
+		e, err := eventlog.New(board.TypeSessionWaiting, task, board.SessionWaiting{SessionID: session, Message: "Claude needs your permission"})
+		if err != nil {
+			return nil, err
+		}
+		e.Source, e.Actor, e.ActorSession = p.Source(), "developer", session
+		return []eventlog.Event{e}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestNeedsYouSaysThatTheProcessOfAWaitingSessionIsGone(t *testing.T) {
+	p, _, id := fixture(t)
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	s, err := newServer(p, ln)
+	if err != nil {
+		t.Fatal(err)
+	}
+	processes := fakeProcessesOf(s.hub)
+	waiting := func(stage string) string {
+		t.Helper()
+		s.hub.tick()
+		var v struct {
+			Waiting []json.RawMessage `json:"waiting"`
+		}
+		if err := json.Unmarshal(getOK(t, s, "/api/needs-you").Body.Bytes(), &v); err != nil {
+			t.Fatal(err)
+		}
+		if len(v.Waiting) != 1 {
+			t.Fatalf("%s: waiting entries = %d, want 1", stage, len(v.Waiting))
+		}
+		return compact(t, v.Waiting[0])
+	}
+
+	startSession(t, p, id, "sess-waits", 4242)
+	waitSession(t, p, id, "sess-waits")
+	if got := waiting("live process"); strings.Contains(got, "process_gone") {
+		t.Errorf("the entry of a live session has process_gone: %s", got)
+	}
+
+	processes.dead[4242] = true
+	if got := waiting("dead process"); !strings.Contains(got, `"process_gone":true`) {
+		t.Errorf("the entry of a dead session does not say its process is gone: %s", got)
+	}
+
+	startSession(t, p, id, "sess-unrecorded", 0)
+	waitSession(t, p, id, "sess-unrecorded")
+	if got := waiting("no recorded process"); strings.Contains(got, "process_gone") {
+		t.Errorf("the entry of a session with no recorded process has process_gone: %s", got)
 	}
 }
