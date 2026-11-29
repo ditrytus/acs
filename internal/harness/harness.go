@@ -61,6 +61,8 @@ const (
 	HookToolUse      HookKind = "tool-use"
 
 	HookPermissionRequest HookKind = "permission-request"
+	HookToolStart         HookKind = "tool-start"
+	HookToolFailure       HookKind = "tool-failure" // a tool that ends with an error
 )
 
 // A WaitKind names what a session waits for when a dialog opens in its own
@@ -90,19 +92,19 @@ func FirstLine(prompt string) string {
 	return line
 }
 
-// HookKinds returns the seven hook kinds, in the order that `acs hooks
+// HookKinds returns the nine hook kinds, in the order that `acs hooks
 // install` uses.
 func HookKinds() []HookKind {
-	return []HookKind{HookSessionStart, HookTurnStart, HookStop, HookSessionEnd, HookWaiting, HookToolUse, HookPermissionRequest}
+	return []HookKind{HookSessionStart, HookTurnStart, HookStop, HookSessionEnd, HookWaiting, HookToolUse, HookPermissionRequest, HookToolStart, HookToolFailure}
 }
 
 // HookData is what the engine needs from one hook invocation, decoded from a
 // harness's own hook input. Reason is set only for [HookSessionEnd];
 // MessageTail only for [HookStop]; Prompt only for [HookTurnStart], as the
 // first line of the prompt that began the turn, at most [PromptMax]
-// characters. ToolName is set only for [HookToolUse] and
-// [HookPermissionRequest], as the harness's own name for the tool that the
-// session used or asks about. WaitKind is set only for
+// characters. ToolName is set only for [HookToolStart],
+// [HookToolUse], [HookToolFailure] and [HookPermissionRequest], as the
+// harness's own name for the tool that the session starts, used or asks about. WaitKind is set only for
 // [HookPermissionRequest]: an empty WaitKind tells the engine to record
 // nothing. WaitMessage is set only for [HookWaiting],
 // and only when the harness's own notification means that the session needs

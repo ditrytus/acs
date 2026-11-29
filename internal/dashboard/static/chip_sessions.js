@@ -22,9 +22,11 @@ export function formatAge(ms) {
 }
 
 // ageText is the age that a running session's line adds after its state:
-// "12s ago", counted from the time of its last activity, at nowMs.
-export function ageText(sinceISO, nowMs) {
-  return `${formatAge(nowMs - new Date(sinceISO).getTime())} ago`;
+// "12s ago", counted from the time of its last activity, at nowMs, or "in
+// Bash for 12s", counted from the start of the tool that it runs.
+export function ageText(sinceISO, nowMs, tool) {
+  const age = formatAge(nowMs - new Date(sinceISO).getTime());
+  return tool ? `in ${tool} for ${age}` : `${age} ago`;
 }
 
 // silentText is what a stale task's session line adds: "silent 25m",
@@ -47,7 +49,8 @@ export function silentText(sinceISO, nowMs) {
 // a line like any other.
 //
 // A running session that has a last_activity also carries activity, that
-// time, for the age after its state. A live session whose process is gone
+// time, for the age after its state. One that runs a tool carries tool, the
+// tool's name, and activity is then in_tool_since. A live session whose process is gone
 // carries gone, and activity is then process_gone_since.
 //
 // stale is the task's own stale value (empty for a task that is not) and
@@ -63,7 +66,9 @@ export function chipSessionLines(sessions, stale, owner) {
   all.forEach((s, i) => {
     if (sessionIsLive(s.state)) {
       lineOf[i] = lines.length;
-      const activity = s.process_gone ? s.process_gone_since : s.state === "started" && s.last_activity;
+      const tool = !s.process_gone && s.state === "started" && s.in_tool;
+      const running = tool ? s.in_tool_since : s.state === "started" && s.last_activity;
+      const activity = s.process_gone ? s.process_gone_since : running;
       lines.push({
         agent: s.agent,
         state: s.state,
@@ -71,6 +76,7 @@ export function chipSessionLines(sessions, stale, owner) {
         indices: [i],
         ...(s.process_gone ? { gone: true } : {}),
         ...(activity ? { activity } : {}),
+        ...(tool ? { tool } : {}),
       });
       return;
     }

@@ -120,7 +120,9 @@ func (p *Project) dispatchHook(h harness.Harness, getenv func(string) string, ki
 		return p.recordSessionStart(getenv, a, task, data, envPresent)
 	case kind == harness.HookSessionEnd:
 		return nil, p.recordSessionEnd(a, task, data)
-	case kind == harness.HookToolUse:
+	case kind == harness.HookToolStart:
+		return nil, p.RecordToolStart(a, task, data.ToolName)
+	case kind == harness.HookToolUse, kind == harness.HookToolFailure:
 		return nil, p.RecordToolUse(a, task, data.ToolName)
 	}
 	return nil, p.RecordHook(a, task, kind, data)
@@ -314,8 +316,8 @@ func (p *Project) RecordHook(a Actor, task string, kind harness.HookKind, data h
 
 // turnInFlight reports whether the session id of agent on task ("" for a
 // project session) runs a turn: its latest hook event is a turn-started or a
-// waiting, or it used a tool after that event and the event is not an end. The
-// tool use shows a turn that started with no prompt.
+// waiting, or it used or started a tool after that event and the event is not
+// an end. The tool shows a turn that started with no prompt.
 func (p *Project) turnInFlight(s *State, task, agent, id string) bool {
 	if id == "" {
 		return false
@@ -330,7 +332,8 @@ func (p *Project) turnInFlight(s *State, task, agent, id string) bool {
 		if hs.agent != agent || hs.id != id {
 			continue
 		}
-		return hs.inTurn || (hs.state != "ended" && p.heartbeat(id).After(hs.stateSince))
+		return hs.inTurn || (hs.state != "ended" &&
+			(p.heartbeat(id).After(hs.stateSince) || p.runningSince(id).After(hs.stateSince)))
 	}
 	return false
 }

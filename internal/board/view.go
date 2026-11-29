@@ -117,6 +117,11 @@ type SessionView struct {
 	LastActivity time.Time `json:"last_activity,omitzero" yaml:"last_activity,omitempty"`
 	LastTool     string    `json:"last_tool,omitempty" yaml:"last_tool,omitempty"`
 
+	// InTool is the tool that a "started" session runs now, and InToolSince
+	// its start ([Project.RecordToolStart]), empty and zero when it runs none.
+	InTool      string    `json:"in_tool,omitempty" yaml:"in_tool,omitempty"`
+	InToolSince time.Time `json:"in_tool_since,omitzero" yaml:"in_tool_since,omitempty"`
+
 	// ProcessGone is true for a live session whose recorded process no
 	// longer runs, and ProcessGoneSince is when the dashboard first saw
 	// that; it is zero outside the dashboard. Both are computed for each

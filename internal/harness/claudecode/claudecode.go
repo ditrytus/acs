@@ -289,6 +289,8 @@ var hookDirs = map[harness.HookKind]string{
 	harness.HookToolUse:      "PostToolUse",
 
 	harness.HookPermissionRequest: "PermissionRequest",
+	harness.HookToolStart:         "PreToolUse",
+	harness.HookToolFailure:       "PostToolUseFailure",
 }
 
 // hookScriptName is the file that [claudeCode.HookScript] writes its content
@@ -401,8 +403,8 @@ var dialogWaitKinds = map[string]harness.WaitKind{
 }
 
 // ParseHook decodes the JSON that Claude Code's SessionStart, UserPromptSubmit,
-// PostToolUse, Stop, SessionEnd, Notification or PermissionRequest hook gives
-// on standard input.
+// PreToolUse, PostToolUse, PostToolUseFailure, Stop, SessionEnd, Notification
+// or PermissionRequest hook gives on standard input.
 //
 // For [harness.HookSessionStart], StartReason comes from the hook input's
 // own source field, through [startReasons]; a source ParseHook does not
@@ -412,7 +414,8 @@ var dialogWaitKinds = map[string]harness.WaitKind{
 // For [harness.HookTurnStart], Prompt is the first line of the hook input's
 // own prompt field, cut by [harness.FirstLine].
 //
-// For [harness.HookToolUse], ToolName is the hook input's own tool_name field.
+// For [harness.HookToolStart], [harness.HookToolUse] and
+// [harness.HookToolFailure], ToolName is the hook input's own tool_name field.
 //
 // For [harness.HookPermissionRequest], ToolName is the same field, and
 // WaitKind is [harness.WaitPlan] for ExitPlanMode, [harness.WaitQuestion] for
@@ -443,7 +446,7 @@ func (claudeCode) ParseHook(kind harness.HookKind, stdin []byte) (harness.HookDa
 		data.Reason = in.Reason
 	case harness.HookTurnStart:
 		data.Prompt = harness.FirstLine(in.Prompt)
-	case harness.HookToolUse:
+	case harness.HookToolStart, harness.HookToolUse, harness.HookToolFailure:
 		data.ToolName = in.ToolName
 	case harness.HookPermissionRequest:
 		data.ToolName = in.ToolName

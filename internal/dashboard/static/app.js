@@ -1580,7 +1580,8 @@ function appendSessionMarks(parent, line) {
     const age = document.createElement("span");
     age.className = "session-age";
     age.dataset.since = line.activity;
-    age.textContent = ` \u00b7 ${ageText(line.activity, now)}`;
+    if (line.tool) age.dataset.tool = line.tool;
+    age.textContent = ` \u00b7 ${ageText(line.activity, now, line.tool)}`;
     parent.appendChild(age);
   }
   if (line.silentSince) {
@@ -1601,7 +1602,7 @@ const REWORD_INTERVAL_MS = 5000;
 function rewordSessionMarks() {
   const now = Date.now();
   for (const el of document.querySelectorAll(".session-age[data-since]")) {
-    el.textContent = ` \u00b7 ${ageText(el.dataset.since, now)}`;
+    el.textContent = ` \u00b7 ${ageText(el.dataset.since, now, el.dataset.tool)}`;
   }
   for (const el of document.querySelectorAll(".session-silent[data-since]")) {
     el.textContent = (el.dataset.bare ? "" : " \u00b7 ") + silentText(el.dataset.since, now);

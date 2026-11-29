@@ -28,7 +28,7 @@ func linkStateOf(links []HookLink, name string) HookLink {
 	return HookLink{}
 }
 
-func TestInstallWritesTheSevenScripts(t *testing.T) {
+func TestInstallWritesAScriptForEachKind(t *testing.T) {
 	h := claudecode.New()
 	dir := t.TempDir()
 
@@ -36,10 +36,10 @@ func TestInstallWritesTheSevenScripts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(states) != 7 {
-		t.Fatalf("got %d states, want 7", len(states))
+	if len(states) != 9 {
+		t.Fatalf("got %d states, want 9", len(states))
 	}
-	for _, dirName := range []string{"SessionStart", "UserPromptSubmit", "Stop", "SessionEnd", "Notification", "PostToolUse", "PermissionRequest"} {
+	for _, dirName := range []string{"SessionStart", "UserPromptSubmit", "Stop", "SessionEnd", "Notification", "PostToolUse", "PermissionRequest", "PreToolUse", "PostToolUseFailure"} {
 		s := stateOf(states, dirName)
 		if s.State != HookInstalled {
 			t.Errorf("%s: state = %q, want installed", dirName, s.State)

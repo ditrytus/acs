@@ -137,7 +137,8 @@ A task is stale when all of these hold:
 A session that started and did not stop is at work, however long the
 turn takes, so its task is not stale. A tool use that is newer than the
 session's last stop counts as activity too: the session is at work, and
-its task is not stale (see [Hooks](agents.md#hooks)). A session that waits for a human
+its task is not stale (see [Hooks](agents.md#hooks)). So does a tool that
+started after the stop and still runs. A session that waits for a human
 in its window is not stale either: that already wakes the coordinator.
 
 The dashboard shows the same tasks: a "silent 25m" mark on the chip and

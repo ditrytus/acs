@@ -169,6 +169,13 @@ assert.equal(formatAge(65 * 60_000), "1h5m");
 assert.equal(formatAge(120 * 60_000), "2h");
 const now = new Date("2026-10-01T10:00:00Z").getTime();
 assert.equal(ageText("2026-10-01T09:59:48Z", now), "12s ago");
+assert.equal(ageText("2026-10-01T09:59:20Z", now, "Bash"), "in Bash for 40s");
+assert.deepEqual(
+  chipSessionLines([
+    { agent: "developer", state: "started", last_activity: "t1", in_tool: "Bash", in_tool_since: "t2" },
+  ]),
+  [{ agent: "developer", state: "started", showFocus: false, indices: [0], activity: "t2", tool: "Bash" }],
+);
 assert.equal(silentText("2026-10-01T09:35:00Z", now), "silent 25m");
 
 // a live session whose process is gone: the line says so, with the age since

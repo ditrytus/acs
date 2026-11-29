@@ -8,6 +8,12 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-11-29) — ACS-291: a session's line says which tool runs and for how long
+
+Added: a session's line says which tool runs and for how long, from the moment the tool starts.
+
+Adopt: run `acs hooks install` once on the machine. A dispatcher that the harness calls once for each event also needs a `PreToolUse` and a `PostToolUseFailure` entry under `hooks` in `~/.claude/settings.json`, each as the `PermissionRequest` entry with its own event name.
+
 ## PLACEHOLDER_VERSION (2026-11-29) — ACS-311: the dashboard's server opens a task's file link with the system's default application
 
 Added: the dashboard opens a task's file link with the system's default application.

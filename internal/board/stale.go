@@ -82,7 +82,8 @@ func formatSilent(d time.Duration) string {
 // already a waking event. A started session whose harness process has
 // exited counts as gone. A tool use that came after the session's last hook
 // event ([Project.RecordToolUse]) is activity: the session is at work, and
-// the task is not stale.
+// the task is not stale. So is a tool that started after a stop and still runs
+// ([Project.RecordToolStart]).
 func (p *Project) Stale(s *State, now time.Time) (stale []StaleView, next time.Time) {
 	for _, id := range s.Order {
 		v, due, ok := p.staleOf(s.Tasks[id], now)
@@ -148,6 +149,8 @@ func (p *Project) staleSession(t *Task, owner string) (state string, since time.
 		return staleGone, hook.stateSince, true
 	case hook.state == "ended":
 		return staleEnded, hook.stateSince, true
+	case hook.state == "stopped" && p.runningSince(hook.id).After(hook.stateSince):
+		return "", time.Time{}, false
 	case hook.state == "stopped":
 		return staleIdle, hook.stateSince, true
 	}
