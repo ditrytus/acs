@@ -632,14 +632,28 @@ export class Project {
     return this.spawnDashboard(acsBinary, '--no-reexec');
   }
 
+  private get openLog(): string {
+    return join(this.dir, 'opened.log');
+  }
+
+  // opened is what the dashboard asked the system's opener to open, one line
+  // for each call.
+  async opened(): Promise<string[]> {
+    const text = await readFile(this.openLog, 'utf8').catch(() => '');
+    return text.split('\n').filter((line) => line !== '');
+  }
+
   private async serve(binary: string, port: number | undefined, ...flags: string[]): Promise<string> {
     port ??= await freePort();
     return this.spawnDashboard(binary, '--port', String(port), ...flags);
   }
 
+  // The dashboard finds a fake opener first on its PATH, so that no scenario
+  // opens a real window.
   private async spawnDashboard(binary: string, ...flags: string[]): Promise<string> {
+    const env = this.env();
     const child = spawn(binary, ['-C', this.dir, 'dashboard', ...flags], {
-      env: this.env(),
+      env: { ...env, PATH: `${join(supportDir, 'fake-opener')}:${env.PATH}`, FAKE_OPEN_LOG: this.openLog },
       stdio: ['ignore', 'pipe', 'ignore'],
     });
     this.dashboardProcess = child;

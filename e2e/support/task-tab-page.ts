@@ -293,4 +293,16 @@ export class TaskTabPage {
       await expect(rows.nth(i)).toHaveText(new RegExp(`^${text} — .+`));
     }
   }
+
+  private linkRow(kind: string): Locator {
+    return this.tab.locator('.task-links .task-link-row', { has: this.page.locator('a', { hasText: new RegExp(`^${kind}: `) }) });
+  }
+
+  async pressOpen(kind: string): Promise<void> {
+    await this.linkRow(kind).getByRole('button', { name: 'open', exact: true }).click();
+  }
+
+  async expectLinkRefusal(kind: string, text: string): Promise<void> {
+    await expect(this.linkRow(kind).locator('.move-error')).toContainText(text);
+  }
 }
