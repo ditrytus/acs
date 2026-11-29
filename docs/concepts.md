@@ -284,11 +284,10 @@ set than its maximum, and `--force` is not necessary for that.
 
 **The interrupt rule.** A task that waits in an interrupt counts against
 no limit. Thus a chain of tasks that wait on each other cannot fill a
-set.
-Its return into the status that it asked from is an entry. The limits
-examine it for each actor except a human: they examine the automatic
-return of a task interrupt (system) and `acs answer` by the coordinator.
-A human's `acs answer` skips them.
+set. Its return into the status that it asked from is an entry. The
+limits examine it for each actor except a human: they examine the
+automatic return of a task interrupt (system) and `acs answer` by the
+coordinator. A human's `acs answer` skips them.
 
 When a limit refuses a return, the return is deferred, not lost. The task
 stays in its interrupt, and the engine records one `task.return-deferred`
@@ -299,18 +298,20 @@ frees".
 
 The engine runs the deferred returns itself, in the order of their
 deferral. It does this in each `acs poll` run and after `acs ask`. It
-also does this after a move that leaves the status of an agent type or
-the set of a named limit. Each return runs the `agent.spawn` of its status. A return
-that a limit still refuses stays deferred, and so do all later returns
-that enter the same limit. The `task.answered` event of the return
-carries a note that names the deferral. A session that waits keeps its
-window: a limit counts tasks, not sessions.
+also does this after a move that leaves the set of a limit. Each return
+runs the `agent.spawn` of its status. A return that a limit refuses stays
+deferred. Each later return that enters the same full limit stays
+deferred too. The `task.answered` event of the return carries a note that
+names the deferral. A session that waits keeps its window: a limit counts
+tasks, not sessions. If a change of the profile removes each limit of a
+deferred return, `acs show` says "returns to STATUS at the next acs
+poll".
 
-**The poll rule.** A triggered move that a named limit refuses is not an
-error of `acs poll`, when nothing but limits refuses it. The run writes
-nothing for it, and a later run makes the move when each set has room. A
-refusal of an agent limit alone is still an error of the run. `acs show` gives the reason under the
-transition ("not now: ...").
+**The poll rule.** A triggered move is not an error of `acs poll` when
+limits are its only refusal and one of them is a named limit. The run
+writes nothing for it, and a later run makes the move when each set has
+room. A refusal of an agent limit alone is an error of the run. `acs
+show` gives the reason under the transition ("not now: ...").
 
 The composed prompt of a status names each limit that applies to it.
 

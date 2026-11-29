@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/ditrytus/acs/internal/profile"
 )
 
 const namedLimitProfile = `
@@ -161,7 +163,7 @@ func TestTwoReturnsDoNotShareOneFreeSlot(t *testing.T) {
 	mustStatus(t, p, waiting[1], "awaiting-task")
 }
 
-func TestPollStillReportsAnAgentLimitAlone(t *testing.T) {
+func TestPollReportsARefusalOfAnAgentLimitAlone(t *testing.T) {
 	p := namedLimitProject(t)
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, human, task.ID, "building")
@@ -178,4 +180,53 @@ func TestPollStillReportsAnAgentLimitAlone(t *testing.T) {
 	if len(res.Errors) != 1 || !strings.Contains(res.Errors[0].Error(), "developer is at its limit (2 of 2)") {
 		t.Fatalf("Errors = %v, want the refusal of the agent limit", res.Errors)
 	}
+}
+
+func TestDeferredReturnTextNamesWhatItWaitsFor(t *testing.T) {
+	cases := []struct {
+		name    string
+		holders int
+		change  func(*profile.Profile)
+		want    string
+	}{
+		{"both limits full", 2, func(*profile.Profile) {},
+			"returns to building when a developer slot frees and the limit in-flight frees"},
+		{"the agent limit alone", 2, func(p *profile.Profile) { p.Limits = nil },
+			"returns to building when a developer slot frees"},
+		{"only the named limit is full", 2, func(p *profile.Profile) { setAgentLimit(p, 3) },
+			"returns to building when the limit in-flight frees"},
+		{"room in each", 0, func(*profile.Profile) {},
+			"returns to building when a developer slot frees and the limit in-flight frees"},
+		{"no limit holds the status", 2, func(p *profile.Profile) {
+			p.Limits = nil
+			a := p.Agents["developer"]
+			a.Limit = nil
+			p.Agents["developer"] = a
+		}, "returns to building at the next acs poll"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			p := namedLimitProject(t)
+			waiting := mustCreate(t, p, "waiting")
+			mustMove(t, p, human, waiting.ID, "building")
+			mustAsk(t, p, developer, waiting.ID, "which?")
+			for range c.holders {
+				mustMove(t, p, human, mustCreate(t, p, "holder").ID, "building")
+			}
+			s := mustState(t, p)
+			deferred := *s.Tasks[waiting.ID]
+			deferred.Deferred = &DeferredReturn{}
+			c.change(p.Profile)
+
+			if got := p.ReturnDeferredText(s, &deferred); got != c.want {
+				t.Errorf("text = %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
+func setAgentLimit(p *profile.Profile, limit int) {
+	a := p.Agents["developer"]
+	a.Limit = &limit
+	p.Agents["developer"] = a
 }

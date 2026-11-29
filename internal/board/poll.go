@@ -45,9 +45,11 @@ type PollResult struct {
 
 	// Errors lists what went wrong in the run: a probe with an exit code
 	// other than 0 or 1, a probe that ran longer than its time limit, or a
-	// move that a probe found correct but a validator then refused. A move
-	// that only limits refuse, a named limit among them, is not listed: it
-	// waits for room. None of these write anything. A later run tries again.
+	// move that a probe found correct but a validator then refused. Such a
+	// failure writes nothing, and a later run tries again.
+	//
+	// A move is not in the list when limits are its only refusal and one of
+	// them is a named limit. It waits for room.
 	Errors []error
 }
 

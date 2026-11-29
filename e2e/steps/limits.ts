@@ -55,11 +55,7 @@ Then('the move is refused and names the limit and {string}', async ({ world }, t
   expect(outcome.stderr).toContain(`limit in-flight is full (1 of 1): ${id(world, title)}`);
 });
 
-Then('{string} is still in {word}', async ({ world }, title: string, status: string) => {
-  expect(await statusOf(world, title)).toBe(status);
-});
-
-Then('{string} is in {word}', async ({ world }, title: string, status: string) => {
+Then(/^"([^"]*)" is (?:still )?in ([\w-]+)$/, async ({ world }, title: string, status: string) => {
   expect(await statusOf(world, title)).toBe(status);
 });
 

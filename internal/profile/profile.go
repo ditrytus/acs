@@ -135,7 +135,9 @@ type Profile struct {
 	Triggers    map[string]Trigger   `yaml:"triggers"`
 	Actions     map[string]Action    `yaml:"actions"`
 	Workflows   map[string]*Workflow `yaml:"workflows"`
-	Limits      map[string]Limit     `yaml:"limits"`
+
+	// Limits declares the named limits, by name; see [Limit].
+	Limits map[string]Limit `yaml:"limits"`
 
 	// Settings declares the values that a project must supply in its
 	// acs.yaml: a setting name, and a one-line description of it. See
@@ -215,8 +217,23 @@ type Adopt struct {
 // lists the set by workflow name; the statuses of every workflow share the
 // one count.
 type Limit struct {
-	Max      int                 `yaml:"max"`
+	Max      WholeNumber         `yaml:"max"`
 	Statuses map[string][]string `yaml:"statuses"`
+}
+
+// A WholeNumber is a number of a profile that cannot have a fraction. The
+// decoder cuts the fraction off a plain int. A WholeNumber reads each value
+// that is not a whole number as 0, which [Profile.Validate] refuses.
+type WholeNumber int
+
+// UnmarshalYAML implements [yaml.Unmarshaler]. The decoder resolves an alias
+// and a merge key before it calls this method.
+func (n *WholeNumber) UnmarshalYAML(value *yaml.Node) error {
+	if value.Tag != "!!int" {
+		*n = 0
+		return nil
+	}
+	return value.Decode((*int)(n))
 }
 
 // Has reports whether the set of l holds the status of the workflow.
@@ -855,9 +872,7 @@ func (p *Profile) validateLimits() []error {
 		add := func(format string, args ...any) {
 			errs = append(errs, fmt.Errorf("limits.%s: "+format, append([]any{name}, args...)...))
 		}
-		// The decoder cuts a fraction off, so the document's own value tells.
-		declared := mappingValue(mappingValue(mappingValue(p.merged, "limits"), name), "max")
-		if l.Max < 1 || declared == nil || declared.Tag != "!!int" {
+		if l.Max < 1 {
 			add("max must be a whole number, 1 or more")
 		}
 		named := 0

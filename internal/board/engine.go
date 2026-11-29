@@ -1341,8 +1341,8 @@ func (p *Project) deferReturn(a Actor, t *Task, text string, question int, limit
 // refused earlier ([TaskReturnDeferred]) and that the limit now lets
 // through: agent.spawn of the status it returns to first, as
 // [Project.AnswerTask] does, then the ordinary task.answered, with a note
-// that names the deferral. A return that a limit still refuses stays
-// deferred, and so do all later returns that enter that limit, which keeps
+// that names the deferral. A return that a limit refuses stays deferred, and
+// so does each later return that enters the same full limit, which keeps
 // their order. It is best effort: a failed spawn is recorded, and the task stays
 // deferred for the next run. It runs after a command commits, never under
 // the log's lock.
@@ -1682,8 +1682,9 @@ func checkRestrict(a Actor, tr profile.Transition) (override bool, err error) {
 // profile-declared script action. It refuses the other features that the
 // engine does not do at this time. It does not enforce the
 // work-in-progress limits for a human actor: a limit applies to the
-// coordinator, the system and the agent types, never to a human. A refusal
-// of limits alone, a named one among them, is a [waitError].
+// coordinator, the system and the agent types, never to a human. The refusal
+// is a [waitError] when limits are its only cause and one of them is a named
+// limit.
 func (p *Project) checkTransition(s *State, t *Task, tr profile.Transition, to profile.Status, a Actor) error {
 	var errs []error
 	for _, v := range tr.Validate {

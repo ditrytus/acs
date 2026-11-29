@@ -8,31 +8,27 @@ import (
 	"strings"
 )
 
-// wipOwner returns the agent type that task t currently counts against for
-// a [profile.Agent.Limit]: the owner of its current status. A task that
-// waits in an interrupt counts against nobody, because it is not work
-// that an agent is doing. Its return into the status it asked from is an
-// entry, and [Project.wipLimit] checks it, except for a human's answer.
-func (p *Project) wipOwner(t *Task) string {
-	if t.ReturnTo != "" {
-		return ""
-	}
-	return p.Profile.Workflows[t.Workflow].Statuses[t.Status].Owner
-}
-
-// AgentCounts returns, for each agent type that owns at least one task in
-// state s, how many tasks count against it right now: the same count
-// [Project.wipLimit] checks a move against. A task with no owner (a human
-// status, or a task that waits in an interrupt) is not counted
-// ([Project.wipOwner]).
+// AgentCounts returns, for each agent type of the profile that has at least
+// one task in a status that it owns in state s, the number of those tasks.
+// It is the count that [Project.wipLimit] checks against the limit of the
+// type: a task that waits in an interrupt is not counted.
 func (p *Project) AgentCounts(s *State) map[string]int {
 	counts := map[string]int{}
-	for _, id := range s.Order {
-		if owner := p.wipOwner(s.Tasks[id]); owner != "" {
-			counts[owner]++
+	for _, name := range p.Profile.AgentNames() {
+		if n := len(workLimit{has: p.ownedBy(name)}.holding(s)); n > 0 {
+			counts[name] = n
 		}
 	}
 	return counts
+}
+
+// ownedBy returns the set of the statuses that the agent type name owns, in
+// every workflow.
+func (p *Project) ownedBy(name string) func(workflow, status string) bool {
+	return func(workflow, status string) bool {
+		w := p.Profile.Workflows[workflow]
+		return w != nil && w.Statuses[status].Owner == name
+	}
 }
 
 // A workLimit is a maximum of tasks over a set of statuses: a named limit of
@@ -54,20 +50,18 @@ func (p *Project) workLimits() []workLimit {
 		if limit == nil {
 			continue
 		}
-		out = append(out, workLimit{name: name, agent: true, max: *limit, has: func(workflow, status string) bool {
-			w := p.Profile.Workflows[workflow]
-			return w != nil && w.Statuses[status].Owner == name
-		}})
+		out = append(out, workLimit{name: name, agent: true, max: *limit, has: p.ownedBy(name)})
 	}
 	for _, name := range slices.Sorted(maps.Keys(p.Profile.Limits)) {
 		l := p.Profile.Limits[name]
-		out = append(out, workLimit{name: name, max: l.Max, has: l.Has})
+		out = append(out, workLimit{name: name, max: int(l.Max), has: l.Has})
 	}
 	return out
 }
 
 // counts reports whether task t takes a slot of l. A task that waits in an
-// interrupt takes none.
+// interrupt takes none, because no agent works on it. Its return into the
+// status that it asked from is an entry.
 func (l workLimit) counts(t *Task) bool {
 	return t.ReturnTo == "" && l.has(t.Workflow, t.Status)
 }
@@ -132,19 +126,11 @@ func refusals(s *State, full []workLimit) []error {
 }
 
 // leavesLimit reports whether a move of a task in workflow from status from
-// to status to may free a slot: it leaves the status of an agent type, or the
-// set of a named limit.
+// to status to leaves the set of a limit, which frees a slot.
 func (p *Project) leavesLimit(workflow, from, to string) bool {
-	w := p.Profile.Workflows[workflow]
-	if owner := w.Statuses[from].Owner; owner != "" && owner != w.Statuses[to].Owner {
-		return true
-	}
-	for _, l := range p.Profile.Limits {
-		if l.Has(workflow, from) && !l.Has(workflow, to) {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(p.workLimits(), func(l workLimit) bool {
+		return l.has(workflow, from) && !l.has(workflow, to)
+	})
 }
 
 // A waitError is the refusal of a move that only limits refuse, at least one
@@ -167,24 +153,25 @@ func returned(s *State, id string) *State {
 	return &next
 }
 
-// returnsWhen says what the deferred return of t waits for: the full limits
-// that refuse it, or, when none is full now, each limit that it enters.
+// returnsWhen says when the deferred return of t runs. It names the full
+// limits that refuse the return. When none is full, it names each limit that
+// the return enters. A return that enters no limit, because the profile
+// changed after the deferral, runs at the next poll.
 func (p *Project) returnsWhen(s *State, t *Task) string {
 	limits := p.full(s, t, t.ReturnTo)
 	if len(limits) == 0 {
 		limits = p.entered(t, t.ReturnTo)
 	}
-	var frees []string
-	for _, l := range limits {
+	if len(limits) == 0 {
+		return "at the next acs poll"
+	}
+	frees := make([]string, len(limits))
+	for i, l := range limits {
 		if l.agent {
-			frees = append(frees, "a "+l.name+" slot frees")
+			frees[i] = "a " + l.name + " slot frees"
 		} else {
-			frees = append(frees, "the limit "+l.name+" frees")
+			frees[i] = "the limit " + l.name + " frees"
 		}
 	}
-	if len(frees) == 0 {
-		owner := p.Profile.Workflows[t.Workflow].Statuses[t.ReturnTo].Owner
-		return "a " + owner + " slot frees"
-	}
-	return strings.Join(frees, " and ")
+	return "when " + strings.Join(frees, " and ")
 }

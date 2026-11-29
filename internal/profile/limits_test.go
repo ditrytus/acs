@@ -45,6 +45,7 @@ func TestLimitsAreRefused(t *testing.T) {
 		{"max under 1", "{max: 0, statuses: {delivery: [building]}}", "limits.l: max must be a whole number, 1 or more"},
 		{"no max", "{statuses: {delivery: [building]}}", "limits.l: max must be a whole number, 1 or more"},
 		{"max not a whole number", "{max: 1.5, statuses: {delivery: [building]}}", "limits.l: max must be a whole number, 1 or more"},
+		{"max in quotes", `{max: "2", statuses: {delivery: [building]}}`, "limits.l: max must be a whole number, 1 or more"},
 		{"no status", "{max: 1}", "limits.l: names no status"},
 	}
 	for _, c := range cases {
@@ -52,6 +53,24 @@ func TestLimitsAreRefused(t *testing.T) {
 			_, err := Parse([]byte(limitsBase + "limits:\n  l: " + c.limit + "\n"))
 			if err == nil || !strings.Contains(err.Error(), c.want) {
 				t.Fatalf("err = %v, want it to contain %q", err, c.want)
+			}
+		})
+	}
+}
+
+func TestLimitMaxCanComeFromAYAMLAlias(t *testing.T) {
+	for name, limits := range map[string]string{
+		"the max":         "  a: {max: &n 2, statuses: {delivery: [building]}}\n  b: {max: *n, statuses: {delivery: [checking]}}\n",
+		"the whole entry": "  a: &a {max: 2, statuses: {delivery: [building]}}\n  b: *a\n",
+		"a merge key":     "  a: &a {max: 2, statuses: {delivery: [building]}}\n  b: {<<: *a}\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			p, err := Parse([]byte(limitsBase + "limits:\n" + limits))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := p.Limits["b"].Max; got != 2 {
+				t.Errorf("max of b = %d, want 2", got)
 			}
 		})
 	}

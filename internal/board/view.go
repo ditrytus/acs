@@ -713,5 +713,5 @@ func (p *Project) ReturnDeferredText(s *State, t *Task) string {
 	if t.Deferred == nil {
 		return ""
 	}
-	return "returns to " + t.ReturnTo + " when " + p.returnsWhen(s, t)
+	return "returns to " + t.ReturnTo + " " + p.returnsWhen(s, t)
 }
