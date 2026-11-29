@@ -2812,6 +2812,7 @@ function renderTaskTabNow() {
   content.appendChild(renderMoveList(task, { allowForce: true }));
 
   content.appendChild(renderTaskAssumptions(task));
+  content.appendChild(renderWithdrawnAssumptions(task));
   content.appendChild(renderTaskPriority(task));
   content.appendChild(renderTaskNote(task));
   content.appendChild(renderTaskHistory(task.history || []));
@@ -2954,6 +2955,28 @@ function renderTaskAssumptions(task) {
     ackAll.textContent = "acknowledge all";
     ackAll.addEventListener("click", () => sendAck(task.id, []));
     box.appendChild(ackAll);
+  }
+  return box;
+}
+
+// renderWithdrawnAssumptions lists each withdrawn assumption with its
+// reason. It has no controls: a withdrawal is final.
+function renderWithdrawnAssumptions(task) {
+  const box = document.createElement("div");
+  box.className = "task-assumptions";
+  const withdrawn = task.withdrawn_assumptions || [];
+  if (!withdrawn.length) return box;
+  box.appendChild(textEl("h3", "Withdrawn assumptions", "task-section-heading"));
+  for (const a of withdrawn) {
+    const row = document.createElement("div");
+    row.className = "withdrawn-assumption-row";
+    row.appendChild(renderAssumptionText(a));
+    const reason = document.createElement("div");
+    reason.className = "withdrawn-reason";
+    reason.appendChild(document.createTextNode(`withdrawn by ${a.withdrawn_by}: `));
+    reason.appendChild(htmlEl("div", a.reason_html, "md"));
+    row.appendChild(reason);
+    box.appendChild(row);
   }
   return box;
 }
@@ -3245,10 +3268,10 @@ function renderNeedsYouNow() {
   }
 }
 
-// renderAssumptionText builds one open assumption's own line — "#N actor:
+// renderAssumptionText builds one assumption's own line — "#N actor:
 // text", with a link for a URL or a task ID in text ([linkify], ACS-106) —
 // shared by the "Needs you" column's own assumptions section and the
-// task tab's.
+// task tab's open and withdrawn ones.
 function renderAssumptionText(a) {
   const span = document.createElement("span");
   span.className = "assumption-text";
@@ -3409,7 +3432,7 @@ function renderNoteBoxStandalone(taskID, to, key, mandatory, onChange) {
 const EVENT_KINDS = [
   "project.created", "task.created", "task.moved", "task.noted", "task.asked",
   "task.answered", "task.edited", "task.assumed", "task.assumption-acked",
-  "task.assumption-rejected", "approval.given", "check.ran", "action.ran", "task.linked",
+  "task.assumption-rejected", "task.assumption-withdrawn", "approval.given", "check.ran", "action.ran", "task.linked",
   "session.spawned", "session.started", "session.waiting", "session.stopped",
   "session.ended", "session.closed", "session.unwatched", "session.prompt-acked",
 ];

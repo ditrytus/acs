@@ -325,8 +325,12 @@ func showHistorySection(t *board.Task, describe func(eventlog.Event) string, pai
 		}
 		fmt.Fprintln(&b, paint.paint(ansiDim, "  "+line))
 		if e.ShortType() == board.TypeTaskAssumed {
-			if a := t.Assumption(e.Seq()); a != nil && a.Rejected {
+			a := t.Assumption(e.Seq())
+			switch {
+			case a != nil && a.Rejected:
 				fmt.Fprintln(&b, paint.paint(ansiDim, "       rejected by human: "+a.Note))
+			case a != nil && a.Withdrawn:
+				fmt.Fprintln(&b, paint.paint(ansiDim, "       withdrawn by "+a.WithdrawnBy+": "+a.Note))
 			}
 		}
 	}

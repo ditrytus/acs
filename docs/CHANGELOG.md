@@ -8,6 +8,14 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-11-29) — ACS-321: the role that recorded an assumption can withdraw it
+
+Added: `acs withdraw ID SEQ NOTE` lets the role that recorded an assumption withdraw it while it is open; it leaves Needs you and stays in the history with its reason.
+
+Added: the root rules tell each role to withdraw a default that no longer holds, so each running session gets a notice that its prompt changed.
+
+Adopt: restart the dashboard, so that it knows the new event. A dashboard that did not restart shows a withdrawn assumption as open; an acknowledgement or a rejection from it changes nothing.
+
 ## PLACEHOLDER_VERSION (2026-11-29) — ACS-301: a command reads the log fewer times
 
 Changed: a command that writes reads the log fewer times. `note`, `assume`, `link`, `approve`, `ack` and `reject` read it once, not four or more times. `create`, `edit`, `ask`, `answer` and `move` still read it more than once. `acs note` on a long log takes about a quarter of the time.

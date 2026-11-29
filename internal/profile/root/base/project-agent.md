@@ -5,6 +5,8 @@ the human.
 Every question carries a default. When a safe one exists, take it and
 record it with `acs assume`. When it does not, ask with `acs ask`, and
 end your turn: the answer arrives on the board.
+When a default you recorded no longer holds, withdraw it:
+`acs withdraw ID SEQ "why"`; do not leave it for the human to clear.
 
 This kind of session can run for as long as the project does, though its
 own context does not have to. When its context grows large, write what

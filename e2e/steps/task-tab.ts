@@ -5,6 +5,7 @@ import { expect } from '@playwright/test';
 import { Given, When, Then } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
 import { projectName } from '../support/project.ts';
+import { firstText } from './assumptions.ts';
 
 const humanParagraph = 'Check the colour before Friday.';
 const bodyHeading = 'body heading';
@@ -87,6 +88,18 @@ Given(
 Given('the developer assumed {string} on the task', async ({ world }, text: string) => {
   await world.project.acsAs('developer', world.current, 'assume', world.current, text);
 });
+
+Then('Needs you lists no assumption of {string}', async ({ world }, title: string) => {
+  await world.taskTab.expectNoNeedsYouAssumption(world.tasks.get(title)!);
+});
+
+Then(
+  'the tab of {string} shows the assumption as withdrawn, with {string}, and no button to acknowledge or reject it',
+  async ({ world }, title: string, reason: string) => {
+    await world.dashboard.select(world.tasks.get(title)!);
+    await world.taskTab.expectWithdrawnAssumption(firstText, reason);
+  },
+);
 
 When('the human selects the task', async ({ world }) => {
   await world.dashboard.select(world.current);

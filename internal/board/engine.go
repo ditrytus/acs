@@ -1508,6 +1508,52 @@ func (p *Project) RejectAssumption(a Actor, id string, seq int, note string) err
 	return p.explain(err)
 }
 
+// WithdrawAssumption records a task.assumption-withdrawn event: the open
+// assumption seq of a task no longer holds, and note says why. The human can
+// withdraw, and so can the agent type that recorded the assumption, from a
+// session on that task or for the project. session is the task of the caller's
+// session, empty for a project session.
+func (p *Project) WithdrawAssumption(a Actor, session, id string, seq int, note string) error {
+	note = strings.TrimSpace(note)
+	if note == "" {
+		return errors.New("the withdrawal needs a note that says why")
+	}
+	_, err := p.transact(func(s *State) ([]eventlog.Event, error) {
+		t, err := s.Task(id)
+		if err != nil {
+			return nil, err
+		}
+		as := t.Assumption(seq)
+		if as == nil {
+			return nil, fmt.Errorf("%s has no assumption #%d", t.ID, seq)
+		}
+		if !a.IsHuman() && (a.Name != as.Actor || (session != "" && session != t.ID)) {
+			caller := a.Name
+			if session != "" {
+				caller += " on " + session
+			}
+			may := "a human"
+			if as.Actor != profile.ActorHuman {
+				may = fmt.Sprintf("%s session on %s or for the project, or a human,", withArticle(as.Actor), t.ID)
+			}
+			return nil, fmt.Errorf("only %s can withdraw assumption #%d; you are %s", may, seq, caller)
+		}
+		if state := as.State(); state != AssumptionOpen {
+			return nil, fmt.Errorf("assumption #%d of %s is not open: it was %s", seq, t.ID, state)
+		}
+		e, err := p.event(a, TypeTaskAssumptionWithdrawn, t.ID, TaskAssumptionWithdrawn{Sequence: seq, Note: note})
+		return []eventlog.Event{e}, err
+	})
+	return p.explain(err)
+}
+
+func withArticle(noun string) string {
+	if noun != "" && strings.ContainsRune("aeiou", rune(noun[0])) {
+		return "an " + noun
+	}
+	return "a " + noun
+}
+
 // ApproveTask records an approval.given event for a task, with the actor as
 // the approval kind. Each actor can give an approval, but an `approval: kind`
 // validator counts only the approvals whose actor is kind.
