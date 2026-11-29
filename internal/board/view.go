@@ -106,6 +106,9 @@ type SessionView struct {
 	State      string     `json:"state" yaml:"state"`
 	StateSince time.Time  `json:"state_since" yaml:"state_since"`
 	Message    string     `json:"message,omitempty" yaml:"message,omitempty"`
+	// Waits is the [SessionWaiting.Waits] of a session in state "waiting",
+	// empty for a report with no kind and in every other state.
+	Waits string `json:"waits,omitempty" yaml:"waits,omitempty"`
 
 	// LastActivity is the time of the session's last tool use, and LastTool
 	// the name of that tool: the session's heartbeat ([Project.RecordToolUse]),
@@ -345,6 +348,7 @@ type hookSession struct {
 	state      string
 	stateSince time.Time
 	message    string
+	waits      string // the [SessionWaiting.Waits] of a waiting state
 
 	// pid and pidStarted are the harness process that the session's
 	// session.started event recorded; both are zero when it recorded none.
@@ -371,6 +375,7 @@ func hookSessions(events []eventlog.Event) []*hookSession {
 	for _, e := range events {
 		var (
 			id, state, message string
+			waits              string
 			started            *time.Time
 			pid                int
 			pidStarted         time.Time
@@ -409,7 +414,7 @@ func hookSessions(events []eventlog.Event) []*hookSession {
 		case TypeSessionWaiting:
 			var d SessionWaiting
 			_ = e.DecodeData(&d)
-			id, state, message = d.SessionID, "waiting", d.Message
+			id, state, message, waits = d.SessionID, "waiting", d.Text(), d.Waits()
 		default:
 			continue
 		}
@@ -432,7 +437,7 @@ func hookSessions(events []eventlog.Event) []*hookSession {
 		if pid > 0 {
 			hs.pid, hs.pidStarted = pid, pidStarted
 		}
-		hs.state, hs.stateSince, hs.message = state, e.Time, message
+		hs.state, hs.stateSince, hs.message, hs.waits = state, e.Time, message, waits
 		hs.inTurn = turn || e.ShortType() == TypeSessionWaiting
 	}
 	out := make([]*hookSession, 0, len(order))
@@ -586,7 +591,7 @@ func applySpawn(v *SessionView, sp *spawnRecord, agent string) {
 		v.PromptSince = &since
 	}
 	if sp.Closed {
-		v.State, v.StateSince, v.Message = "closed", sp.closedAt, sp.Result
+		v.State, v.StateSince, v.Message, v.Waits = "closed", sp.closedAt, sp.Result, ""
 	}
 }
 
@@ -645,7 +650,7 @@ func sessionViewsOf(events []eventlog.Event) []SessionView {
 		}
 		for i, hs := range hooks {
 			v := SessionView{Agent: agent, SessionID: hs.id, Started: hs.started}
-			v.State, v.StateSince, v.Message = hs.state, hs.stateSince, hs.message
+			v.State, v.StateSince, v.Message, v.Waits = hs.state, hs.stateSince, hs.message, hs.waits
 			order := hs.firstSeen
 			if sp := matched[i]; sp != nil {
 				applySpawn(&v, sp, agent)

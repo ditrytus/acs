@@ -1,6 +1,7 @@
 package board
 
 import (
+	"cmp"
 	"fmt"
 	"regexp"
 	"slices"
@@ -8,6 +9,7 @@ import (
 	"time"
 
 	"github.com/ditrytus/acs/internal/eventlog"
+	"github.com/ditrytus/acs/internal/harness"
 )
 
 // Short event types. The log adds [eventlog.TypePrefix] to each.
@@ -325,12 +327,36 @@ type SessionEnded struct {
 
 // SessionWaiting is the data of a session.waiting event: a harness's hook
 // reported that a session on the task waits for a human in its own window,
-// for example a permission prompt. Message is the harness's own text for
-// what it waits for.
+// for example a permission prompt. A report of the dialog itself gives Kind
+// and Tool, the tool that the dialog is about. Every other report gives
+// Message, the harness's own text for what it waits for.
 type SessionWaiting struct {
-	SessionID string `json:"session_id,omitempty"`
-	Cwd       string `json:"cwd,omitempty"`
-	Message   string `json:"message,omitempty"`
+	SessionID string           `json:"session_id,omitempty"`
+	Cwd       string           `json:"cwd,omitempty"`
+	Message   string           `json:"message,omitempty"`
+	Tool      string           `json:"tool,omitempty"`
+	Kind      harness.WaitKind `json:"kind,omitempty"`
+}
+
+// Waits returns the words that say what the session waits for, from Kind and
+// Tool, for example "waits for a permission to use Bash". It is empty when
+// the event has no kind that this version knows.
+func (w SessionWaiting) Waits() string {
+	switch w.Kind {
+	case harness.WaitPermission:
+		return "waits for a permission to use " + w.Tool
+	case harness.WaitPlan:
+		return "waits for the approval of its plan"
+	case harness.WaitQuestion:
+		return "waits for an answer to its question"
+	}
+	return ""
+}
+
+// Text returns what a view shows for the wait: [SessionWaiting.Waits], or
+// Message when that is empty.
+func (w SessionWaiting) Text() string {
+	return cmp.Or(w.Waits(), w.Message)
 }
 
 // SessionUnwatched is the data of a session.unwatched event: a session
@@ -643,17 +669,20 @@ type Task struct {
 	// as the renamed workflow.
 	recordedWorkflow string
 
-	// WaitingSince is when a session on this task last reported that it
-	// waits for a human in its own window, zero if nothing does now.
-	// WaitingAgent is the actor of that session.waiting event, and
-	// WaitingMessage is the harness's own text for what it waits for. A
-	// later session.stopped, session.ended, or any other event from
-	// WaitingAgent on this task clears all three, because it proves the
-	// session is not stuck silently anymore; so does any move of the task
-	// itself, whoever moves it.
+	// WaitingSince is the time of the last report that a session on this task
+	// waits for a human in its own window, zero if no report stands. It does
+	// not say that the session still waits: a tool use leaves it set. Use
+	// [Project.Waits] for that. WaitingAgent is the actor of that
+	// session.waiting event, WaitingMessage its [SessionWaiting.Text],
+	// WaitingWords its [SessionWaiting.Waits], and WaitingSession the ID of
+	// the session. A later session.stopped, session.ended, or any other event
+	// from WaitingAgent on this task clears all five, a queued prompt
+	// excepted; so does any move of the task itself, whoever moves it.
 	WaitingSince   time.Time
 	WaitingAgent   string
 	WaitingMessage string
+	WaitingWords   string
+	WaitingSession string
 
 	Workdir     string            // the task's git worktree, from the worktree.create action
 	Branch      string            // the task's git branch, from the branch.create action
@@ -734,10 +763,11 @@ func (t *Task) StayOrdinalOnMove(to, transition string) int {
 	return t.StayCount
 }
 
-// clearWaiting resets the task's WaitingSince, WaitingAgent and
-// WaitingMessage: the task is no longer known to wait for a human.
+// clearWaiting drops the report of a wait, [Task.WaitingSince] and the fields
+// that go with it: the task is no longer known to wait for a human.
 func (t *Task) clearWaiting() {
 	t.WaitingSince, t.WaitingAgent, t.WaitingMessage = time.Time{}, "", ""
+	t.WaitingWords, t.WaitingSession = "", ""
 }
 
 // taskApproval is the most recent approval.given event for one actor kind
@@ -1262,7 +1292,8 @@ func (s *State) apply(e eventlog.Event) error {
 		if err != nil {
 			return err
 		}
-		t.WaitingSince, t.WaitingAgent, t.WaitingMessage = e.Time, e.Actor, d.Message
+		t.WaitingSince, t.WaitingAgent, t.WaitingMessage = e.Time, e.Actor, d.Text()
+		t.WaitingWords, t.WaitingSession = d.Waits(), e.ActorSession
 		t.Events = append(t.Events, e)
 	}
 	if isContentEvent(e) {

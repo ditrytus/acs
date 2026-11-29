@@ -383,8 +383,8 @@ a new project](start-a-project.md) for a full, real walkthrough, and
 ## Hooks
 
 A **hook** is a point in a harness's own lifecycle: a session starting,
-a turn starting, a turn ending, a session ending, or a session waiting
-for a human inside its own window, for example at a permission prompt.
+a turn starting, a turn ending, a session ending, or a session stopping at
+a dialog inside its own window, for example a permission prompt.
 `acs hook EVENT` records the matching ACS event — `session.started`,
 `session.turn-started` (or `session.prompt-queued`), `session.stopped`,
 `session.ended` or `session.waiting` — reading the harness's own JSON
@@ -459,7 +459,8 @@ Claude Code runs no stop hook when the human interrupts a turn. The next
 prompt after an interrupt is therefore recorded as queued, although it
 starts a turn. An interrupt at a permission prompt is the same case, and
 the task then also still shows that the session waits for the human, until
-the next stop or the agent's next event on the task.
+the next stop, the session's next tool use or the agent's next event on the
+task.
 
 Some turns start with no prompt: a background task's notification, a
 message from another session, the continuation after a compaction. They
@@ -547,10 +548,57 @@ notification that does not need a human — Claude Code's own idle
 notification, for example — records nothing, because `session.stopped`
 already reports every ordinary end of a turn.
 
-`acs show` prints "waiting since" for such a task, and the board's
-Active table marks it. This lasts until a `session.stopped`, a
-`session.ended`, or any other event from that same agent on the task
-clears it, or until the task moves to a different status.
+Claude Code reports a wait in two ways. Its `PermissionRequest` hook runs
+as soon as a dialog opens, and `acs hook permission-request` records the
+tool and the kind of the wait. The line of `acs log` and of the dashboard
+then says what the session waits for:
+
+| Tool of the dialog | `kind` | The line says |
+|---|---|---|
+| `ExitPlanMode` | `plan` | waits for the approval of its plan |
+| `AskUserQuestion` | `question` | waits for an answer to its question |
+| any other tool | `permission` | waits for a permission to use TOOL |
+
+Its `Notification` hook runs some seconds later, and `acs hook waiting`
+records the text of the notification. For a dialog that runs no
+`PermissionRequest` hook, this is the only report. Its line has no kind
+and no tool, and says "waits for input".
+
+So that one dialog gives one line, neither `acs hook waiting` nor `acs
+hook permission-request` writes anything when the latest event of the
+session is already `session.waiting` and the session used no tool after it.
+A queued prompt counts as an event of the session: a waiting report that
+comes after it writes a line again, also for a dialog that has one.
+
+This has two other limits. After a denial, a second dialog with no event or tool
+use before it writes nothing, and the first line keeps its tool. A tool
+that runs while the dialog is open, in parallel or in a subagent (which
+shares the session ID), counts as a tool use of the session: it ends the
+mark, and the late notification then writes a second line.
+
+The hook runs only if the harness runs it. A dispatcher that the harness
+calls once for each event must be registered for `PermissionRequest` too;
+`acs hooks status` reports the drop-in script, not that registration. For
+Claude Code with such a dispatcher, the entry under `hooks` in
+`~/.claude/settings.json` is, with the path of your dispatcher:
+
+```json
+"PermissionRequest": [
+  { "hooks": [ { "type": "command", "command": "~/.claude/scripts/hooks/dispatch.sh PermissionRequest" } ] }
+]
+```
+
+For a task whose session waits, `acs show` says what for and since when, the
+board's Active table marks it, and the dashboard lists it under "Needs
+you". The mark ends with the first of these:
+
+- a `session.stopped`, a `session.ended`, or any other event from that
+  agent on the task, a queued prompt excepted;
+- a tool use of the session;
+- a move of the task to a different status.
+
+No hook reports the answer to a dialog. After an approval, the mark stays
+until the tool that the session asked about ends.
 
 ## How to write a brief
 

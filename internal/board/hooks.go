@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strconv"
 	"time"
 
@@ -272,7 +273,8 @@ func (p *Project) armWaitReason(waiting int) string {
 // data.WaitMessage is empty: the harness itself classified the notification as
 // not a moment that needs a human, and there is nothing to record. A
 // [harness.HookTurnStart] for a session whose turn is in flight records
-// session.prompt-queued, not session.turn-started. It gives up after
+// session.prompt-queued, not session.turn-started. A wait of a session that
+// already waits writes nothing (see [Project.alreadyWaits]). It gives up after
 // [HookLockTimeout] if it cannot get the log's lock.
 func (p *Project) RecordHook(a Actor, task string, kind harness.HookKind, data harness.HookData) error {
 	timeout := p.hookLockTimeout
@@ -294,6 +296,9 @@ func (p *Project) RecordHook(a Actor, task string, kind harness.HookKind, data h
 		}
 		if turn, ok := hdata.(SessionTurnStarted); ok && p.turnInFlight(s, task, a.Name, turn.SessionID) {
 			typ, hdata = TypeSessionPromptQueued, SessionPromptQueued(turn)
+		}
+		if wait, ok := hdata.(SessionWaiting); ok && p.alreadyWaits(s, task, a.Name, wait.SessionID) {
+			return nil, nil
 		}
 		if started, ok := hdata.(SessionStarted); ok {
 			hdata = p.withHarnessProcess(started, a.Name)
@@ -326,6 +331,28 @@ func (p *Project) turnInFlight(s *State, task, agent, id string) bool {
 			continue
 		}
 		return hs.inTurn || (hs.state != "ended" && p.heartbeat(id).After(hs.stateSince))
+	}
+	return false
+}
+
+// alreadyWaits reports whether the latest event of the session id of agent on
+// task ("" for a project session) is a waiting, with no tool use after it. One
+// dialog is reported more than once, and no hook reports its answer: the next
+// event or tool use of the session is the first sign that it went on.
+func (p *Project) alreadyWaits(s *State, task, agent, id string) bool {
+	if id == "" {
+		return false
+	}
+	var events []eventlog.Event
+	if task == "" {
+		events = projectEvents(s.Events)
+	} else if t, err := s.Task(task); err == nil {
+		events = t.Events
+	}
+	for _, e := range slices.Backward(events) {
+		if e.Actor == agent && e.ActorSession == id {
+			return e.ShortType() == TypeSessionWaiting && !p.heartbeat(id).After(e.Time)
+		}
 	}
 	return false
 }
@@ -438,8 +465,9 @@ func (p *Project) nestedRun(agent string) (own, outer int, nested bool) {
 
 // hookEvent returns the ACS event type and data that kind and data map to.
 // It returns an empty type, and no error, for a [harness.HookWaiting] that
-// data.WaitMessage marks as filtered: [Project.RecordHook] then records
-// nothing.
+// data.WaitMessage marks as filtered, and for a
+// [harness.HookPermissionRequest] with no data.WaitKind: [Project.RecordHook]
+// then records nothing.
 func hookEvent(kind harness.HookKind, data harness.HookData) (string, any, error) {
 	switch kind {
 	case harness.HookSessionStart:
@@ -459,6 +487,11 @@ func hookEvent(kind harness.HookKind, data harness.HookData) (string, any, error
 			return "", nil, nil
 		}
 		return TypeSessionWaiting, SessionWaiting{SessionID: data.SessionID, Cwd: data.Cwd, Message: data.WaitMessage}, nil
+	case harness.HookPermissionRequest:
+		if data.WaitKind == "" {
+			return "", nil, nil
+		}
+		return TypeSessionWaiting, SessionWaiting{SessionID: data.SessionID, Cwd: data.Cwd, Tool: data.ToolName, Kind: data.WaitKind}, nil
 	default:
 		return "", nil, fmt.Errorf("hook kind %q is not known", kind)
 	}

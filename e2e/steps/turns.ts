@@ -96,3 +96,28 @@ Then('the action says found and woken', async ({ world }) => {
 Then("the task's history says that the pointer was queued for the developer", async ({ world }) => {
   expect(await history(world)).toContain(queuedLine(world, `${world.current} is now in-development: read acs show ${world.current}`));
 });
+
+When("the developer's session reports a permission request for the tool {string}", async ({ world }, tool: string) => {
+  await world.project.recordPermissionRequest('developer', world.current, tool);
+});
+
+When("the developer's session reports that it waits for a permission", async ({ world }) => {
+  await world.project.recordWaiting('developer', world.current);
+});
+
+Then("the task's history says that the developer waits for a permission to use {word}", async ({ world }, tool: string) => {
+  expect(await history(world)).toContain(`developer waits for a permission to use ${tool} on **${world.current}**`);
+});
+
+Then("the task's history says that the developer waits for the approval of its plan", async ({ world }) => {
+  expect(await history(world)).toContain(`developer waits for the approval of its plan on **${world.current}**`);
+});
+
+Then("the task's history says that the developer waits for an answer to its question", async ({ world }) => {
+  expect(await history(world)).toContain(`developer waits for an answer to its question on **${world.current}**`);
+});
+
+Then("the task's history holds one waiting line for the developer", async ({ world }) => {
+  const lines = (await world.project.summaries(world.current)).filter((line) => line.includes('developer waits'));
+  expect(lines).toEqual([expect.stringContaining('waits for a permission to use Bash')]);
+});

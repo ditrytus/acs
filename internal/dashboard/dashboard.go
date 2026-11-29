@@ -67,7 +67,7 @@ func newServer(p *board.Project, ln net.Listener) (*Server, error) {
 	addr := ln.Addr().(*net.TCPAddr)
 	s := &Server{
 		listener: ln,
-		origin:   fmt.Sprintf("http://127.0.0.1:%d", addr.Port),
+		origin:   Address(addr.Port),
 		hub:      h,
 		started:  time.Now(),
 	}

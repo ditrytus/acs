@@ -1,6 +1,9 @@
 package dashboard
 
-import "hash/fnv"
+import (
+	"fmt"
+	"hash/fnv"
+)
 
 // PortRangeStart and PortRangeSize bound the ports [DefaultPort] derives:
 // 7300 through 7999.
@@ -19,4 +22,9 @@ func DefaultPort(name string) int {
 	h := fnv.New32a()
 	_, _ = h.Write([]byte(name))
 	return PortRangeStart + int(h.Sum32()%PortRangeSize)
+}
+
+// Address returns the URL of a dashboard that listens on port.
+func Address(port int) string {
+	return fmt.Sprintf("http://127.0.0.1:%d", port)
 }

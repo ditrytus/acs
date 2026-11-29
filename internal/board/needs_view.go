@@ -20,10 +20,10 @@ type NeedsYouView struct {
 
 // A WaitingView is one active task whose most recent session reported that
 // it waits for a human in its own window — a permission prompt, for
-// example — and has reported nothing since: see [Task.WaitingSince]. This
-// is not the same as [UnwatchedView]: here a wait is armed and live, but it
-// blocks in a window of its own that the board cannot reach; the human must
-// go to that window, not to the board, to clear it.
+// example — and has reported nothing and used no tool since: see
+// [Project.Waits]. This is not the same as [UnwatchedView]: here a wait is
+// armed and live, but it blocks in a window of its own that the board cannot
+// reach; the human must go to that window, not to the board, to clear it.
 type WaitingView struct {
 	ID      string    `json:"id"`
 	Title   string    `json:"title"`
@@ -31,6 +31,9 @@ type WaitingView struct {
 	Agent   string    `json:"agent"`
 	Since   time.Time `json:"since"`
 	Message string    `json:"message,omitempty"`
+	// Waits is the [SessionWaiting.Waits] of the report, empty for a report
+	// with no kind.
+	Waits string `json:"waits,omitempty"`
 }
 
 // An UnwatchedView is one watching agent type with no wait armed now: see
@@ -102,10 +105,10 @@ func (p *Project) NeedsYouView(s *State) NeedsYouView {
 
 	for _, id := range s.Order {
 		t := s.Tasks[id]
-		if p.Status(t).Category == profile.CategoryActive && !t.WaitingSince.IsZero() {
+		if p.Status(t).Category == profile.CategoryActive && p.Waits(t) {
 			v.Waiting = append(v.Waiting, WaitingView{
 				ID: t.ID, Title: t.Title, Emoji: TaskEmoji(t.ID, t.Labels), Agent: t.WaitingAgent,
-				Since: t.WaitingSince, Message: t.WaitingMessage,
+				Since: t.WaitingSince, Message: t.WaitingMessage, Waits: t.WaitingWords,
 			})
 		}
 	}

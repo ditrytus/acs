@@ -205,7 +205,7 @@ fields, in `lower_snake_case`, whether the task comes from `show` or
 | `last_note` | The task's last note. |
 | `links` | The task's outside references, by kind, from `acs link`. |
 | `labels` | The task's labels, by name, from `acs create`/`acs edit --label`. |
-| `sessions` | One entry per session on the task. Each has `agent`, `session_id`, `name`, `backend`, `ref`, `started`, `state` (`spawned`, `started`, `waiting`, `stopped`, `ended` or `closed`), `state_since`, `message`, `last_activity`, `last_tool` and `can_focus` (true when `backend` can bring its window to the front, for the dashboard's own "jump to a window" button). `session_id`, `started` and `message` stay empty until a hook fires. A new turn (`session.turn-started`) sets `state` to `started`, and a later stop, wait or end replaces it. A queued prompt (`session.prompt-queued`) does not change `state`. `last_activity` and `last_tool` are the time and the tool name of the session's last tool use, empty when it has none. A tool use that is newer than the session's last hook event sets `state` to `started`, as a tool call proves a turn; a closed session stays closed. `acs show` prints it on the session line as `last activity 12s ago (Read)`. `prompt` is `current`, `acked` or `stale`, empty for a session with no recorded prompt hash; `prompt_hash` and `prompt_since` go with it. See [Stale prompts](prompt-composition.md#stale-prompts). |
+| `sessions` | One entry per session on the task. Each has `agent`, `session_id`, `name`, `backend`, `ref`, `started`, `state` (`spawned`, `started`, `waiting`, `stopped`, `ended` or `closed`), `state_since`, `message`, `waits` (in state `waiting`, what the session waits for, for example `waits for a permission to use Bash`, when the report gave a kind; `message` then holds the same words), `last_activity`, `last_tool` and `can_focus` (true when `backend` can bring its window to the front, for the dashboard's own "jump to a window" button). `session_id`, `started` and `message` stay empty until a hook fires. A new turn (`session.turn-started`) sets `state` to `started`, and a later stop, wait or end replaces it. A queued prompt (`session.prompt-queued`) does not change `state`. `last_activity` and `last_tool` are the time and the tool name of the session's last tool use, empty when it has none. A tool use that is newer than the session's last hook event sets `state` to `started`, as a tool call proves a turn; a closed session stays closed. `acs show` prints it on the session line as `last activity 12s ago (Read)`. `prompt` is `current`, `acked` or `stale`, empty for a session with no recorded prompt hash; `prompt_hash` and `prompt_since` go with it. See [Stale prompts](prompt-composition.md#stale-prompts). |
 | `stale` | Set only when the task is stale now (see [Stale tasks](running-a-project.md#stale-tasks)): `since`, the time of the task's last event, and `session`, the state of the owner's session (`idle`, `ended`, `gone` or `none`). |
 | `transitions` | The transitions open from the task's current status, for the caller. Each has `name` (empty for the synthetic `ask`/`answer` options), `verb`, `to`, `restrict`, `on`, `blocked` (why the caller cannot do it now) and `info` (a check or an action that runs at the time of the move). |
 | `body` | The task's own text. |
@@ -428,11 +428,11 @@ message. `ACS_BACKEND=cmux|terminal|none` overrides the backend, as for
 ## `acs dashboard`
 
 ```
-acs dashboard [--port N] [--open] [--no-reexec]
+acs dashboard [--url] [--port N] [--open] [--no-reexec]
 ```
 
 Serves the project as an HTTP JSON API, plus one live event stream, on
-`127.0.0.1` only. It is for the human, never an agent: it refuses to
+`127.0.0.1` only. The server is for the human, never an agent: it refuses to
 start when `ACS_AGENT` is set, or the shell belongs to a harness
 session. A development build that serves a project whose `acs.yaml`
 carries `fixture: true` does not refuse: a tester runs it from an agent's
@@ -457,6 +457,17 @@ binary under development that changes often.
 
 ```
 $ acs dashboard --port 7900
+http://127.0.0.1:7900
+```
+
+`--url` prints the address of the project's dashboard on one line, and
+ends. It starts no server, and it does not tell whether a dashboard
+runs. The address has the port that the project's name gives, or the
+port of `--port`. An agent can run it. It takes no `--open` and no
+`--no-reexec`.
+
+```
+$ acs dashboard --url --port 7900
 http://127.0.0.1:7900
 ```
 
@@ -1049,15 +1060,20 @@ acs hook EVENT
 ```
 
 Records one harness hook event — `session-start`, `turn-start`, `stop`,
-`session-end` or `waiting` — reading the harness's own JSON from standard input.
-`turn-start` records `session.turn-started`, or `session.prompt-queued` when
-the session's turn is in flight. The sixth event, `tool-use`, records no event
-in the log: it writes the session's heartbeat file (see
-[Hooks](agents.md#hooks)). `acs hook` prints
-no stale-prompt notice and no version notice. Meant
-to run from a hook dispatcher's drop-in, never by hand: it always exits
-0, so that a hook never stops or slows the session that calls it, and
-prints nothing in almost every case. The two exceptions: a watching
+`session-end`, `waiting` or `permission-request` — reading the harness's
+own JSON from standard input. `turn-start` records `session.turn-started`,
+or `session.prompt-queued` when the session's turn is in flight. `waiting`
+and `permission-request` both record `session.waiting`, and the second
+adds the tool and the kind of the wait; neither records anything for a
+session that already waits (see
+[Sessions waiting for input](agents.md#sessions-waiting-for-input)). The
+seventh event, `tool-use`, records no event in the log: it writes the
+session's heartbeat file (see [Hooks](agents.md#hooks)). `acs hook` prints
+no stale-prompt notice and no version notice.
+
+Meant to run from a hook dispatcher's drop-in, never by hand: it always
+exits 0, so that a hook never stops or slows the session that calls it,
+and prints nothing in almost every case. The two exceptions: a watching
 session's refused stop, and a `session-start` for a session that
 continues a conversation it already had (a resume, a compaction or a
 clear), which prints what changed in its prompt since, and its wait
@@ -1089,6 +1105,7 @@ project root /tmp/demo
   SessionEnd.d/50-acs.sh: installed
   Notification.d/50-acs.sh: installed
   PostToolUse.d/50-acs.sh: installed
+  PermissionRequest.d/50-acs.sh: installed
 ```
 
 ## `acs version`

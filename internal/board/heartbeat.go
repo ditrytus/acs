@@ -38,6 +38,16 @@ func (p *Project) RecordToolUse(a Actor, task, tool string) error {
 	return writeFileAtomic(dir, sessionRecordPath(p.Root, a.Session), data)
 }
 
+// Waits reports whether the session that last reported a wait on t still
+// waits: t carries the mark ([Task.WaitingSince]), and the session used no
+// tool since.
+func (p *Project) Waits(t *Task) bool {
+	if t.WaitingSince.IsZero() {
+		return false
+	}
+	return t.WaitingSession == "" || !p.heartbeat(t.WaitingSession).After(t.WaitingSince)
+}
+
 // applyHeartbeats sets [SessionView.LastActivity] and [SessionView.LastTool]
 // of each of views from its session's heartbeat file. A heartbeat newer than
 // the view's own state means the session is at work, whatever that state
@@ -57,6 +67,7 @@ func (p *Project) applyHeartbeats(views []SessionView) {
 		v.LastActivity, v.LastTool = rec.LastActivity, rec.LastTool
 		if v.State != "closed" && rec.LastActivity.After(v.StateSince) {
 			v.State, v.StateSince, v.Message = "started", rec.LastActivity, ""
+			v.Waits = ""
 		}
 	}
 }

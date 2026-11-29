@@ -252,6 +252,8 @@ func TestHookDirNamesTheClaudeCodeEvents(t *testing.T) {
 		harness.HookSessionEnd:   "SessionEnd",
 		harness.HookWaiting:      "Notification",
 		harness.HookToolUse:      "PostToolUse",
+
+		harness.HookPermissionRequest: "PermissionRequest",
 	}
 	for kind, dir := range want {
 		got, err := h.HookDir(kind)
@@ -663,5 +665,26 @@ func TestIsSessionProcessMatchesTheWholeName(t *testing.T) {
 		if got := h.IsSessionProcess(harness.Process{PID: 1, Args: c.args}, c.name); got != c.want {
 			t.Errorf("IsSessionProcess(%q, %q) = %v, want %v", c.args, c.name, got, c.want)
 		}
+	}
+}
+
+func TestParseHookPermissionRequestNamesTheToolAndTheKindOfWait(t *testing.T) {
+	for _, tc := range []struct {
+		capture, tool string
+		kind          harness.WaitKind
+	}{
+		{"permission-request-bash.json", "Bash", harness.WaitPermission},
+		{"permission-request-exit-plan-mode.json", "ExitPlanMode", harness.WaitPlan},
+		{"permission-request-ask-user-question.json", "AskUserQuestion", harness.WaitQuestion},
+	} {
+		t.Run(tc.tool, func(t *testing.T) {
+			data, err := New().ParseHook(harness.HookPermissionRequest, readTestdata(t, tc.capture))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if data.ToolName != tc.tool || data.WaitKind != tc.kind || data.SessionID == "" {
+				t.Errorf("data = %+v, want tool %q, kind %q and a session ID", data, tc.tool, tc.kind)
+			}
+		})
 	}
 }

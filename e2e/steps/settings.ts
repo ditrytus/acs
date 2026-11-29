@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { expect } from '@playwright/test';
 import { Given, When, Then } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
+import { servedProject } from '../support/project.ts';
 import { checkOutcome } from './check.ts';
 import { promptOutcome } from './prompt.ts';
 
@@ -105,4 +106,29 @@ Then('the output names the agent file and the setting', async ({ world }) => {
   const text = out.stdout + out.stderr;
   expect(text).toContain(join(world.project.dir, 'agents', 'reviewer.md'));
   expect(text).toContain('review_team');
+});
+
+const addressKey = 'dashboard address';
+const nameKey = 'project name';
+
+When('the human asks for the dashboard\'s address', async ({ world }) => {
+  world.noted.set(nameKey, await world.project.takeFreeDefaultPort());
+  const { stdout } = await world.project.acs('dashboard', '--url');
+  world.noted.set(addressKey, stdout);
+});
+
+When('the dashboard is started', async ({ world }) => {
+  await world.project.startDashboardOnDefaultPort();
+});
+
+Then('the command prints one address on the local machine', async ({ world }) => {
+  expect(world.noted.get(addressKey)).toMatch(/^http:\/\/127\.0\.0\.1:\d+\n$/);
+});
+
+Then('no dashboard runs for the project', async ({ world }) => {
+  expect((await servedProject(world.noted.get(addressKey)!.trim()))?.name).not.toBe(world.noted.get(nameKey));
+});
+
+Then('the dashboard answers at the printed address', async ({ world }) => {
+  expect((await servedProject(world.noted.get(addressKey)!.trim()))?.name).toBe(world.noted.get(nameKey));
 });
