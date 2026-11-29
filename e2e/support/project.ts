@@ -328,8 +328,8 @@ export class Project {
 
   // recordSessionStart sends the SessionStart hook of a session of agent on
   // a task, whose harness process is pid.
-  recordSessionStart(agent: string, task: string, pid: number): Promise<void> {
-    return this.recordHook('session-start', 'SessionStart', agent, task, pid, { source: 'startup' });
+  recordSessionStart(agent: string, task: string, pid: number, exported: Record<string, string> = {}): Promise<void> {
+    return this.recordHook('session-start', 'SessionStart', agent, task, pid, { source: 'startup' }, exported);
   }
 
   // recordTurnStop sends the hook of the end of a turn of the session of
@@ -377,8 +377,8 @@ export class Project {
 
   // recordTurnStart sends the hook of a turn that the session of agent on a
   // task starts with the text prompt.
-  recordTurnStart(agent: string, task: string, prompt: string): Promise<void> {
-    return this.recordHook('turn-start', 'UserPromptSubmit', agent, task, 0, { prompt });
+  recordTurnStart(agent: string, task: string, prompt: string, exported: Record<string, string> = {}): Promise<void> {
+    return this.recordHook('turn-start', 'UserPromptSubmit', agent, task, 0, { prompt }, exported);
   }
 
   // confirmWake waits for a message that is typed into a cmux tab, and then

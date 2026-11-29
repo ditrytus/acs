@@ -32,3 +32,56 @@ Feature: the new dashboard page, beside the old one
     Given a task "First" in new
     When the human opens the dashboard
     Then the chip of "First" is shown
+
+  Scenario: a row shows the basics of its task
+    Given a task "First" in development with an emoji and a note "the first line"
+    When the human opens the new dashboard
+    Then the row of "First" shows its emoji, its id, its title, its status and its owner
+    And the row of "First" shows "the first line"
+
+  Scenario: a row shows a session that works
+    Given a task "First" whose developer session is in a turn and gave a sign of life just now
+    When the human opens the new dashboard
+    Then the row of "First" marks its session as working, with the age of the sign
+
+  Scenario: a session with no recent sign is not shown as working
+    Given a task "First" whose developer session is in a turn and gave no sign of life for ten minutes
+    When the human opens the new dashboard
+    Then the row of "First" marks its session as not known, with "no sign for 10m"
+
+  Scenario: a session that waits in its window is marked
+    Given a task "First" whose developer session waits in its window
+    When the human opens the new dashboard
+    Then the row of "First" marks its session as waiting
+
+  Scenario: every row has the same height
+    Given a task "Short" in new
+    And a task with a very long title and a very long note
+    When the human opens the new dashboard
+    Then both rows have the same height
+
+  Scenario: a change writes its own cell only
+    Given tasks "First" and "Second" in new
+    And the new dashboard is open
+    When the human writes the note "fresh" on "First"
+    Then the row of "First" shows "fresh"
+    And nothing was redrawn outside the note of "First"
+
+  Scenario: the page asks only for what changed
+    Given a task "First" in new
+    And the new dashboard is open
+    When the human creates a task "Late" in new
+    Then the list shows "Late"
+    And the page asked the server for the changes since its last answer, not for the whole list
+
+  Scenario: the clock rewrites only the ages
+    Given a task "First" whose developer session gave a sign of life just now
+    And the new dashboard is open
+    When a minute passes with no event
+    Then the age on the row of "First" is a minute older
+    And nothing else on the page was redrawn
+
+  Scenario: the page follows the dark theme
+    Given a task "First" in new
+    When the human opens the new dashboard in a browser set to dark
+    Then the page is drawn in the dark colours of the design
