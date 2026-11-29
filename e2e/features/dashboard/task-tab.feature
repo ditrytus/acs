@@ -226,6 +226,15 @@ Feature: The task tab
     And the box with "blue" says that its question was answered elsewhere
     And the second question of "First" still waits for its answer
 
+  Scenario: the task tab marks its box when the board refuses the answer
+    Given a task "First" that asks the human a question
+    And the dashboard is open
+    When the human opens the tab of "First"
+    And the human types "blue" in the tab's answer box
+    And the question of "First" is answered from the command line, and "First" asks again, before the page redraws
+    And the human sends the tab's answer box
+    Then the tab keeps "blue", marked as belonging to a question that was answered elsewhere
+
   Scenario: the task tab shows the text typed for the question under Needs you
     Given a task "First" that asks the human a question
     And the dashboard is open

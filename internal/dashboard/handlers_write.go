@@ -2,6 +2,7 @@ package dashboard
 
 import (
 	"context"
+	"errors"
 	"log"
 	"net/http"
 
@@ -37,21 +38,38 @@ func (s *Server) handleMove(w http.ResponseWriter, r *http.Request) {
 	s.respondTask(w, id)
 }
 
-// A textRequest is the body of `POST /api/tasks/{id}/answer` and `POST
-// /api/tasks/{id}/note`.
+// A textRequest is the body of `POST /api/tasks/{id}/note`.
 type textRequest struct {
 	Text string `json:"text"`
+}
+
+// An answerRequest is the body of `POST /api/tasks/{id}/answer`. Question,
+// when given, is [board.Task.AskSequence] of the question that Text answers.
+type answerRequest struct {
+	Text     string `json:"text"`
+	Question int    `json:"question"`
+}
+
+// An answerRefusal is the body of a refusal that [board.ErrQuestionClosed]
+// causes, so the page can tell it from every other refusal.
+type answerRefusal struct {
+	Error          string `json:"error"`
+	QuestionClosed bool   `json:"question_closed"`
 }
 
 // handleAnswer serves `POST /api/tasks/{id}/answer`.
 func (s *Server) handleAnswer(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	var in textRequest
+	var in answerRequest
 	if err := decodeBody(r, &in); err != nil {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	if _, err := s.hub.project().AnswerTask(human, id, in.Text); err != nil {
+	if _, err := s.hub.project().AnswerTask(human, id, in.Text, board.Question(in.Question)); err != nil {
+		if errors.Is(err, board.ErrQuestionClosed) {
+			writeJSON(w, http.StatusConflict, answerRefusal{Error: err.Error(), QuestionClosed: true})
+			return
+		}
 		writeError(w, http.StatusConflict, err)
 		return
 	}

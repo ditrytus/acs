@@ -605,3 +605,7 @@ Then('the second question of {string} still waits for its answer', async ({ worl
   await world.dashboard.expectNeedsYouQuestion(id, 'Which size?');
   await world.dashboard.expectNeedsYouAnswer(id, '');
 });
+
+When("the human sends the tab's answer box", async ({ world }) => {
+  await world.taskTab.pressSendAnswer();
+});

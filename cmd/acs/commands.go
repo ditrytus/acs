@@ -831,12 +831,21 @@ func runAsk(dir string, args []string) error {
 func runAnswer(dir string, args []string) error {
 	fs := newFlags("answer")
 	file := textFileFlag(fs)
+	var question int
+	fs.Func("question", "refuse the answer unless the open question is the one asked by event `N`", func(v string) error {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 {
+			return errors.New("want the sequence number of the event that asked")
+		}
+		question = n
+		return nil
+	})
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
 	}
 	if len(pos) < 1 || (*file == "" && len(pos) < 2) {
-		return errors.New("usage: acs answer ID [--file F] TEXT")
+		return errors.New("usage: acs answer ID [--question N] [--file F] TEXT")
 	}
 	text, err := textOrFile(*file, pos[1:])
 	if err != nil {
@@ -856,7 +865,7 @@ func runAnswer(dir string, args []string) error {
 		from = t.Status
 	}
 	printWakeFailures := collectWakeFailures(p)
-	t, err := p.AnswerTask(a, id, text)
+	t, err := p.AnswerTask(a, id, text, board.Question(question))
 	if err != nil {
 		return err
 	}

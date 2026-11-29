@@ -576,7 +576,7 @@ DEMO-1: in-progress -> awaiting-decision
 ## `acs answer`
 
 ```
-acs answer ID [--file F] TEXT
+acs answer ID [--question N] [--file F] TEXT
 ```
 
 `--file F` reads the text from the file `F`, in place of `TEXT`; `--file -`
@@ -586,6 +586,18 @@ shows the text as markdown.
 
 Records the answer to a decision interrupt, and returns the task to the
 status it held before the interrupt.
+
+`--question N` names the question that the text answers. `N` is the
+sequence number of the event that asked it, as [`acs show`](#acs-show)
+prints it in the history. The answer is refused, and nothing is written,
+when that question is not the open question of the task: for example, a
+different actor answered it, and the task now asks another. Without the
+flag, the command answers the open question.
+
+```
+$ acs answer DEMO-1 --question 5 "text, it is easier to debug"
+acs answer: that question was already answered; the task now asks another
+```
 
 ```
 $ acs answer DEMO-1 "text, it is easier to debug"

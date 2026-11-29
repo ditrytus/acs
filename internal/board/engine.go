@@ -1159,6 +1159,30 @@ func (p *Project) AskTask(a Actor, ak Ask) (*Task, error) {
 	return s.Task(ak.ID)
 }
 
+// ErrQuestionClosed is the refusal of an answer that names a question which
+// is not the open question of its task.
+var ErrQuestionClosed = errors.New("that question was already answered")
+
+// An AnswerOption narrows what [Project.AnswerTask] answers.
+type AnswerOption func(question *int)
+
+// Question names the question that an answer is for, by the sequence number
+// of the event that asked it ([Task.AskSequence]). Zero names no question.
+func Question(sequence int) AnswerOption {
+	return func(question *int) { *question = sequence }
+}
+
+func checkQuestion(t *Task, question int) error {
+	switch open := t.AskSequence(); {
+	case question == 0 || question == open:
+		return nil
+	case open == 0:
+		return ErrQuestionClosed
+	default:
+		return fmt.Errorf("%w; the task now asks another", ErrQuestionClosed)
+	}
+}
+
 // AnswerTask records the answer to the question of task id. It returns the
 // task from its interrupt status to the status that it asked from, running
 // that status's own agent.spawn first — starting or waking its owner
@@ -1173,13 +1197,23 @@ func (p *Project) AskTask(a Actor, ak Ask) (*Task, error) {
 //
 // The task must wait for an answer. Only the coordinator can answer.
 // A human can always answer, and then the event records an override.
-func (p *Project) AnswerTask(a Actor, id, text string) (*Task, error) {
+//
+// With [Question], the answer is refused with [ErrQuestionClosed], and
+// nothing is written, when that question is not the open one of the task.
+func (p *Project) AnswerTask(a Actor, id, text string, opts ...AnswerOption) (*Task, error) {
+	var question int
+	for _, opt := range opts {
+		opt(&question)
+	}
 	s, err := p.State()
 	if err != nil {
 		return nil, p.explain(err)
 	}
 	t, err := s.Task(id)
 	if err != nil {
+		return nil, err
+	}
+	if err := checkQuestion(t, question); err != nil {
 		return nil, err
 	}
 	if t.ReturnTo == "" {
@@ -1193,7 +1227,7 @@ func (p *Project) AnswerTask(a Actor, id, text string) (*Task, error) {
 	if !a.IsHuman() {
 		w := p.Profile.Workflows[t.Workflow]
 		if limitErr := p.wipLimit(s, t, w.Statuses[t.ReturnTo]); limitErr != nil {
-			return p.deferReturn(a, t, text, limitErr)
+			return p.deferReturn(a, t, text, question, limitErr)
 		}
 	}
 
@@ -1203,6 +1237,9 @@ func (p *Project) AnswerTask(a Actor, id, text string) (*Task, error) {
 	_, err = p.transact(func(s *State) ([]eventlog.Event, error) {
 		t, err := s.Task(id)
 		if err != nil {
+			return nil, err
+		}
+		if err := checkQuestion(t, question); err != nil {
 			return nil, err
 		}
 		if t.SinceSeq != sinceSeq {
@@ -1249,11 +1286,14 @@ func (p *Project) AnswerTask(a Actor, id, text string) (*Task, error) {
 // deferReturn records that the limit refused the return of task t, which a
 // non-human actor answered with text: the answer is on the board, and the task
 // stays in its interrupt until [Project.runDeferredReturns] returns it.
-func (p *Project) deferReturn(a Actor, t *Task, text string, limitErr error) (*Task, error) {
+func (p *Project) deferReturn(a Actor, t *Task, text string, question int, limitErr error) (*Task, error) {
 	sinceSeq := t.SinceSeq
 	_, err := p.transact(func(s *State) ([]eventlog.Event, error) {
 		cur, err := s.Task(t.ID)
 		if err != nil {
+			return nil, err
+		}
+		if err := checkQuestion(cur, question); err != nil {
 			return nil, err
 		}
 		if cur.SinceSeq != sinceSeq {
