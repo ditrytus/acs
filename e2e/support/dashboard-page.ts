@@ -48,8 +48,8 @@ export class DashboardPage {
 
   // expectLive waits for the event stream, so that a change made after the
   // page opened reaches it.
-  private async expectLive(): Promise<void> {
-    await expect(this.page.locator('#live-status')).toHaveAttribute('data-state', 'live');
+  async expectLive(timeout?: number): Promise<void> {
+    await expect(this.page.locator('#live-status')).toHaveAttribute('data-state', 'live', { timeout });
   }
 
   // markLoad leaves a value that only this load of the page holds.
@@ -57,8 +57,7 @@ export class DashboardPage {
     await this.page.evaluate(() => Object.assign(window, { loadMark: true }));
   }
 
-  async expectLiveAgainWithoutReload(): Promise<void> {
-    await this.expectLive();
+  async expectNoReload(): Promise<void> {
     expect(await this.page.evaluate(() => 'loadMark' in window)).toBe(true);
   }
 
@@ -298,14 +297,8 @@ export class DashboardPage {
   }
 
   async clickTaskLinkInNote(taskId: string): Promise<void> {
-    await this.page.evaluate(() => {
-      (window as unknown as { keptAcrossClick: boolean }).keptAcrossClick = true;
-    });
+    await this.markLoad();
     await this.page.locator(`#task-content .task-last-note a.task-link[href="#task=${taskId}"]`).click();
-  }
-
-  async expectNoReload(): Promise<void> {
-    expect(await this.page.evaluate(() => (window as unknown as { keptAcrossClick?: boolean }).keptAcrossClick)).toBe(true);
   }
 
   private doneBox(workflow: string, status = 'done'): Locator {

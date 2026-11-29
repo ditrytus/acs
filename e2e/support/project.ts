@@ -585,9 +585,22 @@ export class Project {
   async replaceOwnBinary(): Promise<void> {
     const staged = `${this.ownBinary}.new`;
     await copyFile(nextAcsBinary, staged);
+    // The watcher compares times and sizes, and a copy can keep the time of
+    // its source.
     const now = new Date();
     await utimes(staged, now, now);
     await rename(staged, this.ownBinary);
+  }
+
+  // dashboardVersion is the version of the binary that serves the dashboard
+  // at url, or "not answering" while no process serves it.
+  async dashboardVersion(url: string): Promise<string> {
+    try {
+      const response = await fetch(new URL('api/project', url));
+      return ((await response.json()) as { version: string }).version;
+    } catch {
+      return 'not answering';
+    }
   }
 
   private get ownBinary(): string {

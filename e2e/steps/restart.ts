@@ -21,16 +21,13 @@ When('that copy of the binary is replaced by another build', async ({ world }) =
 // The restart replaces the process image in place, so the version that the
 // dashboard reports is what tells the new process from the old one.
 Then('the dashboard runs as a new process from the new build', async ({ world }) => {
-  const project = new URL('api/project', world.noted.get('dashboard url'));
-  const version = () =>
-    fetch(project)
-      .then(async (response) => ((await response.json()) as { version: string }).version)
-      .catch(() => 'not answering');
+  const version = () => world.project.dashboardVersion(world.noted.get('dashboard url')!);
   await expect.poll(version, { timeout: restartTimeout }).toBe(nextAcsVersion);
 });
 
 Then('the page shows the board again without a reload by the human', async ({ world }) => {
-  await world.dashboard.expectLiveAgainWithoutReload();
+  await world.dashboard.expectLive(restartTimeout);
+  await world.dashboard.expectNoReload();
   const id = await world.project.createTask('made after the restart');
-  await world.dashboard.expectTaskInStatus(id, 'draft');
+  await world.dashboard.expectTaskInStatusOf(id, 'draft', 'delivery', restartTimeout);
 });
