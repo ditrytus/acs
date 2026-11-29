@@ -134,7 +134,7 @@ func TestAWriteWithNoCheckpointDecodesTheLogOnce(t *testing.T) {
 func TestAWriteWithACheckpointDecodesTheLogAFixedNumberOfTimes(t *testing.T) {
 	root := logReadsProject(t)
 	// Each command makes one checkpoint, which decodes the log once. want
-	// is the whole number: the reads of the command and that one.
+	// is the total: the reads of the command and that one.
 	check := func(want int64, args ...string) {
 		t.Helper()
 		if got := decodesOf(t, root, args...); got != want {

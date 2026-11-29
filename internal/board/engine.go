@@ -125,29 +125,30 @@ func (p *Project) explain(err error) error {
 	return err
 }
 
-// transact wraps [eventlog.Log.Transact]: it folds the log itself with
-// [Project.fold] and calls fn with the resulting state, so fn does not fold
-// the same events again. Once fn returns the events to append, transact
-// applies each of them, in order, to that same state — the same check [Fold]
-// would make once BOARD.log held the line, run before the line exists — and
-// refuses to write anything that does not agree with it. This is the one
-// place that guarantee lives: every write in this package goes through
-// transact or [Project.transactTimeout], so no acs command can put a line
-// into the log that the same binary's fold would refuse. It is also the one
-// place [Project.checkLiveBoard] runs, ahead of the fold, so a development
-// build refuses the write before it even reads the log.
-//
-// After [Project.KeepState], the state with the appended events is the state
-// that the project keeps.
+// transact is [Project.transactTimeout] with no time limit.
 func (p *Project) transact(fn func(s *State) ([]eventlog.Event, error)) ([]eventlog.Event, error) {
 	return p.transactTimeout(0, fn)
 }
 
-// transactTimeout behaves like [Project.transact], but gives up with
-// [eventlog.ErrLockTimeout] instead of waiting forever for the log's
-// exclusive lock: [Project.RecordHook] and [Project.RecordUnwatched] use it,
-// so a slow writer elsewhere cannot hang the session a hook runs in. A
-// timeout of zero or less waits with no limit.
+// transactTimeout wraps [eventlog.Log.TransactObserved]: it folds the log
+// itself with [Project.fold] and calls fn with the resulting state, so fn
+// does not fold the same events again. Once fn returns the events to append,
+// it applies each of them, in order, to that same state — the same check
+// [Fold] would make once BOARD.log held the line, run before the line exists
+// — and refuses to write anything that does not agree with it. This is the
+// one place that guarantee lives: every write in this package goes through
+// transactTimeout or [Project.transact], so no acs command can put a line
+// into the log that the same binary's fold would refuse. It is also the one
+// place [Project.checkLiveBoard] runs, ahead of the fold, so a development
+// build refuses the write before it even reads the log.
+//
+// A positive timeout gives up with [eventlog.ErrLockTimeout] instead of
+// waiting forever for the log's exclusive lock: [Project.RecordHook] and
+// [Project.RecordUnwatched] use it, so a slow writer elsewhere cannot hang
+// the session a hook runs in. A timeout of zero or less waits with no limit.
+//
+// After [Project.KeepState], the state with the appended events is the state
+// that the project keeps.
 func (p *Project) transactTimeout(timeout time.Duration, fn func(s *State) ([]eventlog.Event, error)) ([]eventlog.Event, error) {
 	if err := p.checkLiveBoard(); err != nil {
 		return nil, err

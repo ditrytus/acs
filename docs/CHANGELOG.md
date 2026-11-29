@@ -8,9 +8,9 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
-## PLACEHOLDER_VERSION (2026-11-29) — ACS-301: a command reads the log once
+## PLACEHOLDER_VERSION (2026-11-29) — ACS-301: a command reads the log fewer times
 
-Changed: a command reads the log once, not four or five times; `acs note` on a long log takes about a quarter of the time.
+Changed: a command that writes reads the log fewer times. `note`, `assume`, `link`, `approve`, `ack` and `reject` read it once, not four or more times. `create`, `edit`, `ask`, `answer` and `move` still read it more than once. `acs note` on a long log takes about a quarter of the time.
 
 Adopt: nothing.
 
