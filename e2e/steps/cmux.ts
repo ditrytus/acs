@@ -44,7 +44,7 @@ async function rememberTabs(world: World): Promise<void> {
 
 // startTask starts a task of the given type. A session task starts in new; a feature
 // task, whose workflow has the interrupt statuses, is released to new first.
-async function startTask(world: World, title: string, labels: string[] = [], type: 'session' | 'feature' = 'session'): Promise<void> {
+export async function startTask(world: World, title: string, labels: string[] = [], type: 'session' | 'feature' = 'session'): Promise<void> {
   const id = await world.project.createTask(title, { type, labels });
   world.remember(title, id);
   if (type === 'feature') await world.project.acs('move', id, 'new');
@@ -52,7 +52,7 @@ async function startTask(world: World, title: string, labels: string[] = [], typ
 }
 
 // liveSession makes the session of agent on the task one that is alive.
-async function liveSession(world: World, agent: string): Promise<void> {
+export async function liveSession(world: World, agent: string): Promise<void> {
   const pid = world.project.runProcess();
   world.noted.set(`${agent} pid`, String(pid));
   await world.project.recordSessionStart(agent, world.current, pid);
