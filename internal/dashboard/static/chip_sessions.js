@@ -27,6 +27,12 @@ export function ageText(sinceISO, nowMs) {
   return `${formatAge(nowMs - new Date(sinceISO).getTime())} ago`;
 }
 
+// toolAgeText is the age that follows the name of a running tool: "for 40s",
+// counted from the start of the tool, at nowMs.
+export function toolAgeText(sinceISO, nowMs) {
+  return `for ${formatAge(nowMs - new Date(sinceISO).getTime())}`;
+}
+
 // silentText is what a stale task's session line adds: "silent 25m",
 // counted from the time of the task's last event, at nowMs.
 export function silentText(sinceISO, nowMs) {
@@ -47,8 +53,9 @@ export function silentText(sinceISO, nowMs) {
 // a line like any other.
 //
 // A running session that has a last_activity also carries activity, that
-// time, for the age after its state. A live session whose process is gone
-// carries gone, and activity is then process_gone_since.
+// time, for the age after its state. One that runs a tool carries tool, the
+// tool's name, and activity is then in_tool_since. A live session whose
+// process is gone carries gone, and activity is then process_gone_since.
 //
 // stale is the task's own stale value (empty for a task that is not) and
 // owner the agent type that owns its status: the line of the owner's last
@@ -63,7 +70,9 @@ export function chipSessionLines(sessions, stale, owner) {
   all.forEach((s, i) => {
     if (sessionIsLive(s.state)) {
       lineOf[i] = lines.length;
-      const activity = s.process_gone ? s.process_gone_since : s.state === "started" && s.last_activity;
+      const tool = !s.process_gone && s.state === "started" && s.in_tool;
+      const running = tool ? s.in_tool_since : s.state === "started" && s.last_activity;
+      const activity = s.process_gone ? s.process_gone_since : running;
       lines.push({
         agent: s.agent,
         state: s.state,
@@ -71,6 +80,7 @@ export function chipSessionLines(sessions, stale, owner) {
         indices: [i],
         ...(s.process_gone ? { gone: true } : {}),
         ...(activity ? { activity } : {}),
+        ...(tool ? { tool } : {}),
       });
       return;
     }

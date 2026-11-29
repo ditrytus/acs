@@ -820,6 +820,23 @@ body {
 
 .focus-btn:hover { background: var(--owner-agent-bg); }
 
+/* A long tool name gives way, so that the time stays in view. */
+.chip-session-text.with-tool {
+  display: flex;
+  white-space: pre;
+}
+
+.chip-session-text.with-tool > * {
+  flex: none;
+}
+
+.chip-session-text.with-tool > .chip-session-tool {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .chip-session-line .focus-btn {
   font-size: 1em;
   flex-shrink: 0;

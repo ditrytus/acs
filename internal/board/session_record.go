@@ -40,8 +40,9 @@ func SessionIDFromRecordName(name string) (session string, ok bool) {
 //
 // LastActivity and LastTool are the session's heartbeat: the time of the
 // session's last tool use, and the name of that tool ([Project.RecordToolUse]).
-// They share the file because it is the one per-session file under
-// [SessionRecordDir]; the log never holds them.
+// RunningTool and RunningSince mark a tool that started and reported no end
+// ([Project.RecordToolStart]). They share the file because it is the one
+// per-session file under [SessionRecordDir]; the log never holds them.
 type SessionRecord struct {
 	Agent        string    `json:"agent"`
 	Board        string    `json:"board"`
@@ -49,6 +50,8 @@ type SessionRecord struct {
 	Name         string    `json:"name"`
 	LastActivity time.Time `json:"last_activity,omitzero"`
 	LastTool     string    `json:"last_tool,omitempty"`
+	RunningTool  string    `json:"running_tool,omitempty"`
+	RunningSince time.Time `json:"running_since,omitzero"`
 }
 
 // sessionRecordPath returns the file that records session under root, an

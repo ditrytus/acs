@@ -180,12 +180,18 @@ func showSessionsSection(p *board.Project, t *board.Task, paint painter) string 
 	return b.String()
 }
 
-// sessionActivitySuffix returns ", last activity 12s ago (Read)" for the
-// session that sess records, if it has a heartbeat in views, or "" if it
-// has none.
+// sessionActivitySuffix returns ", in Bash for 40s" for the session that sess
+// records when it runs a tool, ", last activity 12s ago (Read)" when it only
+// has a heartbeat in views, or "" if it has none.
 func sessionActivitySuffix(p *board.Project, views []board.SessionView, sess board.Session) string {
 	for _, v := range views {
-		if v.Agent != sess.Agent || v.Backend != sess.Backend || v.Ref != sess.Ref || v.LastActivity.IsZero() {
+		if v.Agent != sess.Agent || v.Backend != sess.Backend || v.Ref != sess.Ref {
+			continue
+		}
+		if v.InTool != "" && !v.ProcessGone && !sess.Closed {
+			return ", in " + v.InTool + " for " + board.FormatAge(p.Log.Now().Sub(v.InToolSince))
+		}
+		if v.LastActivity.IsZero() {
 			continue
 		}
 		suffix := ", last activity " + board.FormatAge(p.Log.Now().Sub(v.LastActivity)) + " ago"

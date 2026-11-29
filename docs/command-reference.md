@@ -205,7 +205,7 @@ fields, in `lower_snake_case`, whether the task comes from `show` or
 | `last_note` | The task's last note. |
 | `links` | The task's outside references, by kind, from `acs link`. |
 | `labels` | The task's labels, by name, from `acs create`/`acs edit --label`. |
-| `sessions` | One entry per session on the task. Each has `agent`, `session_id`, `name`, `backend`, `ref`, `started`, `state` (`spawned`, `started`, `waiting`, `stopped`, `ended` or `closed`), `state_since`, `message`, `waits` (in state `waiting`, what the session waits for, for example `waits for a permission to use Bash`, when the report gave a kind; `message` then holds the same words), `last_activity`, `last_tool` and `can_focus` (true when `backend` can bring its window to the front, for the dashboard's own "jump to a window" button). `session_id`, `started` and `message` stay empty until a hook fires. A new turn (`session.turn-started`) sets `state` to `started`, and a later stop, wait or end replaces it. A queued prompt (`session.prompt-queued`) does not change `state`. `last_activity` and `last_tool` are the time and the tool name of the session's last tool use, empty when it has none. A tool use that is newer than the session's last hook event sets `state` to `started`, as a tool call proves a turn; a closed session stays closed. `acs show` prints it on the session line as `last activity 12s ago (Read)`. `process_gone` is true for a live session (any `state` but `ended` and `closed`) whose recorded harness process no longer runs; a session whose latest start recorded no process never has it. `acs show` adds `its process is gone` to the session line; `acs list` does not look. The dashboard also sets `process_gone_since`, the time it first saw the process gone. Neither value is in the log. `prompt` is `current`, `acked` or `stale`, empty for a session with no recorded prompt hash; `prompt_hash` and `prompt_since` go with it. See [Stale prompts](prompt-composition.md#stale-prompts). |
+| `sessions` | One entry per session on the task. Each has `agent`, `session_id`, `name`, `backend`, `ref`, `started`, `state` (`spawned`, `started`, `waiting`, `stopped`, `ended` or `closed`), `state_since`, `message`, `waits` (in state `waiting`, what the session waits for, for example `waits for a permission to use Bash`, when the report gave a kind; `message` then holds the same words), `last_activity`, `last_tool` and `can_focus` (true when `backend` can bring its window to the front, for the dashboard's own "jump to a window" button). `session_id`, `started` and `message` stay empty until a hook fires. A new turn (`session.turn-started`) sets `state` to `started`, and a later stop, wait or end replaces it. A queued prompt (`session.prompt-queued`) does not change `state`. `last_activity` and `last_tool` are the time and the tool name of the session's last tool use, empty when it has none. A tool use that is newer than the session's last hook event sets `state` to `started`, as a tool call proves a turn; a closed session stays closed. `acs show` prints it on the session line as `last activity 12s ago (Read)`. `in_tool` and `in_tool_since` are the tool that a `started` session runs now and its start, empty when it runs none; `acs show` then prints `in Bash for 40s` in place of the last activity. See [Hooks](agents.md#hooks). `process_gone` is true for a live session (any `state` but `ended` and `closed`) whose recorded harness process no longer runs; a session whose latest start recorded no process never has it. `acs show` adds `its process is gone` to the session line; `acs list` does not look. The dashboard also sets `process_gone_since`, the time it first saw the process gone. Neither value is in the log. `prompt` is `current`, `acked` or `stale`, empty for a session with no recorded prompt hash; `prompt_hash` and `prompt_since` go with it. See [Stale prompts](prompt-composition.md#stale-prompts). |
 | `stale` | Set only when the task is stale now (see [Stale tasks](running-a-project.md#stale-tasks)): `since`, the time of the task's last event, and `session`, the state of the owner's session (`idle`, `ended`, `gone` or `none`). |
 | `transitions` | The transitions open from the task's current status, for the caller. Each has `name` (empty for the synthetic `ask`/`answer` options), `verb`, `to`, `restrict`, `on`, `blocked` (why the caller cannot do it now) and `info` (a check or an action that runs at the time of the move). |
 | `body` | The task's own text. |
@@ -1126,16 +1126,18 @@ acs hook EVENT
 ```
 
 Records one harness hook event — `session-start`, `turn-start`, `stop`,
-`session-end`, `waiting` or `permission-request` — reading the harness's
+`session-end`, `waiting`, `permission-request`, `tool-start`, `tool-use`
+or `tool-failure` — reading the harness's
 own JSON from standard input. `turn-start` records `session.turn-started`,
 or `session.prompt-queued` when the session's turn is in flight. `waiting`
 and `permission-request` both record `session.waiting`, and the second
 adds the tool and the kind of the wait; neither records anything for a
 session that already waits (see
 [Sessions waiting for input](agents.md#sessions-waiting-for-input)). The
-seventh event, `tool-use`, records no event in the log: it writes the
-session's heartbeat file (see [Hooks](agents.md#hooks)). `acs hook` prints
-no stale-prompt notice and no version notice.
+other three events, `tool-start`, `tool-use` and `tool-failure`, record no
+event in the log: they write the session's heartbeat file (see
+[Hooks](agents.md#hooks)). `acs hook` prints no stale-prompt notice and no
+version notice.
 
 Meant to run from a hook dispatcher's drop-in, never by hand: it always
 exits 0, so that a hook never stops or slows the session that calls it,
@@ -1172,6 +1174,8 @@ project root /tmp/demo
   Notification.d/50-acs.sh: installed
   PostToolUse.d/50-acs.sh: installed
   PermissionRequest.d/50-acs.sh: installed
+  PreToolUse.d/50-acs.sh: installed
+  PostToolUseFailure.d/50-acs.sh: installed
 ```
 
 ## `acs version`

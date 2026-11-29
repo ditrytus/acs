@@ -143,6 +143,37 @@ export class DashboardPage extends LivePage {
     await expect(shown).toHaveText(lines.map((line) => new RegExp(`^${line.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}( · .*)?$`)));
   }
 
+  // expectChipSessionText checks the whole text of a chip's one session line.
+  async expectChipSessionText(taskId: string, text: RegExp): Promise<void> {
+    await expect(this.chip(taskId).locator('.chip-session-text')).toHaveText([text]);
+  }
+
+  // expectToolNameInView checks that the one session line of a chip shows the
+  // whole name of the running tool.
+  async expectToolNameInView(taskId: string, tool: string): Promise<void> {
+    await this.expectInView(taskId, '.chip-session-tool', tool);
+  }
+
+  // expectToolTimeInView checks that the one session line of a chip shows the
+  // whole time of the running tool.
+  async expectToolTimeInView(taskId: string): Promise<void> {
+    await this.expectInView(taskId, '.session-age', /for \d+s$/);
+  }
+
+  // expectInView checks that a part of the one session line of a chip, which
+  // can jump to a window, reads text and shows in full: neither it nor the
+  // line cuts it off.
+  private async expectInView(taskId: string, part: string, text: string | RegExp): Promise<void> {
+    const line = this.chip(taskId).locator('.chip-session-line');
+    await expect(line.locator('.focus-btn')).toBeVisible();
+    await expect(line.locator(part)).toHaveText(text, { useInnerText: false });
+    const cut = await line.locator(part).evaluate((el) => {
+      const whole = el.closest('.chip-session-text')!;
+      return el.scrollWidth > el.clientWidth + 1 || el.getBoundingClientRect().right > whole.getBoundingClientRect().right + 0.5;
+    });
+    expect(cut, `${part} is cut off`).toBe(false);
+  }
+
   async expectChipFirstLine(taskId: string): Promise<void> {
     await expect(this.chip(taskId).locator('.chip-id')).toHaveText(new RegExp(`^\\S+ ${taskId}$`));
   }

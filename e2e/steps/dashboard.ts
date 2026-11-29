@@ -331,6 +331,34 @@ Then("the developer's session line says that its process is gone", async ({ worl
   await world.dashboard.expectChipSessionLines(world.current, ['developer · its process is gone']);
 });
 
+Then("the developer's session line says that it is in {word}", async ({ world }, tool: string) => {
+  await world.dashboard.open(await world.dashboardUrl());
+  await world.dashboard.expectChipSessionText(world.current, new RegExp(`^developer · in ${tool} for \\d+s$`));
+});
+
+Then("the developer's session line does not say that it is in a tool", async ({ world }) => {
+  await world.dashboard.open(await world.dashboardUrl());
+  await world.dashboard.expectChipSessionText(world.current, /^developer · running · \d+s ago$/);
+});
+
+Then("the developer's session line still says that it waits", async ({ world }) => {
+  await world.dashboard.open(await world.dashboardUrl());
+  await world.dashboard.expectChipSessionText(world.current, /^developer · waits for input$/);
+});
+
+Given("the project's sessions run in cmux", async ({ world }) => {
+  await world.project.useFakeCmux();
+});
+
+Then("the developer's session line shows how long it is in the tool, not cut off", async ({ world }) => {
+  await world.dashboard.expectToolTimeInView(world.current);
+});
+
+Then("the developer's session line shows how long it is in {word}, not cut off", async ({ world }, tool: string) => {
+  await world.dashboard.expectToolNameInView(world.current, tool);
+  await world.dashboard.expectToolTimeInView(world.current);
+});
+
 Then("the task's chip shows the session lines {string} then {string}", async ({ world }, first: string, second: string) => {
   await world.dashboard.expectChipSessionLines(world.current, [first, second]);
 });

@@ -8,6 +8,12 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-11-29) — ACS-291: a session's line says which tool runs and for how long
+
+Added: a session's line says which tool runs and for how long, from the moment the tool starts.
+
+Adopt: run `acs hooks install` once on the machine. A dispatcher that the harness calls once for each event also needs these entries under `hooks` in `~/.claude/settings.json`, with the path of your dispatcher: `"PreToolUse": [ { "hooks": [ { "type": "command", "command": "~/.claude/scripts/hooks/dispatch.sh PreToolUse" } ] } ]`, and the same for `PostToolUseFailure`.
+
 ## PLACEHOLDER_VERSION (2026-11-29) — ACS-321: the role that recorded an assumption can withdraw it
 
 Added: `acs withdraw ID SEQ NOTE` lets the role that recorded an assumption withdraw it while it is open; it leaves Needs you and stays in the history with its reason.

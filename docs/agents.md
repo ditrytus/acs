@@ -434,7 +434,8 @@ a prompt is submitted, also while a turn runs.
 - `session.prompt-queued`: the session's turn is in flight. Its latest hook
   event is `session.turn-started` or `session.waiting`, where
   `session.prompt-queued` is not counted as a hook event. Or it used a tool
-  after its latest hook event, unless that event is `session.ended`. The
+  or started a tool after its latest hook event, unless that event is
+  `session.ended`. The
   history reads "a prompt was queued for AGENT on TASK: TEXT". The
   session's state does not change, and a wait on the human stays. The prompt
   counts as work for `acs up`, which does not send the restore message to
@@ -474,6 +475,33 @@ does not take the log's lock. A session whose file is newer than its last
 hook event has the state `started`, whatever the log says. A file that is
 older than a stop or an end changes nothing. `acs check` removes the
 file of a session that ended or closed.
+
+A `tool-start` hook, run before each tool call, writes `running_tool` and
+`running_since` into the same file. While they are set, the session's line
+of `acs show` and of the dashboard says `in Bash for 40s`. A `tool-use`
+hook clears them, and so does a `tool-failure` hook, which the harness runs
+in its place for a tool that ends with an error. The rules:
+
+- A tool start does not end a wait. After an approval, the session reads
+  as waiting until the tool ends.
+- A tool that the human interrupts or does not permit reports no end. Its
+  mark counts only while it is newer than the session's last hook event, so
+  the next stop or turn ends it.
+- A tool that starts after a stop makes the session `started`, like a tool
+  use.
+- The file holds one mark. When tools run in parallel, or a subagent calls
+  one (it shares the session ID), the first end clears the mark of all.
+
+The `tool-start` hook runs before the tool, and the harness does not run the
+tool until the hook ends.
+Claude Code has an `async` option for a command hook, but it is a property
+of the entry in its settings, not of a drop-in script: on a dispatcher's
+entry it would stop every other `PreToolUse` drop-in from blocking a
+tool. So the drop-in has no `async`.
+
+For Claude Code with a dispatcher, `PreToolUse` and `PostToolUseFailure`
+need their entries under `hooks` in `~/.claude/settings.json`, like
+[`PermissionRequest`](#sessions-waiting-for-input).
 
 ## Watching
 
@@ -594,7 +622,7 @@ you". The mark ends with the first of these:
 
 - a `session.stopped`, a `session.ended`, or any other event from that
   agent on the task, a queued prompt excepted;
-- a tool use of the session;
+- a tool use of the session, a failed one included;
 - a move of the task to a different status.
 
 No hook reports the answer to a dialog. After an approval, the mark stays

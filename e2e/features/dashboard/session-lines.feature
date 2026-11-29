@@ -31,3 +31,35 @@ Feature: Session lines
     And the dashboard is open
     When the developer session's process is killed
     Then the developer's session line says that its process is gone
+
+  Scenario: a tool that runs shows on the session's line
+    Given a task "Busy" in in-development with a developer session that has started a turn and not stopped
+    When the developer's session reports that the tool "Bash" starts
+    Then the developer's session line says that it is in Bash
+
+  Scenario: the line clears when the tool ends
+    Given a task "Busy" in in-development with a developer session that is in the tool "Bash"
+    When the developer's session reports that it used the tool "Bash"
+    Then the developer's session line does not say that it is in a tool
+
+  Scenario: a tool's start does not end a wait
+    Given a task "Busy" in in-development with a developer session that waits for a permission
+    When the developer's session reports that the tool "Bash" starts
+    Then the developer's session line still says that it waits
+
+  Scenario: the line clears when the tool fails
+    Given a task "Busy" in in-development with a developer session that is in the tool "Bash"
+    When the developer's session reports that the tool "Bash" failed
+    Then the developer's session line does not say that it is in a tool
+
+  Scenario: the time of a running tool shows on a chip that can jump to a window
+    Given the project's sessions run in cmux
+    And a task "Busy" in in-development with a developer session that is in the tool "Bash"
+    When the dashboard is open
+    Then the developer's session line shows how long it is in Bash, not cut off
+
+  Scenario: a long tool name leaves the time in view
+    Given the project's sessions run in cmux
+    And a task "Busy" in in-development with a developer session that is in the tool "mcp__grafana-dev__query_prometheus"
+    When the dashboard is open
+    Then the developer's session line shows how long it is in the tool, not cut off

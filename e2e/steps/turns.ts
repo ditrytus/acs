@@ -121,3 +121,49 @@ Then("the task's history holds one waiting line for the developer", async ({ wor
   const lines = (await world.project.summaries(world.current)).filter((line) => line.includes('developer waits'));
   expect(lines).toEqual([expect.stringContaining('waits for a permission to use Bash')]);
 });
+
+Given('a project session of the coordinator that has started a turn and not stopped', async ({ world }) => {
+  await world.project.recordSessionStart('coordinator', '', world.project.runProcess());
+  await world.project.recordTurnStart('coordinator', '', 'go');
+});
+
+When('that session reports a permission request for the tool {string}', async ({ world }, tool: string) => {
+  await world.project.recordPermissionRequest('coordinator', '', tool);
+});
+
+When('that session reports that it waits for a permission', async ({ world }) => {
+  await world.project.recordWaiting('coordinator', '');
+});
+
+Then("the project's log holds one waiting line for the coordinator", async ({ world }) => {
+  const { stdout } = await world.project.acs('log');
+  const lines = stdout.split('\n').filter((line) => line.includes('coordinator waits'));
+  expect(lines).toEqual([expect.stringContaining('waits for a permission to use Bash')]);
+});
+
+Given('a task {string} in in-development with a developer session that is in the tool {string}', async ({ world }, title: string, tool: string) => {
+  await developerInTurn(world, title);
+  await world.project.recordToolStart('developer', world.current, tool);
+});
+
+Given('a task {string} in in-development with a developer session that waits for a permission', async ({ world }, title: string) => {
+  await developerInTurn(world, title);
+  await world.project.recordPermissionRequest('developer', world.current, 'Bash');
+});
+
+When("the developer's session reports that the tool {string} starts", async ({ world }, tool: string) => {
+  await world.project.recordToolStart('developer', world.current, tool);
+});
+
+When("the developer's session reports that it used the tool {string}", async ({ world }, tool: string) => {
+  await world.project.recordToolUse('developer', world.current, tool);
+});
+
+When("the developer's session reports that the tool {string} failed", async ({ world }, tool: string) => {
+  await world.project.recordToolFailure('developer', world.current, tool);
+});
+
+Then("the task's session line says that the developer is in {word}", async ({ world }, tool: string) => {
+  const { stdout } = await world.project.acs('show', world.current);
+  expect(stdout).toMatch(new RegExp(`session developer: .*, in ${tool} for \\d+s`));
+});

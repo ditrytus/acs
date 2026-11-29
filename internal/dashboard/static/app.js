@@ -50,7 +50,7 @@ import { clearDrawnArrows, dependencyPairs, dependencyPath, landingOffsets, rela
 import { readCollapsedWorkflows, isWorkflowCollapsed, toggleCollapsedWorkflow } from "./workflow_collapse.js";
 import { attachCopyButtons, browserCopyEnv } from "./copy_button.js";
 import { buildMoveGroups } from "./move_groups.js";
-import { ageText, chipSessionLines, sessionIsLive, silentText } from "./chip_sessions.js";
+import { ageText, chipSessionLines, sessionIsLive, silentText, toolAgeText } from "./chip_sessions.js";
 import {
   taskMatchesFilter,
   filterNeedsYou,
@@ -1546,7 +1546,7 @@ function renderChip(task, status, opts = {}) {
       const row = document.createElement("div");
       row.className = "chip-session-line";
       const text = document.createElement("span");
-      text.className = "chip-session-text";
+      text.className = line.tool ? "chip-session-text with-tool" : "chip-session-text";
       text.textContent = sessionLineText(line);
       appendSessionMarks(text, line);
       row.appendChild(text);
@@ -1568,10 +1568,12 @@ function renderChip(task, status, opts = {}) {
 // and in the task tab alike: "<agent> · <state>", and " ×N" after it for a
 // line that groups N sessions. waits, when given, takes the place of the
 // state: the words for what the session waits for. A session whose process is
-// gone reads that in place of both.
+// gone reads that in place of both. A line of a session that runs a tool has
+// no state: the tool that [appendSessionMarks] adds says that it runs, and a
+// chip has no room for both.
 function sessionLineText(line, waits) {
   const state = line.gone ? "its process is gone" : waits || SESSION_LABEL[line.state] || line.state;
-  const text = `${line.agent} · ${state}`;
+  const text = line.tool && !waits ? line.agent : `${line.agent} · ${state}`;
   return line.count ? `${text} \u00d7${line.count}` : text;
 }
 
@@ -1581,7 +1583,14 @@ function sessionLineText(line, waits) {
 // [rewordSessionMarks] words the age again from it, with no new request.
 function appendSessionMarks(parent, line) {
   const now = Date.now();
-  if (line.activity) {
+  if (line.tool) {
+    const tool = textEl("span", line.tool, "chip-session-tool");
+    tool.title = line.tool;
+    const age = textEl("span", ` ${toolAgeText(line.activity, now)}`, "session-age");
+    age.dataset.since = line.activity;
+    age.dataset.tool = line.tool;
+    parent.append(textEl("span", " \u00b7 in ", "session-tool-lead"), tool, age);
+  } else if (line.activity) {
     const age = document.createElement("span");
     age.className = "session-age";
     age.dataset.since = line.activity;
@@ -1606,7 +1615,9 @@ const REWORD_INTERVAL_MS = 5000;
 function rewordSessionMarks() {
   const now = Date.now();
   for (const el of document.querySelectorAll(".session-age[data-since]")) {
-    el.textContent = ` \u00b7 ${ageText(el.dataset.since, now)}`;
+    el.textContent = el.dataset.tool
+      ? ` ${toolAgeText(el.dataset.since, now)}`
+      : ` \u00b7 ${ageText(el.dataset.since, now)}`;
   }
   for (const el of document.querySelectorAll(".session-silent[data-since]")) {
     el.textContent = (el.dataset.bare ? "" : " \u00b7 ") + silentText(el.dataset.since, now);
