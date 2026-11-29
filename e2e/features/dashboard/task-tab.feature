@@ -185,6 +185,14 @@ Feature: The task tab
     Then "Second" is in draft with the note "too large"
     And the note box of the move that sends "First" back still holds "wrong scope"
 
+  Scenario: a note does not come back after the task left the move's status
+    Given a task "First" in proposed and a task "Second" in proposed
+    And the dashboard is open
+    When the human opens the note box of the move that sends "First" back, under Needs you, and types "wrong scope"
+    And "First" leaves proposed and comes back, from the command line
+    And the human opens the note box of the move that sends "First" back again
+    Then the note box of that task under Needs you is empty
+
   Scenario: an unsent answer does not reach the next question of the same task
     Given a task "First" that asks the human a question
     And the dashboard is open
