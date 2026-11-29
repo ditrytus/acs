@@ -8,6 +8,10 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-11-29) — ACS-301: a command reads the log fewer times
+
+Changed: a command that writes reads the log fewer times. `note`, `assume`, `link`, `approve`, `ack` and `reject` read it once, not four or more times. `create`, `edit`, `ask`, `answer` and `move` still read it more than once. `acs note` on a long log takes about a quarter of the time.
+
 ## PLACEHOLDER_VERSION (2026-11-29) — ACS-329: a prose file is a Go template
 
 Added: a prose file is a Go template. It can hold a condition on the type, a label, the repository or a link of the session's task. `acs prompt --role TYPE --task ID` prints the prompt for a task.

@@ -21,8 +21,21 @@ import (
 	"github.com/ditrytus/acs/internal/version"
 )
 
+// commandProject is the project that the running command loaded with
+// [load], so that its notices use the same one. keepsState is false for a
+// command that runs for a long time, whose state and profile go out of date.
+var commandProject struct {
+	loaded     *board.Project
+	keepsState bool
+}
+
 func load(dir string) (*board.Project, error) {
-	return loadWith(dir, board.Load)
+	p, err := loadWith(dir, board.Load)
+	if err == nil && commandProject.keepsState {
+		p.KeepState()
+		commandProject.loaded = p
+	}
+	return p, err
 }
 
 func loadWith(dir string, loadRoot func(string) (*board.Project, error)) (*board.Project, error) {
@@ -831,19 +844,11 @@ func runAsk(dir string, args []string) error {
 	if err != nil {
 		return err
 	}
-	before, err := p.State()
-	if err != nil {
-		return err
-	}
-	from := ""
-	if t, ok := before.Tasks[ak.ID]; ok {
-		from = t.Status
-	}
 	t, err := p.AskTask(a, ak)
 	if err != nil {
 		return err
 	}
-	fmt.Printf("%s: %s -> %s\n", t.ID, from, t.Status)
+	fmt.Printf("%s: %s -> %s\n", t.ID, t.ReturnTo, t.Status)
 	return afterWrite(p, true)
 }
 

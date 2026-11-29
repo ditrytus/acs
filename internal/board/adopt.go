@@ -145,7 +145,7 @@ func (p *Project) CheckVersion(getenv func(string) string) VersionNotice {
 	if getenv("ACS_AGENT") == "" {
 		return VersionNotice{}
 	}
-	s, err := p.State()
+	s, err := p.latest()
 	if err != nil {
 		return VersionNotice{}
 	}

@@ -80,6 +80,12 @@ When("the {word}'s session runs a command", async ({ world }, agent: string) => 
   world.noted.set('session stderr', stderr);
 });
 
+When("the {word}'s session adds a note {string} to the task", async ({ world }, agent: string, text: string) => {
+  const exported = await launcherExports(world, agent);
+  const { stderr } = await world.project.acsWithEnv(Object.fromEntries(exported), 'note', world.current, text);
+  world.noted.set('session stderr', stderr);
+});
+
 Then('that command tells the session that its prompt changed', async ({ world }) => {
   expect(world.noted.get('session stderr')).toContain('your prompt changed since this session started');
 });
