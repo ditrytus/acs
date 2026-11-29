@@ -644,7 +644,7 @@ func runPrompt(dir string, args []string) error {
 				return err
 			}
 		}
-		c, err := p.ComposeTaskPrompt(*role, *status, t)
+		c, err := p.ComposePrompt(*role, *status, t)
 		if err != nil {
 			return err
 		}

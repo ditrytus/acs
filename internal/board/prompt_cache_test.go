@@ -89,7 +89,7 @@ func TestTaskViewComposesEachRoleOnceAcrossTasks(t *testing.T) {
 func TestPollComposesFromTheCurrentProse(t *testing.T) {
 	p, dir := stalePromptProject(t)
 	prompt := func() string {
-		c, err := p.ComposePrompt("developer", "in-progress")
+		c, err := p.ComposePrompt("developer", "in-progress", nil)
 		if err != nil {
 			t.Fatal(err)
 		}

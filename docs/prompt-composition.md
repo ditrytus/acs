@@ -161,10 +161,12 @@ not a file's first line, a horizontal rule in the body, is left alone.
 
 Each text of a composed prompt is a Go
 [`text/template`](https://pkg.go.dev/text/template): the prose files of the
-agent types, the notes of a status, the harness section, the rules and the
-generated entries. It is parsed and executed on its own, so a condition
-opens and closes in one file. A template has the whole language and these
-names:
+agent types, the notes of a status, the harness section and the rules. It is
+parsed and executed on its own, so a condition opens and closes in one file.
+A generated entry is not a template, because it quotes strings of the
+profile, such as a check command; only `{{project.NAME}}` and
+`{{setting.NAME}}` are filled in it. A template has the whole language and
+these names:
 
 | In the text | Gives |
 |---|---|
@@ -197,8 +199,9 @@ a file.
 
 A text that does not parse, or that fails when it is executed, refuses the
 composition, and the error names the file and the line. A setting that the
-project does not supply is such a failure, and the error names the prose
-files that use it. `acs check` parses each prose file of the project and its
+project does not supply also refuses it; that error names the setting and the
+prose files that use it. `acs check` parses each prose file of the project and
+its
 libraries, and executes it with no task. Thus it does not execute the text
 inside a condition that is false with no task, such as
 `{{if label "repo"}}`. An error there, such as a setting with no value, can

@@ -17,11 +17,16 @@ function shownPrompt(world: World, agent: string): string | undefined {
   return sessions.find((s) => s.agent === agent)?.prompt;
 }
 
+// runInSession runs acs with the environment of the session of agent.
+export async function runInSession(world: World, agent: string, ...args: string[]) {
+  const exported = await launcherExports(world, agent);
+  return world.project.acsWithEnv(Object.fromEntries(exported), ...args);
+}
+
 // saysUnchanged runs acs prompt --diff in the session of agent. With no
 // difference, the command prints one line that says so, and no diff.
-async function saysUnchanged(world: World, agent: string): Promise<void> {
-  const exported = await launcherExports(world, agent);
-  const { stdout, stderr } = await world.project.acsWithEnv(Object.fromEntries(exported), 'prompt', '--diff');
+export async function saysUnchanged(world: World, agent: string): Promise<void> {
+  const { stdout, stderr } = await runInSession(world, agent, 'prompt', '--diff');
   expect(stdout).toBe('your prompt has not changed.\n');
   expect(stderr).not.toContain('your prompt changed');
 }
@@ -71,8 +76,7 @@ When("the {word}'s session reports that it used a tool", async ({ world }, agent
 });
 
 When("the {word}'s session runs a command", async ({ world }, agent: string) => {
-  const exported = await launcherExports(world, agent);
-  const { stderr } = await world.project.acsWithEnv(Object.fromEntries(exported), 'list');
+  const { stderr } = await runInSession(world, agent, 'list');
   world.noted.set('session stderr', stderr);
 });
 

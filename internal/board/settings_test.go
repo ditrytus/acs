@@ -133,7 +133,7 @@ func TestComposeFillsASettingInANoteAndAnAgentFile(t *testing.T) {
 	}
 	write("agents/dev.md", "agent asks the {{setting.review_team}} team")
 	write("notes/new/dev.md", "note asks the {{ setting.review_team }} team")
-	c, err := p.ComposePrompt("dev", "")
+	c, err := p.ComposePrompt("dev", "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -154,7 +154,7 @@ func TestComposeFailsOnASettingWithNoValue(t *testing.T) {
 	if err := os.WriteFile(file, []byte("ask the {{setting.review_team}} team\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	_, err := p.ComposePrompt("dev", "")
+	_, err := p.ComposePrompt("dev", "", nil)
 	if err == nil || !strings.Contains(err.Error(), file) || !strings.Contains(err.Error(), "review_team") {
 		t.Errorf("error = %v, want it to name %s and review_team", err, file)
 	}
@@ -191,7 +191,7 @@ func TestComposeNamesTheFileOfASpacedSettingWithNoValue(t *testing.T) {
 		t.Fatal(err)
 	}
 	p.Config.Settings = Settings{"review_team": "platform"}
-	_, err := p.ComposePrompt("dev", "")
+	_, err := p.ComposePrompt("dev", "", nil)
 	if err == nil || !strings.Contains(err.Error(), spaced) || strings.Contains(err.Error(), other) {
 		t.Errorf("error = %v, want it to name only %s", err, spaced)
 	}

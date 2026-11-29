@@ -45,16 +45,10 @@ type ComposedPart struct {
 // status a task-scope role's own type does not own can be looked at this
 // way too.
 //
-// Each text is a template (see [Project.render]) over no task. The output is
-// deterministic. A text that does not parse or does not execute is a
-// [TemplateError].
-func (p *Project) ComposePrompt(role, status string) (Composed, error) {
-	return p.ComposeTaskPrompt(role, status, nil)
-}
-
-// ComposeTaskPrompt is [Project.ComposePrompt] with the templates over the
-// facts of task t. A nil t is no task.
-func (p *Project) ComposeTaskPrompt(role, status string, t *Task) (Composed, error) {
+// Each prose file is a template (see [Project.render]) over the facts of task
+// t; a nil t is no task. The output is deterministic. A text that does not
+// parse or does not execute is a [TemplateError].
+func (p *Project) ComposePrompt(role, status string, t *Task) (Composed, error) {
 	refs, err := p.entryRefs(role, status)
 	if err != nil {
 		return Composed{}, err
@@ -193,7 +187,7 @@ func (p *Project) buildParts(role string, refs []profile.StatusRef, facts taskFa
 	reads := factReads{}
 	render := p.renderer(facts, reads)
 
-	whatYouAre, err := p.Profile.AgentProseWith(role, render)
+	whatYouAre, err := p.Profile.AgentProse(role, render)
 	if err != nil {
 		return nil, nil, p.explainSetting(err)
 	}
@@ -243,10 +237,8 @@ func (p *Project) buildParts(role string, refs []profile.StatusRef, facts taskFa
 		if err != nil {
 			return nil, nil, err
 		}
-		if entry, err = render(fmt.Sprintf("the entry of %s (%s)", ref.Status, ref.Workflow), 0, entry); err != nil {
-			return nil, nil, p.explainSetting(err)
-		}
-		note, ok, err := p.Profile.NoteWith(ref.Workflow, ref.Status, role, render)
+		entry = p.fillGenerated(entry)
+		note, ok, err := p.Profile.Note(ref.Workflow, ref.Status, role, render)
 		if err != nil {
 			return nil, nil, p.explainSetting(err)
 		}

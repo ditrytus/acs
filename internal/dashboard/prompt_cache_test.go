@@ -14,7 +14,7 @@ func TestARequestComposesFromTheCurrentProse(t *testing.T) {
 	s := newTestServer(t, p)
 	prose := filepath.Join(filepath.Dir(p.Profile.Path), "agents", "developer.md")
 	prompt := func() string {
-		c, err := s.hub.project().ComposePrompt("developer", "")
+		c, err := s.hub.project().ComposePrompt("developer", "", nil)
 		if err != nil {
 			t.Fatal(err)
 		}

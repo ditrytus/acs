@@ -1,32 +1,28 @@
-import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect } from '@playwright/test';
 import { Given, When, Then } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
-import { outcomeOf, type CliOutcome } from '../support/project.ts';
+import { outcomeOf } from '../support/project.ts';
+import { checkOutcome, outcomes, writeProse } from './check.ts';
 import { liveSession, startTask } from './cmux.ts';
-import { launcherExports } from './otel.ts';
+import { runInSession, saysUnchanged } from './prompt-stale.ts';
 
 const paragraph = 'Work in the tool repository.';
 const bugSentence = 'Reproduce the bug first.';
 const linkSentence = 'Read the pull request first.';
 
-const checks = new WeakMap<World, CliOutcome>();
+const agentFile = (agent: string) => join('agents', `${agent}.md`);
 
-async function writeAgentProse(world: World, agent: string, lines: string[]): Promise<void> {
-  const dir = join(world.project.dir, 'agents');
-  await mkdir(dir, { recursive: true });
-  await writeFile(join(dir, `${agent}.md`), `${lines.join('\n')}\n`);
-}
+// A label repo=tool names a repository of the project, so a task can carry it.
+const labelValue = 'tool';
 
-// The label repo names a repository of the project, so a task can carry it.
 async function declareRepo(world: World): Promise<void> {
-  await world.project.appendConfig('repos:\n  tool: {workdir: .}\n');
+  await world.project.appendConfig(`repos:\n  ${labelValue}: {workdir: .}\n`);
 }
 
-async function labelParagraph(world: World, agent: string): Promise<void> {
+async function labelParagraph(world: World, agent: string, label: string): Promise<void> {
   await declareRepo(world);
-  await writeAgentProse(world, agent, [`You are the ${agent}.`, '', '{{if label "repo"}}', paragraph, '{{end}}']);
+  await writeProse(world, agentFile(agent), [`You are the ${agent}.`, '', `{{if label "${label}"}}`, paragraph, '{{end}}'].join('\n'));
 }
 
 async function developerPrompt(world: World, title: string): Promise<string> {
@@ -34,41 +30,38 @@ async function developerPrompt(world: World, title: string): Promise<string> {
   return stdout;
 }
 
-Given('a project whose developer prose holds a paragraph for a task with the label {string}', async ({ world }, _label: string) => {
-  await labelParagraph(world, 'developer');
+Given('a project whose developer prose holds a paragraph for a task with the label {string}', async ({ world }, label: string) => {
+  await labelParagraph(world, 'developer', label);
 });
 
-Given('a project whose coordinator prose holds a paragraph for a task with the label {string}', async ({ world }, _label: string) => {
-  await labelParagraph(world, 'coordinator');
+Given('a project whose coordinator prose holds a paragraph for a task with the label {string}', async ({ world }, label: string) => {
+  await labelParagraph(world, 'coordinator', label);
 });
 
 Given(
   'a project whose developer prose holds one sentence for a bug and one for a task with a link of kind {string}',
   async ({ world }, kind: string) => {
-    await writeAgentProse(world, 'developer', [
-      'You are the developer.',
-      `{{if eq task.type "bug"}}${bugSentence}{{end}}`,
-      `{{if link "${kind}"}}${linkSentence}{{end}}`,
-    ]);
+    const lines = ['You are the developer.', `{{if eq task.type "bug"}}${bugSentence}{{end}}`, `{{if link "${kind}"}}${linkSentence}{{end}}`];
+    await writeProse(world, agentFile('developer'), lines.join('\n'));
   },
 );
 
 Given('a project whose developer prose names the project\'s prefix and a setting that has a value', async ({ world }) => {
   await world.project.appendConfig('settings:\n  review_team: platform\n');
-  await writeAgentProse(world, 'developer', ['Prefix: {{project.prefix}}.', 'Team: {{ setting.review_team }}.']);
+  await writeProse(world, agentFile('developer'), 'Prefix: {{project.prefix}}.\nTeam: {{ setting.review_team }}.');
 });
 
 Given('a project whose developer prose holds a condition that is never closed', async ({ world }) => {
-  await writeAgentProse(world, 'developer', ['You are the developer.', '{{if label "repo"}}', paragraph]);
+  await writeProse(world, agentFile('developer'), ['You are the developer.', '{{if label "repo"}}', paragraph].join('\n'));
 });
 
 Given('a project whose developer prose holds no condition', async ({ world }) => {
   await declareRepo(world);
-  await writeAgentProse(world, 'developer', ['You are the developer.']);
+  await writeProse(world, agentFile('developer'), 'You are the developer.');
 });
 
-Given('a task {string} with the label {string} and a task {string} without it', async ({ world }, labeled: string, _label: string, plain: string) => {
-  world.remember(labeled, await world.project.createTask(labeled, { labels: ['repo=tool'] }));
+Given('a task {string} with the label {string} and a task {string} without it', async ({ world }, labeled: string, label: string, plain: string) => {
+  world.remember(labeled, await world.project.createTask(labeled, { labels: [`${label}=${labelValue}`] }));
   world.remember(plain, await world.project.createTask(plain));
 });
 
@@ -121,30 +114,25 @@ Then("the coordinator's prompt does not hold the paragraph", async ({ world }) =
 });
 
 When('the human checks the project', async ({ world }) => {
-  checks.set(world, await outcomeOf(world.project.acs('check')));
+  outcomes.set(world, await outcomeOf(world.project.acs('check')));
 });
 
 Then('the check fails and names the prose file and the line', async ({ world }) => {
-  const outcome = checks.get(world)!;
+  const outcome = checkOutcome(world);
   expect(outcome.code).not.toBe(0);
-  expect(outcome.stdout + outcome.stderr).toContain(`${join('agents', 'developer.md')}:4:`);
+  expect(outcome.stdout + outcome.stderr).toContain(`${agentFile('developer')}:4:`);
 });
 
 When('the human labels {string} with {string}', async ({ world }, title: string, label: string) => {
-  await world.project.acs('edit', world.tasks.get(title)!, '--label', `${label}=tool`);
+  await world.project.acs('edit', world.tasks.get(title)!, '--label', `${label}=${labelValue}`);
 });
 
-async function sessionRuns(world: World, ...args: string[]) {
-  const exported = await launcherExports(world, 'developer');
-  return world.project.acsWithEnv(Object.fromEntries(exported), ...args);
-}
-
 Then("the developer's session is told that its prompt changed, and the difference holds the paragraph", async ({ world }) => {
-  expect((await sessionRuns(world, 'list')).stderr).toContain('your prompt changed since this session started');
-  expect((await sessionRuns(world, 'prompt', '--diff')).stdout).toContain(`+${paragraph}`);
+  expect((await runInSession(world, 'developer', 'list')).stderr).toContain('your prompt changed since this session started');
+  expect((await runInSession(world, 'developer', 'prompt', '--diff')).stdout).toContain(`+${paragraph}`);
 });
 
 Then("the developer's session is not told that its prompt changed", async ({ world }) => {
-  expect((await sessionRuns(world, 'list')).stderr).not.toContain('your prompt changed');
-  expect((await sessionRuns(world, 'prompt', '--diff')).stdout).toBe('your prompt has not changed.\n');
+  expect((await runInSession(world, 'developer', 'list')).stderr).not.toContain('your prompt changed');
+  await saysUnchanged(world, 'developer');
 });

@@ -110,7 +110,7 @@ func ReadProseAt(path string) (text string, skipped int, err error) {
 type Renderer func(file string, skipped int, text string) (string, error)
 
 // renderFile reads the prose file at path, refuses an unfilled marker, and
-// renders the text with render, if it is not nil.
+// renders the text with render.
 func renderFile(path string, render Renderer) (string, error) {
 	text, skipped, err := ReadProseAt(path)
 	if err != nil {
@@ -118,9 +118,6 @@ func renderFile(path string, render Renderer) (string, error) {
 	}
 	if err := checkFilled(path, text); err != nil {
 		return "", err
-	}
-	if render == nil {
-		return text, nil
 	}
 	return render(displayPath(path), skipped, text)
 }
@@ -257,7 +254,8 @@ func rootNamedProse(name string) (string, error) {
 //     The root is one of these levels for a type that root.yaml declares.
 //
 // A level whose agent entry sets prompt_mode: replace removes all the parts
-// before its own file.
+// before its own file. render renders each file, and a file that renders to
+// blank text takes no place in the result.
 //
 // Every level's own file is optional, and silently skipped if it is not
 // there, except: a level whose own entry sets an explicit prompt: path,
@@ -265,13 +263,7 @@ func rootNamedProse(name string) (string, error) {
 // that declares name, the one [Profile.AgentPromptPath] resolves, whose
 // file must exist, the same rule [Profile.ActivityPath]'s sibling, d05,
 // gives the agent prose today.
-func (p *Profile) AgentProse(name string) (string, error) {
-	return p.AgentProseWith(name, nil)
-}
-
-// AgentProseWith is [Profile.AgentProse] with each file rendered by render.
-// A file that renders to blank text takes no place in the result.
-func (p *Profile) AgentProseWith(name string, render Renderer) (string, error) {
+func (p *Profile) AgentProse(name string, render Renderer) (string, error) {
 	kind, err := p.AgentKind(name)
 	if err != nil {
 		return "", err
@@ -287,10 +279,8 @@ func (p *Profile) AgentProseWith(name string, render Renderer) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		if render != nil {
-			if base, err = render("the base prose of "+string(kind), 0, base); err != nil {
-				return "", err
-			}
+		if base, err = render("the base prose of "+string(kind), 0, base); err != nil {
+			return "", err
 		}
 		add(base)
 	}
@@ -302,7 +292,7 @@ func (p *Profile) AgentProseWith(name string, render Renderer) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		if render != nil && named != "" {
+		if named != "" {
 			if named, err = render(filepath.Join(rootChainPath, "agents", name+".md"), 0, named); err != nil {
 				return "", err
 			}
@@ -584,15 +574,10 @@ func describeAction(act string) string {
 // nearest chain level, leaf to root, that has one; or, if role is the
 // status's own owner and no chain level has one, the status's own
 // activity prose (see [Profile.ActivityPath]) — today's
-// activities/<status>/SKILL.md stays valid as the owner's note. ok is
-// false if neither exists.
-func (p *Profile) Note(wname, sname, role string) (text string, ok bool, err error) {
-	return p.NoteWith(wname, sname, role, nil)
-}
-
-// NoteWith is [Profile.Note] with the file rendered by render. A file that
-// renders to blank text is no note.
-func (p *Profile) NoteWith(wname, sname, role string, render Renderer) (text string, ok bool, err error) {
+// activities/<status>/SKILL.md stays valid as the owner's note. render
+// renders the file. ok is false if neither exists, or the file renders to
+// blank text.
+func (p *Profile) Note(wname, sname, role string, render Renderer) (text string, ok bool, err error) {
 	found := func(path string) (string, bool, error) {
 		text, err := renderFile(path, render)
 		if err != nil || strings.TrimSpace(text) == "" {

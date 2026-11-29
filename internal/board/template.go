@@ -237,37 +237,84 @@ func (p *Project) renderer(facts taskFacts, reads factReads) profile.Renderer {
 	}
 }
 
+// generatedName matches a {{ name }} of one dotted name.
+var generatedName = regexp.MustCompile(`\{\{\s*([a-zA-Z0-9_.]+)\s*\}\}`)
+
+// fillGenerated fills the project and setting names of a generated entry.
+// The entry quotes strings of the profile, such as a check command, which are
+// not templates, so every other text stays as it is.
+func (p *Project) fillGenerated(entry string) string {
+	values := map[string]string{
+		"project.name":   p.Config.Name,
+		"project.prefix": p.Config.Prefix,
+		"project.root":   p.Root,
+	}
+	for n, v := range p.Config.Settings {
+		values["setting."+n] = v
+	}
+	return generatedName.ReplaceAllStringFunc(entry, func(m string) string {
+		if v, ok := values[generatedName.FindStringSubmatch(m)[1]]; ok {
+			return v
+		}
+		return m
+	})
+}
+
 // settingNamed matches the name of a setting in an action of a template.
 var settingNamed = regexp.MustCompile(`\{\{[^{}]*?\bsetting\.([a-zA-Z0-9_]+)`)
+
+// unsetSetting returns the name of the setting with no value that made err,
+// or "" if err is not such an error.
+func (p *Project) unsetSetting(err error) string {
+	var te *TemplateError
+	if !errors.As(err, &te) {
+		return ""
+	}
+	m := missingKey.FindStringSubmatch(te.Msg)
+	if m == nil {
+		return ""
+	}
+	if _, ok := p.Config.Settings[m[1]]; ok {
+		return ""
+	}
+	if !slices.Contains(p.Profile.ProseFilesNaming(settingNamed, m[1]), te.File) {
+		return ""
+	}
+	return m[1]
+}
 
 // explainSetting turns an error about a setting with no value into one that
 // names the prose files that use the setting. Any other error returns
 // unchanged.
 func (p *Project) explainSetting(err error) error {
-	var te *TemplateError
-	if !errors.As(err, &te) {
+	name := p.unsetSetting(err)
+	if name == "" {
 		return err
 	}
-	m := missingKey.FindStringSubmatch(te.Msg)
-	if m == nil {
-		return err
-	}
-	if _, ok := p.Config.Settings[m[1]]; ok {
-		return err
-	}
-	files := p.Profile.ProseFilesNaming(settingNamed, m[1])
-	if !slices.Contains(files, te.File) {
-		return err
-	}
-	return fmt.Errorf("prompt: %s names setting %s, and %s supplies no value for it", strings.Join(files, ", "), m[1], filepath.Join(p.Root, ConfigFile))
+	files := p.Profile.ProseFilesNaming(settingNamed, name)
+	return fmt.Errorf("prompt: %s names setting %s, and %s supplies no value for it", strings.Join(files, ", "), name, filepath.Join(p.Root, ConfigFile))
 }
 
 // CheckProseTemplates parses each prose file of the project's profile and
-// executes it with no task. It returns one error for each file that fails.
+// executes it with no task. It returns one error for each file that fails,
+// and one for all the files that use the same setting with no value. A
+// declared setting with no value is not an error here, because
+// [Project.SettingProblems] reports it.
 func (p *Project) CheckProseTemplates() []error {
-	return checkProse(p.Profile, func(file string, skipped int, text string) error {
+	errs := checkProse(p.Profile, func(file string, skipped int, text string) error {
 		_, err := p.render(file, skipped, text, taskFacts{p: p}, factReads{})
-		return err
+		if name := p.unsetSetting(err); name != "" {
+			if _, declared := p.Profile.Settings[name]; declared {
+				return nil
+			}
+		}
+		return p.explainSetting(err)
+	})
+	seen := map[string]bool{}
+	return slices.DeleteFunc(errs, func(err error) bool {
+		dup := seen[err.Error()]
+		seen[err.Error()] = true
+		return dup
 	})
 }
 

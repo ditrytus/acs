@@ -19,7 +19,7 @@ func templateProject(t *testing.T, values Settings, prose string) (p *Project, f
 
 func composeFor(t *testing.T, p *Project, task *Task) string {
 	t.Helper()
-	c, err := p.ComposeTaskPrompt("dev", "", task)
+	c, err := p.ComposePrompt("dev", "", task)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,7 +83,7 @@ func TestTemplateSettingWithNoValueNamesTheFilesEvenInACondition(t *testing.T) {
 	p, file := templateProject(t, nil, "{{if eq setting.review_team \"x\"}}x{{end}}\n")
 	note := filepath.Join(filepath.Dir(p.Profile.Path), "notes", "new", "dev.md")
 	writeText(t, note, "ask {{setting.review_team}}\n")
-	_, err := p.ComposePrompt("dev", "")
+	_, err := p.ComposePrompt("dev", "", nil)
 	if err == nil {
 		t.Fatal("a setting with no value composed")
 	}
@@ -104,7 +104,7 @@ func TestTemplateErrorNamesTheLineOfTheFile(t *testing.T) {
 		"after a frontmatter block": {"---\ntitle: x\n---\n\none\n{{task.nope \n", 7},
 	} {
 		p, file := templateProject(t, nil, tc.prose)
-		_, err := p.ComposePrompt("dev", "")
+		_, err := p.ComposePrompt("dev", "", nil)
 		var te *TemplateError
 		if !errors.As(err, &te) || te.File != file || te.Line != tc.line {
 			t.Errorf("%s: error = %v, want %s line %d", name, err, file, tc.line)
@@ -130,5 +130,55 @@ func TestCheckProseTemplatesReportsEachFileThatFails(t *testing.T) {
 	}
 	if errs := p.CheckProseTemplates(); len(errs) != 0 {
 		t.Errorf("errors = %v, want none for an escaped brace", errs)
+	}
+}
+
+// A generated entry quotes strings of the profile's YAML, such as a check
+// command, which are not templates.
+func TestTemplateGeneratedEntryTakesTheStringsOfTheProfileAsTheyAre(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "profile.yaml")
+	writeText(t, path, `
+profile: p
+agents:
+  dev: {model: sonnet}
+task_types: {feature: delivery}
+workflows:
+  delivery:
+    initial: new
+    statuses:
+      new:  {category: todo, owner: dev}
+      done: {category: done, final: true}
+    transitions:
+      finish: {from: new, to: done, restrict: [dev], validate: [check: "docker inspect --format '{{json .State}}' {{project.name}}"]}
+`)
+	writeText(t, filepath.Join(filepath.Dir(path), "agents", "dev.md"), "You are the dev.\n")
+	p := newProject(t, path)
+	c, err := p.ComposePrompt("dev", "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "--format '{{json .State}}' " + p.Config.Name; !strings.Contains(c.Text, want) {
+		t.Errorf("prompt = %q, want it to hold %q", c.Text, want)
+	}
+}
+
+func TestCheckProseTemplatesLeavesADeclaredSettingToTheSettingCheck(t *testing.T) {
+	p, file := templateProject(t, nil, "ask {{setting.review_team}}\n")
+	note := filepath.Join(filepath.Dir(p.Profile.Path), "notes", "new", "dev.md")
+	writeText(t, note, "ask {{setting.review_team}}\n")
+	if errs := p.CheckProseTemplates(); len(errs) != 0 {
+		t.Errorf("errors = %v, want none: the setting is declared and missing", errs)
+	}
+
+	writeText(t, file, "ask {{setting.other}}\n")
+	writeText(t, note, "ask {{setting.other}}\n")
+	errs := p.CheckProseTemplates()
+	if len(errs) != 1 {
+		t.Fatalf("errors = %v, want one for the setting that no profile declares", errs)
+	}
+	for _, want := range []string{file, note, "names setting other"} {
+		if !strings.Contains(errs[0].Error(), want) {
+			t.Errorf("error = %q, want it to hold %q", errs[0], want)
+		}
 	}
 }
