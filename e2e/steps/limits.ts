@@ -1,4 +1,4 @@
-import { copyFile, writeFile } from 'node:fs/promises';
+import { copyFile, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect } from '@playwright/test';
 import { Given, When, Then, createTaskIn } from '../support/fixtures.ts';
@@ -76,4 +76,29 @@ Then('acs show of {string} says under the conflict transition that the limit in-
   const { stdout } = await world.project.acs('show', id(world, title));
   const conflict = stdout.slice(stdout.indexOf('  conflict:'), stdout.indexOf('  accept:'));
   expect(conflict).toContain(`limit in-flight is full (1 of 1): ${id(world, 'Second')}`);
+});
+
+const merged = new WeakMap<World, string>();
+
+Given('a library profile with the limits {string} and {string}', async ({ world }, first: string, second: string) => {
+  const text = await readFile(join(supportDir, 'limits.yaml'), 'utf8');
+  const added = `limits:\n  ${second}:\n    max: 1\n    statuses:\n      delivery: [in-review]\n`;
+  expect(text).toContain(`  ${first}:\n`);
+  await writeFile(join(world.project.dir, 'library.yaml'), text.replace('limits:\n', added));
+});
+
+Given('a project profile that sets only the max of {string}', async ({ world }, name: string) => {
+  await writeFile(
+    join(world.project.dir, 'profile.yaml'),
+    `profile: child\nextends: ./library.yaml\nlimits:\n  ${name}:\n    max: 2\n`,
+  );
+});
+
+When('the human prints the merged profile with origins', async ({ world }) => {
+  merged.set(world, (await world.project.acs('profile', 'show', '--merged', '--origin')).stdout);
+});
+
+Then(/^"([^"]*)" is marked as from the (project|library) profile$/, async ({ world }, name: string, level: string) => {
+  const file = level === 'project' ? 'profile.yaml' : 'library.yaml';
+  expect(merged.get(world)).toMatch(new RegExp(`^ +${name}: # from .*/${file}$`, 'm'));
 });

@@ -50,3 +50,10 @@ Feature: a limit over a set of statuses
     And a task "Second" in in-development
     When the board is polled
     Then acs show of "First" says under the conflict transition that the limit in-flight is full
+
+  Scenario: the origin of a limit that a child profile changes is shown on that limit
+    Given a library profile with the limits "in-flight" and "reviews"
+    And a project profile that sets only the max of "in-flight"
+    When the human prints the merged profile with origins
+    Then "in-flight" is marked as from the project profile
+    And "reviews" is marked as from the library profile

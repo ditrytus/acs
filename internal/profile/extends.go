@@ -362,16 +362,23 @@ func cloneNode(n *yaml.Node) *yaml.Node {
 // annotateOrigin sets a trailing comment naming its origin on each entry of
 // node that origin tracks — see [recordOrigin] for which — and returns
 // node. It mutates node in place; callers that must keep the original use
-// [cloneNode] first.
+// [cloneNode] first. The comment of an entry whose value is a block goes after
+// its key: the encoder writes a comment of such a value after the block.
 func annotateOrigin(node *yaml.Node, origin map[string]string) *yaml.Node {
-	mark := func(key string, valNode *yaml.Node) {
-		if src, ok := origin[key]; ok {
-			valNode.LineComment = "from " + orStdin(src)
+	mark := func(key string, keyNode, valNode *yaml.Node) {
+		src, ok := origin[key]
+		if !ok {
+			return
 		}
+		at := valNode
+		if isBlock(valNode) {
+			at = keyNode
+		}
+		at.LineComment = "from " + orStdin(src)
 	}
 	for _, key := range topLevelScalars {
-		if v := mappingValue(node, key); v != nil {
-			mark(key, v)
+		if k, v := mappingEntry(node, key); v != nil {
+			mark(key, k, v)
 		}
 	}
 	for _, section := range documentSections {
@@ -380,7 +387,7 @@ func annotateOrigin(node *yaml.Node, origin map[string]string) *yaml.Node {
 			continue
 		}
 		for i := 0; i+1 < len(sec.Content); i += 2 {
-			mark(section+"."+sec.Content[i].Value, sec.Content[i+1])
+			mark(section+"."+sec.Content[i].Value, sec.Content[i], sec.Content[i+1])
 		}
 	}
 	workflows := mappingValue(node, "workflows")
@@ -392,21 +399,42 @@ func annotateOrigin(node *yaml.Node, origin map[string]string) *yaml.Node {
 		if wval.Kind != yaml.MappingNode {
 			continue
 		}
-		if was := mappingValue(wval, "was"); was != nil {
-			mark("workflows."+wname+".was", was)
+		if k, was := mappingEntry(wval, "was"); was != nil {
+			mark("workflows."+wname+".was", k, was)
 		}
 		if statuses := mappingValue(wval, "statuses"); statuses != nil && statuses.Kind == yaml.MappingNode {
 			for j := 0; j+1 < len(statuses.Content); j += 2 {
-				mark("workflows."+wname+".statuses."+statuses.Content[j].Value, statuses.Content[j+1])
+				mark("workflows."+wname+".statuses."+statuses.Content[j].Value, statuses.Content[j], statuses.Content[j+1])
 			}
 		}
 		if transitions := mappingValue(wval, "transitions"); transitions != nil && transitions.Kind == yaml.MappingNode {
 			for j := 0; j+1 < len(transitions.Content); j += 2 {
-				mark("workflows."+wname+".transitions."+transitions.Content[j].Value, transitions.Content[j+1])
+				mark("workflows."+wname+".transitions."+transitions.Content[j].Value, transitions.Content[j], transitions.Content[j+1])
 			}
 		}
 	}
 	return node
+}
+
+// isBlock reports whether the encoder writes n as a block mapping or a block
+// sequence.
+func isBlock(n *yaml.Node) bool {
+	collection := n.Kind == yaml.MappingNode || n.Kind == yaml.SequenceNode
+	return collection && n.Style&yaml.FlowStyle == 0 && len(n.Content) > 0
+}
+
+// mappingEntry returns the key node and the value node of key in the mapping
+// n, or two nils.
+func mappingEntry(n *yaml.Node, key string) (k, v *yaml.Node) {
+	if n == nil || n.Kind != yaml.MappingNode {
+		return nil, nil
+	}
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		if n.Content[i].Value == key {
+			return n.Content[i], n.Content[i+1]
+		}
+	}
+	return nil, nil
 }
 
 // resolveInDir returns ref as a path relative to dir. An absolute ref is
