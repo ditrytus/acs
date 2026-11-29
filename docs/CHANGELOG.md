@@ -14,6 +14,18 @@ Added: a prose file is a Go template. It can hold a condition on the type, a lab
 
 Adopt: run acs check; a prose file that holds a literal {{ other than a placeholder (`{{project.NAME}}` or `{{setting.NAME}}`) must escape it.
 
+## PLACEHOLDER_VERSION (2026-11-29) — ACS-314: a note belongs to one move of one task
+
+Fixed: on the dashboard, a note typed for a move of one task no longer shows in the note box of another task's move.
+
+Fixed: on the dashboard, a move under "Needs you" that needs a note opens its note box; it no longer sends at once with no note.
+
+Changed: on the dashboard, the moves of a task under "Needs you" follow the order and the colours of the profile, as in the task tab.
+
+Changed: on the dashboard, an unsent note of a move is dropped when its task changes status, so it cannot come back in a later round.
+
+Adopt: nothing.
+
 ## PLACEHOLDER_VERSION (2026-11-29) — ACS-311: the dashboard's server opens a task's file link with the system's default application
 
 Added: the dashboard opens a task's file link with the system's default application.
