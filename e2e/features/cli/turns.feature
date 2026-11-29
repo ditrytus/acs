@@ -40,3 +40,22 @@ Feature: a prompt submitted during a turn is queued, not a turn
     When a prompt hook arrives from that session after a stop
     Then the log says the coordinator "started a turn for the project"
     And no line says "on ****"
+
+  Scenario: a permission request shows the wait with its tool
+    Given a task "Busy" in in-development with a developer session that has started a turn and not stopped
+    When the developer's session reports a permission request for the tool "Bash"
+    Then the task's history says that the developer waits for a permission to use Bash
+
+  Scenario: a plan approval and a question are named as such
+    Given a task "Busy" in in-development with a developer session that has started a turn and not stopped
+    When the developer's session reports a permission request for the tool "ExitPlanMode"
+    Then the task's history says that the developer waits for the approval of its plan
+    And the developer's session then used a tool
+    When the developer's session reports a permission request for the tool "AskUserQuestion"
+    Then the task's history says that the developer waits for an answer to its question
+
+  Scenario: the late notification of the same dialog adds no second line
+    Given a task "Busy" in in-development with a developer session that has started a turn and not stopped
+    When the developer's session reports a permission request for the tool "Bash"
+    And the developer's session reports that it waits for a permission
+    Then the task's history holds one waiting line for the developer

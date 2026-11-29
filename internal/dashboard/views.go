@@ -1,6 +1,7 @@
 package dashboard
 
 import (
+	"cmp"
 	"encoding/json"
 	"regexp"
 	"sort"
@@ -549,10 +550,7 @@ func eventNotify(p *board.Project, st *board.State, typ, subject, actor string, 
 		if t == nil {
 			return false, "", ""
 		}
-		text := d.Message
-		if text == "" {
-			text = actor + " waits for input"
-		}
+		text := cmp.Or(d.Message, actor+" "+cmp.Or(d.Waits(), "waits for input"))
 		return true, taskLabel(t), text
 
 	case board.TypeSessionUnwatched:

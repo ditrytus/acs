@@ -28,7 +28,7 @@ func linkStateOf(links []HookLink, name string) HookLink {
 	return HookLink{}
 }
 
-func TestInstallWritesTheSixScripts(t *testing.T) {
+func TestInstallWritesTheSevenScripts(t *testing.T) {
 	h := claudecode.New()
 	dir := t.TempDir()
 
@@ -36,10 +36,10 @@ func TestInstallWritesTheSixScripts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(states) != 6 {
-		t.Fatalf("got %d states, want 6", len(states))
+	if len(states) != 7 {
+		t.Fatalf("got %d states, want 7", len(states))
 	}
-	for _, dirName := range []string{"SessionStart", "UserPromptSubmit", "Stop", "SessionEnd", "Notification", "PostToolUse"} {
+	for _, dirName := range []string{"SessionStart", "UserPromptSubmit", "Stop", "SessionEnd", "Notification", "PostToolUse", "PermissionRequest"} {
 		s := stateOf(states, dirName)
 		if s.State != HookInstalled {
 			t.Errorf("%s: state = %q, want installed", dirName, s.State)
@@ -316,5 +316,31 @@ func TestUninstallRemovesOursAndLeavesForeign(t *testing.T) {
 	// A second uninstall, with nothing left of ours, must not error.
 	if _, err := UninstallHooks(h, dir, root); err != nil {
 		t.Errorf("a second uninstall must be a no-op, not an error: %v", err)
+	}
+}
+
+func TestStatusNamesTheMissingPermissionRequestScriptOfAnOlderInstall(t *testing.T) {
+	h := claudecode.New()
+	dir := t.TempDir()
+	states, err := InstallHooks(h, dir, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(stateOf(states, "PermissionRequest").Path); err != nil {
+		t.Fatal(err)
+	}
+
+	states, err = ScanHooks(h, dir, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range states {
+		want := HookInstalled
+		if s.EventDir == "PermissionRequest" {
+			want = HookMissing
+		}
+		if s.State != want {
+			t.Errorf("%s: state = %q, want %q", s.EventDir, s.State, want)
+		}
 	}
 }

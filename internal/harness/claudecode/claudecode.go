@@ -7,6 +7,7 @@ package claudecode
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"embed"
 	"encoding/json"
 	"fmt"
@@ -286,6 +287,8 @@ var hookDirs = map[harness.HookKind]string{
 	harness.HookSessionEnd:   "SessionEnd",
 	harness.HookWaiting:      "Notification",
 	harness.HookToolUse:      "PostToolUse",
+
+	harness.HookPermissionRequest: "PermissionRequest",
 }
 
 // hookScriptName is the file that [claudeCode.HookScript] writes its content
@@ -390,8 +393,16 @@ var startReasons = map[string]harness.StartReason{
 // same way, on the same reasoning: unrecognized is not known to need a human.
 const notificationTypeNeedsHuman = "permission_prompt"
 
+// dialogWaitKinds names the tools whose PermissionRequest opens a dialog that
+// is not a permission prompt.
+var dialogWaitKinds = map[string]harness.WaitKind{
+	"ExitPlanMode":    harness.WaitPlan,
+	"AskUserQuestion": harness.WaitQuestion,
+}
+
 // ParseHook decodes the JSON that Claude Code's SessionStart, UserPromptSubmit,
-// PostToolUse, Stop, SessionEnd or Notification hook gives on standard input.
+// PostToolUse, Stop, SessionEnd, Notification or PermissionRequest hook gives
+// on standard input.
 //
 // For [harness.HookSessionStart], StartReason comes from the hook input's
 // own source field, through [startReasons]; a source ParseHook does not
@@ -402,6 +413,11 @@ const notificationTypeNeedsHuman = "permission_prompt"
 // own prompt field, cut by [harness.FirstLine].
 //
 // For [harness.HookToolUse], ToolName is the hook input's own tool_name field.
+//
+// For [harness.HookPermissionRequest], ToolName is the same field, and
+// WaitKind is [harness.WaitPlan] for ExitPlanMode, [harness.WaitQuestion] for
+// AskUserQuestion and [harness.WaitPermission] for any other tool. An input
+// with no tool_name leaves WaitKind empty.
 //
 // For [harness.HookStop], the last assistant message comes from the hook
 // input's own last_assistant_message field, confirmed present by capturing a
@@ -429,6 +445,11 @@ func (claudeCode) ParseHook(kind harness.HookKind, stdin []byte) (harness.HookDa
 		data.Prompt = harness.FirstLine(in.Prompt)
 	case harness.HookToolUse:
 		data.ToolName = in.ToolName
+	case harness.HookPermissionRequest:
+		data.ToolName = in.ToolName
+		if in.ToolName != "" {
+			data.WaitKind = cmp.Or(dialogWaitKinds[in.ToolName], harness.WaitPermission)
+		}
 	case harness.HookStop:
 		data.MessageTail = in.LastAssistantMessage
 		if data.MessageTail == "" && in.TranscriptPath != "" {

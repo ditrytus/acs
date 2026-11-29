@@ -43,14 +43,15 @@ type Arg struct {
 	Literal bool
 }
 
-// A HookKind names one of the six moments that `acs hook` handles: a session
-// starting, a turn starting, a turn finishing, a session ending, a session
-// waiting for a human in its own window, or a session using a tool. The
-// engine defines what each one means and what it writes; a harness maps its
-// own hook events onto them.
+// A HookKind names one of the seven moments that `acs hook` handles: a
+// session starting, a turn starting, a turn finishing, a session ending, a
+// session waiting for a human in its own window, a session using a tool, or a
+// session opening a dialog that asks a human about a tool call. The engine
+// defines what each one means and what it writes; a harness maps its own hook
+// events onto them.
 type HookKind string
 
-// The six hook kinds that `acs hook` accepts.
+// The seven hook kinds that `acs hook` accepts.
 const (
 	HookSessionStart HookKind = "session-start"
 	HookTurnStart    HookKind = "turn-start"
@@ -58,6 +59,19 @@ const (
 	HookSessionEnd   HookKind = "session-end"
 	HookWaiting      HookKind = "waiting"
 	HookToolUse      HookKind = "tool-use"
+
+	HookPermissionRequest HookKind = "permission-request"
+)
+
+// A WaitKind names what a session waits for when a dialog opens in its own
+// window, in the engine's own vocabulary.
+type WaitKind string
+
+// The kinds of wait that a [HookPermissionRequest] hook reports.
+const (
+	WaitPermission WaitKind = "permission" // a permission to use a tool
+	WaitPlan       WaitKind = "plan"       // the approval of a plan
+	WaitQuestion   WaitKind = "question"   // an answer to the session's own question
 )
 
 // PromptMax is the most characters of a turn's prompt that [HookData.Prompt]
@@ -76,18 +90,21 @@ func FirstLine(prompt string) string {
 	return line
 }
 
-// HookKinds returns the six hook kinds, in the order that `acs hooks
+// HookKinds returns the seven hook kinds, in the order that `acs hooks
 // install` uses.
 func HookKinds() []HookKind {
-	return []HookKind{HookSessionStart, HookTurnStart, HookStop, HookSessionEnd, HookWaiting, HookToolUse}
+	return []HookKind{HookSessionStart, HookTurnStart, HookStop, HookSessionEnd, HookWaiting, HookToolUse, HookPermissionRequest}
 }
 
 // HookData is what the engine needs from one hook invocation, decoded from a
 // harness's own hook input. Reason is set only for [HookSessionEnd];
 // MessageTail only for [HookStop]; Prompt only for [HookTurnStart], as the
 // first line of the prompt that began the turn, at most [PromptMax]
-// characters. ToolName is set only for [HookToolUse], as the harness's own
-// name for the tool that the session used. WaitMessage is set only for [HookWaiting],
+// characters. ToolName is set only for [HookToolUse] and
+// [HookPermissionRequest], as the harness's own name for the tool that the
+// session used or asks about. WaitKind is set only for
+// [HookPermissionRequest]: an empty WaitKind tells the engine to record
+// nothing. WaitMessage is set only for [HookWaiting],
 // and only when the harness's own notification means that the session needs
 // a human: an empty WaitMessage tells the engine to record nothing, because
 // the harness classified the notification as not that. StartReason is set
@@ -103,6 +120,7 @@ type HookData struct {
 	Prompt      string
 	ToolName    string
 	WaitMessage string
+	WaitKind    WaitKind
 	StartReason StartReason
 }
 

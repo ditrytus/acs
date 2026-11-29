@@ -1556,9 +1556,10 @@ function renderChip(task, status, opts = {}) {
 
 // sessionLineText is the wording one session's own line reads, on the chip
 // and in the task tab alike: "<agent> · <state>", and " ×N" after it for a
-// line that groups N sessions.
-function sessionLineText(line) {
-  const text = `${line.agent} · ${SESSION_LABEL[line.state] || line.state}`;
+// line that groups N sessions. waits, when given, takes the place of the
+// state: the words for what the session waits for.
+function sessionLineText(line, waits) {
+  const text = `${line.agent} · ${waits || SESSION_LABEL[line.state] || line.state}`;
   return line.count ? `${text} \u00d7${line.count}` : text;
 }
 
@@ -2828,9 +2829,10 @@ function renderTaskSessions(taskID, sessions, stale, owner) {
     const row = document.createElement("div");
     row.className = "session-row";
     if (s.session_id) row.dataset.sessionId = s.session_id;
-    row.appendChild(document.createTextNode(sessionLineText(line)));
+    const waits = withMarks ? s.waits : "";
+    row.appendChild(document.createTextNode(sessionLineText(line, waits)));
     if (withMarks) appendSessionMarks(row, line);
-    if (s.message) row.appendChild(document.createTextNode(` \u2014 ${s.message}`));
+    if (s.message && !waits) row.appendChild(document.createTextNode(` \u2014 ${s.message}`));
     return row;
   };
   for (const line of lines) {
@@ -3051,9 +3053,9 @@ function renderNeedsYouNow() {
       const detail = document.createElement("div");
       detail.className = "needs-item-detail";
       detail.appendChild(
-        document.createTextNode(`${w.agent} waits in its own window, since ${formatSince(w.since)} ago`)
+        document.createTextNode(`${w.agent} ${w.waits || "waits"} in its own window, since ${formatSince(w.since)} ago`)
       );
-      if (w.message) {
+      if (w.message && !w.waits) {
         detail.appendChild(document.createTextNode(": "));
         detail.appendChild(htmlEl("div", w.message_html, "md"));
       }
