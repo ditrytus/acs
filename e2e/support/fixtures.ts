@@ -16,6 +16,9 @@ export interface World {
   grouping: GroupingPage;
   filter: FilterPage;
   dashboardUrl: () => Promise<string>;
+  // restartDashboard stops the dashboard and serves the project again at the
+  // same address.
+  restartDashboard: () => Promise<void>;
   tasks: Map<string, string>;
   // current is the id of the task that "the task" names: the last one a
   // step made or noted.
@@ -47,6 +50,11 @@ export const test = base.extend<{ world: World }>({
       dashboardUrl: async () => {
         for (const work of queued.splice(0)) await work();
         return (url ??= await project.startDashboard());
+      },
+      restartDashboard: async () => {
+        const port = Number(new URL(await world.dashboardUrl()).port);
+        await project.stopDashboard();
+        url = await project.startDashboard(port);
       },
       later: async (work) => {
         if (url === undefined) queued.push(work);

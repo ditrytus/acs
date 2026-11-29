@@ -283,6 +283,16 @@ type taskListItem struct {
 	Column string `json:"column"`
 }
 
+// A taskChanges is the response of `GET /api/tasks?since=N`. Full says that
+// Tasks is the whole list, which replaces what the client has. Else Tasks
+// holds the entries that changed since N, and Gone the IDs of the changed
+// tasks that the query's filters leave out.
+type taskChanges struct {
+	Full  bool           `json:"full"`
+	Tasks []taskListItem `json:"tasks"`
+	Gone  []string       `json:"gone"`
+}
+
 // A taskDetailView is the response of `GET /api/tasks/{id}` and of every
 // write endpoint that returns a task: a [board.TaskView] plus its body
 // rendered as safe HTML for the task tab, split at its own leading "For the

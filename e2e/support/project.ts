@@ -567,16 +567,17 @@ export class Project {
     return text.slice(0, text.lastIndexOf('\n')).split('\n').map((line) => JSON.parse(line));
   }
 
-  // startDashboard serves the project on a free port and returns its URL.
-  async startDashboard(): Promise<string> {
-    return this.serve(acsBinary, '--no-reexec');
+  // startDashboard serves the project on port, a free one by default, and
+  // returns its URL.
+  async startDashboard(port?: number): Promise<string> {
+    return this.serve(acsBinary, port, '--no-reexec');
   }
 
   // startRestartingDashboard serves the project from a copy of the binary that
   // belongs to this project, and restarts when that copy changes.
   async startRestartingDashboard(): Promise<string> {
     await copyFile(acsBinary, this.ownBinary);
-    return this.serve(this.ownBinary);
+    return this.serve(this.ownBinary, undefined);
   }
 
   // replaceOwnBinary installs the other build over the project's copy. The
@@ -607,8 +608,8 @@ export class Project {
     return join(this.dir, 'acs-own');
   }
 
-  private async serve(binary: string, ...flags: string[]): Promise<string> {
-    const port = await freePort();
+  private async serve(binary: string, port: number | undefined, ...flags: string[]): Promise<string> {
+    port ??= await freePort();
     const child = spawn(binary, ['-C', this.dir, 'dashboard', '--port', String(port), ...flags], {
       env: this.env(),
       stdio: ['ignore', 'pipe', 'ignore'],
@@ -620,6 +621,14 @@ export class Project {
       child.stdout!.once('data', (chunk: Buffer) => resolve(chunk.toString().trim()));
     });
     return url;
+  }
+
+  async stopDashboard(): Promise<void> {
+    const child = this.dashboardProcess!;
+    child.removeAllListeners('exit');
+    const exited = new Promise((resolve) => child.once('exit', resolve));
+    child.kill();
+    await exited;
   }
 
   async dispose(): Promise<void> {
