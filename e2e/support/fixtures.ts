@@ -1,6 +1,7 @@
 import { test as base, createBdd } from 'playwright-bdd';
 import { DashboardPage, type Point } from './dashboard-page.ts';
 import { DependencyViewPage } from './dependency-view-page.ts';
+import { keepDashboardEvidence } from './evidence.ts';
 import { FilterPage } from './filter-page.ts';
 import { GroupingPage } from './grouping-page.ts';
 import { NextPage } from './next-page.ts';
@@ -38,7 +39,7 @@ export interface World {
 }
 
 export const test = base.extend<{ world: World }>({
-  world: async ({ page }, use) => {
+  world: async ({ page }, use, testInfo) => {
     const project = await Project.create();
     let url: string | undefined;
     const queued: (() => Promise<void>)[] = [];
@@ -72,6 +73,10 @@ export const test = base.extend<{ world: World }>({
       noted: new Map(),
     };
     await use(world);
+    // Before the dashboard stops: afterwards the page says that it lost it.
+    if (project.dashboardStarted && testInfo.status !== testInfo.expectedStatus) {
+      await keepDashboardEvidence(testInfo, page, project);
+    }
     await world.dashboard.dispose();
     await project.dispose();
   },
