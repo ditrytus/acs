@@ -146,6 +146,14 @@ func TestHubChecksTheSessionsOfAReplacedLog(t *testing.T) {
 // death is a change of the task, with no event of it.
 func TestSinceHoldsATaskWhoseSessionProcessDied(t *testing.T) {
 	p, _, id := fixture(t)
+	s0, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := s0.Order[0]
+	if other == id {
+		t.Fatalf("the fixture's first task is the one under test")
+	}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -172,4 +180,14 @@ func TestSinceHoldsATaskWhoseSessionProcessDied(t *testing.T) {
 		t.Errorf("the task does not say its process is gone: %s", got)
 	}
 	reader.checkMatchesFull(t, s, "after the death")
+
+	// A read past a later event has sent the death, so the next one does
+	// not hold the task.
+	if err := p.NoteTask(board.Actor{Name: "human"}, other, "moves the sequence on"); err != nil {
+		t.Fatal(err)
+	}
+	reader.poll(t, s)
+	if got := reader.poll(t, s).ids(t); slices.Contains(got, id) {
+		t.Errorf("changed tasks once a later read sent the death = %v, want %s not among them", got, id)
+	}
 }
