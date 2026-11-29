@@ -25,6 +25,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/ditrytus/acs/internal/board"
 	_ "github.com/ditrytus/acs/internal/harness/claudecode" // registers the default harness
 )
 
@@ -108,6 +109,10 @@ func run(args []string) int {
 	return runCommand(dir, args)
 }
 
+// longRunning names the commands that read the log and the profile again
+// each time they need them: they run for a long time.
+var longRunning = map[string]bool{"dashboard": true, "wait": true}
+
 // versionNoticeExcluded names the commands [runCommand] never prints the
 // version notice after, because they already tell the caller what it would
 // say.
@@ -124,6 +129,8 @@ var versionNoticeExcluded = map[string]bool{"version": true, "adopt": true}
 func runCommand(dir string, args []string) int {
 	for _, c := range commands {
 		if c.name == args[0] {
+			commandProject.loaded, commandProject.keepsState = nil, !longRunning[c.name]
+			defer func() { commandProject.loaded, commandProject.keepsState = nil, false }()
 			err := c.run(dir, args[1:])
 			code, message := exitCode(err)
 			if message {
@@ -149,7 +156,7 @@ func runCommand(dir string, args []string) int {
 // changes the command that just ran: a project dir does not load, or the
 // check itself errors, means it silently prints nothing.
 func printStalePromptNotice(dir string) {
-	p, err := load(dir)
+	p, err := noticeProject(dir)
 	if err != nil {
 		return
 	}
@@ -165,7 +172,7 @@ func printStalePromptNotice(dir string) {
 // project adopted. It never fails or changes the command that just ran: a
 // project dir does not load means it silently prints nothing.
 func printVersionNotice(dir string) {
-	p, err := load(dir)
+	p, err := noticeProject(dir)
 	if err != nil {
 		return
 	}
@@ -173,6 +180,15 @@ func printVersionNotice(dir string) {
 	if notice.Message != "" {
 		fmt.Fprintln(os.Stderr, notice.Message)
 	}
+}
+
+// noticeProject returns the project that the command loaded, or loads the
+// one at dir if the command loaded none that a notice can use.
+func noticeProject(dir string) (*board.Project, error) {
+	if p := commandProject.loaded; p != nil {
+		return p, nil
+	}
+	return load(dir)
 }
 
 // exitCode returns the process exit code for the error that a command

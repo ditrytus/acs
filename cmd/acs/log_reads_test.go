@@ -29,7 +29,8 @@ workflows:
 `
 
 // logReadsProject makes a project in a git repository that keeps local
-// checkpoints, with task T-1 in progress, and returns its root.
+// checkpoints, with task T-1 in progress and a live developer session, and
+// returns its root.
 func logReadsProject(t *testing.T) string {
 	t.Helper()
 	clearHookEnv(t)
@@ -59,6 +60,10 @@ func logReadsProject(t *testing.T) string {
 		t.Fatal(err)
 	}
 	if _, err := p.MoveTask(board.Actor{Name: "coordinator"}, board.Move{ID: task.ID, To: "in-progress"}); err != nil {
+		t.Fatal(err)
+	}
+	s := stateOf(t, root)
+	if _, err := p.Spawn(t.Context(), board.Actor{Name: "developer"}, board.NewNoneBackend(), s.Tasks[task.ID], t.TempDir(), "", false); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("ACS_BOARD", root)
@@ -122,8 +127,8 @@ func TestAWriteWithNoCheckpointDecodesTheLogOnce(t *testing.T) {
 	open := s.Tasks["T-1"].OpenAssumptions()
 
 	asHuman(t)
-	check("ack", "T-1", seqArg(open[0].Seq))
-	check("reject", "T-1", seqArg(open[1].Seq), "no")
+	check("ack", "T-1", strconv.Itoa(open[0].Seq))
+	check("reject", "T-1", strconv.Itoa(open[1].Seq), "no")
 }
 
 func TestAWriteWithACheckpointDecodesTheLogAFixedNumberOfTimes(t *testing.T) {
@@ -147,6 +152,7 @@ func TestAWriteWithACheckpointDecodesTheLogAFixedNumberOfTimes(t *testing.T) {
 	check(3, "move", "T-1", "done")
 }
 
+// stateOf returns the state of the board at root.
 func stateOf(t *testing.T, root string) *board.State {
 	t.Helper()
 	p, err := board.Load(root)
@@ -159,5 +165,3 @@ func stateOf(t *testing.T, root string) *board.State {
 	}
 	return s
 }
-
-func seqArg(seq int) string { return strconv.Itoa(seq) }

@@ -1017,14 +1017,14 @@ func (p *Project) confirmDelivery(b Backend, ref string, place Place, agent, sub
 // lastSeq returns the sequence number of the log's last event, 0 for an
 // empty log.
 func (p *Project) lastSeq() (int, error) {
-	events, err := p.Log.ReadAll()
+	s, err := p.State()
 	if err != nil {
-		return 0, p.explain(err)
+		return 0, err
 	}
-	if len(events) == 0 {
+	if len(s.Events) == 0 {
 		return 0, nil
 	}
-	return events[len(events)-1].Seq(), nil
+	return s.Events[len(s.Events)-1].Seq(), nil
 }
 
 // awaitPrompt polls the log for up to timeout for a session.turn-started or

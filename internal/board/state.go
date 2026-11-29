@@ -897,17 +897,23 @@ func Fold(events []eventlog.Event) (*State, error) {
 // [Project.transactTimeout] call it on every event a write builds, right
 // before the log would otherwise hold it.
 //
-// s is spent by the check: apply mutates it, and by design nothing reads it
-// again afterward in the same transaction.
-func checkAppend(s *State, added []eventlog.Event) ([]eventlog.Event, error) {
-	base := len(s.Events)
-	for i, e := range added {
-		e.Sequence = eventlog.FormatSeq(base + i + 1)
+// The events carry the time and the sequence that the log gives them. On
+// success, s is the state that [Project.State] would return after the write.
+func (p *Project) checkAppend(s *State, added []eventlog.Event) error {
+	for _, e := range added {
 		if err := s.apply(e); err != nil {
-			return nil, &FoldError{Seq: base + i + 1, Type: e.ShortType(), Err: err}
+			return &FoldError{Seq: e.Seq(), Type: e.ShortType(), Err: err}
+		}
+		s.Events = append(s.Events, e)
+	}
+	for _, e := range added {
+		if t := s.Tasks[e.Subject]; t != nil {
+			if w := p.Profile.Workflows[t.Workflow]; w != nil {
+				ownSpawnStatuses(t, w)
+			}
 		}
 	}
-	return added, nil
+	return nil
 }
 
 func (s *State) apply(e eventlog.Event) error {

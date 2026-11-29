@@ -178,7 +178,7 @@ func (l *Log) Create() error {
 // Transact waits as long as it takes to get the exclusive lock. A caller
 // that must not wait forever, such as a hook, uses [Log.TransactTimeout].
 func (l *Log) Transact(fn func(events []Event) ([]Event, error)) ([]Event, error) {
-	return l.transact(0, fn)
+	return l.transact(0, fn, Observer{})
 }
 
 // ErrLockTimeout means that a writer could not get the log's exclusive lock
@@ -191,12 +191,52 @@ var ErrLockTimeout = errors.New("timed out waiting for the log lock")
 // timeout, instead of waiting for as long as it takes. A hook must never
 // hang the session that runs it because a different writer is slow.
 func (l *Log) TransactTimeout(timeout time.Duration, fn func(events []Event) ([]Event, error)) ([]Event, error) {
-	return l.transact(timeout, fn)
+	return l.transact(timeout, fn, Observer{})
 }
 
-// transact implements [Log.Transact] and [Log.TransactTimeout]. A timeout of
-// zero or less waits with no limit.
-func (l *Log) transact(timeout time.Duration, fn func(events []Event) ([]Event, error)) ([]Event, error) {
+// An Observer follows one write of [Log.TransactObserved]. The log calls
+// each function that is set while it holds the exclusive lock.
+type Observer struct {
+	// Stamped gets the new events as the log will hold them, before the
+	// write. If it returns an error, the log writes nothing.
+	Stamped func(added []Event) error
+	// Done gets the version of the file after a successful transaction,
+	// also one that appended nothing.
+	Done func(v Version)
+}
+
+// TransactObserved behaves like [Log.TransactTimeout], and tells o about the
+// write. A timeout of zero or less waits with no limit.
+func (l *Log) TransactObserved(timeout time.Duration, fn func(events []Event) ([]Event, error), o Observer) ([]Event, error) {
+	return l.transact(timeout, fn, o)
+}
+
+// A Version identifies the content of a log file. Two equal versions of one
+// log mean that no event was added between them.
+type Version struct {
+	size, modified int64
+}
+
+// Version returns the version of the log file now. It does not lock or read
+// the file.
+func (l *Log) Version() (Version, error) {
+	info, err := os.Stat(l.path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return Version{}, fmt.Errorf("%s: %w", l.path, ErrNoLog)
+	}
+	if err != nil {
+		return Version{}, err
+	}
+	return versionOf(info), nil
+}
+
+func versionOf(info fs.FileInfo) Version {
+	return Version{size: info.Size(), modified: info.ModTime().UnixNano()}
+}
+
+// transact implements each exported transaction. A timeout of zero or less
+// waits with no limit.
+func (l *Log) transact(timeout time.Duration, fn func(events []Event) ([]Event, error), o Observer) ([]Event, error) {
 	f, err := os.OpenFile(l.path, os.O_RDWR|os.O_APPEND, 0)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, fmt.Errorf("%s: %w", l.path, ErrNoLog)
@@ -218,12 +258,16 @@ func (l *Log) transact(timeout time.Duration, fn func(events []Event) ([]Event, 
 		return nil, err
 	}
 	added, err := fn(events)
-	if err != nil || len(added) == 0 {
+	if err != nil {
 		return nil, err
+	}
+	if len(added) == 0 {
+		done(f, o)
+		return nil, nil
 	}
 
 	var buf bytes.Buffer
-	now := l.Now().UTC()
+	now := l.Now().UTC().Round(0)
 	for i := range added {
 		e := &added[i]
 		e.SpecVersion = SpecVersion
@@ -236,6 +280,11 @@ func (l *Log) transact(timeout time.Duration, fn func(events []Event) ([]Event, 
 		}
 		buf.Write(line)
 		buf.WriteByte('\n')
+	}
+	if o.Stamped != nil {
+		if err := o.Stamped(added); err != nil {
+			return nil, err
+		}
 	}
 	info, err := f.Stat()
 	if err != nil {
@@ -252,7 +301,19 @@ func (l *Log) transact(timeout time.Duration, fn func(events []Event) ([]Event, 
 		_ = f.Truncate(info.Size())
 		return nil, err
 	}
+	done(f, o)
 	return added, nil
+}
+
+// done gives o the version of f. With no version, o learns nothing, and the
+// caller reads the log again.
+func done(f *os.File, o Observer) {
+	if o.Done == nil {
+		return
+	}
+	if info, err := f.Stat(); err == nil {
+		o.Done(versionOf(info))
+	}
 }
 
 // lockRetryInterval is how often [Log.lockExclusive] retries a non-blocking

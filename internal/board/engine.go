@@ -21,8 +21,32 @@ import (
 // the feature, because a skipped check looks the same as a correct check.
 var ErrNotImplemented = errors.New("not implemented yet")
 
-// State returns the current state of the project.
+// State returns the current state of the project. After [Project.KeepState],
+// it reads the log again only if the log changed since the state that the
+// project kept.
 func (p *Project) State() (*State, error) {
+	if p.kept == nil {
+		return p.read()
+	}
+	// The version comes before the read, so an event added between the two
+	// makes the kept state out of date, never wrongly current.
+	v, err := p.Log.Version()
+	if err != nil {
+		return nil, p.explain(err)
+	}
+	if s := p.kept.current(v); s != nil {
+		return s, nil
+	}
+	s, err := p.read()
+	if err != nil {
+		return nil, err
+	}
+	p.kept.set(s, v)
+	return s, nil
+}
+
+// read returns the state of the whole log as it is now.
+func (p *Project) read() (*State, error) {
 	events, err := p.Log.ReadAll()
 	if err != nil {
 		return nil, p.explain(err)
@@ -101,46 +125,37 @@ func (p *Project) explain(err error) error {
 	return err
 }
 
-// transact wraps [Log.Transact]: it folds the log itself with [Project.fold]
-// and calls fn with the resulting state, so fn does not fold the same
-// events again. Once fn returns the events to append, transact applies each
-// of them, in order, to that same state — the same check [Fold] would make
-// once BOARD.log held the line, run before the line exists — and refuses to
-// write anything that does not agree with it. This is the one place that
-// guarantee lives: every write in this package goes through transact or
-// [Project.transactTimeout], so no acs command can put a line into the log
-// that the same binary's fold would refuse. It is also the one place
-// [Project.checkLiveBoard] runs, ahead of the fold, so a development build
-// refuses the write before it even reads the log.
+// transact wraps [eventlog.Log.Transact]: it folds the log itself with
+// [Project.fold] and calls fn with the resulting state, so fn does not fold
+// the same events again. Once fn returns the events to append, transact
+// applies each of them, in order, to that same state — the same check [Fold]
+// would make once BOARD.log held the line, run before the line exists — and
+// refuses to write anything that does not agree with it. This is the one
+// place that guarantee lives: every write in this package goes through
+// transact or [Project.transactTimeout], so no acs command can put a line
+// into the log that the same binary's fold would refuse. It is also the one
+// place [Project.checkLiveBoard] runs, ahead of the fold, so a development
+// build refuses the write before it even reads the log.
+//
+// After [Project.KeepState], the state with the appended events is the state
+// that the project keeps.
 func (p *Project) transact(fn func(s *State) ([]eventlog.Event, error)) ([]eventlog.Event, error) {
-	if err := p.checkLiveBoard(); err != nil {
-		return nil, err
-	}
-	return p.Log.Transact(func(events []eventlog.Event) ([]eventlog.Event, error) {
-		s, err := p.fold(events)
-		if err != nil {
-			return nil, err
-		}
-		added, err := fn(s)
-		if err != nil || len(added) == 0 {
-			return added, err
-		}
-		stampWorkflow(s, added)
-		return checkAppend(s, added)
-	})
+	return p.transactTimeout(0, fn)
 }
 
 // transactTimeout behaves like [Project.transact], but gives up with
 // [eventlog.ErrLockTimeout] instead of waiting forever for the log's
 // exclusive lock: [Project.RecordHook] and [Project.RecordUnwatched] use it,
-// so a slow writer elsewhere cannot hang the session a hook runs in.
+// so a slow writer elsewhere cannot hang the session a hook runs in. A
+// timeout of zero or less waits with no limit.
 func (p *Project) transactTimeout(timeout time.Duration, fn func(s *State) ([]eventlog.Event, error)) ([]eventlog.Event, error) {
 	if err := p.checkLiveBoard(); err != nil {
 		return nil, err
 	}
-	return p.Log.TransactTimeout(timeout, func(events []eventlog.Event) ([]eventlog.Event, error) {
-		s, err := p.fold(events)
-		if err != nil {
+	var s *State
+	return p.Log.TransactObserved(timeout, func(events []eventlog.Event) ([]eventlog.Event, error) {
+		var err error
+		if s, err = p.fold(events); err != nil {
 			return nil, err
 		}
 		added, err := fn(s)
@@ -148,7 +163,14 @@ func (p *Project) transactTimeout(timeout time.Duration, fn func(s *State) ([]ev
 			return added, err
 		}
 		stampWorkflow(s, added)
-		return checkAppend(s, added)
+		return added, nil
+	}, eventlog.Observer{
+		Stamped: func(added []eventlog.Event) error { return p.checkAppend(s, added) },
+		Done: func(v eventlog.Version) {
+			if p.kept != nil {
+				p.kept.set(s, v)
+			}
+		},
 	})
 }
 
@@ -267,7 +289,7 @@ func (p *Project) CreateTask(a Actor, nt NewTask) (*Task, error) {
 	if err != nil {
 		return nil, p.explain(err)
 	}
-	s, err := p.State()
+	s, err := p.latest()
 	if err != nil {
 		return nil, err
 	}
@@ -454,7 +476,7 @@ func (p *Project) MoveTask(a Actor, m Move) (*Task, error) {
 	if p.leavesOwner(w, t.Status, m.To) {
 		p.runDeferredReturns()
 	}
-	s, err = p.State()
+	s, err = p.latest()
 	if err != nil {
 		return nil, err
 	}
@@ -848,7 +870,7 @@ func (p *Project) EditTask(a Actor, e Edit) (*Task, error) {
 	if err != nil {
 		return nil, p.explain(err)
 	}
-	s, err := p.State()
+	s, err := p.latest()
 	if err != nil {
 		return nil, err
 	}
@@ -1152,7 +1174,7 @@ func (p *Project) AskTask(a Actor, ak Ask) (*Task, error) {
 		return nil, p.explain(err)
 	}
 	p.runDeferredReturns()
-	s, err := p.State()
+	s, err := p.latest()
 	if err != nil {
 		return nil, err
 	}
@@ -1275,7 +1297,7 @@ func (p *Project) AnswerTask(a Actor, ans Answer) (*Task, error) {
 	if actionErr != nil {
 		return nil, actionErr
 	}
-	s, err = p.State()
+	s, err = p.latest()
 	if err != nil {
 		return nil, err
 	}
@@ -1306,7 +1328,7 @@ func (p *Project) deferReturn(a Actor, t *Task, text string, question int, limit
 	if err != nil {
 		return nil, p.explain(err)
 	}
-	s, err := p.State()
+	s, err := p.latest()
 	if err != nil {
 		return nil, err
 	}

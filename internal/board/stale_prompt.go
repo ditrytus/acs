@@ -219,7 +219,7 @@ func (p *Project) CheckStalePrompt(getenv func(string) string, now time.Time) St
 		return StalePromptNotice{}
 	}
 
-	s, err := p.State()
+	s, err := p.latest()
 	if err != nil {
 		return StalePromptNotice{}
 	}

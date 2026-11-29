@@ -243,6 +243,9 @@ type Project struct {
 	// found and could not wake.
 	OnWakeFailed func(WakeFailure)
 
+	// kept is nil until [Project.KeepState].
+	kept *keptState
+
 	// checkTimeout overrides [defaultCheckTimeout] for a check validator's
 	// command. Zero keeps the default; tests set it to run a short time
 	// limit.
