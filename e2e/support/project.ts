@@ -233,6 +233,18 @@ export class Project {
     await writeFile(file, text.replace(from, to));
   }
 
+  // addProposedStatus gives the delivery workflow a status the human owns,
+  // with a move back to draft that needs a note.
+  async addProposedStatus(): Promise<void> {
+    const draft = 'draft:             {category: todo,   owner: human,  needs: "Shape it."}';
+    await this.replaceInProfile(draft, `${draft}\n      proposed:          {category: todo,   owner: human,  needs: "Agree or send back."}`);
+    const release = 'release:    {from: draft, to: new, restrict: human}';
+    await this.replaceInProfile(
+      release,
+      `${release}\n      propose:    {from: draft, to: proposed, restrict: human}\n      send-back-proposal: {from: proposed, to: draft, restrict: human}`,
+    );
+  }
+
   // validateHandOver makes the hand-over of the delivery workflow validate
   // with the given validator.
   async validateHandOver(validator: string): Promise<void> {

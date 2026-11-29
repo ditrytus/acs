@@ -160,6 +160,31 @@ Feature: The task tab
     Then the note box of "Second" is empty
     And the note box of "First" still holds "remember" when its tab is opened again
 
+  Scenario: a note typed for one task's move does not open in another task's move
+    Given a task "First" in proposed and a task "Second" in proposed
+    And the dashboard is open
+    And the human has the tab of "Second" open
+    When the human opens the note box of the move that sends "First" back, under Needs you, and types "wrong scope"
+    And the human opens the tab of "Second" and presses the move that sends it back
+    Then the note box of that move is empty
+
+  Scenario: a note typed for a move is still there when the human comes back to it
+    Given a task "First" in proposed and a task "Second" in proposed
+    And the dashboard is open
+    And the human has the tab of "Second" open
+    When the human opens the note box of the move that sends "First" back, under Needs you, and types "wrong scope"
+    And the human opens the tab of "Second" and presses the move that sends it back
+    And the human opens the note box of the move that sends "First" back again
+    Then that note box holds "wrong scope"
+
+  Scenario: a sent move takes its own note and no other
+    Given a task "First" in proposed and a task "Second" in proposed
+    And the dashboard is open
+    When the human types "wrong scope" for the move that sends "First" back, and "too large" for the move that sends "Second" back
+    And the human sends the move of "Second"
+    Then "Second" is in draft with the note "too large"
+    And the note box of the move that sends "First" back still holds "wrong scope"
+
   Scenario: an unsent answer does not reach the next question of the same task
     Given a task "First" that asks the human a question
     And the dashboard is open

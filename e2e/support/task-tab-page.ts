@@ -143,6 +143,10 @@ export class TaskTabPage {
     await this.moveRow(name).locator('.note-box textarea').fill(text);
   }
 
+  noteBoxOfMove(name: string): Locator {
+    return this.moveRow(name).locator('.note-box textarea');
+  }
+
   async expectNoteBoxUnder(name: string): Promise<void> {
     await expect(this.moveRow(name).locator('.note-box')).toBeVisible();
   }

@@ -257,6 +257,28 @@ export class DashboardPage extends LivePage {
     await this.page.keyboard.press(key);
   }
 
+  private needsYouTaskItem(taskId: string): Locator {
+    return this.page.locator('#needs-you-content .task-item', {
+      has: this.page.locator('.needs-task-link', { hasText: new RegExp(`${taskId} `) }),
+    });
+  }
+
+  async pressNeedsYouMove(taskId: string, move: string): Promise<void> {
+    await this.needsYouTaskItem(taskId).getByRole('button', { name: move, exact: true }).click();
+  }
+
+  needsYouNoteBox(taskId: string): Locator {
+    return this.needsYouTaskItem(taskId).locator('.note-box textarea');
+  }
+
+  async sendNeedsYouNote(taskId: string): Promise<void> {
+    await this.needsYouTaskItem(taskId).locator('.note-box').getByRole('button', { name: 'send', exact: true }).click();
+  }
+
+  async clickTaskTabOf(taskId: string): Promise<void> {
+    await this.tabStrip.locator('.right-tab', { hasText: taskId }).click();
+  }
+
   private needsYouQuestion(taskId: string): Locator {
     return this.page.locator('#needs-you-content .question-item', {
       has: this.page.locator('.needs-task-link', { hasText: new RegExp(`${taskId}$`) }),
