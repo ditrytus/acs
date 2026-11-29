@@ -70,3 +70,9 @@ Feature: a limit over a set of statuses
     And a task "First" that asked a question from in-development
     When the human asks for the limits
     Then the limit holds 0 of 2 tasks
+
+  Scenario: the coordinator's rules except a full limit from what it shows the human
+    Given a profile with a limit
+    When the human prints the prompt of the coordinator
+    Then the prompt says to show the human the error of a refused move
+    And the prompt excepts a move that a full limit refuses

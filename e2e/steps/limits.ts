@@ -7,6 +7,7 @@ import { supportDir } from '../support/paths.ts';
 import type { CliOutcome } from '../support/project.ts';
 
 const polls = new WeakMap<World, CliOutcome>();
+const prompts = new WeakMap<World, string>();
 
 const id = (world: World, title: string) => world.tasks.get(title)!;
 
@@ -140,4 +141,23 @@ Then('the header\'s limit lists {string}', async ({ world }, title: string) => {
 
 Then('the header\'s limit lists {string} and {string}', async ({ world }, first: string, second: string) => {
   await world.dashboard.expectLimitTasks('in-flight', [id(world, first), id(world, second)]);
+});
+
+Given('a profile with a limit', async ({ world }) => {
+  expect(await readFile(join(world.project.dir, 'profile.yaml'), 'utf8')).toMatch(/^limits:$/m);
+});
+
+When('the human prints the prompt of the coordinator', async ({ world }) => {
+  const { stdout } = await world.project.acs('prompt', '--role', 'coordinator');
+  prompts.set(world, stdout.replace(/\s+/g, ' '));
+});
+
+Then('the prompt says to show the human the error of a refused move', async ({ world }) => {
+  expect(prompts.get(world)).toContain('If a move you tried is refused, show the human the exact error text.');
+});
+
+Then('the prompt excepts a move that a full limit refuses', async ({ world }) => {
+  expect(prompts.get(world)).toContain(
+    'The exception is a move that a full limit refuses: the task waits, and you move it when the limit has room.',
+  );
 });
