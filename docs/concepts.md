@@ -300,12 +300,12 @@ The engine runs the deferred returns itself, in the order of their
 deferral. It does this in each `acs poll` run and after `acs ask`. It
 also does this after a move that leaves the set of a limit. Each return
 runs the `agent.spawn` of its status. A return that a limit refuses stays
-deferred. Each later return that enters the same full limit stays
-deferred too. The `task.answered` event of the return carries a note that
-names the deferral. A session that waits keeps its window: a limit counts
-tasks, not sessions. If a change of the profile removes each limit of a
-deferred return, `acs show` says "returns to STATUS at the next acs
-poll".
+deferred. A later return also stays deferred if it enters a limit that
+refused an earlier one. The `task.answered` event of the return carries a
+note that names the deferral. A session that waits keeps its window: a
+limit counts tasks, not sessions. If a change of the profile removes each
+limit of a deferred return, `acs show` says "returns to STATUS at the
+next acs poll".
 
 **The poll rule.** A triggered move is not an error of `acs poll` when
 limits are its only refusal and one of them is a named limit. The run

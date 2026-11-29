@@ -930,8 +930,8 @@ $ acs poll
 ```
 
 With nothing to move, `acs poll` prints nothing and exits 0. A triggered
-move that only limits refuse, a named limit among them, is not an error: see [Work-in-progress
-limits](concepts.md#work-in-progress-limits).
+move that only limits refuse, a named limit among them, is not an error:
+see [Work-in-progress limits](concepts.md#work-in-progress-limits).
 
 ## `acs workflow`
 

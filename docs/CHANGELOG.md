@@ -10,7 +10,7 @@ changed.
 
 ## PLACEHOLDER_VERSION (2026-11-29) — ACS-327: a limit over a named set of statuses
 
-Added: a limit over a named set of statuses (`limits:` in the profile). A move into the set is refused when the set is full; a move inside it never is. A human's move is never refused.
+Added: a limit over a named set of statuses (`limits:` in the profile). A move into the set is refused when the set is full; a move inside it never is. A human's move is never refused. A refused return from an interrupt is deferred. A triggered move that only limits refuse, a named limit among them, is not an error of `acs poll`; a later run makes it, and `acs show` names the full limit under its transition.
 
 Fixed: when one task finishes, the returns of the tasks that wait on it no longer share one free slot.
 

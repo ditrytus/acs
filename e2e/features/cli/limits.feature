@@ -44,3 +44,9 @@ Feature: a limit over a set of statuses
     When "Second" moves to human-review
     And the board is polled
     Then "First" is in in-development
+
+  Scenario: a triggered move that waits says which limit holds it
+    Given a task "First" in human-review whose trigger for a conflict fires
+    And a task "Second" in in-development
+    When the board is polled
+    Then acs show of "First" says under the conflict transition that the limit in-flight is full

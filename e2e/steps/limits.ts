@@ -71,3 +71,9 @@ Then('{string} is still in human-review, and the poll reports no error', async (
   expect(outcome.code).toBe(0);
   expect(outcome.stderr).toBe('');
 });
+
+Then('acs show of {string} says under the conflict transition that the limit in-flight is full', async ({ world }, title: string) => {
+  const { stdout } = await world.project.acs('show', id(world, title));
+  const conflict = stdout.slice(stdout.indexOf('  conflict:'), stdout.indexOf('  accept:'));
+  expect(conflict).toContain(`limit in-flight is full (1 of 1): ${id(world, 'Second')}`);
+});

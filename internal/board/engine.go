@@ -1578,7 +1578,8 @@ type Option struct {
 // each one the causes that stop actor a at this time. A triggered
 // transition (On set) is always blocked, for every actor: it names the
 // trigger that makes the move, since a poll of that trigger is the only way
-// this move happens, never `acs move` ([Project.selectTransition]). Options
+// this move happens, never `acs move` ([Project.selectTransition]). It also
+// names each full limit that holds the move back. Options
 // also returns the [Project.AskTask] and [Project.AnswerTask] options for
 // that status, which the workflow does not declare as transitions.
 func (p *Project) Options(s *State, t *Task, a Actor) []Option {
@@ -1586,7 +1587,12 @@ func (p *Project) Options(s *State, t *Task, a Actor) []Option {
 	var out []Option
 	for _, tr := range w.From(t.Status) {
 		if tr.On != "" {
-			out = append(out, Option{Transition: tr, Blocked: []string{triggerOnlyReason(tr)}})
+			// A poll makes the move as system, so the limits apply whoever asks.
+			blocked := []string{triggerOnlyReason(tr)}
+			for _, err := range refusals(s, p.full(s, t, tr.To)) {
+				blocked = append(blocked, err.Error())
+			}
+			out = append(out, Option{Transition: tr, Blocked: blocked})
 			continue
 		}
 		o := Option{Transition: tr}
