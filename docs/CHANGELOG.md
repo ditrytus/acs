@@ -14,6 +14,12 @@ Changed: a session that waits for a permission, a plan approval or an answer to 
 
 Adopt: run acs hooks install once on the machine. The harness must also run its hook dispatcher for `PermissionRequest`: register it in the harness settings, as the other events are, if it is not there (the entry is in [Sessions waiting for input](agents.md#sessions-waiting-for-input)).
 
+## PLACEHOLDER_VERSION (2026-11-29) — ACS-319: acs dashboard --url prints the address of the project's dashboard
+
+Added: `acs dashboard --url` prints the address of the project's dashboard and starts nothing.
+
+Adopt: nothing.
+
 ## PLACEHOLDER_VERSION (2026-11-29) — ACS-296: the dashboard's list of tasks can be asked for only what changed since a sequence
 
 Added: the dashboard's list of tasks can be asked for only what changed since a sequence.

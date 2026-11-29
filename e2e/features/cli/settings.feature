@@ -61,3 +61,15 @@ Feature: a project setting reaches scripts and prose
     And the reviewer's note for in-review says "the page under {{setting.wiki}}"
     When the reviewer's prompt is composed
     Then it says "the page under " followed by the home directory and "/notes"
+
+  Scenario: the dashboard's address is printed without starting it
+    Given a fixture project with the e2e profile
+    When the human asks for the dashboard's address
+    Then the command prints one address on the local machine
+    And no dashboard runs for the project
+
+  Scenario: the printed address is the one the dashboard serves
+    Given a fixture project with the e2e profile
+    When the human asks for the dashboard's address
+    And the dashboard is started
+    Then the dashboard answers at the printed address

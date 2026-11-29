@@ -428,11 +428,11 @@ message. `ACS_BACKEND=cmux|terminal|none` overrides the backend, as for
 ## `acs dashboard`
 
 ```
-acs dashboard [--port N] [--open] [--no-reexec]
+acs dashboard [--url] [--port N] [--open] [--no-reexec]
 ```
 
 Serves the project as an HTTP JSON API, plus one live event stream, on
-`127.0.0.1` only. It is for the human, never an agent: it refuses to
+`127.0.0.1` only. The server is for the human, never an agent: it refuses to
 start when `ACS_AGENT` is set, or the shell belongs to a harness
 session. A development build that serves a project whose `acs.yaml`
 carries `fixture: true` does not refuse: a tester runs it from an agent's
@@ -457,6 +457,17 @@ binary under development that changes often.
 
 ```
 $ acs dashboard --port 7900
+http://127.0.0.1:7900
+```
+
+`--url` prints the address of the project's dashboard on one line, and
+ends. It starts no server, and it does not tell whether a dashboard
+runs. The address has the port that the project's name gives, or the
+port of `--port`. An agent can run it. It takes no `--open` and no
+`--no-reexec`.
+
+```
+$ acs dashboard --url --port 7900
 http://127.0.0.1:7900
 ```
 

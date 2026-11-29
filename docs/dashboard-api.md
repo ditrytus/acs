@@ -1,6 +1,6 @@
 # The dashboard API
 
-`acs dashboard [--port N] [--open] [--no-reexec]` starts a small HTTP server for one project. It is for the human only. This page lists the API in full. See [the command reference](command-reference.md#acs-dashboard) for the command itself.
+`acs dashboard [--url] [--port N] [--open] [--no-reexec]` starts a small HTTP server for one project. It is for the human only. With `--url`, the command starts no server and only prints the address. This page lists the API in full. See [the command reference](command-reference.md#acs-dashboard) for the command itself.
 
 `GET /` serves the page. It opens on the [dependency view](#the-dependency-view): the board as one graph of what blocks what. The workflow view is a switch away: the workflow drawn as a layered graph, each task a chip inside its status, live over one event stream. A click on a chip selects it and shows its task tab in the column on the right: the full detail of the task, with every action on it. The column's other tab, "Needs you", lists what wants the human across the whole project. It also gets the human's attention: a count on the tab, a notification, and a panel with the full event stream — see [Attention and the stream](#attention-and-the-stream). See [img/dashboard-picture-light-1600.png](img/dashboard-picture-light-1600.png) for the picture alone, and [img/dashboard-acting-light-1600.png](img/dashboard-acting-light-1600.png) for a task selected with its task tab shown.
 
