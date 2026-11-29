@@ -59,3 +59,9 @@ Feature: a prompt submitted during a turn is queued, not a turn
     When the developer's session reports a permission request for the tool "Bash"
     And the developer's session reports that it waits for a permission
     Then the task's history holds one waiting line for the developer
+
+  Scenario: the late notification of a project session's dialog adds no second line
+    Given a project session of the coordinator that has started a turn and not stopped
+    When that session reports a permission request for the tool "Bash"
+    And that session reports that it waits for a permission
+    Then the project's log holds one waiting line for the coordinator

@@ -143,6 +143,11 @@ export class DashboardPage extends LivePage {
     await expect(shown).toHaveText(lines.map((line) => new RegExp(`^${line.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}( · .*)?$`)));
   }
 
+  // expectChipSessionText checks the whole text of a chip's one session line.
+  async expectChipSessionText(taskId: string, text: RegExp): Promise<void> {
+    await expect(this.chip(taskId).locator('.chip-session-text')).toHaveText([text]);
+  }
+
   async expectChipFirstLine(taskId: string): Promise<void> {
     await expect(this.chip(taskId).locator('.chip-id')).toHaveText(new RegExp(`^\\S+ ${taskId}$`));
   }

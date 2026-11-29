@@ -345,6 +345,12 @@ export class Project {
     return this.recordHook('tool-use', 'PostToolUse', agent, task, 0, { tool_name: tool }, exported);
   }
 
+  // recordToolStart sends the hook of a tool call that the session of agent on
+  // a task starts.
+  recordToolStart(agent: string, task: string, tool: string): Promise<void> {
+    return this.recordHook('tool-start', 'PreToolUse', agent, task, 0, { tool_name: tool });
+  }
+
   // recordSessionEnd sends the hook of the end of the session of agent on a
   // task, for the reason.
   recordSessionEnd(agent: string, task: string, reason: string): Promise<void> {
