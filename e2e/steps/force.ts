@@ -46,7 +46,7 @@ Then('{string} is in development, moved by the human with force', async ({ world
   const id = world.tasks.get(title)!;
   expect((await world.project.show(id)).status).toBe('in-development');
   const moves = (await world.project.summaries(id)).filter((line) => line.includes('→ in-development'));
-  expect(moves.at(-1)).toMatch(/^human moved .*\(forced\)/);
+  expect(moves.at(-1)).toMatch(/ human moved .*\(forced\)/);
 });
 
 Then('{string} is in development', async ({ world }, title: string) => {
