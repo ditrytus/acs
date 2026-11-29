@@ -14,6 +14,12 @@ Added: `acs check` reports a check, probe, action or repository check script tha
 
 Adopt: run acs check once; a project that names a missing script now fails it and must fix the path.
 
+## PLACEHOLDER_VERSION (2026-11-28) — ACS-310: the start of a new dashboard page
+
+Added: the start of a new dashboard page at `/next/`, beside the old one, which is unchanged.
+
+Adopt: nothing.
+
 ## PLACEHOLDER_VERSION (2026-11-29) — ACS-308: an answer names the question it answers
 
 Fixed: an answer sent from the dashboard names the question it answers, and is refused when that question was answered elsewhere in the meantime. `acs answer` takes `--question N` for the same.
