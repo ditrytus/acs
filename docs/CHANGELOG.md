@@ -10,7 +10,7 @@ changed.
 
 ## PLACEHOLDER_VERSION (2026-11-29) — ACS-353: a forced move runs the actions of its transition
 
-Fixed: a forced move runs the actions of its transition, so a forced send-back wakes the session and a forced start creates the branch and the worktree. It still skips the checks.
+Fixed: a forced move runs the actions of its transition, so a forced send-back wakes the session and a forced start creates the branch and the worktree. It still skips the checks. An action that fails now refuses a forced move too: correct the cause, then run the move again.
 
 Adopt: nothing.
 

@@ -2485,7 +2485,7 @@ function renderForceToggle(key) {
   btn.type = "button";
   btn.className = "force-toggle";
   btn.textContent = "force\u2026";
-  btn.title = "skip the validators and actions of this move";
+  btn.title = "skip the conditions and the checks of this move; its actions run";
   btn.addEventListener("click", () => {
     ui.forceFor = ui.forceFor === key ? null : key;
     rerenderSelectionUI();
@@ -2502,7 +2502,7 @@ function renderForceConfirm(task, tr, key, meta) {
       "p",
       validators.length
         ? `Force skips: validators: ${validators.join(", ")}.`
-        : "Force skips nothing declared on this move, but still records it as forced.",
+        : "Force skips no condition or check on this move, but still records it as forced.",
       "force-confirm-text"
     )
   );

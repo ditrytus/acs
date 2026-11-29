@@ -182,7 +182,8 @@ in a `check.ran` event whether it passes or not.
 Only a human can pass `--force` to `acs move`. Force skips the conditions
 and the checks of the move, which are its validators. The actions of the
 transition run, and an action that fails refuses the move, as in a move
-without `--force`.
+without `--force`. No flag skips an action that fails: correct the cause,
+then run the move again.
 
 ## Interrupts
 
