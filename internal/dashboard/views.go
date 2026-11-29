@@ -324,8 +324,8 @@ type taskDetailView struct {
 	WithdrawnAssumptions []withdrawnAssumptionView `json:"withdrawn_assumptions,omitempty"`
 }
 
-// A withdrawnAssumptionView is one assumption of the task that its author or
-// the human withdrew, for the task tab.
+// A withdrawnAssumptionView is one withdrawn assumption of the task, for the
+// task tab.
 type withdrawnAssumptionView struct {
 	Sequence    int    `json:"sequence"`
 	Actor       string `json:"actor"`

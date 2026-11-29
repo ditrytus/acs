@@ -12,7 +12,7 @@ changed.
 
 Added: `acs withdraw ID SEQ NOTE` lets the role that recorded an assumption withdraw it while it is open; it leaves Needs you and stays in the history with its reason.
 
-Adopt: restart the dashboard, so that it knows the new event.
+Adopt: restart the dashboard, so that it knows the new event. A dashboard that did not restart shows a withdrawn assumption as open; an acknowledgement or a rejection from it changes nothing.
 
 ## PLACEHOLDER_VERSION (2026-11-29) — ACS-311: the dashboard's server opens a task's file link with the system's default application
 

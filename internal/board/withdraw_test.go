@@ -1,6 +1,7 @@
 package board
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -122,6 +123,22 @@ func TestWithdrawRefuses(t *testing.T) {
 	}
 }
 
+func TestOnlyTheHumanWithdrawsTheHumansAssumption(t *testing.T) {
+	p := personal(t)
+	task := mustCreate(t, p, "work")
+	if err := p.AssumeTask(human, task.ID, "assuming A"); err != nil {
+		t.Fatal(err)
+	}
+	seq := taskState(t, p, task.ID).Assumptions[0].Seq
+
+	err := p.WithdrawAssumption(developer, task.ID, task.ID, seq, "x")
+
+	want := fmt.Sprintf("only a human can withdraw assumption #%d; you are developer on %s", seq, task.ID)
+	if err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("err = %v, want one with %q", err, want)
+	}
+}
+
 func TestAWithdrawnAssumptionCannotBeAckedOrRejected(t *testing.T) {
 	p := personal(t)
 	id, first := assumed(t, p)
@@ -174,18 +191,33 @@ func TestAWithdrawnAssumptionLeavesTheBoard(t *testing.T) {
 // withdrawals wrote. A BOARD.log from an earlier version must continue to
 // fold.
 func TestALogWithNoWithdrawalFoldsAsBefore(t *testing.T) {
-	events, err := eventlog.Open("testdata/assumptions/before-withdraw.log").ReadAll()
+	checkFoldedAssumptions(t, "testdata/assumptions/before-withdraw.log", []Assumption{
+		{Seq: 3, Actor: "developer", Text: "assume A", Acked: true},
+		{Seq: 4, Actor: "developer", Text: "assume B", Rejected: true, Note: "not B"},
+		{Seq: 5, Actor: "developer", Text: "assume C"},
+	})
+}
+
+// TestTheFirstCloseOfAnAssumptionWins folds the log that a binary without
+// withdrawals can write: it shows a withdrawn assumption as open, so it can
+// acknowledge or reject it.
+func TestTheFirstCloseOfAnAssumptionWins(t *testing.T) {
+	checkFoldedAssumptions(t, "testdata/assumptions/closed-twice.log", []Assumption{
+		{Seq: 3, Actor: "developer", Text: "assume A", Withdrawn: true, WithdrawnBy: "developer", Note: "A is out of date"},
+		{Seq: 4, Actor: "developer", Text: "assume B", Withdrawn: true, WithdrawnBy: "developer", Note: "B is out of date"},
+		{Seq: 5, Actor: "developer", Text: "assume C", Acked: true},
+	})
+}
+
+func checkFoldedAssumptions(t *testing.T, log string, want []Assumption) {
+	t.Helper()
+	events, err := eventlog.Open(log).ReadAll()
 	if err != nil {
 		t.Fatal(err)
 	}
 	s, err := Fold(events)
 	if err != nil {
 		t.Fatal(err)
-	}
-	want := []Assumption{
-		{Seq: 3, Actor: "developer", Text: "assume A", Acked: true},
-		{Seq: 4, Actor: "developer", Text: "assume B", Rejected: true, Note: "not B"},
-		{Seq: 5, Actor: "developer", Text: "assume C"},
 	}
 	got := s.Tasks["T-1"].Assumptions
 	if len(got) != len(want) {
@@ -195,9 +227,6 @@ func TestALogWithNoWithdrawalFoldsAsBefore(t *testing.T) {
 		if *got[i] != want[i] {
 			t.Errorf("assumption %d = %+v, want %+v", i, *got[i], want[i])
 		}
-	}
-	if open := s.Tasks["T-1"].OpenAssumptions(); len(open) != 1 || open[0].Seq != 5 {
-		t.Errorf("OpenAssumptions = %v, want only #5", open)
 	}
 }
 

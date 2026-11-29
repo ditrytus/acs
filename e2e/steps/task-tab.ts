@@ -5,6 +5,7 @@ import { expect } from '@playwright/test';
 import { Given, When, Then } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
 import { projectName } from '../support/project.ts';
+import { firstText } from './assumptions.ts';
 
 const humanParagraph = 'Check the colour before Friday.';
 const bodyHeading = 'body heading';
@@ -91,7 +92,7 @@ Then(
   'the tab of {string} shows the assumption as withdrawn, with {string}, and no button to acknowledge or reject it',
   async ({ world }, title: string, reason: string) => {
     await world.dashboard.select(world.tasks.get(title)!);
-    await world.taskTab.expectWithdrawnAssumption('the port is free', reason);
+    await world.taskTab.expectWithdrawnAssumption(firstText, reason);
   },
 );
 

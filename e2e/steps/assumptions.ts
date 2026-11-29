@@ -7,7 +7,7 @@ import type { CliOutcome } from '../support/project.ts';
 
 const outcomes = new WeakMap<World, CliOutcome>();
 
-const firstText = 'the port is free';
+export const firstText = 'the port is free';
 const secondText = 'the schema is unchanged';
 
 // assumeAsArchitect adds the architect, which the e2e profile does not have,
@@ -96,6 +96,8 @@ Then('the command is refused and says that the assumption was acknowledged', asy
 
 Then('the command is refused and asks for the reason', async ({ world }) => {
   expectRefusal(world, 'acs withdraw ID SEQ [--file F] NOTE');
+  outcomes.set(world, await world.project.acsAsOutcome('architect', world.current, ...withdrawal(world, ' ')));
+  expectRefusal(world, 'the withdrawal needs a note that says why');
 });
 
 Then('the assumption is still open', async ({ world }) => {

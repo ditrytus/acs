@@ -218,8 +218,8 @@ export class TaskTabPage {
     await expect(this.tab.locator('.assumption-row')).toHaveCount(0);
   }
 
-  // expectNoNeedsYouAssumption waits for the task's own item under Needs
-  // you, so that the absent assumption is not that of a page still loading.
+  // expectNoNeedsYouAssumption first waits for the task's own item under
+  // Needs you: the page has then loaded, and the absence means something.
   async expectNoNeedsYouAssumption(taskId: string): Promise<void> {
     const named = new RegExp(`${taskId}(?!\\d)`);
     await expect(this.page.locator('#needs-you-content .needs-item', { hasText: named }).first()).toBeAttached();

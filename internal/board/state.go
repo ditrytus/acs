@@ -767,6 +767,16 @@ func (t *Task) Assumption(seq int) *Assumption {
 	return nil
 }
 
+// openAssumption is the assumption that an event of the log can close: the
+// first close wins. A binary that does not know a kind of close can write a
+// second one.
+func (t *Task) openAssumption(seq int) *Assumption {
+	if a := t.Assumption(seq); a != nil && a.State() == AssumptionOpen {
+		return a
+	}
+	return nil
+}
+
 // A DeferredReturn is a return from an interrupt status that a limit
 // refused: see [TaskReturnDeferred]. Seq is the sequence number of the event
 // of the first deferral, which gives the order in which the engine runs
@@ -1122,7 +1132,7 @@ func (s *State) apply(e eventlog.Event) error {
 			return err
 		}
 		for _, seq := range d.Sequences {
-			if a := t.Assumption(seq); a != nil {
+			if a := t.openAssumption(seq); a != nil {
 				a.Acked = true
 			}
 		}
@@ -1136,7 +1146,7 @@ func (s *State) apply(e eventlog.Event) error {
 		if err != nil {
 			return err
 		}
-		if a := t.Assumption(d.Sequence); a != nil {
+		if a := t.openAssumption(d.Sequence); a != nil {
 			a.Rejected, a.Note = true, d.Note
 		}
 		t.Events = append(t.Events, e)
@@ -1149,7 +1159,7 @@ func (s *State) apply(e eventlog.Event) error {
 		if err != nil {
 			return err
 		}
-		if a := t.Assumption(d.Sequence); a != nil {
+		if a := t.openAssumption(d.Sequence); a != nil {
 			a.Withdrawn, a.WithdrawnBy, a.Note = true, e.Actor, d.Note
 		}
 		t.Events = append(t.Events, e)

@@ -3246,10 +3246,10 @@ function renderNeedsYouNow() {
   }
 }
 
-// renderAssumptionText builds one open assumption's own line — "#N actor:
+// renderAssumptionText builds one assumption's own line — "#N actor:
 // text", with a link for a URL or a task ID in text ([linkify], ACS-106) —
 // shared by the "Needs you" column's own assumptions section and the
-// task tab's.
+// task tab's open and withdrawn ones.
 function renderAssumptionText(a) {
   const span = document.createElement("span");
   span.className = "assumption-text";

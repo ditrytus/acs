@@ -251,11 +251,11 @@ human: NOTE" under it. A rejection works on a task in any status, `done`
 included. It moves nothing and starts nothing: it wakes the coordinator,
 and the coordinator decides what follows. No agent waits on an assumption.
 
-A role can take its own default back. `acs withdraw ID SEQ NOTE` withdraws
+An agent type can take its own default back. `acs withdraw ID SEQ NOTE` withdraws
 the open assumption `SEQ` and keeps `NOTE`, which is required, as the
-reason. Only the agent type that recorded it, from a session on that task or
-for the project, and the human can do this. The assumption leaves "Needs
-you" and stays in the history. `acs show` prints "withdrawn by ACTOR: NOTE"
+reason. The agent type that recorded it can do this, from a session on that
+task or for the project. The human can also do this. No other actor can. The
+assumption leaves "Needs you" and stays in the history. `acs show` prints "withdrawn by ACTOR: NOTE"
 under it. A withdrawn assumption cannot be acknowledged or rejected, and
 `acs ack ID` with no `SEQ` skips it. It wakes nobody.
 

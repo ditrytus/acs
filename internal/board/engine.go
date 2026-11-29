@@ -1509,7 +1509,11 @@ func (p *Project) WithdrawAssumption(a Actor, session, id string, seq int, note 
 			if session != "" {
 				caller += " on " + session
 			}
-			return nil, fmt.Errorf("only %s session on %s or for the project, or a human, can withdraw assumption #%d; you are %s", withArticle(as.Actor), t.ID, seq, caller)
+			may := "a human"
+			if as.Actor != profile.ActorHuman {
+				may = fmt.Sprintf("%s session on %s or for the project, or a human,", withArticle(as.Actor), t.ID)
+			}
+			return nil, fmt.Errorf("only %s can withdraw assumption #%d; you are %s", may, seq, caller)
 		}
 		if state := as.State(); state != AssumptionOpen {
 			return nil, fmt.Errorf("assumption #%d of %s is not open: it was %s", seq, t.ID, state)

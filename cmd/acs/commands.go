@@ -568,10 +568,12 @@ func assumptionState(a *board.Assumption) string {
 	if a == nil {
 		return board.AssumptionOpen
 	}
-	if a.Acked {
+	switch state := a.State(); state {
+	case board.AssumptionAcked:
 		return "acked"
+	default:
+		return state
 	}
-	return a.State()
 }
 
 func runPrompt(dir string, args []string) error {
