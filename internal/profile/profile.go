@@ -179,6 +179,10 @@ type Profile struct {
 	// merged over its extends chain. [Profile.MergedYAML] marshals it for
 	// `acs profile show`.
 	merged *yaml.Node
+
+	// allowMissingScripts stops [Profile.Validate] from refusing a script
+	// that does not exist: see [LoadAllowingMissingScripts].
+	allowMissingScripts bool
 }
 
 // A Tracker names a remote issue tracker.
@@ -567,11 +571,22 @@ func strictDecode(n *yaml.Node, out any) error {
 
 // Load reads, parses and validates the profile at path.
 func Load(path string) (*Profile, error) {
+	return loadFile(path, false)
+}
+
+// LoadAllowingMissingScripts is [Load] for a caller that reports each missing
+// script itself, with [Profile.MissingScripts]: a trigger's probe or an
+// action's script that does not exist is not an error here.
+func LoadAllowingMissingScripts(path string) (*Profile, error) {
+	return loadFile(path, true)
+}
+
+func loadFile(path string, allowMissingScripts bool) (*Profile, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
-	p, err := parse(data, path)
+	p, err := parse(data, path, allowMissingScripts)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
@@ -585,7 +600,7 @@ func Load(path string) (*Profile, error) {
 // An unknown field is an error, so that a typo cannot go through without
 // an error.
 func Parse(data []byte) (*Profile, error) {
-	return parse(data, "")
+	return parse(data, "", false)
 }
 
 // parse climbs data's extends chain (see [loadChain]), merges it (see
@@ -593,7 +608,7 @@ func Parse(data []byte) (*Profile, error) {
 // Path to path and records where each entry the merge tracks came from,
 // before it validates, so that a validation rule that resolves a path (a
 // trigger's probe) resolves it against the right level's own directory.
-func parse(data []byte, path string) (*Profile, error) {
+func parse(data []byte, path string, allowMissingScripts bool) (*Profile, error) {
 	chain, err := loadChain(data, path)
 	if err != nil {
 		return nil, err
@@ -617,6 +632,7 @@ func parse(data []byte, path string) (*Profile, error) {
 		return nil, err
 	}
 	p.Path = path
+	p.allowMissingScripts = allowMissingScripts
 	p.merged = merged
 	p.origin = origin
 	p.levels = chain
@@ -899,7 +915,7 @@ func (p *Profile) validateWorkflow(name string, w *Workflow) []error {
 		if t.On != "" {
 			if trig, ok := p.Triggers[t.On]; !ok {
 				add("%s: on %q is not a declared trigger (known: %s)", where, t.On, strings.Join(p.TriggerNames(), ", "))
-			} else if path := resolveInDir(trig.dir, trig.Probe); trig.Probe != "" {
+			} else if path := resolveInDir(trig.dir, trig.Probe); trig.Probe != "" && !p.allowMissingScripts {
 				if _, err := os.Stat(path); err != nil {
 					add("%s: trigger %q probe %q does not exist", where, t.On, path)
 				}
@@ -931,7 +947,7 @@ func (p *Profile) validateWorkflow(name string, w *Workflow) []error {
 			case slices.Contains(KnownActions, act):
 				// A built-in name; nothing more to check here.
 			case declared:
-				if path := resolveInDir(decl.dir, decl.Run); decl.Run != "" {
+				if path := resolveInDir(decl.dir, decl.Run); decl.Run != "" && !p.allowMissingScripts {
 					if _, err := os.Stat(path); err != nil {
 						add("%s: action %q script %q does not exist", where, act, path)
 					}

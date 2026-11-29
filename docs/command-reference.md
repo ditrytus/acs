@@ -941,6 +941,34 @@ project and no log. `acs check DIR...` validates each project directory
 in turn, and names every one that fails — the check to run across
 several projects before a change to a shared library profile lands.
 
+`acs check` makes sure that each script that the profile names is a
+readable file. It does this for the profile after the merge of its
+`extends:` chain:
+
+- a `check` validator of a transition;
+- the `probe` of a trigger and the `run` script of an action, also when no
+  transition uses them;
+- the `check` of `acs.yaml`, at the top level and in each entry of
+  `repos:`, for a check of a project.
+
+It looks for each script where the engine looks when it runs the script.
+The first word of a `check` command names a script when it contains a `/`,
+or when it ends in `.sh` and is not a command in `PATH`. A command such as
+`make check` names no script, and neither does a first word with shell
+syntax, such as `$HOME/check.sh`. A script of a `check` can be beside the
+profile file that sets the transition, or in the workdir of the project or
+of a repository, because the check runs there. For `acs.yaml`, it can be
+beside `acs.yaml` or in the workdir of that repository. `acs check FILE`
+has no workdir, so it looks only beside the profile.
+
+Each missing script is one line with what names it and where `acs check`
+looked, and `acs check` exits with a non-zero code. It does not run a
+script.
+
+```
+transition superseded of workflow delivery: check checks/pr-merged.sh not found at /src/demo/checks/pr-merged.sh
+```
+
 `acs check` also reads the prose files that a composed prompt includes.
 These are the agent files of each agent type, from the last level of the
 profile chain that sets `prompt_mode: replace`; the nearest
