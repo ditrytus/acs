@@ -12,7 +12,7 @@ changed.
 
 Added: a prose file is a Go template. It can hold a condition on the type, a label, the repository or a link of the session's task. `acs prompt --role TYPE --task ID` prints the prompt for a task.
 
-Adopt: run acs check; a prose file that holds a literal {{ other than a placeholder must escape it.
+Adopt: run acs check; a prose file that holds a literal {{ other than a placeholder (`{{project.NAME}}` or `{{setting.NAME}}`) must escape it.
 
 ## PLACEHOLDER_VERSION (2026-11-29) — ACS-311: the dashboard's server opens a task's file link with the system's default application
 

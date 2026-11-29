@@ -946,8 +946,8 @@ several projects before a change to a shared library profile lands.
 `acs check` parses each prose file as a
 [template](prompt-composition.md#templates) and executes it with no task. It
 prints one line for each file that fails, with the file and the line, and
-refuses the project. `acs check FILE` only parses them, because it has no
-project to execute them in.
+refuses the project. `acs check FILE` only parses the prose files, because
+it has no project to execute them in.
 
 `acs check` makes sure that each script that the profile names is a
 file that `acs` can read. It does this for the profile after the merge of its

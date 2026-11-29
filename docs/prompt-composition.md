@@ -184,7 +184,8 @@ This task works in the repository {{task.repo}}. Open its pull request there.
 ```
 
 A line that holds only an action stays as an empty line. Write `{{-` or
-`-}}` to remove the white space before or after an action.
+`-}}` to remove the white space before or after an action. An agent file or
+a note that is blank after execution adds nothing to the prompt.
 
 A prompt is composed for a role, a status and a task. A project session,
 such as the coordinator's, has no task: each `task` fact, each `label` and
@@ -198,7 +199,10 @@ A text that does not parse, or that fails when it is executed, refuses the
 composition, and the error names the file and the line. A setting that the
 project does not supply is such a failure, and the error names the prose
 files that use it. `acs check` parses each prose file of the project and its
-libraries, and executes it with no task.
+libraries, and executes it with no task. Thus it does not execute the text
+inside a condition that is false with no task, such as
+`{{if label "repo"}}`. An error there, such as a setting with no value, can
+pass the check and show only when a prompt is composed for a task.
 
 A literal `{{` in prose must be written as a template action, for example
 `{{"{{"}}`.
@@ -235,8 +239,8 @@ the `in-progress` entry.
 
 ## Stale prompts
 
-A binary install, a profile change or a prose edit can leave a running
-session's own composed prompt out of date. A session started through
+A binary install, a profile change, a prose edit or a change of a fact of
+the task can leave a running session's own composed prompt out of date. A session started through
 `acs spawn` or the `agent.spawn` action learns this by itself, from the
 composed prompt's own SHA-256 hash.
 
