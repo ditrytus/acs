@@ -38,12 +38,15 @@ Then('nothing was redrawn outside the row of {string}', async ({ world }, title:
 });
 
 // developerSession makes a task of the delivery workflow in development whose
-// developer session started a turn ago minutes ago.
+// developer session started a turn. With ago, the whole of it happened that
+// many minutes ago.
 async function developerSession(world: World, title: string, ago = 0): Promise<void> {
-  const id = await world.project.createTask(title);
+  const time = new Date(Date.now() - ago * 60_000).toISOString();
+  const { stdout } = await world.project.acsAt(time, 'create', '--title', title, '--type', 'feature');
+  const id = stdout.split(/\s+/)[0];
   world.remember(title, id);
-  await world.project.moveToStatus(id, 'in-development');
-  const clock = ago ? { ACS_FIXTURE_NOW: new Date(Date.now() - ago * 60_000).toISOString() } : undefined;
+  for (const status of ['new', 'in-development']) await world.project.acsAt(time, 'move', id, status);
+  const clock = { ACS_FIXTURE_NOW: time };
   await world.project.recordSessionStart('developer', id, world.project.runProcess(), clock);
   await world.project.recordTurnStart('developer', id, 'go', clock);
 }
