@@ -22,3 +22,11 @@ Feature: the dashboard's list of tasks, asked for only what changed
     When the dashboard restarts
     And the reader asks for what changed since its list
     Then the answer is marked as the whole list, and holds "First" and "Second"
+
+  @slow
+  Scenario: a session's dead process returns its task
+    Given a task "Busy" in in-development with a developer session that is alive
+    And a task "Idle" in new
+    And a reader of the dashboard's API has the whole list of tasks
+    When the developer's process dies
+    Then what changed since its list soon holds "Busy" with its process gone

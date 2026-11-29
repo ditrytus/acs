@@ -22,11 +22,15 @@ import (
 )
 
 func load(dir string) (*board.Project, error) {
+	return loadWith(dir, board.Load)
+}
+
+func loadWith(dir string, loadRoot func(string) (*board.Project, error)) (*board.Project, error) {
 	root, err := board.FindRoot(dir, os.Getenv)
 	if err != nil {
 		return nil, err
 	}
-	return board.Load(root)
+	return loadRoot(root)
 }
 
 func loadWithActor(dir string) (*board.Project, board.Actor, error) {
@@ -517,6 +521,7 @@ func runShow(dir string, args []string) error {
 			actor = &a
 		}
 		v := p.TaskView(s, t, actor)
+		p.MarkGoneProcesses(v.Sessions)
 		for i := range v.History {
 			v.History[i].Summary = describe(t.Events[i])
 		}
@@ -1293,7 +1298,7 @@ func isDir(path string) bool {
 
 // checkProfileFile validates path alone as a profile: no project, no log.
 func checkProfileFile(path string) error {
-	prof, err := profile.Load(path)
+	prof, err := profile.LoadAllowingMissingScripts(path)
 	if err != nil {
 		return err
 	}
@@ -1301,13 +1306,13 @@ func checkProfileFile(path string) error {
 	warnLegacyTransitions(prof, path)
 	warnUnsupportedCompactAt(prof)
 	warnUnsupportedQuestionsWindow(prof)
-	return checkProseMoves(prof)
+	return errors.Join(reportMissingScripts(prof.MissingScripts(nil)), checkProseMoves(prof))
 }
 
 // checkProject validates the project found from dir: its profile, and its
 // log against the profile.
 func checkProject(dir string) error {
-	p, err := load(dir)
+	p, err := loadWith(dir, board.LoadForCheck)
 	if err != nil {
 		return err
 	}
@@ -1334,13 +1339,26 @@ func checkProject(dir string) error {
 	if err := warnStaleSessionRecords(p, s); err != nil {
 		return err
 	}
+	scripts := reportMissingScripts(p.MissingScripts())
 	for _, m := range missing {
 		fmt.Println(m)
 	}
 	if len(missing) > 0 {
-		return fmt.Errorf("%d setting(s) declared with no value", len(missing))
+		return errors.Join(fmt.Errorf("%d setting(s) declared with no value", len(missing)), scripts)
 	}
-	return checkProseMoves(p.Profile)
+	return errors.Join(scripts, checkProseMoves(p.Profile))
+}
+
+// reportMissingScripts prints one line for each of scripts, and returns an
+// error if scripts is not empty.
+func reportMissingScripts(scripts []profile.MissingScript) error {
+	for _, s := range scripts {
+		fmt.Println(s)
+	}
+	if len(scripts) > 0 {
+		return fmt.Errorf("%d script(s) named that acs cannot read as a file", len(scripts))
+	}
+	return nil
 }
 
 // checkProseMoves prints one line for each `acs move` command in the prose

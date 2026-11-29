@@ -53,6 +53,10 @@ func (v TaskView) OutsideFacts() string {
 // Read composes each prompt again at most once in [promptRecheck], so a
 // change to a prose file reaches it that much later.
 type FactsReader struct {
+	// Mark, when set, adds to the sessions of a task what the caller adds to
+	// the sessions of a view, so that the facts hold it too.
+	Mark func([]SessionView)
+
 	mu       sync.Mutex
 	sessions map[string]cachedSessions
 
@@ -137,6 +141,9 @@ func (r *FactsReader) sessionViews(p *Project, t *Task, records map[string]bool)
 	p.fillPromptStatesWith(views, t, r.composed)
 	for i := range views {
 		views[i].CanFocus = p.CanFocus(views[i].Backend)
+	}
+	if r.Mark != nil {
+		r.Mark(views)
 	}
 	return views
 }

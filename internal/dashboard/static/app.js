@@ -738,7 +738,7 @@ function renderProjectSessions() {
   el.innerHTML = "";
   for (const s of state.project.sessions || []) {
     if (!s.can_focus || !s.ref || !sessionIsLive(s.state)) continue;
-    el.appendChild(renderProjectSessionButton(s.agent));
+    el.appendChild(renderProjectSessionButton(s.agent, s.process_gone));
   }
 }
 
@@ -746,14 +746,14 @@ function renderProjectSessions() {
 // with its own refusal box (see [appendFocusError]): POST
 // /api/sessions/focus {agent}, with no task, so [sendFocus] runs
 // [board.Project.FocusProject] instead of a task's own [board.Project.Focus].
-function renderProjectSessionButton(agent) {
+function renderProjectSessionButton(agent, gone) {
   const wrap = document.createElement("span");
   wrap.className = "project-session";
   const btn = document.createElement("button");
   btn.type = "button";
   btn.className = "project-session-btn";
   btn.textContent = `${agent} ↗`;
-  btn.title = `jump to ${agent}'s window`;
+  btn.title = gone ? `jump to ${agent}'s window: its process is gone` : `jump to ${agent}'s window`;
   btn.addEventListener("click", () => sendFocus("", agent, btn));
   wrap.appendChild(btn);
   appendFocusError(wrap, "", agent);
@@ -1562,9 +1562,11 @@ function renderChip(task, status, opts = {}) {
 // sessionLineText is the wording one session's own line reads, on the chip
 // and in the task tab alike: "<agent> · <state>", and " ×N" after it for a
 // line that groups N sessions. waits, when given, takes the place of the
-// state: the words for what the session waits for.
+// state: the words for what the session waits for. A session whose process is
+// gone reads that in place of both.
 function sessionLineText(line, waits) {
-  const text = `${line.agent} · ${waits || SESSION_LABEL[line.state] || line.state}`;
+  const state = line.gone ? "its process is gone" : waits || SESSION_LABEL[line.state] || line.state;
+  const text = `${line.agent} · ${state}`;
   return line.count ? `${text} \u00d7${line.count}` : text;
 }
 

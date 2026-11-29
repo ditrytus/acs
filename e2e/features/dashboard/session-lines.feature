@@ -24,3 +24,10 @@ Feature: Session lines
     Then the Sessions section shows "developer · running" and "developer · closed ×3"
     When the human opens the line "developer · closed ×3"
     Then 3 rows read "developer · closed", each with its session's message, in the order of the board's sessions
+
+  @slow
+  Scenario: a session whose process is gone says so
+    Given a task "Busy" in in-development with a developer session that is alive
+    And the dashboard is open
+    When the developer session's process is killed
+    Then the developer's session line says that its process is gone

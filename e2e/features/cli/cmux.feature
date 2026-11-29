@@ -7,6 +7,10 @@ Feature: cmux workspaces and tabs
     Given a fixture project with the e2e profile, backend cmux and a fake cmux
     And the project's emoji is 🧭
 
+  Scenario: show says that a session's process is gone
+    Given a task "Dead" in in-development with a developer session whose process is gone
+    Then acs show says that the developer session's process is gone
+
   Scenario: the first session on a task creates its workspace and its tab
     Given a task "Dashboard: the dependency view" with the label emoji=🕸️
     When the coordinator starts the task

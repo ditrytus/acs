@@ -327,6 +327,10 @@ Then('the dependency line still ends at the chip of {string}', async ({ world },
   await world.dashboard.expectDependencyLineAtChip(world.tasks.get(title)!);
 });
 
+Then("the developer's session line says that its process is gone", async ({ world }) => {
+  await world.dashboard.expectChipSessionLines(world.current, ['developer · its process is gone']);
+});
+
 Then("the task's chip shows the session lines {string} then {string}", async ({ world }, first: string, second: string) => {
   await world.dashboard.expectChipSessionLines(world.current, [first, second]);
 });

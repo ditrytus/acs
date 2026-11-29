@@ -205,7 +205,7 @@ fields, in `lower_snake_case`, whether the task comes from `show` or
 | `last_note` | The task's last note. |
 | `links` | The task's outside references, by kind, from `acs link`. |
 | `labels` | The task's labels, by name, from `acs create`/`acs edit --label`. |
-| `sessions` | One entry per session on the task. Each has `agent`, `session_id`, `name`, `backend`, `ref`, `started`, `state` (`spawned`, `started`, `waiting`, `stopped`, `ended` or `closed`), `state_since`, `message`, `waits` (in state `waiting`, what the session waits for, for example `waits for a permission to use Bash`, when the report gave a kind; `message` then holds the same words), `last_activity`, `last_tool` and `can_focus` (true when `backend` can bring its window to the front, for the dashboard's own "jump to a window" button). `session_id`, `started` and `message` stay empty until a hook fires. A new turn (`session.turn-started`) sets `state` to `started`, and a later stop, wait or end replaces it. A queued prompt (`session.prompt-queued`) does not change `state`. `last_activity` and `last_tool` are the time and the tool name of the session's last tool use, empty when it has none. A tool use that is newer than the session's last hook event sets `state` to `started`, as a tool call proves a turn; a closed session stays closed. `acs show` prints it on the session line as `last activity 12s ago (Read)`. `prompt` is `current`, `acked` or `stale`, empty for a session with no recorded prompt hash; `prompt_hash` and `prompt_since` go with it. See [Stale prompts](prompt-composition.md#stale-prompts). |
+| `sessions` | One entry per session on the task. Each has `agent`, `session_id`, `name`, `backend`, `ref`, `started`, `state` (`spawned`, `started`, `waiting`, `stopped`, `ended` or `closed`), `state_since`, `message`, `waits` (in state `waiting`, what the session waits for, for example `waits for a permission to use Bash`, when the report gave a kind; `message` then holds the same words), `last_activity`, `last_tool` and `can_focus` (true when `backend` can bring its window to the front, for the dashboard's own "jump to a window" button). `session_id`, `started` and `message` stay empty until a hook fires. A new turn (`session.turn-started`) sets `state` to `started`, and a later stop, wait or end replaces it. A queued prompt (`session.prompt-queued`) does not change `state`. `last_activity` and `last_tool` are the time and the tool name of the session's last tool use, empty when it has none. A tool use that is newer than the session's last hook event sets `state` to `started`, as a tool call proves a turn; a closed session stays closed. `acs show` prints it on the session line as `last activity 12s ago (Read)`. `process_gone` is true for a live session (any `state` but `ended` and `closed`) whose recorded harness process no longer runs; a session whose latest start recorded no process never has it. `acs show` adds `its process is gone` to the session line; `acs list` does not look. The dashboard also sets `process_gone_since`, the time it first saw the process gone. Neither value is in the log. `prompt` is `current`, `acked` or `stale`, empty for a session with no recorded prompt hash; `prompt_hash` and `prompt_since` go with it. See [Stale prompts](prompt-composition.md#stale-prompts). |
 | `stale` | Set only when the task is stale now (see [Stale tasks](running-a-project.md#stale-tasks)): `since`, the time of the task's last event, and `session`, the state of the owner's session (`idle`, `ended`, `gone` or `none`). |
 | `transitions` | The transitions open from the task's current status, for the caller. Each has `name` (empty for the synthetic `ask`/`answer` options), `verb`, `to`, `restrict`, `on`, `blocked` (why the caller cannot do it now) and `info` (a check or an action that runs at the time of the move). |
 | `body` | The task's own text. |
@@ -940,6 +940,42 @@ log against it. `acs check FILE` validates a profile file alone, with no
 project and no log. `acs check DIR...` validates each project directory
 in turn, and names every one that fails — the check to run across
 several projects before a change to a shared library profile lands.
+
+`acs check` makes sure that each script that the profile names is a
+file that `acs` can read. It does this for the profile after the merge of its
+`extends:` chain:
+
+- a `check` validator of a transition;
+- the `probe` of a trigger and the `run` script of an action, also when no
+  transition uses them;
+- the `check` of `acs.yaml`, at the top level and in each entry of
+  `repos:`, for a check of a project.
+
+It looks for each script where the engine looks when it runs the script.
+The first word of a `check` command names a script when it contains a `/`,
+or when it ends in `.sh` and is not a command in `PATH`. A command such as
+`make check` names no script, and neither does a first word with shell
+syntax, such as `$HOME/check.sh`.
+
+`acs check` looks for the script of a `check` beside the profile file that
+sets the transition, or beside `acs.yaml` for its own `check`. If it is not
+there:
+
+- A relative path with a `/` can be in a workdir, because the check runs
+  there. For a profile, that is the workdir of the project or of a
+  repository. For `acs.yaml`, it is the workdir of that repository.
+- A word with no `/` can be a command in `PATH`.
+
+`acs check FILE` has no workdir. It does not report a relative path with a
+`/` that is not beside the profile.
+
+Each missing script is one line with what names it and its path beside the
+file that names it, and `acs check` exits with a non-zero code. It does not
+run a script.
+
+```
+transition superseded of workflow delivery: check checks/pr-merged.sh not found at /src/demo/checks/pr-merged.sh
+```
 
 `acs check` also reads the prose files that a composed prompt includes.
 These are the agent files of each agent type, from the last level of the

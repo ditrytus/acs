@@ -34,18 +34,20 @@ type taskTypeView struct {
 // own [board.SessionView], no session ID, no hook message, no prompt
 // staleness.
 type projectSessionView struct {
-	Agent    string `json:"agent"`
-	Name     string `json:"name,omitempty"`
-	Backend  string `json:"backend,omitempty"`
-	Ref      string `json:"ref,omitempty"`
-	State    string `json:"state"`
-	CanFocus bool   `json:"can_focus,omitempty"`
+	Agent   string `json:"agent"`
+	Name    string `json:"name,omitempty"`
+	Backend string `json:"backend,omitempty"`
+	Ref     string `json:"ref,omitempty"`
+	State   string `json:"state"`
+	// ProcessGone is [board.SessionView.ProcessGone].
+	ProcessGone bool `json:"process_gone,omitempty"`
+	CanFocus    bool `json:"can_focus,omitempty"`
 }
 
 // newProjectSessionView narrows v, [board.Project.ProjectSessions]'s own
 // full [board.SessionView], to [projectSessionView]'s smaller shape.
 func newProjectSessionView(v board.SessionView) projectSessionView {
-	return projectSessionView{Agent: v.Agent, Name: v.Name, Backend: v.Backend, Ref: v.Ref, State: v.State, CanFocus: v.CanFocus}
+	return projectSessionView{Agent: v.Agent, Name: v.Name, Backend: v.Backend, Ref: v.Ref, State: v.State, ProcessGone: v.ProcessGone, CanFocus: v.CanFocus}
 }
 
 // A projectView is the response of `GET /api/project`. Started is this
@@ -104,7 +106,9 @@ func (s *Server) projectView(st *board.State) projectView {
 	for _, typ := range p.Profile.TaskTypeNames() {
 		v.TaskTypes = append(v.TaskTypes, taskTypeView{Type: typ, Workflow: p.Profile.TaskTypes[typ]})
 	}
-	for _, sess := range p.ProjectSessions(st) {
+	sessions := p.ProjectSessions(st)
+	s.hub.markGone(sessions)
+	for _, sess := range sessions {
 		v.Sessions = append(v.Sessions, newProjectSessionView(sess))
 	}
 	return v

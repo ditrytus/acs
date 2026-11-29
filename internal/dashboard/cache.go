@@ -88,17 +88,35 @@ type hub struct {
 	sent int
 
 	interval time.Duration
+
+	// live is the recorded process of each live session of liveState. gone
+	// holds, for each of them that no longer runs, when the hub first saw
+	// that. alive holds each of them that ran at the last look.
+	live      []board.SessionProcess
+	liveState *board.State
+	gone      map[board.SessionProcess]time.Time
+	alive     map[board.SessionProcess]bool
+
+	// processGone is [board.Project.ProcessGone], so that a test can
+	// answer for the process table.
+	processGone func(p *board.Project, proc board.SessionProcess, seenAlive bool) bool
 }
 
 // newHub returns a hub for p, primed with one fold of the current log.
 func newHub(p *board.Project) (*hub, error) {
-	h := &hub{proj: p, sources: sourceSigs(p), subs: map[chan []byte]struct{}{}, interval: defaultPollInterval}
+	h := &hub{
+		proj: p, sources: sourceSigs(p), subs: map[chan []byte]struct{}{}, interval: defaultPollInterval,
+		gone: map[board.SessionProcess]time.Time{}, alive: map[board.SessionProcess]bool{},
+		processGone: (*board.Project).ProcessGone,
+	}
 	h.sessionsDir, h.sessionFiles = h.sessionSigs()
 	state, _, err := h.refresh()
 	if err != nil {
 		return nil, err
 	}
 	h.sent = len(state.Events)
+	h.listProcesses(state)
+	h.checkProcesses()
 	return h, nil
 }
 
@@ -307,7 +325,14 @@ func (h *hub) tick() {
 
 	newEvents := from < len(state.Events)
 	beat := h.activityChanged()
-	if h.staleDue(state, newEvents || beat) || beat {
+	// A replaced log can have as many events as the one before it, or fewer,
+	// so newEvents does not show it. A new fold gives a new state, also when
+	// a read handler did the fold.
+	if state != h.liveState || beat {
+		h.listProcesses(state)
+	}
+	died := h.checkProcesses()
+	if h.staleDue(state, newEvents || beat) || beat || died {
 		h.broadcast([]byte(refreshFrame))
 	}
 	if !newEvents {
@@ -316,4 +341,69 @@ func (h *hub) tick() {
 	for _, v := range eventViews(h.project(), state, from) {
 		h.broadcast(sseFrame(v))
 	}
+}
+
+// listProcesses builds the list of processes that [hub.checkProcesses]
+// looks up. Only [hub.tick] and [newHub] call it, never both at once.
+func (h *hub) listProcesses(state *board.State) {
+	live := h.project().LiveSessionProcesses(state)
+	h.mu.Lock()
+	h.live, h.liveState = live, state
+	h.mu.Unlock()
+}
+
+// checkProcesses asks whether the process of each live session runs, and
+// reports whether that answer changed for any of them since the last call.
+// A process that is gone stays gone, because no later process has both its
+// pid and its start time, so it is not looked up again. A session that is no
+// longer live is forgotten, which is no change: the event that ended it has
+// its own frame. Only [hub.tick] and [newHub] call
+// it, never both at once.
+func (h *hub) checkProcesses() bool {
+	h.mu.Lock()
+	p, live, wasGone, wasAlive := h.proj, h.live, h.gone, h.alive
+	h.mu.Unlock()
+
+	// The lookups run with no lock held, so that a read handler never waits
+	// for them.
+	gone, alive := map[board.SessionProcess]time.Time{}, map[board.SessionProcess]bool{}
+	changed := false
+	for _, proc := range live {
+		if since, ok := wasGone[proc]; ok {
+			gone[proc] = since
+			continue
+		}
+		if h.processGone(p, proc, wasAlive[proc]) {
+			gone[proc], changed = p.Log.Now(), true
+		} else {
+			alive[proc] = true
+		}
+	}
+
+	h.mu.Lock()
+	h.gone, h.alive = gone, alive
+	h.mu.Unlock()
+	return changed
+}
+
+// markGone sets [board.SessionView.ProcessGone] and its time on each of
+// views whose process the last look of the hub did not find.
+func (h *hub) markGone(views []board.SessionView) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for i := range views {
+		v := &views[i]
+		since, gone := h.gone[v.Process]
+		if gone && board.SessionIsLive(v.State) {
+			v.ProcessGone, v.ProcessGoneSince = true, since
+		}
+	}
+}
+
+// taskView is [board.Project.TaskView] with the sessions marked whose
+// process the hub did not find.
+func (s *Server) taskView(st *board.State, t *board.Task, a *board.Actor) board.TaskView {
+	v := s.hub.project().TaskView(st, t, a)
+	s.hub.markGone(v.Sessions)
+	return v
 }

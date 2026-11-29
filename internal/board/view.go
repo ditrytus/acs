@@ -117,6 +117,18 @@ type SessionView struct {
 	LastActivity time.Time `json:"last_activity,omitzero" yaml:"last_activity,omitempty"`
 	LastTool     string    `json:"last_tool,omitempty" yaml:"last_tool,omitempty"`
 
+	// ProcessGone is true for a live session whose recorded process no
+	// longer runs, and ProcessGoneSince is when the dashboard first saw
+	// that; it is zero outside the dashboard. Both are computed for each
+	// view and are not in the log. [Project.TaskView] leaves them unset:
+	// see [Project.MarkGoneProcesses].
+	ProcessGone      bool      `json:"process_gone,omitempty" yaml:"process_gone,omitempty"`
+	ProcessGoneSince time.Time `json:"process_gone_since,omitzero" yaml:"process_gone_since,omitempty"`
+
+	// Process is the harness process that the session recorded at its
+	// start.
+	Process SessionProcess `json:"-" yaml:"-"`
+
 	Prompt      string     `json:"prompt,omitempty" yaml:"prompt,omitempty"`
 	PromptHash  string     `json:"prompt_hash,omitempty" yaml:"prompt_hash,omitempty"`
 	PromptSince *time.Time `json:"prompt_since,omitempty" yaml:"prompt_since,omitempty"`
@@ -245,11 +257,19 @@ func (p *Project) TaskView(s *State, t *Task, a *Actor) TaskView {
 // task's. An agent type the log never recorded a project session for is
 // left out entirely, not given an empty entry.
 func (p *Project) ProjectSessions(s *State) []SessionView {
-	byAgent := map[string]SessionView{}
-	views := ProjectSessionViews(s.Events)
+	views := p.shownProjectSessions(s)
 	p.applyHeartbeats(views)
-	for _, v := range views {
-		v.CanFocus = p.CanFocus(v.Backend)
+	for i := range views {
+		views[i].CanFocus = p.CanFocus(views[i].Backend)
+	}
+	return views
+}
+
+// shownProjectSessions returns the entries of [ProjectSessionViews] for the
+// project-scope agent types of the profile, in their order.
+func (p *Project) shownProjectSessions(s *State) []SessionView {
+	byAgent := map[string]SessionView{}
+	for _, v := range ProjectSessionViews(s.Events) {
 		byAgent[v.Agent] = v
 	}
 	var out []SessionView
@@ -355,6 +375,10 @@ type hookSession struct {
 	pid        int
 	pidStarted time.Time
 
+	// process is the harness process that the latest session.started event
+	// recorded, zero when that one recorded none.
+	process SessionProcess
+
 	// turned is true when a session.turn-started or session.prompt-queued event
 	// followed the latest session.started event: somebody gave the session work
 	// since it came up.
@@ -430,6 +454,7 @@ func hookSessions(events []eventlog.Event) []*hookSession {
 		}
 		if resets {
 			hs.turned = false
+			hs.process = sessionProcess(pid, pidStarted)
 		}
 		if turn {
 			hs.turned = true
@@ -649,7 +674,7 @@ func sessionViewsOf(events []eventlog.Event) []SessionView {
 			}
 		}
 		for i, hs := range hooks {
-			v := SessionView{Agent: agent, SessionID: hs.id, Started: hs.started}
+			v := SessionView{Agent: agent, SessionID: hs.id, Started: hs.started, Process: hs.process}
 			v.State, v.StateSince, v.Message, v.Waits = hs.state, hs.stateSince, hs.message, hs.waits
 			order := hs.firstSeen
 			if sp := matched[i]; sp != nil {

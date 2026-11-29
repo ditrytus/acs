@@ -315,7 +315,8 @@ own resolved repository ([Multiple repositories](#multiple-repositories)),
 or the project root if that repository names none. `acs show` cannot
 know a check's result before the move runs it, so it shows only that the
 command runs at the time of the move. For `repo-check` it shows the
-resolved command.
+resolved command. [`acs check`](command-reference.md#acs-check) reports a
+script that a profile or `acs.yaml` names and that is not there.
 
 ## Actions
 

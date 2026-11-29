@@ -76,6 +76,7 @@ func newServer(p *board.Project, ln net.Listener) (*Server, error) {
 		started:  time.Now(),
 		open:     openWithSystem,
 	}
+	s.changes.reader.Mark = h.markGone
 	s.focus = func(ctx context.Context, t *board.Task, agent string) error {
 		return h.project().Focus(ctx, t, agent)
 	}
@@ -122,11 +123,13 @@ func (s *Server) Run(ctx context.Context) error {
 	}
 }
 
-// routes builds the dashboard's route table: the page, the read endpoints,
-// and the write endpoints. [guard] wraps the whole table, in [newServer].
+// routes builds the dashboard's route table: the page, the new page beside it,
+// the read endpoints and the write endpoints. [guard] wraps the whole table, in [newServer].
 func (s *Server) routes() *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.Handle("GET /", http.FileServerFS(staticFS))
+	mux.Handle("GET /next/", http.StripPrefix("/next/", http.FileServerFS(nextFS)))
+	mux.HandleFunc("GET /next/manifest.webmanifest", s.handleNextManifest)
 	mux.HandleFunc("GET /api/project", s.handleProject)
 	mux.HandleFunc("GET /api/workflows", s.handleWorkflows)
 	mux.HandleFunc("GET /api/tasks", s.handleTaskList)

@@ -12,6 +12,20 @@ changed.
 
 Added: the dashboard opens a task's file link with the system's default application.
 
+## PLACEHOLDER_VERSION (2026-11-29) — ACS-293: the dashboard shows a session whose process is gone within two seconds
+
+Added: the dashboard shows a session whose process is gone within two seconds, not after the task's silence limit. `acs show` says it too.
+
+## PLACEHOLDER_VERSION (2026-11-29) — ACS-322: acs check reports a script that does not exist
+
+Added: `acs check` reports a check, probe, action or repository check script that the profile names and that does not exist.
+
+Adopt: run acs check once; a project that names a missing script now fails it and must fix the path.
+
+## PLACEHOLDER_VERSION (2026-11-28) — ACS-310: the start of a new dashboard page
+
+Added: the start of a new dashboard page at `/next/`, beside the old one, which is unchanged.
+
 Adopt: nothing.
 
 ## PLACEHOLDER_VERSION (2026-11-29) — ACS-308: an answer names the question it answers
