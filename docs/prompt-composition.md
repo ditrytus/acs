@@ -157,19 +157,54 @@ covers every source above, the built-in root's own files and the harness
 section included, so a composed prompt never carries one; a `---` that is
 not a file's first line, a horizontal rule in the body, is left alone.
 
-## Project facts
+## Templates
 
-A composed prompt is deterministic. Where its prose needs a project fact,
-such as the project's own name, it names a placeholder,
-`{{project.name}}`, and the generator fills it in. A placeholder the
-generator does not know is an error that names it, not a token a session
-would see unfilled.
+Each text of a composed prompt is a Go
+[`text/template`](https://pkg.go.dev/text/template): the prose files of the
+agent types, the notes of a status, the harness section, the rules and the
+generated entries. It is parsed and executed on its own, so a condition
+opens and closes in one file. A template has the whole language and these
+names:
 
-A note or an agent file names a [setting](profile-reference.md#settings)
-as `{{setting.NAME}}`, for example `{{setting.review_team}}`, and the
-composed prompt carries the value that `acs.yaml` supplies. A reference to
-a setting that the project does not supply is an error that names the prose
-file and the setting.
+| In the text | Gives |
+|---|---|
+| `{{project.name}}`, `{{project.prefix}}`, `{{project.root}}` | the name, the prefix and the root of the project |
+| `{{setting.NAME}}` | the value of the [setting](profile-reference.md#settings) |
+| `{{task.id}}`, `{{task.type}}`, `{{task.workflow}}`, `{{task.repo}}` | the facts of the session's task; `task.repo` is the name of the repository that the engine uses for the task, empty for the project's own `workdir` |
+| `{{label "NAME"}}` | the value of that label of the task, or the empty text |
+| `{{link "KIND"}}` | the link of that kind of the task, or the empty text |
+
+For example, this paragraph reaches only a session whose task has the label
+`repo`:
+
+```
+{{if label "repo"}}
+This task works in the repository {{task.repo}}. Open its pull request there.
+{{end}}
+```
+
+A line that holds only an action stays as an empty line. Write `{{-` or
+`-}}` to remove the white space before or after an action.
+
+A prompt is composed for a role, a status and a task. A project session,
+such as the coordinator's, has no task: each `task` fact, each `label` and
+each `link` gives the empty text. `acs prompt --role TYPE --task ID` prints
+the prompt for a task.
+
+The output is deterministic: no function reads the time, the environment or
+a file.
+
+A text that does not parse, or that fails when it is executed, refuses the
+composition, and the error names the file and the line. A setting that the
+project does not supply is such a failure, and the error names the prose
+files that use it. `acs check` parses each prose file of the project and its
+libraries, and executes it with no task.
+
+A literal `{{` in prose must be written as a template action, for example
+`{{"{{"}}`.
+
+A change of a fact, such as a new label, changes the prompt of the task's
+sessions only when it changes the text. See [Stale prompts](#stale-prompts).
 
 ## Worked example
 

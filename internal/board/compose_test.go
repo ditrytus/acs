@@ -148,22 +148,6 @@ func TestComposePromptQuestionsWindowGivesTheWindowVariant(t *testing.T) {
 	}
 }
 
-// TestComposePromptUnknownPlaceholder proves that a placeholder the
-// generator does not know is an error naming it, not a token left in the
-// text a session would see.
-func TestComposePromptUnknownPlaceholder(t *testing.T) {
-	if _, err := fillPlaceholders("before {{no.such.fact}} after", map[string]string{"project.name": "x"}); err == nil {
-		t.Error("an unknown placeholder must be an error")
-	} else if !strings.Contains(err.Error(), "no.such.fact") {
-		t.Errorf("error = %q, want it to name the unknown placeholder", err)
-	}
-
-	got, err := fillPlaceholders("project {{project.name}}", map[string]string{"project.name": "acs"})
-	if err != nil || got != "project acs" {
-		t.Errorf("a known placeholder must be filled in: got = %q, err = %v", got, err)
-	}
-}
-
 // TestComposePromptMergesIdenticalInterruptEntries proves that two
 // workflows that generate the same entry for a status share one block under
 // a heading that names both, and that no status heading appears twice.

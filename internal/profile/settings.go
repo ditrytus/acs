@@ -36,8 +36,19 @@ func (p *Profile) SettingDeclarations() []SettingDeclaration {
 	return out
 }
 
+// ProseFiles returns the prose files of the project and its libraries that
+// a composed prompt includes, without a duplicate. The built-in prose is not
+// among them.
+func (p *Profile) ProseFiles() []string {
+	var out []string
+	for _, f := range p.proseFiles() {
+		out = append(out, f.path)
+	}
+	return out
+}
+
 // ProseFilesNaming returns the prose files that a composed prompt includes
-// and that hold a placeholder, as pattern matches it, whose first group is
+// and that hold a match of pattern whose first group is
 // exactly key, in the order [Profile.CheckProseMoves] reads them.
 func (p *Profile) ProseFilesNaming(pattern *regexp.Regexp, key string) []string {
 	var out []string

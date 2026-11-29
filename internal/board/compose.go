@@ -1,13 +1,11 @@
 package board
 
 import (
-	"errors"
 	"fmt"
 	"maps"
-	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/ditrytus/acs/internal/harness"
 	"github.com/ditrytus/acs/internal/profile"
@@ -47,14 +45,21 @@ type ComposedPart struct {
 // status a task-scope role's own type does not own can be looked at this
 // way too.
 //
-// The output is deterministic. A placeholder in the prose that
-// [Project.promptFacts] does not know is an error that names it.
+// Each text is a template (see [Project.render]) over no task. The output is
+// deterministic. A text that does not parse or does not execute is a
+// [TemplateError].
 func (p *Project) ComposePrompt(role, status string) (Composed, error) {
+	return p.ComposeTaskPrompt(role, status, nil)
+}
+
+// ComposeTaskPrompt is [Project.ComposePrompt] with the templates over the
+// facts of task t. A nil t is no task.
+func (p *Project) ComposeTaskPrompt(role, status string, t *Task) (Composed, error) {
 	refs, err := p.entryRefs(role, status)
 	if err != nil {
 		return Composed{}, err
 	}
-	return p.compose(role, refs)
+	return p.compose(role, refs, t)
 }
 
 // ComposePromptParts builds the same composed prompt as [Project.ComposePrompt],
@@ -64,11 +69,11 @@ func (p *Project) ComposePromptParts(role, status string) ([]ComposedPart, error
 	if err != nil {
 		return nil, err
 	}
-	return p.composeParts(role, refs)
+	return p.composeParts(role, refs, nil)
 }
 
 // compose builds the composed prompt for role, with refs as its generated
-// entries: the shared core of [Project.ComposePrompt], which resolves refs
+// entries and t as its task: the shared core of [Project.ComposePrompt], which resolves refs
 // by name, and [Project.Prompt], which already has the one, workflow-exact
 // [profile.StatusRef] of a task.
 //
@@ -77,8 +82,8 @@ func (p *Project) ComposePromptParts(role, status string) ([]ComposedPart, error
 // it in full under the first of them and points the later ones at it
 // instead of repeating it, since the transitions above the note still
 // differ and stay per workflow.
-func (p *Project) compose(role string, refs []profile.StatusRef) (Composed, error) {
-	parts, err := p.composeParts(role, refs)
+func (p *Project) compose(role string, refs []profile.StatusRef, t *Task) (Composed, error) {
+	parts, err := p.composeParts(role, refs, t)
 	if err != nil {
 		return Composed{}, err
 	}
@@ -86,39 +91,80 @@ func (p *Project) compose(role string, refs []profile.StatusRef) (Composed, erro
 }
 
 // A composedPrompt is one entry of the prompt cache: the parts that
-// [Project.buildParts] built, and the hash of their joined text.
+// [Project.buildParts] built, the hash of their joined text, and the facts of
+// the task that the templates read.
 type composedPrompt struct {
 	parts []ComposedPart
 	hash  string
+	reads factReads
+}
+
+// A promptCache keeps composed prompts. One key holds one composition for
+// each set of values of the facts that its templates read, so that two tasks
+// that give a template the same values share one composition. The zero value
+// is ready to use, and it is safe for concurrent use.
+type promptCache struct {
+	mu      sync.Mutex
+	entries map[string][]composedPrompt
+}
+
+// get returns the composition of key whose facts have the values that facts
+// gives.
+func (c *promptCache) get(key string, facts taskFacts) (composedPrompt, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, e := range c.entries[key] {
+		if facts.match(e.reads) {
+			return e, true
+		}
+	}
+	return composedPrompt{}, false
+}
+
+func (c *promptCache) put(key string, e composedPrompt) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.entries == nil {
+		c.entries = map[string][]composedPrompt{}
+	}
+	c.entries[key] = append(c.entries[key], e)
+}
+
+func (c *promptCache) clear() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.entries = nil
 }
 
 // composeParts returns the named parts of the composed prompt for role, with
-// refs as its generated entries: the shared core of [Project.compose] and
-// [Project.ComposePromptParts]. The caller owns the returned slice.
-func (p *Project) composeParts(role string, refs []profile.StatusRef) ([]ComposedPart, error) {
-	c, err := p.composed(role, refs)
+// refs as its generated entries and t as its task: the shared core of
+// [Project.compose] and [Project.ComposePromptParts]. The caller owns the
+// returned slice.
+func (p *Project) composeParts(role string, refs []profile.StatusRef, t *Task) ([]ComposedPart, error) {
+	c, err := p.composed(role, refs, t)
 	if err != nil {
 		return nil, err
 	}
 	return slices.Clone(c.parts), nil
 }
 
-// composed returns the composed prompt for role and refs from the prompt
+// composed returns the composed prompt for role, refs and t from the prompt
 // cache, and builds it first if the cache does not have it. A command thus
-// reads the prose once for each role and set of status entries, however many
-// tasks it shows. A process that outlives one command calls
-// [Project.ResetPromptCache].
-func (p *Project) composed(role string, refs []profile.StatusRef) (composedPrompt, error) {
+// reads the prose once for each role, set of status entries and set of fact
+// values, however many tasks it shows. A process that outlives one command
+// calls [Project.ResetPromptCache].
+func (p *Project) composed(role string, refs []profile.StatusRef, t *Task) (composedPrompt, error) {
 	key := promptCacheKey(role, refs)
-	if c, ok := p.prompts.Load(key); ok {
-		return c.(composedPrompt), nil
+	facts := taskFacts{p, t}
+	if c, ok := p.prompts.get(key, facts); ok {
+		return c, nil
 	}
-	parts, err := p.buildParts(role, refs)
+	parts, reads, err := p.buildParts(role, refs, facts)
 	if err != nil {
 		return composedPrompt{}, err
 	}
-	c := composedPrompt{parts: parts, hash: hashText(joinParts(parts))}
-	p.prompts.Store(key, c)
+	c := composedPrompt{parts: parts, hash: hashText(joinParts(parts)), reads: reads}
+	p.prompts.put(key, c)
 	return c, nil
 }
 
@@ -130,33 +176,35 @@ func promptCacheKey(role string, refs []profile.StatusRef) string {
 // ResetPromptCache makes the next composition of each prompt read its files
 // again. A process that outlives one command calls it at the start of each
 // unit of work, because a prose file can change while the process runs.
-func (p *Project) ResetPromptCache() { p.prompts.Clear() }
+func (p *Project) ResetPromptCache() { p.prompts.clear() }
 
 // buildParts builds the parts that [Project.composeParts] returns from the
-// profile's files. Every placeholder is filled in before buildParts returns,
-// so a caller never sees one, whether it reads the parts individually or
-// joined by [joinParts].
-func (p *Project) buildParts(role string, refs []profile.StatusRef) ([]ComposedPart, error) {
+// profile's files, and the facts that its templates read. Each text is
+// rendered on its own, so that an error names the file and the line.
+func (p *Project) buildParts(role string, refs []profile.StatusRef, facts taskFacts) ([]ComposedPart, factReads, error) {
 	if p.onCompose != nil {
 		p.onCompose(role)
 	}
 	kind, err := p.Profile.AgentKind(role)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
-	whatYouAre, err := p.Profile.AgentProse(role)
+	reads := factReads{}
+	render := p.renderer(facts, reads)
+
+	whatYouAre, err := p.Profile.AgentProseWith(role, render)
 	if err != nil {
-		return nil, err
+		return nil, nil, p.explainSetting(err)
 	}
 
 	h, err := harness.Get(p.Profile.AgentHarnessName(role))
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	harnessSection, err := h.PromptSection(kind, p.Profile.Agents[role].KeepsWindowQuestions())
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	var parts []ComposedPart
@@ -166,13 +214,19 @@ func (p *Project) buildParts(role string, refs []profile.StatusRef) ([]ComposedP
 		}
 		parts = append(parts, ComposedPart{Name: name, Text: text})
 	}
+	if harnessSection, err = render("the harness section", 0, harnessSection); err != nil {
+		return nil, nil, p.explainSetting(err)
+	}
 	addPart("what you are", whatYouAre)
 	addPart("harness", harnessSection)
 
 	if kind == promptkind.Coordinator {
 		rules, err := profile.RootRules()
 		if err != nil {
-			return nil, err
+			return nil, nil, err
+		}
+		if rules, err = render("the root rules", 0, rules); err != nil {
+			return nil, nil, p.explainSetting(err)
 		}
 		addPart("rules", rules)
 	}
@@ -187,11 +241,14 @@ func (p *Project) buildParts(role string, refs []profile.StatusRef) ([]ComposedP
 	for _, ref := range refs {
 		entry, err := p.Profile.StatusEntry(ref.Workflow, ref.Status)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
-		note, ok, err := p.Profile.Note(ref.Workflow, ref.Status, role)
+		if entry, err = render(fmt.Sprintf("the entry of %s (%s)", ref.Status, ref.Workflow), 0, entry); err != nil {
+			return nil, nil, p.explainSetting(err)
+		}
+		note, ok, err := p.Profile.NoteWith(ref.Workflow, ref.Status, role, render)
 		if err != nil {
-			return nil, err
+			return nil, nil, p.explainSetting(err)
 		}
 		_, body, _ := strings.Cut(entry, "\n")
 		body = strings.TrimRight(body, "\n") + "\n\n" + note
@@ -227,15 +284,7 @@ func (p *Project) buildParts(role string, refs []profile.StatusRef) ([]ComposedP
 		addPart(fmt.Sprintf("%s (%s)", ref.Status, ref.Workflow), entry)
 	}
 
-	facts := p.promptFacts()
-	for i := range parts {
-		text, err := fillPlaceholders(parts[i].Text, facts)
-		if err != nil {
-			return nil, p.explainSetting(err)
-		}
-		parts[i].Text = text
-	}
-	return parts, nil
+	return parts, reads, nil
 }
 
 // joinParts returns parts' Text, in order, as one composed prompt: a blank
@@ -285,76 +334,4 @@ func (p *Project) entryRefs(role, status string) ([]profile.StatusRef, error) {
 		return nil, fmt.Errorf("status %q does not exist in any workflow", status)
 	}
 	return out, nil
-}
-
-// promptFacts returns the project facts a composed prompt's placeholders
-// can name.
-func (p *Project) promptFacts() map[string]string {
-	facts := map[string]string{
-		"project.name":   p.Config.Name,
-		"project.prefix": p.Config.Prefix,
-		"project.root":   p.Root,
-	}
-	for n, v := range p.Config.Settings {
-		facts["setting."+n] = v
-	}
-	return facts
-}
-
-// placeholderPattern matches a {{ name }} placeholder: letters, digits,
-// underscore and a dot, so that "project.name" is one token.
-var placeholderPattern = regexp.MustCompile(`\{\{\s*([a-zA-Z0-9_.]+)\s*\}\}`)
-
-// fillPlaceholders substitutes each {{ name }} placeholder in text with
-// facts[name]. A placeholder that names a key facts does not have is an
-// error, so that a composed prompt never reaches a session with a token in
-// it that nothing has filled in.
-func fillPlaceholders(text string, facts map[string]string) (string, error) {
-	var unknown string
-	out := placeholderPattern.ReplaceAllStringFunc(text, func(m string) string {
-		key := placeholderPattern.FindStringSubmatch(m)[1]
-		if v, ok := facts[key]; ok {
-			return v
-		}
-		if unknown == "" {
-			unknown = key
-		}
-		return m
-	})
-	if unknown != "" {
-		return "", &UnknownPlaceholderError{Key: unknown}
-	}
-	return out, nil
-}
-
-// An UnknownPlaceholderError reports a {{ key }} placeholder that the
-// facts of a prompt do not have.
-type UnknownPlaceholderError struct {
-	// Key is the name inside the braces, for example "setting.review_team".
-	Key string
-}
-
-// Error describes e in one line.
-func (e *UnknownPlaceholderError) Error() string {
-	return fmt.Sprintf("prompt: unknown placeholder {{%s}}", e.Key)
-}
-
-// explainSetting adds to a compose error about an unfilled
-// {{setting.NAME}} placeholder the prose files that name it. Any other
-// error returns unchanged.
-func (p *Project) explainSetting(err error) error {
-	var unknown *UnknownPlaceholderError
-	if !errors.As(err, &unknown) {
-		return err
-	}
-	name, ok := strings.CutPrefix(unknown.Key, "setting.")
-	if !ok {
-		return err
-	}
-	files := p.Profile.ProseFilesNaming(placeholderPattern, unknown.Key)
-	where := "a prose file"
-	if len(files) > 0 {
-		where = strings.Join(files, ", ")
-	}
-	return fmt.Errorf("prompt: %s names setting %s, and %s supplies no value for it", where, name, filepath.Join(p.Root, ConfigFile))
 }
