@@ -333,7 +333,7 @@ Then("the developer's session line says that its process is gone", async ({ worl
 
 Then("the developer's session line says that it is in {word}", async ({ world }, tool: string) => {
   await world.dashboard.open(await world.dashboardUrl());
-  await world.dashboard.expectChipSessionText(world.current, new RegExp(`^developer · in ${tool} for \\d+s$`));
+  await world.dashboard.expectChipInTool(world.current, tool);
 });
 
 Then("the developer's session line does not say that it is in a tool", async ({ world }) => {
