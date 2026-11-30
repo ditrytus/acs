@@ -30,13 +30,6 @@ Given('a workflow whose move "send-back" has an action that fails', async ({ wor
   await sendBackWith(world, 'echo "the action says no"\nexit 1\n');
 });
 
-Given('a task {string} in new that is blocked by a task that is not done', async ({ world }, title: string) => {
-  const blocker = await world.project.createTask('Blocker');
-  const id = await world.project.createTask(title, { blockedBy: [blocker] });
-  await world.project.moveToStatus(id, 'new');
-  world.remember(title, id);
-});
-
 When('the human forces {string} to development', async ({ world }, title: string) => {
   outcomes.set(world, await world.project.acsOutcome('move', world.tasks.get(title)!, 'in-development', '--force'));
 });

@@ -5,6 +5,7 @@ import { Given, When, Then, createTaskIn } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
 import { supportDir } from '../support/paths.ts';
 import type { CliOutcome } from '../support/project.ts';
+import { flat, printPrompt, promptOutcome } from './prompt.ts';
 
 const polls = new WeakMap<World, CliOutcome>();
 
@@ -140,4 +141,26 @@ Then('the header\'s limit lists {string}', async ({ world }, title: string) => {
 
 Then('the header\'s limit lists {string} and {string}', async ({ world }, first: string, second: string) => {
   await world.dashboard.expectLimitTasks('in-flight', [id(world, first), id(world, second)]);
+});
+
+Given('a profile with a limit', async ({ world }) => {
+  expect(await readFile(join(world.project.dir, 'profile.yaml'), 'utf8')).toMatch(/^limits:$/m);
+});
+
+When('the human prints the prompt of the coordinator', async ({ world }) => {
+  await printPrompt(world, 'coordinator');
+});
+
+function expectPromptToSay(world: World, sentence: string): void {
+  const outcome = promptOutcome(world);
+  expect(outcome.code, outcome.stderr).toBe(0);
+  expect(flat(outcome.stdout)).toContain(sentence);
+}
+
+Then('the prompt says to show the human the error of a refused move', async ({ world }) => {
+  expectPromptToSay(world, 'If a move you tried is refused, show the human the exact error text.');
+});
+
+Then('the prompt excepts a move that a full limit refuses', async ({ world }) => {
+  expectPromptToSay(world, 'The exception is a move that a full limit refuses: the task waits, and you move it when the limit has room.');
 });

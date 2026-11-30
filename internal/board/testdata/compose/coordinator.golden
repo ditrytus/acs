@@ -32,6 +32,8 @@ put an agent type above its limit; start nothing more of that type
 until it is under the limit again.
 
 If a move you tried is refused, show the human the exact error text.
+The exception is a move that a full limit refuses: the task waits, and
+you move it when the limit has room.
 Use `acs spawn` to repair a session that should run but is gone. It
 resumes the session in a replacement window, with the same conversation. It
 starts a fresh session only when it cannot resume. Do not ask the
