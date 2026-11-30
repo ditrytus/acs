@@ -476,7 +476,7 @@ replaced with a rename, so a reader never sees half of it, and the hook
 does not take the log's lock. A session whose file is newer than its last
 hook event has the state `started`, whatever the log says. A file that is
 older than a stop or an end changes nothing. `acs check` removes the
-file of a session that ended or closed.
+file of a session that ended or closed and did not start again after that.
 
 A `tool-start` hook, run before each tool call, writes `running_tool` and
 `running_since` into the same file. While they are set, the session's line

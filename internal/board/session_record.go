@@ -152,14 +152,14 @@ func (p *Project) removeSessionRecord(session string) error {
 }
 
 // PruneSessionRecords finds every [SessionRecord] under [SessionRecordDir]
-// whose own session already has a session.ended event in s, or whose spawn
-// record has closed: [Project.recordSessionEnd] should have removed it
-// already, so one still on disk only means its session ended without ever
-// reaching that point — a crash, a kill, a machine that slept between the
-// event and the file. It removes each one unless [Project.KeepsStaleRecords],
-// and returns the file names of the stale records, in directory order, the
-// way [Project.PruneWaitRecords] does for its own records, for `acs check`
-// to report them the same way.
+// whose own session is finished in s ([finishedSessionIDs]):
+// [Project.recordSessionEnd] should have removed it already, so one still on
+// disk only means its session ended without ever reaching that point — a
+// crash, a kill, a machine that slept between the event and the file. It
+// removes each one unless [Project.KeepsStaleRecords], and returns the file
+// names of the stale records, in directory order, the way
+// [Project.PruneWaitRecords] does for its own records, for `acs check` to
+// report them the same way.
 func (p *Project) PruneSessionRecords(s *State) ([]string, error) {
 	dir := SessionRecordsDir(p.Root)
 	entries, err := os.ReadDir(dir)
@@ -169,7 +169,7 @@ func (p *Project) PruneSessionRecords(s *State) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	ended := p.finishedSessionIDs(s)
+	ended := finishedSessionIDs(s)
 	keep := p.KeepsStaleRecords()
 	var stale []string
 	for _, entry := range entries {
@@ -187,27 +187,46 @@ func (p *Project) PruneSessionRecords(s *State) ([]string, error) {
 	return stale, nil
 }
 
-// finishedSessionIDs returns the session ID of every session.ended event s
-// carries, and of every session whose backend session closed, for
-// [Project.PruneSessionRecords].
-func (p *Project) finishedSessionIDs(s *State) map[string]bool {
+// finishedSessionIDs returns the ID of every session of s that did not start
+// again after it finished: its last session.started or session.ended event is
+// an end, or the backend session of its latest start closed.
+func finishedSessionIDs(s *State) map[string]bool {
 	ended := map[string]bool{}
-	for _, id := range s.Order {
-		for _, v := range sessionViews(s.Tasks[id]) {
-			if v.State == "closed" && v.SessionID != "" {
-				ended[v.SessionID] = true
+	lastStart := map[string]time.Time{}
+	for _, e := range s.Events {
+		switch e.ShortType() {
+		case TypeSessionStarted:
+			var d SessionStarted
+			if err := e.DecodeData(&d); err != nil || d.SessionID == "" {
+				continue
 			}
+			lastStart[d.SessionID] = e.Time
+			delete(ended, d.SessionID)
+		case TypeSessionEnded:
+			var d SessionEnded
+			if err := e.DecodeData(&d); err != nil || d.SessionID == "" {
+				continue
+			}
+			ended[d.SessionID] = true
 		}
 	}
-	for _, e := range s.Events {
-		if e.ShortType() != TypeSessionEnded {
-			continue
+	for _, id := range s.Order {
+		hooks := map[string][]*hookSession{}
+		for _, h := range hookSessions(s.Tasks[id].Events) {
+			hooks[h.agent] = append(hooks[h.agent], h)
 		}
-		var d SessionEnded
-		if err := e.DecodeData(&d); err != nil || d.SessionID == "" {
-			continue
+		spawns := map[string][]*spawnRecord{}
+		for _, sp := range spawnRecords(s.Tasks[id].Events) {
+			spawns[sp.Agent] = append(spawns[sp.Agent], sp)
 		}
-		ended[d.SessionID] = true
+		for agent, own := range hooks {
+			for i, sp := range matchLatestStarts(own, spawns[agent]) {
+				session := own[i].id
+				if sp != nil && sp.Closed && session != "" && !sp.closedAt.Before(lastStart[session]) {
+					ended[session] = true
+				}
+			}
+		}
 	}
 	return ended
 }
