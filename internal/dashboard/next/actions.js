@@ -312,7 +312,8 @@ function keyed(e) {
     return;
   }
   const row = selected();
-  const task = row && taskOf(row.dataset.task);
+  // A row that the filters hide stays selected, and no key acts on it.
+  const task = row?.checkVisibility() && taskOf(row.dataset.task);
   if (!task) return;
   const rect = row.getBoundingClientRect();
   // preventDefault keeps the key out of the box that it opens.

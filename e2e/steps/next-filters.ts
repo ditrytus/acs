@@ -113,6 +113,10 @@ Then('the list shows only the task in new', async ({ world }) => {
   await world.next.expectShownOnly([world.tasks.get(unnamed.new)!], [world.tasks.get(unnamed['in-development'])!]);
 });
 
+Then('no box is open', async ({ world }) => {
+  await world.next.expectNoBox();
+});
+
 Then('the list shows both tasks', async ({ world }) => {
   await world.next.expectShownOnly([world.tasks.get(unnamed.new)!, world.tasks.get(unnamed['in-development'])!], []);
 });

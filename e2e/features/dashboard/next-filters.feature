@@ -77,3 +77,12 @@ Feature: the filters of the new dashboard
     And the new dashboard is open
     When the human tabs from the tick of "new" in the Status block and presses Enter
     Then the list shows only the task in new
+
+  Scenario: no key acts on a selected row that the filters remove
+    Given a task "First" in new
+    And a task "Second" in draft
+    And the new dashboard is open
+    When the human selects the row of "First"
+    And the human unticks "new" in the Status block
+    And the human presses the key for a note
+    Then no box is open
