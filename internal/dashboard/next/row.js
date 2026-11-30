@@ -1,13 +1,13 @@
 // What a row says about its task. Nothing here touches the page.
 
-// A session in a turn reads as working only while its last sign of life is
-// younger than this.
+// A session in a turn that runs no tool reads as working only while its last
+// sign of life is younger than this.
 const WORKING_WITHIN = 90e3;
 
 const OVER = new Set(["closed", "ended"]);
 
 // Each mark of a session: what its tooltip says, and the words around the age
-// of its last sign of life.
+// of its last sign of life. A running tool takes the place of both.
 export const MARKS = {
   working: { title: "working now", after: " ago" },
   unknown: { title: "not known", before: "no sign for " },
@@ -32,7 +32,7 @@ const lastSign = (s) =>
 function kindOf(s, now) {
   if (s.process_gone) return "gone";
   if (s.state === "waiting") return "waiting";
-  if (s.state === "started") return now - lastSign(s) < WORKING_WITHIN ? "working" : "unknown";
+  if (s.state === "started") return s.in_tool || now - lastSign(s) < WORKING_WITHIN ? "working" : "unknown";
   return s.state === "spawned" ? "spawned" : "idle";
 }
 
@@ -44,8 +44,11 @@ function sessionOf(task, now) {
   const [best] = (owners.length ? owners : live).sort((a, b) => lastSign(b) - lastSign(a));
   if (!best) return null;
   const kind = kindOf(best, now);
-  const { before = "", after = "" } = MARKS[kind];
-  return { agent: best.agent, kind, before, after, age: formatAge(now - lastSign(best)) };
+  // The answer names a tool only while it runs.
+  const tool = (kind === "working" && best.in_tool) || "";
+  const { before = "", after = "" } = tool ? {} : MARKS[kind];
+  const since = tool ? Date.parse(best.in_tool_since) : lastSign(best);
+  return { agent: best.agent, kind, tool, before, after, age: formatAge(now - since) };
 }
 
 // A line that only draws: the fence of a code block, or a rule.

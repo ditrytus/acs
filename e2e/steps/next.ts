@@ -111,6 +111,10 @@ Then('the row of {string} names {string} with {string}', async ({ world }, title
   await world.next.expectSessionLine(world.tasks.get(title)!, `${tool} · ${age}`);
 });
 
+Then('the row of {string} cuts the name of the tool and shows {string} whole', async ({ world }, title: string, age: string) => {
+  await world.next.expectCutTool(world.tasks.get(title)!, age);
+});
+
 Then("the row of {string} shows the age of the session's last sign of life", async ({ world }, title: string) => {
   await world.next.expectSessionLine(world.tasks.get(title)!, /^\d+s ago$/);
 });

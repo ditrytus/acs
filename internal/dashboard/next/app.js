@@ -36,7 +36,12 @@ function Row({ task, now }) {
         ${session && html`<${Mark} kind=${session.kind} /><span class="sk-${session.kind}">${session.agent}</span>`}
       </div>
       <div key="sign" class="l2 sessline" data-cell="sign">
-        ${session && [session.before || null, html`<span class="age">${session.age}</span>`, session.after || null]}
+        ${session && [
+          session.tool ? html`<span class="tool" title=${session.tool}>${session.tool}</span>` : null,
+          session.tool ? " · " : session.before || null,
+          html`<span class="age">${session.age}</span>`,
+          session.after || null,
+        ]}
       </div>
     </div>
   </li>`;

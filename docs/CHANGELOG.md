@@ -8,6 +8,12 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-11-30) — ACS-354: a row of the new dashboard page names the running tool
+
+Changed: a row of the page at `/next/` names the tool that a session runs and for how long.
+
+Adopt: restart the dashboard.
+
 ## PLACEHOLDER_VERSION (2026-11-29) — ACS-335: the new dashboard page lists each task as a row of two lines
 
 Changed: the page at `/next/` shows each task as a row of two lines, with its status, owner and session mark, and reads only what changed.

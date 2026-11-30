@@ -135,6 +135,22 @@ export class NextPage extends LivePage {
     await expect(this.row(taskId).locator('.s-sess .sessline')).toHaveText(line);
   }
 
+  // expectCutTool checks what the screen shows, not the text of the elements:
+  // the name is wider than its room, and the age ends inside the line.
+  async expectCutTool(taskId: string, age: string): Promise<void> {
+    const line = this.row(taskId).locator('.s-sess .sessline');
+    await expect(line.locator('.age')).toHaveText(age);
+    const shown = await line.evaluate((line) => {
+      const tool = line.querySelector('.tool')!;
+      const age = line.querySelector('.age')!;
+      return {
+        cut: getComputedStyle(tool).textOverflow === 'ellipsis' && tool.scrollWidth > tool.clientWidth,
+        whole: age.scrollWidth <= age.clientWidth && age.getBoundingClientRect().right <= line.getBoundingClientRect().right,
+      };
+    });
+    expect(shown).toEqual({ cut: true, whole: true });
+  }
+
   // expectRedrawnOnlySession checks that each change since noteRows is in the
   // session of the task: its column, or its mark in a narrow list.
   async expectRedrawnOnlySession(taskId: string): Promise<void> {

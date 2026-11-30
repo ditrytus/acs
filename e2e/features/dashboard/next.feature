@@ -104,3 +104,10 @@ Feature: the new dashboard page, beside the old one
     When the tool of that session ends
     Then the row of "First" shows the age of the session's last sign of life
     And nothing was redrawn outside the session of "First"
+
+  Scenario: a long name of a tool is cut and its time stays whole
+    Given a task "First" whose developer session started the tool "mcp__a_server__a_tool_with_a_very_long_name" ten minutes ago
+    And a task "Short" in new
+    When the human opens the new dashboard
+    Then the row of "First" cuts the name of the tool and shows "10m" whole
+    And both rows have the same height
