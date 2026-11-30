@@ -77,6 +77,13 @@ Then("the fake cmux received one send to that session's tab that names {string} 
   expect(all[0].at(-1)).toContain(world.current);
 });
 
+Then("the fake cmux received one send to that session's tab that tells it to start from acs show of the task", async ({ world }) => {
+  await waitFor(async () => (await sends(world)).length > 0, 'the request');
+  const all = await sends(world);
+  expect(all).toHaveLength(1);
+  expect(all[0].at(-1)).toContain(`Start from \`acs show ${world.current}\`: take the status from its status line, not from your memory.`);
+});
+
 Then('the replacement does not start before a session.stopped of that session is logged', async ({ world }) => {
   await new Promise((resolve) => setTimeout(resolve, 600));
   const run = forced.get(world)!;

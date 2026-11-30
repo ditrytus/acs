@@ -26,6 +26,14 @@ func liveHandoffTask(t *testing.T, p *Project) (*Task, *fakeWakeBackend) {
 	return task, b
 }
 
+func TestTheHandoffRequestTellsTheSessionToStartFromAcsShow(t *testing.T) {
+	want := "Start from `acs show T-7`: take the status from its status line, not from your memory. Say in the note what is in flight"
+
+	if got := handoffRequest("T-7"); !strings.Contains(got, want) {
+		t.Errorf("handoffRequest = %q, want it to contain %q", got, want)
+	}
+}
+
 func TestForcedSpawnAsksForAHandoffNoteAndPointsAtIt(t *testing.T) {
 	p := spawnProject(t)
 	p.HandoffTimeout = 5 * time.Second
