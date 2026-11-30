@@ -324,8 +324,9 @@ func (c *stepClock) readCount() int {
 }
 
 // readsOfAFullPass is a number of clock reads that spans one whole pass of
-// [Project.Wait] over the log: one pass reads the clock from one to five
-// times.
+// [Project.Wait] over the log. A pass reads the clock from one to five
+// times, so 11 reads cover the rest of the current pass (at most 5), the
+// whole of the next one (at most 5) and the start of one more.
 const readsOfAFullPass = 11
 
 type waitOutcome struct {
@@ -433,8 +434,9 @@ func TestWaitSettleZeroEndsOnTheFirstWakingEvent(t *testing.T) {
 	if err := p.NoteTask(human, task.ID, "one waking note"); err != nil {
 		t.Fatal(err)
 	}
-	// The clock stands still, so a settle window of any length never ends and
-	// the wait would give up at its timeout.
+	// The clock stands still. If Settle 0 armed a window of some length by
+	// mistake, the window would never end, and the wait would give up at its
+	// timeout with no match.
 	p.now = (&stepClock{t: time.Now()}).now
 	res, err := p.Wait(developer, WaitOptions{After: after, AfterSet: true, Poll: fastPoll, Settle: 0, Timeout: hangLimit})
 	if err != nil {

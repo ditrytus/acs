@@ -148,7 +148,7 @@ func TestPollExitCodeOtherThan0Or1IsAnErrorAndChangesNothing(t *testing.T) {
 func TestPollTimeLimitIsAnErrorAndChangesNothing(t *testing.T) {
 	// Both probes outlast the test's own patience, so the result does not
 	// depend on how fast any probe runs. Without a time limit, "merged"
-	// exits 0 and moves the task.
+	// ends its sleep with exit 0, which moves the task.
 	p := pollProject(t, "sleep 120", "sleep 120")
 	p.probeTimeout = 100 * time.Millisecond
 	task := mustCreate(t, p, "work")
