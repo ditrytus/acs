@@ -331,6 +331,14 @@ Then("the developer's session line says that its process is gone", async ({ worl
   await world.dashboard.expectChipSessionLines(world.current, ['developer · its process is gone']);
 });
 
+Then("the Needs you row of {string} says that the session's process is gone", async ({ world }, title: string) => {
+  await world.dashboard.expectWaitingRowText(world.tasks.get(title)!, 'developer · its process is gone');
+});
+
+Then('the Needs you row of {string} has no button to jump to a window', async ({ world }, title: string) => {
+  await world.dashboard.expectWaitingRowWithoutFocusButton(world.tasks.get(title)!);
+});
+
 Then("the developer's session line says that it is in {word}", async ({ world }, tool: string) => {
   await world.dashboard.open(await world.dashboardUrl());
   await world.dashboard.expectChipInTool(world.current, tool);

@@ -313,6 +313,21 @@ export class DashboardPage extends LivePage {
     await this.page.keyboard.press(key);
   }
 
+  private needsYouWaitingItem(taskId: string): Locator {
+    return this.page.locator('#needs-you-content .waiting-item', {
+      has: this.page.locator('.needs-task-link', { hasText: new RegExp(`${taskId} `) }),
+    });
+  }
+
+  async expectWaitingRowText(taskId: string, text: string): Promise<void> {
+    await expect(this.needsYouWaitingItem(taskId)).toContainText(text);
+  }
+
+  async expectWaitingRowWithoutFocusButton(taskId: string): Promise<void> {
+    await expect(this.needsYouWaitingItem(taskId)).toHaveCount(1);
+    await expect(this.needsYouWaitingItem(taskId).getByRole('button', { name: 'jump to window' })).toHaveCount(0);
+  }
+
   private needsYouTaskItem(taskId: string): Locator {
     return this.page.locator('#needs-you-content .task-item', {
       has: this.page.locator('.needs-task-link', { hasText: new RegExp(`${taskId} `) }),

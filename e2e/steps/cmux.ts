@@ -96,8 +96,14 @@ Given('a task {string} in in-development with a developer session that is alive'
   await liveSession(world, 'developer');
 });
 
+Given('a task {string} in in-development with a developer session that is alive and waits for a permission', async ({ world }, title: string) => {
+  await startTask(world, title);
+  await liveSession(world, 'developer');
+  await world.project.recordPermissionRequest('developer', world.current, 'Bash');
+});
+
 When("the developer session's process is killed", async ({ world }) => {
-  await world.dashboard.expectChipSessionLines(world.current, ['developer · running']);
+  await world.dashboard.expectChipSessionText(world.current, /^developer · (running|waits)\b/);
   await world.project.killProcess(Number(world.noted.get('developer pid')));
 });
 
