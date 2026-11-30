@@ -45,6 +45,11 @@ export class LivePage {
   // expectLive waits for the event stream, so that a change made after the
   // page opened reaches it.
   async expectLive(timeout?: number): Promise<void> {
-    await expect(this.page.locator('#live-status')).toHaveAttribute('data-state', 'live', { timeout });
+    await this.expectState('live', timeout);
+  }
+
+  // expectState waits until the page says this about its event stream.
+  async expectState(state: 'live' | 'lost', timeout?: number): Promise<void> {
+    await expect(this.page.locator('#live-status')).toHaveAttribute('data-state', state, { timeout });
   }
 }

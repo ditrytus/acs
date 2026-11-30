@@ -61,10 +61,12 @@ export const test = base.extend<{ world: World }>({
       stopDashboard: async () => {
         await world.dashboardUrl();
         await project.stopDashboard();
+        world.dashboard.serverStopped = true;
         world.next.serverStopped = true;
       },
       startDashboardAgain: async () => {
         url = await project.startDashboard(Number(new URL(url!).port));
+        world.dashboard.serverStopped = false;
         world.next.serverStopped = false;
       },
       restartDashboard: async () => {
