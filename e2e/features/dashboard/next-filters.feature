@@ -47,3 +47,27 @@ Feature: the filters of the new dashboard
     Then the left column is hidden and the list is wider
     When the human presses the key for the left column
     Then the left column is shown
+
+  Scenario: a row that comes back is the same row, and no other row is redrawn
+    Given a task "First" in new
+    And a task "Second" in draft
+    And the new dashboard is open
+    When the human unticks "new" in the Status block
+    And the human chooses "all" in the Status block
+    Then the list shows 2 rows
+    And the rows that were there are the same elements as before
+    And nothing was redrawn outside the row of "First"
+
+  Scenario: the page works when the browser refuses its storage
+    Given a task "First" in new
+    And a browser that refuses its storage
+    When the human opens the new dashboard
+    And the human unticks "new" in the Status block
+    Then the list shows 0 rows
+
+  Scenario: a folded block stays open after the human opens it
+    Given a task "First" in new
+    And the new dashboard is open
+    When the human opens the Type block
+    And the human reloads the page
+    Then the Type block lists "feature", ticked

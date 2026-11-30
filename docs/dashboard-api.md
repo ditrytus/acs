@@ -10,7 +10,7 @@
 
 `GET /next/` serves the start of a new page that will replace this one. The old page does not change.
 
-The new page has a list of tasks, with a column on its left that holds only the state of the stream. Each task of `GET /api/tasks` is a row of two lines with a fixed height. A long text is cut with an ellipsis.
+The new page has a header, a [column of filters](#the-filters-of-the-new-page) on its left and a list of tasks. The header holds the button that hides the column and the state of the stream. The top of the list has the number of rows that it shows. Each task of `GET /api/tasks` is a row of two lines with a fixed height. A long text is cut with an ellipsis.
 
 - Line 1: the task's emoji, ID, title and status, and the mark of one session with its agent.
 - Line 2: the first line of the last note that is not empty, without its markdown marks, the owner of the status (`you` for the human, whose status also has its own colour until the task is done), and the age of that session's last sign of life. While the session runs a tool, the tool's name and its time take the place of that age.
@@ -39,6 +39,20 @@ A click on a row selects it, and `j` and `k` walk the rows. One row at most is s
 Each box keeps its text for its task and its move, in the storage of the browser, until you send it. `Escape` or a click outside closes the box. `⌘↵` or `Ctrl+Enter` sends. A refusal stays in the box, with your text. The page sends the move by its name, so the server refuses it for a task that left the status of the box. At 430 pixels or less, a row shows only `⋯`.
 
 On the selected row, `m` opens the box of the first move, `n` the note box, `f` shows the window and `p` opens the PR. No key acts while you type in a field. `Escape` with no box or menu open clears the selection. The page has no force; the old page has it.
+
+### The filters of the new page
+
+The column has one block for each of these properties of a task: Stage, Status, Owner, Sessions, Waits for, Initiative, Type and Workflow. Each value of a block has a tick and a count. The count is the number of tasks with the value that all the other blocks keep. A block lists a value that has such a task, and a value that its filter names.
+
+- Every value starts ticked. Untick a value to hide its tasks. A task with some values, such as two sessions, shows while one of them is ticked.
+- `only`, shown on a value under the pointer, keeps that value alone.
+- `all`, in the header of a block with a filter, ticks every value of the block. `show everything`, at the top of the column, does this for every block.
+- A click on the header of a block folds or opens it. Type and Workflow start folded.
+- The button in the header, or the key `[` typed outside a field, hides and shows the column.
+
+A filter is a list of values to hide when you only untick values, so a value that appears later shows. After `only`, it is a list of values to keep, so a new value stays hidden. The browser keeps the filters, the folded blocks and the state of the column. If the browser refuses its storage, the page works and keeps nothing.
+
+The statuses are in the order of their workflows, and the stages and session marks are in a fixed order. In the other blocks, the value with the largest count is first and `—` is last. The column reads `GET /api/workflows` for the order of the statuses.
 
 ## Bind and start
 

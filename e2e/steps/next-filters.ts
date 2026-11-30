@@ -121,3 +121,11 @@ Then('the left column is hidden and the list is wider', async ({ world }) => {
 Then('the left column is shown', async ({ world }) => {
   await world.next.expectColumnShown();
 });
+
+Given('a browser that refuses its storage', async ({ world }) => {
+  await world.next.refuseStorage();
+});
+
+When('the human opens the {word} block', async ({ world }, block: string) => {
+  await world.next.openBlock(block);
+});

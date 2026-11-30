@@ -8,6 +8,12 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-11-30) — ACS-337: the new dashboard page has a left column of filters
+
+Added: the page at `/next/` has a left column of filters with counts.
+
+Adopt: restart the dashboard.
+
 ## PLACEHOLDER_VERSION (2026-11-30) — ACS-356: the coordinator's root rules except a move that a full limit refuses
 
 Changed: the coordinator's root rules no longer ask it to show the human a move that a full limit refused.

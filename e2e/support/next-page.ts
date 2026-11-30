@@ -62,6 +62,23 @@ export class NextPage extends LivePage {
     return this.block(block).locator(`[data-value="${value}"]`);
   }
 
+  async refuseStorage(): Promise<void> {
+    await this.page.addInitScript(() => {
+      Object.defineProperty(window, 'localStorage', {
+        get() {
+          throw new DOMException('refused', 'SecurityError');
+        },
+      });
+    });
+  }
+
+  // openBlock opens a block that is folded.
+  async openBlock(block: string): Promise<void> {
+    const name = this.block(block).getByRole('button', { expanded: false });
+    await name.click();
+    await expect(this.block(block).getByRole('checkbox').first()).toBeVisible();
+  }
+
   async untick(block: string, value: string): Promise<void> {
     const tick = this.value(block, value).getByRole('checkbox');
     await tick.click();
