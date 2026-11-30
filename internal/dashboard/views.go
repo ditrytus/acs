@@ -66,6 +66,7 @@ type projectView struct {
 	ProfileChain   []string             `json:"profile_chain,omitempty"`
 	Agents         []agentView          `json:"agents,omitempty"`
 	TaskTypes      []taskTypeView       `json:"task_types,omitempty"`
+	Limits         []board.LimitCount   `json:"limits,omitempty"`
 	Sessions       []projectSessionView `json:"sessions,omitempty"`
 	Version        string               `json:"version"`
 	AdoptedVersion string               `json:"adopted_version"`
@@ -76,7 +77,8 @@ type projectView struct {
 // first — every profile has at least the built-in root and its own path,
 // see [profile.Profile.Chain]), each agent type with its scope, its
 // limit and how many tasks count against it now
-// ([board.Project.AgentCounts]), its project-scope sessions
+// ([board.Project.AgentCounts]), how full each named limit is
+// ([board.Project.LimitCounts]), its project-scope sessions
 // ([board.Project.ProjectSessions]), this [Server]'s own start time, and the
 // running binary's own version beside the version this project adopted
 // ([board.State.AdoptedVersion]).
@@ -89,6 +91,7 @@ func (s *Server) projectView(st *board.State) projectView {
 	if chain := p.Profile.Chain(); len(chain) > 1 {
 		v.ProfileChain = chain
 	}
+	v.Limits, _ = p.LimitCounts(st)
 	counts := p.AgentCounts(st)
 	names := make([]string, 0, len(p.Profile.Agents))
 	for name := range p.Profile.Agents {

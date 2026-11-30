@@ -57,6 +57,21 @@ export class DashboardPage extends LivePage {
     return this.tabStrip.locator('.right-tab', { hasText: /^Needs you/ });
   }
 
+  private limitPill(name: string): Locator {
+    return this.page.locator(`#counts .count-pill[data-limit="${name}"]`);
+  }
+
+  async expectLimit(name: string, count: number, max: number, full: boolean): Promise<void> {
+    await this.waitForBoard();
+    const pill = this.limitPill(name);
+    await expect(pill).toHaveText(`${name} ${count} of ${max}`);
+    await expect(pill).toHaveClass(full ? /\blimit-full\b/ : /^(?!.*\blimit-full\b)/);
+  }
+
+  async expectLimitTasks(name: string, ids: string[]): Promise<void> {
+    await expect(this.limitPill(name)).toHaveAttribute('title', ids.join(', '));
+  }
+
   async expectTaskInStatus(taskId: string, status: string): Promise<void> {
     await expect(this.chip(taskId, this.statusBox(status))).toBeVisible();
   }

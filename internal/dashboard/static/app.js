@@ -722,11 +722,28 @@ function renderHeader() {
     pill.innerHTML = `<strong>${countsByCategory[cat]}</strong> ${cat}`;
     counts.appendChild(pill);
   }
+  for (const limit of state.project.limits || []) {
+    counts.appendChild(limitPill(limit));
+  }
 
   renderViewControls();
   renderLegend();
   renderFilter();
   updateAttention();
+}
+
+// limitPill is the header's pill of one entry of `GET /api/project`'s limits.
+// Its tooltip lists the tasks that hold a slot.
+function limitPill(limit) {
+  const pill = document.createElement("span");
+  pill.className = "count-pill";
+  pill.classList.toggle("limit-full", limit.count >= limit.max);
+  pill.dataset.limit = limit.name;
+  pill.title = limit.tasks.join(", ");
+  const count = document.createElement("strong");
+  count.textContent = limit.count;
+  pill.append(`${limit.name} `, count, ` of ${limit.max}`);
+  return pill;
 }
 
 // renderProjectSessions draws the header's own project-scope session
