@@ -38,6 +38,12 @@ Changed: the dashboard notices a change of the log or of a session at once, not 
 
 Adopt: nothing.
 
+## PLACEHOLDER_VERSION (2026-11-30) — ACS-368: the pre-push hook runs lint and the unit tests
+
+Changed: the pre-push hook runs lint and the unit tests, not the end-to-end suite.
+
+Adopt: nothing.
+
 ## PLACEHOLDER_VERSION (2026-11-30) — ACS-356: the coordinator's root rules except a move that a full limit refuses
 
 Changed: the coordinator's root rules no longer ask it to show the human a move that a full limit refused.

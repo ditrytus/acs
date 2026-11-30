@@ -5,7 +5,7 @@ This repository is `acs`, the CLI of the Agent Coordination System. Read `README
 ## Checks
 
 - `make check` must be successful before a hand-over. It formats the code, vets it, lints it with golangci-lint, and runs the tests once with no `CLAUDECODE` set and once with it set.
-- Run `make hooks` once in each clone. The pre-push hook then runs `make lint test` on every push, in every worktree of the clone. Never push with `--no-verify`.
+- Run `make hooks` once in each clone. The pre-push hook then runs `make lint test-unit` on every push, in every worktree of the clone. The whole check, `make check`, runs at the hand-over. Never push with `--no-verify`.
 - A test sets its own actor with `t.Setenv`; a package's `TestMain` clears the shell's, so no test's outcome depends on the shell it runs in.
 - For a change to locks, the log or checkpoints, also run `go test -race -count=1 ./...`.
 - Each fix and each feature has a test. If you revert the change, the test must show a failure. Show this: revert the change, run the test, see the failure, then restore the change. Write the result in the PR.
@@ -17,7 +17,7 @@ This repository is `acs`, the CLI of the Agent Coordination System. Read `README
 - A step speaks the language of the board: "the human moves "x" to new on the dashboard". A `.feature` file has no CSS selector, no flag and no file path. Selectors are in the page objects, and commands are in the steps.
 - Each scenario has its own fixture project and, if it needs one, its own dashboard on its own port. Scenarios run in parallel, and a development build never writes to another board.
 - A change to behavior comes with its scenario.
-- The suite must run in less than two minutes on the machine of the owner, because the pre-push hook runs it.
+- The unit tests run in less than two minutes on the machine of the owner, because the pre-push hook runs them.
 
 ## Skills to load
 

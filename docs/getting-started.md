@@ -11,7 +11,7 @@ project, and its output is copied below.
 ```sh
 make install     # installs acs into $GOBIN
 make check       # formats, vets, lints and tests the source
-make hooks       # once per clone: a pre-push hook runs make lint test
+make hooks       # once per clone: a pre-push hook runs make lint test-unit
 ```
 
 `make test` runs the unit tests and the end-to-end scenarios under `e2e/`.
