@@ -3,6 +3,7 @@ package board
 import (
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -268,20 +269,12 @@ func TestSessionStoppedInsideTheSettleWindowReclassifiesQuiet(t *testing.T) {
 
 	injectEvent(t, p, developer.Name, TypeSessionStopped, task.ID, SessionStopped{SessionID: "s-dev", MessageTail: "stopping"})
 
-	done := make(chan WaitResult, 1)
-	go func() {
-		res, err := p.Wait(coordinator, WaitOptions{After: after, AfterSet: true, Poll: fastPoll, Settle: 300 * time.Millisecond, Timeout: 2 * time.Second})
-		if err != nil {
-			t.Error(err)
-			return
-		}
-		done <- res
-	}()
-
-	time.Sleep(30 * time.Millisecond)
+	w := startWait(t, p, coordinator, WaitOptions{After: after, AfterSet: true, Settle: time.Minute})
 	mustMove(t, p, developer, task.ID, "review") // a hand-over lands inside the settle window
+	w.pass(t)
+	w.clock.advance(2 * time.Minute)
 
-	res := <-done
+	res := w.result(t)
 	if !res.Matched {
 		t.Fatal("matched = false, want true: the hand-over move is waking on its own")
 	}
@@ -300,17 +293,101 @@ func TestSessionStoppedInsideTheSettleWindowReclassifiesQuiet(t *testing.T) {
 }
 
 // stepClock is a fake [time.Time] source for the settle and quiet-backlog
-// tests below: each call to now advances by step, whatever real time
-// elapses between calls. A scenario that spans minutes then runs in
-// however long the real polling itself takes, not the minutes it simulates.
+// tests: each call to now advances by step, whatever real time elapses
+// between calls, and advance moves it by hand. With step 0, a settle window
+// cannot end before the test advances the clock.
 type stepClock struct {
-	t    time.Time
-	step time.Duration
+	mu    sync.Mutex
+	t     time.Time
+	step  time.Duration
+	reads int
 }
 
 func (c *stepClock) now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.reads++
 	c.t = c.t.Add(c.step)
 	return c.t
+}
+
+func (c *stepClock) advance(d time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.t = c.t.Add(d)
+}
+
+func (c *stepClock) readCount() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.reads
+}
+
+// readsOfAFullPass is a number of clock reads that spans one whole pass of
+// [Project.Wait] over the log: one pass reads the clock from one to five
+// times.
+const readsOfAFullPass = 11
+
+type waitOutcome struct {
+	res WaitResult
+	err error
+}
+
+// runningWait is a [Project.Wait] in its own goroutine, on a clock that the
+// test steps.
+type runningWait struct {
+	clock *stepClock
+	done  chan waitOutcome
+}
+
+// startWait starts a wait, and returns after the wait has read the log in
+// full at least once.
+func startWait(t *testing.T, p *Project, a Actor, opts WaitOptions) *runningWait {
+	t.Helper()
+	w := &runningWait{clock: &stepClock{t: time.Now()}, done: make(chan waitOutcome, 1)}
+	p.now = w.clock.now
+	opts.Poll = fastPoll
+	if opts.Timeout == 0 {
+		opts.Timeout = hangLimit
+	}
+	go func() {
+		res, err := p.Wait(a, opts)
+		w.done <- waitOutcome{res, err}
+	}()
+	w.pass(t)
+	return w
+}
+
+// pass returns after the wait has made a whole pass over the log that began
+// after the call. The test fails if the wait ends first.
+func (w *runningWait) pass(t *testing.T) {
+	t.Helper()
+	want := w.clock.readCount() + readsOfAFullPass
+	limit := time.After(hangLimit)
+	for w.clock.readCount() < want {
+		select {
+		case o := <-w.done:
+			t.Fatalf("the wait ended too early: %+v, %v", o.res, o.err)
+		case <-limit:
+			t.Fatal("the wait stopped reading the log")
+		case <-time.After(time.Millisecond):
+		}
+	}
+}
+
+// result returns what the wait ended with.
+func (w *runningWait) result(t *testing.T) WaitResult {
+	t.Helper()
+	select {
+	case o := <-w.done:
+		if o.err != nil {
+			t.Fatal(o.err)
+		}
+		return o.res
+	case <-time.After(hangLimit):
+		t.Fatal("wait did not return")
+		return WaitResult{}
+	}
 }
 
 // TestWaitSettlesABurstIntoOneBatch covers acceptance criterion 3's first
@@ -321,38 +398,26 @@ func TestWaitSettlesABurstIntoOneBatch(t *testing.T) {
 	task := mustCreate(t, p, "work")
 	after := lastSeqNow(t, p)
 
-	done := make(chan WaitResult, 1)
-	go func() {
-		res, err := p.Wait(coordinator, WaitOptions{After: after, AfterSet: true, Poll: fastPoll, Settle: 200 * time.Millisecond, Timeout: 2 * time.Second})
-		if err != nil {
-			t.Error(err)
-			return
-		}
-		done <- res
-	}()
-
-	time.Sleep(20 * time.Millisecond)
-	// The first event arms the settle window; the other four must still
-	// land inside it and be part of the same printed batch. human, not
-	// coordinator: the watcher's own events are never waking.
+	w := startWait(t, p, coordinator, WaitOptions{After: after, AfterSet: true, Settle: time.Minute})
+	// The first event arms the settle window; the other four land inside it
+	// and must be part of the same printed batch. human, not coordinator:
+	// the watcher's own events are never waking.
 	mustMove(t, p, human, task.ID, "in-progress")
+	w.pass(t)
 	for i := range 4 {
 		if err := p.NoteTask(human, task.ID, "burst note"); err != nil {
 			t.Fatalf("note %d: %v", i, err)
 		}
-		time.Sleep(5 * time.Millisecond)
 	}
+	w.pass(t)
+	w.clock.advance(2 * time.Minute)
 
-	select {
-	case res := <-done:
-		if !res.Matched {
-			t.Fatal("matched = false, want true")
-		}
-		if len(res.Events) != 5 {
-			t.Errorf("events = %d, want 5: the move and all four notes in one batch", len(res.Events))
-		}
-	case <-time.After(2 * time.Second):
-		t.Fatal("wait did not return")
+	res := w.result(t)
+	if !res.Matched {
+		t.Fatal("matched = false, want true")
+	}
+	if len(res.Events) != 5 {
+		t.Errorf("events = %d, want 5: the move and all four notes in one batch", len(res.Events))
 	}
 }
 
@@ -368,13 +433,12 @@ func TestWaitSettleZeroEndsOnTheFirstWakingEvent(t *testing.T) {
 	if err := p.NoteTask(human, task.ID, "one waking note"); err != nil {
 		t.Fatal(err)
 	}
-	start := time.Now()
-	res, err := p.Wait(developer, WaitOptions{After: after, AfterSet: true, Poll: fastPoll, Settle: 0})
+	// The clock stands still, so a settle window of any length never ends and
+	// the wait would give up at its timeout.
+	p.now = (&stepClock{t: time.Now()}).now
+	res, err := p.Wait(developer, WaitOptions{After: after, AfterSet: true, Poll: fastPoll, Settle: 0, Timeout: hangLimit})
 	if err != nil {
 		t.Fatal(err)
-	}
-	if elapsed := time.Since(start); elapsed > fastPoll*4 {
-		t.Errorf("wait took %s, want it to return at once (poll is %s)", elapsed, fastPoll)
 	}
 	if !res.Matched || len(res.Events) != 1 {
 		t.Fatalf("res = %+v", res)
@@ -395,7 +459,7 @@ func TestWaitEndsOnMaxQuietBacklogCount(t *testing.T) {
 		}
 	}
 
-	res, err := p.Wait(developer, WaitOptions{After: after, AfterSet: true, Poll: fastPoll, Settle: time.Hour, Timeout: 2 * time.Second})
+	res, err := p.Wait(developer, WaitOptions{After: after, AfterSet: true, Poll: fastPoll, Settle: time.Hour, Timeout: hangLimit})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -422,7 +486,7 @@ func TestWaitEndsOnMaxQuietBacklogAge(t *testing.T) {
 	clock := &stepClock{t: time.Now(), step: time.Minute}
 	p.now = clock.now
 
-	res, err := p.Wait(developer, WaitOptions{After: after, AfterSet: true, Poll: fastPoll, Settle: time.Hour, Timeout: 5 * time.Second})
+	res, err := p.Wait(developer, WaitOptions{After: after, AfterSet: true, Poll: fastPoll, Settle: time.Hour, Timeout: hangLimit})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -446,13 +510,11 @@ func TestWaitEveryEventRestoresTheOldBehaviour(t *testing.T) {
 	if err := p.NoteTask(human, task.ID, "an ordinary quiet note"); err != nil {
 		t.Fatal(err)
 	}
-	start := time.Now()
-	res, err := p.Wait(developer, WaitOptions{After: after, AfterSet: true, Poll: fastPoll, EveryEvent: true})
+	// A settle window of an hour would outlast the timeout, if EveryEvent
+	// settled at all.
+	res, err := p.Wait(developer, WaitOptions{After: after, AfterSet: true, Poll: fastPoll, EveryEvent: true, Settle: time.Hour, Timeout: hangLimit})
 	if err != nil {
 		t.Fatal(err)
-	}
-	if elapsed := time.Since(start); elapsed > fastPoll*4 {
-		t.Errorf("wait took %s, want it to return at once (poll is %s)", elapsed, fastPoll)
 	}
 	if !res.Matched || len(res.Events) != 1 {
 		t.Fatalf("res = %+v, want one matched event, waking classification skipped entirely", res)
@@ -525,7 +587,7 @@ func TestClassifyEventUsesOnlyTheMergedProfile(t *testing.T) {
 	t.Run("a session.stopped whose owner still holds the task is waking", func(t *testing.T) {
 		after := lastSeqNow(t, p)
 		injectEvent(t, p, worker.Name, TypeSessionStopped, task.ID, SessionStopped{SessionID: "s-zorp"})
-		res, err := p.Wait(watcher, WaitOptions{After: after, AfterSet: true, Poll: fastPoll, Settle: 20 * time.Millisecond, Timeout: 200 * time.Millisecond})
+		res, err := p.Wait(watcher, WaitOptions{After: after, AfterSet: true, Poll: fastPoll, Settle: 20 * time.Millisecond, Timeout: hangLimit})
 		if err != nil {
 			t.Fatal(err)
 		}
