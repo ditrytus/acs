@@ -610,11 +610,11 @@ export class Project {
     return this.serve(acsBinary, port, '--no-reexec');
   }
 
-  // startRestartingDashboard serves the project from a copy of the binary that
-  // belongs to this project, and restarts when that copy changes.
-  async startRestartingDashboard(): Promise<string> {
+  // startOwnDashboard serves the project from a copy of the binary that belongs
+  // to this project. With no flags, the dashboard restarts when the copy changes.
+  async startOwnDashboard(...flags: string[]): Promise<string> {
     await copyFile(acsBinary, this.ownBinary);
-    return this.serve(this.ownBinary, undefined);
+    return this.serve(this.ownBinary, undefined, ...flags);
   }
 
   // replaceOwnBinary installs the other build over the project's copy. The
