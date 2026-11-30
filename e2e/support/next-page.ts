@@ -127,8 +127,47 @@ export class NextPage extends LivePage {
   }
 
   async expectSession(taskId: string, kind: string, line: string | RegExp): Promise<void> {
+    await this.expectMark(taskId, kind);
+    await this.expectSessionLine(taskId, line);
+  }
+
+  async expectMark(taskId: string, kind: string): Promise<void> {
     await expect(this.row(taskId).locator(`.s-sess .mk.${kind}`)).toBeVisible();
+  }
+
+  async expectSessionLine(taskId: string, line: string | RegExp): Promise<void> {
     await expect(this.row(taskId).locator('.s-sess .sessline')).toHaveText(line);
+  }
+
+  // expectToolRunning checks a line that names tool with a time in seconds.
+  async expectToolRunning(taskId: string, tool: string): Promise<void> {
+    const line = this.row(taskId).locator('.s-sess .sessline');
+    await expect(line.locator('.tool')).toHaveText(tool);
+    await expect(line).toHaveText(/ · \d+s$/);
+  }
+
+  // expectCutTool checks what the screen shows, not the text of the elements:
+  // the name is wider than its room, and the age ends inside the line.
+  async expectCutTool(taskId: string, age: string): Promise<void> {
+    const line = this.row(taskId).locator('.s-sess .sessline');
+    await expect(line.locator('.age')).toHaveText(age);
+    const shown = await line.evaluate((line) => {
+      const tool = line.querySelector('.tool')!;
+      const age = line.querySelector('.age')!;
+      return {
+        cut: getComputedStyle(tool).textOverflow === 'ellipsis' && tool.scrollWidth > tool.clientWidth,
+        whole: age.scrollWidth <= age.clientWidth && age.getBoundingClientRect().right <= line.getBoundingClientRect().right,
+      };
+    });
+    expect(shown).toEqual({ cut: true, whole: true });
+  }
+
+  // expectRedrawnOnlySession checks that each change since noteRows is in the
+  // session of the task: its column, or its mark in a narrow list.
+  async expectRedrawnOnlySession(taskId: string): Promise<void> {
+    const redrawn = await this.page.evaluate(() => window.before!.redrawn);
+    expect([...new Set(redrawn.rows)]).toEqual([taskId]);
+    expect(redrawn.cells.filter((cell) => !['mark', 'session', 'sign'].includes(cell))).toEqual([]);
   }
 
   async expectEqualHeights(): Promise<void> {

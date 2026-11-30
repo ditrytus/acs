@@ -55,6 +55,12 @@ assert.equal(note("set `a*b*` and **`x` now**"), "set a*b* and x now");
 assert.equal(note("---\n```sh\nmake check\n```"), "make check");
 assert.equal(note("##\n\nafter an empty heading"), "after an empty heading");
 
-// The start of a tool that runs now is a sign of life too.
-assert.equal(shown([session("developer", "started", 600, { in_tool: "Bash", in_tool_since: ago(5) })]), "developer working 5s ago");
-assert.equal(shown([session("developer", "started", 600, { in_tool: "Bash", in_tool_since: ago(300) })]), "developer unknown no sign for 5m");
+// A session that runs a tool names it, with the time it has run, and reads as
+// working however long that is.
+const running = (state, more) => session("developer", state, 600, { in_tool: "Bash", in_tool_since: ago(300), ...more });
+const tool = (sessions) => rowView(task(sessions), now).session.tool;
+assert.equal(shown([running("started")]), "developer working 5m");
+assert.equal(tool([running("started")]), "Bash");
+assert.equal(shown([running("started", { process_gone: true })]), "developer gone process gone · 5m");
+assert.equal(tool([running("started", { process_gone: true })]), "");
+assert.equal(tool([session("developer", "started", 5)]), "");

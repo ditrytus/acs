@@ -85,3 +85,29 @@ Feature: the new dashboard page, beside the old one
     Given a task "First" in new
     When the human opens the new dashboard in a browser set to dark
     Then the page is drawn in the dark colours of the design
+
+  Scenario: a row names the tool that its session runs
+    Given a task "First" whose developer session started the tool "Bash" just now
+    When the human opens the new dashboard
+    Then the row of "First" marks its session as working
+    And the row of "First" names "Bash" with the time it has run
+
+  Scenario: a long tool does not read as no sign
+    Given a task "First" whose developer session started the tool "Bash" ten minutes ago
+    When the human opens the new dashboard
+    Then the row of "First" marks its session as working
+    And the row of "First" names "Bash" with "10m"
+
+  Scenario: the row goes back to the age when the tool ends
+    Given a task "First" whose developer session runs the tool "Bash"
+    And the new dashboard is open
+    When the tool of that session ends
+    Then the row of "First" shows the age of the session's last sign of life
+    And nothing was redrawn outside the session of "First"
+
+  Scenario: a long name of a tool is cut and its time stays whole
+    Given a task "First" whose developer session started the tool "mcp__a_server__a_tool_with_a_very_long_name" ten minutes ago
+    And a task "Short" in new
+    When the human opens the new dashboard
+    Then the row of "First" cuts the name of the tool and shows "10m" whole
+    And both rows have the same height
