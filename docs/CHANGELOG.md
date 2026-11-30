@@ -8,9 +8,9 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
-## PLACEHOLDER_VERSION (2026-11-30) — ACS-351: eight entries of the changelog get their missing Adopt line
+## PLACEHOLDER_VERSION (2026-11-30) — ACS-351: entries of the changelog get their missing Adopt line
 
-Fixed: eight entries of this changelog lacked their Adopt line.
+Fixed: entries of this changelog lacked their Adopt line, and a check now fails on an entry without one.
 
 Adopt: nothing.
 
@@ -24,9 +24,13 @@ Adopt: restart the dashboard.
 
 Fixed: a development build's `acs check` no longer removes stale wait and session records from a board that is not a fixture; it names them and leaves them.
 
+Adopt: nothing.
+
 ## PLACEHOLDER_VERSION (2026-11-29) — ACS-325: Needs you says that a waiting session's process is gone
 
 Fixed: a session that waited for input when its process died no longer shows under Needs you as waiting in its window; the row says that its process is gone.
+
+Adopt: nothing.
 
 ## PLACEHOLDER_VERSION (2026-11-30) — ACS-294: the dashboard watches the files
 
