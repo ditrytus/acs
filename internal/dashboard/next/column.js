@@ -2,7 +2,7 @@
 // key that hide it, and the count of the rows shown.
 import { h, render } from "preact";
 import htm from "htm";
-import { all, columnView, isColumnKey, only, parseFilters, parseObject, toggle } from "./filters.js";
+import { all, columnView, filtersOf, isColumnKey, only, parseObject, toggle } from "./filters.js";
 
 const html = htm.bind(h);
 
@@ -33,7 +33,7 @@ function store(state) {
 function restore() {
   const { filters, folded, closed } = parseObject(stored());
   return {
-    filters: parseFilters(JSON.stringify(filters ?? {})),
+    filters: filtersOf(filters),
     folded: Array.isArray(folded) ? folded : FOLDED,
     closed: closed === true,
   };

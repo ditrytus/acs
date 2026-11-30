@@ -111,23 +111,25 @@ export function all(filters, facet) {
 const isList = (value) => Array.isArray(value) && value.every((v) => typeof v === "string");
 const isFilter = (filter) => isList(filter) || (isList(filter?.not) && filter.not.length > 0);
 
+const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+
 // parseObject returns the object that text holds as JSON, else an empty one.
 export function parseObject(text) {
   try {
     const value = JSON.parse(text);
-    return value && typeof value === "object" && !Array.isArray(value) ? value : {};
+    return isObject(value) ? value : {};
   } catch {
     return {};
   }
 }
 
-// parseFilters returns the filters that text holds as JSON. It leaves out each
-// entry that does not have the form of a filter.
-export const parseFilters = (text) => Object.fromEntries(Object.entries(parseObject(text)).filter(([, f]) => isFilter(f)));
+// filtersOf returns the filters that value holds. It leaves out each entry that
+// does not have the form of a filter.
+export const filtersOf = (value) => Object.fromEntries(Object.entries(isObject(value) ? value : {}).filter(([, f]) => isFilter(f)));
 
 // isColumnKey tells whether the key event hides or shows the column: "[" typed
-// outside a field.
-export function isColumnKey({ key, target, metaKey, ctrlKey, altKey }) {
-  if (key !== "[" || metaKey || ctrlKey || altKey) return false;
+// outside a field. A key that is held counts once.
+export function isColumnKey({ key, target, metaKey, ctrlKey, altKey, repeat }) {
+  if (key !== "[" || metaKey || ctrlKey || altKey || repeat) return false;
   return !/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) && !target.isContentEditable;
 }

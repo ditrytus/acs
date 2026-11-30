@@ -112,7 +112,7 @@ export class NextPage extends LivePage {
   // the list.
   async expectShownCount(count: number): Promise<void> {
     await expect(this.list.locator('[data-task]:visible')).toHaveCount(count);
-    await expect(this.page.locator('#count')).toHaveText(`${count} tasks`);
+    await expect(this.page.locator('#count')).toHaveText(`${count} ${count === 1 ? 'task' : 'tasks'}`);
   }
 
   async expectShownOnly(shown: string[], hidden: string[]): Promise<void> {

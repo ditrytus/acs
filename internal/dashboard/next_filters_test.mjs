@@ -3,7 +3,7 @@
 // what a tick, "only" and "all" store. See TestNextFilters, which shells out to
 // it.
 import assert from "node:assert/strict";
-import { all, columnView, isColumnKey, only, parseFilters, toggle } from "./next/filters.js";
+import { all, columnView, isColumnKey, only, filtersOf, parseObject, toggle } from "./next/filters.js";
 
 const now = Date.parse("2026-01-01T12:00:00Z");
 const task = (id, more) => ({ id, status: "new", category: "todo", type: "feature", workflow: "delivery", owner: "coordinator", ...more });
@@ -79,14 +79,16 @@ assert.deepEqual(toggle({ status: ["new"] }, "status", "new"), { status: [] });
 assert.deepEqual(all({ status: ["new"], type: ["bug"] }, "status"), { type: ["bug"] });
 
 // What the storage holds can be anything.
-assert.deepEqual(parseFilters('{"status":{"not":["new"]},"type":["bug"]}'), { status: { not: ["new"] }, type: ["bug"] });
-for (const broken of [null, "", "{", "null", "7", '"x"', "[1]"]) assert.deepEqual(parseFilters(broken), {}, String(broken));
-assert.deepEqual(parseFilters('{"status":7,"type":{"not":"x"},"owner":null}'), {});
+assert.deepEqual(filtersOf({ status: { not: ["new"] }, type: ["bug"] }), { status: { not: ["new"] }, type: ["bug"] });
+for (const broken of [undefined, null, 7, "x", [["new"]]]) assert.deepEqual(filtersOf(broken), {}, JSON.stringify(broken));
+assert.deepEqual(filtersOf({ status: 7, type: { not: "x" }, owner: null }), {});
+for (const broken of [null, "", "{", "null", "7", '"x"', "[1]"]) assert.deepEqual(parseObject(broken), {}, String(broken));
 
 // The key of the column does nothing while the human types in a field.
 const key = (tagName, more) => isColumnKey({ key: "[", target: { tagName }, ...more });
 assert.equal(key("BODY"), true);
 assert.equal(key("BUTTON"), true);
+assert.equal(key("BODY", { repeat: true }), false);
 for (const field of ["INPUT", "TEXTAREA", "SELECT"]) assert.equal(key(field), false, field);
 assert.equal(isColumnKey({ key: "[", target: { tagName: "DIV", isContentEditable: true } }), false);
 for (const modifier of ["metaKey", "ctrlKey", "altKey"]) assert.equal(key("BODY", { [modifier]: true }), false, modifier);

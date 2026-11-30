@@ -6,11 +6,7 @@ const unnamed = { new: 'Fresh', 'in-development': 'Built', 'in-review': 'Read' }
 
 // Only the sessions workflow of the fixture profile has the status in-review,
 // so a task that goes there is of the type session.
-async function createReviewable(world: World, title: string, status: string): Promise<void> {
-  const id = await world.project.createTask(title, { type: 'session' });
-  await world.project.moveToStatus(id, status);
-  world.remember(title, id);
-}
+const reviewable = 'session';
 
 async function openWithUnticked(world: World, value: string, block: string): Promise<void> {
   await world.next.open(await world.dashboardUrl());
@@ -34,7 +30,7 @@ Given('tasks {string} in new and {string} in development', async ({ world }, fir
 
 Given('a task {string} in new and a task {string} in development', async ({ world }, first: string, second: string) => {
   await createTaskIn(world, first, 'new');
-  await createReviewable(world, second, 'in-development');
+  await createTaskIn(world, second, 'in-development', reviewable);
 });
 
 Given('tasks in new and in development', async ({ world }) => {
@@ -42,7 +38,7 @@ Given('tasks in new and in development', async ({ world }) => {
 });
 
 Given('tasks in new, in development and in review', async ({ world }) => {
-  for (const [status, title] of Object.entries(unnamed)) await createReviewable(world, title, status);
+  for (const [status, title] of Object.entries(unnamed)) await createTaskIn(world, title, status, reviewable);
 });
 
 Given('the new dashboard is open with {string} unticked in the Status block', async ({ world }, value: string) => {
