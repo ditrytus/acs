@@ -83,8 +83,9 @@ func TestNoFileOutsideClaudeCodeNamesTheHarness(t *testing.T) {
 // that have nothing to do with GitHub as an outside trigger source: the
 // module's own path, and the CloudEvents source prefix of [eventlog.Event]
 // (both io.github.ditrytus.acs, the reverse-DNS name this project chose
-// before it had any use for GitHub itself).
-var githubAllowed = regexp.MustCompile(`github\.com/ditrytus/acs|io\.github\.ditrytus\.acs`)
+// before it had any use for GitHub itself). The import path of the file
+// event library is allowed too: its host says nothing about a trigger.
+var githubAllowed = regexp.MustCompile(`github\.com/ditrytus/acs|github\.com/fsnotify/fsnotify|io\.github\.ditrytus\.acs`)
 
 // TestEngineNamesNoGitHub is the guard for the design behind triggers
 // (personal wiki, acs/decisions/d13-triggers-are-probes.md): the engine

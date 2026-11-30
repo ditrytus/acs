@@ -8,6 +8,12 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-11-30) — ACS-294: the dashboard watches the files
+
+Changed: the dashboard notices a change of the log or of a session at once, not at its next one-second look.
+
+Adopt: nothing.
+
 ## PLACEHOLDER_VERSION (2026-11-30) — ACS-356: the coordinator's root rules except a move that a full limit refuses
 
 Changed: the coordinator's root rules no longer ask it to show the human a move that a full limit refused.

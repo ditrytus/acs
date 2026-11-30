@@ -1,7 +1,10 @@
 package dashboard
 
 import (
+	"bytes"
 	"context"
+	"errors"
+	"log"
 	"os"
 	"strings"
 	"testing"
@@ -19,6 +22,12 @@ func watchedHub(t *testing.T, p *board.Project) chan []byte {
 		t.Fatal(err)
 	}
 	h.interval = time.Hour
+	return runHub(t, h)
+}
+
+// runHub runs the loop of h until the test ends, and returns a subscriber.
+func runHub(t *testing.T, h *hub) chan []byte {
+	t.Helper()
 	ch, unsubscribe := h.subscribe()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
@@ -124,5 +133,29 @@ func TestHubSeesALogThatIsReplaced(t *testing.T) {
 		}
 
 		awaitFrame(t, ch, 200*time.Millisecond, note)
+	}
+}
+
+func TestHubRunsOnItsTickWhenTheWatchCannotStart(t *testing.T) {
+	p, _, id := fixture(t)
+	h, err := newHub(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.interval = 20 * time.Millisecond
+	h.newWatch = func(*board.Project) (*fileWatch, error) { return nil, errors.New("no watches left") }
+	var logged bytes.Buffer
+	old := log.Writer()
+	log.SetOutput(&logged)
+	t.Cleanup(func() { log.SetOutput(old) })
+	ch := runHub(t, h)
+
+	if err := p.NoteTask(human, id, "seen by the tick"); err != nil {
+		t.Fatal(err)
+	}
+
+	awaitFrame(t, ch, 2*time.Second, "seen by the tick")
+	if got := strings.Count(logged.String(), "could not watch the files"); got != 1 {
+		t.Errorf("the failed watch was logged %d times, want 1: %q", got, logged.String())
 	}
 }

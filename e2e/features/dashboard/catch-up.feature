@@ -27,6 +27,7 @@ Feature: the dashboard catches up with the board before a step acts
 
   Scenario: the page shows a new task without the dashboard's periodic look
     Given the dashboard runs with its periodic look switched off, and is open
+    And the human switches the view to workflows
     When the human creates a task "Late" in new
     Then the dashboard shows "Late" in new
 
