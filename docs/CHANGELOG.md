@@ -8,6 +8,12 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-12-01) — ACS-384: the handoff request tells the session to start from acs show
+
+Fixed: a handoff note could name a status that the task had left. The request now tells the session to take the status from `acs show`.
+
+Adopt: nothing.
+
 ## PLACEHOLDER_VERSION (2026-12-01) — ACS-370: the example profile reads a PR when gh prints a hint
 
 Fixed: the example profile's checks and triggers read a PR when `gh` prints a hint on its error stream.

@@ -293,7 +293,9 @@ session although the log shows one is live, for a session that hangs.
 Before it starts the new session, `--force-new` asks the live session,
 in cmux only, for a handoff note: it types one message into the tab that
 asks for a note that starts with `handoff:` (what is in flight, what was
-tried and failed, what comes next). The request is delivered like a wake
+tried and failed, what comes next). The message says: "Start from `acs
+show ID`: take the status from its status line, not from your memory."
+The request is delivered like a wake
 pointer: it counts only when it starts a turn of that session or is
 queued by it, with one Enter nudge in between. It then waits for the end
 of that session's turn: a `session.stopped` or a `session.waiting` of

@@ -31,7 +31,7 @@ type handoffResult struct {
 
 // handoffRequest is the message that asks a session for a handoff note.
 func handoffRequest(task string) string {
-	return fmt.Sprintf("acs is about to end this session. Write a %s note on %s now: what is in flight, what was tried and failed, what comes next, pointers not copies, no secret. Then end your turn.", handoffPrefix, task)
+	return fmt.Sprintf("acs is about to end this session. Write a %s note on %s now. Start from `acs show %s`: take the status from its status line, not from your memory. Say in the note what is in flight, what was tried and failed, what comes next, pointers not copies, no secret. Then end your turn.", handoffPrefix, task, task)
 }
 
 // handoffLine is the sentence for the first message of a replacement
