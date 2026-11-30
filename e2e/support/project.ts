@@ -613,6 +613,13 @@ export class Project {
     return this.serve(this.ownBinary, undefined);
   }
 
+  // startOwnDashboard serves the project from such a copy too, and does not
+  // restart when that copy changes.
+  async startOwnDashboard(): Promise<string> {
+    await copyFile(acsBinary, this.ownBinary);
+    return this.serve(this.ownBinary, undefined, '--no-reexec');
+  }
+
   // replaceOwnBinary installs the other build over the project's copy. The
   // rename gives the path a new file: macOS kills a process whose binary is
   // written in place.
