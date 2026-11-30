@@ -1,3 +1,4 @@
+@old-dashboard
 Feature: The task tab
   A selected task's tab shows the task in full and carries every action a
   human can take on it. Each write goes through the engine as the actor

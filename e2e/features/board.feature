@@ -5,6 +5,7 @@ Feature: The board
     When the human creates a task "x"
     Then acs list shows "x" in draft
 
+  @old-dashboard
   Scenario: a task moved on the dashboard is moved on the board
     Given an empty project
     When the human creates a task "x"

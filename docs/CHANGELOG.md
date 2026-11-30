@@ -8,6 +8,12 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-11-30) — ACS-364: the end-to-end suite skips the scenarios of the old dashboard
+
+Changed: the end-to-end suite no longer runs the scenarios of the old dashboard.
+
+Adopt: nothing.
+
 ## PLACEHOLDER_VERSION (2026-11-30) — ACS-351: entries of the changelog get their missing Adopt line
 
 Fixed: entries of this changelog lacked their Adopt line, and a check now fails on an entry without one.

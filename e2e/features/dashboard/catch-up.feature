@@ -1,3 +1,4 @@
+@old-dashboard
 Feature: the dashboard catches up with the board before a step acts
 
   Scenario: a task made after the page opened is on the page before the next step

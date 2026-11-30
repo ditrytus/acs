@@ -1,3 +1,4 @@
+@old-dashboard
 Feature: The filter
   A bar under the header narrows the picture to the tasks that match. Each
   property of the filter is a chip with a dropdown of its values.

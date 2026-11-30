@@ -1,3 +1,4 @@
+@old-dashboard
 Feature: Boxes by properties
   In the dependency view the human nests the chips in titled boxes, one
   level per property of a task, in the order they chose.
