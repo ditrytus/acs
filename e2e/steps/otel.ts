@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
+import type { ChildProcess } from 'node:child_process';
 import { expect } from '@playwright/test';
 import { Given, When, Then } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
@@ -122,6 +123,41 @@ Given('acs.yaml sets no otel endpoint', async () => {});
 
 Given('logs are on for acs otel', async ({ world }) => {
   await world.project.appendConfig('otel:\n  logs: true\n');
+});
+
+const exporters = new WeakMap<World, ChildProcess>();
+
+Given('the exporter runs', async ({ world }) => {
+  exporters.set(world, await world.project.startExporter());
+});
+
+Given('a task {string} in draft whose workflow the profile no longer has', async ({ world }, title: string) => {
+  const restore = await world.project.addWorkflow('extra', 'extra');
+  world.remember(title, await world.project.createTask(title, { type: 'extra' }));
+  await restore();
+});
+
+When('the profile gains a workflow {string} with a task type {string}', async ({ world }, workflow: string, type: string) => {
+  await world.project.addWorkflow(workflow, type);
+});
+
+When('the human creates a task {string} of the type {string}', async ({ world }, title: string, type: string) => {
+  world.remember(title, await world.project.createTask(title, { type }));
+});
+
+Then('the exporter still runs', async ({ world }) => {
+  expect(exporters.get(world)!.exitCode).toBeNull();
+});
+
+Then('the command ends with no error', async ({ world }) => {
+  const outcome = JSON.parse(world.noted.get('outcome')!);
+  expect(outcome.code, outcome.stderr).toBe(0);
+});
+
+Then('it names the task and its workflow once', async ({ world }) => {
+  const { stderr } = JSON.parse(world.noted.get('outcome')!);
+  const named = stderr.split('\n').filter((line: string) => line.includes(world.current) && line.includes('"extra"'));
+  expect(named, stderr).toHaveLength(1);
 });
 
 When("the developer's session starts a turn and stops", async ({ world }) => {
@@ -268,7 +304,9 @@ Then('it carries no acs.transition', async ({ world }) => {
 });
 
 Then('the receiver got a span named draft for the task', async ({ world }) => {
-  await spanNamed(world, 'draft');
+  await expect
+    .poll(async () => (await taskSpans(world)).filter((s) => s.name === 'draft').length, { timeout: 5000 })
+    .toBe(1);
 });
 
 Then('the receiver got no span named new and no root span for the task', async ({ world }) => {
