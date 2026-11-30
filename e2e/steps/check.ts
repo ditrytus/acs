@@ -186,7 +186,7 @@ async function leaveResumedSession(world: World): Promise<void> {
   await world.project.acs('create', '--title', 'resumed', '--type', 'feature');
   await world.project.recordSessionStart('developer', 'E-1', 0);
   await world.project.recordSessionEnd('developer', 'E-1', 'other');
-  await world.project.recordSessionStart('developer', 'E-1', 0);
+  await world.project.recordSessionResume('developer', 'E-1');
 }
 
 Given('a fixture board with the record of a session that ended and then started again under the same id', async ({ world }) => {
