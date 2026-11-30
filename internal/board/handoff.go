@@ -52,7 +52,8 @@ func handoffLine(task string, r handoffResult, timeout time.Duration) string {
 // task that carries it, with one [WakeNudger] try in between. A request that
 // gets neither ends the call at once, with Asked false. Only a confirmed
 // request waits up to timeout for the end of the turn: a session.stopped or a
-// session.waiting of agent on task after the request. A session that watches
+// session.waiting of agent on task after the request, the end of an
+// interrupted turn excepted (see [turnEnded]). A session that watches
 // may stop only while a wait is armed, and the log then records
 // session.stopped. A session.waiting means the session is blocked on a prompt
 // in its own window and makes no progress, so it ends the wait too.

@@ -48,12 +48,8 @@ func turnEvents(t *testing.T, p *Project, task string) []string {
 		case TypeSessionTurnStarted, TypeSessionPromptQueued:
 			out = append(out, typ)
 		case TypeSessionStopped:
-			var d SessionStopped
-			if err := e.DecodeData(&d); err != nil {
-				t.Fatal(err)
-			}
-			if d.Reason != "" {
-				typ += " " + d.Reason
+			if reason := stopReason(e); reason != "" {
+				typ += " " + reason
 			}
 			out = append(out, typ)
 		}
@@ -80,6 +76,20 @@ func TestAPromptWithANewTurnIDEndsTheInterruptedTurn(t *testing.T) {
 	hook(harness.HookTurnStart, promptStdin("b"))
 
 	want := []string{TypeSessionTurnStarted, TypeSessionStopped + " interrupted", TypeSessionTurnStarted, TypeSessionPromptQueued}
+	if got := turnEvents(t, p, task); !slices.Equal(got, want) {
+		t.Errorf("events = %q, want %q", got, want)
+	}
+}
+
+// A compaction in the middle of a turn records a session.started, and the turn
+// goes on with its ID.
+func TestAnInterruptAfterACompactionIsRecorded(t *testing.T) {
+	p, task, hook := turnProject(t)
+	hook(harness.HookTurnStart, promptStdin("a"))
+	hook(harness.HookSessionStart, `{"session_id":"s-hook-1","source":"compact"}`)
+	hook(harness.HookTurnStart, promptStdin("b"))
+
+	want := []string{TypeSessionTurnStarted, TypeSessionStopped + " interrupted", TypeSessionTurnStarted}
 	if got := turnEvents(t, p, task); !slices.Equal(got, want) {
 		t.Errorf("events = %q, want %q", got, want)
 	}

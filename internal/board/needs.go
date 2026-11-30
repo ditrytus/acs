@@ -108,7 +108,8 @@ func (p *Project) unwatchedLines(s *State) string {
 // most recent turn-end event — session.started, session.stopped,
 // session.ended or session.unwatched — is a session.unwatched, to that
 // event's time: the moment its last turn ended with no wait armed. A later
-// session.stopped clears the entry: paired with no session.unwatched, it
+// session.stopped with no [SessionStopped.Reason] clears the entry: paired
+// with no session.unwatched, it
 // means the turn it ended had a wait armed. A later session.ended clears it
 // too: the session itself is gone, with nothing left to watch for. A
 // session.stopped with a [SessionStopped.Reason] clears nothing, because no

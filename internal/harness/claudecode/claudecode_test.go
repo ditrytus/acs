@@ -691,11 +691,7 @@ func TestParseHookPermissionRequestNamesTheToolAndTheKindOfWait(t *testing.T) {
 
 func parseCapture(t *testing.T, kind harness.HookKind, name string) harness.HookData {
 	t.Helper()
-	stdin, err := os.ReadFile(filepath.Join("testdata", name))
-	if err != nil {
-		t.Fatal(err)
-	}
-	data, err := claudeCode{}.ParseHook(kind, stdin)
+	data, err := claudeCode{}.ParseHook(kind, readTestdata(t, name))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -730,6 +726,11 @@ func TestParseHookTurnStartKeepsTheTurnID(t *testing.T) {
 		"prompt-submit-queued.json":           "93a924de",
 		"prompt-submit-before-interrupt.json": "9c0158b3",
 		"prompt-submit-after-interrupt.json":  "51ef5461",
+
+		"prompt-submit-before-stream-interrupt.json": "e2615995",
+		"prompt-submit-after-stream-interrupt.json":  "18409301",
+		"prompt-submit-before-dialog-interrupt.json": "834593e2",
+		"prompt-submit-after-dialog-interrupt.json":  "0efc97b3",
 	} {
 		data := parseCapture(t, harness.HookTurnStart, name)
 		if !strings.HasPrefix(data.TurnID, want) {

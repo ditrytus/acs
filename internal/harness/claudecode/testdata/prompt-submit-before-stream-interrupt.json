@@ -1,0 +1,9 @@
+{
+	"session_id": "21e6fbcd-b15d-4242-9805-64f2eb33910c",
+	"transcript_path": "/tmp/capture/transcript.jsonl",
+	"cwd": "/tmp/capture/work",
+	"prompt_id": "e2615995-83e6-4c37-9a43-73c4a3f36c00",
+	"permission_mode": "auto",
+	"hook_event_name": "UserPromptSubmit",
+	"prompt": "be-slow two"
+}

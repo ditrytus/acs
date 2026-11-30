@@ -320,7 +320,7 @@ type SessionTurnStarted struct {
 type SessionPromptQueued SessionTurnStarted
 
 // SessionStopped is the data of a session.stopped event: a harness's hook
-// reported that a session on the task finished a turn. MessageTail is the
+// reported the end of a turn of a session on the task. MessageTail is the
 // last 500 characters of the last assistant message, on however many lines
 // the message itself had; [Describe] shows it on one line.
 //

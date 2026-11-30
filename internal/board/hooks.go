@@ -340,7 +340,8 @@ func sessionEvents(s *State, task string) []eventlog.Event {
 // interruptedBy reports whether the prompt of turn shows that an earlier turn
 // of the session of agent was stopped: that turn has no end in the log, and
 // the prompt carries the ID of a different turn. A turn is known from the
-// started or queued prompt that carried its ID.
+// started or queued prompt that carried its ID. A session.started is no end: a
+// compaction in the middle of a turn records one, and the turn goes on.
 func interruptedBy(s *State, task, agent string, turn SessionTurnStarted) bool {
 	if turn.SessionID == "" || turn.TurnID == "" {
 		return false
@@ -355,7 +356,7 @@ func interruptedBy(s *State, task, agent string, turn SessionTurnStarted) bool {
 			var d SessionTurnStarted
 			_ = e.DecodeData(&d)
 			open = d.TurnID
-		case TypeSessionStarted, TypeSessionStopped, TypeSessionEnded:
+		case TypeSessionStopped, TypeSessionEnded:
 			open = ""
 		}
 	}

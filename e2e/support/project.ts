@@ -408,7 +408,8 @@ export class Project {
   }
 
   // recordTurnStart sends the hook of a turn that the session of agent on a
-  // task starts with the text prompt.
+  // task starts with the text prompt. exported adds to the environment of the
+  // hook, and turn is the harness's ID of the turn that the prompt belongs to.
   recordTurnStart(agent: string, task: string, prompt: string, exported: Record<string, string> = {}, turn?: string): Promise<void> {
     return this.recordHook('turn-start', 'UserPromptSubmit', agent, task, 0, { prompt, prompt_id: turn }, exported);
   }
