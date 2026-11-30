@@ -10,12 +10,16 @@ const said = new WeakMap<World, string>();
 
 // The prose wraps its lines, so a sentence is matched with each run of
 // white space read as one space.
-function flat(text: string): string {
+export function flat(text: string): string {
   return text.replace(/\s+/g, ' ');
 }
 
 export function promptOutcome(world: World): CliOutcome {
   return outcomes.get(world)!;
+}
+
+export async function printPrompt(world: World, role: string): Promise<void> {
+  outcomes.set(world, await outcomeOf(world.project.acs('prompt', '--role', role)));
 }
 
 Given('the profile declares the agent type architect', async ({ world }) => {
@@ -29,7 +33,7 @@ Given('the profile declares no agent type architect', async ({ world }) => {
 });
 
 When("the {word}'s prompt is composed", async ({ world }, role: string) => {
-  outcomes.set(world, await outcomeOf(world.project.acs('prompt', '--role', role)));
+  await printPrompt(world, role);
 });
 
 Then('it says {string}', async ({ world }, text: string) => {
@@ -61,7 +65,7 @@ Given('a project whose profile has a coordinator', async ({ world }) => {
 });
 
 When("the human prints the coordinator's prompt", async ({ world }) => {
-  outcomes.set(world, await outcomeOf(world.project.acs('prompt', '--role', 'coordinator')));
+  await printPrompt(world, 'coordinator');
 });
 
 Then(
