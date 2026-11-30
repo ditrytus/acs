@@ -53,6 +53,13 @@ When('the human chooses "only" on {string} in the {word} block', async ({ world 
   await world.next.chooseOnly(block, value);
 });
 
+When(
+  'the human tabs from the tick of {string} in the {word} block and presses Enter',
+  async ({ world }, value: string, block: string) => {
+    await world.next.chooseOnlyByKeyboard(block, value);
+  },
+);
+
 When('the human chooses "all" in the {word} block', async ({ world }, block: string) => {
   await world.next.chooseAll(block);
 });
@@ -100,6 +107,10 @@ Then('the list shows {string} and not {string}', async ({ world }, shown: string
 Then('the list shows only the task in review', async ({ world }) => {
   const others = [unnamed.new, unnamed['in-development']];
   await world.next.expectShownOnly([world.tasks.get(unnamed['in-review'])!], others.map((t) => world.tasks.get(t)!));
+});
+
+Then('the list shows only the task in new', async ({ world }) => {
+  await world.next.expectShownOnly([world.tasks.get(unnamed.new)!], [world.tasks.get(unnamed['in-development'])!]);
 });
 
 Then('the list shows both tasks', async ({ world }) => {

@@ -90,6 +90,13 @@ export class NextPage extends LivePage {
     await this.value(block, value).getByRole('button', { name: 'only' }).click();
   }
 
+  async chooseOnlyByKeyboard(block: string, value: string): Promise<void> {
+    await this.value(block, value).getByRole('checkbox').focus();
+    await this.page.keyboard.press('Tab');
+    await expect(this.value(block, value).getByRole('button', { name: 'only' })).toBeFocused();
+    await this.page.keyboard.press('Enter');
+  }
+
   async chooseAll(block: string): Promise<void> {
     await this.block(block).getByRole('button', { name: 'all', exact: true }).click();
   }

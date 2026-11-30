@@ -68,7 +68,7 @@ body.left-closed { grid-template-columns: minmax(0, 1fr); }
 .fh .fchip { background: var(--sunken); border: 1px solid var(--line); border-radius: 12px; padding: 0 7px; font-weight: 400; }
 .fh .all { color: var(--active); font-size: 11px; }
 .fh .all:hover { text-decoration: underline; }
-.fv { min-height: 24px; margin: 0 6px; padding: 0 6px 0 8px; gap: 6px; border-radius: 6px; cursor: pointer; font-size: 12.5px; }
+.fv { position: relative; min-height: 24px; margin: 0 6px; padding: 0 6px 0 8px; gap: 6px; border-radius: 6px; cursor: pointer; font-size: 12.5px; }
 .fv:hover { background: var(--sunken); }
 .fv .tick { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; text-align: left; }
 .fv .box { width: 13px; height: 13px; border: 1.5px solid var(--line2); border-radius: 3px; flex: none; display: inline-grid; place-items: center; font-size: 10px; line-height: 1; color: transparent; }
@@ -76,8 +76,10 @@ body.left-closed { grid-template-columns: minmax(0, 1fr); }
 .fv.on { font-weight: 600; }
 .fv.zero { color: var(--muted); }
 .fv .lbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fv .only { display: none; background: var(--line); border-radius: 4px; font-size: 11px; padding: 0 6px; font-weight: 500; }
-.fv:hover .only, .fv:has(:focus-visible) .only { display: inline-block; }
+/* "only" is not seen and takes no room until the pointer or the keyboard is on
+   the value. It stays in the order of the Tab key. */
+.fv .only { position: absolute; right: 0; opacity: 0; pointer-events: none; background: var(--line); border-radius: 4px; font-size: 11px; padding: 0 6px; font-weight: 500; }
+.fv:hover .only, .fv:has(:focus-visible) .only { position: static; opacity: 1; pointer-events: auto; }
 .fv .only:hover { background: var(--active); color: #fff; }
 .fv .n { min-width: 26px; text-align: right; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 

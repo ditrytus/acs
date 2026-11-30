@@ -71,3 +71,9 @@ Feature: the filters of the new dashboard
     When the human opens the Type block
     And the human reloads the page
     Then the Type block lists "feature", ticked
+
+  Scenario: only is reached with the keyboard
+    Given tasks in new and in development
+    And the new dashboard is open
+    When the human tabs from the tick of "new" in the Status block and presses Enter
+    Then the list shows only the task in new
