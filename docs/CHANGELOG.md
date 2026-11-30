@@ -8,6 +8,12 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-11-30) — ACS-351: entries of the changelog get their missing Adopt line
+
+Fixed: entries of this changelog lacked their Adopt line, and a check now fails on an entry without one.
+
+Adopt: nothing.
+
 ## PLACEHOLDER_VERSION (2026-11-30) — ACS-337: the new dashboard page has a left column of filters
 
 Added: the page at `/next/` has a left column of filters with counts.
@@ -18,9 +24,13 @@ Adopt: restart the dashboard.
 
 Fixed: a development build's `acs check` no longer removes stale wait and session records from a board that is not a fixture; it names them and leaves them.
 
+Adopt: nothing.
+
 ## PLACEHOLDER_VERSION (2026-11-29) — ACS-325: Needs you says that a waiting session's process is gone
 
 Fixed: a session that waited for input when its process died no longer shows under Needs you as waiting in its window; the row says that its process is gone.
+
+Adopt: nothing.
 
 ## PLACEHOLDER_VERSION (2026-11-30) — ACS-294: the dashboard watches the files
 
@@ -49,6 +59,8 @@ Adopt: restart the dashboard.
 ## PLACEHOLDER_VERSION (2026-11-30) — ACS-333: the dashboard's header and `acs limits` show how full each limit is
 
 Added: the dashboard's header and `acs limits` show how full each limit is.
+
+Adopt: nothing.
 
 ## PLACEHOLDER_VERSION (2026-11-29) — ACS-353: a forced move runs the actions of its transition
 
@@ -96,6 +108,8 @@ Adopt: restart the dashboard, so that it knows the new event. A dashboard that d
 
 Changed: a command that writes reads the log fewer times. `note`, `assume`, `link`, `approve`, `ack` and `reject` read it once, not four or more times. `create`, `edit`, `ask`, `answer` and `move` still read it more than once. `acs note` on a long log takes about a quarter of the time.
 
+Adopt: nothing.
+
 ## PLACEHOLDER_VERSION (2026-11-29) — ACS-329: a prose file is a Go template
 
 Added: a prose file is a Go template. It can hold a condition on the type, a label, the repository or a link of the session's task. `acs prompt --role TYPE --task ID` prints the prompt for a task.
@@ -118,9 +132,13 @@ Adopt: nothing.
 
 Added: the dashboard opens a task's file link with the system's default application.
 
+Adopt: nothing.
+
 ## PLACEHOLDER_VERSION (2026-11-29) — ACS-293: the dashboard shows a session whose process is gone within two seconds
 
 Added: the dashboard shows a session whose process is gone within two seconds, not after the task's silence limit. `acs show` says it too.
+
+Adopt: nothing.
 
 ## PLACEHOLDER_VERSION (2026-11-29) — ACS-322: acs check reports a script that does not exist
 
@@ -137,6 +155,8 @@ Adopt: nothing.
 ## PLACEHOLDER_VERSION (2026-11-29) — ACS-308: an answer names the question it answers
 
 Fixed: an answer sent from the dashboard names the question it answers, and is refused when that question was answered elsewhere in the meantime. `acs answer` takes `--question N` for the same.
+
+Adopt: nothing.
 
 ## PLACEHOLDER_VERSION (2026-11-28) — ACS-290: a session that waits for a dialog shows within a second, with its kind and its tool
 
@@ -165,6 +185,8 @@ Adopt: nothing.
 ## PLACEHOLDER_VERSION (2026-11-28) — ACS-300: a session's hook runs no notice
 
 Fixed: a session's hook no longer consumes its stale-prompt notice, and no longer reads the whole log to look for one; a tool-use hook is about four times faster on a long log.
+
+Adopt: nothing.
 
 ## PLACEHOLDER_VERSION (2026-11-27) — ACS-265: the end-to-end suite passes under machine load
 
@@ -221,6 +243,8 @@ Adopt: nothing.
 Changed: a prompt submitted while a session's turn runs is recorded as `session.prompt-queued`, not as a started turn; a queued wake pointer still confirms the wake. The history reads "a prompt was queued for AGENT on TASK: TEXT", and the session's state does not change. `acs up` counts a queued prompt as work, as it counts a started turn. A script that reads the log for `session.turn-started` no longer sees such a prompt.
 
 Known limit: Claude Code runs no stop hook on an interrupt, so the first prompt after an interrupt is recorded as queued, although it starts a turn. After an interrupt at a permission prompt, the task also still shows that the session waits for the human, until the next stop or the agent's next event on the task.
+
+Adopt: nothing.
 
 ## PLACEHOLDER_VERSION (2026-11-26) — ACS-267: acs prompt --status prints the workflow sections in one order on every run
 
@@ -403,6 +427,8 @@ Adopt: run `acs otel --once --replay` once, so that the history gains its final 
 ## PLACEHOLDER_VERSION (2026-10-26) — ACS-203: a cmux workspace that closed after the listing is replaced
 
 `acs` lists the cmux workspaces once before it opens a session. When the workspace of the task closed after that listing, cmux answers that it is not found to the rename, the description or the new tab. Before, the move that started the session failed. Now the session starts in a new workspace in the same call. Any other cmux error still fails the move.
+
+Adopt: nothing.
 
 ## PLACEHOLDER_VERSION (2026-10-26) — ACS-201: Claude Code joins the task trace by attribute, not by `TRACEPARENT`, in an interactive session
 
