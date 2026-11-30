@@ -308,6 +308,8 @@ type SessionTurnStarted struct {
 	SessionID string `json:"session_id,omitempty"`
 	Cwd       string `json:"cwd,omitempty"`
 	Text      string `json:"text,omitempty"`
+	// TurnID is the harness's own ID of the turn that the prompt belongs to.
+	TurnID string `json:"turn_id,omitempty"`
 }
 
 // SessionPromptQueued is the data of a session.prompt-queued event: a
@@ -321,11 +323,24 @@ type SessionPromptQueued SessionTurnStarted
 // reported that a session on the task finished a turn. MessageTail is the
 // last 500 characters of the last assistant message, on however many lines
 // the message itself had; [Describe] shows it on one line.
+//
+// Reason is empty for a turn that finished. [StopError] says that an error
+// ended the turn, and MessageTail then holds the harness's text for the error.
+// [StopInterrupted] says that something stopped the turn before it finished.
+// No hook reports this, so the event is written at the next prompt of the
+// session, immediately before the turn that the prompt starts.
 type SessionStopped struct {
 	SessionID   string `json:"session_id,omitempty"`
 	Cwd         string `json:"cwd,omitempty"`
 	MessageTail string `json:"message_tail,omitempty"`
+	Reason      string `json:"reason,omitempty"`
 }
+
+// The values of [SessionStopped.Reason].
+const (
+	StopError       = "error"
+	StopInterrupted = "interrupted"
+)
 
 // SessionEnded is the data of a session.ended event: a harness's hook
 // reported that a session on the task ended.

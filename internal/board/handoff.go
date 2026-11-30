@@ -94,13 +94,15 @@ func (p *Project) requestHandoff(ctx context.Context, b Backend, ref string, pla
 }
 
 // turnEnded reports whether events hold a session.stopped or a
-// session.waiting of agent on task after sequence number after.
+// session.waiting of agent on task after sequence number after. The end of an
+// interrupted turn does not count: the prompt after the interrupt writes it,
+// and the request itself can be that prompt.
 func turnEnded(events []eventlog.Event, agent, task string, after int) bool {
 	for _, e := range events {
 		if e.Seq() <= after || e.Actor != agent || e.Subject != task {
 			continue
 		}
-		if t := e.ShortType(); t == TypeSessionStopped || t == TypeSessionWaiting {
+		if t := e.ShortType(); t == TypeSessionStopped && stopReason(e) != StopInterrupted || t == TypeSessionWaiting {
 			return true
 		}
 	}

@@ -95,7 +95,7 @@ caller itself:
   task after the stop. A session that stops right after handing its
   task on is quiet: the hand-over's own move already woke the
   coordinator. A session that stops mid-task, with nothing else having
-  moved it, stays waking.
+  moved it, stays waking. The end of an interrupted turn is always quiet.
 
 Every other event is quiet: `session.started`, a passed `check.ran` or
 `action.ran`, `task.linked`, `task.assumed`, an assumption

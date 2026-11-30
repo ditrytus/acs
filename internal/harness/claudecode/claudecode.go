@@ -291,6 +291,7 @@ var hookDirs = map[harness.HookKind]string{
 	harness.HookPermissionRequest: "PermissionRequest",
 	harness.HookToolStart:         "PreToolUse",
 	harness.HookToolFailure:       "PostToolUseFailure",
+	harness.HookStopFailure:       "StopFailure",
 }
 
 // hookScriptName is the file that [claudeCode.HookScript] writes its content
@@ -360,6 +361,9 @@ type claudeHookInput struct {
 	Source               string `json:"source"`
 	Prompt               string `json:"prompt"`
 	ToolName             string `json:"tool_name"`
+	PromptID             string `json:"prompt_id"`
+	Error                string `json:"error"`
+	ErrorDetails         string `json:"error_details"`
 }
 
 // startReasons maps Claude Code's own SessionStart source values to
@@ -403,8 +407,8 @@ var dialogWaitKinds = map[string]harness.WaitKind{
 }
 
 // ParseHook decodes the JSON that Claude Code's SessionStart, UserPromptSubmit,
-// PreToolUse, PostToolUse, PostToolUseFailure, Stop, SessionEnd, Notification
-// or PermissionRequest hook gives on standard input.
+// PreToolUse, PostToolUse, PostToolUseFailure, Stop, StopFailure, SessionEnd,
+// Notification or PermissionRequest hook gives on standard input.
 //
 // For [harness.HookSessionStart], StartReason comes from the hook input's
 // own source field, through [startReasons]; a source ParseHook does not
@@ -412,7 +416,14 @@ var dialogWaitKinds = map[string]harness.WaitKind{
 // own doc treats the same as [harness.StartNew].
 //
 // For [harness.HookTurnStart], Prompt is the first line of the hook input's
-// own prompt field, cut by [harness.FirstLine].
+// own prompt field, cut by [harness.FirstLine], and TurnID is its prompt_id
+// field. A prompt queued during a turn has the prompt_id of that turn, and a
+// prompt after an interrupt has a new one
+// (testdata/prompt-submit-*.json).
+//
+// For [harness.HookStopFailure], MessageTail is the hook input's own
+// last_assistant_message field, the error as the session shows it. With no
+// such field it is error_details, and then error.
 //
 // For [harness.HookToolStart], [harness.HookToolUse] and
 // [harness.HookToolFailure], ToolName is the hook input's own tool_name field.
@@ -446,6 +457,7 @@ func (claudeCode) ParseHook(kind harness.HookKind, stdin []byte) (harness.HookDa
 		data.Reason = in.Reason
 	case harness.HookTurnStart:
 		data.Prompt = harness.FirstLine(in.Prompt)
+		data.TurnID = in.PromptID
 	case harness.HookToolStart, harness.HookToolUse, harness.HookToolFailure:
 		data.ToolName = in.ToolName
 	case harness.HookPermissionRequest:
@@ -460,6 +472,8 @@ func (claudeCode) ParseHook(kind harness.HookKind, stdin []byte) (harness.HookDa
 				data.MessageTail = msg
 			}
 		}
+	case harness.HookStopFailure:
+		data.MessageTail = cmp.Or(in.LastAssistantMessage, in.ErrorDetails, in.Error)
 	case harness.HookWaiting:
 		if in.NotificationType == notificationTypeNeedsHuman {
 			data.WaitMessage = in.Message

@@ -1,0 +1,188 @@
+package board
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/ditrytus/acs/internal/harness"
+)
+
+// turnProject returns a task of the personal profile and the function that
+// sends a hook of its developer's session.
+func turnProject(t *testing.T) (*Project, string, func(harness.HookKind, string)) {
+	t.Helper()
+	p := personal(t)
+	task := mustCreate(t, p, "work")
+	mustMove(t, p, coordinator, task.ID, "in-progress")
+	env := fullHookEnv(p, task.ID, "developer")
+	return p, task.ID, func(kind harness.HookKind, stdin string) {
+		t.Helper()
+		if _, err := Hook(hookEnv(env), kind, []byte(stdin)); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func promptStdin(turn string) string {
+	return fmt.Sprintf(`{"session_id":"s-hook-1","prompt":"p","prompt_id":%q}`, turn)
+}
+
+// turnEvents returns the turn events of the task, each as its short type
+// and, for an end with a reason, the reason.
+func turnEvents(t *testing.T, p *Project, task string) []string {
+	t.Helper()
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tt, err := s.Task(task)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, e := range tt.Events {
+		switch typ := e.ShortType(); typ {
+		case TypeSessionTurnStarted, TypeSessionPromptQueued:
+			out = append(out, typ)
+		case TypeSessionStopped:
+			var d SessionStopped
+			if err := e.DecodeData(&d); err != nil {
+				t.Fatal(err)
+			}
+			if d.Reason != "" {
+				typ += " " + d.Reason
+			}
+			out = append(out, typ)
+		}
+	}
+	return out
+}
+
+func TestAPromptWithTheRunningTurnsIDIsQueued(t *testing.T) {
+	p, task, hook := turnProject(t)
+	hook(harness.HookTurnStart, promptStdin("a"))
+	hook(harness.HookTurnStart, promptStdin("a"))
+
+	want := []string{TypeSessionTurnStarted, TypeSessionPromptQueued}
+	if got := turnEvents(t, p, task); !slices.Equal(got, want) {
+		t.Errorf("events = %q, want %q", got, want)
+	}
+}
+
+func TestAPromptWithANewTurnIDEndsTheInterruptedTurn(t *testing.T) {
+	p, task, hook := turnProject(t)
+	hook(harness.HookTurnStart, promptStdin("a"))
+	hook(harness.HookWaiting, permissionPromptStdin)
+	hook(harness.HookTurnStart, promptStdin("b"))
+	hook(harness.HookTurnStart, promptStdin("b"))
+
+	want := []string{TypeSessionTurnStarted, TypeSessionStopped + " interrupted", TypeSessionTurnStarted, TypeSessionPromptQueued}
+	if got := turnEvents(t, p, task); !slices.Equal(got, want) {
+		t.Errorf("events = %q, want %q", got, want)
+	}
+}
+
+// A queued prompt can start a turn with no prompt hook. The next prompt in
+// that turn is then the first to carry its ID.
+func TestAnInterruptOfATurnKnownOnlyFromAQueuedPromptIsRecorded(t *testing.T) {
+	p, task, hook := turnProject(t)
+	hook(harness.HookTurnStart, promptStdin("a"))
+	hook(harness.HookStop, `{"session_id":"s-hook-1"}`)
+	hook(harness.HookToolStart, `{"session_id":"s-hook-1","tool_name":"Bash"}`)
+	hook(harness.HookTurnStart, promptStdin("b"))
+	hook(harness.HookTurnStart, promptStdin("c"))
+
+	want := []string{TypeSessionTurnStarted, TypeSessionStopped, TypeSessionPromptQueued, TypeSessionStopped + " interrupted", TypeSessionTurnStarted}
+	if got := turnEvents(t, p, task); !slices.Equal(got, want) {
+		t.Errorf("events = %q, want %q", got, want)
+	}
+}
+
+func TestAPromptAfterAnEndedTurnRecordsNoInterrupt(t *testing.T) {
+	for kind, end := range map[harness.HookKind]string{
+		harness.HookStop:        TypeSessionStopped,
+		harness.HookStopFailure: TypeSessionStopped + " error",
+	} {
+		p, task, hook := turnProject(t)
+		hook(harness.HookTurnStart, promptStdin("a"))
+		hook(kind, `{"session_id":"s-hook-1"}`)
+		hook(harness.HookTurnStart, promptStdin("b"))
+
+		want := []string{TypeSessionTurnStarted, end, TypeSessionTurnStarted}
+		if got := turnEvents(t, p, task); !slices.Equal(got, want) {
+			t.Errorf("%s: events = %q, want %q", kind, got, want)
+		}
+	}
+}
+
+func TestAStopFailureOfAWatchingSessionIsNotRefused(t *testing.T) {
+	p := watchProject(t)
+	env := fakeHookEnv(p, "", "coordinator", "s-watch-err")
+
+	output, err := Hook(hookEnv(env), harness.HookStopFailure, []byte(stopStdin(t, "s-watch-err", false, false)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if output != nil {
+		t.Errorf("output = %q, want nil", output)
+	}
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if last := s.Events[len(s.Events)-1]; last.ShortType() != TypeSessionStopped {
+		t.Errorf("last event type = %q, want %q", last.ShortType(), TypeSessionStopped)
+	}
+}
+
+func TestAStopFailureDoesNotClearTheUnwatchedMark(t *testing.T) {
+	p := watchProject(t)
+	injectEvent(t, p, "coordinator", TypeSessionUnwatched, "", SessionUnwatched{SessionID: "s"})
+	injectEvent(t, p, "coordinator", TypeSessionStopped, "", SessionStopped{SessionID: "s", Reason: StopError})
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := p.unwatchedSince(s)["coordinator"]; !ok {
+		t.Error("an end with a reason cleared the unwatched mark")
+	}
+}
+
+func TestAnInterruptedEndDoesNotWake(t *testing.T) {
+	p, task, hook := turnProject(t)
+	hook(harness.HookTurnStart, promptStdin("a"))
+	hook(harness.HookTurnStart, promptStdin("b"))
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tt, _ := s.Task(task)
+	for _, e := range tt.Events {
+		if e.ShortType() == TypeSessionStopped && p.stoppedIsWaking(s, e) {
+			t.Error("the end of an interrupted turn wakes, although the session runs a new turn")
+		}
+	}
+}
+
+// The handoff request is itself the prompt that records the interrupted
+// turn's end, so that end must not close the wait for the note.
+func TestAnInterruptedEndDoesNotEndTheHandoffWait(t *testing.T) {
+	p := spawnProject(t)
+	p.HandoffTimeout = 600 * time.Millisecond
+	task, b := liveHandoffTask(t, p)
+	b.onWake = func(m string) {
+		injectEvent(t, p, "developer", TypeSessionStopped, task.ID, SessionStopped{SessionID: "s-dev", Reason: StopInterrupted})
+		tookRequest(t, p, "developer", task.ID, m)
+	}
+
+	if _, err := p.Spawn(context.Background(), human, b, task, t.TempDir(), "", true); err != nil {
+		t.Fatal(err)
+	}
+	if msg := b.startPlan.Message; !strings.Contains(msg, "No handoff note came within 600ms") {
+		t.Errorf("first message = %q, want the full wait", msg)
+	}
+}

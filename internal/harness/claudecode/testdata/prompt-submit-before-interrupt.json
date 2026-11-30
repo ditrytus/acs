@@ -1,0 +1,9 @@
+{
+	"session_id": "82736ad0-a2ee-42dd-99ef-876f1a405c3e",
+	"transcript_path": "/tmp/capture/transcript.jsonl",
+	"cwd": "/tmp/capture/work",
+	"prompt_id": "9c0158b3-fc57-4af4-8b06-4f79d5272a42",
+	"permission_mode": "default",
+	"hook_event_name": "UserPromptSubmit",
+	"prompt": "run-tool"
+}

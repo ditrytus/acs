@@ -299,8 +299,9 @@ memory." The request is delivered like a wake pointer: it counts only
 when it starts a turn of that session or is queued by it, with one Enter
 nudge in between. It then waits for the end of that session's turn: a
 `session.stopped` or a `session.waiting` of the session after the
-request. A session that watches may stop only while a wait is armed, and
-the log then records `session.stopped`. A `session.waiting`
+request. The end of an interrupted turn does not count. A session that
+watches may stop only while a wait is armed, and the log then records
+`session.stopped`. A `session.waiting`
 means the session is blocked on a prompt in its own window, so it ends the
 wait too.
 `--handoff-timeout` is the longest wait (default `2m`); `0` sends no
@@ -1206,10 +1207,13 @@ acs hook EVENT
 ```
 
 Records one harness hook event — `session-start`, `turn-start`, `stop`,
-`session-end`, `waiting`, `permission-request`, `tool-start`, `tool-use`
-or `tool-failure` — reading the harness's
+`session-end`, `waiting`, `permission-request`, `tool-start`, `tool-use`,
+`tool-failure` or `stop-failure` — reading the harness's
 own JSON from standard input. `turn-start` records `session.turn-started`,
-or `session.prompt-queued` when the session's turn is in flight. `waiting`
+or `session.prompt-queued` when the session's turn is in flight. A prompt
+after an interrupt records the end of the interrupted turn first (see
+[A turn with an error or an interrupt](agents.md#a-turn-with-an-error-or-an-interrupt)).
+`stop-failure` records `session.stopped` with the reason `error`. `waiting`
 and `permission-request` both record `session.waiting`, and the second
 adds the tool and the kind of the wait; neither records anything for a
 session that already waits (see
@@ -1256,6 +1260,7 @@ project root /tmp/demo
   PermissionRequest.d/50-acs.sh: installed
   PreToolUse.d/50-acs.sh: installed
   PostToolUseFailure.d/50-acs.sh: installed
+  StopFailure.d/50-acs.sh: installed
 ```
 
 ## `acs version`
