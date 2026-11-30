@@ -138,6 +138,7 @@ export interface TaskShown {
 export class Project {
   private dashboardProcess?: ChildProcess;
   private processes: ChildProcess[] = [];
+  private output = '';
   private cmux?: { bin: string; state: string; log: string };
   private otelEnv: Record<string, string | undefined> = {};
   private receiver?: { process: ChildProcess; url: string; out: string };
@@ -599,7 +600,7 @@ export class Project {
 
   // events are the complete lines of the board's log.
   private async events(): Promise<{ sequence: string; type: string }[]> {
-    const text = await readFile(join(this.dir, 'BOARD.log'), 'utf8');
+    const text = await readFile(this.logPath, 'utf8');
     return text.slice(0, text.lastIndexOf('\n')).split('\n').map((line) => JSON.parse(line));
   }
 
@@ -683,15 +684,46 @@ export class Project {
     const env = this.env();
     const child = spawn(binary, ['-C', this.dir, 'dashboard', ...flags], {
       env: { ...env, PATH: `${join(supportDir, 'fake-opener')}:${env.PATH}`, FAKE_OPEN_LOG: this.openLog },
-      stdio: ['ignore', 'pipe', 'ignore'],
+      stdio: ['ignore', 'pipe', 'pipe'],
     });
     this.dashboardProcess = child;
+    for (const stream of [child.stdout!, child.stderr!]) {
+      stream.setEncoding('utf8');
+      stream.on('data', (chunk: string) => (this.output += chunk));
+    }
     const url = await new Promise<string>((resolve, reject) => {
       child.once('error', reject);
       child.once('exit', (code) => reject(new Error(`acs dashboard exited with ${code}`)));
-      child.stdout!.once('data', (chunk: Buffer) => resolve(chunk.toString().trim()));
+      child.stdout!.once('data', (chunk: string) => resolve(chunk.trim()));
     });
     return url;
+  }
+
+  // dashboardState says whether the last dashboard process still runs.
+  dashboardState(): string {
+    const child = this.dashboardProcess;
+    if (!child) return 'never started';
+    if (child.exitCode === null && child.signalCode === null) return `running, pid ${child.pid}`;
+    return `ended with ${child.signalCode ?? child.exitCode}`;
+  }
+
+  // dashboardStarted says whether a dashboard of the project ever started.
+  get dashboardStarted(): boolean {
+    return this.dashboardProcess !== undefined;
+  }
+
+  // dashboardOutput is what the project's dashboards wrote to stdout and stderr.
+  get dashboardOutput(): string {
+    return this.output;
+  }
+
+  // boardLog is the text of the project's log, or why it cannot be read.
+  async boardLog(): Promise<string> {
+    return readFile(this.logPath, 'utf8').catch((err: Error) => err.message);
+  }
+
+  private get logPath(): string {
+    return join(this.dir, 'BOARD.log');
   }
 
   async stopDashboard(): Promise<void> {
