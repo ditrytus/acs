@@ -8,6 +8,12 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-11-30) — ACS-352: an answered question whose return waits is not under Needs you
+
+Fixed: a question that was answered, whose task waits for a free slot to return, is no longer listed under Needs you.
+
+Adopt: nothing.
+
 ## PLACEHOLDER_VERSION (2026-12-01) — ACS-370: the example profile reads a PR when gh prints a hint
 
 Fixed: the example profile's checks and triggers read a PR when `gh` prints a hint on its error stream.

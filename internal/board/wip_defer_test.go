@@ -222,3 +222,30 @@ func TestDeferredReturnIsInTheTaskView(t *testing.T) {
 		t.Errorf("ReturnDeferred of a task with no deferral = %q", got)
 	}
 }
+
+func TestAnAnsweredQuestionWhoseReturnIsDeferredDoesNotNeedYou(t *testing.T) {
+	p := deferProject(t)
+	a, b := mustCreate(t, p, "a"), mustCreate(t, p, "b")
+	mustMove(t, p, coordinator, a.ID, "in-progress")
+	mustAsk(t, p, developer, a.ID, "which way?")
+	mustMove(t, p, coordinator, b.ID, "in-progress")
+	check := func(when string, want int) {
+		t.Helper()
+		s := mustState(t, p)
+		if got := len(p.NeedsYouView(s).Questions); got != want {
+			t.Errorf("%s: questions of NeedsYouView = %d, want %d", when, got, want)
+		}
+		if got := p.WorkflowCounts(s)[s.Tasks[a.ID].Workflow].NeedsYou; got != want {
+			t.Errorf("%s: NeedsYou count = %d, want %d", when, got, want)
+		}
+		if got := strings.Count(p.needsYou(s), "acs answer "+a.ID); got != want {
+			t.Errorf("%s: answer commands in the Needs you text = %d, want %d", when, got, want)
+		}
+	}
+
+	check("before the answer", 1)
+	if _, err := p.AnswerTask(coordinator, Answer{ID: a.ID, Text: "left"}); err != nil {
+		t.Fatal(err)
+	}
+	check("after the answer", 0)
+}

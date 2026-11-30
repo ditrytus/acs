@@ -13,6 +13,24 @@ import (
 // excerptMaxLines is the most lines that an `excerpt: body` shows.
 const excerptMaxLines = 8
 
+// needsAndAsked returns the tasks of "Needs you" in state s: needs holds each
+// task whose current status a human owns, by priority, and asked holds each
+// task with an open question. A question whose return is deferred has its
+// answer, so it is not open here.
+func (p *Project) needsAndAsked(s *State) (needs, asked []*Task) {
+	for _, id := range s.Order {
+		t := s.Tasks[id]
+		switch st := p.Status(t); {
+		case st.Owner == profile.ActorHuman:
+			needs = append(needs, t)
+		case st.Interrupt == profile.InterruptDecision && t.Deferred == nil:
+			asked = append(asked, t)
+		}
+	}
+	slices.SortStableFunc(needs, comparePriority)
+	return needs, asked
+}
+
 // needsYou returns the "Needs you" section of the board: one block for each
 // task whose current status a human owns, and the open questions of tasks
 // in a decision interrupt. The blocks are by priority, none last, then by
@@ -25,17 +43,7 @@ func (p *Project) needsYou(s *State) string {
 	b.WriteString(p.unwatchedLines(s))
 	b.WriteString(p.stalePromptLines(s))
 
-	var needs, asked []*Task
-	for _, id := range s.Order {
-		t := s.Tasks[id]
-		switch st := p.Status(t); {
-		case st.Owner == profile.ActorHuman:
-			needs = append(needs, t)
-		case st.Interrupt == profile.InterruptDecision:
-			asked = append(asked, t)
-		}
-	}
-	slices.SortStableFunc(needs, comparePriority)
+	needs, asked := p.needsAndAsked(s)
 
 	if len(needs) == 0 {
 		b.WriteString("Nothing.\n\n")

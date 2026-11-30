@@ -555,12 +555,13 @@ async function loadBoard(signal) {
 // settleAnswers decides what stays of an answer box whose question is no
 // longer open: a box with the focus or unsent text stays as answered
 // elsewhere, and the text of any other is forgotten. It reads the task list,
-// which holds the question of each interrupt kind that has an answer box.
+// which holds the question of each interrupt kind that has an answer box. A
+// question whose return is deferred has its answer, so it is not open.
 //
 // A box whose answer is in flight waits for the response: the board can show
 // the question closed by that same answer before the response arrives.
 function settleAnswers() {
-  const waiting = state.tasks.filter((t) => t.question_sequence);
+  const waiting = state.tasks.filter((t) => t.question_sequence && !t.return_deferred);
   const open = new Set(waiting.map((t) => answerKey(t.id, t.question_sequence)));
   const focused = document.activeElement?.dataset?.answerKey;
   const keys = new Set(ui.answerTexts.keys());
@@ -2369,16 +2370,19 @@ function addCopyButtons(root) {
 // heading each move is a row: a button, named by the transition, disabled
 // with its reason when the engine refuses it now; a triggered transition
 // instead shows "happens by itself"; the answer option (a task in a
-// decision interrupt) gets its own text box. allowForce adds the
+// decision interrupt) gets its own text box, and a line takes the place of
+// that box when the return of the task is deferred. allowForce adds the
 // task-tab-only force control to each row.
 function renderMoveList(task, opts) {
   const wrap = document.createElement("div");
   wrap.className = "move-list";
+  const wf = workflowByName(task.workflow);
   const closed = ui.answeredElsewhere.has(answerKey(task.id, task.question_sequence));
   // Asking is not a human action from the dashboard, and a question that the
   // board holds closed has no row to send from.
-  const human = (task.transitions || []).filter((tr) => tr.verb !== "ask" && tr.verb !== "ask --blocked-by" && !(closed && tr.verb === "answer"));
-  const wf = workflowByName(task.workflow);
+  const noAnswer = closed || !!task.return_deferred;
+  const human = (task.transitions || []).filter((tr) => tr.verb !== "ask" && tr.verb !== "ask --blocked-by" && !(noAnswer && tr.verb === "answer"));
+  if (task.return_deferred) wrap.appendChild(renderReturnWaits(task, wf));
   const groups = buildMoveGroups(document, human, wf ? wf.statuses : [], (tr) => {
     if (tr.verb === "answer") return renderAnswerRow(task);
     if (tr.on) return textEl("div", `${tr.name || tr.to}: happens by itself: ${tr.on}`, "move-triggered");
@@ -2389,6 +2393,15 @@ function renderMoveList(task, opts) {
     wrap.appendChild(textEl("div", "no move is open from this status.", "move-empty"));
   }
   return wrap;
+}
+
+// renderReturnWaits says why a task whose return is deferred did not leave its
+// interrupt. A task can wait for another task with no question, so only a
+// decision interrupt says that there is an answer.
+function renderReturnWaits(task, wf) {
+  const status = wf && wf.statuses.find((s) => s.name === task.status);
+  const answered = status && status.interrupt === "decision" ? "answered; " : "";
+  return textEl("div", `${answered}${task.return_deferred}`, "return-waits move-info");
 }
 
 function renderMoveRow(task, tr, opts) {

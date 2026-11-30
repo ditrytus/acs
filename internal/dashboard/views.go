@@ -277,7 +277,8 @@ func validatorWords(vs []profile.Validator) []string {
 // without `--full`), plus the facts that view leaves out because they only
 // make sense across the whole board: whether the task waits in an
 // interrupt, how many open assumptions it has, its open question, if it is
-// in a decision interrupt, and [board.Task.AskSequence].
+// in a decision interrupt with no deferred return, and
+// [board.Task.AskSequence].
 type taskListItem struct {
 	board.TaskView
 	ReturnTo         string `json:"return_to,omitempty"`
@@ -453,11 +454,12 @@ func taskColumn(status, returnTo string) string {
 }
 
 // openQuestion returns the question of the [board.TaskAsked] event that
-// last moved t into a decision interrupt, or "" if t is not waiting there
-// now. It reads t's own folded events directly, since a task's question is
+// last moved t into a decision interrupt. It returns "" if t does not wait
+// there now, or if the question has its answer and the return of t is
+// deferred ([board.Task.Deferred]). It reads t's own folded events directly, since a task's question is
 // not otherwise part of [board.TaskView].
 func openQuestion(t *board.Task) string {
-	if t.ReturnTo == "" {
+	if t.ReturnTo == "" || t.Deferred != nil {
 		return ""
 	}
 	for i := len(t.Events) - 1; i >= 0; i-- {
