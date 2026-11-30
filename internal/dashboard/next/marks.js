@@ -7,7 +7,8 @@ import { MARKS } from "./row.js";
 
 const html = htm.bind(h);
 
-// Mark is the mark of a session of one kind: a key of [MARKS], or "closed".
+// Mark is the mark of a session of one kind: a key of [MARKS], or the state of
+// a session that is over, "closed" or "ended".
 export function Mark({ kind }) {
   return html`<span class="mk ${kind}" title=${MARKS[kind]?.title || kind}>${kind === "working" ? [html`<i />`, html`<i />`, html`<i />`] : null}</span>`;
 }
