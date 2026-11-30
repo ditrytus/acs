@@ -32,6 +32,12 @@ Fixed: a handoff note could name a status that the task had left. The request no
 
 Adopt: nothing.
 
+## PLACEHOLDER_VERSION (2026-11-30) — ACS-357: the tests of the wait and of the poll do not depend on the speed of the machine
+
+Fixed: the unit tests of `acs wait` and `acs poll` no longer fail because a machine is loaded.
+
+Adopt: nothing.
+
 ## PLACEHOLDER_VERSION (2026-12-01) — ACS-370: the example profile reads a PR when gh prints a hint
 
 Fixed: the example profile's checks and triggers read a PR when `gh` prints a hint on its error stream.
