@@ -1,0 +1,147 @@
+import { expect, type Locator, type Page } from '@playwright/test';
+
+// NextDetailPage holds every selector of the detail of the new dashboard.
+export class NextDetailPage {
+  private scrolledTo = 0;
+  private chosenWidth = 0;
+  private openAsked: { path: string; body: unknown }[] = [];
+
+  constructor(
+    private readonly page: Page,
+    private readonly lastSequence: () => Promise<number>,
+  ) {}
+
+  private get detail(): Locator {
+    return this.page.locator('[data-region="detail"]');
+  }
+
+  private get head(): Locator {
+    return this.detail.locator('.d-head');
+  }
+
+  private row(taskId: string): Locator {
+    return this.page.locator(`[data-region="list"] [data-task="${taskId}"]`);
+  }
+
+  private section(title: string): Locator {
+    return this.detail.getByRole('heading', { name: title });
+  }
+
+  async open(taskId: string): Promise<void> {
+    await this.row(taskId).locator('.task-title').click();
+    await this.expectTask(taskId);
+  }
+
+  async expectTask(taskId: string): Promise<void> {
+    await expect(this.head.locator('.task-id')).toHaveText(taskId);
+  }
+
+  async expectTitle(title: string): Promise<void> {
+    await expect(this.head.getByRole('heading', { name: title })).toBeVisible();
+  }
+
+  async expectStatus(status: string): Promise<void> {
+    await expect(this.head.locator('.pill')).toHaveText(status);
+  }
+
+  async expectHumanText(text: string): Promise<void> {
+    await expect(this.detail.locator('.d-human')).toContainText(text);
+  }
+
+  async expectSection(title: string, shown: boolean): Promise<void> {
+    // The body has arrived once the block of the text for agents is there.
+    await expect(this.detail.getByText('Written for agents')).toBeVisible();
+    await expect(this.section(title)).toBeVisible({ visible: shown });
+  }
+
+  async openBlock(label: string): Promise<void> {
+    await this.detail.locator('summary', { hasText: label }).click();
+  }
+
+  async pressMove(move: string): Promise<void> {
+    await this.detail.locator(`[data-act="move"][data-move="${move}"]`).click();
+  }
+
+  async scrollDown(): Promise<void> {
+    await expect(this.detail.locator('.d-human')).toBeVisible();
+    this.scrolledTo = await this.detail.evaluate((detail) => {
+      detail.scrollTop = 600;
+      return detail.scrollTop;
+    });
+    expect(this.scrolledTo).toBeGreaterThan(300);
+  }
+
+  async expectNotScrolled(): Promise<void> {
+    const last = await this.lastSequence();
+    await expect
+      .poll(async () => Number(await this.detail.getAttribute('data-sequence')), { message: `the detail has drawn event ${last}` })
+      .toBeGreaterThanOrEqual(last);
+    expect(await this.detail.evaluate((detail) => detail.scrollTop)).toBe(this.scrolledTo);
+  }
+
+  async expectHeadInView(): Promise<void> {
+    const [head, detail] = [await this.head.boundingBox(), await this.detail.boundingBox()];
+    expect(head!.y).toBeCloseTo(detail!.y, 0);
+  }
+
+  private async width(): Promise<number> {
+    return Math.round((await this.detail.boundingBox())!.width);
+  }
+
+  async dragWider(): Promise<void> {
+    const before = await this.width();
+    const edge = (await this.page.locator('.d-resize').boundingBox())!;
+    const [x, y] = [edge.x + edge.width / 2, edge.y + edge.height / 2];
+    await this.page.mouse.move(x, y);
+    await this.page.mouse.down();
+    await this.page.mouse.move(x - 80, y, { steps: 4 });
+    await this.page.mouse.up();
+    this.chosenWidth = await this.width();
+    expect(this.chosenWidth).toBe(before + 80);
+  }
+
+  async expectChosenWidth(): Promise<void> {
+    await expect.poll(() => this.width()).toBe(this.chosenWidth);
+  }
+
+  async pressWindow(agent: string): Promise<void> {
+    await this.detail.locator(`.d-links [data-window="${agent}"]`).click();
+  }
+
+  async expectNoDetail(): Promise<void> {
+    await expect(this.detail).toBeHidden();
+  }
+
+  async close(): Promise<void> {
+    await this.detail.getByRole('button', { name: 'Close' }).click();
+  }
+
+  async expectSelected(taskId: string): Promise<void> {
+    await expect(this.row(taskId)).toHaveAttribute('data-selected', '');
+  }
+
+  // keepOpenRequests answers each request to open a link and keeps it. A
+  // scenario must not open a file on the machine.
+  async keepOpenRequests(): Promise<void> {
+    await this.page.route(/\/api\/tasks\/[^/]+\/open$/, async (route) => {
+      this.openAsked.push({ path: new URL(route.request().url()).pathname, body: route.request().postDataJSON() });
+      await route.fulfill({ json: { path: '/tmp/page.html' } });
+    });
+  }
+
+  async pressLink(kind: string): Promise<void> {
+    await this.detail.locator(`.d-links [data-link="${kind}"]`).click();
+  }
+
+  async expectOpenAsked(taskId: string, kind: string): Promise<void> {
+    await expect.poll(() => this.openAsked).toEqual([{ path: `/api/tasks/${taskId}/open`, body: { kind } }]);
+  }
+
+  async visitTask(taskId: string): Promise<void> {
+    await this.page.evaluate((id) => (location.hash = `task=${id}`), taskId);
+  }
+
+  async expectNotice(text: string): Promise<void> {
+    await expect(this.page.getByRole('status').filter({ hasText: text })).toBeVisible();
+  }
+}

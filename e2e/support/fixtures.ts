@@ -5,6 +5,7 @@ import { keepDashboardEvidence } from './evidence.ts';
 import type { Scenario } from './features.ts';
 import { FilterPage } from './filter-page.ts';
 import { GroupingPage } from './grouping-page.ts';
+import { NextDetailPage } from './next-detail-page.ts';
 import { NextPage } from './next-page.ts';
 import { TaskTabPage } from './task-tab-page.ts';
 import { Project } from './project.ts';
@@ -19,6 +20,7 @@ export interface World {
   grouping: GroupingPage;
   filter: FilterPage;
   next: NextPage;
+  nextDetail: NextDetailPage;
   dashboardUrl: () => Promise<string>;
   // stopDashboard stops the dashboard and leaves its open pages with no
   // server; startDashboardAgain serves the project at the same address.
@@ -60,6 +62,7 @@ export const test = base.extend<{ world: World }>({
       grouping: new GroupingPage(page),
       filter: new FilterPage(page),
       next: new NextPage(page, () => project.lastSequence()),
+      nextDetail: new NextDetailPage(page, () => project.lastSequence()),
       dashboardUrl: async () => {
         for (const work of queued.splice(0)) await work();
         return (url ??= await project.startDashboard());
