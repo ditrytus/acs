@@ -13,8 +13,13 @@ interface DrawnBox extends Rect {
   title: string;
 }
 
+interface SnapshotBox extends DrawnBox {
+  titleRect: Rect | null;
+  titleScrollWidth: number;
+}
+
 interface Snapshot {
-  boxes: (DrawnBox & { titleRect: Rect | null })[];
+  boxes: SnapshotBox[];
   chips: Record<string, Rect>;
 }
 
@@ -49,6 +54,7 @@ export class GroupingPage {
           parent: el.dataset.boxParent ?? '',
           title: el.dataset.boxTitle!,
           titleRect: title ? rectOf(title) : null,
+          titleScrollWidth: title?.scrollWidth ?? 0,
           ...rectOf(el),
         };
       });
@@ -125,24 +131,15 @@ export class GroupingPage {
     });
   }
 
-  // content returns the rectangles a box pads: the boxes directly in it and
+  // contentOf returns the rectangles a box pads: the boxes directly in it and
   // the chips that no box inside it holds.
-  private async content(box: DrawnBox): Promise<Rect[]> {
-    const boxes = await this.boxes();
+  private contentOf(box: DrawnBox, { boxes, chips }: Snapshot): Rect[] {
     const children = boxes.filter((b) => b.parent === box.id);
-    const chips = await this.page.locator('#dependency-graph .chip[data-chip-id]').evaluateAll((els) =>
-      els.map((el) => {
-        const r = el.getBoundingClientRect();
-        return { x: r.x, y: r.y, width: r.width, height: r.height };
-      }),
-    );
-    const own = chips.filter((c) => this.inside(c, box) && !children.some((child) => this.inside(c, child)));
-    expect(own.length + children.length, `the box "${box.title}" holds something`).toBeGreaterThan(0);
+    const own = Object.values(chips).filter((c) => this.inside(c, box) && !children.some((child) => this.inside(c, child)));
     return [...children, ...own];
   }
 
-  private async gaps(box: DrawnBox): Promise<{ left: number; right: number; bottom: number; contentTop: number }> {
-    const items = await this.content(box);
+  private gapsOf(box: Rect, items: Rect[]): { left: number; right: number; bottom: number; contentTop: number } {
     return {
       left: Math.min(...items.map((r) => r.x)) - box.x,
       right: box.x + box.width - Math.max(...items.map((r) => r.x + r.width)),
@@ -151,62 +148,89 @@ export class GroupingPage {
     };
   }
 
-  private async titleRect(box: DrawnBox): Promise<Rect> {
-    let rect: Rect | null | undefined;
-    await this.expectSnapshot(({ boxes }) => {
-      rect = boxes.find((b) => b.id === box.id)?.titleRect;
-      return rect ? '' : `the title of "${box.title}" is not drawn`;
+  // expectOneBox retries until one snapshot has exactly one box that matches,
+  // the box holds something and fault passes it. It returns the id of the box.
+  private async expectOneBox(
+    what: string,
+    matches: (box: DrawnBox) => boolean,
+    fault: (box: SnapshotBox, items: Rect[]) => string,
+  ): Promise<string> {
+    let id = '';
+    await this.expectSnapshot((snapshot) => {
+      const found = snapshot.boxes.filter(matches);
+      if (found.length !== 1) return `${found.length} boxes are ${what}, not one`;
+      const items = this.contentOf(found[0], snapshot);
+      if (items.length === 0) return `the box "${found[0].title}" holds nothing`;
+      id = found[0].id;
+      return fault(found[0], items);
     });
-    return rect!;
+    return id;
   }
 
-  private async findNested(title: string): Promise<DrawnBox> {
-    const found = (await this.boxes()).filter((b) => b.title === title && b.parent !== '');
-    expect(found, `exactly one inner box titled "${title}"`).toHaveLength(1);
-    return found[0];
-  }
-
-  private async expectEqualGaps(box: DrawnBox, withBottom: boolean): Promise<void> {
-    const g = await this.gaps(box);
-    expect(Math.abs(g.left - g.right), `left gap ${g.left} and right gap ${g.right} of "${box.title}"`).toBeLessThanOrEqual(slack);
-    if (withBottom) expect(Math.abs(g.left - g.bottom), `left gap ${g.left} and bottom gap ${g.bottom} of "${box.title}"`).toBeLessThanOrEqual(slack);
+  private unequalGaps(box: DrawnBox, items: Rect[], withBottom: boolean): string {
+    const g = this.gapsOf(box, items);
+    if (Math.abs(g.left - g.right) > slack) return `left gap ${g.left} and right gap ${g.right} of "${box.title}" differ`;
+    if (withBottom && Math.abs(g.left - g.bottom) > slack) return `left gap ${g.left} and bottom gap ${g.bottom} of "${box.title}" differ`;
+    return '';
   }
 
   async expectEqualPadding(title: string, nested: boolean): Promise<string> {
-    const box = nested ? await this.findNested(title) : await this.find(title, null);
-    await this.expectEqualGaps(box, true);
-    return box.id;
+    return this.expectOneBox(
+      `${nested ? 'inner' : 'top-level'} boxes titled "${title}"`,
+      (b) => b.title === title && (b.parent !== '') === nested,
+      (box, items) => this.unequalGaps(box, items, true),
+    );
   }
 
   async expectTitleAboveContent(id: string): Promise<void> {
-    const box = (await this.boxes()).find((b) => b.id === id)!;
-    const title = await this.titleRect(box);
-    const items = await this.content(box);
-    expect(title.y + title.height, 'the title ends above the content').toBeLessThanOrEqual(Math.min(...items.map((r) => r.y)) + slack);
-    expect(Math.abs(title.x - Math.min(...items.map((r) => r.x))), 'the title and the content share a left edge').toBeLessThanOrEqual(slack);
+    await this.expectOneBox(
+      `boxes with the id ${id}`,
+      (b) => b.id === id,
+      (box, items) => {
+        const title = box.titleRect;
+        if (!title) return `the title of "${box.title}" is not drawn`;
+        const { contentTop } = this.gapsOf(box, items);
+        if (title.y + title.height > contentTop + slack) return `the title of "${box.title}" does not end above the content`;
+        const left = Math.min(...items.map((r) => r.x));
+        return Math.abs(title.x - left) > slack ? `the title and the content of "${box.title}" do not share a left edge` : '';
+      },
+    );
   }
 
   async expectTitleGapNoLargerThanSides(id: string): Promise<void> {
-    const box = (await this.boxes()).find((b) => b.id === id)!;
-    const title = await this.titleRect(box);
-    const g = await this.gaps(box);
-    expect(g.contentTop - (title.y + title.height), 'the gap under the title').toBeLessThanOrEqual(Math.min(g.left, g.right, g.bottom) + slack);
+    await this.expectOneBox(
+      `boxes with the id ${id}`,
+      (b) => b.id === id,
+      (box, items) => {
+        const title = box.titleRect;
+        if (!title) return `the title of "${box.title}" is not drawn`;
+        const g = this.gapsOf(box, items);
+        const under = g.contentTop - (title.y + title.height);
+        const side = Math.min(g.left, g.right, g.bottom);
+        return under > side + slack ? `the gap ${under} under the title of "${box.title}" is larger than the side gap ${side}` : '';
+      },
+    );
   }
 
   async expectWiderThanTitle(title: string): Promise<string> {
-    await expect.poll(async () => (await this.boxes()).some((b) => b.title === title && b.parent === ''), { timeout: 5000 }).toBe(true);
-    const box = await this.find(title, null);
-    const rect = await this.titleRect(box);
-    const scroll = await this.page
-      .locator(`#dependency-graph .dep-box[data-box-id="${box.id}"] .dep-box-title`)
-      .evaluate((el) => el.scrollWidth);
-    expect(box.width).toBeGreaterThanOrEqual(rect.width);
-    expect(rect.width).toBeGreaterThanOrEqual(scroll - slack);
-    return box.id;
+    return this.expectOneBox(
+      `top-level boxes titled "${title}"`,
+      (b) => b.title === title && b.parent === '',
+      (box) => {
+        const rect = box.titleRect;
+        if (!rect) return `the title of "${title}" is not drawn`;
+        if (box.width < rect.width) return `the box "${title}" is narrower than its title`;
+        return rect.width < box.titleScrollWidth - slack ? `the title of "${title}" is cut off` : '';
+      },
+    );
   }
 
   async expectEqualSideGaps(id: string): Promise<void> {
-    await this.expectEqualGaps((await this.boxes()).find((b) => b.id === id)!, false);
+    await this.expectOneBox(
+      `boxes with the id ${id}`,
+      (b) => b.id === id,
+      (box, items) => this.unequalGaps(box, items, false),
+    );
   }
 
   async expectShown(): Promise<void> {
@@ -220,9 +244,11 @@ export class GroupingPage {
   }
 
   async expectNoBoxInsideAnother(): Promise<void> {
-    const boxes = await this.boxes();
-    expect(boxes.length).toBeGreaterThan(0);
-    expect(boxes.filter((b) => b.parent !== '')).toHaveLength(0);
+    await this.expectSnapshot(({ boxes }) => {
+      if (boxes.length === 0) return 'no box is drawn';
+      const inner = boxes.filter((b) => b.parent !== '').map((b) => `"${b.title}"`);
+      return inner.length > 0 ? `boxes inside another: ${inner.join(', ')}` : '';
+    });
   }
 
   async expectNoBoxTitled(title: string): Promise<void> {
