@@ -270,6 +270,10 @@ Then('a confirmation names the validator {string}', async ({ world }, validator:
   await world.taskTab.expectForceNames(validator);
 });
 
+Then('the confirmation does not name {string}', async ({ world }, text: string) => {
+  await world.taskTab.expectForceDoesNotName(text);
+});
+
 When('the human confirms', async ({ world }) => {
   await world.taskTab.confirmForce();
 });

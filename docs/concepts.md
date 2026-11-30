@@ -179,8 +179,11 @@ check with no link or label of its own never sees a stray value from a
 different task. Its exit code, and the tail of its output, are recorded
 in a `check.ran` event whether it passes or not.
 
-Only a human can pass `--force` to `acs move`, to skip every validator
-and action.
+Only a human can pass `--force` to `acs move`. Force skips the conditions
+and the checks of the move, which are its validators. The actions of the
+transition run, and an action that fails refuses the move, as in a move
+without `--force`. No flag skips an action that fails: correct the cause,
+then run the move again.
 
 ## Interrupts
 

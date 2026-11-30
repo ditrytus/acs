@@ -121,6 +121,13 @@ Feature: The task tab
     When the human confirms
     Then acs show says the task is in dropped, moved by human with force
 
+  Scenario: force does not name the actions of a move, which run
+    Given a task "Starter" in new
+    When the human selects the task
+    And the human clicks the force control beside start
+    Then a confirmation names the validator "blockers: done"
+    And the confirmation does not name "agent.spawn"
+
   Scenario: a deep link opens a move's note box
     Given a task "Deep" in review
     When the human opens the dashboard with select set to the task's id and open_move set to send-back
