@@ -148,3 +148,9 @@ Feature: Boxes by properties
     Then the chip of "A" is entirely left of the chip of "Blocked"
     And an arrow leaves the right edge of "A" and lands on the left edge of "Blocked"
     And every arrow is made of horizontal and vertical segments only
+
+  Scenario: the filtered box check holds while the graph moves
+    When the human groups by label1
+    And the human filters the labels to label2=value2
+    And the graph moves down without a pause
+    Then a box titled "value1" holds the chips of "B" and "C" and no other

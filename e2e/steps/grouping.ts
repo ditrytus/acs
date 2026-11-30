@@ -159,6 +159,10 @@ Then('its left gap equals its right gap within one pixel', async ({ world }) => 
   await world.grouping.expectEqualSideGaps(world.noted.get('box')!);
 });
 
+When('the graph moves down without a pause', async ({ world }) => {
+  await world.grouping.moveGraphWithoutPause();
+});
+
 Given('the dashboard redraws without a pause', async ({ world }) => {
   await world.dependencyView.redrawWithoutPause();
 });

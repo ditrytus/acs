@@ -306,6 +306,16 @@ export class GroupingPage {
     }, timeout);
   }
 
+  // moveGraphWithoutPause moves the graph 100 px down every 4 ms, so that a
+  // position kept from an earlier read is no longer where the element is.
+  async moveGraphWithoutPause(): Promise<void> {
+    await this.page.locator('#dependency-graph').evaluate((graph: HTMLElement) => {
+      let top = 0;
+      graph.style.position = 'relative';
+      setInterval(() => (graph.style.top = `${(top += 100)}px`), 4);
+    });
+  }
+
   async group(...names: string[]): Promise<void> {
     for (const name of names) await this.clickControl(name);
   }
