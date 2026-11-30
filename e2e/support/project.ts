@@ -27,6 +27,7 @@ export const projectEmoji = '🧭';
 const pathTo: Record<string, string[]> = {
   draft: [],
   new: ['new'],
+  proposed: ['proposed'],
   'in-development': ['new', 'in-development'],
   review: ['new', 'in-development', 'review'],
   'in-review': ['new', 'in-development', 'in-review'],

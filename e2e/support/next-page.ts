@@ -19,6 +19,7 @@ export class NextPage extends LivePage {
   private answers: Promise<Response>[] = [];
   private drawnAtNote = 0;
   private ageAtNote = '';
+  private focusAsked: unknown[] = [];
 
   async open(url: string): Promise<void> {
     await this.goTo(new URL('next/', url));
@@ -181,5 +182,131 @@ export class NextPage extends LivePage {
   async expectRedrawnOnly(taskId: string): Promise<void> {
     const rows = await this.page.evaluate(() => window.before!.redrawn.rows);
     expect([...new Set(rows)]).toEqual([taskId]);
+  }
+
+  // serveFocusableSessions makes every session of a list answer one that the
+  // server can show, and keeps each request to show one. A fixture project has
+  // no window to show. Call it before the page opens.
+  async serveFocusableSessions(): Promise<void> {
+    await this.page.route(/\/api\/tasks(\?.*)?$/, async (route) => {
+      const response = await route.fetch();
+      const answer = await response.json();
+      for (const task of Array.isArray(answer) ? answer : answer.tasks) {
+        for (const session of task.sessions ?? []) Object.assign(session, { can_focus: true, ref: session.ref || 'window' });
+      }
+      await route.fulfill({ response, json: answer });
+    });
+    await this.page.route(/\/api\/sessions\/focus$/, async (route) => {
+      this.focusAsked.push(route.request().postDataJSON());
+      await route.fulfill({ json: { ok: true } });
+    });
+  }
+
+  private actions(taskId: string): Locator {
+    return this.row(taskId).locator('.s-act');
+  }
+
+  private get box(): Locator {
+    return this.page.locator('.act-box');
+  }
+
+  async selectRow(taskId: string): Promise<void> {
+    await this.row(taskId).locator('.task-id').click();
+  }
+
+  async pointAt(taskId: string): Promise<void> {
+    await this.row(taskId).locator('.task-id').hover();
+  }
+
+  private async pressAction(taskId: string, selector: string): Promise<void> {
+    await this.pointAt(taskId);
+    await this.actions(taskId).locator(selector).click();
+  }
+
+  async pressMove(taskId: string, move: string): Promise<void> {
+    await this.pressAction(taskId, `[data-act="move"][data-move="${move}"]`);
+  }
+
+  async pressNote(taskId: string): Promise<void> {
+    await this.pressAction(taskId, '[data-act="note"]');
+  }
+
+  async pressWindow(taskId: string): Promise<void> {
+    await this.pressAction(taskId, '[data-act="window"]');
+  }
+
+  async openMenu(taskId: string): Promise<void> {
+    await this.pressAction(taskId, '[data-act="more"]');
+  }
+
+  async typeInBox(text: string): Promise<void> {
+    await this.box.locator('textarea').fill(text);
+  }
+
+  async sendBox(): Promise<void> {
+    await this.box.locator('[data-act="send"]').click();
+  }
+
+  async closeBox(): Promise<void> {
+    await this.page.keyboard.press('Escape');
+    await this.expectNoBox();
+  }
+
+  async press(key: string): Promise<void> {
+    await this.page.keyboard.press(key);
+  }
+
+  async expectNoBox(): Promise<void> {
+    await expect(this.box).toHaveCount(0);
+  }
+
+  async expectOneBox(): Promise<void> {
+    await expect(this.box).toHaveCount(1);
+  }
+
+  async expectActions(taskId: string): Promise<void> {
+    await expect(this.actions(taskId)).toBeVisible();
+  }
+
+  async expectMoveBox(taskId: string, move: string): Promise<void> {
+    await expect(this.box).toHaveAttribute('data-task', taskId);
+    await expect(this.box).toHaveAttribute('data-move', move);
+    await expect(this.box.locator('textarea')).toBeVisible();
+  }
+
+  async expectNoteBox(taskId: string): Promise<void> {
+    await expect(this.box).toHaveAttribute('data-task', taskId);
+    await expect(this.box).not.toHaveAttribute('data-move');
+    await expect(this.box.locator('textarea')).toBeFocused();
+  }
+
+  async expectStatus(taskId: string, status: string): Promise<void> {
+    await expect(this.row(taskId).locator('.s-status .pill')).toHaveText(status);
+  }
+
+  async expectSend(on: boolean): Promise<void> {
+    await expect(this.box.locator('[data-act="send"]')).toBeEnabled({ enabled: on });
+  }
+
+  async expectBoxText(text: string): Promise<void> {
+    await expect(this.box.locator('textarea')).toHaveValue(text);
+  }
+
+  async expectRefusal(refusal: string): Promise<void> {
+    await expect(this.box.locator('[role="alert"]')).toContainText(refusal);
+  }
+
+  async expectMenu(moves: string[], links: string[]): Promise<void> {
+    const groups = this.page.locator('.act-menu [role="group"]');
+    await expect(groups).toHaveCount(2);
+    await expect(groups.nth(0).locator('.mh')).toHaveText(/^Moves from /);
+    await expect(groups.nth(1).locator('.mh')).toHaveText('Go to');
+    await expect(groups.nth(0).locator('[data-move]')).toHaveCount(moves.length);
+    for (const [i, move] of moves.entries()) await expect(groups.nth(0).locator('[data-move]').nth(i)).toHaveAttribute('data-move', move);
+    for (const link of links) await expect(groups.nth(1).locator(`[data-link="${link}"]`)).toBeVisible();
+  }
+
+  async expectFocusAsked(request: { task: string; agent: string }): Promise<void> {
+    await expect.poll(() => this.focusAsked).toEqual([request]);
   }
 }
