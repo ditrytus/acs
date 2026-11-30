@@ -8,6 +8,12 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-11-30) — ACS-337: the new dashboard page has a left column of filters
+
+Added: the page at `/next/` has a left column of filters with counts.
+
+Adopt: restart the dashboard.
+
 ## PLACEHOLDER_VERSION (2026-11-29) — ACS-324: a development build's check leaves the stale records of a live board
 
 Fixed: a development build's `acs check` no longer removes stale wait and session records from a board that is not a fixture; it names them and leaves them.

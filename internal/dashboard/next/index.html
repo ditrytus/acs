@@ -19,10 +19,15 @@
 <script type="module" src="/next/app.js"></script>
 </head>
 <body>
-<nav data-region="views" aria-label="views">
+<header id="top">
+  <button id="lefttog" type="button" title="Hide or show the filters ( [ )" aria-label="Hide or show the left column" aria-controls="left"><i></i></button>
   <div id="live-status" data-state="connecting">connecting</div>
-</nav>
-<main id="list" data-region="list" aria-label="tasks"></main>
+</header>
+<nav id="left" data-region="views" aria-label="filters"></nav>
+<div id="main">
+  <div id="toolbar"><span id="count"></span></div>
+  <main id="list" data-region="list" aria-label="tasks"></main>
+</div>
 <section data-region="detail" aria-label="detail"></section>
 </body>
 </html>

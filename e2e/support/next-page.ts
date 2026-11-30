@@ -23,6 +23,7 @@ export class NextPage extends LivePage {
   private focusAsked: unknown[] = [];
   private notesSent = 0;
   private release: () => void = () => {};
+  private listWidth?: number;
 
   async open(url: string): Promise<void> {
     await this.goTo(new URL('next/', url));
@@ -49,7 +50,114 @@ export class NextPage extends LivePage {
     return this.list.locator(`[data-task="${taskId}"]`);
   }
 
+  private get column(): Locator {
+    return this.page.locator('[data-region="views"]');
+  }
+
+  private block(name: string): Locator {
+    return this.column.locator(`[data-facet="${name.toLowerCase()}"]`);
+  }
+
+  private value(block: string, value: string): Locator {
+    return this.block(block).locator(`[data-value="${value}"]`);
+  }
+
+  async refuseStorage(): Promise<void> {
+    await this.page.addInitScript(() => {
+      Object.defineProperty(window, 'localStorage', {
+        get() {
+          throw new DOMException('refused', 'SecurityError');
+        },
+      });
+    });
+  }
+
+  // openBlock opens a block that is folded.
+  async openBlock(block: string): Promise<void> {
+    const name = this.block(block).getByRole('button', { expanded: false });
+    await name.click();
+    await expect(this.block(block).getByRole('checkbox').first()).toBeVisible();
+  }
+
+  async untick(block: string, value: string): Promise<void> {
+    const tick = this.value(block, value).getByRole('checkbox');
+    await tick.click();
+    await expect(tick).not.toBeChecked();
+  }
+
+  async chooseOnly(block: string, value: string): Promise<void> {
+    await this.value(block, value).hover();
+    await this.value(block, value).getByRole('button', { name: 'only' }).click();
+  }
+
+  async chooseOnlyByKeyboard(block: string, value: string): Promise<void> {
+    await this.value(block, value).getByRole('checkbox').focus();
+    await this.page.keyboard.press('Tab');
+    await expect(this.value(block, value).getByRole('button', { name: 'only' })).toBeFocused();
+    await this.page.keyboard.press('Enter');
+  }
+
+  async chooseAll(block: string): Promise<void> {
+    await this.block(block).getByRole('button', { name: 'all', exact: true }).click();
+  }
+
+  async expectCount(block: string, value: string, count: number): Promise<void> {
+    await expect(this.value(block, value).locator('.n')).toHaveText(String(count));
+  }
+
+  async expectTicked(block: string, value: string, ticked: boolean): Promise<void> {
+    await expect(this.value(block, value).getByRole('checkbox')).toBeChecked({ checked: ticked });
+  }
+
+  async expectAllTicked(block: string): Promise<void> {
+    const ticks = this.block(block).getByRole('checkbox');
+    await expect(ticks.first()).toBeVisible();
+    for (const tick of await ticks.all()) await expect(tick).toBeChecked();
+  }
+
+  // expectShownCount checks the rows on the screen and the count at the top of
+  // the list.
+  async expectShownCount(count: number): Promise<void> {
+    await expect(this.list.locator('[data-task]:visible')).toHaveCount(count);
+    await expect(this.page.locator('#count')).toHaveText(`${count} ${count === 1 ? 'task' : 'tasks'}`);
+  }
+
+  async expectShownOnly(shown: string[], hidden: string[]): Promise<void> {
+    for (const id of shown) await expect(this.row(id)).toBeVisible();
+    for (const id of hidden) await expect(this.row(id)).toBeHidden();
+    await expect(this.list.locator('[data-task]:visible')).toHaveCount(shown.length);
+  }
+
+  async expectSameRow(taskId: string): Promise<void> {
+    const same = await this.row(taskId).evaluate(
+      (row, id) => (window.before?.rows ?? []).some(([before, beforeId]) => beforeId === id && before === row),
+      taskId,
+    );
+    expect(same).toBe(true);
+  }
+
+  async reload(): Promise<void> {
+    await this.page.reload();
+    await this.expectLive();
+  }
+
+  async pressColumnKey(): Promise<void> {
+    this.listWidth ??= (await this.list.boundingBox())!.width;
+    await this.page.keyboard.press('[');
+  }
+
+  async expectColumnHidden(): Promise<void> {
+    await expect(this.column).toBeHidden();
+    expect((await this.list.boundingBox())!.width).toBeGreaterThan(this.listWidth!);
+  }
+
+  async expectColumnShown(): Promise<void> {
+    await expect(this.column).toBeVisible();
+    await expect.poll(async () => (await this.list.boundingBox())!.width).toBe(this.listWidth);
+  }
+
   async expectRow(taskId: string, title: string): Promise<void> {
+    await expect(this.row(taskId)).toBeVisible();
     await expect(this.row(taskId).locator('.task-id')).toHaveText(taskId);
     await expect(this.row(taskId).locator('.task-title')).toHaveText(title);
   }

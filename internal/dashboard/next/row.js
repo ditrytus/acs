@@ -38,10 +38,16 @@ function kindOf(s, now) {
   return s.state === "spawned" ? "spawned" : "idle";
 }
 
+const liveSessions = (task) => (task.sessions || []).filter((s) => !OVER.has(s.state));
+
+// sessionKinds returns the kind of each session of task that is not over, at
+// the time now: a key of [MARKS].
+export const sessionKinds = (task, now) => liveSessions(task).map((s) => kindOf(s, now));
+
 // The session that matters most: one of the status's owner, else any, and of
 // those the one with the youngest sign of life.
 function sessionOf(task, now) {
-  const live = (task.sessions || []).filter((s) => !OVER.has(s.state));
+  const live = liveSessions(task);
   const owners = live.filter((s) => s.agent === task.owner);
   const [best] = (owners.length ? owners : live).sort((a, b) => lastSign(b) - lastSign(a));
   if (!best) return null;
