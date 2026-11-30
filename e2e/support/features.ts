@@ -4,8 +4,12 @@ import { AstBuilder, compile, GherkinClassicTokenMatcher, Parser } from '@cucumb
 import { IdGenerator } from '@cucumber/messages';
 import { e2eDir } from './paths.ts';
 
-// The tag of a scenario of the old dashboard, which the suite does not run.
+// The tag of a scenario of the old dashboard.
 export const oldDashboardTag = '@old-dashboard';
+
+// Whether the suite runs the scenarios of the old dashboard. It takes effect
+// when bddgen makes the tests.
+export const oldDashboardRuns = process.env.ACS_E2E_OLD_DASHBOARD === '1';
 
 export interface Scenario {
   // file is the feature file, relative to the suite's folder.

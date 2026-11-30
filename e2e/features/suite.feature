@@ -1,5 +1,6 @@
 Feature: what the end-to-end suite runs
 
+  @slow
   Scenario: no scenario of the old dashboard is in the run
     Given the list of the scenarios that the suite runs
     Then no scenario of a feature marked as the old dashboard is in the list
