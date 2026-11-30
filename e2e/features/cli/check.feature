@@ -4,6 +4,8 @@ Feature: acs check reads what a profile names
   leave the prose pointing at the old target.
   A profile also names scripts. acs check refuses a script that is not
   there, so the fault does not wait for the move that runs the script.
+  acs check also removes stale session and wait records, where the build
+  may write to the board.
 
   Background:
     Given a fixture project with the e2e profile
@@ -49,3 +51,15 @@ Feature: acs check reads what a profile names
     Given a fixture project with the e2e profile
     When the human runs the check
     Then the check passes
+
+  Scenario: a development build's check leaves the stale records of a board that is not a fixture
+    Given a board that is not a fixture, with a stale session record and a stale wait record
+    When a development build checks the board
+    Then the check names both records and says that it left them in place
+    And both records are still there
+
+  Scenario: a development build's check removes the stale records of a fixture
+    Given a fixture board with a stale session record and a stale wait record
+    When a development build checks the board
+    Then the check says that it removed both records
+    And neither record is there

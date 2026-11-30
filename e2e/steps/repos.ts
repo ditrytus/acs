@@ -1,10 +1,11 @@
 import { execFile } from 'node:child_process';
-import { access, readFile, writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { expect } from '@playwright/test';
 import { Given, When, Then } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
+import { exists } from '../support/paths.ts';
 
 const execFileAsync = promisify(execFile);
 
@@ -20,10 +21,6 @@ const gitEnv = {
 
 async function git(dir: string, ...args: string[]): Promise<string> {
   return (await execFileAsync('git', ['-C', dir, ...args], { env: gitEnv })).stdout.trim();
-}
-
-async function exists(path: string): Promise<boolean> {
-  return access(path).then(() => true, () => false);
 }
 
 // makeOrigin makes a remote with a main branch, and returns its path.

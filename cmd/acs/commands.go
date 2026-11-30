@@ -1560,34 +1560,45 @@ func warnPlaceholders(root string) error {
 }
 
 // warnStaleWaitRecords prints one warning to stderr for each stale
-// [board.WaitRecord] that [board.Project.PruneWaitRecords] finds and
-// removes under prompts/waits: a record a killed `acs wait` left behind,
-// with nobody there to remove it on the way out.
+// [board.WaitRecord] that [board.Project.PruneWaitRecords] finds under
+// prompts/waits: a record a killed `acs wait` left behind, with nobody
+// there to remove it on the way out.
 func warnStaleWaitRecords(p *board.Project) error {
-	removed, err := p.PruneWaitRecords()
+	stale, err := p.PruneWaitRecords()
 	if err != nil {
 		return err
 	}
-	for _, name := range removed {
-		fmt.Fprintf(os.Stderr, "acs check: warning: %s/%s/%s: stale wait record removed (its process is gone, or a different one now holds its pid)\n", board.PromptDir, board.WaitDir, name)
+	for _, name := range stale {
+		warnStaleRecord(p, board.WaitDir, name, "wait", "its process is gone, or a different one now holds its pid")
 	}
 	return nil
 }
 
 // warnStaleSessionRecords prints one warning to stderr for each stale
-// [board.SessionRecord] that [board.Project.PruneSessionRecords] finds and
-// removes under prompts/sessions: a session that ended without ever
-// removing its own record, a version of `acs hook` that crashed between the
-// event and the file, or a machine that slept through it.
+// [board.SessionRecord] that [board.Project.PruneSessionRecords] finds under
+// prompts/sessions: a session that ended without ever removing its own
+// record, a version of `acs hook` that crashed between the event and the
+// file, or a machine that slept through it.
 func warnStaleSessionRecords(p *board.Project, s *board.State) error {
-	removed, err := p.PruneSessionRecords(s)
+	stale, err := p.PruneSessionRecords(s)
 	if err != nil {
 		return err
 	}
-	for _, name := range removed {
-		fmt.Fprintf(os.Stderr, "acs check: warning: %s/%s/%s: stale session record removed (its session already ended)\n", board.PromptDir, board.SessionRecordDir, name)
+	for _, name := range stale {
+		warnStaleRecord(p, board.SessionRecordDir, name, "session", "its session already ended")
 	}
 	return nil
+}
+
+// warnStaleRecord prints the warning for one stale record of the given kind.
+// A removed record's warning says why the record was stale. The warning for a
+// record left in place ([board.Project.KeepsStaleRecords]) says why it stays.
+func warnStaleRecord(p *board.Project, dir, name, kind, whyStale string) {
+	verdict := fmt.Sprintf("removed (%s)", whyStale)
+	if p.KeepsStaleRecords() {
+		verdict = "left in place (a development build removes nothing from a board that is not a fixture)"
+	}
+	fmt.Fprintf(os.Stderr, "acs check: warning: %s/%s/%s: stale %s record %s\n", board.PromptDir, dir, name, kind, verdict)
 }
 
 func runProfile(dir string, args []string) error {

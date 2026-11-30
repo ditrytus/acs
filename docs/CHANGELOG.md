@@ -8,6 +8,10 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-11-29) — ACS-324: a development build's check leaves the stale records of a live board
+
+Fixed: a development build's `acs check` no longer removes stale wait and session records from a board that is not a fixture; it names them and leaves them.
+
 ## PLACEHOLDER_VERSION (2026-11-29) — ACS-325: Needs you says that a waiting session's process is gone
 
 Fixed: a session that waited for input when its process died no longer shows under Needs you as waiting in its window; the row says that its process is gone.
