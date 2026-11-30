@@ -19,6 +19,10 @@ export interface World {
   filter: FilterPage;
   next: NextPage;
   dashboardUrl: () => Promise<string>;
+  // stopDashboard stops the dashboard and leaves its open pages with no
+  // server; startDashboardAgain serves the project at the same address.
+  stopDashboard: () => Promise<void>;
+  startDashboardAgain: () => Promise<void>;
   // restartDashboard stops the dashboard and serves the project again at the
   // same address.
   restartDashboard: () => Promise<void>;
@@ -55,10 +59,20 @@ export const test = base.extend<{ world: World }>({
         for (const work of queued.splice(0)) await work();
         return (url ??= await project.startDashboard());
       },
-      restartDashboard: async () => {
-        const port = Number(new URL(await world.dashboardUrl()).port);
+      stopDashboard: async () => {
+        await world.dashboardUrl();
         await project.stopDashboard();
-        url = await project.startDashboard(port);
+        world.dashboard.serverStopped = true;
+        world.next.serverStopped = true;
+      },
+      startDashboardAgain: async () => {
+        url = await project.startDashboard(Number(new URL(url!).port));
+        world.dashboard.serverStopped = false;
+        world.next.serverStopped = false;
+      },
+      restartDashboard: async () => {
+        await world.stopDashboard();
+        await world.startDashboardAgain();
       },
       later: async (work) => {
         if (url === undefined) queued.push(work);
