@@ -37,7 +37,11 @@ type LimitCount struct {
 // that waits in an interrupt is not one of them.
 func (p *Project) LimitCounts(s *State) (named, agents []LimitCount) {
 	for _, l := range p.workLimits() {
-		tasks := append([]string{}, l.holding(s)...)
+		tasks := l.holding(s)
+		if tasks == nil {
+			// The JSON of a limit that holds no task has an empty list, not null.
+			tasks = []string{}
+		}
 		c := LimitCount{Name: l.name, Max: l.max, Count: len(tasks), Tasks: tasks}
 		if l.agent {
 			agents = append(agents, c)

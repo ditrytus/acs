@@ -105,7 +105,7 @@ Then(/^"([^"]*)" is marked as from the (project|library) profile$/, async ({ wor
   expect(merged.get(world)).toMatch(new RegExp(`^ +${name}: # from .*/${file}$`, 'm'));
 });
 
-const asked = new WeakMap<World, { name: string; max: number; count: number; tasks: string[] }[]>();
+const asked = new WeakMap<World, { kind: string; name: string; max: number; count: number; tasks: string[] }[]>();
 
 When('the human asks for the limits', async ({ world }) => {
   const { stdout } = await world.project.acs('limits', '-o', 'json');
@@ -114,7 +114,7 @@ When('the human asks for the limits', async ({ world }) => {
 });
 
 const expectLimit = (world: World, count: number, max: number, ids: string[]) => {
-  expect(asked.get(world)).toContainEqual({ name: 'in-flight', max, count, tasks: ids });
+  expect(asked.get(world)).toContainEqual({ kind: 'limit', name: 'in-flight', max, count, tasks: ids });
   expect(world.noted.get('limits')).toMatch(new RegExp(`^in-flight +${count} of ${max}${ids.map((i) => ` +${i}`).join('')}$`, 'm'));
 };
 

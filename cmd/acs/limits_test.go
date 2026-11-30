@@ -1,8 +1,12 @@
 package main
 
 import (
+	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/ditrytus/acs/internal/board"
@@ -16,10 +20,12 @@ workflows:
     statuses:
       new:         {category: todo,   owner: coordinator}
       in-progress: {category: active, owner: developer}
+      waiting:     {category: frozen, owner: human}
       done:        {category: done,   final: true}
     transitions:
       start:  {from: new,         to: in-progress, restrict: human}
       finish: {from: in-progress, to: done,        restrict: human}
+      park:   {from: new,         to: waiting,     restrict: human}
 `
 
 func limitsCommandProject(t *testing.T, profile string) (*board.Project, string) {
@@ -60,34 +66,64 @@ agents:
 	}
 }
 
-func TestLimitsListsTheNamedLimitsThenTheAgentLimits(t *testing.T) {
+// twoKindsOfLimit makes a project with a named limit of the same name as an
+// agent type, an agent limit with no task between two limits that have tasks,
+// and counts of one and two digits.
+func twoKindsOfLimit(t *testing.T) (root string, ids []string) {
+	t.Helper()
 	p, root := limitsCommandProject(t, limitsCommandProfile+`
 agents:
   coordinator: {model: opus, limit: 1}
-  developer:   {model: sonnet, limit: 3}
+  developer:   {model: sonnet, limit: 12}
 limits:
-  zeta:
-    max: 5
+  developer:
+    max: 12
     statuses:
-      delivery: [in-progress]
+      delivery: [in-progress, waiting]
 `)
 	human := board.Actor{Name: "human"}
-	var ids []string
-	for _, title := range []string{"a", "b"} {
-		task, err := p.CreateTask(human, board.NewTask{Title: title, Type: "feature"})
+	for i := range 10 {
+		task, err := p.CreateTask(human, board.NewTask{Title: fmt.Sprintf("task %d", i), Type: "feature"})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := p.MoveTask(human, board.Move{ID: task.ID, To: "in-progress"}); err != nil {
+		to := "waiting"
+		if i == 0 {
+			to = "in-progress"
+		}
+		if _, err := p.MoveTask(human, board.Move{ID: task.ID, To: to}); err != nil {
 			t.Fatal(err)
 		}
 		ids = append(ids, task.ID)
 	}
+	return root, ids
+}
 
-	want := "zeta         2 of 5  " + ids[0] + " " + ids[1] + "\n" +
+func TestLimitsListsTheNamedLimitsThenTheAgentLimits(t *testing.T) {
+	root, ids := twoKindsOfLimit(t)
+	want := "developer    10 of 12  " + strings.Join(ids, " ") + "\n" +
 		"coordinator  0 of 1\n" +
-		"developer    2 of 3  " + ids[0] + " " + ids[1] + "\n"
+		"developer    1 of 12   " + ids[0] + "\n"
 	if got := limitsOutput(t, root); got != want {
 		t.Errorf("acs limits =\n%s\nwant\n%s", got, want)
+	}
+}
+
+func TestLimitsJSONSaysTheKindOfEachLimit(t *testing.T) {
+	root, _ := twoKindsOfLimit(t)
+	var got []struct {
+		Name string `json:"name"`
+		Kind string `json:"kind"`
+	}
+	if err := json.Unmarshal([]byte(limitsOutput(t, root, "-o", "json")), &got); err != nil {
+		t.Fatal(err)
+	}
+	var kinds []string
+	for _, l := range got {
+		kinds = append(kinds, l.Kind+" "+l.Name)
+	}
+	want := []string{"limit developer", "agent coordinator", "agent developer"}
+	if !slices.Equal(kinds, want) {
+		t.Errorf("acs limits -o json gives %q, want %q", kinds, want)
 	}
 }

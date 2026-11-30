@@ -2,12 +2,21 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"strings"
 	"text/tabwriter"
 
 	"github.com/ditrytus/acs/internal/board"
 )
+
+// A limitEntry is one entry of `acs limits -o json`. Kind tells a named
+// limit ("limit") from the limit of an agent type ("agent"), because the two
+// can have the same name.
+type limitEntry struct {
+	Kind string `json:"kind"`
+	board.LimitCount
+}
 
 func runLimits(dir string, args []string) error {
 	fs := newFlags("limits")
@@ -29,8 +38,15 @@ func runLimits(dir string, args []string) error {
 	if err != nil {
 		return err
 	}
+	// Not a nil slice: with no limit, the JSON is an empty list.
+	limits := []limitEntry{}
 	named, agents := p.LimitCounts(s)
-	limits := append(append([]board.LimitCount{}, named...), agents...)
+	for _, l := range named {
+		limits = append(limits, limitEntry{Kind: "limit", LimitCount: l})
+	}
+	for _, l := range agents {
+		limits = append(limits, limitEntry{Kind: "agent", LimitCount: l})
+	}
 	if format == "json" {
 		return writeStructured(os.Stdout, format, limits)
 	}
@@ -38,13 +54,24 @@ func runLimits(dir string, args []string) error {
 		fmt.Println("no limits")
 		return nil
 	}
-	tw := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
+	return writeLimitTable(os.Stdout, limits)
+}
+
+func writeLimitTable(w io.Writer, limits []limitEntry) error {
+	var table strings.Builder
+	tw := tabwriter.NewWriter(&table, 0, 4, 2, ' ', 0)
+	// Each row ends the count cell with a tab, even with no ID: a row with
+	// no tab there would end the column, and the IDs would not align.
 	for _, l := range limits {
-		fmt.Fprintf(tw, "%s\t%d of %d", l.Name, l.Count, l.Max)
-		if len(l.Tasks) > 0 {
-			fmt.Fprintf(tw, "\t%s", strings.Join(l.Tasks, " "))
-		}
-		fmt.Fprintln(tw)
+		fmt.Fprintf(tw, "%s\t%d of %d\t%s\n", l.Name, l.Count, l.Max, strings.Join(l.Tasks, " "))
 	}
-	return tw.Flush()
+	if err := tw.Flush(); err != nil {
+		return err
+	}
+	for line := range strings.Lines(table.String()) {
+		if _, err := fmt.Fprintln(w, strings.TrimRight(line, " \n")); err != nil {
+			return err
+		}
+	}
+	return nil
 }

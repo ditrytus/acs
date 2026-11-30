@@ -2,7 +2,6 @@ package dashboard
 
 import (
 	"encoding/json"
-	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -41,16 +40,7 @@ func limitsServer(t *testing.T, more string) (*Server, *board.Project) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	s, err := newServer(p, ln)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { s.listener.Close() })
-	return s, p
+	return newTestServer(t, p), p
 }
 
 func TestHandleProjectGivesEachNamedLimit(t *testing.T) {

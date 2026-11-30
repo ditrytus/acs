@@ -151,7 +151,9 @@ developer  1 of 4  DEMO-1
 ```
 
 `-o json` gives the same as a list, in the same order. Each entry has
-`name`, `max`, `count` and `tasks`. With no limit of either kind, the
+`kind`, `name`, `max`, `count` and `tasks`. `kind` is `limit` for a named
+limit and `agent` for the limit of an agent type: the two can have the
+same name. With no limit of either kind, the
 command prints `no limits` (with `-o json`, an empty list) and exits 0.
 
 ## `acs show`
