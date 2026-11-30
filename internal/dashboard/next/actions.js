@@ -97,8 +97,8 @@ function openBox(task, move, anchor) {
   area.setSelectionRange(area.value.length, area.value.length);
 }
 
-// place puts el at left and top, inside the window. An el with no room under
-// top ends at above instead.
+// place puts el at left and top, inside the window. When el does not fit
+// below top, its bottom edge goes to above.
 function place(el, left, top, above) {
   const below = top + el.offsetHeight <= innerHeight - 8;
   el.style.left = `${Math.max(8, Math.min(left, innerWidth - el.offsetWidth - 8))}px`;

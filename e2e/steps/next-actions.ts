@@ -4,8 +4,8 @@ import type { World } from '../support/fixtures.ts';
 
 const idOf = (world: World, title: string) => world.tasks.get(title)!;
 
-// The move that is mandatory is a send-back of the delivery workflow: the
-// server makes a note mandatory for every move back.
+// The server makes a note mandatory for every send-back, and the delivery
+// workflow of the fixture project has one, so there is nothing to set up.
 Given('a workflow whose move {string} needs a note', async ({}, _move: string) => {});
 
 Given('a task {string} in new that is blocked by a task that is not done', async ({ world }, title: string) => {
