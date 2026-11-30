@@ -1,4 +1,4 @@
-import { Given, createTaskIn } from '../support/fixtures.ts';
+import { Given, createTaskIn, useProposed } from '../support/fixtures.ts';
 
 // The `world` fixture makes the project before any step runs, so these two
 // steps only name the starting point of a scenario.
@@ -34,6 +34,7 @@ Given('tasks {string} and {string}', async ({ world }, first: string, second: st
 });
 
 Given('tasks {string} and {string} in {word}', async ({ world }, first: string, second: string, status: string) => {
+  if (status === 'proposed') await useProposed(world);
   for (const title of [first, second]) {
     const id = await world.project.createTask(title);
     await world.project.moveToStatus(id, status);

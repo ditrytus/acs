@@ -1,4 +1,4 @@
-import { copyFile, readFile, writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect } from '@playwright/test';
 import { Given, When, Then, createTaskIn } from '../support/fixtures.ts';
@@ -12,8 +12,10 @@ const id = (world: World, title: string) => world.tasks.get(title)!;
 
 const statusOf = async (world: World, title: string) => (await world.project.show(id(world, title))).status;
 
-Given('a project whose profile limits the statuses in-development and in-review together to 1 task', async ({ world }) => {
-  await copyFile(join(supportDir, 'limits.yaml'), join(world.project.dir, 'profile.yaml'));
+Given(/^a project whose profile limits the statuses in-development and in-review together to (\d+) tasks?$/, async ({ world }, max: string) => {
+  const text = await readFile(join(supportDir, 'limits.yaml'), 'utf8');
+  expect(text).toContain('    max: 1\n');
+  await writeFile(join(world.project.dir, 'profile.yaml'), text.replace('    max: 1\n', `    max: ${max}\n`));
 });
 
 Given('a task {string} that asked a question from in-development', async ({ world }, title: string) => {
@@ -101,4 +103,41 @@ When('the human prints the merged profile with origins', async ({ world }) => {
 Then(/^"([^"]*)" is marked as from the (project|library) profile$/, async ({ world }, name: string, level: string) => {
   const file = level === 'project' ? 'profile.yaml' : 'library.yaml';
   expect(merged.get(world)).toMatch(new RegExp(`^ +${name}: # from .*/${file}$`, 'm'));
+});
+
+const asked = new WeakMap<World, { kind: string; name: string; max: number; count: number; tasks: string[] }[]>();
+
+When('the human asks for the limits', async ({ world }) => {
+  const { stdout } = await world.project.acs('limits', '-o', 'json');
+  asked.set(world, JSON.parse(stdout));
+  world.noted.set('limits', (await world.project.acs('limits')).stdout);
+});
+
+const expectLimit = (world: World, count: number, max: number, ids: string[]) => {
+  expect(asked.get(world)).toContainEqual({ kind: 'limit', name: 'in-flight', max, count, tasks: ids });
+  expect(world.noted.get('limits')).toMatch(new RegExp(`^in-flight +${count} of ${max}${ids.map((i) => ` +${i}`).join('')}$`, 'm'));
+};
+
+Then('the limit holds {int} of {int} tasks and names {string}', async ({ world }, count: number, max: number, title: string) => {
+  expectLimit(world, count, max, [id(world, title)]);
+});
+
+Then('the limit holds {int} of {int} tasks', async ({ world }, count: number, max: number) => {
+  expectLimit(world, count, max, []);
+});
+
+Then('the header says that the limit holds {int} of {int}', async ({ world }, count: number, max: number) => {
+  await world.dashboard.expectLimit('in-flight', count, max, false);
+});
+
+Then('the header says that the limit holds {int} of {int}, and marks it as full', async ({ world }, count: number, max: number) => {
+  await world.dashboard.expectLimit('in-flight', count, max, true);
+});
+
+Then('the header\'s limit lists {string}', async ({ world }, title: string) => {
+  await world.dashboard.expectLimitTasks('in-flight', [id(world, title)]);
+});
+
+Then('the header\'s limit lists {string} and {string}', async ({ world }, first: string, second: string) => {
+  await world.dashboard.expectLimitTasks('in-flight', [id(world, first), id(world, second)]);
 });

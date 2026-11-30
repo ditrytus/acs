@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -885,5 +886,31 @@ func TestWorktreeRemoveRefusesATipOriginNeverSaw(t *testing.T) {
 
 	if _, _, err := p.worktreeRemove(Actor{}, task); err == nil || !strings.Contains(err.Error(), "1 commit(s) that are not on origin") {
 		t.Errorf("err = %v, want a refusal naming the unpushed commit", err)
+	}
+}
+
+func TestAForcedMoveRecordsItsActionBeforeTheMove(t *testing.T) {
+	p, _ := actionProject(t)
+	task := mustCreate(t, p, "write the parser")
+
+	moved, err := p.MoveTask(human, Move{ID: task.ID, To: "started", Force: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, e := range moved.Events {
+		switch e.ShortType() {
+		case TypeActionRan:
+			var d ActionRan
+			if err := e.DecodeData(&d); err != nil {
+				t.Fatal(err)
+			}
+			got = append(got, d.Action)
+		case TypeTaskMoved:
+			got = append(got, "moved")
+		}
+	}
+	if want := []string{"branch.create", "worktree.create", "moved"}; !slices.Equal(got, want) {
+		t.Errorf("events = %v, want %v", got, want)
 	}
 }

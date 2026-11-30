@@ -395,7 +395,8 @@ actions `pr.create` and `pr.merge` are all part of the schema: a profile
 using them is valid. A transition that would actually need one of them
 at run time stops instead, with the message "not implemented yet" — the
 same message an unbuilt validator would give. A human can use `--force`
-to move past it anyway.
+to move past it anyway: the move then does not run an action that is not
+built, and runs the other actions of the transition.
 
 ## Settings
 

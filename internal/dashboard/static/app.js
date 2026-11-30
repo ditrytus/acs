@@ -722,11 +722,28 @@ function renderHeader() {
     pill.innerHTML = `<strong>${countsByCategory[cat]}</strong> ${cat}`;
     counts.appendChild(pill);
   }
+  for (const limit of state.project.limits || []) {
+    counts.appendChild(limitPill(limit));
+  }
 
   renderViewControls();
   renderLegend();
   renderFilter();
   updateAttention();
+}
+
+// limitPill is the header's pill of one entry of `GET /api/project`'s limits.
+// Its tooltip lists the tasks that hold a slot.
+function limitPill(limit) {
+  const pill = document.createElement("span");
+  pill.className = "count-pill";
+  pill.classList.toggle("limit-full", limit.count >= limit.max);
+  pill.dataset.limit = limit.name;
+  pill.title = limit.tasks.join(", ");
+  const count = document.createElement("strong");
+  count.textContent = limit.count;
+  pill.append(`${limit.name} `, count, ` of ${limit.max}`);
+  return pill;
 }
 
 // renderProjectSessions draws the header's own project-scope session
@@ -2485,7 +2502,7 @@ function renderForceToggle(key) {
   btn.type = "button";
   btn.className = "force-toggle";
   btn.textContent = "force\u2026";
-  btn.title = "skip the validators and actions of this move";
+  btn.title = "skip the conditions and the checks of this move; its actions run";
   btn.addEventListener("click", () => {
     ui.forceFor = ui.forceFor === key ? null : key;
     rerenderSelectionUI();
@@ -2497,16 +2514,12 @@ function renderForceConfirm(task, tr, key, meta) {
   const box = document.createElement("div");
   box.className = "force-confirm";
   const validators = (meta && meta.validators) || [];
-  const actions = (meta && meta.actions) || [];
-  const skipped = [];
-  if (validators.length) skipped.push(`validators: ${validators.join(", ")}`);
-  if (actions.length) skipped.push(`actions: ${actions.join(", ")}`);
   box.appendChild(
     textEl(
       "p",
-      skipped.length
-        ? `Force skips: ${skipped.join("; ")}.`
-        : "Force skips nothing declared on this move, but still records it as forced.",
+      validators.length
+        ? `Force skips: validators: ${validators.join(", ")}.`
+        : "Force skips no condition or check on this move, but still records it as forced.",
       "force-confirm-text"
     )
   );

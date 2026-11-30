@@ -14,6 +14,22 @@ Changed: a row of the page at `/next/` names the tool that a session runs and fo
 
 Adopt: restart the dashboard.
 
+## PLACEHOLDER_VERSION (2026-11-30) — ACS-345: the human acts on a task from its row in the new dashboard
+
+Added: on the page at `/next/`, a row has the moves of its task, a note, and the ways to its window, PR and links.
+
+Adopt: restart the dashboard.
+
+## PLACEHOLDER_VERSION (2026-11-30) — ACS-333: the dashboard's header and `acs limits` show how full each limit is
+
+Added: the dashboard's header and `acs limits` show how full each limit is.
+
+## PLACEHOLDER_VERSION (2026-11-29) — ACS-353: a forced move runs the actions of its transition
+
+Fixed: a forced move runs the actions of its transition, so a forced send-back wakes the session and a forced start creates the branch and the worktree. It still skips the checks. An action that fails now refuses a forced move too: correct the cause, then run the move again.
+
+Adopt: nothing.
+
 ## PLACEHOLDER_VERSION (2026-11-29) — ACS-335: the new dashboard page lists each task as a row of two lines
 
 Changed: the page at `/next/` shows each task as a row of two lines, with its status, owner and session mark, and reads only what changed.

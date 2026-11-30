@@ -44,6 +44,7 @@ func init() {
 		{"create", "--title T [--type T] [--blocked-by IDS] [--after IDS] [--stacked-on ID] [--body TEXT] [--priority N] [--label NAME=VALUE]", "Record a new task", runCreate},
 		{"edit", "ID [--title T] [--body B | --body-file F] [--blocked-by IDS | --add-blocker ID | --remove-blocker ID] [--after IDS | --add-after ID | --remove-after ID] [--stacked-on ID | --unstack] [--priority N] [--label NAME=VALUE] [--unlabel NAME]", "Change the title, the body, the blockers, the base task, the priority or the labels of a task", runEdit},
 		{"list", "[-o table|yaml|json|csv|mermaid] [--full] [--all] [--label NAME=VALUE]", "Show all the tasks and their statuses", runList},
+		{"limits", "[-o table|json]", "Show how full each limit of the profile is: the named limits, then the limits of the agent types", runLimits},
 		{"show", "ID [-o text|yaml|json] [--history-full] [--sections LIST] [--color auto|always|never]", "Show one task and the transitions that you can do", runShow},
 		{"prompt", "ID | --role TYPE [--status S] [--task ID]", "Print the composed prompt of a task's owner, or of a role", runPrompt},
 		{"spawn", "ID [--cwd DIR] [--permission-mode MODE]", "Start, or reuse, the session that owns a task's current status", runSpawn},

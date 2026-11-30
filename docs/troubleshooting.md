@@ -159,7 +159,7 @@ left once the title is nowhere in the backend's own list either.
 
 | Message | Meaning | Do this |
 |---|---|---|
-| `closing AGENT's session (BACKEND REF): ERROR` | `agents.close` asked the backend to close the session, by its reference and its own title together. The answer was a genuine backend error, not a plain "gone" or "not this session" one. | Check the session by hand on that backend — a live workspace listing, for cmux. Once it is confirmed closed already, or gone, a human can `acs move --force` past it: it skips every action, including `agents.close`, and the worktree, if any, stays; close it by hand too. |
+| `closing AGENT's session (BACKEND REF): ERROR` | `agents.close` asked the backend to close the session, by its reference and its own title together. The answer was a genuine backend error, not a plain "gone" or "not this session" one. | Check the session by hand on that backend — a live workspace listing, for cmux. Close it by hand, or correct what makes the backend fail, then run the move again: a session that is already gone then passes. `--force` does not pass this failure, because the actions of a forced move run too. |
 
 ## Jump to a window
 

@@ -166,13 +166,17 @@ func TestWaitWithAfterReturnsImmediatelyWhenAMatchAlreadyExists(t *testing.T) {
 	}
 	before := s.Events[len(s.Events)-1].Seq() - 1 // the sequence just before the coordinator's note
 
+	// The longest poll that Wait accepts. A wait that sleeps one poll before
+	// its first read takes longer than half a poll. A loaded machine reads the
+	// log in less than that.
+	const poll = defaultWaitPoll
 	start := time.Now()
-	res, err := p.Wait(developer, WaitOptions{After: before, AfterSet: true, Poll: fastPoll})
+	res, err := p.Wait(developer, WaitOptions{After: before, AfterSet: true, Poll: poll})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if elapsed := time.Since(start); elapsed > fastPoll {
-		t.Errorf("wait took %s, want it to return immediately (poll is %s)", elapsed, fastPoll)
+	if elapsed := time.Since(start); elapsed > poll/2 {
+		t.Errorf("wait took %s, want it to return immediately (poll is %s)", elapsed, poll)
 	}
 	if !res.Matched || len(res.Events) != 1 {
 		t.Fatalf("res = %+v", res)

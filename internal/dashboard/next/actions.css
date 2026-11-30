@@ -1,0 +1,54 @@
+/* The actions of a row, its boxes and its menu. */
+
+:root { --sel: #eef2fb; --shadow: 0 8px 28px rgba(30, 25, 15, .16); --sunken: #eceae4; }
+@media (prefers-color-scheme: dark) {
+  :root { --sel: #1f2a44; --shadow: 0 8px 28px rgba(0, 0, 0, .5); --sunken: #121110; }
+}
+
+.row { position: relative; cursor: default; }
+.row[data-selected] { background: var(--sel); }
+
+/* An overlay, so nothing in the row moves when it appears. */
+.row > .s-act { position: absolute; right: 0; top: 0; bottom: 0; display: none; align-items: center; gap: 5px; padding: 0 10px 0 36px; background: linear-gradient(90deg, transparent, var(--hover) 30px); }
+.row:hover > .s-act, .row[data-selected] > .s-act { display: flex; }
+.row[data-selected] > .s-act { background: linear-gradient(90deg, transparent, var(--sel) 30px); }
+
+.s-act button, .act-box button, .act-menu button { font: inherit; cursor: pointer; }
+.act-box button:disabled, .act-menu button:disabled { cursor: default; opacity: .5; }
+
+/* A move changes the task; a way out only goes somewhere: they do not look alike. */
+.mv { border: 1px solid transparent; background: var(--active-bg); color: var(--active); border-radius: 6px; padding: 3px 10px; white-space: nowrap; }
+.s-act .mv { font-size: 12px; font-weight: 600; }
+.mv:hover { border-color: var(--active); }
+.s-act .mv.ghost { background: var(--surface); border: 1px dashed var(--line2); color: var(--ink2); font-weight: 500; }
+.s-act .mv.ghost:hover { border-color: var(--ink2); border-style: solid; }
+.s-act .nav { border: 0; background: none; color: var(--ink2); padding: 3px 4px; font-size: 12px; white-space: nowrap; text-decoration: none; border-radius: 4px; }
+.s-act .nav:hover { color: var(--ink); text-decoration: underline; }
+.vsep { width: 1px; height: 18px; background: var(--line2); margin: 0 3px; flex: none; }
+
+.act-box, .act-menu { position: fixed; background: var(--surface); border: 1px solid var(--line2); box-shadow: var(--shadow); }
+.act-box { z-index: 45; width: min(400px, calc(100vw - 16px)); border-radius: 10px; padding: 10px; }
+.act-box .ph { display: flex; gap: 8px; align-items: baseline; margin-bottom: 8px; }
+.act-box .ph b { color: var(--active); }
+.act-box .ph span { color: var(--muted); font: 12px var(--mono); }
+.act-box textarea { display: block; width: 100%; height: 96px; min-height: 60px; resize: vertical; border: 1px solid var(--line2); border-radius: 7px; padding: 8px 10px; background: var(--surface); color: var(--ink); font: 13px/1.45 var(--sans); outline: 0; }
+.act-box textarea:focus { border-color: var(--active); box-shadow: 0 0 0 3px var(--active-bg); }
+.act-box .pe { margin-top: 8px; color: var(--needs); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 120px; overflow: auto; }
+.act-box .pf { display: flex; gap: 6px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
+.act-box .hint { flex: 1; color: var(--muted); font-size: 11.5px; min-width: 120px; }
+.act-box .mini { border: 1px solid var(--line2); background: var(--surface); color: var(--ink); border-radius: 6px; padding: 3px 10px; font-size: 12px; }
+.act-box .mini.pri { background: var(--active); border-color: var(--active); color: #fff; }
+@media (prefers-color-scheme: dark) { .act-box .mini.pri { color: #10182c; } }
+
+.act-menu { z-index: 50; border-radius: 8px; padding: 4px; min-width: 180px; max-height: calc(100vh - 16px); overflow: auto; }
+.act-menu button { display: flex; width: 100%; gap: 8px; text-align: left; border: 0; background: none; color: var(--ink); padding: 5px 9px; border-radius: 5px; }
+.act-menu button:hover:not(:disabled) { background: var(--sunken); }
+.act-menu button span { margin-left: auto; color: var(--muted); font-size: 11.5px; }
+.act-menu .sep { height: 1px; background: var(--line); margin: 4px 0; }
+.act-menu .mh { padding: 4px 9px; font-size: 11px; color: var(--muted); }
+
+.act-notice { position: fixed; z-index: 40; left: 50%; bottom: 24px; transform: translateX(-50%); max-width: min(620px, calc(100vw - 16px)); background: var(--ink); color: var(--surface); padding: 7px 12px; border-radius: 8px; font-size: 12.5px; box-shadow: var(--shadow); }
+
+@container (max-width: 430px) {
+  .row > .s-act > :not([data-act="more"]) { display: none; }
+}

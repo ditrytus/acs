@@ -27,6 +27,7 @@ export const projectEmoji = '🧭';
 const pathTo: Record<string, string[]> = {
   draft: [],
   new: ['new'],
+  proposed: ['proposed'],
   'in-development': ['new', 'in-development'],
   review: ['new', 'in-development', 'review'],
   'in-review': ['new', 'in-development', 'in-review'],
@@ -128,6 +129,8 @@ export interface TaskShown {
   branch?: string;
   history?: { sequence: number; type: string; summary: string }[];
   sessions?: { agent: string; state: string; session_id: string }[];
+  links?: Record<string, string>;
+  transitions?: { name?: string; to: string; restrict?: string[]; on?: string }[];
 }
 
 // Project is a fixture project in a temporary directory, driven by the
@@ -236,14 +239,14 @@ export class Project {
   }
 
   // addProposedStatus gives the delivery workflow a status the human owns,
-  // with a move back to draft that needs a note.
+  // with a move on to new and a move back to draft that needs a note.
   async addProposedStatus(): Promise<void> {
     const draft = 'draft:             {category: todo,   owner: human,  needs: "Shape it."}';
     await this.replaceInProfile(draft, `${draft}\n      proposed:          {category: todo,   owner: human,  needs: "Agree or send back."}`);
     const release = 'release:    {from: draft, to: new, restrict: human}';
     await this.replaceInProfile(
       release,
-      `${release}\n      propose:    {from: draft, to: proposed, restrict: human}\n      send-back-proposal: {from: proposed, to: draft, restrict: human}`,
+      `${release}\n      propose:    {from: draft, to: proposed, restrict: human}\n      accept-proposal: {from: proposed, to: new, restrict: human}\n      send-back-proposal: {from: proposed, to: draft, restrict: human}`,
     );
   }
 

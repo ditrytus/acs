@@ -179,8 +179,11 @@ check with no link or label of its own never sees a stray value from a
 different task. Its exit code, and the tail of its output, are recorded
 in a `check.ran` event whether it passes or not.
 
-Only a human can pass `--force` to `acs move`, to skip every validator
-and action.
+Only a human can pass `--force` to `acs move`. Force skips the conditions
+and the checks of the move, which are its validators. The actions of the
+transition run, and an action that fails refuses the move, as in a move
+without `--force`. No flag skips an action that fails: correct the cause,
+then run the move again.
 
 ## Interrupts
 
@@ -270,6 +273,8 @@ profile has two kinds:
   See [Limits](profile-reference.md#limits).
 
 A task counts against a limit while its status is in the set.
+[`acs limits`](command-reference.md#acs-limits) shows how full each limit
+is, and the dashboard's header shows the named limits.
 
 **The entry rule.** A move from a status outside the set to a status
 inside it is an entry. The limit refuses an entry when the set is full,

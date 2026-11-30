@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -66,6 +67,7 @@ type projectView struct {
 	ProfileChain   []string             `json:"profile_chain,omitempty"`
 	Agents         []agentView          `json:"agents,omitempty"`
 	TaskTypes      []taskTypeView       `json:"task_types,omitempty"`
+	Limits         []board.LimitCount   `json:"limits,omitempty"`
 	Sessions       []projectSessionView `json:"sessions,omitempty"`
 	Version        string               `json:"version"`
 	AdoptedVersion string               `json:"adopted_version"`
@@ -76,7 +78,8 @@ type projectView struct {
 // first — every profile has at least the built-in root and its own path,
 // see [profile.Profile.Chain]), each agent type with its scope, its
 // limit and how many tasks count against it now
-// ([board.Project.AgentCounts]), its project-scope sessions
+// ([board.Project.AgentCounts]), how full each named limit is
+// ([board.Project.LimitCounts]), its project-scope sessions
 // ([board.Project.ProjectSessions]), this [Server]'s own start time, and the
 // running binary's own version beside the version this project adopted
 // ([board.State.AdoptedVersion]).
@@ -89,6 +92,7 @@ func (s *Server) projectView(st *board.State) projectView {
 	if chain := p.Profile.Chain(); len(chain) > 1 {
 		v.ProfileChain = chain
 	}
+	v.Limits, _ = p.LimitCounts(st)
 	counts := p.AgentCounts(st)
 	names := make([]string, 0, len(p.Profile.Agents))
 	for name := range p.Profile.Agents {
@@ -289,6 +293,35 @@ type taskListItem struct {
 
 	// OpenableLinks is [openableLinks] of the task's links.
 	OpenableLinks []string `json:"openable_links,omitempty"`
+
+	// Moves is [humanMoves] of the task's status.
+	Moves []moveView `json:"moves,omitempty"`
+}
+
+// A moveView is one move of a task for the human, in the list answer.
+type moveView struct {
+	Name string `json:"name"`
+	To   string `json:"to"`
+	// NoteMandatory is [transitionView.NoteMandatory].
+	NoteMandatory bool `json:"note_mandatory,omitempty"`
+}
+
+// humanMoves returns the transitions of w out of status whose restrict names
+// the human, in the profile's order. A move can still be refused: the answer
+// does not run the validators.
+func humanMoves(w *profile.Workflow, status string) []moveView {
+	if w == nil {
+		return nil
+	}
+	mandatory := noteMandatoryTransitions(w)
+	var moves []moveView
+	for _, tr := range w.From(status) {
+		if tr.On != "" || !slices.Contains(tr.Restrict, profile.ActorHuman) {
+			continue
+		}
+		moves = append(moves, moveView{Name: tr.Name, To: tr.To, NoteMandatory: mandatory[tr.Name]})
+	}
+	return moves
 }
 
 // A taskChanges is the response of `GET /api/tasks?since=N`. Full says that
