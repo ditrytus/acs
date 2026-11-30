@@ -84,6 +84,11 @@ func Derive(p *board.Project, events []eventlog.Event) []Span {
 // answer to it, else the open stay, and the root span once the task is
 // final.
 func DeriveAll(p *board.Project, events []eventlog.Event) ([]Span, []LogRecord) {
+	d := derive(p, events)
+	return d.out, d.logs
+}
+
+func derive(p *board.Project, events []eventlog.Event) *deriver {
 	d := &deriver{p: p, tasks: map[string]*taskTrace{}}
 	for _, e := range events {
 		if e.Subject == "" {
@@ -105,14 +110,20 @@ func DeriveAll(p *board.Project, events []eventlog.Event) ([]Span, []LogRecord) 
 		d.logs = append(d.logs, newLogRecord(e, t.trace, before))
 	}
 	slices.SortStableFunc(d.out, func(a, b Span) int { return a.EndSeq - b.EndSeq })
-	return d.out, d.logs
+	return d
 }
+
+// An unknownWorkflow is a task whose workflow the profile does not have.
+type unknownWorkflow struct{ task, workflow string }
 
 type deriver struct {
 	p     *board.Project
 	tasks map[string]*taskTrace
 	out   []Span
 	logs  []LogRecord
+	// unknown holds, in log order, the tasks whose workflow the profile
+	// does not have.
+	unknown []unknownWorkflow
 }
 
 // open is a span that has begun and not ended.
@@ -162,8 +173,24 @@ type session struct {
 	turn      *open
 }
 
+// workflowNow returns the workflow of the profile that the task's workflow
+// stands for, which a rename can give another name.
+func (t *taskTrace) workflowNow() (*profile.Workflow, bool) {
+	name, ok := t.d.p.Profile.CurrentWorkflow(t.workflow)
+	if !ok {
+		return nil, false
+	}
+	return t.d.p.Profile.Workflows[name], true
+}
+
+// status returns the zero status for a workflow or a status that the profile
+// does not have.
 func (t *taskTrace) status(name string) profile.Status {
-	return t.d.p.Profile.Workflows[t.workflow].Statuses[name]
+	w, ok := t.workflowNow()
+	if !ok {
+		return profile.Status{}
+	}
+	return w.Statuses[name]
 }
 
 func (t *taskTrace) apply(e eventlog.Event) {
@@ -183,6 +210,9 @@ func (t *taskTrace) apply(e eventlog.Event) {
 		_ = e.DecodeData(&c)
 		t.typ, t.workflow, t.title, t.priority = c.Type, c.Workflow, c.Title, c.Priority
 		t.rootStart, t.rootID = e.Time, traceid.Span(t.trace, traceid.KindRoot, e.Seq())
+		if _, ok := t.workflowNow(); !ok {
+			t.d.unknown = append(t.d.unknown, unknownWorkflow{task: t.id, workflow: t.workflow})
+		}
 		t.openStay(e, c.Status)
 		for _, b := range c.BlockedBy {
 			t.link(LinkBlocks, b)

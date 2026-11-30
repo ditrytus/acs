@@ -50,8 +50,8 @@ const projectFrame = "event: project\ndata: {}\n\n"
 // that turned stale on the clock alone. The page loads its views again.
 const refreshFrame = "event: refresh\ndata: {}\n\n"
 
-// A fileSig is the size and modification time of one project source file,
-// or the zero value for a file that cannot be read.
+// A fileSig is the size and modification time of a session record or of
+// their directory, or the zero value for one that cannot be read.
 type fileSig struct {
 	size    int64
 	modTime time.Time
@@ -73,10 +73,9 @@ func statSig(path string) fileSig {
 // [hub.loop] is the one background watcher that notices a change made by a
 // different process, such as a CLI command run in another shell.
 type hub struct {
-	mu      sync.Mutex
-	proj    *board.Project
-	sources map[string]fileSig
-	loadErr string
+	mu       sync.Mutex
+	proj     *board.Project
+	reloader *board.Reloader
 
 	// sessionsDir and sessionFiles are the signatures of the session record
 	// directory and of the files in it, where each session's heartbeat is.
@@ -120,7 +119,7 @@ type hub struct {
 // newHub returns a hub for p, primed with one fold of the current log.
 func newHub(p *board.Project) (*hub, error) {
 	h := &hub{
-		proj: p, sources: sourceSigs(p), subs: map[chan []byte]struct{}{}, interval: defaultPollInterval,
+		proj: p, reloader: board.NewReloader(p), subs: map[chan []byte]struct{}{}, interval: defaultPollInterval,
 		gone: map[board.SessionProcess]time.Time{}, alive: map[board.SessionProcess]bool{},
 		processGone: (*board.Project).ProcessGone,
 		newWatch:    newFileWatch,
@@ -189,14 +188,6 @@ func (h *hub) staleDue(state *board.State, reset bool) bool {
 	return fire
 }
 
-func sourceSigs(p *board.Project) map[string]fileSig {
-	sigs := map[string]fileSig{}
-	for _, path := range p.SourceFiles() {
-		sigs[path] = statSig(path)
-	}
-	return sigs
-}
-
 // project returns the current project. It is replaced when a source file
 // of the project changes, so a caller reads it through here on each use
 // instead of holding one.
@@ -206,34 +197,17 @@ func (h *hub) project() *board.Project {
 	return h.proj
 }
 
-// sourcesChanged reports whether any file the project was loaded from
-// differs in size or modification time from when it was loaded.
-func (h *hub) sourcesChanged() bool {
-	for path, sig := range h.sources {
-		if statSig(path) != sig {
-			return true
-		}
-	}
-	return false
-}
-
-// reloadProject loads the project again from its root, and reports whether
-// it replaced h.proj. A failed load keeps the last good project and logs
-// the error once for each distinct text; the next call tries again. The
-// caller holds h.mu.
+// reloadProject loads the project again from its root if a source file of
+// it changed, and reports whether it replaced h.proj. A failed load keeps
+// the last good project and logs the error. The caller holds h.mu.
 func (h *hub) reloadProject() bool {
-	p, err := board.Load(h.proj.Root)
+	p, err := h.reloader.Reload(h.proj)
 	if err != nil {
-		if msg := err.Error(); msg != h.loadErr {
-			h.loadErr = msg
-			log.Printf("acs dashboard: warning: could not reload the project, keeping the last good one: %v", err)
-		}
-		return false
+		log.Printf("acs dashboard: warning: could not reload the project, keeping the last good one: %v", err)
 	}
-	h.loadErr = ""
+	reloaded := p != h.proj
 	h.proj = p
-	h.sources = sourceSigs(p)
-	return true
+	return reloaded
 }
 
 // refresh returns the current cached state, reloading the project first if
@@ -246,7 +220,7 @@ func (h *hub) refresh() (state *board.State, from int, err error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
-	reloaded := h.state != nil && h.sourcesChanged() && h.reloadProject()
+	reloaded := h.state != nil && h.reloadProject()
 	info, statErr := os.Stat(h.proj.Log.Path())
 	if !reloaded && statErr == nil && h.state != nil && info.Size() == h.size && info.ModTime().Equal(h.modTime) {
 		return h.state, len(h.state.Events), nil

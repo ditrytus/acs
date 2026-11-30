@@ -437,3 +437,30 @@ func TestDeriveEverySpanNamesItsTask(t *testing.T) {
 	}
 	wantAttr(t, only(t, spans, "D-1"), "acs.task.final_status", "done")
 }
+
+func TestDeriveWorkflowOrStatusTheProfileLacks(t *testing.T) {
+	for _, tc := range []struct{ workflow, status string }{
+		{"gone", "draft"},
+		{"", "draft"},
+		{"delivery", "unheard-of"},
+	} {
+		var l log
+		l.add(board.TypeTaskCreated, "D-1", "human", board.TaskCreated{ID: "D-1", Workflow: tc.workflow, Type: "feature", Status: tc.status})
+		l.moved("D-1", tc.status, "new", "release")
+
+		s := only(t, Derive(testProject(), l.events), tc.status)
+
+		wantAttr(t, s, "acs.status", tc.status)
+		wantAttr(t, s, "acs.status.category", "")
+	}
+}
+
+func TestDeriveRenamedWorkflowKeepsItsCategory(t *testing.T) {
+	p := testProject()
+	p.Profile.Workflows["delivery"].Was = []string{"shipping"}
+	var l log
+	l.created("D-1", board.TaskCreated{Workflow: "shipping", Type: "feature", Status: "draft"})
+	l.moved("D-1", "draft", "new", "release")
+
+	wantAttr(t, only(t, Derive(p, l.events), "draft"), "acs.status.category", "todo")
+}

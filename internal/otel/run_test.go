@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -363,5 +364,78 @@ func TestRunKeepsSpansOfOneEventInOneWindow(t *testing.T) {
 	}
 	if got := len(r.got()); got != 2+3*(batchSize/3) {
 		t.Errorf("spans = %d, want every span once", got)
+	}
+}
+
+// follow runs a following exporter on p while during runs, and returns what
+// it printed.
+func follow(t *testing.T, p *board.Project, r *receiver, during func(waitFor func(spans int))) string {
+	t.Helper()
+	var out bytes.Buffer
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	x := exporter(t, p, r.URL)
+	go func() { done <- Run(ctx, p, x, RunOptions{Out: &out}) }()
+
+	during(func(spans int) {
+		t.Helper()
+		deadline := time.Now().Add(5 * time.Second)
+		for len(r.got()) < spans && time.Now().Before(deadline) {
+			time.Sleep(20 * time.Millisecond)
+		}
+		if got := len(r.got()); got != spans {
+			t.Fatalf("the receiver got %d spans, want %d", got, spans)
+		}
+	})
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	return out.String()
+}
+
+func released(id, workflow string) func(l *log) {
+	return func(l *log) {
+		l.add(board.TypeTaskCreated, id, "human", board.TaskCreated{ID: id, Workflow: workflow, Type: "feature", Status: "draft"})
+		l.moved(id, "draft", "new", "release")
+	}
+}
+
+func TestRunNamesAnUnknownWorkflowOnce(t *testing.T) {
+	r := newReceiver(t)
+	p := runProject(t)
+
+	out := follow(t, p, r, func(waitFor func(int)) {
+		appendEvents(t, p, released("D-1", "gone"))
+		waitFor(1)
+		appendEvents(t, p, released("D-2", "gone"))
+		waitFor(2)
+	})
+
+	want := "acs otel: task D-1: the profile has no workflow \"gone\"; its spans have no status category\n"
+	if out != want {
+		t.Errorf("printed %q, want %q", out, want)
+	}
+}
+
+func TestRunKeepsTheLastGoodProjectAndSaysWhyOnce(t *testing.T) {
+	r := newReceiver(t)
+	p := runProject(t)
+
+	out := follow(t, p, r, func(waitFor func(int)) {
+		appendEvents(t, p, released("D-1", "delivery"))
+		waitFor(1)
+		if err := os.WriteFile(filepath.Join(p.Root, board.ConfigFile), []byte("nonsense: true\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		appendEvents(t, p, released("D-2", "delivery"))
+		waitFor(2)
+		appendEvents(t, p, released("D-3", "delivery"))
+		waitFor(3)
+	})
+
+	if strings.Count(out, "keeping the last good one") != 1 {
+		t.Errorf("printed %q, want the reason of the failed reload once", out)
 	}
 }
