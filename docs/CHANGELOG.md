@@ -8,6 +8,12 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-12-01) — ACS-377: a text that is only a dash or the path of a file is refused
+
+Changed: `acs note`, `assume`, `ask` and the other commands that take a text refuse a text that is only `-`; a note, an assumption and a question refuse a lone path of a file that exists.
+
+Adopt: nothing.
+
 ## PLACEHOLDER_VERSION (2026-12-01) — ACS-370: the example profile reads a PR when gh prints a hint
 
 Fixed: the example profile's checks and triggers read a PR when `gh` prints a hint on its error stream.
