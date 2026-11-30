@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
@@ -172,17 +171,18 @@ func TestAnInterruptedEndDoesNotWake(t *testing.T) {
 // turn's end, so that end must not close the wait for the note.
 func TestAnInterruptedEndDoesNotEndTheHandoffWait(t *testing.T) {
 	p := spawnProject(t)
-	p.HandoffTimeout = 600 * time.Millisecond
+	p.HandoffTimeout = 2 * time.Second
 	task, b := liveHandoffTask(t, p)
 	b.onWake = func(m string) {
 		injectEvent(t, p, "developer", TypeSessionStopped, task.ID, SessionStopped{SessionID: "s-dev", Reason: StopInterrupted})
 		tookRequest(t, p, "developer", task.ID, m)
 	}
 
+	start := time.Now()
 	if _, err := p.Spawn(context.Background(), human, b, task, t.TempDir(), "", true); err != nil {
 		t.Fatal(err)
 	}
-	if msg := b.startPlan.Message; !strings.Contains(msg, "No handoff note came within 600ms") {
-		t.Errorf("first message = %q, want the full wait", msg)
+	if got := time.Since(start); got < p.HandoffTimeout {
+		t.Errorf("the spawn took %s, want the full wait of %s for the note", got, p.HandoffTimeout)
 	}
 }
