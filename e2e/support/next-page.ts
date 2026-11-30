@@ -135,6 +135,13 @@ export class NextPage extends LivePage {
     await expect(this.row(taskId).locator('.s-sess .sessline')).toHaveText(line);
   }
 
+  // expectToolRunning checks a line that names tool with a time in seconds.
+  async expectToolRunning(taskId: string, tool: string): Promise<void> {
+    const line = this.row(taskId).locator('.s-sess .sessline');
+    await expect(line.locator('.tool')).toHaveText(tool);
+    await expect(line).toHaveText(/ · \d+s$/);
+  }
+
   // expectCutTool checks what the screen shows, not the text of the elements:
   // the name is wider than its room, and the age ends inside the line.
   async expectCutTool(taskId: string, age: string): Promise<void> {

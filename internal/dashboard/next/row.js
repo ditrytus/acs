@@ -7,7 +7,8 @@ const WORKING_WITHIN = 90e3;
 const OVER = new Set(["closed", "ended"]);
 
 // Each mark of a session: what its tooltip says, and the words around the age
-// of its last sign of life. A running tool takes the place of both.
+// of its last sign of life. While a session runs a tool, the tool's name and its
+// time take the place of those words and that age; the tooltip stays.
 export const MARKS = {
   working: { title: "working now", after: " ago" },
   unknown: { title: "not known", before: "no sign for " },
@@ -44,7 +45,8 @@ function sessionOf(task, now) {
   const [best] = (owners.length ? owners : live).sort((a, b) => lastSign(b) - lastSign(a));
   if (!best) return null;
   const kind = kindOf(best, now);
-  // The answer names a tool only while it runs.
+  // GET /api/tasks gives in_tool only while the tool runs. A session whose
+  // process is gone, or that waits, says that instead.
   const tool = (kind === "working" && best.in_tool) || "";
   const { before = "", after = "" } = tool ? {} : MARKS[kind];
   const since = tool ? Date.parse(best.in_tool_since) : lastSign(best);

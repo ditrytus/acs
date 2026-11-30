@@ -80,23 +80,29 @@ Given('a task {string} whose developer session waits in its window', async ({ wo
   await world.project.recordWaiting('developer', world.current);
 });
 
+// runningTool makes the task of developerSession, whose session then starts
+// tool, both ago minutes back.
+async function runningTool(world: World, title: string, tool: string, ago = 0): Promise<void> {
+  await developerSession(world, title, ago);
+  const clock: Record<string, string> = ago ? { ACS_FIXTURE_NOW: minutesAgo(ago) } : {};
+  await world.project.recordToolStart('developer', world.current, tool, clock);
+  world.noted.set('tool', tool);
+}
+
 Given('a task {string} whose developer session started the tool {string} just now', async ({ world }, title: string, tool: string) => {
-  await developerSession(world, title);
-  await world.project.recordToolStart('developer', world.current, tool);
+  await runningTool(world, title, tool);
 });
 
 Given('a task {string} whose developer session started the tool {string} ten minutes ago', async ({ world }, title: string, tool: string) => {
-  await developerSession(world, title, 10);
-  await world.project.recordToolStart('developer', world.current, tool, { ACS_FIXTURE_NOW: minutesAgo(10) });
+  await runningTool(world, title, tool, 10);
 });
 
 Given('a task {string} whose developer session runs the tool {string}', async ({ world }, title: string, tool: string) => {
-  await developerSession(world, title);
-  await world.project.recordToolStart('developer', world.current, tool);
+  await runningTool(world, title, tool);
 });
 
 When('the tool of that session ends', async ({ world }) => {
-  await world.project.recordToolUse('developer', world.current, 'Bash');
+  await world.project.recordToolUse('developer', world.current, world.noted.get('tool')!);
 });
 
 Then('the row of {string} marks its session as working', async ({ world }, title: string) => {
@@ -104,7 +110,7 @@ Then('the row of {string} marks its session as working', async ({ world }, title
 });
 
 Then('the row of {string} names {string} with the time it has run', async ({ world }, title: string, tool: string) => {
-  await world.next.expectSessionLine(world.tasks.get(title)!, new RegExp(`^${tool} · \\d+s$`));
+  await world.next.expectToolRunning(world.tasks.get(title)!, tool);
 });
 
 Then('the row of {string} names {string} with {string}', async ({ world }, title: string, tool: string, age: string) => {
