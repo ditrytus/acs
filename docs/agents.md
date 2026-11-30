@@ -467,29 +467,31 @@ not its stop hook. `acs hook stop-failure` records `session.stopped` with
 the reason `error` and the harness's text for the error. The history reads
 "AGENT's turn ended with an error on TASK: TEXT".
 
-Claude Code runs no hook when the human interrupts a turn. Until the next
-prompt, the log shows the turn as running, or as a wait when the interrupt
-was at a dialog. The next prompt shows the interrupt: a queued prompt
-carries the `prompt_id` of the running turn, and a prompt after an
-interrupt has a new one. This is observed in version 2.1.332. `acs hook
-turn-start` then records `session.stopped` with the reason `interrupted`,
-and `session.turn-started` after it. The history reads "AGENT's turn was
-interrupted on TASK".
+Claude Code runs no hook when the human interrupts a turn. Until the
+next prompt, the log shows the turn as running, or as a wait when the
+interrupt was at a dialog. The next prompt shows the interrupt: a queued
+prompt carries the `prompt_id` of the running turn, and a prompt after
+an interrupt has a new one. This is observed in version 2.1.332. `acs
+hook turn-start` then records two events: `session.stopped` with the
+reason `interrupted`, and then `session.turn-started`. The history reads
+"AGENT's turn was interrupted on TASK".
 
-- A harness version that gives no `prompt_id` records such a prompt as
-  queued.
+- With a harness version that gives no `prompt_id`, such a prompt is
+  recorded as queued.
 - A prompt that waits in the queue at an interrupt starts a turn with no
-  hook. The first prompt during that turn is recorded as the interrupt of
-  the earlier turn and a started turn, although it is queued.
+  hook. The log records the first prompt during that turn as two events:
+  the interrupted end of the earlier turn, and a started turn. That
+  prompt is queued, but the log does not show it as queued.
 
-A turn that ends with a reason is not refused for a watching session with
-no wait armed (see [Watching](#watching)), and it does not clear an
-unwatched line. The end of an interrupted turn does not wake `acs wait` and
-does not end the wait for a handoff note.
+The stop hook does not refuse an end with the reason `error` or
+`interrupted` for a watching session with no wait armed (see
+[Watching](#watching)). Such an end does not clear an unwatched line.
+The end of an interrupted turn does not wake `acs wait` and does not end
+the wait for a handoff note.
 
-For Claude Code with a dispatcher, `StopFailure` needs its entry under
-`hooks` in `~/.claude/settings.json`, like
-[`PermissionRequest`](#sessions-waiting-for-input).
+If your `~/.claude/settings.json` calls a dispatcher, `StopFailure`
+needs its own entry under `hooks` there, as
+[`PermissionRequest`](#sessions-waiting-for-input) does.
 
 Some turns start with no prompt: a background task's notification, a
 message from another session, the continuation after a compaction. They
@@ -550,13 +552,12 @@ session end instead, and records a `session.unwatched` event.
 The board's "Needs you" section shows a line for this only while it is
 still true. The agent type's last turn must end with
 `session.unwatched`, and no later event must change that. A later
-turn that ends with a `session.stopped` with no reason, or with
-`session.ended`, clears the
-line by itself. A `session.started` event also clears the line,
-because a new session starts with no history. A live `acs wait`,
-checked fresh at every render, clears the line too, the moment one
-arms again. The line names the time of the `session.unwatched` event,
-not the time of the render.
+`session.stopped` that has no reason, or a later `session.ended`, clears
+the line by itself. A `session.started` event also clears the line,
+because a new session starts with no history. A live `acs wait`, checked
+fresh at every render, clears the line too, the moment one arms again.
+The line names the time of the `session.unwatched` event, not the time
+of the render.
 
 ## After a compaction, a resume or a clear
 

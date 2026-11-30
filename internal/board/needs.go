@@ -105,19 +105,17 @@ func (p *Project) unwatchedLines(s *State) string {
 }
 
 // unwatchedSince maps each watching agent type ([profile.Agent.Watch]) whose
-// most recent turn-end event — session.started, session.stopped,
-// session.ended or session.unwatched — is a session.unwatched, to that
-// event's time: the moment its last turn ended with no wait armed. A later
-// session.stopped with no [SessionStopped.Reason] clears the entry: paired
-// with no session.unwatched, it
-// means the turn it ended had a wait armed. A later session.ended clears it
-// too: the session itself is gone, with nothing left to watch for. A
-// session.stopped with a [SessionStopped.Reason] clears nothing, because no
-// stop hook examined the wait of that turn. A later
-// session.started also clears it: a new session starts with no history.
-// [unwatchedLines] and [Project.NeedsYouView] both filter this further by
-// [Project.LiveWaitForAgent] at render time, since a live wait is not folded
-// into [State].
+// most recent turn-end event — session.started, session.stopped, session.ended
+// or session.unwatched — is a session.unwatched, to that event's time: the
+// moment its last turn ended with no wait armed. A later session.stopped with
+// no [SessionStopped.Reason] clears the entry: paired with no
+// session.unwatched, it means the turn it ended had a wait armed. A later
+// session.ended clears it too: the session itself is gone, with nothing left to
+// watch for. A session.stopped with a [SessionStopped.Reason] clears nothing,
+// because no stop hook examined the wait of that turn. A later session.started
+// also clears it: a new session starts with no history. [unwatchedLines] and
+// [Project.NeedsYouView] both filter this further by [Project.LiveWaitForAgent]
+// at render time, since a live wait is not folded into [State].
 func (p *Project) unwatchedSince(s *State) map[string]time.Time {
 	since := map[string]time.Time{}
 	for _, e := range s.Events {

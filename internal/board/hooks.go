@@ -275,11 +275,12 @@ func (p *Project) armWaitReason(waiting int) string {
 // data.WaitMessage is empty: the harness itself classified the notification as
 // not a moment that needs a human, and there is nothing to record. A
 // [harness.HookTurnStart] for a session whose turn is in flight records
-// session.prompt-queued, not session.turn-started. One whose turn ID is not
-// the ID of the turn that has no end records that turn's end first, with
-// [StopInterrupted], and then session.turn-started. A wait of a session that
-// already waits writes nothing (see [Project.alreadyWaits]). It gives up after
-// [HookLockTimeout] if it cannot get the log's lock.
+// session.prompt-queued, not session.turn-started. A [harness.HookTurnStart]
+// whose turn ID differs from the ID of the session's open turn first records
+// the end of the open turn, with [StopInterrupted], and then
+// session.turn-started. A wait of a session that already waits writes nothing
+// (see [Project.alreadyWaits]). It gives up after [HookLockTimeout] if it
+// cannot get the log's lock.
 func (p *Project) RecordHook(a Actor, task string, kind harness.HookKind, data harness.HookData) error {
 	timeout := p.hookLockTimeout
 	if timeout <= 0 {
@@ -338,10 +339,11 @@ func sessionEvents(s *State, task string) []eventlog.Event {
 }
 
 // interruptedBy reports whether the prompt of turn shows that an earlier turn
-// of the session of agent was stopped: that turn has no end in the log, and
-// the prompt carries the ID of a different turn. A turn is known from the
-// started or queued prompt that carried its ID. A session.started is no end: a
-// compaction in the middle of a turn records one, and the turn goes on.
+// of the session of agent was stopped: that turn has no end in the log, and the
+// prompt carries the ID of a different turn. The log knows a turn from the ID
+// in its session.turn-started or session.prompt-queued event. A session.started
+// does not end a turn: a compaction in the middle of a turn records one, and
+// the turn goes on.
 func interruptedBy(s *State, task, agent string, turn SessionTurnStarted) bool {
 	if turn.SessionID == "" || turn.TurnID == "" {
 		return false

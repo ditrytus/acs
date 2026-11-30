@@ -301,9 +301,8 @@ nudge in between. It then waits for the end of that session's turn: a
 `session.stopped` or a `session.waiting` of the session after the
 request. The end of an interrupted turn does not count. A session that
 watches may stop only while a wait is armed, and the log then records
-`session.stopped`. A `session.waiting`
-means the session is blocked on a prompt in its own window, so it ends the
-wait too.
+`session.stopped`. A `session.waiting` means the session is blocked on a
+prompt in its own window, so it ends the wait too.
 `--handoff-timeout` is the longest wait (default `2m`); `0` sends no
 request. When the time is over, the new session starts anyway. Its first
 message says "Your predecessor left a handoff note, sequence N", "No
