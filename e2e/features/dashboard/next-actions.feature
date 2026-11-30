@@ -75,3 +75,30 @@ Feature: the human acts on a task from its row in the new dashboard
     And the new dashboard is open
     When the human presses the window button on the row of "First"
     Then the page asked the server to show the developer's window of "First"
+
+  Scenario: a session with no recorded window has no window button
+    Given a task "First" whose developer session waits in its window, with no window the server can find
+    And the new dashboard is open
+    When the human selects the row of "First"
+    Then the row of "First" has no window button
+
+  Scenario: a selection dragged out of the box keeps it open
+    Given a task "First" in new
+    And the new dashboard is open
+    When the human types "fresh" in the note box of "First" and drags the selection out of it
+    Then the box holds "fresh"
+
+  Scenario: a note that is on its way is not sent again
+    Given a task "First" in new
+    And the new dashboard is open
+    And the server answers a note late
+    When the human sends the note "once" from "First", closes the box, opens it again and sends
+    Then the send button is off
+    When the server answers
+    Then the page sent one note
+
+  Scenario: the page goes quiet after a refusal leaves
+    Given a task "First" whose developer session waits in its window, with a window the server refuses to show
+    And the new dashboard is open with a clock that a step can move
+    When the human presses the window button on the row of "First"
+    Then the page shows the refusal "no such window" for a time and then does no more work

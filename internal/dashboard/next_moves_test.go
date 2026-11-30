@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"slices"
 	"testing"
+
+	"github.com/ditrytus/acs/internal/board"
 )
 
 // TestTaskListMoves checks the moves that the list answer gives each task: the
@@ -36,5 +38,27 @@ func TestTaskListMoves(t *testing.T) {
 		if !slices.Equal(item.Moves, want[item.Title]) {
 			t.Errorf("%s moves = %+v, want %+v", item.Title, item.Moves, want[item.Title])
 		}
+	}
+}
+
+// TestHandleMoveTakesTheNamedTransition checks a move that the page sends
+// after the task left the move's status: send-back and unblock both lead to
+// in-progress, so the target alone would make the other move.
+func TestHandleMoveTakesTheNamedTransition(t *testing.T) {
+	s, id := newFixtureServer(t)
+	for _, to := range []string{"in-progress", "blocked"} {
+		if _, err := s.hub.project().MoveTask(human, board.Move{ID: id, To: to}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	move := "/api/tasks/" + id + "/move"
+
+	status, answer := post(t, s, move, `{"to":"in-progress","transition":"send-back","note":"one finding"}`)
+	if status != http.StatusConflict {
+		t.Fatalf("send-back of a blocked task: status = %d, want 409: %s", status, answer)
+	}
+	status, answer = post(t, s, move, `{"to":"in-progress","transition":"unblock"}`)
+	if status != http.StatusOK {
+		t.Fatalf("unblock: status = %d: %s", status, answer)
 	}
 }

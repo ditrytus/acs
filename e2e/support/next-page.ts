@@ -9,6 +9,7 @@ type Redrawn = { rows: string[]; cells: string[]; page: string[] };
 declare global {
   interface Window {
     before?: { rows: [Element, string | null][]; redrawn: Redrawn };
+    timersSet?: number;
   }
 }
 
@@ -20,6 +21,8 @@ export class NextPage extends LivePage {
   private drawnAtNote = 0;
   private ageAtNote = '';
   private focusAsked: unknown[] = [];
+  private notesSent = 0;
+  private release: () => void = () => {};
 
   async open(url: string): Promise<void> {
     await this.goTo(new URL('next/', url));
@@ -185,20 +188,21 @@ export class NextPage extends LivePage {
   }
 
   // serveFocusableSessions makes every session of a list answer one that the
-  // server can show, and keeps each request to show one. A fixture project has
-  // no window to show. Call it before the page opens.
-  async serveFocusableSessions(): Promise<void> {
+  // server can show, with the recorded window ref, and keeps each request to
+  // show one. refusal, when given, is the server's answer to such a request. A
+  // fixture project has no window to show. Call it before the page opens.
+  async serveFocusableSessions({ ref = 'window', refusal = '' } = {}): Promise<void> {
     await this.page.route(/\/api\/tasks(\?.*)?$/, async (route) => {
       const response = await route.fetch();
       const answer = await response.json();
       for (const task of Array.isArray(answer) ? answer : answer.tasks) {
-        for (const session of task.sessions ?? []) Object.assign(session, { can_focus: true, ref: session.ref || 'window' });
+        for (const session of task.sessions ?? []) Object.assign(session, { can_focus: true, ref });
       }
       await route.fulfill({ response, json: answer });
     });
     await this.page.route(/\/api\/sessions\/focus$/, async (route) => {
       this.focusAsked.push(route.request().postDataJSON());
-      await route.fulfill({ json: { ok: true } });
+      await route.fulfill(refusal ? { status: 409, json: { error: refusal } } : { json: { ok: true } });
     });
   }
 
@@ -247,6 +251,16 @@ export class NextPage extends LivePage {
     await this.box.locator('[data-act="send"]').click();
   }
 
+  // sendForRefusal sends the box and returns the error that the server
+  // answers with.
+  async sendForRefusal(): Promise<string> {
+    const answered = this.page.waitForResponse((response) => response.request().method() === 'POST');
+    await this.sendBox();
+    const response = await answered;
+    expect(response.status()).toBe(409);
+    return (await response.json()).error;
+  }
+
   async closeBox(): Promise<void> {
     await this.page.keyboard.press('Escape');
     await this.expectNoBox();
@@ -254,6 +268,10 @@ export class NextPage extends LivePage {
 
   async press(key: string): Promise<void> {
     await this.page.keyboard.press(key);
+  }
+
+  async type(text: string): Promise<void> {
+    await this.page.keyboard.type(text);
   }
 
   async expectNoBox(): Promise<void> {
@@ -304,6 +322,63 @@ export class NextPage extends LivePage {
     await expect(groups.nth(0).locator('[data-move]')).toHaveCount(moves.length);
     for (const [i, move] of moves.entries()) await expect(groups.nth(0).locator('[data-move]').nth(i)).toHaveAttribute('data-move', move);
     for (const link of links) await expect(groups.nth(1).locator(`[data-link="${link}"]`)).toBeVisible();
+  }
+
+  async expectNoWindowButton(taskId: string): Promise<void> {
+    await expect(this.actions(taskId)).toBeVisible();
+    await expect(this.actions(taskId).locator('[data-act="window"]')).toHaveCount(0);
+  }
+
+  // dragOutOfBox selects text from the note field to a point far from the box.
+  async dragOutOfBox(): Promise<void> {
+    const field = (await this.box.locator('textarea').boundingBox())!;
+    await this.page.mouse.move(field.x + 20, field.y + 10);
+    await this.page.mouse.down();
+    await this.page.mouse.move(5, 5, { steps: 5 });
+    await this.page.mouse.up();
+  }
+
+  // holdNotes keeps each note that the page sends from the server until
+  // releaseNotes.
+  async holdNotes(): Promise<void> {
+    const released = new Promise<void>((resolve) => (this.release = resolve));
+    await this.page.route(/\/api\/tasks\/[^/]+\/note$/, async (route) => {
+      this.notesSent++;
+      await released;
+      await route.continue();
+    });
+  }
+
+  async releaseNotes(): Promise<void> {
+    this.release();
+    await this.expectNoBox();
+  }
+
+  async sendByKeys(): Promise<void> {
+    await this.page.keyboard.press('Control+Enter');
+  }
+
+  async expectNotesSent(count: number): Promise<void> {
+    expect(this.notesSent).toBe(count);
+  }
+
+  // expectPassingNotice checks that the page shows text, takes it away, and
+  // then sets almost no more timers. Call installClock before the page opens.
+  async expectPassingNotice(text: string): Promise<void> {
+    const notice = this.page.locator('.act-notice');
+    await expect(notice).toHaveText(text);
+    await this.page.clock.fastForward('00:07');
+    await expect(notice).toHaveCount(0);
+    await this.page.evaluate(() => {
+      const set = window.setTimeout;
+      window.timersSet = 0;
+      window.setTimeout = ((...args: Parameters<typeof set>) => {
+        window.timersSet!++;
+        return set(...args);
+      }) as typeof set;
+    });
+    await this.page.clock.runFor(1000);
+    expect(await this.page.evaluate(() => window.timersSet)).toBeLessThan(10);
   }
 
   async expectFocusAsked(request: { task: string; agent: string }): Promise<void> {

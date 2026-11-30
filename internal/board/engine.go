@@ -314,9 +314,10 @@ type Move struct {
 
 // MoveTask does the transition of task m.ID to status m.To.
 //
-// With m.Transition set, MoveTask uses exactly that transition: [Project.Poll]
-// is the only caller that sets it, naming the transition whose probe it
-// found true. Otherwise the move is manual, and MoveTask picks among the
+// With m.Transition set, MoveTask uses exactly that transition, and refuses
+// it when it does not move the task's status to m.To. Only the system can
+// name a transition that has an On: [Project.Poll] names the one whose probe
+// it found true. Otherwise the move is manual, and MoveTask picks among the
 // transitions from the task's status to m.To that have no On — a triggered
 // transition is never used for a manual move, whatever its restrict says,
 // because only a poll of its trigger can make that move. None of them: the
@@ -491,6 +492,9 @@ func (p *Project) selectTransition(w *profile.Workflow, t *Task, m Move, a Actor
 		tr, ok := w.Transitions.ByName[m.Transition]
 		if !ok || tr.From != t.Status || tr.To != m.To {
 			return profile.Transition{}, fmt.Errorf("%s: transition %q does not move %s to %s", t.ID, m.Transition, t.Status, m.To)
+		}
+		if tr.On != "" && a.Name != profile.ActorSystem {
+			return profile.Transition{}, fmt.Errorf("%s is in %s: %s", t.ID, t.Status, triggerOnlyReason(tr))
 		}
 		return tr, nil
 	}

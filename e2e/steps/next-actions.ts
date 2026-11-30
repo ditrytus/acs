@@ -4,8 +4,9 @@ import type { World } from '../support/fixtures.ts';
 
 const idOf = (world: World, title: string) => world.tasks.get(title)!;
 
-// The server makes a note mandatory for every send-back, and the delivery
-// workflow of the fixture project has one, so there is nothing to set up.
+// The fixture's send-back goes from review back to in-development, and the
+// server makes a note mandatory for every move backward, so there is nothing
+// to set up.
 Given('a workflow whose move {string} needs a note', async ({}, _move: string) => {});
 
 Given('a task {string} in new that is blocked by a task that is not done', async ({ world }, title: string) => {
@@ -20,13 +21,68 @@ Given('a task {string} in review with a PR link', async ({ world }, title: strin
   await world.project.acs('link', world.current, 'pr', 'https://example.com/pull/7');
 });
 
-Given('a task {string} whose developer session waits in its window, with a window the server can show', async ({ world }, title: string) => {
+async function createWaitingTask(world: World, title: string): Promise<void> {
   const id = await world.project.createTask(title);
   await world.project.moveToStatus(id, 'in-development');
   world.remember(title, id);
   await world.project.recordSessionStart('developer', id, world.project.runProcess());
   await world.project.recordWaiting('developer', id);
+}
+
+Given('a task {string} whose developer session waits in its window, with a window the server can show', async ({ world }, title: string) => {
+  await createWaitingTask(world, title);
   await world.next.serveFocusableSessions();
+});
+
+Given('a task {string} whose developer session waits in its window, with no window the server can find', async ({ world }, title: string) => {
+  await createWaitingTask(world, title);
+  await world.next.serveFocusableSessions({ ref: '' });
+});
+
+Given('a task {string} whose developer session waits in its window, with a window the server refuses to show', async ({ world }, title: string) => {
+  await createWaitingTask(world, title);
+  await world.next.serveFocusableSessions({ refusal: 'no such window' });
+});
+
+Given('the new dashboard is open with a clock that a step can move', async ({ world }) => {
+  await world.next.installClock();
+  await world.next.open(await world.dashboardUrl());
+  await world.next.waitForBoard();
+});
+
+Given('the server answers a note late', async ({ world }) => {
+  await world.next.holdNotes();
+});
+
+When('the human types {string} in the note box of {string} and drags the selection out of it', async ({ world }, text: string, title: string) => {
+  await world.next.pressNote(idOf(world, title));
+  await world.next.typeInBox(text);
+  await world.next.dragOutOfBox();
+});
+
+When('the human sends the note {string} from {string}, closes the box, opens it again and sends', async ({ world }, note: string, title: string) => {
+  await world.next.pressNote(idOf(world, title));
+  await world.next.typeInBox(note);
+  await world.next.sendBox();
+  await world.next.closeBox();
+  await world.next.pressNote(idOf(world, title));
+  await world.next.sendByKeys();
+});
+
+When('the server answers', async ({ world }) => {
+  await world.next.releaseNotes();
+});
+
+Then('the row of {string} has no window button', async ({ world }, title: string) => {
+  await world.next.expectNoWindowButton(idOf(world, title));
+});
+
+Then('the page sent one note', async ({ world }) => {
+  await world.next.expectNotesSent(1);
+});
+
+Then('the page shows the refusal {string} for a time and then does no more work', async ({ world }, refusal: string) => {
+  await world.next.expectPassingNotice(refusal);
 });
 
 When('the human selects the row of {string}', async ({ world }, title: string) => {
@@ -38,15 +94,15 @@ When('the human moves the pointer to the row of {string}', async ({ world }, tit
 });
 
 When('the human presses the move {string} on the row of {string}', async ({ world }, move: string, title: string) => {
-  await world.next.pressMove(idOf(world, title), move);
-  world.remember(title, idOf(world, title));
+  world.current = idOf(world, title);
+  await world.next.pressMove(world.current, move);
   world.noted.set('move', move);
 });
 
 When('the human presses the move {string} on the row of {string}, types {string} and sends', async ({ world }, move: string, title: string, text: string) => {
   await world.next.pressMove(idOf(world, title), move);
   await world.next.typeInBox(text);
-  await world.next.sendBox();
+  world.noted.set('refusal', await world.next.sendForRefusal());
 });
 
 When('the human types {string} and sends', async ({ world }, text: string) => {
@@ -66,8 +122,8 @@ When('the human types {string} in the box of {string} on {string} and closes it'
 });
 
 When('the human writes the note {string} from the row of {string}', async ({ world }, note: string, title: string) => {
-  world.remember(title, idOf(world, title));
-  await world.next.pressNote(idOf(world, title));
+  world.current = idOf(world, title);
+  await world.next.pressNote(world.current);
   await world.next.typeInBox(note);
   await world.next.sendBox();
   await world.next.expectNoBox();
@@ -87,7 +143,7 @@ When('the human presses the key for a note', async ({ world }) => {
 });
 
 When('the human types {string} in it', async ({ world }, text: string) => {
-  await world.next.press(text);
+  await world.next.type(text);
 });
 
 When('the human presses the window button on the row of {string}', async ({ world }, title: string) => {
@@ -123,9 +179,9 @@ Then('the box holds {string}', async ({ world }, text: string) => {
 });
 
 Then('the box shows the refusal of the board', async ({ world }) => {
-  const refused = await world.project.acsOutcome('move', world.current, 'in-development');
-  expect(refused.code).not.toBe(0);
-  await world.next.expectRefusal(refused.stderr.replace(/^acs[^:]*:\s*/, '').trim().split('\n')[0]);
+  const refusal = world.noted.get('refusal')!;
+  expect(refusal).toContain('is not done');
+  await world.next.expectRefusal(refusal);
 });
 
 Then('acs show says the task has the note {string}', async ({ world }, note: string) => {
@@ -134,8 +190,12 @@ Then('acs show says the task has the note {string}', async ({ world }, note: str
     .toBe(true);
 });
 
-Then('the menu lists the moves of {string} under one heading and its links under another', async ({ world }, _title: string) => {
-  await world.next.expectMenu(['send-back', 'accept', 'refuse-me'], ['pr']);
+Then('the menu lists the moves of {string} under one heading and its links under another', async ({ world }, title: string) => {
+  const task = await world.project.show(idOf(world, title));
+  // An ask has a verb and no name.
+  const moves = task.transitions!.flatMap((t) => (t.name && !t.on && t.restrict?.includes('human') ? [t.name] : []));
+  expect(moves.length).toBeGreaterThan(1);
+  await world.next.expectMenu(moves, Object.keys(task.links!));
 });
 
 Then('the note box of {string} is open', async ({ world }, title: string) => {

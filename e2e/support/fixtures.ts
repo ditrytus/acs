@@ -88,12 +88,11 @@ BeforeStep(async ({ world }) => {
 });
 
 // useProposed adds the proposed status to the profile of a scenario that names
-// it, so that the other scenarios keep the moves of the e2e profile.
+// it, once, so that the other scenarios keep the moves of the e2e profile.
 export async function useProposed(world: World): Promise<void> {
   if (world.noted.has('proposed')) return;
   world.noted.set('proposed', 'added');
   await world.project.addProposedStatus();
-  await world.project.replaceInProfile('send-back-proposal:', 'accept-proposal: {from: proposed, to: new, restrict: human}\n      send-back-proposal:');
 }
 
 // createTaskIn makes a task, moves it to status and makes it the current one.

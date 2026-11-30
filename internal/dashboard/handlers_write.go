@@ -15,11 +15,13 @@ import (
 // makes as the human's.
 var human = board.Actor{Name: profile.ActorHuman}
 
-// A moveRequest is the body of `POST /api/tasks/{id}/move`.
+// A moveRequest is the body of `POST /api/tasks/{id}/move`. Transition, when
+// given, is the one transition that the move can use.
 type moveRequest struct {
-	To    string `json:"to"`
-	Note  string `json:"note"`
-	Force bool   `json:"force"`
+	To         string `json:"to"`
+	Transition string `json:"transition"`
+	Note       string `json:"note"`
+	Force      bool   `json:"force"`
 }
 
 // handleMove serves `POST /api/tasks/{id}/move`.
@@ -30,7 +32,7 @@ func (s *Server) handleMove(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	if _, err := s.hub.project().MoveTask(human, board.Move{ID: id, To: in.To, Note: in.Note, Force: in.Force}); err != nil {
+	if _, err := s.hub.project().MoveTask(human, board.Move{ID: id, To: in.To, Transition: in.Transition, Note: in.Note, Force: in.Force}); err != nil {
 		writeError(w, http.StatusConflict, err)
 		return
 	}

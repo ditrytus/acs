@@ -5,13 +5,12 @@
 import { h, render } from "preact";
 import htm from "htm";
 import { createDrafts, draftKey } from "./drafts.js";
+import { OVER } from "./row.js";
 
 const html = htm.bind(h);
 
 // The moves that a row has room for. The menu lists every move.
 const ON_ROW = 2;
-
-const OVER = new Set(["closed", "ended"]);
 
 // How long a refusal with no box of its own stays on the page, in milliseconds.
 const NOTICE_FOR = 6000;
@@ -21,7 +20,7 @@ const isWeb = (url) => /^https?:\/\//i.test(url || "");
 // The sessions whose window the server can show, the status owner's first.
 const windows = (task) =>
   (task.sessions || [])
-    .filter((s) => s.can_focus && !OVER.has(s.state))
+    .filter((s) => s.can_focus && s.ref && !OVER.has(s.state))
     .sort((a, b) => (b.agent === task.owner) - (a.agent === task.owner));
 
 // RowActions is the overlay of one row.
@@ -52,6 +51,9 @@ let box = null;
 let menu = null;
 let notice = "";
 let noticeTimer;
+// The draft keys of the boxes whose send has no answer yet. A box that the
+// human closes and opens again stays off until the answer comes.
+const sending = new Set();
 
 const taskOf = (id) => tasks().find((t) => t.id === id);
 
@@ -65,21 +67,22 @@ async function post(path, body) {
 function say(text) {
   clearTimeout(noticeTimer);
   notice = text;
-  noticeTimer = setTimeout(() => say(""), text ? NOTICE_FOR : 0);
+  if (text) noticeTimer = setTimeout(() => say(""), NOTICE_FOR);
   draw();
 }
 
 const tell = (promise) => promise.catch((err) => say(err.message));
 
-function focusWindow(task) {
-  const [session] = windows(task);
+const taskPath = (id) => `/api/tasks/${encodeURIComponent(id)}`;
+
+function focusWindow(task, session = windows(task)[0]) {
   if (session) tell(post("/api/sessions/focus", { task: task.id, agent: session.agent }));
 }
 
 // openLink opens a link of task: a web page in a new tab, and a file through the
 // server, which the page cannot open itself.
 function openLink(task, kind) {
-  if (task.openable_links?.includes(kind)) tell(post(`/api/tasks/${encodeURIComponent(task.id)}/open`, { kind }));
+  if (task.openable_links?.includes(kind)) tell(post(`${taskPath(task.id)}/open`, { kind }));
   else if (isWeb(task.links?.[kind])) window.open(task.links[kind], "_blank", "noopener,noreferrer");
 }
 
@@ -87,7 +90,7 @@ function openLink(task, kind) {
 // the rectangle of what the human pressed.
 function openBox(task, move, anchor) {
   const key = draftKey(task.id, move?.name);
-  box = { key, task: task.id, move, from: task.status, text: drafts.get(key), error: "", sending: false };
+  box = { key, task: task.id, move, from: task.status, text: drafts.get(key), error: "" };
   menu = null;
   draw();
   const el = layer.querySelector(".act-box");
@@ -98,7 +101,7 @@ function openBox(task, move, anchor) {
 }
 
 // place puts el at left and top, inside the window. When el does not fit
-// below top, its bottom edge goes to above.
+// below top, place puts the bottom edge of el at the height above.
 function place(el, left, top, above) {
   const below = top + el.offsetHeight <= innerHeight - 8;
   el.style.left = `${Math.max(8, Math.min(left, innerWidth - el.offsetWidth - 8))}px`;
@@ -115,29 +118,28 @@ const needsText = (b) => !b.move || b.move.note_mandatory;
 
 async function send() {
   const sent = box;
-  if (!sent || sent.sending || (needsText(sent) && !sent.text.trim())) return;
-  const status = taskOf(sent.task)?.status;
-  // The server takes the target of a move, which another status can reach too.
-  if (sent.move && status && status !== sent.from) {
-    sent.error = `${sent.task} is now in ${status}. This box is for a move from ${sent.from}.`;
-    draw();
-    return;
-  }
-  const path = `/api/tasks/${encodeURIComponent(sent.task)}`;
+  if (!sent || sending.has(sent.key) || (needsText(sent) && !sent.text.trim())) return;
+  const path = taskPath(sent.task);
   const text = sent.text;
-  sent.sending = true;
+  sending.add(sent.key);
   sent.error = "";
   draw();
   try {
-    if (sent.move) await post(`${path}/move`, { to: sent.move.to, note: text.trim() });
+    // The name of the move makes the server refuse it for a task that left the
+    // status of the box, where the target alone could make another move.
+    if (sent.move) await post(`${path}/move`, { to: sent.move.to, transition: sent.move.name, note: text.trim() });
     else await post(`${path}/note`, { text: text.trim() });
+    sending.delete(sent.key);
     drafts.drop(sent.key, text);
-    if (box === sent) closeBox();
+    if (box?.key === sent.key) closeBox();
   } catch (err) {
-    sent.sending = false;
-    sent.error = err.message;
-    if (box === sent) draw();
-    else say(`${sent.task}: ${err.message}`);
+    sending.delete(sent.key);
+    if (box?.key === sent.key) {
+      box.error = err.message;
+      draw();
+    } else {
+      say(`${sent.task}: ${err.message}`);
+    }
   }
 }
 
@@ -150,9 +152,10 @@ function typed(e) {
 function Box({ box }) {
   const { move } = box;
   const must = needsText(box);
+  const busy = sending.has(box.key);
   return html`<div class="act-box" role="dialog" aria-label=${move ? move.name : "Note"} data-task=${box.task} data-move=${move?.name}>
     <div class="ph"><b>${move ? `→ ${move.name}` : "✎ Note"}</b><span>${move ? `${box.task}: ${box.from} → ${move.to}` : box.task}</span></div>
-    <textarea value=${box.text} readOnly=${box.sending} onInput=${typed}
+    <textarea value=${box.text} readOnly=${busy} onInput=${typed}
       onKeyDown=${(e) => {
         if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
           e.preventDefault();
@@ -164,7 +167,7 @@ function Box({ box }) {
     <div class="pf">
       <span class="hint">${move && must ? "note required · " : ""}⌘↵ sends · esc keeps the text</span>
       <button type="button" class="mini" onClick=${closeBox}>Cancel</button>
-      <button type="button" class="mini pri" data-act="send" disabled=${box.sending || (must && !box.text.trim())} onClick=${send}>${move ? "Move" : "Add the note"}</button>
+      <button type="button" class="mini pri" data-act="send" disabled=${busy || (must && !box.text.trim())} onClick=${send}>${move ? "Move" : "Add the note"}</button>
     </div>
   </div>`;
 }
@@ -182,9 +185,7 @@ function Menu({ menu }) {
   const anchor = { right: menu.left + 400, top: menu.top, bottom: menu.top };
   const item = (props, label, hint, run) =>
     html`<button type="button" role="menuitem" ...${props}
-      onClick=${(e) => {
-        // The click is the menu's own: it must not close what it opens.
-        e.stopPropagation();
+      onClick=${() => {
         menu = null;
         draw();
         run?.();
@@ -209,7 +210,7 @@ function Menu({ menu }) {
         ),
       )}
       ${windows(task).map((s) =>
-        item({}, `⧉ ${s.agent}`, "window", () => tell(post("/api/sessions/focus", { task: task.id, agent: s.agent }))),
+        item({}, `⧉ ${s.agent}`, "window", () => focusWindow(task, s)),
       )}
     </div>
   </div>`;
@@ -264,13 +265,18 @@ function act(button, row) {
   }
 }
 
+const inOverlay = (el) => el.closest(".act-box, .act-menu");
+
+// A press outside closes the box or the menu. A click cannot tell: a selection
+// of text that starts in the box and ends outside it clicks outside.
+function pressed(e) {
+  if (inOverlay(e.target) || !(menu || box)) return;
+  menu = null;
+  closeBox();
+}
+
 function clicked(e) {
-  if (e.target.closest(".act-box, .act-menu")) return;
-  if (menu || box) {
-    menu = null;
-    box = null;
-    draw();
-  }
+  if (inOverlay(e.target)) return;
   const row = list.contains(e.target) && e.target.closest("[data-task]");
   if (!row) return;
   const button = e.target.closest("[data-act]");
@@ -329,6 +335,7 @@ export function installActions(listElement, shown) {
   list = listElement;
   tasks = shown;
   layer = document.body.appendChild(document.createElement("div"));
+  document.addEventListener("pointerdown", pressed);
   document.addEventListener("click", clicked);
   document.addEventListener("keydown", keyed);
   list.addEventListener("contextmenu", rightClicked);

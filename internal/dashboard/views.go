@@ -316,11 +316,7 @@ func humanMoves(w *profile.Workflow, status string) []moveView {
 		if tr.On != "" || !slices.Contains(tr.Restrict, profile.ActorHuman) {
 			continue
 		}
-		name := tr.Name
-		if name == "" {
-			name = tr.To
-		}
-		moves = append(moves, moveView{Name: name, To: tr.To, NoteMandatory: mandatory[tr.Name]})
+		moves = append(moves, moveView{Name: tr.Name, To: tr.To, NoteMandatory: mandatory[tr.Name]})
 	}
 	return moves
 }
