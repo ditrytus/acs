@@ -22,6 +22,36 @@ func (p *Project) AgentCounts(s *State) map[string]int {
 	return counts
 }
 
+// A LimitCount is how full one limit of the profile is. Tasks holds the IDs
+// of the tasks that hold a slot, and Count is their number.
+type LimitCount struct {
+	Name  string   `json:"name"`
+	Max   int      `json:"max"`
+	Count int      `json:"count"`
+	Tasks []string `json:"tasks"`
+}
+
+// LimitCounts returns how full each limit of the profile is in state s: the
+// named limits, and the limits of the agent types, each group by name. The
+// tasks that it counts are the tasks that a move is checked against: a task
+// that waits in an interrupt is not one of them.
+func (p *Project) LimitCounts(s *State) (named, agents []LimitCount) {
+	for _, l := range p.workLimits() {
+		tasks := l.holding(s)
+		if tasks == nil {
+			// The JSON of a limit that holds no task has an empty list, not null.
+			tasks = []string{}
+		}
+		c := LimitCount{Name: l.name, Max: l.max, Count: len(tasks), Tasks: tasks}
+		if l.agent {
+			agents = append(agents, c)
+		} else {
+			named = append(named, c)
+		}
+	}
+	return named, agents
+}
+
 // ownedBy returns the set of the statuses that the agent type name owns, in
 // every workflow.
 func (p *Project) ownedBy(name string) func(workflow, status string) bool {

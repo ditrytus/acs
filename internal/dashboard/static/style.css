@@ -253,6 +253,13 @@ body {
 
 .counts .count-pill strong { color: var(--text); }
 
+.counts .count-pill.limit-full {
+  border-color: var(--warn);
+  color: var(--warn);
+}
+
+.counts .count-pill.limit-full strong { color: var(--warn); }
+
 .controls {
   display: flex;
   align-items: center;

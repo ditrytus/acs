@@ -288,9 +288,11 @@ func TestFeaturesNotYetBuiltAreRefused(t *testing.T) {
 	if _, err := p.MoveTask(human, Move{ID: task.ID, To: "in-planning"}); err == nil {
 		t.Fatal("a human without force: the action must still run and fail")
 	}
-	if _, err := p.MoveTask(human, Move{ID: task.ID, To: "in-planning", Force: true}); err != nil {
-		t.Fatal(err)
+	_, err = p.MoveTask(human, Move{ID: task.ID, To: "in-planning", Force: true})
+	if err == nil || !strings.Contains(err.Error(), `action "branch.create" failed`) {
+		t.Fatalf("err = %v, want force to run the branch.create action and fail", err)
 	}
+	forceStatus(t, p, task.ID, "in-planning")
 	if _, err := p.MoveTask(human, Move{ID: task.ID, To: "in-development", Force: true}); err != nil {
 		t.Fatal(err)
 	}
@@ -309,6 +311,9 @@ func TestFeaturesNotYetBuiltAreRefused(t *testing.T) {
 	_, err = p.MoveTask(Actor{Name: "tester"}, Move{ID: task.ID, To: "human-review"})
 	if !errors.Is(err, ErrNotImplemented) || !strings.Contains(err.Error(), `action "pr.create"`) {
 		t.Errorf("err = %v, want ErrNotImplemented naming pr.create", err)
+	}
+	if _, err := p.MoveTask(human, Move{ID: task.ID, To: "human-review", Force: true}); err != nil {
+		t.Errorf("a forced move must pass an action that is not built: %v", err)
 	}
 }
 

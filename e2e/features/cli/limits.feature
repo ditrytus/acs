@@ -57,3 +57,16 @@ Feature: a limit over a set of statuses
     When the human prints the merged profile with origins
     Then "in-flight" is marked as from the project profile
     And "reviews" is marked as from the library profile
+
+  Scenario: acs limits shows how full a limit is
+    Given a project whose profile limits the statuses in-development and in-review together to 2 tasks
+    And a task "First" in in-development
+    And a task "Second" in new
+    When the human asks for the limits
+    Then the limit holds 1 of 2 tasks and names "First"
+
+  Scenario: a task that waits on a question is not counted
+    Given a project whose profile limits the statuses in-development and in-review together to 2 tasks
+    And a task "First" that asked a question from in-development
+    When the human asks for the limits
+    Then the limit holds 0 of 2 tasks

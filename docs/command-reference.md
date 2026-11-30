@@ -131,6 +131,31 @@ status,category,owner,since,blockers`) then one row per task; `priority`
 is `none` for a task with none, and `blockers` lists blocked-by IDs
 separated by a space.
 
+## `acs limits`
+
+```
+acs limits [-o table|json]
+```
+
+Shows how full each limit of the profile is: one line for each limit, with
+its name, its count, its maximum and the IDs of the tasks that hold a
+slot. The named limits are first, then the limits of the agent types, each
+group by name. The count is the count that a move is checked against, so a
+task that waits in an interrupt is not counted. See
+[Work-in-progress limits](concepts.md#work-in-progress-limits).
+
+```
+$ acs limits
+in-flight  2 of 8  DEMO-1 DEMO-4
+developer  1 of 4  DEMO-1
+```
+
+`-o json` gives the same as a list, in the same order. Each entry has
+`kind`, `name`, `max`, `count` and `tasks`. `kind` is `limit` for a named
+limit and `agent` for the limit of an agent type: the two can have the
+same name. With no limit of either kind, the
+command prints `no limits` (with `-o json`, an empty list) and exits 0.
+
 ## `acs show`
 
 ```
@@ -550,7 +575,8 @@ acs move ID STATUS [--note TEXT] [--force]
 Moves a task to `STATUS`, by resolving the one transition, among those
 from its current status with no `on:`, whose `restrict` admits the
 caller. `--note` records a note with the move. `--force`, human only,
-skips every validator and action. See
+skips the conditions and the checks of the move. The actions of the
+transition run, and an action that fails refuses the move. See
 [Transitions](concepts.md#transitions).
 
 ```

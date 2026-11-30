@@ -765,7 +765,7 @@ func runMove(dir string, args []string) error {
 	fs := newFlags("move")
 	var m board.Move
 	fs.StringVar(&m.Note, "note", "", "note to record with the transition")
-	fs.BoolVar(&m.Force, "force", false, "skip the validators (humans only)")
+	fs.BoolVar(&m.Force, "force", false, "skip the conditions and the checks; the actions still run (humans only)")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
