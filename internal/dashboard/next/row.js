@@ -4,7 +4,8 @@
 // younger than this.
 const WORKING_WITHIN = 90e3;
 
-const OVER = new Set(["closed", "ended"]);
+// The states of a session that is over.
+export const OVER = new Set(["closed", "ended"]);
 
 // Each mark of a session: what its tooltip says, and the words around the age
 // of its last sign of life.

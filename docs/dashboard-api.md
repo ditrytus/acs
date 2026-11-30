@@ -27,6 +27,18 @@ The colours follow the light or dark setting of the browser. When the list is 64
 
 The page reads the whole list once, and then asks `GET /api/tasks?since=N&epoch=E` for what changed. It writes only the part of a row that differs. Between two events, it counts the ages itself. `GET /api/stream` keeps the list current. `GET /next/manifest.webmanifest` is its web app manifest, with the name of the project. Chrome ("Install page as app") and Safari ("Add to Dock") can offer to install the page as an app. No test covers this.
 
+### Acting from a row
+
+A click on a row selects it, and `j` and `k` walk the rows. One row at most is selected. The actions of a row are an overlay at its right end. They show on hover and stay on the selected row, and nothing else in the row moves.
+
+- A filled button with an arrow is a move, and the row has one for each of the first two of the task's `moves`. Press it to open a box with a note field. Nothing is sent before you send. When the move has `note_mandatory`, the send button is off while the field is empty.
+- A dashed button opens a box for a note alone.
+- After a divider: `window` asks the server to show the session's window, for a session that has `can_focus` and a `ref` and is not `closed` or `ended`. `PR` opens the `pr` link in a new tab. The `⋯` button, or a right click on the row, opens a menu of every move and every link. The server opens a file link ([`POST /api/tasks/{id}/open`](#post-apitasksidopen)). A link that is not a web page or a file is listed but off.
+
+Each box keeps its text for its task and its move, in the storage of the browser, until you send it. `Escape` or a click outside closes the box. `⌘↵` or `Ctrl+Enter` sends. A refusal stays in the box, with your text. The page sends the move by its name, so the server refuses it for a task that left the status of the box. At 430 pixels or less, a row shows only `⋯`.
+
+On the selected row, `m` opens the box of the first move, `n` the note box, `f` shows the window and `p` opens the PR. No key acts while you type in a field. `Escape` with no box or menu open clears the selection. The page has no force; the old page has it.
+
 ## Bind and start
 
 - The server listens on `127.0.0.1` only, on one port.
@@ -69,7 +81,9 @@ Each transition has `name`, `from`, `to`, `restrict`, `trigger` (the name of an 
 
 ### `GET /api/tasks`
 
-One entry for each task, in the shape `acs list -o json` gives without `--full` — `labels` (a task's `name: value` map from `acs create`/`acs edit --label`) among them, which the page's own filter bar reads, and `emoji` beside it: the value of the task's own `emoji` label, when it is exactly one emoji, else a stable pick from a fixed list of about 80 by a hash of the task's own ID, so the same task always shows the same emoji and every project agrees on it. It has six more fields than the plain list view: `openable_links` (see [`GET /api/tasks/{id}`](#get-apitasksid)), `return_to` (the status a task returns to once its interrupt ends), `open_assumptions` (a count), `open_question` (the question, given only for a task in a decision interrupt), `question_sequence` (the sequence number of the `task.asked` event the task waits on, given for a task in an interrupt), and `column` (the status the picture draws this task's chip under: `status` itself, unless `return_to` names one, for a task that waits in an interrupt).
+One entry for each task, in the shape `acs list -o json` gives without `--full` — `labels` (a task's `name: value` map from `acs create`/`acs edit --label`) among them, which the page's own filter bar reads, and `emoji` beside it: the value of the task's own `emoji` label, when it is exactly one emoji, else a stable pick from a fixed list of about 80 by a hash of the task's own ID, so the same task always shows the same emoji and every project agrees on it. It has seven more fields than the plain list view: `moves` (see below), `openable_links` (see [`GET /api/tasks/{id}`](#get-apitasksid)), `return_to` (the status a task returns to once its interrupt ends), `open_assumptions` (a count), `open_question` (the question, given only for a task in a decision interrupt), `question_sequence` (the sequence number of the `task.asked` event the task waits on, given for a task in an interrupt), and `column` (the status the picture draws this task's chip under: `status` itself, unless `return_to` names one, for a task that waits in an interrupt).
+
+`moves` lists the moves out of the task's status whose `restrict` names the human, in the profile's order: `name`, `to` and `note_mandatory` (see [`GET /api/workflows`](#get-apiworkflows)). A move that a trigger fires is not in it. The validators do not run for this field, so `POST /api/tasks/{id}/move` can refuse a move that the field lists.
 
 ![Two chips: B-28's own emoji picked by a hash of its ID, B-29's own "emoji" label, 🚀, each on the chip's first line before its own ID, above the title with none.](img/dashboard-emoji-chips-light-1042.png)
 
@@ -316,7 +330,7 @@ A refusal from the engine gives status 409, with `{"error": "..."}`, the same te
 
 | Method and path | Body | Engine call |
 |---|---|---|
-| `POST /api/tasks/{id}/move` | `{"to", "note", "force"}` | `acs move` |
+| `POST /api/tasks/{id}/move` | `{"to", "transition", "note", "force"}` | `acs move` |
 | `POST /api/tasks/{id}/answer` | `{"text", "question"}` (`question` is optional: the `question_sequence` of the question that `text` answers) | `acs answer --question` |
 | `POST /api/tasks/{id}/ack` | `{"sequences"}` (a list of numbers. An empty list, or none, acknowledges each open assumption) | `acs ack` |
 | `POST /api/tasks/{id}/reject` | `{"sequence", "note"}` (the note is required) | `acs reject` |
@@ -324,5 +338,7 @@ A refusal from the engine gives status 409, with `{"error": "..."}`, the same te
 | `POST /api/tasks/{id}/priority` | `{"priority"}` (a number, or `null` to clear it) | `acs edit --priority` |
 
 An answer that names a `question` is refused when that question is not the open question of the task, and nothing is written. The status is 409, and the body is `{"error": "...", "question_closed": true}`. The error is `that question was already answered; the task now asks another`, or `that question was already answered` when the task waits on no question. A question whose answer is recorded and whose return is deferred is still open, so an answer that names it is accepted. An answer with no `question` answers the open question, whichever it is.
+
+`transition` is optional: the name of the one transition that the move can use. The server refuses it when that transition does not lead from the task's status to `to`, or when a trigger fires it. Without it, the server takes a transition that leads to `to`.
 
 A move that runs a check validator, or an action, does not answer until the check or the action stops. The request waits as long as the move itself takes.

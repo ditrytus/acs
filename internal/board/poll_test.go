@@ -477,3 +477,13 @@ exit 0`
 		t.Errorf("evidence = %q, want %q", res.Moved[0].Evidence, want)
 	}
 }
+
+func TestHumanCannotNameATriggeredTransition(t *testing.T) {
+	p := pollProject(t, "exit 1", "exit 1")
+	task := mustCreate(t, p, "work")
+
+	_, err := p.MoveTask(human, Move{ID: task.ID, To: "back", Transition: "review-to-back-on-reviewed"})
+	if err == nil || !strings.Contains(err.Error(), "fires by trigger") {
+		t.Fatalf("err = %v, want the refusal of a triggered transition", err)
+	}
+}

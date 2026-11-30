@@ -1,0 +1,104 @@
+Feature: the human acts on a task from its row in the new dashboard
+
+  Scenario: the actions stay on the selected row
+    Given tasks "First" and "Second" in proposed
+    And the new dashboard is open
+    When the human selects the row of "First"
+    And the human moves the pointer to the row of "Second"
+    Then the row of "First" shows its actions
+    And the row of "Second" shows its actions
+
+  Scenario: a move sends nothing before the human sends
+    Given a task "First" in proposed
+    And the new dashboard is open
+    When the human presses the move "accept-proposal" on the row of "First"
+    Then a box with a note field is open for that move
+    And "First" is in proposed
+
+  Scenario: a move goes with its note
+    Given a task "First" in proposed
+    And the new dashboard is open
+    When the human presses the move "accept-proposal" on the row of "First"
+    And the human types "watch the size" and sends
+    Then acs show says the task is in new with the note "watch the size"
+    And the row of "First" shows the status new
+
+  Scenario: a move that needs a note cannot be sent without one
+    Given a workflow whose move "send-back" needs a note
+    And a task "First" in review
+    And the new dashboard is open
+    When the human presses the move "send-back" on the row of "First"
+    Then the send button is off
+    When the human types "one finding"
+    Then the send button is on
+
+  Scenario: a note typed for one move does not show for another
+    Given tasks "First" and "Second" in proposed
+    And the new dashboard is open
+    When the human types "for the first" in the box of "accept-proposal" on "First" and closes it
+    And the human presses the move "accept-proposal" on the row of "Second"
+    Then the box is empty
+    When the human presses the move "accept-proposal" on the row of "First"
+    Then the box holds "for the first"
+
+  Scenario: a refused move keeps the text
+    Given a task "First" in new that is blocked by a task that is not done
+    And the new dashboard is open
+    When the human presses the move "start" on the row of "First", types "go" and sends
+    Then the box shows the refusal of the board
+    And the box holds "go"
+    And "First" is in new
+
+  Scenario: a note is written from the row
+    Given a task "First" in new
+    And the new dashboard is open
+    When the human writes the note "fresh" from the row of "First"
+    Then acs show says the task has the note "fresh"
+
+  Scenario: the menu lists every move and link
+    Given a task "First" in review with a PR link
+    And the new dashboard is open
+    When the human opens the menu of the row of "First"
+    Then the menu lists the moves of "First" under one heading and its links under another
+
+  Scenario: the keys act on the selected row
+    Given tasks "First" and "Second" in proposed
+    And the new dashboard is open
+    When the human presses the key for the next row twice
+    And the human presses the key for a note
+    Then the note box of "Second" is open
+    When the human types "n" in it
+    Then no other box opens
+
+  Scenario: the window button asks the server for the session's window
+    Given a task "First" whose developer session waits in its window, with a window the server can show
+    And the new dashboard is open
+    When the human presses the window button on the row of "First"
+    Then the page asked the server to show the developer's window of "First"
+
+  Scenario: a session with no recorded window has no window button
+    Given a task "First" whose developer session waits in its window, with no window the server can find
+    And the new dashboard is open
+    When the human selects the row of "First"
+    Then the row of "First" has no window button
+
+  Scenario: a selection dragged out of the box keeps it open
+    Given a task "First" in new
+    And the new dashboard is open
+    When the human types "fresh" in the note box of "First" and drags the selection out of it
+    Then the box holds "fresh"
+
+  Scenario: a note that is on its way is not sent again
+    Given a task "First" in new
+    And the new dashboard is open
+    And the server answers a note late
+    When the human sends the note "once" from "First", closes the box, opens it again and sends
+    Then the send button is off
+    When the server answers
+    Then the page sent one note
+
+  Scenario: the page goes quiet after a refusal leaves
+    Given a task "First" whose developer session waits in its window, with a window the server refuses to show
+    And the new dashboard is open with a clock that a step can move
+    When the human presses the window button on the row of "First"
+    Then the page shows the refusal "no such window" for a time and then does no more work
