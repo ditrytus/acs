@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/ditrytus/acs/internal/board"
+	"github.com/ditrytus/acs/internal/version"
 )
 
 // defaultPollInterval is how often [hub.loop] checks the log file's size
@@ -17,6 +18,11 @@ import (
 // second or less". A test lowers a hub's interval field so it does not
 // have to wait a full second for [hub.loop] to notice a change.
 const defaultPollInterval = time.Second
+
+// noPollEnv is the environment variable that switches off the periodic look
+// of a development build on a fixture project, so that a scenario can show
+// what the dashboard notices without it.
+const noPollEnv = "ACS_FIXTURE_NO_POLL"
 
 // keepAliveInterval is how often an idle [Server.handleStream] connection
 // writes a comment line, to keep it open through a proxy or a load
@@ -88,6 +94,7 @@ type hub struct {
 	sent int
 
 	interval time.Duration
+	noPoll   bool
 
 	// live is the recorded process of each live session of liveState. gone
 	// holds, for each of them that no longer runs, when the hub first saw
@@ -108,6 +115,7 @@ func newHub(p *board.Project) (*hub, error) {
 		proj: p, sources: sourceSigs(p), subs: map[chan []byte]struct{}{}, interval: defaultPollInterval,
 		gone: map[board.SessionProcess]time.Time{}, alive: map[board.SessionProcess]bool{},
 		processGone: (*board.Project).ProcessGone,
+		noPoll:      version.Build == version.Dev && p.Config.Fixture && os.Getenv(noPollEnv) == "1",
 	}
 	h.sessionsDir, h.sessionFiles = h.sessionSigs()
 	state, _, err := h.refresh()
@@ -299,13 +307,17 @@ func (h *hub) send(frame []byte) {
 // notices a log change with no HTTP request to trigger it, so an SSE
 // subscriber sees a CLI command's event with no read endpoint involved.
 func (h *hub) loop(ctx context.Context) {
-	ticker := time.NewTicker(h.interval)
-	defer ticker.Stop()
+	var look <-chan time.Time
+	if !h.noPoll {
+		ticker := time.NewTicker(h.interval)
+		defer ticker.Stop()
+		look = ticker.C
+	}
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case <-ticker.C:
+		case <-look:
 			h.tick()
 		}
 	}

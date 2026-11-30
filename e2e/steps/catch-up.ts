@@ -34,3 +34,16 @@ Then('the step ends at once', async ({ world }) => {
 Then('the page has drawn the last event of the board', async ({ world }) => {
   expect(await world.dashboard.drawnSequence()).toBeGreaterThanOrEqual(await world.project.lastSequence());
 });
+
+Given('the dashboard runs with its periodic look switched off', async ({ world }) => {
+  world.project.periodicLookOff = true;
+});
+
+Given('the dashboard runs with its periodic look switched off, and is open', async ({ world }) => {
+  world.project.periodicLookOff = true;
+  await world.dashboard.open(await world.dashboardUrl());
+});
+
+Then("the developer's session line names the tool {string}", async ({ world }, tool: string) => {
+  await world.dashboard.expectChipSessionText(world.current, new RegExp(`^developer · in ${tool} for \\d+s$`));
+});

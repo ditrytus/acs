@@ -24,3 +24,16 @@ Feature: the dashboard catches up with the board before a step acts
     And the dashboard has caught up with the board
     Then the page has asked for the list of tasks at most twice since the first note
     And the page has drawn the last event of the board
+
+  Scenario: the page shows a new task without the dashboard's periodic look
+    Given the dashboard runs with its periodic look switched off, and is open
+    When the human creates a task "Late" in new
+    Then the dashboard shows "Late" in new
+
+  @slow
+  Scenario: the page shows a session's tool use without the periodic look
+    Given the dashboard runs with its periodic look switched off
+    And a task "Busy" in in-development with a developer session that is alive
+    And the dashboard is open
+    When the developer's session reports that the tool "Read" starts
+    Then the developer's session line names the tool "Read"
