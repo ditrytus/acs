@@ -8,9 +8,9 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
-## PLACEHOLDER_VERSION (2026-11-29) — ACS-351: seven entries of the changelog get their Adopt line back
+## PLACEHOLDER_VERSION (2026-11-30) — ACS-351: eight entries of the changelog get their missing Adopt line
 
-Fixed: seven entries of this changelog lacked their Adopt line.
+Fixed: eight entries of this changelog lacked their Adopt line.
 
 Adopt: nothing.
 
