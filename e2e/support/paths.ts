@@ -11,6 +11,7 @@ export const supportDir = here;
 export const nextAcsBinary = join(repoRoot, 'bin', 'acs-next');
 export const nextAcsVersion = 'e2e-next-build';
 export const fakeOtlpBinary = join(repoRoot, 'bin', 'fake-otlp');
+export const e2eDir = join(here, '..');
 
 // exists reports whether there is a file or a directory at path.
 export async function exists(path: string): Promise<boolean> {

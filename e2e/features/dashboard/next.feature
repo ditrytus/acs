@@ -45,6 +45,7 @@ Feature: the new dashboard page, beside the old one
     When the dashboard starts again
     Then the new page says that it is live
 
+  @old-dashboard
   Scenario: the old page is still there
     Given a task "First" in new
     When the human opens the dashboard

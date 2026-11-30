@@ -1,3 +1,4 @@
+@old-dashboard
 Feature: The evidence of a failed dashboard scenario
   The trace of a failed scenario does not say whether the page and the server
   still answered. The suite keeps that, so that the failure can be explained.

@@ -2,6 +2,7 @@ import { test as base, createBdd } from 'playwright-bdd';
 import { DashboardPage, type Point } from './dashboard-page.ts';
 import { DependencyViewPage } from './dependency-view-page.ts';
 import { keepDashboardEvidence } from './evidence.ts';
+import type { Scenario } from './features.ts';
 import { FilterPage } from './filter-page.ts';
 import { GroupingPage } from './grouping-page.ts';
 import { NextPage } from './next-page.ts';
@@ -38,6 +39,10 @@ export interface World {
   later: (work: () => Promise<void>) => Promise<void>;
   // noted holds a value that a step keeps for a later step of its scenario.
   noted: Map<string, string>;
+  // scenarios are those of the feature files, and suiteList the
+  // "file › scenario" of each test that the suite runs.
+  scenarios?: Scenario[];
+  suiteList?: string[];
   // positions are the chips' places before a click.
   positions?: Map<string, Point>;
 }
