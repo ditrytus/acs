@@ -33,6 +33,13 @@ Feature: the new dashboard opens a task's detail beside the list
     Then the detail has not scrolled
     And the head of the detail is still in view
 
+  Scenario: a minute writes only the ages of the detail
+    Given a task "First" whose developer session gave a sign of life just now
+    And the new dashboard is open
+    And the human opens the detail of "First"
+    When a minute passes under the open detail
+    Then nothing of the detail but its ages was redrawn
+
   Scenario: the width is the human's, and a reload keeps it
     Given a task "First" in new
     And the new dashboard is open

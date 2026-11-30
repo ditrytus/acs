@@ -79,6 +79,29 @@ export class NextDetailPage {
     expect(await this.detail.evaluate((detail) => detail.scrollTop)).toBe(this.scrolledTo);
   }
 
+  // passMinute moves the clock of the page, which the scenario installed, and
+  // records each change of the detail that is not an age.
+  async passMinute(): Promise<void> {
+    await expect(this.detail.locator('.d-human, .d-body dl').first()).toBeVisible();
+    await expect(this.detail).toHaveAttribute('data-sequence', /\d/);
+    await this.detail.evaluate((detail) => {
+      const redrawn: string[] = [];
+      Object.assign(detail, { redrawn });
+      new MutationObserver((records) => {
+        for (const r of records) {
+          const element = r.target instanceof Element ? r.target : r.target.parentElement;
+          if (!element?.closest('.age')) redrawn.push(`${r.type} in ${element?.outerHTML}`);
+        }
+      }).observe(detail, { subtree: true, childList: true, attributes: true, characterData: true });
+    });
+    await this.page.clock.fastForward('01:00');
+    await expect(this.head.locator('.d-line').first().locator('.age')).toHaveText('1m');
+  }
+
+  async expectOnlyAgesRedrawn(): Promise<void> {
+    expect(await this.detail.evaluate((detail) => (detail as unknown as { redrawn: string[] }).redrawn)).toEqual([]);
+  }
+
   async expectHeadInView(): Promise<void> {
     const [head, detail] = [await this.head.boundingBox(), await this.detail.boundingBox()];
     expect(head!.y).toBeCloseTo(detail!.y, 0);

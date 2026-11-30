@@ -2,18 +2,16 @@ import { h, render } from "preact";
 import htm from "htm";
 import { installActions, RowActions } from "./actions.js";
 import { createColumn } from "./column.js";
+import { createDetail } from "./detail.js";
 import { createLoader } from "./load.js";
+import { Mark, signOf } from "./marks.js";
 import { needsOf } from "./needs.js";
-import { MARKS, rowView } from "./row.js";
+import { rowView } from "./row.js";
 
 const html = htm.bind(h);
 
 // How often the page draws the ages again, in milliseconds.
 const TICK = 1000;
-
-function Mark({ kind }) {
-  return html`<span class="mk ${kind}" title=${MARKS[kind].title}>${kind === "working" ? [html`<i />`, html`<i />`, html`<i />`] : null}</span>`;
-}
 
 // A value that can be empty is drawn as null: Preact writes an empty text node
 // again on every draw.
@@ -43,12 +41,7 @@ function Row({ task, now, hidden }) {
         ${session && html`<${Mark} kind=${session.kind} /><span class="sk-${session.kind}">${session.agent}</span>`}
       </div>
       <div key="sign" class="l2 sessline" data-cell="sign">
-        ${session && [
-          session.tool ? html`<span class="tool" title=${session.tool}>${session.tool}</span>` : null,
-          session.tool ? " · " : session.before || null,
-          html`<span class="age">${session.age}</span>`,
-          session.after || null,
-        ]}
+        ${session && signOf(session)}
       </div>
     </div>
     <${RowActions} task=${task} />
@@ -65,7 +58,9 @@ const live = document.getElementById("live-status");
 const list = document.getElementById("list");
 
 let shown = [];
-installActions(list, () => shown);
+let loaded = false;
+const detail = createDetail({ region: document.querySelector('[data-region="detail"]') });
+installActions(list, () => shown, { open: detail.open, escape: detail.close });
 
 const column = createColumn({
   column: document.getElementById("left"),
@@ -79,11 +74,15 @@ function draw(tasks = shown) {
   const now = Date.now();
   const visible = column.show(tasks, now);
   render(html`<${TaskList} tasks=${tasks} now=${now} visible=${visible} />`, list);
+  detail.show(tasks, now, loaded);
 }
 
 const load = createLoader({
   fetch,
-  draw,
+  draw: (tasks) => {
+    loaded = true;
+    draw(tasks);
+  },
   // A write of the same value is a change of the page too.
   mark: (sequence) => {
     if (live.dataset.sequence !== sequence) live.dataset.sequence = sequence;

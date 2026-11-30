@@ -58,13 +58,24 @@ function sessionOf(task, now) {
   const owners = live.filter((s) => s.agent === task.owner);
   const [best] = (owners.length ? owners : live).sort((a, b) => lastSign(b) - lastSign(a));
   if (!best) return null;
-  const kind = sessionKind(best, now);
+  return sessionLine(best, now);
+}
+
+// sessionLine returns what a line about session shows at the time now: its
+// agent, its kind, and the tool or the words around its age. The kind of a
+// session that is over is its state.
+export function sessionLine(session, now) {
+  if (OVER.has(session.state)) {
+    const age = formatAge(now - Date.parse(session.state_since));
+    return { agent: session.agent, kind: session.state, tool: "", before: `${session.state} · `, after: " ago", age };
+  }
+  const kind = sessionKind(session, now);
   // GET /api/tasks gives in_tool only while the tool runs. A session whose
   // process is gone, or that waits, says that instead.
-  const tool = (kind === "working" && best.in_tool) || "";
+  const tool = (kind === "working" && session.in_tool) || "";
   const { before = "", after = "" } = tool ? {} : MARKS[kind];
-  const since = tool ? Date.parse(best.in_tool_since) : lastSign(best);
-  return { agent: best.agent, kind, tool, before, after, age: formatAge(now - since) };
+  const since = tool ? Date.parse(session.in_tool_since) : lastSign(session);
+  return { agent: session.agent, kind, tool, before, after, age: formatAge(now - since) };
 }
 
 // A line that only draws: the fence of a code block, or a rule.

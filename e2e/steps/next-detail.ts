@@ -51,6 +51,14 @@ When('the human presses the move {string} in the detail', async ({ world }, move
   await world.nextDetail.pressMove(move);
 });
 
+When('a minute passes under the open detail', async ({ world }) => {
+  await world.nextDetail.passMinute();
+});
+
+Then('nothing of the detail but its ages was redrawn', async ({ world }) => {
+  await world.nextDetail.expectOnlyAgesRedrawn();
+});
+
 When('the human drags the edge of the detail to make it wider', async ({ world }) => {
   await world.nextDetail.dragWider();
 });
