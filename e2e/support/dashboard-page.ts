@@ -163,6 +163,12 @@ export class DashboardPage extends LivePage {
     await expect(this.chip(taskId).locator('.chip-session-text')).toHaveText([text]);
   }
 
+  // expectChipInTool checks that the one session line of a chip says that the
+  // developer is in tool.
+  async expectChipInTool(taskId: string, tool: string): Promise<void> {
+    await this.expectChipSessionText(taskId, new RegExp(`^developer · in ${tool} for \\d+s$`));
+  }
+
   // expectToolNameInView checks that the one session line of a chip shows the
   // whole name of the running tool.
   async expectToolNameInView(taskId: string, tool: string): Promise<void> {

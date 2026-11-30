@@ -141,7 +141,7 @@ func newHub(p *board.Project) (*hub, error) {
 // of each session file in it ([board.SessionIDFromRecordName]). The caller holds
 // h.mu, or h is not shared yet.
 func (h *hub) sessionSigs() (fileSig, map[string]fileSig) {
-	dir := filepath.Join(h.proj.Root, board.PromptDir, board.SessionRecordDir)
+	dir := board.SessionRecordsDir(h.proj.Root)
 	files := map[string]fileSig{}
 	entries, _ := os.ReadDir(dir)
 	for _, e := range entries {
@@ -158,7 +158,7 @@ func (h *hub) sessionSigs() (fileSig, map[string]fileSig) {
 func (h *hub) activityChanged() bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	dir := filepath.Join(h.proj.Root, board.PromptDir, board.SessionRecordDir)
+	dir := board.SessionRecordsDir(h.proj.Root)
 	if statSig(dir) == h.sessionsDir {
 		return false
 	}
@@ -316,18 +316,26 @@ func (h *hub) send(frame []byte) {
 // broadcasts one SSE frame for each event a refresh finds new. It is the only
 // thing that notices a log change with no HTTP request to trigger it, so an
 // SSE subscriber sees a CLI command's event with no read endpoint involved.
-// With no file watch, the interval alone drives it.
+// With no file watch, the interval alone drives it, also where the periodic
+// look is switched off.
 func (h *hub) loop(ctx context.Context) {
 	var look <-chan time.Time
-	if !h.noPoll {
+	startLooking := func() {
+		if look != nil {
+			return
+		}
 		ticker := time.NewTicker(h.interval)
-		defer ticker.Stop()
+		context.AfterFunc(ctx, ticker.Stop)
 		look = ticker.C
+	}
+	if !h.noPoll {
+		startLooking()
 	}
 	var changed <-chan struct{}
 	watch, err := h.newWatch(h.project())
 	if err != nil {
 		log.Printf("acs dashboard: warning: could not watch the files, looking once a second: %v", err)
+		startLooking()
 	} else {
 		defer watch.close()
 		changed = watch.changed
@@ -348,8 +356,8 @@ func (h *hub) loop(ctx context.Context) {
 			settled = nil
 		case <-look:
 		}
-		if watch != nil {
-			watch.watchSessions()
+		if watch != nil && !watch.watchSessions() {
+			startLooking()
 		}
 		h.tick()
 	}

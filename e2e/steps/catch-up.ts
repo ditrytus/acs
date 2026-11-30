@@ -44,6 +44,8 @@ Given('the dashboard runs with its periodic look switched off, and is open', asy
   await world.dashboard.open(await world.dashboardUrl());
 });
 
+// The step does not open the page again, so that the frame of the server and
+// not a new load brings the line.
 Then("the developer's session line names the tool {string}", async ({ world }, tool: string) => {
-  await world.dashboard.expectChipSessionText(world.current, new RegExp(`^developer · in ${tool} for \\d+s$`));
+  await world.dashboard.expectChipInTool(world.current, tool);
 });

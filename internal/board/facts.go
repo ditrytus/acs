@@ -3,7 +3,6 @@ package board
 import (
 	"encoding/json"
 	"os"
-	"path/filepath"
 	"slices"
 	"sync"
 	"time"
@@ -165,7 +164,7 @@ func (r *FactsReader) composed(role string, refs []profile.StatusRef, t *Task) (
 
 // sessionRecordNames returns the sessions that have a [SessionRecord] file.
 func (p *Project) sessionRecordNames() map[string]bool {
-	entries, _ := os.ReadDir(filepath.Join(p.Root, PromptDir, SessionRecordDir))
+	entries, _ := os.ReadDir(SessionRecordsDir(p.Root))
 	names := make(map[string]bool, len(entries))
 	for _, e := range entries {
 		if session, ok := SessionIDFromRecordName(e.Name()); ok {

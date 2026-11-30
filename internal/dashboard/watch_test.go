@@ -6,11 +6,13 @@ import (
 	"errors"
 	"log"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/ditrytus/acs/internal/board"
+	"github.com/ditrytus/acs/internal/version"
 )
 
 // watchedHub runs the loop of a hub whose tick is one hour, so that a frame
@@ -86,28 +88,70 @@ func TestHubSendsAFrameForAHeartbeatWithoutItsTick(t *testing.T) {
 	awaitFrame(t, ch, 200*time.Millisecond, "event: refresh")
 }
 
+// A heartbeat that makes the session record directory, and each one after
+// it, has its frame with no look and no log event to help.
 func TestHubWatchesTheSessionDirectoryThatIsMadeLater(t *testing.T) {
-	p, _, id := fixture(t)
-	actor := board.Actor{Name: "developer", Session: "first"}
-	ch := watchedHub(t, p)
+	cases := map[string]func(t *testing.T, root string){
+		"no prompt directory": func(t *testing.T, root string) {
+			removeAll(t, filepath.Join(root, board.PromptDir))
+		},
+		"a prompt directory with no session directory": func(t *testing.T, root string) {
+			removeAll(t, board.SessionRecordsDir(root))
+			if err := os.MkdirAll(filepath.Join(root, board.PromptDir), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		},
+	}
+	for name, prepare := range cases {
+		t.Run(name, func(t *testing.T) {
+			p, _, id := fixture(t)
+			prepare(t, p.Root)
+			ch := watchedHub(t, p)
 
-	if err := p.RecordToolUse(actor, id, "Bash"); err != nil {
+			beatTwice(t, p, id, ch)
+		})
+	}
+}
+
+func TestHubWatchesTheSessionDirectoryThatIsMadeAgain(t *testing.T) {
+	p, _, id := fixture(t)
+	if err := p.RecordToolUse(board.Actor{Name: "developer", Session: "earlier"}, id, "Bash"); err != nil {
 		t.Fatal(err)
 	}
-	// A log event brings the first tick that can find the new directory.
-	if err := p.NoteTask(human, id, "after the first heartbeat"); err != nil {
+	ch := watchedHub(t, p)
+	removeAll(t, board.SessionRecordsDir(p.Root))
+	awaitFrame(t, ch, 200*time.Millisecond, "event: refresh")
+	settle(ch)
+
+	beatTwice(t, p, id, ch)
+}
+
+func removeAll(t *testing.T, path string) {
+	t.Helper()
+	if err := os.RemoveAll(path); err != nil {
 		t.Fatal(err)
 	}
-	awaitFrame(t, ch, 200*time.Millisecond, "after the first heartbeat")
+}
+
+// settle waits for the looks that earlier writes caused, and drops their
+// frames.
+func settle(ch chan []byte) {
 	time.Sleep(100 * time.Millisecond)
 	for len(ch) > 0 {
 		<-ch
 	}
-	if err := p.RecordToolUse(actor, id, "Read"); err != nil {
-		t.Fatal(err)
-	}
+}
 
-	awaitFrame(t, ch, 200*time.Millisecond, "event: refresh")
+func beatTwice(t *testing.T, p *board.Project, id string, ch chan []byte) {
+	t.Helper()
+	actor := board.Actor{Name: "developer", Session: "beating"}
+	for _, tool := range []string{"Bash", "Read"} {
+		if err := p.RecordToolUse(actor, id, tool); err != nil {
+			t.Fatal(err)
+		}
+		awaitFrame(t, ch, 200*time.Millisecond, "event: refresh")
+		settle(ch)
+	}
 }
 
 func TestHubSeesALogThatIsReplaced(t *testing.T) {
@@ -137,25 +181,66 @@ func TestHubSeesALogThatIsReplaced(t *testing.T) {
 }
 
 func TestHubRunsOnItsTickWhenTheWatchCannotStart(t *testing.T) {
-	p, _, id := fixture(t)
-	h, err := newHub(p)
-	if err != nil {
-		t.Fatal(err)
-	}
-	h.interval = 20 * time.Millisecond
-	h.newWatch = func(*board.Project) (*fileWatch, error) { return nil, errors.New("no watches left") }
-	var logged bytes.Buffer
-	old := log.Writer()
-	log.SetOutput(&logged)
-	t.Cleanup(func() { log.SetOutput(old) })
-	ch := runHub(t, h)
+	for name, noPoll := range map[string]bool{"the look is on": false, "the look is switched off": true} {
+		t.Run(name, func(t *testing.T) {
+			p, _, id := fixture(t)
+			h, err := newHub(p)
+			if err != nil {
+				t.Fatal(err)
+			}
+			h.interval, h.noPoll = 20*time.Millisecond, noPoll
+			h.newWatch = func(*board.Project) (*fileWatch, error) { return nil, errors.New("no watches left") }
+			var logged bytes.Buffer
+			old := log.Writer()
+			log.SetOutput(&logged)
+			t.Cleanup(func() { log.SetOutput(old) })
+			ch := runHub(t, h)
 
-	if err := p.NoteTask(human, id, "seen by the tick"); err != nil {
-		t.Fatal(err)
-	}
+			if err := p.NoteTask(human, id, "seen by the tick"); err != nil {
+				t.Fatal(err)
+			}
 
-	awaitFrame(t, ch, 2*time.Second, "seen by the tick")
-	if got := strings.Count(logged.String(), "could not watch the files"); got != 1 {
-		t.Errorf("the failed watch was logged %d times, want 1: %q", got, logged.String())
+			awaitFrame(t, ch, 2*time.Second, "seen by the tick")
+			if got := strings.Count(logged.String(), "could not watch the files"); got != 1 {
+				t.Errorf("the failed watch was logged %d times, want 1: %q", got, logged.String())
+			}
+		})
+	}
+}
+
+// Only a development build on a fixture project can switch the periodic look
+// off, so that no variable stops the look of a live dashboard.
+func TestNewHubSwitchesThePeriodicLookOffOnlyForADevelopmentFixture(t *testing.T) {
+	cases := []struct {
+		name    string
+		build   string
+		fixture bool
+		value   string
+		want    bool
+	}{
+		{"a development build on a fixture", version.Dev, true, "1", true},
+		{"a release build", version.Release, true, "1", false},
+		{"a project that is not a fixture", version.Dev, false, "1", false},
+		{"no variable", version.Dev, true, "", false},
+		{"another value", version.Dev, true, "0", false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			p, _, _ := fixture(t)
+			old := version.Build
+			version.Build = c.build
+			t.Cleanup(func() { version.Build = old })
+			p.Config.Fixture = c.fixture
+			t.Setenv(noPollEnv, c.value)
+
+			h, err := newHub(p)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if h.noPoll != c.want {
+				t.Errorf("noPoll = %v, want %v", h.noPoll, c.want)
+			}
+		})
 	}
 }
