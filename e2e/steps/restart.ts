@@ -11,17 +11,20 @@ const noRestartWindow = 15_000;
 
 Given('the dashboard runs from its own copy of the binary, and is open', async ({ world, $test }) => {
   $test.setTimeout(2 * restartTimeout);
-  const url = await world.project.startRestartingDashboard();
+  const url = await world.project.startOwnDashboard();
   world.noted.set('dashboard url', url);
   await world.dashboard.open(url);
   await world.dependencyView.switchTo('workflows');
 });
 
-Given('the dashboard runs from its own copy of the binary, told not to restart', async ({ world, $test }) => {
-  $test.setTimeout(2 * noRestartWindow);
-  const url = await world.project.startOwnDashboard();
+Given('the dashboard runs from its own copy of the binary, told not to restart', async ({ world }) => {
+  const url = await world.project.startOwnDashboard('--no-reexec');
+  const version = await world.project.dashboardVersion(url);
+  // The last step compares with this version, so it must be the version of a
+  // dashboard that answers, from the build before the replacement.
+  expect(['not answering', nextAcsVersion]).not.toContain(version);
   world.noted.set('dashboard url', url);
-  world.noted.set('dashboard version', await world.project.dashboardVersion(url));
+  world.noted.set('dashboard version', version);
 });
 
 When('that copy of the binary is replaced by another build', async ({ world }) => {
@@ -43,8 +46,9 @@ Then('the page shows the board again without a reload by the human', async ({ wo
   await world.dashboard.expectTaskInStatusOf(id, 'draft', 'delivery', restartTimeout);
 });
 
-// Nothing marks a restart that does not happen, so the step lets the time of
-// one pass first. A restart is not undone, so one look at the end finds it.
+// No event shows that a restart did not occur. Thus the step first waits longer
+// than a restart takes. The new build stays after a restart, so one read of the
+// version at the end is sufficient.
 Then('the dashboard still runs from the old build', async ({ world }) => {
   await sleep(noRestartWindow);
   const version = await world.project.dashboardVersion(world.noted.get('dashboard url')!);
