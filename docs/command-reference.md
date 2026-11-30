@@ -575,7 +575,8 @@ acs move ID STATUS [--note TEXT] [--force]
 Moves a task to `STATUS`, by resolving the one transition, among those
 from its current status with no `on:`, whose `restrict` admits the
 caller. `--note` records a note with the move. `--force`, human only,
-skips every validator and action. See
+skips the conditions and the checks of the move. The actions of the
+transition run, and an action that fails refuses the move. See
 [Transitions](concepts.md#transitions).
 
 ```
