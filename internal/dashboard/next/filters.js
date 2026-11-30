@@ -41,8 +41,8 @@ const FACETS = [
 const named = (filter) => (Array.isArray(filter) ? filter : filter.not);
 const ticked = (filter, value) => !filter || (Array.isArray(filter) ? filter.includes(value) : !filter.not.includes(value));
 
-// statusPlaces returns, for each status of tasks, its first place in the
-// workflow of one of them.
+// statusPlaces returns the place of each status that a task has: its lowest
+// position in the workflows of the tasks that have it.
 function statusPlaces(tasks, workflows) {
   const byName = new Map(workflows.map((w) => [w.name, w.statuses.map((s) => s.name)]));
   const places = new Map();
@@ -121,7 +121,8 @@ export function parseObject(text) {
   }
 }
 
-// parseFilters returns the filters that text holds, without what is no filter.
+// parseFilters returns the filters that text holds as JSON. It leaves out each
+// entry that does not have the form of a filter.
 export const parseFilters = (text) => Object.fromEntries(Object.entries(parseObject(text)).filter(([, f]) => isFilter(f)));
 
 // isColumnKey tells whether the key event hides or shows the column: "[" typed
