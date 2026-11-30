@@ -364,6 +364,12 @@ export class Project {
     return this.recordHook('stop', 'Stop', agent, task, 0);
   }
 
+  // recordTurnFailure sends the hook of a turn of the session of agent on a
+  // task that an API error ends.
+  recordTurnFailure(agent: string, task: string): Promise<void> {
+    return this.recordHook('stop-failure', 'StopFailure', agent, task, 0, { error: 'unknown', last_assistant_message: 'API Error: 400 refused' });
+  }
+
   // recordWaiting sends the hook of a session of agent on a task that waits
   // for a human in its own window.
   recordWaiting(agent: string, task: string): Promise<void> {
@@ -403,8 +409,8 @@ export class Project {
 
   // recordTurnStart sends the hook of a turn that the session of agent on a
   // task starts with the text prompt.
-  recordTurnStart(agent: string, task: string, prompt: string, exported: Record<string, string> = {}): Promise<void> {
-    return this.recordHook('turn-start', 'UserPromptSubmit', agent, task, 0, { prompt }, exported);
+  recordTurnStart(agent: string, task: string, prompt: string, exported: Record<string, string> = {}, turn?: string): Promise<void> {
+    return this.recordHook('turn-start', 'UserPromptSubmit', agent, task, 0, { prompt, prompt_id: turn }, exported);
   }
 
   // confirmWake waits for a message that is typed into a cmux tab, and then
