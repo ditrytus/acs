@@ -12,6 +12,12 @@ changed.
 
 Fixed: a session that waited for input when its process died no longer shows under Needs you as waiting in its window; the row says that its process is gone.
 
+## PLACEHOLDER_VERSION (2026-11-30) — ACS-294: the dashboard watches the files
+
+Changed: the dashboard notices a change of the log or of a session at once, not at its next one-second look.
+
+Adopt: nothing.
+
 ## PLACEHOLDER_VERSION (2026-11-30) — ACS-356: the coordinator's root rules except a move that a full limit refuses
 
 Changed: the coordinator's root rules no longer ask it to show the human a move that a full limit refused.

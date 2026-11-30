@@ -137,6 +137,9 @@ export interface TaskShown {
 // development build of acs as the human.
 export class Project {
   private dashboardProcess?: ChildProcess;
+  // periodicLookOff makes each dashboard that starts later notice a change by
+  // the file events alone.
+  periodicLookOff = false;
   private processes: ChildProcess[] = [];
   private output = '';
   private cmux?: { bin: string; state: string; log: string };
@@ -682,6 +685,7 @@ export class Project {
   // opens a real window.
   private async spawnDashboard(binary: string, ...flags: string[]): Promise<string> {
     const env = this.env();
+    if (this.periodicLookOff) env.ACS_FIXTURE_NO_POLL = '1';
     const child = spawn(binary, ['-C', this.dir, 'dashboard', ...flags], {
       env: { ...env, PATH: `${join(supportDir, 'fake-opener')}:${env.PATH}`, FAKE_OPEN_LOG: this.openLog },
       stdio: ['ignore', 'pipe', 'pipe'],

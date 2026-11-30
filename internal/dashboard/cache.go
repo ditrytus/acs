@@ -10,13 +10,24 @@ import (
 	"time"
 
 	"github.com/ditrytus/acs/internal/board"
+	"github.com/ditrytus/acs/internal/version"
 )
 
 // defaultPollInterval is how often [hub.loop] checks the log file's size
-// and modification time, the design's own bound: "at an interval of 1
-// second or less". A test lowers a hub's interval field so it does not
-// have to wait a full second for [hub.loop] to notice a change.
+// and modification time with no file event to prompt it, the design's own
+// bound: "at an interval of 1 second or less". A test lowers a hub's
+// interval field so it does not have to wait a full second for [hub.loop]
+// to notice a change.
 const defaultPollInterval = time.Second
+
+// settleDelay is how long [hub.loop] waits after a file event before it
+// looks, so that the events of one write cost one look.
+const settleDelay = 20 * time.Millisecond
+
+// noPollEnv is the environment variable that switches off the periodic look
+// of a development build on a fixture project, so that a scenario can show
+// what the dashboard notices without it.
+const noPollEnv = "ACS_FIXTURE_NO_POLL"
 
 // keepAliveInterval is how often an idle [Server.handleStream] connection
 // writes a comment line, to keep it open through a proxy or a load
@@ -88,6 +99,10 @@ type hub struct {
 	sent int
 
 	interval time.Duration
+	noPoll   bool
+
+	// newWatch is [newFileWatch], so that a test can make the watch fail.
+	newWatch func(p *board.Project) (*fileWatch, error)
 
 	// live is the recorded process of each live session of liveState. gone
 	// holds, for each of them that no longer runs, when the hub first saw
@@ -108,6 +123,8 @@ func newHub(p *board.Project) (*hub, error) {
 		proj: p, sources: sourceSigs(p), subs: map[chan []byte]struct{}{}, interval: defaultPollInterval,
 		gone: map[board.SessionProcess]time.Time{}, alive: map[board.SessionProcess]bool{},
 		processGone: (*board.Project).ProcessGone,
+		newWatch:    newFileWatch,
+		noPoll:      version.Build == version.Dev && p.Config.Fixture && os.Getenv(noPollEnv) == "1",
 	}
 	h.sessionsDir, h.sessionFiles = h.sessionSigs()
 	state, _, err := h.refresh()
@@ -124,7 +141,7 @@ func newHub(p *board.Project) (*hub, error) {
 // of each session file in it ([board.SessionIDFromRecordName]). The caller holds
 // h.mu, or h is not shared yet.
 func (h *hub) sessionSigs() (fileSig, map[string]fileSig) {
-	dir := filepath.Join(h.proj.Root, board.PromptDir, board.SessionRecordDir)
+	dir := board.SessionRecordsDir(h.proj.Root)
 	files := map[string]fileSig{}
 	entries, _ := os.ReadDir(dir)
 	for _, e := range entries {
@@ -141,7 +158,7 @@ func (h *hub) sessionSigs() (fileSig, map[string]fileSig) {
 func (h *hub) activityChanged() bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	dir := filepath.Join(h.proj.Root, board.PromptDir, board.SessionRecordDir)
+	dir := board.SessionRecordsDir(h.proj.Root)
 	if statSig(dir) == h.sessionsDir {
 		return false
 	}
@@ -294,20 +311,55 @@ func (h *hub) send(frame []byte) {
 	}
 }
 
-// loop refreshes h at its interval until ctx is canceled, broadcasting one
-// SSE frame for each event the refresh finds new. It is the only thing that
-// notices a log change with no HTTP request to trigger it, so an SSE
-// subscriber sees a CLI command's event with no read endpoint involved.
+// loop refreshes h when the system reports that the log or a session record
+// changed, and at its interval in any case, until ctx is canceled. It
+// broadcasts one SSE frame for each event a refresh finds new. It is the only
+// thing that notices a log change with no HTTP request to trigger it, so an
+// SSE subscriber sees a CLI command's event with no read endpoint involved.
+// With no file watch, the interval alone drives it, also where the periodic
+// look is switched off.
 func (h *hub) loop(ctx context.Context) {
-	ticker := time.NewTicker(h.interval)
-	defer ticker.Stop()
+	var look <-chan time.Time
+	startLooking := func() {
+		if look != nil {
+			return
+		}
+		ticker := time.NewTicker(h.interval)
+		context.AfterFunc(ctx, ticker.Stop)
+		look = ticker.C
+	}
+	if !h.noPoll {
+		startLooking()
+	}
+	var changed <-chan struct{}
+	watch, err := h.newWatch(h.project())
+	if err != nil {
+		log.Printf("acs dashboard: warning: could not watch the files, looking once a second: %v", err)
+		startLooking()
+	} else {
+		defer watch.close()
+		changed = watch.changed
+		// For a change made before the watch started.
+		h.tick()
+	}
+	var settled <-chan time.Time
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case <-ticker.C:
-			h.tick()
+		case <-changed:
+			if settled == nil {
+				settled = time.After(settleDelay)
+			}
+			continue
+		case <-settled:
+			settled = nil
+		case <-look:
 		}
+		if watch != nil && !watch.watchSessions() {
+			startLooking()
+		}
+		h.tick()
 	}
 }
 
