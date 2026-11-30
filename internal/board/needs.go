@@ -15,8 +15,9 @@ const excerptMaxLines = 8
 
 // needsAndAsked returns the tasks of "Needs you" in state s: needs holds each
 // task whose current status a human owns, by priority, and asked holds each
-// task with an open question. A question whose return is deferred has its
-// answer, so it is not open here.
+// task whose question waits for an answer. A task with a deferred return has
+// its answer, so asked does not hold it, although [Project.AnswerTask] still
+// accepts an answer to its question.
 func (p *Project) needsAndAsked(s *State) (needs, asked []*Task) {
 	for _, id := range s.Order {
 		t := s.Tasks[id]
@@ -32,8 +33,8 @@ func (p *Project) needsAndAsked(s *State) (needs, asked []*Task) {
 }
 
 // needsYou returns the "Needs you" section of the board: one block for each
-// task whose current status a human owns, and the open questions of tasks
-// in a decision interrupt. The blocks are by priority, none last, then by
+// task whose current status a human owns, and the questions that wait for an
+// answer. The blocks are by priority, none last, then by
 // ID: priority can matter for a review or a rollout, not only a proposal.
 func (p *Project) needsYou(s *State) string {
 	var b strings.Builder

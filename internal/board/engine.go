@@ -1236,7 +1236,7 @@ func checkQuestion(t *Task, question int) error {
 // When ans.Question is given and is not the open question of the task, the
 // answer is refused with [ErrQuestionClosed] and nothing is written. A
 // question whose answer is recorded and whose return is deferred is still
-// open.
+// open here, although the views of "Needs you" do not list it.
 func (p *Project) AnswerTask(a Actor, ans Answer) (*Task, error) {
 	id, text, question := ans.ID, ans.Text, ans.Question
 	s, err := p.State()

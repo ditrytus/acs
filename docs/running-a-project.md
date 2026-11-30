@@ -51,11 +51,12 @@ Review the PR and merge it. Then accept the task, or send it back with a note.
 - review-to-in-progress: `acs move T-2 in-progress --note "..."`
 ```
 
-Below the per-task blocks, "Needs you" also lists open questions (from
-`acs ask`) and open assumptions (from `acs assume`), each with the
+Below the per-task blocks, "Needs you" also lists questions that wait for
+an answer (from `acs ask`) and open assumptions (from `acs assume`), each with the
 command that clears it, and an "Unwatched" line for any agent type with
 `watch: true` and no live `acs wait` right now — see
-[Watching](agents.md#watching).
+[Watching](agents.md#watching). A question with a recorded answer is not
+in the list, also when a full limit defers the return of its task.
 
 ## `acs wait`
 

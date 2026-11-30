@@ -357,7 +357,7 @@ A refusal from the engine gives status 409, with `{"error": "..."}`, the same te
 | `POST /api/tasks/{id}/note` | `{"text"}` | `acs note` |
 | `POST /api/tasks/{id}/priority` | `{"priority"}` (a number, or `null` to clear it) | `acs edit --priority` |
 
-An answer that names a `question` is refused when that question is not the open question of the task, and nothing is written. The status is 409, and the body is `{"error": "...", "question_closed": true}`. The error is `that question was already answered; the task now asks another`, or `that question was already answered` when the task waits on no question. A question whose answer is recorded and whose return is deferred is still open, so an answer that names it is accepted. An answer with no `question` answers the open question, whichever it is.
+An answer that names a `question` is refused when that question is not the open question of the task, and nothing is written. The status is 409, and the body is `{"error": "...", "question_closed": true}`. The error is `that question was already answered; the task now asks another`, or `that question was already answered` when the task waits on no question. A question whose answer is recorded and whose return is deferred is still open for this endpoint, so an answer that names it is accepted. The page and the read endpoints do not list that question, because it has an answer. An answer with no `question` answers the open question, whichever it is.
 
 `transition` is optional: the name of the one transition that the move can use. The server refuses it when that transition does not lead from the task's status to `to`, or when a trigger fires it. Without it, the server takes a transition that leads to `to`.
 

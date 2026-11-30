@@ -648,9 +648,10 @@ sequence number of the event that asked it, as [`acs show`](#acs-show)
 prints it in the history. The answer is refused, and nothing is written,
 when that question is not the open question of the task: for example, a
 different actor answered it, and the task now asks another. A question
-whose answer is recorded and whose return is deferred is still open, so an
-answer that names it is accepted. Without the flag, the command answers the
-open question.
+whose answer is recorded and whose return is deferred is still open for
+this command, so an answer that names it is accepted. "Needs you" and the
+dashboard do not list that question, because it has an answer. Without the
+flag, the command answers the open question.
 
 ```
 $ acs answer DEMO-1 --question 5 "text, it is easier to debug"
