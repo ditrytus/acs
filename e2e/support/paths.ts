@@ -1,3 +1,4 @@
+import { access } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -10,3 +11,8 @@ export const supportDir = here;
 export const nextAcsBinary = join(repoRoot, 'bin', 'acs-next');
 export const nextAcsVersion = 'e2e-next-build';
 export const fakeOtlpBinary = join(repoRoot, 'bin', 'fake-otlp');
+
+// exists reports whether there is a file or a directory at path.
+export async function exists(path: string): Promise<boolean> {
+  return access(path).then(() => true, () => false);
+}

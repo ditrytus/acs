@@ -29,13 +29,22 @@ var ErrLiveBoard = errors.New("a development build refuses to write to a board t
 //
 // [Project.transact] and [Project.transactTimeout] call checkLiveBoard
 // before they take the log's lock, so a read, which never reaches either,
-// is unaffected.
+// is unaffected. The cleanup of stale records that `acs check` does follows
+// the same guard ([Project.KeepsStaleRecords]).
 func (p *Project) checkLiveBoard() error {
 	if version.Build == version.Release || p.Config.Fixture || os.Getenv(allowLiveBoardEnv) == "1" {
 		return nil
 	}
 	return fmt.Errorf(`%w: %s; add "fixture: true" to it, or set %s=1 for this one command`,
 		ErrLiveBoard, filepath.Join(p.Root, ConfigFile), allowLiveBoardEnv)
+}
+
+// KeepsStaleRecords reports whether [Project.PruneWaitRecords] and
+// [Project.PruneSessionRecords] leave each stale record in place: the case
+// of a development build on a board that is not a fixture, the same case in
+// which a write to the log is refused.
+func (p *Project) KeepsStaleRecords() bool {
+	return p.checkLiveBoard() != nil
 }
 
 // fixtureNowEnv is the environment variable that sets the time of the events

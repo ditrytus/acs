@@ -32,6 +32,14 @@ Feature: Session lines
     When the developer session's process is killed
     Then the developer's session line says that its process is gone
 
+  @slow
+  Scenario: a session that waited when its process died is not shown as waiting in its window
+    Given a task "Busy" in in-development with a developer session that is alive and waits for a permission
+    And the dashboard is open
+    When the developer session's process is killed
+    Then the Needs you row of "Busy" says that the session's process is gone
+    And the Needs you row of "Busy" has no button to jump to a window
+
   Scenario: a tool that runs shows on the session's line
     Given a task "Busy" in in-development with a developer session that has started a turn and not stopped
     When the developer's session reports that the tool "Bash" starts

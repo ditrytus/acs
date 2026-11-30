@@ -163,6 +163,12 @@ export class DashboardPage extends LivePage {
     await expect(this.chip(taskId).locator('.chip-session-text')).toHaveText([text]);
   }
 
+  // expectChipInTool checks that the one session line of a chip says that the
+  // developer is in tool.
+  async expectChipInTool(taskId: string, tool: string): Promise<void> {
+    await this.expectChipSessionText(taskId, new RegExp(`^developer · in ${tool} for \\d+s$`));
+  }
+
   // expectToolNameInView checks that the one session line of a chip shows the
   // whole name of the running tool.
   async expectToolNameInView(taskId: string, tool: string): Promise<void> {
@@ -305,6 +311,21 @@ export class DashboardPage extends LivePage {
 
   async pressKey(key: string): Promise<void> {
     await this.page.keyboard.press(key);
+  }
+
+  private needsYouWaitingItem(taskId: string): Locator {
+    return this.page.locator('#needs-you-content .waiting-item', {
+      has: this.page.locator('.needs-task-link', { hasText: new RegExp(`${taskId} `) }),
+    });
+  }
+
+  async expectWaitingRowText(taskId: string, text: string): Promise<void> {
+    await expect(this.needsYouWaitingItem(taskId)).toContainText(text);
+  }
+
+  async expectWaitingRowWithoutFocusButton(taskId: string): Promise<void> {
+    await expect(this.needsYouWaitingItem(taskId)).toHaveCount(1);
+    await expect(this.needsYouWaitingItem(taskId).getByRole('button', { name: 'jump to window' })).toHaveCount(0);
   }
 
   private needsYouTaskItem(taskId: string): Locator {

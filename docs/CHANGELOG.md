@@ -14,6 +14,20 @@ Added: the page at `/next/` has a left column of filters with counts.
 
 Adopt: restart the dashboard.
 
+## PLACEHOLDER_VERSION (2026-11-29) — ACS-324: a development build's check leaves the stale records of a live board
+
+Fixed: a development build's `acs check` no longer removes stale wait and session records from a board that is not a fixture; it names them and leaves them.
+
+## PLACEHOLDER_VERSION (2026-11-29) — ACS-325: Needs you says that a waiting session's process is gone
+
+Fixed: a session that waited for input when its process died no longer shows under Needs you as waiting in its window; the row says that its process is gone.
+
+## PLACEHOLDER_VERSION (2026-11-30) — ACS-294: the dashboard watches the files
+
+Changed: the dashboard notices a change of the log or of a session at once, not at its next one-second look.
+
+Adopt: nothing.
+
 ## PLACEHOLDER_VERSION (2026-11-30) — ACS-356: the coordinator's root rules except a move that a full limit refuses
 
 Changed: the coordinator's root rules no longer ask it to show the human a move that a full limit refused.
