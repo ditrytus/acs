@@ -37,12 +37,14 @@ Then('nothing was redrawn outside the row of {string}', async ({ world }, title:
   await world.next.expectRedrawnOnly(world.tasks.get(title)!);
 });
 
+const minutesAgo = (minutes: number): string => new Date(Date.now() - minutes * 60_000).toISOString();
+
 // developerSession makes a task of the delivery workflow in development whose
 // developer session started a turn. With ago, the whole of it happened that
 // many minutes ago; else each part has its own time, so that the sign of life is
 // that of the last one.
 async function developerSession(world: World, title: string, ago = 0): Promise<void> {
-  const time = ago ? new Date(Date.now() - ago * 60_000).toISOString() : undefined;
+  const time = ago ? minutesAgo(ago) : undefined;
   const acs = (...args: string[]) => (time ? world.project.acsAt(time, ...args) : world.project.acs(...args));
   const { stdout } = await acs('create', '--title', title, '--type', 'feature');
   const id = stdout.split(/\s+/)[0];
@@ -76,6 +78,45 @@ Given('a task {string} whose developer session is in a turn and gave no sign of 
 Given('a task {string} whose developer session waits in its window', async ({ world }, title: string) => {
   await developerSession(world, title);
   await world.project.recordWaiting('developer', world.current);
+});
+
+Given('a task {string} whose developer session started the tool {string} just now', async ({ world }, title: string, tool: string) => {
+  await developerSession(world, title);
+  await world.project.recordToolStart('developer', world.current, tool);
+});
+
+Given('a task {string} whose developer session started the tool {string} ten minutes ago', async ({ world }, title: string, tool: string) => {
+  await developerSession(world, title, 10);
+  await world.project.recordToolStart('developer', world.current, tool, { ACS_FIXTURE_NOW: minutesAgo(10) });
+});
+
+Given('a task {string} whose developer session runs the tool {string}', async ({ world }, title: string, tool: string) => {
+  await developerSession(world, title);
+  await world.project.recordToolStart('developer', world.current, tool);
+});
+
+When('the tool of that session ends', async ({ world }) => {
+  await world.project.recordToolUse('developer', world.current, 'Bash');
+});
+
+Then('the row of {string} marks its session as working', async ({ world }, title: string) => {
+  await world.next.expectMark(world.tasks.get(title)!, 'working');
+});
+
+Then('the row of {string} names {string} with the time it has run', async ({ world }, title: string, tool: string) => {
+  await world.next.expectSessionLine(world.tasks.get(title)!, new RegExp(`^${tool} · \\d+s$`));
+});
+
+Then('the row of {string} names {string} with {string}', async ({ world }, title: string, tool: string, age: string) => {
+  await world.next.expectSessionLine(world.tasks.get(title)!, `${tool} · ${age}`);
+});
+
+Then("the row of {string} shows the age of the session's last sign of life", async ({ world }, title: string) => {
+  await world.next.expectSessionLine(world.tasks.get(title)!, /^\d+s ago$/);
+});
+
+Then('nothing was redrawn outside the session of {string}', async ({ world }, title: string) => {
+  await world.next.expectRedrawnOnlySession(world.tasks.get(title)!);
 });
 
 Given('a task with a very long title and a very long note', async ({ world }) => {

@@ -123,8 +123,24 @@ export class NextPage extends LivePage {
   }
 
   async expectSession(taskId: string, kind: string, line: string | RegExp): Promise<void> {
+    await this.expectMark(taskId, kind);
+    await this.expectSessionLine(taskId, line);
+  }
+
+  async expectMark(taskId: string, kind: string): Promise<void> {
     await expect(this.row(taskId).locator(`.s-sess .mk.${kind}`)).toBeVisible();
+  }
+
+  async expectSessionLine(taskId: string, line: string | RegExp): Promise<void> {
     await expect(this.row(taskId).locator('.s-sess .sessline')).toHaveText(line);
+  }
+
+  // expectRedrawnOnlySession checks that each change since noteRows is in the
+  // session of the task: its column, or its mark in a narrow list.
+  async expectRedrawnOnlySession(taskId: string): Promise<void> {
+    const redrawn = await this.page.evaluate(() => window.before!.redrawn);
+    expect([...new Set(redrawn.rows)]).toEqual([taskId]);
+    expect(redrawn.cells.filter((cell) => !['mark', 'session', 'sign'].includes(cell))).toEqual([]);
   }
 
   async expectEqualHeights(): Promise<void> {
