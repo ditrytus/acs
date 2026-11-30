@@ -18,6 +18,8 @@ Adopt: restart `acs otel`.
 
 Changed: the pre-push hook runs lint and the unit tests, not the end-to-end suite.
 
+Adopt: nothing.
+
 ## PLACEHOLDER_VERSION (2026-11-30) — ACS-364: the end-to-end suite skips the scenarios of the old dashboard
 
 Changed: the end-to-end suite no longer runs the scenarios of the old dashboard.
