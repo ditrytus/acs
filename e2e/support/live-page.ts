@@ -40,6 +40,29 @@ export class LivePage {
     return Number(await this.page.locator('#live-status').getAttribute('data-sequence'));
   }
 
+  // streamState is what the page says about its stream and how far it has
+  // drawn, or that it gave no answer within limit milliseconds. A page that
+  // cannot be asked gives the reason.
+  async streamState(limit: number): Promise<string> {
+    let timer: NodeJS.Timeout | undefined;
+    const silent = new Promise<string>((resolve) => {
+      timer = setTimeout(() => resolve(`no answer in ${limit} ms`), limit);
+    });
+    const answer = this.page
+      .locator('#live-status')
+      .evaluateAll(([status]) => {
+        if (!status) return 'no live status';
+        const { state, sequence } = (status as HTMLElement).dataset;
+        return `stream ${state}, drawn to event ${sequence}`;
+      })
+      .catch((err: Error) => `cannot be asked: ${err.message}`);
+    try {
+      return await Promise.race([answer, silent]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   // expectLive waits for the event stream, so that a change made after the
   // page opened reaches it.
   async expectLive(timeout?: number): Promise<void> {

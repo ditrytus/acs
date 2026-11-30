@@ -73,12 +73,15 @@ export const test = base.extend<{ world: World }>({
       noted: new Map(),
     };
     await use(world);
-    // Before the dashboard stops: afterwards the page says that it lost it.
-    if (project.dashboardStarted && testInfo.status !== testInfo.expectedStatus) {
-      await keepDashboardEvidence(testInfo, page, project);
+    try {
+      // Before the dashboard stops: afterwards the page says that it lost it.
+      if (project.dashboardStarted && testInfo.status !== testInfo.expectedStatus) {
+        await keepDashboardEvidence(testInfo, world.dashboard, project);
+      }
+    } finally {
+      await world.dashboard.dispose();
+      await project.dispose();
     }
-    await world.dashboard.dispose();
-    await project.dispose();
   },
 });
 
