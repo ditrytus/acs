@@ -11,6 +11,23 @@ Given('the new dashboard is open', async ({ world }) => {
   await world.next.noteRows();
 });
 
+When('the dashboard stops', async ({ world }) => {
+  await world.stopDashboard();
+});
+
+When('the dashboard starts again', async ({ world }) => {
+  await world.startDashboardAgain();
+});
+
+Then('the new page says that its connection is lost', async ({ world }) => {
+  await world.next.expectState('lost');
+});
+
+// The browser waits some seconds before it connects again.
+Then('the new page says that it is live', async ({ world }) => {
+  await world.next.expectLive(10_000);
+});
+
 When('the server starts to list the tasks newest first', async ({ world }) => {
   await world.next.serveNewestFirst();
 });

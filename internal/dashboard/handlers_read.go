@@ -262,7 +262,9 @@ func (s *Server) handleNeedsYou(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, newNeedsYouView(s.hub.project().NeedsYouView(st), newLinker(s.hub.project(), st)))
+	v := s.hub.project().NeedsYouView(st)
+	s.hub.markGoneWaiting(v.Waiting)
+	writeJSON(w, http.StatusOK, newNeedsYouView(v, newLinker(s.hub.project(), st)))
 }
 
 // handleStream serves `GET /api/stream`: one server-sent event per new log

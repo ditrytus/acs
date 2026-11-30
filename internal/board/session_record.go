@@ -26,6 +26,11 @@ func SessionIDFromRecordName(name string) (session string, ok bool) {
 	return strings.CutSuffix(name, sessionRecordSuffix)
 }
 
+// SessionRecordsDir returns [SessionRecordDir] of the project at root.
+func SessionRecordsDir(root string) string {
+	return filepath.Join(root, PromptDir, SessionRecordDir)
+}
+
 // A SessionRecord is what a session's SessionStart hook writes about
 // itself while its environment (ACS_BOARD, ACS_AGENT, and ACS_TASK if it
 // runs on a task) is present, so that a later hook of the same session,
@@ -57,7 +62,7 @@ type SessionRecord struct {
 // sessionRecordPath returns the file that records session under root, an
 // existing project's own root.
 func sessionRecordPath(root, session string) string {
-	return filepath.Join(root, PromptDir, SessionRecordDir, session+sessionRecordSuffix)
+	return filepath.Join(SessionRecordsDir(root), session+sessionRecordSuffix)
 }
 
 // readSessionRecord returns the [SessionRecord] stored under root for
@@ -115,7 +120,7 @@ func (p *Project) writeSessionRecord(a Actor, task string) error {
 	if a.Session == "" {
 		return nil
 	}
-	dir := filepath.Join(p.Root, PromptDir, SessionRecordDir)
+	dir := SessionRecordsDir(p.Root)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
@@ -156,7 +161,7 @@ func (p *Project) removeSessionRecord(session string) error {
 // way [Project.PruneWaitRecords] does for its own records, for `acs check`
 // to report them the same way.
 func (p *Project) PruneSessionRecords(s *State) ([]string, error) {
-	dir := filepath.Join(p.Root, PromptDir, SessionRecordDir)
+	dir := SessionRecordsDir(p.Root)
 	entries, err := os.ReadDir(dir)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil

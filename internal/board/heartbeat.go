@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"path/filepath"
 	"time"
 )
 
@@ -40,7 +39,7 @@ func (p *Project) writeHeartbeat(a Actor, task string, set func(*SessionRecord, 
 	if a.Session == "" {
 		return nil
 	}
-	dir := filepath.Join(p.Root, PromptDir, SessionRecordDir)
+	dir := SessionRecordsDir(p.Root)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}

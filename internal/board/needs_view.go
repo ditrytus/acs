@@ -34,6 +34,13 @@ type WaitingView struct {
 	// Waits is the [SessionWaiting.Waits] of the report, empty for a report
 	// with no kind.
 	Waits string `json:"waits,omitempty"`
+	// ProcessGone is true when the recorded process of the session that
+	// waits no longer runs. [Project.NeedsYouView] leaves it false; the
+	// dashboard sets it from its own marks of Process.
+	ProcessGone bool `json:"process_gone,omitempty"`
+	// Process is the harness process that the session that waits recorded
+	// at its start.
+	Process SessionProcess `json:"-"`
 }
 
 // An UnwatchedView is one watching agent type with no wait armed now: see
@@ -109,6 +116,7 @@ func (p *Project) NeedsYouView(s *State) NeedsYouView {
 			v.Waiting = append(v.Waiting, WaitingView{
 				ID: t.ID, Title: t.Title, Emoji: TaskEmoji(t.ID, t.Labels), Agent: t.WaitingAgent,
 				Since: t.WaitingSince, Message: t.WaitingMessage, Waits: t.WaitingWords,
+				Process: processOfSession(t, t.WaitingSession),
 			})
 		}
 	}
@@ -171,6 +179,20 @@ func (p *Project) NeedsYouView(s *State) NeedsYouView {
 	}
 
 	return v
+}
+
+// processOfSession returns the recorded process of the session of t with
+// the ID session, and the zero [SessionProcess] when t has none.
+func processOfSession(t *Task, session string) SessionProcess {
+	if session == "" {
+		return SessionProcess{}
+	}
+	for _, v := range sessionViews(t) {
+		if v.SessionID == session {
+			return v.Process
+		}
+	}
+	return SessionProcess{}
 }
 
 // humanMoves returns the [TransitionView]s of the moves a human can make by
