@@ -106,18 +106,29 @@ export class GroupingPage {
   }
 
   private async find(title: string, parent: string | null): Promise<DrawnBox> {
-    const where = async () => {
-      const boxes = await this.boxes();
-      return boxes.filter((b) => b.title === title && (parent === null ? b.parent === '' : b.parent === parent));
-    };
+    let found: DrawnBox[] = [];
     await expect
-      .poll(async () => (await where()).length, { message: `exactly one box titled "${title}"${parent === null ? ' at the top level' : ' inside that box'}`, timeout: 5000 })
+      .poll(
+        async () => {
+          found = (await this.boxes()).filter((b) => b.title === title && b.parent === (parent ?? ''));
+          return found.length;
+        },
+        { message: `exactly one box titled "${title}"${parent === null ? ' at the top level' : ' inside that box'}`, timeout: 5000 },
+      )
       .toBe(1);
-    return (await where())[0];
+    return found[0];
   }
 
-  private async expectHolds(drawn: DrawnBox, taskIds: string[], directly: boolean): Promise<void> {
-    await this.expectSnapshot(({ boxes, chips }) => {
+  // expectHolds retries until one snapshot shows the box with the chips of the
+  // tasks in it, and also finds nothing wrong with the same snapshot.
+  private async expectHolds(
+    drawn: DrawnBox,
+    taskIds: string[],
+    directly: boolean,
+    also: (box: DrawnBox, snapshot: Snapshot) => string = () => '',
+  ): Promise<void> {
+    await this.expectSnapshot((snapshot) => {
+      const { boxes, chips } = snapshot;
       const box = boxes.find((b) => b.id === drawn.id);
       if (!box) return `the box "${drawn.title}" is not drawn`;
       const children = boxes.filter((b) => b.parent === box.id);
@@ -127,7 +138,7 @@ export class GroupingPage {
         if (!this.inside(rect, box)) return `the box "${box.title}" does not hold the chip of ${id}`;
         if (directly && children.some((child) => this.inside(rect, child))) return `the chip of ${id} is in a box inside "${box.title}"`;
       }
-      return '';
+      return also(box, snapshot);
     });
   }
 
@@ -262,25 +273,18 @@ export class GroupingPage {
   }
 
   async expectTopBoxHasChipsOnly(title: string, taskIds: string[]): Promise<void> {
-    const box = await this.find(title, null);
-    await this.expectHolds(box, taskIds, false);
-    const held = await this.page.locator('#dependency-graph .chip[data-chip-id]').evaluateAll(
-      (els, rect) =>
-        els
-          .filter((el) => {
-            const r = el.getBoundingClientRect();
-            return r.x >= rect.x && r.y >= rect.y && r.x + r.width <= rect.x + rect.width && r.y + r.height <= rect.y + rect.height;
-          })
-          .map((el) => (el as HTMLElement).dataset.chipId!),
-      { x: box.x - slack, y: box.y - slack, width: box.width + 2 * slack, height: box.height + 2 * slack },
-    );
-    expect(held.sort()).toEqual([...taskIds].sort());
+    const drawn = await this.find(title, null);
+    await this.expectHolds(drawn, taskIds, false, (box, { chips }) => {
+      const others = Object.keys(chips).filter((id) => !taskIds.includes(id) && this.inside(chips[id], box));
+      return others.length > 0 ? `the box "${title}" also holds the chips of ${others.join(', ')}` : '';
+    });
   }
 
   async expectTopBoxHasNoBox(title: string, taskIds: string[]): Promise<void> {
-    const box = await this.find(title, null);
-    await this.expectHolds(box, taskIds, false);
-    expect((await this.boxes()).filter((b) => b.parent === box.id)).toHaveLength(0);
+    const drawn = await this.find(title, null);
+    await this.expectHolds(drawn, taskIds, false, (box, { boxes }) =>
+      boxes.some((b) => b.parent === box.id) ? `the box "${title}" has a box inside` : '',
+    );
   }
 
   async expectInnerBoxHolds(outerId: string, title: string, taskIds: string[]): Promise<void> {
