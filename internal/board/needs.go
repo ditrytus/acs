@@ -34,8 +34,8 @@ func (p *Project) needsAndAsked(s *State) (needs, asked []*Task) {
 
 // needsYou returns the "Needs you" section of the board: one block for each
 // task whose current status a human owns, and the questions that wait for an
-// answer. The blocks are by priority, none last, then by
-// ID: priority can matter for a review or a rollout, not only a proposal.
+// answer. The blocks are by priority, none last, then by ID: priority can
+// matter for a review or a rollout, not only a proposal.
 func (p *Project) needsYou(s *State) string {
 	var b strings.Builder
 	b.WriteString("## Needs you\n\n")

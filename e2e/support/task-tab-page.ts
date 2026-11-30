@@ -198,7 +198,7 @@ export class TaskTabPage {
   // task, and the absence means something.
   async expectNoAnswerBox(taskId: string): Promise<void> {
     await expect(this.tab.locator('.task-head .task-id')).toContainText(taskId);
-    await expect(this.tab.locator('.answer-row')).toHaveCount(0);
+    await this.expectNoAnswerRow();
   }
 
   async expectReturnWaits(reason: string): Promise<void> {

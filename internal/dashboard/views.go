@@ -456,8 +456,8 @@ func taskColumn(status, returnTo string) string {
 // openQuestion returns the question of the [board.TaskAsked] event that
 // last moved t into a decision interrupt. It returns "" if t does not wait
 // there now, or if the question has its answer and the return of t is
-// deferred ([board.Task.Deferred]). It reads t's own folded events directly, since a task's question is
-// not otherwise part of [board.TaskView].
+// deferred ([board.Task.Deferred]). It reads t's own folded events directly,
+// since a task's question is not otherwise part of [board.TaskView].
 func openQuestion(t *board.Task) string {
 	if t.ReturnTo == "" || t.Deferred != nil {
 		return ""

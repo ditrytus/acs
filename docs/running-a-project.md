@@ -52,9 +52,9 @@ Review the PR and merge it. Then accept the task, or send it back with a note.
 ```
 
 Below the per-task blocks, "Needs you" also lists questions that wait for
-an answer (from `acs ask`) and open assumptions (from `acs assume`), each with the
-command that clears it, and an "Unwatched" line for any agent type with
-`watch: true` and no live `acs wait` right now — see
+an answer (from `acs ask`) and open assumptions (from `acs assume`), each
+with the command that clears it, and an "Unwatched" line for any agent
+type with `watch: true` and no live `acs wait` right now — see
 [Watching](agents.md#watching). A question with a recorded answer is not
 in the list, also when a full limit defers the return of its task.
 

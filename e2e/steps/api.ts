@@ -1,6 +1,7 @@
 import { expect } from '@playwright/test';
 import { Given, When, Then } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
+import { heldReason } from './limits.ts';
 
 interface Answer {
   full: boolean;
@@ -45,7 +46,7 @@ Then('{string} has no open question', async ({ world }, title: string) => {
 });
 
 Then('{string} carries the reason its return waits', async ({ world }, title: string) => {
-  expect(listed(world, title).return_deferred).toBe('returns to in-development when the limit in-flight frees');
+  expect(listed(world, title).return_deferred).toBe(heldReason);
 });
 
 When('a note is added to {string}', async ({ world }, title: string) => {
