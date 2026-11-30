@@ -555,8 +555,9 @@ async function loadBoard(signal) {
 // settleAnswers decides what stays of an answer box whose question is no
 // longer open: a box with the focus or unsent text stays as answered
 // elsewhere, and the text of any other is forgotten. It reads the task list,
-// which holds the question of each interrupt kind that has an answer box. A
-// question whose return is deferred has its answer, so it is not open.
+// which holds the question of each interrupt kind that has an answer box.
+// When the return of a task is deferred, its question has an answer, so it is
+// not open.
 //
 // A box whose answer is in flight waits for the response: the board can show
 // the question closed by that same answer before the response arrives.

@@ -15,9 +15,9 @@ const excerptMaxLines = 8
 
 // needsAndAsked returns the tasks of "Needs you" in state s: needs holds each
 // task whose current status a human owns, by priority, and asked holds each
-// task whose question waits for an answer. A task with a deferred return has
-// its answer, so asked does not hold it, although [Project.AnswerTask] still
-// accepts an answer to its question.
+// task whose question waits for an answer. A task in a decision interrupt
+// whose return is deferred has an answer to its question, so asked does not
+// hold it, although [Project.AnswerTask] still accepts a second answer.
 func (p *Project) needsAndAsked(s *State) (needs, asked []*Task) {
 	for _, id := range s.Order {
 		t := s.Tasks[id]
