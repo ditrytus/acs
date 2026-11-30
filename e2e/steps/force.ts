@@ -1,9 +1,10 @@
-import { access, mkdir, writeFile } from 'node:fs/promises';
+import { access } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect } from '@playwright/test';
 import { Given, When, Then } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
-import { outcomeOf, type CliOutcome } from '../support/project.ts';
+import type { CliOutcome } from '../support/project.ts';
+import { writeScript } from './settings.ts';
 
 const outcomes = new WeakMap<World, CliOutcome>();
 
@@ -13,9 +14,7 @@ const marker = 'action-ran';
 // sendBackWith gives the send-back of the delivery workflow the action
 // "notify", which runs script, and the validators of validate.
 async function sendBackWith(world: World, script: string, validate = ''): Promise<void> {
-  const dir = join(world.project.dir, 'actions');
-  await mkdir(dir, { recursive: true });
-  await writeFile(join(dir, 'notify.sh'), script);
+  await writeScript(world, 'actions/notify.sh', script);
   await world.project.replaceInProfile(
     'send-back:  {from: review, to: in-development, restrict: human}',
     `send-back:  {from: review, to: in-development, restrict: human, ${validate}actions: [notify]}`,
@@ -39,14 +38,7 @@ Given('a task {string} in new that is blocked by a task that is not done', async
 });
 
 When('the human forces {string} to development', async ({ world }, title: string) => {
-  outcomes.set(world, await outcomeOf(world.project.acs('move', world.tasks.get(title)!, 'in-development', '--force')));
-});
-
-Then('{string} is in development, moved by the human with force', async ({ world }, title: string) => {
-  const id = world.tasks.get(title)!;
-  expect((await world.project.show(id)).status).toBe('in-development');
-  const moves = (await world.project.summaries(id)).filter((line) => line.includes('→ in-development'));
-  expect(moves.at(-1)).toMatch(/ human moved .*\(forced\)/);
+  outcomes.set(world, await world.project.acsOutcome('move', world.tasks.get(title)!, 'in-development', '--force'));
 });
 
 Then('the action of "send-back" ran', async ({ world }) => {

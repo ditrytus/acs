@@ -7,7 +7,7 @@ Feature: a forced move skips the checks and runs the actions
     Given a workflow whose move "send-back" has a check that fails and an action
     And a task "First" in review
     When the human forces "First" to development
-    Then "First" is in development, moved by the human with force
+    Then acs show says the task is in in-development, moved by human with force
     And the action of "send-back" ran
     And the check of "send-back" did not run
 

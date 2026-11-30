@@ -8,7 +8,7 @@ import { servedProject } from '../support/project.ts';
 import { checkOutcome } from './check.ts';
 import { promptOutcome } from './prompt.ts';
 
-async function writeScript(world: World, path: string, text: string): Promise<void> {
+export async function writeScript(world: World, path: string, text: string): Promise<void> {
   const file = join(world.project.dir, path);
   await mkdir(join(file, '..'), { recursive: true });
   await writeFile(file, text);

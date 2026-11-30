@@ -70,8 +70,8 @@ func (p *Project) actionKnown(name string) bool {
 }
 
 // knownActions returns the names that [Project.actionKnown] is true of, in
-// their order. A forced move runs these: it passes a feature that the engine
-// does not do at this time.
+// their order. A forced move runs only these, so it goes past an action that
+// the engine does not do at this time.
 func (p *Project) knownActions(names []string) []string {
 	return slices.DeleteFunc(slices.Clone(names), func(name string) bool { return !p.actionKnown(name) })
 }

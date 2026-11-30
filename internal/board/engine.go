@@ -329,8 +329,9 @@ type Move struct {
 // human, the event records an override. Each validator must find no
 // problem, except the work-in-progress limit, which never refuses a
 // human's move. Only a human can set m.Force. It skips the validators, which
-// are the conditions and the checks of the move, and the features that the
-// engine does not do at this time. The actions of the transition still run.
+// are the conditions and the checks of the move. It also goes past each
+// feature that the engine does not do at this time. The actions of the
+// transition still run.
 //
 // MoveTask runs each check validator's command, then each action, before it
 // takes the log lock, so a long check or action does not stop other agents

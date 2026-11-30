@@ -166,9 +166,9 @@ func TestWaitWithAfterReturnsImmediatelyWhenAMatchAlreadyExists(t *testing.T) {
 	}
 	before := s.Events[len(s.Events)-1].Seq() - 1 // the sequence just before the coordinator's note
 
-	// The longest poll that Wait accepts: a wait that sleeps one before it
-	// reads takes longer than half of it, and a loaded machine does not need
-	// that long to read the log.
+	// The longest poll that Wait accepts. A wait that sleeps one poll before
+	// its first read takes longer than half a poll. A loaded machine reads the
+	// log in less than that.
 	const poll = defaultWaitPoll
 	start := time.Now()
 	res, err := p.Wait(developer, WaitOptions{After: before, AfterSet: true, Poll: poll})
