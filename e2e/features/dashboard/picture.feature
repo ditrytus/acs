@@ -1,3 +1,4 @@
+@old-dashboard
 Feature: The picture
   The dashboard draws every workflow of the project as a layered graph with
   a task as a chip in its status box, live over one event stream.

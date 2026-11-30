@@ -1,3 +1,4 @@
+@old-dashboard
 Feature: The dependency view
   The board as one graph of what blocks what, left to right as a timeline,
   with the workflow and status inside the chip. It is the view a fresh

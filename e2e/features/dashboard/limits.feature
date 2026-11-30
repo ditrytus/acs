@@ -1,3 +1,4 @@
+@old-dashboard
 Feature: how full a limit is
   The header shows one pill for each named limit of the profile.
 

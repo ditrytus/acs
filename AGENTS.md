@@ -17,6 +17,9 @@ This repository is `acs`, the CLI of the Agent Coordination System. Read `README
 - A step speaks the language of the board: "the human moves "x" to new on the dashboard". A `.feature` file has no CSS selector, no flag and no file path. Selectors are in the page objects, and commands are in the steps.
 - Each scenario has its own fixture project and, if it needs one, its own dashboard on its own port. Scenarios run in parallel, and a development build never writes to another board.
 - A change to behavior comes with its scenario.
+- The scenarios marked `@old-dashboard` are frozen: nobody runs, updates or adds one. The suite makes no test for them. `ACS_E2E_OLD_DASHBOARD=1` drops that filter.
+- A change to the old page (`internal/dashboard/static/`) is a fix only, and comes without a scenario. A change to the dashboard's server comes with a Go test, or with a scenario of the new page.
+- A new scenario of the dashboard is a scenario of the new page.
 - The suite must run in less than two minutes on the machine of the owner, because the pre-push hook runs it.
 
 ## Skills to load

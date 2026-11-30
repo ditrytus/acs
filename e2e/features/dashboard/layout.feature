@@ -1,3 +1,4 @@
+@old-dashboard
 Feature: Two panes
   The graph and the right column sit side by side between the header and
   the event bar. Each scrolls on its own, and the page itself does not.
