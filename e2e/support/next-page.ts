@@ -24,6 +24,12 @@ export class NextPage extends LivePage {
     await this.goTo(new URL('next/', url));
   }
 
+  // expectConnection checks what the page says about its event stream. The
+  // browser waits some seconds before it connects again.
+  async expectConnection(state: 'live' | 'lost'): Promise<void> {
+    await expect(this.page.locator('#live-status')).toHaveText(state, { timeout: 10000 });
+  }
+
   // serveNewestFirst makes each later list of tasks reach the page in the
   // opposite order. The board itself never changes the order of its tasks.
   async serveNewestFirst(): Promise<void> {

@@ -28,6 +28,23 @@ Feature: the new dashboard page, beside the old one
     Then the list shows "Late"
     And the rows that were there are the same elements as before
 
+  Scenario: the new page catches up after a lost connection
+    Given a task "First" in new
+    And the new dashboard is open
+    When the dashboard stops
+    And the human creates a task "Late" in new
+    And the dashboard starts again
+    Then the list shows "Late"
+    And the rows that were there are the same elements as before
+
+  Scenario: the new page says when its connection is lost and when it is back
+    Given a task "First" in new
+    And the new dashboard is open
+    When the dashboard stops
+    Then the new page says that its connection is lost
+    When the dashboard starts again
+    Then the new page says that it is live
+
   Scenario: the old page is still there
     Given a task "First" in new
     When the human opens the dashboard

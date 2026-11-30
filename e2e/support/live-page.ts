@@ -7,6 +7,8 @@ export class LivePage {
   openedAt?: number;
   // readsHeld says that a step holds the reads of the tasks.
   protected readsHeld = false;
+  // serverStopped says that no server answers the page.
+  serverStopped = false;
 
   constructor(
     protected readonly page: Page,
@@ -20,10 +22,10 @@ export class LivePage {
   }
 
   // waitForBoard returns once the page has drawn the last event of the board.
-  // With no page open, or with its reads of the tasks held, there is nothing to
-  // wait for.
+  // With no page open, with its reads of the tasks held, or with its server
+  // stopped, there is nothing to wait for.
   async waitForBoard(): Promise<void> {
-    if (this.openedAt === undefined || this.readsHeld) return;
+    if (this.openedAt === undefined || this.readsHeld || this.serverStopped) return;
     const last = await this.lastSequence();
     const status = this.page.locator('#live-status');
     await expect
