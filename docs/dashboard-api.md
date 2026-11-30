@@ -42,21 +42,21 @@ On the selected row, `m` opens the box of the first move, `n` the note box, `f` 
 
 ### The filters of the new page
 
-The column has one block for each of these properties of a task: Stage, Status, Owner, Sessions, Waits for, Initiative, Type and Workflow. Each value of a block has a tick and a count. The count of a value is the number of tasks that have the value and that the filters of all the other blocks keep. A block lists a value that has such a task, and a value that its filter names.
+The column has one block for each of these properties of a task: Stage, Status, Owner, Sessions, Waits for, Initiative, Type and Workflow. Each value of a block has a tick and a count. The count of a value is the number of tasks that have the value and that the filters of all the other blocks keep. A block lists a value if its count is more than zero, or if you ticked or unticked that value before and the block still stores it.
 
 - Stage is `active`, `to do`, `frozen` or `done`.
-- Sessions has the kinds of the session marks, and `no session`.
-- Waits for is `other tasks` for a task that is not done and has a blocker that is not done. For each other task, it is `nothing`.
+- Sessions is `working now`, `waits in its window`, `not known`, `starting`, `idle`, `process gone` or `no session`.
+- Waits for is `nothing` or `other tasks`. It is `other tasks` for a task that is not done and has a blocker that is not done.
 - `—` in Initiative is a task with no initiative. In Owner, it is a task that is done or has no owner.
 - Every value starts ticked. Untick a value to hide its tasks. A task can have more than one value in a block, such as two sessions. It shows while one of these values is ticked.
-- `only`, shown on a value under the pointer, keeps that value alone.
-- `all`, in the header of a block with a filter, ticks every value of the block. `show everything`, at the top of the column, does this for every block.
-- A click on the header of a block folds or opens it. Type and Workflow start folded.
-- The button in the header, or the key `[` typed outside a field, hides and shows the column.
+- `only`, shown on a value under the pointer or with the keyboard focus, keeps that value alone.
+- `all`, in the header of a block with a filter, ticks every value of the block. `show everything` shows at the top of the column when a block has a filter, and does this for every block.
+- A click on the header of a block folds or opens it. Type and Workflow start folded. A folded block with a filter shows `filtered`.
+- The button in the header, or the key `[` typed outside a field without Ctrl, Cmd or Alt, hides and shows the column.
 
 If you untick values and do not use `only`, the filter is a list of values to hide. A value that appears later then shows. After `only`, it is a list of values to keep, so a new value stays hidden. The browser keeps the filters, the folded blocks and the state of the column. If the browser refuses its storage, the page works and keeps nothing.
 
-The statuses are in the order of their workflows, and the stages and session marks are in a fixed order. In the other blocks, the value with the largest count is first and `—` is last. The column reads `GET /api/workflows` for the order of the statuses.
+The statuses are in the order of their workflows. Stage, Sessions and Waits for have a fixed order, as listed above. Owner, Initiative, Type and Workflow put the largest count first, equal counts by name, and `—` last. The column reads `GET /api/workflows` for the order of the statuses.
 
 ## Bind and start
 

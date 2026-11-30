@@ -73,7 +73,8 @@ function Block({ block, folded, fold, change }) {
 export function createColumn({ column, button, count, onChange }) {
   const state = restore();
   let workflows = [];
-  // The statuses of workflows that the page has asked the server for.
+  // Each pair of workflow and status for which the page already asked for the
+  // workflows.
   const asked = new Set();
 
   function set(changes) {
