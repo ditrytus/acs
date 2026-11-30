@@ -125,7 +125,7 @@ Then('the box holds {string}', async ({ world }, text: string) => {
 Then('the box shows the refusal of the board', async ({ world }) => {
   const refused = await world.project.acsOutcome('move', world.current, 'in-development');
   expect(refused.code).not.toBe(0);
-  await world.next.expectRefusal(refused.stderr.replace(/^acs:\s*/, '').trim().split('\n')[0]);
+  await world.next.expectRefusal(refused.stderr.replace(/^acs[^:]*:\s*/, '').trim().split('\n')[0]);
 });
 
 Then('acs show says the task has the note {string}', async ({ world }, note: string) => {

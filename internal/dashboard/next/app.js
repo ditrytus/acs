@@ -1,5 +1,6 @@
 import { h, render } from "preact";
 import htm from "htm";
+import { installActions, RowActions } from "./actions.js";
 import { createLoader } from "./load.js";
 import { MARKS, rowView } from "./row.js";
 
@@ -39,6 +40,7 @@ function Row({ task, now }) {
         ${session && [session.before || null, html`<span class="age">${session.age}</span>`, session.after || null]}
       </div>
     </div>
+    <${RowActions} task=${task} />
   </li>`;
 }
 
@@ -52,6 +54,7 @@ const live = document.getElementById("live-status");
 const list = document.getElementById("list");
 
 let shown = [];
+installActions(list, () => shown);
 
 function draw(tasks = shown) {
   shown = tasks;

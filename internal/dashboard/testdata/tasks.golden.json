@@ -26,7 +26,18 @@
       "<parser-id>"
     ],
     "emoji": "🐙",
-    "column": "new"
+    "column": "new",
+    "moves": [
+      {
+        "name": "start",
+        "to": "in-progress"
+      },
+      {
+        "name": "drop",
+        "to": "dropped",
+        "note_mandatory": true
+      }
+    ]
   },
   {
     "id": "<parser-id>",
@@ -63,7 +74,18 @@
       }
     ],
     "open_assumptions": 1,
-    "column": "review"
+    "column": "review",
+    "moves": [
+      {
+        "name": "accept",
+        "to": "done"
+      },
+      {
+        "name": "send-back",
+        "to": "in-progress",
+        "note_mandatory": true
+      }
+    ]
   },
   {
     "id": "D-4",

@@ -124,6 +124,7 @@ func (s *Server) newTaskListItem(st *board.State, t *board.Task, filters []board
 		QuestionSequence: t.AskSequence(),
 		Column:           taskColumn(v.Status, t.ReturnTo),
 		OpenableLinks:    openableLinks(t.Links),
+		Moves:            humanMoves(s.hub.project().Profile.Workflows[t.Workflow], t.Status),
 	}, shown, err
 }
 

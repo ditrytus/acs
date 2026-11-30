@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -289,6 +290,39 @@ type taskListItem struct {
 
 	// OpenableLinks is [openableLinks] of the task's links.
 	OpenableLinks []string `json:"openable_links,omitempty"`
+
+	// Moves is [humanMoves] of the task's status.
+	Moves []moveView `json:"moves,omitempty"`
+}
+
+// A moveView is one move of a task for the human, in the list answer.
+type moveView struct {
+	Name string `json:"name"`
+	To   string `json:"to"`
+	// NoteMandatory is [transitionView.NoteMandatory].
+	NoteMandatory bool `json:"note_mandatory,omitempty"`
+}
+
+// humanMoves returns the transitions of w out of status whose restrict names
+// the human, in the profile's order. A move can still be refused: the answer
+// does not run the validators.
+func humanMoves(w *profile.Workflow, status string) []moveView {
+	if w == nil {
+		return nil
+	}
+	mandatory := noteMandatoryTransitions(w)
+	var moves []moveView
+	for _, tr := range w.From(status) {
+		if tr.On != "" || !slices.Contains(tr.Restrict, profile.ActorHuman) {
+			continue
+		}
+		name := tr.Name
+		if name == "" {
+			name = tr.To
+		}
+		moves = append(moves, moveView{Name: name, To: tr.To, NoteMandatory: mandatory[tr.Name]})
+	}
+	return moves
 }
 
 // A taskChanges is the response of `GET /api/tasks?since=N`. Full says that

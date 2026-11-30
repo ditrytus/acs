@@ -1,0 +1,335 @@
+// What the human can do on a task from its row: the overlay of actions, the box
+// of a move's note or of a note alone, the menu, the selection and the keys. The
+// server says which moves there are and which of them need a note.
+
+import { h, render } from "preact";
+import htm from "htm";
+import { createDrafts, draftKey } from "./drafts.js";
+
+const html = htm.bind(h);
+
+// The moves that a row has room for. The menu lists every move.
+const ON_ROW = 2;
+
+const OVER = new Set(["closed", "ended"]);
+
+// How long a refusal with no box of its own stays on the page, in milliseconds.
+const NOTICE_FOR = 6000;
+
+const isWeb = (url) => /^https?:\/\//i.test(url || "");
+
+// The sessions whose window the server can show, the status owner's first.
+const windows = (task) =>
+  (task.sessions || [])
+    .filter((s) => s.can_focus && !OVER.has(s.state))
+    .sort((a, b) => (b.agent === task.owner) - (a.agent === task.owner));
+
+// RowActions is the overlay of one row.
+export function RowActions({ task }) {
+  const [session] = windows(task);
+  const pr = task.links?.pr;
+  return html`<div key="actions" class="s-act" data-cell="actions">
+    ${(task.moves || []).slice(0, ON_ROW).map(
+      (m) => html`<button key=${`move:${m.name}`} type="button" class="mv" data-act="move" data-move=${m.name} title=${`Move to ${m.to}; you can add a note`}>→ ${m.name}</button>`,
+    )}
+    <button key="note" type="button" class="mv ghost" data-act="note" title="Write a note on this task (n)">✎ note</button>
+    <span key="sep" class="vsep" />
+    ${session && html`<button key="window" type="button" class="nav" data-act="window" title=${`Go to the ${session.agent} session's window (f)`}>⧉ window</button>`}
+    ${isWeb(pr) && html`<a key="pr" class="nav" data-act="pr" href=${pr} target="_blank" rel="noopener noreferrer" title=${`${pr} (p)`}>↗ PR</a>`}
+    <button key="more" type="button" class="nav" data-act="more" title="Every move and link" aria-label="Every move and link">⋯</button>
+  </div>`;
+}
+
+const drafts = createDrafts({
+  getItem: (key) => localStorage.getItem(key),
+  setItem: (key, value) => localStorage.setItem(key, value),
+});
+
+let list;
+let tasks = () => [];
+let layer;
+let box = null;
+let menu = null;
+let notice = "";
+let noticeTimer;
+
+const taskOf = (id) => tasks().find((t) => t.id === id);
+
+async function post(path, body) {
+  const res = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (res.ok) return;
+  const answer = await res.json().catch(() => ({}));
+  throw new Error(answer.error || `${path}: ${res.status}`);
+}
+
+function say(text) {
+  clearTimeout(noticeTimer);
+  notice = text;
+  noticeTimer = setTimeout(() => say(""), text ? NOTICE_FOR : 0);
+  draw();
+}
+
+const tell = (promise) => promise.catch((err) => say(err.message));
+
+function focusWindow(task) {
+  const [session] = windows(task);
+  if (session) tell(post("/api/sessions/focus", { task: task.id, agent: session.agent }));
+}
+
+// openLink opens a link of task: a web page in a new tab, and a file through the
+// server, which the page cannot open itself.
+function openLink(task, kind) {
+  if (task.openable_links?.includes(kind)) tell(post(`/api/tasks/${encodeURIComponent(task.id)}/open`, { kind }));
+  else if (isWeb(task.links?.[kind])) window.open(task.links[kind], "_blank", "noopener,noreferrer");
+}
+
+// openBox opens the box of a move of task, or with no move that of a note, under
+// the rectangle of what the human pressed.
+function openBox(task, move, anchor) {
+  const key = draftKey(task.id, move?.name);
+  box = { key, task: task.id, move, from: task.status, text: drafts.get(key), error: "", sending: false };
+  menu = null;
+  draw();
+  const el = layer.querySelector(".act-box");
+  place(el, anchor.right - el.offsetWidth, anchor.bottom + 6, anchor.top - 6);
+  const area = el.querySelector("textarea");
+  area.focus();
+  area.setSelectionRange(area.value.length, area.value.length);
+}
+
+// place puts el at left and top, inside the window. An el with no room under
+// top ends at above instead.
+function place(el, left, top, above) {
+  const below = top + el.offsetHeight <= innerHeight - 8;
+  el.style.left = `${Math.max(8, Math.min(left, innerWidth - el.offsetWidth - 8))}px`;
+  el.style.top = `${Math.max(8, below ? top : above - el.offsetHeight)}px`;
+}
+
+function closeBox() {
+  box = null;
+  draw();
+}
+
+// A note alone needs its text; a move needs it when the server says so.
+const needsText = (b) => !b.move || b.move.note_mandatory;
+
+async function send() {
+  const sent = box;
+  if (!sent || sent.sending || (needsText(sent) && !sent.text.trim())) return;
+  const status = taskOf(sent.task)?.status;
+  // The server takes the target of a move, which another status can reach too.
+  if (sent.move && status && status !== sent.from) {
+    sent.error = `${sent.task} is now in ${status}. This box is for a move from ${sent.from}.`;
+    draw();
+    return;
+  }
+  const path = `/api/tasks/${encodeURIComponent(sent.task)}`;
+  const text = sent.text;
+  sent.sending = true;
+  sent.error = "";
+  draw();
+  try {
+    if (sent.move) await post(`${path}/move`, { to: sent.move.to, note: text.trim() });
+    else await post(`${path}/note`, { text: text.trim() });
+    drafts.drop(sent.key, text);
+    if (box === sent) closeBox();
+  } catch (err) {
+    sent.sending = false;
+    sent.error = err.message;
+    if (box === sent) draw();
+    else say(`${sent.task}: ${err.message}`);
+  }
+}
+
+function typed(e) {
+  box.text = e.target.value;
+  drafts.set(box.key, box.text);
+  draw();
+}
+
+function Box({ box }) {
+  const { move } = box;
+  const must = needsText(box);
+  return html`<div class="act-box" role="dialog" aria-label=${move ? move.name : "Note"} data-task=${box.task} data-move=${move?.name}>
+    <div class="ph"><b>${move ? `→ ${move.name}` : "✎ Note"}</b><span>${move ? `${box.task}: ${box.from} → ${move.to}` : box.task}</span></div>
+    <textarea value=${box.text} readOnly=${box.sending} onInput=${typed}
+      onKeyDown=${(e) => {
+        if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+          e.preventDefault();
+          send();
+        }
+      }}
+      placeholder=${must ? (move ? "This one needs a note: say why" : "The note") : "A note, if you want one"} />
+    ${box.error && html`<div class="pe" role="alert">${box.error}</div>`}
+    <div class="pf">
+      <span class="hint">${move && must ? "note required · " : ""}⌘↵ sends · esc keeps the text</span>
+      <button type="button" class="mini" onClick=${closeBox}>Cancel</button>
+      <button type="button" class="mini pri" data-act="send" disabled=${box.sending || (must && !box.text.trim())} onClick=${send}>${move ? "Move" : "Add the note"}</button>
+    </div>
+  </div>`;
+}
+
+function openMenu(task, left, top) {
+  menu = { task: task.id, left, top };
+  box = null;
+  draw();
+  place(layer.querySelector(".act-menu"), left, top, top);
+}
+
+function Menu({ menu }) {
+  const task = taskOf(menu.task);
+  if (!task) return null;
+  const anchor = { right: menu.left + 400, top: menu.top, bottom: menu.top };
+  const item = (props, label, hint, run) =>
+    html`<button type="button" role="menuitem" ...${props}
+      onClick=${(e) => {
+        // The click is the menu's own: it must not close what it opens.
+        e.stopPropagation();
+        menu = null;
+        draw();
+        run?.();
+      }}>${label}${hint && html`<span>${hint}</span>`}</button>`;
+  const moves = task.moves || [];
+  return html`<div class="act-menu" role="menu">
+    <div role="group">
+      <div class="mh">Moves from ${task.status}</div>
+      ${moves.map((m) => item({ "data-move": m.name }, `→ ${m.name}`, m.to, () => openBox(task, m, anchor)))}
+      ${!moves.length && item({ disabled: true }, "No move is yours here")}
+      ${item({}, "✎ Note", "n", () => openBox(task, null, anchor))}
+    </div>
+    <div class="sep" />
+    <div role="group">
+      <div class="mh">Go to</div>
+      ${Object.entries(task.links || {}).map(([kind, url]) =>
+        item(
+          { "data-link": kind, title: url, disabled: !isWeb(url) && !task.openable_links?.includes(kind) },
+          `↗ ${kind}`,
+          url.replace(/^[a-z]+:\/\//i, "").slice(-30),
+          () => openLink(task, kind),
+        ),
+      )}
+      ${windows(task).map((s) =>
+        item({}, `⧉ ${s.agent}`, "window", () => tell(post("/api/sessions/focus", { task: task.id, agent: s.agent }))),
+      )}
+    </div>
+  </div>`;
+}
+
+function draw() {
+  render(
+    html`${box && html`<${Box} key=${box.key} box=${box} />`}
+      ${menu && html`<${Menu} menu=${menu} />`}
+      ${notice && html`<div class="act-notice" role="status">${notice}</div>`}`,
+    layer,
+  );
+}
+
+// The selection is an attribute of the row, which a new drawing of the list
+// leaves in place.
+const selected = () => list.querySelector("[data-task][data-selected]");
+
+function select(row) {
+  const old = selected();
+  if (old === row) return;
+  old?.removeAttribute("data-selected");
+  row?.setAttribute("data-selected", "");
+  row?.scrollIntoView({ block: "nearest" });
+}
+
+function step(by) {
+  const rows = [...list.querySelectorAll("[data-task]")].filter((row) => row.checkVisibility());
+  const at = rows.indexOf(selected());
+  select(at < 0 ? rows[0] : rows[Math.max(0, Math.min(rows.length - 1, at + by))]);
+}
+
+function act(button, row) {
+  const task = taskOf(row.dataset.task);
+  if (!task) return;
+  const rect = button.getBoundingClientRect();
+  switch (button.dataset.act) {
+    case "move": {
+      const move = task.moves?.find((m) => m.name === button.dataset.move);
+      if (move) openBox(task, move, rect);
+      break;
+    }
+    case "note":
+      openBox(task, null, rect);
+      break;
+    case "window":
+      focusWindow(task);
+      break;
+    case "more":
+      openMenu(task, rect.left, rect.bottom + 4);
+      break;
+  }
+}
+
+function clicked(e) {
+  if (e.target.closest(".act-box, .act-menu")) return;
+  if (menu || box) {
+    menu = null;
+    box = null;
+    draw();
+  }
+  const row = list.contains(e.target) && e.target.closest("[data-task]");
+  if (!row) return;
+  const button = e.target.closest("[data-act]");
+  if (button) act(button, row);
+  else select(row);
+}
+
+function rightClicked(e) {
+  const row = e.target.closest("[data-task]");
+  const task = row && taskOf(row.dataset.task);
+  if (!task) return;
+  e.preventDefault();
+  openMenu(task, e.clientX, e.clientY);
+}
+
+const isTyping = (el) => el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName);
+
+function keyed(e) {
+  if (e.isComposing) return;
+  if (e.key === "Escape") {
+    if (menu || box) {
+      menu = null;
+      closeBox();
+    } else if (!isTyping(e.target)) {
+      select(null);
+    }
+    return;
+  }
+  if (isTyping(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === "j" || e.key === "k") {
+    e.preventDefault();
+    step(e.key === "j" ? 1 : -1);
+    return;
+  }
+  const row = selected();
+  const task = row && taskOf(row.dataset.task);
+  if (!task) return;
+  const rect = row.getBoundingClientRect();
+  // preventDefault keeps the key out of the box that it opens.
+  if (e.key === "m" && task.moves?.length) {
+    e.preventDefault();
+    openBox(task, task.moves[0], rect);
+  } else if (e.key === "n") {
+    e.preventDefault();
+    openBox(task, null, rect);
+  } else if (e.key === "f") {
+    focusWindow(task);
+  } else if (e.key === "p" && isWeb(task.links?.pr)) {
+    openLink(task, "pr");
+  }
+}
+
+// installActions makes the rows of listElement selectable and their actions
+// work. shown returns the tasks that the list draws.
+export function installActions(listElement, shown) {
+  list = listElement;
+  tasks = shown;
+  layer = document.body.appendChild(document.createElement("div"));
+  document.addEventListener("click", clicked);
+  document.addEventListener("keydown", keyed);
+  list.addEventListener("contextmenu", rightClicked);
+}
