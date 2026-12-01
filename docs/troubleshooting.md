@@ -72,7 +72,20 @@ session's agent type, its board, its task, and the project's own name.
 
 A later hook of the same session, with `ACS_AGENT` or `ACS_BOARD`
 missing, reads that record instead. It then records again, exactly as
-before.
+before. The hook usually runs in a worktree or a repository outside the
+board. It finds the board in the session index, one file per session ID
+under `~/.local/state/acs/sessions` (see [Hooks](agents.md#hooks)).
+
+A resumed session that the board still shows as gone has no entry
+there, or no record. Do these steps:
+
+1. Run `acs check`. It adds each record of the board to the index.
+2. Send the session a message. Its hook then records an event.
+3. If the board still shows it as gone, close it and run `acs spawn ID`,
+   or `acs start TYPE` for a project session.
+
+The index is under `$XDG_STATE_HOME/acs/sessions` when that variable is
+set.
 
 `acs whoami` does the same. Run it with no `ACS_AGENT` set. It then
 names the record's own agent. It says so in its own line: `NAME on

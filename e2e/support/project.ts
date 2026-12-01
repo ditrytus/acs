@@ -307,6 +307,9 @@ export class Project {
     return realpath(this.dir);
   }
 
+  // directories are those outside the project that dispose removes.
+  private readonly directories: string[] = [];
+
   // rounds counts the sessions started for each agent and task, so that a
   // session started again after the first one has a harness session id of its
   // own.
@@ -365,6 +368,7 @@ export class Project {
   async resumeOutsideAcs(agent: string, task: string): Promise<void> {
     const sessionId = this.sessionId(agent, task);
     const worktree = await mkdtemp(join(tmpdir(), 'acs-e2e-worktree-'));
+    this.directories.push(worktree);
     const harness = join(worktree, 'claude');
     await writeFile(harness, `
       const { spawnSync } = require('node:child_process');
@@ -838,7 +842,7 @@ export class Project {
     this.dashboardProcess?.removeAllListeners('exit');
     this.dashboardProcess?.kill();
     for (const child of this.processes) child.kill('SIGKILL');
-    await rm(this.dir, { recursive: true, force: true });
+    for (const dir of [this.dir, ...this.directories]) await rm(dir, { recursive: true, force: true });
   }
 }
 

@@ -179,7 +179,9 @@ records the pid and the start time of the process (`pid`, `pid_started`).
 A session that cmux or a human brought back has no `ACS_HARNESS_PID`.
 Its hook then looks for the harness among its own ancestors, and the
 latest `session.started` decides. So a session that cmux resumed by
-itself counts as alive, and acs leaves it alone.
+itself counts as alive, and acs leaves it alone. A wait that the dead
+process reported ends at that new start. The hook finds the session
+through its record and the session index: see [Hooks](#hooks).
 
 A harness run that a session starts itself (`claude -p` in a shell of the
 session) inherits `ACS_HARNESS_PID`. Its hook finds its own nearest harness
@@ -418,16 +420,27 @@ for a record of that session under `prompts/sessions`, next to the
 prompt references it already keeps.
 
 A `session-start` hook writes that record, one file per session ID,
-while its own environment is present. A `session-end` hook removes it
-again. Once it finds one, `acs hook` acts as the record's own agent and
-task. It uses these in place of the environment. With no record, it
-does nothing, the same as always with nothing to go on.
+while its own environment is present. It also adds the session to the
+session index: one file per session ID under
+`$XDG_STATE_HOME/acs/sessions` (`~/.local/state/acs/sessions` by
+default) that names the board. A tool hook adds the entry when it is
+missing. A `session-end` hook removes the record and the entry.
 
-`acs check` removes a record like this. It comes from a session that
-ended but did not remove its own record — a crash, a kill, or a machine
-that slept. It already sweeps a stale wait record the same way. The
-`acs check` of a development build removes neither from a board that is
-not a fixture (see [`acs check`](command-reference.md#acs-check)). See
+With `ACS_BOARD` set, `acs hook` reads that board's record. Without it,
+`acs hook` reads the record of the project above the hook's directory.
+When there is none, it reads the board that the index names, so a
+session in a worktree or a repository outside the board is found. Once
+it finds a record, `acs hook` acts as the record's own agent and task.
+With no record, it does nothing.
+
+`acs check` removes a stale record and its index entry. A stale record is
+that of a session that ended, or whose window closed, and that did not
+start again after that. It comes from a session that did not remove its
+own record — a crash, a kill, or a machine that slept. `acs check` sweeps a
+stale wait record the same way. It also adds each record that it keeps to
+the index, when the record names this board. The `acs check` of a
+development build changes neither on a board that is not a fixture (see
+[`acs check`](command-reference.md#acs-check)). See
 [A session resumed by hand](troubleshooting.md#a-session-resumed-by-hand).
 
 A `turn-start` hook records the first line of the submitted prompt, at
