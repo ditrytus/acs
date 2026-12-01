@@ -368,7 +368,9 @@ func startWait(t *testing.T, p *Project, a Actor, opts WaitOptions) *runningWait
 		ended: make(chan struct{}),
 	}
 	p.now = w.clock.now
-	opts.Poll = fastPoll
+	if opts.Poll == 0 {
+		opts.Poll = fastPoll
+	}
 	if opts.Timeout == 0 {
 		opts.Timeout = hangLimit
 	}

@@ -191,7 +191,10 @@ func TestWaitDuringConcurrentWritesDoesNotFailOnATornLine(t *testing.T) {
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress") // active: the flood of notes below is waking
 
-	w := startWait(t, p, developer, WaitOptions{}) // reading before the first write
+	// The wait reads before the first write. The settle window stays open until
+	// the test advances the clock, so the wait does not end on the first event
+	// but goes on reading while the writes land.
+	w := startWait(t, p, developer, WaitOptions{Poll: time.Millisecond, Settle: time.Minute})
 
 	// A separate *eventlog.Log value opens the file separately, like a
 	// different process, as in [eventlog.TestConcurrentTransactsStayContiguous].
@@ -215,6 +218,7 @@ func TestWaitDuringConcurrentWritesDoesNotFailOnATornLine(t *testing.T) {
 		})
 	}
 	wg.Wait()
+	w.clock.advance(2 * time.Minute)
 
 	// A torn line would end the wait with [eventlog.ErrPartialLine].
 	if res := w.result(t); !res.Matched {
