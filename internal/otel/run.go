@@ -49,7 +49,6 @@ func Run(ctx context.Context, p *board.Project, x *Exporter, opts RunOptions) er
 			return err
 		}
 	}
-	reloader := board.NewReloader(p)
 	if !opts.Once {
 		if err := p.WriteOtelPID(os.Getpid()); err != nil {
 			return err
@@ -60,7 +59,9 @@ func Run(ctx context.Context, p *board.Project, x *Exporter, opts RunOptions) er
 	if err != nil {
 		return err
 	}
-	f := &follower{p: p, x: x, out: opts.Out, reloader: reloader, warned: map[string]bool{}}
+	// The zero Reloader loads at the first pass, so that a change made since
+	// the caller loaded p is not lost.
+	f := &follower{p: p, x: x, out: opts.Out, warned: map[string]bool{}}
 	size := int64(-1)
 	wait, lastFailure := PollInterval, ""
 	for {
@@ -91,7 +92,7 @@ type follower struct {
 	p        *board.Project
 	x        *Exporter
 	out      io.Writer
-	reloader *board.Reloader
+	reloader board.Reloader
 	// warned holds the unknown workflows that a line was printed for.
 	warned map[string]bool
 }
@@ -112,7 +113,7 @@ func (f *follower) derive(events []eventlog.Event) ([]Span, []LogRecord) {
 	for _, u := range d.unknown {
 		if !f.warned[u.workflow] {
 			f.warned[u.workflow] = true
-			fmt.Fprintf(f.out, "acs otel: task %s: the profile has no workflow %q; its spans have no status category\n", u.task, u.workflow)
+			fmt.Fprintf(f.out, "acs otel: task %s: the profile has no workflow %q; its spans have no status category or owner\n", u.task, u.workflow)
 		}
 	}
 	return d.out, d.logs

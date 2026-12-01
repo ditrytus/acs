@@ -50,21 +50,6 @@ const projectFrame = "event: project\ndata: {}\n\n"
 // that turned stale on the clock alone. The page loads its views again.
 const refreshFrame = "event: refresh\ndata: {}\n\n"
 
-// A fileSig is the size and modification time of a session record or of
-// their directory, or the zero value for one that cannot be read.
-type fileSig struct {
-	size    int64
-	modTime time.Time
-}
-
-func statSig(path string) fileSig {
-	info, err := os.Stat(path)
-	if err != nil {
-		return fileSig{}
-	}
-	return fileSig{size: info.Size(), modTime: info.ModTime()}
-}
-
 // A hub holds the one cached, folded [board.State] of a project, refreshed
 // from the log file's own size and modification time, and fans out newly
 // appended events to every open [Server.handleStream] connection. It is the
@@ -81,8 +66,8 @@ type hub struct {
 	// directory and of the files in it, where each session's heartbeat is.
 	// nextStale is the earliest moment a task can turn stale on the clock
 	// alone; staleKnown is false until it was computed.
-	sessionsDir  fileSig
-	sessionFiles map[string]fileSig
+	sessionsDir  board.FileSig
+	sessionFiles map[string]board.FileSig
 	nextStale    time.Time
 	staleKnown   bool
 
@@ -139,16 +124,16 @@ func newHub(p *board.Project) (*hub, error) {
 // sessionSigs returns the signature of the session record directory, and
 // of each session file in it ([board.SessionIDFromRecordName]). The caller holds
 // h.mu, or h is not shared yet.
-func (h *hub) sessionSigs() (fileSig, map[string]fileSig) {
+func (h *hub) sessionSigs() (board.FileSig, map[string]board.FileSig) {
 	dir := board.SessionRecordsDir(h.proj.Root)
-	files := map[string]fileSig{}
+	files := map[string]board.FileSig{}
 	entries, _ := os.ReadDir(dir)
 	for _, e := range entries {
 		if _, ok := board.SessionIDFromRecordName(e.Name()); ok && !e.IsDir() {
-			files[e.Name()] = statSig(filepath.Join(dir, e.Name()))
+			files[e.Name()] = board.StatSig(filepath.Join(dir, e.Name()))
 		}
 	}
-	return statSig(dir), files
+	return board.StatSig(dir), files
 }
 
 // activityChanged reports whether a session file changed since the last
@@ -158,10 +143,10 @@ func (h *hub) activityChanged() bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	dir := board.SessionRecordsDir(h.proj.Root)
-	if statSig(dir) == h.sessionsDir {
+	if board.StatSig(dir) == h.sessionsDir {
 		return false
 	}
-	var files map[string]fileSig
+	var files map[string]board.FileSig
 	h.sessionsDir, files = h.sessionSigs()
 	changed := !maps.Equal(files, h.sessionFiles)
 	h.sessionFiles = files
@@ -199,7 +184,8 @@ func (h *hub) project() *board.Project {
 
 // reloadProject loads the project again from its root if a source file of
 // it changed, and reports whether it replaced h.proj. A failed load keeps
-// the last good project and logs the error. The caller holds h.mu.
+// the last good project and logs the error once for each distinct text. The
+// caller holds h.mu.
 func (h *hub) reloadProject() bool {
 	p, err := h.reloader.Reload(h.proj)
 	if err != nil {

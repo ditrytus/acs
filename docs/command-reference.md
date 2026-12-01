@@ -528,9 +528,13 @@ A running `acs otel` loads the project again, before it derives, when
 the last good project and prints the reason once. The endpoint and the
 resource stay as they were at the start.
 
+The trace IDs come from the project name. If you change the name while
+`acs otel` runs, later spans get new trace IDs, and an open trace splits.
+
 A task can have a workflow that the profile does not have. `acs otel` then
-prints one line that names the task and the workflow. It exports the stays
-of the task with an empty `acs.status.category` and `acs.status.owner`. It
+prints one line for each such workflow, and the line names the first task
+that has it. It exports the stays of such a task with an empty
+`acs.status.category` and `acs.status.owner`. It
 cannot know which status is final, so the task gets no root span. A status
 that the profile does not have also gets an empty category and owner. The
 cursor moves past these spans, so only `--replay` sends them again.

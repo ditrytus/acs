@@ -568,8 +568,8 @@ export class Project {
     return child;
   }
 
-  // addWorkflow adds a workflow to the profile, with a task type of the same
-  // name, and returns a function that takes both away again.
+  // addWorkflow adds the workflow name to the profile, with the task type
+  // type, and returns a function that puts the profile back.
   async addWorkflow(name: string, type: string): Promise<() => Promise<void>> {
     const file = join(this.dir, 'profile.yaml');
     const before = await readFile(file, 'utf8');

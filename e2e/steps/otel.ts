@@ -91,8 +91,10 @@ Given('the human released the task to new with the CLI', async ({ world }) => {
   await world.project.acs('move', world.current, 'new');
 });
 
+const exporters = new WeakMap<World, ChildProcess>();
+
 Given('acs otel is running', async ({ world }) => {
-  world.project.followOtel();
+  exporters.set(world, await world.project.startExporter());
 });
 
 Given('the environment sets OTEL_EXPORTER_OTLP_HEADERS to {string}', async ({ world }, value: string) => {
@@ -125,12 +127,6 @@ Given('logs are on for acs otel', async ({ world }) => {
   await world.project.appendConfig('otel:\n  logs: true\n');
 });
 
-const exporters = new WeakMap<World, ChildProcess>();
-
-Given('the exporter runs', async ({ world }) => {
-  exporters.set(world, await world.project.startExporter());
-});
-
 Given('a task {string} in draft whose workflow the profile no longer has', async ({ world }, title: string) => {
   const restore = await world.project.addWorkflow('extra', 'extra');
   world.remember(title, await world.project.createTask(title, { type: 'extra' }));
@@ -139,10 +135,6 @@ Given('a task {string} in draft whose workflow the profile no longer has', async
 
 When('the profile gains a workflow {string} with a task type {string}', async ({ world }, workflow: string, type: string) => {
   await world.project.addWorkflow(workflow, type);
-});
-
-When('the human creates a task {string} of the type {string}', async ({ world }, title: string, type: string) => {
-  world.remember(title, await world.project.createTask(title, { type }));
 });
 
 Then('the exporter still runs', async ({ world }) => {
@@ -154,9 +146,13 @@ Then('the command ends with no error', async ({ world }) => {
   expect(outcome.code, outcome.stderr).toBe(0);
 });
 
-Then('it names the task and its workflow once', async ({ world }) => {
+Then('it carries acs.status.category {string}', async ({ world }, category: string) => {
+  expect(thatSpan(world).attributes['acs.status.category']).toBe(category);
+});
+
+Then('it names the task and the workflow {string} once', async ({ world }, workflow: string) => {
   const { stderr } = JSON.parse(world.noted.get('outcome')!);
-  const named = stderr.split('\n').filter((line: string) => line.includes(world.current) && line.includes('"extra"'));
+  const named = stderr.split('\n').filter((line: string) => line.includes(world.current) && line.includes(`"${workflow}"`));
   expect(named, stderr).toHaveLength(1);
 });
 
@@ -304,9 +300,7 @@ Then('it carries no acs.transition', async ({ world }) => {
 });
 
 Then('the receiver got a span named draft for the task', async ({ world }) => {
-  await expect
-    .poll(async () => (await taskSpans(world)).filter((s) => s.name === 'draft').length, { timeout: 5000 })
-    .toBe(1);
+  await spanNamed(world, 'draft');
 });
 
 Then('the receiver got no span named new and no root span for the task', async ({ world }) => {
@@ -414,6 +408,7 @@ Then('within five seconds the receiver got a span named draft for the task', asy
   await expect
     .poll(async () => (await taskSpans(world)).filter((s) => s.name === 'draft').length, { timeout: 5000 })
     .toBe(1);
+  remember(world, await spanNamed(world, 'draft'));
 });
 
 Then(

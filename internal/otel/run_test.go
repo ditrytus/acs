@@ -36,6 +36,8 @@ type receiver struct {
 	logRequests   int
 	failSpansFrom int
 	spanRequests  int
+	// categories holds the acs.status.category of each span, by name.
+	categories map[string]string
 }
 
 func newReceiver(t *testing.T) *receiver {
@@ -81,6 +83,14 @@ func newReceiver(t *testing.T) *receiver {
 			for _, ss := range rs.ScopeSpans {
 				for _, s := range ss.Spans {
 					r.names = append(r.names, s.Name)
+					for _, a := range s.Attributes {
+						if a.Key == "acs.status.category" {
+							if r.categories == nil {
+								r.categories = map[string]string{}
+							}
+							r.categories[s.Name] = a.Value.GetStringValue()
+						}
+					}
 				}
 			}
 		}
@@ -112,7 +122,6 @@ func runProject(t *testing.T) *board.Project {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p.Profile = testProject().Profile
 	return p
 }
 
@@ -413,7 +422,7 @@ func TestRunNamesAnUnknownWorkflowOnce(t *testing.T) {
 		waitFor(2)
 	})
 
-	want := "acs otel: task D-1: the profile has no workflow \"gone\"; its spans have no status category\n"
+	want := "acs otel: task D-1: the profile has no workflow \"gone\"; its spans have no status category or owner\n"
 	if out != want {
 		t.Errorf("printed %q, want %q", out, want)
 	}
@@ -437,5 +446,73 @@ func TestRunKeepsTheLastGoodProjectAndSaysWhyOnce(t *testing.T) {
 
 	if strings.Count(out, "keeping the last good one") != 1 {
 		t.Errorf("printed %q, want the reason of the failed reload once", out)
+	}
+}
+
+// ownProfileProject returns a project with a profile file of its own, and a
+// function that adds the workflow "extra" to that file.
+func ownProfileProject(t *testing.T) (*board.Project, func()) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "profile.yaml")
+	const profile = `profile: t
+agents: {coordinator: {model: opus, watch: true}}
+task_types: {feature: delivery}
+workflows:
+  delivery: &w
+    initial: draft
+    statuses:
+      draft: {category: todo, owner: human, needs: "Shape it."}
+      new:   {category: todo, owner: coordinator}
+      done:  {category: done, final: true}
+    transitions:
+      release: {from: draft, to: new, restrict: human}
+      drop:    {from: new, to: done, restrict: human}
+`
+	write := func(data string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(profile)
+	p, err := board.Init(t.TempDir(), board.Config{Name: "demo", Prefix: "D", Profile: path, Checkpoint: board.CheckpointOff, Fixture: true}, func(string) string { return "" })
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p, func() { write(profile + "  extra: *w\n") }
+}
+
+func TestRunDerivesWithTheWorkflowThatTheProfileGains(t *testing.T) {
+	r := newReceiver(t)
+	p, gain := ownProfileProject(t)
+
+	out := follow(t, p, r, func(waitFor func(int)) {
+		appendEvents(t, p, released("D-1", "delivery"))
+		waitFor(1)
+		gain()
+		appendEvents(t, p, func(l *log) {
+			l.add(board.TypeTaskCreated, "D-2", "human", board.TaskCreated{ID: "D-2", Workflow: "extra", Type: "feature", Status: "new"})
+			l.moved("D-2", "new", "done", "drop")
+		})
+		waitFor(4)
+	})
+
+	if got := r.categories["new"]; got != "todo" || out != "" {
+		t.Errorf("category %q and printed %q, want the category of the gained workflow and no line", got, out)
+	}
+}
+
+func TestRunSeesAProfileChangedAfterTheCallerLoadedIt(t *testing.T) {
+	r := newReceiver(t)
+	p, gain := ownProfileProject(t)
+	gain()
+	appendEvents(t, p, released("D-1", "extra"))
+
+	if err := Run(context.Background(), p, exporter(t, p, r.URL), RunOptions{Once: true, Out: io.Discard}); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := r.categories["draft"]; got != "todo" {
+		t.Errorf("category %q, want that of the gained workflow", got)
 	}
 }
