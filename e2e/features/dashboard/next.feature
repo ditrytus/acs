@@ -129,3 +129,14 @@ Feature: the new dashboard page, beside the old one
     When the human opens the new dashboard
     Then the row of "First" cuts the name of the tool and shows "10m" whole
     And both rows have the same height
+
+  Scenario: a very old age stays inside its box
+    Given a task "First" whose developer session gave its last sign of life 150 days ago
+    When the human opens the new dashboard
+    Then the age on the row of "First" reads "21w"
+    And the age is not wider than its box
+
+  Scenario: a session whose process is gone is marked
+    Given a task "First" whose developer session's process is gone
+    When the human opens the new dashboard
+    Then the row of "First" marks its session as gone

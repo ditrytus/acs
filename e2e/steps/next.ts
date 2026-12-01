@@ -59,8 +59,8 @@ const minutesAgo = (minutes: number): string => new Date(Date.now() - minutes * 
 // developerSession makes a task of the delivery workflow in development whose
 // developer session started a turn. With ago, the whole of it happened that
 // many minutes ago; else each part has its own time, so that the sign of life is
-// that of the last one.
-async function developerSession(world: World, title: string, ago = 0): Promise<void> {
+// that of the last one. pid is the harness process of the session.
+async function developerSession(world: World, title: string, ago = 0, pid = world.project.runProcess()): Promise<void> {
   const time = ago ? minutesAgo(ago) : undefined;
   const acs = (...args: string[]) => (time ? world.project.acsAt(time, ...args) : world.project.acs(...args));
   const { stdout } = await acs('create', '--title', title, '--type', 'feature');
@@ -68,7 +68,7 @@ async function developerSession(world: World, title: string, ago = 0): Promise<v
   world.remember(title, id);
   for (const status of ['new', 'in-development']) await acs('move', id, status);
   const clock: Record<string, string> = time ? { ACS_FIXTURE_NOW: time } : {};
-  await world.project.recordSessionStart('developer', id, world.project.runProcess(), clock);
+  await world.project.recordSessionStart('developer', id, pid, clock);
   await world.project.recordTurnStart('developer', id, 'go', clock);
 }
 
@@ -95,6 +95,16 @@ Given('a task {string} whose developer session is in a turn and gave no sign of 
 Given('a task {string} whose developer session waits in its window', async ({ world }, title: string) => {
   await developerSession(world, title);
   await world.project.recordWaiting('developer', world.current);
+});
+
+Given('a task {string} whose developer session gave its last sign of life {int} days ago', async ({ world }, title: string, days: number) => {
+  await developerSession(world, title, days * 24 * 60);
+});
+
+Given("a task {string} whose developer session's process is gone", async ({ world }, title: string) => {
+  const pid = world.project.runProcess();
+  await developerSession(world, title, 0, pid);
+  await world.project.killProcess(pid);
 });
 
 // runningTool makes the task of developerSession, whose session then starts
@@ -207,4 +217,16 @@ Then('nothing else on the page was redrawn', async ({ world }) => {
 
 Then('the page is drawn in the dark colours of the design', async ({ world }) => {
   await world.next.expectDarkColours();
+});
+
+Then('the age on the row of {string} reads {string}', async ({ world }, title: string, age: string) => {
+  await world.next.expectAge(world.tasks.get(title)!, age);
+});
+
+Then('the age is not wider than its box', async ({ world }) => {
+  await world.next.expectAgeInsideBox(world.current);
+});
+
+Then('the row of {string} marks its session as gone', async ({ world }, title: string) => {
+  await world.next.expectMark(world.tasks.get(title)!, 'gone');
 });

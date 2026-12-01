@@ -203,6 +203,15 @@ export class NextPage extends LivePage {
     return this.row(taskId).locator('.s-sess .age');
   }
 
+  async expectAge(taskId: string, age: string): Promise<void> {
+    await expect(this.age(taskId)).toHaveText(age);
+  }
+
+  async expectAgeInsideBox(taskId: string): Promise<void> {
+    const over = await this.age(taskId).evaluate((age) => age.scrollWidth - age.clientWidth);
+    expect(over).toBeLessThanOrEqual(0);
+  }
+
   // installClock gives the page a clock that a step can move. Call it before
   // the page opens.
   async installClock(): Promise<void> {
