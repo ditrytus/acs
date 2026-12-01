@@ -65,6 +65,6 @@ Then('the trigger says that the PR is merged', async ({ world }) => {
 
 Then('the check refuses and its message holds {string}', async ({ world }, reason: string) => {
   const { code, stderr } = outcomes.get(world)!;
-  expect(code).not.toBe(0);
+  expect(code).toBe(2);
   expect(stderr).toContain(reason);
 });

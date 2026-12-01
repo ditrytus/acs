@@ -9,7 +9,9 @@
 # Exit 1: GitHub reports the pull request as open. Prints what to do.
 # Exit 2: an error, such as gh failing to reach GitHub. Prints the error.
 set -u
-. "$(dirname "$0")/../lib/gh-out.sh"
+gh_out_lib="$(dirname "$0")/../lib/gh-out.sh"
+[ -r "$gh_out_lib" ] || { echo "missing $gh_out_lib" >&2; exit 2; }
+. "$gh_out_lib"
 
 pr="${ACS_LINK_PR:-}"
 if [ -z "$pr" ]; then
