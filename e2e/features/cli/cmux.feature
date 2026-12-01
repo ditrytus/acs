@@ -116,6 +116,13 @@ Feature: cmux workspaces and tabs
     When a handoff: note and then a session.stopped of that session are logged
     Then the replacement starts, and its first message names the note's sequence
 
+  Scenario: the handoff request tells the session to read its task first
+    Given a task "Handoff" in in-development with a developer session that is alive
+    When the human runs acs spawn on it with --force-new and --handoff-timeout 30s
+    Then the fake cmux received one send to that session's tab that tells it to start from acs show of the task
+    When a session.waiting of that session is logged after the request
+    Then the replacement starts
+
   Scenario: no handoff note within the timeout
     Given a task "Quiet" in in-development with a developer session that is alive
     When the human runs acs spawn on it with --force-new and --handoff-timeout 1s

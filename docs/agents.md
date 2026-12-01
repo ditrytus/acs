@@ -224,12 +224,13 @@ be resumed; started fresh`, and a task gets a note with the same words.
 `instance: new` starts a fresh session on every entry into the status. When
 the owner's session on the task is alive, acs first asks it for a handoff
 note, as `--force-new` does, and then closes it and records a
-`session.closed` event. The request is delivered like a wake pointer: it counts
-only when it starts a turn of that session, with one Enter nudge in between.
-A request that starts no turn within 10 seconds, and again after the nudge,
-ends the wait at once; the replacement's first message then says that the
-session did not take the request. When that session is dead, acs does not
-resume it.
+`session.closed` event. The request says: "Start from `acs show ID`: take
+the status from its status line, not from your memory." The request is
+delivered like a wake pointer: it counts only when it starts a turn of that
+session, with one Enter nudge in between. A request that starts no turn
+within 10 seconds, and again after the nudge, ends the wait at once; the
+replacement's first message then says that the session did not take the
+request. When that session is dead, acs does not resume it.
 The result says `instance: new; the previous session was closed`. Only the
 session of the status's owner is closed: no other role's session on the
 task changes. `acs spawn` and the `agent.spawn` action follow this rule. The
