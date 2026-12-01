@@ -19,13 +19,18 @@ export const MARKS = {
   idle: { title: "idle", before: "idle · ended ", after: " ago" },
 };
 
-// formatAge writes ms in the largest whole unit: "12s", "5m", "2h", "3d".
+// formatAge writes ms in the largest whole unit: "12s", "5m", "2h", "3d". A
+// long age changes its unit early enough to fit the fixed box of the row: weeks
+// from 100 days, years of 365 days from 100 weeks.
 export function formatAge(ms) {
   const s = Math.max(0, Math.round(ms / 1000));
   if (s < 60) return `${s}s`;
   if (s < 3600) return `${Math.floor(s / 60)}m`;
   if (s < 86400) return `${Math.floor(s / 3600)}h`;
-  return `${Math.floor(s / 86400)}d`;
+  const days = Math.floor(s / 86400);
+  if (days < 100) return `${days}d`;
+  if (days < 100 * 7) return `${Math.floor(days / 7)}w`;
+  return `${Math.floor(days / 365)}y`;
 }
 
 const lastSign = (s) =>
