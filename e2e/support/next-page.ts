@@ -2,9 +2,8 @@ import { expect, type Locator, type Page, type Response } from '@playwright/test
 import { LivePage } from './live-page.ts';
 
 // A mutation of the list, by the id of the row and the name of the cell it is
-// in; "" is outside every row or cell. page holds a mutation anywhere on the
-// page that is not an age.
-type Redrawn = { rows: string[]; cells: string[]; page: string[] };
+// in; "" is outside every row or cell.
+type Redrawn = { rows: string[]; cells: string[] };
 
 declare global {
   interface Window {
@@ -12,6 +11,24 @@ declare global {
     timersSet?: number;
   }
 }
+
+// recordRedrawnButAges records, from now on, each change under target that is
+// not a change of an age. [redrawnButAges] reads the record.
+export async function recordRedrawnButAges(target: Locator): Promise<void> {
+  await target.evaluate((element) => {
+    const redrawn: string[] = [];
+    Object.assign(element, { redrawn });
+    new MutationObserver((records) => {
+      for (const r of records) {
+        const changed = r.target instanceof Element ? r.target : r.target.parentElement;
+        if (!changed?.closest('.age')) redrawn.push(`${r.type} in ${changed?.outerHTML}`);
+      }
+    }).observe(element, { subtree: true, childList: true, attributes: true, characterData: true });
+  });
+}
+
+export const redrawnButAges = (target: Locator): Promise<string[]> =>
+  target.evaluate((element) => (element as unknown as { redrawn: string[] }).redrawn);
 
 // NextPage holds every selector of the new dashboard; a step never names one.
 export class NextPage extends LivePage {
@@ -46,7 +63,7 @@ export class NextPage extends LivePage {
     return this.page.locator('[data-region="list"]');
   }
 
-  private row(taskId: string): Locator {
+  row(taskId: string): Locator {
     return this.list.locator(`[data-task="${taskId}"]`);
   }
 
@@ -172,7 +189,7 @@ export class NextPage extends LivePage {
       this.answers.push(request.response().then((response) => response!));
     });
     await this.list.evaluate((list) => {
-      const redrawn: Redrawn = { rows: [], cells: [], page: [] };
+      const redrawn: Redrawn = { rows: [], cells: [] };
       const elementOf = (node: Node) => (node instanceof Element ? node : node.parentElement);
       const nameOf = (node: Node, attribute: string) =>
         elementOf(node)?.closest(`[${attribute}]`)?.getAttribute(attribute) ?? '';
@@ -184,14 +201,10 @@ export class NextPage extends LivePage {
           redrawn.cells.push(nameOf(r.target, 'data-cell'));
         }
       }).observe(list, { subtree: true, childList: true, attributes: true, characterData: true });
-      new MutationObserver((records) => {
-        for (const r of records) {
-          if (!elementOf(r.target)?.closest('.age')) redrawn.page.push(`${r.type} in ${elementOf(r.target)?.outerHTML}`);
-        }
-      }).observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
       const rows = [...list.querySelectorAll('[data-task]')];
       window.before = { rows: rows.map((row) => [row, row.getAttribute('data-task')]), redrawn };
     });
+    await recordRedrawnButAges(this.page.locator('body'));
   }
 
   async noteAge(taskId: string): Promise<void> {
@@ -235,8 +248,7 @@ export class NextPage extends LivePage {
   }
 
   async expectOnlyAgesRedrawn(): Promise<void> {
-    const changes = await this.page.evaluate(() => window.before!.redrawn.page);
-    expect(changes).toEqual([]);
+    expect(await redrawnButAges(this.page.locator('body'))).toEqual([]);
   }
 
   async expectBasics(taskId: string, emoji: string, title: string, status: string, owner: string): Promise<void> {
@@ -443,6 +455,10 @@ export class NextPage extends LivePage {
   async closeBox(): Promise<void> {
     await this.page.keyboard.press('Escape');
     await this.expectNoBox();
+  }
+
+  async expectSelected(taskId: string): Promise<void> {
+    await expect(this.row(taskId)).toHaveAttribute('data-selected', '');
   }
 
   async press(key: string): Promise<void> {

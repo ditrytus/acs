@@ -8,23 +8,17 @@ const NO_TASK = 'E-999';
 
 const HUMAN_TEXT = 'The human reads this part first.';
 
-async function createWithBody(world: World, title: string, body: string): Promise<void> {
-  const id = await world.project.createTask(title, { body });
-  await world.project.moveToStatus(id, 'new');
-  world.remember(title, id);
-}
-
 Given('{string} has a {string} text', async ({ world }, title: string, heading: string) => {
   await world.project.acs('edit', idOf(world, title), '--body', `${heading}\n${HUMAN_TEXT}`);
 });
 
 Given('a task {string} in new whose body has a section for the human and a section {string}', async ({ world }, title: string, section: string) => {
-  await createWithBody(world, title, `For the human\n${HUMAN_TEXT}\n\n## ${section}\n\n- It works.`);
+  await createTaskIn(world, title, 'new', { body: `For the human\n${HUMAN_TEXT}\n\n## ${section}\n\n- It works.` });
 });
 
 Given('a task {string} in new with a long body', async ({ world }, title: string) => {
   const lines = Array.from({ length: 150 }, (_, n) => `Line ${n + 1} for the human.`);
-  await createWithBody(world, title, ['For the human', ...lines].join('\n'));
+  await createTaskIn(world, title, 'new', { body: ['For the human', ...lines].join('\n') });
 });
 
 Given('a task {string} in new with a file link {string}', async ({ world }, title: string, kind: string) => {
@@ -147,7 +141,7 @@ Then('no detail is open', async ({ world }) => {
 });
 
 Then('the row of {string} is still selected', async ({ world }, title: string) => {
-  await world.nextDetail.expectSelected(idOf(world, title));
+  await world.next.expectSelected(idOf(world, title));
 });
 
 Then('the page asked the server to open the link {string} of {string}', async ({ world }, kind: string, title: string) => {

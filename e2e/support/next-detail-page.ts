@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
+import { recordRedrawnButAges, redrawnButAges, type NextPage } from './next-page.ts';
 
 // NextDetailPage holds every selector of the detail of the new dashboard.
 export class NextDetailPage {
@@ -9,6 +10,7 @@ export class NextDetailPage {
   constructor(
     private readonly page: Page,
     private readonly lastSequence: () => Promise<number>,
+    private readonly list: NextPage,
   ) {}
 
   private get detail(): Locator {
@@ -19,16 +21,12 @@ export class NextDetailPage {
     return this.detail.locator('.d-head');
   }
 
-  private row(taskId: string): Locator {
-    return this.page.locator(`[data-region="list"] [data-task="${taskId}"]`);
-  }
-
   private section(title: string): Locator {
     return this.detail.getByRole('heading', { name: title });
   }
 
   async open(taskId: string): Promise<void> {
-    await this.row(taskId).locator('.task-title').click();
+    await this.list.row(taskId).locator('.task-title').click();
     await this.expectTask(taskId);
   }
 
@@ -84,22 +82,13 @@ export class NextDetailPage {
   async passMinute(): Promise<void> {
     await expect(this.detail.locator('.d-human, .d-body dl').first()).toBeVisible();
     await expect(this.detail).toHaveAttribute('data-sequence', /\d/);
-    await this.detail.evaluate((detail) => {
-      const redrawn: string[] = [];
-      Object.assign(detail, { redrawn });
-      new MutationObserver((records) => {
-        for (const r of records) {
-          const element = r.target instanceof Element ? r.target : r.target.parentElement;
-          if (!element?.closest('.age')) redrawn.push(`${r.type} in ${element?.outerHTML}`);
-        }
-      }).observe(detail, { subtree: true, childList: true, attributes: true, characterData: true });
-    });
+    await recordRedrawnButAges(this.detail);
     await this.page.clock.fastForward('01:00');
     await expect(this.head.locator('.d-line').first().locator('.age')).toHaveText('1m');
   }
 
   async expectOnlyAgesRedrawn(): Promise<void> {
-    expect(await this.detail.evaluate((detail) => (detail as unknown as { redrawn: string[] }).redrawn)).toEqual([]);
+    expect(await redrawnButAges(this.detail)).toEqual([]);
   }
 
   async expectHeadInView(): Promise<void> {
@@ -139,10 +128,6 @@ export class NextDetailPage {
     await this.detail.getByRole('button', { name: 'Close' }).click();
   }
 
-  async expectSelected(taskId: string): Promise<void> {
-    await expect(this.row(taskId)).toHaveAttribute('data-selected', '');
-  }
-
   // keepOpenRequests answers each request to open a link and keeps it. A
   // scenario must not open a file on the machine.
   async keepOpenRequests(): Promise<void> {
@@ -171,8 +156,8 @@ export class NextDetailPage {
         return { fontSize, fontWeight, color, backgroundColor, borderRadius, padding };
       });
     const selector = `[data-act="move"][data-move="${move}"]`;
-    await this.row(taskId).hover();
-    const onRow = await look(this.row(taskId).locator(selector));
+    await this.list.row(taskId).hover();
+    const onRow = await look(this.list.row(taskId).locator(selector));
     await this.page.mouse.move(0, 0);
     expect(await look(this.detail.locator(selector))).toEqual(onRow);
   }
