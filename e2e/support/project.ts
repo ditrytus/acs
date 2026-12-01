@@ -206,6 +206,14 @@ export class Project {
     return execFileAsync(acsBinary, ['-C', this.dir, ...args], { env: this.env({ agent, task }) });
   }
 
+  // acsAsWithInput runs acs as an agent of the given type, with input as its
+  // standard input.
+  async acsAsWithInput(agent: string, task: string, input: string, ...args: string[]): Promise<CliResult> {
+    const run = execFileAsync(acsBinary, ['-C', this.dir, ...args], { env: this.env({ agent, task }) });
+    run.child.stdin!.end(input);
+    return run;
+  }
+
   // acsAsSession runs acs as an agent of the given type, working on one
   // task, from inside the harness session that recordSessionStart records
   // for it: acs knows the caller's own session and leaves it open.

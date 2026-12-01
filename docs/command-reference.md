@@ -619,6 +619,11 @@ reads standard input. The text keeps its newlines, so a fenced command
 needs no shell quoting. Give `TEXT` or `--file`, not both. The dashboard
 shows the text as markdown.
 
+A text that is only `-` is refused: to read standard input, write
+`--file -`. A text that is one word, starts with `/`, `./` or `~/` and names
+a file that exists is refused too: to record the file's content, write
+`--file PATH`.
+
 Moves a task to its workflow's decision interrupt, with `TEXT` as the
 question, or to its task interrupt with `--blocked-by OTHER-ID` naming
 the task it waits for. Works only from a status of category `active`. See
@@ -639,6 +644,9 @@ acs answer ID [--question N] [--file F] TEXT
 reads standard input. The text keeps its newlines, so a fenced command
 needs no shell quoting. Give `TEXT` or `--file`, not both. The dashboard
 shows the text as markdown.
+
+A text that is only `-` is refused: to read standard input, write
+`--file -`.
 
 Records the answer to a decision interrupt, and returns the task to the
 status it held before the interrupt.
@@ -686,6 +694,11 @@ reads standard input. The text keeps its newlines, so a fenced command
 needs no shell quoting. Give `TEXT` or `--file`, not both. The dashboard
 shows the text as markdown.
 
+A text that is only `-` is refused: to read standard input, write
+`--file -`. A text that is one word, starts with `/`, `./` or `~/` and names
+a file that exists is refused too: to record the file's content, write
+`--file PATH`.
+
 Records a progress note on a task. Does not move it. A note from an
 actor other than an approval's own approver makes that approval stale —
 see [Approvals and staleness](concepts.md#approvals-and-staleness).
@@ -704,6 +717,11 @@ acs assume ID [--file F] TEXT
 reads standard input. The text keeps its newlines, so a fenced command
 needs no shell quoting. Give `TEXT` or `--file`, not both. The dashboard
 shows the text as markdown.
+
+A text that is only `-` is refused: to read standard input, write
+`--file -`. A text that is one word, starts with `/`, `./` or `~/` and names
+a file that exists is refused too: to record the file's content, write
+`--file PATH`.
 
 Records a default the caller took instead of asking. Does not make an
 approval stale. See [Assumptions](concepts.md#assumptions).
@@ -737,6 +755,9 @@ reads standard input. The text keeps its newlines, so a fenced command
 needs no shell quoting. Give `TEXT` or `--file`, not both. The dashboard
 shows the text as markdown.
 
+A text that is only `-` is refused: to read standard input, write
+`--file -`.
+
 Human only. Rejects the open assumption `SEQ` of a task, with a note that
 says why. The note is required. The assumption closes, and `acs show`
 prints the note under it. The task can be in any status, `done` included.
@@ -756,6 +777,9 @@ acs withdraw ID SEQ [--file F] NOTE
 `--file F` reads the text from the file `F`, in place of `NOTE`; `--file -`
 reads standard input. The text keeps its newlines. Give `NOTE` or `--file`,
 not both.
+
+A text that is only `-` is refused: to read standard input, write
+`--file -`.
 
 Records that the open assumption `SEQ` of a task no longer holds, with
 `NOTE`, which is required, as the reason. The human can withdraw it. So can

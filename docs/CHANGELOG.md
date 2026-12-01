@@ -8,6 +8,12 @@ Each entry below has a heading, `## VERSION (DATE) — TASK: title`, and under
 it a line naming what a project must change to keep working with it, `Adopt:
 ...`, or `Adopt: nothing` when it asks a project for nothing at all.
 
+## PLACEHOLDER_VERSION (2026-12-01) — ACS-377: a text that is only a dash or the path of a file is refused
+
+Changed: `acs note`, `assume`, `ask` and the other commands that take a text refuse a text that is only `-`; a note, an assumption and a question refuse a lone path of a file that exists.
+
+Adopt: nothing.
+
 ## PLACEHOLDER_VERSION (2026-12-01) — ACS-370: the example profile reads a PR when gh prints a hint
 
 Fixed: the example profile's checks and triggers read a PR when `gh` prints a hint on its error stream.

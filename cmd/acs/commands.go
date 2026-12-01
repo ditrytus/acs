@@ -804,25 +804,63 @@ func textFileFlag(fs *flag.FlagSet) *string {
 
 // textOrFile returns the text of a command that takes it as TEXT words or,
 // with file set, from that file — "-" for standard input — with its
-// newlines kept. Giving both is an error.
+// newlines kept. Giving both is an error, and so is a text that is only "-".
 func textOrFile(file string, words []string) (string, error) {
-	if file == "" {
-		return strings.Join(words, " "), nil
+	text := strings.Join(words, " ")
+	if file != "" {
+		if len(words) > 0 {
+			return "", errors.New("give TEXT or --file, not both")
+		}
+		var data []byte
+		var err error
+		if file == "-" {
+			data, err = io.ReadAll(os.Stdin)
+		} else {
+			data, err = os.ReadFile(file)
+		}
+		if err != nil {
+			return "", err
+		}
+		text = string(data)
 	}
-	if len(words) > 0 {
-		return "", errors.New("give TEXT or --file, not both")
+	if strings.TrimSpace(text) == "-" {
+		return "", errors.New(`the text is "-": to read standard input, write --file -`)
 	}
-	var data []byte
-	var err error
-	if file == "-" {
-		data, err = io.ReadAll(os.Stdin)
-	} else {
-		data, err = os.ReadFile(file)
-	}
+	return text, nil
+}
+
+// recordText is textOrFile for a note, an assumption and a question, which
+// also refuse a text that is the lone path of a file.
+func recordText(file string, words []string) (string, error) {
+	text, err := textOrFile(file, words)
 	if err != nil {
 		return "", err
 	}
-	return string(data), nil
+	if isPathOfFile(text) {
+		return "", errors.New("the text is the path of a file: to record the file's content, write --file PATH")
+	}
+	return text, nil
+}
+
+// isPathOfFile reports whether text is one word that starts with "/", "./" or
+// "~/" and names a file that exists.
+func isPathOfFile(text string) bool {
+	words := strings.Fields(text)
+	if len(words) != 1 {
+		return false
+	}
+	path := words[0]
+	if rest, ok := strings.CutPrefix(path, "~/"); ok {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return false
+		}
+		path = filepath.Join(home, rest)
+	} else if !strings.HasPrefix(path, "/") && !strings.HasPrefix(path, "./") {
+		return false
+	}
+	info, err := os.Stat(path)
+	return err == nil && info.Mode().IsRegular()
 }
 
 func runAsk(dir string, args []string) error {
@@ -837,7 +875,7 @@ func runAsk(dir string, args []string) error {
 	if len(pos) < 1 {
 		return errors.New("usage: acs ask ID [--blocked-by OTHER-ID] [--file F] [TEXT]")
 	}
-	text, err := textOrFile(*file, pos[1:])
+	text, err := recordText(*file, pos[1:])
 	if err != nil {
 		return err
 	}
@@ -930,7 +968,7 @@ func runNote(dir string, args []string) error {
 	if len(pos) < 1 || (*file == "" && len(pos) < 2) {
 		return errors.New("usage: acs note ID [--file F] TEXT")
 	}
-	text, err := textOrFile(*file, pos[1:])
+	text, err := recordText(*file, pos[1:])
 	if err != nil {
 		return err
 	}
@@ -954,7 +992,7 @@ func runAssume(dir string, args []string) error {
 	if len(pos) < 1 || (*file == "" && len(pos) < 2) {
 		return errors.New("usage: acs assume ID [--file F] TEXT")
 	}
-	text, err := textOrFile(*file, pos[1:])
+	text, err := recordText(*file, pos[1:])
 	if err != nil {
 		return err
 	}
