@@ -9,13 +9,14 @@
 # Exit 1: GitHub reports the pull request as open. Prints what to do.
 # Exit 2: an error, such as gh failing to reach GitHub. Prints the error.
 set -u
+. "$(dirname "$0")/../lib/gh-out.sh"
 
 pr="${ACS_LINK_PR:-}"
 if [ -z "$pr" ]; then
     exit 0
 fi
 
-json=$(gh pr view "$pr" --json state 2>&1)
+json=$(gh_out pr view "$pr" --json state)
 if [ $? -ne 0 ]; then
     echo "$json" >&2
     exit 2

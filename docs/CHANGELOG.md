@@ -8,6 +8,12 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-12-01) — ACS-370: the example profile reads a PR when gh prints a hint
+
+Fixed: the example profile's checks and triggers read a PR when `gh` prints a hint on its error stream.
+
+Adopt: a project that copied these scripts takes `lib/gh-out.sh`, and in `checks/pr-merged-or-none.sh`, `triggers/github-pr-merged.sh` and `triggers/github-review-submitted.sh` the line that sources it and the five `gh_out` calls.
+
 ## PLACEHOLDER_VERSION (2026-11-30) — ACS-368: the pre-push hook runs lint and the unit tests
 
 Changed: the pre-push hook runs lint and the unit tests, not the end-to-end suite.

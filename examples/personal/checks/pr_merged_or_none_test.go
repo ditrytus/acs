@@ -90,3 +90,17 @@ func TestPRMergedOrNoneErrorsWhenGHFails(t *testing.T) {
 		t.Errorf("output = %q, want it to contain the gh error", out)
 	}
 }
+
+func TestPRMergedOrNoneReadsThePRWhenGHPrintsAHint(t *testing.T) {
+	dir := t.TempDir()
+	gh := "#!/bin/sh\necho 'hint: a message for an agent' >&2\nprintf '%s' '{\"state\":\"OPEN\"}'\n"
+	if err := os.WriteFile(filepath.Join(dir, "gh"), []byte(gh), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	code, out := runPRMergedOrNone(t, dir, "https://example.com/pr/1")
+
+	if code != 1 {
+		t.Errorf("exit code = %d, want 1 (open); output %q", code, out)
+	}
+}
