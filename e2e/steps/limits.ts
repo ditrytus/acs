@@ -19,9 +19,65 @@ Given(/^a project whose profile limits the statuses in-development and in-review
   await writeFile(join(world.project.dir, 'profile.yaml'), text.replace('    max: 1\n', `    max: ${max}\n`));
 });
 
-Given('a task {string} that asked a question from in-development', async ({ world }, title: string) => {
+export const heldReason = 'returns to in-development when the limit in-flight frees';
+
+Given('a limit that is full', async ({ world }) => {
+  await world.project.replaceInProfile(
+    'triggers:\n',
+    'limits:\n  in-flight:\n    max: 1\n    statuses:\n      delivery: [in-development]\ntriggers:\n',
+  );
+  await createTaskIn(world, 'Holder', 'in-development');
+});
+
+// askInsideLimit makes a task that asks from in-development, a status that
+// the limits of these scenarios count. The human moves it there, so a full
+// limit lets it in.
+async function askInsideLimit(world: World, title: string, question: string): Promise<void> {
   await createTaskIn(world, title, 'in-development');
-  await world.project.acsAs('developer', world.current, 'ask', world.current, 'Which colour?');
+  await world.project.acsAs('developer', world.current, 'ask', world.current, question);
+}
+
+async function answerAsCoordinator(world: World, title: string, text: string): Promise<void> {
+  await world.project.acsAs('coordinator', id(world, title), 'answer', id(world, title), text);
+}
+
+async function expectReturnHeld(world: World, title: string): Promise<void> {
+  expect(await statusOf(world, title)).toBe('awaiting-decision');
+  const { stdout } = await world.project.acs('show', id(world, title));
+  expect(stdout).toContain(heldReason);
+}
+
+Given('a task {string} that asked {string} from a status inside the limit', async ({ world }, title: string, question: string) => {
+  await askInsideLimit(world, title, question);
+});
+
+Given('a task {string} whose question was answered and whose return waits', async ({ world }, title: string) => {
+  await askInsideLimit(world, title, 'Which colour?');
+  await answerAsCoordinator(world, title, 'Blue');
+});
+
+When('the coordinator answers {string} with {string}', async ({ world }, title: string, text: string) => {
+  await answerAsCoordinator(world, title, text);
+});
+
+Then('{string} still waits for its return', async ({ world }, title: string) => {
+  await expectReturnHeld(world, title);
+});
+
+Then('Needs you does not list the question of {string}', async ({ world }, title: string) => {
+  await world.dashboard.expectNoNeedsYouQuestion(id(world, title));
+});
+
+Then('the tab shows no answer box', async ({ world }) => {
+  await world.taskTab.expectNoAnswerBox(world.current);
+});
+
+Then('the tab says that the return waits, with the reason', async ({ world }) => {
+  await world.taskTab.expectReturnWaits(heldReason);
+});
+
+Given('a task {string} that asked a question from in-development', async ({ world }, title: string) => {
+  await askInsideLimit(world, title, 'Which colour?');
 });
 
 Given('a task {string} in human-review whose trigger for a conflict fires', async ({ world }, title: string) => {
@@ -45,7 +101,7 @@ When('the human starts {string}', async ({ world }, title: string) => {
 });
 
 When('the coordinator answers the question of {string}', async ({ world }, title: string) => {
-  await world.project.acsAs('coordinator', id(world, title), 'answer', id(world, title), 'Blue.');
+  await answerAsCoordinator(world, title, 'Blue.');
 });
 
 When('the board is polled', async ({ world }) => {
@@ -63,9 +119,7 @@ Then(/^"([^"]*)" is (?:still )?in ([\w-]+)$/, async ({ world }, title: string, s
 });
 
 Then('{string} still waits, and says that it returns when the limit frees', async ({ world }, title: string) => {
-  expect(await statusOf(world, title)).toBe('awaiting-decision');
-  const { stdout } = await world.project.acs('show', id(world, title));
-  expect(stdout).toContain('returns to in-development when the limit in-flight frees');
+  await expectReturnHeld(world, title);
 });
 
 Then('{string} is still in human-review, and the poll reports no error', async ({ world }, title: string) => {

@@ -77,8 +77,9 @@ type NeedsTaskView struct {
 	Moves   []TransitionView `json:"moves,omitempty"`
 }
 
-// A QuestionView is one task waiting in a decision interrupt: who asked it,
-// the question, and the sequence number of the event that asked it.
+// A QuestionView is one task waiting for the answer to its question in a
+// decision interrupt: who asked it, the question, and the sequence number of
+// the event that asked it.
 type QuestionView struct {
 	ID       string `json:"id"`
 	Sequence int    `json:"sequence"`
@@ -142,17 +143,7 @@ func (p *Project) NeedsYouView(s *State) NeedsYouView {
 		v.Unwatched = append(v.Unwatched, UnwatchedView{Agent: agent, Since: since[agent]})
 	}
 
-	var needs, asked []*Task
-	for _, id := range s.Order {
-		t := s.Tasks[id]
-		switch st := p.Status(t); {
-		case st.Owner == profile.ActorHuman:
-			needs = append(needs, t)
-		case st.Interrupt == profile.InterruptDecision:
-			asked = append(asked, t)
-		}
-	}
-	slices.SortStableFunc(needs, comparePriority)
+	needs, asked := p.needsAndAsked(s)
 	for _, t := range needs {
 		st := p.Status(t)
 		v.Needs = append(v.Needs, NeedsTaskView{

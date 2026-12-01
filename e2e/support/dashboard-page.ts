@@ -492,6 +492,10 @@ export class DashboardPage extends LivePage {
     await expect(this.needsYouQuestion(taskId).getByRole('button', { name: 'answer', exact: true })).toHaveCount(0);
   }
 
+  async expectNoNeedsYouQuestion(taskId: string): Promise<void> {
+    await expect(this.needsYouQuestion(taskId)).toHaveCount(0);
+  }
+
   async expectAnsweredElsewhereRefusal(words?: string): Promise<void> {
     const refusal = this.answeredElsewhere.locator('.move-error');
     if (words) await expect(refusal).toHaveText(words);

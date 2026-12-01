@@ -194,6 +194,17 @@ export class TaskTabPage {
     await expect(this.tab.locator('.answer-row textarea')).toBeVisible();
   }
 
+  // expectNoAnswerBox first waits for the tab of the task: it then shows the
+  // task, and the absence means something.
+  async expectNoAnswerBox(taskId: string): Promise<void> {
+    await expect(this.tab.locator('.task-head .task-id')).toContainText(taskId);
+    await this.expectNoAnswerRow();
+  }
+
+  async expectReturnWaits(reason: string): Promise<void> {
+    await expect(this.tab.locator('.return-waits')).toContainText(reason);
+  }
+
   async expectAnswerText(text: string): Promise<void> {
     await expect(this.tab.locator('.answer-row textarea')).toHaveValue(text);
   }

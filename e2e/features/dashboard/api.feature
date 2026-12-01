@@ -30,3 +30,10 @@ Feature: the dashboard's list of tasks, asked for only what changed
     And a reader of the dashboard's API has the whole list of tasks
     When the developer's process dies
     Then what changed since its list soon holds "Busy" with its process gone
+
+  Scenario: the list of tasks carries no open question for a held return
+    Given a limit that is full
+    And a task "First" whose question was answered and whose return waits
+    When a client reads the list of tasks
+    Then "First" has no open question
+    And "First" carries the reason its return waits

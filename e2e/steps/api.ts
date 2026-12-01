@@ -1,6 +1,7 @@
 import { expect } from '@playwright/test';
 import { Given, When, Then } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
+import { heldReason } from './limits.ts';
 
 interface Answer {
   full: boolean;
@@ -23,6 +24,29 @@ const titles = (world: World) => answer(world).tasks.map((task) => task.title).s
 Given("a reader of the dashboard's API has the whole list of tasks", async ({ world }) => {
   const response = await read(world, '/api/tasks');
   world.noted.set('since', response.headers.get('x-acs-sequence')!);
+});
+
+When('a client reads the list of tasks', async ({ world }) => {
+  const response = await read(world, '/api/tasks');
+  world.noted.set('list', await response.text());
+});
+
+interface Listed {
+  title: string;
+  open_question?: string;
+  return_deferred?: string;
+}
+
+function listed(world: World, title: string): Listed {
+  return (JSON.parse(world.noted.get('list')!) as Listed[]).find((task) => task.title === title)!;
+}
+
+Then('{string} has no open question', async ({ world }, title: string) => {
+  expect(listed(world, title).open_question).toBeUndefined();
+});
+
+Then('{string} carries the reason its return waits', async ({ world }, title: string) => {
+  expect(listed(world, title).return_deferred).toBe(heldReason);
 });
 
 When('a note is added to {string}', async ({ world }, title: string) => {
