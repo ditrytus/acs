@@ -40,13 +40,13 @@ A click on a row selects it, and `j` and `k` walk the rows. One row at most is s
 
 Each box keeps its text for its task and its move, in the storage of the browser, until you send it. `Escape` or a click outside closes the box. `⌘↵` or `Ctrl+Enter` sends. A refusal stays in the box, with your text. The page sends the move by its name, so the server refuses it for a task that left the status of the box. At 430 pixels or less, a row shows only `⋯`.
 
-On the selected row, `m` opens the box of the first move, `n` the note box, `f` shows the window and `p` opens the PR. No key acts while you type in a field, or on a selected row that the filters hide. `Escape` with a box or a menu open closes that. Else it closes the [detail](#the-detail-of-a-task), and with no detail open it clears the selection. The page has no force; the old page has it.
+On the selected row, `m` opens the box of the first move, `n` the note box, `f` shows the window and `p` opens the PR. No key acts while you type in a field, or on a selected row that the filters hide. `Escape` with a box or a menu open closes that. If not, it closes the [detail](#the-detail-of-a-task), and with no detail open it clears the selection. The page has no force; the old page has it.
 
 ### The detail of a task
 
-A click on the title of a row, or `Enter` on the selected row, opens the detail of that task beside the list. A click elsewhere on a row only selects it. The ✕ or `Escape` closes the detail. Drag its left edge for the width; a double click on the edge puts the default width back. The browser keeps the width, and the address keeps the open task (`/next/#task=T-1&tab=task`), so a reload opens it again.
+A click on the title of a row, or `Enter` on the selected row, opens the detail of that task beside the list. A click elsewhere on a row only selects it. The ✕ or `Escape` closes the detail. Drag its left edge for the width; a double click on the edge puts the default width back. The browser keeps the width, and the address keeps the open task (`/next/#task=T-1&tab=task`), so a reload opens it again. For an address with a task that is not on the board, the page shows one line that says so, and no detail.
 
-The detail shows the status, the session, the moves with the boxes of the row, the links and the session windows. Its one tab, Task, shows the sessions, the "For the human" part of the body, the rest of the body under "Written for agents" (closed until you open it), and the facts of the task.
+The detail shows the status, the session, the moves with the boxes of the row, the links and the session windows. Its one tab, Task, shows the sessions, the "For the human" part of the body, the rest of the body under "Written for agents" (closed until you open it), and the facts of the task. If the page cannot read the task, the tab says so, and the page tries again.
 
 ### The filters of the new page
 
