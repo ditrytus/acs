@@ -1,12 +1,12 @@
 # Changelog
 
-Each entry is one task's own release, in the format every task after this
-one uses: a heading, `## VERSION (DATE) — TASK: title`, and under it a
-line naming what a project must change to keep working with it, `Adopt:
-...`, or `Adopt: nothing` when it asks a project for nothing at all. `acs`
-names the version a project last adopted (`acs adopt`) when it differs
-from the version running now; read from that version down to find what
-changed.
+The entries below are the history up to the introduction of
+[`changelog/`](changelog/README.md). Do not add an entry here: a new entry is
+a file in `docs/changelog/`.
+
+Each entry below has a heading, `## VERSION (DATE) — TASK: title`, and under
+it a line naming what a project must change to keep working with it, `Adopt:
+...`, or `Adopt: nothing` when it asks a project for nothing at all.
 
 ## PLACEHOLDER_VERSION (2026-12-01) — ACS-370: the example profile reads a PR when gh prints a hint
 

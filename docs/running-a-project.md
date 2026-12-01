@@ -283,7 +283,7 @@ the first `acs` command of an agent's session prints one line to
 standard error, ending with who adopts, from that same restrict list:
 
 ```
-acs is v0.5.0; this project adopted v0.4.1. Read docs/CHANGELOG.md from v0.4.1. Only human adopts; if that is not you, do nothing.
+acs is v0.5.0; this project adopted v0.4.1. Read the entries added to docs/changelog/ since v0.4.1. Only human adopts; if that is not you, do nothing.
 ```
 
 It prints this line once for that session, never again, and never for
@@ -295,8 +295,8 @@ no notice: there is nothing to compare.
 
 The coordinator reacts to this notice too. Once it sees one, it points the
 architect at it, and the architect makes an ops task, "adopt acs VERSION",
-whose body is the `docs/CHANGELOG.md` entries from the old version to the
-new one, and releases it. A profile with no architect agent type has the
+whose body is the entries added to `docs/changelog/` since the old version,
+and releases it. A profile with no architect agent type has the
 coordinator make and propose the task itself. Once the task is done, its
 deployer runs `acs adopt`.
 

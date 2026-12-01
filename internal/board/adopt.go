@@ -83,7 +83,7 @@ type VersionNotice struct {
 // binary's own version and adopted the project's own [State.AdoptedVersion],
 // and ending with [adoptNoticeClause]'s own words on who adopts.
 func versionNoticeMessage(running, adopted string, restrict profile.Actors) string {
-	return fmt.Sprintf("acs is %s; this project adopted %s. Read docs/CHANGELOG.md from %s. %s",
+	return fmt.Sprintf("acs is %s; this project adopted %s. Read the entries added to docs/changelog/ since %s. %s",
 		running, adopted, adopted, adoptNoticeClause(restrict))
 }
 
