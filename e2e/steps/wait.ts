@@ -20,7 +20,7 @@ const waits = new WeakMap<World, RunningWait>();
 
 Given('the coordinator waits with a settle time', async ({ world }) => {
   const after = String(await world.project.lastSequence());
-  const outcome = outcomeOf(world.project.acsAs('coordinator', '', 'wait', '--after', after, '--settle', settle, '--timeout', '60s'));
+  const outcome = outcomeOf(world.project.startAs('coordinator', '', 'wait', '--after', after, '--settle', settle, '--timeout', '60s'));
   const wait: RunningWait = { outcome, ended: false };
   void outcome.then(() => (wait.ended = true));
   waits.set(world, wait);

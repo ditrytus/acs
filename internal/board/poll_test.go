@@ -357,13 +357,18 @@ func TestPollRefusesWhenTheStatusChangesWhileTheProbeRuns(t *testing.T) {
 	task := mustCreate(t, p, "work")
 	release := filepath.Join(p.Root, "release")
 
-	pollDone := make(chan PollResult, 1)
+	var res PollResult
+	var pollErr error
+	pollEnded := make(chan struct{})
+	// Releases the probe on every path out of the test, and waits for the
+	// poll, so that neither outlives the project.
+	t.Cleanup(func() {
+		_ = os.WriteFile(release, nil, 0o644)
+		<-pollEnded
+	})
 	go func() {
-		res, err := p.Poll()
-		if err != nil {
-			t.Error(err)
-		}
-		pollDone <- res
+		defer close(pollEnded)
+		res, pollErr = p.Poll()
 	}()
 	waitForFile(t, filepath.Join(p.Root, "started"))
 	// Simulate the "reviewed" trigger firing and the task coming back, the
@@ -378,7 +383,10 @@ func TestPollRefusesWhenTheStatusChangesWhileTheProbeRuns(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	res := <-pollDone
+	<-pollEnded
+	if pollErr != nil {
+		t.Fatal(pollErr)
+	}
 	if len(res.Moved) != 0 {
 		t.Fatalf("Moved = %+v, want none: the task left and returned to review while the probe ran", res.Moved)
 	}

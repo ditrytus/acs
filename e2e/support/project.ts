@@ -201,6 +201,13 @@ export class Project {
     return execFileAsync(acsBinary, ['-C', this.dir, ...args], { env: { ...this.env(), ACS_FIXTURE_NOW: time } });
   }
 
+  /** Starts a command that stays open; `dispose` ends it if it still runs. */
+  startAs(agent: string, task: string, ...args: string[]): Promise<CliResult> {
+    const running = execFileAsync(acsBinary, ['-C', this.dir, ...args], { env: this.env({ agent, task }) });
+    this.processes.push(running.child);
+    return running;
+  }
+
   // acsAs runs acs as an agent of the given type, working on one task.
   async acsAs(agent: string, task: string, ...args: string[]): Promise<CliResult> {
     return execFileAsync(acsBinary, ['-C', this.dir, ...args], { env: this.env({ agent, task }) });

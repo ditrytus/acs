@@ -3,6 +3,7 @@ package board
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"testing"
 	"time"
@@ -301,14 +302,27 @@ type stepClock struct {
 	t     time.Time
 	step  time.Duration
 	reads int
+	// stopped makes the next read end the goroutine that reads.
+	stopped bool
 }
 
 func (c *stepClock) now() time.Time {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if c.stopped {
+		runtime.Goexit()
+	}
 	c.reads++
 	c.t = c.t.Add(c.step)
 	return c.t
+}
+
+// stop ends the goroutine of a wait at its next read of the clock. A wait has
+// no other way to be cancelled.
+func (c *stepClock) stop() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.stopped = true
 }
 
 func (c *stepClock) advance(d time.Duration) {
@@ -339,19 +353,35 @@ type waitOutcome struct {
 type runningWait struct {
 	clock *stepClock
 	done  chan waitOutcome
+	ended chan struct{} // closed when the goroutine of the wait is gone
 }
 
 // startWait starts a wait, and returns after the wait has read the log in
-// full at least once.
+// full at least once. The wait ends with the test at the latest. It counts
+// reads of the clock, so it does not serve a wait with
+// [WaitOptions.EveryEvent], which reads none.
 func startWait(t *testing.T, p *Project, a Actor, opts WaitOptions) *runningWait {
 	t.Helper()
-	w := &runningWait{clock: &stepClock{t: time.Now()}, done: make(chan waitOutcome, 1)}
+	w := &runningWait{
+		clock: &stepClock{t: time.Now()},
+		done:  make(chan waitOutcome, 1),
+		ended: make(chan struct{}),
+	}
 	p.now = w.clock.now
 	opts.Poll = fastPoll
 	if opts.Timeout == 0 {
 		opts.Timeout = hangLimit
 	}
+	t.Cleanup(func() {
+		w.clock.stop()
+		select {
+		case <-w.ended:
+		case <-time.After(hangLimit):
+			t.Error("the wait did not end")
+		}
+	})
 	go func() {
+		defer close(w.ended)
 		res, err := p.Wait(a, opts)
 		w.done <- waitOutcome{res, err}
 	}()
@@ -388,6 +418,21 @@ func (w *runningWait) result(t *testing.T) WaitResult {
 	case <-time.After(hangLimit):
 		t.Fatal("wait did not return")
 		return WaitResult{}
+	}
+}
+
+// TestStartWaitEndsItsWaitWithItsTest runs a test that returns while its wait
+// is still open, as a failed assertion does.
+func TestStartWaitEndsItsWaitWithItsTest(t *testing.T) {
+	p := personal(t) // outlives the subtest, so the wait cannot end for want of a log
+	var w *runningWait
+	t.Run("leaves its wait open", func(t *testing.T) {
+		w = startWait(t, p, coordinator, WaitOptions{})
+	})
+	select {
+	case <-w.ended:
+	default:
+		t.Fatal("the wait still runs after its test ended")
 	}
 }
 
