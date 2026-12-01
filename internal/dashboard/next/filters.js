@@ -17,8 +17,8 @@ const FACETS = [
   {
     facet: "needs",
     name: "Needs you",
-    get: (t) => {
-      const needs = needsOf(t).map((n) => n.kind);
+    get: (t, { now }) => {
+      const needs = needsOf(t, now).map((n) => n.kind);
       return needs.length ? needs : ["nothing"];
     },
     order: [...NEED_KINDS, "nothing"],

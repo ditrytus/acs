@@ -4,19 +4,21 @@
 import assert from "node:assert/strict";
 import { needsOf } from "./next/needs.js";
 
+const now = Date.parse("2026-01-01T12:00:00Z");
 const task = (more) => ({ id: "T-1", status: "in-development", category: "active", owner: "developer", ...more });
 const session = (state, more) => ({ agent: "developer", state, ...more });
-const labels = (more) => needsOf(task(more)).map((n) => `${n.kind}:${n.label}`);
+const labels = (more) => needsOf(task(more), now).map((n) => `${n.kind}:${n.label}`);
 
 assert.deepEqual(labels({}), []);
 
 assert.deepEqual(labels({ open_question: "Which port?" }), ["question:question"]);
-assert.equal(needsOf(task({ open_question: "Which port?" }))[0].title, "Which port?");
+assert.equal(needsOf(task({ open_question: "Which port?" }), now)[0].title, "Which port?");
 
 assert.deepEqual(labels({ open_assumptions: 1 }), ["assumption:1 assumption"]);
 assert.deepEqual(labels({ open_assumptions: 3 }), ["assumption:3 assumptions"]);
 
-// A status that the human owns names its kind by its own name.
+// A status that the human owns is a proposal in proposed, blocked in blocked,
+// and a review in every other status that is not done.
 const owned = (status, category) => labels({ status, category, owner: "human" });
 assert.deepEqual(owned("proposed", "todo"), ["proposal:proposal"]);
 assert.deepEqual(owned("blocked", "frozen"), ["blocked:blocked"]);

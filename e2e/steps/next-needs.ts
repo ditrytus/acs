@@ -16,19 +16,12 @@ Given('a task {string} in development with {int} open assumptions', async ({ wor
   for (let n = 1; n <= count; n++) await world.project.acsAs('developer', id, 'assume', id, `Assumption ${n}.`);
 });
 
-// The delivery workflow of the fixture profile has no status human-review, so
-// this step adds one, and the move that leads there.
 Given(
   'a task {string} in proposed, a task {string} in blocked and a task {string} in human-review',
   async ({ world }, offered: string, stuck: string, built: string) => {
     await createTaskIn(world, offered, 'proposed');
     await createTaskIn(world, stuck, 'blocked');
-    const parked = 'parked:            {category: frozen, owner: human}';
-    await world.project.replaceInProfile(parked, `${parked}\n      human-review:      {category: active, owner: human}`);
-    const block = 'block:      {from: in-development, to: blocked, restrict: [coordinator, human]}';
-    await world.project.replaceInProfile(block, `${block}\n      present:    {from: in-development, to: human-review, restrict: human}`);
-    const id = await developing(world, built);
-    await world.project.acs('move', id, 'human-review');
+    await createTaskIn(world, built, 'human-review');
   },
 );
 

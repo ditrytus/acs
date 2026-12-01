@@ -19,7 +19,7 @@ function Mark({ kind }) {
 // again on every draw.
 function Row({ task, now, hidden }) {
   const { note, owner, pill, session } = rowView(task, now);
-  const needs = needsOf(task);
+  const needs = needsOf(task, now);
   return html`<li class=${`row${needs.length ? " needs" : ""}${task.category === "done" ? " isdone" : ""}`} data-task=${task.id} hidden=${hidden}>
     <div key="id" class="s-id">
       <div class="l1"><span key="emoji" class="emo" data-cell="emoji">${task.emoji}</span><span key="id" class="task-id" data-cell="id">${task.id}</span></div>
