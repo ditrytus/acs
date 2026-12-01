@@ -10,29 +10,23 @@ import { createMemory, readAddress, writeAddress } from "./detail-state.js";
 import { taskTab } from "./detail-task.js";
 import { Mark, signOf } from "./marks.js";
 import { formatAge, rowView } from "./row.js";
+import { browserStorage } from "./store.js";
 
 const html = htm.bind(h);
 
 // The tabs of the bar. Each has a name for the address, a label and a View.
 const TABS = [taskTab];
 
-// The narrowest detail and the narrowest list that a drag leaves.
-const MIN_DETAIL = 340;
-const MIN_LIST = 260;
-
 // How long the page waits before it asks again for a task that it could not
 // read, in milliseconds.
 const RETRY = 5000;
 
-const memory = createMemory({
-  getItem: (key) => localStorage.getItem(key),
-  setItem: (key, value) => localStorage.setItem(key, value),
-});
+const memory = createMemory(browserStorage);
 
 function Owner({ task, now }) {
   const { owner, session } = rowView(task, now);
-  if (task.category === "done") return html`<span class="quiet">finished</span>`;
   if (!session) {
+    if (task.category === "done") return html`<span class="quiet">finished</span>`;
     return task.owner === "human"
       ? html`<span class="sk-waiting">waits for you</span>`
       : html`<span class="quiet">${owner ? `${owner} has it · no session` : "no session"}</span>`;
@@ -48,7 +42,7 @@ function Head({ task, now, close }) {
       <span class="emo">${task.emoji}</span>
       <span class="task-id">${task.id}</span>
       <span class="pill ${rowView(task, now).pill}">${task.status}</span>
-      <span class="quiet" title="How long the task has had this status">for <span class="age">${formatAge(now - Date.parse(task.since))}</span></span>
+      <span class="quiet d-since" title="How long the task has had this status">for <span class="age">${formatAge(now - Date.parse(task.since))}</span></span>
       <button type="button" class="xbtn" title="Close (esc)" aria-label="Close" onClick=${close}>✕</button>
     </div>
     <div class="d-line d-owner"><${Owner} task=${task} now=${now} /></div>
@@ -98,6 +92,7 @@ export function createDetail({ region }) {
   // was read for.
   let full = null;
   let readFor = null;
+  let failed = false;
   let asked = 0;
   let head = null;
 
@@ -114,10 +109,15 @@ export function createDetail({ region }) {
       const answer = await res.json();
       if (mine !== asked) return;
       full = answer;
+      failed = false;
       draw();
       region.dataset.sequence = res.headers.get("X-Acs-Sequence");
     } catch (err) {
       console.error("acs dashboard: could not load the task", err);
+      if (mine === asked) {
+        failed = true;
+        draw();
+      }
       setTimeout(() => {
         if (mine === asked) readFor = null;
       }, RETRY);
@@ -149,7 +149,7 @@ export function createDetail({ region }) {
           )}
         </div>
         <div class="d-body" role="tabpanel">
-          <${current.View} task=${task} full=${full?.id === task.id ? full : null} now=${now} memory=${memory} />
+          <${current.View} task=${task} full=${full?.id === task.id ? full : null} failed=${failed} now=${now} memory=${memory} />
         </div>
       </div>`,
       region,
@@ -169,6 +169,7 @@ export function createDetail({ region }) {
       open = id;
       full = null;
       readFor = null;
+      failed = false;
       asked++;
       delete region.dataset.sequence;
       region.scrollTop = 0;
@@ -218,9 +219,12 @@ function installResize(region) {
     handle.setPointerCapture(down.pointerId);
     const from = region.getBoundingClientRect().width;
     const left = document.getElementById("main").getBoundingClientRect().left;
+    // The sizes that the style sheets give the detail and the list.
+    const size = (name) => parseFloat(getComputedStyle(document.body).getPropertyValue(name));
+    const [least, forList] = [size("--detail-min"), size("--list-min")];
     let width = 0;
     const move = (e) => {
-      width = Math.round(Math.max(MIN_DETAIL, Math.min(from + down.clientX - e.clientX, innerWidth - left - MIN_LIST)));
+      width = Math.round(Math.max(Math.min(least, innerWidth - left), Math.min(from + down.clientX - e.clientX, innerWidth - left - forList)));
       apply(width);
     };
     const end = () => {

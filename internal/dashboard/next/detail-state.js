@@ -1,5 +1,7 @@
-// What the detail keeps in the address and in the browser. Nothing here touches
-// the page.
+// What the detail keeps in the address and in the browser, and the facts that it
+// lists. Nothing here touches the page.
+
+import { createStore } from "./store.js";
 
 const KEY = "acs.next.detail";
 
@@ -14,36 +16,19 @@ export function readAddress(hash) {
 // writeAddress returns the fragment that names task and its tab.
 export const writeAddress = ({ task, tab }) => (task ? `#${new URLSearchParams({ task, tab })}` : "");
 
-// createMemory keeps, in storage with the getItem and setItem of localStorage,
-// the width that the human chose for the detail and the tasks whose text for
-// agents the human opened. A browser can refuse its storage; the choices then
-// live as long as the page.
+// createMemory keeps in storage, by the rules of [createStore], the width that
+// the human chose for the detail and the tasks whose text for agents the human
+// opened.
 export function createMemory(storage) {
-  let kept = {};
-  // Read each time: another window of the dashboard writes the same item.
-  const read = () => {
-    try {
-      kept = JSON.parse(storage.getItem(KEY)) || {};
-    } catch {
-      // The choices of this page stay.
-    }
-    return kept;
-  };
-  const write = (changes) => {
-    kept = { ...read(), ...changes };
-    try {
-      storage.setItem(KEY, JSON.stringify(kept));
-    } catch {
-      // The choices of this page stay.
-    }
-  };
+  const store = createStore(storage, KEY);
+  const write = (changes) => store.write({ ...store.read(), ...changes });
   const opened = () => {
-    const { agents } = read();
+    const { agents } = store.read();
     return Array.isArray(agents) ? agents : [];
   };
   return {
     // width returns the chosen width in pixels, or 0 for the default.
-    width: () => Number(read().width) || 0,
+    width: () => Number(store.read().width) || 0,
     setWidth: (width) => write({ width }),
     agentsOpen: (task) => opened().includes(task),
     setAgentsOpen: (task, open) => {
@@ -51,4 +36,24 @@ export function createMemory(storage) {
       write({ agents: open ? [...others, task] : others });
     },
   };
+}
+
+// factsOf returns the facts of task, the entry of the list, in the order of the
+// detail. A fact has a key, a name, and either a value or the ids of tasks. A
+// label can have the name of a fact, so its key says that it is a label.
+export function factsOf(task) {
+  const fact = (name, value, key = name) => ({ key, name, value });
+  const ids = (name, ...lists) => ({ key: name, name, tasks: [...new Set(lists.flatMap((list) => list || []))] });
+  return [
+    fact("type", task.type),
+    fact("workflow", task.workflow),
+    fact("priority", task.priority),
+    ...Object.entries(task.labels || {})
+      .filter(([name]) => name !== "emoji")
+      .map(([name, value]) => fact(name, value, `label:${name}`)),
+    fact("branch", task.branch),
+    ids("waits for", task.blocked_by, task.waits_for),
+    ids("finishes after", task.after),
+    ids("waited for by", task.blocks, task.awaited_by),
+  ].filter((f) => (f.tasks ? f.tasks.length : f.value != null && f.value !== ""));
 }

@@ -6,14 +6,20 @@
 }
 
 /* A width that the human chose on a wide window gives way on a narrow one: the
-   list keeps 260px. */
-body { --dwc: clamp(340px, var(--dw, 46vw), max(340px, 100vw - 224px - 260px)); }
-body.left-closed { --dwc: clamp(340px, var(--dw, 46vw), max(340px, 100vw - 260px)); }
-body.detail-open { grid-template-columns: 224px minmax(0, 1fr) var(--dwc); }
+   list keeps its least width, and the detail never goes past the right edge. */
+body {
+  --detail-min: 340px;
+  --list-min: 260px;
+  --left: var(--column);
+  --floor: min(var(--detail-min), 100vw - var(--left));
+  --dwc: clamp(var(--floor), var(--dw, 46vw), max(var(--floor), 100vw - var(--left) - var(--list-min)));
+}
+body.left-closed { --left: 0px; }
+body.detail-open { grid-template-columns: var(--column) minmax(0, 1fr) var(--dwc); }
 body.left-closed.detail-open { grid-template-columns: minmax(0, 1fr) var(--dwc); }
 body.resizing { user-select: none; cursor: col-resize; }
 
-.d-resize { display: none; position: fixed; top: 46px; bottom: 0; right: calc(var(--dwc) - 4px); width: 8px; cursor: col-resize; z-index: 6; touch-action: none; }
+.d-resize { display: none; position: fixed; top: var(--header); bottom: 0; right: calc(var(--dwc) - 4px); width: 8px; cursor: col-resize; z-index: 6; touch-action: none; }
 .d-resize::after { content: ""; position: absolute; left: 3px; top: 0; bottom: 0; width: 2px; background: transparent; }
 .d-resize:hover::after, body.resizing .d-resize::after { background: var(--active); }
 body.detail-open .d-resize { display: block; }
@@ -26,7 +32,8 @@ body.detail-open .d-resize { display: block; }
 .d-head { position: sticky; top: 0; z-index: 3; margin: 0 -20px; padding: 10px 20px 8px; background: var(--surface); }
 .d-line { display: flex; align-items: center; gap: 8px; height: 26px; white-space: nowrap; overflow: hidden; }
 .d-head .task-id { font: 12px var(--mono); color: var(--ink2); }
-.d-head .pill { flex: 0 1 auto; min-width: 0; }
+.d-head .pill, .d-since { flex: 0 1 auto; min-width: 0; }
+.d-since { overflow: hidden; }
 .d-owner { height: 20px; gap: 6px; font-size: 12px; color: var(--ink2); }
 .d-head h2 { margin: 6px 0 0; font-size: 16.5px; line-height: 1.3; font-weight: 650; overflow-wrap: anywhere; }
 .xbtn { display: grid; place-items: center; flex: none; width: 26px; height: 26px; margin-left: auto; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--ink2); font-size: 14px; line-height: 1; }
@@ -38,11 +45,10 @@ body.detail-open .d-resize { display: block; }
 
 .d-moves, .d-links { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 26px; margin-bottom: 6px; }
 .d-links { padding-bottom: 8px; border-bottom: 1px solid var(--line); }
-.d-moves .mv.ghost { background: var(--surface); border: 1px dashed var(--line2); color: var(--ink2); }
-.d-moves .mv.ghost:hover { border-color: var(--ink2); border-style: solid; }
-[data-region="detail"] .nav { border: 0; border-radius: 4px; padding: 3px 8px; background: var(--sunken); color: var(--ink2); font-size: 12px; text-decoration: none; white-space: nowrap; }
-[data-region="detail"] .nav:hover:not(:disabled) { color: var(--ink); text-decoration: underline; }
-[data-region="detail"] .nav:disabled { cursor: default; opacity: .5; }
+/* The looks of a move and of a way out are the row's (actions.css). Here a way
+   out stands alone, so it has a ground of its own. */
+.d-links .nav, .srow .nav { padding: 3px 8px; background: var(--sunken); }
+.d-links .nav:disabled { cursor: default; opacity: .5; }
 .d-dir { min-width: 0; overflow-wrap: anywhere; color: var(--muted); font: 11.5px var(--mono); }
 
 .d-tabs { position: sticky; top: var(--d-head, 0px); z-index: 2; display: flex; gap: 2px; margin: 8px -20px 0; padding: 0 20px; background: var(--surface); border-bottom: 1px solid var(--line); }

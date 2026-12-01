@@ -6,6 +6,7 @@ import { h, render } from "preact";
 import htm from "htm";
 import { createDrafts, draftKey } from "./drafts.js";
 import { OVER } from "./row.js";
+import { browserStorage } from "./store.js";
 
 const html = htm.bind(h);
 
@@ -41,10 +42,7 @@ export function RowActions({ task }) {
   </div>`;
 }
 
-const drafts = createDrafts({
-  getItem: (key) => localStorage.getItem(key),
-  setItem: (key, value) => localStorage.setItem(key, value),
-});
+const drafts = createDrafts(browserStorage);
 
 let list;
 let tasks = () => [];
@@ -77,7 +75,7 @@ export function say(text) {
 
 const tell = (promise) => promise.catch((err) => say(err.message));
 
-// taskPath is the path of the API's task id.
+// taskPath returns the API path of the task with the given id.
 export const taskPath = (id) => `/api/tasks/${encodeURIComponent(id)}`;
 
 // focusWindow asks the server to show the window of session, one of task.
