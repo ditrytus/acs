@@ -324,7 +324,8 @@ export class Project {
   // as the harness does. pid is the harness process of the session.
   private async recordHook(kind: string, event: string, agent: string, task: string, pid: number, extra: object = {}, exported: Record<string, string> = {}): Promise<void> {
     const key = `${agent}-${task}`;
-    this.rounds.set(key, (this.rounds.get(key) ?? 0) + (kind === 'session-start' ? 1 : 0));
+    const starts = kind === 'session-start' && !('source' in extra && extra.source === 'resume');
+    this.rounds.set(key, (this.rounds.get(key) ?? 0) + (starts ? 1 : 0));
     const sessionId = this.sessionId(agent, task);
     // The shell orphans the hook, so that it has no harness among its
     // ancestors, as the hook of a fake session has none; a suite that runs
@@ -349,6 +350,12 @@ export class Project {
   // a task, whose harness process is pid.
   recordSessionStart(agent: string, task: string, pid: number, exported: Record<string, string> = {}): Promise<void> {
     return this.recordHook('session-start', 'SessionStart', agent, task, pid, { source: 'startup' }, exported);
+  }
+
+  // recordSessionResume sends the SessionStart hook of the latest session of
+  // agent on a task, resumed under the same harness session id.
+  recordSessionResume(agent: string, task: string): Promise<void> {
+    return this.recordHook('session-start', 'SessionStart', agent, task, 0, { source: 'resume' });
   }
 
   // recordTurnStop sends the hook of the end of a turn of the session of

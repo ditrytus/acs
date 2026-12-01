@@ -63,3 +63,15 @@ Feature: acs check reads what a profile names
     When a development build checks the board
     Then the check says that it removed both records
     And neither record is there
+
+  Scenario: the check leaves the record of a session that started again after it ended
+    Given a fixture board with the record of a session that ended and then started again under the same id
+    When acs check runs
+    Then the session record is still there
+    And the check names no stale session record
+
+  Scenario: the check removes the record of a session that ended after its last start
+    Given a fixture board with the record of a session that ended, started again and ended again
+    When acs check runs
+    Then the session record is gone
+    And the check names it as stale

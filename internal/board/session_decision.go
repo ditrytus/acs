@@ -84,6 +84,19 @@ func (hs *hookSession) startedAt() time.Time {
 	return hs.firstSeen
 }
 
+// matchLatestStarts is [matchHooksToSpawns] by the latest start of each
+// hook session, so that a resumed session pairs with the spawn that resumed
+// it and not with its first one.
+func matchLatestStarts(hooks []*hookSession, spawns []*spawnRecord) []*spawnRecord {
+	runs := make([]*hookSession, len(hooks))
+	for i, hs := range hooks {
+		run := *hs
+		run.firstSeen = hs.startedAt()
+		runs[i] = &run
+	}
+	return matchHooksToSpawns(runs, spawns)
+}
+
 // decideSession folds events, the log of one subject, into the state of the
 // last session of agent.
 //
@@ -140,18 +153,12 @@ func decideSession(events []eventlog.Event, agent string, now time.Time, check p
 	}
 
 	last := hooks[lastIdx]
-	runs := make([]*hookSession, len(hooks))
-	for i, hs := range hooks {
-		run := *hs
-		run.firstSeen = hs.startedAt()
-		runs[i] = &run
-	}
 	d := sessionDecision{Hook: last, SessionID: last.id}
 	name := ""
 	if lastSpawn != nil {
 		name = lastSpawn.Name
 	}
-	if sp := matchHooksToSpawns(runs, spawns)[lastIdx]; sp != nil {
+	if sp := matchLatestStarts(hooks, spawns)[lastIdx]; sp != nil {
 		d.Ref = sp.Ref
 		name = sp.Name
 		if sp.Closed && !sp.closedAt.Before(last.startedAt()) {

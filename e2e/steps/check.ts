@@ -179,3 +179,47 @@ Then('neither record is there', async ({ world }) => {
   expect(await exists(join(world.project.dir, staleSessionRecord))).toBe(false);
   expect(await exists(join(world.project.dir, staleWaitRecord))).toBe(false);
 });
+
+// leaveResumedSession records a session that ended and then started again
+// under the same ID. The second start writes its record.
+async function leaveResumedSession(world: World): Promise<void> {
+  await world.project.acs('create', '--title', 'resumed', '--type', 'feature');
+  await world.project.recordSessionStart('developer', 'E-1', 0);
+  await world.project.recordSessionEnd('developer', 'E-1', 'other');
+  await world.project.recordSessionResume('developer', 'E-1');
+}
+
+Given('a fixture board with the record of a session that ended and then started again under the same id', async ({ world }) => {
+  await leaveResumedSession(world);
+});
+
+Given('a fixture board with the record of a session that ended, started again and ended again', async ({ world }) => {
+  await leaveResumedSession(world);
+  await world.project.recordSessionEnd('developer', 'E-1', 'other');
+  // The end removes the record. Write it again, as a session that died before its end leaves it.
+  await writeProse(world, staleSessionRecord, JSON.stringify({ agent: 'developer', board: world.project.dir, task: 'E-1', name: 'e2e' }));
+});
+
+When('acs check runs', async ({ world }) => {
+  outcomes.set(world, await outcomeOf(world.project.acs('check')));
+});
+
+Then('the session record is still there', async ({ world }) => {
+  expect(await exists(join(world.project.dir, staleSessionRecord))).toBe(true);
+});
+
+Then('the check names no stale session record', async ({ world }) => {
+  const { code, stderr } = checkOutcome(world);
+  expect(code).toBe(0);
+  expect(stderr).not.toContain('stale session record');
+});
+
+Then('the session record is gone', async ({ world }) => {
+  expect(await exists(join(world.project.dir, staleSessionRecord))).toBe(false);
+});
+
+Then('the check names it as stale', async ({ world }) => {
+  const { code, stderr } = checkOutcome(world);
+  expect(code).toBe(0);
+  expect(stderr).toContain(`${staleSessionRecord}: stale session record removed`);
+});

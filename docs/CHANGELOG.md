@@ -14,6 +14,12 @@ Changed: `acs note`, `assume`, `ask` and the other commands that take a text ref
 
 Adopt: nothing.
 
+## PLACEHOLDER_VERSION (2026-12-01) — ACS-389: the check leaves the record of a resumed session
+
+Fixed: `acs check` no longer removes the session record of a session that was resumed after it ended.
+
+Adopt: nothing.
+
 ## PLACEHOLDER_VERSION (2026-12-01) — ACS-370: the example profile reads a PR when gh prints a hint
 
 Fixed: the example profile's checks and triggers read a PR when `gh` prints a hint on its error stream.
