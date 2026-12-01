@@ -16,6 +16,14 @@ Given('a task {string} in new whose body has a section for the human and a secti
   await createTaskIn(world, title, 'new', { body: `For the human\n${HUMAN_TEXT}\n\n## ${section}\n\n- It works.` });
 });
 
+Given('a task {string} in new whose body starts with the heading {string} and has a section {string}', async ({ world }, title: string, heading: string, section: string) => {
+  await createTaskIn(world, title, 'new', { body: `## ${heading}\n\n${HUMAN_TEXT}\n\n## ${section}\n\n- It works.` });
+});
+
+Then('the detail shows the {string} text', async ({ world }, _heading: string) => {
+  await world.nextDetail.expectHumanText(HUMAN_TEXT);
+});
+
 Given('a task {string} in new with a long body', async ({ world }, title: string) => {
   const lines = Array.from({ length: 150 }, (_, n) => `Line ${n + 1} for the human.`);
   await createTaskIn(world, title, 'new', { body: ['For the human', ...lines].join('\n') });

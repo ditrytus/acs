@@ -16,6 +16,13 @@ Feature: the new dashboard opens a task's detail beside the list
     When the human opens "Written for agents"
     Then the detail shows the section "Acceptance criteria"
 
+  Scenario: a "For the human" section with a heading is shown open
+    Given a task "First" in new whose body starts with the heading "For the human" and has a section "Acceptance criteria"
+    And the new dashboard is open
+    When the human opens the detail of "First"
+    Then the detail shows the "For the human" text
+    And the detail does not show the section "Acceptance criteria"
+
   Scenario: a move from the detail moves the task
     Given a task "First" in proposed
     And the new dashboard is open

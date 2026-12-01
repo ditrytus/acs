@@ -187,26 +187,73 @@ func itemText(trimmed string) string {
 	return strings.TrimSpace(trimmed[i+2:])
 }
 
-// humanHeaderAndRest splits body into its optional leading "For the human"
-// section — the first paragraph, when its own first line reads exactly
-// "For the human" — and the rest, so the task tab can show that part first,
-// set apart from the rest of the body (a convention this project's own task
-// bodies already use; see the Working rules section of ACS-74's own body).
-// With no such leading line, header is "" and rest is body unchanged.
+// humanHeaderAndRest splits body into its leading "For the human" part and the
+// rest, so that a page can show that part first, apart from the rest of the
+// body. The first line of body that is not blank starts the part, in one of two
+// forms:
+//   - a heading with the text "For the human": the part is the section, down to
+//     the next heading of the same or a higher level;
+//   - a line that reads "For the human": the part is the paragraph of that
+//     line. If a blank line follows the line, the part includes the next
+//     paragraph.
+//
+// With no such first line, header is "" and rest is body.
 func humanHeaderAndRest(body string) (header, rest string) {
+	const title = "For the human"
 	lines := strings.Split(strings.ReplaceAll(body, "\r\n", "\n"), "\n")
-	start := 0
-	for start < len(lines) && strings.TrimSpace(lines[start]) == "" {
-		start++
-	}
-	if start >= len(lines) || strings.TrimSpace(lines[start]) != "For the human" {
+	start := nextText(lines, 0)
+	if start == len(lines) {
 		return "", body
 	}
-	end := start + 1
-	for end < len(lines) && strings.TrimSpace(lines[end]) != "" {
-		end++
+	first := strings.TrimSpace(lines[start])
+	level := headingLevel(first)
+	if strings.TrimSpace(first[level:]) != title {
+		return "", body
+	}
+	var end int
+	if level > 0 {
+		end = sectionEnd(lines, start+1, level)
+	} else {
+		end = paragraphEnd(lines, start+1)
 	}
 	return strings.Join(lines[start:end], "\n"), strings.Join(lines[end:], "\n")
+}
+
+// nextText returns the index of the first line from i that is not blank, or
+// len(lines).
+func nextText(lines []string, i int) int {
+	for i < len(lines) && strings.TrimSpace(lines[i]) == "" {
+		i++
+	}
+	return i
+}
+
+// sectionEnd returns the index of the first heading from i that has the level
+// level or a higher one, or len(lines). A line in a code block is not a heading.
+func sectionEnd(lines []string, i, level int) int {
+	fenced := false
+	for ; i < len(lines); i++ {
+		trimmed := strings.TrimSpace(lines[i])
+		if strings.HasPrefix(trimmed, "```") {
+			fenced = !fenced
+		} else if l := headingLevel(trimmed); !fenced && l > 0 && l <= level {
+			break
+		}
+	}
+	return i
+}
+
+// paragraphEnd returns the index after the paragraph that goes on at i, which
+// follows its first line. A first line alone, before a blank line, takes the
+// next paragraph too, if that does not start with a heading.
+func paragraphEnd(lines []string, i int) int {
+	if next := nextText(lines, i); next > i && next < len(lines) && headingLevel(strings.TrimSpace(lines[next])) == 0 {
+		i = next
+	}
+	for i < len(lines) && strings.TrimSpace(lines[i]) != "" {
+		i++
+	}
+	return i
 }
 
 // A linker is what [linkify] needs to recognize a task ID of this
