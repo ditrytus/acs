@@ -228,5 +228,5 @@ Then('the age is not wider than its box', async ({ world }) => {
 });
 
 Then('the row of {string} marks its session as gone', async ({ world }, title: string) => {
-  await world.next.expectMark(world.tasks.get(title)!, 'gone');
+  await world.next.expectSession(world.tasks.get(title)!, 'gone', /^process gone · \d+s$/);
 });

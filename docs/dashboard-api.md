@@ -24,7 +24,7 @@ The row shows the session of the status's owner. With none, it shows the session
 - `×`, `process gone · 5s`: its process is gone. The age counts from the last sign of life. The old page counts from the time the dashboard saw the process gone.
 - A ring, `starting · 4s`, or a dot, `idle · ended 3m ago`: the session has not started a turn, or its turn is over.
 
-An age, and the time of a tool, is in the largest whole unit: `s`, `m`, `h` or `d`. So that it stays in its box, an age of 100 days or more is in weeks (`14w`), and one of 100 weeks or more is in years of 365 days (`1y`).
+An age, and the time of a tool, is in the largest whole unit: `s`, `m`, `h` or `d`. So that an age of up to 99 years stays in its box, one of 100 days or more is in weeks (`14w`), and one of 100 weeks or more is in years of 365 days (`1y`).
 
 The colours follow the light or dark setting of the browser. When the list is 640 pixels wide or less, the session column gives way: the mark moves to line 2, and the agent, the tool and the age do not show. At 430 pixels or less, the status column gives way too, and with it the status and the owner.
 

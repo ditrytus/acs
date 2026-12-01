@@ -69,7 +69,7 @@ assert.equal(rowView(task([], { open_question: "\n**Which** port?\n1. 80", last_
 
 
 // From 100 days an age is in weeks, and from 100 weeks in years of 365 days,
-// so that it never takes more than three characters.
+// so that up to 99 years it takes at most three characters.
 const day = 86400e3;
 assert.equal(formatAge(99 * day), "99d");
 assert.equal(formatAge(100 * day), "14w");

@@ -20,8 +20,8 @@ export const MARKS = {
 };
 
 // formatAge writes ms in the largest whole unit: "12s", "5m", "2h", "3d". A
-// long age changes its unit early enough to fit the fixed box of the row: weeks
-// from 100 days, years of 365 days from 100 weeks.
+// long age changes its unit, weeks from 100 days and years of 365 days from 100
+// weeks, so that up to 99 years it fits the fixed box of the row.
 export function formatAge(ms) {
   const s = Math.max(0, Math.round(ms / 1000));
   if (s < 60) return `${s}s`;
