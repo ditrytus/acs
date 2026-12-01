@@ -11,11 +11,12 @@ import (
 )
 
 // fakeGH writes a fake `gh` executable at dir/gh: it ignores its
-// arguments, prints output to stdout and errOutput to stderr, and exits
-// with code.
+// arguments, prints errOutput to stderr and then output to stdout, and
+// exits with code. The order is that of gh, which prints a hint before its
+// answer.
 func fakeGH(t *testing.T, dir, output, errOutput string, code int) {
 	t.Helper()
-	script := "#!/bin/sh\nprintf '%s' " + shQuote(output) + "\nprintf '%s' " + shQuote(errOutput) + " >&2\nexit " + strconv.Itoa(code) + "\n"
+	script := "#!/bin/sh\nprintf '%s' " + shQuote(errOutput) + " >&2\nprintf '%s' " + shQuote(output) + "\nexit " + strconv.Itoa(code) + "\n"
 	if err := os.WriteFile(filepath.Join(dir, "gh"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
