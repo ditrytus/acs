@@ -185,8 +185,8 @@ export class Project {
       if (name === 'CLAUDECODE' || name.startsWith('CLAUDE_CODE_')) delete env[name];
     }
     for (const name of Object.keys(env)) if (name.startsWith('OTEL_')) delete env[name];
-    env.PATH = fixturePath(this.hostPath);
     for (const [name, value] of Object.entries(this.otelEnv)) if (value !== undefined) env[name] = value;
+    env.PATH = fixturePath(this.hostPath);
     if (this.cmux) {
       env.ACS_BACKEND = 'cmux';
       env.PATH = `${this.cmux.bin}:${env.PATH}`;
@@ -314,7 +314,9 @@ export class Project {
     const bin = join(this.dir, '.fake-cmux');
     await mkdir(bin);
     const script = join(bin, 'cmux');
-    await writeFile(script, `#!/bin/sh\nexec ${join(supportDir, 'fake-cmux.sh')} "$@"\n`);
+    // node by its own path: its folder can hold a real cmux, so it can be
+    // missing from the PATH of the project.
+    await writeFile(script, `#!/bin/sh\nexec '${process.execPath}' '${join(supportDir, 'fake-cmux.mjs')}' "$@"\n`);
     await chmod(script, 0o755);
     const state = join(bin, 'state.json');
     const group = { ref: 'workspace_group:900', name: projectName, members: [] };

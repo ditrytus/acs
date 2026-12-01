@@ -1,7 +1,8 @@
 // A fake cmux for the suite: it keeps workspaces, surfaces and groups in the
 // JSON state file that CMUX_FAKE_STATE names, answers the listings from it,
 // and appends every invocation, as one JSON array of arguments per line, to
-// the file that CMUX_FAKE_LOG names. fake-cmux.sh starts it.
+// the file that CMUX_FAKE_LOG names. A project of the suite starts it from a
+// script named "cmux" that it writes; the Go tests start it by fake-cmux.sh.
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 
 const stateFile = process.env.CMUX_FAKE_STATE;
