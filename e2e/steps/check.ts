@@ -196,7 +196,7 @@ Given('a fixture board with the record of a session that ended and then started 
 Given('a fixture board with the record of a session that ended, started again and ended again', async ({ world }) => {
   await leaveResumedSession(world);
   await world.project.recordSessionEnd('developer', 'E-1', 'other');
-  // The end removes the record; a session that dies before that leaves one.
+  // The end removes the record. Write it again, as a session that died before its end leaves it.
   await writeProse(world, staleSessionRecord, JSON.stringify({ agent: 'developer', board: world.project.dir, task: 'E-1', name: 'e2e' }));
 });
 

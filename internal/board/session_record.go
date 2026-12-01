@@ -152,12 +152,12 @@ func (p *Project) removeSessionRecord(session string) error {
 }
 
 // PruneSessionRecords finds every [SessionRecord] under [SessionRecordDir]
-// whose own session is finished in s ([finishedSessionIDs]):
-// [Project.recordSessionEnd] should have removed it already, so one still on
-// disk only means its session ended without ever reaching that point — a
-// crash, a kill, a machine that slept between the event and the file. It
-// removes each one unless [Project.KeepsStaleRecords], and returns the file
-// names of the stale records, in directory order, the way
+// whose session ended or whose window closed, and that did not start again
+// after that. The SessionEnd hook should have removed such a record already,
+// so one still on disk only means its session ended without ever reaching
+// that point — a crash, a kill, a machine that slept between the event and
+// the file. It removes each one unless [Project.KeepsStaleRecords], and
+// returns the file names of the stale records, in directory order, the way
 // [Project.PruneWaitRecords] does for its own records, for `acs check` to
 // report them the same way.
 func (p *Project) PruneSessionRecords(s *State) ([]string, error) {
@@ -210,6 +210,8 @@ func finishedSessionIDs(s *State) map[string]bool {
 			ended[d.SessionID] = true
 		}
 	}
+	// lastStart covers the whole log: a session can start again under another
+	// task or agent than the one whose window closed.
 	for _, id := range s.Order {
 		hooks := map[string][]*hookSession{}
 		for _, h := range hookSessions(s.Tasks[id].Events) {

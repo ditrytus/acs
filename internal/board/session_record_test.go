@@ -5,12 +5,18 @@ import (
 	"testing"
 )
 
-func TestPruneSessionRecordsKeepsASessionThatStartedAfterItsLastEnd(t *testing.T) {
+// TestPruneSessionRecordsFollowsTheLastStartOrEnd proves that a record is
+// stale only when its session did not start again after it ended or after its
+// window closed.
+func TestPruneSessionRecordsFollowsTheLastStartOrEnd(t *testing.T) {
 	start := func(p *Project, t *testing.T, task string) {
 		injectEvent(t, p, "developer", TypeSessionStarted, task, SessionStarted{SessionID: "s-1"})
 	}
 	end := func(p *Project, t *testing.T, task string) {
 		injectEvent(t, p, "developer", TypeSessionEnded, task, SessionEnded{SessionID: "s-1"})
+	}
+	startWithNoTask := func(p *Project, t *testing.T, _ string) {
+		start(p, t, "")
 	}
 	spawn := func(ref string) func(*Project, *testing.T, string) {
 		return func(p *Project, t *testing.T, task string) {
@@ -34,6 +40,7 @@ func TestPruneSessionRecordsKeepsASessionThatStartedAfterItsLastEnd(t *testing.T
 		{name: "window closed", events: events{spawn("w:1"), start, closed("w:1")}, stale: true},
 		{name: "resumed after its window closed", events: events{spawn("w:1"), start, closed("w:1"), spawn("w:2"), start}},
 		{name: "resumed by hand after its window closed", events: events{spawn("w:1"), start, closed("w:1"), start}},
+		{name: "resumed with no task after its window closed", events: events{spawn("w:1"), start, closed("w:1"), startWithNoTask}},
 		{
 			name:   "window of the resumed session closed",
 			events: events{spawn("w:1"), start, closed("w:1"), spawn("w:2"), start, closed("w:2")},
