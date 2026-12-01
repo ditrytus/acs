@@ -1,4 +1,9 @@
 import { expect } from '@playwright/test';
+import { execFile } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { chmod, mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { promisify } from 'node:util';
 import { Given, When, Then } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
 
@@ -123,7 +128,6 @@ Then('a deployer session with a new tab is started for the task', async ({ world
 
 Then('no launcher resumes a session', async ({ world }) => {
   const { readdir, readFile } = await import('node:fs/promises');
-  const { join } = await import('node:path');
   const dir = join(world.project.dir, 'prompts');
   const files = (await readdir(dir)).filter((f) => f.endsWith('.sh'));
   for (const f of files) expect(await readFile(join(dir, f), 'utf8')).not.toMatch(/--resume/);
@@ -164,4 +168,46 @@ Then('it does not say that the session waits for a permission', async ({ world }
   expect(developer).toMatchObject({ state: 'started' });
   expect(developer).not.toHaveProperty('waits');
   expect(await developerLine(world, world.current)).not.toContain('permission');
+});
+
+const stuck = ['stuck-one/pinned', 'stuck-two/pinned'];
+
+When('the scenario ends before the replacement has started', async ({ world }) => {
+  await expect.poll(async () => (await sendTargets(world)).length, { intervals: [20] }).toBeGreaterThan(0);
+  await world.project.dispose();
+});
+
+Then('the folder of the project is gone', async ({ world }) => {
+  expect(existsSync(world.project.dir)).toBe(false);
+});
+
+Then('no process of the project is left', async ({ world }) => {
+  const { stdout } = await promisify(execFile)('ps', ['axww', '-o', 'command='], { maxBuffer: 1 << 26 });
+  expect(stdout.split('\n').filter((line) => line.includes(world.project.dir))).toEqual([]);
+});
+
+// A file in a folder with no write permission cannot be removed.
+Given('two files of the project that cannot be removed', async ({ world }) => {
+  for (const file of stuck) {
+    const folder = join(world.project.dir, file, '..');
+    await mkdir(folder);
+    await writeFile(join(world.project.dir, file), '');
+    await chmod(folder, 0o555);
+  }
+});
+
+When('the cleanup of the project runs', async ({ world }) => {
+  try {
+    await world.project.dispose().then(
+      () => world.noted.set('cleanup error', ''),
+      (error: Error) => world.noted.set('cleanup error', error.message),
+    );
+  } finally {
+    // So that the cleanup of this scenario can remove the folder.
+    for (const file of stuck) await chmod(join(world.project.dir, file, '..'), 0o755);
+  }
+});
+
+Then('the cleanup fails and names both files', async ({ world }) => {
+  for (const file of stuck) expect(world.noted.get('cleanup error')).toContain(file);
 });

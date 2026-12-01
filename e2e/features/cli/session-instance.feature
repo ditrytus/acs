@@ -67,3 +67,15 @@ Feature: A status with instance new gets a fresh session on every entry
     When the human runs acs check
     And the same session starts again with no acs variable in its environment
     Then acs show says the developer session of "First" is alive
+
+  Scenario: a project is removed whole when its scenario ends while a replacement session still starts
+    Given a task "Handoff" in in-development with a developer session that is alive
+    When the human runs acs spawn on it with --force-new and --handoff-timeout 30s
+    And the scenario ends before the replacement has started
+    Then the folder of the project is gone
+    And no process of the project is left
+
+  Scenario: a folder that cannot be removed fails the cleanup and names what is left
+    Given two files of the project that cannot be removed
+    When the cleanup of the project runs
+    Then the cleanup fails and names both files
