@@ -3,6 +3,7 @@
 //
 // Filters are an object by facet. A filter is a list of the values to keep, or
 // { not: [...] }: every value but these. A facet with no filter keeps all.
+import { NEED_KINDS, needsOf } from "./needs.js";
 import { MARKS, sessionKinds } from "./row.js";
 
 const NONE = "—";
@@ -13,6 +14,15 @@ const SESSION_ORDER = ["working", "waiting", "unknown", "spawned", "idle", "gone
 // The blocks in the order of the column. get returns the values of a task. A
 // facet with an order lists its values in it.
 const FACETS = [
+  {
+    facet: "needs",
+    name: "Needs you",
+    get: (t) => {
+      const needs = needsOf(t).map((n) => n.kind);
+      return needs.length ? needs : ["nothing"];
+    },
+    order: [...NEED_KINDS, "nothing"],
+  },
   { facet: "stage", name: "Stage", get: (t) => [t.category], order: Object.keys(STAGES), labels: STAGES },
   { facet: "status", name: "Status", get: (t) => [t.status] },
   { facet: "owner", name: "Owner", get: (t) => [t.category === "done" ? NONE : t.owner === "human" ? "you" : t.owner || NONE] },

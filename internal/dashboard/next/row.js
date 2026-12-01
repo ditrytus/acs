@@ -91,7 +91,7 @@ const firstLine = (markdown) =>
 // rowView returns what the row of task shows at the time now.
 export function rowView(task, now) {
   return {
-    note: firstLine(task.last_note),
+    note: firstLine(task.open_question || task.last_note),
     owner: task.owner === "human" ? "you" : task.owner || "",
     pill: task.owner === "human" && task.category !== "done" ? "human" : task.category,
     session: sessionOf(task, now),

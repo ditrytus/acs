@@ -27,7 +27,7 @@ const block = (facet, filters = {}) => view(filters).blocks.find((b) => b.facet 
 const lines = (facet, filters) => block(facet, filters).values.map((v) => `${v.on ? "+" : "-"}${v.label} ${v.count}`);
 
 // The blocks, their values, their order and their labels.
-assert.deepEqual(view({}).blocks.map((b) => b.name), ["Stage", "Status", "Owner", "Sessions", "Waits for", "Initiative", "Type", "Workflow"]);
+assert.deepEqual(view({}).blocks.map((b) => b.name), ["Needs you", "Stage", "Status", "Owner", "Sessions", "Waits for", "Initiative", "Type", "Workflow"]);
 assert.deepEqual(lines("stage"), ["+active 1", "+to do 3", "+done 1"]);
 // A status is where its workflow has it.
 assert.deepEqual(lines("status"), ["+draft 1", "+new 2", "+in-development 1", "+done 1"]);
@@ -52,7 +52,7 @@ assert.equal(shown({ session: ["working"] }), "T-3");
 assert.equal(shown({ session: { not: ["working"] } }), "T-1 T-2 T-3 T-4 T-5");
 assert.equal(shown({ session: { not: ["working", "waiting"] } }), "T-1 T-2 T-4 T-5");
 // A filter of a block that the page does not have keeps every task.
-assert.equal(shown({ needs: ["question"] }), "T-1 T-2 T-3 T-4 T-5");
+assert.equal(shown({ colour: ["red"] }), "T-1 T-2 T-3 T-4 T-5");
 
 // A value that appears later shows after values were only unticked, and stays
 // hidden when some values are the ones to keep.
@@ -93,3 +93,10 @@ for (const field of ["INPUT", "TEXTAREA", "SELECT"]) assert.equal(key(field), fa
 assert.equal(isColumnKey({ key: "[", target: { tagName: "DIV", isContentEditable: true } }), false);
 for (const modifier of ["metaKey", "ctrlKey", "altKey"]) assert.equal(key("BODY", { [modifier]: true }), false, modifier);
 assert.equal(isColumnKey({ key: "]", target: { tagName: "BODY" } }), false);
+
+// A task counts under each kind that it needs, and one with no need is
+// "nothing". The block lists them in the order of the chips.
+const needy = [task("T-1", { open_question: "Which?", open_assumptions: 1 }), task("T-2", { status: "proposed", owner: "human" }), task("T-3")];
+const needs = columnView(needy, {}, workflows, now).blocks[0];
+assert.deepEqual(needs.values.map((v) => `${v.label} ${v.count}`), ["question 1", "assumption 1", "proposal 1", "nothing 1"]);
+assert.deepEqual([...columnView(needy, { needs: { not: ["nothing"] } }, workflows, now).shown], ["T-1", "T-2"]);

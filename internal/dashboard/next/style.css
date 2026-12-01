@@ -1,7 +1,7 @@
 :root {
   --bg: #f5f4f0; --surface: #ffffff; --sunken: #efede8; --ink: #1c1b19; --ink2: #4a4843; --muted: #7a766e;
   --line: #e3e0d8; --line2: #d3cfc5; --hover: #f8f7f4;
-  --needs: #b8480c; --needs-bg: #fdefe3;
+  --needs: #b8480c; --needs-bg: #fdefe3; --needs-line: #f3c8a5;
   --work: #1a7f43; --active: #2c5cc5; --active-bg: #e8eefb; --todo: #5f5c55; --todo-bg: #eceae4;
   --frozen: #6b4fb8; --frozen-bg: #efeafa; --done: #5c7a61; --done-bg: #e9f0ea;
   --mono: ui-monospace, "SF Mono", Menlo, monospace;
@@ -13,7 +13,7 @@
   :root {
     --bg: #151413; --surface: #1d1c1a; --sunken: #121110; --ink: #eceae5; --ink2: #c4c0b8; --muted: #928e85;
     --line: #2c2a27; --line2: #3b3834; --hover: #232220;
-    --needs: #ff9d5c; --needs-bg: #38230f;
+    --needs: #ff9d5c; --needs-bg: #38230f; --needs-line: #6b4320;
     --work: #4cc27a; --active: #86a8f5; --active-bg: #1c2740; --todo: #b0aca3; --todo-bg: #2a2825;
     --frozen: #b39cf0; --frozen-bg: #2a2340; --done: #8fb596; --done-bg: #1c2a1f;
     color-scheme: dark;
@@ -87,11 +87,16 @@ ul { list-style: none; margin: 0; padding: 0; }
 
 .row { display: grid; grid-template-columns: 92px minmax(0, 1fr) 140px 150px; align-items: center; height: 52px; border-bottom: 1px solid var(--line); padding-left: 3px; border-left: 3px solid transparent; }
 .row:hover { background: var(--hover); }
+.row.needs { border-left-color: var(--needs); }
 .row[hidden] { display: none; }
 .row.isdone .ttl { color: var(--ink2); }
 .row > div { min-width: 0; padding: 0 8px; }
 .l1, .l2 { display: flex; align-items: center; gap: 6px; white-space: nowrap; overflow: hidden; height: 20px; }
 .l2 { font-size: 12px; color: var(--muted); }
+/* The chips are items of line 2 itself, and none of them takes no room. */
+.chips { display: contents; }
+.chip { display: inline-flex; align-items: center; flex: none; height: 18px; padding: 0 6px; border: 1px solid var(--line); border-radius: 4px; font-size: 11.5px; }
+.chip.need { background: var(--needs-bg); border-color: var(--needs-line); color: var(--needs); font-weight: 650; }
 .s-id .l1 { font: 12px var(--mono); color: var(--ink2); gap: 5px; }
 .s-id .emo { font: 14px var(--sans); width: 18px; text-align: center; flex: none; }
 .ttl { font-weight: 500; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; }
