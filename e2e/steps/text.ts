@@ -61,8 +61,8 @@ Given('a task {string} that waits for an answer and has an assumption of the dev
   world.noted.set('assumption', assumed.sequence);
 });
 
-// dashCommands are the arguments of each command that takes its text from a
-// flag or from words, by the name that the feature file gives it.
+// dashCommands are the arguments of the commands that the dash outlines run,
+// by the name that the feature file gives each one.
 const dashCommands: Record<string, (world: World, text: string) => string[]> = {
   'a move with a note': (world, text) => ['move', world.current, 'review', '--note', text],
   'a create with a body': (_, text) => ['create', '--title', 'Another', '--type', 'feature', '--body', text],

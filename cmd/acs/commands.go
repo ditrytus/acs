@@ -840,8 +840,10 @@ func textOrFile(file string, words []string) (string, error) {
 }
 
 // refuseDash returns an error when text is only "-", with white space around
-// it not counted. Every text flag and every TEXT argument applies it. The error
-// names no flag, because some of these commands have no --file.
+// it not counted. Each command applies it to the free text that it records from
+// TEXT, --file, --note or --body, but not to a title or to the content of a
+// --body-file. The error names no flag, because some of these commands have no
+// --file.
 func refuseDash(text string) error {
 	if strings.TrimSpace(text) == "-" {
 		return errors.New(`the text is "-"`)
