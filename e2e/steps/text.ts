@@ -7,12 +7,17 @@ import type { CliOutcome } from '../support/project.ts';
 
 const outcomes = new WeakMap<World, CliOutcome>();
 
-// asAgent runs a command on the task named title as its developer, and notes
-// where the log ended before the command.
+// refusable notes where the log ends, then runs a command and keeps its
+// outcome.
+async function refusable(world: World, run: () => Promise<CliOutcome>): Promise<void> {
+  world.noted.set('sequence', String(await world.project.lastSequence()));
+  outcomes.set(world, await run());
+}
+
+// asAgent runs a command on the task named title as its developer.
 async function asAgent(world: World, command: string, title: string, ...args: string[]): Promise<void> {
   const id = world.tasks.get(title)!;
-  world.noted.set('sequence', String(await world.project.lastSequence()));
-  outcomes.set(world, await world.project.acsAsOutcome('developer', id, command, id, ...args));
+  await refusable(world, () => world.project.acsAsOutcome('developer', id, command, id, ...args));
 }
 
 const missingPath = (world: World) => join(world.project.dir, 'missing.md');
@@ -46,24 +51,35 @@ When('an agent writes a note on {string} whose text is a path that does not exis
   expect(outcomes.get(world)!.stderr).toBe('');
 });
 
+Given('a task {string} that waits for an answer and has an assumption of the developer', async ({ world }, title: string) => {
+  const id = await world.project.createTask(title);
+  await world.project.moveToStatus(id, 'in-development');
+  world.remember(title, id);
+  await world.project.acsAs('developer', id, 'assume', id, 'a default');
+  await world.project.acsAs('developer', id, 'ask', id, 'which one?');
+  const assumed = (await world.project.history(id)).find((event) => event.type.endsWith('task.assumed'))!;
+  world.noted.set('assumption', assumed.sequence);
+});
+
 // dashCommands are the arguments of each command that takes its text from a
 // flag or from words, by the name that the feature file gives it.
-const dashCommands: Record<string, (id: string, text: string) => string[]> = {
-  'a move with a note': (id, text) => ['move', id, 'new', '--note', text],
+const dashCommands: Record<string, (world: World, text: string) => string[]> = {
+  'a move with a note': (world, text) => ['move', world.current, 'review', '--note', text],
   'a create with a body': (_, text) => ['create', '--title', 'Another', '--type', 'feature', '--body', text],
-  'an edit with a body': (id, text) => ['edit', id, '--body', text],
-  'an approval with a note': (id, text) => ['approve', id, '--note', text],
-  'an answer': (id, text) => ['answer', id, text],
-  'a rejection': (id, text) => ['reject', id, '1', text],
-  'a withdrawal': (id, text) => ['withdraw', id, '1', text],
+  'an edit with a body': (world, text) => ['edit', world.current, '--body', text],
+  'an approval with a note': (world, text) => ['approve', world.current, '--note', text],
+  'an answer': (world, text) => ['answer', world.current, text],
+  'a rejection': (world, text) => ['reject', world.current, world.noted.get('assumption')!, text],
+  'a withdrawal': (world, text) => ['withdraw', world.current, world.noted.get('assumption')!, text],
 };
 
 When(
-  /^an agent runs (a move with a note|a create with a body|an edit with a body|an approval with a note|an answer|a rejection|a withdrawal) with the text "([^"]*)"$/,
-  async ({ world }, command: string, text: string) => {
-    const id = world.current;
-    world.noted.set('sequence', String(await world.project.lastSequence()));
-    outcomes.set(world, await world.project.acsAsOutcome('developer', id, ...dashCommands[command](id, text)));
+  /^(an agent|the developer|the human) runs (a move with a note|a create with a body|an edit with a body|an approval with a note|an answer|a rejection|a withdrawal) with the text "([^"]*)"$/,
+  async ({ world }, actor: string, command: string, text: string) => {
+    const args = dashCommands[command](world, text);
+    await refusable(world, () =>
+      actor === 'the human' ? world.project.acsOutcome(...args) : world.project.acsAsOutcome('developer', world.current, ...args),
+    );
   },
 );
 
@@ -77,14 +93,10 @@ Then('the move is recorded with that note', async ({ world }) => {
   expect(moves.at(-1)).toContain(world.noted.get('file')!);
 });
 
-Then('the command fails and says that {string} is not a text', async ({ world }, text: string) => {
+Then('the command is refused and says that the text is {string}', async ({ world }, text: string) => {
   const outcome = outcomes.get(world)!;
   expect(outcome.code).not.toBe(0);
   expect(outcome.stderr.trim()).toMatch(new RegExp(`^acs \\w+: the text is "${text}"$`));
-});
-
-Then('the board has no new event', async ({ world }) => {
-  expect(String(await world.project.lastSequence())).toBe(world.noted.get('sequence'));
 });
 
 const expectRefusal = (world: World, message: string) => {
