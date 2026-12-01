@@ -1,0 +1,12 @@
+{
+	"session_id": "21e6fbcd-b15d-4242-9805-64f2eb33910c",
+	"transcript_path": "/tmp/capture/transcript.jsonl",
+	"cwd": "/tmp/capture/work",
+	"prompt_id": "ed81c746-f4ef-4728-be32-60e36acdce76",
+	"effort": {
+		"level": "medium"
+	},
+	"hook_event_name": "StopFailure",
+	"error": "unknown",
+	"last_assistant_message": "API Error: 400 the fake API refuses this request"
+}

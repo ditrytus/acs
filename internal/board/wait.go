@@ -404,11 +404,17 @@ func (p *Project) taskCategoryIs(s *State, subject, category string) bool {
 // moved the task since, stays waking: nobody else has any reason to know
 // yet.
 //
+// The end of an interrupted turn ([StopInterrupted]) is always quiet: the
+// prompt that records it starts the session's next turn.
+//
 // s is folded from the log as of the current read, so this answer can
 // change between one read and the next: [Project.Wait] keeps collecting
 // during its settle window, and a hand-over landing inside it reclassifies
 // an e that first looked waking.
 func (p *Project) stoppedIsWaking(s *State, e eventlog.Event) bool {
+	if stopReason(e) == StopInterrupted {
+		return false
+	}
 	if e.Subject == "" {
 		return true
 	}
@@ -425,6 +431,13 @@ func (p *Project) stoppedIsWaking(s *State, e eventlog.Event) bool {
 		}
 	}
 	return true
+}
+
+// stopReason returns the [SessionStopped.Reason] of a session.stopped event.
+func stopReason(e eventlog.Event) string {
+	var d SessionStopped
+	_ = e.DecodeData(&d)
+	return d.Reason
 }
 
 // eventsAfter returns the events with a sequence greater than seq. Sequence

@@ -36,10 +36,10 @@ func TestInstallWritesAScriptForEachKind(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(states) != 9 {
-		t.Fatalf("got %d states, want 9", len(states))
+	if len(states) != 10 {
+		t.Fatalf("got %d states, want 10", len(states))
 	}
-	for _, dirName := range []string{"SessionStart", "UserPromptSubmit", "Stop", "SessionEnd", "Notification", "PostToolUse", "PermissionRequest", "PreToolUse", "PostToolUseFailure"} {
+	for _, dirName := range []string{"SessionStart", "UserPromptSubmit", "Stop", "SessionEnd", "Notification", "PostToolUse", "PermissionRequest", "PreToolUse", "PostToolUseFailure", "StopFailure"} {
 		s := stateOf(states, dirName)
 		if s.State != HookInstalled {
 			t.Errorf("%s: state = %q, want installed", dirName, s.State)

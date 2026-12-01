@@ -70,3 +70,26 @@ Feature: a prompt submitted during a turn is queued, not a turn
     Given a task "Busy" in in-development with a developer session that has started a turn and not stopped
     When the developer's session reports that the tool "Bash" starts
     Then the task's session line says that the developer is in Bash
+
+  Scenario: a turn that ends with an error is recorded as ended
+    Given a task "Busy" in in-development with a developer session that has started a turn and not stopped
+    When the developer's session reports that its turn failed
+    Then the task's history says that the developer's turn ended with an error
+    And the developer's session does not show a turn as running
+
+  Scenario: a prompt after a failed turn starts a turn
+    Given a task "Busy" in in-development with a developer session whose turn failed
+    When the developer's session reports a prompt "again"
+    Then the task's history says that the developer started a turn with that text
+
+  Scenario: a prompt after an interrupted turn records that turn's end first
+    Given a task "Busy" in in-development with a developer session that has started a turn and not stopped
+    When the developer's session reports a prompt "again" as a new turn
+    Then the task's history says that the developer's turn was interrupted
+    And the task's history says that the developer started a turn with that text
+
+  Scenario: a prompt that carries the running turn's ID is queued
+    Given a task "Busy" in in-development with a developer session that has started a turn and not stopped
+    When the developer's session reports a prompt "also this" in the running turn
+    Then the task's history says that a prompt was queued for the developer, with that text
+    And the developer's session still shows its turn as running

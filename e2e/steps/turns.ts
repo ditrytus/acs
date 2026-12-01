@@ -7,7 +7,7 @@ async function developerInTurn(world: World, title: string): Promise<void> {
   world.remember(title, id);
   await world.project.moveToStatus(id, 'in-development');
   await world.project.recordSessionStart('developer', id, world.project.runProcess());
-  await world.project.recordTurnStart('developer', id, 'go');
+  await world.project.recordTurnStart('developer', id, 'go', {}, 'first-turn');
 }
 
 async function history(world: World): Promise<string> {
@@ -166,4 +166,36 @@ When("the developer's session reports that the tool {string} failed", async ({ w
 Then("the task's session line says that the developer is in {word}", async ({ world }, tool: string) => {
   const { stdout } = await world.project.acs('show', world.current);
   expect(stdout).toMatch(new RegExp(`session developer: .*, in ${tool} for \\d+s`));
+});
+
+Given('a task {string} in in-development with a developer session whose turn failed', async ({ world }, title: string) => {
+  await developerInTurn(world, title);
+  await world.project.recordTurnFailure('developer', world.current);
+});
+
+When("the developer's session reports that its turn failed", async ({ world }) => {
+  await world.project.recordTurnFailure('developer', world.current);
+});
+
+When("the developer's session reports a prompt {string} as a new turn", async ({ world }, prompt: string) => {
+  world.noted.set('prompt', prompt);
+  await world.project.recordTurnStart('developer', world.current, prompt, {}, 'second-turn');
+});
+
+When("the developer's session reports a prompt {string} in the running turn", async ({ world }, prompt: string) => {
+  world.noted.set('prompt', prompt);
+  await world.project.recordTurnStart('developer', world.current, prompt, {}, 'first-turn');
+});
+
+Then("the task's history says that the developer's turn ended with an error", async ({ world }) => {
+  expect(await history(world)).toContain(`developer's turn ended with an error on **${world.current}**: API Error: 400 refused`);
+});
+
+Then("the task's history says that the developer's turn was interrupted", async ({ world }) => {
+  expect(await history(world)).toContain(`developer's turn was interrupted on **${world.current}**`);
+});
+
+Then("the developer's session does not show a turn as running", async ({ world }) => {
+  const session = (await world.project.show(world.current)).sessions!.find((s) => s.agent === 'developer')!;
+  expect(session).toMatchObject({ state: 'stopped' });
 });

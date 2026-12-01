@@ -448,7 +448,14 @@ func describe(e eventlog.Event, cut func(string) string) string {
 	case TypeSessionStopped:
 		var d SessionStopped
 		_ = e.DecodeData(&d)
-		s := fmt.Sprintf("%s finished a turn %s", head, onSubject(e.Subject))
+		what := head + " finished a turn"
+		switch d.Reason {
+		case StopError:
+			what = head + "'s turn ended with an error"
+		case StopInterrupted:
+			what = head + "'s turn was interrupted"
+		}
+		s := what + " " + onSubject(e.Subject)
 		if d.MessageTail != "" {
 			s += ": " + cut(cell(d.MessageTail))
 		}

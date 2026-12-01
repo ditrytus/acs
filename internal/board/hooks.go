@@ -274,10 +274,13 @@ func (p *Project) armWaitReason(waiting int) string {
 // fold. It also does nothing, quietly, if kind is [harness.HookWaiting] and
 // data.WaitMessage is empty: the harness itself classified the notification as
 // not a moment that needs a human, and there is nothing to record. A
+// [harness.HookTurnStart] whose turn ID differs from the ID of the
+// session's open turn first records the end of the open turn, with
+// [StopInterrupted], and then session.turn-started. Any other
 // [harness.HookTurnStart] for a session whose turn is in flight records
-// session.prompt-queued, not session.turn-started. A wait of a session that
-// already waits writes nothing (see [Project.alreadyWaits]). It gives up after
-// [HookLockTimeout] if it cannot get the log's lock.
+// session.prompt-queued, not session.turn-started. A wait of a session
+// that already waits writes nothing (see [Project.alreadyWaits]). It gives
+// up after [HookLockTimeout] if it cannot get the log's lock.
 func (p *Project) RecordHook(a Actor, task string, kind harness.HookKind, data harness.HookData) error {
 	timeout := p.hookLockTimeout
 	if timeout <= 0 {
@@ -296,8 +299,18 @@ func (p *Project) RecordHook(a Actor, task string, kind harness.HookKind, data h
 		if typ == "" {
 			return nil, nil
 		}
-		if turn, ok := hdata.(SessionTurnStarted); ok && p.turnInFlight(s, task, a.Name, turn.SessionID) {
-			typ, hdata = TypeSessionPromptQueued, SessionPromptQueued(turn)
+		var events []eventlog.Event
+		if turn, ok := hdata.(SessionTurnStarted); ok {
+			switch {
+			case interruptedBy(s, task, a.Name, turn):
+				end, err := p.event(a, TypeSessionStopped, task, SessionStopped{SessionID: turn.SessionID, Cwd: turn.Cwd, Reason: StopInterrupted})
+				if err != nil {
+					return nil, err
+				}
+				events = append(events, end)
+			case p.turnInFlight(s, task, a.Name, turn.SessionID):
+				typ, hdata = TypeSessionPromptQueued, SessionPromptQueued(turn)
+			}
 		}
 		if wait, ok := hdata.(SessionWaiting); ok && p.alreadyWaits(s, task, a.Name, wait.SessionID) {
 			return nil, nil
@@ -309,9 +322,47 @@ func (p *Project) RecordHook(a Actor, task string, kind harness.HookKind, data h
 		if err != nil {
 			return nil, err
 		}
-		return []eventlog.Event{e}, nil
+		return append(events, e), nil
 	})
 	return p.explain(err)
+}
+
+// sessionEvents returns the events of task, or of the project when task is "".
+func sessionEvents(s *State, task string) []eventlog.Event {
+	if task == "" {
+		return projectEvents(s.Events)
+	}
+	if t, err := s.Task(task); err == nil {
+		return t.Events
+	}
+	return nil
+}
+
+// interruptedBy reports whether the prompt of turn shows that an earlier turn
+// of the session of agent was stopped: that turn has no end in the log, and the
+// prompt carries the ID of a different turn. The log knows a turn from the ID
+// in its session.turn-started or session.prompt-queued event. A session.started
+// does not end a turn: a compaction in the middle of a turn records one, and
+// the turn goes on.
+func interruptedBy(s *State, task, agent string, turn SessionTurnStarted) bool {
+	if turn.SessionID == "" || turn.TurnID == "" {
+		return false
+	}
+	open := ""
+	for _, e := range sessionEvents(s, task) {
+		if e.Actor != agent || e.ActorSession != turn.SessionID {
+			continue
+		}
+		switch e.ShortType() {
+		case TypeSessionTurnStarted, TypeSessionPromptQueued:
+			var d SessionTurnStarted
+			_ = e.DecodeData(&d)
+			open = d.TurnID
+		case TypeSessionStopped, TypeSessionEnded:
+			open = ""
+		}
+	}
+	return open != "" && open != turn.TurnID
 }
 
 // turnInFlight reports whether the session id of agent on task ("" for a
@@ -322,13 +373,7 @@ func (p *Project) turnInFlight(s *State, task, agent, id string) bool {
 	if id == "" {
 		return false
 	}
-	var events []eventlog.Event
-	if task == "" {
-		events = projectEvents(s.Events)
-	} else if t, err := s.Task(task); err == nil {
-		events = t.Events
-	}
-	for _, hs := range hookSessions(events) {
+	for _, hs := range hookSessions(sessionEvents(s, task)) {
 		if hs.agent != agent || hs.id != id {
 			continue
 		}
@@ -347,13 +392,7 @@ func (p *Project) alreadyWaits(s *State, task, agent, id string) bool {
 	if id == "" {
 		return false
 	}
-	var events []eventlog.Event
-	if task == "" {
-		events = projectEvents(s.Events)
-	} else if t, err := s.Task(task); err == nil {
-		events = t.Events
-	}
-	for _, e := range slices.Backward(events) {
+	for _, e := range slices.Backward(sessionEvents(s, task)) {
 		if e.Actor == agent && e.ActorSession == id {
 			return e.ShortType() == TypeSessionWaiting && !p.heartbeat(id).LastActivity.After(e.Time)
 		}
@@ -477,13 +516,17 @@ func hookEvent(kind harness.HookKind, data harness.HookData) (string, any, error
 	case harness.HookSessionStart:
 		return TypeSessionStarted, SessionStarted{SessionID: data.SessionID, Cwd: data.Cwd, Version: version.Version}, nil
 	case harness.HookTurnStart:
-		return TypeSessionTurnStarted, SessionTurnStarted{SessionID: data.SessionID, Cwd: data.Cwd, Text: data.Prompt}, nil
-	case harness.HookStop:
-		return TypeSessionStopped, SessionStopped{
+		return TypeSessionTurnStarted, SessionTurnStarted{SessionID: data.SessionID, Cwd: data.Cwd, Text: data.Prompt, TurnID: data.TurnID}, nil
+	case harness.HookStop, harness.HookStopFailure:
+		stopped := SessionStopped{
 			SessionID:   data.SessionID,
 			Cwd:         data.Cwd,
 			MessageTail: tailRunes(data.MessageTail, hookMessageTailMax),
-		}, nil
+		}
+		if kind == harness.HookStopFailure {
+			stopped.Reason = StopError
+		}
+		return TypeSessionStopped, stopped, nil
 	case harness.HookSessionEnd:
 		return TypeSessionEnded, SessionEnded{SessionID: data.SessionID, Cwd: data.Cwd, Reason: data.Reason}, nil
 	case harness.HookWaiting:

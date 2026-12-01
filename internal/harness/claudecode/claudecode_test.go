@@ -688,3 +688,53 @@ func TestParseHookPermissionRequestNamesTheToolAndTheKindOfWait(t *testing.T) {
 		})
 	}
 }
+
+func parseCapture(t *testing.T, kind harness.HookKind, name string) harness.HookData {
+	t.Helper()
+	data, err := claudeCode{}.ParseHook(kind, readTestdata(t, name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
+func TestParseHookStopFailureKeepsTheHarnessMessage(t *testing.T) {
+	data := parseCapture(t, harness.HookStopFailure, "stop-failure.json")
+	if want := "API Error: 400 the fake API refuses this request"; data.MessageTail != want {
+		t.Errorf("MessageTail = %q, want %q", data.MessageTail, want)
+	}
+}
+
+func TestParseHookStopFailureFallsBackToTheErrorFields(t *testing.T) {
+	for stdin, want := range map[string]string{
+		`{"error":"rate_limit","error_details":"429 Too Many Requests"}`: "429 Too Many Requests",
+		`{"error":"server_error"}`:                                       "server_error",
+	} {
+		data, err := claudeCode{}.ParseHook(harness.HookStopFailure, []byte(stdin))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if data.MessageTail != want {
+			t.Errorf("ParseHook(%s).MessageTail = %q, want %q", stdin, data.MessageTail, want)
+		}
+	}
+}
+
+func TestParseHookTurnStartKeepsTheTurnID(t *testing.T) {
+	for name, want := range map[string]string{
+		"prompt-submit-turn.json":             "93a924de",
+		"prompt-submit-queued.json":           "93a924de",
+		"prompt-submit-before-interrupt.json": "9c0158b3",
+		"prompt-submit-after-interrupt.json":  "51ef5461",
+
+		"prompt-submit-before-stream-interrupt.json": "e2615995",
+		"prompt-submit-after-stream-interrupt.json":  "18409301",
+		"prompt-submit-before-dialog-interrupt.json": "834593e2",
+		"prompt-submit-after-dialog-interrupt.json":  "0efc97b3",
+	} {
+		data := parseCapture(t, harness.HookTurnStart, name)
+		if !strings.HasPrefix(data.TurnID, want) {
+			t.Errorf("%s: TurnID = %q, want the prefix %q", name, data.TurnID, want)
+		}
+	}
+}

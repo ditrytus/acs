@@ -443,7 +443,8 @@ a prompt is submitted, also while a turn runs.
   session's state does not change, and a wait on the human stays. The prompt
   counts as work for `acs up`, which does not send the restore message to
   that session. In a trace, the event falls in the open turn.
-- `session.turn-started`: every other case, for example after a stop. The
+- `session.turn-started`: every other case, for example after a stop or an
+  [interrupt](#a-turn-with-an-error-or-an-interrupt). The
   session's state is `started` (the dashboard says "running") from this
   event until a stop, a wait or an end.
 
@@ -459,12 +460,38 @@ does not say this; it is observed in versions 2.1.304 to 2.1.319. So
 not say whether the session received it: a prompt that the human takes back
 from the queue is recorded too.
 
-Claude Code runs no stop hook when the human interrupts a turn. The next
-prompt after an interrupt is therefore recorded as queued, although it
-starts a turn. An interrupt at a permission prompt is the same case, and
-the task then also still shows that the session waits for the human, until
-the next stop, the session's next tool use or the agent's next event on the
-task.
+### A turn with an error or an interrupt
+
+When an API error ends a turn, Claude Code runs its `StopFailure` hook and
+not its stop hook. `acs hook stop-failure` records `session.stopped` with
+the reason `error` and the harness's text for the error. The history reads
+"AGENT's turn ended with an error on TASK: TEXT".
+
+Claude Code runs no hook when the human interrupts a turn. Until the
+next prompt, the log shows the turn as running, or as a wait when the
+interrupt was at a dialog. The next prompt shows the interrupt: a queued
+prompt carries the `prompt_id` of the running turn, and a prompt after
+an interrupt has a new one. This is observed in version 2.1.332. `acs
+hook turn-start` then records two events: `session.stopped` with the
+reason `interrupted`, and then `session.turn-started`. The history reads
+"AGENT's turn was interrupted on TASK".
+
+- With a harness version that gives no `prompt_id`, such a prompt is
+  recorded as queued.
+- A prompt that waits in the queue at an interrupt starts a turn with no
+  hook. The log records the first prompt during that turn as two events:
+  the interrupted end of the earlier turn, and a started turn. That
+  prompt is queued, but the log does not show it as queued.
+
+The stop hook does not refuse an end with the reason `error` or
+`interrupted` for a watching session with no wait armed (see
+[Watching](#watching)). Such an end does not clear an unwatched line.
+The end of an interrupted turn does not wake `acs wait` and does not end
+the wait for a handoff note.
+
+If your `~/.claude/settings.json` calls a dispatcher, `StopFailure`
+needs its own entry under `hooks` there, as
+[`PermissionRequest`](#sessions-waiting-for-input) does.
 
 Some turns start with no prompt: a background task's notification, a
 message from another session, the continuation after a compaction. They
@@ -525,12 +552,12 @@ session end instead, and records a `session.unwatched` event.
 The board's "Needs you" section shows a line for this only while it is
 still true. The agent type's last turn must end with
 `session.unwatched`, and no later event must change that. A later
-turn that ends with `session.stopped` or `session.ended` clears the
-line by itself. A `session.started` event also clears the line,
-because a new session starts with no history. A live `acs wait`,
-checked fresh at every render, clears the line too, the moment one
-arms again. The line names the time of the `session.unwatched` event,
-not the time of the render.
+`session.stopped` that has no reason, or a later `session.ended`, clears
+the line by itself. A `session.started` event also clears the line,
+because a new session starts with no history. A live `acs wait`, checked
+fresh at every render, clears the line too, the moment one arms again.
+The line names the time of the `session.unwatched` event, not the time
+of the render.
 
 ## After a compaction, a resume or a clear
 

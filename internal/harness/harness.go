@@ -51,7 +51,7 @@ type Arg struct {
 // one means and what it writes; a harness maps its own hook events onto them.
 type HookKind string
 
-// The nine hook kinds that `acs hook` accepts.
+// The ten hook kinds that `acs hook` accepts.
 const (
 	HookSessionStart HookKind = "session-start"
 	HookTurnStart    HookKind = "turn-start"
@@ -63,6 +63,7 @@ const (
 	HookPermissionRequest HookKind = "permission-request"
 	HookToolStart         HookKind = "tool-start"
 	HookToolFailure       HookKind = "tool-failure" // a tool that ends with an error
+	HookStopFailure       HookKind = "stop-failure" // a turn that ends with an error
 )
 
 // A WaitKind names what a session waits for when a dialog opens in its own
@@ -92,17 +93,21 @@ func FirstLine(prompt string) string {
 	return line
 }
 
-// HookKinds returns the nine hook kinds, in the order that `acs hooks
+// HookKinds returns the ten hook kinds, in the order that `acs hooks
 // install` uses.
 func HookKinds() []HookKind {
-	return []HookKind{HookSessionStart, HookTurnStart, HookStop, HookSessionEnd, HookWaiting, HookToolUse, HookPermissionRequest, HookToolStart, HookToolFailure}
+	return []HookKind{HookSessionStart, HookTurnStart, HookStop, HookSessionEnd, HookWaiting, HookToolUse, HookPermissionRequest, HookToolStart, HookToolFailure, HookStopFailure}
 }
 
 // HookData is what the engine needs from one hook invocation, decoded from a
 // harness's own hook input. Reason is set only for [HookSessionEnd];
-// MessageTail only for [HookStop]; Prompt only for [HookTurnStart], as the
-// first line of the prompt that began the turn, at most [PromptMax]
-// characters. ToolName is set only for [HookToolStart], [HookToolUse],
+// MessageTail only for [HookStop], as the last message of the session, and
+// [HookStopFailure], as the harness's own text for the error; Prompt only for
+// [HookTurnStart], as the first line of the prompt that began the turn, at
+// most [PromptMax] characters. TurnID is set only for [HookTurnStart], as the
+// harness's own ID of the turn that the prompt belongs to: a prompt queued
+// during a turn carries the ID of that turn. A harness with no such ID leaves
+// it empty. ToolName is set only for [HookToolStart], [HookToolUse],
 // [HookToolFailure] and [HookPermissionRequest], as the harness's own name
 // for the tool that the session starts, used or asks about. WaitKind is set
 // only for [HookPermissionRequest]: an empty WaitKind tells the engine to
@@ -120,6 +125,7 @@ type HookData struct {
 	Reason      string
 	MessageTail string
 	Prompt      string
+	TurnID      string
 	ToolName    string
 	WaitMessage string
 	WaitKind    WaitKind
