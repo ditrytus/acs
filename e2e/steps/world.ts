@@ -19,7 +19,7 @@ Given('a task {string} with the label {word}', async ({ world }, title: string, 
 });
 
 Given('a task {string} in {word}', async ({ world }, title: string, status: string) => {
-  await createTaskIn(world, title, status);
+  await createTaskIn(world, title, status === 'development' ? 'in-development' : status);
 });
 
 Given('a task {string} in {word} with a developer session', async ({ world }, title: string, status: string) => {

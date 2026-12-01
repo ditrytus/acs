@@ -37,6 +37,7 @@ const pathTo: Record<string, string[]> = {
   done: ['new', 'in-development', 'review', 'done'],
   parked: ['parked'],
   dropped: ['dropped'],
+  blocked: ['new', 'in-development', 'blocked'],
 };
 
 export interface TaskOptions {

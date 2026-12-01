@@ -1,0 +1,50 @@
+Feature: what needs the human on the new dashboard
+
+  Scenario: a task with an open question is marked
+    Given a task "Asked" in development with an open question "Which port?"
+    And a task "Quiet" in development
+    When the human opens the new dashboard
+    Then the row of "Asked" has the orange edge and the chip "question"
+    And the row of "Asked" shows "Which port?" on its second line
+    And the row of "Quiet" has no orange edge and no chip of a need
+
+  Scenario: open assumptions are counted on the chip
+    Given a task "Assumed" in development with 2 open assumptions
+    When the human opens the new dashboard
+    Then the row of "Assumed" has the chip "2 assumptions"
+
+  Scenario: a status that the human owns names its kind
+    Given a task "Offered" in proposed, a task "Stuck" in blocked and a task "Built" in human-review
+    When the human opens the new dashboard
+    Then the row of "Offered" has the chip "proposal"
+    And the row of "Stuck" has the chip "blocked"
+    And the row of "Built" has the chip "review"
+
+  Scenario: a session that waits in its window is a need
+    Given a task "Busy" in development with a developer session that waits for a permission
+    When the human opens the new dashboard
+    Then the row of "Busy" has the orange edge and a chip for the permission
+
+  Scenario: the Needs you block counts each kind
+    Given a task "Asked" in development with an open question "Which port?"
+    And a task "Offered" in proposed
+    And a task "Quiet" in development
+    When the human opens the new dashboard
+    Then the Needs you block is the first block of the left column
+    And the Needs you block lists "question" with the count 1, "proposal" with the count 1 and "nothing" with the count 1
+
+  Scenario: unticking nothing keeps only what needs the human
+    Given a task "Asked" in development with an open question "Which port?"
+    And a task "Quiet" in development
+    And the new dashboard is open
+    When the human unticks "nothing" in the Needs you block
+    Then the list shows "Asked" and not "Quiet"
+
+  Scenario: a need that ends leaves its row in place
+    Given a task "Asked" in development with an open question "Which port?"
+    And a task "Quiet" in development
+    And the new dashboard is open
+    When the human answers the question of "Asked"
+    Then the row of "Asked" has no orange edge and no chip of a need
+    And the row of "Asked" is the same element as before
+    And the row of "Quiet" is the same element as before
