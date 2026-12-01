@@ -537,7 +537,8 @@ that has it. It exports the stays of such a task with an empty
 `acs.status.category` and `acs.status.owner`. It
 cannot know which status is final, so the task gets no root span. A status
 that the profile does not have also gets an empty category and owner. The
-cursor moves past these spans, so only `--replay` sends them again.
+cursor moves past these spans. After you put the workflow back in the
+profile, only `--replay` sends them again with a category.
 
 `--logs` also sends every event whose subject is a task as one OTLP log
 record, so a backend shows a task live, event by event, while its spans are

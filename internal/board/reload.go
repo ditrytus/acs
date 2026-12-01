@@ -68,7 +68,8 @@ func (r *Reloader) Reload(p *Project) (*Project, error) {
 		return p, err
 	}
 	r.lastErr = ""
-	// A file that p did not have gets the zero value, which loads once more.
+	// A file that p did not have gets the zero value, so the next call loads
+	// once more.
 	r.sigs = map[string]FileSig{}
 	for _, path := range next.SourceFiles() {
 		r.sigs[path] = before[path]

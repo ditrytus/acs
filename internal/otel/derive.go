@@ -173,8 +173,8 @@ type session struct {
 	turn      *open
 }
 
-// workflowNow returns the workflow of the profile that the task's workflow
-// stands for, which a rename can give another name.
+// workflowNow returns the workflow of the profile for the task. The profile
+// can have it under a new name, with the name in the log listed in was.
 func (t *taskTrace) workflowNow() (*profile.Workflow, bool) {
 	name, ok := t.d.p.Profile.CurrentWorkflow(t.workflow)
 	if !ok {
