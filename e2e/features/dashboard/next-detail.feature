@@ -81,3 +81,29 @@ Feature: the new dashboard opens a task's detail beside the list
     When the human opens the address of the detail of a task that is not there
     Then the page says that the task is not on the board
     And no detail is open
+
+  Scenario: the head of a done task shows the session that its row shows
+    Given a task "First" that is done while its developer session still waits in its window
+    And the new dashboard is open
+    When the human opens the detail of "First"
+    Then the head of the detail shows the developer's session
+
+  Scenario: a move looks the same in the detail and on the row
+    Given a task "First" in proposed
+    And the new dashboard is open
+    When the human opens the detail of "First"
+    Then the move "accept-proposal" looks the same in the detail and on the row of "First"
+
+  Scenario: a task that the page cannot read is said so
+    Given a task "First" in new
+    And the server cannot answer for one task
+    And the new dashboard is open
+    When the human opens the detail of "First"
+    Then the detail says that the page could not read the task
+
+  Scenario: a narrow window keeps the close button of the detail in view
+    Given a task "First" in new
+    And the new dashboard is open
+    And the human opens the detail of "First"
+    When the human resizes the window to 400 pixels wide
+    Then the close button of the detail is in view

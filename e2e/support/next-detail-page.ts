@@ -160,6 +160,35 @@ export class NextDetailPage {
     await expect.poll(() => this.openAsked).toEqual([{ path: `/api/tasks/${taskId}/open`, body: { kind } }]);
   }
 
+  async expectOwnerSession(agent: string): Promise<void> {
+    await expect(this.head.locator('.d-owner')).toContainText(agent);
+  }
+
+  async expectSameLook(move: string, taskId: string): Promise<void> {
+    const look = (button: Locator) =>
+      button.evaluate((element) => {
+        const { fontSize, fontWeight, color, backgroundColor, borderRadius, padding } = getComputedStyle(element);
+        return { fontSize, fontWeight, color, backgroundColor, borderRadius, padding };
+      });
+    const selector = `[data-act="move"][data-move="${move}"]`;
+    await this.row(taskId).hover();
+    const onRow = await look(this.row(taskId).locator(selector));
+    await this.page.mouse.move(0, 0);
+    expect(await look(this.detail.locator(selector))).toEqual(onRow);
+  }
+
+  async failReads(): Promise<void> {
+    await this.page.route(/\/api\/tasks\/[^/?]+$/, (route) => route.fulfill({ status: 500, json: { error: 'broken' } }));
+  }
+
+  async expectReadFailed(): Promise<void> {
+    await expect(this.detail.getByText('The page could not read the task. It tries again.')).toBeVisible();
+  }
+
+  async expectCloseInView(): Promise<void> {
+    await expect(this.detail.getByRole('button', { name: 'Close' })).toBeInViewport({ ratio: 1 });
+  }
+
   async visitTask(taskId: string): Promise<void> {
     await this.page.evaluate((id) => (location.hash = `task=${id}`), taskId);
   }

@@ -33,6 +33,26 @@ Given('a task {string} in new with a file link {string}', async ({ world }, titl
   await world.nextDetail.keepOpenRequests();
 });
 
+Given('the server cannot answer for one task', async ({ world }) => {
+  await world.nextDetail.failReads();
+});
+
+Then("the head of the detail shows the developer's session", async ({ world }) => {
+  await world.nextDetail.expectOwnerSession('developer');
+});
+
+Then('the move {string} looks the same in the detail and on the row of {string}', async ({ world }, move: string, title: string) => {
+  await world.nextDetail.expectSameLook(move, idOf(world, title));
+});
+
+Then('the detail says that the page could not read the task', async ({ world }) => {
+  await world.nextDetail.expectReadFailed();
+});
+
+Then('the close button of the detail is in view', async ({ world }) => {
+  await world.nextDetail.expectCloseInView();
+});
+
 When('the human opens the detail of {string}', async ({ world }, title: string) => {
   world.current = idOf(world, title);
   await world.nextDetail.open(world.current);

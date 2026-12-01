@@ -1,10 +1,8 @@
 // next_detail_test.mjs checks what the detail of the new page keeps in the
-// address and in the browser (next/detail-state.js), and what a line says about
-// a session, one that is over too (next/row.js). See TestNextDetail, which
-// shells out to it.
+// address and in the browser, and which facts of a task it lists
+// (next/detail-state.js). See TestNextDetail, which shells out to it.
 import assert from "node:assert/strict";
-import { createMemory, readAddress, writeAddress } from "./next/detail-state.js";
-import { sessionLine } from "./next/row.js";
+import { createMemory, factsOf, readAddress, writeAddress } from "./next/detail-state.js";
 
 // The address names the open task and its tab, in the form of the links that
 // the server puts in a body.
@@ -40,9 +38,12 @@ refused.setAgentsOpen("T-3", true);
 assert.equal(refused.width(), 420);
 assert.equal(refused.agentsOpen("T-3"), true);
 
-// A session that is over says its state and how long ago it got it.
-const now = Date.parse("2026-01-01T12:00:00Z");
-const over = (state) => sessionLine({ agent: "developer", state, state_since: new Date(now - 7200e3).toISOString() }, now);
-for (const state of ["closed", "ended"]) {
-  assert.deepEqual(over(state), { agent: "developer", kind: state, tool: "", before: `${state} · `, after: " ago", age: "2h" });
-}
+// The facts of a task, each with a key of its own, a label that has the name of
+// a fact too. A fact with no value is not there.
+const facts = factsOf({ type: "feature", priority: 2, labels: { priority: "high", emoji: "x" }, blocked_by: ["T-1"], waits_for: ["T-1", "T-2"], blocks: [] });
+assert.deepEqual(facts, [
+  { key: "type", name: "type", value: "feature" },
+  { key: "priority", name: "priority", value: 2 },
+  { key: "label:priority", name: "priority", value: "high" },
+  { key: "waits for", name: "waits for", tasks: ["T-1", "T-2"] },
+]);

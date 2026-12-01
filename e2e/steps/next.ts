@@ -107,6 +107,12 @@ Given("a task {string} whose developer session's process is gone", async ({ worl
   await world.project.killProcess(pid);
 });
 
+Given('a task {string} that is done while its developer session still waits in its window', async ({ world }, title: string) => {
+  await developerSession(world, title);
+  await world.project.recordWaiting('developer', world.current);
+  for (const status of ['review', 'done']) await world.project.acs('move', world.current, status, '--force');
+});
+
 // runningTool makes the task of developerSession, whose session then starts
 // tool, both ago minutes back.
 async function runningTool(world: World, title: string, tool: string, ago = 0, callId?: string): Promise<void> {
