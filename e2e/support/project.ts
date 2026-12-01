@@ -1,3 +1,5 @@
+import { expect } from '@playwright/test';
+import { existsSync } from 'node:fs';
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { appendFile, chmod, copyFile, cp, mkdir, mkdtemp, readFile, realpath, rename, rm, utimes, writeFile } from 'node:fs/promises';
@@ -551,9 +553,42 @@ export class Project {
 
   // followOtel starts `acs otel` and leaves it running until the project is
   // disposed of.
-  followOtel(): void {
+  followOtel(): ChildProcess {
     const child = spawn(acsBinary, ['-C', this.dir, 'otel'], { env: this.env(), stdio: 'ignore' });
     this.processes.push(child);
+    return child;
+  }
+
+  // startExporter is followOtel that returns once the exporter has loaded the
+  // project, which it has when it writes its pid.
+  async startExporter(): Promise<ChildProcess> {
+    const child = this.followOtel();
+    const pidFile = join(this.dir, 'prompts', 'otel.pid');
+    await expect.poll(() => existsSync(pidFile), { timeout: 5000 }).toBe(true);
+    return child;
+  }
+
+  // addWorkflow adds the workflow name to the profile, with the task type
+  // type, and returns a function that puts the profile back.
+  async addWorkflow(name: string, type: string): Promise<() => Promise<void>> {
+    const file = join(this.dir, 'profile.yaml');
+    const before = await readFile(file, 'utf8');
+    await this.replaceInProfile('session: sessions, ', `session: sessions, ${type}: ${name}, `);
+    await this.replaceInProfile(
+      'workflows:\n',
+      `workflows:
+  ${name}:
+    initial: draft
+    statuses:
+      draft: {category: todo, owner: human, needs: "Shape it."}
+      new:   {category: todo, owner: coordinator}
+      done:  {category: done, final: true}
+    transitions:
+      release: {from: draft, to: new, restrict: human}
+      finish:  {from: new, to: done, restrict: human}
+`,
+    );
+    return () => writeFile(file, before);
   }
 
   // createTask records a task and returns its id.
