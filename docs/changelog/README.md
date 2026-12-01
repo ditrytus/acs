@@ -3,7 +3,7 @@
 Each change writes its entry as a file of its own in this folder. As a
 result, two open pull requests do not edit the same line.
 
-The name of the file is `YYYY-MM-DD-TASK.md`, with the date of writing.
+The name of the file is `YYYY-MM-DD-TASK.md`, with the date on which you write it.
 The file has this format:
 
 ```markdown
@@ -14,7 +14,7 @@ Changed: what is different now.
 Adopt: what a project must change to continue to work with this version.
 ```
 
-Write exactly one heading of this form and exactly one line that starts with
+Write only one heading with this format and only one line that starts with
 `Adopt:`. Write `Adopt: nothing.` when a project has nothing to change. A
 unit test refuses a file that does not obey this rule.
 
