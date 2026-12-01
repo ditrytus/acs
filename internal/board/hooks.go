@@ -274,13 +274,13 @@ func (p *Project) armWaitReason(waiting int) string {
 // fold. It also does nothing, quietly, if kind is [harness.HookWaiting] and
 // data.WaitMessage is empty: the harness itself classified the notification as
 // not a moment that needs a human, and there is nothing to record. A
+// [harness.HookTurnStart] whose turn ID differs from the ID of the
+// session's open turn first records the end of the open turn, with
+// [StopInterrupted], and then session.turn-started. Any other
 // [harness.HookTurnStart] for a session whose turn is in flight records
-// session.prompt-queued, not session.turn-started. A [harness.HookTurnStart]
-// whose turn ID differs from the ID of the session's open turn first records
-// the end of the open turn, with [StopInterrupted], and then
-// session.turn-started. A wait of a session that already waits writes nothing
-// (see [Project.alreadyWaits]). It gives up after [HookLockTimeout] if it
-// cannot get the log's lock.
+// session.prompt-queued, not session.turn-started. A wait of a session
+// that already waits writes nothing (see [Project.alreadyWaits]). It gives
+// up after [HookLockTimeout] if it cannot get the log's lock.
 func (p *Project) RecordHook(a Actor, task string, kind harness.HookKind, data harness.HookData) error {
 	timeout := p.hookLockTimeout
 	if timeout <= 0 {
