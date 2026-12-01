@@ -46,6 +46,45 @@ When('an agent writes a note on {string} whose text is a path that does not exis
   expect(outcomes.get(world)!.stderr).toBe('');
 });
 
+// dashCommands are the arguments of each command that takes its text from a
+// flag or from words, by the name that the feature file gives it.
+const dashCommands: Record<string, (id: string, text: string) => string[]> = {
+  'a move with a note': (id, text) => ['move', id, 'new', '--note', text],
+  'a create with a body': (_, text) => ['create', '--title', 'Another', '--type', 'feature', '--body', text],
+  'an edit with a body': (id, text) => ['edit', id, '--body', text],
+  'an approval with a note': (id, text) => ['approve', id, '--note', text],
+  'an answer': (id, text) => ['answer', id, text],
+  'a rejection': (id, text) => ['reject', id, '1', text],
+  'a withdrawal': (id, text) => ['withdraw', id, '1', text],
+};
+
+When(
+  /^an agent runs (a move with a note|a create with a body|an edit with a body|an approval with a note|an answer|a rejection|a withdrawal) with the text "([^"]*)"$/,
+  async ({ world }, command: string, text: string) => {
+    const id = world.current;
+    world.noted.set('sequence', String(await world.project.lastSequence()));
+    outcomes.set(world, await world.project.acsAsOutcome('developer', id, ...dashCommands[command](id, text)));
+  },
+);
+
+When('an agent moves {string} to {word} with a note that is the lone path of that file', async ({ world }, title: string, status: string) => {
+  const id = world.tasks.get(title)!;
+  await world.project.acsAs('developer', id, 'move', id, status, '--note', world.noted.get('file')!);
+});
+
+Then('the move is recorded with that note', async ({ world }) => {
+  const moves = (await world.project.summaries(world.current)).filter((summary) => summary.includes(' moved '));
+  expect(moves.at(-1)).toContain(world.noted.get('file')!);
+});
+
+Then('the command fails and says that {string} is not a text', async ({ world }, text: string) => {
+  expectRefusal(world, `the text is "${text}": to read standard input, write --file -`);
+});
+
+Then('the board has no new event', async ({ world }) => {
+  expect(String(await world.project.lastSequence())).toBe(world.noted.get('sequence'));
+});
+
 const expectRefusal = (world: World, message: string) => {
   const outcome = outcomes.get(world)!;
   expect(outcome.code).not.toBe(0);

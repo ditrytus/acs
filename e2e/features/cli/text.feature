@@ -25,3 +25,25 @@ Feature: the text of a note, an assumption and a question
     And an agent writes the note "a - b" on "First"
     And an agent writes a note on "First" whose text is a path that does not exist
     Then acs show says the task has the three notes
+
+  Scenario Outline: a command refuses a text that is only a dash
+    Given a task "Dash" in draft
+    When an agent runs <command> with the text "-"
+    Then the command fails and says that "-" is not a text
+    And the board has no new event
+
+    Examples:
+      | command                 |
+      | a move with a note      |
+      | a create with a body    |
+      | an edit with a body     |
+      | an approval with a note |
+      | an answer               |
+      | a rejection             |
+      | a withdrawal            |
+
+  Scenario: a move note that is a path is recorded
+    Given a task "Path" in in-development
+    And a file that exists
+    When an agent moves "Path" to review with a note that is the lone path of that file
+    Then the move is recorded with that note
