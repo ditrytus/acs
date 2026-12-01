@@ -1,0 +1,29 @@
+import { execFile } from 'node:child_process';
+import { mkdtemp } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { promisify } from 'node:util';
+import { repoRoot } from './paths.ts';
+
+const execFileAsync = promisify(execFile);
+
+// shellOutsideGit is the environment without the GIT_ variables, which a git
+// hook sets and which would turn a command in a clone back to this repository.
+export function shellOutsideGit(): NodeJS.ProcessEnv {
+  return Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')));
+}
+
+// gitIn runs git in dir, with an author of its own.
+export async function gitIn(dir: string, ...args: string[]): Promise<string> {
+  const author = ['-c', 'user.name=e2e', '-c', 'user.email=e2e@example.invalid', '-c', 'commit.gpgsign=false'];
+  const { stdout } = await execFileAsync('git', [...author, ...args], { cwd: dir, env: shellOutsideGit() });
+  return stdout;
+}
+
+// cloneRepository clones the current commit of this repository into a
+// temporary directory.
+export async function cloneRepository(): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), 'acs-e2e-clone-'));
+  await gitIn(repoRoot, 'clone', '--quiet', repoRoot, dir);
+  return dir;
+}

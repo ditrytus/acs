@@ -636,6 +636,20 @@ export class Project {
     return Number((await this.events()).at(-1)!.sequence);
   }
 
+  // createdVersion is the version of acs that made the project, which is the
+  // version that it adopted at that time.
+  async createdVersion(): Promise<string> {
+    const events = (await this.events()) as EventRecord[];
+    return events.find((e) => e.type.endsWith('.project.created'))!.data!.version;
+  }
+
+  // nextAcsInSession runs the newer binary as a session of agent whose prompt
+  // reference is promptFile.
+  async nextAcsInSession(agent: string, promptFile: string, ...args: string[]): Promise<CliResult> {
+    const env = { ...this.env(), ACS_AGENT: agent, ACS_PROMPT_FILE: promptFile };
+    return execFileAsync(nextAcsBinary, ['-C', this.dir, ...args], { env });
+  }
+
   // events are the complete lines of the board's log.
   private async events(): Promise<{ sequence: string; type: string }[]> {
     const text = await readFile(this.logPath, 'utf8');
