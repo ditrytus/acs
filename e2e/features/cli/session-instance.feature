@@ -79,3 +79,15 @@ Feature: A status with instance new gets a fresh session on every entry
     Given two files of the project that cannot be removed
     When the cleanup of the project runs
     Then the cleanup fails and names both files
+
+  Scenario: a process that survives its project cannot reach the real cmux
+    Given a project with a session backend, and a process of it that still runs
+    When the folder of the project is removed
+    And that process starts a session
+    Then the real cmux received no command
+    And the process failed in words
+
+  Scenario: a fixture that cannot keep the real cmux from its processes says so
+    Given a path on which git is only in a folder with a cmux
+    When a fixture takes its path from it
+    Then the fixture fails and says that it cannot keep the real cmux away

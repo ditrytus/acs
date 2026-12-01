@@ -1,11 +1,13 @@
 import { expect } from '@playwright/test';
-import { execFile } from 'node:child_process';
+import { execFile, type ChildProcess } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { chmod, mkdir, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { Given, When, Then } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
+import { fixturePath } from '../support/fixture-path.ts';
 
 // A TabsNoted holds the refs of the tabs of the task, by title, as they were
 // when a step noted them.
@@ -127,7 +129,7 @@ Then('a deployer session with a new tab is started for the task', async ({ world
 });
 
 Then('no launcher resumes a session', async ({ world }) => {
-  const { readdir, readFile } = await import('node:fs/promises');
+  const { readdir } = await import('node:fs/promises');
   const dir = join(world.project.dir, 'prompts');
   const files = (await readdir(dir)).filter((f) => f.endsWith('.sh'));
   for (const f of files) expect(await readFile(join(dir, f), 'utf8')).not.toMatch(/--resume/);
@@ -210,4 +212,75 @@ When('the cleanup of the project runs', async ({ world }) => {
 
 Then('the cleanup fails and names both files', async ({ world }) => {
   for (const file of stuck) expect(world.noted.get('cleanup error')).toContain(file);
+});
+
+// A Survivor is a process of a project, with a stand-in for the real cmux on
+// the PATH that the project got from the suite.
+interface Survivor {
+  shell: ChildProcess;
+  standIn: string;
+  stderr: string;
+  code?: number | null;
+}
+
+const survivors = new WeakMap<World, Survivor>();
+
+// folderWith makes a temporary folder that holds an executable of each name,
+// each of which records its arguments in the file calls beside it.
+async function folderWith(...names: string[]): Promise<string> {
+  const folder = await mkdtemp(join(tmpdir(), 'acs-path-'));
+  for (const name of names) {
+    await writeFile(join(folder, name), `#!/bin/sh\necho "$@" >> '${join(folder, 'calls')}'\n`, { mode: 0o755 });
+  }
+  return folder;
+}
+
+Given('a project with a session backend, and a process of it that still runs', async ({ world }) => {
+  const standIn = await folderWith('cmux');
+  world.project.hostPath = `${standIn}:${process.env.PATH}`;
+  const survivor: Survivor = { shell: world.project.startShell('cmux new-workspace --name survivor'), standIn, stderr: '' };
+  survivor.shell.stderr!.on('data', (chunk: Buffer) => (survivor.stderr += chunk.toString()));
+  survivors.set(world, survivor);
+});
+
+When('the folder of the project is removed', async ({ world }) => {
+  await rm(world.project.dir, { recursive: true });
+});
+
+When('that process starts a session', async ({ world }) => {
+  const survivor = survivors.get(world)!;
+  const closed = new Promise<number | null>((resolve) => survivor.shell.once('close', resolve));
+  survivor.shell.stdin!.end('go\n');
+  survivor.code = await closed;
+});
+
+Then('the real cmux received no command', async ({ world }) => {
+  const { standIn } = survivors.get(world)!;
+  const calls = await readFile(join(standIn, 'calls'), 'utf8').catch(() => '');
+  await rm(standIn, { recursive: true });
+  expect(calls).toBe('');
+});
+
+Then('the process failed in words', async ({ world }) => {
+  const { code, stderr } = survivors.get(world)!;
+  expect(code).not.toBe(0);
+  expect(stderr).toMatch(/cmux.*not found/);
+});
+
+Given('a path on which git is only in a folder with a cmux', async ({ world }) => {
+  world.noted.set('host path', `${await folderWith('cmux', 'git')}:/bin`);
+});
+
+When('a fixture takes its path from it', async ({ world }) => {
+  const path = world.noted.get('host path')!;
+  try {
+    world.noted.set('path error', `no error, the path is ${fixturePath(path)}`);
+  } catch (error) {
+    world.noted.set('path error', (error as Error).message);
+  }
+  await rm(path.split(':')[0], { recursive: true });
+});
+
+Then('the fixture fails and says that it cannot keep the real cmux away', async ({ world }) => {
+  expect(world.noted.get('path error')).toContain('cannot keep the real cmux');
 });

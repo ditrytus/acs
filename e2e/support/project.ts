@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify } from 'node:util';
+import { fixturePath } from './fixture-path.ts';
 import { acsBinary, fakeOtlpBinary, nextAcsBinary, supportDir } from './paths.ts';
 import { endProcesses, projectVariable } from './processes.ts';
 
@@ -151,6 +152,8 @@ export class Project {
   // periodicLookOff makes each dashboard that starts later notice a change by
   // the file events alone.
   periodicLookOff = false;
+  // hostPath is the PATH that the PATH of each later process is made from.
+  hostPath = process.env.PATH ?? '';
   private processes: ChildProcess[] = [];
   private output = '';
   private cmux?: { bin: string; state: string; log: string };
@@ -182,10 +185,11 @@ export class Project {
       if (name === 'CLAUDECODE' || name.startsWith('CLAUDE_CODE_')) delete env[name];
     }
     for (const name of Object.keys(env)) if (name.startsWith('OTEL_')) delete env[name];
+    env.PATH = fixturePath(this.hostPath);
     for (const [name, value] of Object.entries(this.otelEnv)) if (value !== undefined) env[name] = value;
     if (this.cmux) {
       env.ACS_BACKEND = 'cmux';
-      env.PATH = `${this.cmux.bin}:${process.env.PATH}`;
+      env.PATH = `${this.cmux.bin}:${env.PATH}`;
       env.CMUX_FAKE_STATE = this.cmux.state;
       env.CMUX_FAKE_LOG = this.cmux.log;
     }
@@ -569,6 +573,14 @@ export class Project {
     const child = spawn('sleep', ['3600'], { stdio: 'ignore' });
     this.processes.push(child);
     return child.pid!;
+  }
+
+  // startShell starts a shell of the project that waits for a line on its
+  // input, and then runs script. dispose ends it.
+  startShell(script: string): ChildProcess {
+    const child = spawn('sh', ['-c', `read go; ${script}`], { env: this.env(), stdio: ['pipe', 'ignore', 'pipe'] });
+    this.processes.push(child);
+    return child;
   }
 
   // killProcess ends the process with pid, and waits until it is gone.
