@@ -12,13 +12,16 @@
 #   that is not in main). acs poll reports
 #   this on stderr and tries again at the next pass; it moves nothing.
 set -u
+gh_out_lib="$(dirname "$0")/../lib/gh-out.sh"
+[ -r "$gh_out_lib" ] || { echo "missing $gh_out_lib" >&2; exit 2; }
+. "$gh_out_lib"
 
 pr="${ACS_LINK_PR:-}"
 if [ -z "$pr" ]; then
     exit 1
 fi
 
-json=$(gh pr view "$pr" --json state,mergeCommit,baseRefName,url 2>&1)
+json=$(gh_out pr view "$pr" --json state,mergeCommit,baseRefName,url)
 if [ $? -ne 0 ]; then
     echo "$json" >&2
     exit 2
@@ -43,13 +46,13 @@ if [ -z "$repo" ]; then
     exit 2
 fi
 
-default=$(gh repo view "$repo" --json defaultBranchRef --jq .defaultBranchRef.name 2>&1)
+default=$(gh_out repo view "$repo" --json defaultBranchRef --jq .defaultBranchRef.name)
 if [ $? -ne 0 ] || [ -z "$default" ]; then
     echo "$default" >&2
     exit 2
 fi
 
-status=$(gh api "repos/$repo/compare/$default...$commit" --jq .status 2>&1)
+status=$(gh_out api "repos/$repo/compare/$default...$commit" --jq .status)
 if [ $? -ne 0 ]; then
     echo "$status" >&2
     exit 2

@@ -11,6 +11,9 @@
 # Exit 2: an error, such as gh failing to reach GitHub. acs poll reports
 #   this on stderr and tries again at the next pass; it moves nothing.
 set -u
+gh_out_lib="$(dirname "$0")/../lib/gh-out.sh"
+[ -r "$gh_out_lib" ] || { echo "missing $gh_out_lib" >&2; exit 2; }
+. "$gh_out_lib"
 
 pr="${ACS_LINK_PR:-}"
 if [ -z "$pr" ]; then
@@ -18,7 +21,7 @@ if [ -z "$pr" ]; then
 fi
 since="${ACS_STATUS_SINCE:-}"
 
-json=$(gh pr view "$pr" --json state,url,reviews,comments 2>&1)
+json=$(gh_out pr view "$pr" --json state,url,reviews,comments)
 if [ $? -ne 0 ]; then
     echo "$json" >&2
     exit 2
