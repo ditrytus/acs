@@ -52,3 +52,10 @@ Feature: A status with instance new gets a fresh session on every entry
     When the human runs acs spawn on it with --force-new and --handoff-timeout 30s
     And the session starts a turn with the request
     Then the replacement does not start before a session.stopped of that session is logged
+
+  Scenario: a session that was started again outside acs counts as alive
+    Given a task "First" in in-development with a developer session that waits for a permission
+    And the process of that session is gone
+    When the same session starts again with no acs variable in its environment
+    Then acs show says the developer session of "First" is alive
+    And it does not say that the session waits for a permission

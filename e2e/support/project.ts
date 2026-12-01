@@ -165,7 +165,7 @@ export class Project {
   // env is the shell of a human: no agent, no task, no harness session.
   // An agent is the human's shell plus the actor and the task it works on.
   private env(actor?: { agent: string; task: string }): NodeJS.ProcessEnv {
-    const env: NodeJS.ProcessEnv = { ...process.env, ACS_BACKEND: 'none' };
+    const env: NodeJS.ProcessEnv = { ...process.env, ACS_BACKEND: 'none', XDG_STATE_HOME: join(this.dir, '.state') };
     for (const name of Object.keys(env)) {
       if (name.startsWith('ACS_') && name !== 'ACS_BACKEND') delete env[name];
       if (name === 'CLAUDECODE' || name.startsWith('CLAUDE_CODE_')) delete env[name];
@@ -356,6 +356,35 @@ export class Project {
   // agent on a task, resumed under the same harness session id.
   recordSessionResume(agent: string, task: string): Promise<void> {
     return this.recordHook('session-start', 'SessionStart', agent, task, 0, { source: 'resume' });
+  }
+
+  // resumeOutsideAcs starts the harness session of agent on a task again, as a
+  // terminal does after a restart: a harness process of its own, in a directory
+  // outside the board, with no acs variable in its environment. The process
+  // sends the SessionStart hook and lives until the project is disposed of.
+  async resumeOutsideAcs(agent: string, task: string): Promise<void> {
+    const sessionId = this.sessionId(agent, task);
+    const worktree = await mkdtemp(join(tmpdir(), 'acs-e2e-worktree-'));
+    const harness = join(worktree, 'claude');
+    await writeFile(harness, `
+      const { spawnSync } = require('node:child_process');
+      const { status } = spawnSync(process.argv[2], ['hook', 'session-start'], {
+        input: process.argv[3],
+        stdio: ['pipe', 'ignore', 'inherit'],
+      });
+      process.stdout.write(String(status) + '\\n');
+      setInterval(() => {}, 60000);
+    `);
+    const env: NodeJS.ProcessEnv = { ...this.env(), CLAUDECODE: '1', CLAUDE_CODE_SESSION_ID: sessionId };
+    delete env.ACS_BACKEND;
+    const input = JSON.stringify({ session_id: sessionId, hook_event_name: 'SessionStart', source: 'resume', cwd: worktree });
+    const child = spawn(process.execPath, [harness, acsBinary, input], { cwd: worktree, env, stdio: ['ignore', 'pipe', 'inherit'] });
+    this.processes.push(child);
+    const status = await new Promise<string>((resolve, reject) => {
+      child.once('error', reject);
+      child.stdout!.once('data', (chunk: Buffer) => resolve(chunk.toString().trim()));
+    });
+    if (status !== '0') throw new Error(`the SessionStart hook exited with ${status}`);
   }
 
   // recordTurnStop sends the hook of the end of a turn of the session of
