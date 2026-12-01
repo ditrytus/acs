@@ -1113,8 +1113,8 @@ where a different process holds that pid at this time. `acs check`
 removes it, gives a warning about it, and names its file. It does the
 same for a stale record in `prompts/sessions/`, the record of a session
 that ended, or whose window closed, and did not start again after that.
-It adds each record that it keeps to the [session
-index](agents.md#hooks). See
+It adds to the [session index](agents.md#hooks) each record that it
+keeps and that names this board. See
 [Spawning a session](troubleshooting.md#spawning-a-session) for more
 information about wait records.
 

@@ -438,8 +438,9 @@ that of a session that ended, or whose window closed, and that did not
 start again after that. It comes from a session that did not remove its
 own record — a crash, a kill, or a machine that slept. `acs check` sweeps a
 stale wait record the same way. It also adds each record that it keeps to
-the index, when the record names this board. The `acs check` of a
-development build changes neither on a board that is not a fixture (see
+the index, when the record names this board. On a board
+that is not a fixture, the `acs check` of a development build removes no
+record and adds no index entry (see
 [`acs check`](command-reference.md#acs-check)). See
 [A session resumed by hand](troubleshooting.md#a-session-resumed-by-hand).
 

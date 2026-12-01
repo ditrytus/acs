@@ -361,6 +361,11 @@ export class Project {
     return this.recordHook('session-start', 'SessionStart', agent, task, 0, { source: 'resume' });
   }
 
+  // emptySessionIndex removes every entry of the session index of the project.
+  async emptySessionIndex(): Promise<void> {
+    await rm(join(this.dir, '.state', 'acs', 'sessions'), { recursive: true });
+  }
+
   // resumeOutsideAcs starts the harness session of agent on a task again, as a
   // terminal does after a restart: a harness process of its own, in a directory
   // outside the board, with no acs variable in its environment. The process

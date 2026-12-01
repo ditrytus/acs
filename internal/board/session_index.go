@@ -11,8 +11,9 @@ import (
 // sessionIndexPath returns the file of the session index for session. The
 // index is in the state directory of the person, ~/.local/state or an
 // absolute XDG_STATE_HOME. It has one file for each session, which holds the
-// root of the board with the session's [SessionRecord]. A hook with no
-// ACS_BOARD can run in a worktree. A walk up from there finds no acs.yaml.
+// root of the board with the session's [SessionRecord]. The index exists for a
+// hook with no ACS_BOARD that runs in a worktree: a walk up from there finds
+// no acs.yaml, so only the index leads to the board.
 func sessionIndexPath(session string) (string, error) {
 	if session == "" || session != filepath.Base(session) || session == ".." || session == "." {
 		return "", fmt.Errorf("session ID %q is not a file name", session)

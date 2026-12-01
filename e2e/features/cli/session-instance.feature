@@ -59,3 +59,11 @@ Feature: A status with instance new gets a fresh session on every entry
     When the same session starts again with no acs variable in its environment
     Then acs show says the developer session of "First" is alive
     And it does not say that the session waits for a permission
+
+  Scenario: a session that was resumed before the session index existed comes back at its next start
+    Given a task "First" in in-development with a developer session that waits for a permission
+    And the process of that session is gone
+    And the session index is empty
+    When the human runs acs check
+    And the same session starts again with no acs variable in its environment
+    Then acs show says the developer session of "First" is alive

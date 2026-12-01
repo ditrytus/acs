@@ -139,6 +139,10 @@ Given('the process of that session is gone', async ({ world }) => {
   await world.project.killProcess(Number(world.noted.get('developer pid')));
 });
 
+Given('the session index is empty', async ({ world }) => {
+  await world.project.emptySessionIndex();
+});
+
 When('the same session starts again with no acs variable in its environment', async ({ world }) => {
   await world.project.resumeOutsideAcs('developer', world.current);
 });

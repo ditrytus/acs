@@ -76,21 +76,25 @@ before. The hook usually runs in a worktree or a repository outside the
 board. It finds the board in the session index, one file per session ID
 under `~/.local/state/acs/sessions` (see [Hooks](agents.md#hooks)).
 
-A resumed session that the board still shows as gone has no entry
-there, or no record. Do these steps:
-
-1. Run `acs check`. It adds each record of the board to the index.
-2. Send the session a message. Its hook then records an event.
-3. If the board still shows it as gone, close it and run `acs spawn ID`,
-   or `acs start TYPE` for a project session.
-
-The index is under `$XDG_STATE_HOME/acs/sessions` when that variable is
-set.
-
 `acs whoami` does the same. Run it with no `ACS_AGENT` set. It then
 names the record's own agent. It says so in its own line: `NAME on
 project PROJECT (from a session record; ACS_AGENT is not set in the
 environment)`.
+
+A session that was resumed before its entry existed can still show as
+gone. Only a new start of the session records its new process. A message
+to the session does not. Do these steps:
+
+1. Run `acs check`. It adds to the index each record that it keeps and
+   that names this board.
+2. Run `/compact` in the session's window. The session starts again in
+   place, and its hook records the start.
+3. If the board still shows it as gone, close it and run `acs spawn ID`,
+   or `acs start TYPE` for a project session.
+
+Do not exit the session and resume it by hand: its `session-end` hook
+removes the record and the entry. The index is under
+`$XDG_STATE_HOME/acs/sessions` when that variable is set.
 
 Nothing here helps a session that never started through `acs` at all.
 With no record and no environment, a hook still does nothing, as always.
