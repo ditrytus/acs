@@ -619,8 +619,10 @@ reads standard input. The text keeps its newlines, so a fenced command
 needs no shell quoting. Give `TEXT` or `--file`, not both. The dashboard
 shows the text as markdown.
 
-A text that is only `-` is refused, and so is a text that is the lone path of
-a file that exists: to record the file's content, write `--file PATH`.
+A text that is only `-` is refused: to read standard input, write
+`--file -`. A text that is one word, starts with `/`, `./` or `~/` and names
+a file that exists is refused too: to record the file's content, write
+`--file PATH`.
 
 Moves a task to its workflow's decision interrupt, with `TEXT` as the
 question, or to its task interrupt with `--blocked-by OTHER-ID` naming
@@ -692,8 +694,10 @@ reads standard input. The text keeps its newlines, so a fenced command
 needs no shell quoting. Give `TEXT` or `--file`, not both. The dashboard
 shows the text as markdown.
 
-A text that is only `-` is refused, and so is a text that is the lone path of
-a file that exists: to record the file's content, write `--file PATH`.
+A text that is only `-` is refused: to read standard input, write
+`--file -`. A text that is one word, starts with `/`, `./` or `~/` and names
+a file that exists is refused too: to record the file's content, write
+`--file PATH`.
 
 Records a progress note on a task. Does not move it. A note from an
 actor other than an approval's own approver makes that approval stale —
@@ -714,8 +718,10 @@ reads standard input. The text keeps its newlines, so a fenced command
 needs no shell quoting. Give `TEXT` or `--file`, not both. The dashboard
 shows the text as markdown.
 
-A text that is only `-` is refused, and so is a text that is the lone path of
-a file that exists: to record the file's content, write `--file PATH`.
+A text that is only `-` is refused: to read standard input, write
+`--file -`. A text that is one word, starts with `/`, `./` or `~/` and names
+a file that exists is refused too: to record the file's content, write
+`--file PATH`.
 
 Records a default the caller took instead of asking. Does not make an
 approval stale. See [Assumptions](concepts.md#assumptions).

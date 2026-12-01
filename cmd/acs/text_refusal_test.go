@@ -14,7 +14,7 @@ const (
 	pathRefusal = "the text is the path of a file: to record the file's content, write --file PATH"
 )
 
-func TestAnswerAndRejectRefuseADashAndRecordALonePath(t *testing.T) {
+func TestAnswerRejectAndWithdrawRefuseADashAndRecordALonePath(t *testing.T) {
 	p, root := newWaitProject(t)
 	human := board.Actor{Name: "human"}
 	developer := board.Actor{Name: "developer"}
@@ -22,22 +22,22 @@ func TestAnswerAndRejectRefuseADashAndRecordALonePath(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, to := range []string{"in-progress"} {
-		if _, err := p.MoveTask(human, board.Move{ID: task.ID, To: to}); err != nil {
+	if _, err := p.MoveTask(human, board.Move{ID: task.ID, To: "in-progress"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, text := range []string{"a default", "another default"} {
+		if err := p.AssumeTask(developer, task.ID, text); err != nil {
 			t.Fatal(err)
 		}
-	}
-	if err := p.AssumeTask(developer, task.ID, "a default"); err != nil {
-		t.Fatal(err)
 	}
 	state, err := p.State()
 	if err != nil {
 		t.Fatal(err)
 	}
-	var seq string
+	var seqs []string
 	for _, e := range state.Events {
 		if e.ShortType() == board.TypeTaskAssumed {
-			seq = e.Sequence
+			seqs = append(seqs, e.Sequence)
 		}
 	}
 	if _, err := p.AskTask(developer, board.Ask{ID: task.ID, Text: "which file?"}); err != nil {
@@ -48,11 +48,13 @@ func TestAnswerAndRejectRefuseADashAndRecordALonePath(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("ACS_AGENT", "")
+	t.Setenv("ACS_TASK", "")
 	t.Setenv("ACS_BACKEND", "none")
 
 	for name, run := range map[string]func() error{
-		"answer": func() error { return runAnswer(root, []string{task.ID, "-"}) },
-		"reject": func() error { return runReject(root, []string{task.ID, seq, "-"}) },
+		"answer":   func() error { return runAnswer(root, []string{task.ID, "-"}) },
+		"reject":   func() error { return runReject(root, []string{task.ID, seqs[0], "-"}) },
+		"withdraw": func() error { return runWithdraw(root, []string{task.ID, seqs[1], "-"}) },
 	} {
 		if err := run(); err == nil || err.Error() != dashRefusal {
 			t.Errorf("acs %s with - = %v, want %q", name, err, dashRefusal)
@@ -61,8 +63,11 @@ func TestAnswerAndRejectRefuseADashAndRecordALonePath(t *testing.T) {
 	if err := runAnswer(root, []string{task.ID, file}); err != nil {
 		t.Errorf("acs answer with a lone path: %v", err)
 	}
-	if err := runReject(root, []string{task.ID, seq, file}); err != nil {
+	if err := runReject(root, []string{task.ID, seqs[0], file}); err != nil {
 		t.Errorf("acs reject with a lone path: %v", err)
+	}
+	if err := runWithdraw(root, []string{task.ID, seqs[1], file}); err != nil {
+		t.Errorf("acs withdraw with a lone path: %v", err)
 	}
 }
 
