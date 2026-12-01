@@ -45,6 +45,12 @@ These skills do not trigger by themselves. Load them explicitly with the Skill t
 - Other comments only where the intention is not clear from the code.
 - A comment tells what the code is and why. It does not tell the history of the code: no task IDs, no "previously", no "this PR".
 
+## Changelog
+
+- A change that a user or a project can see adds one file, `docs/changelog/YYYY-MM-DD-TASK.md`, with the date of writing. Do not add to `docs/CHANGELOG.md`.
+- The file has one heading `# TASK: title`, the text, and one line `Adopt: ...` (`Adopt: nothing.` when a project has nothing to change).
+- `docs/changelog/README.md` says how to list the entries since a version.
+
 ## Git
 
 - Stage explicit paths. Do not use `git add -A` or `git add .`.

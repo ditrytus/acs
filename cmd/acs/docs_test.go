@@ -56,28 +56,6 @@ func TestDocsMentionEveryCommand(t *testing.T) {
 	}
 }
 
-// TestChangelogHasAFirstEntry proves acceptance criterion 3: docs/CHANGELOG.md
-// exists, and its first entry follows the format every later task's own
-// entry uses — a "## VERSION (DATE) — TASK: title" heading, and, under it,
-// an "Adopt: ..." line naming what a project must change, or "Adopt:
-// nothing".
-func TestChangelogHasAFirstEntry(t *testing.T) {
-	path := filepath.Join(repoRoot(t), "docs", "CHANGELOG.md")
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("reading %s: %v", path, err)
-	}
-	text := string(data)
-
-	entryPattern := regexp.MustCompile(`(?m)^## \S+ \(\d{4}-\d{2}-\d{2}\) — [A-Z]+-\d+: .+$`)
-	if !entryPattern.MatchString(text) {
-		t.Errorf("docs/CHANGELOG.md has no entry heading matching \"## VERSION (DATE) — TASK: title\":\n%s", text)
-	}
-	if !regexp.MustCompile(`(?m)^Adopt: .+$`).MatchString(text) {
-		t.Error("docs/CHANGELOG.md has no \"Adopt: ...\" line")
-	}
-}
-
 // yamlFieldNames walks t's fields, recursively, and returns the set of
 // names its own and its nested exported struct fields declare with a
 // yaml struct tag. It follows a pointer, slice, array or map field to its

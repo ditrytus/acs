@@ -636,6 +636,13 @@ export class Project {
     return Number((await this.events()).at(-1)!.sequence);
   }
 
+  // nextAcsInSession runs the newer binary as a session of agent whose prompt
+  // reference is promptFile.
+  async nextAcsInSession(agent: string, promptFile: string, ...args: string[]): Promise<CliResult> {
+    const env = { ...this.env(), ACS_AGENT: agent, ACS_PROMPT_FILE: promptFile };
+    return execFileAsync(nextAcsBinary, ['-C', this.dir, ...args], { env });
+  }
+
   // events are the complete lines of the board's log.
   private async events(): Promise<{ sequence: string; type: string }[]> {
     const text = await readFile(this.logPath, 'utf8');
