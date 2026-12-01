@@ -8,9 +8,17 @@ names the version a project last adopted (`acs adopt`) when it differs
 from the version running now; read from that version down to find what
 changed.
 
+## PLACEHOLDER_VERSION (2026-11-30) — ACS-363: acs otel follows a changed profile
+
+Fixed: `acs otel` ended with a panic when a task was created in a workflow added to the profile after the exporter started.
+
+Adopt: restart `acs otel`.
+
 ## PLACEHOLDER_VERSION (2026-11-30) — ACS-368: the pre-push hook runs lint and the unit tests
 
 Changed: the pre-push hook runs lint and the unit tests, not the end-to-end suite.
+
+Adopt: nothing.
 
 ## PLACEHOLDER_VERSION (2026-11-30) — ACS-364: the end-to-end suite skips the scenarios of the old dashboard
 

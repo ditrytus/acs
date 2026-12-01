@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/ditrytus/acs/internal/board"
+	"github.com/ditrytus/acs/internal/eventlog"
 )
 
 // PollInterval is how often a following exporter looks at the log.
@@ -26,7 +27,7 @@ type RunOptions struct {
 	Once bool
 	// Replay deletes the cursor first, so that the whole history goes out.
 	Replay bool
-	// Out receives the warnings of a following exporter.
+	// Out receives the warnings of the exporter.
 	Out io.Writer
 }
 
@@ -36,7 +37,8 @@ const replayWarning = "replay: sending the whole history now; a store that alrea
 // Run exports the spans of the project that closed after the cursor, and,
 // unless opts.Once is set, follows the log and exports each span the moment
 // its closing event lands, until ctx ends. The cursor moves after each
-// successful export. Run never writes to the log.
+// successful export. Run never writes to the log. It derives with the profile
+// as it is on disk: it loads the project again when its source files change.
 func Run(ctx context.Context, p *board.Project, x *Exporter, opts RunOptions) error {
 	if opts.Out == nil {
 		opts.Out = os.Stderr
@@ -57,10 +59,13 @@ func Run(ctx context.Context, p *board.Project, x *Exporter, opts RunOptions) er
 	if err != nil {
 		return err
 	}
+	// The zero Reloader loads at the first pass, so that a change made since
+	// the caller loaded p is not lost.
+	f := &follower{p: p, x: x, out: opts.Out, warned: map[string]bool{}}
 	size := int64(-1)
 	wait, lastFailure := PollInterval, ""
 	for {
-		size, cursor, err = pass(ctx, p, x, cursor, size)
+		size, cursor, err = f.pass(ctx, cursor, size)
 		if opts.Once {
 			return err
 		}
@@ -82,22 +87,56 @@ func Run(ctx context.Context, p *board.Project, x *Exporter, opts RunOptions) er
 	}
 }
 
+// A follower is what [Run] keeps from one pass to the next.
+type follower struct {
+	p        *board.Project
+	x        *Exporter
+	out      io.Writer
+	reloader board.Reloader
+	// warned holds the unknown workflows that a line was printed for.
+	warned map[string]bool
+}
+
+// reload takes the project as it is on disk now, or keeps the last good one.
+func (f *follower) reload() {
+	p, err := f.reloader.Reload(f.p)
+	if err != nil {
+		fmt.Fprintf(f.out, "acs otel: could not reload the project, keeping the last good one: %v\n", err)
+	}
+	f.p = p
+}
+
+// derive is [DeriveAll] with the current project, plus one warning for each
+// workflow that the profile does not have.
+func (f *follower) derive(events []eventlog.Event) ([]Span, []LogRecord) {
+	d := derive(f.p, events)
+	for _, u := range d.unknown {
+		if !f.warned[u.workflow] {
+			f.warned[u.workflow] = true
+			fmt.Fprintf(f.out, "acs otel: task %s: the profile has no workflow %q; its spans have no status category or owner\n", u.task, u.workflow)
+		}
+	}
+	return d.out, d.logs
+}
+
 // pass exports what closed after cursor, when the log grew past size. It
 // returns the new size and cursor. A failed export keeps the old size, so
 // that the next pass tries again.
-func pass(ctx context.Context, p *board.Project, x *Exporter, cursor int, size int64) (int64, int, error) {
-	info, err := os.Stat(p.Log.Path())
+func (f *follower) pass(ctx context.Context, cursor int, size int64) (int64, int, error) {
+	info, err := os.Stat(f.p.Log.Path())
 	if os.IsNotExist(err) || (err == nil && info.Size() == size) {
 		return size, cursor, nil
 	}
 	if err != nil {
 		return size, cursor, err
 	}
-	events, err := p.Log.ReadAll()
+	events, err := f.p.Log.ReadAll()
 	if err != nil {
 		return size, cursor, err
 	}
-	allSpans, allLogs := DeriveAll(p, events)
+	// After the read, so that the profile is at least as new as the events.
+	f.reload()
+	allSpans, allLogs := f.derive(events)
 	var spans []Span
 	for _, s := range allSpans {
 		if s.EndSeq > cursor {
@@ -105,7 +144,7 @@ func pass(ctx context.Context, p *board.Project, x *Exporter, cursor int, size i
 		}
 	}
 	var logs []LogRecord
-	if x.LogsEnabled() {
+	if f.x.LogsEnabled() {
 		for _, l := range allLogs {
 			if l.Seq > cursor {
 				logs = append(logs, l)
@@ -129,10 +168,10 @@ func pass(ctx context.Context, p *board.Project, x *Exporter, cursor int, size i
 		// holds at least one span or record: the loop always moves.
 		sn := countUpTo(len(spans), func(i int) int { return spans[i].EndSeq }, hi)
 		ln := countUpTo(len(logs), func(i int) int { return logs[i].Seq }, hi)
-		if err := x.Export(ctx, spans[:sn]); err != nil {
+		if err := f.x.Export(ctx, spans[:sn]); err != nil {
 			return size, cursor, fmt.Errorf("export: %w", err)
 		}
-		if err := x.ExportLogs(ctx, logs[:ln]); err != nil {
+		if err := f.x.ExportLogs(ctx, logs[:ln]); err != nil {
 			return size, cursor, fmt.Errorf("export logs: %w", err)
 		}
 		last := hi
@@ -146,7 +185,7 @@ func pass(ctx context.Context, p *board.Project, x *Exporter, cursor int, size i
 			}
 		}
 		if last > cursor {
-			if err := p.WriteOtelCursor(last); err != nil {
+			if err := f.p.WriteOtelCursor(last); err != nil {
 				return size, cursor, err
 			}
 			cursor = last

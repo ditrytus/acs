@@ -523,6 +523,23 @@ So a replay goes onto a store without the history, or the counts multiply.
 send is happening now, and that a store which holds the history counts every
 span twice. The command does not check the store and does not stop.
 
+A running `acs otel` loads the project again, before it derives, when
+`acs.yaml` or a profile file changed. If the new files do not load, it keeps
+the last good project and prints the reason once. The endpoint and the
+resource stay as they were at the start.
+
+The trace IDs come from the project name. If you change the name while
+`acs otel` runs, later spans get new trace IDs, and an open trace splits.
+
+A task can have a workflow that the profile does not have. `acs otel` then
+prints one line for each such workflow, and the line names the first task
+that has it. It exports the stays of such a task with an empty
+`acs.status.category` and `acs.status.owner`. It
+cannot know which status is final, so the task gets no root span. A status
+that the profile does not have also gets an empty category and owner. The
+cursor moves past these spans. After you put the workflow back in the
+profile, only `--replay` sends them again with a category.
+
 `--logs` also sends every event whose subject is a task as one OTLP log
 record, so a backend shows a task live, event by event, while its spans are
 still open. `otel: {logs: true}` in `acs.yaml` does the same. Logs are off

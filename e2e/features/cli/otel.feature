@@ -108,6 +108,21 @@ Feature: Traces from the board
     When the human releases the task to new with the CLI
     Then within five seconds the receiver got a span named draft for the task
 
+  Scenario: the exporter follows a workflow that the profile gains while it runs
+    Given acs otel is running
+    When the profile gains a workflow "extra" with a task type "extra"
+    And the human creates a task "Late" of type extra
+    And the human releases the task to new with the CLI
+    Then within five seconds the receiver got a span named draft for the task
+    And it carries acs.status.category "todo"
+    And the exporter still runs
+
+  Scenario: a task of a workflow that the profile lost is exported, with no category
+    Given a task "Orphan" in draft whose workflow the profile no longer has
+    When the human runs acs otel once
+    Then the command ends with no error
+    And it names the task and the workflow "extra" once
+
   Scenario: the resource names the project and the headers travel
     Given the environment sets OTEL_EXPORTER_OTLP_HEADERS to "x-token=secret"
     And a task "Res" in draft that the human released to new with the CLI
