@@ -38,9 +38,18 @@ Feature: the text of a note, an assumption and a question
       | a create with a body    |
       | an edit with a body     |
       | an approval with a note |
-      | an answer               |
-      | a rejection             |
-      | a withdrawal            |
+
+  Scenario Outline: a command that can read standard input says how
+    Given a task "Dash" in draft
+    When an agent runs <command> with the text "-"
+    Then the command is refused and says how to read standard input
+    And the board has no new event
+
+    Examples:
+      | command      |
+      | an answer    |
+      | a rejection  |
+      | a withdrawal |
 
   Scenario: a move note that is a path is recorded
     Given a task "Path" in in-development

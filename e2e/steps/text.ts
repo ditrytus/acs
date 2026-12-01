@@ -78,7 +78,9 @@ Then('the move is recorded with that note', async ({ world }) => {
 });
 
 Then('the command fails and says that {string} is not a text', async ({ world }, text: string) => {
-  expectRefusal(world, `the text is "${text}": to read standard input, write --file -`);
+  const outcome = outcomes.get(world)!;
+  expect(outcome.code).not.toBe(0);
+  expect(outcome.stderr.trim()).toMatch(new RegExp(`^acs \\w+: the text is "${text}"$`));
 });
 
 Then('the board has no new event', async ({ world }) => {

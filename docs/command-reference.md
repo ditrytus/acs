@@ -70,8 +70,7 @@ this task is stacked on; see [Tasks](concepts.md#tasks) for what it must
 be. `--label NAME=VALUE` (repeatable) sets
 a label; see [Tasks](concepts.md#tasks) for the name and value rules.
 Text after the flags, with no `--title`, becomes the title.
-A `--body` that is only `-` is refused: to read standard input, write
-`--file -`. `acs create` has no `--file` flag.
+A `--body` that is only `-` is refused.
 
 ```
 $ acs create --title "Write the parser" --type feature
@@ -96,9 +95,7 @@ either with `--after`. `--stacked-on ID` makes ID the base task, and `--unstack`
 clears the priority. `--label NAME=VALUE` and `--unlabel NAME` are each
 repeatable, and can be combined, but not on the same name. See
 [Tasks](concepts.md#tasks) for when an edit is, and is not, allowed.
-A `--body` that is only `-` is refused: to read standard input, write
-`--file -`. `acs edit` has no `--file` flag: `--body-file F` reads the body
-from the file `F`.
+A `--body` that is only `-` is refused.
 
 ```
 $ acs edit DEMO-1 --title "a new title"
@@ -602,8 +599,7 @@ skips the conditions and the checks of the move. The actions of the
 transition run, and an action that fails refuses the move. See
 [Transitions](concepts.md#transitions).
 
-A `--note` that is only `-` is refused: to read standard input, write
-`--file -`. `acs move` has no `--file` flag.
+A `--note` that is only `-` is refused.
 
 ```
 $ acs move DEMO-1 in-progress
@@ -828,8 +824,7 @@ Records an approval on a task, as the caller. See
 [Approvals and staleness](concepts.md#approvals-and-staleness) for what
 clears, and what cancels, one.
 
-A `--note` that is only `-` is refused: to read standard input, write
-`--file -`. `acs approve` has no `--file` flag.
+A `--note` that is only `-` is refused.
 
 ```
 $ acs approve DEMO-7 --note "looks correct"

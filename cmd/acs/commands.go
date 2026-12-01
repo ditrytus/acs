@@ -814,7 +814,7 @@ func textFileFlag(fs *flag.FlagSet) *string {
 // textOrFile returns the text of a command that takes it as TEXT words or,
 // with file set, from that file — "-" for standard input — with its
 // newlines kept. Giving both is an error, and so is a text that [refuseDash]
-// refuses.
+// refuses: the error then says how to read standard input.
 func textOrFile(file string, words []string) (string, error) {
 	text := strings.Join(words, " ")
 	if file != "" {
@@ -834,16 +834,17 @@ func textOrFile(file string, words []string) (string, error) {
 		text = string(data)
 	}
 	if err := refuseDash(text); err != nil {
-		return "", err
+		return "", fmt.Errorf("%w: to read standard input, write --file -", err)
 	}
 	return text, nil
 }
 
 // refuseDash returns an error when text is only "-", with white space around
-// it not counted. Each command that records a text calls it.
+// it not counted. Each command that records a text applies it. The error names
+// no flag, because not each of these commands has --file.
 func refuseDash(text string) error {
 	if strings.TrimSpace(text) == "-" {
-		return errors.New(`the text is "-": to read standard input, write --file -`)
+		return errors.New(`the text is "-"`)
 	}
 	return nil
 }
