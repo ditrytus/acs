@@ -2,12 +2,14 @@ import { expect } from '@playwright/test';
 import { existsSync } from 'node:fs';
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { appendFile, chmod, copyFile, cp, mkdir, mkdtemp, readFile, realpath, rename, rm, utimes, writeFile } from 'node:fs/promises';
+import { appendFile, chmod, copyFile, cp, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, utimes, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { acsBinary, fakeOtlpBinary, nextAcsBinary, supportDir } from './paths.ts';
+import { endProcesses, projectVariable } from './processes.ts';
 
 const execFileAsync = promisify(execFile);
 
@@ -22,6 +24,10 @@ export const fixtureEpoch = '2020-01-01T00:00:00Z';
 
 export const projectName = 'e2e';
 export const projectEmoji = '🧭';
+
+// How long dispose tries to end the processes of a project and to remove its
+// folder.
+const disposeLimit = 5_000;
 
 // The statuses a scenario can ask for, each with the moves that lead there
 // from the initial status of the delivery workflow. A move names the status
@@ -169,6 +175,8 @@ export class Project {
   // An agent is the human's shell plus the actor and the task it works on.
   private env(actor?: { agent: string; task: string }): NodeJS.ProcessEnv {
     const env: NodeJS.ProcessEnv = { ...process.env, ACS_BACKEND: 'none', XDG_STATE_HOME: join(this.dir, '.state') };
+
+    const env: NodeJS.ProcessEnv = { ...process.env, ACS_BACKEND: 'none', [projectVariable]: this.dir };
     for (const name of Object.keys(env)) {
       if (name.startsWith('ACS_') && name !== 'ACS_BACKEND') delete env[name];
       if (name === 'CLAUDECODE' || name.startsWith('CLAUDE_CODE_')) delete env[name];
@@ -861,14 +869,29 @@ export class Project {
     await exited;
   }
 
+  // dispose ends every process of the project and then removes its folder. It
+  // fails when the folder stays, and names what is left in it.
   async dispose(): Promise<void> {
-    // `acs up` starts an exporter that no handle here holds.
-    await execFileAsync('pkill', ['-f', '--', `-C ${this.dir} otel`]).catch(() => {});
-    this.receiver?.process.kill();
+    const held = [this.receiver?.process, this.dashboardProcess, ...this.processes].filter((c) => c !== undefined);
     this.dashboardProcess?.removeAllListeners('exit');
     this.dashboardProcess?.kill();
     for (const child of this.processes) child.kill('SIGKILL');
     for (const dir of [this.dir, ...this.directories]) await rm(dir, { recursive: true, force: true });
+
+    const deadline = Date.now() + disposeLimit;
+    for (;;) {
+      await endProcesses(this.dir, held, deadline);
+      try {
+        await rm(this.dir, { recursive: true, force: true });
+        return;
+      } catch (error) {
+        if (Date.now() >= deadline) {
+          const left = await readdir(this.dir, { recursive: true });
+          throw new Error(`the folder of the project is still there, with: ${left.join(', ')}`, { cause: error });
+        }
+      }
+      await sleep(100);
+    }
   }
 }
 
