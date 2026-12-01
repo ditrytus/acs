@@ -32,12 +32,6 @@ Fixed: a handoff note could name a status that the task had left. The request no
 
 Adopt: nothing.
 
-## PLACEHOLDER_VERSION (2026-12-01) — ACS-355: a very old age fits a row of the new dashboard page
-
-Fixed: on the page at `/next/`, an age of 100 days or more was wider than its box. From 100 days it now shows weeks, from 100 weeks years.
-
-Adopt: nothing.
-
 ## PLACEHOLDER_VERSION (2026-12-01) — ACS-370: the example profile reads a PR when gh prints a hint
 
 Fixed: the example profile's checks and triggers read a PR when `gh` prints a hint on its error stream.
