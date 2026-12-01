@@ -39,16 +39,18 @@ func TestChangelogCheck(t *testing.T) {
 			"changelog/.DS_Store": "x",
 		}, nil},
 		{"no Adopt line", file(heading + "The word Adopt: inside a line.\n"),
-			[]string{entry + `: 0 lines that start with "Adopt:", want 1`}},
+			[]string{entry + `: 0 lines "Adopt: TEXT", want 1`}},
+		{"an empty Adopt line", file(heading + "Adopt:\n"),
+			[]string{entry + `: 0 lines "Adopt: TEXT", want 1`}},
 		{"two Adopt lines", file(heading + adopt + adopt),
-			[]string{entry + `: 2 lines that start with "Adopt:", want 1`}},
+			[]string{entry + `: 2 lines "Adopt: TEXT", want 1`}},
 		{"a heading with no task", file("# a change\n\n" + adopt),
 			[]string{entry + `: 0 headings "# TASK: title", want 1`}},
 		{"two entries in one file", file(heading + adopt + "\n# T-2: another\n"),
 			[]string{entry + `: 2 headings "# TASK: title", want 1`}},
 		{"an old entry with no Adopt line", map[string]string{
 			"CHANGELOG.md": "# Changelog\n\n## T-1: a change\n\n## T-2: another\n\n" + adopt,
-		}, []string{`docs/CHANGELOG.md: "## T-1: a change" has no line that starts with "Adopt:"`}},
+		}, []string{`docs/CHANGELOG.md: "## T-1: a change" has no line "Adopt: TEXT"`}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			docs := t.TempDir()

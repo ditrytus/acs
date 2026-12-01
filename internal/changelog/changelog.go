@@ -14,16 +14,16 @@ import (
 
 var (
 	taskHeading = regexp.MustCompile(`(?m)^# [A-Z]+-\d+: \S`)
-	adoptLine   = regexp.MustCompile(`(?m)^Adopt:`)
+	adoptLine   = regexp.MustCompile(`(?m)^Adopt: \S`)
 	oldEntry    = regexp.MustCompile(`(?m)^## .*$`)
 )
 
 // Check reads the changelog in the folder docs and returns one line for each
-// file or entry that breaks the rule.
+// break of the rule. A file can give two lines.
 //
-// Each file of changelog/ has one heading "# TASK: title" and one line that
-// starts with "Adopt:". The README and hidden files are not entries.
-// Each entry of CHANGELOG.md has a line that starts with "Adopt:".
+// Each file of changelog/ has one heading "# TASK: title" and one line
+// "Adopt: TEXT". The README and hidden files are not entries.
+// Each entry of CHANGELOG.md has a line "Adopt: TEXT".
 func Check(docs string) ([]string, error) {
 	broken, err := checkOldFile(filepath.Join(docs, "CHANGELOG.md"))
 	if err != nil {
@@ -46,7 +46,7 @@ func Check(docs string) ([]string, error) {
 			broken = append(broken, fmt.Sprintf("docs/changelog/%s: %d headings \"# TASK: title\", want 1", name, n))
 		}
 		if n := len(adoptLine.FindAll(text, -1)); n != 1 {
-			broken = append(broken, fmt.Sprintf("docs/changelog/%s: %d lines that start with \"Adopt:\", want 1", name, n))
+			broken = append(broken, fmt.Sprintf("docs/changelog/%s: %d lines \"Adopt: TEXT\", want 1", name, n))
 		}
 	}
 	return broken, nil
@@ -65,7 +65,7 @@ func checkOldFile(path string) ([]string, error) {
 			end = headings[i+1][0]
 		}
 		if !adoptLine.Match(text[h[1]:end]) {
-			broken = append(broken, fmt.Sprintf("docs/CHANGELOG.md: %q has no line that starts with \"Adopt:\"", text[h[0]:h[1]]))
+			broken = append(broken, fmt.Sprintf("docs/CHANGELOG.md: %q has no line \"Adopt: TEXT\"", text[h[0]:h[1]]))
 		}
 	}
 	return broken, nil

@@ -16,7 +16,7 @@ const repoDocs = join(repoRoot, 'docs');
 const outcomes = new WeakMap<World, CliOutcome>();
 
 // check runs the changelog rule of the repository on a docs folder. It prints
-// one line for each file or entry that breaks the rule.
+// one line for each break of the rule. A file can give two lines.
 function check(docs: string): Promise<CliOutcome> {
   return outcomeOf(execFileAsync('go', ['run', './internal/changelog/changelogcheck', docs], { cwd: repoRoot }));
 }
@@ -125,7 +125,9 @@ Then('the changelog folder holds both entry files', async ({ world }) => {
 });
 
 Given('a project that adopted an older version than the binary that runs', async ({ world }) => {
-  world.noted.set('adopted', await world.project.createdVersion());
+  // The binary that made the project is the one whose version it adopted.
+  const { stdout } = await world.project.acs('version');
+  world.noted.set('adopted', stdout.split('\n')[0].trim());
 });
 
 When('a session of that project runs a command', async ({ world }) => {

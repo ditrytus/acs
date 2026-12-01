@@ -144,8 +144,9 @@ board over your summary.
 
 When an `acs` command reports that a newer binary is installed than this
 project adopted, send the architect one pointer: "adopt acs VERSION: a
-newer binary is installed; the changelog entries added since the adopted
-version are the body". The architect makes the ops task and
+newer binary is installed; the changelog entries from the adopted version
+to the installed one are the body". The architect makes the ops task and
 releases it to `new`; once it is complete, its deployer runs `acs adopt`.
 A profile with no architect agent type has nobody to point: make the ops
-task yourself, with those entries as its body, and propose it to the human.
+task yourself, with those entries as its body, as `docs/changelog/README.md`
+of acs says to list them, and propose it to the human.

@@ -295,10 +295,11 @@ no notice: there is nothing to compare.
 
 The coordinator reacts to this notice too. Once it sees one, it points the
 architect at it, and the architect makes an ops task, "adopt acs VERSION",
-whose body is the entries added to `docs/changelog/` since the old version,
-and releases it. A profile with no architect agent type has the
-coordinator make and propose the task itself. Once the task is done, its
-deployer runs `acs adopt`.
+whose body is the changelog entries from the old version to the new one, and
+releases it. [The changelog README](changelog/README.md) says how to list
+them. A profile with no architect agent type has the coordinator make and
+propose the task itself. Once the task is done, its deployer runs
+`acs adopt`.
 
 ## Fixtures and a development build
 
