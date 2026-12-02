@@ -10,16 +10,15 @@ Feature: a wait gathers what lands while it settles
     And it prints the stop and the move together
 
   @slow
-  Scenario: a wait stays asleep when the event that armed its window turns quiet
+  Scenario: a stop that a quiet hand-over follows does not wake a watcher
     Given a task "First" in in-development with a developer session
     And the coordinator waits with a settle time
-    When the human notes "First"
-    And the coordinator blocks "First" inside the settle time
+    When the developer session stops its turn
+    And the coordinator blocks "First" after the wait has read the stop
     And the settle time ends
     Then the wait has not ended
     When the human unblocks "First"
-    Then the wait has not ended
-    And the wait ends on the unblock after its own settle time
+    Then the wait ends on the unblock, after its own settle time
 
   Scenario: a wait goes on when a task is created in a workflow added after it started
     Given the coordinator waits on the board

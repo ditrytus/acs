@@ -299,19 +299,16 @@ func TestSessionStoppedInsideTheSettleWindowReclassifiesQuiet(t *testing.T) {
 	}
 }
 
-// TestWaitStaysAsleepWhenTheEventThatArmedItsWindowTurnsQuiet covers the
-// branch of [Project.Wait] that un-arms the settle window. A note on a task
-// in an active status wakes the watcher and arms the window. The watcher's
-// own move then takes the task to a frozen status, where the note is quiet,
-// and the move is quiet because the watcher made it. At the end of the
-// window nothing wakes the watcher, so the wait returns nothing. A later
+// TestWaitStaysAsleepWhenAStopTurnsQuietInsideItsWindow covers the branch of
+// [Project.Wait] that un-arms the settle window. A session.stopped of the
+// developer on a task that the developer still owns wakes the watcher and
+// arms the window. The watcher's own move then takes the task out of the
+// developer's status, so [Project.stoppedIsWaking] finds the stop quiet, and
+// the move is quiet because the watcher made it. At the end of the window the
+// tail holds nothing that wakes, and the wait has returned nothing. A later
 // event that wakes the watcher starts a window of its own: the wait does not
 // return at once, but only after that window.
-//
-// A stop cannot do this. A hand-over that makes a stop quiet is by the same
-// actor as the stop, so for any watcher that is not that actor it wakes the
-// watcher by itself, and for that actor the stop is quiet from the start.
-func TestWaitStaysAsleepWhenTheEventThatArmedItsWindowTurnsQuiet(t *testing.T) {
+func TestWaitStaysAsleepWhenAStopTurnsQuietInsideItsWindow(t *testing.T) {
 	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
@@ -319,10 +316,8 @@ func TestWaitStaysAsleepWhenTheEventThatArmedItsWindowTurnsQuiet(t *testing.T) {
 	after := lastSeqNow(t, p)
 
 	w := startWait(t, p, coordinator, WaitOptions{After: after, AfterSet: true, Settle: time.Minute})
-	if err := p.NoteTask(human, task.ID, "a note that wakes"); err != nil {
-		t.Fatal(err)
-	}
-	w.pass(t) // the note arms the window
+	injectEvent(t, p, developer.Name, TypeSessionStopped, task.ID, SessionStopped{SessionID: "s-dev", MessageTail: "stopping"})
+	w.pass(t) // the stop arms the window
 	mustMove(t, p, coordinator, task.ID, "blocked")
 	w.pass(t)
 	w.clock.advance(2 * time.Minute) // the window ends
