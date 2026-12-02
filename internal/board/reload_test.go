@@ -8,11 +8,30 @@ import (
 
 func writeDescribedProfile(t *testing.T, path, description string) {
 	t.Helper()
+	writeProfileWith(t, path, description, false)
+}
+
+// writeProfileWith writes the described profile. With withExtra it also has
+// the workflow "extra", for the task type "extra".
+func writeProfileWith(t *testing.T, path, description string, withExtra bool) {
+	t.Helper()
+	types, extra := "{feature: delivery}", ""
+	if withExtra {
+		types = "{feature: delivery, extra: extra}"
+		extra = workflowText("extra")
+	}
 	data := "profile: t\ndescription: " + description + `
 agents: {coordinator: {model: opus, watch: true}}
-task_types: {feature: delivery}
+task_types: ` + types + `
 workflows:
-  delivery:
+` + workflowText("delivery") + extra
+	if err := os.WriteFile(path, []byte(data), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func workflowText(name string) string {
+	return "  " + name + `:
     initial: draft
     statuses:
       draft: {category: todo, owner: human, needs: "Shape it."}
@@ -20,9 +39,6 @@ workflows:
     transitions:
       drop: {from: draft, to: done, restrict: human}
 `
-	if err := os.WriteFile(path, []byte(data), 0o644); err != nil {
-		t.Fatal(err)
-	}
 }
 
 func describedProject(t *testing.T) (*Project, string) {

@@ -242,6 +242,9 @@ type Project struct {
 	// found and could not wake.
 	OnWakeFailed func(WakeFailure)
 
+	// loadForReload overrides [Load] in the [Reloader] of [Project.Wait], for a test.
+	loadForReload func(root string) (*Project, error)
+
 	// kept is nil until [Project.KeepState].
 	kept *keptState
 

@@ -8,3 +8,10 @@ Feature: a wait gathers what lands while it settles
     And the developer hands "First" over inside the settle time
     Then the wait ends once
     And it prints the stop and the move together
+
+  Scenario: a wait goes on when a task is created in a workflow added after it started
+    Given the coordinator waits on the board
+    When a workflow is added to the profile
+    And a task is created in that workflow
+    Then the wait does not end with an error
+    And the wait reports the new task
