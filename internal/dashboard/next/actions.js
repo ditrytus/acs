@@ -75,6 +75,17 @@ export function say(text) {
 
 const tell = (promise) => promise.catch((err) => say(err.message));
 
+// copyId writes the id of a task to the clipboard and says whether it did. A
+// page that is not served from a secure origin has no clipboard at all.
+async function copyId(id) {
+  try {
+    await navigator.clipboard.writeText(id);
+    say(`Copied ${id}`);
+  } catch {
+    say(`Could not copy ${id}`);
+  }
+}
+
 // taskPath returns the API path of the task with the given id.
 export const taskPath = (id) => `/api/tasks/${encodeURIComponent(id)}`;
 
@@ -183,6 +194,12 @@ function openMenu(task, left, top) {
   place(layer.querySelector(".act-menu"), left, top, top);
 }
 
+// closeMenu is outside Menu, whose prop hides the variable of the open menu.
+function closeMenu() {
+  menu = null;
+  draw();
+}
+
 function Menu({ menu }) {
   const task = taskOf(menu.task);
   if (!task) return null;
@@ -190,8 +207,7 @@ function Menu({ menu }) {
   const item = (props, label, hint, run) =>
     html`<button type="button" role="menuitem" ...${props}
       onClick=${() => {
-        menu = null;
-        draw();
+        closeMenu();
         run?.();
       }}>${label}${hint && html`<span>${hint}</span>`}</button>`;
   const moves = task.moves || [];
@@ -217,6 +233,8 @@ function Menu({ menu }) {
         item({}, `⧉ ${s.agent}`, "window", () => focusWindow(task, s)),
       )}
     </div>
+    <div class="sep" />
+    ${item({}, "Copy the id", null, () => copyId(task.id))}
   </div>`;
 }
 
