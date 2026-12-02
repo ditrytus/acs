@@ -33,7 +33,6 @@ var commandProject struct {
 func load(dir string) (*board.Project, error) {
 	p, err := loadWith(dir, board.Load)
 	if err == nil {
-		commandProject.root = p.Root
 		if commandProject.keepsState {
 			p.KeepState()
 			commandProject.loaded = p
@@ -47,6 +46,7 @@ func loadWith(dir string, loadRoot func(string) (*board.Project, error)) (*board
 	if err != nil {
 		return nil, err
 	}
+	commandProject.root = root
 	return loadRoot(root)
 }
 
