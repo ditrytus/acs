@@ -1,0 +1,91 @@
+import { expect, type ElementHandle, type Locator, type Page } from '@playwright/test';
+
+export type CardKind = 'question' | 'assumption' | 'status' | 'permission';
+
+// NextCardsPage holds every selector of the cards in the detail of the new
+// dashboard: one card for each thing that waits for the human.
+export class NextCardsPage {
+  private noted?: ElementHandle<HTMLElement>;
+
+  constructor(private readonly page: Page) {}
+
+  private get cards(): Locator {
+    return this.page.locator('[data-region="detail"] [data-card]');
+  }
+
+  // card is the card of kind, or the one of that kind that shows the text.
+  card(kind: CardKind, text?: string): Locator {
+    const cards = this.page.locator(`[data-region="detail"] [data-card="${kind}"]`);
+    return text === undefined ? cards : cards.filter({ hasText: text });
+  }
+
+  box(kind: CardKind, text?: string): Locator {
+    return this.card(kind, text).locator('textarea');
+  }
+
+  async expectCards(kind: CardKind, count: number): Promise<void> {
+    await expect(this.card(kind)).toHaveCount(count);
+  }
+
+  // expectNoCard looks after the detail has read its task, so that a card
+  // that is late does not pass for no card.
+  async expectNoCard(): Promise<void> {
+    const detail = this.page.locator('[data-region="detail"]');
+    await expect(detail).toHaveAttribute('data-sequence', /\d/);
+    await expect(this.cards).toHaveCount(0);
+  }
+
+  async press(kind: CardKind, button: string, text?: string): Promise<void> {
+    await this.card(kind, text).getByRole('button', { name: button }).click();
+  }
+
+  async pressMove(move: string): Promise<void> {
+    await this.card('status').locator(`[data-card-move="${move}"]`).click();
+  }
+
+  // write types into a box and keeps hold of the box, so that a later step
+  // can tell it from another one.
+  async write(text: string, kind: CardKind, cardText?: string): Promise<void> {
+    const box = this.box(kind, cardText);
+    await box.pressSequentially(text);
+    this.noted = (await box.elementHandle()) as ElementHandle<HTMLElement>;
+  }
+
+  async pressSendKey(): Promise<void> {
+    await this.page.keyboard.press('ControlOrMeta+Enter');
+  }
+
+  async expectBox(kind: CardKind, text: string): Promise<void> {
+    await expect(this.box(kind)).toHaveValue(text);
+  }
+
+  async expectSameBoxWithFocus(): Promise<void> {
+    expect(await this.noted!.evaluate((box) => box.isConnected && document.activeElement === box)).toBe(true);
+  }
+
+  async expectSaid(kind: CardKind, words: string | RegExp): Promise<void> {
+    await expect(this.card(kind).getByRole('alert')).toContainText(words);
+  }
+
+  async expectNoOtherBox(): Promise<void> {
+    await expect(this.page.locator('.act-box')).toHaveCount(0);
+    await expect(this.page.locator('#left')).toBeVisible();
+  }
+
+  // pressOnStaleCard presses the button of a card after change, while the page
+  // does not hear of the change, and then lets the page hear of it.
+  async pressOnStaleCard(change: () => Promise<unknown>, kind: CardKind, button: string): Promise<void> {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const reads = /\/api\/tasks(\?.*)?$/;
+    await this.page.route(reads, async (route) => {
+      await held;
+      await route.continue();
+    });
+    await change();
+    await this.press(kind, button);
+    await expect(this.card(kind).getByRole('alert')).toBeVisible();
+    release();
+    await this.page.unroute(reads, undefined);
+  }
+}
