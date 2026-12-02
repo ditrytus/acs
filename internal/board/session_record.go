@@ -304,7 +304,7 @@ func finishedSessionIDs(s *State) map[string]bool {
 	// task or agent than the one whose window closed.
 	for _, id := range s.Order {
 		hooks := map[string][]*hookSession{}
-		for _, h := range hookSessions(s.Tasks[id].Events) {
+		for _, h := range s.Tasks[id].hooks.sessions() {
 			hooks[h.agent] = append(hooks[h.agent], h)
 		}
 		spawns := map[string][]*spawnRecord{}

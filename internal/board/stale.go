@@ -135,7 +135,7 @@ func (p *Project) staleOf(t *Task, now time.Time) (v StaleView, due time.Time, o
 // last session on t. ok is false when that session is at work.
 func (p *Project) staleSession(t *Task, owner string) (state string, since time.Time, ok bool) {
 	var hook *hookSession
-	for _, hs := range hookSessions(t.Events) {
+	for _, hs := range t.hooks.sessions() {
 		if hs.agent == owner {
 			hook = hs
 		}
