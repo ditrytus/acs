@@ -68,7 +68,8 @@ async function send(card, task, action, text = "", move) {
   redraw();
   try {
     await post(...requestOf(card, action, text, move));
-    // A sequence is never open again; a status can be.
+    // An answered question or a closed assumption never opens again, so its
+    // buttons stay disabled. A task can return to a status.
     state.sent = card.kind === "status" ? task : true;
     if (action !== "ack") drafts.drop(card.key, text);
   } catch (err) {
@@ -197,8 +198,8 @@ function Card({ card, task, now }) {
   const box = useRef(null);
   const state = states.get(card.key);
   const busy = Boolean(state?.sending);
-  // After a send that the board accepted, the card waits for the board to
-  // drop its need.
+  // After a send that the board accepted, the buttons stay disabled until the
+  // board drops the need of the card.
   const off = busy || Boolean(card.gone || state?.closed) || state?.sent === true || state?.sent === task;
   const View = VIEWS[card.kind];
   return html`<div class="ncard" data-card=${card.kind}>

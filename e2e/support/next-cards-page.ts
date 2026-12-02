@@ -70,10 +70,11 @@ export class NextCardsPage {
     await expect(this.card(kind).getByRole('alert')).toContainText(words);
   }
 
-  // expectOffAfterLookingAway presses move on the status card of task, opens
-  // by its address the detail of other before the server answers, and comes back to task
-  // while the page does not yet hear of the move.
-  async expectOffAfterLookingAway(task: string, other: string, move: string): Promise<void> {
+  // expectDisabledAfterLookingAway presses move on the status card of task.
+  // Before the server answers, it opens the detail of other by its address.
+  // Then it opens task again, while the page has not heard of the move. The
+  // button of the move must be disabled.
+  async expectDisabledAfterLookingAway(task: string, other: string, move: string): Promise<void> {
     let answer = () => {};
     const held = new Promise<void>((resolve) => (answer = resolve));
     let hear = () => {};

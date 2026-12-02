@@ -164,9 +164,9 @@ Then('the task {string} is still in review', async ({ world }, title: string) =>
 });
 
 Then(
-  'the status card of {string} is off after a move, also when the human looks at {string} before the answer',
+  'the move button of {string} stays disabled after a move, also when the human looks at {string} before the answer',
   async ({ world }, title: string, other: string) => {
-    await world.nextCards.expectOffAfterLookingAway(idOf(world, title), idOf(world, other), 'accept-proposal');
+    await world.nextCards.expectDisabledAfterLookingAway(idOf(world, title), idOf(world, other), 'accept-proposal');
   },
 );
 
