@@ -1,14 +1,22 @@
 # The command reference
 
 Every command takes an optional `-C DIR` before its name, naming the
-project root; without it, `acs` uses `ACS_BOARD`, then the current
-directory and its parents. When these find no board, and the command runs
-in a harness session, `acs` reads the board from the session index (see
-[Hooks](agents.md#hooks)). With `ACS_AGENT` empty, the agent and the task
-then come from the session's record on that board; `ACS_AGENT`,
-`ACS_TASK` and `-C` always come first. A harness session with no record
-is refused, never taken as the human. `acs version`, `acs init` and the
-commands that need no board do not read the index. `-C` with no directory after it, or an empty
+project root. Without it, `acs` uses `ACS_BOARD`. Without that, a harness
+session uses the board that the session index names for it (see
+[Hooks](agents.md#hooks)), and any other caller uses the current
+directory and its parents. A task worktree can hold a copy of `acs.yaml`,
+so the index comes before the walk up from the current directory. An
+entry for a board that is gone is ignored.
+
+When `ACS_AGENT` is empty, a harness session takes its agent, and its
+task if `ACS_TASK` is empty, from its record on that board. `-C`,
+`ACS_BOARD`, `ACS_AGENT` and `ACS_TASK` always come first. A harness
+session with no record on the board is refused, and never taken as the
+human. A command that loads no board, such as `acs version`, `acs init`
+or `acs check FILE`, does not read the index. `acs prompt --diff` and
+`--ack` still need `ACS_AGENT` and `ACS_PROMPT_FILE`.
+
+`-C` with no directory after it, or an empty
 one (`-C ""`), exits 2 with `acs: -C needs a directory`, without reading
 `ACS_BOARD` or opening any project. `acs -h`, `acs --help` or `acs help`
 prints the command list; `acs` with no arguments prints the same list and
@@ -1204,14 +1212,14 @@ acs whoami
 Prints the actor `acs` detects for the caller, and the project's name.
 With `ACS_AGENT` empty in a harness session that has a session record
 (see [Hooks](agents.md#hooks)), it acts as that record's own agent
-instead, prints the record's task, and says that both come from the
-session's record.
+instead. It prints the task, from `ACS_TASK` or else from the record, and
+says which value comes from the record.
 
 ```
 $ acs whoami
 human (from session 77982911) on project demo
 $ acs whoami
-developer on task DEMO-3, project demo (from the session's record; ACS_AGENT is not set in the environment)
+developer on task DEMO-3, project demo (agent and task from the session's record; ACS_AGENT is not set in the environment)
 ```
 
 ## `acs hook`

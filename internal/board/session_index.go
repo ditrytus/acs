@@ -44,6 +44,20 @@ func indexedBoard(session string) (root string, ok bool) {
 	return root, root != ""
 }
 
+// indexedBoardRoot returns the board root that the index holds for session,
+// when that root is an absolute path with an acs.yaml. An entry for a board
+// that is gone, or a damaged one, gives ok false.
+func indexedBoardRoot(session string) (root string, ok bool) {
+	root, ok = indexedBoard(session)
+	if !ok || !filepath.IsAbs(root) {
+		return "", false
+	}
+	if _, err := os.Stat(filepath.Join(root, ConfigFile)); err != nil {
+		return "", false
+	}
+	return root, true
+}
+
 // indexSession makes the index name p as the board of session. A failure
 // prints a warning only: the entry serves a later resume, not the caller.
 func (p *Project) indexSession(session string) {

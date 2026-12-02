@@ -63,25 +63,48 @@ func DetectActor(p *profile.Profile, getenv func(string) string) (Actor, error) 
 
 // DetectActorOrRecord returns the same [Actor] as [DetectActor], unless
 // ACS_AGENT is empty and the environment that getenv reads belongs to a
-// harness session ([harness.Detect]): a session resumed by hand, outside
-// the launcher that exports ACS_AGENT, for which [DetectActor] alone would
-// only ever refuse. In that case it looks for p's own [SessionRecord] for
-// the harness's session ID — the one a fresh start of the same session
-// already wrote while its own environment was present — and, if it finds
-// one, returns that record's own agent as the actor and fromRecord true,
-// in place of the environment. With no such record, or with ACS_AGENT set,
-// or no harness session at all, it defers to [DetectActor] entirely, and
-// fromRecord is false.
+// harness session ([harness.Detect]) that has a [SessionRecord] on p: then
+// the actor is the agent of that record and fromRecord is true. See
+// [DetectIdentity].
 func DetectActorOrRecord(p *Project, getenv func(string) string) (a Actor, fromRecord bool, err error) {
+	id, err := DetectIdentity(p, getenv)
+	return id.Actor, id.FromRecord, err
+}
+
+// An Identity is who a command acts as and for which task.
+type Identity struct {
+	Actor Actor
+	// Task is ACS_TASK, or the task of the session's record when ACS_TASK is
+	// empty and the actor comes from the record. It is empty for a project
+	// session.
+	Task string
+	// FromRecord is true when the actor comes from the session's record.
+	FromRecord bool
+	// TaskFromRecord is true when Task comes from the session's record.
+	TaskFromRecord bool
+}
+
+// DetectIdentity returns the [Identity] of the current process, with one
+// look at the session's record. When ACS_AGENT is empty and getenv belongs
+// to a harness session that has a [SessionRecord] on p (written while the
+// session still had its variables), the actor is that record's agent, and
+// the task is ACS_TASK if it is set, else the record's task. In every other
+// case the actor is [DetectActor]'s, and the task is ACS_TASK. A harness
+// session with no record is refused, as [DetectActor] refuses it.
+func DetectIdentity(p *Project, getenv func(string) string) (Identity, error) {
 	if getenv("ACS_AGENT") == "" {
 		if _, session, found := harness.Detect(getenv); found && session != "" {
 			if rec, ok, err := readSessionRecord(p.Root, session); err == nil && ok {
-				return Actor{Name: rec.Agent, Session: session}, true, nil
+				id := Identity{Actor: Actor{Name: rec.Agent, Session: session}, Task: getenv("ACS_TASK"), FromRecord: true}
+				if id.Task == "" {
+					id.Task, id.TaskFromRecord = rec.Task, rec.Task != ""
+				}
+				return id, nil
 			}
 		}
 	}
-	a, err = DetectActor(p.Profile, getenv)
-	return a, false, err
+	a, err := DetectActor(p.Profile, getenv)
+	return Identity{Actor: a, Task: getenv("ACS_TASK")}, err
 }
 
 func knownActors(p *profile.Profile) string {
@@ -100,20 +123,4 @@ func shortSession(id string) string {
 		return id[:8]
 	}
 	return id
-}
-
-// SessionTask returns the task that a command works on: ACS_TASK when it is
-// set, else the task of the [SessionRecord] of p for the harness session that
-// getenv belongs to, when ACS_AGENT is not set either. It returns "" when
-// neither names a task.
-func SessionTask(p *Project, getenv func(string) string) string {
-	if task := getenv("ACS_TASK"); task != "" || getenv("ACS_AGENT") != "" {
-		return task
-	}
-	if _, session, found := harness.Detect(getenv); found && session != "" {
-		if rec, ok, err := readSessionRecord(p.Root, session); err == nil && ok {
-			return rec.Task
-		}
-	}
-	return ""
 }

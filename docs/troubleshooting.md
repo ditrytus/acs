@@ -78,9 +78,12 @@ under `~/.local/state/acs/sessions` (see [Hooks](agents.md#hooks)).
 
 `acs whoami` does the same. Run it with no `ACS_AGENT` set. It then
 names the record's own agent and task. It says so in its own line:
-`NAME on task TASK, project PROJECT (from the session's record; ACS_AGENT
-is not set in the environment)`. Every other command finds the board in
-the same way, so a restored session needs no `ACS_*` variable.
+`NAME on task TASK, project PROJECT (agent and task from the session's
+record; ACS_AGENT is not set in the environment)`. Every other command finds the board in
+the same way, so a restored session needs no `ACS_*` variable. Only
+`acs prompt --diff` and `--ack`, the stale-prompt notice, and the group
+of a session that a restored coordinator spawns still read `ACS_AGENT`,
+`ACS_PROMPT_FILE` or `ACS_PROMPT_HASH`.
 
 A session that was resumed before its entry existed can still show as
 gone. Only a new start of the session records its new process. A message

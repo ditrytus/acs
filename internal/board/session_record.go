@@ -174,7 +174,7 @@ func findRecordedSession(getenv func(string) string, boardDir, cwd, session stri
 	if boardDir != "" {
 		return SessionRecord{}, false, nil
 	}
-	if root, ok := indexedBoard(session); ok {
+	if root, ok := indexedBoardRoot(session); ok {
 		return readSessionRecord(root, session)
 	}
 	return SessionRecord{}, false, nil
