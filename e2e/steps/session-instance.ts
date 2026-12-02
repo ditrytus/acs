@@ -1,8 +1,7 @@
 import { expect } from '@playwright/test';
 import { execFile, type ChildProcess } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { chmod, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { Given, When, Then } from '../support/fixtures.ts';
@@ -129,7 +128,6 @@ Then('a deployer session with a new tab is started for the task', async ({ world
 });
 
 Then('no launcher resumes a session', async ({ world }) => {
-  const { readdir } = await import('node:fs/promises');
   const dir = join(world.project.dir, 'prompts');
   const files = (await readdir(dir)).filter((f) => f.endsWith('.sh'));
   for (const f of files) expect(await readFile(join(dir, f), 'utf8')).not.toMatch(/--resume/);
@@ -199,6 +197,7 @@ Given('two files of the project that cannot be removed', async ({ world }) => {
 });
 
 When('the cleanup of the project runs', async ({ world }) => {
+  world.project.disposeLimit = 300;
   try {
     await world.project.dispose().then(
       () => world.noted.set('cleanup error', ''),
@@ -227,8 +226,8 @@ const survivors = new WeakMap<World, Survivor>();
 
 // folderWith makes a temporary folder that holds an executable of each name,
 // each of which records its arguments in the file calls beside it.
-async function folderWith(...names: string[]): Promise<string> {
-  const folder = await mkdtemp(join(tmpdir(), 'acs-path-'));
+async function folderWith(world: World, ...names: string[]): Promise<string> {
+  const folder = await world.project.makeDirectory('acs-path-');
   for (const name of names) {
     await writeFile(join(folder, name), `#!/bin/sh\necho "$@" >> '${join(folder, 'calls')}'\n`, { mode: 0o755 });
   }
@@ -236,7 +235,7 @@ async function folderWith(...names: string[]): Promise<string> {
 }
 
 Given('a project with a session backend, and a process of it that still runs', async ({ world }) => {
-  const standIn = await folderWith('cmux');
+  const standIn = await folderWith(world, 'cmux');
   world.project.hostPath = `${standIn}:${process.env.PATH}`;
   const survivor: Survivor = { shell: world.project.startShell('cmux new-workspace --name survivor'), standIn, stderr: '' };
   survivor.shell.stderr!.on('data', (chunk: Buffer) => (survivor.stderr += chunk.toString()));
@@ -257,7 +256,6 @@ When('that process starts a session', async ({ world }) => {
 Then('the real cmux received no command', async ({ world }) => {
   const { standIn } = survivors.get(world)!;
   const calls = await readFile(join(standIn, 'calls'), 'utf8').catch(() => '');
-  await rm(standIn, { recursive: true });
   expect(calls).toBe('');
 });
 
@@ -268,7 +266,7 @@ Then('the process failed in words', async ({ world }) => {
 });
 
 Given('a path on which git is only in a folder with a cmux', async ({ world }) => {
-  world.noted.set('host path', `${await folderWith('cmux', 'git')}:/bin`);
+  world.noted.set('host path', `${await folderWith(world, 'cmux', 'git')}:/bin`);
 });
 
 When('a fixture takes its path from it', async ({ world }) => {
@@ -278,7 +276,6 @@ When('a fixture takes its path from it', async ({ world }) => {
   } catch (error) {
     world.noted.set('path error', (error as Error).message);
   }
-  await rm(path.split(':')[0], { recursive: true });
 });
 
 Then('the fixture fails and says that it cannot keep the real cmux away', async ({ world }) => {

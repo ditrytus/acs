@@ -26,10 +26,6 @@ export const fixtureEpoch = '2020-01-01T00:00:00Z';
 export const projectName = 'e2e';
 export const projectEmoji = '🧭';
 
-// How long dispose tries to end the processes of a project and to remove its
-// folder.
-const disposeLimit = 5_000;
-
 // The statuses a scenario can ask for, each with the moves that lead there
 // from the initial status of the delivery workflow. A move names the status
 // it ends in.
@@ -343,6 +339,18 @@ export class Project {
   // directories are those outside the project that dispose removes.
   private readonly directories: string[] = [];
 
+  // disposeLimit is how long dispose tries to end the processes of the project
+  // and to remove its folder, in milliseconds.
+  disposeLimit = 5_000;
+
+  // makeDirectory makes a temporary folder outside the project that dispose
+  // removes.
+  async makeDirectory(prefix: string): Promise<string> {
+    const folder = await mkdtemp(join(tmpdir(), prefix));
+    this.directories.push(folder);
+    return folder;
+  }
+
   // rounds counts the sessions started for each agent and task, so that a
   // session started again after the first one has a harness session id of its
   // own.
@@ -405,8 +413,7 @@ export class Project {
   // sends the SessionStart hook and lives until the project is disposed of.
   async resumeOutsideAcs(agent: string, task: string): Promise<void> {
     const sessionId = this.sessionId(agent, task);
-    const worktree = await mkdtemp(join(tmpdir(), 'acs-e2e-worktree-'));
-    this.directories.push(worktree);
+    const worktree = await this.makeDirectory('acs-e2e-worktree-');
     const harness = join(worktree, 'claude');
     await writeFile(harness, `
       const { spawnSync } = require('node:child_process');
@@ -886,7 +893,7 @@ export class Project {
   async dispose(): Promise<void> {
     const held = [this.receiver?.process, this.dashboardProcess, ...this.processes].filter((c) => c !== undefined);
     this.dashboardProcess?.removeAllListeners('exit');
-    const deadline = Date.now() + disposeLimit;
+    const deadline = Date.now() + this.disposeLimit;
     for (;;) {
       await endProcesses(this.dir, held, deadline);
       try {
