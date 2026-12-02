@@ -28,11 +28,17 @@ type Follower struct {
 // loaded again, make a new one.
 func (p *Project) Follow() *Follower { return &Follower{p: p} }
 
-// Next returns the current state of the log. It reads only the new events when
-// the log still continues what the last call read. It reads the whole log when
-// there is no earlier state, when the log is shorter, and when the last line
-// that was read is not in the file any more, as after a repair or when the file
-// was replaced. On an error, it keeps the earlier state and cursor.
+// Next returns the current state of the log. It reads only the new events,
+// except in these cases, in which it reads the whole log:
+//   - There is no earlier state.
+//   - The file is a different file, for example after a replacement.
+//   - The last line that it read is not at its place: the file ends before it,
+//     an older line changed its length, or that line changed.
+//   - The size is the size at the last read, and the modification time is
+//     different, as after an edit in place.
+//
+// [eventlog.Log.ReadSince] tells which edit it does not see. On an error, Next
+// keeps the earlier state and cursor.
 func (f *Follower) Next() (*State, error) {
 	if f.state != nil {
 		events, next, ok, err := f.p.Log.ReadSince(f.cursor)

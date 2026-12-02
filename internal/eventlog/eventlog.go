@@ -159,13 +159,16 @@ func (c Cursor) Count() int { return c.count }
 // ReadSince returns the events that follow c, and the cursor after them. It
 // holds a shared lock while it reads.
 //
-// ok is false when the file is not a log that only grew since c: it is a
-// different file, it is shorter than c, it changed in modification time with
-// no change in size (an edit in place), or the last line before c is not the
-// line that c holds. The caller then reads the whole log again with the zero
-// Cursor. An edit in place that grows the file and keeps the last line read
-// is not seen: the log is append-only, and a hand edit of an older line is
-// seen only if the size stays the same.
+// ok is false in these cases, and the caller then reads the whole log again
+// with the zero Cursor:
+//   - The file is a different file, for example after a replacement.
+//   - The last line that c read is not at its place: the file ends before it,
+//     an older line changed its length, or that line changed.
+//   - The size is the size at the last read, and the modification time is
+//     different, as after an edit in place.
+//
+// One edit is not seen: an edit of older lines that makes the file larger and
+// leaves the last line that c read, unchanged, at its place.
 func (l *Log) ReadSince(c Cursor) (events []Event, next Cursor, ok bool, err error) {
 	f, err := l.open()
 	if err != nil {
