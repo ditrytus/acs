@@ -25,22 +25,21 @@ Given(
   },
 );
 
-Given('a task {string} in development with a developer session that waits for a permission', async ({ world }, title: string) => {
-  const id = await developing(world, title);
+async function waitsForPermission(world: World, id: string, tool: string): Promise<void> {
   await world.project.recordSessionStart('developer', id, world.project.runProcess());
   await world.project.recordTurnStart('developer', id, 'go');
-  await world.project.recordPermissionRequest('developer', id, 'Bash');
+  await world.project.recordPermissionRequest('developer', id, tool);
   await world.project.recordWaiting('developer', id);
+}
+
+Given('a task {string} in development with a developer session that waits for a permission', async ({ world }, title: string) => {
+  await waitsForPermission(world, await developing(world, title), 'Bash');
 });
 
 const LONG_TOOL = 'mcp__plugin_atlassian_atlassian__searchJiraIssuesUsingJql';
 
 Given('a developer session of {string} that waits for a permission to use a tool with a long name', async ({ world }, title: string) => {
-  const id = world.tasks.get(title)!;
-  await world.project.recordSessionStart('developer', id, world.project.runProcess());
-  await world.project.recordTurnStart('developer', id, 'go');
-  await world.project.recordPermissionRequest('developer', id, LONG_TOOL);
-  await world.project.recordWaiting('developer', id);
+  await waitsForPermission(world, world.tasks.get(title)!, LONG_TOOL);
 });
 
 Given('a window {int} pixels wide', async ({ world }, width: number) => {
