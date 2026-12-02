@@ -528,6 +528,10 @@ export class NextPage extends LivePage {
     await this.expectNoBox();
   }
 
+  async expectListShown(): Promise<void> {
+    await expect(this.list).toBeVisible();
+  }
+
   // listPlace returns what the human sees of the list: the scroll place, the
   // rows that are shown and the selected row.
   async listPlace(): Promise<{ scrollTop: number; shown: string[]; selected: string[] }> {

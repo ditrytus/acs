@@ -184,8 +184,12 @@ export class NextDetailPage {
   // expectClosedOnTheDashboard says that the page is still the dashboard and
   // shows no detail.
   async expectClosedOnTheDashboard(): Promise<void> {
-    await expect(this.page.locator('[data-region="list"]')).toBeVisible();
+    await this.list.expectListShown();
     await this.expectNoDetail();
+  }
+
+  async followTaskLink(taskId: string): Promise<void> {
+    await this.detail.locator('.d-human a.task-link', { hasText: taskId }).click();
   }
 
   async goBack(): Promise<void> {
@@ -194,11 +198,6 @@ export class NextDetailPage {
 
   async goForward(): Promise<void> {
     await this.page.goForward();
-  }
-
-  async pressEscape(): Promise<void> {
-    await this.page.keyboard.press('Escape');
-    await this.expectNoDetail();
   }
 
   async expectLeftDashboard(): Promise<void> {
