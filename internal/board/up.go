@@ -203,7 +203,7 @@ func (p *Project) taskSessionAgents(t *Task) []string {
 	for _, sp := range spawnRecords(t.Events) {
 		seen[sp.Agent] = true
 	}
-	for _, hs := range hookSessions(t.Events) {
+	for _, hs := range t.hooks.sessions() {
 		seen[hs.agent] = true
 	}
 	var agents []string

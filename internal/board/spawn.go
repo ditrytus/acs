@@ -981,13 +981,11 @@ func (p *Project) harnessGone(hook *hookSession) bool {
 // lastHookWithProcess returns the last hook session of agent in events that
 // recorded a harness process, nil if there is none.
 func lastHookWithProcess(events []eventlog.Event, agent string) *hookSession {
-	var last *hookSession
-	for _, hs := range hookSessions(events) {
-		if hs.agent == agent && hs.pid > 0 {
-			last = hs
-		}
+	var f hookFold
+	for _, e := range events {
+		f.apply(e)
 	}
-	return last
+	return f.lastWithProcess(agent)
 }
 
 // recordSessionSpawned appends the session.spawned event for the session

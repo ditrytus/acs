@@ -32,6 +32,13 @@ Given('a task {string} in in-development with a developer session that stopped',
   await world.project.recordTurnStop('developer', world.current);
 });
 
+Given('a reviewer session of {string} that has started a turn and not stopped', async ({ world }, title: string) => {
+  const id = world.tasks.get(title)!;
+  const pid = world.project.runProcess();
+  await world.project.recordSessionStart('reviewer', id, pid);
+  await world.project.recordTurnStart('reviewer', id, 'go', {}, 'review-turn');
+});
+
 Given("the developer's session then used a tool", async ({ world }) => {
   await world.project.recordToolUse('developer', world.current, 'Read');
 });
@@ -71,6 +78,10 @@ When("the coordinator sends the task back and the developer's session queues the
 
 Then("the task's history says that a prompt was queued for the developer, with that text", async ({ world }) => {
   expect(await history(world)).toContain(queuedLine(world, world.noted.get('prompt')!));
+});
+
+Then("the task's history does not say that a prompt was queued for the developer", async ({ world }) => {
+  expect(await history(world)).not.toContain(queuedLine(world, world.noted.get('prompt')!));
 });
 
 Then("the task's history does not say that the developer started a turn with that text", async ({ world }) => {

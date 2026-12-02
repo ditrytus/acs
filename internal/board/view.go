@@ -394,87 +394,141 @@ type hookSession struct {
 	inTurn bool
 }
 
-// hookSessions folds a task's session.started/turn-started/stopped/ended/waiting events
-// into one [hookSession] per agent and session ID, in the order each session
-// first appears.
-func hookSessions(events []eventlog.Event) []*hookSession {
-	type key struct{ agent, id string }
-	var order []key
-	byKey := map[key]*hookSession{}
-	for _, e := range events {
-		var (
-			id, state, message string
-			waits              string
-			started            *time.Time
-			pid                int
-			pidStarted         time.Time
-			resets, turn       bool
-		)
-		switch e.ShortType() {
-		case TypeSessionPromptQueued:
-			// A queued prompt is work for the session, but no change of its state.
-			var d SessionPromptQueued
-			_ = e.DecodeData(&d)
-			if hs, ok := byKey[key{e.Actor, d.SessionID}]; ok {
-				hs.turned = true
-			}
-			continue
-		case TypeSessionStarted:
-			var d SessionStarted
-			_ = e.DecodeData(&d)
-			id, state = d.SessionID, "started"
-			pid, pidStarted = d.PID, d.PIDStarted
-			when := e.Time
-			started = &when
-			resets = true
-		case TypeSessionTurnStarted:
-			var d SessionTurnStarted
-			_ = e.DecodeData(&d)
-			id, state, message = d.SessionID, "started", d.Text
-			turn = true
-		case TypeSessionStopped:
-			var d SessionStopped
-			_ = e.DecodeData(&d)
-			id, state, message = d.SessionID, "stopped", d.MessageTail
-		case TypeSessionEnded:
-			var d SessionEnded
-			_ = e.DecodeData(&d)
-			id, state, message = d.SessionID, "ended", d.Reason
-		case TypeSessionWaiting:
-			var d SessionWaiting
-			_ = e.DecodeData(&d)
-			id, state, message, waits = d.SessionID, "waiting", d.Text(), d.Waits()
-		default:
-			continue
-		}
-		k := key{e.Actor, id}
-		hs, ok := byKey[k]
-		if !ok {
-			hs = &hookSession{agent: e.Actor, id: id, firstSeen: e.Time}
-			byKey[k] = hs
-			order = append(order, k)
-		}
-		if started != nil {
-			hs.started = started
-		}
-		if resets {
-			hs.turned = false
-			hs.process = sessionProcess(pid, pidStarted)
-		}
-		if turn {
+// hookFold keeps one [hookSession] per agent and session ID, in the order
+// each session first appears, and updates them one hook event at a time. The
+// zero value is an empty fold. [State] keeps one for each task and one for the
+// project, so that a caller that needs only what the hooks last reported does
+// not walk the events again.
+type hookFold struct {
+	order []hookKey
+	byKey map[hookKey]*hookSession
+}
+
+type hookKey struct{ agent, id string }
+
+// apply folds e into f. It ignores every event that is not a hook event.
+func (f *hookFold) apply(e eventlog.Event) {
+	var (
+		id, state, message string
+		waits              string
+		started            *time.Time
+		pid                int
+		pidStarted         time.Time
+		resets, turn       bool
+	)
+	switch e.ShortType() {
+	case TypeSessionPromptQueued:
+		// A queued prompt is work for the session, but no change of its state.
+		var d SessionPromptQueued
+		_ = e.DecodeData(&d)
+		if hs, ok := f.byKey[hookKey{e.Actor, d.SessionID}]; ok {
 			hs.turned = true
 		}
-		if pid > 0 {
-			hs.pid, hs.pidStarted = pid, pidStarted
-		}
-		hs.state, hs.stateSince, hs.message, hs.waits = state, e.Time, message, waits
-		hs.inTurn = turn || e.ShortType() == TypeSessionWaiting
+		return
+	case TypeSessionStarted:
+		var d SessionStarted
+		_ = e.DecodeData(&d)
+		id, state = d.SessionID, "started"
+		pid, pidStarted = d.PID, d.PIDStarted
+		when := e.Time
+		started = &when
+		resets = true
+	case TypeSessionTurnStarted:
+		var d SessionTurnStarted
+		_ = e.DecodeData(&d)
+		id, state, message = d.SessionID, "started", d.Text
+		turn = true
+	case TypeSessionStopped:
+		var d SessionStopped
+		_ = e.DecodeData(&d)
+		id, state, message = d.SessionID, "stopped", d.MessageTail
+	case TypeSessionEnded:
+		var d SessionEnded
+		_ = e.DecodeData(&d)
+		id, state, message = d.SessionID, "ended", d.Reason
+	case TypeSessionWaiting:
+		var d SessionWaiting
+		_ = e.DecodeData(&d)
+		id, state, message, waits = d.SessionID, "waiting", d.Text(), d.Waits()
+	default:
+		return
 	}
-	out := make([]*hookSession, 0, len(order))
-	for _, k := range order {
-		out = append(out, byKey[k])
+	k := hookKey{e.Actor, id}
+	hs, ok := f.byKey[k]
+	if !ok {
+		if f.byKey == nil {
+			f.byKey = map[hookKey]*hookSession{}
+		}
+		hs = &hookSession{agent: e.Actor, id: id, firstSeen: e.Time}
+		f.byKey[k] = hs
+		f.order = append(f.order, k)
+	}
+	if started != nil {
+		hs.started = started
+	}
+	if resets {
+		hs.turned = false
+		hs.process = sessionProcess(pid, pidStarted)
+	}
+	if turn {
+		hs.turned = true
+	}
+	if pid > 0 {
+		hs.pid, hs.pidStarted = pid, pidStarted
+	}
+	hs.state, hs.stateSince, hs.message, hs.waits = state, e.Time, message, waits
+	hs.inTurn = turn || e.ShortType() == TypeSessionWaiting
+}
+
+// sessions returns a copy of each session of f, in the order each first
+// appears. A caller may change the copies.
+func (f *hookFold) sessions() []*hookSession {
+	out := make([]*hookSession, 0, len(f.order))
+	for _, k := range f.order {
+		hs := *f.byKey[k]
+		out = append(out, &hs)
 	}
 	return out
+}
+
+// lastWithProcess returns a copy of the last session of agent that recorded a
+// harness process, nil if there is none.
+func (f *hookFold) lastWithProcess(agent string) *hookSession {
+	var last *hookSession
+	for _, k := range f.order {
+		if hs := f.byKey[k]; hs.agent == agent && hs.pid > 0 {
+			last = hs
+		}
+	}
+	if last == nil {
+		return nil
+	}
+	c := *last
+	return &c
+}
+
+// session returns a copy of the session id of agent, nil when f has none.
+func (f *hookFold) session(agent, id string) *hookSession {
+	hs, ok := f.byKey[hookKey{agent, id}]
+	if !ok {
+		return nil
+	}
+	c := *hs
+	return &c
+}
+
+// hookSessions folds a task's session.started/turn-started/stopped/ended/waiting events
+// into one [hookSession] per agent and session ID, in the order each session
+// first appears. [State] keeps the same fold for each task and for the
+// project: a caller that needs only the hook state reads it there. A caller
+// that also needs the spawn records, or events that the log does not hold
+// yet, folds the events with this function.
+func hookSessions(events []eventlog.Event) []*hookSession {
+	var f hookFold
+	for _, e := range events {
+		f.apply(e)
+	}
+	return f.sessions()
 }
 
 // spawnRecord is one session.spawned event, with the session.closed event

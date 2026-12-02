@@ -718,6 +718,9 @@ type Task struct {
 	Sessions    []Session // the task's spawned sessions, folded from session.spawned and session.closed
 	Assumptions []*Assumption
 	Events      []eventlog.Event
+
+	// hooks is what the hook events of the task's sessions last reported.
+	hooks hookFold
 }
 
 // An Assumption is one default that an actor took on a task instead of
@@ -873,6 +876,9 @@ type State struct {
 	Tasks  map[string]*Task
 	Order  []string
 	Events []eventlog.Event
+
+	// projectHooks is the hook state of the sessions that have no task.
+	projectHooks hookFold
 }
 
 // Task returns the task id, or an error if there is no such task.
@@ -1374,6 +1380,12 @@ func (s *State) apply(e eventlog.Event) error {
 		t.WaitingSince, t.WaitingAgent, t.WaitingMessage = e.Time, e.Actor, d.Text()
 		t.WaitingWords, t.WaitingSession = d.Waits(), e.ActorSession
 		t.Events = append(t.Events, e)
+	}
+	// hookFold.apply ignores every event that is not a hook event.
+	if e.Subject == "" {
+		s.projectHooks.apply(e)
+	} else if t, ok := s.Tasks[e.Subject]; ok {
+		t.hooks.apply(e)
 	}
 	if isContentEvent(e) {
 		if t, ok := s.Tasks[e.Subject]; ok {

@@ -346,6 +346,18 @@ func sessionEvents(s *State, task string) []eventlog.Event {
 	return nil
 }
 
+// sessionHooks returns the hook state of task, or of the project when task is
+// "". A task that does not exist has none.
+func sessionHooks(s *State, task string) *hookFold {
+	if task == "" {
+		return &s.projectHooks
+	}
+	if t, err := s.Task(task); err == nil {
+		return &t.hooks
+	}
+	return &hookFold{}
+}
+
 // interruptedBy reports whether the prompt of turn shows that an earlier turn
 // of the session of agent was stopped: that turn has no end in the log, and the
 // prompt carries the ID of a different turn. The log knows a turn from the ID
@@ -381,15 +393,13 @@ func (p *Project) turnInFlight(s *State, task, agent, id string) bool {
 	if id == "" {
 		return false
 	}
-	for _, hs := range hookSessions(sessionEvents(s, task)) {
-		if hs.agent != agent || hs.id != id {
-			continue
-		}
-		beat := p.heartbeat(id)
-		return hs.inTurn || (hs.state != "ended" &&
-			(beat.LastActivity.After(hs.stateSince) || len(beat.callsAfter(hs.stateSince)) > 0))
+	hs := sessionHooks(s, task).session(agent, id)
+	if hs == nil {
+		return false
 	}
-	return false
+	beat := p.heartbeat(id)
+	return hs.inTurn || (hs.state != "ended" &&
+		(beat.LastActivity.After(hs.stateSince) || len(beat.callsAfter(hs.stateSince)) > 0))
 }
 
 // alreadyWaits reports whether the latest event of the session id of agent on
