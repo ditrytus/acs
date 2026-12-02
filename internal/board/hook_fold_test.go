@@ -1,12 +1,9 @@
 package board
 
 import (
-	"encoding/json"
 	"reflect"
 	"testing"
 	"time"
-
-	"github.com/ditrytus/acs/internal/eventlog"
 )
 
 // TestFoldedHookStateEqualsTheHookSessionsOfTheRawEvents checks, for each
@@ -21,41 +18,50 @@ func TestFoldedHookStateEqualsTheHookSessionsOfTheRawEvents(t *testing.T) {
 	other := mustCreate(t, p, "other")
 	pidStarted := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 
-	hook := func(actor, typ, subject string, data any) {
-		var d struct {
-			SessionID string `json:"session_id"`
-		}
-		raw, err := json.Marshal(data)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := json.Unmarshal(raw, &d); err != nil {
-			t.Fatal(err)
-		}
-		injectSessionEvent(t, p, actor, d.SessionID, typ, subject, data)
+	when := time.Date(2026, 1, 2, 4, 0, 0, 0, time.UTC)
+	hook := func(actor, session, typ, subject string, data any) {
+		mustRawEvent(t, p, Actor{Name: actor, Session: session}, when, typ, subject, data)
 	}
-	hook("developer", TypeSessionPromptQueued, task.ID, SessionPromptQueued{SessionID: "d1", Text: "before any start"})
-	hook("developer", TypeSessionStarted, task.ID, SessionStarted{SessionID: "d1", PID: 11, PIDStarted: pidStarted})
-	hook("developer", TypeSessionTurnStarted, task.ID, SessionTurnStarted{SessionID: "d1", Text: "go", TurnID: "t1"})
-	hook("reviewer", TypeSessionStarted, task.ID, SessionStarted{SessionID: "r1"})
-	hook("reviewer", TypeSessionTurnStarted, task.ID, SessionTurnStarted{SessionID: "r1", Text: "review"})
-	hook("developer", TypeSessionPromptQueued, task.ID, SessionPromptQueued{SessionID: "d1", Text: "next"})
-	hook("developer", TypeSessionWaiting, task.ID, SessionWaiting{SessionID: "d1", Tool: "Bash", Kind: "permission"})
-	hook("developer", TypeSessionStopped, task.ID, SessionStopped{SessionID: "d1", MessageTail: "done"})
-	hook("developer", TypeSessionStarted, task.ID, SessionStarted{SessionID: "d1", PID: 12, PIDStarted: pidStarted})
-	hook("developer", TypeSessionEnded, task.ID, SessionEnded{SessionID: "d1", Reason: "exit"})
-	hook("developer", TypeSessionStarted, task.ID, SessionStarted{SessionID: "d2"})
-	hook("developer", TypeSessionStarted, other.ID, SessionStarted{SessionID: "d1"})
-	hook("coordinator", TypeSessionStarted, "", SessionStarted{SessionID: "c1", PID: 21, PIDStarted: pidStarted})
-	hook("coordinator", TypeSessionTurnStarted, "", SessionTurnStarted{SessionID: "c1", Text: "watch"})
-	hook("coordinator", TypeSessionPromptQueued, "", SessionPromptQueued{SessionID: "c1", Text: "again"})
-	hook("coordinator", TypeSessionWaiting, "", SessionWaiting{SessionID: "c1", Message: "needs input"})
-	hook("coordinator", TypeSessionStopped, "", SessionStopped{SessionID: "c1"})
-	hook("coordinator", TypeSessionEnded, "", SessionEnded{SessionID: "c1"})
+	hook("developer", "d1", TypeSessionPromptQueued, task.ID, SessionPromptQueued{SessionID: "d1", Text: "before any start"})
+	hook("developer", "d1", TypeSessionStarted, task.ID, SessionStarted{SessionID: "d1", PID: 11, PIDStarted: pidStarted})
+	hook("developer", "d1", TypeSessionTurnStarted, task.ID, SessionTurnStarted{SessionID: "d1", Text: "go", TurnID: "t1"})
+	hook("reviewer", "r1", TypeSessionStarted, task.ID, SessionStarted{SessionID: "r1"})
+	hook("reviewer", "r1", TypeSessionTurnStarted, task.ID, SessionTurnStarted{SessionID: "r1", Text: "review"})
+	hook("developer", "d1", TypeSessionPromptQueued, task.ID, SessionPromptQueued{SessionID: "d1", Text: "next"})
+	hook("developer", "d1", TypeSessionWaiting, task.ID, SessionWaiting{SessionID: "d1", Tool: "Bash", Kind: "permission"})
+	hook("developer", "d1", TypeSessionStopped, task.ID, SessionStopped{SessionID: "d1", MessageTail: "done"})
+	hook("developer", "d1", TypeSessionStarted, task.ID, SessionStarted{SessionID: "d1", PID: 12, PIDStarted: pidStarted})
+	hook("developer", "d1", TypeSessionEnded, task.ID, SessionEnded{SessionID: "d1", Reason: "exit"})
+	hook("developer", "d2", TypeSessionStarted, task.ID, SessionStarted{SessionID: "d2"})
+	hook("developer", "d1", TypeSessionStarted, other.ID, SessionStarted{SessionID: "d1"})
+	hook("coordinator", "c1", TypeSessionStarted, "", SessionStarted{SessionID: "c1", PID: 21, PIDStarted: pidStarted})
+	hook("coordinator", "c1", TypeSessionTurnStarted, "", SessionTurnStarted{SessionID: "c1", Text: "watch"})
+	hook("coordinator", "c1", TypeSessionPromptQueued, "", SessionPromptQueued{SessionID: "c1", Text: "again"})
+	hook("coordinator", "c1", TypeSessionWaiting, "", SessionWaiting{SessionID: "c1", Message: "needs input"})
+	hook("coordinator", "c1", TypeSessionStopped, "", SessionStopped{SessionID: "c1"})
+	hook("coordinator", "c1", TypeSessionEnded, "", SessionEnded{SessionID: "c1"})
+	hook("developer", "d3", TypeSessionTurnStarted, task.ID, SessionTurnStarted{SessionID: "d3", TurnID: "t2"})
+	hook("developer", "d3", TypeSessionWaiting, task.ID, SessionWaiting{SessionID: "d3"})
+	hook("coordinator", "c2", TypeSessionTurnStarted, "", SessionTurnStarted{SessionID: "c2", TurnID: "t3"})
+	hook("coordinator", "c2", TypeSessionWaiting, "", SessionWaiting{SessionID: "c2"})
 
 	full, err := p.State()
 	if err != nil {
 		t.Fatal(err)
+	}
+	// The log ends with open turns and waits, so that a fold that loses a fact
+	// between a prefix and the rest differs from the whole one.
+	for _, c := range []struct {
+		hooks *hookFold
+		key   hookKey
+		turn  string
+	}{
+		{&full.Tasks[task.ID].hooks, hookKey{"developer", "d3"}, "t2"},
+		{&full.projectHooks, hookKey{"coordinator", "c2"}, "t3"},
+	} {
+		if got := c.hooks.tails[c.key]; got.openTurn != c.turn || !got.waitingSince.Equal(when) {
+			t.Fatalf("%v: got %+v, want open turn %s and a wait at %s", c.key, got, c.turn, when)
+		}
 	}
 	for n := 1; n <= len(full.Events); n++ {
 		s, err := Fold(full.Events[:n])
@@ -84,7 +90,7 @@ func TestFoldedHookStateEqualsTheHookSessionsOfTheRawEvents(t *testing.T) {
 }
 
 // TestTheFoldKeepsTheOpenTurnAndTheLastWaitOfEachSession checks, after each
-// event of one session, the two facts that the hook path reads.
+// event of a log, the two facts that the hook path reads for one session.
 func TestTheFoldKeepsTheOpenTurnAndTheLastWaitOfEachSession(t *testing.T) {
 	t.Parallel()
 	p := upProject(t)
@@ -111,18 +117,20 @@ func TestTheFoldKeepsTheOpenTurnAndTheLastWaitOfEachSession(t *testing.T) {
 		{name: "next turn", session: "d1", typ: TypeSessionTurnStarted, data: SessionTurnStarted{SessionID: "d1", TurnID: "t3"}, wantTurn: "t3"},
 		{name: "end", session: "d1", typ: TypeSessionEnded, data: SessionEnded{SessionID: "d1"}},
 	}
+	when := time.Date(2026, 1, 2, 4, 0, 0, 0, time.UTC)
 	for _, subject := range []string{task.ID, ""} {
 		waitedAt := map[string]time.Time{}
 		for _, step := range steps {
 			if subject == "" && step.typ == TypeTaskNoted {
 				step.typ, step.data = TypeSessionUnwatched, SessionUnwatched{SessionID: step.session}
 			}
-			injectSessionEvent(t, p, "developer", step.session, step.typ, subject, step.data)
+			when = when.Add(time.Second)
+			mustRawEvent(t, p, Actor{Name: "developer", Session: step.session}, when, step.typ, subject, step.data)
 			s, err := p.State()
 			if err != nil {
 				t.Fatal(err)
 			}
-			waitedAt[step.name] = s.Events[len(s.Events)-1].Time
+			waitedAt[step.name] = when
 			got := sessionHooks(s, subject).tails[hookKey{"developer", "d1"}]
 			want := sessionTail{openTurn: step.wantTurn}
 			if step.wantWaiting != "" {
@@ -132,21 +140,6 @@ func TestTheFoldKeepsTheOpenTurnAndTheLastWaitOfEachSession(t *testing.T) {
 				t.Errorf("subject %q, after %s: got %+v, want %+v", subject, step.name, got, want)
 			}
 		}
-	}
-}
-
-func injectSessionEvent(t *testing.T, p *Project, actor, session, typ, subject string, data any) {
-	t.Helper()
-	_, err := p.Log.Transact(func([]eventlog.Event) ([]eventlog.Event, error) {
-		e, err := eventlog.New(typ, subject, data)
-		if err != nil {
-			return nil, err
-		}
-		e.Actor, e.ActorSession = actor, session
-		return []eventlog.Event{e}, nil
-	})
-	if err != nil {
-		t.Fatal(err)
 	}
 }
 

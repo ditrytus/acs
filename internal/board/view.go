@@ -396,10 +396,9 @@ type hookSession struct {
 
 // hookFold keeps one [hookSession] per agent and session ID, in the order
 // each session first appears, and one [sessionTail] per agent and actor
-// session, and updates them one event at a time. The
-// zero value is an empty fold. [State] keeps one for each task and one for the
-// project, so that a caller that needs only what the hooks last reported does
-// not walk the events again.
+// session, and updates them one event at a time. The zero value is an empty
+// fold. [State] keeps one for each task and one for the project, so that a
+// caller that needs only this state does not walk the events again.
 type hookFold struct {
 	order []hookKey
 	byKey map[hookKey]*hookSession
