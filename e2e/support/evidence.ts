@@ -4,6 +4,7 @@ import { promisify } from 'node:util';
 import type { TestInfo } from '@playwright/test';
 import type { LivePage } from './live-page.ts';
 import type { Project } from './project.ts';
+import { descendants, psTable } from './processes.ts';
 
 const execFileAsync = promisify(execFile);
 
@@ -40,7 +41,7 @@ export async function keepDashboardEvidence(testInfo: TestInfo, page: LivePage, 
 async function workerProcesses(): Promise<string> {
   const [load, list] = await Promise.all([
     output('uptime', []),
-    output('ps', ['-axo', 'pid,ppid,state,%cpu,time,rss,command']),
+    psTable('pid,ppid,state,%cpu,time,rss,command').catch((err: Error) => `could not run ps: ${err.message}\n`),
   ]);
   return `${load}\n${underThisProcess(list)}\n`;
 }
@@ -57,12 +58,10 @@ async function output(command: string, args: string[]): Promise<string> {
 // and its descendants.
 function underThisProcess(list: string): string {
   const [header, ...lines] = list.split('\n');
-  const rows = lines.map((line) => ({ line, ids: line.trim().split(/\s+/, 2).map(Number) }));
-  const own = new Set([process.pid]);
-  for (let size = 0; size < own.size; ) {
-    size = own.size;
-    for (const { ids } of rows) if (own.has(ids[1])) own.add(ids[0]);
-  }
-  const kept = rows.filter(({ ids }) => own.has(ids[0])).map(({ line }) => line.slice(0, 300));
+  const rows = lines.map((line) => {
+    const [pid, ppid] = line.trim().split(/\s+/, 2).map(Number);
+    return { line, pid, ppid };
+  });
+  const kept = descendants(rows, [process.pid]).map(({ line }) => line.slice(0, 300));
   return [header, ...kept].join('\n');
 }

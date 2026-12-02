@@ -1,12 +1,12 @@
 import { expect } from '@playwright/test';
-import { execFile, type ChildProcess } from 'node:child_process';
+import { type ChildProcess } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { chmod, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { readdir, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { promisify } from 'node:util';
 import { Given, When, Then } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
-import { fixturePath } from '../support/fixture-path.ts';
+import { processesOf } from '../support/processes.ts';
+import { writeRecorder } from '../support/scripts.ts';
 
 // A TabsNoted holds the refs of the tabs of the task, by title, as they were
 // when a step noted them.
@@ -170,8 +170,6 @@ Then('it does not say that the session waits for a permission', async ({ world }
   expect(await developerLine(world, world.current)).not.toContain('permission');
 });
 
-const stuck = ['stuck-one/pinned', 'stuck-two/pinned'];
-
 When('the scenario ends before the replacement has started', async ({ world }) => {
   await expect.poll(async () => (await sendTargets(world)).length, { intervals: [20] }).toBeGreaterThan(0);
   await world.project.dispose();
@@ -182,39 +180,12 @@ Then('the folder of the project is gone', async ({ world }) => {
 });
 
 Then('no process of the project is left', async ({ world }) => {
-  const { stdout } = await promisify(execFile)('ps', ['axww', '-o', 'command='], { maxBuffer: 1 << 26 });
-  expect(stdout.split('\n').filter((line) => line.includes(world.project.dir))).toEqual([]);
+  expect(await processesOf(world.project.dir, [])).toEqual([]);
 });
 
-// A file in a folder with no write permission cannot be removed.
-Given('two files of the project that cannot be removed', async ({ world }) => {
-  for (const file of stuck) {
-    const folder = join(world.project.dir, file, '..');
-    await mkdir(folder);
-    await writeFile(join(world.project.dir, file), '');
-    await chmod(folder, 0o555);
-  }
-});
-
-When('the cleanup of the project runs', async ({ world }) => {
-  world.project.disposeLimit = 300;
-  try {
-    await world.project.dispose().then(
-      () => world.noted.set('cleanup error', ''),
-      (error: Error) => world.noted.set('cleanup error', error.message),
-    );
-  } finally {
-    // So that the cleanup of this scenario can remove the folder.
-    for (const file of stuck) await chmod(join(world.project.dir, file, '..'), 0o755);
-  }
-});
-
-Then('the cleanup fails and names both files', async ({ world }) => {
-  for (const file of stuck) expect(world.noted.get('cleanup error')).toContain(file);
-});
-
-// A Survivor is a process of a project, with a stand-in for the real cmux on
-// the PATH that the project got from the suite.
+// A Survivor is a process of a project that outlives the folder of the
+// project. The PATH of the suite holds a stand-in for the real cmux, which
+// records its calls, so that the scenario can see a call that reaches it.
 interface Survivor {
   shell: ChildProcess;
   standIn: string;
@@ -224,19 +195,10 @@ interface Survivor {
 
 const survivors = new WeakMap<World, Survivor>();
 
-// folderWith makes a temporary folder that holds an executable of each name,
-// each of which records its arguments in the file calls beside it.
-async function folderWith(world: World, ...names: string[]): Promise<string> {
-  const folder = await world.project.makeDirectory('acs-path-');
-  for (const name of names) {
-    await writeFile(join(folder, name), `#!/bin/sh\necho "$@" >> '${join(folder, 'calls')}'\n`, { mode: 0o755 });
-  }
-  return folder;
-}
-
 Given('a project with a session backend, and a process of it that still runs', async ({ world }) => {
-  const standIn = await folderWith(world, 'cmux');
-  world.project.hostPath = `${standIn}:${process.env.PATH}`;
+  const standIn = await world.project.makeDirectory('acs-standin-');
+  await writeRecorder(standIn, 'cmux');
+  world.project.suitePath = `${standIn}:${process.env.PATH}`;
   const survivor: Survivor = { shell: world.project.startShell('cmux new-workspace --name survivor'), standIn, stderr: '' };
   survivor.shell.stderr!.on('data', (chunk: Buffer) => (survivor.stderr += chunk.toString()));
   survivors.set(world, survivor);
@@ -253,31 +215,14 @@ When('that process starts a session', async ({ world }) => {
   survivor.code = await closed;
 });
 
+// The stand-in records every call that would have reached the real cmux.
 Then('the real cmux received no command', async ({ world }) => {
   const { standIn } = survivors.get(world)!;
-  const calls = await readFile(join(standIn, 'calls'), 'utf8').catch(() => '');
-  expect(calls).toBe('');
+  expect(await readFile(join(standIn, 'calls'), 'utf8').catch(() => '')).toBe('');
 });
 
 Then('the process failed in words', async ({ world }) => {
   const { code, stderr } = survivors.get(world)!;
   expect(code).not.toBe(0);
   expect(stderr).toMatch(/cmux.*not found/);
-});
-
-Given('a path on which git is only in a folder with a cmux', async ({ world }) => {
-  world.noted.set('host path', `${await folderWith(world, 'cmux', 'git')}:/bin`);
-});
-
-When('a fixture takes its path from it', async ({ world }) => {
-  const path = world.noted.get('host path')!;
-  try {
-    world.noted.set('path error', `no error, the path is ${fixturePath(path)}`);
-  } catch (error) {
-    world.noted.set('path error', (error as Error).message);
-  }
-});
-
-Then('the fixture fails and says that it cannot keep the real cmux away', async ({ world }) => {
-  expect(world.noted.get('path error')).toContain('cannot keep the real cmux');
 });

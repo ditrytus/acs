@@ -5,8 +5,10 @@ import { promisify } from 'node:util';
 import { CucumberExpression, ParameterTypeRegistry } from '@cucumber/cucumber-expressions';
 import { expect } from '@playwright/test';
 import { oldDashboardRuns, readScenarios, type Scenario } from '../support/features.ts';
-import { Given, Then } from '../support/fixtures.ts';
+import { fixturePath } from '../support/fixture-path.ts';
+import { Given, When, Then } from '../support/fixtures.ts';
 import { e2eDir } from '../support/paths.ts';
+import { writeRecorder } from '../support/scripts.ts';
 
 // The features that open the old dashboard and stay in the run all the same.
 const openersThatStay = new Map([
@@ -116,4 +118,39 @@ Then('each feature that is not marked as the old dashboard has no step that open
     .filter((s) => s.steps.some((step) => patterns.some((p) => p.match(step))))
     .map(id);
   expect(opening).toEqual([]);
+});
+
+Given('two files of the project that cannot be removed', async ({ world }) => {
+  await world.project.keepFile('stuck-one/pinned');
+  await world.project.keepFile('stuck-two/pinned');
+});
+
+When('the cleanup of the project runs', async ({ world }) => {
+  world.project.disposeLimit = 300;
+  await world.project.dispose().then(
+    () => world.noted.set('cleanup error', ''),
+    (error: Error) => world.noted.set('cleanup error', error.message),
+  );
+});
+
+Then('the cleanup fails and names both files', async ({ world }) => {
+  for (const file of ['stuck-one/pinned', 'stuck-two/pinned']) expect(world.noted.get('cleanup error')).toContain(file);
+});
+
+Given('a path on which git is only in a folder with a cmux', async ({ world }) => {
+  const folder = await world.project.makeDirectory('acs-path-');
+  for (const name of ['cmux', 'git']) await writeRecorder(folder, name);
+  world.noted.set('suite path', `${folder}:/bin`);
+});
+
+When('a fixture takes its path from it', async ({ world }) => {
+  try {
+    world.noted.set('path error', `no error, the path is ${fixturePath(world.noted.get('suite path')!)}`);
+  } catch (error) {
+    world.noted.set('path error', (error as Error).message);
+  }
+});
+
+Then('the fixture fails and says that it cannot keep the real cmux away', async ({ world }) => {
+  expect(world.noted.get('path error')).toContain('cannot keep the real cmux');
 });

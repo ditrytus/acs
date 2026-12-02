@@ -5,12 +5,12 @@ import { randomUUID } from 'node:crypto';
 import { appendFile, chmod, copyFile, cp, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, utimes, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { fixturePath } from './fixture-path.ts';
 import { acsBinary, fakeOtlpBinary, nextAcsBinary, supportDir } from './paths.ts';
-import { endProcesses, projectVariable } from './processes.ts';
+import { endProcesses, projectVariable, type Running } from './processes.ts';
 
 const execFileAsync = promisify(execFile);
 
@@ -148,8 +148,9 @@ export class Project {
   // periodicLookOff makes each dashboard that starts later notice a change by
   // the file events alone.
   periodicLookOff = false;
-  // hostPath is the PATH that the PATH of each later process is made from.
-  hostPath = process.env.PATH ?? '';
+  // suitePath is the PATH of the suite, from which the PATH of each process of
+  // the project is derived.
+  suitePath = process.env.PATH ?? '';
   private processes: ChildProcess[] = [];
   private output = '';
   private cmux?: { bin: string; state: string; log: string };
@@ -177,10 +178,12 @@ export class Project {
     for (const name of Object.keys(env)) {
       if (name.startsWith('ACS_') && name !== 'ACS_BACKEND') delete env[name];
       if (name === 'CLAUDECODE' || name.startsWith('CLAUDE_CODE_')) delete env[name];
+      // The terminal of the human names the real cmux, its socket and its tab.
+      if (name.startsWith('CMUX_')) delete env[name];
     }
     for (const name of Object.keys(env)) if (name.startsWith('OTEL_')) delete env[name];
     for (const [name, value] of Object.entries(this.otelEnv)) if (value !== undefined) env[name] = value;
-    env.PATH = fixturePath(this.hostPath);
+    env.PATH = fixturePath(this.suitePath);
     if (this.cmux) {
       env.ACS_BACKEND = 'cmux';
       env.PATH = `${this.cmux.bin}:${env.PATH}`;
@@ -342,6 +345,21 @@ export class Project {
   // disposeLimit is how long dispose tries to end the processes of the project
   // and to remove its folder, in milliseconds.
   disposeLimit = 5_000;
+
+  // pinned are folders that keepFile made read-only.
+  private readonly pinned: string[] = [];
+
+  // keepFile makes a file of the project that nothing can remove: its folder
+  // is read-only until dispose has failed to remove it. A scenario uses it to
+  // see the failure of the cleanup.
+  async keepFile(path: string): Promise<void> {
+    const file = join(this.dir, path);
+    const folder = dirname(file);
+    await mkdir(folder, { recursive: true });
+    await writeFile(file, '');
+    this.pinned.push(folder);
+    await chmod(folder, 0o555);
+  }
 
   // makeDirectory makes a temporary folder outside the project that dispose
   // removes.
@@ -888,25 +906,42 @@ export class Project {
     await exited;
   }
 
-  // dispose ends every process of the project and then removes its folder. It
-  // fails when the folder stays, and names what is left in it.
+  // dispose ends every process of the project and then removes its folders.
+  // It tries until disposeLimit has passed. Then it fails with the processes
+  // that still run and the files that are left, and makes a last try to remove
+  // the folders, so that a failure leaves nothing behind.
   async dispose(): Promise<void> {
     const held = [this.receiver?.process, this.dashboardProcess, ...this.processes].filter((c) => c !== undefined);
     this.dashboardProcess?.removeAllListeners('exit');
     const deadline = Date.now() + this.disposeLimit;
+    let running: Running[];
+    let left: string[];
     for (;;) {
-      await endProcesses(this.dir, held, deadline);
-      try {
-        for (const dir of [this.dir, ...this.directories]) await rm(dir, { recursive: true, force: true });
-        return;
-      } catch (error) {
-        if (Date.now() >= deadline) {
-          const left = await readdir(this.dir, { recursive: true });
-          throw new Error(`the folder of the project is still there, with: ${left.join(', ')}`, { cause: error });
-        }
-      }
+      running = await endProcesses(this.dir, held, deadline);
+      left = await this.removeFolders();
+      if (running.length === 0 && left.length === 0) return;
+      if (Date.now() >= deadline) break;
       await sleep(100);
     }
+    for (const folder of this.pinned) await chmod(folder, 0o755).catch(() => {});
+    await this.removeFolders();
+    const processes = running.map((p) => `${p.pid} ${p.command.slice(0, 200)}`);
+    throw new Error(`the cleanup of the project failed.\nProcesses that still run: ${processes.join('; ') || 'none'}\nFiles that are left: ${left.join(', ') || 'none'}`);
+  }
+
+  // removeFolders removes the folder of the project and the others that
+  // dispose owns, and returns the files that stay.
+  private async removeFolders(): Promise<string[]> {
+    const left: string[] = [];
+    for (const folder of [this.dir, ...this.directories]) {
+      try {
+        await rm(folder, { recursive: true, force: true });
+      } catch {
+        const names = await readdir(folder, { recursive: true }).catch(() => []);
+        left.push(...names.map((name) => join(folder, name)));
+      }
+    }
+    return left;
   }
 }
 
