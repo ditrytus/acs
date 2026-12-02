@@ -47,6 +47,7 @@ func mustHookOnly(t *testing.T) *Task {
 // never carries: past the refusal message a failed check gives at the time
 // of the move, this is the only place that output is ever shown again.
 func TestHistoryViewsCarriesCheckOutput(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "checked")
 	mustRawEvent(t, p, coordinator, time.Date(2026, 1, 1, 9, 0, 0, 0, time.UTC), TypeCheckRan, task.ID, CheckRan{
@@ -80,6 +81,7 @@ func TestHistoryViewsCarriesCheckOutput(t *testing.T) {
 }
 
 func TestTaskViewIncludesLinks(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	if err := p.LinkTask(developer, task.ID, "pr", "https://example.com/pr/1"); err != nil {
@@ -96,6 +98,7 @@ func TestTaskViewIncludesLinks(t *testing.T) {
 }
 
 func TestTaskViewLeavesLinksEmptyWithNone(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	s, err := p.State()
@@ -109,6 +112,7 @@ func TestTaskViewLeavesLinksEmptyWithNone(t *testing.T) {
 }
 
 func TestSessionViewsHookOnlyHasNoSpawnFields(t *testing.T) {
+	t.Parallel()
 	tt := mustHookOnly(t)
 	views := sessionViews(tt)
 	if len(views) != 1 {
@@ -124,6 +128,7 @@ func TestSessionViewsHookOnlyHasNoSpawnFields(t *testing.T) {
 }
 
 func TestSessionViewsSpawnOnlyIsSpawned(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "spawn only")
 	spawnedAt := time.Date(2026, 1, 1, 9, 0, 0, 0, time.UTC)
@@ -157,6 +162,7 @@ func TestSessionViewsSpawnOnlyIsSpawned(t *testing.T) {
 // hook session for the same agent fold into one entry, not two, matching
 // the architect's answer on ACS-40 (note #499) and ACS-21's own note #522.
 func TestSessionViewsMergeSpawnAndHookByAgent(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "merged")
 	spawnedAt := time.Date(2026, 1, 1, 9, 0, 0, 0, time.UTC)
@@ -195,6 +201,7 @@ func TestSessionViewsMergeSpawnAndHookByAgent(t *testing.T) {
 // wins over whatever the hook events last showed, and that its message
 // carries the close result.
 func TestSessionViewsCloseOverridesHookState(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "closed")
 	spawnedAt := time.Date(2026, 1, 1, 9, 0, 0, 0, time.UTC)
@@ -229,6 +236,7 @@ func TestSessionViewsCloseOverridesHookState(t *testing.T) {
 // task-scope agent's own workflow always gives, one session at a time, where
 // pairing by time gives the same result pairing by position always gave.
 func TestSessionViewsPairSequentialSessionsByOrder(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "sequential")
 
@@ -267,6 +275,7 @@ func TestSessionViewsPairSequentialSessionsByOrder(t *testing.T) {
 // board history behind ACS-136). The spawn stands alone, state spawned; the
 // earlier hook session stands alone too, with no backend.
 func TestSessionViewsSpawnWithNoLaterHookStandsAlone(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "spawn without a start")
 
@@ -302,6 +311,7 @@ func TestSessionViewsSpawnWithNoLaterHookStandsAlone(t *testing.T) {
 // session with none; pairing by time instead gives the live session the
 // last spawn's own backend and reference.
 func TestProjectSessionViewsPairsByTimeNotPosition(t *testing.T) {
+	t.Parallel()
 	p := projectSessionsProject(t)
 
 	mustRawEvent(t, p, coordinator, time.Date(2026, 1, 1, 9, 0, 0, 0, time.UTC), TypeSessionSpawned, "", SessionSpawned{Agent: "coordinator", Name: "first", Backend: "cmux", Ref: "workspace:1"})

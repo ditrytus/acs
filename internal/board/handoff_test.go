@@ -27,6 +27,7 @@ func liveHandoffTask(t *testing.T, p *Project) (*Task, *fakeWakeBackend) {
 }
 
 func TestTheHandoffRequestTellsTheSessionToStartFromAcsShow(t *testing.T) {
+	t.Parallel()
 	want := "Start from `acs show T-7`: take the status from its status line, not from your memory. Say in the note what is in flight"
 
 	if got := handoffRequest("T-7"); !strings.Contains(got, want) {
@@ -35,6 +36,7 @@ func TestTheHandoffRequestTellsTheSessionToStartFromAcsShow(t *testing.T) {
 }
 
 func TestForcedSpawnAsksForAHandoffNoteAndPointsAtIt(t *testing.T) {
+	t.Parallel()
 	p := spawnProject(t)
 	p.HandoffTimeout = 5 * time.Second
 	task, b := liveHandoffTask(t, p)
@@ -61,6 +63,7 @@ func TestForcedSpawnAsksForAHandoffNoteAndPointsAtIt(t *testing.T) {
 }
 
 func TestForcedSpawnSaysWhenNoHandoffNoteCame(t *testing.T) {
+	t.Parallel()
 	p := spawnProject(t)
 	p.HandoffTimeout = 300 * time.Millisecond
 	task, b := liveHandoffTask(t, p)
@@ -75,6 +78,7 @@ func TestForcedSpawnSaysWhenNoHandoffNoteCame(t *testing.T) {
 }
 
 func TestAWaitingSessionEndsItsTurnForTheHandoff(t *testing.T) {
+	t.Parallel()
 	p := spawnProject(t)
 	p.HandoffTimeout = time.Minute
 	task, b := liveHandoffTask(t, p)
@@ -93,6 +97,7 @@ func TestAWaitingSessionEndsItsTurnForTheHandoff(t *testing.T) {
 }
 
 func TestAZeroHandoffTimeoutSendsNothing(t *testing.T) {
+	t.Parallel()
 	p := spawnProject(t)
 	p.HandoffTimeout = 0
 	task, b := liveHandoffTask(t, p)
@@ -109,6 +114,7 @@ func TestAZeroHandoffTimeoutSendsNothing(t *testing.T) {
 }
 
 func TestAGoneHarnessIsNotAskedForAHandoff(t *testing.T) {
+	t.Parallel()
 	p := spawnProject(t)
 	p.HandoffTimeout = 5 * time.Second
 	task, b := liveHandoffTask(t, p)
@@ -123,6 +129,7 @@ func TestAGoneHarnessIsNotAskedForAHandoff(t *testing.T) {
 }
 
 func TestAgentsCloseAsksForAHandoffBeforeItCloses(t *testing.T) {
+	t.Parallel()
 	p := closeProject(t)
 	p.HandoffTimeout = 5 * time.Second
 	task := mustCreate(t, p, "work")
@@ -150,6 +157,7 @@ func TestAgentsCloseAsksForAHandoffBeforeItCloses(t *testing.T) {
 }
 
 func TestRetireDeadAsksForAHandoffBeforeItCloses(t *testing.T) {
+	t.Parallel()
 	p := spawnProject(t)
 	p.HandoffTimeout = 5 * time.Second
 	task, b := liveHandoffTask(t, p)
@@ -173,6 +181,7 @@ func TestRetireDeadAsksForAHandoffBeforeItCloses(t *testing.T) {
 }
 
 func TestLoadGivesTheDefaultHandoffTimeout(t *testing.T) {
+	t.Parallel()
 	p := spawnProject(t)
 	loaded, err := Load(p.Root)
 	if err != nil {
@@ -184,6 +193,7 @@ func TestLoadGivesTheDefaultHandoffTimeout(t *testing.T) {
 }
 
 func TestAgentsCloseAsksAllLiveSessionsAtOnce(t *testing.T) {
+	t.Parallel()
 	p := closeProject(t)
 	p.HandoffTimeout = 5 * time.Second
 	task := mustCreate(t, p, "work")
@@ -237,6 +247,7 @@ func tookRequest(t *testing.T, p *Project, agent, task, message string) {
 }
 
 func TestAHandoffRequestThatStartsNoTurnEndsTheWaitAtOnce(t *testing.T) {
+	t.Parallel()
 	p := spawnProject(t)
 	p.HandoffTimeout = time.Minute
 	p.wakeConfirmTimeout = 300 * time.Millisecond
@@ -255,6 +266,7 @@ func TestAHandoffRequestThatStartsNoTurnEndsTheWaitAtOnce(t *testing.T) {
 }
 
 func TestAHandoffRequestIsNudgedOnce(t *testing.T) {
+	t.Parallel()
 	p := spawnProject(t)
 	p.HandoffTimeout = 5 * time.Second
 	p.wakeConfirmTimeout = 300 * time.Millisecond
@@ -277,6 +289,7 @@ func TestAHandoffRequestIsNudgedOnce(t *testing.T) {
 }
 
 func TestALongHandoffRequestIsConfirmedByTheCutTurnText(t *testing.T) {
+	t.Parallel()
 	p := spawnProject(t)
 	p.HandoffTimeout = 5 * time.Second
 	task, b := liveHandoffTask(t, p)

@@ -7,6 +7,7 @@ import (
 )
 
 func TestTerminalBackendFindAlwaysReportsNoMatch(t *testing.T) {
+	t.Parallel()
 	b := NewTerminalBackend()
 	if _, found, err := b.Find(context.Background(), Place{}); found || err != nil {
 		t.Errorf("Find = _, %v, %v, want false, nil", found, err)
@@ -14,6 +15,7 @@ func TestTerminalBackendFindAlwaysReportsNoMatch(t *testing.T) {
 }
 
 func TestTerminalBackendCallerRefAlwaysReportsItCannotTell(t *testing.T) {
+	t.Parallel()
 	b := NewTerminalBackend()
 	if _, ok := b.CallerRef(); ok {
 		t.Error("CallerRef must report false: a Terminal.app window carries no reference to itself")
@@ -21,6 +23,7 @@ func TestTerminalBackendCallerRefAlwaysReportsItCannotTell(t *testing.T) {
 }
 
 func TestTerminalBackendConfirmAlwaysReportsNotConfirmed(t *testing.T) {
+	t.Parallel()
 	b := NewTerminalBackend()
 	if ok, err := b.Confirm(context.Background(), "anything"); ok || err != nil {
 		t.Errorf("Confirm = %v, %v, want false, nil", ok, err)
@@ -28,6 +31,7 @@ func TestTerminalBackendConfirmAlwaysReportsNotConfirmed(t *testing.T) {
 }
 
 func TestTerminalBackendStart(t *testing.T) {
+	t.Parallel()
 	var gotArgs []string
 	b := TerminalBackend{run: func(_ context.Context, args ...string) (string, error) {
 		gotArgs = args
@@ -50,6 +54,7 @@ func TestTerminalBackendStart(t *testing.T) {
 }
 
 func TestAppleScriptQuoteEscapesQuotesAndBackslashes(t *testing.T) {
+	t.Parallel()
 	got := appleScriptQuote(`/a "weird" \path`)
 	want := `"/a \"weird\" \\path"`
 	if got != want {

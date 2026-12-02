@@ -30,6 +30,7 @@ func synthSessionEvent(t *testing.T, typ, actor string, at time.Time) eventlog.E
 // session.stopped, session.ended or session.unwatched) is a
 // session.unwatched, and only while no wait of that type is live.
 func TestUnwatchedSince(t *testing.T) {
+	t.Parallel()
 	t0 := time.Date(2026, 9, 20, 16, 59, 0, 0, time.UTC)
 
 	cases := []struct {
@@ -111,6 +112,7 @@ func TestUnwatchedSince(t *testing.T) {
 // [Project.NeedsYouView] show the same thing, since both filter the same
 // map by the same live-wait check.
 func TestUnwatchedAgreesBetweenBoardMdAndNeedsYouView(t *testing.T) {
+	t.Parallel()
 	t0 := time.Date(2026, 9, 20, 16, 59, 0, 0, time.UTC)
 
 	cases := []struct {

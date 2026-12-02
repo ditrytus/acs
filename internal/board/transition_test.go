@@ -54,6 +54,7 @@ func sharedPairProject(t *testing.T, mergedBody string) *Project {
 // picked "accept" for any move between the two statuses, whichever caused
 // it, and this move would have been refused.
 func TestPollUsesTheTriggeredTransitionWhenAManualOneSharesThePair(t *testing.T) {
+	t.Parallel()
 	p := sharedPairProject(t, "echo abc123; exit 0")
 	blocker := mustCreate(t, p, "blocker")
 	task := mustCreate(t, p, "work", blocker.ID)
@@ -94,6 +95,7 @@ func TestPollUsesTheTriggeredTransitionWhenAManualOneSharesThePair(t *testing.T)
 // either: it is not in its restrict list, and a manual move (no Transition
 // name) never gets the system's triggered-transition bypass.
 func TestManualMoveUsesTheManualTransitionWhenATriggeredOneSharesThePair(t *testing.T) {
+	t.Parallel()
 	p := sharedPairProject(t, "exit 1") // the probe never fires in this test
 	blocker := mustCreate(t, p, "blocker")
 	task := mustCreate(t, p, "work", blocker.ID)
@@ -115,6 +117,7 @@ func TestManualMoveUsesTheManualTransitionWhenATriggeredOneSharesThePair(t *test
 // the shipped example profile, where review -> done only fires on:
 // pr-merged.
 func TestManualMoveRefusedWhenOnlyATriggeredTransitionExists(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress")
@@ -134,6 +137,7 @@ func TestManualMoveRefusedWhenOnlyATriggeredTransitionExists(t *testing.T) {
 // every actor — even one its restrict list names — with a reason that
 // names the trigger, never as a move the actor could make.
 func TestOptionsShowsATriggeredTransitionAsByTriggerNotAsAMove(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress")

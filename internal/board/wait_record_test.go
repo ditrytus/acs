@@ -13,6 +13,7 @@ import (
 )
 
 func TestRecordWaitWritesAndRemovesTheRecord(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	a := Actor{Name: "coordinator", Session: "s-wait-1"}
 
@@ -47,6 +48,7 @@ func TestRecordWaitWritesAndRemovesTheRecord(t *testing.T) {
 }
 
 func TestRecordWaitWithNoSessionRecordsNothing(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	stop, err := p.RecordWait(Actor{Name: "coordinator"})
 	if err != nil {
@@ -77,6 +79,7 @@ func spawnLongRunningProcess(t *testing.T) (pid int, kill func()) {
 }
 
 func TestLiveWaitTreatsAGoneProcessAsAbsent(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	pid, kill := spawnLongRunningProcess(t)
 	defer kill()
@@ -137,6 +140,7 @@ func TestLiveWaitTreatsAGoneProcessAsAbsent(t *testing.T) {
 // it back, and whichever write lands second would silently discard what the
 // first was about to see.
 func TestRecordWaitRefusesASecondConcurrentWaitOfTheSameAgentType(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	a1 := Actor{Name: "coordinator", Session: "s-conc-a"}
 	a2 := Actor{Name: "coordinator", Session: "s-conc-b"}
@@ -169,6 +173,7 @@ func TestRecordWaitRefusesASecondConcurrentWaitOfTheSameAgentType(t *testing.T) 
 // refusal is scoped to one agent type: a coordinator wait and a developer
 // wait can run at the same time, because they do not share a cursor.
 func TestRecordWaitAllowsADifferentAgentTypeConcurrently(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	a1 := Actor{Name: "coordinator", Session: "s-conc-c"}
 	a2 := Actor{Name: "developer", Session: "s-conc-d"}
@@ -187,6 +192,7 @@ func TestRecordWaitAllowsADifferentAgentTypeConcurrently(t *testing.T) {
 }
 
 func TestLiveWaitForAgentScansEverySession(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	a1 := Actor{Name: "coordinator", Session: "s-wait-a"}
 	a2 := Actor{Name: "developer", Session: "s-wait-b"}
@@ -247,6 +253,7 @@ func fakeProcessTable(table map[int]time.Time) func(pid int) (time.Time, bool, e
 // with no start time recorded (the shape an older `acs wait` wrote) is
 // stale, whatever pid it names.
 func TestWaitRecordLiveWithAFakeProcessTable(t *testing.T) {
+	t.Parallel()
 	base := time.Date(2026, 9, 20, 12, 0, 0, 0, time.UTC)
 
 	cases := []struct {
@@ -295,6 +302,7 @@ func writeRawWaitRecord(t *testing.T, p *Project, session string, rec WaitRecord
 // process must not be mistaken for still live, and reading it must remove
 // it, the same as a dead pid does.
 func TestLiveWaitRemovesARecordWhosePidWasReused(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	a := Actor{Name: "coordinator", Session: "s-reused-pid"}
 	base := time.Date(2026, 9, 20, 12, 0, 0, 0, time.UTC)
@@ -334,6 +342,7 @@ func TestLiveWaitRemovesARecordWhosePidWasReused(t *testing.T) {
 // file names so the caller can warn about them; a live record among them
 // is left alone.
 func TestPruneWaitRecordsRemovesOnlyStaleRecordsAndNamesThem(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	live := time.Date(2026, 9, 20, 12, 0, 0, 0, time.UTC)
 	p.processStartTimeFunc = fakeProcessTable(map[int]time.Time{100: live})
@@ -367,6 +376,7 @@ func TestPruneWaitRecordsRemovesOnlyStaleRecordsAndNamesThem(t *testing.T) {
 // start time — exactly the shape a stale wait record has. Without the
 // suffix check, pruning would delete it.
 func TestPruneWaitRecordsNeverTouchesARefusalRecord(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	if err := p.writeRefusalRecord(RefusalRecord{Session: "s-refusal", Cursor: 3, HasCursor: true, Count: 1}); err != nil {
 		t.Fatal(err)

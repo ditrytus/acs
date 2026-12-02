@@ -63,6 +63,7 @@ func mustState(t *testing.T, p *Project) *State {
 }
 
 func TestWaitingTaskHoldsNoSlotAndItsAutomaticReturnIsDeferredThenRuns(t *testing.T) {
+	t.Parallel()
 	p := deferProject(t)
 	a, b := mustCreate(t, p, "a"), mustCreate(t, p, "b")
 	mustMove(t, p, coordinator, a.ID, "in-progress")
@@ -98,6 +99,7 @@ func TestWaitingTaskHoldsNoSlotAndItsAutomaticReturnIsDeferredThenRuns(t *testin
 }
 
 func TestDeferredReturnStaysUntilASlotFrees(t *testing.T) {
+	t.Parallel()
 	p := deferProject(t)
 	a, b, c := mustCreate(t, p, "a"), mustCreate(t, p, "b"), mustCreate(t, p, "c")
 	mustMove(t, p, coordinator, a.ID, "in-progress")
@@ -134,6 +136,7 @@ func TestDeferredReturnStaysUntilASlotFrees(t *testing.T) {
 }
 
 func TestDeferredAnswerIsOnTheBoardAndAHumanMoveThatFreesASlotReturnsIt(t *testing.T) {
+	t.Parallel()
 	p := deferProject(t)
 	a, b, c := mustCreate(t, p, "a"), mustCreate(t, p, "b"), mustCreate(t, p, "c")
 	mustMove(t, p, coordinator, a.ID, "in-progress")
@@ -163,6 +166,7 @@ func TestDeferredAnswerIsOnTheBoardAndAHumanMoveThatFreesASlotReturnsIt(t *testi
 }
 
 func TestCoordinatorAnswerIsDeferredAndAHumanAnswerReturnsAtOnce(t *testing.T) {
+	t.Parallel()
 	p := deferProject(t)
 	a, b := mustCreate(t, p, "a"), mustCreate(t, p, "b")
 	mustMove(t, p, coordinator, a.ID, "in-progress")
@@ -204,6 +208,7 @@ func countType(t *Task, typ string) int {
 }
 
 func TestDeferredReturnIsInTheTaskView(t *testing.T) {
+	t.Parallel()
 	p := deferProject(t)
 	a, b := mustCreate(t, p, "a"), mustCreate(t, p, "b")
 	mustMove(t, p, coordinator, a.ID, "in-progress")
@@ -224,6 +229,7 @@ func TestDeferredReturnIsInTheTaskView(t *testing.T) {
 }
 
 func TestAnAnsweredQuestionWhoseReturnIsDeferredDoesNotNeedYou(t *testing.T) {
+	t.Parallel()
 	p := deferProject(t)
 	a, b := mustCreate(t, p, "a"), mustCreate(t, p, "b")
 	mustMove(t, p, coordinator, a.ID, "in-progress")

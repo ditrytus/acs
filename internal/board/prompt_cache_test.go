@@ -28,6 +28,7 @@ workflows:
 `
 
 func TestTaskViewComposesEachRoleOnceAcrossTasks(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "profile.yaml")
 	writeText(t, path, promptCacheProfileYAML)
@@ -87,6 +88,7 @@ func TestTaskViewComposesEachRoleOnceAcrossTasks(t *testing.T) {
 // A long-lived process polls many times; a prose file can change between two
 // polls, and a spawn that a trigger starts must hand over the new prose.
 func TestPollComposesFromTheCurrentProse(t *testing.T) {
+	t.Parallel()
 	p, dir := stalePromptProject(t)
 	prompt := func() string {
 		c, err := p.ComposePrompt("developer", "in-progress", nil)

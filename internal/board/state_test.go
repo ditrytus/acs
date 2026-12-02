@@ -19,6 +19,7 @@ import (
 // before state.go's TypeSessionPromptAcked case gained its own
 // `if e.Subject == "" { break }` guard.
 func TestFoldAcceptsAnEmptySubjectPromptAck(t *testing.T) {
+	t.Parallel()
 	e, err := eventlog.New(TypeSessionPromptAcked, "", SessionPromptAcked{
 		Agent: "coordinator", OldHash: "aaa", NewHash: "bbb",
 	})
@@ -104,6 +105,7 @@ var eventTypeSubjectRules = map[string]eventTypeSubjectRule{
 // (eventTypeSubjectRules[type].needsSubject == false), an event of that
 // type with an empty subject folds with no error.
 func TestEmptySubjectEventsFoldForEveryProjectScopeType(t *testing.T) {
+	t.Parallel()
 	for typ, rule := range eventTypeSubjectRules {
 		if rule.needsSubject {
 			continue
@@ -127,6 +129,7 @@ func TestEmptySubjectEventsFoldForEveryProjectScopeType(t *testing.T) {
 // a side on whether a project-scope session can write it with an empty
 // subject before this test passes.
 func TestEveryEventTypeTakesASideOnSubject(t *testing.T) {
+	t.Parallel()
 	declared := declaredEventTypes(t)
 	if len(declared) == 0 {
 		t.Fatal("found no Type* event type constants in state.go; is the parser looking at the right block?")

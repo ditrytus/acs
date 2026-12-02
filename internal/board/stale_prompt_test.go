@@ -104,6 +104,7 @@ func envFromPlan(plan SpawnPlan) func(string) string {
 // spawned session's own prompt, recomposed with nothing changed, is not
 // stale.
 func TestCheckStalePromptNoNoticeWhenNothingChanged(t *testing.T) {
+	t.Parallel()
 	p, _ := stalePromptProject(t)
 	res := spawnInProgress(t, p)
 
@@ -118,6 +119,7 @@ func TestCheckStalePromptNoNoticeWhenNothingChanged(t *testing.T) {
 // carries makes the next check notice it, with the command the message
 // names.
 func TestCheckStalePromptNoticeAfterANoteFileChanges(t *testing.T) {
+	t.Parallel()
 	p, dir := stalePromptProject(t)
 	res := spawnInProgress(t, p)
 	getenv := envFromPlan(res.Plan)
@@ -145,6 +147,7 @@ func TestCheckStalePromptNoticeAfterANoteFileChanges(t *testing.T) {
 // fresh profile parse, unlike a prose file (read at compose time), so this
 // test reloads the project the way a new acs command would.
 func TestCheckStalePromptNoticeAfterTheProfileChanges(t *testing.T) {
+	t.Parallel()
 	p, dir := stalePromptProject(t)
 	res := spawnInProgress(t, p)
 	getenv := envFromPlan(res.Plan)
@@ -172,6 +175,7 @@ func TestCheckStalePromptNoticeAfterTheProfileChanges(t *testing.T) {
 // and the next check, with nothing else touched, notices its prose
 // changed.
 func TestCheckStalePromptNoticeAfterTheEmbeddedRootChanges(t *testing.T) {
+	// Not parallel: it changes process-wide state.
 	p, _ := stalePromptProject(t)
 	res := spawnInProgress(t, p)
 	getenv := envFromPlan(res.Plan)
@@ -197,6 +201,7 @@ func TestCheckStalePromptNoticeAfterTheEmbeddedRootChanges(t *testing.T) {
 // stays quiet on an immediate second check although the prompt is still
 // stale, and fires again once staleNoticeInterval has passed.
 func TestCheckStalePromptThrottles(t *testing.T) {
+	t.Parallel()
 	p, dir := stalePromptProject(t)
 	res := spawnInProgress(t, p)
 	getenv := envFromPlan(res.Plan)
@@ -224,6 +229,7 @@ func TestCheckStalePromptThrottles(t *testing.T) {
 // ACS_PROMPT_HASH at all — started by hand, or by a version of acs before
 // this feature — gets no notice: "nothing breaks".
 func TestCheckStalePromptDoesNothingWithNoHash(t *testing.T) {
+	t.Parallel()
 	p, _ := stalePromptProject(t)
 	spawnInProgress(t, p)
 	getenv := func(string) string { return "" }
@@ -236,6 +242,7 @@ func TestCheckStalePromptDoesNothingWithNoHash(t *testing.T) {
 // after the (status, role) note changes, `acs prompt --diff`'s own output
 // names the changed generated entry.
 func TestPromptDiffNamesTheChangedStatusEntry(t *testing.T) {
+	t.Parallel()
 	p, dir := stalePromptProject(t)
 	res := spawnInProgress(t, p)
 	getenv := envFromPlan(res.Plan)
@@ -267,6 +274,7 @@ func TestPromptDiffNamesTheChangedStatusEntry(t *testing.T) {
 // session.prompt-acked event with the old and the new hash, and the next
 // check reports the prompt current again.
 func TestPromptAckStopsTheNoticeAndWritesTheEvent(t *testing.T) {
+	t.Parallel()
 	p, dir := stalePromptProject(t)
 	res := spawnInProgress(t, p)
 	getenv := envFromPlan(res.Plan)
@@ -319,6 +327,7 @@ func TestPromptAckStopsTheNoticeAndWritesTheEvent(t *testing.T) {
 // 2's third case: a second, later change gives a fresh notice, not the one
 // the ack already silenced.
 func TestPromptAckThenANewChangeGivesANewNotice(t *testing.T) {
+	t.Parallel()
 	p, dir := stalePromptProject(t)
 	res := spawnInProgress(t, p)
 	getenv := envFromPlan(res.Plan)
@@ -344,6 +353,7 @@ func TestPromptAckThenANewChangeGivesANewNotice(t *testing.T) {
 // TestPromptAckWithNothingChangedDoesNothing proves that acknowledging an
 // already-current prompt writes no event: there is nothing to acknowledge.
 func TestPromptAckWithNothingChangedDoesNothing(t *testing.T) {
+	t.Parallel()
 	p, _ := stalePromptProject(t)
 	res := spawnInProgress(t, p)
 	getenv := envFromPlan(res.Plan)
@@ -361,6 +371,7 @@ func TestPromptAckWithNothingChangedDoesNothing(t *testing.T) {
 // show`'s own structured view (and, through it, the text renderer) marks a
 // live session's prompt as current, then stale, then acked.
 func TestTaskViewMarksAStaleSession(t *testing.T) {
+	t.Parallel()
 	p, dir := stalePromptProject(t)
 	res := spawnInProgress(t, p)
 	getenv := envFromPlan(res.Plan)
@@ -458,6 +469,7 @@ func spawnInSharedStatus(t *testing.T) (*Project, SpawnResult) {
 // TestCheckStalePromptNoNoticeInASharedStatus proves that a status two
 // workflows share does not make a freshly spawned session stale.
 func TestCheckStalePromptNoNoticeInASharedStatus(t *testing.T) {
+	t.Parallel()
 	p, res := spawnInSharedStatus(t)
 
 	notice := p.CheckStalePrompt(envFromPlan(res.Plan), time.Now())
@@ -469,6 +481,7 @@ func TestCheckStalePromptNoNoticeInASharedStatus(t *testing.T) {
 // TestTaskViewMarksASessionInASharedStatusCurrent proves that acs show
 // reads the same session as current.
 func TestTaskViewMarksASessionInASharedStatusCurrent(t *testing.T) {
+	t.Parallel()
 	p, res := spawnInSharedStatus(t)
 	s, err := p.State()
 	if err != nil {
@@ -488,6 +501,7 @@ func TestTaskViewMarksASessionInASharedStatusCurrent(t *testing.T) {
 // TestPromptDiffIsEmptyInASharedStatus proves that acs prompt --diff has
 // nothing to show for a freshly spawned session.
 func TestPromptDiffIsEmptyInASharedStatus(t *testing.T) {
+	t.Parallel()
 	p, res := spawnInSharedStatus(t)
 
 	diff, err := p.PromptDiff(envFromPlan(res.Plan))
@@ -502,6 +516,7 @@ func TestPromptDiffIsEmptyInASharedStatus(t *testing.T) {
 // TestPromptAckDoesNothingInASharedStatus proves that acs prompt --ack has
 // nothing to acknowledge for a freshly spawned session.
 func TestPromptAckDoesNothingInASharedStatus(t *testing.T) {
+	t.Parallel()
 	p, res := spawnInSharedStatus(t)
 
 	acked, err := p.PromptAck(developer, envFromPlan(res.Plan))
@@ -608,6 +623,7 @@ func wantCurrent(t *testing.T, p *Project, id string, getenv func(string) string
 // TestSessionStaysCurrentWhenItsTaskMovesToAnotherRole proves that a
 // developer session is not stale once its task waits for a reviewer.
 func TestSessionStaysCurrentWhenItsTaskMovesToAnotherRole(t *testing.T) {
+	t.Parallel()
 	p, id, getenv, _ := spawnByMove(t)
 	mustMove(t, p, developer, id, "in-review")
 
@@ -617,6 +633,7 @@ func TestSessionStaysCurrentWhenItsTaskMovesToAnotherRole(t *testing.T) {
 // TestSessionStaysCurrentThroughAnInterrupt proves the same for a task that
 // waits on a question and then returns.
 func TestSessionStaysCurrentThroughAnInterrupt(t *testing.T) {
+	t.Parallel()
 	p, id, getenv, _ := spawnByMove(t)
 	mustAsk(t, p, developer, id, "which colour?")
 	wantCurrent(t, p, id, getenv)
@@ -630,6 +647,7 @@ func TestSessionStaysCurrentThroughAnInterrupt(t *testing.T) {
 // TestSpawnStatusProseChangeReachesASessionWhileItsTaskIsAway proves that
 // the comparison still covers the status the session was spawned into.
 func TestSpawnStatusProseChangeReachesASessionWhileItsTaskIsAway(t *testing.T) {
+	t.Parallel()
 	p, id, getenv, dir := spawnByMove(t)
 	mustMove(t, p, developer, id, "in-review")
 
@@ -659,6 +677,7 @@ func TestSpawnStatusProseChangeReachesASessionWhileItsTaskIsAway(t *testing.T) {
 // that acs up resumes while its task is with another role gets the prompt of
 // its own status, and stays current.
 func TestResumedSessionKeepsTheStatusItWasSpawnedInto(t *testing.T) {
+	t.Parallel()
 	p, id, getenv, _ := spawnByMove(t)
 	mustMove(t, p, developer, id, "in-review")
 	s, err := p.State()
@@ -709,6 +728,7 @@ func sessionPrompt(t *testing.T, p *Project, id, agent string) []string {
 // move was refused after its spawn takes the status of the move that then
 // found it.
 func TestSessionThatARetriedMoveFindsStaysCurrent(t *testing.T) {
+	t.Parallel()
 	p, _ := movingOnProject(t, movingOnProfileYAML)
 	b := &fakeBackend{name: "fake", startRef: "workspace:1"}
 	p.spawnBackend = b
@@ -733,6 +753,7 @@ func TestSessionThatARetriedMoveFindsStaysCurrent(t *testing.T) {
 // TestSessionTakesTheStatusThatALaterMoveFindsItIn proves that a role with
 // two statuses is compared with the latest one that a move gave its session.
 func TestSessionTakesTheStatusThatALaterMoveFindsItIn(t *testing.T) {
+	t.Parallel()
 	p, id, getenv, _ := spawnByMove(t)
 	b := p.spawnBackend.(*fakeBackend)
 	b.startRef = "workspace:2"
@@ -757,6 +778,7 @@ func TestSessionTakesTheStatusThatALaterMoveFindsItIn(t *testing.T) {
 // TestEachSessionIsComparedWithItsOwnSpawnStatus proves that acs show does
 // not compare an earlier session of an agent with the status of a later one.
 func TestEachSessionIsComparedWithItsOwnSpawnStatus(t *testing.T) {
+	t.Parallel()
 	p, id, _, _ := spawnByMove(t)
 	mustMove(t, p, developer, id, "in-review")
 	parts, err := p.composeParts("developer", []profile.StatusRef{{Workflow: "delivery", Status: "rework"}}, nil)
@@ -776,6 +798,7 @@ func TestEachSessionIsComparedWithItsOwnSpawnStatus(t *testing.T) {
 // TestSessionWithNoSpawnStatusGetsNoStatusEntry proves the prompt of a task
 // session that the log records no status for.
 func TestSessionWithNoSpawnStatusGetsNoStatusEntry(t *testing.T) {
+	t.Parallel()
 	p, id, _, _ := spawnByMove(t)
 	mustMove(t, p, developer, id, "in-review")
 	s, err := p.State()
@@ -804,6 +827,7 @@ func TestSessionWithNoSpawnStatusGetsNoStatusEntry(t *testing.T) {
 // TestSessionGetsANoticeWhenTheProfileMovesItsStatusToAnotherRole proves
 // that a change of owner is a change of prompt, not the end of the check.
 func TestSessionGetsANoticeWhenTheProfileMovesItsStatusToAnotherRole(t *testing.T) {
+	t.Parallel()
 	p, id, getenv, dir := spawnByMove(t)
 	mustMove(t, p, developer, id, "in-review")
 	writeText(t, filepath.Join(dir, "profile.yaml"), strings.Replace(movingOnProfileYAML,
@@ -827,6 +851,7 @@ func TestSessionGetsANoticeWhenTheProfileMovesItsStatusToAnotherRole(t *testing.
 // the task, is compared with the status of the session it replaces, and
 // that a later resume of it gets the same prompt.
 func TestSessionThatAcsUpStartsFreshKeepsTheStatus(t *testing.T) {
+	t.Parallel()
 	for _, away := range []string{"in-review", "awaiting-decision"} {
 		t.Run(away, func(t *testing.T) {
 			p, id, getenv, _ := spawnByMove(t)
@@ -870,6 +895,7 @@ func TestSessionThatAcsUpStartsFreshKeepsTheStatus(t *testing.T) {
 // a session with no earlier one, which the log records while another role has
 // the task, is not compared with that role's status.
 func TestSessionFirstRecordedInAnotherRolesStatusGetsNoStatusEntry(t *testing.T) {
+	t.Parallel()
 	p, _ := movingOnProject(t, movingOnProfileYAML)
 	p.spawnBackend = &fakeBackend{name: "fake", startRef: "workspace:1"}
 	task := mustCreate(t, p, "work")

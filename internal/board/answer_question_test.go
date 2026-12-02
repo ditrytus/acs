@@ -37,6 +37,7 @@ func stateTask(t *testing.T, p *Project, id string) *Task {
 }
 
 func TestAnswerRefusesAClosedQuestionAndWritesNothing(t *testing.T) {
+	t.Parallel()
 	p, b, id, first := askedTwice(t)
 	before := len(stateTask(t, p, id).Events)
 	b.startCalled = false
@@ -51,6 +52,7 @@ func TestAnswerRefusesAClosedQuestionAndWritesNothing(t *testing.T) {
 }
 
 func TestAnswerRefusesAClosedQuestionOfATaskThatWaitsNoMore(t *testing.T) {
+	t.Parallel()
 	p, _, id, first := askedTwice(t)
 	if _, err := p.AnswerTask(human, Answer{ID: id, Text: "large"}); err != nil {
 		t.Fatal(err)
@@ -63,6 +65,7 @@ func TestAnswerRefusesAClosedQuestionOfATaskThatWaitsNoMore(t *testing.T) {
 }
 
 func TestAnswerAcceptsTheOpenQuestion(t *testing.T) {
+	t.Parallel()
 	p, _, id, _ := askedTwice(t)
 	answered, err := p.AnswerTask(human, Answer{ID: id, Text: "large", Question: stateTask(t, p, id).AskSequence()})
 	if err != nil {
@@ -74,6 +77,7 @@ func TestAnswerAcceptsTheOpenQuestion(t *testing.T) {
 }
 
 func TestAnswerRefusesAQuestionThatClosesWhileItsSpawnRuns(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	b := &fakeBackend{name: "fake", startRef: "workspace:1"}
 	p.spawnBackend = b
@@ -103,6 +107,7 @@ func TestAnswerRefusesAQuestionThatClosesWhileItsSpawnRuns(t *testing.T) {
 }
 
 func TestADeferredAnswerRefusesAQuestionThatClosedBeforeTheLock(t *testing.T) {
+	t.Parallel()
 	p := deferProject(t)
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress")

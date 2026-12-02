@@ -29,6 +29,7 @@ func linkStateOf(links []HookLink, name string) HookLink {
 }
 
 func TestInstallWritesAScriptForEachKind(t *testing.T) {
+	t.Parallel()
 	h := claudecode.New()
 	dir := t.TempDir()
 
@@ -62,6 +63,7 @@ func TestInstallWritesAScriptForEachKind(t *testing.T) {
 }
 
 func TestInstallRefusesAMissingDir(t *testing.T) {
+	t.Parallel()
 	h := claudecode.New()
 	dir := filepath.Join(t.TempDir(), "does-not-exist")
 	if _, err := InstallHooks(h, dir, ""); err == nil {
@@ -70,6 +72,7 @@ func TestInstallRefusesAMissingDir(t *testing.T) {
 }
 
 func TestInstallIsIdempotent(t *testing.T) {
+	t.Parallel()
 	h := claudecode.New()
 	dir := t.TempDir()
 
@@ -91,6 +94,7 @@ func TestInstallIsIdempotent(t *testing.T) {
 // (ACS-134): the marker is still there, so it is acs's own, but its exact
 // bytes are not what [claudecode.claudeCode.HookScript] writes today.
 func TestStatusReportsAnOutdatedScript(t *testing.T) {
+	t.Parallel()
 	h := claudecode.New()
 	dir := t.TempDir()
 	eventPath := filepath.Join(dir, "SessionStart.d")
@@ -117,6 +121,7 @@ func TestStatusReportsAnOutdatedScript(t *testing.T) {
 // drop-in with today's shape, rather than leaving it in place the way it
 // leaves a genuinely foreign script.
 func TestInstallRewritesAnOutdatedScript(t *testing.T) {
+	t.Parallel()
 	h := claudecode.New()
 	dir := t.TempDir()
 	eventPath := filepath.Join(dir, "SessionStart.d")
@@ -150,6 +155,7 @@ func TestInstallRewritesAnOutdatedScript(t *testing.T) {
 }
 
 func TestInstallLeavesAForeignScriptAlone(t *testing.T) {
+	t.Parallel()
 	h := claudecode.New()
 	dir := t.TempDir()
 	eventPath := filepath.Join(dir, "SessionStart.d")
@@ -192,6 +198,7 @@ func setupProjectHook(t *testing.T, root, eventDir, name, content string) string
 }
 
 func TestInstallLinksProjectHooks(t *testing.T) {
+	t.Parallel()
 	h := claudecode.New()
 	dir, root := t.TempDir(), t.TempDir()
 	target := setupProjectHook(t, root, "SessionStart", "25-companion.sh", "#!/bin/sh\necho hi\n")
@@ -219,6 +226,7 @@ func TestInstallLinksProjectHooks(t *testing.T) {
 }
 
 func TestInstallLeavesAForeignLinkAlone(t *testing.T) {
+	t.Parallel()
 	h := claudecode.New()
 	dir, root := t.TempDir(), t.TempDir()
 	setupProjectHook(t, root, "SessionStart", "25-companion.sh", "#!/bin/sh\necho hi\n")
@@ -250,6 +258,7 @@ func TestInstallLeavesAForeignLinkAlone(t *testing.T) {
 }
 
 func TestStatusReportsInstalledScriptsAndLinks(t *testing.T) {
+	t.Parallel()
 	h := claudecode.New()
 	dir, root := t.TempDir(), t.TempDir()
 	setupProjectHook(t, root, "SessionStart", "25-companion.sh", "#!/bin/sh\n")
@@ -272,6 +281,7 @@ func TestStatusReportsInstalledScriptsAndLinks(t *testing.T) {
 }
 
 func TestUninstallRemovesOursAndLeavesForeign(t *testing.T) {
+	t.Parallel()
 	h := claudecode.New()
 	dir, root := t.TempDir(), t.TempDir()
 	setupProjectHook(t, root, "Stop", "25-companion.sh", "#!/bin/sh\n")
@@ -320,6 +330,7 @@ func TestUninstallRemovesOursAndLeavesForeign(t *testing.T) {
 }
 
 func TestStatusNamesTheMissingPermissionRequestScriptOfAnOlderInstall(t *testing.T) {
+	t.Parallel()
 	h := claudecode.New()
 	dir := t.TempDir()
 	states, err := InstallHooks(h, dir, "")

@@ -93,6 +93,7 @@ func spawnedEvents(t *testing.T, p *Project, subject string) []SessionSpawned {
 }
 
 func TestADeadSessionIsResumedInANewWindow(t *testing.T) {
+	t.Parallel()
 	procStart := reviveBase.Add(-time.Minute)
 	for _, sc := range reviveScopes() {
 		t.Run(sc.name+"/process gone", func(t *testing.T) {
@@ -216,6 +217,7 @@ func TestADeadSessionIsResumedInANewWindow(t *testing.T) {
 // last hook session, which no spawn record precedes, alive. Pairing the nth
 // spawn record with the nth hook session read an older, ended session.
 func TestTheDecisionFindsTheLastSessionOfAProjectAgent(t *testing.T) {
+	t.Parallel()
 	p := startProject(t)
 	procStart := reviveBase.Add(-time.Hour)
 	p.processStartTimeFunc = fakeProcessTable(map[int]time.Time{777: procStart})
@@ -244,6 +246,7 @@ func TestTheDecisionFindsTheLastSessionOfAProjectAgent(t *testing.T) {
 // hook with no ACS_HARNESS_PID finds the harness among its own ancestors, so
 // that the session, which cmux or a human brought back, counts as alive.
 func TestASessionResumedOutsideAcsRecordsItsProcess(t *testing.T) {
+	t.Parallel()
 	p := startProject(t)
 	procStart := reviveBase.Add(-time.Hour)
 	p.processStartTimeFunc = fakeProcessTable(map[int]time.Time{555: procStart})
@@ -279,6 +282,7 @@ func TestASessionResumedOutsideAcsRecordsItsProcess(t *testing.T) {
 // that after a restart, when one title names two workspaces, both close, and
 // the new one starts where the first one was.
 func TestEveryWindowOfADeadSessionIsClosedAndOneOpensAtTheFirstPlace(t *testing.T) {
+	t.Parallel()
 	for _, sc := range reviveScopes() {
 		t.Run(sc.name, func(t *testing.T) {
 			p := sc.project(t)
@@ -309,6 +313,7 @@ func TestEveryWindowOfADeadSessionIsClosedAndOneOpensAtTheFirstPlace(t *testing.
 // window that sends no session.started is closed, a fresh session starts,
 // and the task says so.
 func TestAResumeThatNeverStartsFallsBackToAFreshSession(t *testing.T) {
+	t.Parallel()
 	for _, sc := range reviveScopes() {
 		t.Run(sc.name, func(t *testing.T) {
 			p := sc.project(t)

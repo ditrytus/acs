@@ -8,6 +8,7 @@ import (
 )
 
 func TestDescribeASessionEventWithNoSubjectSaysForTheProject(t *testing.T) {
+	t.Parallel()
 	cases := map[string]string{
 		TypeSessionStarted:      "coordinator started a session for the project",
 		TypeSessionTurnStarted:  "coordinator started a turn for the project",

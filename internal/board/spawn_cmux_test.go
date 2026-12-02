@@ -176,18 +176,21 @@ func planFor(place Place) SpawnPlan {
 }
 
 func TestCmuxBackendName(t *testing.T) {
+	t.Parallel()
 	if got := (CmuxBackend{}).Name(); got != "cmux" {
 		t.Errorf("Name = %q", got)
 	}
 }
 
 func TestPlaceString(t *testing.T) {
+	t.Parallel()
 	if got := taskDeveloper.String(); got != "🕸️ T-1 developer" {
 		t.Errorf("String = %q", got)
 	}
 }
 
 func TestCmuxBackendStartCreatesTheWorkspaceWithItsFirstTab(t *testing.T) {
+	t.Parallel()
 	f := newCmuxFake(t)
 	started, err := f.Start(context.Background(), planFor(taskDeveloper))
 	if err != nil {
@@ -212,6 +215,7 @@ func TestCmuxBackendStartCreatesTheWorkspaceWithItsFirstTab(t *testing.T) {
 }
 
 func TestCmuxBackendStartOpensASecondSessionAsATab(t *testing.T) {
+	t.Parallel()
 	f := newCmuxFake(t)
 	if _, err := f.Start(context.Background(), planFor(taskDeveloper)); err != nil {
 		t.Fatal(err)
@@ -261,6 +265,7 @@ func (f *cmuxFake) failNext(t *testing.T, command, message string) {
 }
 
 func TestCmuxBackendStartReplacesAWorkspaceThatClosedAfterTheListing(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, command string
 		plan          func() SpawnPlan
@@ -297,6 +302,7 @@ func TestCmuxBackendStartReplacesAWorkspaceThatClosedAfterTheListing(t *testing.
 }
 
 func TestCmuxBackendStartReturnsAnErrorThatIsNotAGoneAnswer(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ name, command, message string }{
 		{"new-surface", "new-surface", "Workspace crashed"},
 		{"rename-tab", "rename-tab", "Surface not found"},
@@ -321,6 +327,7 @@ func TestCmuxBackendStartReturnsAnErrorThatIsNotAGoneAnswer(t *testing.T) {
 }
 
 func TestCmuxBackendStartLeavesTheDescriptionAloneWhenItIsRight(t *testing.T) {
+	t.Parallel()
 	f := newCmuxFake(t)
 	if _, err := f.Start(context.Background(), planFor(taskDeveloper)); err != nil {
 		t.Fatal(err)
@@ -334,6 +341,7 @@ func TestCmuxBackendStartLeavesTheDescriptionAloneWhenItIsRight(t *testing.T) {
 }
 
 func TestCmuxBackendStartMovesANewWorkspaceToItsPlace(t *testing.T) {
+	t.Parallel()
 	f := newCmuxFake(t)
 	for _, title := range []string{"a", "b", "c"} {
 		p := planFor(Place{Workspace: title, Tab: "developer"})
@@ -356,6 +364,7 @@ func TestCmuxBackendStartMovesANewWorkspaceToItsPlace(t *testing.T) {
 }
 
 func TestCmuxBackendStartRefusesUnexpectedOutput(t *testing.T) {
+	t.Parallel()
 	b := CmuxBackend{run: func(_ context.Context, args ...string) (string, error) {
 		if args[0] == "list-workspaces" {
 			return `{"workspaces":[]}`, nil
@@ -368,6 +377,7 @@ func TestCmuxBackendStartRefusesUnexpectedOutput(t *testing.T) {
 }
 
 func TestCmuxBackendStartCreatesAGroupFromTheAnchor(t *testing.T) {
+	t.Parallel()
 	f := newCmuxFake(t)
 	f.seed(t, `{"next":100,"workspaces":[{"ref":"workspace:1","title":"coordinator","index":0,"surfaces":[{"ref":"surface:1","title":"x"}]}],"groups":[],"surfaces":{}}`)
 	p := planFor(taskDeveloper)
@@ -392,6 +402,7 @@ func TestCmuxBackendStartCreatesAGroupFromTheAnchor(t *testing.T) {
 }
 
 func TestCmuxBackendStartWithNoGroupAndNoAnchorWarnsAndStartsUngrouped(t *testing.T) {
+	t.Parallel()
 	f := newCmuxFake(t)
 	f.seed(t, `{"next":100,"workspaces":[],"groups":[],"surfaces":{}}`)
 	started, err := f.Start(context.Background(), planFor(taskDeveloper))
@@ -407,6 +418,7 @@ func TestCmuxBackendStartWithNoGroupAndNoAnchorWarnsAndStartsUngrouped(t *testin
 }
 
 func TestCmuxBackendStartFallsBackWhenAGroupCommandFails(t *testing.T) {
+	t.Parallel()
 	for _, failing := range []string{"list", "create"} {
 		t.Run(failing, func(t *testing.T) {
 			f := newCmuxFake(t)
@@ -432,6 +444,7 @@ func TestCmuxBackendStartFallsBackWhenAGroupCommandFails(t *testing.T) {
 }
 
 func TestCmuxBackendStartWithGroupOffRunsNoGroupCommand(t *testing.T) {
+	t.Parallel()
 	f := newCmuxFake(t)
 	p := planFor(taskDeveloper)
 	p.Group = ""
@@ -459,6 +472,7 @@ func startBoth(t *testing.T, f *cmuxFake) (developer, reviewer string) {
 }
 
 func TestCmuxBackendFindAndTitled(t *testing.T) {
+	t.Parallel()
 	f := newCmuxFake(t)
 	developer, reviewer := startBoth(t, f)
 	ctx := context.Background()
@@ -479,6 +493,7 @@ func TestCmuxBackendFindAndTitled(t *testing.T) {
 }
 
 func TestCmuxBackendFindsAWorkspaceInTheOldShape(t *testing.T) {
+	t.Parallel()
 	f := newCmuxFake(t)
 	f.seed(t, `{"next":100,"workspaces":[{"ref":"workspace:5","title":"T-1 developer","index":0,"surfaces":[{"ref":"surface:6","title":"zsh"}]},{"ref":"workspace:8","title":"T-1 developer","index":3,"surfaces":[{"ref":"surface:9","title":"zsh"}]}],"groups":[],"surfaces":{}}`)
 	titled, err := f.Titled(context.Background(), taskDeveloper)
@@ -492,6 +507,7 @@ func TestCmuxBackendFindsAWorkspaceInTheOldShape(t *testing.T) {
 }
 
 func TestCmuxBackendFocusSelectsTheWorkspaceAndTheTab(t *testing.T) {
+	t.Parallel()
 	f := newCmuxFake(t)
 	developer, _ := startBoth(t, f)
 	f.getenv = func(k string) string {
@@ -518,6 +534,7 @@ func TestCmuxBackendFocusSelectsTheWorkspaceAndTheTab(t *testing.T) {
 }
 
 func TestCmuxBackendFocusActivatesTheDefaultBundleWithNoEnv(t *testing.T) {
+	t.Parallel()
 	f := newCmuxFake(t)
 	developer, _ := startBoth(t, f)
 	if err := f.Focus(context.Background(), developer, taskDeveloper); err != nil {
@@ -529,6 +546,7 @@ func TestCmuxBackendFocusActivatesTheDefaultBundleWithNoEnv(t *testing.T) {
 }
 
 func TestCmuxBackendFocusPropagatesTheActivateError(t *testing.T) {
+	t.Parallel()
 	f := newCmuxFake(t)
 	developer, _ := startBoth(t, f)
 	f.activate = func(context.Context, string) (string, error) { return "", errors.New("open: application not found") }
@@ -538,6 +556,7 @@ func TestCmuxBackendFocusPropagatesTheActivateError(t *testing.T) {
 }
 
 func TestCmuxBackendFocusPropagatesARefusedSelect(t *testing.T) {
+	t.Parallel()
 	f := newCmuxFake(t)
 	developer, _ := startBoth(t, f)
 	inner := f.run
@@ -553,6 +572,7 @@ func TestCmuxBackendFocusPropagatesARefusedSelect(t *testing.T) {
 }
 
 func TestCmuxBackendFocusFindsTheTabUnderAnotherReference(t *testing.T) {
+	t.Parallel()
 	f := newCmuxFake(t)
 	developer, _ := startBoth(t, f)
 	for _, stale := range []string{"workspace:99/surface:98", "workspace:99"} {
@@ -568,6 +588,7 @@ func TestCmuxBackendFocusFindsTheTabUnderAnotherReference(t *testing.T) {
 }
 
 func TestCmuxBackendRefusesATabThatIsNowhere(t *testing.T) {
+	t.Parallel()
 	f := newCmuxFake(t)
 	developer, _ := startBoth(t, f)
 	other := Place{Workspace: "🕸️ T-1", Tab: "deployer", Legacy: "T-1 deployer"}
@@ -587,6 +608,7 @@ func TestCmuxBackendRefusesATabThatIsNowhere(t *testing.T) {
 }
 
 func TestCmuxBackendRefusesTwoTabsWithTheSameName(t *testing.T) {
+	t.Parallel()
 	f := newCmuxFake(t)
 	developer, _ := startBoth(t, f)
 	ws, first, _ := strings.Cut(developer, "/")
@@ -611,6 +633,7 @@ func TestCmuxBackendRefusesTwoTabsWithTheSameName(t *testing.T) {
 var _ WakeNudger = CmuxBackend{}
 
 func TestCmuxBackendWakeTypesIntoTheRightTab(t *testing.T) {
+	t.Parallel()
 	f := newCmuxFake(t)
 	developer, reviewer := startBoth(t, f)
 	if err := f.Wake(context.Background(), developer, taskDeveloper, "T-1 is now in-progress"); err != nil {
@@ -635,6 +658,7 @@ func TestCmuxBackendWakeTypesIntoTheRightTab(t *testing.T) {
 }
 
 func TestCmuxBackendWakeFindsTheTabUnderAnotherReference(t *testing.T) {
+	t.Parallel()
 	f := newCmuxFake(t)
 	developer, _ := startBoth(t, f)
 	if err := f.Wake(context.Background(), "workspace:77", taskDeveloper, "hi"); err != nil {
@@ -647,6 +671,7 @@ func TestCmuxBackendWakeFindsTheTabUnderAnotherReference(t *testing.T) {
 }
 
 func TestCmuxBackendWakePropagatesTheSendError(t *testing.T) {
+	t.Parallel()
 	f := newCmuxFake(t)
 	developer, _ := startBoth(t, f)
 	inner := f.run
@@ -662,6 +687,7 @@ func TestCmuxBackendWakePropagatesTheSendError(t *testing.T) {
 }
 
 func TestCmuxBackendNudge(t *testing.T) {
+	t.Parallel()
 	const msg = "T-1 is now in-progress: read acs show T-1"
 	for _, tc := range []struct {
 		name, screen string
@@ -689,6 +715,7 @@ func TestCmuxBackendNudge(t *testing.T) {
 }
 
 func TestCmuxBackendCallerRef(t *testing.T) {
+	t.Parallel()
 	b := CmuxBackend{getenv: func(k string) string {
 		if k == "CMUX_WORKSPACE_ID" {
 			return "workspace:7"
@@ -706,6 +733,7 @@ func TestCmuxBackendCallerRef(t *testing.T) {
 }
 
 func TestCmuxBackendFindPropagatesAnError(t *testing.T) {
+	t.Parallel()
 	b := CmuxBackend{run: func(context.Context, ...string) (string, error) { return "", errors.New("boom") }}
 	if _, _, err := b.Find(context.Background(), taskDeveloper); err == nil {
 		t.Error("Find swallowed the error")
@@ -713,6 +741,7 @@ func TestCmuxBackendFindPropagatesAnError(t *testing.T) {
 }
 
 func TestCmuxBackendConfirmReadsTheTabOfItsRef(t *testing.T) {
+	t.Parallel()
 	var got []string
 	b := CmuxBackend{run: func(_ context.Context, args ...string) (string, error) {
 		got = args
@@ -730,6 +759,7 @@ func TestCmuxBackendConfirmReadsTheTabOfItsRef(t *testing.T) {
 }
 
 func TestCmuxBackendConfirmSucceedsAfterARetry(t *testing.T) {
+	t.Parallel()
 	attempts := 0
 	b := CmuxBackend{run: func(context.Context, ...string) (string, error) {
 		attempts++
@@ -748,6 +778,7 @@ func TestCmuxBackendConfirmSucceedsAfterARetry(t *testing.T) {
 }
 
 func TestCmuxBackendConfirmGivesUpAfterItsAttemptBudget(t *testing.T) {
+	t.Parallel()
 	attempts := 0
 	failure := errors.New("internal_error: Failed to read terminal text")
 	b := CmuxBackend{run: func(context.Context, ...string) (string, error) {
@@ -764,6 +795,7 @@ func TestCmuxBackendConfirmGivesUpAfterItsAttemptBudget(t *testing.T) {
 }
 
 func TestCmuxBackendCloseClosesOnlyTheTabWhenOthersRemain(t *testing.T) {
+	t.Parallel()
 	f := newCmuxFake(t)
 	developer, _ := startBoth(t, f)
 	result, err := f.Close(context.Background(), developer, taskDeveloper)
@@ -779,6 +811,7 @@ func TestCmuxBackendCloseClosesOnlyTheTabWhenOthersRemain(t *testing.T) {
 }
 
 func TestCmuxBackendCloseClosesTheWorkspaceWithItsLastTab(t *testing.T) {
+	t.Parallel()
 	f := newCmuxFake(t)
 	developer, reviewer := startBoth(t, f)
 	for _, c := range []struct {
@@ -795,6 +828,7 @@ func TestCmuxBackendCloseClosesTheWorkspaceWithItsLastTab(t *testing.T) {
 }
 
 func TestCmuxBackendCloseClosesAWorkspaceInTheOldShape(t *testing.T) {
+	t.Parallel()
 	f := newCmuxFake(t)
 	f.seed(t, `{"next":100,"workspaces":[{"ref":"workspace:5","title":"T-1 developer","index":0,"surfaces":[{"ref":"surface:6","title":"zsh"}]}],"groups":[],"surfaces":{}}`)
 	result, err := f.Close(context.Background(), "workspace:5", taskDeveloper)
@@ -804,6 +838,7 @@ func TestCmuxBackendCloseClosesAWorkspaceInTheOldShape(t *testing.T) {
 }
 
 func TestCmuxBackendCloseFindsTheTabUnderAnotherReference(t *testing.T) {
+	t.Parallel()
 	f := newCmuxFake(t)
 	startBoth(t, f)
 	result, err := f.Close(context.Background(), "workspace:99/surface:98", taskReviewer)
@@ -816,6 +851,7 @@ func TestCmuxBackendCloseFindsTheTabUnderAnotherReference(t *testing.T) {
 }
 
 func TestCmuxBackendCloseReportsGoneWhenThePlaceIsNowhere(t *testing.T) {
+	t.Parallel()
 	f := newCmuxFake(t)
 	startBoth(t, f)
 	result, err := f.Close(context.Background(), "workspace:1/surface:2", Place{Workspace: "🕸️ T-1", Tab: "deployer"})
@@ -828,6 +864,7 @@ func TestCmuxBackendCloseReportsGoneWhenThePlaceIsNowhere(t *testing.T) {
 }
 
 func TestCmuxBackendCloseNeverClosesARowWithNoCustomTitle(t *testing.T) {
+	t.Parallel()
 	f := newCmuxFake(t)
 	f.seed(t, `{"next":100,"workspaces":[{"ref":"workspace:5","title":"","index":0,"surfaces":[{"ref":"surface:6","title":""}]}],"groups":[],"surfaces":{}}`)
 	result, err := f.Close(context.Background(), "workspace:5", Place{})
@@ -837,6 +874,7 @@ func TestCmuxBackendCloseNeverClosesARowWithNoCustomTitle(t *testing.T) {
 }
 
 func TestCmuxBackendCloseClassifiesTheErrorTextOfARaceAfterTheListing(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, text string
 		want       string
@@ -865,6 +903,7 @@ func TestCmuxBackendCloseClassifiesTheErrorTextOfARaceAfterTheListing(t *testing
 }
 
 func TestCmuxBackendCloseClosesTheWorkspaceWhenCmuxRefusesTheLastSurface(t *testing.T) {
+	t.Parallel()
 	f := newCmuxFake(t)
 	developer, _ := startBoth(t, f)
 	inner := f.run
@@ -887,6 +926,7 @@ func TestCmuxBackendCloseClosesTheWorkspaceWhenCmuxRefusesTheLastSurface(t *test
 }
 
 func TestCmuxBackendClosePropagatesAListingFailure(t *testing.T) {
+	t.Parallel()
 	b := CmuxBackend{run: func(context.Context, ...string) (string, error) { return "", errors.New("boom") }}
 	if _, err := b.Close(context.Background(), "workspace:1", taskDeveloper); err == nil {
 		t.Error("Close swallowed the listing failure")
@@ -894,6 +934,7 @@ func TestCmuxBackendClosePropagatesAListingFailure(t *testing.T) {
 }
 
 func TestCmuxBackendStartRenamesAWorkspaceWhoseEmojiChanged(t *testing.T) {
+	t.Parallel()
 	f := newCmuxFake(t)
 	oldPlace := taskDeveloper
 	oldPlace.Workspace, oldPlace.Key = "🐶 T-1", "T-1"

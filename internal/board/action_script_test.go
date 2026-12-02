@@ -44,6 +44,7 @@ func scriptActionProject(t *testing.T, script string) *Project {
 }
 
 func TestDeclaredActionPassMovesAndRecordsActionRan(t *testing.T) {
+	t.Parallel()
 	p := scriptActionProject(t, "#!/bin/sh\nexit 0\n")
 	task := mustCreate(t, p, "work")
 
@@ -78,6 +79,7 @@ func TestDeclaredActionPassMovesAndRecordsActionRan(t *testing.T) {
 }
 
 func TestDeclaredActionFailRefusesMoveAndRecordsOutputTail(t *testing.T) {
+	t.Parallel()
 	p := scriptActionProject(t, "#!/bin/sh\necho boom\nexit 1\n")
 	task := mustCreate(t, p, "work")
 
@@ -120,6 +122,7 @@ func TestDeclaredActionFailRefusesMoveAndRecordsOutputTail(t *testing.T) {
 // criterion 3's first half: a declared action's script sees ACS_TO, the
 // transition's target status, and the task's own ACS_LINK_<KIND>.
 func TestDeclaredActionEnvironmentHasACSToAndItsOwnLink(t *testing.T) {
+	t.Parallel()
 	script := "#!/bin/sh\nprintf 'TO=%s PR=%s TASK=%s\\n' \"$ACS_TO\" \"$ACS_LINK_PR\" \"$ACS_TASK\" >&2\nexit 1\n"
 	p := scriptActionProject(t, script)
 	task := mustCreate(t, p, "work")
@@ -151,6 +154,7 @@ func TestDeclaredActionEnvironmentHasNoStrayLink(t *testing.T) {
 }
 
 func TestOptionsShowDeclaredActionAsInfoNotBlocked(t *testing.T) {
+	t.Parallel()
 	p := scriptActionProject(t, "#!/bin/sh\nexit 0\n")
 	task := mustCreate(t, p, "work")
 	s, err := p.State()

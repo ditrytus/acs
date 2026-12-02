@@ -49,6 +49,7 @@ func reloaded(t *testing.T, r *Reloader, p *Project, want string) *Project {
 }
 
 func TestReloaderSeesAnEditMadeWhileItLoads(t *testing.T) {
+	t.Parallel()
 	p, path := describedProject(t)
 	r := NewReloader(p)
 	writeDescribedProfile(t, path, "second")
@@ -64,6 +65,7 @@ func TestReloaderSeesAnEditMadeWhileItLoads(t *testing.T) {
 }
 
 func TestZeroReloaderLoadsAtTheFirstCall(t *testing.T) {
+	t.Parallel()
 	p, path := describedProject(t)
 	writeDescribedProfile(t, path, "second")
 	r := new(Reloader)

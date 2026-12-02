@@ -32,6 +32,7 @@ func taskState(t *testing.T, p *Project, id string) *Task {
 }
 
 func TestWithdrawClosesTheAssumptionAndKeepsTheReason(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name    string
 		actor   Actor
@@ -63,6 +64,7 @@ func TestWithdrawClosesTheAssumptionAndKeepsTheReason(t *testing.T) {
 }
 
 func TestWithdrawRefuses(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name    string
 		prepare func(t *testing.T, p *Project, id string, seq int)
@@ -124,6 +126,7 @@ func TestWithdrawRefuses(t *testing.T) {
 }
 
 func TestOnlyTheHumanWithdrawsTheHumansAssumption(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	if err := p.AssumeTask(human, task.ID, "assuming A"); err != nil {
@@ -140,6 +143,7 @@ func TestOnlyTheHumanWithdrawsTheHumansAssumption(t *testing.T) {
 }
 
 func TestAWithdrawnAssumptionCannotBeAckedOrRejected(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	id, first := assumed(t, p)
 	if err := p.AssumeTask(developer, id, "assuming B"); err != nil {
@@ -169,6 +173,7 @@ func TestAWithdrawnAssumptionCannotBeAckedOrRejected(t *testing.T) {
 }
 
 func TestAWithdrawnAssumptionLeavesTheBoard(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	id, seq := assumed(t, p)
 	if err := p.WithdrawAssumption(developer, id, id, seq, "out of date"); err != nil {
@@ -191,6 +196,7 @@ func TestAWithdrawnAssumptionLeavesTheBoard(t *testing.T) {
 // withdrawals wrote. A BOARD.log from an earlier version must continue to
 // fold.
 func TestALogWithNoWithdrawalFoldsAsBefore(t *testing.T) {
+	t.Parallel()
 	checkFoldedAssumptions(t, "testdata/assumptions/before-withdraw.log", []Assumption{
 		{Seq: 3, Actor: "developer", Text: "assume A", Acked: true},
 		{Seq: 4, Actor: "developer", Text: "assume B", Rejected: true, Note: "not B"},
@@ -202,6 +208,7 @@ func TestALogWithNoWithdrawalFoldsAsBefore(t *testing.T) {
 // withdrawals can write: it shows a withdrawn assumption as open, so it can
 // acknowledge or reject it.
 func TestTheFirstCloseOfAnAssumptionWins(t *testing.T) {
+	t.Parallel()
 	checkFoldedAssumptions(t, "testdata/assumptions/closed-twice.log", []Assumption{
 		{Seq: 3, Actor: "developer", Text: "assume A", Withdrawn: true, WithdrawnBy: "developer", Note: "A is out of date"},
 		{Seq: 4, Actor: "developer", Text: "assume B", Withdrawn: true, WithdrawnBy: "developer", Note: "B is out of date"},
@@ -231,6 +238,7 @@ func checkFoldedAssumptions(t *testing.T, log string, want []Assumption) {
 }
 
 func TestAWithdrawalDoesNotEndTheCoordinatorsWait(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	id, seq := assumed(t, p)
 	if err := p.WithdrawAssumption(developer, id, id, seq, "out of date"); err != nil {

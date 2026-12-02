@@ -21,5 +21,23 @@ import (
 func TestMain(m *testing.M) {
 	testenv.ClearACS()
 	testenv.Clear(claudecode.SessionEnvVars)
+	isolateGit()
+	// No test starts a real session in a real window.
+	os.Setenv("ACS_BACKEND", "none")
 	os.Exit(testenv.RunWithStateHome(m.Run))
+}
+
+// isolateGit isolates git from the user's configuration for every test of
+// the package.
+func isolateGit() {
+	for k, v := range map[string]string{
+		"GIT_CONFIG_GLOBAL":   os.DevNull,
+		"GIT_CONFIG_NOSYSTEM": "1",
+		"GIT_AUTHOR_NAME":     "acs test",
+		"GIT_COMMITTER_NAME":  "acs test",
+		"GIT_AUTHOR_EMAIL":    "acs@test",
+		"GIT_COMMITTER_EMAIL": "acs@test",
+	} {
+		os.Setenv(k, v)
+	}
 }

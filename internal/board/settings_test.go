@@ -42,6 +42,7 @@ func settingsProject(t *testing.T, values Settings) *Project {
 }
 
 func TestSettingsConfigAcceptsScalars(t *testing.T) {
+	t.Parallel()
 	var c Config
 	if err := yaml.Unmarshal([]byte("settings:\n  review_team: platform\n  retries: 3\n  strict: true\n"), &c); err != nil {
 		t.Fatal(err)
@@ -52,6 +53,7 @@ func TestSettingsConfigAcceptsScalars(t *testing.T) {
 }
 
 func TestSettingsConfigRefusesWhatIsNotAScalarOrAName(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ yaml, key string }{
 		{"settings:\n  review_team: [a, b]\n", "settings.review_team"},
 		{"settings:\n  review_team: {a: b}\n", "settings.review_team"},
@@ -68,6 +70,7 @@ func TestSettingsConfigRefusesWhatIsNotAScalarOrAName(t *testing.T) {
 }
 
 func TestSettingProblems(t *testing.T) {
+	t.Parallel()
 	p := settingsProject(t, nil)
 	missing, undeclared := p.SettingProblems()
 	if len(undeclared) != 0 || len(missing) != 1 {
@@ -87,6 +90,7 @@ func TestSettingProblems(t *testing.T) {
 }
 
 func TestProbeEnvCarriesEachSetting(t *testing.T) {
+	t.Parallel()
 	p := settingsProject(t, Settings{"review_team": "platform", "max_retries": "3"})
 	task := mustCreate(t, p, "work")
 	env := strings.Join(p.probeEnv(task), "\n")
@@ -109,6 +113,7 @@ func TestProbeEnvOfAProjectWithoutSettingsHasNone(t *testing.T) {
 }
 
 func TestCheckSeesTheSetting(t *testing.T) {
+	t.Parallel()
 	p := settingsProject(t, Settings{"review_team": "platform"})
 	task := mustCreate(t, p, "work")
 	if _, err := p.MoveTask(human, Move{ID: task.ID, To: "done"}); err != nil {
@@ -120,6 +125,7 @@ func TestCheckSeesTheSetting(t *testing.T) {
 }
 
 func TestComposeFillsASettingInANoteAndAnAgentFile(t *testing.T) {
+	t.Parallel()
 	p := settingsProject(t, Settings{"review_team": "platform"})
 	dir := filepath.Dir(p.Profile.Path)
 	write := func(rel, text string) {
@@ -145,6 +151,7 @@ func TestComposeFillsASettingInANoteAndAnAgentFile(t *testing.T) {
 }
 
 func TestComposeFailsOnASettingWithNoValue(t *testing.T) {
+	t.Parallel()
 	p := settingsProject(t, nil)
 	dir := filepath.Dir(p.Profile.Path)
 	file := filepath.Join(dir, "agents", "dev.md")
@@ -161,6 +168,7 @@ func TestComposeFailsOnASettingWithNoValue(t *testing.T) {
 }
 
 func TestExampleProjectSuppliesTheSettingsOfItsLibrary(t *testing.T) {
+	t.Parallel()
 	data, err := os.ReadFile("../../examples/settings/acs.yaml")
 	if err != nil {
 		t.Fatal(err)
@@ -177,6 +185,7 @@ func TestExampleProjectSuppliesTheSettingsOfItsLibrary(t *testing.T) {
 }
 
 func TestComposeNamesTheFileOfASpacedSettingWithNoValue(t *testing.T) {
+	t.Parallel()
 	p := settingsProject(t, nil)
 	dir := filepath.Dir(p.Profile.Path)
 	other := filepath.Join(dir, "notes", "new", "dev.md")

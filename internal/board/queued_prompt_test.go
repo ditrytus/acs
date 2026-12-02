@@ -38,6 +38,7 @@ func promptSession(t *testing.T, p *Project, task string, kinds ...harness.HookK
 }
 
 func TestPromptIsQueuedOnlyWhileATurnIsInFlight(t *testing.T) {
+	t.Parallel()
 	tests := map[string]struct {
 		before []harness.HookKind
 		want   string
@@ -65,6 +66,7 @@ func TestPromptIsQueuedOnlyWhileATurnIsInFlight(t *testing.T) {
 }
 
 func TestPromptOfAProjectSessionIsQueuedWhileItsTurnRuns(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	for _, prompt := range []string{"go", "next"} {
 		if err := p.RecordHook(coordinator, "", harness.HookTurnStart, harness.HookData{SessionID: "s-co", Prompt: prompt}); err != nil {
@@ -81,6 +83,7 @@ func TestPromptOfAProjectSessionIsQueuedWhileItsTurnRuns(t *testing.T) {
 }
 
 func TestAQueuedPromptKeepsTheWaitingSession(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	tt := promptSession(t, p, task.ID, harness.HookTurnStart, harness.HookWaiting)
@@ -94,6 +97,7 @@ func TestAQueuedPromptKeepsTheWaitingSession(t *testing.T) {
 }
 
 func TestAQueuedWakePointerConfirmsTheWake(t *testing.T) {
+	t.Parallel()
 	p := agentSpawnProject(t)
 	task := mustCreate(t, p, "work")
 	b := &fakeNudgeBackend{fakeWakeBackend: fakeWakeBackend{fakeBackend: fakeBackend{name: "fake", startRef: "workspace:1"}}}
@@ -109,6 +113,7 @@ func TestAQueuedWakePointerConfirmsTheWake(t *testing.T) {
 }
 
 func TestAQueuedPromptCountsAsWorkForARestore(t *testing.T) {
+	t.Parallel()
 	p := upProject(t)
 	task := mustCreate(t, p, "in progress")
 	mustMove(t, p, coordinator, task.ID, "in-progress")

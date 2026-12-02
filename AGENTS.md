@@ -21,7 +21,8 @@ This repository is `acs`, the CLI of the Agent Coordination System. Read `README
 - `suite.feature` fails when a scenario that is not marked `@old-dashboard` opens the old page. `restart.feature` is the one exception, listed in `e2e/steps/suite.ts`.
 - A change to the old page (`internal/dashboard/static/`) is a fix only, and comes without a scenario. A change to the dashboard's server comes with a Go test, or with a scenario of the new page.
 - A new scenario of the dashboard is a scenario of the new page.
-- The suite must run in less than two minutes on the machine of the owner, because the pre-push hook runs it.
+- The unit tests run in less than two minutes on the machine of the owner, because the pre-push hook runs them. `make test-unit` gives each package a time limit of two minutes (`go test -timeout 2m`), so a slow package fails with its name.
+- A unit test of `internal/board` calls `t.Parallel()` first. A test that changes process-wide state (`t.Setenv`, `version.Version`, `profile.SetRootFS`) cannot, and says so in a comment. `TestMain` sets the git identity and `ACS_BACKEND=none` for the whole process.
 
 ## Skills to load
 

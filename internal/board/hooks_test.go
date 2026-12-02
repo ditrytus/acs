@@ -50,6 +50,7 @@ func lockLogForTest(t *testing.T, path string) func() {
 }
 
 func TestHookDoesNothingWithoutBoardOrAgent(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	full := fullHookEnv(p, task.ID, "coordinator")
@@ -77,6 +78,7 @@ func TestHookDoesNothingWithoutBoardOrAgent(t *testing.T) {
 // (the coordinator, with no ACS_TASK): the hook still records, with the
 // project as the event's subject, like [TypeProjectCreated].
 func TestHookRecordsAProjectSessionWithNoTask(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	env := fullHookEnv(p, "", "coordinator")
 
@@ -94,6 +96,7 @@ func TestHookRecordsAProjectSessionWithNoTask(t *testing.T) {
 }
 
 func TestHookDoesNothingForATaskThatDoesNotExist(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	env := fullHookEnv(p, "T-999", "coordinator")
 	if _, err := Hook(hookEnv(env), harness.HookSessionStart, []byte(`{"session_id":"s-1","cwd":"/tmp"}`)); err != nil {
@@ -109,6 +112,7 @@ func TestHookDoesNothingForATaskThatDoesNotExist(t *testing.T) {
 }
 
 func TestHookRefusesAnUnknownAgent(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	env := fullHookEnv(p, task.ID, "not-an-agent-type")
@@ -118,6 +122,7 @@ func TestHookRefusesAnUnknownAgent(t *testing.T) {
 }
 
 func TestHookRefusesWhenNoHarnessRecognizesTheEnvironment(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	env := map[string]string{"ACS_BOARD": p.Root, "ACS_TASK": task.ID, "ACS_AGENT": "coordinator"}
@@ -127,6 +132,7 @@ func TestHookRefusesWhenNoHarnessRecognizesTheEnvironment(t *testing.T) {
 }
 
 func TestHookRecordsSessionStarted(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress")
@@ -159,6 +165,7 @@ func TestHookRecordsSessionStarted(t *testing.T) {
 // criterion 1: a session.started event carries the running binary's own
 // [version.Version].
 func TestHookRecordsSessionStartedWithTheRunningVersion(t *testing.T) {
+	// Not parallel: it changes process-wide state.
 	withVersion(t, "v7.7.7")
 	p := personal(t)
 	task := mustCreate(t, p, "work")
@@ -188,6 +195,7 @@ func TestHookRecordsSessionStartedWithTheRunningVersion(t *testing.T) {
 }
 
 func TestHookRecordsSessionEndedWithReason(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress")
@@ -214,6 +222,7 @@ func TestHookRecordsSessionEndedWithReason(t *testing.T) {
 }
 
 func TestHookRecordsTurnStartedWithTheFirstLineOfThePrompt(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress")
@@ -244,6 +253,7 @@ func TestHookRecordsTurnStartedWithTheFirstLineOfThePrompt(t *testing.T) {
 }
 
 func TestHookRecordsSessionStoppedAndTruncatesTheMessageTail(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress")
@@ -283,6 +293,7 @@ const (
 )
 
 func TestHookRecordsSessionWaitingForAPermissionPrompt(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress")
@@ -311,6 +322,7 @@ func TestHookRecordsSessionWaitingForAPermissionPrompt(t *testing.T) {
 }
 
 func TestHookFiltersAnIdlePromptEndToEnd(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress")
@@ -336,6 +348,7 @@ func TestHookFiltersAnIdlePromptEndToEnd(t *testing.T) {
 }
 
 func TestRecordHookSkipsAFilteredWaitingNotification(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress")
@@ -360,6 +373,7 @@ func TestRecordHookSkipsAFilteredWaitingNotification(t *testing.T) {
 }
 
 func TestWaitingClearsOnALaterEventFromTheSameAgent(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress")
@@ -379,6 +393,7 @@ func TestWaitingClearsOnALaterEventFromTheSameAgent(t *testing.T) {
 }
 
 func TestWaitingClearsOnSessionStoppedOrEnded(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []harness.HookKind{harness.HookStop, harness.HookSessionEnd} {
 		t.Run(string(kind), func(t *testing.T) {
 			p := personal(t)
@@ -402,6 +417,7 @@ func TestWaitingClearsOnSessionStoppedOrEnded(t *testing.T) {
 }
 
 func TestWaitingIsNotClearedByADifferentActor(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress")
@@ -421,6 +437,7 @@ func TestWaitingIsNotClearedByADifferentActor(t *testing.T) {
 }
 
 func TestWaitingClearsWhenTheTaskMoves(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress")
@@ -438,6 +455,7 @@ func TestWaitingClearsWhenTheTaskMoves(t *testing.T) {
 }
 
 func TestAWaitAfterAnotherEventOfTheSessionIsANewWait(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress")
@@ -458,6 +476,7 @@ func TestAWaitAfterAnotherEventOfTheSessionIsANewWait(t *testing.T) {
 }
 
 func TestHookGivesUpWhenTheLockIsHeld(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress")
@@ -488,6 +507,7 @@ func noACSEnv(session string) func(string) string {
 // SessionStart hook run with the environment present, the same one
 // [Project.recordSessionStart] writes at a real session's own start.
 func TestHookActsFromARecordWithNoEnvironment(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress")
@@ -522,6 +542,7 @@ func TestHookActsFromARecordWithNoEnvironment(t *testing.T) {
 // event's subject stays the project, exactly as it would with the
 // environment present.
 func TestHookProjectSessionActsFromARecordWithNoEnvironment(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	full := fullHookEnv(p, "", "coordinator")
 
@@ -549,6 +570,7 @@ func TestHookProjectSessionActsFromARecordWithNoEnvironment(t *testing.T) {
 // of acceptance criterion 1: with neither the environment nor a record, a
 // hook still does nothing, the same as it always has.
 func TestHookWithNoEnvironmentAndNoRecordWritesNothing(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	stdin := fmt.Sprintf(`{"session_id":"s-never-started","cwd":%q}`, p.Root)
 	if _, err := Hook(noACSEnv("s-never-started"), harness.HookStop, []byte(stdin)); err != nil {
@@ -688,6 +710,7 @@ func TestPruneSessionRecordsIndexesTheRecordsItKeeps(t *testing.T) {
 // one under [SessionRecordDir], keyed by the session ID, naming its own
 // agent, board, task and project.
 func TestSessionStartWritesASessionRecord(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress")
@@ -713,6 +736,7 @@ func TestSessionStartWritesASessionRecord(t *testing.T) {
 // TestSessionEndRemovesTheSessionRecord proves acceptance criterion 1's
 // third case: session-end removes the record a session-start wrote.
 func TestSessionEndRemovesTheSessionRecord(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress")
@@ -740,6 +764,7 @@ func TestSessionEndRemovesTheSessionRecord(t *testing.T) {
 // a session.ended event in the log is stale and removed; a record whose
 // session has not ended is left alone.
 func TestPruneSessionRecordsRemovesOnlyEndedSessions(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress")
@@ -782,6 +807,7 @@ func TestPruneSessionRecordsRemovesOnlyEndedSessions(t *testing.T) {
 // that does not end in .json: it is no session record, even when the whole
 // name is the ID of an ended session.
 func TestPruneSessionRecordsLeavesAFileThatIsNoSessionRecord(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress")

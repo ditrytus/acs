@@ -65,6 +65,7 @@ func repoProject(t *testing.T) (p *Project, defaultRepo, otherRepo, otherWorktre
 // branch and its worktree there, and a check on it runs in that worktree,
 // never touching the project's own default repository.
 func TestRepoLabelSelectsTheTasksRepository(t *testing.T) {
+	t.Parallel()
 	p, defaultRepo, otherRepo, otherWorktrees := repoProject(t)
 	task, err := p.CreateTask(human, NewTask{Title: "work", Type: "feature", Labels: map[string]string{"repo": "other"}})
 	if err != nil {
@@ -103,6 +104,7 @@ func TestRepoLabelSelectsTheTasksRepository(t *testing.T) {
 // does declare repos:, still works in the project's own default Workdir,
 // exactly as it would with no repos: section at all.
 func TestNoRepoLabelFallsBackToTheProjectsOwnWorkdir(t *testing.T) {
+	t.Parallel()
 	p, defaultRepo, otherRepo, _ := repoProject(t)
 	task := mustCreate(t, p, "work")
 
@@ -130,6 +132,7 @@ func TestNoRepoLabelFallsBackToTheProjectsOwnWorkdir(t *testing.T) {
 // refuses the move, with a message that names the label's own value and
 // the repository names the project does know.
 func TestUnknownRepoLabelRefusesTheMove(t *testing.T) {
+	t.Parallel()
 	p, _, _, _ := repoProject(t)
 	task, err := p.CreateTask(human, NewTask{Title: "work", Type: "feature", Labels: map[string]string{"repo": "nonexistent"}})
 	if err != nil {
@@ -148,6 +151,7 @@ func TestUnknownRepoLabelRefusesTheMove(t *testing.T) {
 // that label — even to a name acs.yaml does not know — does not stop
 // worktree.remove from finding and removing the very worktree it recorded.
 func TestWorktreeRemoveIgnoresARepoLabelChangedSinceTheWorktreeWasMade(t *testing.T) {
+	t.Parallel()
 	p, _, otherRepo, _ := repoProject(t)
 	task, err := p.CreateTask(human, NewTask{Title: "work", Type: "feature", Labels: map[string]string{"repo": "other"}})
 	if err != nil {
@@ -220,6 +224,7 @@ var worktreeOwnerLayouts = []struct {
 // worktree itself. The project has a repository that could answer by
 // mistake, so a result that came from the fallback fails the test.
 func TestWorktreeRemoveDirIsTheGitDirectoryWhenTheParentIsNotItsWorkingTree(t *testing.T) {
+	t.Parallel()
 	for _, layout := range worktreeOwnerLayouts {
 		t.Run(layout.name, func(t *testing.T) {
 			gitEnv(t)

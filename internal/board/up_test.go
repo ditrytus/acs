@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -75,8 +76,7 @@ func (u *upBackend) sessionUp(agent, task, resumeID, message string) {
 	if id == "" {
 		id = "fresh-" + agent + task
 	}
-	upPID++
-	pid := upPID
+	pid := int(upPID.Add(1))
 	registerProcess(u.p, pid, reviveBase)
 	u.p.getenv = func(k string) string {
 		if k == HarnessPIDEnv {
@@ -120,7 +120,9 @@ func registerProcess(p *Project, pid int, started time.Time) {
 }
 
 // upPID numbers the harness processes that seedSession records.
-var upPID = 4000
+var upPID atomic.Int64
+
+func init() { upPID.Store(4000) }
 
 // seedSession records a session of agent on task ("" for the project) as a
 // restart leaves it: a spawn, a start with harness process pid and, when
@@ -128,8 +130,7 @@ var upPID = 4000
 // when alive is true.
 func seedSession(t *testing.T, p *Project, agent, task string, alive, turned bool) {
 	t.Helper()
-	upPID++
-	pid := upPID
+	pid := int(upPID.Add(1))
 	procStart := reviveBase.Add(-time.Hour)
 	if alive {
 		registerProcess(p, pid, procStart)
@@ -194,6 +195,7 @@ func upFixture(t *testing.T) (*Project, *upBackend) {
 }
 
 func TestUpResumesEverySessionAndWakesOnlyThoseWithWork(t *testing.T) {
+	t.Parallel()
 	p, b := upFixture(t)
 	got := upLines(t, p, b, UpOptions{})
 	want := []string{
@@ -231,6 +233,7 @@ func TestUpResumesEverySessionAndWakesOnlyThoseWithWork(t *testing.T) {
 }
 
 func TestUpASecondRunLeavesEverythingAlone(t *testing.T) {
+	t.Parallel()
 	p, b := upFixture(t)
 	upLines(t, p, b, UpOptions{})
 	starts, closes, n := len(b.starts), len(b.closes), logLen(t, p)
@@ -253,6 +256,7 @@ func TestUpASecondRunLeavesEverythingAlone(t *testing.T) {
 }
 
 func TestUpWakesALiveSessionWithWorkThatStartedNoTurn(t *testing.T) {
+	t.Parallel()
 	p := upProject(t)
 	t1 := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, t1.ID, "in-progress")
@@ -284,6 +288,7 @@ func TestUpWakesALiveSessionWithWorkThatStartedNoTurn(t *testing.T) {
 }
 
 func TestUpFailsAWakeThatNoTurnConfirms(t *testing.T) {
+	t.Parallel()
 	p := upProject(t)
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress")
@@ -301,6 +306,7 @@ func TestUpFailsAWakeThatNoTurnConfirms(t *testing.T) {
 }
 
 func TestUpOnAProjectWithNoSessionStartsTheCoordinatorFresh(t *testing.T) {
+	t.Parallel()
 	p := upProject(t)
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress")
@@ -319,6 +325,7 @@ func TestUpOnAProjectWithNoSessionStartsTheCoordinatorFresh(t *testing.T) {
 }
 
 func TestUpSkipsADeadSessionWithNoIDAndNoWork(t *testing.T) {
+	t.Parallel()
 	p := upProject(t)
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress")
@@ -338,6 +345,7 @@ func TestUpSkipsADeadSessionWithNoIDAndNoWork(t *testing.T) {
 }
 
 func TestUpOneFailureDoesNotStopTheRest(t *testing.T) {
+	t.Parallel()
 	p, b := upFixture(t)
 	b.failTitle = "T-1 developer"
 
@@ -360,6 +368,7 @@ func TestUpOneFailureDoesNotStopTheRest(t *testing.T) {
 }
 
 func TestUpDryRunChangesNothing(t *testing.T) {
+	t.Parallel()
 	p, b := upFixture(t)
 	n := logLen(t, p)
 
@@ -380,6 +389,7 @@ func TestUpDryRunChangesNothing(t *testing.T) {
 }
 
 func TestUpDashboard(t *testing.T) {
+	t.Parallel()
 	p := upProject(t)
 	seedSession(t, p, "coordinator", "", true, true)
 	b := newUpBackend(p)
@@ -409,6 +419,7 @@ func TestUpDashboard(t *testing.T) {
 }
 
 func TestUpOtel(t *testing.T) {
+	t.Parallel()
 	p := upProject(t)
 	seedSession(t, p, "coordinator", "", true, true)
 	b := newUpBackend(p)
@@ -480,6 +491,7 @@ func TestUpOtel(t *testing.T) {
 }
 
 func TestUpIsForAHumanOnly(t *testing.T) {
+	t.Parallel()
 	p := upProject(t)
 	if _, err := p.Up(context.Background(), coordinator, newUpBackend(p), UpOptions{}, nil); err == nil {
 		t.Fatal("an agent must not run acs up")
@@ -487,6 +499,7 @@ func TestUpIsForAHumanOnly(t *testing.T) {
 }
 
 func TestUpLooksUpASessionWithNoRecordedProcessByName(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name  string
 		table []harness.Process

@@ -31,6 +31,7 @@ func waitOnce(t *testing.T, p *Project, after int) WaitResult {
 }
 
 func TestWaitReportsAStaleTaskOncePerSilence(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	now := staleClock(p)
 	id := staleTask(t, p, "in-progress")
@@ -67,6 +68,7 @@ func TestWaitReportsAStaleTaskOncePerSilence(t *testing.T) {
 }
 
 func TestResetCursorForgetsReportedStale(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	now := staleClock(p)
 	id := staleTask(t, p, "in-progress")
@@ -88,6 +90,7 @@ func TestResetCursorForgetsReportedStale(t *testing.T) {
 }
 
 func TestStaleSkipsASessionMidTurnAndAHumanOwner(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	now := staleClock(p)
 	id := staleTask(t, p, "in-progress")
@@ -105,6 +108,7 @@ func TestStaleSkipsASessionMidTurnAndAHumanOwner(t *testing.T) {
 }
 
 func TestStaleAfterOverridesTheDefault(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	now := staleClock(p)
 	staleTask(t, p, "in-progress")

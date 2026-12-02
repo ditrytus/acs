@@ -30,6 +30,7 @@ func instanceTask(t *testing.T, p *Project, status, agent string, alive bool) (*
 }
 
 func TestInstanceNewClosesTheLiveSessionAfterAHandoffAndStartsFresh(t *testing.T) {
+	t.Parallel()
 	p := spawnProject(t)
 	p.HandoffTimeout = 300 * time.Millisecond
 	task, b := instanceTask(t, p, "in-testing", "tester", true)
@@ -77,6 +78,7 @@ func TestInstanceNewClosesTheLiveSessionAfterAHandoffAndStartsFresh(t *testing.T
 }
 
 func TestInstanceNewStartsFreshOverADeadSession(t *testing.T) {
+	t.Parallel()
 	p := spawnProject(t)
 	p.HandoffTimeout = 300 * time.Millisecond
 	task, b := instanceTask(t, p, "in-testing", "tester", false)
@@ -97,6 +99,7 @@ func TestInstanceNewStartsFreshOverADeadSession(t *testing.T) {
 }
 
 func TestInstanceNewWithNoSessionStartsOne(t *testing.T) {
+	t.Parallel()
 	p := spawnProject(t)
 	task := spawnableTask(t, p, "in-testing")
 	b := &fakeWakeBackend{fakeBackend: fakeBackend{name: "fake", startRef: "workspace:30"}}
@@ -111,6 +114,7 @@ func TestInstanceNewWithNoSessionStartsOne(t *testing.T) {
 }
 
 func TestInstanceReuseKeepsTheLiveSession(t *testing.T) {
+	t.Parallel()
 	p := spawnProject(t)
 	p.HandoffTimeout = 300 * time.Millisecond
 	task, b := instanceTask(t, p, "in-progress", "developer", true)
@@ -125,6 +129,7 @@ func TestInstanceReuseKeepsTheLiveSession(t *testing.T) {
 }
 
 func TestInstanceNewLeavesAnotherRolesSessionAlone(t *testing.T) {
+	t.Parallel()
 	p := spawnProject(t)
 	p.HandoffTimeout = 300 * time.Millisecond
 	task, b := instanceTask(t, p, "in-testing", "tester", true)
@@ -141,6 +146,7 @@ func TestInstanceNewLeavesAnotherRolesSessionAlone(t *testing.T) {
 }
 
 func TestInstanceNewDoesNotReplaceTheSessionOfAReturnFromAnInterrupt(t *testing.T) {
+	t.Parallel()
 	p := spawnProject(t)
 	p.HandoffTimeout = 300 * time.Millisecond
 	task, b := instanceTask(t, p, "in-testing", "tester", true)
@@ -158,6 +164,7 @@ func TestInstanceNewDoesNotReplaceTheSessionOfAReturnFromAnInterrupt(t *testing.
 }
 
 func TestAnUnsetInstanceKeepsALiveSessionAndResumesADeadOne(t *testing.T) {
+	t.Parallel()
 	setUnset := func(p *Project) {
 		w := p.Profile.Workflows["delivery"]
 		st := w.Statuses["in-progress"]

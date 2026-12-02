@@ -57,6 +57,7 @@ func mustCreateType(t *testing.T, p *Project, title, typ string) *Task {
 // right Active and NeedsYou for each workflow, and that an Unwatched entry
 // — project-wide, not bound to either workflow — is not counted at all.
 func TestWorkflowCountsPerWorkflow(t *testing.T) {
+	t.Parallel()
 	p := newYamlProject(t, workflowCountsProfile)
 
 	// delivery: a todo task, a waiting task, a needs task, a question, an

@@ -58,6 +58,7 @@ func turnEvents(t *testing.T, p *Project, task string) []string {
 }
 
 func TestAPromptWithTheRunningTurnsIDIsQueued(t *testing.T) {
+	t.Parallel()
 	p, task, hook := turnProject(t)
 	hook(harness.HookTurnStart, promptStdin("a"))
 	hook(harness.HookTurnStart, promptStdin("a"))
@@ -69,6 +70,7 @@ func TestAPromptWithTheRunningTurnsIDIsQueued(t *testing.T) {
 }
 
 func TestAPromptWithANewTurnIDEndsTheInterruptedTurn(t *testing.T) {
+	t.Parallel()
 	p, task, hook := turnProject(t)
 	hook(harness.HookTurnStart, promptStdin("a"))
 	hook(harness.HookWaiting, permissionPromptStdin)
@@ -84,6 +86,7 @@ func TestAPromptWithANewTurnIDEndsTheInterruptedTurn(t *testing.T) {
 // A compaction in the middle of a turn records a session.started, and the turn
 // goes on with its ID.
 func TestAnInterruptAfterACompactionIsRecorded(t *testing.T) {
+	t.Parallel()
 	p, task, hook := turnProject(t)
 	hook(harness.HookTurnStart, promptStdin("a"))
 	hook(harness.HookSessionStart, `{"session_id":"s-hook-1","source":"compact"}`)
@@ -98,6 +101,7 @@ func TestAnInterruptAfterACompactionIsRecorded(t *testing.T) {
 // A queued prompt can start a turn with no prompt hook. The next prompt in
 // that turn is then the first to carry its ID.
 func TestAnInterruptOfATurnKnownOnlyFromAQueuedPromptIsRecorded(t *testing.T) {
+	t.Parallel()
 	p, task, hook := turnProject(t)
 	hook(harness.HookTurnStart, promptStdin("a"))
 	hook(harness.HookStop, `{"session_id":"s-hook-1"}`)
@@ -112,6 +116,7 @@ func TestAnInterruptOfATurnKnownOnlyFromAQueuedPromptIsRecorded(t *testing.T) {
 }
 
 func TestAPromptAfterAnEndedTurnRecordsNoInterrupt(t *testing.T) {
+	t.Parallel()
 	for kind, end := range map[harness.HookKind]string{
 		harness.HookStop:        TypeSessionStopped,
 		harness.HookStopFailure: TypeSessionStopped + " error",
@@ -129,6 +134,7 @@ func TestAPromptAfterAnEndedTurnRecordsNoInterrupt(t *testing.T) {
 }
 
 func TestAStopFailureOfAWatchingSessionIsNotRefused(t *testing.T) {
+	t.Parallel()
 	p := watchProject(t)
 	env := fakeHookEnv(p, "", "coordinator", "s-watch-err")
 
@@ -149,6 +155,7 @@ func TestAStopFailureOfAWatchingSessionIsNotRefused(t *testing.T) {
 }
 
 func TestAStopFailureDoesNotClearTheUnwatchedMark(t *testing.T) {
+	t.Parallel()
 	p := watchProject(t)
 	injectEvent(t, p, "coordinator", TypeSessionUnwatched, "", SessionUnwatched{SessionID: "s"})
 	injectEvent(t, p, "coordinator", TypeSessionStopped, "", SessionStopped{SessionID: "s", Reason: StopError})
@@ -162,6 +169,7 @@ func TestAStopFailureDoesNotClearTheUnwatchedMark(t *testing.T) {
 }
 
 func TestAnInterruptedEndDoesNotWake(t *testing.T) {
+	t.Parallel()
 	p, task, hook := turnProject(t)
 	hook(harness.HookTurnStart, promptStdin("a"))
 	hook(harness.HookTurnStart, promptStdin("b"))
@@ -180,6 +188,7 @@ func TestAnInterruptedEndDoesNotWake(t *testing.T) {
 // The handoff request is itself the prompt that records the interrupted
 // turn's end, so that end must not close the wait for the note.
 func TestAnInterruptedEndDoesNotEndTheHandoffWait(t *testing.T) {
+	t.Parallel()
 	p := spawnProject(t)
 	p.HandoffTimeout = 2 * time.Second
 	task, b := liveHandoffTask(t, p)

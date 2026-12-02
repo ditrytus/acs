@@ -9,6 +9,7 @@ import (
 )
 
 func TestCreateWithPriority(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	n := 3
 	task, err := p.CreateTask(human, NewTask{Title: "work", Type: "feature", Priority: &n})
@@ -27,6 +28,7 @@ func TestCreateWithPriority(t *testing.T) {
 }
 
 func TestEditSetsAndClearsPriority(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	if task.Priority != nil {
@@ -73,6 +75,7 @@ func TestEditSetsAndClearsPriority(t *testing.T) {
 // TestEditPriorityChangesInAnyStatusThatIsNotDone proves the one exception
 // that a priority edit gets over the todo-only rule of the other fields.
 func TestEditPriorityChangesInAnyStatusThatIsNotDone(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work") // new: todo, owner coordinator
 
@@ -106,6 +109,7 @@ func TestEditPriorityChangesInAnyStatusThatIsNotDone(t *testing.T) {
 }
 
 func TestEditPriorityAloneDoesNotMakeAnApprovalStale(t *testing.T) {
+	t.Parallel()
 	p := approvalProject(t)
 	task := mustCreate(t, p, "work") // new: todo, owner coordinator
 
@@ -124,6 +128,7 @@ func TestEditPriorityAloneDoesNotMakeAnApprovalStale(t *testing.T) {
 // TestPriorityBridgesFromTheLatestOldNote proves the one-time bridge from
 // the log that already used the "priority: N" note convention (d06).
 func TestPriorityBridgesFromTheLatestOldNote(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 
@@ -161,6 +166,7 @@ func TestPriorityBridgesFromTheLatestOldNote(t *testing.T) {
 // TestPriorityFieldStopsAnOldNoteFromCounting proves that once a task's
 // priority field is touched, a later "priority: N" note has no effect.
 func TestPriorityFieldStopsAnOldNoteFromCounting(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 
@@ -192,6 +198,7 @@ func TestPriorityFieldStopsAnOldNoteFromCounting(t *testing.T) {
 // clear (acs edit --priority none) also touches the field, so a later
 // "priority: N" note does not bring the priority back.
 func TestClearingPriorityStopsAnOldNoteFromCounting(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 
@@ -219,6 +226,7 @@ func TestClearingPriorityStopsAnOldNoteFromCounting(t *testing.T) {
 }
 
 func TestDescribeAndDescribeFullShowAPriorityChange(t *testing.T) {
+	t.Parallel()
 	three := 3
 	e, _ := eventlog.New(TypeTaskEdited, "T-1", TaskEdited{
 		Priority: &TaskEditPriority{To: &three},
@@ -235,6 +243,7 @@ func TestDescribeAndDescribeFullShowAPriorityChange(t *testing.T) {
 }
 
 func TestComparePrioritySortsNoneLastThenByIDNumerically(t *testing.T) {
+	t.Parallel()
 	one, two := 1, 2
 	a := &Task{ID: "T-2", Priority: &two}
 	b := &Task{ID: "T-1", Priority: &one}
@@ -254,6 +263,7 @@ func TestComparePrioritySortsNoneLastThenByIDNumerically(t *testing.T) {
 }
 
 func TestSortTaskViewsForListGroupsByCategoryThenPriorityThenID(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	one, two, three := 1, 2, 3
 
@@ -293,6 +303,7 @@ func TestSortTaskViewsForListGroupsByCategoryThenPriorityThenID(t *testing.T) {
 }
 
 func TestBoardToDoTableHasThePriorityColumnAndSortsByIt(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	one, two := 1, 2
 

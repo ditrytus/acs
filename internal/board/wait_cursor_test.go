@@ -7,6 +7,7 @@ import (
 )
 
 func TestReadCursorWithNoneStoredIsNotOK(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	seq, ok, err := p.ReadCursor("coordinator")
 	if err != nil {
@@ -18,6 +19,7 @@ func TestReadCursorWithNoneStoredIsNotOK(t *testing.T) {
 }
 
 func TestWriteCursorThenReadCursorRoundTrips(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	if err := p.WriteCursor("coordinator", 42); err != nil {
 		t.Fatal(err)
@@ -32,6 +34,7 @@ func TestWriteCursorThenReadCursorRoundTrips(t *testing.T) {
 }
 
 func TestWriteCursorOverwritesAnEarlierValue(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	if err := p.WriteCursor("coordinator", 1); err != nil {
 		t.Fatal(err)
@@ -49,6 +52,7 @@ func TestWriteCursorOverwritesAnEarlierValue(t *testing.T) {
 }
 
 func TestWriteCursorKeepsAgentTypesSeparate(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	if err := p.WriteCursor("coordinator", 5); err != nil {
 		t.Fatal(err)
@@ -67,6 +71,7 @@ func TestWriteCursorKeepsAgentTypesSeparate(t *testing.T) {
 // TestWriteCursorLeavesNoTemporaryFileBehind checks the atomic-write side of
 // [Project.WriteCursor]: only the final file remains, never its temporary.
 func TestWriteCursorLeavesNoTemporaryFileBehind(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	if err := p.WriteCursor("coordinator", 7); err != nil {
 		t.Fatal(err)
@@ -82,6 +87,7 @@ func TestWriteCursorLeavesNoTemporaryFileBehind(t *testing.T) {
 }
 
 func TestCursorStatusCountsEventsAfterTheCursor(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	s, err := p.State()
@@ -112,6 +118,7 @@ func TestCursorStatusCountsEventsAfterTheCursor(t *testing.T) {
 }
 
 func TestCursorStatusReportsHowManyOfTheWaitingEventsAreWaking(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress")
@@ -146,6 +153,7 @@ func TestCursorStatusReportsHowManyOfTheWaitingEventsAreWaking(t *testing.T) {
 }
 
 func TestCursorStatusWithNoneStoredIsNotOK(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	_, ok, _, _, err := p.CursorStatus("coordinator")
 	if err != nil {
@@ -157,6 +165,7 @@ func TestCursorStatusWithNoneStoredIsNotOK(t *testing.T) {
 }
 
 func TestResetCursorRefusesANonHuman(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	if err := p.WriteCursor("coordinator", 3); err != nil {
 		t.Fatal(err)
@@ -170,6 +179,7 @@ func TestResetCursorRefusesANonHuman(t *testing.T) {
 }
 
 func TestResetCursorClearsTheCallersOwnCursor(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	if err := p.WriteCursor(human.Name, 3); err != nil {
 		t.Fatal(err)
@@ -183,6 +193,7 @@ func TestResetCursorClearsTheCallersOwnCursor(t *testing.T) {
 }
 
 func TestResetCursorSetsTheCallersOwnCursor(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	if err := p.ResetCursor(human, 17, false); err != nil {
 		t.Fatal(err)

@@ -9,6 +9,7 @@ import (
 )
 
 func TestUpOtelIsATabOfTheProjectWorkspaceInCmux(t *testing.T) {
+	t.Parallel()
 	f := newCmuxFake(t)
 	p := upProject(t)
 	p.processTableFunc = func() ([]harness.Process, error) { return nil, nil }

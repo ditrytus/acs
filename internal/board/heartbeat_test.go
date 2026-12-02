@@ -28,6 +28,7 @@ func sessionState(t *testing.T, p *Project, id string) SessionView {
 }
 
 func TestTurnStartedFoldsAsRunning(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	now := staleClock(p)
 	id := staleTask(t, p, "in-progress")
@@ -51,6 +52,7 @@ func TestTurnStartedFoldsAsRunning(t *testing.T) {
 }
 
 func TestHeartbeatOverridesAStopButNotAnEnd(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	now := staleClock(p)
 	id := staleTask(t, p, "in-progress")
@@ -77,6 +79,7 @@ func TestHeartbeatOverridesAStopButNotAnEnd(t *testing.T) {
 }
 
 func TestToolUseHookNeverTouchesTheLog(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	staleClock(p)
 	id := staleTask(t, p, "in-progress")
@@ -119,6 +122,7 @@ func TestToolUseHookNeverTouchesTheLog(t *testing.T) {
 }
 
 func TestToolUseKeepsTheSessionRecordsOwnFields(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	if err := p.writeSessionRecord(Actor{Name: "developer", Session: "s1"}, "T-1"); err != nil {
 		t.Fatal(err)
@@ -136,6 +140,7 @@ func TestToolUseKeepsTheSessionRecordsOwnFields(t *testing.T) {
 }
 
 func TestPruneSessionRecordsRemovesTheFileOfAnEndedSession(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	id := staleTask(t, p, "in-progress")
 	injectEvent(t, p, "developer", TypeSessionStarted, id, SessionStarted{SessionID: "s-gone"})
@@ -160,6 +165,7 @@ func TestPruneSessionRecordsRemovesTheFileOfAnEndedSession(t *testing.T) {
 }
 
 func TestHeartbeatKeepsATaskFromGoingStale(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	now := staleClock(p)
 	id := staleTask(t, p, "in-progress")
@@ -205,6 +211,7 @@ func TestHeartbeatKeepsATaskFromGoingStale(t *testing.T) {
 }
 
 func TestStaleTaskIsInTheViewAndUnderSilent(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	now := staleClock(p)
 	id := staleTask(t, p, "in-progress")

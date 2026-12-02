@@ -37,6 +37,7 @@ workflows:
 }
 
 func TestBootstrapWritesAProfileThatExtendsRefAndPasses(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	ref := libraryProfilePath(t)
 
@@ -76,6 +77,7 @@ func TestBootstrapWritesAProfileThatExtendsRefAndPasses(t *testing.T) {
 }
 
 func TestBootstrapFillsFactsFromFlags(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	ref := libraryProfilePath(t)
 
@@ -104,6 +106,7 @@ func TestBootstrapFillsFactsFromFlags(t *testing.T) {
 // composed prompt names the project, from acs.yaml's own name, and
 // carries the facts Bootstrap filled in from --workdir and --knowledge.
 func TestComposedCoordinatorPromptHasProjectNameAndFacts(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	if _, err := Bootstrap(root, libraryProfilePath(t), "/code/here", "/notes/here"); err != nil {
 		t.Fatal(err)
@@ -125,6 +128,7 @@ func TestComposedCoordinatorPromptHasProjectNameAndFacts(t *testing.T) {
 }
 
 func TestBootstrapNeverOverwritesAnExistingProfile(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	existing := "profile: mine\nagents: {coordinator: {scope: project}}\ntask_types: {feature: delivery}\nworkflows: {delivery: {statuses: {new: {category: todo, owner: coordinator}}, transitions: []}}\n"
 	if err := os.WriteFile(filepath.Join(root, "profile.yaml"), []byte(existing), 0o644); err != nil {
@@ -154,6 +158,7 @@ func TestBootstrapNeverOverwritesAnExistingProfile(t *testing.T) {
 // a typo in --profile and run acs init again: a ref that does not resolve
 // must not leave a stub profile.yaml in the way of a retry.
 func TestBootstrapLeavesNothingBehindOnABadRef(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	_, err := Bootstrap(root, filepath.Join(t.TempDir(), "does-not-exist.yaml"), "", "")
 	if err == nil {
@@ -168,6 +173,7 @@ func TestBootstrapLeavesNothingBehindOnABadRef(t *testing.T) {
 }
 
 func TestScanPlaceholdersReportsFileAndLine(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	if _, err := Bootstrap(root, libraryProfilePath(t), "", ""); err != nil {
 		t.Fatal(err)
@@ -195,6 +201,7 @@ func TestScanPlaceholdersReportsFileAndLine(t *testing.T) {
 // there, but they can be large or hold content ScanPlaceholders has no
 // business reading.
 func TestScanPlaceholdersSkipsGeneratedFiles(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	if err := os.WriteFile(filepath.Join(root, LogFile), []byte(placeholder("x")), 0o644); err != nil {
 		t.Fatal(err)

@@ -141,6 +141,7 @@ func mustWait(t *testing.T, p *Project, a Actor, id, message string) {
 }
 
 func TestInitWritesConfigIgnoreAndFirstEvent(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	ignore, err := os.ReadFile(filepath.Join(p.Root, ".gitignore"))
 	if err != nil {
@@ -165,6 +166,7 @@ func TestInitWritesConfigIgnoreAndFirstEvent(t *testing.T) {
 }
 
 func TestCreateGivesSequentialIDsInInitialStatus(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	a := mustCreate(t, p, "first")
 	b := mustCreate(t, p, "second")
@@ -183,6 +185,7 @@ func TestCreateGivesSequentialIDsInInitialStatus(t *testing.T) {
 }
 
 func TestRestrict(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 
@@ -212,6 +215,7 @@ func TestRestrict(t *testing.T) {
 // data, not just [Describe]'s rendering of it, so a regression in the
 // summary text alone would not hide a missing Transition field.
 func TestMoveTaskRecordsTheTransitionName(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	moved, err := p.MoveTask(coordinator, Move{ID: task.ID, To: "in-progress"})
@@ -229,6 +233,7 @@ func TestMoveTaskRecordsTheTransitionName(t *testing.T) {
 }
 
 func TestUndeclaredTransitionListsTheOptions(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	_, err := p.MoveTask(human, Move{ID: task.ID, To: "done"})
@@ -238,6 +243,7 @@ func TestUndeclaredTransitionListsTheOptions(t *testing.T) {
 }
 
 func TestBlockersValidator(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	blocker := mustCreate(t, p, "first")
 	task := mustCreate(t, p, "second", blocker.ID)
@@ -252,6 +258,7 @@ func TestBlockersValidator(t *testing.T) {
 }
 
 func TestForce(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	blocker := mustCreate(t, p, "first")
 	task := mustCreate(t, p, "second", blocker.ID)
@@ -270,6 +277,7 @@ func TestForce(t *testing.T) {
 }
 
 func TestFeaturesNotYetBuiltAreRefused(t *testing.T) {
+	t.Parallel()
 	p := newProject(t, "../profile/testdata/full.yaml")
 	task := mustCreate(t, p, "work")
 	// The approval validator is implemented, and branch.create and
@@ -318,6 +326,7 @@ func TestFeaturesNotYetBuiltAreRefused(t *testing.T) {
 }
 
 func TestApprovalValidator(t *testing.T) {
+	t.Parallel()
 	p := approvalProject(t)
 	task := mustCreate(t, p, "work")
 
@@ -348,6 +357,7 @@ func TestApprovalValidator(t *testing.T) {
 }
 
 func TestApprovalMustBeGivenSinceTheCurrentStatusStarted(t *testing.T) {
+	t.Parallel()
 	p := approvalProject(t)
 	task := mustCreate(t, p, "work")
 	if err := p.ApproveTask(human, task.ID, ""); err != nil {
@@ -369,6 +379,7 @@ func TestApprovalMustBeGivenSinceTheCurrentStatusStarted(t *testing.T) {
 }
 
 func TestNoteFromADifferentActorMakesAnApprovalStale(t *testing.T) {
+	t.Parallel()
 	p := approvalProject(t)
 	task := mustCreate(t, p, "work")
 	architect := Actor{Name: "architect"}
@@ -400,6 +411,7 @@ func TestNoteFromADifferentActorMakesAnApprovalStale(t *testing.T) {
 }
 
 func TestNoteFromTheApproverDoesNotMakeItsApprovalStale(t *testing.T) {
+	t.Parallel()
 	p := approvalProject(t)
 	task := mustCreate(t, p, "work")
 
@@ -415,6 +427,7 @@ func TestNoteFromTheApproverDoesNotMakeItsApprovalStale(t *testing.T) {
 }
 
 func TestNoteOnADifferentTaskDoesNotMakeAnApprovalStale(t *testing.T) {
+	t.Parallel()
 	p := approvalProject(t)
 	task := mustCreate(t, p, "work")
 	other := mustCreate(t, p, "other work")
@@ -432,6 +445,7 @@ func TestNoteOnADifferentTaskDoesNotMakeAnApprovalStale(t *testing.T) {
 }
 
 func TestOptionsNameAStaleApprovalAmongTheBlockedReasons(t *testing.T) {
+	t.Parallel()
 	p := approvalProject(t)
 	task := mustCreate(t, p, "work")
 	architect := Actor{Name: "architect"}
@@ -464,6 +478,7 @@ func TestOptionsNameAStaleApprovalAmongTheBlockedReasons(t *testing.T) {
 }
 
 func TestApproveTaskRefusesAnUnknownTask(t *testing.T) {
+	t.Parallel()
 	p := approvalProject(t)
 	if err := p.ApproveTask(human, "T-9", ""); err == nil {
 		t.Error("approving a task that does not exist must be an error")
@@ -471,6 +486,7 @@ func TestApproveTaskRefusesAnUnknownTask(t *testing.T) {
 }
 
 func TestDescribeShowsAnApproval(t *testing.T) {
+	t.Parallel()
 	e, _ := eventlog.New(TypeApprovalGiven, "T-1", ApprovalGiven{Note: "looks good"})
 	e.Actor = "human"
 	if d := Describe(e); !strings.Contains(d, "approved **T-1**: looks good") {
@@ -479,6 +495,7 @@ func TestDescribeShowsAnApproval(t *testing.T) {
 }
 
 func TestOptions(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	s, err := p.State()
@@ -502,6 +519,7 @@ func TestOptions(t *testing.T) {
 }
 
 func TestAskDecisionAndAnswerReturnToHistory(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	b := &fakeBackend{name: "fake", startRef: "workspace:1"}
 	p.spawnBackend = b
@@ -543,6 +561,7 @@ func TestAskDecisionAndAnswerReturnToHistory(t *testing.T) {
 }
 
 func TestAskAndAnswerErrorsNameTheTargetStatus(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress")
@@ -560,6 +579,7 @@ func TestAskAndAnswerErrorsNameTheTargetStatus(t *testing.T) {
 }
 
 func TestAskAndAnswerRecordOverrideForAHuman(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	p.spawnBackend = &fakeBackend{name: "fake", startRef: "workspace:1"}
 	task := mustCreate(t, p, "work")
@@ -585,6 +605,7 @@ func TestAskAndAnswerRecordOverrideForAHuman(t *testing.T) {
 }
 
 func TestAskOnlyFromAnActiveStatus(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	if _, err := p.AskTask(coordinator, Ask{ID: task.ID, Text: "why?"}); err == nil || !strings.Contains(err.Error(), "not active") {
@@ -593,6 +614,7 @@ func TestAskOnlyFromAnActiveStatus(t *testing.T) {
 }
 
 func TestAskDecisionRequiresAQuestion(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress")
@@ -602,6 +624,7 @@ func TestAskDecisionRequiresAQuestion(t *testing.T) {
 }
 
 func TestAnswerRefusesATaskThatIsNotWaiting(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress")
@@ -611,6 +634,7 @@ func TestAnswerRefusesATaskThatIsNotWaiting(t *testing.T) {
 }
 
 func TestAskBlockedByTaskAutoReturnsWhenTheBlockerIsDone(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	b := &fakeBackend{name: "fake", startRef: "workspace:1"}
 	p.spawnBackend = b
@@ -664,6 +688,7 @@ func TestAskBlockedByTaskAutoReturnsWhenTheBlockerIsDone(t *testing.T) {
 }
 
 func TestAskBlockedByRefusesSelfMissingAndDoneTasks(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress")
@@ -684,6 +709,7 @@ func TestAskBlockedByRefusesSelfMissingAndDoneTasks(t *testing.T) {
 }
 
 func TestOptionsIncludeAskAndAnswer(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress")
@@ -722,6 +748,7 @@ func TestOptionsIncludeAskAndAnswer(t *testing.T) {
 }
 
 func TestAssumeThenAckRemovesTheOpenAssumption(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 
@@ -761,6 +788,7 @@ func TestAssumeThenAckRemovesTheOpenAssumption(t *testing.T) {
 }
 
 func TestAckWithNoSequenceTakesEveryOpenAssumption(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	if err := p.AssumeTask(developer, task.ID, "assuming A"); err != nil {
@@ -782,6 +810,7 @@ func TestAckWithNoSequenceTakesEveryOpenAssumption(t *testing.T) {
 }
 
 func TestAckRefusesAnAgent(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	if err := p.AssumeTask(developer, task.ID, "assuming A"); err != nil {
@@ -796,6 +825,7 @@ func TestAckRefusesAnAgent(t *testing.T) {
 }
 
 func TestAckRefusesAnUnknownSequence(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	if err := p.AssumeTask(developer, task.ID, "assuming A"); err != nil {
@@ -817,6 +847,7 @@ func TestAckRefusesAnUnknownSequence(t *testing.T) {
 // status: it is a record for the human to review later, not a change to
 // what the task says.
 func TestAssumeIsNotAContentEventForStaleApprovals(t *testing.T) {
+	t.Parallel()
 	p := approvalProject(t)
 	task := mustCreate(t, p, "work")
 	architect := Actor{Name: "architect"}
@@ -833,6 +864,7 @@ func TestAssumeIsNotAContentEventForStaleApprovals(t *testing.T) {
 }
 
 func TestAssumeAndAckRefuseAnUnknownTask(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	if err := p.AssumeTask(developer, "T-9", "assuming X"); err == nil {
 		t.Error("assuming on a task that does not exist must be an error")
@@ -843,6 +875,7 @@ func TestAssumeAndAckRefuseAnUnknownTask(t *testing.T) {
 }
 
 func TestOpenAssumptionsOfADoneTaskStayOnTheBoard(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress")
@@ -862,6 +895,7 @@ func TestOpenAssumptionsOfADoneTaskStayOnTheBoard(t *testing.T) {
 }
 
 func TestDescribeShowsAnAssumptionAndAnAck(t *testing.T) {
+	t.Parallel()
 	e, _ := eventlog.New(TypeTaskAssumed, "T-1", TaskAssumed{Text: "assuming X, because Y"})
 	e.Actor = "developer"
 	if d := Describe(e); !strings.Contains(d, "assumed on **T-1**: assuming X, because Y") {
@@ -876,6 +910,7 @@ func TestDescribeShowsAnAssumptionAndAnAck(t *testing.T) {
 }
 
 func TestDetectActor(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	env := func(kv map[string]string) func(string) string {
 		return func(k string) string { return kv[k] }
@@ -914,6 +949,7 @@ func TestDetectActor(t *testing.T) {
 // otherwise — with no ACS_AGENT and no record, with ACS_AGENT set, and with
 // no harness session at all.
 func TestDetectActorOrRecord(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	if err := p.writeSessionRecord(Actor{Name: "developer", Session: "s-hand"}, ""); err != nil {
 		t.Fatal(err)
@@ -948,6 +984,7 @@ func TestDetectActorOrRecord(t *testing.T) {
 }
 
 func TestRenderIsDeterministicAndGroupsByCategory(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	fixed := time.Date(2026, 9, 18, 12, 0, 0, 0, time.UTC)
 	p.Log.Now = func() time.Time { return fixed }
@@ -991,6 +1028,7 @@ func TestRenderIsDeterministicAndGroupsByCategory(t *testing.T) {
 }
 
 func TestRenderMarksATaskWaitingForInputInTheActiveTable(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	fixed := time.Date(2026, 9, 18, 12, 0, 0, 0, time.UTC)
 	p.Log.Now = func() time.Time { return fixed }
@@ -1009,6 +1047,7 @@ func TestRenderMarksATaskWaitingForInputInTheActiveTable(t *testing.T) {
 }
 
 func TestRenderDoesNotMarkADoneTaskWaitingForInput(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress")
@@ -1026,6 +1065,7 @@ func TestRenderDoesNotMarkADoneTaskWaitingForInput(t *testing.T) {
 }
 
 func TestFoldRejectsAnInconsistentMove(t *testing.T) {
+	t.Parallel()
 	created, _ := eventlog.New(TypeTaskCreated, "T-1", TaskCreated{ID: "T-1", Title: "x", Workflow: "delivery", Status: "new"})
 	moved, _ := eventlog.New(TypeTaskMoved, "T-1", TaskMoved{From: "review", To: "done"})
 	if _, err := Fold([]eventlog.Event{created, moved}); err == nil {
@@ -1038,6 +1078,7 @@ func TestFoldRejectsAnInconsistentMove(t *testing.T) {
 // wrote: no "transition" field at all, not even an empty one. A BOARD.log
 // from an earlier version must continue to fold.
 func TestFoldReadsATaskMovedEventFromBeforeTransitionsHadNames(t *testing.T) {
+	t.Parallel()
 	created, _ := eventlog.New(TypeTaskCreated, "T-1", TaskCreated{ID: "T-1", Title: "x", Workflow: "delivery", Status: "new"})
 	moved := eventlog.Event{Type: eventlog.TypePrefix + TypeTaskMoved, Subject: "T-1",
 		Data: json.RawMessage(`{"from":"new","to":"in-progress"}`)}
@@ -1053,16 +1094,11 @@ func TestFoldReadsATaskMovedEventFromBeforeTransitionsHadNames(t *testing.T) {
 	}
 }
 
-// gitEnv isolates git from the user's configuration.
+// gitEnv is a no-op kept at each call site: TestMain isolates git from the
+// user's configuration for the whole process, so a test that calls it can
+// run in parallel.
 func gitEnv(t *testing.T) {
-	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
-	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
-	for _, k := range []string{"GIT_AUTHOR_NAME", "GIT_COMMITTER_NAME"} {
-		t.Setenv(k, "acs test")
-	}
-	for _, k := range []string{"GIT_AUTHOR_EMAIL", "GIT_COMMITTER_EMAIL"} {
-		t.Setenv(k, "acs@test")
-	}
+	t.Helper()
 }
 
 func git(t *testing.T, dir string, args ...string) string {
@@ -1101,6 +1137,7 @@ func gitProject(t *testing.T) (p *Project, remote string) {
 }
 
 func TestCheckpointChainsAndPushes(t *testing.T) {
+	t.Parallel()
 	p, remote := gitProject(t)
 	ctx := context.Background()
 
@@ -1132,6 +1169,7 @@ func TestCheckpointChainsAndPushes(t *testing.T) {
 }
 
 func TestRestoreOnADifferentClone(t *testing.T) {
+	t.Parallel()
 	p, remote := gitProject(t)
 	ctx := context.Background()
 	mustCreate(t, p, "work")
@@ -1176,6 +1214,7 @@ func TestRestoreOnADifferentClone(t *testing.T) {
 }
 
 func TestInitRecordsTheActor(t *testing.T) {
+	t.Parallel()
 	abs, _ := filepath.Abs("../../examples/personal/profile.yaml")
 	cfg := Config{Name: "test", Prefix: "T", Profile: abs, Checkpoint: CheckpointOff, Fixture: true}
 	agent := func(k string) string {
@@ -1200,6 +1239,7 @@ func TestInitRecordsTheActor(t *testing.T) {
 }
 
 func TestCheckpointRefusesAShorterOrDifferentLog(t *testing.T) {
+	t.Parallel()
 	p, _ := gitProject(t)
 	ctx := context.Background()
 	mustCreate(t, p, "one")
@@ -1218,6 +1258,7 @@ func TestCheckpointRefusesAShorterOrDifferentLog(t *testing.T) {
 }
 
 func TestSecondRootWithoutALogCannotReplaceTheBoard(t *testing.T) {
+	t.Parallel()
 	p, _ := gitProject(t)
 	ctx := context.Background()
 	mustCreate(t, p, "work")
@@ -1243,6 +1284,7 @@ func TestSecondRootWithoutALogCannotReplaceTheBoard(t *testing.T) {
 }
 
 func TestRestoreKeepsCheckpointsThatWereNotPushed(t *testing.T) {
+	t.Parallel()
 	p, _ := gitProject(t)
 	ctx := context.Background()
 	mustCreate(t, p, "pushed")
@@ -1267,6 +1309,7 @@ func TestRestoreKeepsCheckpointsThatWereNotPushed(t *testing.T) {
 }
 
 func TestRestoreRefusesRefsWithDifferentHistories(t *testing.T) {
+	t.Parallel()
 	p, remote := gitProject(t)
 	ctx := context.Background()
 	if _, err := p.Checkpoint(ctx, true); err != nil {
@@ -1292,6 +1335,7 @@ func TestRestoreRefusesRefsWithDifferentHistories(t *testing.T) {
 }
 
 func TestAProfileEditThatRemovesAWorkflowIsAnErrorNotAPanic(t *testing.T) {
+	t.Parallel()
 	src, err := os.ReadFile("../../examples/personal/profile.yaml")
 	if err != nil {
 		t.Fatal(err)
@@ -1319,6 +1363,7 @@ func TestAProfileEditThatRemovesAWorkflowIsAnErrorNotAPanic(t *testing.T) {
 }
 
 func TestNextIDSkipsCustomIDs(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	mustCreate(t, p, "first")
 	if _, err := p.CreateTask(human, NewTask{ID: "T-3", Title: "custom", Type: "feature"}); err != nil {
@@ -1331,6 +1376,7 @@ func TestNextIDSkipsCustomIDs(t *testing.T) {
 }
 
 func TestFindRootPrefersTheDirectoryToTheEnvironment(t *testing.T) {
+	t.Parallel()
 	a, b := personal(t), personal(t)
 	env := func(k string) string { return map[string]string{"ACS_BOARD": a.Root}[k] }
 	if got, _ := FindRoot(b.Root, env); got != b.Root {
@@ -1342,6 +1388,7 @@ func TestFindRootPrefersTheDirectoryToTheEnvironment(t *testing.T) {
 }
 
 func TestNamesMustBeGitRefComponents(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"my.lock", "a..b", "x.", ".x", "A", "a/b"} {
 		if err := (Config{Name: name, Prefix: "P", Profile: "p.yaml"}).Validate(); err == nil {
 			t.Errorf("name %q must be refused", name)
@@ -1355,6 +1402,7 @@ func TestNamesMustBeGitRefComponents(t *testing.T) {
 }
 
 func TestDescribeShowsTheSessionOfAHumanInClaudeCode(t *testing.T) {
+	t.Parallel()
 	e, _ := eventlog.New(TypeTaskNoted, "T-1", TaskNoted{Text: "x"})
 	e.Actor, e.ActorSession = "human", "ee96f4bc-51f3"
 	if d := Describe(e); !strings.Contains(d, "human (session ee96f4bc)") {
@@ -1363,6 +1411,7 @@ func TestDescribeShowsTheSessionOfAHumanInClaudeCode(t *testing.T) {
 }
 
 func TestRejectAssumptionClosesItAndKeepsTheNote(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	if err := p.AssumeTask(developer, task.ID, "assuming A"); err != nil {
@@ -1388,6 +1437,7 @@ func TestRejectAssumptionClosesItAndKeepsTheNote(t *testing.T) {
 }
 
 func TestRejectAssumptionRefusals(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	if err := p.AssumeTask(developer, task.ID, "assuming A"); err != nil {
@@ -1412,6 +1462,7 @@ func TestRejectAssumptionRefusals(t *testing.T) {
 }
 
 func TestRejectAssumptionOnADoneTask(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress")
@@ -1432,6 +1483,7 @@ func TestRejectAssumptionOnADoneTask(t *testing.T) {
 }
 
 func TestMoveOnAnInterruptSaysHowTheTaskLeaves(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	p.spawnBackend = &fakeBackend{name: "fake", startRef: "workspace:1"}
 	blocker := mustCreate(t, p, "blocker")

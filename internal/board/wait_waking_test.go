@@ -85,6 +85,7 @@ type wakingCase struct {
 // it; [TestSessionStoppedIsWakingOnlyMidWork] and
 // [TestSessionStoppedIsQuietRightAfterAHandOver] cover it instead.
 func TestClassifyEventTable(t *testing.T) {
+	t.Parallel()
 	cases := []wakingCase{
 		{"task.moved", "new", TypeTaskMoved, TaskMoved{From: "new", To: "in-progress"}, true},
 		{"task.asked", "in-progress", TypeTaskAsked, TaskAsked{Kind: "decision", From: "in-progress", To: "awaiting-decision", Question: "which way?"}, true},
@@ -177,6 +178,7 @@ func TestClassifyEventTable(t *testing.T) {
 // table above cannot give it a task already in a chosen status, because the
 // event itself is what makes the task exist.
 func TestClassifyEventTaskCreatedIsWaking(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	after := lastSeqNow(t, p)
 	injectEvent(t, p, human.Name, TypeTaskCreated, "T-999",
@@ -194,6 +196,7 @@ func TestClassifyEventTaskCreatedIsWaking(t *testing.T) {
 // system included" clause: [Project.Poll]'s own moves, recorded as the
 // system actor, must wake a wait too.
 func TestClassifyEventTaskMovedBySystemIsWaking(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	after := lastSeqNow(t, p)
@@ -214,6 +217,7 @@ func TestClassifyEventTaskMovedBySystemIsWaking(t *testing.T) {
 // read the state as of the end of the window, not the moment the event
 // itself landed.
 func TestSessionStoppedIsWakingOnlyMidWork(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress")
@@ -240,6 +244,7 @@ func TestSessionStoppedIsWakingOnlyMidWork(t *testing.T) {
 // The move itself is not in this wait's own tail (it happened before the
 // wait's start point), isolating session.stopped's own classification.
 func TestSessionStoppedIsQuietRightAfterAHandOver(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress")
@@ -263,6 +268,7 @@ func TestSessionStoppedIsQuietRightAfterAHandOver(t *testing.T) {
 // lands inside the same window: [Project.stoppedIsWaking] is read again at
 // settle end, against the state that hand-over made.
 func TestSessionStoppedInsideTheSettleWindowReclassifiesQuiet(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress")
@@ -426,6 +432,7 @@ func (w *runningWait) result(t *testing.T) WaitResult {
 // TestStartWaitEndsItsWaitWithItsTest runs a test that returns while its wait
 // is still open, as a failed assertion does.
 func TestStartWaitEndsItsWaitWithItsTest(t *testing.T) {
+	t.Parallel()
 	p := personal(t) // outlives the subtest, so the wait cannot end for want of a log
 	var w *runningWait
 	t.Run("leaves its wait open", func(t *testing.T) {
@@ -442,6 +449,7 @@ func TestStartWaitEndsItsWaitWithItsTest(t *testing.T) {
 // case: five events landing within the settle window end the wait once,
 // with all five printed, not five separate wake-ups.
 func TestWaitSettlesABurstIntoOneBatch(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	after := lastSeqNow(t, p)
@@ -473,6 +481,7 @@ func TestWaitSettlesABurstIntoOneBatch(t *testing.T) {
 // 3's second case: Settle 0 turns settling off, so a wait ends the moment
 // it finds the first waking event, the same as before settling existed.
 func TestWaitSettleZeroEndsOnTheFirstWakingEvent(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress")
@@ -498,6 +507,7 @@ func TestWaitSettleZeroEndsOnTheFirstWakingEvent(t *testing.T) {
 // case: a pure quiet stream, with no waking event ever, still cannot
 // accumulate without limit — 50 events end the wait, printed as a match.
 func TestWaitEndsOnMaxQuietBacklogCount(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work") // "new": a note here is quiet
 	after := lastSeqNow(t, p)
@@ -525,6 +535,7 @@ func TestWaitEndsOnMaxQuietBacklogCount(t *testing.T) {
 // every read lets the test reach that age in a handful of real, fast
 // iterations instead of an actual 30-minute sleep.
 func TestWaitEndsOnMaxQuietBacklogAge(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work") // "new": a note here is quiet
 	after := lastSeqNow(t, p)
@@ -552,6 +563,7 @@ func TestWaitEndsOnMaxQuietBacklogAge(t *testing.T) {
 // the wait at once, with no settling and no waking classification at all —
 // today's behaviour, unchanged.
 func TestWaitEveryEventRestoresTheOldBehaviour(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work") // "new": a note here would be quiet under the new rules
 	after := lastSeqNow(t, p)
@@ -603,6 +615,7 @@ workflows:
 // [Project.Status] and [profile.Status.Owner], every case here would answer
 // wrongly, because "zorping" and "zorp" are not names the engine knows.
 func TestClassifyEventUsesOnlyTheMergedProfile(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "profile.yaml")
 	if err := os.WriteFile(path, []byte(genericProfile), 0o644); err != nil {
 		t.Fatal(err)

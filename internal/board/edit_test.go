@@ -9,6 +9,7 @@ import (
 )
 
 func TestEditChangesTitleBodyAndBlockers(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	blocker := mustCreate(t, p, "the blocker")
 	task := mustCreate(t, p, "work")
@@ -45,6 +46,7 @@ func TestEditChangesTitleBodyAndBlockers(t *testing.T) {
 }
 
 func TestEditAddAndRemoveBlocker(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	a := mustCreate(t, p, "a")
 	b := mustCreate(t, p, "b")
@@ -87,6 +89,7 @@ func lastEdit(t *testing.T, task *Task) TaskEdited {
 }
 
 func TestEditRefusesADoneTaskInEveryField(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	other := mustCreate(t, p, "other")
 	task := mustCreate(t, p, "work")
@@ -110,6 +113,7 @@ func TestEditRefusesADoneTaskInEveryField(t *testing.T) {
 }
 
 func TestEditAnyActorInAnyStatusRecordsOverrideWhenNotOwner(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	architect := Actor{Name: "architect"}
 	blocker := mustCreate(t, p, "blocker")
@@ -173,6 +177,7 @@ func TestEditAnyActorInAnyStatusRecordsOverrideWhenNotOwner(t *testing.T) {
 }
 
 func TestEditBlockersValidateExistenceSelfAndCycle(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	a := mustCreate(t, p, "a")
 	b := mustCreate(t, p, "b")
@@ -196,6 +201,7 @@ func TestEditBlockersValidateExistenceSelfAndCycle(t *testing.T) {
 }
 
 func TestEditRequiresAtLeastOneFieldAndAnActualChange(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 
@@ -213,6 +219,7 @@ func TestEditRequiresAtLeastOneFieldAndAnActualChange(t *testing.T) {
 }
 
 func TestEditAfterApprovalMakesItStale(t *testing.T) {
+	t.Parallel()
 	p := approvalProject(t)
 	task := mustCreate(t, p, "work")
 
@@ -245,6 +252,7 @@ func TestEditAfterApprovalMakesItStale(t *testing.T) {
 }
 
 func TestDescribeShowsWhichFieldsAnEditChanged(t *testing.T) {
+	t.Parallel()
 	e, _ := eventlog.New(TypeTaskEdited, "T-1", TaskEdited{
 		Title:     &TaskEditText{From: "old", To: "new"},
 		BlockedBy: &TaskEditBlockedBy{To: []string{"T-2"}},
@@ -261,6 +269,7 @@ func TestDescribeShowsWhichFieldsAnEditChanged(t *testing.T) {
 }
 
 func TestDescribeFullPrintsTheOldAndNewValues(t *testing.T) {
+	t.Parallel()
 	e, _ := eventlog.New(TypeTaskEdited, "T-1", TaskEdited{
 		Title:     &TaskEditText{From: "old title", To: "new title"},
 		Body:      &TaskEditText{From: "old body", To: "new body"},
@@ -276,6 +285,7 @@ func TestDescribeFullPrintsTheOldAndNewValues(t *testing.T) {
 }
 
 func TestCreateRefusesASelfBlock(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	if _, err := p.CreateTask(human, NewTask{ID: "T-9", Title: "x", Type: "feature", BlockedBy: []string{"T-9"}}); err == nil ||
 		!strings.Contains(err.Error(), "a task cannot block on itself") {

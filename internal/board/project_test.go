@@ -11,6 +11,7 @@ import (
 // group option wins, and an explicit empty string turns grouping off. A
 // different backend's own options never apply.
 func TestConfigGroupName(t *testing.T) {
+	t.Parallel()
 	c := Config{Name: "acs"}
 	if got := c.GroupName("cmux"); got != "acs" {
 		t.Errorf("GroupName with no backends section = %q, want the project name", got)
@@ -48,6 +49,7 @@ func TestExpandHome(t *testing.T) {
 }
 
 func TestExpandHomeRefusesAnotherUsersHome(t *testing.T) {
+	t.Parallel()
 	if _, err := expandHome("~user/x"); err == nil {
 		t.Error("expandHome(\"~user/x\") must be refused")
 	}
@@ -112,6 +114,7 @@ func TestLoadExpandsHomeInRepoPaths(t *testing.T) {
 // [RepoConfig.Workdir] has no fallback the way the project's own does
 // (ACS-103).
 func TestConfigValidateRefusesARepoWithNoWorkdir(t *testing.T) {
+	t.Parallel()
 	c := Config{Name: "test", Prefix: "T", Profile: "profile.yaml", Repos: map[string]RepoConfig{"other": {}}}
 	err := c.Validate()
 	if err == nil {
@@ -127,6 +130,7 @@ func TestConfigValidateRefusesARepoWithNoWorkdir(t *testing.T) {
 // one emoji is valid, and anything else — plain text, more than one
 // emoji — is refused.
 func TestConfigValidateChecksEmoji(t *testing.T) {
+	t.Parallel()
 	base := Config{Name: "test", Prefix: "T", Profile: "profile.yaml"}
 
 	base.Emoji = ""

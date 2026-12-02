@@ -20,8 +20,10 @@ install:
 # test runs the unit tests and the end-to-end scenarios.
 test: test-unit test-e2e
 
+# test-unit gives each package two minutes: a package that hangs or runs
+# too long fails with its name and does not hold a push for the default ten.
 test-unit:
-	go test ./...
+	go test -timeout 2m ./...
 
 E2E_STAMP := e2e/node_modules/.setup
 

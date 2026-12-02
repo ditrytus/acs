@@ -75,6 +75,7 @@ func actionProject(t *testing.T) (p *Project, repo string) {
 }
 
 func TestActionsMakeTheBranchAndTheWorktree(t *testing.T) {
+	t.Parallel()
 	p, repo := actionProject(t)
 	task := mustCreate(t, p, "write the parser")
 
@@ -158,6 +159,7 @@ func TestActionsMakeTheBranchAndTheWorktree(t *testing.T) {
 }
 
 func TestActionFailureRefusesTheMoveAndRecordsTheError(t *testing.T) {
+	t.Parallel()
 	gitEnv(t)
 	workdir := t.TempDir()
 	git(t, workdir, "init", "-q", "-b", "main") // no origin remote
@@ -211,6 +213,7 @@ func TestActionFailureRefusesTheMoveAndRecordsTheError(t *testing.T) {
 }
 
 func TestActionsDoNotHoldTheLogLockWhileTheyRun(t *testing.T) {
+	t.Parallel()
 	p, _ := actionProject(t)
 	p.actionDelay = 300 * time.Millisecond
 	task := mustCreate(t, p, "work")
@@ -238,6 +241,7 @@ func TestActionsDoNotHoldTheLogLockWhileTheyRun(t *testing.T) {
 }
 
 func TestActionsRefuseIfTheStatusChangesWhileTheyRun(t *testing.T) {
+	t.Parallel()
 	p, _ := actionProject(t)
 	p.actionDelay = 300 * time.Millisecond
 	task := mustCreate(t, p, "work")
@@ -276,6 +280,7 @@ func TestActionsRefuseIfTheStatusChangesWhileTheyRun(t *testing.T) {
 }
 
 func TestWorktreeCreateNeedsABranch(t *testing.T) {
+	t.Parallel()
 	p, _ := actionProject(t)
 	task := &Task{ID: "T-9", Title: "orphan"}
 
@@ -301,6 +306,7 @@ func remoteBranch(t *testing.T, repo, name string) {
 }
 
 func TestWorktreeCreateChecksOutTheBranchLinkAndRemoveDeletesOnlyTheLocalCopy(t *testing.T) {
+	t.Parallel()
 	p, repo := actionProject(t)
 	remoteBranch(t, repo, "feature/theirs")
 	task := &Task{ID: "T-9", Title: "review", Links: map[string]string{"branch": "feature/theirs"}}
@@ -329,6 +335,7 @@ func TestWorktreeCreateChecksOutTheBranchLinkAndRemoveDeletesOnlyTheLocalCopy(t 
 }
 
 func TestWorktreeRemoveRefusesALinkedBranchWithALocalCommit(t *testing.T) {
+	t.Parallel()
 	p, repo := actionProject(t)
 	remoteBranch(t, repo, "feature/theirs")
 	task := &Task{ID: "T-9", Title: "review", Links: map[string]string{"branch": "feature/theirs"}}
@@ -350,6 +357,7 @@ func TestWorktreeRemoveRefusesALinkedBranchWithALocalCommit(t *testing.T) {
 }
 
 func TestWorktreeCreateFollowsAForcePushedBranchLink(t *testing.T) {
+	t.Parallel()
 	p, repo := actionProject(t)
 	remoteBranch(t, repo, "feature/theirs")
 	git(t, repo, "fetch", "-q", "origin")
@@ -372,6 +380,7 @@ func TestWorktreeCreateFollowsAForcePushedBranchLink(t *testing.T) {
 }
 
 func TestWorktreeCreateRefusesABranchLinkThatIsNotOnOrigin(t *testing.T) {
+	t.Parallel()
 	p, _ := actionProject(t)
 	task := &Task{ID: "T-9", Title: "lost", Links: map[string]string{"branch": "feature/nowhere"}}
 
@@ -382,6 +391,7 @@ func TestWorktreeCreateRefusesABranchLinkThatIsNotOnOrigin(t *testing.T) {
 }
 
 func TestWorktreeCreateUsesTheTaskBranchOverTheBranchLink(t *testing.T) {
+	t.Parallel()
 	p, _ := actionProject(t)
 	task := startedTask(t, p)
 	other := &Task{ID: task.ID, Title: task.Title, Links: map[string]string{"branch": "feature/theirs"}}
@@ -411,6 +421,7 @@ func startedTask(t *testing.T, p *Project) *Task {
 }
 
 func TestWorktreeRemoveRemovesACleanPushedWorktreeAndBranch(t *testing.T) {
+	t.Parallel()
 	p, repo := actionProject(t)
 	task := startedTask(t, p)
 	git(t, repo, "push", "-u", "-q", "origin", task.Branch)
@@ -445,6 +456,7 @@ func TestWorktreeRemoveRemovesACleanPushedWorktreeAndBranch(t *testing.T) {
 }
 
 func TestWorktreeRemoveRefusesADirtyWorktree(t *testing.T) {
+	t.Parallel()
 	p, repo := actionProject(t)
 	task := startedTask(t, p)
 	git(t, repo, "push", "-u", "-q", "origin", task.Branch)
@@ -464,6 +476,7 @@ func TestWorktreeRemoveRefusesADirtyWorktree(t *testing.T) {
 }
 
 func TestWorktreeRemoveRemovesAnUnpushedBranchWithNoOwnCommits(t *testing.T) {
+	t.Parallel()
 	p, repo := actionProject(t)
 	task := startedTask(t, p)
 
@@ -480,6 +493,7 @@ func TestWorktreeRemoveRemovesAnUnpushedBranchWithNoOwnCommits(t *testing.T) {
 }
 
 func TestWorktreeRemoveRefusesAnUnpushedBranchWithOwnCommits(t *testing.T) {
+	t.Parallel()
 	p, _ := actionProject(t)
 	task := startedTask(t, p)
 	if err := os.WriteFile(filepath.Join(task.Workdir, "g"), []byte("y"), 0o644); err != nil {
@@ -495,6 +509,7 @@ func TestWorktreeRemoveRefusesAnUnpushedBranchWithOwnCommits(t *testing.T) {
 }
 
 func TestCheckDirFallsBackWhenWorkdirIsGone(t *testing.T) {
+	t.Parallel()
 	p, _ := actionProject(t)
 	task := startedTask(t, p)
 	if err := os.RemoveAll(task.Workdir); err != nil {
@@ -510,6 +525,7 @@ func TestCheckDirFallsBackWhenWorkdirIsGone(t *testing.T) {
 }
 
 func TestWorktreeRemoveRefusesUnpushedCommits(t *testing.T) {
+	t.Parallel()
 	p, repo := actionProject(t)
 	task := startedTask(t, p)
 	git(t, repo, "push", "-u", "-q", "origin", task.Branch)
@@ -525,6 +541,7 @@ func TestWorktreeRemoveRefusesUnpushedCommits(t *testing.T) {
 }
 
 func TestWorktreeRemovePassesWithNoWorkdir(t *testing.T) {
+	t.Parallel()
 	p, _ := actionProject(t)
 	ran, extra, err := p.worktreeRemove(Actor{}, &Task{ID: "T-9"})
 	if err != nil || extra != nil || ran != (ActionRan{}) {
@@ -533,6 +550,7 @@ func TestWorktreeRemovePassesWithNoWorkdir(t *testing.T) {
 }
 
 func TestWorktreeRemoveThroughMoveTaskClearsWorkdirAndBranch(t *testing.T) {
+	t.Parallel()
 	p, repo := actionProject(t)
 	task := startedTask(t, p)
 	git(t, repo, "push", "-u", "-q", "origin", task.Branch)
@@ -583,6 +601,7 @@ func recordTestSession(t *testing.T, p *Project, taskID, agent, name, backend, r
 }
 
 func TestAgentsCloseClosesEachSessionExceptTheCallers(t *testing.T) {
+	t.Parallel()
 	p := closeProject(t)
 	task := mustCreate(t, p, "work")
 	recordTestSession(t, p, task.ID, "developer", "n-dev", "fake", "ref-dev")
@@ -638,6 +657,7 @@ func TestAgentsCloseClosesEachSessionExceptTheCallers(t *testing.T) {
 }
 
 func TestAgentsCloseRecordsGoneAndCannotClose(t *testing.T) {
+	t.Parallel()
 	p := closeProject(t)
 	task := mustCreate(t, p, "work")
 	recordTestSession(t, p, task.ID, "developer", "n1", "fake-gone", "ref-gone")
@@ -700,6 +720,7 @@ func TestAgentsCloseRecordsGoneAndCannotClose(t *testing.T) {
 }
 
 func TestAgentsCloseSkipsAlreadyClosedSessions(t *testing.T) {
+	t.Parallel()
 	p := closeProject(t)
 	fb := &fakeBackend{name: "fake", closeResult: CloseClosed}
 	p.backendByName = func(string) (Backend, error) { return fb, nil }
@@ -727,6 +748,7 @@ func TestAgentsCloseSkipsAlreadyClosedSessions(t *testing.T) {
 }
 
 func TestAgentsCloseRefusesOnABackendFailure(t *testing.T) {
+	t.Parallel()
 	p := closeProject(t)
 	task := mustCreate(t, p, "work")
 	recordTestSession(t, p, task.ID, "developer", "n1", "fake", "ref-dev")
@@ -750,6 +772,7 @@ func TestAgentsCloseRefusesOnABackendFailure(t *testing.T) {
 }
 
 func TestSlugify(t *testing.T) {
+	t.Parallel()
 	cases := []struct{ title, want string }{
 		{"Write the parser", "write-the-parser"},
 		{"Fix bug #123: NPE in the parser!!!", "fix-bug-123-npe-in-the-parser"},
@@ -770,6 +793,7 @@ func TestSlugify(t *testing.T) {
 }
 
 func TestCheckOnALaterTransitionRunsInTheTasksWorkdir(t *testing.T) {
+	t.Parallel()
 	p, _ := actionProject(t)
 	task := mustCreate(t, p, "work")
 	moved, err := p.MoveTask(coordinator, Move{ID: task.ID, To: "started"})
@@ -786,6 +810,7 @@ func TestCheckOnALaterTransitionRunsInTheTasksWorkdir(t *testing.T) {
 }
 
 func TestDescribeShowsAnActionRun(t *testing.T) {
+	t.Parallel()
 	e, _ := eventlog.New(TypeActionRan, "T-1", ActionRan{Action: "branch.create", Pass: true, Duration: "1.2s", Branch: "t-1-work"})
 	e.Actor = "coordinator"
 	if d := Describe(e); !strings.Contains(d, "ran action on **T-1**: `branch.create` passed (1.2s)") {
@@ -800,6 +825,7 @@ func TestDescribeShowsAnActionRun(t *testing.T) {
 }
 
 func TestOptionsShowActionsAsInfoNotBlocked(t *testing.T) {
+	t.Parallel()
 	p, _ := actionProject(t)
 	task := mustCreate(t, p, "work")
 	s, err := p.State()
@@ -834,6 +860,7 @@ func commitFile(t *testing.T, dir, name string) {
 }
 
 func TestWorktreeRemovePassesATipThatOriginHeldBeforeItRewroteTheBranch(t *testing.T) {
+	t.Parallel()
 	p, repo := actionProject(t)
 	task := startedTask(t, p)
 	commitFile(t, task.Workdir, "a")
@@ -858,6 +885,7 @@ func TestWorktreeRemovePassesATipThatOriginHeldBeforeItRewroteTheBranch(t *testi
 }
 
 func TestWorktreeRemovePassesATipOnOriginsDefaultBranch(t *testing.T) {
+	t.Parallel()
 	p, repo := actionProject(t)
 	task := startedTask(t, p)
 	commitFile(t, task.Workdir, "a")
@@ -877,6 +905,7 @@ func TestWorktreeRemovePassesATipOnOriginsDefaultBranch(t *testing.T) {
 }
 
 func TestWorktreeRemoveRefusesATipOriginNeverSaw(t *testing.T) {
+	t.Parallel()
 	p, repo := actionProject(t)
 	task := startedTask(t, p)
 	commitFile(t, task.Workdir, "a")
@@ -890,6 +919,7 @@ func TestWorktreeRemoveRefusesATipOriginNeverSaw(t *testing.T) {
 }
 
 func TestAForcedMoveRecordsItsActionBeforeTheMove(t *testing.T) {
+	t.Parallel()
 	p, _ := actionProject(t)
 	task := mustCreate(t, p, "write the parser")
 

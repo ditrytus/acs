@@ -12,6 +12,7 @@ import (
 // a piece of free text over 200 characters is cut to 200, with a pointer
 // at the task to read the rest; [Describe] itself is unaffected.
 func TestDescribeWaitCutsFreeTextAtTheDefaultLength(t *testing.T) {
+	t.Parallel()
 	text := strings.Repeat("x", 250)
 	e, _ := eventlog.New(TypeTaskNoted, "T-1", TaskNoted{Text: text})
 	e.Actor = "developer"
@@ -34,6 +35,7 @@ func TestDescribeWaitCutsFreeTextAtTheDefaultLength(t *testing.T) {
 // TestDescribeWaitDoesNotCutShortFreeText checks that DescribeWait leaves
 // text at or under the cut length untouched, with no pointer appended.
 func TestDescribeWaitDoesNotCutShortFreeText(t *testing.T) {
+	t.Parallel()
 	text := strings.Repeat("x", 200)
 	e, _ := eventlog.New(TypeTaskNoted, "T-1", TaskNoted{Text: text})
 	e.Actor = "developer"
@@ -51,6 +53,7 @@ func TestDescribeWaitDoesNotCutShortFreeText(t *testing.T) {
 // checks the three event types that a caller acts on directly: their free
 // text is cut at 500, not 200.
 func TestDescribeWaitKeepsTheExtendedLengthForTaskAskedSessionStoppedAndSessionWaiting(t *testing.T) {
+	t.Parallel()
 	short := strings.Repeat("x", 300)
 	long := strings.Repeat("x", 600)
 
@@ -83,6 +86,7 @@ func TestDescribeWaitKeepsTheExtendedLengthForTaskAskedSessionStoppedAndSessionW
 // prints only which fields changed, never the old or the new value, no
 // matter how long the value is.
 func TestDescribeWaitNeverPrintsATaskEditedValue(t *testing.T) {
+	t.Parallel()
 	e, _ := eventlog.New(TypeTaskEdited, "T-1", TaskEdited{Body: &TaskEditText{From: strings.Repeat("a", 900), To: strings.Repeat("b", 900)}})
 	e.Actor = "developer"
 
@@ -99,6 +103,7 @@ func TestDescribeWaitNeverPrintsATaskEditedValue(t *testing.T) {
 // task's body never prints, in the short output or in full: [Describe] and
 // [DescribeWait] have never read TaskCreated.Body.
 func TestDescribeWaitPrintsOnlyTheTitleOfACreatedTask(t *testing.T) {
+	t.Parallel()
 	body := strings.Repeat("b", 900)
 	e, _ := eventlog.New(TypeTaskCreated, "T-1", TaskCreated{ID: "T-1", Title: "work", Body: body})
 	e.Actor = "developer"

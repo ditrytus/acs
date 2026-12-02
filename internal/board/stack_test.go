@@ -98,6 +98,7 @@ func wantErr(t *testing.T, err error, want string) {
 }
 
 func TestStackedOnIsValidatedOnCreateAndEdit(t *testing.T) {
+	t.Parallel()
 	p, _ := stackProject(t)
 	a := mustCreate(t, p, "a")
 	b := mustStack(t, p, "b", a.ID)
@@ -152,6 +153,7 @@ func TestStackedOnIsValidatedOnCreateAndEdit(t *testing.T) {
 }
 
 func TestStackedOnBranchedHoldsTheStartAndBranchStartsFromTheBase(t *testing.T) {
+	t.Parallel()
 	p, repo := stackProject(t)
 	a := mustCreate(t, p, "a")
 	b := mustStack(t, p, "b", a.ID)
@@ -210,6 +212,7 @@ func TestStackedOnBranchedHoldsTheStartAndBranchStartsFromTheBase(t *testing.T) 
 }
 
 func TestStackedOnDoneHoldsTheMoveIntoDoneAndTheBaseEndsWithANote(t *testing.T) {
+	t.Parallel()
 	p, _ := stackProject(t)
 	a := mustCreate(t, p, "a")
 	b := mustStack(t, p, "b", a.ID)
@@ -236,6 +239,7 @@ func TestStackedOnDoneHoldsTheMoveIntoDoneAndTheBaseEndsWithANote(t *testing.T) 
 }
 
 func TestStackedOnDoneHoldsATriggeredMove(t *testing.T) {
+	t.Parallel()
 	p, _ := stackProject(t)
 	a := mustCreate(t, p, "a")
 	b := mustStack(t, p, "b", a.ID)
@@ -275,6 +279,7 @@ func TestStackedOnDoneHoldsATriggeredMove(t *testing.T) {
 }
 
 func TestStackVariablesReachACheck(t *testing.T) {
+	t.Parallel()
 	p, _ := stackProject(t)
 	a := mustCreate(t, p, "a")
 	b := mustStack(t, p, "b", a.ID)
@@ -305,6 +310,7 @@ func branchCreateNote(t *testing.T, p *Project, id string) string {
 }
 
 func TestBranchCreateWalksTheStackPastBasesWhoseBranchIsGone(t *testing.T) {
+	t.Parallel()
 	p, repo := stackProject(t)
 	a := mustCreate(t, p, "a")
 	b := mustStack(t, p, "b", a.ID)
@@ -338,6 +344,7 @@ func TestBranchCreateWalksTheStackPastBasesWhoseBranchIsGone(t *testing.T) {
 }
 
 func TestStackedOnBranchFollowsARestack(t *testing.T) {
+	t.Parallel()
 	p, _ := stackProject(t)
 	a := mustCreate(t, p, "a")
 	b := mustCreate(t, p, "b")
@@ -374,6 +381,7 @@ func TestStackedOnBranchFollowsARestack(t *testing.T) {
 }
 
 func TestWorktreeRemoveClearsBranchFrom(t *testing.T) {
+	t.Parallel()
 	task := &Task{Branch: "b", BranchFrom: "a"}
 	applyActionResult(task, ActionRan{ClearBranch: true})
 	if task.Branch != "" || task.BranchFrom != "" {
@@ -382,6 +390,7 @@ func TestWorktreeRemoveClearsBranchFrom(t *testing.T) {
 }
 
 func TestBranchCreateFallsBackToTheDefaultBranchWhenNoBaseBranchExists(t *testing.T) {
+	t.Parallel()
 	p, repo := stackProject(t)
 	a := mustCreate(t, p, "a")
 	b := mustStack(t, p, "b", a.ID)
@@ -401,6 +410,7 @@ func TestBranchCreateFallsBackToTheDefaultBranchWhenNoBaseBranchExists(t *testin
 }
 
 func TestStackedOnBranchedPassesForADoneBaseWithNoBranch(t *testing.T) {
+	t.Parallel()
 	p, _ := stackProject(t)
 	task := &Task{ID: "T-2", StackedOn: "T-1"}
 	for _, tc := range []struct {
@@ -419,6 +429,7 @@ func TestStackedOnBranchedPassesForADoneBaseWithNoBranch(t *testing.T) {
 }
 
 func TestBranchCreateKeepsTheRemoteRefOfATaskThatIsNotDone(t *testing.T) {
+	t.Parallel()
 	p, repo := stackProject(t)
 	open := mustCreate(t, p, "open")
 	closed := mustCreate(t, p, "closed")
@@ -450,6 +461,7 @@ func TestBranchCreateKeepsTheRemoteRefOfATaskThatIsNotDone(t *testing.T) {
 }
 
 func TestBranchCreateStartsAStackedTaskFromTheLocalBranchWhenTheKeptRefIsStale(t *testing.T) {
+	t.Parallel()
 	p, repo := stackProject(t)
 	base := mustCreate(t, p, "base")
 	mustMove(t, p, coordinator, base.ID, "working")

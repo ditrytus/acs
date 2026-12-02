@@ -33,7 +33,6 @@ workflows:
 
 func keptStateProject(t *testing.T) *Project {
 	t.Helper()
-	t.Setenv("ACS_BACKEND", "none")
 	dir := t.TempDir()
 	path := filepath.Join(dir, "profile.yaml")
 	if err := os.WriteFile(path, []byte(keptStateProfileYAML), 0o644); err != nil {
@@ -61,6 +60,7 @@ func keptStateProject(t *testing.T) *Project {
 // state with the appended events applied equals a fold of the whole log, so
 // a render of it gives the same board.
 func TestTheStateAWriteKeepsIsTheFoldOfTheLog(t *testing.T) {
+	t.Parallel()
 	p := keptStateProject(t)
 	human, coordinator := Actor{Name: "human"}, Actor{Name: "coordinator"}
 	developer, reviewer := Actor{Name: "developer"}, Actor{Name: "reviewer"}
@@ -134,6 +134,7 @@ func TestTheStateAWriteKeepsIsTheFoldOfTheLog(t *testing.T) {
 }
 
 func TestAKeptStateIsReadAgainAfterAnotherProcessWrites(t *testing.T) {
+	// Not parallel: it counts log decodes in the process-wide eventlog counter.
 	p := keptStateProject(t)
 	_, err := p.CreateTask(Actor{Name: "human"}, NewTask{Title: "work", Type: "feature"})
 	if err != nil {
@@ -167,6 +168,7 @@ func TestAKeptStateIsReadAgainAfterAnotherProcessWrites(t *testing.T) {
 // of a move, which see what the earlier ones did, do it on a copy: a later
 // read of the same command must not get a session closed twice.
 func TestAMoveDoesNotChangeAStateThatTheProjectHandedOut(t *testing.T) {
+	t.Parallel()
 	p := keptStateProject(t)
 	_, err := p.CreateTask(Actor{Name: "human"}, NewTask{Title: "work", Type: "feature"})
 	if err != nil {
