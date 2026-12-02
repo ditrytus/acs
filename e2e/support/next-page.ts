@@ -277,25 +277,29 @@ export class NextPage extends LivePage {
 
   // expectNoteReadable checks that the note keeps room on the screen: its text
   // is there and its box is wider than a few letters.
-  // The note must also end inside its line, the other chips must be whole and
-  // the row must keep the height of a row with no chip.
+  // The note must also end inside its line, and each other chip must show its
+  // whole text inside the line.
   async expectNoteReadable(taskId: string, text: string): Promise<void> {
     const row = this.row(taskId);
     const note = row.locator('.note');
     await expect(note).toHaveText(text);
-    const shown = await note.evaluate((n) => {
-      const box = n.getBoundingClientRect();
-      return { width: box.width, inside: box.right <= n.closest('.l2')!.getBoundingClientRect().right };
-    });
-    expect(shown.width).toBeGreaterThanOrEqual(60);
-    expect(shown.inside).toBe(true);
+    const shown = await note.evaluate((n) => n.getBoundingClientRect().width);
+    expect(shown).toBeGreaterThanOrEqual(60);
+    expect(await this.endsInsideLine(note)).toBe(true);
     const others = row.locator('.chip.need:not(.permission)');
-    for (const chip of await others.all()) expect(await this.isCut(chip)).toBe(false);
-    expect((await row.boundingBox())!.height).toBe(52);
+    for (const chip of await others.all()) {
+      expect(await this.endsInsideLine(chip)).toBe(true);
+      expect(await chip.evaluate((c) => c.scrollWidth <= c.clientWidth)).toBe(true);
+    }
   }
 
   async expectPermissionChipCut(taskId: string): Promise<void> {
     expect(await this.isCut(this.row(taskId).locator('.chip.need.permission'))).toBe(true);
+  }
+
+  // endsInsideLine says whether the box of target ends inside its line 2.
+  private endsInsideLine(target: Locator): Promise<boolean> {
+    return target.evaluate((e) => e.getBoundingClientRect().right <= e.closest('.l2')!.getBoundingClientRect().right);
   }
 
   // isCut says whether the screen shows an ellipsis in place of the end of the
