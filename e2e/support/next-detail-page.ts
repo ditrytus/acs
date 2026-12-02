@@ -151,6 +151,19 @@ export class NextDetailPage {
     await expect.poll(() => this.openAsked).toEqual([{ path: `/api/tasks/${taskId}/open`, body: { kind } }]);
   }
 
+  // chooseFolderAction presses the action beside the working folder that
+  // label names: "Open in terminal" is the terminal, the other is the file
+  // manager.
+  async chooseFolderAction(label: string): Promise<void> {
+    const way = label === 'Open in terminal' ? 'terminal' : 'files';
+    await this.detail.locator(`.d-links [data-folder="${way}"]`).click();
+  }
+
+  async expectNoFolderAction(): Promise<void> {
+    await expect(this.detail.locator('.d-links')).toBeVisible();
+    await expect(this.detail.locator('[data-folder]')).toHaveCount(0);
+  }
+
   async expectOwnerSession(agent: string): Promise<void> {
     await expect(this.head.locator('.d-owner')).toContainText(agent);
   }

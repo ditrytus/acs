@@ -46,7 +46,7 @@ On the selected row, `m` opens the box of the first move, `n` the note box, `f` 
 
 A click on the title of a row, or `Enter` on the selected row, opens the detail of that task beside the list. A click elsewhere on a row only selects it. The ✕ or `Escape` closes the detail. Drag its left edge for the width; a double click on the edge puts the default width back. The browser keeps the width, and the address keeps the open task (`/next/#task=T-1&tab=task`), so a reload opens it again. For an address with a task that is not on the board, the page shows one line that says so, and no detail.
 
-The detail shows the status, the session, the moves with the boxes of the row, the links and the session windows. Its one tab, Task, shows the sessions, the "For the human" part of the body, the rest of the body under "Written for agents" (closed until you open it), and the facts of the task. If the page cannot read the task, the tab says so, and the page tries again.
+The detail shows the status, the session, the moves with the boxes of the row, the links, the working folder and the session windows. Beside the working folder it has two actions, "Open in Finder" ("Open folder" on a system that is not macOS) and "Open in terminal"; the row's menu has the same two. A refusal shows as the other refusals of the page do. An action is off when `openable_workdir` does not list its way. Its one tab, Task, shows the sessions, the "For the human" part of the body, the rest of the body under "Written for agents" (closed until you open it), and the facts of the task. If the page cannot read the task, the tab says so, and the page tries again.
 
 ### What waits for you
 
@@ -199,6 +199,13 @@ A file link is a `file://` URL of an absolute path on this machine (no host, or 
 An unknown task gives status 404. These give status 409 with `{"error": "..."}`: the task has no link of that kind, the link is not a file link, the file does not exist, or the path is not a file and not a folder. A body that is not correct JSON gives status 400. If the opener itself fails, the status is 500 and the error has its words. The server waits 5 seconds for the opener; one that still runs then counts as a success.
 
 The system decides what "open" does for each file type. For some types, for example an application bundle, it runs the file.
+
+The body has a second form: `{"workdir": "files"}` or `{"workdir": "terminal"}`. It opens the task's working folder (`workdir` in `acs show`), the one that the board records.
+
+- `files` opens the folder with the system's default application, as for a link.
+- `terminal` opens a plain terminal at the folder and brings it to the front. With cmux, this is a new workspace named `ID folder`, with no command. Without cmux the server uses the Terminal application on macOS. On another system the server refuses and says that it knows no terminal.
+
+A terminal that opens this way is not a session: the server writes no event and no session record, and nothing on the board counts it. This form refuses a body that has a `path` or a `kind` (status 400), as it does a `workdir` that is neither `files` nor `terminal`. A task with no working folder gives status 409, and so does a folder that does not exist (`the folder does not exist: PATH`) or a path that is not a folder. `GET /api/tasks` and `GET /api/tasks/{id}` carry `openable_workdir`, the ways that the server can open the folder now (`files`, `terminal`); it is missing for a task with no working folder. It does not say that the folder exists.
 
 ### `GET /`
 

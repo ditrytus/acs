@@ -75,6 +75,10 @@
     ],
     "open_assumptions": 1,
     "column": "review",
+    "openable_workdir": [
+      "files",
+      "terminal"
+    ],
     "moves": [
       {
         "name": "accept",

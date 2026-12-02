@@ -66,6 +66,10 @@
     }
   ],
   "body": "Implement the LL(1) parser.\n\nSee the design doc.",
+  "openable_workdir": [
+    "files",
+    "terminal"
+  ],
   "body_html": "\u003cp\u003eImplement the LL(1) parser.\u003c/p\u003e\n\u003cp\u003eSee the design doc.\u003c/p\u003e\n",
   "last_note_html": "\u003cp\u003eworking on the tokenizer\u003c/p\u003e\n",
   "history": [

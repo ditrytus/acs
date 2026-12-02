@@ -590,6 +590,17 @@ export class NextPage extends LivePage {
     for (const link of links) await expect(groups.nth(1).locator(`[data-link="${link}"]`)).toBeVisible();
   }
 
+  // chooseMenuFolderAction presses the item of the open row menu that opens
+  // the working folder the way that label names.
+  async chooseMenuFolderAction(label: string): Promise<void> {
+    const way = label === 'Open in terminal' ? 'terminal' : 'files';
+    await this.page.locator(`.act-menu [data-folder="${way}"]`).click();
+  }
+
+  async expectNotice(text: string): Promise<void> {
+    await expect(this.page.locator('.act-notice')).toHaveText(text);
+  }
+
   async expectNoWindowButton(taskId: string): Promise<void> {
     await expect(this.actions(taskId)).toBeVisible();
     await expect(this.actions(taskId).locator('[data-act="window"]')).toHaveCount(0);

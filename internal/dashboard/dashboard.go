@@ -47,6 +47,12 @@ type Server struct {
 	// open is [openWithSystem] by default; a test replaces it, so that no
 	// test opens a window.
 	open func(path string) error
+
+	// openTerminal is [Server.defaultOpenTerminal] by default, and
+	// canOpenTerminal is [Server.canOpenTerminal]; a test replaces them, so
+	// that no test opens a terminal.
+	openTerminal    func(ctx context.Context, name, dir string) error
+	canOpenTerminal func() bool
 }
 
 // New returns a dashboard for p, listening on 127.0.0.1:port. Port 0 asks
@@ -76,6 +82,7 @@ func newServer(p *board.Project, ln net.Listener) (*Server, error) {
 		started:  time.Now(),
 		open:     openWithSystem,
 	}
+	s.openTerminal, s.canOpenTerminal = s.defaultOpenTerminal, s.defaultCanOpenTerminal
 	s.changes.reader.Mark = h.markGone
 	s.focus = func(ctx context.Context, t *board.Task, agent string) error {
 		return h.project().Focus(ctx, t, agent)
