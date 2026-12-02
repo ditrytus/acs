@@ -94,6 +94,12 @@ Feature: A status with instance new gets a fresh session on every entry
     And the session asks who it is
     Then the answer names the developer and "Busy", and says that they come from the session's record
 
+  Scenario: a restored session runs the first command of its prompt and gets its task
+    Given a task "Busy" in in-development with a developer session
+    When the session is restored without its variables, in the task's worktree
+    And the session runs the first command of its prompt
+    Then the answer is the task "Busy"
+
   Scenario: a harness session that the board does not know is never the human
     Given a task "Busy" in in-development
     When a harness session with no record and no variables writes a note on "Busy"

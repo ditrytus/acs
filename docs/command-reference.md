@@ -175,8 +175,11 @@ command prints `no limits` (with `-o json`, an empty list) and exits 0.
 ## `acs show`
 
 ```
-acs show ID [-o text|yaml|json] [--history-full] [--sections LIST] [--color auto|always|never]
+acs show [ID] [-o text|yaml|json] [--history-full] [--sections LIST] [--color auto|always|never]
 ```
+
+With no ID, `acs show` shows the task in `ACS_TASK`, or else the task of
+the session's record. With neither, it fails with the usage line.
 
 Shows one task, and the transitions the caller can do from it now, with
 the reason beside each one that is blocked. `-o` (or `--output`) defaults

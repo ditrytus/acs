@@ -5,6 +5,7 @@ import { readdir, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Given, When, Then } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
+import { repoRoot } from '../support/paths.ts';
 import { processesOf } from '../support/processes.ts';
 import { writeRecorder } from '../support/scripts.ts';
 
@@ -239,6 +240,19 @@ When('the session writes a note on {string}', async ({ world }, title: string) =
 
 When('the session asks who it is', async ({ world }) => {
   world.noted.set('outcome', JSON.stringify(await world.project.acsRestored('developer', world.current, 'whoami')));
+});
+
+When('the session runs the first command of its prompt', async ({ world }) => {
+  const prompt = await readFile(join(repoRoot, 'internal', 'profile', 'root', 'base', 'task-agent.md'), 'utf8');
+  const command = prompt.match(/Run `(acs [^`]+)` at the start/)?.[1];
+  expect(command, 'the base prompt names a first command').toBeTruthy();
+  world.noted.set('outcome', JSON.stringify(await world.project.acsRestored('developer', world.current, ...command!.split(' ').slice(1))));
+});
+
+Then('the answer is the task {string}', async ({ world }, title: string) => {
+  const outcome = JSON.parse(world.noted.get('outcome')!);
+  expect(outcome.code, outcome.stderr).toBe(0);
+  expect(outcome.stdout).toContain(`${world.tasks.get(title)!}  ${title}`);
 });
 
 When('a harness session with no record and no variables writes a note on {string}', async ({ world }, title: string) => {

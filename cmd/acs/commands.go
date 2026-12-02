@@ -519,8 +519,9 @@ func runShow(dir string, args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := exactly(1, pos, "acs show ID [-o text|yaml|json] [--history-full] [--sections LIST] [--color auto|always|never]"); err != nil {
-		return err
+	const usage = "acs show [ID] [-o text|yaml|json] [--history-full] [--sections LIST] [--color auto|always|never]"
+	if len(pos) > 1 {
+		return errors.New("usage: " + usage)
 	}
 	format, err := parseFormat(output, "text", "yaml", "json")
 	if err != nil {
@@ -530,12 +531,20 @@ func runShow(dir string, args []string) error {
 	if err != nil {
 		return err
 	}
-	a, _, aerr := board.DetectActorOrRecord(p, os.Getenv)
+	identity, aerr := board.DetectIdentity(p, os.Getenv)
+	a := identity.Actor
+	taskID := identity.Task
+	if len(pos) == 1 {
+		taskID = pos[0]
+	}
+	if taskID == "" {
+		return errors.New("usage: " + usage + "; with no ID, ACS_TASK or the session's record names the task")
+	}
 	s, err := p.State()
 	if err != nil {
 		return err
 	}
-	t, err := s.Task(pos[0])
+	t, err := s.Task(taskID)
 	if err != nil {
 		return err
 	}

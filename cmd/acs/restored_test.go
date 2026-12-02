@@ -163,6 +163,38 @@ func TestShowAndListInARestoredSessionKnowTheActor(t *testing.T) {
 	}
 }
 
+func TestShowWithNoIDTakesTheTaskOfTheRecord(t *testing.T) {
+	r := restoredSession(t, "developer", "T-1")
+	human := board.Actor{Name: "human"}
+	for _, title := range []string{"first", "second"} {
+		if _, err := r.p.CreateTask(human, board.NewTask{Title: title, Type: "feature"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if code, out, errOut := run1(t, "", "show"); code != 0 || !strings.Contains(out, "T-1  first") {
+		t.Errorf("record: exit code = %d, stdout = %q, stderr = %q, want task T-1", code, out, errOut)
+	}
+	t.Setenv("ACS_TASK", "T-2")
+	if code, out, errOut := run1(t, "", "show"); code != 0 || !strings.Contains(out, "T-2  second") {
+		t.Errorf("ACS_TASK: exit code = %d, stdout = %q, stderr = %q, want task T-2", code, out, errOut)
+	}
+	if code, out, _ := run1(t, "", "show", "T-2"); code != 0 || !strings.Contains(out, "T-2  second") {
+		t.Errorf("ID: exit code = %d, stdout = %q, want task T-2", code, out)
+	}
+}
+
+func TestShowWithNoIDAndNoTaskFailsWithTheUsage(t *testing.T) {
+	clearHookEnv(t)
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	_, root := newNamedProject(t, "alpha")
+	t.Setenv("ACS_BOARD", root)
+	t.Setenv("ACS_AGENT", "coordinator")
+	code, out, errOut := run1(t, "", "show")
+	if code == 0 || out != "" || !strings.Contains(errOut, "usage: acs show [ID]") {
+		t.Errorf("exit code = %d, stdout = %q, stderr = %q, want the usage line", code, out, errOut)
+	}
+}
+
 func TestWithdrawInARestoredSessionTakesTheTaskOfTheRecord(t *testing.T) {
 	r := restoredSession(t, "developer", "T-2")
 	human, developer := board.Actor{Name: "human"}, board.Actor{Name: "developer"}
