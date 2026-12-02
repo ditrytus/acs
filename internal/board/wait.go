@@ -164,7 +164,7 @@ func (p *Project) Wait(a Actor, opts WaitOptions) (WaitResult, error) {
 	var backlogSince time.Time
 	// The zero Reloader loads at the first pass, so that a change made since
 	// the caller loaded p is not lost.
-	var reloader Reloader
+	reloader := Reloader{load: p.loadForReload}
 	for {
 		if opts.TriggerPoll > 0 && !time.Now().Before(nextTriggerPoll) {
 			res, err := p.Poll()

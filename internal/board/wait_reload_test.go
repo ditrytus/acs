@@ -23,10 +23,8 @@ func TestWaitGoesOnWhenATaskIsCreatedInAWorkflowAddedAfterItStarted(t *testing.T
 	}
 }
 
-func TestWaitReadsTheProfileAfterTheLog(t *testing.T) {
+func TestWaitSeesAProfileChangedBeforeItStarted(t *testing.T) {
 	p, path := describedProject(t)
-	// The profile changes after the wait read the log and before it read
-	// the profile, as a writer does that creates a task in a new workflow.
 	writeProfileWith(t, path, "one", true)
 	writer, err := Load(p.Root)
 	if err != nil {
@@ -40,6 +38,37 @@ func TestWaitReadsTheProfileAfterTheLog(t *testing.T) {
 	}
 	if !res.Matched || res.Events[len(res.Events)-1].Subject != task.ID {
 		t.Fatalf("unexpected result: %+v", res)
+	}
+}
+
+func TestWaitReadsTheProfileAfterTheLog(t *testing.T) {
+	p, path := describedProject(t)
+	events, err := p.Log.ReadAll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var task *Task
+	// The pass has read the log when it loads the profile. A writer changes
+	// the profile and creates a task in the new workflow at that moment, so
+	// that the log of the pass does not have the task.
+	p.loadForReload = func(root string) (*Project, error) {
+		loaded, err := Load(root)
+		if task == nil {
+			writeProfileWith(t, path, "one", true)
+			writer, werr := Load(root)
+			if werr != nil {
+				t.Fatal(werr)
+			}
+			task = mustCreateType(t, writer, "extra work", "extra")
+		}
+		return loaded, err
+	}
+	res, err := p.Wait(coordinator, WaitOptions{After: lastSeq(events), AfterSet: true, Poll: fastPoll, Timeout: hangLimit})
+	if err != nil {
+		t.Fatalf("the wait must fold the log it read with a profile as new as that log: %v", err)
+	}
+	if !res.Matched || len(res.Events) != 1 || res.Events[0].Subject != task.ID {
+		t.Fatalf("the wait must wake on the creation of %s: %+v", task.ID, res)
 	}
 }
 
