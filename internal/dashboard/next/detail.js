@@ -1,0 +1,243 @@
+// The detail of one task, beside the list: its head, the moves, the links and
+// the tabs. The task's item in the answer of `GET /api/tasks` gives all but the
+// text of the body, which the page reads for the open task when that item
+// changes. The address names the open task and its tab.
+
+import { h, render } from "preact";
+import htm from "htm";
+import { focusWindow, isWeb, openBox, openLink, say, taskPath, windows } from "./actions.js";
+import { createMemory, readAddress, writeAddress } from "./detail-state.js";
+import { taskTab } from "./detail-task.js";
+import { Mark, signOf } from "./marks.js";
+import { formatAge, rowView } from "./row.js";
+import { browserStorage } from "./store.js";
+
+const html = htm.bind(h);
+
+// The tabs of the bar. Each has a name for the address, a label and a View.
+const TABS = [taskTab];
+
+// How long the page waits before it asks again for a task that it could not
+// read, in milliseconds.
+const RETRY = 5000;
+
+const memory = createMemory(browserStorage);
+
+function Owner({ task, now }) {
+  const { owner, session } = rowView(task, now);
+  if (!session) {
+    if (task.category === "done") return html`<span class="quiet">finished</span>`;
+    return task.owner === "human"
+      ? html`<span class="sk-waiting">waits for you</span>`
+      : html`<span class="quiet">${owner ? `${owner} has it · no session` : "no session"}</span>`;
+  }
+  return html`<${Mark} kind=${session.kind} />
+    <span class="sk-${session.kind}">${session.agent}</span>
+    <span class="sline">${signOf(session)}</span>`;
+}
+
+function Head({ task, now, close }) {
+  return html`<div class="d-head">
+    <div class="d-line">
+      <span class="emo">${task.emoji}</span>
+      <span class="task-id">${task.id}</span>
+      <span class="pill ${rowView(task, now).pill}">${task.status}</span>
+      <span class="quiet d-since" title="How long the task has had this status">for <span class="age">${formatAge(now - Date.parse(task.since))}</span></span>
+      <button type="button" class="xbtn" title="Close (esc)" aria-label="Close" onClick=${close}>✕</button>
+    </div>
+    <div class="d-line d-owner"><${Owner} task=${task} now=${now} /></div>
+    <h2>${task.title}</h2>
+  </div>`;
+}
+
+const under = (e) => e.currentTarget.getBoundingClientRect();
+
+function Moves({ task }) {
+  const moves = task.moves || [];
+  return html`<div class="d-moves">
+    ${moves.map(
+      (m) => html`<button key=${m.name} type="button" class="mv" data-act="move" data-move=${m.name} title=${`Move to ${m.to}; you can add a note`} onClick=${(e) => openBox(task, m, under(e))}>→ ${m.name}</button>`,
+    )}
+    ${moves.length ? null : html`<span class="quiet">No move is yours here.</span>`}
+    <button key="note" type="button" class="mv ghost" data-act="note" title="Write a note on this task" onClick=${(e) => openBox(task, null, under(e))}>✎ note</button>
+  </div>`;
+}
+
+function Link({ task, kind, url }) {
+  if (!task.openable_links?.includes(kind) && isWeb(url)) {
+    return html`<a class="nav" data-link=${kind} href=${url} title=${url} target="_blank" rel="noopener noreferrer">↗ ${kind}</a>`;
+  }
+  return html`<button type="button" class="nav" data-link=${kind} title=${url} disabled=${!task.openable_links?.includes(kind)} onClick=${() => openLink(task, kind)}>↗ ${kind}</button>`;
+}
+
+function Links({ task }) {
+  return html`<div class="d-links">
+    ${Object.entries(task.links || {}).map(([kind, url]) => html`<${Link} key=${`link:${kind}`} task=${task} kind=${kind} url=${url} />`)}
+    ${task.workdir ? html`<span key="workdir" class="d-dir" title=${task.workdir}>▤ ${task.workdir}</span>` : null}
+    ${windows(task).map(
+      (s) => html`<button key=${`window:${s.ref}`} type="button" class="nav" data-window=${s.agent} title=${`Go to the ${s.agent} session's window`} onClick=${() => focusWindow(task, s)}>⧉ ${s.agent}</button>`,
+    )}
+  </div>`;
+}
+
+// createDetail draws the detail into region. The returned show gives it the
+// tasks of the list; loaded says that the list has arrived, so that a task
+// that is not in it is not on the board.
+export function createDetail({ region }) {
+  let { task: open, tab } = readAddress(location.hash);
+  let tasks = [];
+  let now = Date.now();
+  let loaded = false;
+  // The answer of the read of the open task, and the item of the list that it
+  // was read for.
+  let full = null;
+  let readFor = null;
+  let failed = false;
+  let asked = 0;
+  let head = null;
+
+  const headSize = new ResizeObserver(() => region.style.setProperty("--d-head", `${head.offsetHeight}px`));
+
+  const entry = () => tasks.find((t) => t.id === open);
+
+  async function read(task) {
+    const mine = ++asked;
+    readFor = task;
+    try {
+      const res = await fetch(taskPath(task.id));
+      if (!res.ok) throw new Error(`${taskPath(task.id)}: ${res.status}`);
+      const answer = await res.json();
+      if (mine !== asked) return;
+      full = answer;
+      failed = false;
+      draw();
+      region.dataset.sequence = res.headers.get("X-Acs-Sequence");
+    } catch (err) {
+      console.error("acs dashboard: could not load the task", err);
+      if (mine === asked) {
+        failed = true;
+        draw();
+      }
+      setTimeout(() => {
+        if (mine === asked) readFor = null;
+      }, RETRY);
+    }
+  }
+
+  function draw() {
+    const task = open ? entry() : null;
+    if (open && !task && loaded) {
+      say(`${open} is not on the board`);
+      show("");
+      return;
+    }
+    document.body.classList.toggle("detail-open", Boolean(task));
+    if (!task) {
+      render(null, region);
+      return;
+    }
+    if (task !== readFor) read(task);
+    const current = TABS.find((t) => t.name === tab) || TABS[0];
+    render(
+      html`<div key=${task.id}>
+        <${Head} task=${task} now=${now} close=${() => show("")} />
+        <${Moves} task=${task} />
+        <${Links} task=${task} />
+        <div class="d-tabs" role="tablist">
+          ${TABS.map(
+            (t) => html`<button key=${t.name} type="button" role="tab" aria-selected=${String(t === current)} onClick=${() => show(task.id, t.name)}>${t.label}</button>`,
+          )}
+        </div>
+        <div class="d-body" role="tabpanel">
+          <${current.View} task=${task} full=${full?.id === task.id ? full : null} failed=${failed} now=${now} memory=${memory} />
+        </div>
+      </div>`,
+      region,
+    );
+    const drawn = region.querySelector(".d-head");
+    if (drawn !== head) {
+      headSize.disconnect();
+      head = drawn;
+      headSize.observe(head);
+    }
+  }
+
+  // show opens the detail of the task id at the tab name, or with no id closes
+  // the detail.
+  function show(id, name = TABS[0].name) {
+    if (id !== open) {
+      open = id;
+      full = null;
+      readFor = null;
+      failed = false;
+      asked++;
+      delete region.dataset.sequence;
+      region.scrollTop = 0;
+    }
+    tab = name;
+    history.replaceState(null, "", writeAddress({ task: open, tab }) || location.pathname + location.search);
+    draw();
+  }
+
+  addEventListener("hashchange", () => {
+    const address = readAddress(location.hash);
+    show(address.task, address.tab || undefined);
+  });
+  installResize(region);
+
+  return {
+    show(list, at, arrived) {
+      tasks = list;
+      now = at;
+      loaded = arrived;
+      draw();
+    },
+    open: (id) => show(id),
+    // close closes the detail and says whether one was open.
+    close() {
+      if (!open) return false;
+      show("");
+      return true;
+    },
+  };
+}
+
+// installResize puts a handle on the edge between the list and the detail,
+// which drags the width of the detail. A double click puts the default back.
+function installResize(region) {
+  const handle = document.body.appendChild(document.createElement("div"));
+  handle.className = "d-resize";
+  handle.title = "Drag for the width; double click for the default";
+  const apply = (width) => {
+    if (width) document.body.style.setProperty("--dw", `${width}px`);
+    else document.body.style.removeProperty("--dw");
+  };
+  apply(memory.width());
+  handle.addEventListener("pointerdown", (down) => {
+    if (down.button !== 0) return;
+    down.preventDefault();
+    handle.setPointerCapture(down.pointerId);
+    const from = region.getBoundingClientRect().width;
+    const left = document.getElementById("main").getBoundingClientRect().left;
+    // The sizes that the style sheets give the detail and the list.
+    const size = (name) => parseFloat(getComputedStyle(document.body).getPropertyValue(name));
+    const [least, forList] = [size("--detail-min"), size("--list-min")];
+    let width = 0;
+    const move = (e) => {
+      width = Math.round(Math.max(Math.min(least, innerWidth - left), Math.min(from + down.clientX - e.clientX, innerWidth - left - forList)));
+      apply(width);
+    };
+    const end = () => {
+      handle.removeEventListener("pointermove", move);
+      document.body.classList.remove("resizing");
+      if (width) memory.setWidth(width);
+    };
+    document.body.classList.add("resizing");
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("lostpointercapture", end, { once: true });
+  });
+  handle.addEventListener("dblclick", () => {
+    apply(0);
+    memory.setWidth(0);
+  });
+}

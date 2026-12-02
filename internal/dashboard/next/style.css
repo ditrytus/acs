@@ -4,6 +4,7 @@
   --needs: #b8480c; --needs-bg: #fdefe3; --needs-line: #f3c8a5;
   --work: #1a7f43; --active: #2c5cc5; --active-bg: #e8eefb; --todo: #5f5c55; --todo-bg: #eceae4;
   --frozen: #6b4fb8; --frozen-bg: #efeafa; --done: #5c7a61; --done-bg: #e9f0ea;
+  --column: 224px; --header: 46px;
   --mono: ui-monospace, "SF Mono", Menlo, monospace;
   --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Inter", system-ui, sans-serif;
   color-scheme: light;
@@ -24,8 +25,8 @@
 
 body {
   display: grid;
-  grid-template-columns: 224px minmax(0, 1fr);
-  grid-template-rows: 46px minmax(0, 1fr);
+  grid-template-columns: var(--column) minmax(0, 1fr);
+  grid-template-rows: var(--header) minmax(0, 1fr);
   height: 100vh;
   margin: 0;
   overflow: hidden;

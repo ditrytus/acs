@@ -6,6 +6,7 @@ import { h, render } from "preact";
 import htm from "htm";
 import { createDrafts, draftKey } from "./drafts.js";
 import { OVER } from "./row.js";
+import { browserStorage } from "./store.js";
 
 const html = htm.bind(h);
 
@@ -15,10 +16,12 @@ const ON_ROW = 2;
 // How long a refusal with no box of its own stays on the page, in milliseconds.
 const NOTICE_FOR = 6000;
 
-const isWeb = (url) => /^https?:\/\//i.test(url || "");
+// isWeb says whether the page can open url itself.
+export const isWeb = (url) => /^https?:\/\//i.test(url || "");
 
-// The sessions whose window the server can show, the status owner's first.
-const windows = (task) =>
+// windows returns the sessions of task whose window the server can show, the
+// status owner's first.
+export const windows = (task) =>
   (task.sessions || [])
     .filter((s) => s.can_focus && s.ref && !OVER.has(s.state))
     .sort((a, b) => (b.agent === task.owner) - (a.agent === task.owner));
@@ -39,13 +42,11 @@ export function RowActions({ task }) {
   </div>`;
 }
 
-const drafts = createDrafts({
-  getItem: (key) => localStorage.getItem(key),
-  setItem: (key, value) => localStorage.setItem(key, value),
-});
+const drafts = createDrafts(browserStorage);
 
 let list;
 let tasks = () => [];
+let detail;
 let layer;
 let box = null;
 let menu = null;
@@ -64,7 +65,8 @@ async function post(path, body) {
   throw new Error(answer.error || `${path}: ${res.status}`);
 }
 
-function say(text) {
+// say shows text on the page for a time, or with "" takes it away.
+export function say(text) {
   clearTimeout(noticeTimer);
   notice = text;
   if (text) noticeTimer = setTimeout(() => say(""), NOTICE_FOR);
@@ -73,22 +75,24 @@ function say(text) {
 
 const tell = (promise) => promise.catch((err) => say(err.message));
 
-const taskPath = (id) => `/api/tasks/${encodeURIComponent(id)}`;
+// taskPath returns the API path of the task with the given id.
+export const taskPath = (id) => `/api/tasks/${encodeURIComponent(id)}`;
 
-function focusWindow(task, session = windows(task)[0]) {
+// focusWindow asks the server to show the window of session, one of task.
+export function focusWindow(task, session = windows(task)[0]) {
   if (session) tell(post("/api/sessions/focus", { task: task.id, agent: session.agent }));
 }
 
 // openLink opens a link of task: a web page in a new tab, and a file through the
 // server, which the page cannot open itself.
-function openLink(task, kind) {
+export function openLink(task, kind) {
   if (task.openable_links?.includes(kind)) tell(post(`${taskPath(task.id)}/open`, { kind }));
   else if (isWeb(task.links?.[kind])) window.open(task.links[kind], "_blank", "noopener,noreferrer");
 }
 
 // openBox opens the box of a move of task, or with no move that of a note, under
 // the rectangle of what the human pressed.
-function openBox(task, move, anchor) {
+export function openBox(task, move, anchor) {
   const key = draftKey(task.id, move?.name);
   box = { key, task: task.id, move, from: task.status, text: drafts.get(key), error: "" };
   menu = null;
@@ -280,8 +284,12 @@ function clicked(e) {
   const row = list.contains(e.target) && e.target.closest("[data-task]");
   if (!row) return;
   const button = e.target.closest("[data-act]");
-  if (button) act(button, row);
-  else select(row);
+  if (button) {
+    act(button, row);
+    return;
+  }
+  select(row);
+  if (e.target.closest('[data-cell="title"]')) detail.open(row.dataset.task);
 }
 
 function rightClicked(e) {
@@ -300,7 +308,7 @@ function keyed(e) {
     if (menu || box) {
       menu = null;
       closeBox();
-    } else if (!isTyping(e.target)) {
+    } else if (!isTyping(e.target) && !detail.escape()) {
       select(null);
     }
     return;
@@ -315,6 +323,12 @@ function keyed(e) {
   // A row that the filters hide stays selected, and no key acts on it.
   const task = row?.checkVisibility() && taskOf(row.dataset.task);
   if (!task) return;
+  // Enter on a button or a link is a press of that.
+  if (e.key === "Enter" && !e.target.closest("button, a, summary")) {
+    e.preventDefault();
+    detail.open(task.id);
+    return;
+  }
   const rect = row.getBoundingClientRect();
   // preventDefault keeps the key out of the box that it opens.
   if (e.key === "m" && task.moves?.length) {
@@ -331,10 +345,13 @@ function keyed(e) {
 }
 
 // installActions makes the rows of listElement selectable and their actions
-// work. shown returns the tasks that the list draws.
-export function installActions(listElement, shown) {
+// work. shown returns the tasks that the list draws. detailOfRows.open opens
+// the detail of a task by its id. detailOfRows.escape, which Escape calls,
+// closes the detail and says whether one was open.
+export function installActions(listElement, shown, detailOfRows) {
   list = listElement;
   tasks = shown;
+  detail = detailOfRows;
   layer = document.body.appendChild(document.createElement("div"));
   document.addEventListener("pointerdown", pressed);
   document.addEventListener("click", clicked);

@@ -18,12 +18,12 @@
 
 /* A move changes the task; a way out only goes somewhere: they do not look alike. */
 .mv { border: 1px solid transparent; background: var(--active-bg); color: var(--active); border-radius: 6px; padding: 3px 10px; white-space: nowrap; }
-.s-act .mv { font-size: 12px; font-weight: 600; }
+.s-act .mv, .d-moves .mv { font-size: 12px; font-weight: 600; }
 .mv:hover { border-color: var(--active); }
-.s-act .mv.ghost { background: var(--surface); border: 1px dashed var(--line2); color: var(--ink2); font-weight: 500; }
-.s-act .mv.ghost:hover { border-color: var(--ink2); border-style: solid; }
-.s-act .nav { border: 0; background: none; color: var(--ink2); padding: 3px 4px; font-size: 12px; white-space: nowrap; text-decoration: none; border-radius: 4px; }
-.s-act .nav:hover { color: var(--ink); text-decoration: underline; }
+.s-act .mv.ghost, .d-moves .mv.ghost { background: var(--surface); border: 1px dashed var(--line2); color: var(--ink2); font-weight: 500; }
+.s-act .mv.ghost:hover, .d-moves .mv.ghost:hover { border-color: var(--ink2); border-style: solid; }
+.s-act .nav, .d-links .nav, .srow .nav { border: 0; background: none; color: var(--ink2); padding: 3px 4px; font-size: 12px; white-space: nowrap; text-decoration: none; border-radius: 4px; }
+.s-act .nav:hover, .d-links .nav:hover:not(:disabled), .srow .nav:hover { color: var(--ink); text-decoration: underline; }
 .vsep { width: 1px; height: 18px; background: var(--line2); margin: 0 3px; flex: none; }
 
 .act-box, .act-menu { position: fixed; background: var(--surface); border: 1px solid var(--line2); box-shadow: var(--shadow); }

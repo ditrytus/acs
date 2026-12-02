@@ -1,8 +1,8 @@
-// next_row_test.mjs checks [rowView] (next/row.js): which session a row shows,
-// what its mark claims and what the row says. See TestNextRow, which shells
-// out to it.
+// next_row_test.mjs checks [rowView] and [sessionLine] (next/row.js): which
+// session a row shows, what its mark claims, and what the row and the line of
+// one session say. See TestNextRow, which shells out to it.
 import assert from "node:assert/strict";
-import { formatAge, rowView } from "./next/row.js";
+import { formatAge, rowView, sessionLine } from "./next/row.js";
 
 const now = Date.parse("2026-01-01T12:00:00Z");
 const ago = (seconds) => new Date(now - seconds * 1000).toISOString();
@@ -74,3 +74,9 @@ assert.equal(formatAge(99 * day), "99d");
 assert.equal(formatAge(100 * day), "14w");
 assert.equal(formatAge(99 * 7 * day), "99w");
 assert.equal(formatAge(100 * 7 * day), "1y");
+
+// A line of one session: one that is over says its state and how long ago it
+// got it.
+for (const state of ["closed", "ended"]) {
+  assert.deepEqual(sessionLine(session("developer", state, 7200), now), { agent: "developer", kind: state, tool: "", before: `${state} · `, after: " ago", age: "2h" });
+}

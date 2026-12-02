@@ -30,7 +30,7 @@ Given('tasks {string} in new and {string} in development', async ({ world }, fir
 
 Given('a task {string} in new and a task {string} in development', async ({ world }, first: string, second: string) => {
   await createTaskIn(world, first, 'new');
-  await createTaskIn(world, second, 'in-development', reviewable);
+  await createTaskIn(world, second, 'in-development', { type: reviewable });
 });
 
 Given('tasks in new and in development', async ({ world }) => {
@@ -38,7 +38,7 @@ Given('tasks in new and in development', async ({ world }) => {
 });
 
 Given('tasks in new, in development and in review', async ({ world }) => {
-  for (const [status, title] of Object.entries(unnamed)) await createTaskIn(world, title, status, reviewable);
+  for (const [status, title] of Object.entries(unnamed)) await createTaskIn(world, title, status, { type: reviewable });
 });
 
 Given('the new dashboard is open with {string} unticked in the Status block', async ({ world }, value: string) => {

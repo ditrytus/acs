@@ -117,6 +117,33 @@ func TestHumanHeaderAndRestWithNoHeader(t *testing.T) {
 	}
 }
 
+func TestHumanHeaderAndRestForms(t *testing.T) {
+	cases := []struct{ name, body, header, rest string }{
+		{
+			"a heading takes its section, with what is under it",
+			"## For the human\n\nOne.\n\n### More\n\nTwo.\n\n## What to do\n\nThree.",
+			"## For the human\n\nOne.\n\n### More\n\nTwo.\n",
+			"## What to do\n\nThree.",
+		},
+		{
+			"a heading in a code block does not end the section",
+			"# For the human\n```sh\n# a comment\n```\n# Next",
+			"# For the human\n```sh\n# a comment\n```",
+			"# Next",
+		},
+		{"a section with nothing after it", "## For the human\nOne.", "## For the human\nOne.", ""},
+		{"a blank line after the line", "For the human\n\nOne.\n\nTwo.", "For the human\n\nOne.", "\nTwo."},
+		{"a heading right after the line", "For the human\n\n## Next", "For the human", "\n## Next"},
+		{"another heading", "## For the humans\nOne.", "", "## For the humans\nOne."},
+	}
+	for _, c := range cases {
+		header, rest := humanHeaderAndRest(c.body)
+		if header != c.header || rest != c.rest {
+			t.Errorf("%s: got header %q, rest %q; want %q, %q", c.name, header, rest, c.header, c.rest)
+		}
+	}
+}
+
 // TestLinkify is ACS-106's own acceptance criterion 1: every kind of link
 // [linkify] must find, and the two ways it must leave text alone — a
 // scheme it does not link, and an ID that is not one of the board's own

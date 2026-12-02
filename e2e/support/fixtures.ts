@@ -5,9 +5,10 @@ import { keepDashboardEvidence } from './evidence.ts';
 import type { Scenario } from './features.ts';
 import { FilterPage } from './filter-page.ts';
 import { GroupingPage } from './grouping-page.ts';
+import { NextDetailPage } from './next-detail-page.ts';
 import { NextPage } from './next-page.ts';
 import { TaskTabPage } from './task-tab-page.ts';
-import { Project } from './project.ts';
+import { Project, type TaskOptions } from './project.ts';
 
 // World is what one scenario owns: a fixture project in its own temporary
 // directory and, for a dashboard scenario, its own dashboard on its own port.
@@ -19,6 +20,7 @@ export interface World {
   grouping: GroupingPage;
   filter: FilterPage;
   next: NextPage;
+  nextDetail: NextDetailPage;
   dashboardUrl: () => Promise<string>;
   // stopDashboard stops the dashboard and leaves its open pages with no
   // server; startDashboardAgain serves the project at the same address.
@@ -52,6 +54,7 @@ export const test = base.extend<{ world: World }>({
     const project = await Project.create();
     let url: string | undefined;
     const queued: (() => Promise<void>)[] = [];
+    const next = new NextPage(page, () => project.lastSequence());
     const world: World = {
       project,
       dashboard: new DashboardPage(page, () => project.lastSequence()),
@@ -59,7 +62,8 @@ export const test = base.extend<{ world: World }>({
       dependencyView: new DependencyViewPage(page),
       grouping: new GroupingPage(page),
       filter: new FilterPage(page),
-      next: new NextPage(page, () => project.lastSequence()),
+      next,
+      nextDetail: new NextDetailPage(page, () => project.lastSequence(), next),
       dashboardUrl: async () => {
         for (const work of queued.splice(0)) await work();
         return (url ??= await project.startDashboard());
@@ -123,11 +127,12 @@ export async function useProposed(world: World): Promise<void> {
 }
 
 // createTaskIn makes a task, moves it to status and makes it the current one.
-// With no type, the task has the type that the project gives by default.
-export async function createTaskIn(world: World, title: string, status: string, type?: string): Promise<void> {
+// With no type in options, the task has the type that the project gives by
+// default.
+export async function createTaskIn(world: World, title: string, status: string, options: TaskOptions = {}): Promise<void> {
   if (status === 'proposed') await useProposed(world);
   if (status === 'human-review') await world.project.addHumanReviewStatus();
-  const id = await world.project.createTask(title, { type });
+  const id = await world.project.createTask(title, options);
   await world.project.moveToStatus(id, status);
   world.remember(title, id);
 }
