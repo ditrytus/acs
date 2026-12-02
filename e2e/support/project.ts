@@ -177,9 +177,7 @@ export class Project {
   // env is the shell of a human: no agent, no task, no harness session.
   // An agent is the human's shell plus the actor and the task it works on.
   private env(actor?: { agent: string; task: string }): NodeJS.ProcessEnv {
-    const env: NodeJS.ProcessEnv = { ...process.env, ACS_BACKEND: 'none', XDG_STATE_HOME: join(this.dir, '.state') };
-
-    const env: NodeJS.ProcessEnv = { ...process.env, ACS_BACKEND: 'none', [projectVariable]: this.dir };
+    const env: NodeJS.ProcessEnv = { ...process.env, ACS_BACKEND: 'none', XDG_STATE_HOME: join(this.dir, '.state'), [projectVariable]: this.dir };
     for (const name of Object.keys(env)) {
       if (name.startsWith('ACS_') && name !== 'ACS_BACKEND') delete env[name];
       if (name === 'CLAUDECODE' || name.startsWith('CLAUDE_CODE_')) delete env[name];
@@ -888,15 +886,11 @@ export class Project {
   async dispose(): Promise<void> {
     const held = [this.receiver?.process, this.dashboardProcess, ...this.processes].filter((c) => c !== undefined);
     this.dashboardProcess?.removeAllListeners('exit');
-    this.dashboardProcess?.kill();
-    for (const child of this.processes) child.kill('SIGKILL');
-    for (const dir of [this.dir, ...this.directories]) await rm(dir, { recursive: true, force: true });
-
     const deadline = Date.now() + disposeLimit;
     for (;;) {
       await endProcesses(this.dir, held, deadline);
       try {
-        await rm(this.dir, { recursive: true, force: true });
+        for (const dir of [this.dir, ...this.directories]) await rm(dir, { recursive: true, force: true });
         return;
       } catch (error) {
         if (Date.now() >= deadline) {
