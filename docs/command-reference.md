@@ -1,12 +1,28 @@
 # The command reference
 
 Every command takes an optional `-C DIR` before its name, naming the
-project root; without it, `acs` uses `ACS_BOARD`, then the current
-directory and its parents. `-C` with no directory after it, or an empty
-one (`-C ""`), exits 2 with `acs: -C needs a directory`, without reading
-`ACS_BOARD` or opening any project. `acs -h`, `acs --help` or `acs help`
-prints the command list; `acs` with no arguments prints the same list and
-exits 2.
+project root. Without it, `acs` uses `ACS_BOARD`. Without that, a harness
+session uses the board that the session index names for it (see
+[Hooks](agents.md#hooks)), and any other caller uses the current
+directory and its parents. A task worktree can hold a copy of `acs.yaml`,
+so the index comes before the walk up from the current directory. An
+entry for a board that is gone is ignored.
+
+When `ACS_AGENT` is empty, a harness session takes its agent from its
+record on that board. The task comes from `ACS_TASK`, or else from the
+record. `-C`, `ACS_BOARD`, `ACS_AGENT` and `ACS_TASK` always come first.
+A harness session with no record on the board, and with `ACS_AGENT`
+empty, is never taken as the human: a command that needs the actor
+refuses it, `acs list` shows no transitions, and `acs show` shows the
+refusal in their place. A command that loads no board, such as `acs version`,
+`acs init` or `acs check FILE`, does not read the index.
+`acs prompt --diff` and `--ack` still need `ACS_AGENT` and
+`ACS_PROMPT_FILE`.
+
+`-C` with no directory after it, or an empty one (`-C ""`), exits 2 with
+`acs: -C needs a directory`, without reading `ACS_BOARD` or opening any
+project. `acs -h`, `acs --help` or `acs help` prints the command list;
+`acs` with no arguments prints the same list and exits 2.
 
 ## Exit codes
 
@@ -161,8 +177,11 @@ command prints `no limits` (with `-o json`, an empty list) and exits 0.
 ## `acs show`
 
 ```
-acs show ID [-o text|yaml|json] [--history-full] [--sections LIST] [--color auto|always|never]
+acs show [ID] [-o text|yaml|json] [--history-full] [--sections LIST] [--color auto|always|never]
 ```
+
+With no ID, `acs show` shows the task in `ACS_TASK`, or else the task of
+the session's record. With neither, it fails with the usage line.
 
 Shows one task, and the transitions the caller can do from it now, with
 the reason beside each one that is blocked. `-o` (or `--output`) defaults
@@ -1198,13 +1217,14 @@ acs whoami
 Prints the actor `acs` detects for the caller, and the project's name.
 With `ACS_AGENT` empty in a harness session that has a session record
 (see [Hooks](agents.md#hooks)), it acts as that record's own agent
-instead, and says so.
+instead. It prints the task, from `ACS_TASK` or else from the record, and
+says which value comes from the record.
 
 ```
 $ acs whoami
 human (from session 77982911) on project demo
 $ acs whoami
-developer on project demo (from a session record; ACS_AGENT is not set in the environment)
+developer on task DEMO-3, project demo (agent and task from the session's record; ACS_AGENT is not set in the environment)
 ```
 
 ## `acs hook`

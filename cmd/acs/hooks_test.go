@@ -277,7 +277,7 @@ func TestRunWhoamiActsFromASessionRecordWithNoACSAgent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out, "coordinator") || !strings.Contains(out, "from a session record") {
+	if !strings.Contains(out, "coordinator") || !strings.Contains(out, "from the session's record") {
 		t.Errorf("stdout = %q, want the coordinator acting from a session record", out)
 	}
 }

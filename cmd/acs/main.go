@@ -10,7 +10,9 @@
 //
 // The project root is the directory that contains acs.yaml.
 // The -C flag or the ACS_BOARD variable gives the project root.
-// If the two are not set, acs examines the current directory and its parents.
+// If the two are not set, a harness session uses the board that the
+// session index names for it. Else acs examines the current directory and
+// its parents.
 //
 // The ACS_AGENT variable names the actor. An agent sets it to its agent type.
 // A human keeps it empty. This is permitted only in a shell that no
@@ -118,30 +120,31 @@ var longRunning = map[string]bool{"dashboard": true, "wait": true}
 // versionNoticeExcluded names the commands [runCommand] never prints the
 // version notice after, because they already tell the caller what it would
 // say.
-var versionNoticeExcluded = map[string]bool{"version": true, "adopt": true}
+var versionNoticeExcluded = map[string]bool{"adopt": true}
 
 // runCommand finds the command named args[0], runs it with args[1:], and
 // returns the process exit code: main's own body, pulled out of main so a
 // test can call it without os.Exit ending the test binary. Past the
 // command's own error, it prints this session's stale-prompt notice and
-// its version notice, if either is due — never on stdout, and never a
-// reason to change the exit code it already decided. After `acs hook` it
-// prints no notice: the harness does not give a hook's stderr to the
+// its version notice, if either is due, for the project that the command
+// loaded: a command that loaded none prints none. A notice never goes to
+// stdout and never changes the exit code. After `acs hook` it prints no
+// notice: the harness does not give a hook's stderr to the
 // session, and the session waits while the hook runs.
 func runCommand(dir string, args []string) int {
 	for _, c := range commands {
 		if c.name == args[0] {
-			commandProject.loaded, commandProject.keepsState = nil, !longRunning[c.name]
-			defer func() { commandProject.loaded, commandProject.keepsState = nil, false }()
+			commandProject.loaded, commandProject.root, commandProject.keepsState = nil, "", !longRunning[c.name]
+			defer func() { commandProject.loaded, commandProject.root, commandProject.keepsState = nil, "", false }()
 			err := c.run(dir, args[1:])
 			code, message := exitCode(err)
 			if message {
 				fmt.Fprintf(os.Stderr, "acs %s: %v\n", c.name, err)
 			}
 			if c.name != "hook" {
-				printStalePromptNotice(dir)
+				printStalePromptNotice()
 				if !versionNoticeExcluded[c.name] {
-					printVersionNotice(dir)
+					printVersionNotice()
 				}
 			}
 			return code
@@ -155,10 +158,10 @@ func runCommand(dir string, args []string) int {
 // printStalePromptNotice prints, to stderr only, the one-line notice
 // [board.Project.CheckStalePrompt] gives when this session's own prompt
 // changed since it started and the notice is due now. It never fails or
-// changes the command that just ran: a project dir does not load, or the
-// check itself errors, means it silently prints nothing.
-func printStalePromptNotice(dir string) {
-	p, err := noticeProject(dir)
+// changes the command that just ran: when the command loaded no project, or
+// the check itself fails, it prints nothing.
+func printStalePromptNotice() {
+	p, err := noticeProject()
 	if err != nil {
 		return
 	}
@@ -171,10 +174,10 @@ func printStalePromptNotice(dir string) {
 // printVersionNotice prints, to stderr only, the one-line notice
 // [board.Project.CheckVersion] gives the first time an agent session's own
 // command sees the running binary's version differ from the version this
-// project adopted. It never fails or changes the command that just ran: a
-// project dir does not load means it silently prints nothing.
-func printVersionNotice(dir string) {
-	p, err := noticeProject(dir)
+// project adopted. It never fails or changes the command that just ran:
+// when the command loaded no project, it prints nothing.
+func printVersionNotice() {
+	p, err := noticeProject()
 	if err != nil {
 		return
 	}
@@ -184,13 +187,18 @@ func printVersionNotice(dir string) {
 	}
 }
 
-// noticeProject returns the project that the command loaded, or loads the
-// one at dir if the command loaded none that a notice can use.
-func noticeProject(dir string) (*board.Project, error) {
+// noticeProject returns the project that the command loaded. A command that
+// loaded none, such as `acs version` or `acs init`, gets no notice, so it
+// never reads the session index. A long-running command loads the project
+// again, from the root that it used.
+func noticeProject() (*board.Project, error) {
 	if p := commandProject.loaded; p != nil {
 		return p, nil
 	}
-	return load(dir)
+	if commandProject.root == "" {
+		return nil, errors.New("the command loaded no project")
+	}
+	return board.Load(commandProject.root)
 }
 
 // exitCode returns the process exit code for the error that a command
@@ -219,7 +227,7 @@ func usage() {
 		}
 	}
 	fmt.Fprintln(os.Stderr, "\nEnvironment:")
-	fmt.Fprintln(os.Stderr, "  ACS_BOARD  the project root, if -C is not given")
+	fmt.Fprintln(os.Stderr, "  ACS_BOARD  the project root, if -C is not given; a harness session with no ACS_BOARD uses its session index")
 	fmt.Fprintln(os.Stderr, "  ACS_AGENT  your agent type; a human keeps it empty, but not in a harness session")
 }
 

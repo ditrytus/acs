@@ -131,6 +131,31 @@ func TestRunCommandPrintsTheVersionNoticeOnceThenNotAgain(t *testing.T) {
 	}
 }
 
+// TestRunCommandPrintsTheVersionNoticeAfterCheck proves that a command that
+// loads its board its own way, such as `acs check`, still gets the notice.
+func TestRunCommandPrintsTheVersionNoticeAfterCheck(t *testing.T) {
+	root, _ := stalePromptCLIProject(t)
+	withVersion(t, "v2.0.0")
+	p, err := board.Load(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.Adopt(board.Actor{Name: "human"}, "v1.0.0"); err != nil {
+		t.Fatal(err)
+	}
+	stderr, _ := captureStderr(t, func() error {
+		runCommand(root, []string{"check"})
+		return nil
+	})
+	notice := false
+	for _, line := range strings.Split(stderr, "\n") {
+		notice = notice || strings.HasPrefix(line, "acs is v2.0.0")
+	}
+	if !notice {
+		t.Errorf("stderr = %q, want a line of the version notice after acs check", stderr)
+	}
+}
+
 // TestRunCommandNeverPrintsTheVersionNoticeForVersionAdoptOrHook proves the
 // rest of acceptance criterion 3: `acs version`, `acs adopt` and `acs
 // hook` never get the version notice, even as the very first command of a

@@ -247,6 +247,26 @@ export class Project {
     return execFileAsync(acsBinary, ['-C', this.dir, ...args], { env: { ...this.env(), ...exported } });
   }
 
+  // indexSessionOf makes the session index name this board for the harness
+  // session of agent on a task, which has no record on the board.
+  async indexSessionOf(agent: string, task: string): Promise<void> {
+    const index = join(this.dir, '.state', 'acs', 'sessions');
+    await mkdir(index, { recursive: true });
+    await writeFile(join(index, this.sessionId(agent, task)), `${this.dir}\n`);
+  }
+
+  // acsRestored runs acs as a session that its terminal restored: a harness
+  // session of agent on a task, with no acs variable and no -C, in a
+  // directory that holds a copy of acs.yaml and no log, as a task worktree
+  // does.
+  async acsRestored(agent: string, task: string, ...args: string[]): Promise<CliOutcome> {
+    const worktree = await mkdtemp(join(tmpdir(), 'acs-e2e-worktree-'));
+    this.directories.push(worktree);
+    await cp(join(this.dir, 'acs.yaml'), join(worktree, 'acs.yaml'));
+    const env = { ...this.env(), CLAUDECODE: '1', CLAUDE_CODE_SESSION_ID: this.sessionId(agent, task) };
+    return outcomeOf(execFileAsync(acsBinary, args, { env, cwd: worktree }));
+  }
+
   // makeSendBackCloseSessions makes the send-back of the sessions workflow
   // close the task's sessions before it spawns, and lets the reviewer run it.
   async makeSendBackCloseSessions(): Promise<void> {

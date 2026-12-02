@@ -26,33 +26,42 @@ import (
 // command that runs for a long time, whose state and profile go out of date.
 var commandProject struct {
 	loaded     *board.Project
+	root       string
 	keepsState bool
 }
 
 func load(dir string) (*board.Project, error) {
 	p, err := loadWith(dir, board.Load)
-	if err == nil && commandProject.keepsState {
-		p.KeepState()
-		commandProject.loaded = p
+	if err == nil {
+		if commandProject.keepsState {
+			p.KeepState()
+			commandProject.loaded = p
+		}
 	}
 	return p, err
 }
 
 func loadWith(dir string, loadRoot func(string) (*board.Project, error)) (*board.Project, error) {
-	root, err := board.FindRoot(dir, os.Getenv)
+	root, _, err := board.FindRootOrSession(dir, os.Getenv)
 	if err != nil {
 		return nil, err
 	}
+	commandProject.root = root
 	return loadRoot(root)
 }
 
 func loadWithActor(dir string) (*board.Project, board.Actor, error) {
+	p, id, err := loadWithIdentity(dir)
+	return p, id.Actor, err
+}
+
+func loadWithIdentity(dir string) (*board.Project, board.Identity, error) {
 	p, err := load(dir)
 	if err != nil {
-		return nil, board.Actor{}, err
+		return nil, board.Identity{}, err
 	}
-	a, err := board.DetectActor(p.Profile, os.Getenv)
-	return p, a, err
+	id, err := board.DetectIdentity(p, os.Getenv)
+	return p, id, err
 }
 
 // afterWrite renders the board. For a change of state, it also makes a
@@ -411,7 +420,7 @@ func runList(dir string, args []string) error {
 	if err != nil {
 		return err
 	}
-	a, aerr := board.DetectActor(p.Profile, os.Getenv)
+	a, _, aerr := board.DetectActorOrRecord(p, os.Getenv)
 	var actor *board.Actor
 	if aerr == nil {
 		actor = &a
@@ -510,8 +519,9 @@ func runShow(dir string, args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := exactly(1, pos, "acs show ID [-o text|yaml|json] [--history-full] [--sections LIST] [--color auto|always|never]"); err != nil {
-		return err
+	const usage = "acs show [ID] [-o text|yaml|json] [--history-full] [--sections LIST] [--color auto|always|never]"
+	if len(pos) > 1 {
+		return errors.New("usage: " + usage)
 	}
 	format, err := parseFormat(output, "text", "yaml", "json")
 	if err != nil {
@@ -521,12 +531,20 @@ func runShow(dir string, args []string) error {
 	if err != nil {
 		return err
 	}
-	a, aerr := board.DetectActor(p.Profile, os.Getenv)
+	identity, aerr := board.DetectIdentity(p, os.Getenv)
+	a := identity.Actor
+	taskID := identity.Task
+	if len(pos) == 1 {
+		taskID = pos[0]
+	}
+	if taskID == "" {
+		return errors.New("usage: " + usage + "; with no ID, ACS_TASK or the session's record names the task")
+	}
 	s, err := p.State()
 	if err != nil {
 		return err
 	}
-	t, err := s.Task(pos[0])
+	t, err := s.Task(taskID)
 	if err != nil {
 		return err
 	}
@@ -1098,11 +1116,12 @@ func runWithdraw(dir string, args []string) error {
 	if err != nil {
 		return err
 	}
-	p, a, err := loadWithActor(dir)
+	p, id, err := loadWithIdentity(dir)
 	if err != nil {
 		return err
 	}
-	if err := p.WithdrawAssumption(a, os.Getenv("ACS_TASK"), pos[0], seqs[0], text); err != nil {
+	a := id.Actor
+	if err := p.WithdrawAssumption(a, id.Task, pos[0], seqs[0], text); err != nil {
 		return err
 	}
 	fmt.Printf("%s: assumption #%d withdrawn by %s\n", pos[0], seqs[0], a)
@@ -1760,19 +1779,25 @@ func runWhoami(dir string, args []string) error {
 	if err := parseNone(newFlags("whoami"), args); err != nil {
 		return err
 	}
-	p, err := load(dir)
+	p, id, err := loadWithIdentity(dir)
 	if err != nil {
 		return err
 	}
-	a, fromRecord, err := board.DetectActorOrRecord(p, os.Getenv)
-	if err != nil {
-		return err
-	}
-	if fromRecord {
-		fmt.Printf("%s on project %s (from a session record; ACS_AGENT is not set in the environment)\n", a, p.Config.Name)
+	if !id.FromRecord {
+		fmt.Printf("%s on project %s\n", id.Actor, p.Config.Name)
 		return nil
 	}
-	fmt.Printf("%s on project %s\n", a, p.Config.Name)
+	source := "agent from the session's record"
+	where := "project " + p.Config.Name
+	switch {
+	case id.TaskFromRecord:
+		source = "agent and task from the session's record"
+		where = "task " + id.Task + ", " + where
+	case id.Task != "":
+		source += ", task from ACS_TASK"
+		where = "task " + id.Task + ", " + where
+	}
+	fmt.Printf("%s on %s (%s; ACS_AGENT is not set in the environment)\n", id.Actor, where, source)
 	return nil
 }
 

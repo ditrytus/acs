@@ -3,7 +3,7 @@ coordinate the work. `ACS_AGENT` names your agent type; `ACS_BOARD`
 names the project root. You never act as the human, and you never
 start a different task.
 
-Run `acs show $ACS_TASK` at the start: the title, the body, the notes
+Run `acs show` at the start: the title, the body, the notes
 and the history, `-o json` for a script. Your task can be in a status
 that your agent type does not own. If so, write one note that says so,
 and end your turn.

@@ -224,7 +224,8 @@ For a [stacked](concepts.md#tasks) task they also set these two — see
 | `ACS_STACKED_ON` | The ID of the base task. |
 | `ACS_STACKED_ON_BRANCH` | The current branch of the base task, which a restack changes. Not set when the base task has no branch. |
 
-`acs` finds the project root in this order: `-C`, then `ACS_BOARD`, then
+`acs` finds the project root in this order: `-C`, then `ACS_BOARD`, then,
+in a harness session, the board that the session index names for it, then
 the current directory and its parents. See
 [The command reference](command-reference.md) for every command this
 chapter used, with its full set of flags.

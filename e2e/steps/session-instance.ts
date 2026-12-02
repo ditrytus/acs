@@ -5,6 +5,7 @@ import { readdir, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Given, When, Then } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
+import { repoRoot } from '../support/paths.ts';
 import { processesOf } from '../support/processes.ts';
 import { writeRecorder } from '../support/scripts.ts';
 
@@ -225,4 +226,62 @@ Then('the process failed in words', async ({ world }) => {
   const { code, stderr } = survivors.get(world)!;
   expect(code).not.toBe(0);
   expect(stderr).toMatch(/cmux.*not found/);
+});
+
+When("the session is restored without its variables, in the task's worktree", async ({ world }) => {
+  await world.project.recordSessionStart('developer', world.current, world.project.runProcess());
+  world.noted.set('seq', String(await world.project.lastSequence()));
+});
+
+When('the session writes a note on {string}', async ({ world }, title: string) => {
+  const id = world.tasks.get(title)!;
+  world.noted.set('outcome', JSON.stringify(await world.project.acsRestored('developer', world.current, 'note', id, 'from a restored session')));
+});
+
+When('the session asks who it is', async ({ world }) => {
+  world.noted.set('outcome', JSON.stringify(await world.project.acsRestored('developer', world.current, 'whoami')));
+});
+
+When('the session runs the first command of its prompt', async ({ world }) => {
+  const prompt = await readFile(join(repoRoot, 'internal', 'profile', 'root', 'base', 'task-agent.md'), 'utf8');
+  const command = prompt.match(/Run `(acs [^`]+)` at the start/)?.[1];
+  expect(command, 'the base prompt names a first command').toBeTruthy();
+  world.noted.set('outcome', JSON.stringify(await world.project.acsRestored('developer', world.current, ...command!.split(' ').slice(1))));
+});
+
+Then('the answer is the task {string}', async ({ world }, title: string) => {
+  const outcome = JSON.parse(world.noted.get('outcome')!);
+  expect(outcome.code, outcome.stderr).toBe(0);
+  expect(outcome.stdout).toContain(`${world.tasks.get(title)!}  ${title}`);
+});
+
+When('a harness session with no record and no variables writes a note on {string}', async ({ world }, title: string) => {
+  const id = world.tasks.get(title)!;
+  world.noted.set('seq', String(await world.project.lastSequence()));
+  await world.project.indexSessionOf('developer', 'unknown');
+  world.noted.set('outcome', JSON.stringify(await world.project.acsRestored('developer', 'unknown', 'note', id, 'from a stranger')));
+});
+
+Then("the task's history has the note, written by the developer", async ({ world }) => {
+  const outcome = JSON.parse(world.noted.get('outcome')!);
+  expect(outcome.code, outcome.stderr).toBe(0);
+  const added = (await world.project.history(world.current)).filter((e) => Number(e.sequence) > Number(world.noted.get('seq')));
+  expect(added.map((e) => [e.type, e.actor])).toContainEqual(['task.noted', 'developer']);
+});
+
+Then("the answer names the developer and {string}, and says that they come from the session's record", async ({ world }, title: string) => {
+  const outcome = JSON.parse(world.noted.get('outcome')!);
+  expect(outcome.code, outcome.stderr).toBe(0);
+  expect(outcome.stdout).toContain('developer');
+  expect(outcome.stdout).toContain(world.tasks.get(title)!);
+  expect(outcome.stdout).toContain("the session's record");
+});
+
+Then("the task's history has no new note", async ({ world }) => {
+  const added = (await world.project.history(world.current)).filter((e) => Number(e.sequence) > Number(world.noted.get('seq')));
+  expect(added.map((e) => e.type)).not.toContain('task.noted');
+});
+
+Then('the command is refused', async ({ world }) => {
+  expect(JSON.parse(world.noted.get('outcome')!).code).not.toBe(0);
 });
