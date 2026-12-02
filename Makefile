@@ -21,7 +21,7 @@ install:
 test: test-unit test-e2e
 
 # test-unit gives each package two minutes: a package that hangs or runs
-# too long fails with its name and does not hold a push for the default ten.
+# too long fails with its name and does not hold a push for the default of ten minutes.
 test-unit:
 	go test -timeout 2m ./...
 

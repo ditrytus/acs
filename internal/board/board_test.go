@@ -1094,13 +1094,6 @@ func TestFoldReadsATaskMovedEventFromBeforeTransitionsHadNames(t *testing.T) {
 	}
 }
 
-// gitEnv is a no-op kept at each call site: TestMain isolates git from the
-// user's configuration for the whole process, so a test that calls it can
-// run in parallel.
-func gitEnv(t *testing.T) {
-	t.Helper()
-}
-
 func git(t *testing.T, dir string, args ...string) string {
 	t.Helper()
 	out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput()
@@ -1114,7 +1107,6 @@ func git(t *testing.T, dir string, args ...string) string {
 // subdirectory of the repository.
 func gitProject(t *testing.T) (p *Project, remote string) {
 	t.Helper()
-	gitEnv(t)
 	base := t.TempDir()
 	remote = filepath.Join(base, "remote.git")
 	repo := filepath.Join(base, "repo")

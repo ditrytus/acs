@@ -175,7 +175,7 @@ func TestCheckStalePromptNoticeAfterTheProfileChanges(t *testing.T) {
 // and the next check, with nothing else touched, notices its prose
 // changed.
 func TestCheckStalePromptNoticeAfterTheEmbeddedRootChanges(t *testing.T) {
-	// Not parallel: it changes process-wide state.
+	// Not parallel: it swaps the root file system of the profile package.
 	p, _ := stalePromptProject(t)
 	res := spawnInProgress(t, p)
 	getenv := envFromPlan(res.Plan)

@@ -22,14 +22,16 @@ func TestMain(m *testing.M) {
 	testenv.ClearACS()
 	testenv.Clear(claudecode.SessionEnvVars)
 	isolateGit()
-	// No test starts a real session in a real window.
-	os.Setenv("ACS_BACKEND", "none")
 	os.Exit(testenv.RunWithStateHome(m.Run))
 }
 
-// isolateGit isolates git from the user's configuration for every test of
-// the package.
+// isolateGit isolates git from the global and system configuration of the
+// user, and from the configuration that the shell passes in the environment,
+// for every test of the package.
 func isolateGit() {
+	for _, k := range []string{"GIT_CONFIG_COUNT", "GIT_CONFIG_PARAMETERS"} {
+		os.Unsetenv(k)
+	}
 	for k, v := range map[string]string{
 		"GIT_CONFIG_GLOBAL":   os.DevNull,
 		"GIT_CONFIG_NOSYSTEM": "1",

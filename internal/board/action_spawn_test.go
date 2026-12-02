@@ -615,7 +615,6 @@ workflows:
 // the developer's session at the end of the same action list.
 func agentSpawnGitProject(t *testing.T) (p *Project, repo string) {
 	t.Helper()
-	gitEnv(t)
 	base := t.TempDir()
 	remote := filepath.Join(base, "remote.git")
 	repo = filepath.Join(base, "repo")

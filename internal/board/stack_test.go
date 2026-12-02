@@ -43,7 +43,6 @@ workflows:
 // validators.
 func stackProject(t *testing.T) (p *Project, repo string) {
 	t.Helper()
-	gitEnv(t)
 	base := t.TempDir()
 	repo = repoGitCheckout(t, base, "default")
 	otherRepo := repoGitCheckout(t, base, "other")

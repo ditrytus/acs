@@ -52,6 +52,7 @@ func keptStateProject(t *testing.T) *Project {
 	if err != nil {
 		t.Fatal(err)
 	}
+	p.spawnBackend = NewNoneBackend()
 	p.KeepState()
 	return p
 }
@@ -134,7 +135,7 @@ func TestTheStateAWriteKeepsIsTheFoldOfTheLog(t *testing.T) {
 }
 
 func TestAKeptStateIsReadAgainAfterAnotherProcessWrites(t *testing.T) {
-	// Not parallel: it counts log decodes in the process-wide eventlog counter.
+	// Not parallel: it reads the process-wide decode counter of the eventlog.
 	p := keptStateProject(t)
 	_, err := p.CreateTask(Actor{Name: "human"}, NewTask{Title: "work", Type: "feature"})
 	if err != nil {

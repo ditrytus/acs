@@ -10,6 +10,7 @@ import (
 )
 
 func TestPruneOfStaleRecordsFollowsTheLiveBoardGuard(t *testing.T) {
+	// Not parallel: it sets an environment variable of the process; it changes version.Version or version.Build.
 	tests := []struct {
 		name    string
 		build   string

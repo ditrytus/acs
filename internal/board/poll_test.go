@@ -480,6 +480,7 @@ exit 0`
 // inside a session that acs itself started — for a task that has no pr
 // link of its own.
 func TestPollWithNoLinkLeavesTheEnvironmentVariableEmpty(t *testing.T) {
+	// Not parallel: it sets an environment variable of the process.
 	t.Setenv("ACS_LINK_PR", "https://example.com/pr/leaked-from-caller")
 	probe := `if [ -n "${ACS_LINK_PR:-}" ]; then echo "unexpected: $ACS_LINK_PR"; exit 0; fi
 exit 1`
@@ -499,6 +500,7 @@ exit 1`
 // sees the task's own pr link, not a different value that the caller's own
 // environment happens to carry.
 func TestPollUsesTheTasksOwnLinkNotOneLeakedFromTheCaller(t *testing.T) {
+	// Not parallel: it sets an environment variable of the process.
 	t.Setenv("ACS_LINK_PR", "https://example.com/pr/leaked-from-caller")
 	probe := `printf 'LINK=%s\n' "$ACS_LINK_PR"
 exit 0`

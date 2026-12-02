@@ -142,6 +142,7 @@ func TestDeclaredActionEnvironmentHasACSToAndItsOwnLink(t *testing.T) {
 // ACS_LINK_PR that the caller's own environment happens to carry, for a
 // task with no pr link of its own.
 func TestDeclaredActionEnvironmentHasNoStrayLink(t *testing.T) {
+	// Not parallel: it sets an environment variable of the process.
 	t.Setenv("ACS_LINK_PR", "https://example.com/pr/leaked-from-caller")
 	script := "#!/bin/sh\nprintf 'PR=%s\\n' \"$ACS_LINK_PR\" >&2\nexit 1\n"
 	p := scriptActionProject(t, script)

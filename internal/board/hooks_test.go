@@ -165,7 +165,7 @@ func TestHookRecordsSessionStarted(t *testing.T) {
 // criterion 1: a session.started event carries the running binary's own
 // [version.Version].
 func TestHookRecordsSessionStartedWithTheRunningVersion(t *testing.T) {
-	// Not parallel: it changes process-wide state.
+	// Not parallel: it changes version.Version or version.Build.
 	withVersion(t, "v7.7.7")
 	p := personal(t)
 	task := mustCreate(t, p, "work")
@@ -623,6 +623,7 @@ func startedOn(t *testing.T, p *Project, id string) int {
 }
 
 func TestHookWithNoEnvironmentFindsItsSessionFromOutsideTheBoard(t *testing.T) {
+	// Not parallel: it sets an environment variable of the process.
 	p := personal(t)
 	task := startThenLoseEnv(t, p, "s-worktree")
 
@@ -634,6 +635,7 @@ func TestHookWithNoEnvironmentFindsItsSessionFromOutsideTheBoard(t *testing.T) {
 }
 
 func TestHookOfAnEndedSessionStaysQuietOutsideTheBoard(t *testing.T) {
+	// Not parallel: it sets an environment variable of the process.
 	p := personal(t)
 	task := startThenLoseEnv(t, p, "s-done")
 	hookOutsideTheBoard(t, harness.HookSessionEnd, "s-done")
@@ -653,6 +655,7 @@ func TestHookOfAnEndedSessionStaysQuietOutsideTheBoard(t *testing.T) {
 }
 
 func TestToolUseIndexesASessionThatStartedWithNoIndexEntry(t *testing.T) {
+	// Not parallel: it sets an environment variable of the process.
 	p := personal(t)
 	task := startThenLoseEnv(t, p, "s-old")
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
@@ -669,6 +672,7 @@ func TestToolUseIndexesASessionThatStartedWithNoIndexEntry(t *testing.T) {
 }
 
 func TestSessionStartSucceedsWithAnIndexThatCannotBeWritten(t *testing.T) {
+	// Not parallel: it sets an environment variable of the process.
 	p := personal(t)
 	blocked := filepath.Join(t.TempDir(), "file")
 	if err := os.WriteFile(blocked, nil, 0o644); err != nil {
@@ -687,6 +691,7 @@ func TestSessionStartSucceedsWithAnIndexThatCannotBeWritten(t *testing.T) {
 }
 
 func TestPruneSessionRecordsIndexesTheRecordsItKeeps(t *testing.T) {
+	// Not parallel: it sets an environment variable of the process.
 	p := personal(t)
 	task := startThenLoseEnv(t, p, "s-before")
 	t.Setenv("XDG_STATE_HOME", t.TempDir())

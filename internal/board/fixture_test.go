@@ -16,7 +16,7 @@ import (
 // development build refuses a project whose acs.yaml does not carry
 // `fixture: true`.
 func TestCheckLiveBoardRefusesADevBuildWithoutFixture(t *testing.T) {
-	// Not parallel: it reads the process-wide build kind, which another test changes.
+	t.Parallel()
 	p := personal(t)
 	p.Config.Fixture = false
 	if _, err := p.CreateTask(human, NewTask{Title: "work", Type: "feature"}); !errors.Is(err, ErrLiveBoard) {
@@ -49,6 +49,7 @@ func TestCheckLiveBoardAllowsAFixture(t *testing.T) {
 // ACS_ALLOW_LIVE_BOARD=1 lets a development build write to a project that
 // is not a fixture, for a proof the developer chooses to run once.
 func TestCheckLiveBoardAllowsACS_ALLOW_LIVE_BOARD(t *testing.T) {
+	// Not parallel: it sets an environment variable of the process.
 	p := personal(t)
 	p.Config.Fixture = false
 	t.Setenv(allowLiveBoardEnv, "1")
@@ -61,7 +62,7 @@ func TestCheckLiveBoardAllowsACS_ALLOW_LIVE_BOARD(t *testing.T) {
 // writes to a project that is not a fixture: the guard is a development
 // build's own, not the engine's.
 func TestCheckLiveBoardIgnoredByAReleaseBuild(t *testing.T) {
-	// Not parallel: it changes the process-wide build kind.
+	// Not parallel: it changes version.Version or version.Build.
 	withBuild(t, version.Release)
 	p := personal(t)
 	p.Config.Fixture = false
@@ -75,7 +76,7 @@ func TestCheckLiveBoardIgnoredByAReleaseBuild(t *testing.T) {
 // all when it is not, so a real project's acs.yaml stays exactly as it
 // was before this field existed.
 func TestInitWritesFixtureTrueToDisk(t *testing.T) {
-	// Not parallel: it changes process-wide state.
+	// Not parallel: it changes version.Version or version.Build.
 	abs, err := filepath.Abs("../../examples/personal/profile.yaml")
 	if err != nil {
 		t.Fatal(err)
@@ -134,6 +135,7 @@ func TestHasRemoteCheckpointTrueAfterAPush(t *testing.T) {
 // TestFixtureClock proves that ACS_FIXTURE_NOW sets the clock of a fixture
 // project in a development build, and nothing else.
 func TestFixtureClock(t *testing.T) {
+	// Not parallel: it sets an environment variable of the process.
 	t.Setenv(fixtureNowEnv, "2026-11-16T12:00:00Z")
 	if now := fixtureClock(Config{Fixture: true}); now == nil || now().Format(time.RFC3339) != "2026-11-16T12:00:00Z" {
 		t.Fatal("a fixture project did not take the time of the variable")

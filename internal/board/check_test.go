@@ -159,6 +159,7 @@ func TestCheckValidatorFailRefusesMoveAndRecordsTheRun(t *testing.T) {
 // ACS_TASK and ACS_BOARD — the task's own values, not a different value
 // that the caller's own environment happens to carry.
 func TestCheckEnvironmentHasStatusSinceAndLinks(t *testing.T) {
+	// Not parallel: it sets an environment variable of the process.
 	t.Setenv("ACS_LINK_PR", "https://example.com/pr/leaked-from-caller")
 	cmd := `printf 'PR=%s SINCE=%s STATUS=%s TASK=%s BOARD=%s\n' "$ACS_LINK_PR" "$ACS_STATUS_SINCE" "$ACS_STATUS" "$ACS_TASK" "$ACS_BOARD"`
 	p := checkProject(t, cmd)
@@ -187,6 +188,7 @@ func TestCheckEnvironmentHasStatusSinceAndLinks(t *testing.T) {
 // when acs runs inside a session that acs itself started — for a task that
 // has no pr link of its own.
 func TestCheckWithNoLinkLeavesTheEnvironmentVariableEmpty(t *testing.T) {
+	// Not parallel: it sets an environment variable of the process.
 	t.Setenv("ACS_LINK_PR", "https://example.com/pr/leaked-from-caller")
 	cmd := `printf 'PR=%s\n' "$ACS_LINK_PR"`
 	p := checkProject(t, cmd)
@@ -227,6 +229,7 @@ func TestCheckEnvironmentHasLabels(t *testing.T) {
 // ACS_LABEL_INITIATIVE that the caller's own environment happens to carry,
 // for a task with no such label of its own.
 func TestCheckWithNoLabelLeavesTheEnvironmentVariableEmpty(t *testing.T) {
+	// Not parallel: it sets an environment variable of the process.
 	t.Setenv("ACS_LABEL_INITIATIVE", "leaked-from-a-different-task")
 	cmd := `printf 'INITIATIVE=%s\n' "$ACS_LABEL_INITIATIVE"`
 	p := checkProject(t, cmd)
@@ -402,7 +405,7 @@ func TestCheckTimeLimitKillsTheProcessGroup(t *testing.T) {
 }
 
 func TestCheckDirFallsBackToTheProjectWorkdir(t *testing.T) {
-	gitEnv(t)
+	// Not parallel: it changes the working directory of the process.
 	workdir := t.TempDir()
 	git(t, workdir, "init", "-q", "-b", "main")
 
@@ -423,7 +426,7 @@ func TestCheckDirFallsBackToTheProjectWorkdir(t *testing.T) {
 }
 
 func TestCheckDirUsesTheCallersWorktreeOfTheProjectWorkdir(t *testing.T) {
-	gitEnv(t)
+	// Not parallel: it changes the working directory of the process.
 	base := t.TempDir()
 	repo := filepath.Join(base, "repo")
 	if err := os.MkdirAll(repo, 0o755); err != nil {
@@ -455,7 +458,7 @@ func TestCheckDirUsesTheCallersWorktreeOfTheProjectWorkdir(t *testing.T) {
 }
 
 func TestCheckDirExpandsHomeInTheWorkdirAndUsesTheCallersWorktree(t *testing.T) {
-	gitEnv(t)
+	// Not parallel: it sets an environment variable of the process; it changes the working directory of the process.
 	base := t.TempDir()
 	t.Setenv("HOME", base)
 	repo := filepath.Join(base, "repo")

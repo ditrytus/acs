@@ -21,7 +21,7 @@ Given('the pre-push hook of the repository', async ({ world }) => {
 
 Then('it runs the lint and the unit tests', async ({ world }) => {
   expect(world.noted.get('hook commands')).toContain('golangci-lint run ./...');
-  expect(world.noted.get('hook commands')).toMatch(/go test .*\.\/\.\.\./);
+  expect(world.noted.get('hook commands')).toContain('go test -timeout 2m ./...');
 });
 
 Then('it does not run the end-to-end suite', async ({ world }) => {
@@ -68,5 +68,5 @@ Given('the make target of the unit tests', async ({ world }) => {
 });
 
 Then('it gives each package a time limit of two minutes', async ({ world }) => {
-  expect(world.noted.get('unit-test commands')).toMatch(/go test .*-timeout[ =]2m\b/);
+  expect(world.noted.get('unit-test commands')).toContain('go test -timeout 2m ./...');
 });

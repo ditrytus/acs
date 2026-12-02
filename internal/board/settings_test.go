@@ -102,6 +102,7 @@ func TestProbeEnvCarriesEachSetting(t *testing.T) {
 }
 
 func TestProbeEnvOfAProjectWithoutSettingsHasNone(t *testing.T) {
+	// Not parallel: it sets an environment variable of the process.
 	t.Setenv("ACS_SETTING_REVIEW_TEAM", "leaked")
 	p := settingsProject(t, nil)
 	task := mustCreate(t, p, "work")
@@ -207,6 +208,7 @@ func TestComposeNamesTheFileOfASpacedSettingWithNoValue(t *testing.T) {
 }
 
 func TestSettingsConfigExpandsALeadingTildeOfAString(t *testing.T) {
+	// Not parallel: it sets an environment variable of the process.
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	src := "settings:\n  wiki: ~/notes\n  quoted: \"~/a\"\n  plain: /x/~/y\n  other: ~user/x\n  num: 3\n  flag: true\n"

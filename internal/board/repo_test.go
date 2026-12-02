@@ -33,7 +33,6 @@ func repoGitCheckout(t *testing.T, base, name string) string {
 // repository they act in by label.
 func repoProject(t *testing.T) (p *Project, defaultRepo, otherRepo, otherWorktrees string) {
 	t.Helper()
-	gitEnv(t)
 	base := t.TempDir()
 	defaultRepo = repoGitCheckout(t, base, "default")
 	otherRepo = repoGitCheckout(t, base, "other")
@@ -227,7 +226,6 @@ func TestWorktreeRemoveDirIsTheGitDirectoryWhenTheParentIsNotItsWorkingTree(t *t
 	t.Parallel()
 	for _, layout := range worktreeOwnerLayouts {
 		t.Run(layout.name, func(t *testing.T) {
-			gitEnv(t)
 			base := t.TempDir()
 			remote := filepath.Join(base, "remote.git")
 			seed := filepath.Join(base, "seed")

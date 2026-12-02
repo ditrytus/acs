@@ -42,7 +42,6 @@ workflows:
 // work. worktrees is a temporary directory beside it.
 func actionProject(t *testing.T) (p *Project, repo string) {
 	t.Helper()
-	gitEnv(t)
 	base := t.TempDir()
 	remote := filepath.Join(base, "remote.git")
 	repo = filepath.Join(base, "repo")
@@ -160,7 +159,6 @@ func TestActionsMakeTheBranchAndTheWorktree(t *testing.T) {
 
 func TestActionFailureRefusesTheMoveAndRecordsTheError(t *testing.T) {
 	t.Parallel()
-	gitEnv(t)
 	workdir := t.TempDir()
 	git(t, workdir, "init", "-q", "-b", "main") // no origin remote
 

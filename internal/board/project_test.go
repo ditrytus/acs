@@ -32,6 +32,7 @@ func TestConfigGroupName(t *testing.T) {
 }
 
 func TestExpandHome(t *testing.T) {
+	// Not parallel: it sets an environment variable of the process.
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 
@@ -59,6 +60,7 @@ func TestExpandHomeRefusesAnotherUsersHome(t *testing.T) {
 // Config.Workdir, is expanded when the configuration loads (ACS-20 adds the
 // field; ACS-30 adds the function that every path field must use).
 func TestLoadExpandsHomeInWorktreesToo(t *testing.T) {
+	// Not parallel: it sets an environment variable of the process.
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	profilePath, _ := filepath.Abs("../../examples/personal/profile.yaml")
@@ -84,6 +86,7 @@ func TestLoadExpandsHomeInWorktreesToo(t *testing.T) {
 // and Worktrees, like the project's own, are expanded when the
 // configuration loads (ACS-103).
 func TestLoadExpandsHomeInRepoPaths(t *testing.T) {
+	// Not parallel: it sets an environment variable of the process.
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	profilePath, _ := filepath.Abs("../../examples/personal/profile.yaml")
