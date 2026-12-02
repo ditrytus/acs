@@ -8,19 +8,19 @@ directory and its parents. A task worktree can hold a copy of `acs.yaml`,
 so the index comes before the walk up from the current directory. An
 entry for a board that is gone is ignored.
 
-When `ACS_AGENT` is empty, a harness session takes its agent, and its
-task if `ACS_TASK` is empty, from its record on that board. `-C`,
-`ACS_BOARD`, `ACS_AGENT` and `ACS_TASK` always come first. A harness
-session with no record on the board is refused, and never taken as the
-human. A command that loads no board, such as `acs version`, `acs init`
-or `acs check FILE`, does not read the index. `acs prompt --diff` and
-`--ack` still need `ACS_AGENT` and `ACS_PROMPT_FILE`.
+When `ACS_AGENT` is empty, a harness session takes its agent from its
+record on that board. The task comes from `ACS_TASK`, or else from the
+record. `-C`, `ACS_BOARD`, `ACS_AGENT` and `ACS_TASK` always come first.
+A harness session with no record on the board is refused, and never taken
+as the human. A command that loads no board, such as `acs version`,
+`acs init` or `acs check FILE`, does not read the index.
+`acs prompt --diff` and `--ack` still need `ACS_AGENT` and
+`ACS_PROMPT_FILE`.
 
-`-C` with no directory after it, or an empty
-one (`-C ""`), exits 2 with `acs: -C needs a directory`, without reading
-`ACS_BOARD` or opening any project. `acs -h`, `acs --help` or `acs help`
-prints the command list; `acs` with no arguments prints the same list and
-exits 2.
+`-C` with no directory after it, or an empty one (`-C ""`), exits 2 with
+`acs: -C needs a directory`, without reading `ACS_BOARD` or opening any
+project. `acs -h`, `acs --help` or `acs help` prints the command list;
+`acs` with no arguments prints the same list and exits 2.
 
 ## Exit codes
 
