@@ -67,7 +67,6 @@ assert.equal(tool([session("developer", "started", 5)]), "");
 // An open question takes the place of the last note.
 assert.equal(rowView(task([], { open_question: "\n**Which** port?\n1. 80", last_note: "noted" }), now).note, "Which port?");
 
-
 // From 100 days an age is in weeks, and from 100 weeks in years of 365 days,
 // so that up to 99 years it takes at most three characters.
 const day = 86400e3;
