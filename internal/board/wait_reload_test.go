@@ -6,44 +6,40 @@ import (
 	"testing"
 )
 
-const extraWorkflow = `  ops:
-    initial: draft
-    statuses:
-      draft: {category: todo, owner: human, needs: "Shape it."}
-      done:  {category: done, final: true}
-    transitions:
-      drop: {from: draft, to: done, restrict: human}
-`
-
-// addOpsWorkflow adds a workflow and a task type for it to the profile at path.
-func addOpsWorkflow(t *testing.T, path string) {
-	t.Helper()
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	text := strings.Replace(string(data), "task_types: {feature: delivery}", "task_types: {feature: delivery, chore: ops}", 1)
-	if err := os.WriteFile(path, []byte(text+extraWorkflow), 0o644); err != nil {
-		t.Fatal(err)
-	}
-}
-
 func TestWaitGoesOnWhenATaskIsCreatedInAWorkflowAddedAfterItStarted(t *testing.T) {
 	p, path := describedProject(t)
 	w := startWait(t, p, coordinator, WaitOptions{})
 
-	addOpsWorkflow(t, path)
+	writeProfileWith(t, path, "one", true)
 	writer, err := Load(p.Root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	task, err := writer.CreateTask(human, NewTask{Title: "ops work", Type: "chore"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	task := mustCreateType(t, writer, "extra work", "extra")
+
 	res := w.result(t)
 	if !res.Matched || len(res.Events) != 1 || res.Events[0].Subject != task.ID {
 		t.Fatalf("the wait must wake on the creation of %s: %+v", task.ID, res)
+	}
+}
+
+func TestWaitReadsTheProfileAfterTheLog(t *testing.T) {
+	p, path := describedProject(t)
+	// The profile changes after the wait read the log and before it read
+	// the profile, as a writer does that creates a task in a new workflow.
+	writeProfileWith(t, path, "one", true)
+	writer, err := Load(p.Root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	task := mustCreateType(t, writer, "extra work", "extra")
+
+	res, err := p.Wait(coordinator, WaitOptions{After: 0, AfterSet: true, Poll: fastPoll, Timeout: hangLimit})
+	if err != nil {
+		t.Fatalf("the first pass must read the profile that the caller loaded before the change: %v", err)
+	}
+	if !res.Matched || res.Events[len(res.Events)-1].Subject != task.ID {
+		t.Fatalf("unexpected result: %+v", res)
 	}
 }
 
@@ -61,10 +57,34 @@ func TestWaitKeepsTheLastGoodProfileWhenTheProfileIsBroken(t *testing.T) {
 		t.Errorf("the broken profile was reported %d times, want once:\n%s", n, errs.String())
 	}
 	task := mustCreate(t, p, "work")
-	if err := p.NoteTask(human, task.ID, "go ahead"); err != nil {
+	if res := w.result(t); !res.Matched || res.Events[0].Subject != task.ID {
+		t.Fatalf("the wait must go on and wake: %+v", res)
+	}
+}
+
+func TestWaitKeepsTheLastGoodProfileWhenTheNewOneDoesNotAgreeWithTheLog(t *testing.T) {
+	p, path := describedProject(t)
+	writeProfileWith(t, path, "one", true)
+	writer, err := Load(p.Root)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if res := w.result(t); !res.Matched {
-		t.Fatalf("the wait must go on and wake: %+v", res)
+	mustCreateType(t, writer, "extra work", "extra")
+	p, err = Load(p.Root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var errs strings.Builder
+	events, err := p.Log.ReadAll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := startWait(t, p, coordinator, WaitOptions{After: lastSeq(events), AfterSet: true, Errors: &errs})
+
+	writeProfileWith(t, path, "one", false)
+	w.pass(t)
+	w.pass(t)
+	if n := strings.Count(errs.String(), "does not agree with the log"); n != 1 {
+		t.Errorf("the profile that lost a workflow was reported %d times, want once:\n%s", n, errs.String())
 	}
 }

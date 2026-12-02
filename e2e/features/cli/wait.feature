@@ -10,8 +10,8 @@ Feature: a wait gathers what lands while it settles
     And it prints the stop and the move together
 
   Scenario: a wait goes on when a task is created in a workflow added after it started
-    Given a session that waits on the board
+    Given the coordinator waits on the board
     When a workflow is added to the profile
     And a task is created in that workflow
     Then the wait does not end with an error
-    And the wait wakes on the next event that concerns its session
+    And the wait reports the new task

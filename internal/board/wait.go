@@ -45,7 +45,8 @@ type WaitOptions struct {
 	TriggerPoll time.Duration
 
 	// Errors receives each distinct error that a TriggerPoll run returns,
-	// once, as a line of text. Nil discards them.
+	// and each distinct failure to read a changed profile, once, as a line
+	// of text. Nil discards them.
 	Errors io.Writer
 
 	// Settle is how long Wait keeps collecting events after the first
@@ -117,6 +118,11 @@ type WaitResult struct {
 // clock to find the earliest moment a task can turn stale and does not
 // sleep past it. [WaitOptions.EveryEvent] does not report stale tasks.
 //
+// Wait reads the profile again when a file of it changes, after each read of
+// the log. A profile that does not load, or that does not agree with the log
+// that was read, does not end the wait: it keeps the last good profile and
+// reports the error once to [WaitOptions.Errors].
+//
 // Wait polls the log; it never holds the log's lock between reads, so a
 // writer never waits on it. Each read takes the log's own shared lock, so a
 // read during a concurrent write sees either the write's events or none of
@@ -156,16 +162,10 @@ func (p *Project) Wait(a Actor, opts WaitOptions) (WaitResult, error) {
 	}
 	var settleDeadline time.Time
 	var backlogSince time.Time
-	reloader := NewReloader(p)
+	// The zero Reloader loads at the first pass, so that a change made since
+	// the caller loaded p is not lost.
+	var reloader Reloader
 	for {
-		// A profile that changed while the wait runs is read again, so that
-		// a task of a workflow added since the start still folds. A profile
-		// that does not load keeps the last good one.
-		next, err := reloader.Reload(p)
-		if err != nil {
-			reportOnce(opts.Errors, seenErrors, fmt.Sprintf("could not reload the project, keeping the last good one: %v", err))
-		}
-		p = next
 		if opts.TriggerPoll > 0 && !time.Now().Before(nextTriggerPoll) {
 			res, err := p.Poll()
 			if err != nil {
@@ -184,10 +184,25 @@ func (p *Project) Wait(a Actor, opts WaitOptions) (WaitResult, error) {
 		var stale []StaleView
 		var nextStale time.Time
 		var st *State
+		// The profile is read after the events, so that it is at least as
+		// new as they are.
+		next, rerr := reloader.Reload(p)
+		if rerr != nil {
+			reportOnce(opts.Errors, seenErrors, "could not reload the project, keeping the last good one: "+rerr.Error())
+		}
 		if !opts.EveryEvent {
-			if st, err = p.fold(events); err != nil {
+			st, err = next.fold(events)
+			if err != nil && next != p {
+				reportOnce(opts.Errors, seenErrors, "the reloaded profile does not agree with the log, keeping the last good one: "+err.Error())
+				next = p
+				st, err = p.fold(events)
+			}
+			if err != nil {
 				return WaitResult{}, p.explain(err)
 			}
+		}
+		p = next
+		if !opts.EveryEvent {
 			var all []StaleView
 			all, nextStale = p.Stale(st, now())
 			stale = unreportedStale(all, reported)

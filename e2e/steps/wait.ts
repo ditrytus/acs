@@ -18,12 +18,16 @@ interface RunningWait {
 
 const waits = new WeakMap<World, RunningWait>();
 
-Given('the coordinator waits with a settle time', async ({ world }) => {
+async function startCoordinatorWait(world: World, settleTime: string): Promise<void> {
   const after = String(await world.project.lastSequence());
-  const outcome = outcomeOf(world.project.startAs('coordinator', '', 'wait', '--after', after, '--settle', settle, '--timeout', '60s'));
+  const outcome = outcomeOf(world.project.startAs('coordinator', '', 'wait', '--after', after, '--settle', settleTime, '--timeout', '60s'));
   const wait: RunningWait = { outcome, ended: false };
   void outcome.then(() => (wait.ended = true));
   waits.set(world, wait);
+}
+
+Given('the coordinator waits with a settle time', async ({ world }) => {
+  await startCoordinatorWait(world, settle);
 });
 
 When('the developer session stops its turn', async ({ world }) => {
@@ -49,12 +53,8 @@ Then('it prints the stop and the move together', async ({ world }) => {
   expect(stdout).toContain(`developer moved **${world.current}** in-development → review`);
 });
 
-Given('a session that waits on the board', async ({ world }) => {
-  const after = String(await world.project.lastSequence());
-  const outcome = outcomeOf(world.project.startAs('coordinator', '', 'wait', '--after', after, '--settle', '0', '--timeout', '60s'));
-  const wait: RunningWait = { outcome, ended: false };
-  void outcome.then(() => (wait.ended = true));
-  waits.set(world, wait);
+Given('the coordinator waits on the board', async ({ world }) => {
+  await startCoordinatorWait(world, '0');
   await new Promise((resolve) => setTimeout(resolve, longerThanOneRead));
 });
 
@@ -71,7 +71,7 @@ Then('the wait does not end with an error', async ({ world }) => {
   expect(code, stderr).toBe(0);
 });
 
-Then('the wait wakes on the next event that concerns its session', async ({ world }) => {
+Then('the wait reports the new task', async ({ world }) => {
   const { stdout } = await waits.get(world)!.outcome;
   expect(stdout).toContain(`created **${world.current}**`);
 });
