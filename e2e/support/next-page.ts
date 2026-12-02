@@ -168,8 +168,12 @@ export class NextPage extends LivePage {
     expect((await this.list.boundingBox())!.width).toBeGreaterThan(this.listWidth!);
   }
 
-  async expectColumnShown(): Promise<void> {
+  async expectColumnVisible(): Promise<void> {
     await expect(this.column).toBeVisible();
+  }
+
+  async expectColumnShown(): Promise<void> {
+    await this.expectColumnVisible();
     await expect.poll(async () => (await this.list.boundingBox())!.width).toBe(this.listWidth);
   }
 

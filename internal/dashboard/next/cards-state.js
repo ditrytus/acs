@@ -1,49 +1,39 @@
 // Which cards the detail of a task has, one for each thing that waits for the
 // human. Nothing here touches the page.
 
-import { needsOf } from "./needs.js";
-import { OVER, sessionKind } from "./row.js";
+import { boxKey } from "./drafts.js";
+import { statusNeed, waitingSessions } from "./needs.js";
 
 // The kinds of cards, in the order of the detail.
 const KINDS = ["question", "assumption", "status", "permission"];
 
-// The needs that a status of the human makes.
-const OF_STATUS = ["proposal", "review", "blocked"];
-
 // How many of the task's moves the status card has.
 const ON_CARD = 3;
 
-// boxKey names the card of the thing id of task, and the text of its box: an
-// answer by the sequence of its question, an objection by the sequence of its
-// assumption, a note for a move by the status. The card of a permission has no
-// box; its key names the session's agent.
-export const boxKey = {
-  question: (task, sequence) => `answer:${task}:${sequence}`,
-  assumption: (task, sequence) => `assume:${task}:${sequence}`,
-  status: (task, status) => `decide:${task}:${status}`,
-  permission: (task, agent) => `permission:${task}:${agent}`,
-};
+// cardKey returns the key of a card of task: that of its box, for the sequence
+// of its question or assumption or for the status. A card of a permission has
+// no box, and its key names the agent of the session that waits.
+const cardKey = (kind, task, id) => (kind === "permission" ? `permission:${task}:${id}` : boxKey[kind](task, id));
 
-const card = (kind, task, id, facts) => ({ kind, task: task.id, key: boxKey[kind](task.id, id), ...facts });
+const card = (kind, task, id, facts) => ({ kind, task: task.id, key: cardKey(kind, task.id, id), ...facts });
 
 // open returns the items of list that belong to task, by their sequence.
 const open = (list, task) => (list || []).filter((item) => item.id === task.id).sort((a, b) => a.sequence - b.sequence);
 
 // cardsOf returns the cards of task, an item of the answer of `GET
 // /api/tasks`, at the time now. asked is the answer of `GET /api/needs-you`,
-// which has the text of each question and assumption.
+// which has the text of each question and assumption. It can be older than
+// task, so task says which question is open.
 export function cardsOf(task, now, asked) {
-  const text = (kind, html, item) => card(kind, task, item.sequence, { sequence: item.sequence, actor: item.actor, html });
-  const questions = task.open_question ? open(asked.questions, task) : [];
+  const text = (kind, item, html) => card(kind, task, item.sequence, { sequence: item.sequence, actor: item.actor, html });
+  const questions = task.open_question ? open(asked.questions, task).filter((q) => q.sequence === task.question_sequence) : [];
   const assumptions = task.open_assumptions ? open(asked.assumptions, task) : [];
-  const own = needsOf(task, now).find((n) => OF_STATUS.includes(n.kind));
-  const waiting = (task.sessions || [])
-    .filter((s) => !OVER.has(s.state) && sessionKind(s, now) === "waiting")
-    .sort((a, b) => a.agent.localeCompare(b.agent));
+  const own = statusNeed(task);
+  const waiting = waitingSessions(task, now).sort((a, b) => a.agent.localeCompare(b.agent));
   return [
-    ...questions.map((q) => text("question", q.question_html, q)),
-    ...assumptions.map((a) => text("assumption", a.text_html, a)),
-    ...(own ? [card("status", task, task.status, { need: own.kind, moves: (task.moves || []).slice(0, ON_CARD) })] : []),
+    ...questions.map((q) => text("question", q, q.question_html)),
+    ...assumptions.map((a) => text("assumption", a, a.text_html)),
+    ...(own ? [card("status", task, task.status, { need: own, moves: (task.moves || []).slice(0, ON_CARD) })] : []),
     ...waiting.map((session) => card("permission", task, session.agent, { agent: session.agent, session })),
   ];
 }

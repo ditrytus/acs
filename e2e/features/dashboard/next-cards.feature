@@ -52,6 +52,12 @@ Feature: what waits for the human, in the detail of the new dashboard
     Then the card says that this move needs a note
     And the task "Built" is still in review
 
+  Scenario: a move on its way keeps its card off when the human looks elsewhere
+    Given a task "Other" in development
+    And a task "Offered" in proposed
+    And the detail of "Offered" is open on the new dashboard
+    Then the status card of "Offered" is off after a move, also when the human looks at "Other" before the answer
+
   Scenario: a session that waits in its window has a card that asks for the window
     Given a task "Busy" in development with a developer session that waits for a permission
     And the detail of "Busy" is open on the new dashboard

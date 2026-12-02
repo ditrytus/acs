@@ -1,13 +1,7 @@
 import { expect } from '@playwright/test';
-import { Given, When, Then, createTaskIn } from '../support/fixtures.ts';
+import { Given, When, Then, idOf, developing } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
-
-const idOf = (world: World, title: string) => world.tasks.get(title)!;
-
-async function developing(world: World, title: string): Promise<string> {
-  await createTaskIn(world, title, 'in-development');
-  return world.current;
-}
+import type { CardKind } from '../support/next-cards-page.ts';
 
 const assume = (world: World, id: string, text: string) => world.project.acsAs('developer', id, 'assume', id, text);
 
@@ -78,7 +72,7 @@ When('the human writes {string} in the box of {string} and presses its {string}'
 
 When('the human writes {string} in the box of the status card and presses the move to new', async ({ world }, text: string) => {
   await world.nextCards.write(text, 'status');
-  await world.nextCards.press('status', '→ accept-proposal');
+  await world.nextCards.pressMove('accept-proposal');
 });
 
 When('the human presses the move {string} on the status card with an empty box', async ({ world }, move: string) => {
@@ -86,12 +80,14 @@ When('the human presses the move {string} on the status card with an empty box',
 });
 
 When('the human presses the window button on the card of the permission', async ({ world }) => {
-  await world.nextCards.press('permission', '⧉ go to the window');
+  await world.nextCards.pressWindow();
 });
 
 When('an agent writes a note on {string}', async ({ world }, title: string) => {
   const id = idOf(world, title);
   await world.project.acsAs('developer', id, 'note', id, 'A note.');
+  // A check of what a redraw leaves alone must come after the redraw.
+  await world.nextDetail.waitDrawn();
 });
 
 When('the developer withdraws the assumption {string}', async ({ world }, text: string) => {
@@ -120,8 +116,8 @@ Then("the task's history has the answer {string} to that question", async ({ wor
   await expectHistory(world, 'human answered');
 });
 
-Then('the detail has no card for the question', async ({ world }) => {
-  await world.nextCards.expectCards('question', 0);
+Then('the detail has no card for the {word}', async ({ world }, kind: string) => {
+  await world.nextCards.expectCards(kind as CardKind, 0);
 });
 
 Then('the card says that an answer needs a text', async ({ world }) => {
@@ -134,10 +130,6 @@ Then("the task's history has no answer", async ({ world }) => {
 
 Then("the task's history says that the human acknowledged the assumption", async ({ world }) => {
   await expectHistory(world, 'human acked the assumptions');
-});
-
-Then('the detail has no card for the assumption', async ({ world }) => {
-  await world.nextCards.expectCards('assumption', 0);
 });
 
 Then("the task's history says that the human rejected the assumption with the note {string}", async ({ world }, note: string) => {
@@ -171,26 +163,32 @@ Then('the task {string} is still in review', async ({ world }, title: string) =>
   expect((await world.project.show(idOf(world, title))).status).toBe('review');
 });
 
+Then(
+  'the status card of {string} is off after a move, also when the human looks at {string} before the answer',
+  async ({ world }, title: string, other: string) => {
+    await world.nextCards.expectOffAfterLookingAway(idOf(world, title), idOf(world, other), 'accept-proposal');
+  },
+);
+
 Then('the window of that session is asked for', async ({ world }) => {
   await world.next.expectFocusAsked({ task: world.current, agent: 'developer' });
 });
 
-Then('the box of the question has {string}', async ({ world }, text: string) => {
-  await world.nextCards.expectBox('question', text);
-});
+const expectAnswerBox = ({ world }: { world: World }, text: string) => world.nextCards.expectBox('question', text);
+
+Then('the box of the question has {string}', expectAnswerBox);
 
 Then('the box is the same element as before, and still has the focus', async ({ world }) => {
   await world.nextCards.expectSameBoxWithFocus();
 });
 
 Then('the page has opened no box, and the left column is shown', async ({ world }) => {
-  await world.nextCards.expectNoOtherBox();
+  await world.next.expectNoBox();
+  await world.next.expectColumnVisible();
 });
 
 Then('the page says that the question is already closed', async ({ world }) => {
   await world.nextCards.expectSaid('question', 'already closed');
 });
 
-Then('the text {string} is not lost', async ({ world }, text: string) => {
-  await world.nextCards.expectBox('question', text);
-});
+Then('the text {string} is not lost', expectAnswerBox);

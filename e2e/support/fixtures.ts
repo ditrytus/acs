@@ -62,6 +62,7 @@ export const test = base.extend<{ world: World }>({
     let url: string | undefined;
     const queued: (() => Promise<void>)[] = [];
     const next = new NextPage(page, () => project.lastSequence());
+    const nextDetail = new NextDetailPage(page, () => project.lastSequence(), next);
     const world: World = {
       project,
       dashboard: new DashboardPage(page, () => project.lastSequence()),
@@ -70,8 +71,8 @@ export const test = base.extend<{ world: World }>({
       grouping: new GroupingPage(page),
       filter: new FilterPage(page),
       next,
-      nextDetail: new NextDetailPage(page, () => project.lastSequence(), next),
-      nextCards: new NextCardsPage(page),
+      nextDetail,
+      nextCards: new NextCardsPage(page, nextDetail),
       dashboardUrl: async () => {
         for (const work of queued.splice(0)) await work();
         return (url ??= await project.startDashboard());
@@ -125,6 +126,15 @@ BeforeStep(async ({ world }) => {
   await world.dashboard.waitForBoard();
   await world.next.waitForBoard();
 });
+
+// idOf is the id of the task that a step names by its title.
+export const idOf = (world: World, title: string) => world.tasks.get(title)!;
+
+// developing makes a task in development and returns its id.
+export async function developing(world: World, title: string): Promise<string> {
+  await createTaskIn(world, title, 'in-development');
+  return world.current;
+}
 
 // useProposed adds the proposed status to the profile of a scenario that names
 // it, once, so that the other scenarios keep the moves of the e2e profile.

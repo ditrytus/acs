@@ -1,4 +1,5 @@
 import { expect, type ElementHandle, type Locator, type Page } from '@playwright/test';
+import type { NextDetailPage } from './next-detail-page.ts';
 
 export type CardKind = 'question' | 'assumption' | 'status' | 'permission';
 
@@ -7,15 +8,14 @@ export type CardKind = 'question' | 'assumption' | 'status' | 'permission';
 export class NextCardsPage {
   private noted?: ElementHandle<HTMLElement>;
 
-  constructor(private readonly page: Page) {}
-
-  private get cards(): Locator {
-    return this.page.locator('[data-region="detail"] [data-card]');
-  }
+  constructor(
+    private readonly page: Page,
+    private readonly detail: NextDetailPage,
+  ) {}
 
   // card is the card of kind, or the one of that kind that shows the text.
   card(kind: CardKind, text?: string): Locator {
-    const cards = this.page.locator(`[data-region="detail"] [data-card="${kind}"]`);
+    const cards = this.detail.detail.locator(`[data-card="${kind}"]`);
     return text === undefined ? cards : cards.filter({ hasText: text });
   }
 
@@ -30,9 +30,8 @@ export class NextCardsPage {
   // expectNoCard looks after the detail has read its task, so that a card
   // that is late does not pass for no card.
   async expectNoCard(): Promise<void> {
-    const detail = this.page.locator('[data-region="detail"]');
-    await expect(detail).toHaveAttribute('data-sequence', /\d/);
-    await expect(this.cards).toHaveCount(0);
+    await this.detail.waitDrawn();
+    await expect(this.detail.detail.locator('[data-card]')).toHaveCount(0);
   }
 
   async press(kind: CardKind, button: string, text?: string): Promise<void> {
@@ -40,7 +39,11 @@ export class NextCardsPage {
   }
 
   async pressMove(move: string): Promise<void> {
-    await this.card('status').locator(`[data-card-move="${move}"]`).click();
+    await this.card('status').locator(`[data-act="move"][data-move="${move}"]`).click();
+  }
+
+  async pressWindow(): Promise<void> {
+    await this.press('permission', '⧉ go to the window');
   }
 
   // write types into a box and keeps hold of the box, so that a later step
@@ -67,9 +70,34 @@ export class NextCardsPage {
     await expect(this.card(kind).getByRole('alert')).toContainText(words);
   }
 
-  async expectNoOtherBox(): Promise<void> {
-    await expect(this.page.locator('.act-box')).toHaveCount(0);
-    await expect(this.page.locator('#left')).toBeVisible();
+  // expectOffAfterLookingAway presses move on the status card of task, opens
+  // by its address the detail of other before the server answers, and comes back to task
+  // while the page does not yet hear of the move.
+  async expectOffAfterLookingAway(task: string, other: string, move: string): Promise<void> {
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    let hear = () => {};
+    const unheard = new Promise<void>((resolve) => (hear = resolve));
+    const reads = /\/api\/tasks(\?.*)?$/;
+    await this.page.route(reads, async (route) => {
+      await unheard;
+      await route.fallback();
+    });
+    await this.page.route(/\/api\/tasks\/[^/]+\/move$/, async (route) => {
+      await held;
+      await route.fallback();
+    });
+    await this.pressMove(move);
+    await this.detail.visitTask(other);
+    await this.detail.expectTask(other);
+    const answered = this.page.waitForResponse(/\/move$/);
+    answer();
+    await answered;
+    await this.detail.visitTask(task);
+    await this.detail.expectTask(task);
+    await expect(this.card('status').locator(`[data-move="${move}"]`)).toBeDisabled();
+    hear();
+    await this.page.unroute(reads, undefined);
   }
 
   // pressOnStaleCard presses the button of a card after change, while the page

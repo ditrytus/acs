@@ -6,7 +6,7 @@
 import { h } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import htm from "htm";
-import { focusWindow, post, say, taskPath, windows } from "./actions.js";
+import { focusWindow, needsText, post, say, taskPath, windows } from "./actions.js";
 import { cardsOf, withHeld } from "./cards-state.js";
 import { createDrafts } from "./drafts.js";
 import { sessionLine } from "./row.js";
@@ -32,9 +32,8 @@ const stateOf = (key) => {
   return states.get(key);
 };
 
-// The task of the open detail as the list last gave it, and what draws its
-// cards again.
-let current = null;
+// The id of the task of the open detail, and what draws its cards again.
+let current = "";
 let redraw = () => {};
 
 // The words of a card for a text that is missing.
@@ -54,13 +53,12 @@ function requestOf(card, action, text, move) {
   return [`${path}/move`, { to: move.to, transition: move.name, note: text.trim() }];
 }
 
-// send writes action of card with the text of its box. move is the move of the
-// action "move".
-async function send(card, action, text = "", move) {
+// send writes action of card with the text of its box. task is the item of the
+// list that the card is drawn from, and move the move of the action "move".
+async function send(card, task, action, text = "", move) {
   const state = stateOf(card.key);
   if (state.sending) return;
-  const needsText = action === "answer" || action === "object" || (action === "move" && move.note_mandatory);
-  if (needsText && !text.trim()) {
+  if (action !== "ack" && needsText({ move }) && !text.trim()) {
     state.error = MISSING[action];
     state.missing = true;
     redraw();
@@ -71,12 +69,12 @@ async function send(card, action, text = "", move) {
   try {
     await post(...requestOf(card, action, text, move));
     // A sequence is never open again; a status can be.
-    state.sent = card.kind === "status" ? current : true;
+    state.sent = card.kind === "status" ? task : true;
     if (action !== "ack") drafts.drop(card.key, text);
   } catch (err) {
     state.closed = Boolean(err.answer?.question_closed);
     state.error = state.closed ? "This question is already closed. Your text stays here." : err.message;
-    if (current?.id !== card.task) say(`${card.task}: ${err.message}`);
+    if (current !== card.task) say(`${card.task}: ${err.message}`);
   }
   state.sending = false;
   redraw();
@@ -102,8 +100,8 @@ function useAsked(task) {
         const res = await fetch("/api/needs-you");
         if (!res.ok) throw new Error(`/api/needs-you: ${res.status}`);
         const answer = await res.json();
-        // A later change of the task does not stop this answer: the answer to
-        // an older read only never replaces that of a newer one.
+        // A later change of the task does not stop this read. Its answer is
+        // ignored only if it arrives after the answer to a later read.
         if (mine < reads.current.applied) return;
         reads.current.applied = mine;
         setAsked(answer);
@@ -146,37 +144,37 @@ const Heading = ({ card, verb }) =>
   html`<div class="nh"><span class="chip need">${card.kind}</span><b>${card.actor}</b> ${verb} · #${card.sequence}</div>
     <div class="md clip" dangerouslySetInnerHTML=${{ __html: card.html }} />`;
 
-function Question({ card, box, off, busy }) {
-  const answer = () => off || send(card, "answer", box.current.value);
+function Question({ card, task, box, off, busy }) {
+  const answer = () => off || send(card, task, "answer", box.current.value);
   return html`<${Heading} card=${card} verb="asks" />
     <${Box} card=${card} box=${box} placeholder="Your answer" busy=${busy} onSend=${answer} />
-    <div class="nf">
+    <div class="pf">
       <span class="hint">Goes to this question only (#${card.sequence}) · ⌘↵</span>
       <button type="button" class="mini pri" disabled=${off} onClick=${answer}>Answer</button>
     </div>`;
 }
 
-function Assumption({ card, box, off, busy }) {
-  const ack = () => off || send(card, "ack");
+function Assumption({ card, task, box, off, busy }) {
+  const ack = () => off || send(card, task, "ack");
   return html`<${Heading} card=${card} verb="assumed" />
     <${Box} card=${card} box=${box} short placeholder="Only when you object: say what to do in its place" busy=${busy} onSend=${ack} />
-    <div class="nf">
+    <div class="pf">
       <span class="hint">An empty box is fine for “Acknowledge” · ⌘↵ acknowledges</span>
-      <button type="button" class="mini" disabled=${off} onClick=${() => send(card, "object", box.current.value)}>Object with this text</button>
+      <button type="button" class="mini" disabled=${off} onClick=${() => send(card, task, "object", box.current.value)}>Object with this text</button>
       <button type="button" class="mini pri" disabled=${off} onClick=${ack}>Acknowledge</button>
     </div>`;
 }
 
 const WAITS_FOR = { proposal: "your proposal", review: "your review", blocked: "your word: it is blocked" };
 
-function Status({ card, box, off, busy }) {
-  const move = (m) => off || !m || send(card, "move", box.current.value, m);
+function Status({ card, task, box, off, busy }) {
+  const move = (m) => off || !m || send(card, task, "move", box.current.value, m);
   return html`<div class="nh"><span class="chip need">${card.need}</span>This task waits for ${WAITS_FOR[card.need]}.</div>
     <${Box} card=${card} box=${box} short placeholder="A note for the move; a send-back needs one" busy=${busy} onSend=${() => move(card.moves[0])} />
-    <div class="nf">
+    <div class="pf">
       <span class="hint">The note goes with the move you press · ⌘↵ presses the first</span>
       ${card.moves.map(
-        (m, i) => html`<button key=${m.name} type="button" class=${`mv${i ? "" : " pri"}`} data-card-move=${m.name} title=${`Move to ${m.to}`} disabled=${off} onClick=${() => move(m)}>→ ${m.name}</button>`,
+        (m, i) => html`<button key=${m.name} type="button" class=${`mv${i ? "" : " pri"}`} data-act="move" data-move=${m.name} title=${`Move to ${m.to}`} disabled=${off} onClick=${() => move(m)}>→ ${m.name}</button>`,
       )}
     </div>`;
 }
@@ -187,7 +185,7 @@ function Permission({ card, task, now }) {
       <span class="chip need">permission</span><b>${card.agent}</b> ${card.session.waits || "waits in its window"}
       <span>· <span class="age">${sessionLine(card.session, now).age}</span></span>
     </div>
-    <div class="nf">
+    <div class="pf">
       <span class="hint">It can only be answered in the session's window</span>
       ${session ? html`<button type="button" class="nav" onClick=${() => focusWindow(task, session)}>⧉ go to the window</button>` : null}
     </div>`;
@@ -205,7 +203,7 @@ function Card({ card, task, now }) {
   const View = VIEWS[card.kind];
   return html`<div class="ncard" data-card=${card.kind}>
     <${View} card=${card} task=${task} now=${now} box=${box} off=${off} busy=${busy} />
-    ${state?.error ? html`<div class="ne" role="alert">${state.error}</div>` : null}
+    ${state?.error ? html`<div class="pe" role="alert">${state.error}</div>` : null}
   </div>`;
 }
 
@@ -216,12 +214,12 @@ function Card({ card, task, now }) {
 export function Cards({ task, now }) {
   const [, setDrawn] = useState(0);
   const asked = useAsked(task);
-  current = task;
+  current = task.id;
   useEffect(() => {
     redraw = () => setDrawn((n) => n + 1);
     return () => {
       // The cards of the next task are drawn before this runs.
-      if (current?.id === task.id) current = null;
+      if (current === task.id) current = "";
       for (const [key, state] of states) {
         if (key.split(":")[1] === task.id && !state.sending) Object.assign(state, { error: "", closed: false, missing: false });
       }

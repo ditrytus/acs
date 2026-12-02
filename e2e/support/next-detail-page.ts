@@ -13,7 +13,7 @@ export class NextDetailPage {
     private readonly list: NextPage,
   ) {}
 
-  private get detail(): Locator {
+  get detail(): Locator {
     return this.page.locator('[data-region="detail"]');
   }
 
@@ -57,7 +57,7 @@ export class NextDetailPage {
   }
 
   async pressMove(move: string): Promise<void> {
-    await this.detail.locator(`[data-act="move"][data-move="${move}"]`).click();
+    await this.detail.locator(`.d-moves [data-move="${move}"]`).click();
   }
 
   async scrollDown(): Promise<void> {
@@ -69,11 +69,17 @@ export class NextDetailPage {
     expect(this.scrolledTo).toBeGreaterThan(300);
   }
 
-  async expectNotScrolled(): Promise<void> {
+  // waitDrawn returns once the detail has drawn its task as of the last event
+  // of the board.
+  async waitDrawn(): Promise<void> {
     const last = await this.lastSequence();
     await expect
       .poll(async () => Number(await this.detail.getAttribute('data-sequence')), { message: `the detail has drawn event ${last}` })
       .toBeGreaterThanOrEqual(last);
+  }
+
+  async expectNotScrolled(): Promise<void> {
+    await this.waitDrawn();
     expect(await this.detail.evaluate((detail) => detail.scrollTop)).toBe(this.scrolledTo);
   }
 
@@ -159,7 +165,7 @@ export class NextDetailPage {
     await this.list.row(taskId).hover();
     const onRow = await look(this.list.row(taskId).locator(selector));
     await this.page.mouse.move(0, 0);
-    expect(await look(this.detail.locator(selector))).toEqual(onRow);
+    expect(await look(this.detail.locator(`.d-moves ${selector}`))).toEqual(onRow);
   }
 
   async failReads(): Promise<void> {

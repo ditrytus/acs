@@ -1,10 +1,5 @@
-import { Given, When, Then, createTaskIn } from '../support/fixtures.ts';
+import { Given, When, Then, createTaskIn, developing } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
-
-async function developing(world: World, title: string): Promise<string> {
-  await createTaskIn(world, title, 'in-development');
-  return world.current;
-}
 
 Given('a task {string} in development with an open question {string}', async ({ world }, title: string, question: string) => {
   const id = await developing(world, title);

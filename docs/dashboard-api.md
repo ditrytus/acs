@@ -53,7 +53,7 @@ The detail shows the status, the session, the moves with the boxes of the row, t
 Between the links and the tabs, the detail has one card for each thing that waits for you, in this order:
 
 1. Each open question: the question, a box and **Answer**. An empty box sends nothing.
-2. Each open assumption: the assumption, a box, **Acknowledge** and **Object with this text**. An objection is `reject` with the text of the box as its note.
+2. Each open assumption: the assumption, a box, **Acknowledge** and **Object with this text**. An objection is `reject` with the text of the box as its note; an empty box sends nothing.
 3. A status that you own (a proposal, a review or a blocked task): a box for a note and the first three moves. A move that needs a note is not sent without one.
 4. Each session that waits in its window: a button that shows the window. You can answer a permission only in that window.
 

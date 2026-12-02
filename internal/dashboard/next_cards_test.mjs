@@ -2,12 +2,12 @@
 // task, in which order, and the name of each box (next/cards-state.js). See
 // TestNextCards, which shells out to it.
 import assert from "node:assert/strict";
-import { boxKey, cardsOf, withHeld } from "./next/cards-state.js";
+import { cardsOf, withHeld } from "./next/cards-state.js";
+import { boxKey } from "./next/drafts.js";
 
 assert.equal(boxKey.question("T-1", 7), "answer:T-1:7");
 assert.equal(boxKey.assumption("T-1", 7), "assume:T-1:7");
 assert.equal(boxKey.status("T-1", "review"), "decide:T-1:review");
-assert.equal(boxKey.permission("T-1", "developer"), "permission:T-1:developer");
 
 const now = Date.parse("2026-01-02T00:00:00Z");
 const asked = {
@@ -28,6 +28,7 @@ const task = {
   owner: "human",
   category: "active",
   open_question: "Which port?",
+  question_sequence: 9,
   open_assumptions: 2,
   moves,
   sessions: [waiting("reviewer"), waiting("developer"), { agent: "deployer", state: "closed" }],
@@ -56,6 +57,10 @@ assert.deepEqual(
   cards[3].moves.map((m) => m.name),
   ["one", "two", "three"],
 );
+
+// The texts can be older than the list: a question that the task no longer has
+// open gives no card.
+assert.deepEqual(keys({ ...task, question_sequence: 12, owner: "developer", open_assumptions: 0, sessions: [] }), []);
 
 // The kind of the status card.
 assert.equal(cardsOf({ ...task, status: "proposed" }, now, asked)[3].need, "proposal");

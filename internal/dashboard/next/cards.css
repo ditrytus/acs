@@ -1,23 +1,9 @@
-/* The cards of the detail: what waits for the human. */
+/* The cards of the detail: what waits for the human. The looks of a box, its
+   buttons and its refusal are those of actions.css. */
 
 .d-needs { display: flex; flex-direction: column; gap: 10px; padding-top: 6px; margin-bottom: 4px; }
 .ncard { padding: 10px 12px; border: 1px solid var(--needs-line); border-left: 3px solid var(--needs); border-radius: 8px; background: var(--needs-bg); }
 .ncard .nh { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; font-size: 12.5px; }
 .ncard .md.clip { max-height: 190px; overflow-y: auto; }
-.ncard textarea { display: block; width: 100%; height: 132px; min-height: 60px; margin-top: 8px; resize: vertical; border: 1px solid var(--line2); border-radius: 7px; padding: 8px 10px; background: var(--surface); color: var(--ink); font: 13px/1.45 var(--sans); outline: 0; }
+.ncard textarea { height: 132px; margin-top: 8px; }
 .ncard textarea.short { height: 64px; }
-.ncard textarea:focus { border-color: var(--active); box-shadow: 0 0 0 3px var(--active-bg); }
-.ncard .nf { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
-.ncard .hint { flex: 1; min-width: 120px; color: var(--muted); font-size: 11.5px; }
-.ncard button:disabled { cursor: default; opacity: .5; }
-.ncard .mini { border: 1px solid var(--line2); border-radius: 6px; padding: 3px 10px; background: var(--surface); color: var(--ink); font-size: 12px; }
-.ncard .mini:hover:not(:disabled) { border-color: var(--ink2); }
-.ncard .mini.pri, .ncard .mv.pri { border-color: var(--active); background: var(--active); color: #fff; }
-.ncard .mv { font-size: 12px; font-weight: 600; }
-.ncard .nav { border: 0; border-radius: 4px; padding: 3px 4px; background: none; color: var(--ink2); font-size: 12px; white-space: nowrap; }
-.ncard .nav:hover { color: var(--ink); text-decoration: underline; }
-.ncard .ne { margin-top: 8px; color: var(--needs); font-size: 12px; font-weight: 600; white-space: pre-wrap; overflow-wrap: anywhere; }
-
-@media (prefers-color-scheme: dark) {
-  .ncard .mini.pri, .ncard .mv.pri { color: #10182c; }
-}
