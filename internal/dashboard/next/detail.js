@@ -22,6 +22,10 @@ const TABS = [taskTab];
 // read, in milliseconds.
 const RETRY = 5000;
 
+// MARK is the state of the history entry that the page makes when it opens a
+// detail.
+const MARK = { detail: true };
+
 const memory = createMemory(browserStorage);
 
 function Owner({ task, now }) {
@@ -165,8 +169,12 @@ export function createDetail({ region }) {
   }
 
   // show opens the detail of the task id at the tab name, or with no id closes
-  // the detail.
-  function show(id, name = TABS[0].name) {
+  // the detail. The history gets an entry when a detail opens from a closed
+  // list, and keeps its entry while the human moves from task to task. A
+  // change that comes from the address (Back, Forward, a typed address) writes
+  // nothing.
+  function show(id, name = TABS[0].name, { fromAddress = false } = {}) {
+    const wasOpen = Boolean(open);
     if (id !== open) {
       open = id;
       full = null;
@@ -177,13 +185,32 @@ export function createDetail({ region }) {
       region.scrollTop = 0;
     }
     tab = name;
-    history.replaceState(null, "", writeAddress({ task: open, tab }) || location.pathname + location.search);
+    if (!fromAddress) writeHistory(wasOpen);
     draw();
+  }
+
+  // writeHistory puts the address of the open detail into the history. A detail
+  // that the page opened has an entry of its own, marked in its state, and
+  // closing it steps back over that entry, so that Back does not open the
+  // detail again. A detail that the address opened has no such entry, and its
+  // close only changes the address.
+  function writeHistory(wasOpen) {
+    const url = writeAddress({ task: open, tab }) || location.pathname + location.search;
+    if (open && !wasOpen) history.pushState(MARK, "", url);
+    else if (open) history.replaceState(history.state, "", url);
+    else if (history.state?.detail) history.back();
+    else history.replaceState(null, "", url);
   }
 
   addEventListener("hashchange", () => {
     const address = readAddress(location.hash);
-    show(address.task, address.tab || undefined);
+    show(address.task, address.tab || undefined, { fromAddress: true });
+  });
+  region.addEventListener("click", (e) => {
+    const link = e.target instanceof Element && e.target.closest("a.task-link");
+    if (!link || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    show(readAddress(new URL(link.href).hash).task);
   });
   installResize(region);
 

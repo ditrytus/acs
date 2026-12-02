@@ -528,6 +528,20 @@ export class NextPage extends LivePage {
     await this.expectNoBox();
   }
 
+  // listPlace returns what the human sees of the list: the scroll place, the
+  // rows that are shown and the selected row.
+  async listPlace(): Promise<{ scrollTop: number; shown: string[]; selected: string[] }> {
+    return this.list.evaluate((list) => ({
+      scrollTop: list.scrollTop,
+      shown: [...list.querySelectorAll('[data-task]:not([hidden])')].map((row) => row.getAttribute('data-task')!),
+      selected: [...list.querySelectorAll('[data-task][data-selected]')].map((row) => row.getAttribute('data-task')!),
+    }));
+  }
+
+  async scrollList(top: number): Promise<void> {
+    await this.list.evaluate((list, to) => (list.scrollTop = to), top);
+  }
+
   async expectSelected(taskId: string): Promise<void> {
     await expect(this.row(taskId)).toHaveAttribute('data-selected', '');
   }

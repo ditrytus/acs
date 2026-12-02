@@ -23,9 +23,11 @@ export class LivePage {
 
   // waitForBoard returns once the page has drawn the last event of the board.
   // With no page open, with its reads of the tasks held, or with its server
-  // stopped, there is nothing to wait for.
+  // stopped, or after the browser has left the dashboard, there is nothing to
+  // wait for.
   async waitForBoard(): Promise<void> {
     if (this.openedAt === undefined || this.readsHeld || this.serverStopped) return;
+    if (!/^https?:/.test(this.page.url())) return;
     const last = await this.lastSequence();
     const status = this.page.locator('#live-status');
     await expect

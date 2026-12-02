@@ -114,3 +114,37 @@ Feature: the new dashboard opens a task's detail beside the list
     And the human opens the detail of "First"
     When the human resizes the window to 400 pixels wide
     Then the close button of the detail is in view
+
+  Scenario: Back closes the detail and keeps the list
+    Given the new dashboard with a filter set and the list scrolled
+    When the human opens the detail of a task
+    And goes back in the browser
+    Then the detail is closed
+    And the list has the same filter, the same place and the same selected row
+
+  Scenario: Back does not walk through the tasks that were looked at
+    Given the detail of a task is open
+    When the human opens the detail of a second task and of a third
+    And goes back in the browser
+    Then the detail is closed
+
+  Scenario: a detail that was closed does not come back
+    Given the human opened the detail of a task and closed it with Escape
+    When the human goes back in the browser
+    Then the browser has left the dashboard
+
+  Scenario: Forward opens the task again
+    Given the human opened the detail of a task and went back
+    When the human goes forward in the browser
+    Then the detail of that task is open
+
+  Scenario: a detail that was closed with its button does not come back
+    Given the human opened the detail of a task and closed it with its button
+    When the human goes back in the browser
+    Then the browser has left the dashboard
+
+  Scenario: Back from an address that opens a detail goes where the browser came from
+    Given tasks "First" and "Second" in new
+    And the human opened the address of the detail of "First" directly
+    When the human goes back in the browser
+    Then the browser has left the dashboard

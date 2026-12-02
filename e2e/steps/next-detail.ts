@@ -157,3 +157,98 @@ Then('the page asked the server to open the link {string} of {string}', async ({
 Then('the page says that the task is not on the board', async ({ world }) => {
   await world.nextDetail.expectNotice(`${NO_TASK} is not on the board`);
 });
+
+const MANY = 40;
+
+async function tasksInNew(world: World, count: number): Promise<string[]> {
+  const titles = Array.from({ length: count }, (_, n) => `Task ${n + 1}`);
+  for (const title of titles) await createTaskIn(world, title, 'new');
+  return titles;
+}
+
+async function openDashboard(world: World): Promise<void> {
+  await world.next.open(await world.dashboardUrl());
+  await world.next.waitForBoard();
+}
+
+Given('the new dashboard with a filter set and the list scrolled', async ({ world }) => {
+  const titles = await tasksInNew(world, MANY);
+  await createTaskIn(world, 'Built', 'in-development');
+  await openDashboard(world);
+  await world.next.chooseOnly('Status', 'new');
+  await world.next.scrollList(400);
+  await world.next.selectRow(idOf(world, titles[20]));
+  world.current = idOf(world, titles[20]);
+  await world.nextDetail.noteList();
+});
+
+When('the human opens the detail of a task', async ({ world }) => {
+  await world.nextDetail.open(world.current);
+});
+
+When('goes back in the browser', async ({ world }) => {
+  await world.nextDetail.goBack();
+});
+
+When('the human goes back in the browser', async ({ world }) => {
+  await world.nextDetail.goBack();
+});
+
+When('the human goes forward in the browser', async ({ world }) => {
+  await world.nextDetail.goForward();
+});
+
+Given('the detail of a task is open', async ({ world }) => {
+  const [first] = await tasksInNew(world, 3);
+  await openDashboard(world);
+  await world.nextDetail.open(idOf(world, first));
+});
+
+When('the human opens the detail of a second task and of a third', async ({ world }) => {
+  await world.nextDetail.open(idOf(world, 'Task 2'));
+  await world.nextDetail.open(idOf(world, 'Task 3'));
+});
+
+Given('the human opened the detail of a task and closed it with Escape', async ({ world }) => {
+  const [first] = await tasksInNew(world, 2);
+  await openDashboard(world);
+  await world.nextDetail.open(idOf(world, first));
+  await world.nextDetail.pressEscape();
+});
+
+Given('the human opened the detail of a task and closed it with its button', async ({ world }) => {
+  const [first] = await tasksInNew(world, 2);
+  await openDashboard(world);
+  await world.nextDetail.open(idOf(world, first));
+  await world.nextDetail.close();
+  await world.nextDetail.expectNoDetail();
+});
+
+Given('the human opened the detail of a task and went back', async ({ world }) => {
+  const [first] = await tasksInNew(world, 2);
+  world.current = idOf(world, first);
+  await openDashboard(world);
+  await world.nextDetail.open(world.current);
+  await world.nextDetail.goBack();
+  await world.nextDetail.expectClosedOnTheDashboard();
+});
+
+Given('the human opened the address of the detail of {string} directly', async ({ world }, title: string) => {
+  await world.nextDetail.openByAddress(await world.dashboardUrl(), idOf(world, title));
+});
+
+Then('the detail is closed', async ({ world }) => {
+  await world.nextDetail.expectClosedOnTheDashboard();
+});
+
+Then('the list has the same filter, the same place and the same selected row', async ({ world }) => {
+  await world.nextDetail.expectSameList();
+});
+
+Then('the browser has left the dashboard', async ({ world }) => {
+  await world.nextDetail.expectLeftDashboard();
+});
+
+Then('the detail of that task is open', async ({ world }) => {
+  await world.nextDetail.expectTask(world.current);
+});
