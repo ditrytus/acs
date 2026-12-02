@@ -109,7 +109,9 @@ func HookKinds() []HookKind {
 // during a turn carries the ID of that turn. A harness with no such ID leaves
 // it empty. ToolName is set only for [HookToolStart], [HookToolUse],
 // [HookToolFailure] and [HookPermissionRequest], as the harness's own name
-// for the tool that the session starts, used or asks about. WaitKind is set
+// for the tool that the session starts, used or asks about. ToolUseID is set
+// only for [HookToolStart], [HookToolUse] and [HookToolFailure], as the
+// harness's own ID of that call; a harness with no such ID leaves it empty. WaitKind is set
 // only for [HookPermissionRequest]: an empty WaitKind tells the engine to
 // record nothing. WaitMessage is set only for [HookWaiting], and only when
 // the harness's own notification means that the session needs a human: an
@@ -127,6 +129,7 @@ type HookData struct {
 	Prompt      string
 	TurnID      string
 	ToolName    string
+	ToolUseID   string
 	WaitMessage string
 	WaitKind    WaitKind
 	StartReason StartReason

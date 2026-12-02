@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 )
@@ -45,18 +46,71 @@ func SessionRecordsDir(root string) string {
 //
 // LastActivity and LastTool are the session's heartbeat: the time of the
 // session's last tool use, and the name of that tool ([Project.RecordToolUse]).
-// RunningTool and RunningSince mark a tool that started and reported no end
-// ([Project.RecordToolStart]). They share the file because it is the one
+// RunningCalls holds one mark for each tool call that started and reported no
+// end ([Project.RecordToolStart]); RunningTool and RunningSince repeat the call
+// that has run longest. A file with RunningTool and no RunningCalls is the
+// older format, with one mark ([SessionRecord.calls] reads it). They share the file because it is the one
 // per-session file under [SessionRecordDir]; the log never holds them.
 type SessionRecord struct {
-	Agent        string    `json:"agent"`
-	Board        string    `json:"board"`
-	Task         string    `json:"task,omitempty"`
-	Name         string    `json:"name"`
-	LastActivity time.Time `json:"last_activity,omitzero"`
-	LastTool     string    `json:"last_tool,omitempty"`
-	RunningTool  string    `json:"running_tool,omitempty"`
-	RunningSince time.Time `json:"running_since,omitzero"`
+	Agent        string        `json:"agent"`
+	Board        string        `json:"board"`
+	Task         string        `json:"task,omitempty"`
+	Name         string        `json:"name"`
+	LastActivity time.Time     `json:"last_activity,omitzero"`
+	LastTool     string        `json:"last_tool,omitempty"`
+	RunningTool  string        `json:"running_tool,omitempty"`
+	RunningSince time.Time     `json:"running_since,omitzero"`
+	RunningCalls []RunningCall `json:"running_calls,omitempty"`
+}
+
+// A RunningCall is one tool call of a session that started and reported no end.
+// ID is the harness's own ID of the call; it is empty when the harness gives
+// none.
+type RunningCall struct {
+	ID    string    `json:"id,omitempty"`
+	Tool  string    `json:"tool"`
+	Since time.Time `json:"since"`
+}
+
+// calls returns the running calls of r, the one mark of the older format
+// included.
+func (r SessionRecord) calls() []RunningCall {
+	if len(r.RunningCalls) > 0 || r.RunningTool == "" {
+		return r.RunningCalls
+	}
+	return []RunningCall{{Tool: r.RunningTool, Since: r.RunningSince}}
+}
+
+// setCalls stores calls in r, with the call that has run longest in
+// RunningTool and RunningSince.
+func (r *SessionRecord) setCalls(calls []RunningCall) {
+	r.RunningCalls = calls
+	r.RunningTool, r.RunningSince = "", time.Time{}
+	for _, c := range calls {
+		if r.RunningSince.IsZero() || c.Since.Before(r.RunningSince) {
+			r.RunningTool, r.RunningSince = c.Tool, c.Since
+		}
+	}
+}
+
+// endCall removes from r the call that a tool end reports: the call with id.
+// When id is empty, it removes the oldest call of tool. When no call has id, it
+// removes the oldest call of tool that has no ID, the mark of the older format.
+func (r *SessionRecord) endCall(id, tool string) {
+	calls := slices.Clone(r.calls())
+	at := -1
+	if id != "" {
+		at = slices.IndexFunc(calls, func(c RunningCall) bool { return c.ID == id })
+	}
+	if at < 0 {
+		at = slices.IndexFunc(calls, func(c RunningCall) bool {
+			return c.Tool == tool && (id == "" || c.ID == "")
+		})
+	}
+	if at >= 0 {
+		calls = slices.Delete(calls, at, at+1)
+	}
+	r.setCalls(calls)
 }
 
 // sessionRecordPath returns the file that records session under root, an

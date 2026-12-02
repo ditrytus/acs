@@ -123,6 +123,24 @@ Feature: the new dashboard page, beside the old one
     Then the row of "First" shows the age of the session's last sign of life
     And nothing was redrawn outside the session of "First"
 
+  Scenario: the row names a tool while another tool of the same session has ended
+    Given a task "First" whose developer session runs the tools "Bash" and "Read" at once
+    When the tool "Read" of the developer session of "First" ends
+    And the human opens the new dashboard
+    Then the row of "First" names the tool "Bash"
+
+  Scenario: a new prompt after an interrupted turn ends the mark of its tool
+    Given a task "First" whose developer session runs the tool "Bash"
+    And the turn of the developer session of "First" is interrupted and a new prompt starts the next turn
+    When the human opens the new dashboard
+    Then the row of "First" shows the age of the session's last sign of life
+
+  Scenario: a prompt queued while a tool runs does not end its mark
+    Given a task "First" whose developer session runs the tool "Bash"
+    And the developer session of "First" gets a prompt that is queued
+    When the human opens the new dashboard
+    Then the row of "First" names the tool "Bash"
+
   Scenario: a long name of a tool is cut and its time stays whole
     Given a task "First" whose developer session started the tool "mcp__a_server__a_tool_with_a_very_long_name" ten minutes ago
     And a task "Short" in new

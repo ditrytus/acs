@@ -361,6 +361,7 @@ type claudeHookInput struct {
 	Source               string `json:"source"`
 	Prompt               string `json:"prompt"`
 	ToolName             string `json:"tool_name"`
+	ToolUseID            string `json:"tool_use_id"`
 	PromptID             string `json:"prompt_id"`
 	Error                string `json:"error"`
 	ErrorDetails         string `json:"error_details"`
@@ -426,7 +427,8 @@ var dialogWaitKinds = map[string]harness.WaitKind{
 // such field it is error_details, and then error.
 //
 // For [harness.HookToolStart], [harness.HookToolUse] and
-// [harness.HookToolFailure], ToolName is the hook input's own tool_name field.
+// [harness.HookToolFailure], ToolName and ToolUseID are the hook input's own
+// tool_name and tool_use_id fields.
 //
 // For [harness.HookPermissionRequest], ToolName is the same field, and
 // WaitKind is [harness.WaitPlan] for ExitPlanMode, [harness.WaitQuestion] for
@@ -459,7 +461,7 @@ func (claudeCode) ParseHook(kind harness.HookKind, stdin []byte) (harness.HookDa
 		data.Prompt = harness.FirstLine(in.Prompt)
 		data.TurnID = in.PromptID
 	case harness.HookToolStart, harness.HookToolUse, harness.HookToolFailure:
-		data.ToolName = in.ToolName
+		data.ToolName, data.ToolUseID = in.ToolName, in.ToolUseID
 	case harness.HookPermissionRequest:
 		data.ToolName = in.ToolName
 		if in.ToolName != "" {

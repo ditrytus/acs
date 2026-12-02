@@ -25,9 +25,9 @@ func toolHook(t *testing.T, p *Project, id string, kind harness.HookKind, tool s
 	a := Actor{Name: "developer", Session: "s1"}
 	var err error
 	if kind == harness.HookToolStart {
-		err = p.RecordToolStart(a, id, tool)
+		err = p.RecordToolStart(a, id, tool, "")
 	} else {
-		err = p.RecordToolUse(a, id, tool)
+		err = p.RecordToolUse(a, id, tool, "")
 	}
 	if err != nil {
 		t.Fatal(err)
@@ -139,6 +139,127 @@ func TestTheToolHooksSetAndClearTheMark(t *testing.T) {
 			mustHook(t, env, end, stdin)
 			if v := sessionState(t, p, id); v.InTool != "" || v.LastTool != "Bash" {
 				t.Errorf("after %s: in %q, last tool %q, want none and Bash", end, v.InTool, v.LastTool)
+			}
+		})
+	}
+}
+
+func callHook(t *testing.T, p *Project, id string, start bool, tool, call string) {
+	t.Helper()
+	a := Actor{Name: "developer", Session: "s1"}
+	var err error
+	if start {
+		err = p.RecordToolStart(a, id, tool, call)
+	} else {
+		err = p.RecordToolUse(a, id, tool, call)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestTheEndOfOneParallelCallKeepsTheMarkOfTheOther(t *testing.T) {
+	p, now, id := runningToolFixture(t)
+	first := *now
+	callHook(t, p, id, true, "Bash", "c1")
+	*now = now.Add(time.Second)
+	callHook(t, p, id, true, "Read", "c2")
+	*now = now.Add(time.Second)
+
+	callHook(t, p, id, false, "Bash", "c1")
+	if v := sessionState(t, p, id); v.InTool != "Read" || !v.InToolSince.Equal(first.Add(time.Second)) {
+		t.Errorf("after the end of c1: in %q since %s, want Read since %s", v.InTool, v.InToolSince, first.Add(time.Second))
+	}
+	callHook(t, p, id, false, "Read", "c2")
+	if v := sessionState(t, p, id); v.InTool != "" {
+		t.Errorf("after both ended: in %q, want none", v.InTool)
+	}
+}
+
+func TestTheViewNamesTheCallThatRunsLongest(t *testing.T) {
+	p, now, id := runningToolFixture(t)
+	first := *now
+	callHook(t, p, id, true, "Bash", "c1")
+	*now = now.Add(time.Minute)
+	callHook(t, p, id, true, "Read", "c2")
+
+	if v := sessionState(t, p, id); v.InTool != "Bash" || !v.InToolSince.Equal(first) {
+		t.Errorf("in %q since %s, want Bash since %s", v.InTool, v.InToolSince, first)
+	}
+}
+
+func TestACallInsideASubagentDoesNotEndTheMarkOfTheCallThatStartedIt(t *testing.T) {
+	p, now, id := runningToolFixture(t)
+	callHook(t, p, id, true, "Agent", "outer")
+	*now = now.Add(time.Second)
+	callHook(t, p, id, true, "Grep", "inner")
+	*now = now.Add(time.Second)
+	callHook(t, p, id, false, "Grep", "inner")
+
+	if v := sessionState(t, p, id); v.InTool != "Agent" {
+		t.Errorf("in %q, want Agent", v.InTool)
+	}
+}
+
+func TestAnEndWithNoCallIDEndsTheOldestCallOfThatTool(t *testing.T) {
+	p, now, id := runningToolFixture(t)
+	callHook(t, p, id, true, "Bash", "")
+	*now = now.Add(time.Second)
+	callHook(t, p, id, true, "Read", "")
+	*now = now.Add(time.Second)
+	callHook(t, p, id, false, "Bash", "")
+
+	if v := sessionState(t, p, id); v.InTool != "Read" {
+		t.Errorf("in %q, want Read", v.InTool)
+	}
+}
+
+func TestAHeartbeatFileWithTheOneMarkOfBeforeIsRead(t *testing.T) {
+	p, now, id := runningToolFixture(t)
+	callHook(t, p, id, false, "Read", "")
+	start := *now
+	old := `{"agent":"developer","board":"` + p.Root + `","task":"` + id + `","name":"t","running_tool":"Bash","running_since":"` +
+		start.Format(time.RFC3339Nano) + `"}`
+	if err := os.WriteFile(sessionRecordPath(p.Root, "s1"), []byte(old), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if v := sessionState(t, p, id); v.InTool != "Bash" || !v.InToolSince.Equal(start) {
+		t.Errorf("in %q since %s, want Bash since %s", v.InTool, v.InToolSince, start)
+	}
+
+	*now = now.Add(time.Second)
+	callHook(t, p, id, true, "Read", "c2")
+	callHook(t, p, id, false, "Bash", "c9")
+	if v := sessionState(t, p, id); v.InTool != "Read" {
+		t.Errorf("after a new call and the end of the old mark: in %q, want Read", v.InTool)
+	}
+}
+
+func TestAPromptAfterAnInterruptEndsEveryMarkAndAQueuedPromptEndsNone(t *testing.T) {
+	for name, tc := range map[string]struct{ turn, want string }{
+		"a queued prompt":     {"turn-1", "Bash"},
+		"an interrupted turn": {"turn-2", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p, now, id := runningToolFixture(t)
+			a := Actor{Name: "developer", Session: "s1"}
+			err := p.RecordHook(a, id, harness.HookTurnStart, harness.HookData{SessionID: "s1", Prompt: "go", TurnID: "turn-1"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			*now = now.Add(time.Second)
+			callHook(t, p, id, true, "Bash", "c1")
+			callHook(t, p, id, true, "Read", "c2")
+			*now = now.Add(time.Second)
+			err = p.RecordHook(a, id, harness.HookTurnStart, harness.HookData{SessionID: "s1", Prompt: "next", TurnID: tc.turn})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := p.heartbeat("s1").calls(); (tc.want == "") != (len(got) == 0) {
+				t.Errorf("marks in the heartbeat file: %+v", got)
+			}
+			if v := sessionState(t, p, id); v.InTool != tc.want {
+				t.Errorf("in %q, want %q", v.InTool, tc.want)
 			}
 		})
 	}

@@ -4,34 +4,49 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"slices"
 	"time"
 )
 
 // RecordToolUse writes the heartbeat of a's session: the time of now, and
 // the name of the tool the session just used, into the session's own
-// [SessionRecord] file. It clears the mark of a running tool
-// ([Project.RecordToolStart]). It never takes the log's lock and never
+// [SessionRecord] file. It ends the mark of the call that callID names
+// ([Project.RecordToolStart]); with no callID, it ends the oldest mark of tool.
+// The marks of other running calls stay. It never takes the log's lock and never
 // appends to the log, because a session makes a tool call very often. The
 // file is replaced with a rename, so a reader never sees half of it. A record
 // that already exists keeps its own fields; with none, RecordToolUse writes
 // one the way [Project.writeSessionRecord] does. a.Session empty does nothing.
-func (p *Project) RecordToolUse(a Actor, task, tool string) error {
+func (p *Project) RecordToolUse(a Actor, task, tool, callID string) error {
 	return p.writeHeartbeat(a, task, func(rec *SessionRecord, now time.Time) {
 		rec.LastActivity, rec.LastTool = now, tool
-		rec.RunningTool, rec.RunningSince = "", time.Time{}
+		rec.endCall(callID, tool)
 	})
 }
 
-// RecordToolStart marks in the heartbeat of a's session that the tool runs
-// since now. It leaves the last tool use as it is, so a session that waits
+// endRunningCalls ends every mark of a running call in the heartbeat of a's
+// session. A record that does not exist stays so.
+func (p *Project) endRunningCalls(a Actor) error {
+	if a.Session == "" {
+		return nil
+	}
+	if _, ok, err := readSessionRecord(p.Root, a.Session); err != nil || !ok {
+		return err
+	}
+	return p.writeHeartbeat(a, "", func(rec *SessionRecord, _ time.Time) { rec.setCalls(nil) })
+}
+
+// RecordToolStart marks in the heartbeat of a's session that the tool call
+// callID, the harness's ID of the call, runs since now. A session has one mark
+// for each running call. It leaves the last tool use as it is, so a session that waits
 // continues to wait. Like [Project.RecordToolUse], it never appends to the
 // log. An empty tool does nothing.
-func (p *Project) RecordToolStart(a Actor, task, tool string) error {
+func (p *Project) RecordToolStart(a Actor, task, tool, callID string) error {
 	if tool == "" {
 		return nil
 	}
 	return p.writeHeartbeat(a, task, func(rec *SessionRecord, now time.Time) {
-		rec.RunningTool, rec.RunningSince = tool, now
+		rec.setCalls(append(slices.Clone(rec.calls()), RunningCall{ID: callID, Tool: tool, Since: now}))
 	})
 }
 
@@ -79,9 +94,11 @@ func (p *Project) Waits(t *Task) bool {
 // The view is then "started", since the time of the tool use. A closed session
 // stays closed.
 //
-// A running tool counts only when it started after the view's state, because
-// a tool that the human interrupts or does not permit reports no end. It makes
-// a stopped view "started", but it does not end a wait.
+// A running call counts only when it started after the state that the log
+// gives the view, not after a tool use of the heartbeat, because
+// a tool that the human interrupts or does not permit reports no end. The view
+// names the call that has run longest. A call makes a stopped view "started",
+// but it does not end a wait.
 func (p *Project) applyHeartbeats(views []SessionView) {
 	for i := range views {
 		v := &views[i]
@@ -92,6 +109,7 @@ func (p *Project) applyHeartbeats(views []SessionView) {
 		if err != nil || !ok {
 			continue
 		}
+		loggedSince := v.StateSince
 		if !rec.LastActivity.IsZero() {
 			v.LastActivity, v.LastTool = rec.LastActivity, rec.LastTool
 			if v.State != "closed" && rec.LastActivity.After(v.StateSince) {
@@ -99,14 +117,18 @@ func (p *Project) applyHeartbeats(views []SessionView) {
 				v.Waits = ""
 			}
 		}
-		if rec.RunningTool == "" || !rec.RunningSince.After(v.StateSince) {
+		calls := slices.DeleteFunc(slices.Clone(rec.calls()), func(c RunningCall) bool {
+			return !c.Since.After(loggedSince)
+		})
+		if len(calls) == 0 {
 			continue
 		}
+		longest := slices.MinFunc(calls, func(x, y RunningCall) int { return x.Since.Compare(y.Since) })
 		if v.State == "stopped" {
-			v.State, v.StateSince, v.Message = "started", rec.RunningSince, ""
+			v.State, v.StateSince, v.Message = "started", longest.Since, ""
 		}
 		if v.State == "started" {
-			v.InTool, v.InToolSince = rec.RunningTool, rec.RunningSince
+			v.InTool, v.InToolSince = longest.Tool, longest.Since
 		}
 	}
 }
