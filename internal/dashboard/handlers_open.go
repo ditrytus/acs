@@ -37,8 +37,10 @@ const (
 )
 
 // handleOpen serves `POST /api/tasks/{id}/open`. It opens one link of a task,
-// a file or a folder, with the default application of the system. The server
-// does this because a page cannot open a local file (D23). It records no event.
+// a file or a folder, with the default application of the system, or, for a
+// body with a workdir, the task's working folder in the file manager or in a
+// terminal ([Server.openWorkdir]). The server does this because a page cannot
+// open a local file (D23). It records no event.
 func (s *Server) handleOpen(w http.ResponseWriter, r *http.Request) {
 	var in openRequest
 	if err := decodeBody(r, &in); err != nil {
@@ -94,6 +96,9 @@ func (s *Server) openWorkdir(w http.ResponseWriter, r *http.Request, t *board.Ta
 	case t.Workdir == "":
 		writeError(w, http.StatusConflict, fmt.Errorf("%s has no working folder", t.ID))
 		return
+	case !filepath.IsAbs(t.Workdir):
+		writeError(w, http.StatusConflict, fmt.Errorf("the working folder is not an absolute path: %s", t.Workdir))
+		return
 	}
 	if err := checkFolder(t.Workdir); err != nil {
 		writeError(w, http.StatusConflict, err)
@@ -103,9 +108,15 @@ func (s *Server) openWorkdir(w http.ResponseWriter, r *http.Request, t *board.Ta
 	if in.Workdir == openFiles {
 		err = s.open(t.Workdir)
 	} else {
-		err = s.openTerminal(r.Context(), t.ID+" folder", t.Workdir)
+		// The request's own context ends when the page gives up, which
+		// could be between the two calls that open and raise the terminal.
+		err = s.openTerminal(context.WithoutCancel(r.Context()), t.ID+" folder", t.Workdir)
 	}
-	if err != nil {
+	switch {
+	case errors.Is(err, errNoTerminal):
+		writeError(w, http.StatusConflict, err)
+		return
+	case err != nil:
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
@@ -127,9 +138,14 @@ func checkFolder(dir string) error {
 	return nil
 }
 
+// errNoTerminal is what [openTerminalWithSystem] returns on a system whose
+// terminal the server does not know.
+var errNoTerminal = errors.New("this system has no terminal that the dashboard knows")
+
 // openableWorkdir returns the ways that the server can open the working
 // folder of t, in the order [openFiles], [openTerminal]. It does not look for
-// the folder. It is empty when t has no working folder.
+// the folder. It is empty when t has no working folder, or one that is not an
+// absolute path, which [Server.openWorkdir] refuses.
 func (s *Server) openableWorkdir(t *board.Task) []string {
 	if !filepath.IsAbs(t.Workdir) {
 		return nil
@@ -149,12 +165,15 @@ func (s *Server) defaultOpenTerminal(ctx context.Context, name, dir string) erro
 	if !errors.Is(err, board.ErrNoTerminal) {
 		return err
 	}
-	return openTerminalWithSystem(dir)
+	return s.openTerminalApp(dir)
 }
 
-// defaultCanOpenTerminal tells whether [Server.defaultOpenTerminal] has a terminal.
+// defaultCanOpenTerminal tells whether [Server.defaultOpenTerminal] has a
+// terminal: the backend of the project has one, or the system has one that the
+// server knows. A backend that cannot be chosen counts as no backend, as for
+// [Server.defaultOpenTerminal].
 func (s *Server) defaultCanOpenTerminal() bool {
-	return s.hub.project().CanOpenTerminal() || systemHasTerminal()
+	return s.hub.project().CanOpenTerminal() || s.hasTerminalApp()
 }
 
 // systemHasTerminal tells whether this system has a terminal application that
@@ -164,7 +183,7 @@ func systemHasTerminal() bool { return runtime.GOOS == "darwin" }
 // openTerminalWithSystem opens the terminal application of the system at dir.
 func openTerminalWithSystem(dir string) error {
 	if !systemHasTerminal() {
-		return errors.New("this system has no terminal that the dashboard knows")
+		return errNoTerminal
 	}
 	return runOpener("open", "-a", "Terminal", dir)
 }

@@ -15,7 +15,6 @@ import (
 	"testing"
 
 	"github.com/ditrytus/acs/internal/board"
-	"github.com/ditrytus/acs/internal/eventlog"
 )
 
 func postOpen(t *testing.T, s *Server, id, contentType, origin, body string) (status int, resp map[string]string) {
@@ -255,21 +254,11 @@ func TestOpenWithSystem(t *testing.T) {
 // worktree.create does, or none when dir is empty.
 func startedTask(t *testing.T, s *Server, id, dir string) {
 	t.Helper()
-	p := s.hub.project()
 	ran := board.ActionRan{Action: "worktree.create", Pass: true, Workdir: dir}
 	if dir == "" {
 		ran = board.ActionRan{Action: "worktree.remove", Pass: true, ClearWorkdir: true}
 	}
-	if _, err := p.Log.Transact(func(events []eventlog.Event) ([]eventlog.Event, error) {
-		e, err := eventlog.New(board.TypeActionRan, id, ran)
-		if err != nil {
-			return nil, err
-		}
-		e.Actor = "coordinator"
-		return []eventlog.Event{e}, nil
-	}); err != nil {
-		t.Fatal(err)
-	}
+	appendRawEvent(t, s.hub.project(), board.TypeActionRan, id, "coordinator", ran)
 }
 
 type terminalAsk struct{ name, dir string }
@@ -325,6 +314,7 @@ func TestHandleOpenWorkdirRefusals(t *testing.T) {
 		{"a kind", dir, `{"workdir":"files","kind":"wiki"}`, "no kind and no path", http.StatusBadRequest},
 		{"an unknown way", dir, `{"workdir":"editor"}`, "workdir must be", http.StatusBadRequest},
 		{"no working folder", "", `{"workdir":"files"}`, "has no working folder", http.StatusConflict},
+		{"a relative folder", "-a/b", `{"workdir":"files"}`, "not an absolute path: -a/b", http.StatusConflict},
 		{"a folder that is gone", gone, `{"workdir":"files"}`, "the folder does not exist: " + gone, http.StatusConflict},
 		{"a file", file, `{"workdir":"terminal"}`, "not a folder: " + file, http.StatusConflict},
 	}
@@ -394,4 +384,51 @@ func eventCount(t *testing.T, s *Server) int {
 		t.Fatal(err)
 	}
 	return len(events)
+}
+
+// TestHandleOpenWorkdirTerminalRefusal checks that a system with no terminal
+// is a refusal, status 409, and not a failure of the server.
+func TestHandleOpenWorkdirTerminalRefusal(t *testing.T) {
+	s, id := newFixtureServer(t)
+	recordOpens(s)
+	s.openTerminal = s.defaultOpenTerminal
+	s.hasTerminalApp = func() bool { return false }
+	s.openTerminalApp = func(string) error { return errNoTerminal }
+	t.Setenv("ACS_BACKEND", "none")
+	startedTask(t, s, id, t.TempDir())
+	status, resp := postOpen(t, s, id, "application/json", "", `{"workdir":"terminal"}`)
+	if status != http.StatusConflict || !strings.Contains(resp["error"], "no terminal") {
+		t.Errorf("answer = %d %v, want 409 saying that the system knows no terminal", status, resp)
+	}
+}
+
+// TestDefaultOpenTerminalFallsBackToTheSystem checks that a backend with no
+// terminal, and a backend that cannot be chosen, both give the system's
+// terminal application, and that the read agrees with the open.
+func TestDefaultOpenTerminalFallsBackToTheSystem(t *testing.T) {
+	for _, backend := range []string{"none", "no-such-backend"} {
+		t.Run(backend, func(t *testing.T) {
+			t.Setenv("ACS_BACKEND", backend)
+			s, id := newFixtureServer(t)
+			var dirs []string
+			s.openTerminalApp = func(dir string) error { dirs = append(dirs, dir); return nil }
+			s.hasTerminalApp = func() bool { return true }
+			s.openTerminal, s.canOpenTerminal = s.defaultOpenTerminal, s.defaultCanOpenTerminal
+			dir := t.TempDir()
+			startedTask(t, s, id, dir)
+			if !s.canOpenTerminal() {
+				t.Error("canOpenTerminal is false while the system has a terminal")
+			}
+			if status, resp := postOpen(t, s, id, "application/json", "", `{"workdir":"terminal"}`); status != http.StatusOK {
+				t.Fatalf("answer = %d %v, want 200", status, resp)
+			}
+			if !slices.Equal(dirs, []string{dir}) {
+				t.Errorf("terminal application opened %q, want [%q]", dirs, dir)
+			}
+			s.hasTerminalApp = func() bool { return false }
+			if s.canOpenTerminal() {
+				t.Error("canOpenTerminal is true with no terminal on the system")
+			}
+		})
+	}
 }

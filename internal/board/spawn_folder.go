@@ -3,6 +3,7 @@ package board
 import (
 	"context"
 	"errors"
+	"fmt"
 )
 
 // ErrNoTerminal is what [Project.OpenTerminal] returns when the project's
@@ -21,12 +22,14 @@ type TerminalOpener interface {
 }
 
 // OpenTerminal opens a plain terminal at dir with the project's session
-// backend, and returns [ErrNoTerminal] when the backend cannot. It records no
-// event and no session: nothing on the board counts the terminal.
+// backend. It returns [ErrNoTerminal] when the backend cannot, and when no
+// backend can be chosen, so that [Project.CanOpenTerminal] and OpenTerminal
+// agree. It records no event and no session: nothing on the board counts the
+// terminal.
 func (p *Project) OpenTerminal(ctx context.Context, name, dir string) error {
 	b, err := p.chooseSpawnBackend()
 	if err != nil {
-		return err
+		return fmt.Errorf("%w: %v", ErrNoTerminal, err)
 	}
 	o, ok := b.(TerminalOpener)
 	if !ok {
