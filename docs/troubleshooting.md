@@ -89,6 +89,10 @@ session needs no `ACS_*` variable, except for three things:
 - A coordinator's spawn places the new session next to the coordinator's
   own only when `ACS_AGENT` is set.
 
+A task agent's prompt writes `$ACS_TASK` in commands such as `acs move`.
+In a restored shell it expands to nothing: write the task's ID instead.
+Only `acs show` works without it.
+
 A session that was resumed before its entry existed can still show as
 gone. Only a new start of the session records its new process. A message
 to the session does not. Do these steps:

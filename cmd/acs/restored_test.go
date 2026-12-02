@@ -74,8 +74,8 @@ func restoredSession(t *testing.T, agent, task string) restored {
 	return restored{p: p, root: root, other: other, session: session}
 }
 
-// run1 runs one command with no -C and returns its exit code, stdout and
-// stderr.
+// run1 runs one command with dir as its -C value ("" for none) and returns
+// its exit code, stdout and stderr.
 func run1(t *testing.T, dir string, args ...string) (code int, stdout, stderr string) {
 	t.Helper()
 	stderr, _ = captureStderr(t, func() error {

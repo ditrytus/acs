@@ -158,8 +158,8 @@ func runCommand(dir string, args []string) int {
 // printStalePromptNotice prints, to stderr only, the one-line notice
 // [board.Project.CheckStalePrompt] gives when this session's own prompt
 // changed since it started and the notice is due now. It never fails or
-// changes the command that just ran: a project dir does not load, or the
-// check itself errors, means it silently prints nothing.
+// changes the command that just ran: when the command loaded no project, or
+// the check itself fails, it prints nothing.
 func printStalePromptNotice() {
 	p, err := noticeProject()
 	if err != nil {
@@ -174,8 +174,8 @@ func printStalePromptNotice() {
 // printVersionNotice prints, to stderr only, the one-line notice
 // [board.Project.CheckVersion] gives the first time an agent session's own
 // command sees the running binary's version differ from the version this
-// project adopted. It never fails or changes the command that just ran: a
-// project dir does not load means it silently prints nothing.
+// project adopted. It never fails or changes the command that just ran:
+// when the command loaded no project, it prints nothing.
 func printVersionNotice() {
 	p, err := noticeProject()
 	if err != nil {

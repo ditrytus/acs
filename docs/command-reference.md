@@ -11,8 +11,10 @@ entry for a board that is gone is ignored.
 When `ACS_AGENT` is empty, a harness session takes its agent from its
 record on that board. The task comes from `ACS_TASK`, or else from the
 record. `-C`, `ACS_BOARD`, `ACS_AGENT` and `ACS_TASK` always come first.
-A harness session with no record on the board is refused, and never taken
-as the human. A command that loads no board, such as `acs version`,
+A harness session with no record on the board, and with `ACS_AGENT`
+empty, is never taken as the human: a command that needs the actor
+refuses it, `acs list` shows no transitions, and `acs show` shows the
+refusal in their place. A command that loads no board, such as `acs version`,
 `acs init` or `acs check FILE`, does not read the index.
 `acs prompt --diff` and `--ack` still need `ACS_AGENT` and
 `ACS_PROMPT_FILE`.
