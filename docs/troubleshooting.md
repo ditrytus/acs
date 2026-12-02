@@ -82,7 +82,7 @@ names the record's own agent and task. It says so in its own line:
 record; ACS_AGENT is not set in the environment)`.
 
 Every other command finds the board in the same way, so a restored
-session needs no `ACS_*` variable. Three things still need them:
+session needs no `ACS_*` variable, except for three things:
 
 - `acs prompt --diff` and `--ack` need `ACS_AGENT` and `ACS_PROMPT_FILE`.
 - The stale-prompt notice needs `ACS_PROMPT_HASH`.
