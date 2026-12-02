@@ -7,6 +7,7 @@ import (
 )
 
 func TestProcessGone(t *testing.T) {
+	t.Parallel()
 	base := time.Date(2026, 1, 1, 10, 0, 0, 0, time.UTC)
 	p := &Project{processStartTimeFunc: fakeProcessTable(map[int]time.Time{100: base})}
 	proc := SessionProcess{PID: 100, Started: base.UnixNano()}
@@ -33,6 +34,7 @@ func TestProcessGone(t *testing.T) {
 }
 
 func TestMarkGoneProcessesMarksOnlyLiveSessions(t *testing.T) {
+	t.Parallel()
 	p := &Project{processStartTimeFunc: fakeProcessTable(nil)}
 	dead := SessionProcess{PID: 200, Started: 1}
 	views := []SessionView{
@@ -51,6 +53,7 @@ func TestMarkGoneProcessesMarksOnlyLiveSessions(t *testing.T) {
 }
 
 func TestProcessGoneWithARealProcess(t *testing.T) {
+	t.Parallel()
 	p := &Project{}
 	child := exec.Command("sleep", "60")
 	if err := child.Start(); err != nil {
@@ -80,6 +83,7 @@ func TestProcessGoneWithARealProcess(t *testing.T) {
 }
 
 func TestLiveSessionProcessesTakesTheProjectSessionsThatTheViewShows(t *testing.T) {
+	t.Parallel()
 	p := projectSessionsProject(t)
 	started := time.Date(2026, 1, 1, 9, 0, 0, 0, time.UTC)
 	mustRawEvent(t, p, coordinator, started, TypeSessionStarted, "", SessionStarted{SessionID: "shown", PID: 100, PIDStarted: started})
@@ -99,6 +103,7 @@ func TestLiveSessionProcessesTakesTheProjectSessionsThatTheViewShows(t *testing.
 // resume brought back with no process found: the process of its earlier
 // start is gone, and the session runs.
 func TestResumeWithNoRecordedProcessHasNone(t *testing.T) {
+	t.Parallel()
 	p := projectSessionsProject(t)
 	started := time.Date(2026, 1, 1, 9, 0, 0, 0, time.UTC)
 	mustRawEvent(t, p, coordinator, started, TypeSessionStarted, "", SessionStarted{SessionID: "s", PID: 100, PIDStarted: started})

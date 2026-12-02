@@ -27,6 +27,7 @@ func composeFor(t *testing.T, p *Project, task *Task) string {
 }
 
 func TestTemplateLabelAndLinkOfAMissingNameAreEmpty(t *testing.T) {
+	t.Parallel()
 	p, _ := templateProject(t, nil, `label [{{label "repo"}}] link [{{link "pr"}}] id [{{task.id}}]`)
 	for name, tc := range map[string]struct {
 		task *Task
@@ -46,6 +47,7 @@ func TestTemplateLabelAndLinkOfAMissingNameAreEmpty(t *testing.T) {
 }
 
 func TestTemplateTaskFactsAreThoseOfTheTask(t *testing.T) {
+	t.Parallel()
 	p, _ := templateProject(t, nil, `[{{task.type}} {{task.workflow}} {{task.repo}}] {{with task}}{{.id}}{{end}}`)
 	p.Config.Repos = map[string]RepoConfig{"tool": {Workdir: "."}}
 	task := &Task{ID: "T-1", Type: "bug", Workflow: "delivery", Labels: map[string]string{"repo": "tool"}}
@@ -55,6 +57,7 @@ func TestTemplateTaskFactsAreThoseOfTheTask(t *testing.T) {
 }
 
 func TestTemplateCompositionIsSharedByTasksThatReadTheSameFacts(t *testing.T) {
+	t.Parallel()
 	p, _ := templateProject(t, nil, `{{if label "repo"}}in a repo{{end}} {{if eq task.type "bug"}}a bug{{end}}`)
 	composed := 0
 	p.onCompose = func(string) { composed++ }
@@ -72,6 +75,7 @@ func TestTemplateCompositionIsSharedByTasksThatReadTheSameFacts(t *testing.T) {
 }
 
 func TestTemplateTaskIDGivesEachTaskItsOwnComposition(t *testing.T) {
+	t.Parallel()
 	p, _ := templateProject(t, nil, `task {{task.id}}`)
 	composeFor(t, p, &Task{ID: "T-1"})
 	if got := composeFor(t, p, &Task{ID: "T-2"}); !strings.Contains(got, "task T-2") {
@@ -80,6 +84,7 @@ func TestTemplateTaskIDGivesEachTaskItsOwnComposition(t *testing.T) {
 }
 
 func TestTemplateSettingWithNoValueNamesTheFilesEvenInACondition(t *testing.T) {
+	t.Parallel()
 	p, file := templateProject(t, nil, "{{if eq setting.review_team \"x\"}}x{{end}}\n")
 	note := filepath.Join(filepath.Dir(p.Profile.Path), "notes", "new", "dev.md")
 	writeText(t, note, "ask {{setting.review_team}}\n")
@@ -95,6 +100,7 @@ func TestTemplateSettingWithNoValueNamesTheFilesEvenInACondition(t *testing.T) {
 }
 
 func TestTemplateErrorNamesTheLineOfTheFile(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		prose string
 		line  int
@@ -113,6 +119,7 @@ func TestTemplateErrorNamesTheLineOfTheFile(t *testing.T) {
 }
 
 func TestCheckProseTemplatesReportsEachFileThatFails(t *testing.T) {
+	t.Parallel()
 	p, file := templateProject(t, nil, "{{if}}\n")
 	note := filepath.Join(filepath.Dir(p.Profile.Path), "notes", "new", "dev.md")
 	writeText(t, note, "run ${{ matrix.os }}\n")
@@ -136,6 +143,7 @@ func TestCheckProseTemplatesReportsEachFileThatFails(t *testing.T) {
 // A generated entry quotes strings of the profile's YAML, such as a check
 // command, which are not templates.
 func TestTemplateGeneratedEntryTakesTheStringsOfTheProfileAsTheyAre(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "profile.yaml")
 	writeText(t, path, `
 profile: p
@@ -163,6 +171,7 @@ workflows:
 }
 
 func TestCheckProseTemplatesLeavesADeclaredSettingToTheSettingCheck(t *testing.T) {
+	t.Parallel()
 	p, file := templateProject(t, nil, "ask {{setting.review_team}}\n")
 	note := filepath.Join(filepath.Dir(p.Profile.Path), "notes", "new", "dev.md")
 	writeText(t, note, "ask {{setting.review_team}}\n")
@@ -186,6 +195,7 @@ func TestCheckProseTemplatesLeavesADeclaredSettingToTheSettingCheck(t *testing.T
 // A template runs with no data, so an action that reads the dot there would
 // print <no value> or <nil> into the prompt.
 func TestCheckProseTemplatesRefusesAnActionThatReadsNoValue(t *testing.T) {
+	t.Parallel()
 	for _, prose := range []string{
 		"{{.}}\n", "{{$}}\n", "{{print .}}\n", `{{printf "%s" .}}` + "\n",
 		`{{define "a"}}A{{.}}{{end}}{{template "a"}}` + "\n",
@@ -205,6 +215,7 @@ func TestCheckProseTemplatesRefusesAnActionThatReadsNoValue(t *testing.T) {
 }
 
 func TestTemplateDotThatABlockSetsIsRead(t *testing.T) {
+	t.Parallel()
 	p, _ := templateProject(t, nil, `{{with label "repo"}}in {{.}}{{end}} {{range len "ab"}}{{.}}{{end}}`+
 		` {{define "a"}}[{{.}}{{$}}]{{end}}{{template "a" "x"}}`)
 	task := &Task{ID: "T-1", Labels: map[string]string{"repo": "tool"}}

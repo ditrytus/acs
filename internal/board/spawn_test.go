@@ -258,6 +258,7 @@ func (f *fakeBackend) CallerRef() (string, bool) {
 }
 
 func TestPlanSpawn(t *testing.T) {
+	t.Parallel()
 	p := spawnProject(t)
 	cwd := t.TempDir()
 
@@ -304,6 +305,7 @@ func TestPlanSpawn(t *testing.T) {
 // ([Project.getenv]), not from any Actor value, because a triggered move
 // always logs "system" regardless of who ran the poll that fired it.
 func TestGroupPlanFillsTheAnchorOnlyForAWatchingProjectScopeCaller(t *testing.T) {
+	t.Parallel()
 	p := spawnProject(t)
 	b := &fakeBackend{name: "fake", callerRef: "workspace:1", callerOK: true}
 	s, err := p.State()
@@ -341,6 +343,7 @@ func TestGroupPlanFillsTheAnchorOnlyForAWatchingProjectScopeCaller(t *testing.T)
 // (acs.yaml's group: "") short-circuits groupPlan entirely: no anchor, no
 // members, and no call to the backend's CallerRef at all.
 func TestGroupPlanSkipsEverythingWhenGroupingIsOff(t *testing.T) {
+	t.Parallel()
 	p := spawnProject(t)
 	p.Config.Backends = map[string]map[string]string{"fake": {"group": ""}}
 	b := &fakeBackend{name: "fake", callerRef: "workspace:1", callerOK: true}
@@ -357,6 +360,7 @@ func TestGroupPlanSkipsEverythingWhenGroupingIsOff(t *testing.T) {
 }
 
 func TestPlanSpawnRefusesAMissingWorktree(t *testing.T) {
+	t.Parallel()
 	p := spawnProject(t)
 	if _, err := p.PlanSpawn(&Task{ID: "T-1", Workflow: "delivery", Status: "in-progress"}, filepath.Join(t.TempDir(), "does-not-exist"), ""); err == nil {
 		t.Error("a worktree that does not exist must be an error")
@@ -367,6 +371,7 @@ func TestPlanSpawnRefusesAMissingWorktree(t *testing.T) {
 }
 
 func TestPlanSpawnRefusesAnUnknownPermissionMode(t *testing.T) {
+	t.Parallel()
 	p := spawnProject(t)
 	if _, err := p.PlanSpawn(&Task{ID: "T-1", Workflow: "delivery", Status: "in-progress"}, t.TempDir(), "not-a-mode"); err == nil {
 		t.Error("an unknown permission mode must be an error")
@@ -374,6 +379,7 @@ func TestPlanSpawnRefusesAnUnknownPermissionMode(t *testing.T) {
 }
 
 func TestPlanSpawnRefusesAStatusOwnedByAHuman(t *testing.T) {
+	t.Parallel()
 	p := spawnProject(t)
 	_, err := p.PlanSpawn(&Task{ID: "T-1", Workflow: "delivery", Status: "review"}, t.TempDir(), "")
 	if err == nil {
@@ -386,6 +392,7 @@ func TestPlanSpawnRefusesAStatusOwnedByAHuman(t *testing.T) {
 }
 
 func TestPlanSpawnRefusesAProjectScopeOwner(t *testing.T) {
+	t.Parallel()
 	p := spawnProject(t)
 	_, err := p.PlanSpawn(&Task{ID: "T-1", Workflow: "delivery", Status: "new"}, t.TempDir(), "")
 	if err == nil {
@@ -398,6 +405,7 @@ func TestPlanSpawnRefusesAProjectScopeOwner(t *testing.T) {
 }
 
 func TestPlanSpawnRefusesAStatusWithNoOwner(t *testing.T) {
+	t.Parallel()
 	p := spawnProject(t)
 	_, err := p.PlanSpawn(&Task{ID: "T-1", Workflow: "delivery", Status: "done"}, t.TempDir(), "")
 	if err == nil {
@@ -414,6 +422,7 @@ func TestPlanSpawnRefusesAStatusWithNoOwner(t *testing.T) {
 // calls writeSpawnFiles, so a refusal here means nothing under [PromptDir]
 // exists yet.
 func TestPlanSpawnRefusesWriteNothing(t *testing.T) {
+	t.Parallel()
 	p := spawnProject(t)
 	if _, err := p.PlanSpawn(&Task{ID: "T-1", Workflow: "delivery", Status: "new"}, t.TempDir(), ""); err == nil {
 		t.Fatal("want a refusal")
@@ -424,6 +433,7 @@ func TestPlanSpawnRefusesWriteNothing(t *testing.T) {
 }
 
 func TestSpawnReusesAnExistingSession(t *testing.T) {
+	t.Parallel()
 	p := spawnProject(t)
 	b := &fakeBackend{name: "fake", findFound: true, findRef: "workspace:9"}
 
@@ -443,6 +453,7 @@ func TestSpawnReusesAnExistingSession(t *testing.T) {
 }
 
 func TestSpawnRecordsASessionSpawnedEvent(t *testing.T) {
+	t.Parallel()
 	p := spawnProject(t)
 	task := spawnableTask(t, p, "in-progress")
 	b := &fakeBackend{name: "fake", startRef: "workspace:20", confirmOK: true}
@@ -474,6 +485,7 @@ func TestSpawnRecordsASessionSpawnedEvent(t *testing.T) {
 // gives developer 42), the same fact [SpawnPlan.CompactAt] resolved for the
 // launcher script.
 func TestSpawnRecordsTheSessionSpawnedCompactAt(t *testing.T) {
+	t.Parallel()
 	p := spawnProject(t)
 	task := spawnableTask(t, p, "in-progress")
 	b := &fakeBackend{name: "fake", startRef: "workspace:23", confirmOK: true}
@@ -511,6 +523,7 @@ func TestSpawnRecordsTheSessionSpawnedCompactAt(t *testing.T) {
 // acs.yaml), and once the backend reports back which group the session
 // actually joined, the session.spawned event records it.
 func TestSpawnRecordsTheGroupTheBackendReports(t *testing.T) {
+	t.Parallel()
 	p := spawnProject(t)
 	task := spawnableTask(t, p, "in-progress")
 	b := &fakeBackend{name: "fake", startRef: "workspace:22", startGroup: "test", confirmOK: true}
@@ -546,6 +559,7 @@ func TestSpawnRecordsTheGroupTheBackendReports(t *testing.T) {
 }
 
 func TestSpawnReuseRecordsNoSession(t *testing.T) {
+	t.Parallel()
 	p := spawnProject(t)
 	task := spawnableTask(t, p, "in-progress")
 	b := &fakeBackend{name: "fake", findFound: true, findRef: "workspace:21"}
@@ -564,6 +578,7 @@ func TestSpawnReuseRecordsNoSession(t *testing.T) {
 }
 
 func TestSpawnStartsWhenReuseFindsNothing(t *testing.T) {
+	t.Parallel()
 	p := spawnProject(t)
 	b := &fakeBackend{name: "fake", findFound: false, startRef: "workspace:10", confirmOK: true}
 	cwd := t.TempDir()
@@ -584,6 +599,7 @@ func TestSpawnStartsWhenReuseFindsNothing(t *testing.T) {
 }
 
 func TestSpawnSkipsFindWhenInstanceIsNotReuse(t *testing.T) {
+	t.Parallel()
 	p := spawnProject(t)
 	b := &fakeBackend{name: "fake", startRef: "workspace:11"}
 
@@ -600,6 +616,7 @@ func TestSpawnSkipsFindWhenInstanceIsNotReuse(t *testing.T) {
 }
 
 func TestSpawnConfirmFailureIsNotFatal(t *testing.T) {
+	t.Parallel()
 	p := spawnProject(t)
 	confirmErr := errors.New("could not read the screen")
 	b := &fakeBackend{name: "fake", startRef: "workspace:12", confirmOK: false, confirmErr: confirmErr}
@@ -614,6 +631,7 @@ func TestSpawnConfirmFailureIsNotFatal(t *testing.T) {
 }
 
 func TestSpawnWritesThePromptAndTheLauncherScript(t *testing.T) {
+	// Not parallel: it sets an environment variable of the process.
 	t.Setenv("OTEL_RESOURCE_ATTRIBUTES", "")
 	p := spawnProject(t)
 	b := &fakeBackend{name: "fake", startRef: "workspace:13"}
@@ -668,6 +686,7 @@ func TestSpawnWritesThePromptAndTheLauncherScript(t *testing.T) {
 // compact_at: 42; this test proves the same script has no such variable at
 // all for tester, whose entry sets none.
 func TestSpawnLauncherScriptOmitsCompactAtWhenTheProfileSetsNone(t *testing.T) {
+	t.Parallel()
 	p := spawnProject(t)
 	b := &fakeBackend{name: "fake", startRef: "workspace:14"}
 
@@ -694,6 +713,7 @@ func TestSpawnLauncherScriptOmitsCompactAtWhenTheProfileSetsNone(t *testing.T) {
 // [TestSpawnWritesThePromptAndTheLauncherScript]'s own golden file already
 // proves developer, which sets none, keeps the --disallowedTools flag.
 func TestSpawnLauncherScriptKeepsTheInWindowQuestionToolForQuestionsWindow(t *testing.T) {
+	t.Parallel()
 	p := spawnProject(t)
 	b := &fakeBackend{name: "fake", startRef: "workspace:15"}
 
@@ -720,6 +740,7 @@ func TestSpawnLauncherScriptKeepsTheInWindowQuestionToolForQuestionsWindow(t *te
 // (Backend "none", a "none:<n>" reference), and starts no real session —
 // there is no backend call left that could have opened a real window.
 func TestSpawnWithNoneBackendRecordsANotStartedSessionSpawnedEvent(t *testing.T) {
+	t.Parallel()
 	p := spawnProject(t)
 	task := spawnableTask(t, p, "in-progress")
 
@@ -752,6 +773,7 @@ func TestSpawnWithNoneBackendRecordsANotStartedSessionSpawnedEvent(t *testing.T)
 }
 
 func TestShQuoteRoundTripsThroughARealShell(t *testing.T) {
+	t.Parallel()
 	cases := []string{
 		"",
 		"plain",
@@ -772,6 +794,7 @@ func TestShQuoteRoundTripsThroughARealShell(t *testing.T) {
 }
 
 func TestSpawnUsesTheHarnessTheProfileNames(t *testing.T) {
+	t.Parallel()
 	p := newProject(t, "testdata/spawn/fake-harness-profile.yaml")
 	b := &fakeBackend{name: "fake-backend", startRef: "workspace:1"}
 	task := mustCreate(t, p, "work")
@@ -797,6 +820,7 @@ func TestSpawnUsesTheHarnessTheProfileNames(t *testing.T) {
 }
 
 func TestDetectActorAsksEveryRegisteredHarness(t *testing.T) {
+	t.Parallel()
 	p := spawnProject(t)
 	env := func(kv map[string]string) func(string) string {
 		return func(k string) string { return kv[k] }
@@ -823,6 +847,7 @@ func isATest() bool  { return true }
 func noBackendEnv(string) string { return "" }
 
 func TestChooseBackend(t *testing.T) {
+	t.Parallel()
 	found := func(string) (string, error) { return "/usr/local/bin/cmux", nil }
 	notFound := func(string) (string, error) { return "", errors.New("not found") }
 
@@ -848,6 +873,7 @@ func TestChooseBackend(t *testing.T) {
 // said, and that a value that names none of the three known backends is an
 // error.
 func TestChooseBackendACSBackendOverridesThePathChoice(t *testing.T) {
+	t.Parallel()
 	foundCmux := func(string) (string, error) { return "/usr/local/bin/cmux", nil }
 	envOf := func(v string) func(string) string {
 		return func(string) string { return v }
@@ -879,6 +905,7 @@ func TestChooseBackendACSBackendOverridesThePathChoice(t *testing.T) {
 // refuses every operation, and never even consults lookPath: the real
 // backend must not be reachable at all, not merely unlikely to be reached.
 func TestChooseBackendGuardsATestThatSetNoBackend(t *testing.T) {
+	t.Parallel()
 	lookPathCalled := false
 	lookPath := func(string) (string, error) {
 		lookPathCalled = true
@@ -918,6 +945,7 @@ func TestChooseBackendGuardsATestThatSetNoBackend(t *testing.T) {
 // distinct "none:<n>" reference on each Start, and it reports every close as
 // already gone.
 func TestNoneBackendStartsNothingAndReturnsAFreshReference(t *testing.T) {
+	t.Parallel()
 	b := NewNoneBackend()
 
 	if _, found, err := b.Find(context.Background(), Place{}); found || err != nil {
@@ -1006,6 +1034,7 @@ func reportSessionStart(t *testing.T, p *Project, a Actor, task string) func(Spa
 }
 
 func TestResourceAttributesKeepTheSpawnersAndOverrideOnlyAcsKeys(t *testing.T) {
+	t.Parallel()
 	p := &Project{Config: Config{Name: "proj"}}
 	p.getenv = func(string) string { return "team=me,acs.agent=wrong,acs.task.id=X-9" }
 
@@ -1018,6 +1047,7 @@ func TestResourceAttributesKeepTheSpawnersAndOverrideOnlyAcsKeys(t *testing.T) {
 }
 
 func TestResourceAttributesEncodeUnsafeCharacters(t *testing.T) {
+	t.Parallel()
 	p := &Project{Config: Config{Name: "my proj,x"}}
 	p.getenv = func(string) string { return "" }
 	if got, want := p.resourceAttributes("", "architect"), "acs.project=my%20proj%2Cx,acs.agent=architect"; got != want {
@@ -1026,6 +1056,7 @@ func TestResourceAttributesEncodeUnsafeCharacters(t *testing.T) {
 }
 
 func TestTraceparentNamesTheStayTheSessionRunsIn(t *testing.T) {
+	t.Parallel()
 	p := &Project{Config: Config{Name: "proj"}}
 	task := &Task{ID: "T-1", StayStatus: "in-development", StayCount: 3}
 	trace, span := traceid.StayParent("proj", "T-1", 3)
@@ -1035,6 +1066,7 @@ func TestTraceparentNamesTheStayTheSessionRunsIn(t *testing.T) {
 }
 
 func TestStayOrdinalOnMove(t *testing.T) {
+	t.Parallel()
 	task := &Task{StayStatus: "in-development", StayCount: 3}
 	for _, c := range []struct {
 		name, to, transition string
@@ -1051,6 +1083,7 @@ func TestStayOrdinalOnMove(t *testing.T) {
 }
 
 func TestPlanSpawnCarriesTheStackVariablesOfAStackedTaskOnly(t *testing.T) {
+	t.Parallel()
 	p := spawnProject(t)
 	base := mustCreate(t, p, "base")
 	stacked := mustStack(t, p, "stacked", base.ID)

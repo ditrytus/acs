@@ -14,6 +14,7 @@ import (
 // hook of the session itself, a hook with no harness ancestor, and a hook
 // with a stale variable record as before.
 func TestANestedHarnessRunRecordsNothingAndTheSessionsOwnHooksRecord(t *testing.T) {
+	t.Parallel()
 	sh := harness.Process{PID: 900, Args: "sh -c hook"}
 	cc := func(pid int) harness.Process { return harness.Process{PID: pid, Args: "claude -p ok"} }
 	tests := []struct {

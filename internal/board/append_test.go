@@ -18,6 +18,7 @@ import (
 // read back. Nothing reaches the log: reading it before and after gives
 // the same events.
 func TestTransactRefusesAnEventTheFoldRejects(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 
@@ -62,6 +63,7 @@ func TestTransactRefusesAnEventTheFoldRejects(t *testing.T) {
 // the log either, even though [Project.RecordHook]'s own guard already
 // keeps a stale ACS_TASK from reaching this point in the ordinary case.
 func TestTransactTimeoutRefusesAnEventTheFoldRejects(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 
@@ -98,6 +100,7 @@ func TestTransactTimeoutRefusesAnEventTheFoldRejects(t *testing.T) {
 // half: [Fold]'s own error names the sequence and the short type of the
 // event that broke it, not just that something did.
 func TestFoldErrorNamesSequenceAndType(t *testing.T) {
+	t.Parallel()
 	created, _ := eventlog.New(TypeTaskCreated, "T-1", TaskCreated{ID: "T-1", Title: "x", Workflow: "delivery", Status: "new"})
 	moved, _ := eventlog.New(TypeTaskMoved, "T-1", TaskMoved{From: "review", To: "done"})
 	_, err := Fold([]eventlog.Event{created, moved})
@@ -119,6 +122,7 @@ func TestFoldErrorNamesSequenceAndType(t *testing.T) {
 // and every other read through [Project.fold] names the physical line, not
 // only the sequence, so a human can jump straight to it.
 func TestStateFoldErrorNamesTheBoardLogLine(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	mustCreate(t, p, "work")
 

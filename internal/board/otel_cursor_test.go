@@ -3,6 +3,7 @@ package board
 import "testing"
 
 func TestOtelCursorRoundTrips(t *testing.T) {
+	t.Parallel()
 	p := upProject(t)
 
 	if got, err := p.ReadOtelCursor(); err != nil || got != 0 {

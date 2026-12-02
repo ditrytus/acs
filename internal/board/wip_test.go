@@ -67,6 +67,7 @@ func wipProject(t *testing.T) *Project {
 }
 
 func TestWIPLimitRefusesAnEntryAtTheLimit(t *testing.T) {
+	t.Parallel()
 	p := wipProject(t)
 	a, b, c := mustCreate(t, p, "a"), mustCreate(t, p, "b"), mustCreate(t, p, "c")
 	mustMove(t, p, coordinator, a.ID, "in-progress")
@@ -80,6 +81,7 @@ func TestWIPLimitRefusesAnEntryAtTheLimit(t *testing.T) {
 }
 
 func TestWIPLimitFreesASlotWhenATaskLeaves(t *testing.T) {
+	t.Parallel()
 	p := wipProject(t)
 	a, b, c := mustCreate(t, p, "a"), mustCreate(t, p, "b"), mustCreate(t, p, "c")
 	mustMove(t, p, coordinator, a.ID, "in-progress")
@@ -93,6 +95,7 @@ func TestWIPLimitFreesASlotWhenATaskLeaves(t *testing.T) {
 }
 
 func TestWIPLimitSharesTheCountAcrossWorkflows(t *testing.T) {
+	t.Parallel()
 	p := wipProject(t)
 	a := mustCreate(t, p, "delivery work")
 	mustMove(t, p, coordinator, a.ID, "in-progress")
@@ -111,6 +114,7 @@ func TestWIPLimitSharesTheCountAcrossWorkflows(t *testing.T) {
 }
 
 func TestWIPLimitMoveWithinTheSameOwnerIsNotAnEntry(t *testing.T) {
+	t.Parallel()
 	p := wipProject(t)
 	a, b := mustCreate(t, p, "a"), mustCreate(t, p, "b")
 	mustMove(t, p, coordinator, a.ID, "in-progress")
@@ -123,6 +127,7 @@ func TestWIPLimitMoveWithinTheSameOwnerIsNotAnEntry(t *testing.T) {
 }
 
 func TestWIPLimitNeverRefusesAHuman(t *testing.T) {
+	t.Parallel()
 	p := wipProject(t)
 	a, b, c := mustCreate(t, p, "a"), mustCreate(t, p, "b"), mustCreate(t, p, "c")
 	mustMove(t, p, coordinator, a.ID, "in-progress")
@@ -143,6 +148,7 @@ func TestWIPLimitNeverRefusesAHuman(t *testing.T) {
 }
 
 func TestWIPLimitCountCanExceedTheLimitAfterAHumanMove(t *testing.T) {
+	t.Parallel()
 	p := wipProject(t)
 	a, b, c, d := mustCreate(t, p, "a"), mustCreate(t, p, "b"), mustCreate(t, p, "c"), mustCreate(t, p, "d")
 	mustMove(t, p, coordinator, a.ID, "in-progress")
@@ -157,6 +163,7 @@ func TestWIPLimitCountCanExceedTheLimitAfterAHumanMove(t *testing.T) {
 }
 
 func TestWIPLimitOptionsNameNoReasonForAHuman(t *testing.T) {
+	t.Parallel()
 	p := wipProject(t)
 	a, b, c := mustCreate(t, p, "a"), mustCreate(t, p, "b"), mustCreate(t, p, "c")
 	mustMove(t, p, coordinator, a.ID, "in-progress")
@@ -179,6 +186,7 @@ func TestWIPLimitOptionsNameNoReasonForAHuman(t *testing.T) {
 }
 
 func TestWIPLimitOptionsNameTheReasonAmongTheBlockedReasons(t *testing.T) {
+	t.Parallel()
 	p := wipProject(t)
 	a, b, c := mustCreate(t, p, "a"), mustCreate(t, p, "b"), mustCreate(t, p, "c")
 	mustMove(t, p, coordinator, a.ID, "in-progress")

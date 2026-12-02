@@ -64,6 +64,7 @@ func needsYouSection(t *testing.T, board string) string {
 }
 
 func TestNeedsYouGoldenFile(t *testing.T) {
+	t.Parallel()
 	p := newYamlProject(t, needsYouTestProfile)
 	fixed := time.Date(2026, 9, 18, 12, 0, 0, 0, time.UTC)
 	p.Log.Now = func() time.Time { return fixed }
@@ -144,6 +145,7 @@ func TestNeedsYouGoldenFile(t *testing.T) {
 }
 
 func TestNeedsYouListsARefusedTransitionWithItsReason(t *testing.T) {
+	t.Parallel()
 	const blockedTransitionProfile = `
 profile: blockedtransition
 task_types: {feature: w}
@@ -173,6 +175,7 @@ workflows:
 }
 
 func TestNeedsYouCutsALongBodyExcerpt(t *testing.T) {
+	t.Parallel()
 	const bodyExcerptProfile = `
 profile: bodyexcerpt
 task_types: {feature: w}

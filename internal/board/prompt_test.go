@@ -6,6 +6,7 @@ import (
 )
 
 func TestPrompt(t *testing.T) {
+	t.Parallel()
 	p := newProject(t, "testdata/prompt/profile.yaml")
 
 	got, err := p.Prompt(&Task{ID: "T-1", Workflow: "w", Status: "has-activity"})

@@ -61,6 +61,7 @@ func mustAfter(t *testing.T, p *Project, typ string, after ...string) *Task {
 }
 
 func TestAfterIsValidatedOnCreateAndEdit(t *testing.T) {
+	t.Parallel()
 	p := afterProject(t, afterProfileYAML)
 	a := mustAfter(t, p, "feature")
 	_, err := p.CreateTask(human, NewTask{Title: "x", Type: "docs", After: []string{"T-99"}})
@@ -90,6 +91,7 @@ func TestAfterIsValidatedOnCreateAndEdit(t *testing.T) {
 }
 
 func TestAfterDoneHoldsTheMoveAcrossWorkflows(t *testing.T) {
+	t.Parallel()
 	for _, validator := range []string{"after: done", "stacked_on: done"} {
 		t.Run(validator, func(t *testing.T) {
 			p := afterProject(t, strings.ReplaceAll(afterProfileYAML, "validate: [after: done]", "validate: ["+validator+"]"))
@@ -119,6 +121,7 @@ func TestAfterDoneHoldsTheMoveAcrossWorkflows(t *testing.T) {
 }
 
 func TestAfterDoneHoldsATriggeredMove(t *testing.T) {
+	t.Parallel()
 	p := afterProject(t, afterProfileYAML)
 	a := mustAfter(t, p, "feature")
 	b := mustAfter(t, p, "docs", a.ID)
@@ -145,6 +148,7 @@ func TestAfterDoneHoldsATriggeredMove(t *testing.T) {
 }
 
 func TestADroppedAwaitedTaskCountsAsDone(t *testing.T) {
+	t.Parallel()
 	p := afterProject(t, afterProfileYAML)
 	a := mustAfter(t, p, "feature")
 	b := mustAfter(t, p, "docs", a.ID)
@@ -166,6 +170,7 @@ func TestADroppedAwaitedTaskCountsAsDone(t *testing.T) {
 }
 
 func TestAfterVariablesReachACheck(t *testing.T) {
+	t.Parallel()
 	p := afterProject(t, afterProfileYAML)
 	a := mustAfter(t, p, "feature")
 	mustMove(t, p, coordinator, a.ID, "review")

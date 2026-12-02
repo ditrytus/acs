@@ -60,6 +60,7 @@ func pollProject(t *testing.T, mergedBody, reviewedBody string) *Project {
 }
 
 func TestPollMovesOnAnExit0Probe(t *testing.T) {
+	t.Parallel()
 	p := pollProject(t, "echo abc123; exit 0", "exit 1")
 	task := mustCreate(t, p, "work")
 
@@ -95,6 +96,7 @@ func TestPollMovesOnAnExit0Probe(t *testing.T) {
 }
 
 func TestPollExit1LeavesTheTaskAlone(t *testing.T) {
+	t.Parallel()
 	p := pollProject(t, "exit 1", "exit 1")
 	task := mustCreate(t, p, "work")
 
@@ -123,6 +125,7 @@ func TestPollClosedUnmergedDoesNothing(t *testing.T) {
 }
 
 func TestPollExitCodeOtherThan0Or1IsAnErrorAndChangesNothing(t *testing.T) {
+	t.Parallel()
 	p := pollProject(t, "echo boom >&2; exit 2", "exit 1")
 	task := mustCreate(t, p, "work")
 
@@ -146,6 +149,7 @@ func TestPollExitCodeOtherThan0Or1IsAnErrorAndChangesNothing(t *testing.T) {
 }
 
 func TestPollTimeLimitIsAnErrorAndChangesNothing(t *testing.T) {
+	t.Parallel()
 	// Both probes outlast the test's own patience, so the result does not
 	// depend on how fast any probe runs. Without a time limit, "merged"
 	// ends its sleep with exit 0, which moves the task.
@@ -199,6 +203,7 @@ workflows:
 `
 
 func TestPollOrderFieldDecidesBetweenTwoTrueProbes(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	pollScript(t, dir, "merged.sh", "echo m; exit 0")
 	pollScript(t, dir, "reviewed.sh", "echo r; exit 0")
@@ -226,6 +231,7 @@ func TestPollOrderFieldDecidesBetweenTwoTrueProbes(t *testing.T) {
 }
 
 func TestPollFirstTransitionInProfileOrderWins(t *testing.T) {
+	t.Parallel()
 	p := pollProject(t, "echo m; exit 0", "echo r; exit 0")
 	task := mustCreate(t, p, "work")
 
@@ -253,6 +259,7 @@ func mergedOnlyFor(id string) string {
 }
 
 func TestPollRefusedValidatorWritesNothingAndTheNextPassTries(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	pollScript(t, dir, "merged.sh", "exit 1")
 	pollScript(t, dir, "reviewed.sh", "exit 1")
@@ -308,6 +315,7 @@ func TestPollRefusedValidatorWritesNothingAndTheNextPassTries(t *testing.T) {
 }
 
 func TestPollTwoPassesMakeOneMove(t *testing.T) {
+	t.Parallel()
 	p := pollProject(t, "echo c; exit 0", "exit 1")
 	task := mustCreate(t, p, "work")
 
@@ -351,6 +359,7 @@ func waitForFile(t *testing.T, path string) {
 // SinceSeq. A move that trusted the probe's answer without checking this
 // would apply stale evidence to an unrelated visit to "review".
 func TestPollRefusesWhenTheStatusChangesWhileTheProbeRuns(t *testing.T) {
+	t.Parallel()
 	// The probe makes "started", then runs until the test makes "release".
 	// A probe runs in the project root.
 	p := pollProject(t, "touch started; while [ ! -e release ]; do sleep 0.01; done; echo late; exit 0", "exit 1")
@@ -413,6 +422,7 @@ func TestPollRefusesWhenTheStatusChangesWhileTheProbeRuns(t *testing.T) {
 }
 
 func TestPollEnvironmentNamesTheTaskStatusAndLinks(t *testing.T) {
+	t.Parallel()
 	probe := `printf 'TASK=%s STATUS=%s SINCE=%s LINK=%s BOARD=%s\n' "$ACS_TASK" "$ACS_STATUS" "$ACS_STATUS_SINCE" "$ACS_LINK_PR" "$ACS_BOARD"
 exit 0`
 	p := pollProject(t, probe, "exit 1")
@@ -443,6 +453,7 @@ exit 0`
 // command sees one ACS_LABEL_<NAME> per label of the task, next to
 // ACS_LINK_<KIND>.
 func TestPollEnvironmentHasLabels(t *testing.T) {
+	t.Parallel()
 	probe := `printf 'INITIATIVE=%s\n' "$ACS_LABEL_INITIATIVE"
 exit 0`
 	p := pollProject(t, probe, "exit 1")
@@ -469,6 +480,7 @@ exit 0`
 // inside a session that acs itself started — for a task that has no pr
 // link of its own.
 func TestPollWithNoLinkLeavesTheEnvironmentVariableEmpty(t *testing.T) {
+	// Not parallel: it sets an environment variable of the process.
 	t.Setenv("ACS_LINK_PR", "https://example.com/pr/leaked-from-caller")
 	probe := `if [ -n "${ACS_LINK_PR:-}" ]; then echo "unexpected: $ACS_LINK_PR"; exit 0; fi
 exit 1`
@@ -488,6 +500,7 @@ exit 1`
 // sees the task's own pr link, not a different value that the caller's own
 // environment happens to carry.
 func TestPollUsesTheTasksOwnLinkNotOneLeakedFromTheCaller(t *testing.T) {
+	// Not parallel: it sets an environment variable of the process.
 	t.Setenv("ACS_LINK_PR", "https://example.com/pr/leaked-from-caller")
 	probe := `printf 'LINK=%s\n' "$ACS_LINK_PR"
 exit 0`
@@ -511,6 +524,7 @@ exit 0`
 }
 
 func TestHumanCannotNameATriggeredTransition(t *testing.T) {
+	t.Parallel()
 	p := pollProject(t, "exit 1", "exit 1")
 	task := mustCreate(t, p, "work")
 

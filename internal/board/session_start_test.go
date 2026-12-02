@@ -21,6 +21,7 @@ func sessionStartStdin(sessionID, source string) []byte {
 // a fresh start (source "startup") records the ordinary session.started
 // event, like any other hook, and prints nothing.
 func TestSessionStartPrintsNothingForANewSession(t *testing.T) {
+	t.Parallel()
 	p, _ := stalePromptProject(t)
 	res := spawnInProgress(t, p)
 	env := hookEnv(map[string]string{
@@ -55,6 +56,7 @@ func TestSessionStartPrintsNothingForANewSession(t *testing.T) {
 // reference, prints the headline and the diff, and, for a task session,
 // the board-is-the-truth line.
 func TestSessionStartAfterCompactionPrintsTheDiff(t *testing.T) {
+	t.Parallel()
 	p, dir := stalePromptProject(t)
 	res := spawnInProgress(t, p)
 	taskID := res.Plan.Env["ACS_TASK"]
@@ -87,6 +89,7 @@ func TestSessionStartAfterCompactionPrintsTheDiff(t *testing.T) {
 // other case: a resumed start with nothing changed says the prompt is
 // current, instead of an empty diff.
 func TestSessionStartWithACurrentPromptSaysSo(t *testing.T) {
+	t.Parallel()
 	p, _ := stalePromptProject(t)
 	res := spawnInProgress(t, p)
 	taskID := res.Plan.Env["ACS_TASK"]
@@ -115,6 +118,7 @@ func TestSessionStartWithACurrentPromptSaysSo(t *testing.T) {
 // decision on ACS-68: a cleared session gets the same block as a compacted
 // one, with its own first line.
 func TestSessionStartClearedGetsItsOwnHeadline(t *testing.T) {
+	t.Parallel()
 	p, _ := stalePromptProject(t)
 	res := spawnInProgress(t, p)
 	env := hookEnv(map[string]string{
@@ -139,6 +143,7 @@ func TestSessionStartClearedGetsItsOwnHeadline(t *testing.T) {
 // armed; and, for a project session (no ACS_TASK), no board-is-the-truth
 // line.
 func TestSessionStartForAWatchingSessionIncludesWaitStatus(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	env := hookEnv(map[string]string{
 		"ACS_BOARD": p.Root, "ACS_AGENT": "coordinator",
@@ -178,6 +183,7 @@ func TestSessionStartForAWatchingSessionIncludesWaitStatus(t *testing.T) {
 // [sessionStartBlockMaxLines] is replaced by the names of the parts that
 // changed, and the command to see the diff in full.
 func TestSessionStartFallsBackToChangedPartNamesPastTheLineLimit(t *testing.T) {
+	t.Parallel()
 	p, dir := stalePromptProject(t)
 	res := spawnInProgress(t, p)
 	taskID := res.Plan.Env["ACS_TASK"]
@@ -219,6 +225,7 @@ func TestSessionStartFallsBackToChangedPartNamesPastTheLineLimit(t *testing.T) {
 // once it has a prompt reference the way a future `acs start` gives one
 // (ACS-62), diffs and acknowledges exactly like a task session does.
 func TestPromptDiffAndAckWorkForAProjectSession(t *testing.T) {
+	t.Parallel()
 	p, dir := stalePromptProject(t)
 	writeText(t, filepath.Join(dir, "agents", "coordinator.md"), "coordinator prose\n")
 	parts, err := p.ComposePromptParts("coordinator", "")

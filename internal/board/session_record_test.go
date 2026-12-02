@@ -9,6 +9,7 @@ import (
 // stale only when its session did not start again after it ended or after its
 // window closed.
 func TestPruneSessionRecordsFollowsTheLastStartOrEnd(t *testing.T) {
+	t.Parallel()
 	start := func(p *Project, t *testing.T, task string) {
 		injectEvent(t, p, "developer", TypeSessionStarted, task, SessionStarted{SessionID: "s-1"})
 	}

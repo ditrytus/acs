@@ -22,6 +22,7 @@ func checkFacts(t *testing.T, p *Project, r *FactsReader, step string) {
 }
 
 func TestFactsReaderAgreesWithTheViews(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	now := staleClock(p)
 	base, id := staleTask(t, p, "in-progress"), staleTask(t, p, "in-progress")

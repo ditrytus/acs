@@ -87,6 +87,7 @@ func checkRanDir(t *testing.T, p *Project, id string) string {
 }
 
 func TestCheckValidatorPassPermitsMoveAndOrdersEvents(t *testing.T) {
+	t.Parallel()
 	p := checkProject(t, "true")
 	task := mustCreate(t, p, "work")
 
@@ -114,6 +115,7 @@ func TestCheckValidatorPassPermitsMoveAndOrdersEvents(t *testing.T) {
 }
 
 func TestCheckValidatorFailRefusesMoveAndRecordsTheRun(t *testing.T) {
+	t.Parallel()
 	p := checkProject(t, "echo boom; exit 3")
 	task := mustCreate(t, p, "work")
 
@@ -157,6 +159,7 @@ func TestCheckValidatorFailRefusesMoveAndRecordsTheRun(t *testing.T) {
 // ACS_TASK and ACS_BOARD — the task's own values, not a different value
 // that the caller's own environment happens to carry.
 func TestCheckEnvironmentHasStatusSinceAndLinks(t *testing.T) {
+	// Not parallel: it sets an environment variable of the process.
 	t.Setenv("ACS_LINK_PR", "https://example.com/pr/leaked-from-caller")
 	cmd := `printf 'PR=%s SINCE=%s STATUS=%s TASK=%s BOARD=%s\n' "$ACS_LINK_PR" "$ACS_STATUS_SINCE" "$ACS_STATUS" "$ACS_TASK" "$ACS_BOARD"`
 	p := checkProject(t, cmd)
@@ -185,6 +188,7 @@ func TestCheckEnvironmentHasStatusSinceAndLinks(t *testing.T) {
 // when acs runs inside a session that acs itself started — for a task that
 // has no pr link of its own.
 func TestCheckWithNoLinkLeavesTheEnvironmentVariableEmpty(t *testing.T) {
+	// Not parallel: it sets an environment variable of the process.
 	t.Setenv("ACS_LINK_PR", "https://example.com/pr/leaked-from-caller")
 	cmd := `printf 'PR=%s\n' "$ACS_LINK_PR"`
 	p := checkProject(t, cmd)
@@ -203,6 +207,7 @@ func TestCheckWithNoLinkLeavesTheEnvironmentVariableEmpty(t *testing.T) {
 // validator's command sees one ACS_LABEL_<NAME> per label of the task, next
 // to ACS_LINK_<KIND>.
 func TestCheckEnvironmentHasLabels(t *testing.T) {
+	t.Parallel()
 	cmd := `printf 'INITIATIVE=%s\n' "$ACS_LABEL_INITIATIVE"`
 	p := checkProject(t, cmd)
 	task, err := p.CreateTask(human, NewTask{Title: "work", Type: "feature", Labels: map[string]string{"initiative": "acs-96"}})
@@ -224,6 +229,7 @@ func TestCheckEnvironmentHasLabels(t *testing.T) {
 // ACS_LABEL_INITIATIVE that the caller's own environment happens to carry,
 // for a task with no such label of its own.
 func TestCheckWithNoLabelLeavesTheEnvironmentVariableEmpty(t *testing.T) {
+	// Not parallel: it sets an environment variable of the process.
 	t.Setenv("ACS_LABEL_INITIATIVE", "leaked-from-a-different-task")
 	cmd := `printf 'INITIATIVE=%s\n' "$ACS_LABEL_INITIATIVE"`
 	p := checkProject(t, cmd)
@@ -244,6 +250,7 @@ func TestCheckWithNoLabelLeavesTheEnvironmentVariableEmpty(t *testing.T) {
 // even though the check itself runs in a different directory (the caller's
 // worktree or the project workdir).
 func TestCheckCommandPathBesideTheProfileResolves(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	script := filepath.Join(dir, "ok.sh")
 	if err := os.WriteFile(script, []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
@@ -262,6 +269,7 @@ func TestCheckCommandPathBesideTheProfileResolves(t *testing.T) {
 }
 
 func TestForceSkipsTheCheckCommand(t *testing.T) {
+	t.Parallel()
 	marker := filepath.Join(t.TempDir(), "ran")
 	p := checkProject(t, "touch "+marker)
 	task := mustCreate(t, p, "work")
@@ -284,6 +292,7 @@ func TestForceSkipsTheCheckCommand(t *testing.T) {
 }
 
 func TestCheckDoesNotHoldTheLogLockWhileItRuns(t *testing.T) {
+	t.Parallel()
 	p := checkProject(t, "sleep 0.3")
 	task := mustCreate(t, p, "work")
 
@@ -310,6 +319,7 @@ func TestCheckDoesNotHoldTheLogLockWhileItRuns(t *testing.T) {
 }
 
 func TestCheckRefusesIfTheStatusChangesWhileItRuns(t *testing.T) {
+	t.Parallel()
 	p := checkProject(t, "sleep 0.3")
 	task := mustCreate(t, p, "work")
 
@@ -347,6 +357,7 @@ func TestCheckRefusesIfTheStatusChangesWhileItRuns(t *testing.T) {
 }
 
 func TestCheckTimeLimitKillsTheProcessGroup(t *testing.T) {
+	t.Parallel()
 	marker := filepath.Join(t.TempDir(), "child-survived")
 	cmd := fmt.Sprintf("(sleep 0.3 && touch %s) & sleep 5", marker)
 	p := checkProject(t, cmd)
@@ -394,7 +405,7 @@ func TestCheckTimeLimitKillsTheProcessGroup(t *testing.T) {
 }
 
 func TestCheckDirFallsBackToTheProjectWorkdir(t *testing.T) {
-	gitEnv(t)
+	// Not parallel: it changes the working directory of the process.
 	workdir := t.TempDir()
 	git(t, workdir, "init", "-q", "-b", "main")
 
@@ -415,7 +426,7 @@ func TestCheckDirFallsBackToTheProjectWorkdir(t *testing.T) {
 }
 
 func TestCheckDirUsesTheCallersWorktreeOfTheProjectWorkdir(t *testing.T) {
-	gitEnv(t)
+	// Not parallel: it changes the working directory of the process.
 	base := t.TempDir()
 	repo := filepath.Join(base, "repo")
 	if err := os.MkdirAll(repo, 0o755); err != nil {
@@ -447,7 +458,7 @@ func TestCheckDirUsesTheCallersWorktreeOfTheProjectWorkdir(t *testing.T) {
 }
 
 func TestCheckDirExpandsHomeInTheWorkdirAndUsesTheCallersWorktree(t *testing.T) {
-	gitEnv(t)
+	// Not parallel: it sets an environment variable of the process; it changes the working directory of the process.
 	base := t.TempDir()
 	t.Setenv("HOME", base)
 	repo := filepath.Join(base, "repo")
@@ -480,6 +491,7 @@ func TestCheckDirExpandsHomeInTheWorkdirAndUsesTheCallersWorktree(t *testing.T) 
 }
 
 func TestCheckOnAMissingWorkdirGivesAClearMessage(t *testing.T) {
+	t.Parallel()
 	missing := filepath.Join(t.TempDir(), "does-not-exist")
 
 	p := checkProjectWithWorkdir(t, "true", missing)
@@ -517,6 +529,7 @@ func TestCheckOnAMissingWorkdirGivesAClearMessage(t *testing.T) {
 }
 
 func TestOptionsShowACheckValidatorAsInfoNotBlocked(t *testing.T) {
+	t.Parallel()
 	p := checkProject(t, "true")
 	task := mustCreate(t, p, "work")
 	s, err := p.State()
@@ -542,6 +555,7 @@ func TestOptionsShowACheckValidatorAsInfoNotBlocked(t *testing.T) {
 }
 
 func TestDescribeShowsACheckRun(t *testing.T) {
+	t.Parallel()
 	e, _ := eventlog.New(TypeCheckRan, "T-1", CheckRan{Command: "make check", Pass: true, ExitCode: 0, Duration: "1.2s"})
 	e.Actor = "developer"
 	if d := Describe(e); !strings.Contains(d, "ran check on **T-1**: `make check` passed (exit 0, 1.2s)") {
@@ -556,6 +570,7 @@ func TestDescribeShowsACheckRun(t *testing.T) {
 }
 
 func TestRepoCheckCommandResolution(t *testing.T) {
+	t.Parallel()
 	p := checkProject(t, "true")
 	p.Config.Check = "top"
 	p.Config.Repos = map[string]RepoConfig{
@@ -583,6 +598,7 @@ func TestRepoCheckCommandResolution(t *testing.T) {
 }
 
 func TestRepoCheckResolvesItsFileBesideAcsYaml(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "profile.yaml")
 	profileYAML := strings.Replace(checkProfileYAML("true"), "check: \"true\"", "repo-check: true", 1)
 	if err := os.WriteFile(path, []byte(profileYAML), 0o644); err != nil {
@@ -608,6 +624,7 @@ func TestRepoCheckResolvesItsFileBesideAcsYaml(t *testing.T) {
 }
 
 func TestCheckKeyOfAcsYamlMustBeAString(t *testing.T) {
+	t.Parallel()
 	for _, doc := range []string{
 		"check: true",
 		"check: 5",

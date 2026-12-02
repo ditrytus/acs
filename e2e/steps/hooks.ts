@@ -21,7 +21,7 @@ Given('the pre-push hook of the repository', async ({ world }) => {
 
 Then('it runs the lint and the unit tests', async ({ world }) => {
   expect(world.noted.get('hook commands')).toContain('golangci-lint run ./...');
-  expect(world.noted.get('hook commands')).toContain('go test ./...');
+  expect(world.noted.get('hook commands')).toContain('go test -timeout 2m ./...');
 });
 
 Then('it does not run the end-to-end suite', async ({ world }) => {
@@ -59,4 +59,18 @@ Then('its output names that file', async ({ world }) => {
 
 Then('no end-to-end scenario ran', async ({ world }) => {
   expect(world.noted.get('hook output')).not.toContain('playwright');
+});
+
+Given('the make targets of the unit tests', async ({ world }) => {
+  // A dry run prints the commands of a target without running them.
+  for (const target of ['test-unit', 'test-claude-code']) {
+    const { stdout } = await execFileAsync('make', ['--dry-run', target], { cwd: repoRoot });
+    world.noted.set(`${target} commands`, stdout);
+  }
+});
+
+Then('they give each package a time limit of two minutes', async ({ world }) => {
+  for (const target of ['test-unit', 'test-claude-code']) {
+    expect(world.noted.get(`${target} commands`), target).toContain('go test -timeout 2m ./...');
+  }
 });

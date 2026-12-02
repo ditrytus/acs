@@ -52,6 +52,7 @@ func waitingLines(t *testing.T, p *Project, id string) []string {
 }
 
 func TestAPermissionRequestIsAWaitWithItsKindAndTool(t *testing.T) {
+	t.Parallel()
 	for tool, want := range map[string]struct{ kind, words string }{
 		"Bash":            {"permission", "waits for a permission to use Bash"},
 		"ExitPlanMode":    {"plan", "waits for the approval of its plan"},
@@ -85,6 +86,7 @@ func TestAPermissionRequestIsAWaitWithItsKindAndTool(t *testing.T) {
 }
 
 func TestAWaitOfASessionThatAlreadyWaitsWritesNothing(t *testing.T) {
+	t.Parallel()
 	for name, second := range map[string]struct {
 		kind  harness.HookKind
 		stdin string
@@ -105,6 +107,7 @@ func TestAWaitOfASessionThatAlreadyWaitsWritesNothing(t *testing.T) {
 }
 
 func TestAWaitAfterASignOfTheSessionIsWritten(t *testing.T) {
+	t.Parallel()
 	for name, between := range map[string]struct {
 		kind  harness.HookKind
 		stdin string
@@ -127,6 +130,7 @@ func TestAWaitAfterASignOfTheSessionIsWritten(t *testing.T) {
 }
 
 func TestAPermissionRequestWithNoToolNameWritesNothing(t *testing.T) {
+	t.Parallel()
 	p, id, env := permissionWaitBoard(t)
 	mustHook(t, env, harness.HookPermissionRequest, `{"session_id":"s-hook-1"}`)
 
@@ -136,6 +140,7 @@ func TestAPermissionRequestWithNoToolNameWritesNothing(t *testing.T) {
 }
 
 func TestAToolUseAfterAWaitEndsTheTasksWaitingMark(t *testing.T) {
+	t.Parallel()
 	p, id, env := permissionWaitBoard(t)
 	mustHook(t, env, harness.HookPermissionRequest, permissionRequest("Bash"))
 	marked := func() (needs int, cell string) {
@@ -159,6 +164,7 @@ func TestAToolUseAfterAWaitEndsTheTasksWaitingMark(t *testing.T) {
 }
 
 func TestTheSessionAndTheNeedsYouViewsNameWhatTheSessionWaitsFor(t *testing.T) {
+	t.Parallel()
 	p, id, env := permissionWaitBoard(t)
 	mustHook(t, env, harness.HookPermissionRequest, permissionRequest("Bash"))
 

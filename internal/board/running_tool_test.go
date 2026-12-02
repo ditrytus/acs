@@ -37,6 +37,7 @@ func toolHook(t *testing.T, p *Project, id string, kind harness.HookKind, tool, 
 }
 
 func TestToolStartShowsTheToolUntilItEnds(t *testing.T) {
+	t.Parallel()
 	p, now, id := runningToolFixture(t)
 	start := *now
 	toolHook(t, p, id, harness.HookToolStart, "Bash", "")
@@ -54,6 +55,7 @@ func TestToolStartShowsTheToolUntilItEnds(t *testing.T) {
 }
 
 func TestToolStartDoesNotEndAWait(t *testing.T) {
+	t.Parallel()
 	p, now, id := runningToolFixture(t)
 	injectEvent(t, p, "developer", TypeSessionWaiting, id, SessionWaiting{SessionID: "s1", Message: "may I"})
 	*now = now.Add(time.Second)
@@ -74,6 +76,7 @@ func TestToolStartDoesNotEndAWait(t *testing.T) {
 
 // A tool that the human interrupts, or does not permit, reports no end.
 func TestAToolWithNoEndIsOverAtTheNextHookEvent(t *testing.T) {
+	t.Parallel()
 	for name, next := range map[string]string{"a stop": TypeSessionStopped, "a new turn": TypeSessionTurnStarted} {
 		t.Run(name, func(t *testing.T) {
 			p, now, id := runningToolFixture(t)
@@ -92,6 +95,7 @@ func TestAToolWithNoEndIsOverAtTheNextHookEvent(t *testing.T) {
 }
 
 func TestAToolStartAfterAStopIsATurn(t *testing.T) {
+	t.Parallel()
 	p, now, id := runningToolFixture(t)
 	injectEvent(t, p, "developer", TypeSessionStopped, id, SessionStopped{SessionID: "s1"})
 	*now = now.Add(time.Minute)
@@ -115,6 +119,7 @@ func TestAToolStartAfterAStopIsATurn(t *testing.T) {
 }
 
 func TestHeartbeatFileWithNoRunningToolReadsAsBefore(t *testing.T) {
+	t.Parallel()
 	p, now, id := runningToolFixture(t)
 	toolHook(t, p, id, harness.HookToolUse, "Read", "")
 	old := `{"agent":"developer","board":"` + p.Root + `","task":"` + id + `","name":"t","last_activity":"` +
@@ -129,6 +134,7 @@ func TestHeartbeatFileWithNoRunningToolReadsAsBefore(t *testing.T) {
 }
 
 func TestTheToolHooksSetAndClearTheMark(t *testing.T) {
+	t.Parallel()
 	for _, end := range []harness.HookKind{harness.HookToolUse, harness.HookToolFailure} {
 		t.Run(string(end), func(t *testing.T) {
 			p, id, env := permissionWaitBoard(t)

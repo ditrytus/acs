@@ -72,6 +72,7 @@ func legacyProjectNoAdoptionRecord(t *testing.T) *Project {
 // version, and [State.AdoptedVersion] reads it back as the version this
 // project adopted.
 func TestInitRecordsTheRunningVersion(t *testing.T) {
+	// Not parallel: it changes version.Version or version.Build.
 	withVersion(t, "v1.2.3")
 	p, _ := stalePromptProject(t)
 
@@ -89,6 +90,7 @@ func TestInitRecordsTheRunningVersion(t *testing.T) {
 // a later [State.AdoptedVersion] reads it, not the project.created event's
 // own version anymore.
 func TestAdoptRecordsAProjectAdoptedEvent(t *testing.T) {
+	// Not parallel: it changes version.Version or version.Build.
 	withVersion(t, "v1.0.0")
 	p, _ := stalePromptProject(t)
 
@@ -128,6 +130,7 @@ func TestAdoptRecordsAProjectAdoptedEvent(t *testing.T) {
 // TestAdoptDefaultsToTheRunningVersion proves that `acs adopt` with no
 // VERSION argument adopts the running binary's own [version.Version].
 func TestAdoptDefaultsToTheRunningVersion(t *testing.T) {
+	// Not parallel: it changes version.Version or version.Build.
 	withVersion(t, "v3.3.3")
 	p, _ := stalePromptProject(t)
 
@@ -144,6 +147,7 @@ func TestAdoptDefaultsToTheRunningVersion(t *testing.T) {
 // whose adopted version already matches the running binary's own gets no
 // notice.
 func TestCheckVersionNoNoticeWhenAdoptedMatchesRunning(t *testing.T) {
+	// Not parallel: it changes version.Version or version.Build.
 	withVersion(t, "v1.0.0")
 	p, _ := stalePromptProject(t)
 	res := spawnInProgress(t, p)
@@ -159,6 +163,7 @@ func TestCheckVersionNoNoticeWhenAdoptedMatchesRunning(t *testing.T) {
 // carries no Version at all — gets no notice, whatever the running
 // version is, until its first `acs adopt`.
 func TestCheckVersionNoNoticeWithNoAdoptionRecord(t *testing.T) {
+	// Not parallel: it changes version.Version or version.Build.
 	withVersion(t, "v9.9.9")
 	p := legacyProjectNoAdoptionRecord(t)
 
@@ -185,6 +190,7 @@ func TestCheckVersionNoNoticeWithNoAdoptionRecord(t *testing.T) {
 // first CheckVersion of a stale session prints the notice; a second one
 // for the same session prints nothing more, although it is still stale.
 func TestCheckVersionNoticeOncePerSession(t *testing.T) {
+	// Not parallel: it changes version.Version or version.Build.
 	withVersion(t, "v2.0.0")
 	p, _ := stalePromptProject(t)
 	res := spawnInProgress(t, p)
@@ -211,6 +217,7 @@ func TestCheckVersionNoticeOncePerSession(t *testing.T) {
 // ACS_AGENT — a human's own shell, never a spawned session — gets no
 // notice this way at all.
 func TestCheckVersionNoNoticeForAHumanShell(t *testing.T) {
+	// Not parallel: it changes version.Version or version.Build.
 	withVersion(t, "v2.0.0")
 	p, _ := stalePromptProject(t)
 	spawnInProgress(t, p)
@@ -229,6 +236,7 @@ func TestCheckVersionNoNoticeForAHumanShell(t *testing.T) {
 // [State.AdoptedVersion] keeps reporting the same drift every time it is
 // asked — the fact `acs check` warns on, every run.
 func TestAdoptedVersionKeepsReportingTheDrift(t *testing.T) {
+	// Not parallel: it changes version.Version or version.Build.
 	withVersion(t, "v2.0.0")
 	p, _ := stalePromptProject(t)
 	if _, err := p.Adopt(human, "v1.0.0"); err != nil {
@@ -272,6 +280,7 @@ func adoptRestrictedProject(t *testing.T) *Project {
 // a human alone: any other actor gets a refusal, and the event is not
 // written.
 func TestAdoptByANonHumanActorRefusesUnderTheDefaultList(t *testing.T) {
+	// Not parallel: it changes version.Version or version.Build.
 	withVersion(t, "v1.0.0")
 	p, _ := stalePromptProject(t)
 	before, err := p.State()
@@ -300,6 +309,7 @@ func TestAdoptByANonHumanActorRefusesUnderTheDefaultList(t *testing.T) {
 // project.adopt.restrict list admits an agent type it names: the
 // project.adopted event carries that actor, with no override.
 func TestAdoptByAListedActorWritesTheEvent(t *testing.T) {
+	// Not parallel: it changes version.Version or version.Build.
 	withVersion(t, "v1.0.0")
 	p := adoptRestrictedProject(t)
 
@@ -333,6 +343,7 @@ func TestAdoptByAListedActorWritesTheEvent(t *testing.T) {
 // declared project.adopt.restrict list still refuses an actor it does not
 // name, and writes no event.
 func TestAdoptByAnActorNotOnTheListRefusesAndWritesNothing(t *testing.T) {
+	// Not parallel: it changes version.Version or version.Build.
 	withVersion(t, "v1.0.0")
 	p := adoptRestrictedProject(t)
 	before, err := p.State()
@@ -359,6 +370,7 @@ func TestAdoptByAnActorNotOnTheListRefusesAndWritesNothing(t *testing.T) {
 // human, the same as an unlisted human can still do a restricted
 // transition, and that the event records it as an override.
 func TestAdoptByHumanOutsideTheListRecordsAnOverride(t *testing.T) {
+	// Not parallel: it changes version.Version or version.Build.
 	withVersion(t, "v1.0.0")
 	dir := t.TempDir()
 	path := filepath.Join(dir, "profile.yaml")

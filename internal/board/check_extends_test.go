@@ -27,6 +27,7 @@ workflows:
 // live in different directories, and the child's own file never mentions
 // the transition's validate: at all.
 func TestCheckCommandScriptFromAParentProfileResolvesInTheParentsDirectory(t *testing.T) {
+	t.Parallel()
 	parentDir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(parentDir, "ok.sh"), []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
 		t.Fatal(err)

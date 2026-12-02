@@ -8,6 +8,7 @@ import (
 )
 
 func TestLinkTaskRecordsAndReplaces(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 
@@ -36,6 +37,7 @@ func TestLinkTaskRecordsAndReplaces(t *testing.T) {
 }
 
 func TestLinkTaskValidatesKindAndURL(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 
@@ -53,6 +55,7 @@ func TestLinkTaskValidatesKindAndURL(t *testing.T) {
 }
 
 func TestLinkIsNotAContentEventForApprovals(t *testing.T) {
+	t.Parallel()
 	p := approvalProject(t)
 	task := mustCreate(t, p, "work")
 	architect := Actor{Name: "architect"}
@@ -69,6 +72,7 @@ func TestLinkIsNotAContentEventForApprovals(t *testing.T) {
 }
 
 func TestDescribeShowsALink(t *testing.T) {
+	t.Parallel()
 	e, _ := eventlog.New(TypeTaskLinked, "T-1", TaskLinked{Kind: "pr", URL: "https://example.com/pr/1"})
 	e.Actor = "developer"
 	if d := Describe(e); !strings.Contains(d, "linked **T-1** pr: https://example.com/pr/1") {
@@ -77,6 +81,7 @@ func TestDescribeShowsALink(t *testing.T) {
 }
 
 func TestRenderShowsLinksInTheTable(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	if err := p.LinkTask(developer, task.ID, "pr", "https://example.com/pr/1"); err != nil {

@@ -45,6 +45,7 @@ func checkGolden(t *testing.T, name, got string) {
 // covers all of them — with the (in-progress, coordinator) note the child
 // overrides.
 func TestComposePromptCoordinatorGolden(t *testing.T) {
+	t.Parallel()
 	p := composeFixture(t)
 	c, err := p.ComposePrompt("coordinator", "", nil)
 	if err != nil {
@@ -61,6 +62,7 @@ func TestComposePromptCoordinatorGolden(t *testing.T) {
 // the fixture has none — with the (in-progress, developer) note the child
 // inherits from the parent, untouched.
 func TestComposePromptDeveloperGolden(t *testing.T) {
+	t.Parallel()
 	p := composeFixture(t)
 	c, err := p.ComposePrompt("developer", "", nil)
 	if err != nil {
@@ -74,6 +76,7 @@ func TestComposePromptDeveloperGolden(t *testing.T) {
 // profile shows up somewhere in the coordinator's own generated entries,
 // because the coordinator's prompt covers every status of every workflow.
 func TestComposePromptCoversEveryTransitionAndStatus(t *testing.T) {
+	t.Parallel()
 	p := composeFixture(t)
 	c, err := p.ComposePrompt("coordinator", "", nil)
 	if err != nil {
@@ -100,6 +103,7 @@ func TestComposePromptCoversEveryTransitionAndStatus(t *testing.T) {
 // composed prompt, not once per workflow: the second entry points at the
 // first instead of repeating it.
 func TestComposePromptSharedNotePrintedOnce(t *testing.T) {
+	t.Parallel()
 	p := newProject(t, "testdata/compose/shared-note/profile.yaml")
 	c, err := p.ComposePrompt("coordinator", "", nil)
 	if err != nil {
@@ -123,6 +127,7 @@ func TestComposePromptSharedNotePrintedOnce(t *testing.T) {
 // [TestSpawnLauncherScriptKeepsTheInWindowQuestionToolForQuestionsWindow]
 // exercises end to end through the launcher script.
 func TestComposePromptQuestionsWindowGivesTheWindowVariant(t *testing.T) {
+	t.Parallel()
 	p := newProject(t, "testdata/spawn/profile.yaml")
 
 	tester, err := p.ComposePrompt("tester", "", nil)
@@ -152,6 +157,7 @@ func TestComposePromptQuestionsWindowGivesTheWindowVariant(t *testing.T) {
 // workflows that generate the same entry for a status share one block under
 // a heading that names both, and that no status heading appears twice.
 func TestComposePromptMergesIdenticalInterruptEntries(t *testing.T) {
+	t.Parallel()
 	p := newProject(t, "testdata/compose/merge-entries/profile.yaml")
 	c, err := p.ComposePrompt("developer", "", nil)
 	if err != nil {
@@ -186,6 +192,7 @@ func TestComposePromptMergesIdenticalInterruptEntries(t *testing.T) {
 // TestComposePromptKeepsDifferingEntriesApart proves that two workflows
 // whose entries for one status differ keep two blocks.
 func TestComposePromptKeepsDifferingEntriesApart(t *testing.T) {
+	t.Parallel()
 	p := newProject(t, "testdata/compose/merge-entries/profile.yaml")
 	c, err := p.ComposePrompt("coordinator", "", nil)
 	if err != nil {
@@ -202,6 +209,7 @@ func TestComposePromptKeepsDifferingEntriesApart(t *testing.T) {
 // text says that the human answers first and then moves the task, once in
 // the whole prompt.
 func TestComposePromptSaysAnswerFirstOnce(t *testing.T) {
+	t.Parallel()
 	p := newProject(t, "testdata/compose/merge-entries/profile.yaml")
 	c, err := p.ComposePrompt("developer", "", nil)
 	if err != nil {
@@ -217,6 +225,7 @@ func TestComposePromptSaysAnswerFirstOnce(t *testing.T) {
 // status that several workflows share is one text on every run, with the
 // workflows in the order of their names.
 func TestComposePromptStatusPreviewHasOneOrder(t *testing.T) {
+	t.Parallel()
 	p := newProject(t, "testdata/compose/status-order/profile.yaml")
 	const heading = "### awaiting-decision (delivery, operations, sessions)\n"
 	var first string

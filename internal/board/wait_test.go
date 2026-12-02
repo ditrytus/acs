@@ -20,6 +20,7 @@ const fastPoll = 5 * time.Millisecond
 const hangLimit = time.Minute
 
 func TestWaitEndsWhenATriggerPollPassMakesAMove(t *testing.T) {
+	t.Parallel()
 	p := pollProject(t, "echo abc; exit 0", "exit 1")
 	task := mustCreate(t, p, "work")
 
@@ -42,6 +43,7 @@ func TestWaitEndsWhenATriggerPollPassMakesAMove(t *testing.T) {
 }
 
 func TestWaitTriggerPollFailureDoesNotEndTheWaitAndReportsEachDistinctErrorOnce(t *testing.T) {
+	t.Parallel()
 	p := pollProject(t, "echo boom >&2; exit 2", "exit 1")
 	mustCreate(t, p, "work")
 
@@ -61,6 +63,7 @@ func TestWaitTriggerPollFailureDoesNotEndTheWaitAndReportsEachDistinctErrorOnce(
 }
 
 func TestWaitReturnsWhenADifferentActorAppendsAnEvent(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress") // active: a note here is waking
@@ -85,6 +88,7 @@ func TestWaitReturnsWhenADifferentActorAppendsAnEvent(t *testing.T) {
 }
 
 func TestWaitIgnoresTheCallersOwnEventButNotALaterOne(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress") // active: a note here is waking
@@ -114,6 +118,7 @@ func TestWaitIgnoresTheCallersOwnEventButNotALaterOne(t *testing.T) {
 }
 
 func TestWaitWithAfterReturnsImmediatelyWhenAMatchAlreadyExists(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress") // active: a note here is waking
@@ -144,6 +149,7 @@ func TestWaitWithAfterReturnsImmediatelyWhenAMatchAlreadyExists(t *testing.T) {
 }
 
 func TestWaitWithTimeoutEndsWithNoMatch(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	mustCreate(t, p, "work")
 
@@ -171,6 +177,7 @@ func TestWaitWithTimeoutEndsWithNoMatch(t *testing.T) {
 // commands (see [TestSecondRootWithoutALogCannotReplaceTheBoard]): a project
 // root whose log file does not exist is refused, not silently started.
 func TestWaitRefusesARootWithoutALog(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	q := &Project{
 		Root: p.Root, Config: p.Config, Profile: p.Profile,
@@ -187,6 +194,7 @@ func TestWaitRefusesARootWithoutALog(t *testing.T) {
 // polls the log, and checks that the wait never fails with
 // [eventlog.ErrPartialLine] and still finds its match.
 func TestWaitDuringConcurrentWritesDoesNotFailOnATornLine(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress") // active: the flood of notes below is waking

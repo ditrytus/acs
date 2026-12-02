@@ -11,3 +11,7 @@ Feature: what the pre-push hook runs
     Then the hook fails
     And its output names that file
     And no end-to-end scenario ran
+
+  Scenario: a unit test package that runs too long fails by its own limit
+    Given the make targets of the unit tests
+    Then they give each package a time limit of two minutes

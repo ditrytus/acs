@@ -82,6 +82,7 @@ func mustStatus(t *testing.T, p *Project, id, want string) {
 }
 
 func TestNamedLimitCountsEveryWorkflowOfItsSet(t *testing.T) {
+	t.Parallel()
 	p := namedLimitProject(t)
 	a := mustCreate(t, p, "a")
 	b := mustCreateType(t, p, "b", "chore")
@@ -98,6 +99,7 @@ func TestNamedLimitCountsEveryWorkflowOfItsSet(t *testing.T) {
 }
 
 func TestMoveIsCheckedByTheAgentLimitAndTheNamedLimit(t *testing.T) {
+	t.Parallel()
 	p := namedLimitProject(t)
 	a, b, c := mustCreate(t, p, "a"), mustCreate(t, p, "b"), mustCreate(t, p, "c")
 	mustMove(t, p, coordinator, a.ID, "building")
@@ -115,6 +117,7 @@ func TestMoveIsCheckedByTheAgentLimitAndTheNamedLimit(t *testing.T) {
 }
 
 func TestPollLeavesOutOnlyARefusalThatIsNothingButALimit(t *testing.T) {
+	t.Parallel()
 	p := namedLimitProject(t)
 	blocker := mustCreate(t, p, "blocker")
 	alsoBlocked := mustCreate(t, p, "also blocked", blocker.ID)
@@ -141,6 +144,7 @@ func TestPollLeavesOutOnlyARefusalThatIsNothingButALimit(t *testing.T) {
 }
 
 func TestTwoReturnsDoNotShareOneFreeSlot(t *testing.T) {
+	t.Parallel()
 	p := namedLimitProject(t)
 	blocker := mustCreate(t, p, "blocker")
 	mustMove(t, p, human, blocker.ID, "building")
@@ -164,6 +168,7 @@ func TestTwoReturnsDoNotShareOneFreeSlot(t *testing.T) {
 }
 
 func TestPollReportsARefusalOfAnAgentLimitAlone(t *testing.T) {
+	t.Parallel()
 	p := namedLimitProject(t)
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, human, task.ID, "building")
@@ -183,6 +188,7 @@ func TestPollReportsARefusalOfAnAgentLimitAlone(t *testing.T) {
 }
 
 func TestDeferredReturnTextNamesWhatItWaitsFor(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name    string
 		holders int

@@ -15,6 +15,7 @@ func mustParseWhere(t *testing.T, raw string) WhereFilter {
 }
 
 func TestParseWhereSplitsKeyOpValue(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		raw     string
 		key, op string
@@ -37,12 +38,14 @@ func TestParseWhereSplitsKeyOpValue(t *testing.T) {
 }
 
 func TestParseWhereRejectsAClauseWithNoOperator(t *testing.T) {
+	t.Parallel()
 	if _, err := ParseWhere("status"); err == nil {
 		t.Fatal("want an error for a clause with no operator")
 	}
 }
 
 func TestParseWhereRejectsAnUnknownKey(t *testing.T) {
+	t.Parallel()
 	_, err := ParseWhere("nope=1")
 	if err == nil {
 		t.Fatal("want an error for an unknown key")
@@ -55,12 +58,14 @@ func TestParseWhereRejectsAnUnknownKey(t *testing.T) {
 }
 
 func TestParseWhereRejectsContainsOnOpenBlockers(t *testing.T) {
+	t.Parallel()
 	if _, err := ParseWhere("open_blockers~true"); err == nil {
 		t.Fatal("want an error: open_blockers does not support ~")
 	}
 }
 
 func TestWhereFilterMatchScalar(t *testing.T) {
+	t.Parallel()
 	v := TaskView{Status: "review", Owner: "human", Title: "acs list --where: hooks"}
 
 	cases := []struct {
@@ -90,6 +95,7 @@ func TestWhereFilterMatchScalar(t *testing.T) {
 }
 
 func TestWhereFilterMatchPriority(t *testing.T) {
+	t.Parallel()
 	one := 1
 	withPriority := TaskView{Priority: &one}
 	withNone := TaskView{}
@@ -125,6 +131,7 @@ func TestWhereFilterMatchPriority(t *testing.T) {
 }
 
 func TestWhereFilterMatchListField(t *testing.T) {
+	t.Parallel()
 	v := TaskView{BlockedBy: []string{"ACS-20", "ACS-21"}}
 
 	cases := []struct {
@@ -153,6 +160,7 @@ func TestWhereFilterMatchListField(t *testing.T) {
 }
 
 func TestWhereFilterMatchListFieldAgainstNoElements(t *testing.T) {
+	t.Parallel()
 	v := TaskView{} // no blockers at all
 
 	if got, _ := mustParseWhere(t, "blocked_by=ACS-1").Match(v); got {
@@ -166,6 +174,7 @@ func TestWhereFilterMatchListFieldAgainstNoElements(t *testing.T) {
 // TestWhereFilterMatchesHasLinkAgainstTheKindsOfATasksLinks checks has_link
 // against the kinds of [Project.LinkTask]'s links, via [Project.TaskView].
 func TestWhereFilterMatchesHasLinkAgainstTheKindsOfATasksLinks(t *testing.T) {
+	t.Parallel()
 	linked := TaskView{ID: "T-1", Links: map[string]string{"pr": "https://example.com/pr/1"}}
 	unlinked := TaskView{ID: "T-2"}
 
@@ -187,6 +196,7 @@ func TestWhereFilterMatchesHasLinkAgainstTheKindsOfATasksLinks(t *testing.T) {
 }
 
 func TestWhereFilterMatchOpenBlockers(t *testing.T) {
+	t.Parallel()
 	open := TaskView{BlockedBy: []string{"ACS-20", "ACS-21"}, WaitsFor: []string{"ACS-20"}}
 	closed := TaskView{BlockedBy: []string{"ACS-20"}, WaitsFor: nil}
 	none := TaskView{}
@@ -218,6 +228,7 @@ func TestWhereFilterMatchOpenBlockers(t *testing.T) {
 }
 
 func TestWhereFilterMatchOpenBlockersRejectsAnInvalidValue(t *testing.T) {
+	t.Parallel()
 	_, err := mustParseWhere(t, "open_blockers=maybe").Match(TaskView{})
 	if err == nil {
 		t.Fatal("want an error for open_blockers=maybe")
@@ -225,6 +236,7 @@ func TestWhereFilterMatchOpenBlockersRejectsAnInvalidValue(t *testing.T) {
 }
 
 func TestMatchesAllWhereIsAnAND(t *testing.T) {
+	t.Parallel()
 	v := TaskView{Status: "review", Owner: "human"}
 	filters := []WhereFilter{
 		mustParseWhere(t, "status=review"),
@@ -258,6 +270,7 @@ func mustParseLabelFilter(t *testing.T, raw string) LabelFilter {
 }
 
 func TestParseLabelFilterSplitsNameAndValue(t *testing.T) {
+	t.Parallel()
 	f := mustParseLabelFilter(t, "initiative=acs-96")
 	if f.Name != "initiative" || f.Value != "acs-96" || f.Any {
 		t.Errorf("ParseLabelFilter = %+v", f)
@@ -269,6 +282,7 @@ func TestParseLabelFilterSplitsNameAndValue(t *testing.T) {
 }
 
 func TestParseLabelFilterRejectsABadName(t *testing.T) {
+	t.Parallel()
 	for _, raw := range []string{"Bad=x", "1nit=x", ""} {
 		if _, err := ParseLabelFilter(raw); err == nil {
 			t.Errorf("ParseLabelFilter(%q) must be refused", raw)
@@ -277,6 +291,7 @@ func TestParseLabelFilterRejectsABadName(t *testing.T) {
 }
 
 func TestLabelFilterMatch(t *testing.T) {
+	t.Parallel()
 	v := TaskView{Labels: map[string]string{"initiative": "acs-96"}}
 	if !mustParseLabelFilter(t, "initiative=acs-96").Match(v) {
 		t.Error("NAME=VALUE must match the exact value")
@@ -295,6 +310,7 @@ func TestLabelFilterMatch(t *testing.T) {
 // TestMatchesAllLabelsIsAnAND proves acceptance criterion 1: a filter with
 // two labels lists only tasks that carry both.
 func TestMatchesAllLabelsIsAnAND(t *testing.T) {
+	t.Parallel()
 	v := TaskView{Labels: map[string]string{"initiative": "acs-96", "repo": "acs"}}
 	both := []LabelFilter{mustParseLabelFilter(t, "initiative=acs-96"), mustParseLabelFilter(t, "repo=acs")}
 	if !MatchesAllLabels(both, v) {

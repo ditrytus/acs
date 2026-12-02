@@ -5,6 +5,7 @@ import "testing"
 // TestTaskEmojiLabelWins checks that a valid "emoji" label overrides the
 // stable hash: [TaskEmoji] returns the label's own value, verbatim.
 func TestTaskEmojiLabelWins(t *testing.T) {
+	t.Parallel()
 	got := TaskEmoji("T-1", map[string]string{"emoji": "🚀"})
 	if got != "🚀" {
 		t.Errorf("TaskEmoji = %q, want the label's own emoji %q", got, "🚀")
@@ -15,6 +16,7 @@ func TestTaskEmojiLabelWins(t *testing.T) {
 // value is not exactly one emoji is ignored: [TaskEmoji] falls back to the
 // same stable hash it would give with no label at all.
 func TestTaskEmojiInvalidLabelIsIgnored(t *testing.T) {
+	t.Parallel()
 	cases := []map[string]string{
 		{"emoji": "rocket"}, // plain text
 		{"emoji": "🚀🚀"},     // more than one emoji
@@ -36,6 +38,7 @@ func TestTaskEmojiInvalidLabelIsIgnored(t *testing.T) {
 // handful of the list's own entries (spread) rather than collapsing onto
 // one or two.
 func TestTaskEmojiHashIsStableAndSpreads(t *testing.T) {
+	t.Parallel()
 	ids := make([]string, 0, 500)
 	for i := range 500 {
 		ids = append(ids, "T-"+string(rune('a'+i%26))+string(rune('0'+i%10))+"-"+string(rune('A'+i%26)))
@@ -61,6 +64,7 @@ func TestTaskEmojiHashIsStableAndSpreads(t *testing.T) {
 // [taskEmojiList] is itself exactly one emoji, and that the list has no
 // duplicate, about 80 entries as the design calls for.
 func TestTaskEmojiListEntriesAreValid(t *testing.T) {
+	t.Parallel()
 	if len(taskEmojiList) < 60 || len(taskEmojiList) > 100 {
 		t.Errorf("len(taskEmojiList) = %d, want about 80", len(taskEmojiList))
 	}
@@ -82,6 +86,7 @@ func TestTaskEmojiListEntriesAreValid(t *testing.T) {
 // more than one visible character, or a flag's own regional-indicator
 // pair, is invalid.
 func TestValidEmoji(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		s    string

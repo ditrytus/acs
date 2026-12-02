@@ -11,6 +11,7 @@ import (
 // group option wins, and an explicit empty string turns grouping off. A
 // different backend's own options never apply.
 func TestConfigGroupName(t *testing.T) {
+	t.Parallel()
 	c := Config{Name: "acs"}
 	if got := c.GroupName("cmux"); got != "acs" {
 		t.Errorf("GroupName with no backends section = %q, want the project name", got)
@@ -31,6 +32,7 @@ func TestConfigGroupName(t *testing.T) {
 }
 
 func TestExpandHome(t *testing.T) {
+	// Not parallel: it sets an environment variable of the process.
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 
@@ -48,6 +50,7 @@ func TestExpandHome(t *testing.T) {
 }
 
 func TestExpandHomeRefusesAnotherUsersHome(t *testing.T) {
+	t.Parallel()
 	if _, err := expandHome("~user/x"); err == nil {
 		t.Error("expandHome(\"~user/x\") must be refused")
 	}
@@ -57,6 +60,7 @@ func TestExpandHomeRefusesAnotherUsersHome(t *testing.T) {
 // Config.Workdir, is expanded when the configuration loads (ACS-20 adds the
 // field; ACS-30 adds the function that every path field must use).
 func TestLoadExpandsHomeInWorktreesToo(t *testing.T) {
+	// Not parallel: it sets an environment variable of the process.
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	profilePath, _ := filepath.Abs("../../examples/personal/profile.yaml")
@@ -82,6 +86,7 @@ func TestLoadExpandsHomeInWorktreesToo(t *testing.T) {
 // and Worktrees, like the project's own, are expanded when the
 // configuration loads (ACS-103).
 func TestLoadExpandsHomeInRepoPaths(t *testing.T) {
+	// Not parallel: it sets an environment variable of the process.
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	profilePath, _ := filepath.Abs("../../examples/personal/profile.yaml")
@@ -112,6 +117,7 @@ func TestLoadExpandsHomeInRepoPaths(t *testing.T) {
 // [RepoConfig.Workdir] has no fallback the way the project's own does
 // (ACS-103).
 func TestConfigValidateRefusesARepoWithNoWorkdir(t *testing.T) {
+	t.Parallel()
 	c := Config{Name: "test", Prefix: "T", Profile: "profile.yaml", Repos: map[string]RepoConfig{"other": {}}}
 	err := c.Validate()
 	if err == nil {
@@ -127,6 +133,7 @@ func TestConfigValidateRefusesARepoWithNoWorkdir(t *testing.T) {
 // one emoji is valid, and anything else — plain text, more than one
 // emoji — is refused.
 func TestConfigValidateChecksEmoji(t *testing.T) {
+	t.Parallel()
 	base := Config{Name: "test", Prefix: "T", Profile: "profile.yaml"}
 
 	base.Emoji = ""

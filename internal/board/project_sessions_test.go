@@ -21,6 +21,7 @@ func projectSessionsProject(t *testing.T) *Project {
 // session.stopped and session.ended events, each with no task subject, the
 // same way [sessionViews] folds a task's.
 func TestProjectSessionViewsFoldsAStartAStopAndAnEnd(t *testing.T) {
+	t.Parallel()
 	p := projectSessionsProject(t)
 	spawnedAt := time.Date(2026, 1, 1, 9, 0, 0, 0, time.UTC)
 	startedAt := time.Date(2026, 1, 1, 9, 1, 0, 0, time.UTC)
@@ -55,6 +56,7 @@ func TestProjectSessionViewsFoldsAStartAStopAndAnEnd(t *testing.T) {
 // second entry (D29: a project-scope agent runs at most one session at a
 // time).
 func TestProjectSessionViewsSecondStartReplacesTheFirst(t *testing.T) {
+	t.Parallel()
 	p := projectSessionsProject(t)
 	mustRawEvent(t, p, coordinator, time.Date(2026, 1, 1, 9, 0, 0, 0, time.UTC), TypeSessionSpawned, "", SessionSpawned{Agent: "coordinator", Name: "first", Backend: "cmux", Ref: "workspace:1"})
 	mustRawEvent(t, p, coordinator, time.Date(2026, 1, 1, 9, 1, 0, 0, time.UTC), TypeSessionStarted, "", SessionStarted{SessionID: "sess-1"})
@@ -81,6 +83,7 @@ func TestProjectSessionViewsSecondStartReplacesTheFirst(t *testing.T) {
 // 1's third part: a session.spawned that names a task is not a project
 // session, whatever agent type spawned it.
 func TestProjectSessionViewsExcludesATasksSession(t *testing.T) {
+	t.Parallel()
 	p := projectSessionsProject(t)
 	task := mustCreate(t, p, "work")
 	mustRawEvent(t, p, developer, time.Date(2026, 1, 1, 9, 0, 0, 0, time.UTC), TypeSessionSpawned, task.ID, SessionSpawned{Agent: "developer", Name: "n", Backend: "cmux", Ref: "workspace:9"})
@@ -98,6 +101,7 @@ func TestProjectSessionViewsExcludesATasksSession(t *testing.T) {
 // TestFocusRunsTheBackendsFocusOperation for [Project.FocusProject]'s own
 // analogue with no task.
 func TestFocusProjectRunsTheBackendsFocusOperation(t *testing.T) {
+	t.Parallel()
 	p := projectSessionsProject(t)
 	mustRawEvent(t, p, coordinator, time.Date(2026, 1, 1, 9, 0, 0, 0, time.UTC), TypeSessionSpawned, "", SessionSpawned{Agent: "coordinator", Name: "acs-test-coordinator", Backend: "fake", Ref: "ref-coord"})
 	mustRawEvent(t, p, coordinator, time.Date(2026, 1, 1, 9, 1, 0, 0, time.UTC), TypeSessionStarted, "", SessionStarted{SessionID: "sess-1"})
@@ -126,6 +130,7 @@ func TestFocusProjectRunsTheBackendsFocusOperation(t *testing.T) {
 }
 
 func TestFocusProjectRefusesABackendThatCannotFocus(t *testing.T) {
+	t.Parallel()
 	p := projectSessionsProject(t)
 	mustRawEvent(t, p, coordinator, time.Date(2026, 1, 1, 9, 0, 0, 0, time.UTC), TypeSessionSpawned, "", SessionSpawned{Agent: "coordinator", Name: "n", Backend: "fake", Ref: "ref-coord"})
 
@@ -142,6 +147,7 @@ func TestFocusProjectRefusesABackendThatCannotFocus(t *testing.T) {
 }
 
 func TestFocusProjectRefusesWithNoLiveSession(t *testing.T) {
+	t.Parallel()
 	p := projectSessionsProject(t)
 	s, err := p.State()
 	if err != nil {
@@ -156,6 +162,7 @@ func TestFocusProjectRefusesWithNoLiveSession(t *testing.T) {
 // endpoint refuses a project session that has already ended, the same as it
 // refuses one that never existed.
 func TestFocusProjectRefusesADeadOne(t *testing.T) {
+	t.Parallel()
 	p := projectSessionsProject(t)
 	mustRawEvent(t, p, coordinator, time.Date(2026, 1, 1, 9, 0, 0, 0, time.UTC), TypeSessionSpawned, "", SessionSpawned{Agent: "coordinator", Name: "n", Backend: "fake", Ref: "ref-coord"})
 	mustRawEvent(t, p, coordinator, time.Date(2026, 1, 1, 9, 10, 0, 0, time.UTC), TypeSessionEnded, "", SessionEnded{})
@@ -180,6 +187,7 @@ func TestFocusProjectRefusesADeadOne(t *testing.T) {
 // first even though "architect" sorts before it, and fills CanFocus the
 // same way [Project.TaskView] fills a task's.
 func TestProjectSessionsOrdersCoordinatorFirstAndFillsCanFocus(t *testing.T) {
+	t.Parallel()
 	p := projectSessionsProject(t)
 	mustRawEvent(t, p, Actor{Name: "architect"}, time.Date(2026, 1, 1, 9, 0, 0, 0, time.UTC), TypeSessionSpawned, "", SessionSpawned{Agent: "architect", Name: "n-arch", Backend: "fake", Ref: "ref-arch"})
 	mustRawEvent(t, p, coordinator, time.Date(2026, 1, 1, 9, 1, 0, 0, time.UTC), TypeSessionSpawned, "", SessionSpawned{Agent: "coordinator", Name: "n-coord", Backend: "fake", Ref: "ref-coord"})
@@ -206,6 +214,7 @@ func TestProjectSessionsOrdersCoordinatorFirstAndFillsCanFocus(t *testing.T) {
 // agent type the log never recorded a project session for is left out
 // entirely, not given an empty entry.
 func TestProjectSessionsOmitsAgentTypesWithNoRecordedSession(t *testing.T) {
+	t.Parallel()
 	p := projectSessionsProject(t)
 	s, err := p.State()
 	if err != nil {

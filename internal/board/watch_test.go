@@ -76,6 +76,7 @@ func advanceCoordinatorCursor(t *testing.T, p *Project, title string) {
 }
 
 func TestStopWithALiveWaitRecordsNormally(t *testing.T) {
+	t.Parallel()
 	p := watchProject(t)
 	env := fakeHookEnv(p, "", "coordinator", "s-watch-1")
 	stop, err := p.RecordWait(Actor{Name: "coordinator", Session: "s-watch-1"})
@@ -107,6 +108,7 @@ func TestStopWithALiveWaitRecordsNormally(t *testing.T) {
 }
 
 func TestStopWithNoLiveWaitRefusesWithTheArmCommand(t *testing.T) {
+	t.Parallel()
 	p := watchProject(t)
 	env := fakeHookEnv(p, "", "coordinator", "s-watch-2")
 
@@ -138,6 +140,7 @@ func TestStopWithNoLiveWaitRefusesWithTheArmCommand(t *testing.T) {
 }
 
 func TestStopWithNoLiveWaitIncludesPollWhenTheProfileHasTriggers(t *testing.T) {
+	t.Parallel()
 	const withTriggers = watchProfile + `
 triggers:
   merged: {probe: triggers/merged.sh}
@@ -159,6 +162,7 @@ triggers:
 // it: the reason must tell the session how many, and that a plain `acs
 // wait` returns with them at once, instead of the plain arm command.
 func TestStopWithNoLiveWaitNamesTheCountOfPendingEvents(t *testing.T) {
+	t.Parallel()
 	p := watchProject(t)
 	env := fakeHookEnv(p, "", "coordinator", "s-watch-pending")
 
@@ -189,6 +193,7 @@ func TestStopWithNoLiveWaitNamesTheCountOfPendingEvents(t *testing.T) {
 // wait itself returned at once, having matched something already pending.
 // stopGuard must refuse it again, not give up.
 func TestStopContinuationAfterProgressIsRefusedAgain(t *testing.T) {
+	t.Parallel()
 	p := watchProject(t)
 	env := fakeHookEnv(p, "", "coordinator", "s-watch-progress")
 
@@ -226,6 +231,7 @@ func TestStopContinuationAfterProgressIsRefusedAgain(t *testing.T) {
 // cursor did not move since the first refusal. This is what
 // [Project.RecordUnwatched] exists for.
 func TestStopContinuationWithNoProgressGivesUpAndRecordsUnwatched(t *testing.T) {
+	t.Parallel()
 	p := watchProject(t)
 	env := fakeHookEnv(p, "", "coordinator", "s-watch-3")
 
@@ -274,6 +280,7 @@ func TestStopContinuationWithNoProgressGivesUpAndRecordsUnwatched(t *testing.T) 
 // cannot be refused forever, in case a defect elsewhere turns "keeps
 // making progress" into its own kind of loop.
 func TestStopRefusalCeilingGivesUpAfterTooManyInARow(t *testing.T) {
+	t.Parallel()
 	p := watchProject(t)
 	env := fakeHookEnv(p, "", "coordinator", "s-watch-ceiling")
 
@@ -315,6 +322,7 @@ func TestStopRefusalCeilingGivesUpAfterTooManyInARow(t *testing.T) {
 // [harness.ErrStopRefusalNotSupported]: the engine must not try to refuse
 // again or error out, it must let the turn end and flag the human.
 func TestAHarnessThatCannotRefuseGoesStraightToUnwatched(t *testing.T) {
+	t.Parallel()
 	p := watchProject(t)
 	env := fakeHookEnv(p, "", "coordinator", "s-watch-4")
 
@@ -341,6 +349,7 @@ func TestAHarnessThatCannotRefuseGoesStraightToUnwatched(t *testing.T) {
 }
 
 func TestStopForAnAgentTypeThatDoesNotWatchIsUnaffected(t *testing.T) {
+	t.Parallel()
 	p := watchProject(t)
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress")
@@ -368,6 +377,7 @@ func TestStopForAnAgentTypeThatDoesNotWatchIsUnaffected(t *testing.T) {
 }
 
 func TestNeedsYouShowsAnUnwatchedLineUntilALaterWaitClearsIt(t *testing.T) {
+	t.Parallel()
 	p := watchProject(t)
 	env := fakeHookEnv(p, "", "coordinator", "s-watch-6")
 

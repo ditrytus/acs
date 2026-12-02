@@ -20,6 +20,7 @@ func renameWorkflow(p *Project, from, to string, keepWas bool) {
 }
 
 func TestTaskUnderAFormerWorkflowNameIsReadAsTheRenamedWorkflow(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	renameWorkflow(p, "delivery", "shipping", true)
@@ -62,6 +63,7 @@ func TestTaskUnderAFormerWorkflowNameIsReadAsTheRenamedWorkflow(t *testing.T) {
 }
 
 func TestTaskUnderAnUnknownWorkflowNameStillRefuses(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	renameWorkflow(p, "delivery", "shipping", false)

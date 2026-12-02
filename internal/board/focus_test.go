@@ -35,6 +35,7 @@ func taskFromState(t *testing.T, p *Project, id string) *Task {
 }
 
 func TestFocusRunsTheBackendsFocusOperation(t *testing.T) {
+	t.Parallel()
 	p := closeProject(t)
 	task := mustCreate(t, p, "work")
 	recordTestSession(t, p, task.ID, "developer", "n-dev", "fake", "ref-dev")
@@ -59,6 +60,7 @@ func TestFocusRunsTheBackendsFocusOperation(t *testing.T) {
 }
 
 func TestFocusRefusesABackendThatCannotFocus(t *testing.T) {
+	t.Parallel()
 	p := closeProject(t)
 	task := mustCreate(t, p, "work")
 	recordTestSession(t, p, task.ID, "developer", "n-dev", "fake", "ref-dev")
@@ -73,6 +75,7 @@ func TestFocusRefusesABackendThatCannotFocus(t *testing.T) {
 }
 
 func TestFocusRefusesWithNoLiveSession(t *testing.T) {
+	t.Parallel()
 	p := closeProject(t)
 	task := mustCreate(t, p, "work")
 
@@ -93,6 +96,7 @@ func TestFocusRefusesWithNoLiveSession(t *testing.T) {
 // [Focuser] — the fact [Project.CanFocus] turns into "the button is not
 // shown" for a session on either of them.
 func TestOnlyCmuxBackendImplementsFocuser(t *testing.T) {
+	t.Parallel()
 	if _, ok := any(NewTerminalBackend()).(Focuser); ok {
 		t.Error("TerminalBackend must not implement Focuser")
 	}
@@ -110,6 +114,7 @@ func TestOnlyCmuxBackendImplementsFocuser(t *testing.T) {
 // real session to type into at all, so agent.spawn's own reused-session
 // path falls back to recording that neither backend could wake it.
 func TestOnlyCmuxBackendImplementsWaker(t *testing.T) {
+	t.Parallel()
 	if _, ok := any(NewTerminalBackend()).(Waker); ok {
 		t.Error("TerminalBackend must not implement Waker")
 	}
@@ -122,6 +127,7 @@ func TestOnlyCmuxBackendImplementsWaker(t *testing.T) {
 }
 
 func TestCanFocusReflectsTheBackend(t *testing.T) {
+	t.Parallel()
 	p := closeProject(t)
 
 	if p.CanFocus("") {
@@ -143,6 +149,7 @@ func TestCanFocusReflectsTheBackend(t *testing.T) {
 }
 
 func TestTaskViewSetsSessionCanFocus(t *testing.T) {
+	t.Parallel()
 	p := closeProject(t)
 	task := mustCreate(t, p, "work")
 	recordTestSession(t, p, task.ID, "developer", "n-dev", "fake", "ref-dev")

@@ -9,6 +9,7 @@ import (
 )
 
 func TestCreateTaskWithLabelsRecordsATaskLabeledEvent(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task, err := p.CreateTask(human, NewTask{Title: "work", Type: "feature", Labels: map[string]string{"initiative": "acs-96"}})
 	if err != nil {
@@ -23,6 +24,7 @@ func TestCreateTaskWithLabelsRecordsATaskLabeledEvent(t *testing.T) {
 }
 
 func TestCreateTaskWithNoLabelsRecordsNoTaskLabeledEvent(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	if len(task.Events) != 1 {
@@ -34,6 +36,7 @@ func TestCreateTaskWithNoLabelsRecordsNoTaskLabeledEvent(t *testing.T) {
 }
 
 func TestCreateTaskValidatesLabels(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	cases := []struct{ name, value string }{
 		{"Initiative", "x"}, // upper case
@@ -50,6 +53,7 @@ func TestCreateTaskValidatesLabels(t *testing.T) {
 }
 
 func TestEditTaskLabelSetsAndReplaces(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 
@@ -80,6 +84,7 @@ func TestEditTaskLabelSetsAndReplaces(t *testing.T) {
 }
 
 func TestEditTaskUnlabelRemoves(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	if _, err := p.EditTask(coordinator, Edit{ID: task.ID, Label: map[string]string{"initiative": "acs-96", "repo": "acs"}}); err != nil {
@@ -103,6 +108,7 @@ func TestEditTaskUnlabelRemoves(t *testing.T) {
 }
 
 func TestEditTaskLabelChangesInAnyStatusThatIsNotDone(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work") // new: todo, owner coordinator
 
@@ -129,6 +135,7 @@ func TestEditTaskLabelChangesInAnyStatusThatIsNotDone(t *testing.T) {
 }
 
 func TestEditTaskLabelValidatesNameAndOverlap(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 
@@ -144,6 +151,7 @@ func TestEditTaskLabelValidatesNameAndOverlap(t *testing.T) {
 }
 
 func TestEditTaskLabelChangesNothingIsRefused(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	if _, err := p.EditTask(coordinator, Edit{ID: task.ID, Unlabel: []string{"never-set"}}); err == nil {
@@ -152,6 +160,7 @@ func TestEditTaskLabelChangesNothingIsRefused(t *testing.T) {
 }
 
 func TestEditTaskLabelIsNotAContentEventForApprovals(t *testing.T) {
+	t.Parallel()
 	p := approvalProject(t)
 	task := mustCreate(t, p, "work")
 
@@ -167,6 +176,7 @@ func TestEditTaskLabelIsNotAContentEventForApprovals(t *testing.T) {
 }
 
 func TestDescribeShowsALabel(t *testing.T) {
+	t.Parallel()
 	e, _ := eventlog.New(TypeTaskLabeled, "T-1", TaskLabeled{Labels: map[string]string{"initiative": "acs-96"}})
 	e.Actor = "developer"
 	if d := Describe(e); !strings.Contains(d, "labeled **T-1**: initiative=acs-96") {
@@ -175,6 +185,7 @@ func TestDescribeShowsALabel(t *testing.T) {
 }
 
 func TestRenderShowsLabelsBesideTheTitle(t *testing.T) {
+	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	if _, err := p.EditTask(coordinator, Edit{ID: task.ID, Label: map[string]string{"initiative": "acs-96"}}); err != nil {
@@ -195,6 +206,7 @@ func TestRenderShowsLabelsBesideTheTitle(t *testing.T) {
 // feature has — and proves it still folds, with an empty, non-nil Labels
 // map. A BOARD.log from an earlier version must continue to fold.
 func TestFoldWithNoLabelEventsLeavesLabelsEmpty(t *testing.T) {
+	t.Parallel()
 	created, _ := eventlog.New(TypeTaskCreated, "T-1", TaskCreated{ID: "T-1", Title: "x", Workflow: "delivery", Status: "new"})
 	moved, _ := eventlog.New(TypeTaskMoved, "T-1", TaskMoved{From: "new", To: "in-progress"})
 	s, err := Fold([]eventlog.Event{created, moved})
@@ -210,6 +222,7 @@ func TestFoldWithNoLabelEventsLeavesLabelsEmpty(t *testing.T) {
 // event's own JSON has no "from" or "old" field: it is a full replacement
 // of the label map, not a delta the way task.edited's fields are.
 func TestTaskLabeledCarriesTheFullMapNotADelta(t *testing.T) {
+	t.Parallel()
 	e, err := eventlog.New(TypeTaskLabeled, "T-1", TaskLabeled{Labels: map[string]string{"a": "1", "b": "2"}})
 	if err != nil {
 		t.Fatal(err)

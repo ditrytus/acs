@@ -20,8 +20,10 @@ install:
 # test runs the unit tests and the end-to-end scenarios.
 test: test-unit test-e2e
 
+# test-unit gives each package two minutes: a package that hangs or runs
+# too long fails with its name and does not hold a push for the default of ten minutes.
 test-unit:
-	go test ./...
+	go test -timeout 2m ./...
 
 E2E_STAMP := e2e/node_modules/.setup
 
@@ -45,7 +47,7 @@ test-e2e: $(E2E_STAMP)
 # so depends on the shell it runs in, fails here, even when "test" above
 # passes.
 test-claude-code:
-	CLAUDECODE=1 CLAUDE_CODE_SESSION_ID=test-claude-code-session CLAUDE_CODE_ENTRYPOINT=cli go test ./...
+	CLAUDECODE=1 CLAUDE_CODE_SESSION_ID=test-claude-code-session CLAUDE_CODE_ENTRYPOINT=cli go test -timeout 2m ./...
 
 vet:
 	go vet ./...

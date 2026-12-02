@@ -25,6 +25,7 @@ func deadSessionTask(t *testing.T, p *Project, pid int, procStart time.Time) *Ta
 }
 
 func TestSpawnRestartsASessionWhoseHarnessIsGone(t *testing.T) {
+	t.Parallel()
 	procStart := time.Date(2026, 1, 1, 8, 59, 0, 0, time.UTC)
 	cases := []struct {
 		name         string
@@ -93,6 +94,7 @@ func TestSpawnRestartsASessionWhoseHarnessIsGone(t *testing.T) {
 }
 
 func TestSpawnRestartsAWorkspaceFoundByTitleWithADeadHarness(t *testing.T) {
+	t.Parallel()
 	procStart := time.Date(2026, 1, 1, 8, 59, 0, 0, time.UTC)
 	p := spawnProject(t)
 	p.processStartTimeFunc = fakeProcessTable(map[int]time.Time{})
@@ -111,6 +113,7 @@ func TestSpawnRestartsAWorkspaceFoundByTitleWithADeadHarness(t *testing.T) {
 }
 
 func TestAgentSpawnActionReportsFoundDeadRestarted(t *testing.T) {
+	t.Parallel()
 	procStart := time.Date(2026, 1, 1, 8, 59, 0, 0, time.UTC)
 	p := spawnProject(t)
 	p.processStartTimeFunc = fakeProcessTable(map[int]time.Time{})
@@ -128,6 +131,7 @@ func TestAgentSpawnActionReportsFoundDeadRestarted(t *testing.T) {
 }
 
 func TestLauncherScriptExportsItsOwnPid(t *testing.T) {
+	t.Parallel()
 	p := spawnProject(t)
 	plan, err := p.PlanSpawn(&Task{ID: "T-1", Workflow: "delivery", Status: "in-progress"}, t.TempDir(), "")
 	if err != nil {
@@ -144,6 +148,7 @@ func TestLauncherScriptExportsItsOwnPid(t *testing.T) {
 }
 
 func TestRecordHookRecordsTheHarnessProcess(t *testing.T) {
+	t.Parallel()
 	procStart := time.Date(2026, 1, 1, 8, 59, 0, 0, time.UTC)
 	p := spawnProject(t)
 	p.processStartTimeFunc = fakeProcessTable(map[int]time.Time{4242: procStart})
@@ -172,6 +177,7 @@ func TestRecordHookRecordsTheHarnessProcess(t *testing.T) {
 }
 
 func TestSpawnLooksUpASessionByNameWhenNoLiveProcessIsRecorded(t *testing.T) {
+	t.Parallel()
 	procStart := time.Date(2026, 1, 1, 8, 59, 0, 0, time.UTC)
 	cases := []struct {
 		name       string
@@ -206,6 +212,7 @@ func TestSpawnLooksUpASessionByNameWhenNoLiveProcessIsRecorded(t *testing.T) {
 }
 
 func TestSpawnNeverMatchesAnotherSessionsNameAsAPrefix(t *testing.T) {
+	t.Parallel()
 	p := spawnProject(t)
 	p.processStartTimeFunc = fakeProcessTable(map[int]time.Time{})
 	task := deadSessionTask(t, p, 0, time.Time{})
@@ -225,6 +232,7 @@ func TestSpawnNeverMatchesAnotherSessionsNameAsAPrefix(t *testing.T) {
 }
 
 func TestSpawnKeepsTheOldRuleWhenTheProcessTableCannotBeRead(t *testing.T) {
+	t.Parallel()
 	p := spawnProject(t)
 	p.processStartTimeFunc = fakeProcessTable(map[int]time.Time{})
 	task := deadSessionTask(t, p, 0, time.Time{})

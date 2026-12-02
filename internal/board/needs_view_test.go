@@ -13,6 +13,7 @@ import (
 // the same facts, in the same order, as the markdown [Project.needsYou]
 // renders for it.
 func TestNeedsYouViewMatchesTheMarkdown(t *testing.T) {
+	t.Parallel()
 	p := newYamlProject(t, needsYouTestProfile)
 	fixed := time.Date(2026, 9, 18, 12, 0, 0, 0, time.UTC)
 	p.Log.Now = func() time.Time { return fixed }
@@ -86,6 +87,7 @@ func TestNeedsYouViewMatchesTheMarkdown(t *testing.T) {
 // does not render at all, since [Project.needsYou] never had to before the
 // dashboard needed it (ACS-74).
 func TestNeedsYouViewWaiting(t *testing.T) {
+	t.Parallel()
 	p := newYamlProject(t, needsYouTestProfile)
 
 	task := mustCreate(t, p, "Build the parser")
@@ -122,6 +124,7 @@ func TestNeedsYouViewWaiting(t *testing.T) {
 // scenario [TestNeedsYouShowsAnUnwatchedLineUntilALaterWaitClearsIt] drives
 // through the hook and wait plumbing.
 func TestNeedsYouViewUnwatched(t *testing.T) {
+	t.Parallel()
 	p := watchProject(t)
 	env := fakeHookEnv(p, "", "coordinator", "s-watch-6")
 	if _, err := Hook(hookEnv(env), harness.HookStop, []byte(stopStdin(t, "s-watch-6", false, false))); err != nil {

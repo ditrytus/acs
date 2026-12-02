@@ -22,6 +22,7 @@ func agentSpawnProject(t *testing.T) *Project {
 }
 
 func TestAgentSpawnActionStartsASessionAndRecordsIt(t *testing.T) {
+	t.Parallel()
 	p := agentSpawnProject(t)
 	b := &fakeBackend{name: "fake", startRef: "workspace:1"}
 	p.spawnBackend = b
@@ -87,6 +88,7 @@ func TestAgentSpawnActionStartsASessionAndRecordsIt(t *testing.T) {
 // only through the backend name a reader would have to already know the
 // meaning of.
 func TestAgentSpawnActionWithNoneBackendRecordsNotStarted(t *testing.T) {
+	t.Parallel()
 	p := agentSpawnProject(t)
 	p.spawnBackend = NewNoneBackend()
 	task := mustCreate(t, p, "work")
@@ -132,6 +134,7 @@ func TestAgentSpawnActionWithNoneBackendRecordsNotStarted(t *testing.T) {
 // live one, and only then does agent.spawn fall back to asking the backend
 // to find one by title.
 func TestAgentSpawnActionFindsAnExistingSessionAndStartsNothing(t *testing.T) {
+	t.Parallel()
 	p := agentSpawnProject(t)
 	b := &fakeBackend{name: "fake", startRef: "workspace:1"}
 	p.spawnBackend = b
@@ -269,6 +272,7 @@ func promptHook(t *testing.T, p *Project, task, message string) {
 // TestWakeIsConfirmedByTurnStart is ACS-150's acceptance criterion 1: the
 // three outcomes of the confirmation, with a fake backend and a scripted log.
 func TestWakeIsConfirmedByTurnStart(t *testing.T) {
+	t.Parallel()
 	t.Run("turn started within the bound", func(t *testing.T) {
 		p := agentSpawnProject(t)
 		task := mustCreate(t, p, "work")
@@ -333,6 +337,7 @@ func TestWakeIsConfirmedByTurnStart(t *testing.T) {
 // fixed pointer to it through the backend's own [Waker], and its action.ran
 // says "found and woken" naming the reference.
 func TestAgentSpawnActionWakesAFoundSession(t *testing.T) {
+	t.Parallel()
 	p := agentSpawnProject(t)
 	b := &fakeWakeBackend{fakeBackend: fakeBackend{name: "fake", startRef: "workspace:1"}}
 	p.spawnBackend = b
@@ -385,6 +390,7 @@ func TestAgentSpawnActionWakesAFoundSession(t *testing.T) {
 // move still passes — the whole point of ACS-140's own "does not fail the
 // move" acceptance criterion.
 func TestAgentSpawnActionRecordsAFailedWake(t *testing.T) {
+	t.Parallel()
 	p := agentSpawnProject(t)
 	b := &fakeWakeBackend{fakeBackend: fakeBackend{name: "fake", startRef: "workspace:1"}}
 	b.wakeErr = errors.New("cmux is not running")
@@ -434,6 +440,7 @@ func TestAgentSpawnActionRecordsAFailedWake(t *testing.T) {
 // first-shot session agent.spawn's own first move already started, still
 // live when the task comes back around to in-progress.
 func TestAgentSpawnActionWithNoneBackendReusedRecordsNotWoken(t *testing.T) {
+	t.Parallel()
 	p := agentSpawnProject(t)
 	p.spawnBackend = NewNoneBackend()
 	task := mustCreate(t, p, "work")
@@ -468,6 +475,7 @@ func TestAgentSpawnActionWithNoneBackendReusedRecordsNotWoken(t *testing.T) {
 }
 
 func TestAgentSpawnActionDoesNothingForAHumanOwnedStatus(t *testing.T) {
+	t.Parallel()
 	p := agentSpawnProject(t)
 	b := &fakeBackend{name: "fake", startRef: "workspace:1"}
 	p.spawnBackend = b
@@ -514,6 +522,7 @@ func TestAgentSpawnActionDoesNothingForAHumanOwnedStatus(t *testing.T) {
 // must pass and start nothing, the same as it does for a human-owned
 // status, so that a move can never start a second coordinator.
 func TestAgentSpawnActionDoesNothingForAProjectScopeOwnedStatus(t *testing.T) {
+	t.Parallel()
 	p := agentSpawnProject(t)
 	b := &fakeBackend{name: "fake", startRef: "workspace:1"}
 	p.spawnBackend = b
@@ -558,6 +567,7 @@ func TestAgentSpawnActionDoesNothingForAProjectScopeOwnedStatus(t *testing.T) {
 }
 
 func TestAgentSpawnActionSkipsWhenWipLimitRefusesTheMove(t *testing.T) {
+	t.Parallel()
 	p := agentSpawnProject(t)
 	b := &fakeBackend{name: "fake", startRef: "workspace:1"}
 	p.spawnBackend = b
@@ -605,7 +615,6 @@ workflows:
 // the developer's session at the end of the same action list.
 func agentSpawnGitProject(t *testing.T) (p *Project, repo string) {
 	t.Helper()
-	gitEnv(t)
 	base := t.TempDir()
 	remote := filepath.Join(base, "remote.git")
 	repo = filepath.Join(base, "repo")
@@ -648,6 +657,7 @@ func agentSpawnGitProject(t *testing.T) (p *Project, repo string) {
 }
 
 func TestAgentSpawnActionUsesTheWorkdirWorktreeCreateMadeInTheSameList(t *testing.T) {
+	t.Parallel()
 	p, _ := agentSpawnGitProject(t)
 	b := &fakeBackend{name: "fake", startRef: "workspace:1"}
 	p.spawnBackend = b
@@ -674,6 +684,7 @@ func TestAgentSpawnActionUsesTheWorkdirWorktreeCreateMadeInTheSameList(t *testin
 // deployer must reach the project root, where the board and the profile
 // are, not that leftover code worktree.
 func TestAgentSpawnActionCwdRootIgnoresTheTaskWorkdir(t *testing.T) {
+	t.Parallel()
 	p, _ := agentSpawnGitProject(t)
 	b := &fakeBackend{name: "fake", startRef: "workspace:1"}
 	p.spawnBackend = b
@@ -707,6 +718,7 @@ func TestAgentSpawnActionCwdRootIgnoresTheTaskWorkdir(t *testing.T) {
 // spawn --cwd) wins over both an agent type's own cwd: task and its cwd:
 // root.
 func TestSpawnCwdExplicitOverridesEitherMode(t *testing.T) {
+	t.Parallel()
 	p, _ := agentSpawnGitProject(t)
 	p.spawnBackend = &fakeBackend{name: "fake", startRef: "workspace:1"}
 	task := mustCreate(t, p, "work")
@@ -769,6 +781,7 @@ func spawnMoveEvents(t *testing.T, moved *Task, since int) (types []string, spaw
 }
 
 func TestAgentSpawnAfterAgentsCloseStartsANewSession(t *testing.T) {
+	t.Parallel()
 	p, fb, task := closeThenSpawnTask(t)
 	before := len(task.Events)
 
@@ -801,6 +814,7 @@ func TestAgentSpawnAfterAgentsCloseStartsANewSession(t *testing.T) {
 }
 
 func TestAgentSpawnAfterAgentsCloseStillFindsTheCallersOwnSession(t *testing.T) {
+	t.Parallel()
 	p, fb, task := closeThenSpawnTask(t)
 	before := len(task.Events)
 

@@ -23,6 +23,7 @@ func fakeHarnessProject(t *testing.T) *Project {
 }
 
 func TestPlanStart(t *testing.T) {
+	t.Parallel()
 	p := startProject(t)
 	plan, err := p.PlanStart("coordinator", "")
 	if err != nil {
@@ -55,6 +56,7 @@ func TestPlanStart(t *testing.T) {
 }
 
 func TestPlanStartRefusesATaskScopeType(t *testing.T) {
+	t.Parallel()
 	p := startProject(t)
 	_, err := p.PlanStart("developer", "")
 	if err == nil {
@@ -66,6 +68,7 @@ func TestPlanStartRefusesATaskScopeType(t *testing.T) {
 }
 
 func TestPlanStartRefusesAnUnknownType(t *testing.T) {
+	t.Parallel()
 	p := startProject(t)
 	if _, err := p.PlanStart("nobody", ""); err == nil {
 		t.Fatal("an unknown agent type must be refused")
@@ -73,6 +76,7 @@ func TestPlanStartRefusesAnUnknownType(t *testing.T) {
 }
 
 func TestStartRunsOnceAndRecordsTheSession(t *testing.T) {
+	t.Parallel()
 	p := startProject(t)
 	b := &fakeBackend{name: "fake", startRef: "workspace:1", confirmOK: true}
 
@@ -107,6 +111,7 @@ func TestStartRunsOnceAndRecordsTheSession(t *testing.T) {
 // backend still finds its workspace by title, is an error, not a silent
 // reuse.
 func TestStartRefusesASecond(t *testing.T) {
+	t.Parallel()
 	p := startProject(t)
 	b := &fakeBackend{name: "fake", startRef: "workspace:1", confirmOK: true, findFound: true, findRef: "workspace:1"}
 
@@ -121,6 +126,7 @@ func TestStartRefusesASecond(t *testing.T) {
 // TestStartForceNewStartsAnotherLiveOne proves --force-new skips the live
 // check, for a human restarting a session that hangs.
 func TestStartForceNewStartsAnotherLiveOne(t *testing.T) {
+	t.Parallel()
 	p := startProject(t)
 	b := &fakeBackend{name: "fake", startRef: "workspace:1", confirmOK: true}
 
@@ -141,6 +147,7 @@ func TestStartForceNewStartsAnotherLiveOne(t *testing.T) {
 // scoped to one agent type: the architect starts fine while the
 // coordinator's own session is still live.
 func TestStartDoesNotBlockADifferentProjectScopeType(t *testing.T) {
+	t.Parallel()
 	p := startProject(t)
 	b := &fakeBackend{name: "fake", startRef: "workspace:1", confirmOK: true}
 	if _, err := p.Start(context.Background(), human, b, "coordinator", "", false); err != nil {
@@ -153,6 +160,7 @@ func TestStartDoesNotBlockADifferentProjectScopeType(t *testing.T) {
 }
 
 func TestStartRefusesWhenNotHuman(t *testing.T) {
+	t.Parallel()
 	p := startProject(t)
 	b := &fakeBackend{name: "fake", startRef: "workspace:1", confirmOK: true}
 	if _, err := p.Start(context.Background(), coordinator, b, "coordinator", "", false); err == nil {
@@ -164,6 +172,7 @@ func TestStartRefusesWhenNotHuman(t *testing.T) {
 }
 
 func TestStartRefusesATaskScopeType(t *testing.T) {
+	t.Parallel()
 	p := startProject(t)
 	b := &fakeBackend{name: "fake"}
 	if _, err := p.Start(context.Background(), human, b, "developer", "", false); err == nil {
@@ -179,6 +188,7 @@ func TestStartRefusesATaskScopeType(t *testing.T) {
 // Start resumes that ID, in the same environment and cwd a fresh start
 // would use, instead of refusing or starting a wholly new conversation.
 func TestStartResumesAGoneWindowWithAKnownSessionID(t *testing.T) {
+	t.Parallel()
 	p := startProject(t)
 	b := &fakeBackend{name: "fake", startRef: "workspace:1", confirmOK: true}
 	if _, err := p.Start(context.Background(), human, b, "coordinator", "", false); err != nil {
@@ -249,6 +259,7 @@ func TestStartResumesAGoneWindowWithAKnownSessionID(t *testing.T) {
 // its place, and explains why in Note, rather than resuming nothing or
 // refusing over a session the log cannot back up.
 func TestStartFreshWithANoteWhenNoSessionIDIsKnown(t *testing.T) {
+	t.Parallel()
 	p := startProject(t)
 	b := &fakeBackend{name: "fake", startRef: "workspace:1", confirmOK: true}
 	if _, err := p.Start(context.Background(), human, b, "coordinator", "", false); err != nil {
@@ -281,6 +292,7 @@ func TestStartFreshWithANoteWhenNoSessionIDIsKnown(t *testing.T) {
 // not leave the project with no session: it starts a fresh one and says why
 // in Note.
 func TestStartStartsFreshWhenTheHarnessCannotResume(t *testing.T) {
+	t.Parallel()
 	p := fakeHarnessProject(t)
 	b := &fakeBackend{name: "fake", startRef: "workspace:1", confirmOK: true}
 	if _, err := p.Start(context.Background(), human, b, "coordinator", "", false); err != nil {
