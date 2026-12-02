@@ -59,6 +59,9 @@ type Server struct {
 	// terminal. A test replaces it. hasTerminalApp is [systemHasTerminal].
 	openTerminalApp func(dir string) error
 	hasTerminalApp  func() bool
+
+	// terminalWait is [defaultTerminalWait]; a test shortens it.
+	terminalWait time.Duration
 }
 
 // New returns a dashboard for p, listening on 127.0.0.1:port. Port 0 asks
@@ -87,6 +90,8 @@ func newServer(p *board.Project, ln net.Listener) (*Server, error) {
 		hub:      h,
 		started:  time.Now(),
 		open:     openWithSystem,
+
+		terminalWait: defaultTerminalWait,
 	}
 	s.openTerminal, s.canOpenTerminal = s.defaultOpenTerminal, s.defaultCanOpenTerminal
 	s.openTerminalApp, s.hasTerminalApp = openTerminalWithSystem, systemHasTerminal

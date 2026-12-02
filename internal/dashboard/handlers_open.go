@@ -110,7 +110,10 @@ func (s *Server) openWorkdir(w http.ResponseWriter, r *http.Request, t *board.Ta
 	} else {
 		// The request's own context ends when the page gives up, which
 		// could be between the two calls that open and raise the terminal.
-		err = s.openTerminal(context.WithoutCancel(r.Context()), t.ID+" folder", t.Workdir)
+		// A backend that does not answer still ends after terminalWait.
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), s.terminalWait)
+		defer cancel()
+		err = s.openTerminal(ctx, t.ID+" folder", t.Workdir)
 	}
 	switch {
 	case errors.Is(err, errNoTerminal):
@@ -137,6 +140,10 @@ func checkFolder(dir string) error {
 	}
 	return nil
 }
+
+// defaultTerminalWait is how long [Server.openWorkdir] gives a terminal to
+// open.
+const defaultTerminalWait = 10 * time.Second
 
 // errNoTerminal is what [openTerminalWithSystem] returns on a system whose
 // terminal the server does not know.

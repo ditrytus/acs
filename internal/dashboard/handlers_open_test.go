@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ditrytus/acs/internal/board"
 )
@@ -430,5 +431,25 @@ func TestDefaultOpenTerminalFallsBackToTheSystem(t *testing.T) {
 				t.Error("canOpenTerminal is true with no terminal on the system")
 			}
 		})
+	}
+}
+
+// TestHandleOpenWorkdirTerminalThatDoesNotAnswer checks that the server gives
+// up on a terminal that does not open, and answers with the failure.
+func TestHandleOpenWorkdirTerminalThatDoesNotAnswer(t *testing.T) {
+	s, id := newFixtureServer(t)
+	s.terminalWait = 20 * time.Millisecond
+	s.openTerminal = func(ctx context.Context, _, _ string) error {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(5 * time.Second):
+			return nil
+		}
+	}
+	startedTask(t, s, id, t.TempDir())
+	status, resp := postOpen(t, s, id, "application/json", "", `{"workdir":"terminal"}`)
+	if status != http.StatusInternalServerError || !strings.Contains(resp["error"], "deadline exceeded") {
+		t.Errorf("answer = %d %v, want 500 saying that the deadline passed", status, resp)
 	}
 }
