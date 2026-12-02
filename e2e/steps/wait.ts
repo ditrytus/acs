@@ -48,3 +48,30 @@ Then('it prints the stop and the move together', async ({ world }) => {
   expect(stdout).toContain(`developer finished a turn on **${world.current}**`);
   expect(stdout).toContain(`developer moved **${world.current}** in-development → review`);
 });
+
+Given('a session that waits on the board', async ({ world }) => {
+  const after = String(await world.project.lastSequence());
+  const outcome = outcomeOf(world.project.startAs('coordinator', '', 'wait', '--after', after, '--settle', '0', '--timeout', '60s'));
+  const wait: RunningWait = { outcome, ended: false };
+  void outcome.then(() => (wait.ended = true));
+  waits.set(world, wait);
+  await new Promise((resolve) => setTimeout(resolve, longerThanOneRead));
+});
+
+When('a workflow is added to the profile', async ({ world }) => {
+  await world.project.addWorkflow('extra', 'extra');
+});
+
+When('a task is created in that workflow', async ({ world }) => {
+  world.remember('Extra', await world.project.createTask('Extra', { type: 'extra' }));
+});
+
+Then('the wait does not end with an error', async ({ world }) => {
+  const { code, stderr } = await waits.get(world)!.outcome;
+  expect(code, stderr).toBe(0);
+});
+
+Then('the wait wakes on the next event that concerns its session', async ({ world }) => {
+  const { stdout } = await waits.get(world)!.outcome;
+  expect(stdout).toContain(`created **${world.current}**`);
+});

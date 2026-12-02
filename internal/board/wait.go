@@ -156,7 +156,16 @@ func (p *Project) Wait(a Actor, opts WaitOptions) (WaitResult, error) {
 	}
 	var settleDeadline time.Time
 	var backlogSince time.Time
+	reloader := NewReloader(p)
 	for {
+		// A profile that changed while the wait runs is read again, so that
+		// a task of a workflow added since the start still folds. A profile
+		// that does not load keeps the last good one.
+		next, err := reloader.Reload(p)
+		if err != nil {
+			reportOnce(opts.Errors, seenErrors, fmt.Sprintf("could not reload the project, keeping the last good one: %v", err))
+		}
+		p = next
 		if opts.TriggerPoll > 0 && !time.Now().Before(nextTriggerPoll) {
 			res, err := p.Poll()
 			if err != nil {
