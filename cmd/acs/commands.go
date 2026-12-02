@@ -215,6 +215,9 @@ func runCreate(dir string, args []string) error {
 	if nt.Title == "" && len(pos) > 0 {
 		nt.Title = strings.Join(pos, " ")
 	}
+	if err := refuseDash(nt.Body); err != nil {
+		return err
+	}
 	nt.BlockedBy = splitList(blocked)
 	nt.After = splitList(after)
 	nt.Labels, err = parseLabelPairs(label)
@@ -301,6 +304,9 @@ func runEdit(dir string, args []string) error {
 	}
 	switch {
 	case given["body"]:
+		if err := refuseDash(body); err != nil {
+			return err
+		}
 		e.Body, e.SetBody = body, true
 	case given["body-file"]:
 		data, err := os.ReadFile(bodyFile)
@@ -773,6 +779,9 @@ func runMove(dir string, args []string) error {
 	if err := exactly(2, pos, "acs move ID STATUS [--note TEXT] [--force]"); err != nil {
 		return err
 	}
+	if err := refuseDash(m.Note); err != nil {
+		return err
+	}
 	m.ID, m.To = pos[0], pos[1]
 	p, a, err := loadWithActor(dir)
 	if err != nil {
@@ -804,7 +813,8 @@ func textFileFlag(fs *flag.FlagSet) *string {
 
 // textOrFile returns the text of a command that takes it as TEXT words or,
 // with file set, from that file — "-" for standard input — with its
-// newlines kept. Giving both is an error, and so is a text that is only "-".
+// newlines kept. Giving both is an error, and so is a text that [refuseDash]
+// refuses: the error then says how to read standard input.
 func textOrFile(file string, words []string) (string, error) {
 	text := strings.Join(words, " ")
 	if file != "" {
@@ -823,10 +833,22 @@ func textOrFile(file string, words []string) (string, error) {
 		}
 		text = string(data)
 	}
-	if strings.TrimSpace(text) == "-" {
-		return "", errors.New(`the text is "-": to read standard input, write --file -`)
+	if err := refuseDash(text); err != nil {
+		return "", fmt.Errorf("%w: to read standard input, write --file -", err)
 	}
 	return text, nil
+}
+
+// refuseDash returns an error when text is only "-", with white space around
+// it not counted. Each command applies it to the free text that it records from
+// TEXT, --file, --note or --body, but not to a title or to the content of a
+// --body-file. The error names no flag, because some of these commands have no
+// --file.
+func refuseDash(text string) error {
+	if strings.TrimSpace(text) == "-" {
+		return errors.New(`the text is "-"`)
+	}
+	return nil
 }
 
 // recordText is textOrFile for a note, an assumption and a question, which
@@ -1128,6 +1150,9 @@ func runApprove(dir string, args []string) error {
 		return err
 	}
 	if err := exactly(1, pos, "acs approve ID [--note TEXT]"); err != nil {
+		return err
+	}
+	if err := refuseDash(note); err != nil {
 		return err
 	}
 	p, a, err := loadWithActor(dir)

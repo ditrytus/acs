@@ -1,4 +1,4 @@
-Feature: the text of a note, an assumption and a question
+Feature: the text that a command records
 
   Scenario Outline: a text that is only a dash is refused
     Given a task "First" in new
@@ -25,3 +25,34 @@ Feature: the text of a note, an assumption and a question
     And an agent writes the note "a - b" on "First"
     And an agent writes a note on "First" whose text is a path that does not exist
     Then acs show says the task has the three notes
+
+  Scenario Outline: a command refuses a text that is only a dash
+    Given a task "Dash" in in-development
+    When an agent runs <command> with the text "-"
+    Then the command is refused and says that the text is "-"
+    And the log has no new event
+
+    Examples:
+      | command                 |
+      | a move with a note      |
+      | a create with a body    |
+      | an edit with a body     |
+      | an approval with a note |
+
+  Scenario Outline: a command that can read standard input says how
+    Given a task "Dash" that waits for an answer and has an assumption of the developer
+    When <actor> runs <command> with the text "-"
+    Then the command is refused and says how to read standard input
+    And the log has no new event
+
+    Examples:
+      | actor         | command      |
+      | the human     | an answer    |
+      | the human     | a rejection  |
+      | the developer | a withdrawal |
+
+  Scenario: a move note that is a path is recorded
+    Given a task "Path" in in-development
+    And a file that exists
+    When an agent moves "Path" to review with a note that is the lone path of that file
+    Then the move is recorded with that note
