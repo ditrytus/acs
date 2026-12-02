@@ -1,7 +1,7 @@
 // The detail of one task, beside the list: its head, the moves, the links and
-// the tabs. The list's entry of the task gives all but the text of the body,
-// which the page reads for the open task when that entry changes. The address
-// names the open task and its tab.
+// the tabs. The task's item in the answer of `GET /api/tasks` gives all but the
+// text of the body, which the page reads for the open task when that item
+// changes. The address names the open task and its tab.
 
 import { h, render } from "preact";
 import htm from "htm";
@@ -88,7 +88,7 @@ export function createDetail({ region }) {
   let tasks = [];
   let now = Date.now();
   let loaded = false;
-  // The answer of the read of the open task, and the entry of the list that it
+  // The answer of the read of the open task, and the item of the list that it
   // was read for.
   let full = null;
   let readFor = null;

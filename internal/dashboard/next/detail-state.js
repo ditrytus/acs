@@ -38,8 +38,8 @@ export function createMemory(storage) {
   };
 }
 
-// factsOf returns the facts of task, the entry of the list, in the order of the
-// detail. A fact has a key, a name, and either a value or the ids of tasks. A
+// factsOf returns the facts of task, an item of the answer of `GET /api/tasks`,
+// in the order of the detail. A fact has a key, a name, and either a value or the ids of tasks. A
 // label can have the name of a fact, so its key says that it is a label.
 export function factsOf(task) {
   const fact = (name, value, key = name) => ({ key, name, value });

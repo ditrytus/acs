@@ -35,7 +35,7 @@ function Facts({ task }) {
 // The server renders the Markdown of a body, so its HTML goes in as it is.
 const Markdown = ({ name, html: __html }) => html`<div class="md ${name}" dangerouslySetInnerHTML=${{ __html }} />`;
 
-// TaskTab shows a task from two sources: task, its entry in the list, and full,
+// TaskTab shows a task from two sources: task, its item in the answer of `GET /api/tasks`, and full,
 // the answer of `GET /api/tasks/{id}`, which is null until it arrives. failed
 // says that the last read of the task did not get an answer.
 function TaskTab({ task, full, failed, now, memory }) {
@@ -58,5 +58,5 @@ function TaskTab({ task, full, failed, now, memory }) {
   </div>`;
 }
 
-// taskTab is the entry of the tab bar for this tab.
+// taskTab is the object of this tab for the tab bar: a name, a label and a View.
 export const taskTab = { name: "task", label: "Task", View: TaskTab };

@@ -192,7 +192,7 @@ func itemText(trimmed string) string {
 // body. The first line of body that is not blank starts the part, in one of two
 // forms:
 //   - a heading with the text "For the human": the part is the section, down to
-//     the next heading of the same or a higher level;
+//     the next heading with the same or fewer "#" characters;
 //   - a line that reads "For the human": the part is the paragraph of that
 //     line. If a blank line follows the line, the part includes the next
 //     paragraph.
