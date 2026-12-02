@@ -214,7 +214,7 @@ func TestAnEndWithNoCallIDEndsTheOldestCallOfThatTool(t *testing.T) {
 	}
 }
 
-func TestAHeartbeatFileWithTheOneMarkOfBeforeIsRead(t *testing.T) {
+func TestAHeartbeatFileWithOneMarkAndNoCallListIsRead(t *testing.T) {
 	p, now, id := runningToolFixture(t)
 	callHook(t, p, id, false, "Read", "")
 	start := *now

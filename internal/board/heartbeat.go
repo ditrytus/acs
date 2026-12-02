@@ -38,9 +38,9 @@ func (p *Project) endRunningCalls(a Actor) error {
 
 // RecordToolStart marks in the heartbeat of a's session that the tool call
 // callID, the harness's ID of the call, runs since now. A session has one mark
-// for each running call. It leaves the last tool use as it is, so a session that waits
-// continues to wait. Like [Project.RecordToolUse], it never appends to the
-// log. An empty tool does nothing.
+// for each running call. It leaves the last tool use as it is, so a session
+// that waits continues to wait. Like [Project.RecordToolUse], it never appends
+// to the log. An empty tool does nothing.
 func (p *Project) RecordToolStart(a Actor, task, tool, callID string) error {
 	if tool == "" {
 		return nil

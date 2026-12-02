@@ -48,8 +48,7 @@ func SessionRecordsDir(root string) string {
 // session's last tool use, and the name of that tool ([Project.RecordToolUse]).
 // RunningCalls holds one mark for each tool call that started and reported no
 // end ([Project.RecordToolStart]); RunningTool and RunningSince repeat the call
-// that has run longest. A file with RunningTool and no RunningCalls is the
-// older format, with one mark ([SessionRecord.calls] reads it). They share the file because it is the one
+// that has run longest. A file with RunningTool and no RunningCalls has one mark ([SessionRecord.calls] reads it). They share the file because it is the one
 // per-session file under [SessionRecordDir]; the log never holds them.
 type SessionRecord struct {
 	Agent        string        `json:"agent"`
@@ -72,8 +71,8 @@ type RunningCall struct {
 	Since time.Time `json:"since"`
 }
 
-// calls returns the running calls of r, the one mark of the older format
-// included.
+// calls returns the running calls of r. A file with one mark and no call list
+// gives that one mark as a call.
 func (r SessionRecord) calls() []RunningCall {
 	if len(r.RunningCalls) > 0 || r.RunningTool == "" {
 		return r.RunningCalls
@@ -95,7 +94,7 @@ func (r *SessionRecord) setCalls(calls []RunningCall) {
 
 // endCall removes from r the call that a tool end reports: the call with id.
 // When id is empty, it removes the oldest call of tool. When no call has id, it
-// removes the oldest call of tool that has no ID, the mark of the older format.
+// removes the oldest call of tool that has no ID, a file with one mark and no call list.
 func (r *SessionRecord) endCall(id, tool string) {
 	calls := slices.Clone(r.calls())
 	at := -1
