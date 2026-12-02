@@ -9,3 +9,13 @@ Feature: what the end-to-end suite runs
   Scenario: every feature that opens the old dashboard is marked
     Given the feature files of the suite
     Then each feature that is not marked as the old dashboard has no step that opens the old dashboard
+
+  Scenario: a folder that cannot be removed fails the cleanup and names what is left
+    Given two files of the project that cannot be removed
+    When the cleanup of the project runs
+    Then the cleanup fails and names both files
+
+  Scenario: a fixture that cannot keep the real cmux from its processes says so
+    Given a path on which git is only in a folder with a cmux
+    When a fixture takes its path from it
+    Then the fixture fails and says that it cannot keep the real cmux away

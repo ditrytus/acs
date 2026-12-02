@@ -1,18 +1,16 @@
-import { appendFile, chmod, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { expect } from '@playwright/test';
 import { Given, When, Then } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
 import { servedProject } from '../support/project.ts';
+import { writeScript as writeScriptIn } from '../support/scripts.ts';
 import { checkOutcome } from './check.ts';
 import { promptOutcome } from './prompt.ts';
 
-export async function writeScript(world: World, path: string, text: string): Promise<void> {
-  const file = join(world.project.dir, path);
-  await mkdir(join(file, '..'), { recursive: true });
-  await writeFile(file, text);
-  await chmod(file, 0o755);
+export function writeScript(world: World, path: string, text: string): Promise<void> {
+  return writeScriptIn(world.project.dir, path, text);
 }
 
 Given('the library profile declares the setting {string} as {string}', async ({ world }, name: string, description: string) => {

@@ -19,6 +19,7 @@ Feature: every entry of the changelog says what a project adopts
     When the changelog check reads it
     Then the check fails and names "2026-12-01-T-1"
 
+  @slow
   Scenario: two branches that each add an entry merge with no conflict
     Given a clone of the repository with two branches, each with a new entry file
     When the second branch is rebased on the first

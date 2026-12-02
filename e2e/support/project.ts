@@ -2,12 +2,15 @@ import { expect } from '@playwright/test';
 import { existsSync } from 'node:fs';
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { appendFile, chmod, copyFile, cp, mkdir, mkdtemp, readFile, realpath, rename, rm, utimes, writeFile } from 'node:fs/promises';
+import { appendFile, chmod, copyFile, cp, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, utimes, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify } from 'node:util';
+import { fixturePath } from './fixture-path.ts';
 import { acsBinary, fakeOtlpBinary, nextAcsBinary, supportDir } from './paths.ts';
+import { endProcesses, projectVariable, type Running } from './processes.ts';
 
 const execFileAsync = promisify(execFile);
 
@@ -145,6 +148,9 @@ export class Project {
   // periodicLookOff makes each dashboard that starts later notice a change by
   // the file events alone.
   periodicLookOff = false;
+  // suitePath is the PATH of the suite, from which the PATH of each process of
+  // the project is derived.
+  suitePath = process.env.PATH ?? '';
   private processes: ChildProcess[] = [];
   private output = '';
   private cmux?: { bin: string; state: string; log: string };
@@ -168,16 +174,19 @@ export class Project {
   // env is the shell of a human: no agent, no task, no harness session.
   // An agent is the human's shell plus the actor and the task it works on.
   private env(actor?: { agent: string; task: string }): NodeJS.ProcessEnv {
-    const env: NodeJS.ProcessEnv = { ...process.env, ACS_BACKEND: 'none', XDG_STATE_HOME: join(this.dir, '.state') };
+    const env: NodeJS.ProcessEnv = { ...process.env, ACS_BACKEND: 'none', XDG_STATE_HOME: join(this.dir, '.state'), [projectVariable]: this.dir };
     for (const name of Object.keys(env)) {
       if (name.startsWith('ACS_') && name !== 'ACS_BACKEND') delete env[name];
       if (name === 'CLAUDECODE' || name.startsWith('CLAUDE_CODE_')) delete env[name];
+      // The terminal of the human names the real cmux, its socket and its tab.
+      if (name.startsWith('CMUX_')) delete env[name];
     }
     for (const name of Object.keys(env)) if (name.startsWith('OTEL_')) delete env[name];
     for (const [name, value] of Object.entries(this.otelEnv)) if (value !== undefined) env[name] = value;
+    env.PATH = fixturePath(this.suitePath);
     if (this.cmux) {
       env.ACS_BACKEND = 'cmux';
-      env.PATH = `${this.cmux.bin}:${process.env.PATH}`;
+      env.PATH = `${this.cmux.bin}:${env.PATH}`;
       env.CMUX_FAKE_STATE = this.cmux.state;
       env.CMUX_FAKE_LOG = this.cmux.log;
     }
@@ -302,7 +311,9 @@ export class Project {
     const bin = join(this.dir, '.fake-cmux');
     await mkdir(bin);
     const script = join(bin, 'cmux');
-    await writeFile(script, `#!/bin/sh\nexec ${join(supportDir, 'fake-cmux.sh')} "$@"\n`);
+    // node by its own path: its folder can hold a real cmux, so it can be
+    // missing from the PATH of the project.
+    await writeFile(script, `#!/bin/sh\nexec '${process.execPath}' '${join(supportDir, 'fake-cmux.mjs')}' "$@"\n`);
     await chmod(script, 0o755);
     const state = join(bin, 'state.json');
     const group = { ref: 'workspace_group:900', name: projectName, members: [] };
@@ -330,6 +341,33 @@ export class Project {
 
   // directories are those outside the project that dispose removes.
   private readonly directories: string[] = [];
+
+  // disposeLimit is how long dispose tries to end the processes of the project
+  // and to remove its folder, in milliseconds.
+  disposeLimit = 5_000;
+
+  // pinned are folders that keepFile made read-only.
+  private readonly pinned: string[] = [];
+
+  // keepFile makes a file of the project that nothing can remove: its folder
+  // is read-only until dispose has failed to remove it. A scenario uses it to
+  // see the failure of the cleanup.
+  async keepFile(path: string): Promise<void> {
+    const file = join(this.dir, path);
+    const folder = dirname(file);
+    await mkdir(folder, { recursive: true });
+    await writeFile(file, '');
+    this.pinned.push(folder);
+    await chmod(folder, 0o555);
+  }
+
+  // makeDirectory makes a temporary folder outside the project that dispose
+  // removes.
+  async makeDirectory(prefix: string): Promise<string> {
+    const folder = await mkdtemp(join(tmpdir(), prefix));
+    this.directories.push(folder);
+    return folder;
+  }
 
   // rounds counts the sessions started for each agent and task, so that a
   // session started again after the first one has a harness session id of its
@@ -393,8 +431,7 @@ export class Project {
   // sends the SessionStart hook and lives until the project is disposed of.
   async resumeOutsideAcs(agent: string, task: string): Promise<void> {
     const sessionId = this.sessionId(agent, task);
-    const worktree = await mkdtemp(join(tmpdir(), 'acs-e2e-worktree-'));
-    this.directories.push(worktree);
+    const worktree = await this.makeDirectory('acs-e2e-worktree-');
     const harness = join(worktree, 'claude');
     await writeFile(harness, `
       const { spawnSync } = require('node:child_process');
@@ -561,6 +598,14 @@ export class Project {
     const child = spawn('sleep', ['3600'], { stdio: 'ignore' });
     this.processes.push(child);
     return child.pid!;
+  }
+
+  // startShell starts a shell of the project that waits for a line on its
+  // input, and then runs script. dispose ends it.
+  startShell(script: string): ChildProcess {
+    const child = spawn('sh', ['-c', `read go; ${script}`], { env: this.env(), stdio: ['pipe', 'ignore', 'pipe'] });
+    this.processes.push(child);
+    return child;
   }
 
   // killProcess ends the process with pid, and waits until it is gone.
@@ -861,14 +906,42 @@ export class Project {
     await exited;
   }
 
+  // dispose ends every process of the project and then removes its folders.
+  // It tries until disposeLimit has passed. Then it fails with the processes
+  // that still run and the files that are left, and makes a last try to remove
+  // the folders, so that a failure leaves nothing behind.
   async dispose(): Promise<void> {
-    // `acs up` starts an exporter that no handle here holds.
-    await execFileAsync('pkill', ['-f', '--', `-C ${this.dir} otel`]).catch(() => {});
-    this.receiver?.process.kill();
+    const held = [this.receiver?.process, this.dashboardProcess, ...this.processes].filter((c) => c !== undefined);
     this.dashboardProcess?.removeAllListeners('exit');
-    this.dashboardProcess?.kill();
-    for (const child of this.processes) child.kill('SIGKILL');
-    for (const dir of [this.dir, ...this.directories]) await rm(dir, { recursive: true, force: true });
+    const deadline = Date.now() + this.disposeLimit;
+    let running: Running[];
+    let left: string[];
+    for (;;) {
+      running = await endProcesses(this.dir, held, deadline);
+      left = await this.removeFolders();
+      if (running.length === 0 && left.length === 0) return;
+      if (Date.now() >= deadline) break;
+      await sleep(100);
+    }
+    for (const folder of this.pinned) await chmod(folder, 0o755).catch(() => {});
+    await this.removeFolders();
+    const processes = running.map((p) => `${p.pid} ${p.command.slice(0, 200)}`);
+    throw new Error(`the cleanup of the project failed.\nProcesses that still run: ${processes.join('; ') || 'none'}\nFiles that are left: ${left.join(', ') || 'none'}`);
+  }
+
+  // removeFolders removes the folder of the project and the others that
+  // dispose owns, and returns the files that stay.
+  private async removeFolders(): Promise<string[]> {
+    const left: string[] = [];
+    for (const folder of [this.dir, ...this.directories]) {
+      try {
+        await rm(folder, { recursive: true, force: true });
+      } catch {
+        const names = await readdir(folder, { recursive: true }).catch(() => []);
+        left.push(...names.map((name) => join(folder, name)));
+      }
+    }
+    return left;
   }
 }
 

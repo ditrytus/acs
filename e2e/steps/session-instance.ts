@@ -1,6 +1,12 @@
 import { expect } from '@playwright/test';
+import { type ChildProcess } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { readdir, readFile, rm } from 'node:fs/promises';
+import { join } from 'node:path';
 import { Given, When, Then } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
+import { processesOf } from '../support/processes.ts';
+import { writeRecorder } from '../support/scripts.ts';
 
 // A TabsNoted holds the refs of the tabs of the task, by title, as they were
 // when a step noted them.
@@ -122,8 +128,6 @@ Then('a deployer session with a new tab is started for the task', async ({ world
 });
 
 Then('no launcher resumes a session', async ({ world }) => {
-  const { readdir, readFile } = await import('node:fs/promises');
-  const { join } = await import('node:path');
   const dir = join(world.project.dir, 'prompts');
   const files = (await readdir(dir)).filter((f) => f.endsWith('.sh'));
   for (const f of files) expect(await readFile(join(dir, f), 'utf8')).not.toMatch(/--resume/);
@@ -164,4 +168,61 @@ Then('it does not say that the session waits for a permission', async ({ world }
   expect(developer).toMatchObject({ state: 'started' });
   expect(developer).not.toHaveProperty('waits');
   expect(await developerLine(world, world.current)).not.toContain('permission');
+});
+
+When('the scenario ends before the replacement has started', async ({ world }) => {
+  await expect.poll(async () => (await sendTargets(world)).length, { intervals: [20] }).toBeGreaterThan(0);
+  await world.project.dispose();
+});
+
+Then('the folder of the project is gone', async ({ world }) => {
+  expect(existsSync(world.project.dir)).toBe(false);
+});
+
+Then('no process of the project is left', async ({ world }) => {
+  expect(await processesOf(world.project.dir, [])).toEqual([]);
+});
+
+// A Survivor is a process of a project that outlives the folder of the
+// project. The PATH of the suite holds a stand-in for the real cmux, which
+// records its calls, so that the scenario can see a call that reaches it.
+interface Survivor {
+  shell: ChildProcess;
+  standIn: string;
+  stderr: string;
+  code?: number | null;
+}
+
+const survivors = new WeakMap<World, Survivor>();
+
+Given('a project with a session backend, and a process of it that still runs', async ({ world }) => {
+  const standIn = await world.project.makeDirectory('acs-standin-');
+  await writeRecorder(standIn, 'cmux');
+  world.project.suitePath = `${standIn}:${process.env.PATH}`;
+  const survivor: Survivor = { shell: world.project.startShell('cmux new-workspace --name survivor'), standIn, stderr: '' };
+  survivor.shell.stderr!.on('data', (chunk: Buffer) => (survivor.stderr += chunk.toString()));
+  survivors.set(world, survivor);
+});
+
+When('the folder of the project is removed', async ({ world }) => {
+  await rm(world.project.dir, { recursive: true });
+});
+
+When('that process starts a session', async ({ world }) => {
+  const survivor = survivors.get(world)!;
+  const closed = new Promise<number | null>((resolve) => survivor.shell.once('close', resolve));
+  survivor.shell.stdin!.end('go\n');
+  survivor.code = await closed;
+});
+
+// The stand-in records every call that would have reached the real cmux.
+Then('the real cmux received no command', async ({ world }) => {
+  const { standIn } = survivors.get(world)!;
+  expect(await readFile(join(standIn, 'calls'), 'utf8').catch(() => '')).toBe('');
+});
+
+Then('the process failed in words', async ({ world }) => {
+  const { code, stderr } = survivors.get(world)!;
+  expect(code).not.toBe(0);
+  expect(stderr).toMatch(/cmux.*not found/);
 });
