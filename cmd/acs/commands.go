@@ -39,7 +39,7 @@ func load(dir string) (*board.Project, error) {
 }
 
 func loadWith(dir string, loadRoot func(string) (*board.Project, error)) (*board.Project, error) {
-	root, err := board.FindRoot(dir, os.Getenv)
+	root, _, err := board.FindRootOrSession(dir, os.Getenv)
 	if err != nil {
 		return nil, err
 	}
@@ -51,7 +51,7 @@ func loadWithActor(dir string) (*board.Project, board.Actor, error) {
 	if err != nil {
 		return nil, board.Actor{}, err
 	}
-	a, err := board.DetectActor(p.Profile, os.Getenv)
+	a, _, err := board.DetectActorOrRecord(p, os.Getenv)
 	return p, a, err
 }
 
@@ -411,7 +411,7 @@ func runList(dir string, args []string) error {
 	if err != nil {
 		return err
 	}
-	a, aerr := board.DetectActor(p.Profile, os.Getenv)
+	a, _, aerr := board.DetectActorOrRecord(p, os.Getenv)
 	var actor *board.Actor
 	if aerr == nil {
 		actor = &a
@@ -521,7 +521,7 @@ func runShow(dir string, args []string) error {
 	if err != nil {
 		return err
 	}
-	a, aerr := board.DetectActor(p.Profile, os.Getenv)
+	a, _, aerr := board.DetectActorOrRecord(p, os.Getenv)
 	s, err := p.State()
 	if err != nil {
 		return err
@@ -635,7 +635,7 @@ func runPrompt(dir string, args []string) error {
 			fmt.Print(out)
 			return nil
 		}
-		a, err := board.DetectActor(p.Profile, os.Getenv)
+		a, _, err := board.DetectActorOrRecord(p, os.Getenv)
 		if err != nil {
 			return err
 		}
@@ -1102,7 +1102,7 @@ func runWithdraw(dir string, args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := p.WithdrawAssumption(a, os.Getenv("ACS_TASK"), pos[0], seqs[0], text); err != nil {
+	if err := p.WithdrawAssumption(a, board.SessionTask(p, os.Getenv), pos[0], seqs[0], text); err != nil {
 		return err
 	}
 	fmt.Printf("%s: assumption #%d withdrawn by %s\n", pos[0], seqs[0], a)
@@ -1769,7 +1769,12 @@ func runWhoami(dir string, args []string) error {
 		return err
 	}
 	if fromRecord {
-		fmt.Printf("%s on project %s (from a session record; ACS_AGENT is not set in the environment)\n", a, p.Config.Name)
+		task := board.SessionTask(p, os.Getenv)
+		if task != "" {
+			fmt.Printf("%s on task %s, project %s (from the session's record; ACS_AGENT is not set in the environment)\n", a, task, p.Config.Name)
+			return nil
+		}
+		fmt.Printf("%s on project %s (from the session's record; ACS_AGENT is not set in the environment)\n", a, p.Config.Name)
 		return nil
 	}
 	fmt.Printf("%s on project %s\n", a, p.Config.Name)

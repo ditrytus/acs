@@ -2,7 +2,13 @@
 
 Every command takes an optional `-C DIR` before its name, naming the
 project root; without it, `acs` uses `ACS_BOARD`, then the current
-directory and its parents. `-C` with no directory after it, or an empty
+directory and its parents. When these find no board, and the command runs
+in a harness session, `acs` reads the board from the session index (see
+[Hooks](agents.md#hooks)). With `ACS_AGENT` empty, the agent and the task
+then come from the session's record on that board; `ACS_AGENT`,
+`ACS_TASK` and `-C` always come first. A harness session with no record
+is refused, never taken as the human. `acs version`, `acs init` and the
+commands that need no board do not read the index. `-C` with no directory after it, or an empty
 one (`-C ""`), exits 2 with `acs: -C needs a directory`, without reading
 `ACS_BOARD` or opening any project. `acs -h`, `acs --help` or `acs help`
 prints the command list; `acs` with no arguments prints the same list and
@@ -1198,13 +1204,14 @@ acs whoami
 Prints the actor `acs` detects for the caller, and the project's name.
 With `ACS_AGENT` empty in a harness session that has a session record
 (see [Hooks](agents.md#hooks)), it acts as that record's own agent
-instead, and says so.
+instead, prints the record's task, and says that both come from the
+session's record.
 
 ```
 $ acs whoami
 human (from session 77982911) on project demo
 $ acs whoami
-developer on project demo (from a session record; ACS_AGENT is not set in the environment)
+developer on task DEMO-3, project demo (from the session's record; ACS_AGENT is not set in the environment)
 ```
 
 ## `acs hook`

@@ -120,6 +120,10 @@ var longRunning = map[string]bool{"dashboard": true, "wait": true}
 // say.
 var versionNoticeExcluded = map[string]bool{"version": true, "adopt": true}
 
+// needsNoBoard names the commands that work with no board, so their run
+// never reads the session index, not even for a notice.
+var needsNoBoard = map[string]bool{"version": true, "init": true}
+
 // runCommand finds the command named args[0], runs it with args[1:], and
 // returns the process exit code: main's own body, pulled out of main so a
 // test can call it without os.Exit ending the test binary. Past the
@@ -138,7 +142,7 @@ func runCommand(dir string, args []string) int {
 			if message {
 				fmt.Fprintf(os.Stderr, "acs %s: %v\n", c.name, err)
 			}
-			if c.name != "hook" {
+			if c.name != "hook" && !needsNoBoard[c.name] {
 				printStalePromptNotice(dir)
 				if !versionNoticeExcluded[c.name] {
 					printVersionNotice(dir)

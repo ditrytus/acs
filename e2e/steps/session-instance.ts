@@ -226,3 +226,53 @@ Then('the process failed in words', async ({ world }) => {
   expect(code).not.toBe(0);
   expect(stderr).toMatch(/cmux.*not found/);
 });
+
+When("the session is restored without its variables, in the task's worktree", async ({ world }) => {
+  await world.project.recordSessionStart('developer', world.current, world.project.runProcess());
+  await world.project.acs('check');
+  world.noted.set('seq', String(await lastSequence(world)));
+});
+
+When('the session writes a note on {string}', async ({ world }, title: string) => {
+  const id = world.tasks.get(title)!;
+  world.noted.set('outcome', JSON.stringify(await world.project.acsRestored('developer', world.current, 'note', id, 'from a restored session')));
+});
+
+When('the session asks who it is', async ({ world }) => {
+  world.noted.set('outcome', JSON.stringify(await world.project.acsRestored('developer', world.current, 'whoami')));
+});
+
+When('a harness session with no record and no variables writes a note on {string}', async ({ world }, title: string) => {
+  const id = world.tasks.get(title)!;
+  world.noted.set('seq', String(await lastSequence(world)));
+  world.noted.set('outcome', JSON.stringify(await world.project.acsRestored('developer', 'unknown', 'note', id, 'from a stranger')));
+});
+
+Then("the task's history has the note, written by the developer", async ({ world }) => {
+  const outcome = JSON.parse(world.noted.get('outcome')!);
+  expect(outcome.code, outcome.stderr).toBe(0);
+  const added = (await world.project.history(world.current)).filter((e) => Number(e.sequence) > Number(world.noted.get('seq')));
+  expect(added.map((e) => [e.type, e.actor])).toContainEqual(['task.noted', 'developer']);
+});
+
+Then("the answer names the developer and {string}, and says that they come from the session's record", async ({ world }, title: string) => {
+  const outcome = JSON.parse(world.noted.get('outcome')!);
+  expect(outcome.code, outcome.stderr).toBe(0);
+  expect(outcome.stdout).toContain('developer');
+  expect(outcome.stdout).toContain(world.tasks.get(title)!);
+  expect(outcome.stdout).toContain("the session's record");
+});
+
+Then("the task's history has no new note", async ({ world }) => {
+  const added = (await world.project.history(world.current)).filter((e) => Number(e.sequence) > Number(world.noted.get('seq')));
+  expect(added.map((e) => e.type)).not.toContain('task.noted');
+});
+
+async function lastSequence(world: World): Promise<number> {
+  const history = await world.project.history(world.current);
+  return Math.max(...history.map((e) => Number(e.sequence)));
+}
+
+Then('the command is refused', async ({ world }) => {
+  expect(JSON.parse(world.noted.get('outcome')!).code).not.toBe(0);
+});

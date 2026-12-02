@@ -101,3 +101,19 @@ func shortSession(id string) string {
 	}
 	return id
 }
+
+// SessionTask returns the task that a command works on: ACS_TASK when it is
+// set, else the task of the [SessionRecord] of p for the harness session that
+// getenv belongs to, when ACS_AGENT is not set either. It returns "" when
+// neither names a task.
+func SessionTask(p *Project, getenv func(string) string) string {
+	if task := getenv("ACS_TASK"); task != "" || getenv("ACS_AGENT") != "" {
+		return task
+	}
+	if _, session, found := harness.Detect(getenv); found && session != "" {
+		if rec, ok, err := readSessionRecord(p.Root, session); err == nil && ok {
+			return rec.Task
+		}
+	}
+	return ""
+}

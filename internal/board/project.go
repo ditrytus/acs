@@ -379,6 +379,25 @@ func FindRoot(dir string, getenv func(string) string) (string, error) {
 	}
 }
 
+// FindRootOrSession returns the project root like [FindRoot]. When dir is
+// empty, ACS_BOARD is not set, the walk from the current directory finds no
+// board, and getenv belongs to a harness session, it returns the board that
+// the session index names for that session, with fromIndex true. Any other
+// case returns what [FindRoot] returns, so a value from the environment or a
+// directory always comes first.
+func FindRootOrSession(dir string, getenv func(string) string) (root string, fromIndex bool, err error) {
+	root, err = FindRoot(dir, getenv)
+	if err == nil || dir != "" || getenv("ACS_BOARD") != "" {
+		return root, false, err
+	}
+	if _, session, found := harness.Detect(getenv); found && session != "" {
+		if indexed, ok := indexedBoard(session); ok {
+			return indexed, true, nil
+		}
+	}
+	return "", false, err
+}
+
 // Load returns the project at root.
 func Load(root string) (*Project, error) {
 	return loadProject(root, profile.Load)

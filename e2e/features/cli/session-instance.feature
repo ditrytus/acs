@@ -81,3 +81,21 @@ Feature: A status with instance new gets a fresh session on every entry
     And that process starts a session
     Then the real cmux received no command
     And the process failed in words
+
+  Scenario: a command in a restored session finds its board, agent and task
+    Given a task "Busy" in in-development with a developer session
+    When the session is restored without its variables, in the task's worktree
+    And the session writes a note on "Busy"
+    Then the task's history has the note, written by the developer
+
+  Scenario: a restored session says who it is
+    Given a task "Busy" in in-development with a developer session
+    When the session is restored without its variables, in the task's worktree
+    And the session asks who it is
+    Then the answer names the developer and "Busy", and says that they come from the session's record
+
+  Scenario: a harness session that the board does not know is never the human
+    Given a task "Busy" in in-development
+    When a harness session with no record and no variables writes a note on "Busy"
+    Then the command is refused
+    And the task's history has no new note

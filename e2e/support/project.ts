@@ -247,6 +247,16 @@ export class Project {
     return execFileAsync(acsBinary, ['-C', this.dir, ...args], { env: { ...this.env(), ...exported } });
   }
 
+  // acsRestored runs acs as a session that its terminal restored: a harness
+  // session of agent on a task, in a directory outside the board, with no acs
+  // variable and no -C.
+  async acsRestored(agent: string, task: string, ...args: string[]): Promise<CliOutcome> {
+    const worktree = await mkdtemp(join(tmpdir(), 'acs-e2e-worktree-'));
+    this.directories.push(worktree);
+    const env = { ...this.env(), CLAUDECODE: '1', CLAUDE_CODE_SESSION_ID: this.sessionId(agent, task) };
+    return outcomeOf(execFileAsync(acsBinary, args, { env, cwd: worktree }));
+  }
+
   // makeSendBackCloseSessions makes the send-back of the sessions workflow
   // close the task's sessions before it spawns, and lets the reviewer run it.
   async makeSendBackCloseSessions(): Promise<void> {
