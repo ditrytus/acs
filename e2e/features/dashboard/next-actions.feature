@@ -76,6 +76,14 @@ Feature: the human acts on a task from its row in the new dashboard
     When the human presses the window button on the row of "First"
     Then the page asked the server to show the developer's window of "First"
 
+  Scenario: a window chosen in the menu closes the menu
+    Given a task "First" whose developer session waits in its window, with a window the server can show
+    And the new dashboard is open
+    When the human opens the menu of the row of "First"
+    And the human chooses the developer's window in the menu
+    Then the page asked the server to show the developer's window of "First"
+    And no menu is open
+
   Scenario: a session with no recorded window has no window button
     Given a task "First" whose developer session waits in its window, with no window the server can find
     And the new dashboard is open

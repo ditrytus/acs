@@ -141,6 +141,10 @@ When('the human chooses {string}', async ({ world }, label: string) => {
   await world.next.chooseInMenu(label);
 });
 
+When('the human chooses the developer\'s window in the menu', async ({ world }) => {
+  await world.next.chooseInMenu('⧉ developer window');
+});
+
 Then('the clipboard holds the id of {string}', async ({ world }, title: string) => {
   await world.next.expectClipboard(idOf(world, title));
 });
