@@ -1381,14 +1381,11 @@ func (s *State) apply(e eventlog.Event) error {
 		t.WaitingWords, t.WaitingSession = d.Waits(), e.ActorSession
 		t.Events = append(t.Events, e)
 	}
-	switch e.ShortType() {
-	case TypeSessionStarted, TypeSessionTurnStarted, TypeSessionPromptQueued,
-		TypeSessionStopped, TypeSessionEnded, TypeSessionWaiting:
-		if e.Subject == "" {
-			s.projectHooks.apply(e)
-		} else if t, ok := s.Tasks[e.Subject]; ok {
-			t.hooks.apply(e)
-		}
+	// hookFold.apply ignores every event that is not a hook event.
+	if e.Subject == "" {
+		s.projectHooks.apply(e)
+	} else if t, ok := s.Tasks[e.Subject]; ok {
+		t.hooks.apply(e)
 	}
 	if isContentEvent(e) {
 		if t, ok := s.Tasks[e.Subject]; ok {

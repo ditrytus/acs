@@ -813,7 +813,7 @@ func (p *Project) requestHandoffs(a Actor, t *Task) {
 		if sess.Closed || (a.Session != "" && sess.Agent == a.Name) {
 			continue
 		}
-		hook := lastHookWithProcess(t.Events, sess.Agent)
+		hook := t.hooks.lastWithProcess(sess.Agent)
 		if hook == nil || hook.state == "ended" || p.harnessGone(hook) {
 			continue
 		}

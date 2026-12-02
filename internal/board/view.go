@@ -491,6 +491,22 @@ func (f *hookFold) sessions() []*hookSession {
 	return out
 }
 
+// lastWithProcess returns a copy of the last session of agent that recorded a
+// harness process, nil if there is none.
+func (f *hookFold) lastWithProcess(agent string) *hookSession {
+	var last *hookSession
+	for _, k := range f.order {
+		if hs := f.byKey[k]; hs.agent == agent && hs.pid > 0 {
+			last = hs
+		}
+	}
+	if last == nil {
+		return nil
+	}
+	c := *last
+	return &c
+}
+
 // session returns a copy of the session id of agent, nil when f has none.
 func (f *hookFold) session(agent, id string) *hookSession {
 	hs, ok := f.byKey[hookKey{agent, id}]
@@ -504,7 +520,9 @@ func (f *hookFold) session(agent, id string) *hookSession {
 // hookSessions folds a task's session.started/turn-started/stopped/ended/waiting events
 // into one [hookSession] per agent and session ID, in the order each session
 // first appears. [State] keeps the same fold for each task and for the
-// project; use that when the events are those of a task or of the project.
+// project: a caller that needs only the hook state reads it there. A caller
+// that also needs the spawn records, or events that the log does not hold
+// yet, folds the events with this function.
 func hookSessions(events []eventlog.Event) []*hookSession {
 	var f hookFold
 	for _, e := range events {

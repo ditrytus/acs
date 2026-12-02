@@ -27,7 +27,7 @@ Feature: a prompt submitted during a turn is queued, not a turn
     Then the task's history says that a prompt was queued for the developer, with that text
 
   Scenario: a prompt is judged by its own session, among another session's events
-    Given a task "Busy" in in-development with a developer session that has stopped
+    Given a task "Busy" in in-development with a developer session that stopped
     And a reviewer session of "Busy" that has started a turn and not stopped
     When the developer's session reports a prompt "next"
     Then the task's history says that the developer started a turn with that text
