@@ -33,6 +33,9 @@ Given('a task {string} in development with open assumptions {string} and {string
 });
 
 Given('the detail of {string} is open on the new dashboard', async ({ world }, title: string) => {
+  // A fixture project has no window to show, so the page is told that each
+  // session has one.
+  await world.next.serveFocusableSessions();
   await world.next.open(await world.dashboardUrl());
   await world.nextDetail.open(idOf(world, title));
 });
@@ -101,7 +104,11 @@ When('the human types {string} in the box of the question and presses the key fo
 });
 
 When("an agent's answer closes the question, and the human presses {string}", async ({ world }, button: string) => {
-  await world.nextCards.pressOnStaleCard(() => world.project.acsAs('architect', world.current, 'answer', world.current, '9000'), 'question', button);
+  await world.nextCards.pressOnStaleCard(() => world.project.acsAs('coordinator', world.current, 'answer', world.current, '9000'), 'question', button);
+});
+
+Given('the detail has the card of the question', async ({ world }) => {
+  await world.nextCards.expectCards('question', 1);
 });
 
 Then('the detail has no card', async ({ world }) => {

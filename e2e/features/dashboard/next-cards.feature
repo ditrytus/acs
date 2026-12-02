@@ -74,6 +74,14 @@ Feature: what waits for the human, in the detail of the new dashboard
     Then the detail has no card of "Port 8080"
     And the box is the same element as before, and still has the focus
 
+  Scenario: a minute writes nothing of a card
+    Given a task "Asked" in development with an open question "Which port?"
+    And the new dashboard is open with a clock that a step can move
+    And the human opens the detail of "Asked"
+    And the detail has the card of the question
+    When a minute passes under the open detail
+    Then nothing of the detail but its ages was redrawn
+
   Scenario: a box keeps its text after a reload
     Given a task "Asked" in development with an open question "Which port?"
     And the detail of "Asked" is open on the new dashboard

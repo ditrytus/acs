@@ -80,7 +80,7 @@ export class NextCardsPage {
     const reads = /\/api\/tasks(\?.*)?$/;
     await this.page.route(reads, async (route) => {
       await held;
-      await route.continue();
+      await route.fallback();
     });
     await change();
     await this.press(kind, button);

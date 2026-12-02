@@ -58,11 +58,13 @@ const sending = new Set();
 
 const taskOf = (id) => tasks().find((t) => t.id === id);
 
-async function post(path, body) {
+// post sends body to path of the API. The error of a refusal has the words of
+// the server, and in answer all that the server said.
+export async function post(path, body) {
   const res = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   if (res.ok) return;
   const answer = await res.json().catch(() => ({}));
-  throw new Error(answer.error || `${path}: ${res.status}`);
+  throw Object.assign(new Error(answer.error || `${path}: ${res.status}`), { answer });
 }
 
 // say shows text on the page for a time, or with "" takes it away.

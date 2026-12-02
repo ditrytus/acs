@@ -48,6 +48,17 @@ A click on the title of a row, or `Enter` on the selected row, opens the detail 
 
 The detail shows the status, the session, the moves with the boxes of the row, the links and the session windows. Its one tab, Task, shows the sessions, the "For the human" part of the body, the rest of the body under "Written for agents" (closed until you open it), and the facts of the task. If the page cannot read the task, the tab says so, and the page tries again.
 
+### What waits for you
+
+Between the links and the tabs, the detail has one card for each thing that waits for you, in this order:
+
+1. Each open question: the question, a box and **Answer**. An empty box sends nothing.
+2. Each open assumption: the assumption, a box, **Acknowledge** and **Object with this text**. An objection is `reject` with the text of the box as its note.
+3. A status that you own (a proposal, a review or a blocked task): a box for a note and the first three moves. A move that needs a note is not sent without one.
+4. Each session that waits in its window: a button that shows the window. You can answer a permission only in that window.
+
+In a box, the keys of the list do nothing. `Cmd+Enter` or `Ctrl+Enter` presses the main button of the card: Answer, Acknowledge or the first move. The browser keeps the text of each box until the board accepts it. If the board refuses a send, the card stays with its text and shows the refusal until you leave the task.
+
 ### The filters of the new page
 
 The column has one block for each of these properties of a task: Stage, Status, Owner, Sessions, Waits for, Initiative, Type and Workflow. Each value of a block has a tick and a count. The count of a value is the number of tasks that have the value and that the filters of all the other blocks keep. A block lists a value if its count is more than zero, or if you ticked or unticked that value before and the block still stores it.
