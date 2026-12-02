@@ -2,7 +2,7 @@
 // what its mark claims and what the row says. See TestNextRow, which shells
 // out to it.
 import assert from "node:assert/strict";
-import { rowView } from "./next/row.js";
+import { formatAge, rowView } from "./next/row.js";
 
 const now = Date.parse("2026-01-01T12:00:00Z");
 const ago = (seconds) => new Date(now - seconds * 1000).toISOString();
@@ -66,3 +66,11 @@ assert.equal(tool([running("started", { process_gone: true })]), "");
 assert.equal(tool([session("developer", "started", 5)]), "");
 // An open question takes the place of the last note.
 assert.equal(rowView(task([], { open_question: "\n**Which** port?\n1. 80", last_note: "noted" }), now).note, "Which port?");
+
+// From 100 days an age is in weeks, and from 100 weeks in years of 365 days,
+// so that up to 99 years it takes at most three characters.
+const day = 86400e3;
+assert.equal(formatAge(99 * day), "99d");
+assert.equal(formatAge(100 * day), "14w");
+assert.equal(formatAge(99 * 7 * day), "99w");
+assert.equal(formatAge(100 * 7 * day), "1y");

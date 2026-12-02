@@ -203,6 +203,22 @@ export class NextPage extends LivePage {
     return this.row(taskId).locator('.s-sess .age');
   }
 
+  async expectAge(taskId: string, age: string): Promise<void> {
+    await expect(this.age(taskId)).toHaveText(age);
+  }
+
+  async expectAgeInsideBox(taskId: string): Promise<void> {
+    expect(await this.isWhole(this.age(taskId))).toBe(true);
+  }
+
+  // isWhole says whether the screen shows all of an age: its text fits its
+  // box, and the box ends inside the line of the session.
+  private isWhole(age: Locator): Promise<boolean> {
+    return age.evaluate(
+      (age) => age.scrollWidth <= age.clientWidth && age.getBoundingClientRect().right <= age.closest('.sessline')!.getBoundingClientRect().right,
+    );
+  }
+
   // installClock gives the page a clock that a step can move. Call it before
   // the page opens.
   async installClock(): Promise<void> {
@@ -279,15 +295,11 @@ export class NextPage extends LivePage {
   async expectCutTool(taskId: string, age: string): Promise<void> {
     const line = this.row(taskId).locator('.s-sess .sessline');
     await expect(line.locator('.age')).toHaveText(age);
-    const shown = await line.evaluate((line) => {
-      const tool = line.querySelector('.tool')!;
-      const age = line.querySelector('.age')!;
-      return {
-        cut: getComputedStyle(tool).textOverflow === 'ellipsis' && tool.scrollWidth > tool.clientWidth,
-        whole: age.scrollWidth <= age.clientWidth && age.getBoundingClientRect().right <= line.getBoundingClientRect().right,
-      };
-    });
-    expect(shown).toEqual({ cut: true, whole: true });
+    const cut = await line
+      .locator('.tool')
+      .evaluate((tool) => getComputedStyle(tool).textOverflow === 'ellipsis' && tool.scrollWidth > tool.clientWidth);
+    const whole = await this.isWhole(line.locator('.age'));
+    expect({ cut, whole }).toEqual({ cut: true, whole: true });
   }
 
   // expectRedrawnOnlySession checks that each change since noteRows is in the
