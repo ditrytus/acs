@@ -15,20 +15,20 @@ import (
 // wait a full 2-second interval to see a new event.
 const fastPoll = 5 * time.Millisecond
 
+// hangLimit bounds a test step that would otherwise hang. It is far longer
+// than a loaded machine needs, so no test's outcome depends on it.
+const hangLimit = time.Minute
+
 func TestWaitEndsWhenATriggerPollPassMakesAMove(t *testing.T) {
 	p := pollProject(t, "echo abc; exit 0", "exit 1")
 	task := mustCreate(t, p, "work")
 
-	start := time.Now()
-	res, err := p.Wait(human, WaitOptions{Poll: fastPoll, TriggerPoll: fastPoll, Timeout: 2 * time.Second})
+	res, err := p.Wait(human, WaitOptions{Poll: fastPoll, TriggerPoll: fastPoll, Timeout: hangLimit})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !res.Matched {
 		t.Fatalf("wait must match once the trigger poll pass moves the task: %+v", res)
-	}
-	if elapsed := time.Since(start); elapsed > time.Second {
-		t.Errorf("wait took %s, want it to end soon after the pass moves the task", elapsed)
 	}
 	var found bool
 	for _, e := range res.Events {
@@ -65,42 +65,22 @@ func TestWaitReturnsWhenADifferentActorAppendsAnEvent(t *testing.T) {
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress") // active: a note here is waking
 
-	type outcome struct {
-		res WaitResult
-		err error
-	}
-	done := make(chan outcome, 1)
-	go func() {
-		res, err := p.Wait(developer, WaitOptions{Poll: fastPoll})
-		done <- outcome{res, err}
-	}()
-
-	select {
-	case o := <-done:
-		t.Fatalf("wait returned before any event was appended: %+v, %v", o.res, o.err)
-	case <-time.After(30 * time.Millisecond):
-	}
+	w := startWait(t, p, developer, WaitOptions{})
+	w.pass(t) // with nothing appended, the wait goes on
 
 	if err := p.NoteTask(coordinator, task.ID, "go ahead"); err != nil {
 		t.Fatal(err)
 	}
 
-	select {
-	case o := <-done:
-		if o.err != nil {
-			t.Fatal(o.err)
-		}
-		if !o.res.Matched {
-			t.Fatal("wait must match on the coordinator's note")
-		}
-		if len(o.res.Events) != 1 || !strings.Contains(Describe(o.res.Events[0]), "go ahead") {
-			t.Errorf("events = %v", o.res.Events)
-		}
-		if o.res.Last != o.res.Events[0].Seq() {
-			t.Errorf("last = %d, want %d", o.res.Last, o.res.Events[0].Seq())
-		}
-	case <-time.After(2 * time.Second):
-		t.Fatal("wait did not return after a different actor's event")
+	res := w.result(t)
+	if !res.Matched {
+		t.Fatal("wait must match on the coordinator's note")
+	}
+	if len(res.Events) != 1 || !strings.Contains(Describe(res.Events[0]), "go ahead") {
+		t.Errorf("events = %v", res.Events)
+	}
+	if res.Last != res.Events[0].Seq() {
+		t.Errorf("last = %d, want %d", res.Last, res.Events[0].Seq())
 	}
 }
 
@@ -109,47 +89,27 @@ func TestWaitIgnoresTheCallersOwnEventButNotALaterOne(t *testing.T) {
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress") // active: a note here is waking
 
-	type outcome struct {
-		res WaitResult
-		err error
-	}
-	done := make(chan outcome, 1)
-	go func() {
-		res, err := p.Wait(developer, WaitOptions{Poll: fastPoll})
-		done <- outcome{res, err}
-	}()
-	time.Sleep(30 * time.Millisecond)
+	w := startWait(t, p, developer, WaitOptions{})
 
 	// The caller's own event must not end the wait.
 	if err := p.NoteTask(developer, task.ID, "own note"); err != nil {
 		t.Fatal(err)
 	}
-	select {
-	case o := <-done:
-		t.Fatalf("wait ended on the caller's own event: %+v, %v", o.res, o.err)
-	case <-time.After(50 * time.Millisecond):
-	}
+	w.pass(t)
 
 	// A later event from a different actor does end it.
 	if err := p.NoteTask(coordinator, task.ID, "a different actor"); err != nil {
 		t.Fatal(err)
 	}
-	select {
-	case o := <-done:
-		if o.err != nil {
-			t.Fatal(o.err)
-		}
-		if !o.res.Matched {
-			t.Fatal("wait must match on the coordinator's note")
-		}
-		if len(o.res.Events) != 2 {
-			t.Fatalf("events = %v, want both the developer's own note and the coordinator's", o.res.Events)
-		}
-		if !strings.Contains(Describe(o.res.Events[0]), "own note") || !strings.Contains(Describe(o.res.Events[1]), "a different actor") {
-			t.Errorf("events = %v", o.res.Events)
-		}
-	case <-time.After(2 * time.Second):
-		t.Fatal("wait did not return after the coordinator's note")
+	res := w.result(t)
+	if !res.Matched {
+		t.Fatal("wait must match on the coordinator's note")
+	}
+	if len(res.Events) != 2 {
+		t.Fatalf("events = %v, want both the developer's own note and the coordinator's", res.Events)
+	}
+	if !strings.Contains(Describe(res.Events[0]), "own note") || !strings.Contains(Describe(res.Events[1]), "a different actor") {
+		t.Errorf("events = %v", res.Events)
 	}
 }
 
@@ -231,15 +191,10 @@ func TestWaitDuringConcurrentWritesDoesNotFailOnATornLine(t *testing.T) {
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress") // active: the flood of notes below is waking
 
-	type outcome struct {
-		res WaitResult
-		err error
-	}
-	done := make(chan outcome, 1)
-	go func() {
-		res, err := p.Wait(developer, WaitOptions{Poll: time.Millisecond})
-		done <- outcome{res, err}
-	}()
+	// The wait reads before the first write. The settle window stays open until
+	// the test advances the clock, so the wait does not end on the first event
+	// but goes on reading while the writes land.
+	w := startWait(t, p, developer, WaitOptions{Poll: time.Millisecond, Settle: time.Minute})
 
 	// A separate *eventlog.Log value opens the file separately, like a
 	// different process, as in [eventlog.TestConcurrentTransactsStayContiguous].
@@ -263,19 +218,10 @@ func TestWaitDuringConcurrentWritesDoesNotFailOnATornLine(t *testing.T) {
 		})
 	}
 	wg.Wait()
+	w.clock.advance(2 * time.Minute)
 
-	select {
-	case o := <-done:
-		if o.err != nil {
-			if errors.Is(o.err, eventlog.ErrPartialLine) {
-				t.Fatalf("wait failed on a torn line: %v", o.err)
-			}
-			t.Fatal(o.err)
-		}
-		if !o.res.Matched {
-			t.Fatal("wait must match on the coordinator's flood of notes")
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("wait did not return")
+	// A torn line would end the wait with [eventlog.ErrPartialLine].
+	if res := w.result(t); !res.Matched {
+		t.Fatal("wait must match on the coordinator's flood of notes")
 	}
 }

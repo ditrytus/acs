@@ -146,7 +146,10 @@ func TestPollExitCodeOtherThan0Or1IsAnErrorAndChangesNothing(t *testing.T) {
 }
 
 func TestPollTimeLimitIsAnErrorAndChangesNothing(t *testing.T) {
-	p := pollProject(t, "sleep 5", "exit 1")
+	// Both probes outlast the test's own patience, so the result does not
+	// depend on how fast any probe runs. Without a time limit, "merged"
+	// ends its sleep with exit 0, which moves the task.
+	p := pollProject(t, "sleep 120", "sleep 120")
 	p.probeTimeout = 100 * time.Millisecond
 	task := mustCreate(t, p, "work")
 
@@ -155,14 +158,14 @@ func TestPollTimeLimitIsAnErrorAndChangesNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if elapsed := time.Since(start); elapsed > 2*time.Second {
-		t.Errorf("Poll took %v, want it to return soon after the time limit", elapsed)
+	if elapsed := time.Since(start); elapsed > hangLimit {
+		t.Errorf("Poll took %v, want it to stop each probe at the time limit", elapsed)
 	}
 	if len(res.Moved) != 0 {
 		t.Fatalf("Moved = %+v, want none", res.Moved)
 	}
-	if len(res.Errors) != 1 || !strings.Contains(res.Errors[0].Error(), "timed out") {
-		t.Fatalf("Errors = %v", res.Errors)
+	if len(res.Errors) != 2 || !strings.Contains(res.Errors[0].Error(), "timed out") || !strings.Contains(res.Errors[1].Error(), "timed out") {
+		t.Fatalf("Errors = %v, want one time limit for each probe", res.Errors)
 	}
 	s, err := p.State()
 	if err != nil {
@@ -327,34 +330,63 @@ func TestPollTwoPassesMakeOneMove(t *testing.T) {
 	}
 }
 
+// waitForFile returns after the file at path exists.
+func waitForFile(t *testing.T, path string) {
+	t.Helper()
+	deadline := time.Now().Add(hangLimit)
+	for {
+		if _, err := os.Stat(path); err == nil {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%s did not appear", path)
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
 // TestPollRefusesWhenTheStatusChangesWhileTheProbeRuns moves the task away
-// from "review" and back again while the probe sleeps, so the task is back
+// from "review" and back again while the test holds the probe open, so the task is back
 // in the very status the probe was asked about, but with a different
 // SinceSeq. A move that trusted the probe's answer without checking this
 // would apply stale evidence to an unrelated visit to "review".
 func TestPollRefusesWhenTheStatusChangesWhileTheProbeRuns(t *testing.T) {
-	p := pollProject(t, "sleep 0.3; echo late; exit 0", "exit 1")
+	// The probe makes "started", then runs until the test makes "release".
+	// A probe runs in the project root.
+	p := pollProject(t, "touch started; while [ ! -e release ]; do sleep 0.01; done; echo late; exit 0", "exit 1")
 	task := mustCreate(t, p, "work")
+	release := filepath.Join(p.Root, "release")
 
-	pollDone := make(chan PollResult, 1)
+	var res PollResult
+	var pollErr error
+	pollEnded := make(chan struct{})
+	// Releases the probe on every path out of the test, and waits for the
+	// poll, so that neither outlives the project.
+	t.Cleanup(func() {
+		_ = os.WriteFile(release, nil, 0o644)
+		<-pollEnded
+	})
 	go func() {
-		res, err := p.Poll()
-		if err != nil {
-			t.Error(err)
-		}
-		pollDone <- res
+		defer close(pollEnded)
+		res, pollErr = p.Poll()
 	}()
-	time.Sleep(50 * time.Millisecond)
+	waitForFile(t, filepath.Join(p.Root, "started"))
 	// Simulate the "reviewed" trigger firing and the task coming back, the
 	// same two moves a poll pass would make, while the "merged" probe above
-	// still sleeps on its own, earlier pass.
+	// still runs on its own, earlier pass.
 	sys := Actor{Name: profile.ActorSystem}
 	if _, err := p.MoveTask(sys, Move{ID: task.ID, To: "back", Transition: "review-to-back-on-reviewed"}); err != nil {
 		t.Fatal(err)
 	}
 	mustMove(t, p, coordinator, task.ID, "review")
+	if err := os.WriteFile(release, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
 
-	res := <-pollDone
+	<-pollEnded
+	if pollErr != nil {
+		t.Fatal(pollErr)
+	}
 	if len(res.Moved) != 0 {
 		t.Fatalf("Moved = %+v, want none: the task left and returned to review while the probe ran", res.Moved)
 	}
