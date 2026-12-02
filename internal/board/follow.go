@@ -69,9 +69,10 @@ func (f *Follower) Next() (*State, error) {
 // shares the other tasks with s.
 func (p *Project) advance(s *State, added []eventlog.Event) (*State, error) {
 	n := &State{
-		Tasks:  maps.Clone(s.Tasks),
-		Order:  slices.Clone(s.Order),
-		Events: s.Events[:len(s.Events):len(s.Events)],
+		Tasks:        maps.Clone(s.Tasks),
+		Order:        slices.Clone(s.Order),
+		Events:       s.Events[:len(s.Events):len(s.Events)],
+		projectHooks: s.projectHooks.clone(),
 	}
 	copied := map[string]bool{}
 	for _, e := range added {
@@ -116,6 +117,7 @@ func (t *Task) clone() *Task {
 	c.Approvals = maps.Clone(t.Approvals)
 	c.Sessions = slices.Clone(t.Sessions)
 	c.Events = t.Events[:len(t.Events):len(t.Events)]
+	c.hooks = t.hooks.clone()
 	if t.Assumptions != nil {
 		c.Assumptions = make([]*Assumption, len(t.Assumptions))
 		for i, a := range t.Assumptions {
@@ -132,4 +134,18 @@ func (t *Task) clone() *Task {
 		c.Deferred = &d
 	}
 	return &c
+}
+
+// clone returns a copy of f that [hookFold.apply] can change without a change
+// to f.
+func (f *hookFold) clone() hookFold {
+	c := hookFold{order: slices.Clone(f.order)}
+	if f.byKey != nil {
+		c.byKey = make(map[hookKey]*hookSession, len(f.byKey))
+		for k, hs := range f.byKey {
+			cp := *hs
+			c.byKey[k] = &cp
+		}
+	}
+	return c
 }

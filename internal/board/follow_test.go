@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/ditrytus/acs/internal/eventlog"
+	"github.com/ditrytus/acs/internal/harness"
 )
 
 // scenarioLog writes events of many types to p: tasks created, moved, noted,
@@ -49,9 +50,33 @@ func scenarioLog(t *testing.T, p *Project) {
 	if err := p.WithdrawAssumption(human, "", first.ID, open[1].Seq, "no longer holds"); err != nil {
 		t.Fatal(err)
 	}
+	// Hook events of a session on a task and of a session with no task, each
+	// twice, so that a later one changes what an earlier one recorded.
+	for _, task := range []string{first.ID, ""} {
+		for _, kind := range []harness.HookKind{harness.HookSessionStart, harness.HookTurnStart, harness.HookWaiting} {
+			if err := p.RecordHook(developer, task, kind, harness.HookData{SessionID: "s-dev", Prompt: "go"}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
 	mustCreate(t, p, "third")
 	if err := p.NoteTask(human, second.ID, "after all"); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A new field of State or Task needs a decision: [Project.advance] and
+// [Task.clone] copy every field that [State.apply] changes in place.
+func TestEveryFieldOfTheStateIsKnownToTheCopy(t *testing.T) {
+	t.Parallel()
+	want := map[reflect.Type]int{
+		reflect.TypeOf(State{}): 4,
+		reflect.TypeOf(Task{}):  37,
+	}
+	for typ, n := range want {
+		if typ.NumField() != n {
+			t.Errorf("%s has %d fields, want %d: copy the new field in follow.go if apply changes it, then change this number", typ.Name(), typ.NumField(), n)
+		}
 	}
 }
 
