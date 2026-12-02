@@ -46,10 +46,12 @@ func SessionRecordsDir(root string) string {
 //
 // LastActivity and LastTool are the session's heartbeat: the time of the
 // session's last tool use, and the name of that tool ([Project.RecordToolUse]).
-// RunningCalls holds one mark for each tool call that started and reported no
-// end ([Project.RecordToolStart]); RunningTool and RunningSince repeat the call
-// that has run longest. A file with RunningTool and no RunningCalls has one mark ([SessionRecord.calls] reads it). They share the file because it is the one
-// per-session file under [SessionRecordDir]; the log never holds them.
+// RunningCalls lists the tool calls that started and reported no end
+// ([Project.RecordToolStart]). RunningTool and RunningSince repeat the call
+// that has run longest. A file with RunningTool and no RunningCalls lists one
+// call ([SessionRecord.calls]). The heartbeat fields share the file because it
+// is the one per-session file under [SessionRecordDir]; the log never holds
+// them.
 type SessionRecord struct {
 	Agent        string        `json:"agent"`
 	Board        string        `json:"board"`
@@ -94,7 +96,8 @@ func (r *SessionRecord) setCalls(calls []RunningCall) {
 
 // endCall removes from r the call that a tool end reports: the call with id.
 // When id is empty, it removes the oldest call of tool. When no call has id, it
-// removes the oldest call of tool that has no ID, a file with one mark and no call list.
+// removes the oldest call of tool that has no ID: the call that a file with one
+// mark and no call list gives.
 func (r *SessionRecord) endCall(id, tool string) {
 	calls := slices.Clone(r.calls())
 	at := -1

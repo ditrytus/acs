@@ -94,10 +94,12 @@ func (p *Project) Waits(t *Task) bool {
 // The view is then "started", since the time of the tool use. A closed session
 // stays closed.
 //
-// A running call counts only when it started after the state that the log
-// gives the view, not after a tool use of the heartbeat, because
-// a tool that the human interrupts or does not permit reports no end. The view
-// names the call that has run longest. A call makes a stopped view "started",
+// A running call counts only when it started after the view's state in the log
+// (the time of the latest hook event of the session). A tool use in the
+// heartbeat file does not move that time for this rule, so it ends no other
+// call. A tool that the human interrupts or does not permit reports no end, and
+// the next hook event ends its call. The view names the call that has run
+// longest. A call makes a stopped view "started",
 // but it does not end a wait.
 func (p *Project) applyHeartbeats(views []SessionView) {
 	for i := range views {
