@@ -102,3 +102,21 @@ Feature: the human acts on a task from its row in the new dashboard
     And the new dashboard is open with a clock that a step can move
     When the human presses the window button on the row of "First"
     Then the page shows the refusal "no such window" for a time and then does no more work
+
+  @clipboard
+  Scenario: the menu copies the id of the task
+    Given a task "First" in proposed
+    And the new dashboard is open
+    When the human opens the menu of the row of "First"
+    And the human chooses "Copy the id"
+    Then the clipboard holds the id of "First"
+    And the page says that it copied the id of "First"
+
+  Scenario: a refused clipboard says that the copy failed
+    Given a task "First" in proposed
+    And the new dashboard is open
+    And the browser refuses the clipboard
+    When the human opens the menu of the row of "First"
+    And the human chooses "Copy the id"
+    Then the page says that the copy of the id of "First" failed
+    And no menu is open

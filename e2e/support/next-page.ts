@@ -473,6 +473,30 @@ export class NextPage extends LivePage {
     await this.pressAction(taskId, '[data-act="more"]');
   }
 
+  async chooseInMenu(label: string): Promise<void> {
+    await this.page.locator('.act-menu').getByRole('menuitem', { name: label, exact: true }).click();
+  }
+
+  async expectNoMenu(): Promise<void> {
+    await expect(this.page.locator('.act-menu')).toHaveCount(0);
+  }
+
+  // refuseClipboard makes each later write to the clipboard of the open page
+  // fail, as a browser does when it does not allow the page to write.
+  async refuseClipboard(): Promise<void> {
+    await this.page.evaluate(() => {
+      navigator.clipboard.writeText = () => Promise.reject(new DOMException('Write permission denied.', 'NotAllowedError'));
+    });
+  }
+
+  async expectClipboard(text: string): Promise<void> {
+    await expect.poll(() => this.page.evaluate(() => navigator.clipboard.readText())).toBe(text);
+  }
+
+  async expectNotice(text: string): Promise<void> {
+    await expect(this.page.locator('.act-notice')).toHaveText(text);
+  }
+
   async typeInBox(text: string): Promise<void> {
     await this.box.locator('textarea').fill(text);
   }
