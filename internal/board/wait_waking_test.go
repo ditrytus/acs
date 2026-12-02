@@ -299,6 +299,49 @@ func TestSessionStoppedInsideTheSettleWindowReclassifiesQuiet(t *testing.T) {
 	}
 }
 
+// TestWaitStaysAsleepWhenTheEventThatArmedItsWindowTurnsQuiet covers the
+// branch of [Project.Wait] that un-arms the settle window. A note on a task
+// in an active status wakes the watcher and arms the window. The watcher's
+// own move then takes the task to a frozen status, where the note is quiet,
+// and the move is quiet because the watcher made it. At the end of the
+// window nothing wakes the watcher, so the wait returns nothing. A later
+// event that wakes the watcher starts a window of its own: the wait does not
+// return at once, but only after that window.
+//
+// A stop cannot do this. A hand-over that makes a stop quiet is by the same
+// actor as the stop, so for any watcher that is not that actor it wakes the
+// watcher by itself, and for that actor the stop is quiet from the start.
+func TestWaitStaysAsleepWhenTheEventThatArmedItsWindowTurnsQuiet(t *testing.T) {
+	t.Parallel()
+	p := personal(t)
+	task := mustCreate(t, p, "work")
+	mustMove(t, p, coordinator, task.ID, "in-progress")
+	after := lastSeqNow(t, p)
+
+	w := startWait(t, p, coordinator, WaitOptions{After: after, AfterSet: true, Settle: time.Minute})
+	if err := p.NoteTask(human, task.ID, "a note that wakes"); err != nil {
+		t.Fatal(err)
+	}
+	w.pass(t) // the note arms the window
+	mustMove(t, p, coordinator, task.ID, "blocked")
+	w.pass(t)
+	w.clock.advance(2 * time.Minute) // the window ends
+	w.pass(t)                        // fails the test if the wait ended on the quiet tail
+
+	mustMove(t, p, human, task.ID, "in-progress") // wakes the watcher
+	w.pass(t)                                     // fails the test if the wait ended on the stale deadline
+
+	w.clock.advance(2 * time.Minute) // the window of the move ends
+	res := w.result(t)
+	if !res.Matched {
+		t.Fatal("matched = false, want true: the move of the human wakes the watcher")
+	}
+	last := res.Events[len(res.Events)-1]
+	if last.ShortType() != TypeTaskMoved || last.Actor != human.Name {
+		t.Errorf("last event = %s by %s, want the task.moved by the human", last.ShortType(), last.Actor)
+	}
+}
+
 // stepClock is a fake [time.Time] source for the settle and quiet-backlog
 // tests: each call to now advances by step, whatever real time elapses
 // between calls, and advance moves it by hand. With step 0, a settle window

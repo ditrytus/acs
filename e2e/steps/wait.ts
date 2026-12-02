@@ -10,6 +10,7 @@ const settle = '15s';
 // A wait reads the log every 2 seconds, so after this pause a wait that runs
 // has read the stop.
 const longerThanOneRead = 3000;
+const longerThanSettle = 20000;
 
 interface RunningWait {
   outcome: Promise<CliOutcome>;
@@ -74,4 +75,34 @@ Then('the wait does not end with an error', async ({ world }) => {
 Then('the wait reports the new task', async ({ world }) => {
   const { stdout } = await waits.get(world)!.outcome;
   expect(stdout).toContain(`created **${world.current}**`);
+});
+
+When('the human notes {string}', async ({ world }, title: string) => {
+  await world.project.acs('note', world.tasks.get(title)!, 'A note that wakes.');
+  await new Promise((resolve) => setTimeout(resolve, longerThanOneRead));
+});
+
+When('the coordinator blocks {string} inside the settle time', async ({ world }, title: string) => {
+  const id = world.tasks.get(title)!;
+  await world.project.acsAs('coordinator', id, 'move', id, 'blocked');
+});
+
+When('the settle time ends', async () => {
+  await new Promise((resolve) => setTimeout(resolve, longerThanSettle));
+});
+
+When('the human unblocks {string}', async ({ world }, title: string) => {
+  const id = world.tasks.get(title)!;
+  await world.project.acs('move', id, 'in-development');
+  await new Promise((resolve) => setTimeout(resolve, longerThanOneRead));
+});
+
+Then('the wait has not ended', async ({ world }) => {
+  expect(waits.get(world)!.ended, 'the wait ended').toBe(false);
+});
+
+Then('the wait ends on the unblock after its own settle time', async ({ world }) => {
+  const { code, stdout } = await waits.get(world)!.outcome;
+  expect(code).toBe(0);
+  expect(stdout).toContain(`human moved **${world.current}** blocked → in-development`);
 });
