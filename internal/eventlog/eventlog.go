@@ -138,22 +138,34 @@ func (l *Log) ReadAll() ([]Event, error) {
 func (l *Log) EventsRead() int64 { return l.sinceRead.Load() }
 
 // A Cursor marks the end of the events that a reader has read: the byte
-// where the next event starts, the number of events before it, and the last
-// line that was read. The zero Cursor is the start of the log.
+// where the next event starts, the physical line and the number of events
+// before it, the last line that was read, and the identity, size and
+// modification time of the file when it was read. The zero Cursor is the
+// start of the log.
 type Cursor struct {
-	offset int64
-	count  int
-	last   []byte
+	offset   int64
+	lines    int
+	count    int
+	last     []byte
+	device   uint64
+	inode    uint64
+	size     int64
+	modified int64
 }
 
 // Count returns the number of events before the cursor.
 func (c Cursor) Count() int { return c.count }
 
 // ReadSince returns the events that follow c, and the cursor after them. It
-// holds a shared lock while it reads. ok is false when the file does not
-// continue what c read: it is shorter than c, or the last line before c is
-// not the line that c holds. The log only grows, so that means a repair or a
-// replaced file; the caller reads the whole log again with the zero Cursor.
+// holds a shared lock while it reads.
+//
+// ok is false when the file is not a log that only grew since c: it is a
+// different file, it is shorter than c, it changed in modification time with
+// no change in size (an edit in place), or the last line before c is not the
+// line that c holds. The caller then reads the whole log again with the zero
+// Cursor. An edit in place that grows the file and keeps the last line read
+// is not seen: the log is append-only, and a hand edit of an older line is
+// seen only if the size stays the same.
 func (l *Log) ReadSince(c Cursor) (events []Event, next Cursor, ok bool, err error) {
 	f, err := l.open()
 	if err != nil {
@@ -164,14 +176,21 @@ func (l *Log) ReadSince(c Cursor) (events []Event, next Cursor, ok bool, err err
 		return nil, Cursor{}, false, fmt.Errorf("lock %s: %w", l.path, err)
 	}
 	defer func() { _ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN) }()
+	info, err := f.Stat()
+	if err != nil {
+		return nil, Cursor{}, false, err
+	}
+	stamp := c
+	stamp.size, stamp.modified = info.Size(), info.ModTime().UnixNano()
+	if st, isStat := info.Sys().(*syscall.Stat_t); isStat {
+		stamp.device, stamp.inode = uint64(st.Dev), st.Ino //nolint:unconvert // the type of Dev differs by platform
+	}
 	if c.offset > 0 {
-		info, err := f.Stat()
-		if err != nil {
-			return nil, Cursor{}, false, err
-		}
-		if info.Size() < c.offset {
+		if stamp.device != c.device || stamp.inode != c.inode ||
+			stamp.size == c.size && stamp.modified != c.modified {
 			return nil, Cursor{}, false, nil
 		}
+		// A file that is shorter than c fails this read.
 		before := make([]byte, len(c.last))
 		if _, err := f.ReadAt(before, c.offset-int64(len(c.last))); err != nil || !bytes.Equal(before, c.last) {
 			return nil, Cursor{}, false, nil
@@ -183,14 +202,14 @@ func (l *Log) ReadSince(c Cursor) (events []Event, next Cursor, ok bool, err err
 	if c.offset == 0 {
 		decodes.Add(1)
 	}
-	events, end, last, err := decodeFrom(f, c.count)
+	events, end, lines, last, err := decodeFrom(f, c.count, c.lines)
 	if err != nil {
 		return nil, Cursor{}, false, err
 	}
 	l.sinceRead.Add(int64(len(events)))
-	next = c
+	next = stamp
 	if len(events) > 0 {
-		next = Cursor{offset: c.offset + end, count: c.count + len(events), last: last}
+		next.offset, next.lines, next.count, next.last = c.offset+end, lines, c.count+len(events), last
 	}
 	return events, next, true, nil
 }
@@ -530,8 +549,9 @@ func FormatSeq(n int) string {
 // A writer that stopped during a write can cause it.
 var ErrPartialLine = errors.New("the log ends in a partial line")
 
-// decodes counts the calls of decode. It belongs to the process and not to
-// one [Log], because one command can open the same log more than one time.
+// decodes counts the reads of the whole log. It belongs to the process and
+// not to one [Log], because one command can open the same log more than one
+// time.
 var decodes atomic.Int64
 
 // Decodes returns the number of times that this process decoded a whole log.
@@ -540,39 +560,40 @@ func Decodes() int64 { return decodes.Load() }
 
 func decode(r io.Reader) ([]Event, error) {
 	decodes.Add(1)
-	events, _, _, err := decodeFrom(r, 0)
+	events, _, _, _, err := decodeFrom(r, 0, 0)
 	return events, err
 }
 
 // decodeFrom decodes the events of r, which starts after the first have
-// events of the log, so the sequence of its first event is have+1. It returns
-// the events, the number of bytes of r up to the end of the last event, and
-// the bytes of that last line.
-func decodeFrom(r io.Reader, have int) (events []Event, end int64, last []byte, err error) {
+// events and the first lines physical lines of the log, so the sequence of its
+// first event is have+1. It returns the events, the number of bytes of r up to
+// the end of the last event, the physical line number of that last event, and
+// the bytes of its line.
+func decodeFrom(r io.Reader, have, lines int) (events []Event, end int64, endLine int, last []byte, err error) {
 	br := bufio.NewReader(r)
 	var read int64
-	for n := 1; ; n++ {
+	for n := lines + 1; ; n++ {
 		line, rerr := br.ReadBytes('\n')
 		if len(line) > 0 && line[len(line)-1] != '\n' {
-			return nil, 0, nil, fmt.Errorf("line %d: %w", have+n, ErrPartialLine)
+			return nil, 0, 0, nil, fmt.Errorf("line %d: %w", n, ErrPartialLine)
 		}
 		read += int64(len(line))
 		if len(bytes.TrimSpace(line)) > 0 {
 			var e Event
 			if uerr := json.Unmarshal(line, &e); uerr != nil {
-				return nil, 0, nil, fmt.Errorf("line %d: %w", have+n, uerr)
+				return nil, 0, 0, nil, fmt.Errorf("line %d: %w", n, uerr)
 			}
 			if e.Sequence != FormatSeq(have+len(events)+1) {
-				return nil, 0, nil, fmt.Errorf("line %d: sequence %q, expected %q: the log is not contiguous", have+n, e.Sequence, FormatSeq(have+len(events)+1))
+				return nil, 0, 0, nil, fmt.Errorf("line %d: sequence %q, expected %q: the log is not contiguous", n, e.Sequence, FormatSeq(have+len(events)+1))
 			}
 			events = append(events, e)
-			end, last = read, line
+			end, endLine, last = read, n, line
 		}
 		if rerr == io.EOF {
-			return events, end, last, nil
+			return events, end, endLine, last, nil
 		}
 		if rerr != nil {
-			return nil, 0, nil, rerr
+			return nil, 0, 0, nil, rerr
 		}
 	}
 }

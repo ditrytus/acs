@@ -32,7 +32,3 @@ When('a partial line is written at the end of the log, and the log is repaired',
   await world.project.appendToLog('{"specversion":"1.0","id":"cut');
   await world.project.acs('repair');
 });
-
-When('a note {string} is added to {string}', async ({ world }, note: string, title: string) => {
-  await world.project.acs('note', world.tasks.get(title)!, note);
-});

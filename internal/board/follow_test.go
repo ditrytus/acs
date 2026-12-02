@@ -4,7 +4,9 @@ import (
 	"os"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/ditrytus/acs/internal/eventlog"
 )
@@ -165,7 +167,7 @@ func TestFollowerReadsOneEventForAChangeOfOneEvent(t *testing.T) {
 	}
 }
 
-func TestFollowerReadsTheWholeLogAfterARepair(t *testing.T) {
+func TestFollowerContinuesAfterARepairOfALineItNeverRead(t *testing.T) {
 	t.Parallel()
 	p := followProject(t)
 	scenarioLog(t, p)
@@ -173,25 +175,20 @@ func TestFollowerReadsTheWholeLogAfterARepair(t *testing.T) {
 	if _, err := f.Next(); err != nil {
 		t.Fatal(err)
 	}
-	// A partial line, and then a repair that removes it, while the follower
-	// read nothing in between: the log is the one that the follower read.
-	file, err := os.OpenFile(p.Log.Path(), os.O_APPEND|os.O_WRONLY, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := file.WriteString(`{"specversion":"1.0","id":"x"`); err != nil {
-		t.Fatal(err)
-	}
-	file.Close()
+	appendRaw(t, p, `{"specversion":"1.0","id":"x"`)
 	if _, err := p.Log.Repair(); err != nil {
 		t.Fatal(err)
 	}
 	if err := p.NoteTask(human, "T-1", "after the repair"); err != nil {
 		t.Fatal(err)
 	}
+	before := p.Log.EventsRead()
 	got, err := f.Next()
 	if err != nil {
 		t.Fatal(err)
+	}
+	if read := p.Log.EventsRead() - before; read != 1 {
+		t.Errorf("the read after the repair decoded %d events, want 1", read)
 	}
 	want, err := p.State()
 	if err != nil {
@@ -200,22 +197,40 @@ func TestFollowerReadsTheWholeLogAfterARepair(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Error("the followed state differs from a fold from the start")
 	}
+}
 
-	// A log that a repair made shorter than what the follower read.
-	data, _ := os.ReadFile(p.Log.Path())
-	lines := logLines(data)
-	if err := os.WriteFile(p.Log.Path(), []byte(joinLogLines(lines[:len(lines)-3])), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	got, err = f.Next()
+func TestFollowerReadsTheWholeLogWhenTheLogGotShorter(t *testing.T) {
+	t.Parallel()
+	p := followProject(t)
+	scenarioLog(t, p)
+	f := p.Follow()
+	read, err := f.Next()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want, err = p.State(); err != nil || !reflect.DeepEqual(got, want) {
-		t.Errorf("after the log got shorter, the followed state differs from a fold from the start (err %v)", err)
+	data, err := os.ReadFile(p.Log.Path())
+	if err != nil {
+		t.Fatal(err)
 	}
-	if len(got.Events) != len(lines)-3 {
-		t.Errorf("events = %d, want %d", len(got.Events), len(lines)-3)
+	lines := logLines(data)
+	kept := len(lines) - 3
+	if err := os.WriteFile(p.Log.Path(), []byte(strings.Join(lines[:kept], "")), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	before := p.Log.EventsRead()
+	got, err := f.Next()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := p.Log.EventsRead() - before; n != int64(kept) {
+		t.Errorf("the read of a shorter log decoded %d events, want all %d", n, kept)
+	}
+	want, err := p.State()
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("the followed state differs from a fold from the start (err %v)", err)
+	}
+	if len(got.Events) != kept || len(read.Events) != len(lines) {
+		t.Errorf("events = %d (was %d), want %d", len(got.Events), len(read.Events), kept)
 	}
 }
 
@@ -228,34 +243,20 @@ func TestFollowerKeepsItsStateOnAnError(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	appendRaw(t, p, `{"specversion":"1.0","id":"bad","source":"s","type":"`+eventlog.TypePrefix+`task.noted","subject":"T-404","time":"2026-01-01T00:00:00Z","sequence":"`+eventlog.FormatSeq(len(good.Events)+1)+`","data":{"text":"x"}}`+"\n")
-	if _, err := f.Next(); err == nil {
-		t.Fatal("a note on a task that does not exist did not fail")
-	}
-	again, err := f.Next()
-	if err == nil {
-		t.Fatalf("the second read gave %d events and no error", len(again.Events))
+	mustRawEvent(t, p, human, time.Now(), "task.noted", "T-404", map[string]string{"text": "x"})
+	for i := 0; i < 2; i++ {
+		if _, err := f.Next(); err == nil {
+			t.Fatalf("read %d of a note on a task that does not exist did not fail", i+1)
+		}
+		if f.state != good || f.cursor.Count() != len(good.Events) {
+			t.Fatalf("after the failed read %d the follower did not keep its state and cursor", i+1)
+		}
 	}
 }
 
 func logLines(data []byte) []string {
-	var out []string
-	start := 0
-	for i, b := range data {
-		if b == '\n' {
-			out = append(out, string(data[start:i+1]))
-			start = i + 1
-		}
-	}
-	return out
-}
-
-func joinLogLines(lines []string) string {
-	var out []byte
-	for _, l := range lines {
-		out = append(out, l...)
-	}
-	return string(out)
+	lines := strings.SplitAfter(string(data), "\n")
+	return lines[:len(lines)-1]
 }
 
 func appendRaw(t *testing.T, p *Project, line string) {

@@ -63,10 +63,10 @@ func (f *Follower) Next() (*State, error) {
 	return s, nil
 }
 
-// advance returns the state that s becomes once added, the events that follow
-// the ones of s, are applied to it, with the same checks as [Project.fold].
-// It does not change s: it copies each task that an event names before it
-// applies the event, and shares the other tasks with s.
+// advance applies added, the events after those of s, to a copy of s and
+// returns the copy, with the same checks as [Project.fold]. It does not change
+// s: it copies each task that an event names before it applies the event, and
+// shares the other tasks with s.
 func (p *Project) advance(s *State, added []eventlog.Event) (*State, error) {
 	n := &State{
 		Tasks:  maps.Clone(s.Tasks),

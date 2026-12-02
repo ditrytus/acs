@@ -1,9 +1,11 @@
 package eventlog
 
 import (
+	"bytes"
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"syscall"
 	"testing"
@@ -313,11 +315,7 @@ func TestLineNumberOfAnAbsentSequenceIsAnError(t *testing.T) {
 func appendEvents(t *testing.T, l *Log, n int) {
 	t.Helper()
 	for i := 0; i < n; i++ {
-		if _, err := l.Transact(func([]Event) ([]Event, error) {
-			return []Event{mustNew(t, "task.noted", "T-1")}, nil
-		}); err != nil {
-			t.Fatal(err)
-		}
+		appendOne(t, l)
 	}
 }
 
@@ -381,4 +379,71 @@ func TestReadSinceRefusesALogThatDoesNotContinueTheCursor(t *testing.T) {
 			t.Errorf("ok %v, err %v, want not ok and no error", ok, err)
 		}
 	})
+}
+
+func TestReadSinceRefusesAnEditInPlaceAndAReplacedFile(t *testing.T) {
+	l := newLog(t)
+	appendEvents(t, l, 3)
+	_, cur, _, err := l.ReadSince(Cursor{})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Run("an earlier line edited with the same size", func(t *testing.T) {
+		data, _ := os.ReadFile(l.Path())
+		edited := bytes.Replace(data, []byte(`"id":"`), []byte(`"ID":"`), 1)
+		if err := os.WriteFile(l.Path(), edited, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		later := time.Now().Add(time.Minute)
+		if err := os.Chtimes(l.Path(), later, later); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, ok, err := l.ReadSince(cur); ok || err != nil {
+			t.Errorf("ok %v, err %v, want not ok and no error", ok, err)
+		}
+		if err := os.WriteFile(l.Path(), data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	})
+
+	t.Run("a file with the same content in its place", func(t *testing.T) {
+		data, _ := os.ReadFile(l.Path())
+		other := l.Path() + ".new"
+		if err := os.WriteFile(other, data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(other, l.Path()); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, ok, err := l.ReadSince(cur); ok || err != nil {
+			t.Errorf("ok %v, err %v, want not ok and no error", ok, err)
+		}
+	})
+}
+
+func TestReadSinceNamesThePhysicalLineOfAnError(t *testing.T) {
+	l := newLog(t)
+	appendOne(t, l)
+	data, _ := os.ReadFile(l.Path())
+	if err := os.WriteFile(l.Path(), append([]byte("\n\n"), data...), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// Event 1 is on line 3 now.
+	_, cur, ok, err := l.ReadSince(Cursor{})
+	if err != nil || !ok || cur.Count() != 1 {
+		t.Fatalf("ok %v, err %v, count %d", ok, err, cur.Count())
+	}
+	f, err := os.OpenFile(l.Path(), os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.WriteString("not json\n"); err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+	_, _, _, err = l.ReadSince(cur)
+	if err == nil || !strings.Contains(err.Error(), "line 4:") {
+		t.Errorf("error = %v, want one that names line 4", err)
+	}
 }
