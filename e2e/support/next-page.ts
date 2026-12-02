@@ -271,6 +271,29 @@ export class NextPage extends LivePage {
     await expect(this.row(taskId).locator('.chip.need')).toHaveText(labels);
   }
 
+  async resizeTo(width: number): Promise<void> {
+    await this.page.setViewportSize({ width, height: 800 });
+  }
+
+  // expectNoteReadable checks that the note keeps room on the screen: its text
+  // is there and its box is wider than a few letters.
+  async expectNoteReadable(taskId: string, text: string): Promise<void> {
+    const note = this.row(taskId).locator('.note');
+    await expect(note).toHaveText(text);
+    const width = await note.evaluate((n) => n.getBoundingClientRect().width);
+    expect(width).toBeGreaterThanOrEqual(60);
+  }
+
+  async expectPermissionChipCut(taskId: string): Promise<void> {
+    const chip = this.row(taskId).locator('.chip.need').last();
+    const cut = await chip.evaluate((c) => getComputedStyle(c).textOverflow === 'ellipsis' && c.scrollWidth > c.clientWidth);
+    expect(cut).toBe(true);
+  }
+
+  async expectPermissionTooltip(taskId: string, tool: string): Promise<void> {
+    await expect(this.row(taskId).locator('.chip.need').last()).toHaveAttribute('title', new RegExp(tool));
+  }
+
   async expectNoNeed(taskId: string): Promise<void> {
     await expect(this.row(taskId).locator('.chip.need')).toHaveCount(0);
     await expect(this.row(taskId)).toHaveCSS('border-left-color', 'rgba(0, 0, 0, 0)');

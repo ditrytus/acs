@@ -22,7 +22,7 @@ export function needsOf(task, now) {
   const waiting = (task.sessions || []).filter((s) => !OVER.has(s.state) && sessionKind(s, now) === "waiting");
   if (waiting.length) {
     const said = waiting.find((s) => s.waits) || waiting[0];
-    needs.push(need("permission", said.waits || "permission", `${said.agent} ${MARKS.waiting.title}`));
+    needs.push(need("permission", said.waits || "permission", `${said.agent} ${MARKS.waiting.title}${said.waits ? `: ${said.waits}` : ""}`));
   }
   return needs;
 }
