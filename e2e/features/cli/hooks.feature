@@ -13,5 +13,5 @@ Feature: what the pre-push hook runs
     And no end-to-end scenario ran
 
   Scenario: a unit test package that runs too long fails by its own limit
-    Given the make target of the unit tests
-    Then it gives each package a time limit of two minutes
+    Given the make targets of the unit tests
+    Then they give each package a time limit of two minutes
