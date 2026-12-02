@@ -60,3 +60,13 @@ Then('its output names that file', async ({ world }) => {
 Then('no end-to-end scenario ran', async ({ world }) => {
   expect(world.noted.get('hook output')).not.toContain('playwright');
 });
+
+Given('the make target of the unit tests', async ({ world }) => {
+  // A dry run prints the commands of the target without running them.
+  const { stdout } = await execFileAsync('make', ['--dry-run', 'test-unit'], { cwd: repoRoot });
+  world.noted.set('unit-test commands', stdout);
+});
+
+Then('it gives each package a time limit of two minutes', async ({ world }) => {
+  expect(world.noted.get('unit-test commands')).toMatch(/go test .*-timeout[ =]2m\b/);
+});
