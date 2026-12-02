@@ -26,17 +26,20 @@ export const projectEmoji = '🧭';
 // The statuses a scenario can ask for, each with the moves that lead there
 // from the initial status of the delivery workflow. A move names the status
 // it ends in.
+// "development" is how a scenario names in-development.
 const pathTo: Record<string, string[]> = {
   draft: [],
+  development: ['new', 'in-development'],
   new: ['new'],
   proposed: ['proposed'],
   'in-development': ['new', 'in-development'],
   review: ['new', 'in-development', 'review'],
   'in-review': ['new', 'in-development', 'in-review'],
-  'human-review': ['new', 'in-development', 'in-review', 'human-review'],
+  'human-review': ['new', 'in-development', 'human-review'],
   done: ['new', 'in-development', 'review', 'done'],
   parked: ['parked'],
   dropped: ['dropped'],
+  blocked: ['new', 'in-development', 'blocked'],
 };
 
 export interface TaskOptions {
@@ -262,6 +265,17 @@ export class Project {
       release,
       `${release}\n      propose:    {from: draft, to: proposed, restrict: human}\n      accept-proposal: {from: proposed, to: new, restrict: human}\n      send-back-proposal: {from: proposed, to: draft, restrict: human}`,
     );
+  }
+
+  // addHumanReviewStatus gives the delivery workflow the status human-review,
+  // which the human owns, with a move from in-development to it. A profile
+  // that has the status stays as it is.
+  async addHumanReviewStatus(): Promise<void> {
+    if ((await readFile(join(this.dir, 'profile.yaml'), 'utf8')).includes('human-review:')) return;
+    const parked = 'parked:            {category: frozen, owner: human}';
+    await this.replaceInProfile(parked, `${parked}\n      human-review:      {category: active, owner: human}`);
+    const block = 'block:      {from: in-development, to: blocked, restrict: [coordinator, human]}';
+    await this.replaceInProfile(block, `${block}\n      present:    {from: in-development, to: human-review, restrict: human}`);
   }
 
   // validateHandOver makes the hand-over of the delivery workflow validate

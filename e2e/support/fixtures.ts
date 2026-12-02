@@ -126,6 +126,7 @@ export async function useProposed(world: World): Promise<void> {
 // With no type, the task has the type that the project gives by default.
 export async function createTaskIn(world: World, title: string, status: string, type?: string): Promise<void> {
   if (status === 'proposed') await useProposed(world);
+  if (status === 'human-review') await world.project.addHumanReviewStatus();
   const id = await world.project.createTask(title, { type });
   await world.project.moveToStatus(id, status);
   world.remember(title, id);

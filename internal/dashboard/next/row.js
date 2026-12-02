@@ -31,7 +31,9 @@ export function formatAge(ms) {
 const lastSign = (s) =>
   Math.max(...[s.last_activity, s.in_tool_since, s.state_since, s.started].map((time) => Date.parse(time) || 0));
 
-function kindOf(s, now) {
+// sessionKind returns the kind of a session that is not over, at the time now:
+// a key of [MARKS].
+export function sessionKind(s, now) {
   if (s.process_gone) return "gone";
   if (s.state === "waiting") return "waiting";
   if (s.state === "started") return s.in_tool || now - lastSign(s) < WORKING_WITHIN ? "working" : "unknown";
@@ -42,7 +44,7 @@ const liveSessions = (task) => (task.sessions || []).filter((s) => !OVER.has(s.s
 
 // sessionKinds returns the kind of each session of task that is not over, at
 // the time now: a key of [MARKS].
-export const sessionKinds = (task, now) => liveSessions(task).map((s) => kindOf(s, now));
+export const sessionKinds = (task, now) => liveSessions(task).map((s) => sessionKind(s, now));
 
 // The session that matters most: one of the status's owner, else any, and of
 // those the one with the youngest sign of life.
@@ -51,7 +53,7 @@ function sessionOf(task, now) {
   const owners = live.filter((s) => s.agent === task.owner);
   const [best] = (owners.length ? owners : live).sort((a, b) => lastSign(b) - lastSign(a));
   if (!best) return null;
-  const kind = kindOf(best, now);
+  const kind = sessionKind(best, now);
   // GET /api/tasks gives in_tool only while the tool runs. A session whose
   // process is gone, or that waits, says that instead.
   const tool = (kind === "working" && best.in_tool) || "";
@@ -91,7 +93,7 @@ const firstLine = (markdown) =>
 // rowView returns what the row of task shows at the time now.
 export function rowView(task, now) {
   return {
-    note: firstLine(task.last_note),
+    note: firstLine(task.open_question || task.last_note),
     owner: task.owner === "human" ? "you" : task.owner || "",
     pill: task.owner === "human" && task.category !== "done" ? "human" : task.category,
     session: sessionOf(task, now),

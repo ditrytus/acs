@@ -234,6 +234,26 @@ export class NextPage extends LivePage {
     await expect(this.row(taskId).locator('.note'), `the note of ${title}`).toHaveText(note);
   }
 
+  // expectOrangeEdge checks the colour of the left edge in the light theme.
+  async expectOrangeEdge(taskId: string): Promise<void> {
+    await expect(this.row(taskId)).toHaveCSS('border-left-color', 'rgb(184, 72, 12)');
+  }
+
+  async expectChips(taskId: string, labels: string[]): Promise<void> {
+    await expect(this.row(taskId).locator('.chip.need')).toHaveText(labels);
+  }
+
+  async expectNoNeed(taskId: string): Promise<void> {
+    await expect(this.row(taskId).locator('.chip.need')).toHaveCount(0);
+    await expect(this.row(taskId)).toHaveCSS('border-left-color', 'rgba(0, 0, 0, 0)');
+  }
+
+  async expectFirstBlock(facet: string, name: string): Promise<void> {
+    const first = this.column.locator('[data-facet]').first();
+    await expect(first).toHaveAttribute('data-facet', facet);
+    await expect(first.getByRole('button', { name })).toBeVisible();
+  }
+
   async expectSession(taskId: string, kind: string, line: string | RegExp): Promise<void> {
     await this.expectMark(taskId, kind);
     await this.expectSessionLine(taskId, line);

@@ -3,6 +3,7 @@ import htm from "htm";
 import { installActions, RowActions } from "./actions.js";
 import { createColumn } from "./column.js";
 import { createLoader } from "./load.js";
+import { needsOf } from "./needs.js";
 import { MARKS, rowView } from "./row.js";
 
 const html = htm.bind(h);
@@ -18,7 +19,8 @@ function Mark({ kind }) {
 // again on every draw.
 function Row({ task, now, hidden }) {
   const { note, owner, pill, session } = rowView(task, now);
-  return html`<li class=${task.category === "done" ? "row isdone" : "row"} data-task=${task.id} hidden=${hidden}>
+  const needs = needsOf(task, now);
+  return html`<li class=${`row${needs.length ? " needs" : ""}${task.category === "done" ? " isdone" : ""}`} data-task=${task.id} hidden=${hidden}>
     <div key="id" class="s-id">
       <div class="l1"><span key="emoji" class="emo" data-cell="emoji">${task.emoji}</span><span key="id" class="task-id" data-cell="id">${task.id}</span></div>
     </div>
@@ -26,6 +28,9 @@ function Row({ task, now, hidden }) {
       <div class="l1"><span key="title" class="ttl task-title" data-cell="title" title=${task.title}>${task.title}</span></div>
       <div class="l2">
         <span key="mark" class="ns" data-cell="mark">${session && html`<${Mark} kind=${session.kind} />`}</span>
+        <span key="needs" class="chips" data-cell="needs">
+          ${needs.length ? needs.map((n) => html`<span key=${n.kind} class="chip need" title=${n.title || null}>${n.label}</span>`) : null}
+        </span>
         <span key="note" class="txt note" data-cell="note">${note || null}</span>
       </div>
     </div>

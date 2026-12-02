@@ -64,3 +64,5 @@ assert.equal(tool([running("started")]), "Bash");
 assert.equal(shown([running("started", { process_gone: true })]), "developer gone process gone · 5m");
 assert.equal(tool([running("started", { process_gone: true })]), "");
 assert.equal(tool([session("developer", "started", 5)]), "");
+// An open question takes the place of the last note.
+assert.equal(rowView(task([], { open_question: "\n**Which** port?\n1. 80", last_note: "noted" }), now).note, "Which port?");
