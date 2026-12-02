@@ -149,7 +149,7 @@ func (p *Project) staleSession(t *Task, owner string) (state string, since time.
 		return staleGone, hook.stateSince, true
 	case hook.state == "ended":
 		return staleEnded, hook.stateSince, true
-	case hook.state == "stopped" && p.heartbeat(hook.id).RunningSince.After(hook.stateSince):
+	case hook.state == "stopped" && len(p.heartbeat(hook.id).callsAfter(hook.stateSince)) > 0:
 		return "", time.Time{}, false
 	case hook.state == "stopped":
 		return staleIdle, hook.stateSince, true

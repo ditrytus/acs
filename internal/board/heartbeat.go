@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"syscall"
 	"time"
 )
 
@@ -61,6 +62,15 @@ func (p *Project) writeHeartbeat(a Actor, task string, set func(*SessionRecord, 
 	if err := ensureIgnored(p.Root, PromptDir); err != nil {
 		return err
 	}
+	lock, err := os.OpenFile(sessionRecordPath(p.Root, a.Session)+heartbeatLockSuffix, os.O_CREATE|os.O_RDWR, 0o644)
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
+	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil {
+		return fmt.Errorf("lock %s: %w", lock.Name(), err)
+	}
+	defer func() { _ = syscall.Flock(int(lock.Fd()), syscall.LOCK_UN) }()
 	rec, ok, err := readSessionRecord(p.Root, a.Session)
 	if err != nil || !ok {
 		rec = SessionRecord{Agent: a.Name, Board: p.Root, Task: task, Name: p.Config.Name}
@@ -76,6 +86,12 @@ func (p *Project) writeHeartbeat(a Actor, task string, set func(*SessionRecord, 
 	p.indexSession(a.Session)
 	return nil
 }
+
+// heartbeatLockSuffix ends the name of the lock file of a [SessionRecord] file.
+// Hooks of parallel tool calls run at the same time, and each reads the file,
+// changes its list of running calls and replaces it; the lock makes each of
+// them see the write of the one before.
+const heartbeatLockSuffix = ".lock"
 
 // Waits reports whether the session that last reported a wait on t still
 // waits: t carries the mark ([Task.WaitingSince]), and the session used no
@@ -94,13 +110,13 @@ func (p *Project) Waits(t *Task) bool {
 // The view is then "started", since the time of the tool use. A closed session
 // stays closed.
 //
-// A running call counts only when it started after the view's state in the log
-// (the time of the latest hook event of the session). A tool use in the
-// heartbeat file does not move that time for this rule, so it ends no other
-// call. A tool that the human interrupts or does not permit reports no end, and
-// the next hook event ends its call. The view names the call that has run
-// longest. A call makes a stopped view "started",
-// but it does not end a wait.
+// A running call counts only when it started after the view's state in the
+// log, which is the time of the latest hook event of the session. A tool use
+// in the heartbeat file does not move that time for this rule, so it ends no
+// other call. A tool that the human interrupts or does not permit reports no
+// end, and the next hook event ends its call. The view names the call that has
+// run longest. A call makes a stopped view "started", but it does not end a
+// wait.
 func (p *Project) applyHeartbeats(views []SessionView) {
 	for i := range views {
 		v := &views[i]
@@ -119,9 +135,7 @@ func (p *Project) applyHeartbeats(views []SessionView) {
 				v.Waits = ""
 			}
 		}
-		calls := slices.DeleteFunc(slices.Clone(rec.calls()), func(c RunningCall) bool {
-			return !c.Since.After(loggedSince)
-		})
+		calls := rec.callsAfter(loggedSince)
 		if len(calls) == 0 {
 			continue
 		}

@@ -82,6 +82,13 @@ func (r SessionRecord) calls() []RunningCall {
 	return []RunningCall{{Tool: r.RunningTool, Since: r.RunningSince}}
 }
 
+// callsAfter returns the running calls of r that started after t.
+func (r SessionRecord) callsAfter(t time.Time) []RunningCall {
+	return slices.DeleteFunc(slices.Clone(r.calls()), func(c RunningCall) bool {
+		return !c.Since.After(t)
+	})
+}
+
 // setCalls stores calls in r, with the call that has run longest in
 // RunningTool and RunningSince.
 func (r *SessionRecord) setCalls(calls []RunningCall) {
@@ -211,6 +218,7 @@ func (p *Project) removeSessionRecord(session string) error {
 	if session == "" {
 		return nil
 	}
+	_ = os.Remove(sessionRecordPath(p.Root, session) + heartbeatLockSuffix)
 	if err := os.Remove(sessionRecordPath(p.Root, session)); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
