@@ -6,6 +6,8 @@ import (
 	"testing"
 )
 
+// TestFindRootOrSession cannot run in parallel: it sets XDG_STATE_HOME and
+// changes the working directory.
 func TestFindRootOrSession(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	indexed, copyDir, plain := t.TempDir(), t.TempDir(), t.TempDir()
