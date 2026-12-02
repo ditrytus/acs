@@ -76,6 +76,14 @@ Feature: the human acts on a task from its row in the new dashboard
     When the human presses the window button on the row of "First"
     Then the page asked the server to show the developer's window of "First"
 
+  Scenario: a window chosen in the menu closes the menu
+    Given a task "First" whose developer session waits in its window, with a window the server can show
+    And the new dashboard is open
+    When the human opens the menu of the row of "First"
+    And the human chooses the developer's window in the menu
+    Then the page asked the server to show the developer's window of "First"
+    And no menu is open
+
   Scenario: a session with no recorded window has no window button
     Given a task "First" whose developer session waits in its window, with no window the server can find
     And the new dashboard is open
@@ -102,3 +110,21 @@ Feature: the human acts on a task from its row in the new dashboard
     And the new dashboard is open with a clock that a step can move
     When the human presses the window button on the row of "First"
     Then the page shows the refusal "no such window" for a time and then does no more work
+
+  @clipboard
+  Scenario: the menu copies the id of the task
+    Given a task "First" in proposed
+    And the new dashboard is open
+    When the human opens the menu of the row of "First"
+    And the human chooses "Copy the id"
+    Then the clipboard holds the id of "First"
+    And the page says that it copied the id of "First"
+
+  Scenario: a refused clipboard says that the copy failed
+    Given a task "First" in proposed
+    And the new dashboard is open
+    And the browser refuses the clipboard
+    When the human opens the menu of the row of "First"
+    And the human chooses "Copy the id"
+    Then the page says that the copy of the id of "First" failed
+    And no menu is open

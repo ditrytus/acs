@@ -440,6 +440,10 @@ export class NextPage extends LivePage {
     return this.row(taskId).locator('.s-act');
   }
 
+  private get notice(): Locator {
+    return this.page.locator('.act-notice');
+  }
+
   private get box(): Locator {
     return this.page.locator('.act-box');
   }
@@ -471,6 +475,30 @@ export class NextPage extends LivePage {
 
   async openMenu(taskId: string): Promise<void> {
     await this.pressAction(taskId, '[data-act="more"]');
+  }
+
+  async chooseInMenu(label: string): Promise<void> {
+    await this.page.locator('.act-menu').getByRole('menuitem', { name: label, exact: true }).click();
+  }
+
+  async expectNoMenu(): Promise<void> {
+    await expect(this.page.locator('.act-menu')).toHaveCount(0);
+  }
+
+  // refuseClipboard makes each later write to the clipboard of the open page
+  // fail, as a browser does when it does not allow the page to write.
+  async refuseClipboard(): Promise<void> {
+    await this.page.evaluate(() => {
+      navigator.clipboard.writeText = () => Promise.reject(new DOMException('Write permission denied.', 'NotAllowedError'));
+    });
+  }
+
+  async expectClipboard(text: string): Promise<void> {
+    await expect.poll(() => this.page.evaluate(() => navigator.clipboard.readText())).toBe(text);
+  }
+
+  async expectNotice(text: string): Promise<void> {
+    await expect(this.notice).toHaveText(text);
   }
 
   async typeInBox(text: string): Promise<void> {
@@ -599,10 +627,9 @@ export class NextPage extends LivePage {
   // expectPassingNotice checks that the page shows text, takes it away, and
   // then sets almost no more timers. Call installClock before the page opens.
   async expectPassingNotice(text: string): Promise<void> {
-    const notice = this.page.locator('.act-notice');
-    await expect(notice).toHaveText(text);
+    await this.expectNotice(text);
     await this.page.clock.fastForward('00:07');
-    await expect(notice).toHaveCount(0);
+    await expect(this.notice).toHaveCount(0);
     await this.page.evaluate(() => {
       const set = window.setTimeout;
       window.timersSet = 0;

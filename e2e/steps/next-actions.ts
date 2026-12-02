@@ -133,6 +133,34 @@ When('the human opens the menu of the row of {string}', async ({ world }, title:
   await world.next.openMenu(idOf(world, title));
 });
 
+Given('the browser refuses the clipboard', async ({ world }) => {
+  await world.next.refuseClipboard();
+});
+
+When('the human chooses {string}', async ({ world }, label: string) => {
+  await world.next.chooseInMenu(label);
+});
+
+When('the human chooses the developer\'s window in the menu', async ({ world }) => {
+  await world.next.chooseInMenu('⧉ developer window');
+});
+
+Then('the clipboard holds the id of {string}', async ({ world }, title: string) => {
+  await world.next.expectClipboard(idOf(world, title));
+});
+
+Then('the page says that it copied the id of {string}', async ({ world }, title: string) => {
+  await world.next.expectNotice(`Copied ${idOf(world, title)}`);
+});
+
+Then('the page says that the copy of the id of {string} failed', async ({ world }, title: string) => {
+  await world.next.expectNotice(`Could not copy ${idOf(world, title)}`);
+});
+
+Then('no menu is open', async ({ world }) => {
+  await world.next.expectNoMenu();
+});
+
 When('the human presses the key for the next row twice', async ({ world }) => {
   await world.next.press('j');
   await world.next.press('j');

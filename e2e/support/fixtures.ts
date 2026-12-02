@@ -50,6 +50,11 @@ export interface World {
 }
 
 export const test = base.extend<{ world: World }>({
+  // A scenario tagged @clipboard reads and writes the clipboard of its browser
+  // with no question to a human.
+  permissions: async ({ $tags, permissions }, use) => {
+    await use($tags.includes('@clipboard') ? ['clipboard-read', 'clipboard-write'] : permissions);
+  },
   world: async ({ page }, use, testInfo) => {
     const project = await Project.create();
     let url: string | undefined;
