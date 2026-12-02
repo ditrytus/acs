@@ -121,9 +121,9 @@ func (p *Project) dispatchHook(h harness.Harness, getenv func(string) string, ki
 	case kind == harness.HookSessionEnd:
 		return nil, p.recordSessionEnd(a, task, data)
 	case kind == harness.HookToolStart:
-		return nil, p.RecordToolStart(a, task, data.ToolName)
+		return nil, p.RecordToolStart(a, task, data.ToolName, data.ToolUseID)
 	case kind == harness.HookToolUse, kind == harness.HookToolFailure:
-		return nil, p.RecordToolUse(a, task, data.ToolName)
+		return nil, p.RecordToolUse(a, task, data.ToolName, data.ToolUseID)
 	}
 	return nil, p.RecordHook(a, task, kind, data)
 }
@@ -276,7 +276,9 @@ func (p *Project) armWaitReason(waiting int) string {
 // not a moment that needs a human, and there is nothing to record. A
 // [harness.HookTurnStart] whose turn ID differs from the ID of the
 // session's open turn first records the end of the open turn, with
-// [StopInterrupted], and then session.turn-started. Any other
+// [StopInterrupted], and then session.turn-started. Each session.turn-started
+// ends every running call of the session ([Project.RecordToolStart]), because
+// the calls of an earlier turn are over. Any other
 // [harness.HookTurnStart] for a session whose turn is in flight records
 // session.prompt-queued, not session.turn-started. A wait of a session
 // that already waits writes nothing (see [Project.alreadyWaits]). It gives
@@ -286,7 +288,9 @@ func (p *Project) RecordHook(a Actor, task string, kind harness.HookKind, data h
 	if timeout <= 0 {
 		timeout = HookLockTimeout
 	}
+	newTurn := false
 	_, err := p.transactTimeout(timeout, func(s *State) ([]eventlog.Event, error) {
+		newTurn = false
 		if task != "" {
 			if _, err := s.Task(task); err != nil {
 				return nil, nil
@@ -312,6 +316,7 @@ func (p *Project) RecordHook(a Actor, task string, kind harness.HookKind, data h
 				typ, hdata = TypeSessionPromptQueued, SessionPromptQueued(turn)
 			}
 		}
+		newTurn = typ == TypeSessionTurnStarted
 		if wait, ok := hdata.(SessionWaiting); ok && p.alreadyWaits(s, task, a.Name, wait.SessionID) {
 			return nil, nil
 		}
@@ -324,6 +329,9 @@ func (p *Project) RecordHook(a Actor, task string, kind harness.HookKind, data h
 		}
 		return append(events, e), nil
 	})
+	if err == nil && newTurn {
+		err = p.endRunningCalls(a)
+	}
 	return p.explain(err)
 }
 
@@ -379,7 +387,7 @@ func (p *Project) turnInFlight(s *State, task, agent, id string) bool {
 		}
 		beat := p.heartbeat(id)
 		return hs.inTurn || (hs.state != "ended" &&
-			(beat.LastActivity.After(hs.stateSince) || beat.RunningSince.After(hs.stateSince)))
+			(beat.LastActivity.After(hs.stateSince) || len(beat.callsAfter(hs.stateSince)) > 0))
 	}
 	return false
 }

@@ -109,16 +109,18 @@ func HookKinds() []HookKind {
 // during a turn carries the ID of that turn. A harness with no such ID leaves
 // it empty. ToolName is set only for [HookToolStart], [HookToolUse],
 // [HookToolFailure] and [HookPermissionRequest], as the harness's own name
-// for the tool that the session starts, used or asks about. WaitKind is set
-// only for [HookPermissionRequest]: an empty WaitKind tells the engine to
-// record nothing. WaitMessage is set only for [HookWaiting], and only when
-// the harness's own notification means that the session needs a human: an
-// empty WaitMessage tells the engine to record nothing, because the harness
-// classified the notification as not that. StartReason is set only for
-// [HookSessionStart], and empty, the zero value, for a harness that reports a
-// source [Harness.ParseHook] does not recognize: the engine treats that the
-// same as [StartNew], since printing nothing is the safe default for a reason
-// it cannot place.
+// for the tool that the session starts, used or asks about. ToolUseID is set
+// only for [HookToolStart], [HookToolUse] and [HookToolFailure], as the
+// harness's own ID of that call; a harness with no such ID leaves it empty.
+// WaitKind is set only for [HookPermissionRequest]: an empty WaitKind tells
+// the engine to record nothing. WaitMessage is set only for [HookWaiting],
+// and only when the harness's own notification means that the session needs
+// a human: an empty WaitMessage tells the engine to record nothing, because
+// the harness classified the notification as not that. StartReason is set
+// only for [HookSessionStart], and empty, the zero value, for a harness that
+// reports a source [Harness.ParseHook] does not recognize: the engine treats
+// that the same as [StartNew], since printing nothing is the safe default
+// for a reason it cannot place.
 type HookData struct {
 	SessionID   string
 	Cwd         string
@@ -127,6 +129,7 @@ type HookData struct {
 	Prompt      string
 	TurnID      string
 	ToolName    string
+	ToolUseID   string
 	WaitMessage string
 	WaitKind    WaitKind
 	StartReason StartReason

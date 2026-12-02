@@ -444,14 +444,14 @@ export class Project {
   // recordToolUse sends the hook of a tool call of the session of agent on a
   // task, with the variables that exported adds to the environment of the
   // hook.
-  recordToolUse(agent: string, task: string, tool: string, exported: Record<string, string> = {}): Promise<void> {
-    return this.recordHook('tool-use', 'PostToolUse', agent, task, 0, { tool_name: tool }, exported);
+  recordToolUse(agent: string, task: string, tool: string, exported: Record<string, string> = {}, toolUseId?: string): Promise<void> {
+    return this.recordHook('tool-use', 'PostToolUse', agent, task, 0, { tool_name: tool, tool_use_id: toolUseId }, exported);
   }
 
   // recordToolStart sends the hook of a tool call that the session of agent on
   // a task starts.
-  recordToolStart(agent: string, task: string, tool: string, exported: Record<string, string> = {}): Promise<void> {
-    return this.recordHook('tool-start', 'PreToolUse', agent, task, 0, { tool_name: tool }, exported);
+  recordToolStart(agent: string, task: string, tool: string, exported: Record<string, string> = {}, toolUseId?: string): Promise<void> {
+    return this.recordHook('tool-start', 'PreToolUse', agent, task, 0, { tool_name: tool, tool_use_id: toolUseId }, exported);
   }
 
   // recordToolFailure sends the hook of a tool call of the session of agent on

@@ -533,8 +533,20 @@ in its place for a tool that ends with an error. The rules:
   the next stop or turn ends it.
 - A tool that starts after a stop makes the session `started`, like a tool
   use.
-- The file holds one mark. When tools run in parallel, or a subagent calls
-  one (it shares the session ID), the first end clears the mark of all.
+- The file holds one mark for each running call, by the `tool_use_id` of the
+  hook input. When tools run in parallel, or a subagent calls one (it shares
+  the session ID), the end of a call ends only its own mark, and the session
+  shows the call that has run longest. A hook input with no ID ends the oldest
+  mark of the same tool. A file of an earlier version, with one mark, is read
+  as one call.
+- A prompt that starts a turn ends every mark, because the calls of an earlier
+  turn are over; this includes a turn that follows an interrupted one. A
+  prompt that is queued ends none.
+- A mark counts only when it started after the session's latest hook event in
+  the log. A hook event in the middle of a turn, such as a permission dialog,
+  hides the calls that started before it.
+- The hooks of parallel calls write the file under a lock of its own, so none
+  of them loses the write of another.
 
 The `tool-start` hook runs before the tool, and the harness does not run the
 tool until the hook ends.

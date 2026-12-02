@@ -76,12 +76,12 @@ func TestHubSendsAFrameForAnAppendedEventWithoutItsTick(t *testing.T) {
 func TestHubSendsAFrameForAHeartbeatWithoutItsTick(t *testing.T) {
 	p, _, id := fixture(t)
 	actor := board.Actor{Name: "developer", Session: "beating"}
-	if err := p.RecordToolUse(actor, id, "Bash"); err != nil {
+	if err := p.RecordToolUse(actor, id, "Bash", ""); err != nil {
 		t.Fatal(err)
 	}
 	ch := watchedHub(t, p)
 
-	if err := p.RecordToolUse(actor, id, "Read"); err != nil {
+	if err := p.RecordToolUse(actor, id, "Read", ""); err != nil {
 		t.Fatal(err)
 	}
 
@@ -115,7 +115,7 @@ func TestHubWatchesTheSessionDirectoryThatIsMadeLater(t *testing.T) {
 
 func TestHubWatchesTheSessionDirectoryThatIsMadeAgain(t *testing.T) {
 	p, _, id := fixture(t)
-	if err := p.RecordToolUse(board.Actor{Name: "developer", Session: "earlier"}, id, "Bash"); err != nil {
+	if err := p.RecordToolUse(board.Actor{Name: "developer", Session: "earlier"}, id, "Bash", ""); err != nil {
 		t.Fatal(err)
 	}
 	ch := watchedHub(t, p)
@@ -146,7 +146,7 @@ func beatTwice(t *testing.T, p *board.Project, id string, ch chan []byte) {
 	t.Helper()
 	actor := board.Actor{Name: "developer", Session: "beating"}
 	for _, tool := range []string{"Bash", "Read"} {
-		if err := p.RecordToolUse(actor, id, tool); err != nil {
+		if err := p.RecordToolUse(actor, id, tool, ""); err != nil {
 			t.Fatal(err)
 		}
 		awaitFrame(t, ch, 200*time.Millisecond, "event: refresh")

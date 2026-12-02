@@ -69,7 +69,7 @@ async function developerSession(world: World, title: string, ago = 0, pid = worl
   for (const status of ['new', 'in-development']) await acs('move', id, status);
   const clock: Record<string, string> = time ? { ACS_FIXTURE_NOW: time } : {};
   await world.project.recordSessionStart('developer', id, pid, clock);
-  await world.project.recordTurnStart('developer', id, 'go', clock);
+  await world.project.recordTurnStart('developer', id, 'go', clock, 'turn-1');
 }
 
 Given('a task {string} in development with an emoji and a note {string}', async ({ world }, title: string, note: string) => {
@@ -109,11 +109,16 @@ Given("a task {string} whose developer session's process is gone", async ({ worl
 
 // runningTool makes the task of developerSession, whose session then starts
 // tool, both ago minutes back.
-async function runningTool(world: World, title: string, tool: string, ago = 0): Promise<void> {
+async function runningTool(world: World, title: string, tool: string, ago = 0, callId?: string): Promise<void> {
   await developerSession(world, title, ago);
   const clock: Record<string, string> = ago ? { ACS_FIXTURE_NOW: minutesAgo(ago) } : {};
-  await world.project.recordToolStart('developer', world.current, tool, clock);
+  await world.project.recordToolStart('developer', world.current, tool, clock, callId);
   world.noted.set('tool', tool);
+}
+
+// expectNamedTool checks that the row of the task titled title names tool.
+async function expectNamedTool(world: World, title: string, tool: string): Promise<void> {
+  await world.next.expectToolRunning(world.tasks.get(title)!, tool);
 }
 
 Given('a task {string} whose developer session started the tool {string} just now', async ({ world }, title: string, tool: string) => {
@@ -132,12 +137,33 @@ When('the tool of that session ends', async ({ world }) => {
   await world.project.recordToolUse('developer', world.current, world.noted.get('tool')!);
 });
 
+Given('a task {string} whose developer session runs the tools {string} and {string} at once', async ({ world }, title: string, first: string, second: string) => {
+  await runningTool(world, title, first, 0, `toolu-${first}`);
+  await world.project.recordToolStart('developer', world.current, second, {}, `toolu-${second}`);
+});
+
+When('the tool {string} of the developer session of {string} ends', async ({ world }, tool: string, title: string) => {
+  await world.project.recordToolUse('developer', world.tasks.get(title)!, tool, {}, `toolu-${tool}`);
+});
+
+Given('the turn of the developer session of {string} is interrupted and a new prompt starts the next turn', async ({ world }, title: string) => {
+  await world.project.recordTurnStart('developer', world.tasks.get(title)!, 'go on', {}, 'turn-2');
+});
+
+Given('the developer session of {string} gets a prompt that is queued', async ({ world }, title: string) => {
+  await world.project.recordTurnStart('developer', world.tasks.get(title)!, 'and also this', {}, 'turn-1');
+});
+
+Then('the row of {string} names the tool {string}', async ({ world }, title: string, tool: string) => {
+  await expectNamedTool(world, title, tool);
+});
+
 Then('the row of {string} marks its session as working', async ({ world }, title: string) => {
   await world.next.expectMark(world.tasks.get(title)!, 'working');
 });
 
 Then('the row of {string} names {string} with the time it has run', async ({ world }, title: string, tool: string) => {
-  await world.next.expectToolRunning(world.tasks.get(title)!, tool);
+  await expectNamedTool(world, title, tool);
 });
 
 Then('the row of {string} names {string} with {string}', async ({ world }, title: string, tool: string, age: string) => {
