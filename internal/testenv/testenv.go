@@ -36,3 +36,18 @@ func Clear(names []string) {
 		_ = os.Unsetenv(name)
 	}
 }
+
+// RunWithStateHome calls run with XDG_STATE_HOME set to a new directory, and
+// removes the directory after it. A package's TestMain calls it, so that no
+// test writes into the state directory of the person who runs it.
+func RunWithStateHome(run func() int) int {
+	dir, err := os.MkdirTemp("", "acs-state-")
+	if err != nil {
+		panic(err)
+	}
+	defer func() { _ = os.RemoveAll(dir) }()
+	if err := os.Setenv("XDG_STATE_HOME", dir); err != nil {
+		panic(err)
+	}
+	return run()
+}

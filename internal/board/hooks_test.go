@@ -563,6 +563,126 @@ func TestHookWithNoEnvironmentAndNoRecordWritesNothing(t *testing.T) {
 	}
 }
 
+// startThenLoseEnv starts session with the environment present, and returns
+// the task it works on.
+func startThenLoseEnv(t *testing.T, p *Project, session string) *Task {
+	t.Helper()
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	task := mustCreate(t, p, "work")
+	mustMove(t, p, coordinator, task.ID, "in-progress")
+	stdin := fmt.Sprintf(`{"session_id":%q,"cwd":%q,"hook_event_name":"SessionStart","source":"startup"}`, session, t.TempDir())
+	if _, err := Hook(hookEnv(fullHookEnv(p, task.ID, "developer")), harness.HookSessionStart, []byte(stdin)); err != nil {
+		t.Fatal(err)
+	}
+	return task
+}
+
+// hookOutsideTheBoard runs the kind hook of session with no acs variable, from
+// a directory that has no acs.yaml above it.
+func hookOutsideTheBoard(t *testing.T, kind harness.HookKind, session string) {
+	t.Helper()
+	stdin := fmt.Sprintf(`{"session_id":%q,"cwd":%q,"source":"resume","reason":"other"}`, session, t.TempDir())
+	if _, err := Hook(noACSEnv(session), kind, []byte(stdin)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func startedOn(t *testing.T, p *Project, id string) int {
+	t.Helper()
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	task, err := s.Task(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return countType(task, TypeSessionStarted)
+}
+
+func TestHookWithNoEnvironmentFindsItsSessionFromOutsideTheBoard(t *testing.T) {
+	p := personal(t)
+	task := startThenLoseEnv(t, p, "s-worktree")
+
+	hookOutsideTheBoard(t, harness.HookSessionStart, "s-worktree")
+
+	if n := startedOn(t, p, task.ID); n != 2 {
+		t.Errorf("session.started events = %d, want 2", n)
+	}
+}
+
+func TestHookOfAnEndedSessionStaysQuietOutsideTheBoard(t *testing.T) {
+	p := personal(t)
+	task := startThenLoseEnv(t, p, "s-done")
+	hookOutsideTheBoard(t, harness.HookSessionEnd, "s-done")
+
+	hookOutsideTheBoard(t, harness.HookSessionStart, "s-done")
+
+	if n := startedOn(t, p, task.ID); n != 1 {
+		t.Errorf("session.started events = %d, want 1", n)
+	}
+	entries, err := os.ReadDir(filepath.Join(os.Getenv("XDG_STATE_HOME"), "acs", "sessions"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 0 {
+		t.Errorf("index entries = %v, want none", entries)
+	}
+}
+
+func TestToolUseIndexesASessionThatStartedWithNoIndexEntry(t *testing.T) {
+	p := personal(t)
+	task := startThenLoseEnv(t, p, "s-old")
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+
+	stdin := fmt.Sprintf(`{"session_id":"s-old","cwd":%q,"tool_name":"Bash"}`, t.TempDir())
+	if _, err := Hook(hookEnv(fullHookEnv(p, task.ID, "developer")), harness.HookToolUse, []byte(stdin)); err != nil {
+		t.Fatal(err)
+	}
+	hookOutsideTheBoard(t, harness.HookSessionStart, "s-old")
+
+	if n := startedOn(t, p, task.ID); n != 2 {
+		t.Errorf("session.started events = %d, want 2", n)
+	}
+}
+
+func TestSessionStartSucceedsWithAnIndexThatCannotBeWritten(t *testing.T) {
+	p := personal(t)
+	blocked := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(blocked, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("XDG_STATE_HOME", blocked)
+
+	stdin := fmt.Sprintf(`{"session_id":"s-blocked","cwd":%q,"source":"startup"}`, p.Root)
+	if _, err := Hook(hookEnv(fullHookEnv(p, "", "coordinator")), harness.HookSessionStart, []byte(stdin)); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, ok, err := readSessionRecord(p.Root, "s-blocked"); err != nil || !ok {
+		t.Errorf("record: ok=%v err=%v, want a record", ok, err)
+	}
+}
+
+func TestPruneSessionRecordsIndexesTheRecordsItKeeps(t *testing.T) {
+	p := personal(t)
+	task := startThenLoseEnv(t, p, "s-before")
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := p.PruneSessionRecords(s); err != nil {
+		t.Fatal(err)
+	}
+	hookOutsideTheBoard(t, harness.HookSessionStart, "s-before")
+
+	if n := startedOn(t, p, task.ID); n != 2 {
+		t.Errorf("session.started events = %d, want 2", n)
+	}
+}
+
 // TestSessionStartWritesASessionRecord covers the write side of
 // [SessionRecord]: a SessionStart hook with the environment present writes
 // one under [SessionRecordDir], keyed by the session ID, naming its own

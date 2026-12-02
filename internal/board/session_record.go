@@ -87,15 +87,13 @@ func readSessionRecord(root, session string) (rec SessionRecord, ok bool, err er
 	return rec, true, nil
 }
 
-// findRecordedSession resolves a project root the same way a hook with its
-// full environment already has one — from boardDir if that much of it is
-// present, or otherwise from cwd, the hook's own, read from its harness
-// input — walked up to an acs.yaml the way [FindRoot] always does, and
-// returns that root's own [SessionRecord] for session. ok is false, with no
-// error, once no acs.yaml is reachable at all, or the root it finds has no
-// record for session: a session no version of acs ever started with its
-// environment present, the case [Hook] must stay quiet for, the same as it
-// always has for a hook with nothing to go on.
+// findRecordedSession returns the [SessionRecord] for session. With boardDir
+// set, it reads the record of the project that [FindRoot] gives for it.
+// Without it, it reads the record of the project above cwd, the hook's own,
+// and when that has none, the record of the board that the session index
+// names. ok is false, with no error, when neither has a record: a session
+// that no version of acs started with its environment present, the case
+// [Hook] must stay quiet for.
 func findRecordedSession(getenv func(string) string, boardDir, cwd, session string) (rec SessionRecord, ok bool, err error) {
 	if session == "" {
 		return SessionRecord{}, false, nil
@@ -105,10 +103,18 @@ func findRecordedSession(getenv func(string) string, boardDir, cwd, session stri
 		seed = cwd
 	}
 	root, err := FindRoot(seed, getenv)
-	if err != nil {
+	if err == nil {
+		if rec, ok, err = readSessionRecord(root, session); err != nil || ok {
+			return rec, ok, err
+		}
+	}
+	if boardDir != "" {
 		return SessionRecord{}, false, nil
 	}
-	return readSessionRecord(root, session)
+	if root, ok := indexedBoard(session); ok {
+		return readSessionRecord(root, session)
+	}
+	return SessionRecord{}, false, nil
 }
 
 // writeSessionRecord stores a's own [SessionRecord] under p.Root, keyed by
@@ -132,23 +138,27 @@ func (p *Project) writeSessionRecord(a Actor, task string) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(sessionRecordPath(p.Root, a.Session), data, 0o644)
+	if err := os.WriteFile(sessionRecordPath(p.Root, a.Session), data, 0o644); err != nil {
+		return err
+	}
+	p.indexSession(a.Session)
+	return nil
 }
 
-// removeSessionRecord removes session's own [SessionRecord] under p.Root,
-// if there is one. [Project.recordSessionEnd] calls it once a session's
-// SessionEnd hook records the ordinary event, so that a session resumed by
-// hand after this point finds none, and stays quiet, the same as one that
-// was never started through acs at all. An empty session does nothing.
+// removeSessionRecord removes the [SessionRecord] of session under p.Root
+// and the session's entry of the session index. A missing one is no error.
+// [Project.recordSessionEnd] calls it after the SessionEnd hook records its
+// event, so that a session resumed by hand after this point finds none and
+// stays quiet, the same as one that acs never started. An empty session does
+// nothing.
 func (p *Project) removeSessionRecord(session string) error {
 	if session == "" {
 		return nil
 	}
-	err := os.Remove(sessionRecordPath(p.Root, session))
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
+	if err := os.Remove(sessionRecordPath(p.Root, session)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
 	}
-	return err
+	return p.unindexSession(session)
 }
 
 // PruneSessionRecords finds every [SessionRecord] under [SessionRecordDir]
@@ -159,7 +169,9 @@ func (p *Project) removeSessionRecord(session string) error {
 // the file. It removes each one unless [Project.KeepsStaleRecords], and
 // returns the file names of the stale records, in directory order, the way
 // [Project.PruneWaitRecords] does for its own records, for `acs check` to
-// report them the same way.
+// report them the same way. Unless [Project.KeepsStaleRecords], it also adds
+// each record of this board that is not stale to the session index, so that a
+// session whose record is older than the index can be resumed.
 func (p *Project) PruneSessionRecords(s *State) ([]string, error) {
 	dir := SessionRecordsDir(p.Root)
 	entries, err := os.ReadDir(dir)
@@ -174,17 +186,31 @@ func (p *Project) PruneSessionRecords(s *State) ([]string, error) {
 	var stale []string
 	for _, entry := range entries {
 		session, isRecord := SessionIDFromRecordName(entry.Name())
-		if entry.IsDir() || !isRecord || !ended[session] {
+		if entry.IsDir() || !isRecord {
+			continue
+		}
+		if !ended[session] {
+			if !keep {
+				p.indexKeptRecord(session)
+			}
 			continue
 		}
 		if !keep {
-			if err := os.Remove(filepath.Join(dir, entry.Name())); err != nil {
+			if err := p.removeSessionRecord(session); err != nil {
 				return nil, err
 			}
 		}
 		stale = append(stale, entry.Name())
 	}
 	return stale, nil
+}
+
+// indexKeptRecord adds session to the session index when its record names
+// this board. A record of a copy of a board names the original.
+func (p *Project) indexKeptRecord(session string) {
+	if rec, ok, err := readSessionRecord(p.Root, session); err == nil && ok && rec.Board == p.Root {
+		p.indexSession(session)
+	}
 }
 
 // finishedSessionIDs returns the ID of every session of s that did not start

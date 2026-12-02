@@ -6,7 +6,9 @@ async function developerInTurn(world: World, title: string): Promise<void> {
   const id = await world.project.createTask(title);
   world.remember(title, id);
   await world.project.moveToStatus(id, 'in-development');
-  await world.project.recordSessionStart('developer', id, world.project.runProcess());
+  const pid = world.project.runProcess();
+  world.noted.set('developer pid', String(pid));
+  await world.project.recordSessionStart('developer', id, pid);
   await world.project.recordTurnStart('developer', id, 'go', {}, 'first-turn');
 }
 

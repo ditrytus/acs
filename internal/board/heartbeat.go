@@ -55,7 +55,11 @@ func (p *Project) writeHeartbeat(a Actor, task string, set func(*SessionRecord, 
 	if err != nil {
 		return err
 	}
-	return writeFileAtomic(dir, sessionRecordPath(p.Root, a.Session), data)
+	if err := writeFileAtomic(dir, sessionRecordPath(p.Root, a.Session), data); err != nil {
+		return err
+	}
+	p.indexSession(a.Session)
+	return nil
 }
 
 // Waits reports whether the session that last reported a wait on t still

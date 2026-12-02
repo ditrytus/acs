@@ -134,3 +134,34 @@ Then("the reviewer's tab was neither asked nor closed", async ({ world }) => {
   expect(await sendTargets(world)).not.toContain(reviewer);
   expect(Object.values(await tabsOfTask(world)).flat()).toContain(reviewer);
 });
+
+Given('the process of that session is gone', async ({ world }) => {
+  await world.project.killProcess(Number(world.noted.get('developer pid')));
+});
+
+Given('the session index is empty', async ({ world }) => {
+  await world.project.emptySessionIndex();
+});
+
+When('the same session starts again with no acs variable in its environment', async ({ world }) => {
+  await world.project.resumeOutsideAcs('developer', world.current);
+});
+
+async function developerLine(world: World, id: string): Promise<string> {
+  const { stdout } = await world.project.acs('show', id);
+  return stdout.match(/^session developer: .*$/m)?.[0] ?? '';
+}
+
+Then('acs show says the developer session of {string} is alive', async ({ world }, title: string) => {
+  const line = await developerLine(world, world.tasks.get(title)!);
+  expect(line).toContain('session developer: ');
+  expect(line).not.toMatch(/process is gone|ended/);
+});
+
+Then('it does not say that the session waits for a permission', async ({ world }) => {
+  const { stdout } = await world.project.acs('show', world.current, '-o', 'json');
+  const developer = JSON.parse(stdout).sessions.find((s: { agent: string }) => s.agent === 'developer');
+  expect(developer).toMatchObject({ state: 'started' });
+  expect(developer).not.toHaveProperty('waits');
+  expect(await developerLine(world, world.current)).not.toContain('permission');
+});

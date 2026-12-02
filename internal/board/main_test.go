@@ -21,5 +21,5 @@ import (
 func TestMain(m *testing.M) {
 	testenv.ClearACS()
 	testenv.Clear(claudecode.SessionEnvVars)
-	os.Exit(m.Run())
+	os.Exit(testenv.RunWithStateHome(m.Run))
 }
