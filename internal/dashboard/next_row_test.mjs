@@ -1,7 +1,6 @@
 // next_row_test.mjs checks [rowView] and [sessionLine] (next/row.js): which
 // session a row shows, what its mark claims, and what the row and the line of
-// one session say. See TestNextRow, which shells
-// out to it.
+// one session say. See TestNextRow, which shells out to it.
 import assert from "node:assert/strict";
 import { formatAge, rowView, sessionLine } from "./next/row.js";
 
