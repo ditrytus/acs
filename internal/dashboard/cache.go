@@ -71,10 +71,13 @@ type hub struct {
 	nextStale    time.Time
 	staleKnown   bool
 
-	state   *board.State
-	size    int64
-	modTime time.Time
-	subs    map[chan []byte]struct{}
+	state *board.State
+	// follower reads the log from where its last read stopped. It belongs to
+	// proj, so a reload of the project replaces it.
+	follower *board.Follower
+	size     int64
+	modTime  time.Time
+	subs     map[chan []byte]struct{}
 
 	// sent is the number of events of state that [hub.loop] has broadcast,
 	// or that were in the log when the hub started. A read handler can fold
@@ -198,7 +201,8 @@ func (h *hub) reloadProject() bool {
 
 // refresh returns the current cached state, reloading the project first if
 // a file it was loaded from changed, and the state if the log file's size
-// or modification time changed since the last call. from is the
+// or modification time changed since the last call, by reading only the
+// events that the log gained since the last read. from is the
 // number of events the previous state had, so a caller that wants only the
 // newly appended events can read state.Events[from:] without the hub
 // needing to spell out the event type itself.
@@ -212,7 +216,10 @@ func (h *hub) refresh() (state *board.State, from int, err error) {
 		return h.state, len(h.state.Events), nil
 	}
 
-	newState, err := h.proj.State()
+	if reloaded || h.follower == nil {
+		h.follower = h.proj.Follow()
+	}
+	newState, err := h.follower.Next()
 	if err != nil {
 		if h.state != nil {
 			// Keep serving the last good state: a transient read error (for

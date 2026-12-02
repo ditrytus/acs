@@ -97,6 +97,9 @@ func New(t, subject string, data any) (Event, error) {
 type Log struct {
 	path string
 
+	// sinceRead counts the events that [Log.ReadSince] decoded.
+	sinceRead atomic.Int64
+
 	// Now returns the current time. Tests replace it.
 	Now func() time.Time
 }
@@ -128,6 +131,68 @@ func (l *Log) ReadAll() ([]Event, error) {
 	}
 	defer func() { _ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN) }()
 	return decode(f)
+}
+
+// EventsRead returns the number of events that [Log.ReadSince] decoded in
+// this Log. Tests use it to count how many events a read looks at.
+func (l *Log) EventsRead() int64 { return l.sinceRead.Load() }
+
+// A Cursor marks the end of the events that a reader has read: the byte
+// where the next event starts, the number of events before it, and the last
+// line that was read. The zero Cursor is the start of the log.
+type Cursor struct {
+	offset int64
+	count  int
+	last   []byte
+}
+
+// Count returns the number of events before the cursor.
+func (c Cursor) Count() int { return c.count }
+
+// ReadSince returns the events that follow c, and the cursor after them. It
+// holds a shared lock while it reads. ok is false when the file does not
+// continue what c read: it is shorter than c, or the last line before c is
+// not the line that c holds. The log only grows, so that means a repair or a
+// replaced file; the caller reads the whole log again with the zero Cursor.
+func (l *Log) ReadSince(c Cursor) (events []Event, next Cursor, ok bool, err error) {
+	f, err := l.open()
+	if err != nil {
+		return nil, Cursor{}, false, err
+	}
+	defer f.Close()
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_SH); err != nil {
+		return nil, Cursor{}, false, fmt.Errorf("lock %s: %w", l.path, err)
+	}
+	defer func() { _ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN) }()
+	if c.offset > 0 {
+		info, err := f.Stat()
+		if err != nil {
+			return nil, Cursor{}, false, err
+		}
+		if info.Size() < c.offset {
+			return nil, Cursor{}, false, nil
+		}
+		before := make([]byte, len(c.last))
+		if _, err := f.ReadAt(before, c.offset-int64(len(c.last))); err != nil || !bytes.Equal(before, c.last) {
+			return nil, Cursor{}, false, nil
+		}
+		if _, err := f.Seek(c.offset, io.SeekStart); err != nil {
+			return nil, Cursor{}, false, err
+		}
+	}
+	if c.offset == 0 {
+		decodes.Add(1)
+	}
+	events, end, last, err := decodeFrom(f, c.count)
+	if err != nil {
+		return nil, Cursor{}, false, err
+	}
+	l.sinceRead.Add(int64(len(events)))
+	next = c
+	if len(events) > 0 {
+		next = Cursor{offset: c.offset + end, count: c.count + len(events), last: last}
+	}
+	return events, next, true, nil
 }
 
 // WithSharedLock calls fn while it holds a shared lock on the log.
@@ -475,28 +540,39 @@ func Decodes() int64 { return decodes.Load() }
 
 func decode(r io.Reader) ([]Event, error) {
 	decodes.Add(1)
-	var events []Event
+	events, _, _, err := decodeFrom(r, 0)
+	return events, err
+}
+
+// decodeFrom decodes the events of r, which starts after the first have
+// events of the log, so the sequence of its first event is have+1. It returns
+// the events, the number of bytes of r up to the end of the last event, and
+// the bytes of that last line.
+func decodeFrom(r io.Reader, have int) (events []Event, end int64, last []byte, err error) {
 	br := bufio.NewReader(r)
+	var read int64
 	for n := 1; ; n++ {
-		line, err := br.ReadBytes('\n')
+		line, rerr := br.ReadBytes('\n')
 		if len(line) > 0 && line[len(line)-1] != '\n' {
-			return nil, fmt.Errorf("line %d: %w", n, ErrPartialLine)
+			return nil, 0, nil, fmt.Errorf("line %d: %w", have+n, ErrPartialLine)
 		}
+		read += int64(len(line))
 		if len(bytes.TrimSpace(line)) > 0 {
 			var e Event
 			if uerr := json.Unmarshal(line, &e); uerr != nil {
-				return nil, fmt.Errorf("line %d: %w", n, uerr)
+				return nil, 0, nil, fmt.Errorf("line %d: %w", have+n, uerr)
 			}
-			if e.Sequence != FormatSeq(len(events)+1) {
-				return nil, fmt.Errorf("line %d: sequence %q, expected %q: the log is not contiguous", n, e.Sequence, FormatSeq(len(events)+1))
+			if e.Sequence != FormatSeq(have+len(events)+1) {
+				return nil, 0, nil, fmt.Errorf("line %d: sequence %q, expected %q: the log is not contiguous", have+n, e.Sequence, FormatSeq(have+len(events)+1))
 			}
 			events = append(events, e)
+			end, last = read, line
 		}
-		if err == io.EOF {
-			return events, nil
+		if rerr == io.EOF {
+			return events, end, last, nil
 		}
-		if err != nil {
-			return nil, err
+		if rerr != nil {
+			return nil, 0, nil, rerr
 		}
 	}
 }

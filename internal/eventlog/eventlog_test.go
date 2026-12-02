@@ -309,3 +309,76 @@ func TestLineNumberOfAnAbsentSequenceIsAnError(t *testing.T) {
 		t.Error("LineNumber of a sequence past the end of the log must be an error")
 	}
 }
+
+func appendEvents(t *testing.T, l *Log, n int) {
+	t.Helper()
+	for i := 0; i < n; i++ {
+		if _, err := l.Transact(func([]Event) ([]Event, error) {
+			return []Event{mustNew(t, "task.noted", "T-1")}, nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestReadSinceReadsOnlyTheEventsAfterTheCursor(t *testing.T) {
+	l := newLog(t)
+	appendEvents(t, l, 3)
+	events, cur, ok, err := l.ReadSince(Cursor{})
+	if err != nil || !ok || len(events) != 3 || cur.Count() != 3 {
+		t.Fatalf("first read: %d events, count %d, ok %v, err %v", len(events), cur.Count(), ok, err)
+	}
+	appendEvents(t, l, 1)
+	before := l.EventsRead()
+	events, cur, ok, err = l.ReadSince(cur)
+	if err != nil || !ok {
+		t.Fatalf("second read: ok %v, err %v", ok, err)
+	}
+	if len(events) != 1 || events[0].Seq() != 4 {
+		t.Fatalf("second read events = %+v, want only event 4", events)
+	}
+	if got := l.EventsRead() - before; got != 1 {
+		t.Errorf("a change of one event decoded %d events, want 1", got)
+	}
+	if cur.Count() != 4 {
+		t.Errorf("count = %d, want 4", cur.Count())
+	}
+	events, _, ok, err = l.ReadSince(cur)
+	if err != nil || !ok || len(events) != 0 {
+		t.Errorf("read with nothing new: %d events, ok %v, err %v", len(events), ok, err)
+	}
+}
+
+func TestReadSinceRefusesALogThatDoesNotContinueTheCursor(t *testing.T) {
+	l := newLog(t)
+	appendEvents(t, l, 3)
+	_, cur, _, err := l.ReadSince(Cursor{})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Run("a log that is shorter", func(t *testing.T) {
+		data, _ := os.ReadFile(l.Path())
+		short := Open(filepath.Join(t.TempDir(), "BOARD.log"))
+		if err := os.WriteFile(short.Path(), data[:len(data)/2], 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, ok, err := short.ReadSince(cur); ok || err != nil {
+			t.Errorf("ok %v, err %v, want not ok and no error", ok, err)
+		}
+	})
+
+	t.Run("a log that was replaced by one of the same size", func(t *testing.T) {
+		data, _ := os.ReadFile(l.Path())
+		other := Open(filepath.Join(t.TempDir(), "BOARD.log"))
+		changed := append([]byte(nil), data...)
+		i := len(changed) - 5
+		changed[i] ^= 1
+		if err := os.WriteFile(other.Path(), changed, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, ok, err := other.ReadSince(cur); ok || err != nil {
+			t.Errorf("ok %v, err %v, want not ok and no error", ok, err)
+		}
+	})
+}

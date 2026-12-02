@@ -6,6 +6,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -62,6 +63,65 @@ func TestHubRefreshServesTheCacheUntilTheLogChanges(t *testing.T) {
 	}
 	if len(st3.Events) != from3+1 {
 		t.Errorf("the new state must have exactly one more event, got %d more", len(st3.Events)-from3)
+	}
+}
+
+func TestHubReadsOnlyTheNewEventsOfAChange(t *testing.T) {
+	p, _, id := fixture(t)
+	h, err := newHub(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := p.NoteTask(human, id, "one new event"); err != nil {
+		t.Fatal(err)
+	}
+	before := p.Log.EventsRead()
+	state, _, err := h.refresh()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := p.Log.EventsRead() - before; got != 1 {
+		t.Errorf("a change of one event read %d events, want 1", got)
+	}
+	want, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(state, want) {
+		t.Error("the hub's state differs from a fold from the start")
+	}
+}
+
+func TestHubFollowsALogThatARepairShortened(t *testing.T) {
+	p, _, id := fixture(t)
+	h, err := newHub(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.OpenFile(p.Log.Path(), os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.WriteString(`{"specversion":"1.0"`); err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+	if _, err := p.Log.Repair(); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.NoteTask(human, id, "after the repair"); err != nil {
+		t.Fatal(err)
+	}
+	state, _, err := h.refresh()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(state, want) {
+		t.Error("the hub's state differs from a fold from the start")
 	}
 }
 

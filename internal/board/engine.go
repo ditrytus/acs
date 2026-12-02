@@ -64,23 +64,32 @@ func (p *Project) fold(events []eventlog.Event) (*State, error) {
 	}
 	var errs []error
 	for _, id := range s.Order {
-		t := s.Tasks[id]
-		current, ok := p.Profile.CurrentWorkflow(t.Workflow)
-		if !ok {
-			errs = append(errs, fmt.Errorf("task %s uses workflow %q, which profile %s does not have", t.ID, t.Workflow, p.Profile.Name))
-			continue
-		}
-		t.Workflow = current
-		w := p.Profile.Workflows[current]
-		ownSpawnStatuses(t, w)
-		if _, ok := w.Statuses[t.Status]; !ok {
-			errs = append(errs, fmt.Errorf("task %s is in status %q, which workflow %s does not have", t.ID, t.Status, t.Workflow))
+		if err := p.settle(s.Tasks[id]); err != nil {
+			errs = append(errs, err)
 		}
 	}
 	if len(errs) > 0 {
 		return nil, fmt.Errorf("the log does not agree with the profile: %w", errors.Join(errs...))
 	}
 	return s, nil
+}
+
+// settle gives t the current name of its workflow and the spawn statuses that
+// its sessions need, and returns an error when the profile has no such
+// workflow, or the workflow has no such status. It gives the same result when
+// it runs again on a task that it settled.
+func (p *Project) settle(t *Task) error {
+	current, ok := p.Profile.CurrentWorkflow(t.Workflow)
+	if !ok {
+		return fmt.Errorf("task %s uses workflow %q, which profile %s does not have", t.ID, t.Workflow, p.Profile.Name)
+	}
+	t.Workflow = current
+	w := p.Profile.Workflows[current]
+	ownSpawnStatuses(t, w)
+	if _, ok := w.Statuses[t.Status]; !ok {
+		return fmt.Errorf("task %s is in status %q, which workflow %s does not have", t.ID, t.Status, t.Workflow)
+	}
+	return nil
 }
 
 // ownSpawnStatuses makes the SpawnStatus of each session of t a status that
