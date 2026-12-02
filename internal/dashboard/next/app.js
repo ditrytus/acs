@@ -27,7 +27,7 @@ function Row({ task, now, hidden }) {
       <div class="l2">
         <span key="mark" class="ns" data-cell="mark">${session && html`<${Mark} kind=${session.kind} />`}</span>
         <span key="needs" class="chips" data-cell="needs">
-          ${needs.length ? needs.map((n) => html`<span key=${n.kind} class="chip need" title=${n.title || null}>${n.label}</span>`) : null}
+          ${needs.length ? needs.map((n) => html`<span key=${n.kind} class=${`chip need ${n.kind}`} title=${n.title || null}>${n.label}</span>`) : null}
         </span>
         <span key="note" class="txt note" data-cell="note">${note || null}</span>
       </div>

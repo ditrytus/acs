@@ -271,6 +271,47 @@ export class NextPage extends LivePage {
     await expect(this.row(taskId).locator('.chip.need')).toHaveText(labels);
   }
 
+  async resizeTo(width: number): Promise<void> {
+    await this.page.setViewportSize({ width, height: 800 });
+  }
+
+  // expectNoteReadable checks that the note keeps room on the screen: its text
+  // is there and its box is wider than a few letters.
+  // The note must also end inside its line, and each other chip must show its
+  // whole text inside the line.
+  async expectNoteReadable(taskId: string, text: string): Promise<void> {
+    const row = this.row(taskId);
+    const note = row.locator('.note');
+    await expect(note).toHaveText(text);
+    const shown = await note.evaluate((n) => n.getBoundingClientRect().width);
+    expect(shown).toBeGreaterThanOrEqual(60);
+    expect(await this.endsInsideLine(note)).toBe(true);
+    const others = row.locator('.chip.need:not(.permission)');
+    for (const chip of await others.all()) {
+      expect(await this.endsInsideLine(chip)).toBe(true);
+      expect(await chip.evaluate((c) => c.scrollWidth <= c.clientWidth)).toBe(true);
+    }
+  }
+
+  async expectPermissionChipCut(taskId: string): Promise<void> {
+    expect(await this.isCut(this.row(taskId).locator('.chip.need.permission'))).toBe(true);
+  }
+
+  // endsInsideLine says whether the box of target ends inside its line 2.
+  private endsInsideLine(target: Locator): Promise<boolean> {
+    return target.evaluate((e) => e.getBoundingClientRect().right <= e.closest('.l2')!.getBoundingClientRect().right);
+  }
+
+  // isCut says whether the screen shows an ellipsis in place of the end of the
+  // text of target.
+  private isCut(target: Locator): Promise<boolean> {
+    return target.evaluate((e) => getComputedStyle(e).textOverflow === 'ellipsis' && e.scrollWidth > e.clientWidth);
+  }
+
+  async expectPermissionTooltip(taskId: string, tool: string): Promise<void> {
+    await expect(this.row(taskId).locator('.chip.need.permission')).toHaveAttribute('title', new RegExp(tool));
+  }
+
   async expectNoNeed(taskId: string): Promise<void> {
     await expect(this.row(taskId).locator('.chip.need')).toHaveCount(0);
     await expect(this.row(taskId)).toHaveCSS('border-left-color', 'rgba(0, 0, 0, 0)');
@@ -307,9 +348,7 @@ export class NextPage extends LivePage {
   async expectCutTool(taskId: string, age: string): Promise<void> {
     const line = this.row(taskId).locator('.s-sess .sessline');
     await expect(line.locator('.age')).toHaveText(age);
-    const cut = await line
-      .locator('.tool')
-      .evaluate((tool) => getComputedStyle(tool).textOverflow === 'ellipsis' && tool.scrollWidth > tool.clientWidth);
+    const cut = await this.isCut(line.locator('.tool'));
     const whole = await this.isWhole(line.locator('.age'));
     expect({ cut, whole }).toEqual({ cut: true, whole: true });
   }

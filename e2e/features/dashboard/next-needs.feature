@@ -25,6 +25,15 @@ Feature: what needs the human on the new dashboard
     When the human opens the new dashboard
     Then the row of "Busy" has the orange edge and a chip for the permission
 
+  Scenario: a long permission leaves the question readable
+    Given a task "Asked" in development with an open question "Which port?"
+    And a developer session of "Asked" that waits for a permission to use a tool with a long name
+    And a window 900 pixels wide
+    When the human opens the new dashboard
+    Then the row of "Asked" shows "Which port?" on its second line, not cut to nothing
+    And the chip of the permission ends in an ellipsis
+    And the tooltip of that chip has the tool's full name
+
   Scenario: the Needs you block counts each kind
     Given a task "Asked" in development with an open question "Which port?"
     And a task "Offered" in proposed
