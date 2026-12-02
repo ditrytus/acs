@@ -1381,7 +1381,7 @@ func (s *State) apply(e eventlog.Event) error {
 		t.WaitingWords, t.WaitingSession = d.Waits(), e.ActorSession
 		t.Events = append(t.Events, e)
 	}
-	// hookFold.apply ignores every event that is not a hook event.
+	// Every event goes to hookFold.apply: an event of any type ends a wait.
 	if e.Subject == "" {
 		s.projectHooks.apply(e)
 	} else if t, ok := s.Tasks[e.Subject]; ok {

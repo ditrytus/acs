@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"slices"
 	"strconv"
 	"time"
 
@@ -335,17 +334,6 @@ func (p *Project) RecordHook(a Actor, task string, kind harness.HookKind, data h
 	return p.explain(err)
 }
 
-// sessionEvents returns the events of task, or of the project when task is "".
-func sessionEvents(s *State, task string) []eventlog.Event {
-	if task == "" {
-		return projectEvents(s.Events)
-	}
-	if t, err := s.Task(task); err == nil {
-		return t.Events
-	}
-	return nil
-}
-
 // sessionHooks returns the hook state of task, or of the project when task is
 // "". A task that does not exist has none.
 func sessionHooks(s *State, task string) *hookFold {
@@ -368,20 +356,7 @@ func interruptedBy(s *State, task, agent string, turn SessionTurnStarted) bool {
 	if turn.SessionID == "" || turn.TurnID == "" {
 		return false
 	}
-	open := ""
-	for _, e := range sessionEvents(s, task) {
-		if e.Actor != agent || e.ActorSession != turn.SessionID {
-			continue
-		}
-		switch e.ShortType() {
-		case TypeSessionTurnStarted, TypeSessionPromptQueued:
-			var d SessionTurnStarted
-			_ = e.DecodeData(&d)
-			open = d.TurnID
-		case TypeSessionStopped, TypeSessionEnded:
-			open = ""
-		}
-	}
+	open := sessionHooks(s, task).tails[hookKey{agent, turn.SessionID}].openTurn
 	return open != "" && open != turn.TurnID
 }
 
@@ -410,12 +385,8 @@ func (p *Project) alreadyWaits(s *State, task, agent, id string) bool {
 	if id == "" {
 		return false
 	}
-	for _, e := range slices.Backward(sessionEvents(s, task)) {
-		if e.Actor == agent && e.ActorSession == id {
-			return e.ShortType() == TypeSessionWaiting && !p.heartbeat(id).LastActivity.After(e.Time)
-		}
-	}
-	return false
+	since := sessionHooks(s, task).tails[hookKey{agent, id}].waitingSince
+	return !since.IsZero() && !p.heartbeat(id).LastActivity.After(since)
 }
 
 // RecordUnwatched appends a session.unwatched event for a: a's session's
