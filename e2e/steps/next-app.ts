@@ -1,17 +1,8 @@
-import { Given, When, Then, developing } from '../support/fixtures.ts';
-
-Given('a task {string} in development with an open question', async ({ world }, title: string) => {
-  const id = await developing(world, title);
-  await world.project.acsAs('developer', id, 'ask', id, 'Which port?');
-});
+import { Given, Then } from '../support/fixtures.ts';
+import { projectName } from '../support/project.ts';
 
 Given('a browser with no badge', async ({ world }) => {
   await world.next.removeBadgeCalls();
-});
-
-When('the human hides the status {word} in the filters', async ({ world }, status: string) => {
-  await world.next.untick('status', status);
-  await world.next.expectShownCount(0);
 });
 
 Then("the page sets the app's badge to {int}", async ({ world }, count: number) => {
@@ -30,8 +21,12 @@ Then('the title of the page starts with {string}', async ({ world }, start: stri
   await world.next.expectTitleStart(start);
 });
 
+Then('the title of the page then names the project', async ({ world }) => {
+  await world.next.expectTitle(`(1) ${projectName}`);
+});
+
 Then('the page has had no error', async ({ world }) => {
-  world.next.expectNoError();
+  await world.next.expectNoError();
 });
 
 Then("the page's manifest has a name, a start address, a window of its own and icons", async ({ world }) => {

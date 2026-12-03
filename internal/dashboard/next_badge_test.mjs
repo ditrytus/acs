@@ -69,3 +69,35 @@ function browser() {
   await new Promise((resolve) => setTimeout(resolve, 10));
   assert.deepEqual(unhandled, []);
 }
+
+// A call that did nothing is sent again: one that was refused, and one made
+// before the page moved into the window of the installed app.
+{
+  let refused = true;
+  const calls = [];
+  const navigator = {
+    setAppBadge: async (n) => {
+      calls.push(n);
+      if (refused) throw new Error("NotAllowedError");
+    },
+    clearAppBadge: async () => {},
+  };
+  const modes = new EventTarget();
+  const queries = [];
+  const matchMedia = (query) => (queries.push(query), modes);
+  const show = createBadge({ navigator, document: { title: "acs dashboard" }, matchMedia });
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  show([asked], "demo", now);
+  await settle();
+  refused = false;
+  show([asked], "demo", now);
+  await settle();
+  show([asked], "demo", now);
+  assert.deepEqual(calls, [1, 1]);
+
+  assert.deepEqual(queries, ["(display-mode: standalone)"]);
+  modes.dispatchEvent(new Event("change"));
+  show([asked], "demo", now);
+  assert.deepEqual(calls, [1, 1, 1]);
+}

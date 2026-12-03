@@ -5,6 +5,10 @@ import { LivePage } from './live-page.ts';
 // in; "" is outside every row or cell.
 type Redrawn = { rows: string[]; cells: string[] };
 
+// The page draws itself every second. This wait holds one such draw. A draw that
+// changes nothing leaves no fact on the page to wait for.
+const ONE_TICK_MS = 1_200;
+
 declare global {
   interface Window {
     before?: { rows: [Element, string | null][]; redrawn: Redrawn };
@@ -53,7 +57,8 @@ export class NextPage extends LivePage {
   private notesSent = 0;
   private release: () => void = () => {};
   private listWidth?: number;
-  private badge: 'recorded' | 'missing' | undefined;
+  private watching = false;
+  private badgeMissing = false;
   private errors: string[] = [];
 
   async open(url: string): Promise<void> {
@@ -66,24 +71,24 @@ export class NextPage extends LivePage {
     await this.page.addInitScript(() => {
       for (const call of ['setAppBadge', 'clearAppBadge']) delete (Navigator.prototype as never)[call];
     });
-    this.badge = 'missing';
+    this.badgeMissing = true;
   }
 
   // watchPage records the errors of the page and, in a browser that has them,
   // its calls for the badge: the browser of the suite is no installed app.
   private async watchPage(): Promise<void> {
-    if (this.errors.length || this.badge === 'recorded') return;
+    if (this.watching) return;
+    this.watching = true;
     this.page.on('pageerror', (err) => this.errors.push(err.message));
     this.page.on('console', (message) => {
       if (message.type() === 'error') this.errors.push(message.text());
     });
-    if (this.badge === 'missing') return;
+    if (this.badgeMissing) return;
     await this.page.addInitScript(() => {
       window.badgeCalls = [];
       Navigator.prototype.setAppBadge = async (count?: number) => void window.badgeCalls!.push(count ?? NaN);
       Navigator.prototype.clearAppBadge = async () => void window.badgeCalls!.push(null);
     });
-    this.badge = 'recorded';
   }
 
   private badgeCalls(): Promise<(number | null)[] | undefined> {
@@ -94,14 +99,16 @@ export class NextPage extends LivePage {
     await expect.poll(() => this.badgeCalls()).toEqual([count]);
   }
 
+  // expectBadgeCleared checks that the page set the badge to 1 and then cleared
+  // it.
   async expectBadgeCleared(): Promise<void> {
-    await expect.poll(async () => (await this.badgeCalls())?.at(-1)).toBeNull();
+    await expect.poll(() => this.badgeCalls()).toEqual([1, null]);
   }
 
   // expectBadgeStill checks the badge after the page drew itself once more.
   async expectBadgeStill(count: number): Promise<void> {
     await this.waitForBoard();
-    await this.page.waitForTimeout(1200);
+    await this.page.waitForTimeout(ONE_TICK_MS);
     expect(await this.badgeCalls()).toEqual([count]);
   }
 
@@ -109,7 +116,13 @@ export class NextPage extends LivePage {
     await expect.poll(async () => (await this.page.title()).slice(0, start.length)).toBe(start);
   }
 
-  expectNoError(): void {
+  async expectTitle(title: string): Promise<void> {
+    await expect(this.page).toHaveTitle(title);
+  }
+
+  // expectNoError gives an error of the page one draw to arrive.
+  async expectNoError(): Promise<void> {
+    await this.page.waitForTimeout(ONE_TICK_MS);
     expect(this.errors).toEqual([]);
   }
 

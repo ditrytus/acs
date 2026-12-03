@@ -4,8 +4,8 @@ You can install [the new dashboard page](dashboard-api.md) as a web app
 from Chrome. The app has its own window and its own Dock icon. The icon
 shows a badge with the number of tasks that need you.
 
-The app shows the page of a server. It opens only while `acs dashboard`
-runs.
+The app shows the page of a server. You can open its window at any time.
+It shows the page only while `acs dashboard` runs.
 
 ## Install the app from Chrome
 
@@ -28,7 +28,7 @@ kinds:
 
 - an open question
 - an open assumption
-- a status that you own, such as a proposal, a review or a blocked task
+- a status that you own, for example a proposal, a review or a blocked task
 - a session that waits in its window
 
 A task with two or more needs counts as one task. To see these tasks,
@@ -39,7 +39,8 @@ filters do not change the badge.
 - With no task that needs you, the page removes the badge.
 - While the server gives no answer, the badge keeps its last number.
 - The title of the window starts with the same number, for example
-  `(3) myproject`. A browser without badges shows the number there.
+  `(3) myproject`. A browser without badges shows the number there. With no
+  task that needs you, the title is the name of the project alone.
 
 Only an open page changes the badge.
 
@@ -52,16 +53,16 @@ in, and starts it again if it stops.
 
 With its default socket access (`cmuxOnly`), cmux accepts only the
 processes that cmux started. A dashboard that `launchd` starts cannot
-connect to cmux. The `window` button then fails, and a move from the page
-cannot start or wake a session.
+connect to cmux. The `window` button then does not work, and a move from
+the page cannot start or wake a session.
 
-If you use cmux and you need these functions, do not use the `launchd`
+If you use cmux and the button and the moves are necessary, do not use the `launchd`
 file below. Run [`acs up`](command-reference.md#acs-up) in cmux, which
 starts the dashboard in a tab.
 
 If you loaded the `launchd` file before, [remove it](#load-examine-and-remove)
 before you run `acs up`. While the dashboard from `launchd` answers,
-`acs up` does not start another one, and the limit stays.
+`acs up` does not start a second one, and the limit stays.
 
 ### The file
 
@@ -110,7 +111,7 @@ Replace each placeholder. `launchd` does not expand `~` or variables.
 
 `SHELL_PATH` is necessary because `launchd` gives a short `PATH`. A move
 from the page runs the checks and the actions of your profile, which use
-programs such as `git`. If a value contains `&` or `<`, write `&amp;` or
+commands, for example `git`. If a value contains `&` or `<`, write `&amp;` or
 `&lt;`.
 
 To use a port other than the default, add `--port` and the number as two
@@ -125,7 +126,7 @@ launchctl print gui/$(id -u)/acs.dashboard.NAME
 ```
 
 The log file shows the address of the server, or why it did not start.
-If another dashboard holds the port, stop it. `launchd` tries again until
+If a second dashboard holds the port, stop it. `launchd` tries again until
 the port is free.
 
 To stop the server and remove the start at login:

@@ -27,6 +27,32 @@ export function createLoader({ fetch, draw, mark }) {
   };
 }
 
+// createProjectName reads the name of the project and gives it to take. refresh
+// reads unless a read that started after the last call of changed gave a name,
+// so a failed read is tried again. The answer to an older read never replaces
+// that of a newer one.
+export function createProjectName({ fetch, take }) {
+  let started = 0;
+  let applied = 0;
+  let wanted = 1;
+  async function read() {
+    const mine = ++started;
+    const res = await fetch("/api/project");
+    if (!res.ok) throw new Error(`/api/project: ${res.status}`);
+    const { name } = await res.json();
+    if (mine < applied) return;
+    applied = mine;
+    take(name);
+  }
+  return {
+    // changed says that the server can now have a different name.
+    changed() {
+      wanted = started + 1;
+    },
+    refresh: () => (applied < wanted ? read() : Promise.resolve()),
+  };
+}
+
 // apply brings tasks, by ID in the order of the list, up to an answer: the
 // whole list, or the changed and the gone tasks.
 function apply(tasks, answer) {

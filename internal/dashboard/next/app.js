@@ -7,7 +7,7 @@ import { createColumn } from "./column.js";
 import { createDetail } from "./detail.js";
 import { createFreshness } from "./freshness.js";
 import { createHighlight } from "./highlight.js";
-import { createLoader } from "./load.js";
+import { createLoader, createProjectName } from "./load.js";
 import { Mark, signOf } from "./marks.js";
 import { needsOf } from "./needs.js";
 import { formatAge, rowView } from "./row.js";
@@ -113,7 +113,7 @@ let shown = [];
 let loaded = false;
 // The name of the project, empty until the server gives it.
 let name = "";
-const badge = createBadge({ navigator, document });
+const badge = createBadge({ navigator, document, matchMedia: (query) => window.matchMedia(query) });
 const detail = createDetail({ region: document.querySelector('[data-region="detail"]') });
 installActions(list, () => shown, { open: detail.open, escape: detail.close });
 
@@ -174,10 +174,19 @@ const load = createLoader({
 
 setInterval(() => draw(), TICK);
 
+const projectName = createProjectName({
+  fetch,
+  take: (taken) => {
+    name = taken;
+    draw();
+  },
+});
+
 // A read that is waiting for its next try.
 let retry;
 
 function reload() {
+  projectName.refresh().catch((err) => console.error("acs dashboard: could not load the project", err));
   const read = freshness.load();
   load().then(
     () => {
@@ -195,26 +204,14 @@ function reload() {
   );
 }
 
-function readName() {
-  fetch("/api/project")
-    .then((res) => {
-      if (!res.ok) throw new Error(`/api/project: ${res.status}`);
-      return res.json();
-    })
-    .then((project) => {
-      name = project.name;
-      draw();
-    })
-    .catch((err) => console.error("acs dashboard: could not load the project", err));
-}
-
 function heard() {
   freshness.heard(Date.now());
   reload();
 }
 
+// The name is read again when the server or the project can have changed.
 function heardProject() {
-  readName();
+  projectName.changed();
   heard();
 }
 

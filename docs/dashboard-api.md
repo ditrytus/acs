@@ -30,7 +30,7 @@ The colours follow the light or dark setting of the browser. When the list is 64
 
 The page reads the whole list once, and then asks `GET /api/tasks?since=N&epoch=E` for what changed. It writes only the part of a row that differs. Between two events, it counts the ages itself. `GET /api/stream` keeps the list current. `GET /next/manifest.webmanifest` is its web app manifest, with the name of the project. Chrome ("Install page as app") and Safari ("Add to Dock") can offer to install the page as an app; see [The dashboard as an installed app](dashboard-app.md).
 
-The page counts the tasks that need you, by the rules of [the badge](dashboard-app.md#what-the-badge-counts), whatever the filters show. It starts its title with that number and the name of the project (`GET /api/project`), for example `(3) myproject`. It calls `navigator.setAppBadge` with the number, and `navigator.clearAppBadge` when the number is zero. A browser without these calls gets the title only.
+The page counts the tasks that need you, by the rules of [the badge](dashboard-app.md#what-the-badge-counts). The filters do not change this count. The title is the number and the name of the project (`GET /api/project`), for example `(3) myproject`. With no task that needs you, the title is the name alone. It calls `navigator.setAppBadge` with the number, and `navigator.clearAppBadge` when the number is zero. A browser without these calls gets the title only.
 
 ### When the board stops answering
 
