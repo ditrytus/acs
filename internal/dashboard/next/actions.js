@@ -103,6 +103,23 @@ export function openLink(task, kind) {
   else if (isWeb(task.links?.[kind])) window.open(task.links[kind], "_blank", "noopener,noreferrer");
 }
 
+// onMac says whether the file manager of this system is Finder.
+const onMac = /Mac/i.test(navigator.platform || "");
+
+// FOLDER_WAYS are the ways to open a task's working folder, each with the words
+// of its action.
+export const FOLDER_WAYS = [
+  { way: "files", label: onMac ? "Open in Finder" : "Open folder" },
+  { way: "terminal", label: "Open in terminal" },
+];
+
+// openFolder asks the server to open the working folder of task, in the file
+// manager (way "files") or in a terminal (way "terminal"). The request names no
+// path: the server opens the folder that the task records.
+export function openFolder(task, way) {
+  if (task.openable_workdir?.includes(way)) tell(post(`${taskPath(task.id)}/open`, { workdir: way }));
+}
+
 // openBox opens the box of a move of task, or with no move that of a note, under
 // the rectangle of what the human pressed.
 export function openBox(task, move, anchor) {
@@ -231,6 +248,10 @@ function Menu({ menu }) {
           url.replace(/^[a-z]+:\/\//i, "").slice(-30),
           () => openLink(task, kind),
         ),
+      )}
+      ${task.workdir &&
+      FOLDER_WAYS.map(({ way, label }) =>
+        item({ "data-folder": way, title: task.workdir, disabled: !task.openable_workdir?.includes(way) }, `▤ ${label}`, "", () => openFolder(task, way)),
       )}
       ${windows(task).map((s) =>
         item({}, `⧉ ${s.agent}`, "window", () => focusWindow(task, s)),

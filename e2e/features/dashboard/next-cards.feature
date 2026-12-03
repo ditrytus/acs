@@ -102,6 +102,25 @@ Feature: what waits for the human, in the detail of the new dashboard
     Then the task's history has the answer "jkn[ 8080" to that question
     And the page has opened no box, and the left column is shown
 
+  Scenario: the key for send objects when the box of an assumption has text
+    Given a task "Assumed" in development with an open assumption "Port 8080"
+    And the detail of "Assumed" is open on the new dashboard
+    When the human types "Use 9090" in the box of the assumption and presses the key for send
+    Then the task's history says that the human rejected the assumption with the note "Use 9090"
+    And the detail has no card for the assumption
+
+  Scenario: the key for send acknowledges when the box of an assumption is empty
+    Given a task "Assumed" in development with an open assumption "Port 8080"
+    And the detail of "Assumed" is open on the new dashboard
+    When the human presses the key for send in the box of the assumption
+    Then the task's history says that the human acknowledged the assumption
+
+  Scenario: the key for send acknowledges when the box of an assumption holds only spaces
+    Given a task "Assumed" in development with an open assumption "Port 8080"
+    And the detail of "Assumed" is open on the new dashboard
+    When the human types "   " in the box of the assumption and presses the key for send
+    Then the task's history says that the human acknowledged the assumption
+
   Scenario: a refused send keeps the text
     Given a task "Asked" in development with an open question "Which port?"
     And the detail of "Asked" is open on the new dashboard

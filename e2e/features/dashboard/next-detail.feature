@@ -178,3 +178,29 @@ Feature: the new dashboard opens a task's detail beside the list
     And the human opened the address of the detail of "First" directly
     When the human goes back in the browser
     Then the browser has left the dashboard
+  Scenario: the human opens a task's working folder in the file manager
+    Given a task "First" in development with a working folder
+    And the new dashboard is open
+    And the human opens the detail of "First"
+    When the human chooses "Open in Finder" beside the working folder
+    Then the server opened that folder with the system's opener
+
+  Scenario: the human opens a task's working folder in a terminal
+    Given a task "First" in development with a working folder, on a project that runs on a fake cmux
+    And the new dashboard is open
+    And the human opens the detail of "First"
+    When the human chooses "Open in terminal" beside the working folder
+    Then the backend opened a terminal at that folder
+    And the board has no new event and no new session
+
+  Scenario: a task with no working folder offers neither action
+    Given a task "First" in new
+    And the new dashboard is open
+    When the human opens the detail of "First"
+    Then the detail shows no action to open a folder
+
+  Scenario: a working folder that is gone is refused in words
+    Given a task "First" in development whose working folder was removed
+    And the new dashboard is open
+    When the human chooses "Open in Finder" from the menu of the row of "First"
+    Then the page says that the folder does not exist, with its path

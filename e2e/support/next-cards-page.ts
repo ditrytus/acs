@@ -54,6 +54,10 @@ export class NextCardsPage {
     this.noted = (await box.elementHandle()) as ElementHandle<HTMLElement>;
   }
 
+  async focusBox(kind: CardKind): Promise<void> {
+    await this.box(kind).focus();
+  }
+
   async pressSendKey(): Promise<void> {
     await this.page.keyboard.press('ControlOrMeta+Enter');
   }

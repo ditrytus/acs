@@ -12,6 +12,15 @@ declare global {
   }
 }
 
+// folderAction says how the page opens a working folder for the action that a
+// scenario names, and the words that the page shows for it: "Open in Finder"
+// reads "Open folder" on a system that is not macOS.
+export function folderAction(label: string): { way: string; shown: string } {
+  if (label === 'Open in terminal') return { way: 'terminal', shown: label };
+  if (label === 'Open in Finder') return { way: 'files', shown: process.platform === 'darwin' ? label : 'Open folder' };
+  throw new Error(`no action to open a folder is called ${label}`);
+}
+
 // recordRedrawnButAges records, from now on, each change under target that is
 // not a change of an age. [redrawnButAges] reads the record.
 export async function recordRedrawnButAges(target: Locator): Promise<void> {
@@ -606,6 +615,15 @@ export class NextPage extends LivePage {
     await expect(groups.nth(0).locator('[data-move]')).toHaveCount(moves.length);
     for (const [i, move] of moves.entries()) await expect(groups.nth(0).locator('[data-move]').nth(i)).toHaveAttribute('data-move', move);
     for (const link of links) await expect(groups.nth(1).locator(`[data-link="${link}"]`)).toBeVisible();
+  }
+
+  // chooseMenuFolderAction presses the item of the open row menu with the
+  // words of label.
+  async chooseMenuFolderAction(label: string): Promise<void> {
+    const { way, shown } = folderAction(label);
+    const item = this.page.locator(`.act-menu [data-folder="${way}"]`);
+    await expect(item).toContainText(shown);
+    await item.click();
   }
 
   async expectNoWindowButton(taskId: string): Promise<void> {

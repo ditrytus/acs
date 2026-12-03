@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import { recordRedrawnButAges, redrawnButAges, type NextPage } from './next-page.ts';
+import { folderAction, recordRedrawnButAges, redrawnButAges, type NextPage } from './next-page.ts';
 
 // NextDetailPage holds every selector of the detail of the new dashboard.
 export class NextDetailPage {
@@ -150,6 +150,20 @@ export class NextDetailPage {
 
   async expectOpenAsked(taskId: string, kind: string): Promise<void> {
     await expect.poll(() => this.openAsked).toEqual([{ path: `/api/tasks/${taskId}/open`, body: { kind } }]);
+  }
+
+  // chooseFolderAction presses the action beside the working folder with the
+  // words of label.
+  async chooseFolderAction(label: string): Promise<void> {
+    const { way, shown } = folderAction(label);
+    const action = this.detail.locator(`.d-links [data-folder="${way}"]`);
+    await expect(action).toHaveText(shown);
+    await action.click();
+  }
+
+  async expectNoFolderAction(): Promise<void> {
+    await expect(this.detail.locator('.d-links')).toBeVisible();
+    await expect(this.detail.locator('[data-folder]')).toHaveCount(0);
   }
 
   async expectOwnerSession(agent: string): Promise<void> {
