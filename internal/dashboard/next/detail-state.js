@@ -63,14 +63,15 @@ export function factsOf(task) {
 // The events that the History tab shows only on request.
 const NOISE = /^(session|check|action)\./;
 
-// historyOf returns the events of history newest first. history is the field of
-// that name in the answer of `GET /api/tasks/{id}`, which is oldest first. Without all it leaves out the events of
-// sessions, checks and actions.
+// historyOf returns the events of history newest first. history is the field
+// of that name in the answer of `GET /api/tasks/{id}`, which is oldest first.
+// Without all it leaves out the events of sessions, checks and actions.
 export const historyOf = (history, all) => (history || []).filter((e) => all || !NOISE.test(e.type)).reverse();
 
-// reading returns what a tab says while it has no answer for the open task,
-// or "" when it has one.
+// reading returns what a tab says about the read of the open task: that it
+// failed, or that the answer is not there yet. With an answer and no failure it
+// returns "".
 export function reading(full, failed) {
-  if (full) return "";
-  return failed ? "The page could not read the task. It tries again." : "Reading the task…";
+  if (failed) return "The page could not read the task. It tries again.";
+  return full ? "" : "Reading the task…";
 }

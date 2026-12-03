@@ -2,6 +2,7 @@ package dashboard
 
 import (
 	"encoding/json"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -109,5 +110,130 @@ func TestTaskDetailNotes(t *testing.T) {
 		if lines[typ] != want {
 			t.Errorf("the line of %s = %q, want %q", typ, lines[typ], want)
 		}
+	}
+}
+
+// Each case is the events of one task after its creation, and the items of
+// its Notes: the kind, the text, the state, the sequence number of the
+// answered question counted among the items, and who withdrew it.
+func TestTaskNoteViews(t *testing.T) {
+	decision := func(q string) any {
+		return board.TaskAsked{Kind: "decision", From: "in-progress", To: "awaiting-decision", Question: q}
+	}
+	forTask := board.TaskAsked{Kind: "task", From: "in-progress", To: "awaiting-task", BlockedBy: "D-1"}
+	answered := func(from, text string) any {
+		return board.TaskAnswered{From: from, To: "in-progress", Answer: text}
+	}
+	deferred := func(text string) any {
+		return board.TaskReturnDeferred{From: "awaiting-decision", To: "in-progress", Reason: "the limit", Answer: text}
+	}
+	type event struct {
+		typ, actor string
+		data       any
+	}
+	asked := func(data any) event { return event{board.TypeTaskAsked, "developer", data} }
+	cases := []struct {
+		name   string
+		events []event
+		want   []string
+	}{
+		{
+			"an answer to a wait for a task names no question",
+			[]event{
+				asked(decision("Which port?")),
+				{board.TypeTaskAnswered, "human", answered("awaiting-decision", "8080")},
+				asked(forTask),
+				{board.TypeTaskAnswered, "human", answered("awaiting-task", "go")},
+			},
+			[]string{"question Which port? answered", "answer 8080 -> Which port?", "answer go"},
+		},
+		{
+			"the same text in a later wait is another answer",
+			[]event{
+				asked(decision("Merge?")),
+				{board.TypeTaskReturnDeferred, "coordinator", deferred("yes")},
+				{board.TypeTaskAnswered, "system", answered("awaiting-decision", "")},
+				asked(forTask),
+				{board.TypeTaskAnswered, "human", answered("awaiting-task", "yes")},
+			},
+			[]string{"question Merge? answered", "answer yes -> Merge?", "answer yes"},
+		},
+		{
+			"a deferral has one answer, the latest",
+			[]event{
+				asked(decision("Merge?")),
+				{board.TypeTaskReturnDeferred, "coordinator", deferred("yes")},
+				{board.TypeTaskReturnDeferred, "architect", deferred("no")},
+				{board.TypeTaskAnswered, "system", answered("awaiting-decision", "no")},
+			},
+			[]string{"question Merge? answered", "answer no -> Merge?"},
+		},
+		{
+			"a question that a move left has no answer",
+			[]event{
+				asked(decision("Merge?")),
+				{board.TypeTaskMoved, "human", board.TaskMoved{From: "awaiting-decision", To: "dropped"}},
+			},
+			[]string{"question Merge? not answered"},
+		},
+		{
+			"a withdrawn assumption names who withdrew it",
+			[]event{
+				{board.TypeTaskAssumed, "developer", board.TaskAssumed{Text: "Port 80"}},
+				{board.TypeTaskAssumptionWithdrawn, "human", board.TaskAssumptionWithdrawn{Sequence: -1, Note: "gone"}},
+			},
+			[]string{"assumption Port 80 withdrawn by human"},
+		},
+	}
+	text := regexp.MustCompile(`<[^>]*>|\n`)
+	plain := func(html string) string { return text.ReplaceAllString(html, "") }
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			p, _, id := fixture(t)
+			s := newTestServer(t, p)
+			before := len(detailOf(t, s, id).Notes)
+			if _, err := p.Log.Transact(func([]eventlog.Event) ([]eventlog.Event, error) {
+				e, err := eventlog.New(board.TypeTaskMoved, id, board.TaskMoved{From: "review", To: "in-progress"})
+				e.Actor = "human"
+				return []eventlog.Event{e}, err
+			}); err != nil {
+				t.Fatal(err)
+			}
+			assumed := 0
+			for _, ev := range c.events {
+				if d, ok := ev.data.(board.TaskAssumptionWithdrawn); ok {
+					d.Sequence = assumed
+					ev.data = d
+				}
+				if _, err := p.Log.Transact(func([]eventlog.Event) ([]eventlog.Event, error) {
+					e, err := eventlog.New(ev.typ, id, ev.data)
+					e.Actor = ev.actor
+					return []eventlog.Event{e}, err
+				}); err != nil {
+					t.Fatal(err)
+				}
+				if ev.typ == board.TypeTaskAssumed {
+					notes := detailOf(t, s, id).Notes
+					assumed = notes[len(notes)-1].Sequence
+				}
+			}
+			var got []string
+			for _, n := range detailOf(t, s, id).Notes[before:] {
+				item := n.Kind + " " + plain(n.HTML)
+				if n.State != "" {
+					item += " " + n.State
+				}
+				if n.Question != nil {
+					item += " -> " + plain(n.Question.LineHTML)
+				}
+				if n.ClosedBy != "" {
+					item += " by " + n.ClosedBy
+				}
+				got = append(got, item)
+			}
+			if strings.Join(got, "|") != strings.Join(c.want, "|") {
+				t.Errorf("notes = %q, want %q", got, c.want)
+			}
+		})
 	}
 }

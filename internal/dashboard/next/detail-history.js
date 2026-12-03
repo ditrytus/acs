@@ -27,18 +27,20 @@ function HistoryTab({ full, failed, memory }) {
     setAll(e.currentTarget.checked);
   };
   const waits = reading(full, failed);
+  // One flat list with a key for each child, so that a new event keeps the
+  // element of each line.
   let day = "";
+  const lines = historyOf(full?.history, all).flatMap((event) => {
+    const of = dayOf(event.time);
+    const line = html`<${Event} key=${event.sequence} event=${event} />`;
+    if (of === day) return [line];
+    day = of;
+    return [html`<div key=${`day:${of}`} class="hday">${of}</div>`, line];
+  });
   return html`<div>
     <label class="hbar"><input type="checkbox" checked=${all} onChange=${toggle} /> sessions, checks and actions</label>
     ${waits ? html`<div class="quiet d-empty">${waits}</div>` : null}
-    ${waits
-      ? null
-      : historyOf(full.history, all).map((event) => {
-          const of = dayOf(event.time);
-          const heading = of === day ? null : html`<div key=${`day:${of}`} class="hday">${of}</div>`;
-          day = of;
-          return [heading, html`<${Event} key=${event.sequence} event=${event} />`];
-        })}
+    ${lines}
   </div>`;
 }
 

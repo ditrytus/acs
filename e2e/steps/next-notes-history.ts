@@ -44,6 +44,19 @@ Given('a task {string} in development with a note of two hundred lines', async (
   await write(world, await developing(world, title), longNote);
 });
 
+Given('a task {string} in development with fifty notes', async ({ world }, title: string) => {
+  const id = await developing(world, title);
+  for (let n = 1; n <= 50; n++) await write(world, id, `note ${n}`);
+});
+
+Given('the human scrolls to the line of the note {string}', async ({ world }, text: string) => {
+  await world.notesHistory.scrollToLine(text);
+});
+
+Then('the line of the note {string} is where it was', async ({ world }, text: string) => {
+  await world.notesHistory.expectLineInPlace(text);
+});
+
 Given('a task {string} that was created and moved to development', async ({ world }, title: string) => {
   await createTaskIn(world, title, 'in-development');
 });

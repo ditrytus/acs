@@ -5,6 +5,7 @@ import type { NextDetailPage } from './next-detail-page.ts';
 // detail of the new dashboard.
 export class NotesHistoryPage {
   private lastLineAt = 0;
+  private lineAt = 0;
 
   constructor(private readonly detail: NextDetailPage) {}
 
@@ -99,6 +100,23 @@ export class NotesHistoryPage {
     await this.expectWhole(lastLine);
     // A scroll can land a part of a pixel off.
     expect(Math.abs((await this.endOfNote()) - this.lastLineAt)).toBeLessThanOrEqual(1);
+  }
+
+  private async topOfLine(text: string): Promise<number> {
+    const line = this.body.locator('.hrow .hs').filter({ hasText: new RegExp(`${text}$`) });
+    return line.evaluate((element) => Math.round(element.getBoundingClientRect().top));
+  }
+
+  async scrollToLine(text: string): Promise<void> {
+    const line = this.body.locator('.hrow .hs').filter({ hasText: new RegExp(`${text}$`) });
+    await line.evaluate((element) => element.scrollIntoView({ block: 'center' }));
+    this.lineAt = await this.topOfLine(text);
+  }
+
+  async expectLineInPlace(text: string): Promise<void> {
+    await this.detail.waitDrawn();
+    // A scroll can land a part of a pixel off.
+    expect(Math.abs((await this.topOfLine(text)) - this.lineAt)).toBeLessThanOrEqual(1);
   }
 
   async turnOn(label: string): Promise<void> {

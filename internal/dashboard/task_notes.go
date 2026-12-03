@@ -1,6 +1,7 @@
 package dashboard
 
 import (
+	"slices"
 	"strings"
 	"time"
 
@@ -50,39 +51,54 @@ type answeredQuestionView struct {
 
 // taskNoteViews returns the notes, questions, answers and assumptions of t,
 // oldest first, rendered through l. A wait for a task is not a question. An
-// answer that a limit deferred shows once, as of the actor who gave it.
+// answer names a question only when it ends, or defers the end of, the wait of
+// that question. An answer that a limit deferred is there once, with the actor
+// who gave it; a later answer of the same deferral takes its place.
 func taskNoteViews(t *board.Task, l linker) []taskNoteView {
 	var out []taskNoteView
-	// asked is the index in out of the latest question, -1 with none, and
-	// deferred the answer to it that waits for the return.
-	asked, deferred := -1, ""
+	// asked is the index in out of the question of the current wait, -1 with
+	// none, and deferred that of the answer that waits for the return.
+	asked, deferred := -1, -1
 	var question *answeredQuestionView
+	// given is the text of the deferred answer, which the end of the wait
+	// repeats.
+	given := ""
+	endWait := func() { asked, deferred, question, given = -1, -1, nil, "" }
 	for _, e := range t.Events {
 		v := taskNoteView{Sequence: e.Seq(), Time: e.Time, Actor: e.Actor}
 		text := ""
 		switch e.ShortType() {
 		case board.TypeTaskNoted:
 			v.Kind, text = noteKindNote, board.EventBlock(e)
+		case board.TypeTaskMoved:
+			endWait()
+			continue
 		case board.TypeTaskAsked:
+			endWait()
 			var d board.TaskAsked
 			if e.DecodeData(&d) != nil || d.Kind != profile.InterruptDecision {
 				continue
 			}
 			v.Kind, text, v.State = noteKindQuestion, d.Question, questionUnanswered
-			if e.Seq() == t.AskSequence() {
+			// A forced move leaves the wait with no answer.
+			if e.Seq() == t.AskSequence() && t.Status == d.To {
 				v.State = questionOpen
 			}
-			asked, deferred = len(out), ""
+			asked = len(out)
 			question = &answeredQuestionView{Sequence: e.Seq(), LineHTML: renderInline(firstLine(d.Question), l)}
 		case board.TypeTaskReturnDeferred:
 			var d board.TaskReturnDeferred
 			if e.DecodeData(&d) != nil || d.Answer == "" {
 				continue
 			}
-			v.Kind, text, deferred = noteKindAnswer, d.Answer, d.Answer
+			if deferred >= 0 {
+				out = slices.Delete(out, deferred, deferred+1)
+			}
+			v.Kind, text, given, deferred = noteKindAnswer, d.Answer, d.Answer, len(out)
 		case board.TypeTaskAnswered:
 			var d board.TaskAnswered
-			if e.DecodeData(&d) != nil || d.Answer == "" || d.Answer == deferred {
+			if e.DecodeData(&d) != nil || d.Answer == "" || d.Answer == given {
+				endWait()
 				continue
 			}
 			v.Kind, text = noteKindAnswer, d.Answer
@@ -102,6 +118,9 @@ func taskNoteViews(t *board.Task, l linker) []taskNoteView {
 		}
 		v.HTML = renderMarkdown(text, l)
 		out = append(out, v)
+		if e.ShortType() == board.TypeTaskAnswered {
+			endWait()
+		}
 	}
 	return out
 }

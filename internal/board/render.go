@@ -235,10 +235,14 @@ func describeHead(e eventlog.Event) string {
 // task shows elsewhere: the sequence number, the time, the actor and the first
 // mention of the ID of the task, with the "on" before it if there is one.
 func DescribeInTask(e eventlog.Event) string {
-	s, ok := strings.CutPrefix(Describe(e), describeHead(e)+" ")
-	if !ok {
+	s := Describe(e)
+	if rest, ok := strings.CutPrefix(s, describeHead(e)); ok {
+		// The actor of a turn that did not finish has its summary as "'s turn".
+		s = strings.TrimPrefix(strings.TrimPrefix(rest, "'s"), " ")
+	} else {
 		// The summary of a queued prompt names its actor later.
 		s = strings.TrimPrefix(s, fmt.Sprintf("#%d %s ", e.Seq(), stamp(e.Time)))
+		s = strings.Replace(s, "queued for "+describeActor(e)+" ", "queued ", 1)
 	}
 	if e.Subject == "" {
 		return s

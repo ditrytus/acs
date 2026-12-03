@@ -63,6 +63,14 @@ Feature: the detail of the new dashboard has a Notes tab and a History tab
     Then the tab shows "third" first
     And the long note is still open, with its last line where it was
 
+  Scenario: a new event does not move the line of the history that the human reads
+    Given a task "Noted" in development with fifty notes
+    And the detail of "Noted" is open on the new dashboard, on the tab "History"
+    And the human scrolls to the line of the note "note 10"
+    When an agent writes the note "third" on "Noted"
+    Then the tab shows "third" first
+    And the line of the note "note 10" is where it was
+
   Scenario: what the human opened stays open on another tab
     Given a task "Noted" in development with a note of two hundred lines
     And the detail of "Noted" is open on the new dashboard, on the tab "Notes"

@@ -5,6 +5,7 @@ import { h } from "preact";
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import htm from "htm";
 import { reading } from "./detail-state.js";
+import { Markdown } from "./detail-task.js";
 import { formatAge } from "./row.js";
 
 const html = htm.bind(h);
@@ -12,8 +13,7 @@ const html = htm.bind(h);
 // The words of an assumption's state before the note of the one who closed it.
 const CLOSED = { rejected: "Rejected", withdrawn: "Withdrawn" };
 
-// Note is one item. The server renders the Markdown of its texts, so their
-// HTML goes in as it is. opened holds the items that the human opened.
+// Note is one item. opened holds the items that the human opened.
 function Note({ note, now, opened }) {
   const text = useRef(null);
   const [long, setLong] = useState(false);
@@ -43,12 +43,12 @@ function Note({ note, now, opened }) {
     ${note.question
       ? html`<div class="n-asks">answers #${note.question.sequence}: <span dangerouslySetInnerHTML=${{ __html: note.question.line_html }} /></div>`
       : null}
-    <div ref=${text} class=${`md n-text${open ? "" : " clip"}`} dangerouslySetInnerHTML=${{ __html: note.html }} />
+    <${Markdown} box=${text} name=${`n-text${open ? "" : " clip"}`} html=${note.html} />
     ${long || open ? html`<button type="button" class="n-more" aria-expanded=${String(open)} onClick=${toggle}>${open ? "Show less" : "Show all"}</button>` : null}
     ${CLOSED[note.state]
       ? html`<div class="n-why">
           <b>${CLOSED[note.state]}${note.closed_by ? ` by ${note.closed_by}` : ""}</b>
-          <div class="md" dangerouslySetInnerHTML=${{ __html: note.reason_html }} />
+          <${Markdown} html=${note.reason_html} />
         </div>`
       : null}
   </div>`;
@@ -56,11 +56,11 @@ function Note({ note, now, opened }) {
 
 function NotesTab({ full, failed, now, opened }) {
   const waits = reading(full, failed);
-  if (waits) return html`<div class="quiet d-empty">${waits}</div>`;
-  const notes = [...(full.notes || [])].reverse();
+  const notes = [...(full?.notes || [])].reverse();
   return html`<div>
+    ${waits ? html`<div class="quiet d-empty">${waits}</div>` : null}
     ${notes.map((note) => html`<${Note} key=${note.sequence} note=${note} now=${now} opened=${opened} />`)}
-    ${notes.length ? null : html`<div class="quiet d-empty">No note yet.</div>`}
+    ${full && !notes.length ? html`<div class="quiet d-empty">No note yet.</div>` : null}
   </div>`;
 }
 
