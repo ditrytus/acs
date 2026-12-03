@@ -99,6 +99,16 @@ When('the human types {string} in the box of the question and presses the key fo
   await world.nextCards.pressSendKey();
 });
 
+When('the human types {string} in the box of the assumption and presses the key for send', async ({ world }, text: string) => {
+  await world.nextCards.write(text, 'assumption');
+  await world.nextCards.pressSendKey();
+});
+
+When('the human presses the key for send in the box of the assumption', async ({ world }) => {
+  await world.nextCards.box('assumption').focus();
+  await world.nextCards.pressSendKey();
+});
+
 When("an agent's answer closes the question, and the human presses {string}", async ({ world }, button: string) => {
   await world.nextCards.pressOnStaleCard(() => world.project.acsAs('coordinator', world.current, 'answer', world.current, '9000'), 'question', button);
 });
