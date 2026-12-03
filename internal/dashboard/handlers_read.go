@@ -125,6 +125,7 @@ func (s *Server) newTaskListItem(p *board.Project, st *board.State, t *board.Tas
 		QuestionSequence: t.AskSequence(),
 		Column:           taskColumn(v.Status, t.ReturnTo),
 		OpenableLinks:    openableLinks(t.Links),
+		OpenableWorkdir:  s.openableWorkdir(t),
 		Moves:            humanMoves(p.Profile.Workflows[t.Workflow], t.Status),
 	}, shown, err
 }
@@ -162,7 +163,7 @@ func (s *Server) handleTaskDetail(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, newTaskDetailView(s.taskView(st, t, &board.Actor{Name: profile.ActorHuman}), t, newLinker(s.hub.project(), st)))
+	writeJSON(w, http.StatusOK, s.taskDetail(st, t))
 }
 
 // handleEvents serves `GET
@@ -308,4 +309,11 @@ func (s *Server) handleStream(w http.ResponseWriter, r *http.Request) {
 			flusher.Flush()
 		}
 	}
+}
+
+// taskDetail returns the answer of a task endpoint for t.
+func (s *Server) taskDetail(st *board.State, t *board.Task) taskDetailView {
+	d := newTaskDetailView(s.taskView(st, t, &board.Actor{Name: profile.ActorHuman}), t, newLinker(s.hub.project(), st))
+	d.OpenableWorkdir = s.openableWorkdir(t)
+	return d
 }

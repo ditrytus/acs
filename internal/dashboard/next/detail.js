@@ -6,7 +6,7 @@
 import { h, render } from "preact";
 import htm from "htm";
 import { Cards } from "./cards.js";
-import { focusWindow, isWeb, openBox, openLink, say, taskPath, windows } from "./actions.js";
+import { FOLDER_WAYS, focusWindow, isWeb, openBox, openFolder, openLink, say, taskPath, windows } from "./actions.js";
 import { createMemory, readAddress, writeAddress } from "./detail-state.js";
 import { taskTab } from "./detail-task.js";
 import { Mark, signOf } from "./marks.js";
@@ -75,6 +75,12 @@ function Links({ task }) {
   return html`<div class="d-links">
     ${Object.entries(task.links || {}).map(([kind, url]) => html`<${Link} key=${`link:${kind}`} task=${task} kind=${kind} url=${url} />`)}
     ${task.workdir ? html`<span key="workdir" class="d-dir" title=${task.workdir}>▤ ${task.workdir}</span>` : null}
+    ${task.workdir
+      ? FOLDER_WAYS.map(
+          ({ way, label }) =>
+            html`<button key=${`folder:${way}`} type="button" class="nav" data-folder=${way} title=${task.workdir} disabled=${!task.openable_workdir?.includes(way)} onClick=${() => openFolder(task, way)}>${label}</button>`,
+        )
+      : null}
     ${windows(task).map(
       (s) => html`<button key=${`window:${s.ref}`} type="button" class="nav" data-window=${s.agent} title=${`Go to the ${s.agent} session's window`} onClick=${() => focusWindow(task, s)}>⧉ ${s.agent}</button>`,
     )}

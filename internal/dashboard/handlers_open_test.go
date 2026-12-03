@@ -1,6 +1,7 @@
 package dashboard
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -12,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ditrytus/acs/internal/board"
 )
@@ -246,5 +248,208 @@ func TestOpenWithSystem(t *testing.T) {
 	}
 	if err := openWithSystem("/tmp/bad"); err == nil || !strings.Contains(err.Error(), "no application") {
 		t.Errorf("error = %v, want it to carry the opener's output", err)
+	}
+}
+
+// startedTask gives the fixture task the working folder dir, as
+// worktree.create does, or none when dir is empty.
+func startedTask(t *testing.T, s *Server, id, dir string) {
+	t.Helper()
+	ran := board.ActionRan{Action: "worktree.create", Pass: true, Workdir: dir}
+	if dir == "" {
+		ran = board.ActionRan{Action: "worktree.remove", Pass: true, ClearWorkdir: true}
+	}
+	appendRawEvent(t, s.hub.project(), board.TypeActionRan, id, "coordinator", ran)
+}
+
+type terminalAsk struct{ name, dir string }
+
+func recordTerminals(s *Server) *[]terminalAsk {
+	asked := &[]terminalAsk{}
+	s.openTerminal = func(_ context.Context, name, dir string) error {
+		*asked = append(*asked, terminalAsk{name, dir})
+		return nil
+	}
+	s.canOpenTerminal = func() bool { return true }
+	return asked
+}
+
+// TestHandleOpenWorkdir checks that both ways open the folder that the task
+// records, and that the board gets no event.
+func TestHandleOpenWorkdir(t *testing.T) {
+	s, id := newFixtureServer(t)
+	opened, terminals := recordOpens(s), recordTerminals(s)
+	dir := t.TempDir()
+	startedTask(t, s, id, dir)
+	before := eventCount(t, s)
+
+	for _, way := range []string{"files", "terminal"} {
+		status, resp := postOpen(t, s, id, "application/json", "", `{"workdir":"`+way+`"}`)
+		if status != http.StatusOK || resp["path"] != dir {
+			t.Fatalf("%s: answer = %d %v, want 200 with path %q", way, status, resp, dir)
+		}
+	}
+	if !slices.Equal(*opened, []string{dir}) {
+		t.Errorf("opened = %q, want [%q]", *opened, dir)
+	}
+	if want := []terminalAsk{{id + " folder", dir}}; !slices.Equal(*terminals, want) {
+		t.Errorf("terminals = %v, want %v", *terminals, want)
+	}
+	if after := eventCount(t, s); after != before {
+		t.Errorf("events = %d, want %d: opening a folder writes no event", after, before)
+	}
+}
+
+// TestHandleOpenWorkdirRefusals checks each refusal, and that a request with
+// a path or a kind opens nothing.
+func TestHandleOpenWorkdirRefusals(t *testing.T) {
+	dir := t.TempDir()
+	gone := filepath.Join(dir, "gone")
+	file := tempPage(t)
+	cases := []struct {
+		name, workdir, body, want string
+		status                    int
+	}{
+		{"a path", dir, `{"workdir":"files","path":"/etc"}`, "no kind and no path", http.StatusBadRequest},
+		{"an empty path", dir, `{"workdir":"terminal","path":""}`, "no kind and no path", http.StatusBadRequest},
+		{"a kind", dir, `{"workdir":"files","kind":"wiki"}`, "no kind and no path", http.StatusBadRequest},
+		{"an unknown way", dir, `{"workdir":"editor"}`, "workdir must be", http.StatusBadRequest},
+		{"no working folder", "", `{"workdir":"files"}`, "has no working folder", http.StatusConflict},
+		{"a relative folder", "-a/b", `{"workdir":"files"}`, "not an absolute path: -a/b", http.StatusConflict},
+		{"a folder that is gone", gone, `{"workdir":"files"}`, "the folder does not exist: " + gone, http.StatusConflict},
+		{"a file", file, `{"workdir":"terminal"}`, "not a folder: " + file, http.StatusConflict},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			s, id := newFixtureServer(t)
+			opened, terminals := recordOpens(s), recordTerminals(s)
+			startedTask(t, s, id, c.workdir)
+			status, resp := postOpen(t, s, id, "application/json", "", c.body)
+			if status != c.status || !strings.Contains(resp["error"], c.want) {
+				t.Errorf("answer = %d %v, want %d naming %q", status, resp, c.status, c.want)
+			}
+			if len(*opened)+len(*terminals) != 0 {
+				t.Errorf("opened %q and %v, want nothing", *opened, *terminals)
+			}
+		})
+	}
+}
+
+// TestReadsMarkOpenableWorkdir checks that both reads say how the working
+// folder can be opened, and say nothing for a task with no folder.
+func TestReadsMarkOpenableWorkdir(t *testing.T) {
+	for _, terminal := range []bool{true, false} {
+		s, id := newFixtureServer(t)
+		s.canOpenTerminal = func() bool { return terminal }
+		startedTask(t, s, id, "/nowhere/worktree")
+		want := []string{"files"}
+		if terminal {
+			want = append(want, "terminal")
+		}
+
+		var detail struct {
+			Openable []string `json:"openable_workdir"`
+		}
+		_, body := get(t, s, "/api/tasks/"+id)
+		if err := json.Unmarshal([]byte(body), &detail); err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(detail.Openable, want) {
+			t.Errorf("terminal %v: detail openable_workdir = %q, want %q", terminal, detail.Openable, want)
+		}
+
+		var list []struct {
+			ID       string   `json:"id"`
+			Openable []string `json:"openable_workdir"`
+		}
+		_, body = get(t, s, "/api/tasks")
+		if err := json.Unmarshal([]byte(body), &list); err != nil {
+			t.Fatal(err)
+		}
+		for _, item := range list {
+			expected := []string(nil)
+			if item.ID == id {
+				expected = want
+			}
+			if !slices.Equal(item.Openable, expected) {
+				t.Errorf("terminal %v: %s openable_workdir = %q, want %q", terminal, item.ID, item.Openable, expected)
+			}
+		}
+	}
+}
+
+func eventCount(t *testing.T, s *Server) int {
+	t.Helper()
+	events, err := s.hub.project().Log.ReadAll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return len(events)
+}
+
+// TestHandleOpenWorkdirTerminalRefusal checks that a system with no terminal
+// is a refusal, status 409, and not a failure of the server.
+func TestHandleOpenWorkdirTerminalRefusal(t *testing.T) {
+	s, id := newFixtureServer(t)
+	recordOpens(s)
+	s.openTerminal = s.defaultOpenTerminal
+	s.hasTerminalApp = func() bool { return false }
+	s.openTerminalApp = func(string) error { return errNoTerminal }
+	t.Setenv("ACS_BACKEND", "none")
+	startedTask(t, s, id, t.TempDir())
+	status, resp := postOpen(t, s, id, "application/json", "", `{"workdir":"terminal"}`)
+	if status != http.StatusConflict || !strings.Contains(resp["error"], "no terminal") {
+		t.Errorf("answer = %d %v, want 409 saying that the system knows no terminal", status, resp)
+	}
+}
+
+// TestDefaultOpenTerminalFallsBackToTheSystem checks that a backend with no
+// terminal, and a backend that cannot be chosen, both give the system's
+// terminal application, and that the read agrees with the open.
+func TestDefaultOpenTerminalFallsBackToTheSystem(t *testing.T) {
+	for _, backend := range []string{"none", "no-such-backend"} {
+		t.Run(backend, func(t *testing.T) {
+			t.Setenv("ACS_BACKEND", backend)
+			s, id := newFixtureServer(t)
+			var dirs []string
+			s.openTerminalApp = func(dir string) error { dirs = append(dirs, dir); return nil }
+			s.hasTerminalApp = func() bool { return true }
+			s.openTerminal, s.canOpenTerminal = s.defaultOpenTerminal, s.defaultCanOpenTerminal
+			dir := t.TempDir()
+			startedTask(t, s, id, dir)
+			if !s.canOpenTerminal() {
+				t.Error("canOpenTerminal is false while the system has a terminal")
+			}
+			if status, resp := postOpen(t, s, id, "application/json", "", `{"workdir":"terminal"}`); status != http.StatusOK {
+				t.Fatalf("answer = %d %v, want 200", status, resp)
+			}
+			if !slices.Equal(dirs, []string{dir}) {
+				t.Errorf("terminal application opened %q, want [%q]", dirs, dir)
+			}
+			s.hasTerminalApp = func() bool { return false }
+			if s.canOpenTerminal() {
+				t.Error("canOpenTerminal is true with no terminal on the system")
+			}
+		})
+	}
+}
+
+// TestHandleOpenWorkdirTerminalThatDoesNotAnswer checks that the server gives
+// up on a terminal that does not open, and answers with the failure.
+func TestHandleOpenWorkdirTerminalThatDoesNotAnswer(t *testing.T) {
+	s, id := newFixtureServer(t)
+	s.terminalWait = 20 * time.Millisecond
+	s.openTerminal = func(ctx context.Context, _, _ string) error {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(5 * time.Second):
+			return nil
+		}
+	}
+	startedTask(t, s, id, t.TempDir())
+	status, resp := postOpen(t, s, id, "application/json", "", `{"workdir":"terminal"}`)
+	if status != http.StatusInternalServerError || !strings.Contains(resp["error"], "deadline exceeded") {
+		t.Errorf("answer = %d %v, want 500 saying that the deadline passed", status, resp)
 	}
 }

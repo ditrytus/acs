@@ -295,6 +295,9 @@ type taskListItem struct {
 	// OpenableLinks is [openableLinks] of the task's links.
 	OpenableLinks []string `json:"openable_links,omitempty"`
 
+	// OpenableWorkdir is [Server.openableWorkdir] of the task.
+	OpenableWorkdir []string `json:"openable_workdir,omitempty"`
+
 	// Moves is [humanMoves] of the task's status.
 	Moves []moveView `json:"moves,omitempty"`
 }
@@ -349,11 +352,13 @@ type taskDetailView struct {
 	// QuestionSequence is [board.Task.AskSequence].
 	QuestionSequence int `json:"question_sequence,omitempty"`
 	// OpenableLinks is [openableLinks] of the task's links.
-	OpenableLinks []string           `json:"openable_links,omitempty"`
-	BodyHumanHTML string             `json:"body_human_html,omitempty"`
-	BodyHTML      string             `json:"body_html,omitempty"`
-	LastNoteHTML  string             `json:"last_note_html,omitempty"`
-	History       []historyEntryView `json:"history,omitempty"`
+	OpenableLinks []string `json:"openable_links,omitempty"`
+	// OpenableWorkdir is [Server.openableWorkdir] of the task.
+	OpenableWorkdir []string           `json:"openable_workdir,omitempty"`
+	BodyHumanHTML   string             `json:"body_human_html,omitempty"`
+	BodyHTML        string             `json:"body_html,omitempty"`
+	LastNoteHTML    string             `json:"last_note_html,omitempty"`
+	History         []historyEntryView `json:"history,omitempty"`
 
 	WithdrawnAssumptions []withdrawnAssumptionView `json:"withdrawn_assumptions,omitempty"`
 }

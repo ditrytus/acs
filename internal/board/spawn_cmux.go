@@ -779,3 +779,18 @@ func (c CmuxBackend) Close(ctx context.Context, ref string, place Place) (string
 	}
 	return CloseClosed, nil
 }
+
+// OpenTerminal makes a new cmux workspace named name at dir, with no command,
+// and brings it to the front.
+func (c CmuxBackend) OpenTerminal(ctx context.Context, name, dir string) error {
+	if _, err := c.run(ctx, "new-workspace", "--name", name, "--cwd", dir, "--focus", "true"); err != nil {
+		return err
+	}
+	if runtime.GOOS != "darwin" {
+		return nil
+	}
+	if _, err := c.activate(ctx, c.bundleID()); err != nil {
+		return fmt.Errorf("bring cmux to the front: %w", err)
+	}
+	return nil
+}

@@ -1,6 +1,8 @@
 package dashboard
 
 import (
+	"context"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -65,6 +67,9 @@ func newFixtureServer(t *testing.T) (*Server, string) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { s.listener.Close() })
+	// The same answer on every system, and no terminal opens.
+	s.canOpenTerminal = func() bool { return true }
+	s.openTerminal = func(context.Context, string, string) error { return errors.New("a test reached a real terminal") }
 	return s, id
 }
 
