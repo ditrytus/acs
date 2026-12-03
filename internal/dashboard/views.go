@@ -392,7 +392,7 @@ type withdrawnAssumptionView struct {
 }
 
 // A historyEntryView is one [board.HistoryEntry], with its own summary
-// rendered as safe HTML beside its plain text (ACS-106). LineHTML is
+// rendered as safe HTML beside its plain text. LineHTML is
 // [board.HistoryEntry.Line], rendered the same way.
 type historyEntryView struct {
 	board.HistoryEntry

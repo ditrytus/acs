@@ -63,8 +63,8 @@ export function factsOf(task) {
 // The events that the History tab shows only on request.
 const NOISE = /^(session|check|action)\./;
 
-// historyOf returns the events of history, the answer of `GET /api/tasks/{id}`
-// that is oldest first, newest first. Without all it leaves out the events of
+// historyOf returns the events of history newest first. history is the field of
+// that name in the answer of `GET /api/tasks/{id}`, which is oldest first. Without all it leaves out the events of
 // sessions, checks and actions.
 export const historyOf = (history, all) => (history || []).filter((e) => all || !NOISE.test(e.type)).reverse();
 

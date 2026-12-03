@@ -232,8 +232,8 @@ func describeHead(e eventlog.Event) string {
 }
 
 // DescribeInTask returns [Describe] without what a list of the events of one
-// task says elsewhere: the sequence number, the time, the actor and the first
-// "on" with the ID of the task.
+// task shows elsewhere: the sequence number, the time, the actor and the first
+// mention of the ID of the task, with the "on" before it if there is one.
 func DescribeInTask(e eventlog.Event) string {
 	s, ok := strings.CutPrefix(Describe(e), describeHead(e)+" ")
 	if !ok {
