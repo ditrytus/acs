@@ -24,6 +24,17 @@ Feature: the saved views of the new dashboard
     And the view "All tasks" does not show that it is changed
     And the view "No development" does not show that it is changed
 
+  Scenario: only Reset puts the saved state back on the open view
+    Given the new dashboard is open on the view "All tasks", with the status development hidden
+    When the human clicks the view "All tasks"
+    And the human presses the key "2"
+    Then the view "All tasks" shows that it is changed
+    And the list shows no task in development
+    When the human double clicks the name of the view "All tasks"
+    And the human presses the key "Escape"
+    Then the view "All tasks" shows that it is changed
+    And the list shows no task in development
+
   Scenario: Save writes the state to the open view
     Given the new dashboard is open with a saved view "Mine"
     When the human groups the list by status

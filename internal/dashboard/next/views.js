@@ -67,6 +67,12 @@ export function createViews({ title, current, apply, onChange }) {
     onChange();
   }
 
+  // choose opens another view. A choice of the open one changes nothing, so
+  // that the changes of the list stay.
+  function choose(id) {
+    if (id !== openOf(read()).id) openView(id);
+  }
+
   function save() {
     const views = read();
     const { id, locked } = openOf(views);
@@ -125,7 +131,7 @@ export function createViews({ title, current, apply, onChange }) {
   document.addEventListener("keydown", (event) => {
     const place = viewKeyOf(event);
     const view = place >= 0 && read()[place];
-    if (view) openView(view.id);
+    if (view) choose(view.id);
   });
   // The first press of a double click opens a view, and what is under the
   // pointer can then move. The second press does nothing, wherever it lands.
@@ -154,7 +160,7 @@ export function createViews({ title, current, apply, onChange }) {
     // list act again. A press of a key (detail 0) keeps it.
     const pressed = (event) => {
       if (event.detail) document.activeElement?.blur();
-      openView(view.id);
+      choose(view.id);
     };
     const escaped = (event) => {
       if (event.key !== "Escape" || menu !== view.id) return;

@@ -113,7 +113,7 @@ The browser keeps the choice in `Group by`, the order and the folded groups. A f
 
 A view has a name and holds the filters, the `Group by` choice and the order of the list. The block "Views" is at the top of the left column. Each view shows the number of tasks that its saved filters keep now. The groups that are folded are not part of a view.
 
-- A click on a view, also on the open one, sets the filters, the group and the order that it holds. The top of the list shows the name of the open view.
+- A click on a view sets the filters, the group and the order that it holds. A click on the open view changes nothing: only `Reset` sets what it holds again. The top of the list shows the name of the open view.
 - A browser starts with two views, and `All tasks` open. `Needs you` hides the tasks that need nothing, so a new kind of need shows in it. `All tasks` has no filter.
 - `Needs you` is first and has a lock. You cannot remove it, rename it or save over it. Its number is orange when it is not zero.
 - When the filters, the group or the order differ from the open view, the view has a dot, and a line under it offers `Save` (write them to this view), `Save as new` (type a name, add a view) and `Reset` (set what the view holds). `Needs you` has no `Save`.

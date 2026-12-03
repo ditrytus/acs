@@ -76,6 +76,10 @@ When('the human opens the view {string}', async ({ world }, name: string) => {
   await world.next.openView(name);
 });
 
+When('the human clicks the view {string}', async ({ world }, name: string) => {
+  await world.next.openView(name);
+});
+
 When('the human hides the status development in the filters', async ({ world }) => {
   await world.next.untick('Status', 'in-development');
 });
