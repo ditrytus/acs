@@ -10,7 +10,7 @@
 
 `GET /next/` serves the start of a new page that will replace this one. The old page does not change.
 
-The new page has a header, a [column of filters](#the-filters-of-the-new-page) on its left and a list of tasks. The header holds the button that hides the column and the state of the stream. The top of the list has the number of rows that it shows. Each task of `GET /api/tasks` is a row of two lines with a fixed height. A long text is cut with an ellipsis.
+The new page has a header, a [column of filters](#the-filters-of-the-new-page) on its left and a list of tasks. The header holds the button that hides the column and the state of the stream. The top of the list has the number of rows that it shows and the two controls that [group and order](#the-groups-and-the-order-of-the-new-page) them. Each task of `GET /api/tasks` is a row of two lines with a fixed height. A long text is cut with an ellipsis.
 
 - Line 1: the task's emoji, ID, title and status, and the mark of one session with its agent.
 - Line 2: the first line of the last note that is not empty, without its markdown marks, the owner of the status (`you` for the human, whose status also has its own colour until the task is done), and the age of that session's last sign of life. While the session runs a tool, the tool's name and its time take the place of that age.
@@ -32,7 +32,7 @@ The page reads the whole list once, and then asks `GET /api/tasks?since=N&epoch=
 
 ### Acting from a row
 
-A click on a row selects it, and `j` and `k` walk the rows. One row at most is selected. The actions of a row are an overlay at its right end. They show on hover and stay on the selected row, and nothing else in the row moves.
+A click on a row selects it, and `j` and `k` walk the rows that show. One row at most is selected. The actions of a row are an overlay at its right end. They show on hover and stay on the selected row, and nothing else in the row moves.
 
 - A filled button with an arrow is a move, and the row has one for each of the first two of the task's `moves`. Press it to open a box with a note field. Nothing is sent before you send. When the move has `note_mandatory`, the send button is off while the field is empty.
 - A dashed button opens a box for a note alone.
@@ -40,7 +40,7 @@ A click on a row selects it, and `j` and `k` walk the rows. One row at most is s
 
 Each box keeps its text for its task and its move, in the storage of the browser, until you send it. `Escape` or a click outside closes the box. `⌘↵` or `Ctrl+Enter` sends. A refusal stays in the box, with your text. The page sends the move by its name, so the server refuses it for a task that left the status of the box. At 430 pixels or less, a row shows only `⋯`.
 
-On the selected row, `m` opens the box of the first move, `n` the note box, `f` shows the window and `p` opens the PR. No key acts while you type in a field, or on a selected row that the filters hide. `Escape` with a box or a menu open closes that. If not, it closes the [detail](#the-detail-of-a-task), and with no detail open it clears the selection. The page has no force; the old page has it.
+On the selected row, `m` opens the box of the first move, `n` the note box, `f` shows the window and `p` opens the PR. No key acts while you type in a field, or on a selected row that the filters or a folded group hide. `Escape` with a box or a menu open closes that. If not, it closes the [detail](#the-detail-of-a-task), and with no detail open it clears the selection. The page has no force; the old page has it.
 
 ### The detail of a task
 
@@ -76,6 +76,22 @@ The column has one block for each of these properties of a task: Stage, Status, 
 If you untick values and do not use `only`, the filter is a list of values to hide. A value that appears later then shows. After `only`, it is a list of values to keep, so a new value stays hidden. The browser keeps the filters, the folded blocks and the state of the column. If the browser refuses its storage, the page works and keeps nothing.
 
 The statuses are in the order of their workflows. Stage, Sessions and Waits for have a fixed order, as listed above. Owner, Initiative, Type and Workflow put the largest count first, equal counts by name, and `—` last. The column reads `GET /api/workflows` for the order of the statuses.
+
+### The groups and the order of the new page
+
+`Group by` is `none`, `stage`, `status`, `owner`, `type`, `workflow` or `initiative`. `Order by` is one of these:
+
+- `priority`: the lowest number first, and a task with no priority last.
+- `last change`: the newest first. The time is the one when the task reached its status.
+- `number`: the highest number of a task ID first.
+
+Two rows that are equal in `priority` or `last change` are in the order of their numbers, the lowest first. The page starts with no group, in the order by priority.
+
+With a group, the rows are under one header for each value, and the order applies inside each group. A header has the value and the number of its rows that the filters keep. A value with no such row has no header. The headers are in the order of the values in the [filter block](#the-filters-of-the-new-page) of the same property, so `—`, a task with no initiative or no owner, is last. In the blocks that put the largest count first, a filter or a change on the board can change the order of the headers.
+
+A click on a header folds its group: the rows go and the header stays with its number. A second click opens it. `j` and `k` skip the rows of a folded group. The groups do not change the filters or their counts.
+
+The browser keeps the group, the order and the folded groups of each property.
 
 ## Bind and start
 

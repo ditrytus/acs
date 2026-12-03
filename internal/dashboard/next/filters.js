@@ -64,7 +64,7 @@ function statusPlaces(tasks, workflows) {
 }
 
 // columnView returns the IDs of the tasks that filters keep at the time now,
-// and the blocks of the column. A block counts the tasks that every other block
+// the values of each task by ID and facet, and the blocks of the column. A block counts the tasks that every other block
 // keeps, and lists each value that has such a task or that its filter names.
 export function columnView(tasks, filters, workflows, now) {
   const context = { now, open: new Set(tasks.filter((t) => t.category !== "done").map((t) => t.id)) };
@@ -96,7 +96,11 @@ export function columnView(tasks, filters, workflows, now) {
     };
   });
 
-  return { shown: new Set(read.filter((r) => !r.hiddenBy.length).map((r) => r.task.id)), blocks };
+  return {
+    shown: new Set(read.filter((r) => !r.hiddenBy.length).map((r) => r.task.id)),
+    values: new Map(read.map((r) => [r.task.id, r.values])),
+    blocks,
+  };
 }
 
 // toggle ticks or unticks value. A facet where values were only unticked stays

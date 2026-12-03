@@ -123,11 +123,12 @@ export function createColumn({ column, button, count, onChange }) {
   }
 
   return {
-    // show draws the column for tasks at the time now and returns the IDs of
-    // the tasks that the filters keep.
+    // show draws the column for tasks at the time now and returns what
+    // columnView returns for them.
     show(tasks, now) {
       readWorkflows(tasks);
-      const { shown, blocks } = columnView(tasks, state.filters, workflows, now);
+      const view = columnView(tasks, state.filters, workflows, now);
+      const { shown, blocks } = view;
       render(
         html`<div class="lh"><span>Filters</span>${Object.keys(state.filters).length ? html`<button type="button" onClick=${() => set({ filters: {} })}>show everything</button>` : null}</div>
           ${blocks.map((b) => html`<${Block} key=${b.facet} block=${b} folded=${state.folded.includes(b.facet)} fold=${fold} change=${change} />`)}`,
@@ -135,7 +136,7 @@ export function createColumn({ column, button, count, onChange }) {
       );
       const text = `${shown.size} ${shown.size === 1 ? "task" : "tasks"}`;
       if (count.textContent !== text) count.textContent = text;
-      return shown;
+      return view;
     },
   };
 }

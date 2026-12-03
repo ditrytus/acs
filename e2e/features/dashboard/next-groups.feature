@@ -33,13 +33,14 @@ Feature: the groups and the order of the list of the new dashboard
     Then the row of "First" is above the row of "Late"
 
   Scenario: the list orders its rows by number
-    Given a task "Late" with priority 5 and a task "First" with priority 1
+    Given a task "First" with priority 1 and a task "Late" with priority 5
     And the new dashboard is open
     When the human orders the list by number
-    Then the row of "First" is above the row of "Late"
+    Then the row of "Late" is above the row of "First"
     When the human orders the list by priority
-    And the human orders the list by number
     Then the row of "First" is above the row of "Late"
+    And the row of "First" is the same element as before
+    And the row of "Late" is the same element as before
 
   Scenario: the group, the order and a folded group survive a reload
     Given the new dashboard is open, grouped by status, ordered by number, with the group for development folded
