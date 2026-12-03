@@ -10,7 +10,7 @@
 
 `GET /next/` serves the start of a new page that will replace this one. The old page does not change.
 
-The new page has a header, a [column of filters](#the-filters-of-the-new-page) on its left and a list of tasks. The header holds the button that hides the column and the state of the stream. The top of the list has the number of rows that it shows and the two controls that [group and order](#the-groups-and-the-order-of-the-new-page) them. Each task of `GET /api/tasks` is a row of two lines with a fixed height. A long text is cut with an ellipsis.
+The new page has a header, a [column of filters](#the-filters-of-the-new-page) on its left and a list of tasks. The header holds the button that hides the column and [the state of the board](#when-the-board-stops-answering). The top of the list has the number of rows that it shows and the two controls that [group and order](#the-groups-and-the-order-of-the-new-page) them. Each task of `GET /api/tasks` is a row of two lines with a fixed height. A long text is cut with an ellipsis.
 
 - Line 1: the task's emoji, ID, title and status, and the mark of one session with its agent.
 - Line 2: the first line of the last note that is not empty, without its markdown marks, the owner of the status (`you` for the human, whose status also has its own colour until the task is done), and the age of that session's last sign of life. While the session runs a tool, the tool's name and its time take the place of that age.
@@ -29,6 +29,21 @@ An age, and the time of a tool, is in the largest whole unit: `s`, `m`, `h` or `
 The colours follow the light or dark setting of the browser. When the list is 640 pixels wide or less, the session column gives way: the mark moves to line 2, and the agent, the tool and the age do not show. At 430 pixels or less, the status column gives way too, and with it the status and the owner.
 
 The page reads the whole list once, and then asks `GET /api/tasks?since=N&epoch=E` for what changed. It writes only the part of a row that differs. Between two events, it counts the ages itself. `GET /api/stream` keeps the list current. `GET /next/manifest.webmanifest` is its web app manifest, with the name of the project. Chrome ("Install page as app") and Safari ("Add to Dock") can offer to install the page as an app. No test covers this.
+
+### When the board stops answering
+
+The header says `Up to date` while the stream is open and the last read of the tasks worked. When the stream breaks, or a read of the tasks fails, it says `No answer for 12s`. The time counts from the last answer that the page got from the board: a read of the tasks that worked, or a frame of the stream while the page was up to date. The comment line that keeps the stream open is not visible to the page. Thus on a board with no events, the time can start high.
+
+While there is no answer:
+
+- A banner above the list says the time of the last read that worked: the page shows the board as it was then.
+- Each session mark, in the rows and in the detail, is the dashed `?` with `not known`, and its line says `not known · last 3m`. This is also true for a session that is `closed` or `ended`. No row has a permission chip, and the detail has no permission card.
+- The status, the title and the text of each task stay. The filters keep their values from the last read.
+- The buttons and the boxes that write stay. A send that fails keeps its text.
+
+The browser connects the stream again by itself. After a read that fails while the stream is open, the page reads again 2 seconds later. When the stream is open and a read works, the banner goes, the marks come back and the header says `Up to date`, with no reload by you.
+
+A server that keeps the stream open and sends nothing is not detected.
 
 ### Acting from a row
 

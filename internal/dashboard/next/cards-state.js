@@ -23,13 +23,14 @@ const open = (list, task) => (list || []).filter((item) => item.id === task.id).
 // cardsOf returns the cards of task, an item of the answer of `GET
 // /api/tasks`, at the time now. asked is the answer of `GET /api/needs-you`,
 // which has the text of each question and assumption. It can be older than
-// task, so task says which question is open.
-export function cardsOf(task, now, asked) {
+// task, so task says which question is open. lost is that of
+// [waitingSessions].
+export function cardsOf(task, now, asked, lost) {
   const text = (kind, item, html) => card(kind, task, item.sequence, { sequence: item.sequence, actor: item.actor, html });
   const questions = task.open_question ? open(asked.questions, task).filter((q) => q.sequence === task.question_sequence) : [];
   const assumptions = task.open_assumptions ? open(asked.assumptions, task) : [];
   const own = statusNeed(task);
-  const waiting = waitingSessions(task, now).sort((a, b) => a.agent.localeCompare(b.agent));
+  const waiting = waitingSessions(task, now, lost).sort((a, b) => a.agent.localeCompare(b.agent));
   return [
     ...questions.map((q) => text("question", q, q.question_html)),
     ...assumptions.map((a) => text("assumption", a, a.text_html)),

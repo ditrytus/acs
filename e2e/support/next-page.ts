@@ -391,15 +391,17 @@ export class NextPage extends LivePage {
 
   async expectWait(taskId: string): Promise<void> {
     await expect(this.row(taskId).locator('.chip.permission')).toBeVisible();
-    await expect(this.row(taskId).locator('.s-sess .mk.waiting')).toBeVisible();
+    await expect(this.row(taskId).locator('.mk.waiting:visible')).toBeVisible();
     await expect(this.page.locator('[data-region="detail"] .d-owner .mk.waiting')).toBeVisible();
   }
 
   async failTaskReads(): Promise<void> {
+    this.readsHeld = true;
     await this.page.route(/\/api\/tasks(\?.*)?$/, (route) => route.fulfill({ status: 503, body: 'no' }));
   }
 
   async answerTaskReads(): Promise<void> {
+    this.readsHeld = false;
     await this.page.unroute(/\/api\/tasks(\?.*)?$/);
   }
 

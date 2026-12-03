@@ -214,7 +214,7 @@ function Card({ card, task, now }) {
 // card whose send is on its way, or was refused, stays when the board no
 // longer has its need, so that its text is not lost; a refusal is forgotten
 // when the human leaves the task.
-export function Cards({ task, now }) {
+export function Cards({ task, now, lost }) {
   const [, setDrawn] = useState(0);
   const asked = useAsked(task);
   current = task.id;
@@ -229,7 +229,7 @@ export function Cards({ task, now }) {
     };
   }, []);
   const held = [...states.values()].filter((s) => s.card?.task === task.id && (s.sending || (s.error && !s.missing))).map((s) => s.card);
-  const cards = withHeld(cardsOf(task, now, asked), held);
+  const cards = withHeld(cardsOf(task, now, asked, lost), held);
   if (!cards.length) return null;
   return html`<div class="d-needs">
     ${cards.map((card) => html`<${Card} key=${card.key} card=${card} task=${task} now=${now} />`)}

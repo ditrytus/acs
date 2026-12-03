@@ -53,18 +53,23 @@ export const sessionKinds = (task, now) => liveSessions(task).map((s) => session
 
 // The session that matters most: one of the status's owner, else any, and of
 // those the one with the youngest sign of life.
-function sessionOf(task, now) {
+function sessionOf(task, now, lost) {
   const live = liveSessions(task);
   const owners = live.filter((s) => s.agent === task.owner);
   const [best] = (owners.length ? owners : live).sort((a, b) => lastSign(b) - lastSign(a));
   if (!best) return null;
-  return sessionLine(best, now);
+  return sessionLine(best, now, lost);
 }
 
 // sessionLine returns what a line about session shows at the time now: its
 // agent, its kind, and the tool or the words around its age. The kind of a
-// session that is over is its state.
-export function sessionLine(session, now) {
+// session that is over is its state. While the board does not answer, which
+// lost says, the page claims nothing about a session.
+export function sessionLine(session, now, lost) {
+  if (lost) {
+    const age = formatAge(now - lastSign(session));
+    return { agent: session.agent, kind: "unknown", tool: "", before: "not known · last ", after: "", age };
+  }
   if (OVER.has(session.state)) {
     const age = formatAge(now - Date.parse(session.state_since));
     return { agent: session.agent, kind: session.state, tool: "", before: `${session.state} · `, after: " ago", age };
@@ -106,12 +111,13 @@ const firstLine = (markdown) =>
     .map((line) => (DRAWN.test(line) ? "" : plain(line)))
     .find(Boolean) || "";
 
-// rowView returns what the row of task shows at the time now.
-export function rowView(task, now) {
+// rowView returns what the row of task shows at the time now. lost is that of
+// [sessionLine].
+export function rowView(task, now, lost) {
   return {
     note: firstLine(task.open_question || task.last_note),
     owner: task.owner === "human" ? "you" : task.owner || "",
     pill: task.owner === "human" && task.category !== "done" ? "human" : task.category,
-    session: sessionOf(task, now),
+    session: sessionOf(task, now, lost),
   };
 }
