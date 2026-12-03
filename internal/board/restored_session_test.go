@@ -13,7 +13,6 @@ func restoreProcess(t *testing.T, p *Project, agent, task string) {
 	t.Setenv("CLAUDECODE", "1")
 	t.Setenv("CLAUDE_CODE_SESSION_ID", "s-restored")
 	t.Setenv("ACS_AGENT", "")
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	if err := p.writeSessionRecord(Actor{Name: agent, Session: "s-restored"}, task); err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +77,7 @@ func restoredEnv(t *testing.T, p *Project, res SpawnResult, extra ...string) fun
 }
 
 func TestPromptCommandsOfARestoredSessionUseItsRecord(t *testing.T) {
-	// Not parallel: the record's index goes to the state directory of the process.
+	t.Parallel()
 	for _, c := range []struct {
 		name string
 		set  []string
@@ -88,7 +87,7 @@ func TestPromptCommandsOfARestoredSessionUseItsRecord(t *testing.T) {
 		{"ACS_TASK only", []string{"ACS_TASK"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			t.Setenv("XDG_STATE_HOME", t.TempDir())
+			t.Parallel()
 			p, dir := stalePromptProject(t)
 			res := spawnInProgress(t, p)
 			getenv := restoredEnv(t, p, res, c.set...)
@@ -122,8 +121,7 @@ func TestPromptCommandsOfARestoredSessionUseItsRecord(t *testing.T) {
 }
 
 func TestPromptDiffOfARestoredSessionNeedsThePromptFile(t *testing.T) {
-	// Not parallel: the record's index goes to the state directory of the process.
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Parallel()
 	p, _ := stalePromptProject(t)
 	res := spawnInProgress(t, p)
 	delete(res.Plan.Env, "ACS_PROMPT_FILE")
