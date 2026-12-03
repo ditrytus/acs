@@ -201,8 +201,9 @@ func (h *hub) reloadProject() bool {
 
 // refresh returns the current cached state, reloading the project first if
 // a file it was loaded from changed, and the state if the log file's size
-// or modification time changed since the last call, by reading only the
-// events that the log gained since the last read. from is the
+// or modification time changed since the last call. [board.Follower.Next]
+// reads only the new events, or the whole log in the cases that it names.
+// from is the
 // number of events the previous state had, so a caller that wants only the
 // newly appended events can read state.Events[from:] without the hub
 // needing to spell out the event type itself.

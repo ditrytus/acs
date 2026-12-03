@@ -145,7 +145,7 @@ func (t *Task) clone() *Task {
 // clone returns a copy of f that [hookFold.apply] can change without a change
 // to f.
 func (f *hookFold) clone() hookFold {
-	c := hookFold{order: slices.Clone(f.order)}
+	c := hookFold{order: slices.Clone(f.order), tails: maps.Clone(f.tails)}
 	if f.byKey != nil {
 		c.byKey = make(map[hookKey]*hookSession, len(f.byKey))
 		for k, hs := range f.byKey {

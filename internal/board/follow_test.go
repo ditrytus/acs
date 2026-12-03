@@ -65,13 +65,14 @@ func scenarioLog(t *testing.T, p *Project) {
 	}
 }
 
-// A new field of State or Task needs a decision: [Project.advance] and
-// [Task.clone] copy every field that [State.apply] changes in place.
+// A new field of the state needs a decision: [Project.advance], [Task.clone]
+// and [hookFold.clone] copy every field that [State.apply] changes in place.
 func TestEveryFieldOfTheStateIsKnownToTheCopy(t *testing.T) {
 	t.Parallel()
 	want := map[reflect.Type]int{
-		reflect.TypeOf(State{}): 4,
-		reflect.TypeOf(Task{}):  37,
+		reflect.TypeOf(State{}):    4,
+		reflect.TypeOf(hookFold{}): 3,
+		reflect.TypeOf(Task{}):     37,
 	}
 	for typ, n := range want {
 		if typ.NumField() != n {

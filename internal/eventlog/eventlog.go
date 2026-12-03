@@ -167,8 +167,9 @@ func (c Cursor) Count() int { return c.count }
 //   - The size is the size at the last read, and the modification time is
 //     different, as after an edit in place.
 //
-// One edit is not seen: an edit of older lines that makes the file larger and
-// leaves the last line that c read, unchanged, at its place.
+// One change is not seen: older lines are edited with no change in their total
+// length, and events are added before the next read. The reader then keeps the
+// old text of those lines until it reads the whole log again.
 func (l *Log) ReadSince(c Cursor) (events []Event, next Cursor, ok bool, err error) {
 	f, err := l.open()
 	if err != nil {
@@ -193,7 +194,7 @@ func (l *Log) ReadSince(c Cursor) (events []Event, next Cursor, ok bool, err err
 			stamp.size == c.size && stamp.modified != c.modified {
 			return nil, Cursor{}, false, nil
 		}
-		// A file that is shorter than c fails this read.
+		// A file that ends before c.offset makes the ReadAt below fail.
 		before := make([]byte, len(c.last))
 		if _, err := f.ReadAt(before, c.offset-int64(len(c.last))); err != nil || !bytes.Equal(before, c.last) {
 			return nil, Cursor{}, false, nil
