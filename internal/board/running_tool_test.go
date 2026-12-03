@@ -15,16 +15,16 @@ func runningToolFixture(t *testing.T) (p *Project, now *time.Time, id string) {
 	p = personal(t)
 	now = staleClock(p)
 	id = staleTask(t, p, "in-progress")
-	injectEvent(t, p, "developer", TypeSessionStarted, id, SessionStarted{SessionID: "s1"})
+	injectEvent(t, p, "developer", TypeSessionStarted, id, SessionStarted{SessionID: sessionOf(t)})
 	*now = now.Add(time.Minute)
-	injectEvent(t, p, "developer", TypeSessionTurnStarted, id, SessionTurnStarted{SessionID: "s1", Text: "go"})
+	injectEvent(t, p, "developer", TypeSessionTurnStarted, id, SessionTurnStarted{SessionID: sessionOf(t), Text: "go"})
 	*now = now.Add(time.Minute)
 	return p, now, id
 }
 
 func toolHook(t *testing.T, p *Project, id string, kind harness.HookKind, tool, call string) {
 	t.Helper()
-	a := Actor{Name: "developer", Session: "s1"}
+	a := Actor{Name: "developer", Session: sessionOf(t)}
 	var err error
 	if kind == harness.HookToolStart {
 		err = p.RecordToolStart(a, id, tool, call)
@@ -57,7 +57,7 @@ func TestToolStartShowsTheToolUntilItEnds(t *testing.T) {
 func TestToolStartDoesNotEndAWait(t *testing.T) {
 	t.Parallel()
 	p, now, id := runningToolFixture(t)
-	injectEvent(t, p, "developer", TypeSessionWaiting, id, SessionWaiting{SessionID: "s1", Message: "may I"})
+	injectEvent(t, p, "developer", TypeSessionWaiting, id, SessionWaiting{SessionID: sessionOf(t), Message: "may I"})
 	*now = now.Add(time.Second)
 	toolHook(t, p, id, harness.HookToolStart, "Bash", "")
 
@@ -82,9 +82,9 @@ func TestAToolWithNoEndIsOverAtTheNextHookEvent(t *testing.T) {
 			p, now, id := runningToolFixture(t)
 			toolHook(t, p, id, harness.HookToolStart, "Bash", "")
 			*now = now.Add(time.Minute)
-			var data any = SessionStopped{SessionID: "s1"}
+			var data any = SessionStopped{SessionID: sessionOf(t)}
 			if next == TypeSessionTurnStarted {
-				data = SessionTurnStarted{SessionID: "s1", Text: "again"}
+				data = SessionTurnStarted{SessionID: sessionOf(t), Text: "again"}
 			}
 			injectEvent(t, p, "developer", next, id, data)
 			if v := sessionState(t, p, id); v.InTool != "" {
@@ -97,7 +97,7 @@ func TestAToolWithNoEndIsOverAtTheNextHookEvent(t *testing.T) {
 func TestAToolStartAfterAStopIsATurn(t *testing.T) {
 	t.Parallel()
 	p, now, id := runningToolFixture(t)
-	injectEvent(t, p, "developer", TypeSessionStopped, id, SessionStopped{SessionID: "s1"})
+	injectEvent(t, p, "developer", TypeSessionStopped, id, SessionStopped{SessionID: sessionOf(t)})
 	*now = now.Add(time.Minute)
 	toolHook(t, p, id, harness.HookToolStart, "Bash", "")
 
@@ -108,7 +108,7 @@ func TestAToolStartAfterAStopIsATurn(t *testing.T) {
 	if stale, _ := p.Stale(mustState(t, p), *now); len(stale) != 0 {
 		t.Errorf("a task whose session runs a tool is stale: %+v", stale)
 	}
-	err := p.RecordHook(Actor{Name: "developer", Session: "s1"}, id, harness.HookTurnStart, harness.HookData{SessionID: "s1", Prompt: "later"})
+	err := p.RecordHook(Actor{Name: "developer", Session: sessionOf(t)}, id, harness.HookTurnStart, harness.HookData{SessionID: sessionOf(t), Prompt: "later"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,7 +124,7 @@ func TestHeartbeatFileWithNoRunningToolReadsAsBefore(t *testing.T) {
 	toolHook(t, p, id, harness.HookToolUse, "Read", "")
 	old := `{"agent":"developer","board":"` + p.Root + `","task":"` + id + `","name":"t","last_activity":"` +
 		now.Format(time.RFC3339Nano) + `","last_tool":"Read"}`
-	if err := os.WriteFile(sessionRecordPath(p.Root, "s1"), []byte(old), 0o600); err != nil {
+	if err := os.WriteFile(sessionRecordPath(p.Root, sessionOf(t)), []byte(old), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	v := sessionState(t, p, id)
@@ -138,7 +138,7 @@ func TestTheToolHooksSetAndClearTheMark(t *testing.T) {
 	for _, end := range []harness.HookKind{harness.HookToolUse, harness.HookToolFailure} {
 		t.Run(string(end), func(t *testing.T) {
 			p, id, env := permissionWaitBoard(t)
-			stdin := `{"session_id":"s-hook-1","tool_name":"Bash"}`
+			stdin := `{"session_id":"` + sessionOf(t) + `","tool_name":"Bash"}`
 
 			mustHook(t, env, harness.HookToolStart, stdin)
 			if v := sessionState(t, p, id); v.InTool != "Bash" {
@@ -214,7 +214,7 @@ func TestAHeartbeatFileWithOneMarkAndNoCallListIsRead(t *testing.T) {
 	start := *now
 	old := `{"agent":"developer","board":"` + p.Root + `","task":"` + id + `","name":"t","running_tool":"Bash","running_since":"` +
 		start.Format(time.RFC3339Nano) + `"}`
-	if err := os.WriteFile(sessionRecordPath(p.Root, "s1"), []byte(old), 0o600); err != nil {
+	if err := os.WriteFile(sessionRecordPath(p.Root, sessionOf(t)), []byte(old), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if v := sessionState(t, p, id); v.InTool != "Bash" || !v.InToolSince.Equal(start) {
@@ -236,8 +236,8 @@ func TestAPromptAfterAnInterruptEndsEveryMarkAndAQueuedPromptEndsNone(t *testing
 	} {
 		t.Run(name, func(t *testing.T) {
 			p, now, id := runningToolFixture(t)
-			a := Actor{Name: "developer", Session: "s1"}
-			err := p.RecordHook(a, id, harness.HookTurnStart, harness.HookData{SessionID: "s1", Prompt: "go", TurnID: "turn-1"})
+			a := Actor{Name: "developer", Session: sessionOf(t)}
+			err := p.RecordHook(a, id, harness.HookTurnStart, harness.HookData{SessionID: sessionOf(t), Prompt: "go", TurnID: "turn-1"})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -245,11 +245,11 @@ func TestAPromptAfterAnInterruptEndsEveryMarkAndAQueuedPromptEndsNone(t *testing
 			toolHook(t, p, id, harness.HookToolStart, "Bash", "c1")
 			toolHook(t, p, id, harness.HookToolStart, "Read", "c2")
 			*now = now.Add(time.Second)
-			err = p.RecordHook(a, id, harness.HookTurnStart, harness.HookData{SessionID: "s1", Prompt: "next", TurnID: tc.turn})
+			err = p.RecordHook(a, id, harness.HookTurnStart, harness.HookData{SessionID: sessionOf(t), Prompt: "next", TurnID: tc.turn})
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got := p.heartbeat("s1").calls(); (tc.want == "") != (len(got) == 0) {
+			if got := p.heartbeat(sessionOf(t)).calls(); (tc.want == "") != (len(got) == 0) {
 				t.Errorf("marks in the heartbeat file: %+v", got)
 			}
 			if v := sessionState(t, p, id); v.InTool != tc.want {
@@ -261,7 +261,7 @@ func TestAPromptAfterAnInterruptEndsEveryMarkAndAQueuedPromptEndsNone(t *testing
 
 func TestParallelHooksOfOneSessionLoseNoCall(t *testing.T) {
 	p, _, id := runningToolFixture(t)
-	a := Actor{Name: "developer", Session: "s1"}
+	a := Actor{Name: "developer", Session: sessionOf(t)}
 	const n = 20
 	var wg sync.WaitGroup
 	for i := range n {
@@ -278,7 +278,7 @@ func TestParallelHooksOfOneSessionLoseNoCall(t *testing.T) {
 		}()
 	}
 	wg.Wait()
-	if got := p.heartbeat("s1").calls(); len(got) != 0 {
+	if got := p.heartbeat(sessionOf(t)).calls(); len(got) != 0 {
 		t.Errorf("calls left after every call ended: %+v", got)
 	}
 }
@@ -289,7 +289,7 @@ func TestACallOfAnEarlierTurnDoesNotMakeALaterCallLookOld(t *testing.T) {
 	p, now, id := runningToolFixture(t)
 	toolHook(t, p, id, harness.HookToolStart, "Bash", "c0")
 	*now = now.Add(time.Minute)
-	injectEvent(t, p, "developer", TypeSessionStopped, id, SessionStopped{SessionID: "s1"})
+	injectEvent(t, p, "developer", TypeSessionStopped, id, SessionStopped{SessionID: sessionOf(t)})
 	*now = now.Add(time.Minute)
 	toolHook(t, p, id, harness.HookToolStart, "Read", "c2")
 
@@ -297,8 +297,8 @@ func TestACallOfAnEarlierTurnDoesNotMakeALaterCallLookOld(t *testing.T) {
 	if stale, _ := p.Stale(mustState(t, p), *now); len(stale) != 0 {
 		t.Errorf("a session that runs a call is stale: %+v", stale)
 	}
-	a := Actor{Name: "developer", Session: "s1"}
-	if err := p.RecordHook(a, id, harness.HookTurnStart, harness.HookData{SessionID: "s1", Prompt: "later"}); err != nil {
+	a := Actor{Name: "developer", Session: sessionOf(t)}
+	if err := p.RecordHook(a, id, harness.HookTurnStart, harness.HookData{SessionID: sessionOf(t), Prompt: "later"}); err != nil {
 		t.Fatal(err)
 	}
 	events := mustState(t, p).Events
@@ -311,13 +311,13 @@ func TestAPromptThatStartsATurnEndsTheCallsOfTheEarlierTurn(t *testing.T) {
 	p, now, id := runningToolFixture(t)
 	toolHook(t, p, id, harness.HookToolStart, "Bash", "c0")
 	*now = now.Add(time.Minute)
-	injectEvent(t, p, "developer", TypeSessionStopped, id, SessionStopped{SessionID: "s1"})
+	injectEvent(t, p, "developer", TypeSessionStopped, id, SessionStopped{SessionID: sessionOf(t)})
 	*now = now.Add(time.Minute)
-	a := Actor{Name: "developer", Session: "s1"}
-	if err := p.RecordHook(a, id, harness.HookTurnStart, harness.HookData{SessionID: "s1", Prompt: "next"}); err != nil {
+	a := Actor{Name: "developer", Session: sessionOf(t)}
+	if err := p.RecordHook(a, id, harness.HookTurnStart, harness.HookData{SessionID: sessionOf(t), Prompt: "next"}); err != nil {
 		t.Fatal(err)
 	}
-	if got := p.heartbeat("s1").calls(); len(got) != 0 {
+	if got := p.heartbeat(sessionOf(t)).calls(); len(got) != 0 {
 		t.Errorf("calls after a new turn: %+v", got)
 	}
 }

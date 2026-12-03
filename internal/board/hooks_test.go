@@ -22,13 +22,13 @@ func hookEnv(kv map[string]string) func(string) string {
 	return func(k string) string { return kv[k] }
 }
 
-func fullHookEnv(p *Project, task, agent string) map[string]string {
+func fullHookEnv(t testing.TB, p *Project, task, agent string) map[string]string {
 	return map[string]string{
 		"ACS_BOARD":              p.Root,
 		"ACS_TASK":               task,
 		"ACS_AGENT":              agent,
 		"CLAUDECODE":             "1",
-		"CLAUDE_CODE_SESSION_ID": "s-hook-1",
+		"CLAUDE_CODE_SESSION_ID": sessionOf(t),
 	}
 }
 
@@ -53,7 +53,7 @@ func TestHookDoesNothingWithoutBoardOrAgent(t *testing.T) {
 	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
-	full := fullHookEnv(p, task.ID, "coordinator")
+	full := fullHookEnv(t, p, task.ID, "coordinator")
 
 	for _, missing := range []string{"ACS_BOARD", "ACS_AGENT"} {
 		t.Run("missing "+missing, func(t *testing.T) {
@@ -80,9 +80,9 @@ func TestHookDoesNothingWithoutBoardOrAgent(t *testing.T) {
 func TestHookRecordsAProjectSessionWithNoTask(t *testing.T) {
 	t.Parallel()
 	p := personal(t)
-	env := fullHookEnv(p, "", "coordinator")
+	env := fullHookEnv(t, p, "", "coordinator")
 
-	if _, err := Hook(hookEnv(env), harness.HookSessionStart, []byte(`{"session_id":"s-hook-1","cwd":"/work"}`)); err != nil {
+	if _, err := Hook(hookEnv(env), harness.HookSessionStart, []byte(`{"session_id":"`+sessionOf(t)+`","cwd":"/work"}`)); err != nil {
 		t.Fatal(err)
 	}
 	s, err := p.State()
@@ -90,7 +90,7 @@ func TestHookRecordsAProjectSessionWithNoTask(t *testing.T) {
 		t.Fatal(err)
 	}
 	last := s.Events[len(s.Events)-1]
-	if last.ShortType() != TypeSessionStarted || last.Subject != "" || last.Actor != "coordinator" || last.ActorSession != "s-hook-1" {
+	if last.ShortType() != TypeSessionStarted || last.Subject != "" || last.Actor != "coordinator" || last.ActorSession != sessionOf(t) {
 		t.Fatalf("last event = %+v", last)
 	}
 }
@@ -98,8 +98,8 @@ func TestHookRecordsAProjectSessionWithNoTask(t *testing.T) {
 func TestHookDoesNothingForATaskThatDoesNotExist(t *testing.T) {
 	t.Parallel()
 	p := personal(t)
-	env := fullHookEnv(p, "T-999", "coordinator")
-	if _, err := Hook(hookEnv(env), harness.HookSessionStart, []byte(`{"session_id":"s-1","cwd":"/tmp"}`)); err != nil {
+	env := fullHookEnv(t, p, "T-999", "coordinator")
+	if _, err := Hook(hookEnv(env), harness.HookSessionStart, []byte(`{"session_id":"`+sessionOf(t)+`","cwd":"/tmp"}`)); err != nil {
 		t.Errorf("err = %v, want nil", err)
 	}
 	s, err := p.State()
@@ -115,8 +115,8 @@ func TestHookRefusesAnUnknownAgent(t *testing.T) {
 	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
-	env := fullHookEnv(p, task.ID, "not-an-agent-type")
-	if _, err := Hook(hookEnv(env), harness.HookSessionStart, []byte(`{"session_id":"s-1"}`)); err == nil {
+	env := fullHookEnv(t, p, task.ID, "not-an-agent-type")
+	if _, err := Hook(hookEnv(env), harness.HookSessionStart, []byte(`{"session_id":"`+sessionOf(t)+`"}`)); err == nil {
 		t.Error("an unknown ACS_AGENT must be an error")
 	}
 }
@@ -136,9 +136,9 @@ func TestHookRecordsSessionStarted(t *testing.T) {
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress")
-	env := fullHookEnv(p, task.ID, "developer")
+	env := fullHookEnv(t, p, task.ID, "developer")
 
-	stdin := `{"session_id":"s-hook-1","cwd":"/work/dir","hook_event_name":"SessionStart","source":"startup"}`
+	stdin := `{"session_id":"` + sessionOf(t) + `","cwd":"/work/dir","hook_event_name":"SessionStart","source":"startup"}`
 	if _, err := Hook(hookEnv(env), harness.HookSessionStart, []byte(stdin)); err != nil {
 		t.Fatal(err)
 	}
@@ -152,11 +152,11 @@ func TestHookRecordsSessionStarted(t *testing.T) {
 		t.Fatal(err)
 	}
 	last := tt.Events[len(tt.Events)-1]
-	if last.ShortType() != TypeSessionStarted || last.Actor != "developer" || last.ActorSession != "s-hook-1" {
+	if last.ShortType() != TypeSessionStarted || last.Actor != "developer" || last.ActorSession != sessionOf(t) {
 		t.Fatalf("last event = %+v", last)
 	}
 	var d SessionStarted
-	if err := last.DecodeData(&d); err != nil || d.Cwd != "/work/dir" || d.SessionID != "s-hook-1" {
+	if err := last.DecodeData(&d); err != nil || d.Cwd != "/work/dir" || d.SessionID != sessionOf(t) {
 		t.Errorf("data = %+v, %v", d, err)
 	}
 }
@@ -170,9 +170,9 @@ func TestHookRecordsSessionStartedWithTheRunningVersion(t *testing.T) {
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress")
-	env := fullHookEnv(p, task.ID, "developer")
+	env := fullHookEnv(t, p, task.ID, "developer")
 
-	stdin := `{"session_id":"s-hook-2","cwd":"/work/dir","hook_event_name":"SessionStart","source":"startup"}`
+	stdin := `{"session_id":"` + sessionOf(t) + `","cwd":"/work/dir","hook_event_name":"SessionStart","source":"startup"}`
 	if _, err := Hook(hookEnv(env), harness.HookSessionStart, []byte(stdin)); err != nil {
 		t.Fatal(err)
 	}
@@ -199,9 +199,9 @@ func TestHookRecordsSessionEndedWithReason(t *testing.T) {
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress")
-	env := fullHookEnv(p, task.ID, "developer")
+	env := fullHookEnv(t, p, task.ID, "developer")
 
-	stdin := `{"session_id":"s-hook-1","cwd":"/work/dir","hook_event_name":"SessionEnd","reason":"other"}`
+	stdin := `{"session_id":"` + sessionOf(t) + `","cwd":"/work/dir","hook_event_name":"SessionEnd","reason":"other"}`
 	if _, err := Hook(hookEnv(env), harness.HookSessionEnd, []byte(stdin)); err != nil {
 		t.Fatal(err)
 	}
@@ -226,10 +226,10 @@ func TestHookRecordsTurnStartedWithTheFirstLineOfThePrompt(t *testing.T) {
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress")
-	env := fullHookEnv(p, task.ID, "developer")
+	env := fullHookEnv(t, p, task.ID, "developer")
 
 	prompt := "ACS-1 is now in-progress: read acs show ACS-1\nsecond line " + strings.Repeat("x", 200)
-	stdin, err := json.Marshal(map[string]string{"session_id": "s-hook-1", "cwd": "/work/dir", "hook_event_name": "UserPromptSubmit", "prompt": prompt})
+	stdin, err := json.Marshal(map[string]string{"session_id": sessionOf(t), "cwd": "/work/dir", "hook_event_name": "UserPromptSubmit", "prompt": prompt})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -247,7 +247,7 @@ func TestHookRecordsTurnStartedWithTheFirstLineOfThePrompt(t *testing.T) {
 		t.Fatalf("last event type = %q", last.ShortType())
 	}
 	var d SessionTurnStarted
-	if err := last.DecodeData(&d); err != nil || d.Text != "ACS-1 is now in-progress: read acs show ACS-1" || d.SessionID != "s-hook-1" {
+	if err := last.DecodeData(&d); err != nil || d.Text != "ACS-1 is now in-progress: read acs show ACS-1" || d.SessionID != sessionOf(t) {
 		t.Errorf("data = %+v, %v", d, err)
 	}
 }
@@ -257,10 +257,10 @@ func TestHookRecordsSessionStoppedAndTruncatesTheMessageTail(t *testing.T) {
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress")
-	env := fullHookEnv(p, task.ID, "developer")
+	env := fullHookEnv(t, p, task.ID, "developer")
 
 	long := strings.Repeat("a", 600)
-	stdin := fmt.Sprintf(`{"session_id":"s-hook-1","cwd":"/work/dir","hook_event_name":"Stop","last_assistant_message":%q}`, long)
+	stdin := fmt.Sprintf(`{"session_id":"`+sessionOf(t)+`","cwd":"/work/dir","hook_event_name":"Stop","last_assistant_message":%q}`, long)
 	if _, err := Hook(hookEnv(env), harness.HookStop, []byte(stdin)); err != nil {
 		t.Fatal(err)
 	}
@@ -283,23 +283,18 @@ func TestHookRecordsSessionStoppedAndTruncatesTheMessageTail(t *testing.T) {
 	}
 }
 
-// permissionPromptStdin and idlePromptStdin are real Claude Code Notification
+// permissionPromptStdin(t) and idlePromptStdin(t) are real Claude Code Notification
 // hook payloads, captured the same way as sessionStartPayload and its
 // siblings in the claudecode package's own tests: a permission request left
 // unanswered, and an ordinary idle wait, from a real interactive session.
-const (
-	permissionPromptStdin = `{"session_id":"s-hook-1","cwd":"/work/dir","hook_event_name":"Notification","message":"Claude needs your permission","notification_type":"permission_prompt"}`
-	idlePromptStdin       = `{"session_id":"s-hook-1","cwd":"/work/dir","hook_event_name":"Notification","message":"Claude is waiting for your input","notification_type":"idle_prompt"}`
-)
-
 func TestHookRecordsSessionWaitingForAPermissionPrompt(t *testing.T) {
 	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress")
-	env := fullHookEnv(p, task.ID, "developer")
+	env := fullHookEnv(t, p, task.ID, "developer")
 
-	if _, err := Hook(hookEnv(env), harness.HookWaiting, []byte(permissionPromptStdin)); err != nil {
+	if _, err := Hook(hookEnv(env), harness.HookWaiting, []byte(permissionPromptStdin(t))); err != nil {
 		t.Fatal(err)
 	}
 
@@ -309,7 +304,7 @@ func TestHookRecordsSessionWaitingForAPermissionPrompt(t *testing.T) {
 	}
 	tt, _ := s.Task(task.ID)
 	last := tt.Events[len(tt.Events)-1]
-	if last.ShortType() != TypeSessionWaiting || last.Actor != "developer" || last.ActorSession != "s-hook-1" {
+	if last.ShortType() != TypeSessionWaiting || last.Actor != "developer" || last.ActorSession != sessionOf(t) {
 		t.Fatalf("last event = %+v", last)
 	}
 	var d SessionWaiting
@@ -326,9 +321,9 @@ func TestHookFiltersAnIdlePromptEndToEnd(t *testing.T) {
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress")
-	env := fullHookEnv(p, task.ID, "developer")
+	env := fullHookEnv(t, p, task.ID, "developer")
 
-	if _, err := Hook(hookEnv(env), harness.HookWaiting, []byte(idlePromptStdin)); err != nil {
+	if _, err := Hook(hookEnv(env), harness.HookWaiting, []byte(idlePromptStdin(t))); err != nil {
 		t.Fatal(err)
 	}
 
@@ -353,7 +348,7 @@ func TestRecordHookSkipsAFilteredWaitingNotification(t *testing.T) {
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress")
 
-	if err := p.RecordHook(developer, task.ID, harness.HookWaiting, harness.HookData{SessionID: "s-hook-1"}); err != nil {
+	if err := p.RecordHook(developer, task.ID, harness.HookWaiting, harness.HookData{SessionID: sessionOf(t)}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -485,7 +480,7 @@ func TestHookGivesUpWhenTheLockIsHeld(t *testing.T) {
 	unlock := lockLogForTest(t, p.Log.Path())
 	defer unlock()
 
-	err := p.RecordHook(developer, task.ID, harness.HookSessionStart, harness.HookData{SessionID: "s-1"})
+	err := p.RecordHook(developer, task.ID, harness.HookSessionStart, harness.HookData{SessionID: sessionOf(t)})
 	if err == nil {
 		t.Fatal("RecordHook must fail while the log is locked")
 	}
@@ -511,15 +506,15 @@ func TestHookActsFromARecordWithNoEnvironment(t *testing.T) {
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress")
-	full := fullHookEnv(p, task.ID, "developer")
+	full := fullHookEnv(t, p, task.ID, "developer")
 
-	startStdin := fmt.Sprintf(`{"session_id":"s-hook-1","cwd":%q,"hook_event_name":"SessionStart","source":"startup"}`, p.Root)
+	startStdin := fmt.Sprintf(`{"session_id":"`+sessionOf(t)+`","cwd":%q,"hook_event_name":"SessionStart","source":"startup"}`, p.Root)
 	if _, err := Hook(hookEnv(full), harness.HookSessionStart, []byte(startStdin)); err != nil {
 		t.Fatal(err)
 	}
 
-	stopStdin := fmt.Sprintf(`{"session_id":"s-hook-1","cwd":%q,"hook_event_name":"Stop","last_assistant_message":"done"}`, p.Root)
-	if _, err := Hook(noACSEnv("s-hook-1"), harness.HookStop, []byte(stopStdin)); err != nil {
+	stopStdin := fmt.Sprintf(`{"session_id":"`+sessionOf(t)+`","cwd":%q,"hook_event_name":"Stop","last_assistant_message":"done"}`, p.Root)
+	if _, err := Hook(noACSEnv(sessionOf(t)), harness.HookStop, []byte(stopStdin)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -532,8 +527,8 @@ func TestHookActsFromARecordWithNoEnvironment(t *testing.T) {
 		t.Fatal(err)
 	}
 	last := tt.Events[len(tt.Events)-1]
-	if last.ShortType() != TypeSessionStopped || last.Actor != "developer" || last.ActorSession != "s-hook-1" {
-		t.Fatalf("last event = %+v, want a session.stopped for developer/s-hook-1", last)
+	if last.ShortType() != TypeSessionStopped || last.Actor != "developer" || last.ActorSession != sessionOf(t) {
+		t.Fatalf("last event = %+v, want a session.stopped for developer with its own session", last)
 	}
 }
 
@@ -544,15 +539,15 @@ func TestHookActsFromARecordWithNoEnvironment(t *testing.T) {
 func TestHookProjectSessionActsFromARecordWithNoEnvironment(t *testing.T) {
 	t.Parallel()
 	p := personal(t)
-	full := fullHookEnv(p, "", "coordinator")
+	full := fullHookEnv(t, p, "", "coordinator")
 
-	startStdin := fmt.Sprintf(`{"session_id":"s-hook-2","cwd":%q,"hook_event_name":"SessionStart","source":"startup"}`, p.Root)
+	startStdin := fmt.Sprintf(`{"session_id":"`+sessionOf(t)+`","cwd":%q,"hook_event_name":"SessionStart","source":"startup"}`, p.Root)
 	if _, err := Hook(hookEnv(full), harness.HookSessionStart, []byte(startStdin)); err != nil {
 		t.Fatal(err)
 	}
 
-	endStdin := fmt.Sprintf(`{"session_id":"s-hook-2","cwd":%q,"hook_event_name":"SessionEnd","reason":"other"}`, p.Root)
-	if _, err := Hook(noACSEnv("s-hook-2"), harness.HookSessionEnd, []byte(endStdin)); err != nil {
+	endStdin := fmt.Sprintf(`{"session_id":"`+sessionOf(t)+`","cwd":%q,"hook_event_name":"SessionEnd","reason":"other"}`, p.Root)
+	if _, err := Hook(noACSEnv(sessionOf(t)), harness.HookSessionEnd, []byte(endStdin)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -561,7 +556,7 @@ func TestHookProjectSessionActsFromARecordWithNoEnvironment(t *testing.T) {
 		t.Fatal(err)
 	}
 	last := s.Events[len(s.Events)-1]
-	if last.ShortType() != TypeSessionEnded || last.Subject != "" || last.Actor != "coordinator" || last.ActorSession != "s-hook-2" {
+	if last.ShortType() != TypeSessionEnded || last.Subject != "" || last.Actor != "coordinator" || last.ActorSession != sessionOf(t) {
 		t.Fatalf("last event = %+v, want a session.ended for the project", last)
 	}
 }
@@ -593,7 +588,7 @@ func startThenLoseEnv(t *testing.T, p *Project, session string) *Task {
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress")
 	stdin := fmt.Sprintf(`{"session_id":%q,"cwd":%q,"hook_event_name":"SessionStart","source":"startup"}`, session, t.TempDir())
-	if _, err := Hook(hookEnv(fullHookEnv(p, task.ID, "developer")), harness.HookSessionStart, []byte(stdin)); err != nil {
+	if _, err := Hook(hookEnv(fullHookEnv(t, p, task.ID, "developer")), harness.HookSessionStart, []byte(stdin)); err != nil {
 		t.Fatal(err)
 	}
 	return task
@@ -661,7 +656,7 @@ func TestToolUseIndexesASessionThatStartedWithNoIndexEntry(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 
 	stdin := fmt.Sprintf(`{"session_id":"s-old","cwd":%q,"tool_name":"Bash"}`, t.TempDir())
-	if _, err := Hook(hookEnv(fullHookEnv(p, task.ID, "developer")), harness.HookToolUse, []byte(stdin)); err != nil {
+	if _, err := Hook(hookEnv(fullHookEnv(t, p, task.ID, "developer")), harness.HookToolUse, []byte(stdin)); err != nil {
 		t.Fatal(err)
 	}
 	hookOutsideTheBoard(t, harness.HookSessionStart, "s-old")
@@ -681,7 +676,7 @@ func TestSessionStartSucceedsWithAnIndexThatCannotBeWritten(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", blocked)
 
 	stdin := fmt.Sprintf(`{"session_id":"s-blocked","cwd":%q,"source":"startup"}`, p.Root)
-	if _, err := Hook(hookEnv(fullHookEnv(p, "", "coordinator")), harness.HookSessionStart, []byte(stdin)); err != nil {
+	if _, err := Hook(hookEnv(fullHookEnv(t, p, "", "coordinator")), harness.HookSessionStart, []byte(stdin)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -719,14 +714,14 @@ func TestSessionStartWritesASessionRecord(t *testing.T) {
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress")
-	env := fullHookEnv(p, task.ID, "developer")
+	env := fullHookEnv(t, p, task.ID, "developer")
 
-	stdin := fmt.Sprintf(`{"session_id":"s-hook-3","cwd":%q,"hook_event_name":"SessionStart","source":"startup"}`, p.Root)
+	stdin := fmt.Sprintf(`{"session_id":"`+sessionOf(t)+`","cwd":%q,"hook_event_name":"SessionStart","source":"startup"}`, p.Root)
 	if _, err := Hook(hookEnv(env), harness.HookSessionStart, []byte(stdin)); err != nil {
 		t.Fatal(err)
 	}
 
-	rec, ok, err := readSessionRecord(p.Root, "s-hook-3")
+	rec, ok, err := readSessionRecord(p.Root, sessionOf(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -745,21 +740,21 @@ func TestSessionEndRemovesTheSessionRecord(t *testing.T) {
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress")
-	env := fullHookEnv(p, task.ID, "developer")
+	env := fullHookEnv(t, p, task.ID, "developer")
 
-	startStdin := fmt.Sprintf(`{"session_id":"s-hook-4","cwd":%q,"hook_event_name":"SessionStart","source":"startup"}`, p.Root)
+	startStdin := fmt.Sprintf(`{"session_id":"`+sessionOf(t)+`","cwd":%q,"hook_event_name":"SessionStart","source":"startup"}`, p.Root)
 	if _, err := Hook(hookEnv(env), harness.HookSessionStart, []byte(startStdin)); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok, err := readSessionRecord(p.Root, "s-hook-4"); err != nil || !ok {
+	if _, ok, err := readSessionRecord(p.Root, sessionOf(t)); err != nil || !ok {
 		t.Fatalf("record not written before session-end: ok=%v err=%v", ok, err)
 	}
 
-	endStdin := fmt.Sprintf(`{"session_id":"s-hook-4","cwd":%q,"hook_event_name":"SessionEnd","reason":"other"}`, p.Root)
+	endStdin := fmt.Sprintf(`{"session_id":"`+sessionOf(t)+`","cwd":%q,"hook_event_name":"SessionEnd","reason":"other"}`, p.Root)
 	if _, err := Hook(hookEnv(env), harness.HookSessionEnd, []byte(endStdin)); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok, err := readSessionRecord(p.Root, "s-hook-4"); err != nil || ok {
+	if _, ok, err := readSessionRecord(p.Root, sessionOf(t)); err != nil || ok {
 		t.Fatalf("record still present after session-end: ok=%v err=%v", ok, err)
 	}
 }
@@ -774,21 +769,21 @@ func TestPruneSessionRecordsRemovesOnlyEndedSessions(t *testing.T) {
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress")
 
-	if err := p.RecordHook(developer, task.ID, harness.HookSessionStart, harness.HookData{SessionID: "s-ended"}); err != nil {
+	if err := p.RecordHook(developer, task.ID, harness.HookSessionStart, harness.HookData{SessionID: sessionOf(t) + "-ended"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := p.writeSessionRecord(Actor{Name: "developer", Session: "s-ended"}, task.ID); err != nil {
+	if err := p.writeSessionRecord(Actor{Name: "developer", Session: sessionOf(t) + "-ended"}, task.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := p.RecordHook(developer, task.ID, harness.HookSessionEnd, harness.HookData{SessionID: "s-ended"}); err != nil {
+	if err := p.RecordHook(developer, task.ID, harness.HookSessionEnd, harness.HookData{SessionID: sessionOf(t) + "-ended"}); err != nil {
 		t.Fatal(err)
 	}
 	// A real session-end would have removed this itself; write it back to
 	// stand in for the crash this prune exists to clean up after.
-	if err := p.writeSessionRecord(Actor{Name: "developer", Session: "s-ended"}, task.ID); err != nil {
+	if err := p.writeSessionRecord(Actor{Name: "developer", Session: sessionOf(t) + "-ended"}, task.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := p.writeSessionRecord(Actor{Name: "developer", Session: "s-live"}, task.ID); err != nil {
+	if err := p.writeSessionRecord(Actor{Name: "developer", Session: sessionOf(t) + "-live"}, task.ID); err != nil {
 		t.Fatal(err)
 	}
 
@@ -800,10 +795,10 @@ func TestPruneSessionRecordsRemovesOnlyEndedSessions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(removed) != 1 || removed[0] != "s-ended.json" {
+	if len(removed) != 1 || removed[0] != sessionOf(t)+"-ended.json" {
 		t.Fatalf("removed = %v, want only s-ended.json", removed)
 	}
-	if _, ok, _ := readSessionRecord(p.Root, "s-live"); !ok {
+	if _, ok, _ := readSessionRecord(p.Root, sessionOf(t)+"-live"); !ok {
 		t.Error("PruneSessionRecords removed a record for a session that has not ended")
 	}
 }
@@ -816,14 +811,14 @@ func TestPruneSessionRecordsLeavesAFileThatIsNoSessionRecord(t *testing.T) {
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress")
-	injectEvent(t, p, "developer", TypeSessionStarted, task.ID, SessionStarted{SessionID: "s-ended"})
-	injectEvent(t, p, "developer", TypeSessionEnded, task.ID, SessionEnded{SessionID: "s-ended"})
+	injectEvent(t, p, "developer", TypeSessionStarted, task.ID, SessionStarted{SessionID: sessionOf(t) + "-ended"})
+	injectEvent(t, p, "developer", TypeSessionEnded, task.ID, SessionEnded{SessionID: sessionOf(t) + "-ended"})
 
 	dir := filepath.Join(p.Root, PromptDir, SessionRecordDir)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	other := filepath.Join(dir, "s-ended")
+	other := filepath.Join(dir, sessionOf(t)+"-ended")
 	if err := os.WriteFile(other, []byte("{}"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -842,4 +837,12 @@ func TestPruneSessionRecordsLeavesAFileThatIsNoSessionRecord(t *testing.T) {
 	if _, err := os.Stat(other); err != nil {
 		t.Errorf("the file is gone: %v", err)
 	}
+}
+
+func permissionPromptStdin(t testing.TB) string {
+	return `{"session_id":"` + sessionOf(t) + `","cwd":"/work/dir","hook_event_name":"Notification","message":"Claude needs your permission","notification_type":"permission_prompt"}`
+}
+
+func idlePromptStdin(t testing.TB) string {
+	return `{"session_id":"` + sessionOf(t) + `","cwd":"/work/dir","hook_event_name":"Notification","message":"Claude is waiting for your input","notification_type":"idle_prompt"}`
 }

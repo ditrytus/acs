@@ -32,12 +32,12 @@ func TestTurnStartedFoldsAsRunning(t *testing.T) {
 	p := personal(t)
 	now := staleClock(p)
 	id := staleTask(t, p, "in-progress")
-	injectEvent(t, p, "developer", TypeSessionStarted, id, SessionStarted{SessionID: "s1"})
+	injectEvent(t, p, "developer", TypeSessionStarted, id, SessionStarted{SessionID: sessionOf(t)})
 	*now = now.Add(time.Minute)
-	injectEvent(t, p, "developer", TypeSessionStopped, id, SessionStopped{SessionID: "s1", MessageTail: "done"})
+	injectEvent(t, p, "developer", TypeSessionStopped, id, SessionStopped{SessionID: sessionOf(t), MessageTail: "done"})
 	*now = now.Add(time.Minute)
 	turn := *now
-	injectEvent(t, p, "developer", TypeSessionTurnStarted, id, SessionTurnStarted{SessionID: "s1", Text: "next step"})
+	injectEvent(t, p, "developer", TypeSessionTurnStarted, id, SessionTurnStarted{SessionID: sessionOf(t), Text: "next step"})
 
 	v := sessionState(t, p, id)
 	if v.State != "started" || !v.StateSince.Equal(turn) || v.Message != "next step" {
@@ -45,7 +45,7 @@ func TestTurnStartedFoldsAsRunning(t *testing.T) {
 	}
 
 	*now = now.Add(time.Minute)
-	injectEvent(t, p, "developer", TypeSessionStopped, id, SessionStopped{SessionID: "s1"})
+	injectEvent(t, p, "developer", TypeSessionStopped, id, SessionStopped{SessionID: sessionOf(t)})
 	if v := sessionState(t, p, id); v.State != "stopped" {
 		t.Errorf("a stop after the turn: state %q, want stopped", v.State)
 	}
@@ -56,13 +56,13 @@ func TestHeartbeatOverridesAStopButNotAnEnd(t *testing.T) {
 	p := personal(t)
 	now := staleClock(p)
 	id := staleTask(t, p, "in-progress")
-	injectEvent(t, p, "developer", TypeSessionStarted, id, SessionStarted{SessionID: "s1"})
+	injectEvent(t, p, "developer", TypeSessionStarted, id, SessionStarted{SessionID: sessionOf(t)})
 	*now = now.Add(time.Minute)
-	injectEvent(t, p, "developer", TypeSessionStopped, id, SessionStopped{SessionID: "s1"})
+	injectEvent(t, p, "developer", TypeSessionStopped, id, SessionStopped{SessionID: sessionOf(t)})
 
 	*now = now.Add(time.Minute)
 	beat := *now
-	if err := p.RecordToolUse(Actor{Name: "developer", Session: "s1"}, id, "Read", ""); err != nil {
+	if err := p.RecordToolUse(Actor{Name: "developer", Session: sessionOf(t)}, id, "Read", ""); err != nil {
 		t.Fatal(err)
 	}
 	v := sessionState(t, p, id)
@@ -71,7 +71,7 @@ func TestHeartbeatOverridesAStopButNotAnEnd(t *testing.T) {
 	}
 
 	*now = now.Add(time.Minute)
-	injectEvent(t, p, "developer", TypeSessionEnded, id, SessionEnded{SessionID: "s1", Reason: "exit"})
+	injectEvent(t, p, "developer", TypeSessionEnded, id, SessionEnded{SessionID: sessionOf(t), Reason: "exit"})
 	v = sessionState(t, p, id)
 	if v.State != "ended" || !v.LastActivity.Equal(beat) {
 		t.Errorf("heartbeat older than an end: state %q activity %s, want ended, %s", v.State, v.LastActivity, beat)
@@ -88,8 +88,8 @@ func TestToolUseHookNeverTouchesTheLog(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	env := hookEnv(fullHookEnv(p, id, "developer"))
-	stdin := []byte(`{"session_id":"s-hook-1","cwd":"/work","tool_name":"Bash"}`)
+	env := hookEnv(fullHookEnv(t, p, id, "developer"))
+	stdin := []byte(`{"session_id":"` + sessionOf(t) + `","cwd":"/work","tool_name":"Bash"}`)
 	for range 3 {
 		if _, err := Hook(env, harness.HookToolUse, stdin); err != nil {
 			t.Fatal(err)
@@ -103,7 +103,7 @@ func TestToolUseHookNeverTouchesTheLog(t *testing.T) {
 	if after.Size() != before.Size() || !after.ModTime().Equal(before.ModTime()) {
 		t.Errorf("the log changed: %d bytes at %s, then %d bytes at %s", before.Size(), before.ModTime(), after.Size(), after.ModTime())
 	}
-	rec, ok, err := readSessionRecord(p.Root, "s-hook-1")
+	rec, ok, err := readSessionRecord(p.Root, sessionOf(t))
 	if err != nil || !ok {
 		t.Fatalf("no session file: ok %v, err %v", ok, err)
 	}
@@ -124,13 +124,13 @@ func TestToolUseHookNeverTouchesTheLog(t *testing.T) {
 func TestToolUseKeepsTheSessionRecordsOwnFields(t *testing.T) {
 	t.Parallel()
 	p := personal(t)
-	if err := p.writeSessionRecord(Actor{Name: "developer", Session: "s1"}, "T-1"); err != nil {
+	if err := p.writeSessionRecord(Actor{Name: "developer", Session: sessionOf(t)}, "T-1"); err != nil {
 		t.Fatal(err)
 	}
-	if err := p.RecordToolUse(Actor{Name: "developer", Session: "s1"}, "T-9", "Edit", ""); err != nil {
+	if err := p.RecordToolUse(Actor{Name: "developer", Session: sessionOf(t)}, "T-9", "Edit", ""); err != nil {
 		t.Fatal(err)
 	}
-	rec, _, err := readSessionRecord(p.Root, "s1")
+	rec, _, err := readSessionRecord(p.Root, sessionOf(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,8 +145,8 @@ func TestPruneSessionRecordsRemovesTheFileOfAnEndedSession(t *testing.T) {
 	id := staleTask(t, p, "in-progress")
 	injectEvent(t, p, "developer", TypeSessionStarted, id, SessionStarted{SessionID: "s-gone"})
 	injectEvent(t, p, "developer", TypeSessionEnded, id, SessionEnded{SessionID: "s-gone"})
-	injectEvent(t, p, "developer", TypeSessionStarted, id, SessionStarted{SessionID: "s-live"})
-	for _, session := range []string{"s-gone", "s-live"} {
+	injectEvent(t, p, "developer", TypeSessionStarted, id, SessionStarted{SessionID: sessionOf(t) + "-live"})
+	for _, session := range []string{"s-gone", sessionOf(t) + "-live"} {
 		if err := p.RecordToolUse(Actor{Name: "developer", Session: session}, id, "Read", ""); err != nil {
 			t.Fatal(err)
 		}
@@ -169,8 +169,8 @@ func TestHeartbeatKeepsATaskFromGoingStale(t *testing.T) {
 	p := personal(t)
 	now := staleClock(p)
 	id := staleTask(t, p, "in-progress")
-	injectEvent(t, p, "developer", TypeSessionStarted, id, SessionStarted{SessionID: "s1"})
-	injectEvent(t, p, "developer", TypeSessionStopped, id, SessionStopped{SessionID: "s1"})
+	injectEvent(t, p, "developer", TypeSessionStarted, id, SessionStarted{SessionID: sessionOf(t)})
+	injectEvent(t, p, "developer", TypeSessionStopped, id, SessionStopped{SessionID: sessionOf(t)})
 	*now = now.Add(25 * time.Minute)
 
 	stale := func() (StaleView, bool) {
@@ -190,7 +190,7 @@ func TestHeartbeatKeepsATaskFromGoingStale(t *testing.T) {
 
 	// The session works in a turn that never recorded a turn-started event.
 	*now = now.Add(20 * time.Minute)
-	if err := p.RecordToolUse(Actor{Name: "developer", Session: "s1"}, id, "Grep", ""); err != nil {
+	if err := p.RecordToolUse(Actor{Name: "developer", Session: sessionOf(t)}, id, "Grep", ""); err != nil {
 		t.Fatal(err)
 	}
 	*now = now.Add(5 * time.Minute)
@@ -215,9 +215,9 @@ func TestStaleTaskIsInTheViewAndUnderSilent(t *testing.T) {
 	p := personal(t)
 	now := staleClock(p)
 	id := staleTask(t, p, "in-progress")
-	injectEvent(t, p, "developer", TypeSessionStarted, id, SessionStarted{SessionID: "s1"})
+	injectEvent(t, p, "developer", TypeSessionStarted, id, SessionStarted{SessionID: sessionOf(t)})
 	last := *now
-	injectEvent(t, p, "developer", TypeSessionStopped, id, SessionStopped{SessionID: "s1"})
+	injectEvent(t, p, "developer", TypeSessionStopped, id, SessionStopped{SessionID: sessionOf(t)})
 	*now = now.Add(25 * time.Minute)
 
 	s, err := p.State()

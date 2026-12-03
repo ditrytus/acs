@@ -264,7 +264,7 @@ func (f *fakeBackend) setFound() { f.findFound, f.findRef = true, "workspace:1" 
 // wake pointer message.
 func promptHook(t *testing.T, p *Project, task, message string) {
 	t.Helper()
-	if err := p.RecordHook(developer, task, harness.HookTurnStart, harness.HookData{SessionID: "s-1", Prompt: message}); err != nil {
+	if err := p.RecordHook(developer, task, harness.HookTurnStart, harness.HookData{SessionID: sessionOf(t), Prompt: message}); err != nil {
 		t.Error(err)
 	}
 }

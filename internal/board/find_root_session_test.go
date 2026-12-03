@@ -16,7 +16,7 @@ func TestFindRootOrSession(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	harnessEnv := map[string]string{"CLAUDECODE": "1", "CLAUDE_CODE_SESSION_ID": "s-1"}
+	harnessEnv := map[string]string{"CLAUDECODE": "1", "CLAUDE_CODE_SESSION_ID": sessionOf(t)}
 	getenv := func(extra map[string]string) func(string) string {
 		return func(k string) string {
 			if v, ok := extra[k]; ok {
@@ -27,7 +27,7 @@ func TestFindRootOrSession(t *testing.T) {
 	}
 	index := func(root string) {
 		t.Helper()
-		path, err := sessionIndexPath("s-1")
+		path, err := sessionIndexPath(sessionOf(t))
 		if err != nil {
 			t.Fatal(err)
 		}
