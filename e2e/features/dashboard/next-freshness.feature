@@ -1,0 +1,57 @@
+Feature: the new dashboard says when the board stops answering
+
+  Scenario: the header says that the page is up to date
+    Given a task "Fresh" in development with a session in a turn
+    When the human opens the new dashboard
+    Then the header says "Up to date"
+    And the page has no banner
+
+  Scenario: the page says when the board stops answering
+    Given a task "Fresh" in development with a session in a turn
+    And the new dashboard is open
+    When the dashboard stops answering
+    Then the header says "No answer for" and a number of seconds
+    And a banner says from when the picture is
+    And the mark of the session of "Fresh" reads "not known"
+    And the row of "Fresh" still shows its status
+
+  Scenario: the count of seconds grows
+    Given the new dashboard is open and the dashboard has stopped answering
+    When a few seconds pass
+    Then the header's number of seconds is larger
+
+  Scenario: the page returns when the board answers again
+    Given the new dashboard is open and the dashboard has stopped answering
+    And the task "Fresh" moves to review in the meantime
+    When the dashboard answers again
+    Then the header says "Up to date"
+    And the page has no banner
+    And the row of "Fresh" shows review, without a reload by the human
+
+  Scenario: no part of the page says that a session waits while the board does not answer
+    Given a task "Fresh" whose developer session waits in its window
+    And the new dashboard is open
+    And the human opens the detail of "Fresh"
+    When the dashboard stops answering
+    Then the mark of the session of "Fresh" reads "not known"
+    And each session mark of the detail reads "not known"
+    And neither the row of "Fresh" nor its detail says that a session waits
+    When the dashboard answers again
+    Then the row of "Fresh" and its detail say that its session waits
+
+  Scenario: a load that fails counts as no answer, and the page asks again
+    Given a task "Fresh" in development with a session in a turn
+    And the new dashboard is open
+    When the board fails to list its tasks
+    Then the header says "No answer for" and a number of seconds
+    And a banner says from when the picture is
+    And the mark of the session of "Fresh" reads "not known"
+    When the board lists its tasks again
+    Then the header says "Up to date"
+    And the page has no banner
+
+  Scenario: the header's state keeps its width
+    Given the new dashboard is open and the width of the header's state is noted
+    When the dashboard stops answering
+    And a few seconds pass
+    Then the header's state is as wide as before
