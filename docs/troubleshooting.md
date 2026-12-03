@@ -76,7 +76,13 @@ before. The hook usually runs in a worktree or a repository outside the
 board. It finds the board in the session index, one file per session ID
 under `~/.local/state/acs/sessions` (see [Hooks](agents.md#hooks)).
 
-`acs whoami` does the same. Run it with no `ACS_AGENT` set. It then
+Every command follows one rule. A variable that is set wins. When
+`ACS_AGENT` is not set, the agent is the record's. When `ACS_TASK` is not
+set, the task is the record's, but only if `ACS_AGENT` is not set or names
+the same agent as the record. So a session where a human set only
+`ACS_AGENT` still finds its task.
+
+`acs whoami` shows what the record gives. Run it with no `ACS_AGENT` set. It then
 names the record's own agent and task. It says so in its own line:
 `NAME on task TASK, project PROJECT (agent and task from the session's
 record; ACS_AGENT is not set in the environment)`.

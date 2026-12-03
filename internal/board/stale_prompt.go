@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/ditrytus/acs/internal/eventlog"
-	"github.com/ditrytus/acs/internal/harness"
 )
 
 // staleNoticeInterval is how often [Project.CheckStalePrompt] lets a
@@ -265,27 +264,14 @@ func (p *Project) CheckStalePrompt(getenv func(string) string, now time.Time) St
 }
 
 // sessionAgentTask returns the agent and the task of the session that getenv
-// describes: ACS_AGENT and ACS_TASK, and for a variable that is not set, the
-// value of the harness session's [SessionRecord] on p. When ACS_AGENT is set
-// and the record names a different agent, the record is ignored. The task is empty for a project
-// session.
+// describes, as [DetectIdentity] gives them. Both are empty when that gives
+// an error or the human.
 func (p *Project) sessionAgentTask(getenv func(string) string) (agent, taskID string) {
-	agent, taskID = getenv("ACS_AGENT"), getenv("ACS_TASK")
-	if agent != "" && taskID != "" {
-		return agent, taskID
+	id, err := DetectIdentity(p, getenv)
+	if err != nil || id.Actor.IsHuman() {
+		return "", ""
 	}
-	_, session, found := harness.Detect(getenv)
-	if !found || session == "" {
-		return agent, taskID
-	}
-	rec, ok, err := readSessionRecord(p.Root, session)
-	if err != nil || !ok || (agent != "" && agent != rec.Agent) {
-		return agent, taskID
-	}
-	if taskID == "" {
-		taskID = rec.Task
-	}
-	return rec.Agent, taskID
+	return id.Actor.Name, id.Task
 }
 
 // promptSessionEnv returns what `acs prompt --diff` and `acs prompt --ack`

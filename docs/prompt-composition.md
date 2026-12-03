@@ -293,7 +293,8 @@ composed prompt's own SHA-256 hash.
   a stale prompt for more than 30 minutes gets its own line in the
   board's "Needs you" section, under "Stale prompts".
 - **A restored session** has no `ACS_*` variable. The notice, `--diff` and
-  `--ack` take the agent and the task from the session's record. The
+  `--ack` take the agent and the task from the session's record, as [every
+  command does](troubleshooting.md). The
   record holds no prompt file and no hash: the notice still needs
   `ACS_PROMPT_HASH`, and the two commands still need `ACS_PROMPT_FILE`.
 - **A session started by hand**, with no `ACS_PROMPT_HASH`, gets no

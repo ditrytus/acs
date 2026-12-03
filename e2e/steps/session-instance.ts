@@ -242,6 +242,14 @@ Given('the hand-over has a check that records the agent it sees', async ({ world
   );
 });
 
+Given('the session is restored with only the agent set', async ({ world }) => {
+  await world.project.recordSessionStart('developer', world.current, world.project.runProcess());
+});
+
+When('the session shows its task with no id', async ({ world }) => {
+  world.noted.set('outcome', JSON.stringify(await world.project.acsRestoredWith({ ACS_AGENT: 'developer' }, 'developer', world.current, 'show')));
+});
+
 When('the session hands the task over', async ({ world }) => {
   const outcome = await world.project.acsRestored('developer', world.current, 'move', world.current, 'in-review');
   expect(outcome.code, outcome.stderr).toBe(0);

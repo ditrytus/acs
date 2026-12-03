@@ -151,3 +151,32 @@ func TestPromptCommandsIgnoreTheRecordOfAnotherAgent(t *testing.T) {
 		t.Errorf("CheckStalePrompt = %+v, want no task from the record of another agent", n)
 	}
 }
+
+func TestDetectIdentityTakesTheTaskOfTheRecordOfTheSameAgent(t *testing.T) {
+	t.Parallel()
+	p := personal(t)
+	if err := p.writeSessionRecord(Actor{Name: "developer", Session: "s-agent-only"}, "T-7"); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name       string
+		env        map[string]string
+		wantTask   string
+		fromRecord bool
+	}{
+		{"the same agent and no ACS_TASK", map[string]string{"ACS_AGENT": "developer"}, "T-7", true},
+		{"ACS_TASK wins", map[string]string{"ACS_AGENT": "developer", "ACS_TASK": "T-1"}, "T-1", false},
+		{"another agent", map[string]string{"ACS_AGENT": "coordinator"}, "", false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			c.env["CLAUDECODE"], c.env["CLAUDE_CODE_SESSION_ID"] = "1", "s-agent-only"
+			id, err := DetectIdentity(p, hookEnv(c.env))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if id.Task != c.wantTask || id.TaskFromRecord != c.fromRecord || id.FromRecord {
+				t.Errorf("identity = %+v, want task %q, from the record: %v, and an actor from the environment", id, c.wantTask, c.fromRecord)
+			}
+		})
+	}
+}

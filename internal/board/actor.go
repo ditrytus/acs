@@ -75,7 +75,7 @@ func DetectActorOrRecord(p *Project, getenv func(string) string) (a Actor, fromR
 type Identity struct {
 	Actor Actor
 	// Task is ACS_TASK, or the task of the session's record when ACS_TASK is
-	// empty and the actor comes from the record. It is empty for a project
+	// empty and the record names the actor. It is empty for a project
 	// session.
 	Task string
 	// FromRecord is true when the actor comes from the session's record.
@@ -84,27 +84,36 @@ type Identity struct {
 	TaskFromRecord bool
 }
 
-// DetectIdentity returns the [Identity] of the current process, with one
-// look at the session's record. When ACS_AGENT is empty and getenv belongs
-// to a harness session that has a [SessionRecord] on p (written while the
-// session still had its variables), the actor is that record's agent, and
-// the task is ACS_TASK if it is set, else the record's task. In every other
-// case the actor is [DetectActor]'s, and the task is ACS_TASK. A harness
-// session with no record is refused, as [DetectActor] refuses it.
+// DetectIdentity returns the [Identity] of the current process, with at most
+// one look at the session's record. The record is the [SessionRecord] on p of
+// the harness session that getenv belongs to, written while the session
+// still had its variables. When ACS_AGENT is empty, the actor is the
+// record's agent; else the actor is [DetectActor]'s. The task is ACS_TASK if
+// it is set, else the task of a record that names the same agent. A harness
+// session with no record and no ACS_AGENT is refused, as [DetectActor]
+// refuses it.
 func DetectIdentity(p *Project, getenv func(string) string) (Identity, error) {
-	if getenv("ACS_AGENT") == "" {
-		if _, session, found := harness.Detect(getenv); found && session != "" {
-			if rec, ok, err := readSessionRecord(p.Root, session); err == nil && ok {
-				id := Identity{Actor: Actor{Name: rec.Agent, Session: session}, Task: getenv("ACS_TASK"), FromRecord: true}
-				if id.Task == "" {
-					id.Task, id.TaskFromRecord = rec.Task, rec.Task != ""
-				}
-				return id, nil
-			}
+	agent, task := getenv("ACS_AGENT"), getenv("ACS_TASK")
+	var rec SessionRecord
+	var found bool
+	_, session, inHarness := harness.Detect(getenv)
+	if inHarness && session != "" && (agent == "" || task == "") {
+		r, ok, err := readSessionRecord(p.Root, session)
+		if err == nil && ok && (agent == "" || agent == r.Agent) {
+			rec, found = r, true
 		}
 	}
+	id := Identity{Task: task}
+	if found && task == "" {
+		id.Task, id.TaskFromRecord = rec.Task, rec.Task != ""
+	}
+	if found && agent == "" {
+		id.Actor, id.FromRecord = Actor{Name: rec.Agent, Session: session}, true
+		return id, nil
+	}
 	a, err := DetectActor(p.Profile, getenv)
-	return Identity{Actor: a, Task: getenv("ACS_TASK")}, err
+	id.Actor = a
+	return id, err
 }
 
 func knownActors(p *profile.Profile) string {

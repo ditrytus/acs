@@ -132,3 +132,9 @@ Feature: A status with instance new gets a fresh session on every entry
     And the hand-over has a check that records the agent it sees
     When the human moves the task to in-review
     Then the check saw no agent
+
+  Scenario: a restored session with only its agent set by hand still finds its task
+    Given a task "Busy" in in-development with a developer session
+    And the session is restored with only the agent set
+    When the session shows its task with no id
+    Then the answer is the task "Busy"
