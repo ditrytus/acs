@@ -30,6 +30,9 @@ the installed `acs` command does, chapter by chapter:
 [Agents](agents.md) and [Concepts](concepts.md) both point to: the exact
 four parts of the text a session reads at the start of its turn.
 
+[The dashboard as an installed app](dashboard-app.md) tells how to
+install the dashboard from Chrome and start it at login.
+
 [The dashboard API](dashboard-api.md) is a reference page that
 [The command reference](command-reference.md) points to: every endpoint
 of `acs dashboard`'s HTTP API.

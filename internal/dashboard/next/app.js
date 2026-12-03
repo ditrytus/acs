@@ -2,6 +2,7 @@ import { h, render } from "preact";
 import htm from "htm";
 import { installActions, RowActions } from "./actions.js";
 import { createArrangement } from "./arrange.js";
+import { createBadge } from "./badge.js";
 import { createColumn } from "./column.js";
 import { createDetail } from "./detail.js";
 import { createFreshness } from "./freshness.js";
@@ -110,6 +111,9 @@ const list = document.getElementById("list");
 
 let shown = [];
 let loaded = false;
+// The name of the project, empty until the server gives it.
+let name = "";
+const badge = createBadge({ navigator, document });
 const detail = createDetail({ region: document.querySelector('[data-region="detail"]') });
 installActions(list, () => shown, { open: detail.open, escape: detail.close });
 
@@ -151,6 +155,9 @@ function draw(tasks = shown) {
   render(html`<${TaskList} items=${items} now=${now} lost=${lost} fold=${arrangement.fold} />`, list);
   highlight();
   detail.show(tasks, now, loaded, lost);
+  // Until the first read, the badge keeps what an earlier window set. With no
+  // answer, it keeps the count of the last one.
+  if (loaded) badge(tasks, name, freshness.asOf(now));
 }
 
 const load = createLoader({
@@ -188,23 +195,41 @@ function reload() {
   );
 }
 
+function readName() {
+  fetch("/api/project")
+    .then((res) => {
+      if (!res.ok) throw new Error(`/api/project: ${res.status}`);
+      return res.json();
+    })
+    .then((project) => {
+      name = project.name;
+      draw();
+    })
+    .catch((err) => console.error("acs dashboard: could not load the project", err));
+}
+
 function heard() {
   freshness.heard(Date.now());
   reload();
+}
+
+function heardProject() {
+  readName();
+  heard();
 }
 
 // connect opens the stream. The browser connects it again by itself after a
 // network error, but not after an answer that is no stream.
 function connect() {
   const stream = new EventSource("/api/stream");
-  stream.onopen = heard;
+  stream.onopen = heardProject;
   stream.onerror = () => {
     freshness.broke(Date.now());
     draw();
     if (stream.readyState === EventSource.CLOSED) setTimeout(connect, RETRY);
   };
   stream.onmessage = heard;
-  stream.addEventListener("project", heard);
+  stream.addEventListener("project", heardProject);
   stream.addEventListener("refresh", heard);
 }
 

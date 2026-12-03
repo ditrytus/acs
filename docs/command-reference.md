@@ -500,7 +500,9 @@ updated as it happens — see
 [img/dashboard-picture-light-1600.png](img/dashboard-picture-light-1600.png) and
 [img/dashboard-acting-light-1600.png](img/dashboard-acting-light-1600.png). See
 [The dashboard API](dashboard-api.md) for every endpoint, and what each
-button on the page sends.
+button on the page sends. See
+[The dashboard as an installed app](dashboard-app.md) to install the page
+as an app and to start the server at login.
 
 The dashboard watches the binary it started from. When a new install
 changes it on disk, and the file has stopped changing for 2 seconds, the
