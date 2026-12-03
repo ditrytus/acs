@@ -27,7 +27,7 @@ func turnProject(t *testing.T) (*Project, string, func(harness.HookKind, string)
 }
 
 func promptStdin(t testing.TB, turn string) string {
-	return fmt.Sprintf(`{"session_id":"`+sessionOf(t)+`","prompt":"p","prompt_id":%q}`, turn)
+	return fmt.Sprintf(`{"session_id":%q,"prompt":"p","prompt_id":%q}`, sessionOf(t), turn)
 }
 
 // turnEvents returns the turn events of the task, each as its short type
@@ -89,7 +89,7 @@ func TestAnInterruptAfterACompactionIsRecorded(t *testing.T) {
 	t.Parallel()
 	p, task, hook := turnProject(t)
 	hook(harness.HookTurnStart, promptStdin(t, "a"))
-	hook(harness.HookSessionStart, `{"session_id":"`+sessionOf(t)+`","source":"compact"}`)
+	hook(harness.HookSessionStart, fmt.Sprintf(`{"session_id":%q,"source":"compact"}`, sessionOf(t)))
 	hook(harness.HookTurnStart, promptStdin(t, "b"))
 
 	want := []string{TypeSessionTurnStarted, TypeSessionStopped + " interrupted", TypeSessionTurnStarted}
@@ -104,8 +104,8 @@ func TestAnInterruptOfATurnKnownOnlyFromAQueuedPromptIsRecorded(t *testing.T) {
 	t.Parallel()
 	p, task, hook := turnProject(t)
 	hook(harness.HookTurnStart, promptStdin(t, "a"))
-	hook(harness.HookStop, `{"session_id":"`+sessionOf(t)+`"}`)
-	hook(harness.HookToolStart, `{"session_id":"`+sessionOf(t)+`","tool_name":"Bash"}`)
+	hook(harness.HookStop, fmt.Sprintf(`{"session_id":%q}`, sessionOf(t)))
+	hook(harness.HookToolStart, fmt.Sprintf(`{"session_id":%q,"tool_name":"Bash"}`, sessionOf(t)))
 	hook(harness.HookTurnStart, promptStdin(t, "b"))
 	hook(harness.HookTurnStart, promptStdin(t, "c"))
 
@@ -123,7 +123,7 @@ func TestAPromptAfterAnEndedTurnRecordsNoInterrupt(t *testing.T) {
 	} {
 		p, task, hook := turnProject(t)
 		hook(harness.HookTurnStart, promptStdin(t, "a"))
-		hook(kind, `{"session_id":"`+sessionOf(t)+`"}`)
+		hook(kind, fmt.Sprintf(`{"session_id":%q}`, sessionOf(t)))
 		hook(harness.HookTurnStart, promptStdin(t, "b"))
 
 		want := []string{TypeSessionTurnStarted, end, TypeSessionTurnStarted}

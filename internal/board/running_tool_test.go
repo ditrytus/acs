@@ -138,7 +138,7 @@ func TestTheToolHooksSetAndClearTheMark(t *testing.T) {
 	for _, end := range []harness.HookKind{harness.HookToolUse, harness.HookToolFailure} {
 		t.Run(string(end), func(t *testing.T) {
 			p, id, env := permissionWaitBoard(t)
-			stdin := `{"session_id":"` + sessionOf(t) + `","tool_name":"Bash"}`
+			stdin := fmt.Sprintf(`{"session_id":%q,"tool_name":"Bash"}`, sessionOf(t))
 
 			mustHook(t, env, harness.HookToolStart, stdin)
 			if v := sessionState(t, p, id); v.InTool != "Bash" {

@@ -6,7 +6,7 @@ import (
 	"github.com/ditrytus/acs/internal/harness"
 )
 
-// promptSession records the hooks of kinds for the developer's session s-1 on
+// promptSession records the hooks of kinds for the developer's session of t on
 // task, then a prompt "next", and returns the task after them.
 func promptSession(t *testing.T, p *Project, task string, kinds ...harness.HookKind) *Task {
 	t.Helper()

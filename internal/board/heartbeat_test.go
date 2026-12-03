@@ -1,6 +1,7 @@
 package board
 
 import (
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -89,7 +90,7 @@ func TestToolUseHookNeverTouchesTheLog(t *testing.T) {
 	}
 
 	env := hookEnv(fullHookEnv(t, p, id, "developer"))
-	stdin := []byte(`{"session_id":"` + sessionOf(t) + `","cwd":"/work","tool_name":"Bash"}`)
+	stdin := []byte(fmt.Sprintf(`{"session_id":%q,"cwd":"/work","tool_name":"Bash"}`, sessionOf(t)))
 	for range 3 {
 		if _, err := Hook(env, harness.HookToolUse, stdin); err != nil {
 			t.Fatal(err)

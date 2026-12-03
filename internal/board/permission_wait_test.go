@@ -1,6 +1,7 @@
 package board
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -16,8 +17,8 @@ func permissionWaitBoard(t *testing.T) (*Project, string, map[string]string) {
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress")
 	env := fullHookEnv(t, p, task.ID, "developer")
-	mustHook(t, env, harness.HookSessionStart, `{"session_id":"`+sessionOf(t)+`","source":"startup"}`)
-	mustHook(t, env, harness.HookTurnStart, `{"session_id":"`+sessionOf(t)+`","prompt":"go"}`)
+	mustHook(t, env, harness.HookSessionStart, fmt.Sprintf(`{"session_id":%q,"source":"startup"}`, sessionOf(t)))
+	mustHook(t, env, harness.HookTurnStart, fmt.Sprintf(`{"session_id":%q,"prompt":"go"}`, sessionOf(t)))
 	return p, task.ID, env
 }
 
@@ -29,7 +30,7 @@ func mustHook(t *testing.T, env map[string]string, kind harness.HookKind, stdin 
 }
 
 func permissionRequest(t testing.TB, tool string) string {
-	return `{"session_id":"` + sessionOf(t) + `","hook_event_name":"PermissionRequest","tool_name":"` + tool + `"}`
+	return fmt.Sprintf(`{"session_id":%q,"hook_event_name":"PermissionRequest","tool_name":%q}`, sessionOf(t), tool)
 }
 
 func waitingLines(t *testing.T, p *Project, id string) []string {
@@ -112,10 +113,12 @@ func TestAWaitAfterASignOfTheSessionIsWritten(t *testing.T) {
 		kind  harness.HookKind
 		stdin func(testing.TB) string
 	}{
-		"a tool use":      {harness.HookToolUse, func(t testing.TB) string { return `{"session_id":"` + sessionOf(t) + `","tool_name":"Bash"}` }},
-		"a queued prompt": {harness.HookTurnStart, func(t testing.TB) string { return `{"session_id":"` + sessionOf(t) + `","prompt":"no, do this"}` }},
+		"a tool use": {harness.HookToolUse, func(t testing.TB) string { return fmt.Sprintf(`{"session_id":%q,"tool_name":"Bash"}`, sessionOf(t)) }},
+		"a queued prompt": {harness.HookTurnStart, func(t testing.TB) string {
+			return fmt.Sprintf(`{"session_id":%q,"prompt":"no, do this"}`, sessionOf(t))
+		}},
 		"a stop": {harness.HookStop, func(t testing.TB) string {
-			return `{"session_id":"` + sessionOf(t) + `","last_assistant_message":"done"}`
+			return fmt.Sprintf(`{"session_id":%q,"last_assistant_message":"done"}`, sessionOf(t))
 		}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -134,7 +137,7 @@ func TestAWaitAfterASignOfTheSessionIsWritten(t *testing.T) {
 func TestAPermissionRequestWithNoToolNameWritesNothing(t *testing.T) {
 	t.Parallel()
 	p, id, env := permissionWaitBoard(t)
-	mustHook(t, env, harness.HookPermissionRequest, `{"session_id":"`+sessionOf(t)+`"}`)
+	mustHook(t, env, harness.HookPermissionRequest, fmt.Sprintf(`{"session_id":%q}`, sessionOf(t)))
 
 	if lines := waitingLines(t, p, id); len(lines) != 0 {
 		t.Errorf("waiting lines = %q, want none", lines)
@@ -158,7 +161,7 @@ func TestAToolUseAfterAWaitEndsTheTasksWaitingMark(t *testing.T) {
 		t.Fatalf("before the tool use: %d waiting, cell %q", needs, cell)
 	}
 
-	mustHook(t, env, harness.HookToolUse, `{"session_id":"`+sessionOf(t)+`","tool_name":"Bash"}`)
+	mustHook(t, env, harness.HookToolUse, fmt.Sprintf(`{"session_id":%q,"tool_name":"Bash"}`, sessionOf(t)))
 
 	if needs, cell := marked(); needs != 0 || cell != "" {
 		t.Errorf("after the tool use: %d waiting, cell %q, want no mark", needs, cell)
