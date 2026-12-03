@@ -64,10 +64,6 @@ When('the human chooses "all" in the {word} block', async ({ world }, block: str
   await world.next.chooseAll(block);
 });
 
-When('the human moves {string} to review', async ({ world }, title: string) => {
-  await world.project.acs('move', world.tasks.get(title)!, 'in-review');
-});
-
 When('the human reloads the page', async ({ world }) => {
   await world.next.reload();
 });

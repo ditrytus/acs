@@ -1,8 +1,18 @@
-import { Given, When, Then, createTaskIn } from '../support/fixtures.ts';
+import { expect } from '@playwright/test';
+import { Given, When, Then, createTaskIn, statusOf } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
 
-// A scenario says "development" for the status in-development.
-const statusOf = (word: string): string => (word === 'development' ? 'in-development' : word);
+// idsIn returns the tasks of the scenario that are in status, and all those
+// that are not.
+async function idsIn(world: World, status: string): Promise<{ inside: string[]; outside: string[] }> {
+  const inside: string[] = [];
+  const outside: string[] = [];
+  for (const id of new Set(world.tasks.values())) {
+    ((await world.project.show(id)).status === status ? inside : outside).push(id);
+  }
+  expect(inside.length).toBeGreaterThan(0);
+  return { inside, outside };
+}
 
 async function createGrouped(world: World): Promise<void> {
   for (const title of ['One', 'Two']) await createTaskIn(world, title, 'in-development');
@@ -63,15 +73,6 @@ When('the human presses the header for {word}', async ({ world }, word: string) 
   await world.next.pressGroupHeader(statusOf(word));
 });
 
-When('the human moves {string} to development', async ({ world }, title: string) => {
-  await world.project.acs('move', world.tasks.get(title)!, 'in-development');
-});
-
-When('the human walks down the rows twice', async ({ world }) => {
-  await world.next.press('j');
-  await world.next.press('j');
-});
-
 Then('the list has a header for {word} with the count {int}', async ({ world }, word: string, count: number) => {
   await world.next.expectGroupCount(statusOf(word), count);
 });
@@ -89,15 +90,18 @@ Then('the row of {string} is under the last header', async ({ world }, title: st
 });
 
 Then('the list shows no row in development', async ({ world }) => {
-  for (const title of ['One', 'Two']) await world.next.expectRowHidden(world.tasks.get(title)!);
+  const { inside, outside } = await idsIn(world, 'in-development');
+  await world.next.expectShownOnly(outside, inside);
 });
 
 Then('the list shows every row in development', async ({ world }) => {
-  for (const title of ['One', 'Two']) await world.next.expectRowVisible(world.tasks.get(title)!);
+  const { inside, outside } = await idsIn(world, 'in-development');
+  await world.next.expectShownOnly([...inside, ...outside], []);
 });
 
 Then('the header for development still shows its count', async ({ world }) => {
-  await world.next.expectGroupCount('in-development', 2);
+  const { inside } = await idsIn(world, 'in-development');
+  await world.next.expectGroupCount('in-development', inside.length);
 });
 
 Then('the row of {string} is above the row of {string}', async ({ world }, upper: string, lower: string) => {
@@ -114,4 +118,28 @@ Then('the group for {word} is folded', async ({ world }, word: string) => {
 
 Then('the row of {string} is selected', async ({ world }, title: string) => {
   await world.next.expectSelected(world.tasks.get(title)!);
+});
+
+Given('eight tasks in draft and a new dashboard with a low window, grouped by status', async ({ world }) => {
+  for (let n = 1; n <= 8; n++) await createTaskIn(world, `Task ${n}`, 'draft');
+  await world.next.lowerWindow();
+  await openGrouped(world);
+});
+
+When('the human walks to the last row and back up to the second', async ({ world }) => {
+  for (let n = 1; n <= 8; n++) await world.next.press('j');
+  for (let n = 1; n <= 6; n++) await world.next.press('k');
+  await world.next.expectSelected(world.tasks.get('Task 2')!);
+});
+
+When('the human presses the key {string}', async ({ world }, key: string) => {
+  await world.next.press(key);
+});
+
+Then('the selected row is below the header for {word}', async ({ world }, status: string) => {
+  await world.next.expectSelectedBelowHeader(status);
+});
+
+Then('the detail of {string} is open', async ({ world }, title: string) => {
+  await world.nextDetail.expectTask(world.tasks.get(title)!);
 });

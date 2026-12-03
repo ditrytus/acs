@@ -13,7 +13,7 @@ const numberOf = (task) => Number(/\d+$/.exec(task.id)?.[0] ?? 0);
 const byNumber = (a, b) => numberOf(a) - numberOf(b);
 
 const COMPARE = {
-  priority: (a, b) => (a.priority ?? Infinity) - (b.priority ?? Infinity) || 0,
+  priority: (a, b) => (a.priority ?? Infinity) - (b.priority ?? Infinity),
   changed: (a, b) => (Date.parse(b.since) || 0) - (Date.parse(a.since) || 0),
   number: (a, b) => byNumber(b, a),
 };
@@ -38,27 +38,28 @@ export const foldKey = (group, value) => `${group}:${value}`;
 // listItems returns what the list holds, top to bottom: { task, hidden } for
 // each task, and { value, label, count, folded } for the header of each group.
 // view is what columnView returns for tasks. A group takes its place and its
-// label from the block of its property, counts its shown tasks and has a header
-// only when it has one. A hidden task is one that the filters leave out or
-// whose group is folded.
+// label from the block of its property. It counts the tasks that the filters
+// keep, and has no header when they keep none. A hidden task is one that the
+// filters leave out or whose group is folded.
 export function listItems(tasks, { shown, values, blocks }, { group, order, folded }) {
   const sorted = [...tasks].sort((a, b) => COMPARE[order](a, b) || byNumber(a, b));
   const block = blocks.find((b) => b.facet === group);
   if (!block) return sorted.map((task) => ({ task, hidden: !shown.has(task.id) }));
 
   const groups = new Map(block.values.map(({ value, label }) => [value, { value, label, tasks: [] }]));
+  // A task that the filters leave out stays in its group, so it keeps its place.
   const unlisted = [];
   for (const task of sorted) {
-    const found = shown.has(task.id) ? groups.get(values.get(task.id).get(group)[0]) : null;
+    const found = groups.get(values.get(task.id).get(group)[0]);
     if (found) found.tasks.push(task);
     else unlisted.push(task);
   }
   const items = [];
   for (const { value, label, tasks: members } of groups.values()) {
-    if (!members.length) continue;
+    const count = members.filter((task) => shown.has(task.id)).length;
     const closed = folded.includes(foldKey(group, value));
-    items.push({ value, label, count: members.length, folded: closed });
-    for (const task of members) items.push({ task, hidden: closed });
+    if (count) items.push({ value, label, count, folded: closed });
+    for (const task of members) items.push({ task, hidden: closed || !shown.has(task.id) });
   }
   for (const task of unlisted) items.push({ task, hidden: true });
   return items;

@@ -2,6 +2,7 @@
 // the browser keeps of them and of the folded groups.
 import { h, render } from "preact";
 import htm from "htm";
+import { toggled } from "./filters.js";
 import { arrangementOf, foldKey, GROUPS, listItems, ORDERS } from "./groups.js";
 import { browserStorage, createStore } from "./store.js";
 
@@ -10,7 +11,12 @@ const html = htm.bind(h);
 const KEY = "acs.next.list";
 
 function Choice({ name, choices, value, choose }) {
-  return html`<label>${name}<select value=${value} onChange=${(event) => choose(event.target.value)}>
+  // The control gives up the focus, so that the keys of the list act again.
+  const chosen = (event) => {
+    event.target.blur();
+    choose(event.target.value);
+  };
+  return html`<label>${name}<select value=${value} onChange=${chosen}>
     ${choices.map(([choice, label]) => html`<option key=${choice} value=${choice}>${label}</option>`)}
   </select></label>`;
 }
@@ -40,8 +46,7 @@ export function createArrangement({ controls, onChange }) {
     },
     // fold folds or opens the group of value.
     fold(value) {
-      const key = foldKey(state.group, value);
-      set({ folded: state.folded.includes(key) ? state.folded.filter((f) => f !== key) : [...state.folded, key] });
+      set({ folded: toggled(state.folded, foldKey(state.group, value)) });
     },
   };
 }

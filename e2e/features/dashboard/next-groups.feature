@@ -51,7 +51,7 @@ Feature: the groups and the order of the list of the new dashboard
   Scenario: a folded group stays folded after a change on the board
     Given the new dashboard is open and the list is grouped by status
     When the human presses the header for development
-    And the human moves "Three" to development
+    And the human moves "Three" to in-development
     Then the header for development has the count 3
     And the list shows no row in development
     And the row of "Three" is the same element as before
@@ -60,5 +60,41 @@ Feature: the groups and the order of the list of the new dashboard
     Given the new dashboard is open and the list is grouped by status
     When the human creates a task "Zero" in draft
     And the human presses the header for development
-    And the human walks down the rows twice
+    And the human presses the key for the next row twice
     Then the row of "Three" is selected
+
+  Scenario: the keys walk the rows right after a choice of a group
+    Given a task "One" in development, a task "Two" in development and a task "Three" in review
+    And the new dashboard is open
+    When the human groups the list by status
+    And the human presses the key for the next row twice
+    Then the row of "Two" is selected
+
+  Scenario: the keys go on from the place of a row that a fold hid
+    Given the new dashboard is open and the list is grouped by status
+    When the human creates a task "Zero" in draft
+    And the human presses the key for the next row twice
+    And the human presses the header for development
+    And the human presses the key "j"
+    Then the row of "Three" is selected
+
+  Scenario: the keys go back from the place of a row that a fold hid
+    Given the new dashboard is open and the list is grouped by status
+    When the human creates a task "Zero" in draft
+    And the human presses the key for the next row twice
+    And the human presses the header for development
+    And the human presses the key "k"
+    Then the row of "Zero" is selected
+
+  Scenario: Enter opens the selected row after a press on a header
+    Given the new dashboard is open and the list is grouped by status
+    When the human presses the header for development
+    And the human presses the key "j"
+    And the human presses the key "Enter"
+    Then the detail of "Three" is open
+    And the group for development is folded
+
+  Scenario: a row that the keys reach is not under its header
+    Given eight tasks in draft and a new dashboard with a low window, grouped by status
+    When the human walks to the last row and back up to the second
+    Then the selected row is below the header for draft

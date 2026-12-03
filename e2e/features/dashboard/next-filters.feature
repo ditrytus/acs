@@ -29,7 +29,7 @@ Feature: the filters of the new dashboard
   Scenario: a value that appears later shows when values were only unticked
     Given a task "First" in new and a task "Third" in development
     And the new dashboard is open with "new" unticked in the Status block
-    When the human moves "Third" to review
+    When the human moves "Third" to in-review
     Then the list shows "Third"
     And the Status block lists "in-review", ticked
 

@@ -2,7 +2,7 @@
 // key that hide it, and the count of the rows shown.
 import { h, render } from "preact";
 import htm from "htm";
-import { all, columnView, filtersOf, isColumnKey, only, parseObject, toggle } from "./filters.js";
+import { all, columnView, filtersOf, isColumnKey, only, parseObject, toggle, toggled } from "./filters.js";
 
 const html = htm.bind(h);
 
@@ -83,8 +83,7 @@ export function createColumn({ column, button, count, onChange }) {
     onChange();
   }
   const change = (edit) => set({ filters: edit(state.filters) });
-  const fold = (facet) =>
-    set({ folded: state.folded.includes(facet) ? state.folded.filter((f) => f !== facet) : [...state.folded, facet] });
+  const fold = (facet) => set({ folded: toggled(state.folded, facet) });
 
   function closeOrOpen() {
     state.closed = !state.closed;

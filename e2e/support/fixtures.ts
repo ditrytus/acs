@@ -144,6 +144,10 @@ export async function useProposed(world: World): Promise<void> {
   await world.project.addProposedStatus();
 }
 
+// statusOf returns the status that a scenario means by word: "development" is
+// in-development.
+export const statusOf = (word: string): string => (word === 'development' ? 'in-development' : word);
+
 // createTaskIn makes a task, moves it to status and makes it the current one.
 // With no type in options, the task has the type that the project gives by
 // default.

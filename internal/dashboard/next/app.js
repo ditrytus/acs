@@ -50,7 +50,13 @@ function Row({ task, now, hidden }) {
 }
 
 function GroupHeader({ value, label, count, folded, fold }) {
-  return html`<li class="grp" data-group=${value} onClick=${() => fold(value)}>
+  // A press of the pointer leaves no focus behind, so that Enter then opens the
+  // selected row. A press of a key (detail 0) keeps it.
+  const pressed = (event) => {
+    if (event.detail) document.activeElement?.blur();
+    fold(value);
+  };
+  return html`<li class="grp" data-group=${value} onClick=${pressed}>
     <button type="button" aria-expanded=${String(!folded)}><span class="caret" aria-hidden="true">${folded ? "▶" : "▼"}</span>${label}<span class="gc">${count}</span></button>
   </li>`;
 }

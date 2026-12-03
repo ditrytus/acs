@@ -62,6 +62,9 @@ for (const [group] of GROUPS.slice(1)) {
   assert.equal(headers.reduce((sum, h) => sum + h.count, 0), 4, group);
 }
 
+// A task that the filters leave out keeps its place in a group that shows.
+assert.equal(lines("status", "number", { filters: { type: ["bug"] } }), "new 1: T-10 -T-1 -T-11 -T-9 -T-2");
+
 // A folded group keeps its header and its count. A fold belongs to its property.
 const folded = { folded: ["status:new"] };
 assert.equal(lines("status", "number", folded), ">new 2: -T-10 -T-1 in-development 2: T-11 T-9 done 1: T-2");

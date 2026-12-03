@@ -28,10 +28,6 @@ Then('the new page says that it is live', async ({ world }) => {
   await world.next.expectLive(10_000);
 });
 
-When('the server starts to list the tasks newest first', async ({ world }) => {
-  await world.next.serveNewestFirst();
-});
-
 When('the human renames {string} to {string}', async ({ world }, title: string, renamed: string) => {
   const id = world.tasks.get(title)!;
   await world.project.acs('edit', id, '--title', renamed);
