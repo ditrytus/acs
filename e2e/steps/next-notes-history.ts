@@ -44,9 +44,27 @@ Given('a task {string} in development with a note of two hundred lines', async (
   await write(world, await developing(world, title), longNote);
 });
 
-Given('a task {string} in development with fifty notes', async ({ world }, title: string) => {
+async function fiftyNotes(world: World, title: string): Promise<string> {
   const id = await developing(world, title);
   for (let n = 1; n <= 50; n++) await write(world, id, `note ${n}`);
+  return id;
+}
+
+Given('a task {string} in development with fifty notes', async ({ world }, title: string) => {
+  await fiftyNotes(world, title);
+});
+
+Given('a task {string} in development with fifty notes and an open question {string}', async ({ world }, title: string, question: string) => {
+  const id = await fiftyNotes(world, title);
+  await world.project.acsAs('developer', id, 'ask', id, question);
+});
+
+When('the human answers {string} on {string}', async ({ world }, answer: string, title: string) => {
+  await world.project.acs('answer', idOf(world, title), answer);
+});
+
+Then('the tab has a line for the answer', async ({ world }) => {
+  await world.notesHistory.expectAnswerLine();
 });
 
 Given('the human scrolls to the line of the note {string}', async ({ world }, text: string) => {

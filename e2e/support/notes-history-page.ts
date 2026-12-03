@@ -120,6 +120,13 @@ export class NotesHistoryPage {
     expect(Math.abs((await this.topOfLine(text)) - this.lineAt)).toBeLessThanOrEqual(1);
   }
 
+  // expectAnswerLine returns once the card of the question is gone too, since
+  // the page reads the two apart.
+  async expectAnswerLine(): Promise<void> {
+    await expect(this.body.locator('.hrow[data-type="task"] .hs', { hasText: 'answered' })).toBeAttached();
+    await expect(this.detail.detail.locator('[data-card="question"]')).toHaveCount(0);
+  }
+
   async turnOn(label: string): Promise<void> {
     await this.body.getByRole('checkbox', { name: label }).check();
   }
