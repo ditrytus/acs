@@ -1,9 +1,10 @@
-// The two controls at the top of the list, "Group by" and "Order by", and what
-// the browser keeps of them and of the folded groups.
+// The controls at the top of the list, "Group by", "Order by" and the switch
+// between the two ways to show relations, and what the browser keeps of them
+// and of the folded groups.
 import { h, render } from "preact";
 import htm from "htm";
 import { toggled } from "./filters.js";
-import { arrangementOf, foldKey, GROUPS, listItems, ORDERS } from "./groups.js";
+import { arrangementOf, foldKey, GROUPS, listItems, ORDERS, RELATIONS } from "./groups.js";
 import { browserStorage, createStore } from "./store.js";
 
 const html = htm.bind(h);
@@ -19,6 +20,17 @@ function Choice({ name, choices, value, choose }) {
   return html`<label>${name}<select value=${value} onChange=${chosen}>
     ${choices.map(([choice, label]) => html`<option key=${choice} value=${choice}>${label}</option>`)}
   </select></label>`;
+}
+
+function Switch({ value, choose }) {
+  // A press of the pointer leaves no focus behind, as with the other controls.
+  const chosen = (event, way) => {
+    if (event.detail) event.currentTarget.blur();
+    choose(way);
+  };
+  return html`<span class="seg" role="group" aria-label="Show relations as">
+    ${RELATIONS.map((way) => html`<button key=${way} type="button" aria-pressed=${String(way === value)} onClick=${(event) => chosen(event, way)}>${way}</button>`)}
+  </span>`;
 }
 
 // createArrangement draws the controls into controls. onChange asks for a new
@@ -39,7 +51,8 @@ export function createArrangement({ controls, onChange }) {
     show(tasks, view) {
       render(
         html`<${Choice} name="Group by" choices=${GROUPS} value=${state.group} choose=${(group) => set({ group })} />
-          <${Choice} name="Order by" choices=${ORDERS} value=${state.order} choose=${(order) => set({ order })} />`,
+          <${Choice} name="Order by" choices=${ORDERS} value=${state.order} choose=${(order) => set({ order })} />
+          ${state.order === "dependencies" ? html`<${Switch} value=${state.rel} choose=${(rel) => set({ rel })} />` : null}`,
         controls,
       );
       return listItems(tasks, view, state);

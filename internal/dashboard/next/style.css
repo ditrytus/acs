@@ -67,6 +67,10 @@ body.left-closed { grid-template-columns: minmax(0, 1fr); }
 #arrange { margin-left: auto; display: flex; flex-wrap: wrap; gap: 6px 10px; font-size: 12px; color: var(--muted); }
 #arrange label { display: inline-flex; align-items: center; gap: 5px; }
 #arrange select { appearance: none; -webkit-appearance: none; border: 1px solid var(--line2); border-radius: 6px; height: 24px; line-height: 22px; padding: 0 22px 0 8px; font: inherit; color: var(--ink); background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23888' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 7px center; }
+.seg { display: inline-flex; height: 24px; border: 1px solid var(--line2); border-radius: 6px; overflow: hidden; }
+.seg button { border: 0; background: var(--surface); padding: 0 9px; color: var(--ink2); }
+.seg button + button { border-left: 1px solid var(--line2); }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
 #list { flex: 1; min-height: 0; background: var(--surface); container-type: inline-size; }
 
 /* views */
@@ -144,6 +148,25 @@ ul { list-style: none; margin: 0; padding: 0; }
 .chips { display: contents; }
 .chip { display: inline-flex; align-items: center; flex: none; height: 18px; padding: 0 6px; border: 1px solid var(--line); border-radius: 4px; font-size: 11.5px; }
 .chip.need { background: var(--needs-bg); border-color: var(--needs-line); color: var(--needs); font-weight: 650; }
+.chip.rel { font: 11px var(--mono); color: var(--ink2); background: var(--surface); }
+
+/* One step for each level of the tree. A deep chain stops at the fifth step,
+   so that its title keeps its room. */
+.row[data-depth] { --indent: calc(min(var(--depth), 5) * 18px); }
+.row[data-depth] .s-main .l1 { padding-left: calc(var(--indent) - 13px); }
+.row[data-depth] .s-main .l1::before { content: "└"; flex: none; width: 7px; color: var(--muted); font: 13px var(--mono); }
+.row[data-depth] .s-main .l2 { padding-left: var(--indent); }
+
+/* The relations of the row under the pointer. The words under the ID take no
+   room, so that nothing moves. */
+.rel-on .row:not([data-rel]) { opacity: .4; }
+.row[data-rel="needed"] { background: var(--frozen-bg); }
+.row[data-rel="waiting"] { background: var(--active-bg); }
+.s-id { position: relative; }
+.row[data-rel="needed"] .s-id::after, .row[data-rel="waiting"] .s-id::after { position: absolute; top: 100%; left: 8px; font-size: 11px; font-weight: 650; line-height: 14px; white-space: nowrap; }
+.row[data-rel="needed"] .s-id::after { content: "▲ needed"; color: var(--frozen); }
+.row[data-rel="waiting"] .s-id::after { content: "▼ waiting"; color: var(--active); }
+
 /* Only the permission chip is long: it gives way and ends in an ellipsis, and
    the text of line 2 keeps at least 60 px, room for a few words of the
    question. The chip keeps room for an ellipsis. */

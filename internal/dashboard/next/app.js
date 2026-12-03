@@ -5,6 +5,7 @@ import { createArrangement } from "./arrange.js";
 import { createColumn } from "./column.js";
 import { createDetail } from "./detail.js";
 import { createFreshness } from "./freshness.js";
+import { createHighlight } from "./highlight.js";
 import { createLoader } from "./load.js";
 import { Mark, signOf } from "./marks.js";
 import { needsOf } from "./needs.js";
@@ -22,10 +23,10 @@ const RETRY = 2000;
 
 // A value that can be empty is drawn as null: Preact writes an empty text node
 // again on every draw.
-function Row({ task, now, lost, hidden }) {
+function Row({ task, now, lost, hidden, depth, blockers, waitsFor, waiting }) {
   const { note, owner, pill, session } = rowView(task, now, lost);
   const needs = needsOf(task, now, lost);
-  return html`<li class=${`row${needs.length ? " needs" : ""}${task.category === "done" ? " isdone" : ""}`} data-task=${task.id} hidden=${hidden}>
+  return html`<li class=${`row${needs.length ? " needs" : ""}${task.category === "done" ? " isdone" : ""}`} data-task=${task.id} data-depth=${depth || null} data-waits=${blockers || null} style=${depth ? `--depth:${depth}` : null} hidden=${hidden}>
     <div key="id" class="s-id">
       <div class="l1"><span key="emoji" class="emo" data-cell="emoji">${task.emoji}</span><span key="id" class="task-id" data-cell="id">${task.id}</span></div>
     </div>
@@ -35,6 +36,10 @@ function Row({ task, now, lost, hidden }) {
         <span key="mark" class="ns" data-cell="mark">${session && html`<${Mark} kind=${session.kind} />`}</span>
         <span key="needs" class="chips" data-cell="needs">
           ${needs.length ? needs.map((n) => html`<span key=${n.kind} class=${`chip need ${n.kind}`} title=${n.title || null}>${n.label}</span>`) : null}
+        </span>
+        <span key="relations" class="chips" data-cell="relations">
+          ${waitsFor ? html`<span key="waits" class="chip rel">${waitsFor}</span>` : null}
+          ${waiting ? html`<span key="waiting" class="chip rel">${waiting}</span>` : null}
         </span>
         <span key="note" class="txt note" data-cell="note">${note || null}</span>
       </div>
@@ -73,7 +78,7 @@ function TaskList({ items, now, lost, fold }) {
   return html`<ul>
     ${items.map((item) =>
       item.task
-        ? html`<${Row} key=${item.task.id} task=${item.task} now=${now} lost=${lost} hidden=${item.hidden} />`
+        ? html`<${Row} key=${item.task.id} ...${item} now=${now} lost=${lost} />`
         : html`<${GroupHeader} key=${`group:${item.value}`} ...${item} fold=${fold} />`,
     )}
   </ul>`;
@@ -107,6 +112,8 @@ let shown = [];
 let loaded = false;
 const detail = createDetail({ region: document.querySelector('[data-region="detail"]') });
 installActions(list, () => shown, { open: detail.open, escape: detail.close });
+
+const highlight = createHighlight(list);
 
 const column = createColumn({
   column: document.getElementById("left"),
@@ -142,6 +149,7 @@ function draw(tasks = shown) {
   render(html`<${State} freshness=${freshness} now=${now} />`, live);
   render(html`<${Banner} freshness=${freshness} />`, banner);
   render(html`<${TaskList} items=${items} now=${now} lost=${lost} fold=${arrangement.fold} />`, list);
+  highlight();
   detail.show(tasks, now, loaded, lost);
 }
 

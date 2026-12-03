@@ -268,7 +268,9 @@ export class NextPage extends LivePage {
   }
 
   async expectChips(taskId: string, labels: string[]): Promise<void> {
-    await expect(this.row(taskId).locator('.chip')).toHaveText(labels);
+    // A row has chips for what needs the human and chips for its relations.
+    const kind = labels.every((label) => label.endsWith(' for it')) ? 'rel' : 'need';
+    await expect(this.row(taskId).locator(`.chip.${kind}`)).toHaveText(labels);
   }
 
   async resizeTo(width: number): Promise<void> {

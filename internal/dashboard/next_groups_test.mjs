@@ -36,7 +36,7 @@ const lines = (...args) =>
     .join(" ");
 
 assert.deepEqual(GROUPS.map(([g]) => g), ["none", "stage", "status", "owner", "type", "workflow", "initiative"]);
-assert.deepEqual(ORDERS.map(([, label]) => label), ["priority", "last change", "number"]);
+assert.deepEqual(ORDERS.map(([, label]) => label), ["dependencies", "priority", "last change", "number"]);
 
 // The lowest priority first and a task with none last; the newest change first;
 // the highest number first. Equal rows are in the order of their numbers.
@@ -71,9 +71,69 @@ assert.equal(lines("status", "number", folded), ">new 2: -T-10 -T-1 in-developme
 assert.equal(lines("stage", "number", folded), "active 2: T-11 T-9 to do 2: T-10 T-1 done 1: T-2");
 
 // What the browser kept, and the default for what it did not.
-const defaults = { group: "none", order: "priority", folded: [] };
+const defaults = { group: "none", order: "priority", rel: "tree", folded: [] };
 assert.deepEqual(arrangementOf({}), defaults);
 assert.deepEqual(arrangementOf(null), defaults);
-assert.deepEqual(arrangementOf({ group: "size", order: "deps", folded: "status:new" }), defaults);
-const kept = { group: "status", order: "changed", folded: ["status:new"] };
+assert.deepEqual(arrangementOf({ group: "size", order: "deps", rel: "graph", folded: "status:new" }), defaults);
+const kept = { group: "status", order: "changed", rel: "marks", folded: ["status:new"] };
 assert.deepEqual(arrangementOf(kept), kept);
+
+// The order by dependencies. A line is each row, indented by its depth, with
+// "-" for a hidden one and its two chips in brackets.
+function related(list, { rel = "marks", group = "none", filters = {}, folded = [] } = {}) {
+  const view = columnView(list, filters, workflows, now);
+  return listItems(list, view, { group, order: "dependencies", rel, folded })
+    .map((i) => {
+      if (!i.task) return `${i.label}:`;
+      const chips = [i.waitsFor, i.waiting].filter(Boolean).join(", ");
+      return `${".".repeat(i.depth ?? 0)}${i.hidden ? "-" : ""}${i.task.id}${chips ? ` [${chips}]` : ""}`;
+    })
+    .join(" | ");
+}
+const waiting = (n, blockers, more) => task(n, { blocked_by: blockers.map((b) => `T-${b}`), ...more });
+
+// A task comes after what it waits for, however low its priority. Among tasks
+// that do not wait for each other, priority and then number decide.
+const chain = [waiting(1, [3], { priority: 1 }), task(2, { priority: 2 }), task(3, { priority: 5 }), task(4, { priority: 9 })];
+assert.equal(related(chain), "T-2 | T-3 [1 waits for it] | T-1 [waits for 3] | T-4");
+assert.equal(related(chain, { rel: "tree" }), "T-2 | T-3 | .T-1 | T-4");
+
+// The tree indents one step for each level, and keeps a task with its blocker.
+const levels = [task(1), waiting(2, [1]), waiting(3, [2]), task(4)];
+assert.equal(related(levels, { rel: "tree" }), "T-1 | .T-2 | ..T-3 | T-4");
+assert.equal(related(levels), "T-1 [1 waits for it] | T-2 [waits for 1, 1 waits for it] | T-3 [waits for 2] | T-4");
+
+// A task that waits for two sits under the last of them, so that it is below
+// both; its chip names the other. The marks name the first of them.
+const two = [task(1), task(2), waiting(3, [1, 2]), waiting(4, [1])];
+assert.equal(related(two, { rel: "tree" }), "T-1 | .T-4 | T-2 | .T-3 [waits for 1]");
+assert.equal(related(two), "T-1 [2 wait for it] | T-2 [1 waits for it] | T-3 [waits for 1 +1] | T-4 [waits for 1]");
+
+// A done or dropped task is no blocker and waits for nothing.
+const over = [task(1, { category: "done" }), waiting(2, [1]), task(3), waiting(4, [3], { category: "done" }), waiting(5, [99])];
+for (const rel of ["tree", "marks"]) assert.equal(related(over, { rel }), "T-1 | T-2 | T-3 | T-4 | T-5", rel);
+
+// A task that the filters leave out is no parent: its child sits at its level.
+// The chip still names it.
+const middle = [task(1), waiting(2, [1], { type: "bug" }), waiting(3, [2])];
+const noBugs = { filters: { type: { not: ["bug"] } } };
+assert.equal(related(middle, { ...noBugs, rel: "tree" }), "T-1 | .-T-2 | .T-3 [waits for 2]");
+const noRoot = { filters: { type: { not: ["bug"] } }, rel: "tree" };
+assert.equal(related([task(1, { type: "bug" }), waiting(2, [1])], noRoot), "-T-1 | T-2 [waits for 1]");
+
+// A cycle is listed in number order, after what it waits for and before what
+// waits for it.
+const cycle = [waiting(10, [9]), waiting(9, [10, 1]), task(1, { priority: 5 }), waiting(2, [10], { priority: 1 })];
+assert.equal(related(cycle, { rel: "tree" }), "T-1 | .T-9 [waits for 10] | .T-10 [waits for 9] | ..T-2");
+assert.deepEqual(related(cycle).match(/T-\d+/g), ["T-1", "T-9", "T-10", "T-2"]);
+
+// Inside a group, only a task of the group is a parent.
+const split = [task(1), waiting(2, [1], { type: "bug" })];
+assert.equal(related(split, { rel: "tree", group: "type" }), "bug: | T-2 [waits for 1] | feature: | T-1");
+
+// A folded group is arranged as an open one.
+assert.equal(related(levels, { rel: "tree", group: "type", folded: ["type:feature"] }), "feature: | -T-1 | .-T-2 | ..-T-3 | -T-4");
+
+// The other orders have no relations.
+assert.deepEqual(items("none", "number").map((i) => Object.keys(i).sort().join())[0], "hidden,task");
+
