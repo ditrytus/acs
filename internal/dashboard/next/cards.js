@@ -157,11 +157,13 @@ function Question({ card, task, box, off, busy }) {
 
 function Assumption({ card, task, box, off, busy }) {
   const ack = () => off || send(card, task, "ack");
+  const object = () => off || send(card, task, "object", box.current.value);
+  const keyed = () => (box.current.value.trim() ? object() : ack());
   return html`<${Heading} card=${card} verb="assumed" />
-    <${Box} card=${card} box=${box} short placeholder="Only when you object: say what to do in its place" busy=${busy} onSend=${ack} />
+    <${Box} card=${card} box=${box} short placeholder="Only when you object: say what to do in its place" busy=${busy} onSend=${keyed} />
     <div class="pf">
-      <span class="hint">An empty box is fine for “Acknowledge” · ⌘↵ acknowledges</span>
-      <button type="button" class="mini" disabled=${off} onClick=${() => send(card, task, "object", box.current.value)}>Object with this text</button>
+      <span class="hint">⌘↵ acknowledges an empty box, objects with text</span>
+      <button type="button" class="mini" disabled=${off} onClick=${object}>Object with this text</button>
       <button type="button" class="mini pri" disabled=${off} onClick=${ack}>Acknowledge</button>
     </div>`;
 }

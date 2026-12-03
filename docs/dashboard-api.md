@@ -57,7 +57,7 @@ Between the links and the tabs, the detail has one card for each thing that wait
 3. A status that you own (a proposal, a review or a blocked task): a box for a note and the first three moves. A move that needs a note is not sent without one.
 4. Each session that waits in its window: a button that shows the window. You can answer a permission only in that window.
 
-In a box, the keys of the list do nothing. `Cmd+Enter` or `Ctrl+Enter` presses the main button of the card: Answer, Acknowledge or the first move. The browser keeps the text of each box until the board accepts it. If the board refuses a send, the card stays with its text and shows the refusal until you leave the task.
+In a box, the keys of the list do nothing. `Cmd+Enter` or `Ctrl+Enter` presses the main button of the card: Answer or the first move. On an assumption, it presses **Acknowledge** when the box is empty or holds only spaces, and **Object with this text** when the box has text. The browser keeps the text of each box until the board accepts it. If the board refuses a send, the card stays with its text and shows the refusal until you leave the task.
 
 ### The filters of the new page
 
