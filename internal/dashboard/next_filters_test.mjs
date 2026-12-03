@@ -89,6 +89,7 @@ const key = (tagName, more) => isColumnKey({ key: "[", target: { tagName }, ...m
 assert.equal(key("BODY"), true);
 assert.equal(key("BUTTON"), true);
 assert.equal(key("BODY", { repeat: true }), false);
+assert.equal(key("BODY", { isComposing: true }), false);
 for (const field of ["INPUT", "TEXTAREA", "SELECT"]) assert.equal(key(field), false, field);
 assert.equal(isColumnKey({ key: "[", target: { tagName: "DIV", isContentEditable: true } }), false);
 for (const modifier of ["metaKey", "ctrlKey", "altKey"]) assert.equal(key("BODY", { [modifier]: true }), false, modifier);

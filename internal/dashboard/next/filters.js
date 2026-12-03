@@ -51,6 +51,12 @@ const FACETS = [
 const named = (filter) => (Array.isArray(filter) ? filter : filter.not);
 const ticked = (filter, value) => !filter || (Array.isArray(filter) ? filter.includes(value) : !filter.not.includes(value));
 
+// keeps tells whether filters keep a task with these values, a Map by facet.
+export const keeps = (values, filters) => [...values].every(([facet, list]) => passes(list, filters[facet]));
+
+// passes tells whether a filter keeps a task with these values of its facet.
+const passes = (values, filter) => values.some((v) => ticked(filter, v));
+
 // statusPlaces returns the place of each status that a task has: its lowest
 // position in the workflows of the tasks that have it.
 function statusPlaces(tasks, workflows) {
@@ -72,7 +78,7 @@ export function columnView(tasks, filters, workflows, now) {
   // Each task with its values, and the facets whose filters hide it.
   const read = tasks.map((task) => {
     const values = new Map(FACETS.map((f) => [f.facet, f.get(task, context)]));
-    const hiddenBy = FACETS.filter((f) => !values.get(f.facet).some((v) => ticked(filters[f.facet], v))).map((f) => f.facet);
+    const hiddenBy = FACETS.filter((f) => !passes(values.get(f.facet), filters[f.facet])).map((f) => f.facet);
     return { task, values, hiddenBy };
   });
   const places = statusPlaces(tasks, workflows);
@@ -145,9 +151,12 @@ export function parseObject(text) {
 // does not have the form of a filter.
 export const filtersOf = (value) => Object.fromEntries(Object.entries(isObject(value) ? value : {}).filter(([, f]) => isFilter(f)));
 
-// isColumnKey tells whether the key event hides or shows the column: "[" typed
-// outside a field. A key that is held counts once.
-export function isColumnKey({ key, target, metaKey, ctrlKey, altKey, repeat }) {
-  if (key !== "[" || metaKey || ctrlKey || altKey || repeat) return false;
+// isPageKey tells whether the key event is a key of the page: typed outside a
+// field, with no modifier. A key that is held counts once.
+export function isPageKey({ target, metaKey, ctrlKey, altKey, repeat, isComposing }) {
+  if (metaKey || ctrlKey || altKey || repeat || isComposing) return false;
   return !/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) && !target.isContentEditable;
 }
+
+// isColumnKey tells whether the key event hides or shows the column: "[".
+export const isColumnKey = (event) => event.key === "[" && isPageKey(event);

@@ -1,5 +1,6 @@
-// The left column: a block of filters for each property, the button and the
-// key that hide it, and the count of the rows shown.
+// The left column: what stands above the filters, a block of filters for each
+// property, the button and the key that hide it, and the count of the rows
+// shown.
 import { h, render } from "preact";
 import htm from "htm";
 import { all, columnView, filtersOf, isColumnKey, only, parseObject, toggle, toggled } from "./filters.js";
@@ -122,14 +123,18 @@ export function createColumn({ column, button, count, onChange }) {
   }
 
   return {
+    filters: () => state.filters,
+    setFilters: (filters) => set({ filters }),
     // show draws the column for tasks at the time now and returns what
-    // columnView returns for them.
-    show(tasks, now) {
+    // columnView returns for them. above gets the values of that result and
+    // returns what stands over the filters.
+    show(tasks, now, above) {
       readWorkflows(tasks);
       const view = columnView(tasks, state.filters, workflows, now);
       const { shown, blocks } = view;
       render(
-        html`<div class="lh"><span>Filters</span>${Object.keys(state.filters).length ? html`<button type="button" onClick=${() => set({ filters: {} })}>show everything</button>` : null}</div>
+        html`${above(view.values)}
+          <div class="lh filters"><span>Filters</span>${Object.keys(state.filters).length ? html`<button type="button" onClick=${() => set({ filters: {} })}>show everything</button>` : null}</div>
           ${blocks.map((b) => html`<${Block} key=${b.facet} block=${b} folded=${state.folded.includes(b.facet)} fold=${fold} change=${change} />`)}`,
         column,
       );

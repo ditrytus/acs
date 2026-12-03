@@ -10,7 +10,7 @@
 
 `GET /next/` serves the start of a new page that will replace this one. The old page does not change.
 
-The new page has a header, a [column of filters](#the-filters-of-the-new-page) on its left and a list of tasks. The header holds the button that hides the column and [the state of the board](#when-the-board-stops-answering). The top of the list has the number of rows that it shows and the two controls that [group and order](#the-groups-and-the-order-of-the-new-page) them. Each task of `GET /api/tasks` is a row of two lines with a fixed height. A long text is cut with an ellipsis.
+The new page has a header, a column on its left and a list of tasks. The column holds the [saved views](#the-saved-views-of-the-new-page) and, under them, the [filters](#the-filters-of-the-new-page). The header holds the button that hides the column and [the state of the board](#when-the-board-stops-answering). The top of the list has the name of the open view, the number of rows that it shows and the two controls that [group and order](#the-groups-and-the-order-of-the-new-page) them. Each task of `GET /api/tasks` is a row of two lines with a fixed height. A long text is cut with an ellipsis.
 
 - Line 1: the task's emoji, ID, title and status, and the mark of one session with its agent.
 - Line 2: the first line of the last note that is not empty, without its markdown marks, the owner of the status (`you` for the human, whose status also has its own colour until the task is done), and the age of that session's last sign of life. While the session runs a tool, the tool's name and its time take the place of that age.
@@ -76,8 +76,9 @@ In a box, the keys of the list do nothing. `Cmd+Enter` or `Ctrl+Enter` presses t
 
 ### The filters of the new page
 
-The column has one block for each of these properties of a task: Stage, Status, Owner, Sessions, Waits for, Initiative, Type and Workflow. Each value of a block has a tick and a count. The count of a value is the number of tasks that have the value and that the filters of all the other blocks keep. A block lists a value if its count is more than zero, or if you ticked or unticked that value before and the block still stores it.
+The filters have one block for each of these properties of a task: Needs you, Stage, Status, Owner, Sessions, Waits for, Initiative, Type and Workflow. Each value of a block has a tick and a count. The count of a value is the number of tasks that have the value and that the filters of all the other blocks keep. A block lists a value if its count is more than zero, or if you ticked or unticked that value before and the block still stores it.
 
+- Needs you is `question`, `assumption`, `proposal`, `review`, `blocked`, `permission` or `nothing`: what the task [needs from you](#what-waits-for-you). A task with two needs has two values.
 - Stage is `active`, `to do`, `frozen` or `done`.
 - Sessions is `working now`, `waits in its window`, `not known`, `starting`, `idle`, `process gone` or `no session`.
 - Waits for is `nothing` or `other tasks`. It is `other tasks` for a task that is not done and has a blocker that is not done.
@@ -88,9 +89,9 @@ The column has one block for each of these properties of a task: Stage, Status, 
 - A click on the header of a block folds or opens it. Type and Workflow start folded. A folded block with a filter shows `filtered`.
 - The button in the header, or the key `[` typed outside a field without Ctrl, Cmd or Alt, hides and shows the column.
 
-If you untick values and do not use `only`, the filter is a list of values to hide. A value that appears later then shows. After `only`, it is a list of values to keep, so a new value stays hidden. The browser keeps the filters, the folded blocks and the state of the column. If the browser refuses its storage, the page works and keeps nothing.
+If you untick values and do not use `only`, the filter is a list of values to hide. A value that appears later then shows. After `only`, it is a list of values to keep, so a new value stays hidden. The browser keeps the filters, the folded blocks and the state of the column. If the browser refuses its storage, the page works and keeps your changes until you reload it.
 
-The statuses are in the order of their workflows. Stage, Sessions and Waits for have a fixed order, as listed above. Owner, Initiative, Type and Workflow put the largest count first, equal counts by name, and `—` last. The column reads `GET /api/workflows` for the order of the statuses.
+The statuses are in the order of their workflows. Needs you, Stage, Sessions and Waits for have a fixed order, as listed above. Owner, Initiative, Type and Workflow put the largest count first, equal counts by name, and `—` last. The column reads `GET /api/workflows` for the order of the statuses.
 
 ### The groups and the order of the new page
 
@@ -107,6 +108,19 @@ With a group, the rows are under one header for each value, and the order applie
 A click on a header folds its group: the rows go and the header stays with its number. A second click opens it. `j` and `k` skip the rows of a folded group. When a fold or a filter hides the selected row, they start at its place. The groups do not change the filters or their counts.
 
 The browser keeps the choice in `Group by`, the order and the folded groups. A fold belongs to a value of one property, and stays when you change `Group by`.
+
+### The saved views of the new page
+
+A view has a name and holds the filters, the `Group by` choice and the order of the list. The block "Views" is at the top of the left column. Each view shows the number of tasks that its saved filters keep now. The groups that are folded are not part of a view.
+
+- A click on a view sets the filters, the group and the order that it holds. A click on the open view changes nothing: only `Reset` sets what it holds again. The top of the list shows the name of the open view.
+- A browser starts with two views, and `All tasks` open. `Needs you` hides the tasks that need nothing, so a new kind of need shows in it. `All tasks` has no filter.
+- `Needs you` is first and has a lock. You cannot remove it, rename it or save over it. Its number is orange when it is not zero.
+- When the filters, the group or the order differ from the open view, the view has a dot, and a line under it offers `Save` (write them to this view), `Save as new` (type a name, add a view) and `Reset` (set what the view holds). `Needs you` has no `Save`.
+- A double click on the name of a view renames it. The `⋯` button of a view has `Rename` and `Remove`. When you remove the open view, `Needs you` opens. In the box for a name, `Enter` or a click elsewhere keeps the name, and `Escape` drops it. An empty name changes nothing.
+- The keys `1` to `9` open the first nine views, typed outside a field without Ctrl, Cmd or Alt.
+
+The browser keeps the views and which one is open, for the address of the dashboard. A second browser has its own views. If the browser refuses its storage, the page has the two first views and keeps your changes until you reload it.
 
 ## Bind and start
 
