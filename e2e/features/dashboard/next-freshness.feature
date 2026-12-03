@@ -55,3 +55,17 @@ Feature: the new dashboard says when the board stops answering
     When the dashboard stops answering
     And a few seconds pass
     Then the header's state is as wide as before
+
+  Scenario: no row leaves a filtered list while the board does not answer
+    Given a task "Fresh" whose developer session gave a sign of life just now
+    And the new dashboard is open
+    And the human chooses "only" on "working" in the Session block
+    When the dashboard stops answering
+    And two minutes pass on the page
+    Then the list shows "Fresh"
+
+  Scenario: the page asks again after the server refused its stream
+    Given a task "Fresh" in development with a session in a turn
+    When the human opens the new dashboard and the server refuses its stream once
+    Then the header says "Up to date"
+    And the server has refused the stream once

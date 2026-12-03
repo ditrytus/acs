@@ -93,8 +93,8 @@ function Links({ task }) {
 
 // createDetail draws the detail into region. The returned show gives it the
 // tasks of the list; loaded says that the list has arrived, so that a task
-// that is not in it is not on the board, and its last argument that the board
-// does not answer.
+// that is not in it is not on the board, and lost that the board does not
+// answer.
 export function createDetail({ region }) {
   let { task: open, tab } = readAddress(location.hash);
   let tasks = [];
@@ -223,11 +223,11 @@ export function createDetail({ region }) {
   installResize(region);
 
   return {
-    show(list, at, arrived, noAnswer) {
+    show(list, at, arrived, unanswered) {
       tasks = list;
       now = at;
       loaded = arrived;
-      lost = noAnswer;
+      lost = unanswered;
       draw();
     },
     open: (id) => show(id),

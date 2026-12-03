@@ -15,8 +15,8 @@ const html = htm.bind(h);
 // How often the page draws the ages again, in milliseconds.
 const TICK = 1000;
 
-// How long the page waits before it reads again after a read that failed, in
-// milliseconds.
+// How long the page waits before it reads again after a read that failed, or
+// opens a stream that the browser gave up, in milliseconds.
 const RETRY = 2000;
 
 // A value that can be empty is drawn as null: Preact writes an empty text node
@@ -86,13 +86,14 @@ function State({ freshness, now }) {
   return html`No answer for <span class="age">${formatAge(now - freshness.answered)}</span>`;
 }
 
-// The banner says from when the picture is, while the board does not answer.
+// While the board does not answer, the banner says so, with the time of the last
+// read that worked.
 function Banner({ freshness }) {
   if (freshness.state() !== "lost") return null;
-  const { pictured } = freshness;
+  const { readAt } = freshness;
   return html`<div>
     <b>The board does not answer.</b>${" "}
-    ${pictured && `This is the board as it was at ${new Date(pictured).toLocaleTimeString()}. What sessions do now is not known. `}The page keeps asking.
+    ${readAt && `This is the board as it was at ${new Date(readAt).toLocaleTimeString()}. What sessions do now is not known. `}The page keeps asking.
   </div>`;
 }
 
@@ -121,7 +122,9 @@ const arrangement = createArrangement({
 function draw(tasks = shown) {
   shown = tasks;
   const now = Date.now();
-  const items = arrangement.show(tasks, column.show(tasks, now));
+  // The filters keep what they had when the answers stopped, so that no row
+  // leaves the list while there is no answer.
+  const items = arrangement.show(tasks, column.show(tasks, freshness.asOf(now)));
   const state = freshness.state();
   const lost = state === "lost";
   if (live.dataset.state !== state) live.dataset.state = state;
@@ -157,9 +160,9 @@ function reload() {
     },
     (err) => {
       console.error("acs dashboard: could not load the tasks", err);
-      read.fail();
+      read.fail(Date.now());
       draw();
-      // With the stream broken, its return reads the tasks.
+      // While the stream is broken, the page reads again when it opens.
       clearTimeout(retry);
       retry = setTimeout(() => freshness.streaming && reload(), RETRY);
     },
@@ -171,14 +174,21 @@ function heard() {
   reload();
 }
 
-const stream = new EventSource("/api/stream");
-stream.onopen = heard;
-stream.onerror = () => {
-  freshness.broke();
-  draw();
-};
-stream.onmessage = heard;
-stream.addEventListener("project", heard);
-stream.addEventListener("refresh", heard);
+// connect opens the stream. The browser connects it again by itself after a
+// network error, but not after an answer that is no stream.
+function connect() {
+  const stream = new EventSource("/api/stream");
+  stream.onopen = heard;
+  stream.onerror = () => {
+    freshness.broke(Date.now());
+    draw();
+    if (stream.readyState === EventSource.CLOSED) setTimeout(connect, RETRY);
+  };
+  stream.onmessage = heard;
+  stream.addEventListener("project", heard);
+  stream.addEventListener("refresh", heard);
+}
+
+connect();
 draw();
 reload();

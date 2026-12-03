@@ -15,14 +15,15 @@ const need = (kind, label = kind, title = "") => ({ kind, label, title });
 export const statusNeed = (task) => (task.owner === "human" && task.category !== "done" ? OF_STATUS[task.status] || "review" : "");
 
 // waitingSessions returns the sessions of task that wait in their window at the
-// time now. While the board does not answer, which lost says, none is known to.
+// time now. lost says that the board does not answer: no session is then known
+// to wait.
 export const waitingSessions = (task, now, lost) =>
   lost ? [] : (task.sessions || []).filter((s) => !OVER.has(s.state) && sessionKind(s, now) === "waiting");
 
 // needsOf returns what task needs from the human at the time now, at most one
 // need of each kind, in the order of [NEED_KINDS]. A need has its kind, the
-// label of its chip and the chip's tooltip, which can be "". lost is that of
-// [waitingSessions].
+// label of its chip and the chip's tooltip, which can be "". lost says that the
+// board does not answer.
 export function needsOf(task, now, lost) {
   const needs = [];
   if (task.open_question) needs.push(need("question", "question", task.open_question));

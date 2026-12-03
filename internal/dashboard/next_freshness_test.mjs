@@ -1,10 +1,10 @@
 // next_freshness_test.mjs checks [createFreshness] (next/freshness.js): when
-// the new page says that the board answers, since when it does not, and how old
-// its picture is. See TestNextFreshness, which shells out to it.
+// the new page says that the board answers, since when it does not, and when it
+// last read the tasks. See TestNextFreshness, which shells out to it.
 import assert from "node:assert/strict";
 import { createFreshness } from "./next/freshness.js";
 
-const says = (f) => [f.state(), f.answered, f.pictured];
+const says = (f) => [f.state(), f.answered, f.readAt];
 
 // The page is up to date only with an open stream and a load that worked.
 let f = createFreshness(100);
@@ -15,7 +15,7 @@ assert.equal(f.state(), "connecting");
 first.ok(120);
 assert.deepEqual(says(f), ["live", 120, 120]);
 
-// A frame of the stream is an answer, but not a new picture.
+// A frame of the stream is an answer, but no read.
 f.heard(130);
 assert.deepEqual(says(f), ["live", 130, 120]);
 
@@ -51,7 +51,24 @@ f.load().ok(2);
 older.fail();
 assert.equal(f.state(), "live");
 
-// A first load that fails leaves a page with no picture.
+// A first load that fails leaves a page that has read nothing.
 f = createFreshness(0);
 f.load().fail();
 assert.deepEqual(says(f), ["lost", 0, null]);
+
+// The filters read the clock of the page while the board answers. While it
+// does not, that clock stands where it was when the answers stopped.
+f = createFreshness(0);
+assert.equal(f.asOf(5), 5);
+f.heard(1);
+f.load().ok(2);
+assert.equal(f.asOf(10), 10);
+f.broke(20);
+f.broke(90);
+f.load().fail(95);
+assert.equal(f.asOf(100), 20);
+f.heard(110);
+f.load().ok(120);
+assert.equal(f.asOf(130), 130);
+f.load().fail(140);
+assert.equal(f.asOf(150), 140);

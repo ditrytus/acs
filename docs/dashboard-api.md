@@ -32,16 +32,16 @@ The page reads the whole list once, and then asks `GET /api/tasks?since=N&epoch=
 
 ### When the board stops answering
 
-The header says `Up to date` while the stream is open and the last read of the tasks worked. When the stream breaks, or a read of the tasks fails, it says `No answer for 12s`. The time counts from the last answer that the page got from the board: a read of the tasks that worked, or a frame of the stream while the page was up to date. The comment line that keeps the stream open is not visible to the page. Thus on a board with no events, the time can start high.
+The header says `Reading the board…` until the stream is open and the first read of the tasks works. It says `Up to date` while the stream is open and the last read of the tasks worked. When the stream breaks, or a read of the tasks fails, it says `No answer for 12s`. The time counts from the last answer that the page got from the board: a read of the tasks that worked, or a frame of the stream while the page was up to date. The comment line that keeps the stream open is not visible to the page. Because of this, on a board with no events, the time can start high.
 
 While there is no answer:
 
-- A banner above the list says the time of the last read that worked: the page shows the board as it was then.
+- A banner above the list says the time of the last read that worked: the page shows the board as it was then. When no read has worked, the banner has no time, and the count in the header starts when the page opened.
 - Each session mark, in the rows and in the detail, is the dashed `?` with `not known`, and its line says `not known · last 3m`. This is also true for a session that is `closed` or `ended`. No row has a permission chip, and the detail has no permission card.
-- The status, the title and the text of each task stay. The filters keep their values from the last read.
-- The buttons and the boxes that write stay. A send that fails keeps its text.
+- The status, the title and the text of each task stay. The filters keep the values that they had when the answers stopped, so no row leaves the list while there is no answer.
+- You can still use the buttons and the boxes that write. A send that fails keeps its text.
 
-The browser connects the stream again by itself. After a read that fails while the stream is open, the page reads again 2 seconds later. When the stream is open and a read works, the banner goes, the marks come back and the header says `Up to date`, with no reload by you.
+The browser connects the stream again by itself. When the server answers the request for the stream with an error, the browser gives up, and the page opens a new stream 2 seconds later. After a read that fails while the stream is open, the page reads again 2 seconds later. When the stream is open and a read works, the banner goes, the marks come back and the header says `Up to date`, with no reload by you.
 
 A server that keeps the stream open and sends nothing is not detected.
 

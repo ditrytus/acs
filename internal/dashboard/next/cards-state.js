@@ -23,8 +23,8 @@ const open = (list, task) => (list || []).filter((item) => item.id === task.id).
 // cardsOf returns the cards of task, an item of the answer of `GET
 // /api/tasks`, at the time now. asked is the answer of `GET /api/needs-you`,
 // which has the text of each question and assumption. It can be older than
-// task, so task says which question is open. lost is that of
-// [waitingSessions].
+// task, so task says which question is open. lost says that the
+// board does not answer.
 export function cardsOf(task, now, asked, lost) {
   const text = (kind, item, html) => card(kind, task, item.sequence, { sequence: item.sequence, actor: item.actor, html });
   const questions = task.open_question ? open(asked.questions, task).filter((q) => q.sequence === task.question_sequence) : [];

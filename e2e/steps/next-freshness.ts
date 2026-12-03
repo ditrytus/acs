@@ -70,7 +70,7 @@ Then('the mark of the session of {string} reads {string}', async ({ world }, tit
 });
 
 Then('each session mark of the detail reads {string}', async ({ world }, said: string) => {
-  await world.next.expectDetailMarksRead(said);
+  await world.nextDetail.expectMarksRead(said);
 });
 
 Then('the row of {string} still shows its status', async ({ world }, title: string) => {
@@ -87,13 +87,28 @@ Then('the row of {string} shows review, without a reload by the human', async ({
 });
 
 Then('neither the row of {string} nor its detail says that a session waits', async ({ world }, title: string) => {
-  await world.next.expectNoWait(world.tasks.get(title)!);
+  await world.next.expectRowNoWait(world.tasks.get(title)!);
+  await world.nextDetail.expectNoWait();
 });
 
 Then('the row of {string} and its detail say that its session waits', async ({ world }, title: string) => {
-  await world.next.expectWait(world.tasks.get(title)!);
+  await world.next.expectRowWait(world.tasks.get(title)!);
+  await world.nextDetail.expectWait();
 });
 
 Then("the header's state is as wide as before", async ({ world }) => {
   await world.next.expectSameStateWidth();
+});
+
+When('two minutes pass on the page', async ({ world }) => {
+  await world.next.passOutage('02:00');
+});
+
+When('the human opens the new dashboard and the server refuses its stream once', async ({ world }) => {
+  await world.next.refuseStreamOnce();
+  await world.next.open(await world.dashboardUrl());
+});
+
+Then('the server has refused the stream once', async ({ world }) => {
+  world.next.expectStreamRefusals(1);
 });

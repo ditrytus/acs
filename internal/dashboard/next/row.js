@@ -63,8 +63,8 @@ function sessionOf(task, now, lost) {
 
 // sessionLine returns what a line about session shows at the time now: its
 // agent, its kind, and the tool or the words around its age. The kind of a
-// session that is over is its state. While the board does not answer, which
-// lost says, the page claims nothing about a session.
+// session that is over is its state. lost says that the board does not answer:
+// the page then claims nothing about a session.
 export function sessionLine(session, now, lost) {
   if (lost) {
     const age = formatAge(now - lastSign(session));
@@ -111,8 +111,8 @@ const firstLine = (markdown) =>
     .map((line) => (DRAWN.test(line) ? "" : plain(line)))
     .find(Boolean) || "";
 
-// rowView returns what the row of task shows at the time now. lost is that of
-// [sessionLine].
+// rowView returns what the row of task shows at the time now. lost says that
+// the board does not answer.
 export function rowView(task, now, lost) {
   return {
     note: firstLine(task.open_question || task.last_note),
