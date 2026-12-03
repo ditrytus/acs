@@ -46,6 +46,13 @@ Feature: no row of the new dashboard moves under the reader
     Then the list has the row of "Newcomer"
     And the page has no pill
 
+  Scenario: a view that the human picks is not held
+    Given the new dashboard is open, the pointer is on the list and a new task "Newcomer" is held
+    When the human presses the key "1"
+    Then the page has no pill
+    When the human presses the key "2"
+    Then the list has the row of "Newcomer"
+
   Scenario: an open box holds the list
     Given a task "Steady" in development, and the new dashboard is open with its note box open
     When a task "Newcomer" is created
