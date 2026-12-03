@@ -5,6 +5,7 @@ import { folderAction, recordRedrawnButAges, redrawnButAges, type NextPage } fro
 export class NextDetailPage {
   private scrolledTo = 0;
   private chosenWidth = 0;
+  private listPlace: unknown;
   private openAsked: { path: string; body: unknown }[] = [];
 
   constructor(
@@ -192,6 +193,45 @@ export class NextDetailPage {
 
   async expectCloseInView(): Promise<void> {
     await expect(this.detail.getByRole('button', { name: 'Close' })).toBeInViewport({ ratio: 1 });
+  }
+
+  // expectClosedOnTheDashboard says that the page is still the dashboard and
+  // shows no detail.
+  async expectClosedOnTheDashboard(): Promise<void> {
+    await this.list.expectListShown();
+    await this.expectNoDetail();
+  }
+
+  async followTaskLink(taskId: string): Promise<void> {
+    await this.detail.locator('.d-human a.task-link', { hasText: taskId }).click();
+  }
+
+  async goBack(): Promise<void> {
+    await this.page.goBack();
+  }
+
+  async goForward(): Promise<void> {
+    await this.page.goForward();
+  }
+
+  async expectLeftDashboard(): Promise<void> {
+    await expect.poll(() => new URL(this.page.url()).pathname).not.toContain('/next/');
+  }
+
+  // openByAddress loads the page directly with the address of the detail of
+  // taskId, with no load of the list's address before it.
+  async openByAddress(url: string, taskId: string): Promise<void> {
+    await this.page.goto(`${new URL('next/', url)}#task=${taskId}`);
+    await this.expectTask(taskId);
+  }
+
+  // noteList records the place of the list and the rows it shows.
+  async noteList(): Promise<void> {
+    this.listPlace = await this.list.listPlace();
+  }
+
+  async expectSameList(): Promise<void> {
+    await expect.poll(() => this.list.listPlace()).toEqual(this.listPlace);
   }
 
   async visitTask(taskId: string): Promise<void> {

@@ -157,3 +157,54 @@ Then('the page asked the server to open the link {string} of {string}', async ({
 Then('the page says that the task is not on the board', async ({ world }) => {
   await world.nextDetail.expectNotice(`${NO_TASK} is not on the board`);
 });
+
+// More tasks than the list shows at once.
+const MANY = 40;
+
+Given('many tasks in new and a task {string} in development', async ({ world }, title: string) => {
+  for (let n = 1; n <= MANY; n++) await createTaskIn(world, `Task ${n}`, 'new');
+  await createTaskIn(world, title, 'in-development');
+});
+
+Given('the human scrolls the list and selects a row', async ({ world }) => {
+  world.current = idOf(world, `Task ${MANY / 2}`);
+  await world.next.scrollList(400);
+  await world.next.selectRow(world.current);
+  await world.nextDetail.noteList();
+});
+
+Given('a task {string} in new whose text for the human names {string}', async ({ world }, title: string, named: string) => {
+  await createTaskIn(world, title, 'new', { body: `For the human\nSee ${idOf(world, named)}.` });
+});
+
+When('the human opens the detail of the selected task', async ({ world }) => {
+  await world.nextDetail.open(world.current);
+});
+
+When('the human follows the link to {string} in the text of the detail', async ({ world }, title: string) => {
+  await world.nextDetail.followTaskLink(idOf(world, title));
+});
+
+When('the human goes back in the browser', async ({ world }) => {
+  await world.nextDetail.goBack();
+});
+
+When('the human goes forward in the browser', async ({ world }) => {
+  await world.nextDetail.goForward();
+});
+
+Given('the human opened the address of the detail of {string} directly', async ({ world }, title: string) => {
+  await world.nextDetail.openByAddress(await world.dashboardUrl(), idOf(world, title));
+});
+
+Then('the detail is closed', async ({ world }) => {
+  await world.nextDetail.expectClosedOnTheDashboard();
+});
+
+Then('the list has the same filter, the same place and the same selected row', async ({ world }) => {
+  await world.nextDetail.expectSameList();
+});
+
+Then('the browser has left the dashboard', async ({ world }) => {
+  await world.nextDetail.expectLeftDashboard();
+});

@@ -115,6 +115,69 @@ Feature: the new dashboard opens a task's detail beside the list
     When the human resizes the window to 400 pixels wide
     Then the close button of the detail is in view
 
+  Scenario: Back closes the detail and keeps the list
+    Given many tasks in new and a task "Built" in development
+    And the new dashboard is open
+    And the human chooses "only" on "new" in the Status block
+    And the human scrolls the list and selects a row
+    When the human opens the detail of the selected task
+    And the human goes back in the browser
+    Then the detail is closed
+    And the list has the same filter, the same place and the same selected row
+
+  Scenario: Back does not walk through the tasks that were looked at
+    Given tasks "First" and "Second" in new
+    And a task "Third" in new
+    And the new dashboard is open
+    And the human opens the detail of "First"
+    When the human opens the detail of "Second"
+    And the human opens the detail of "Third"
+    And the human goes back in the browser
+    Then the detail is closed
+
+  Scenario: Back after a task link in the detail closes the detail
+    Given a task "Second" in new
+    And a task "First" in new whose text for the human names "Second"
+    And the new dashboard is open
+    When the human selects the row of "First"
+    And the human presses Enter
+    And the human follows the link to "Second" in the text of the detail
+    Then the detail shows "Second"
+    When the human goes back in the browser
+    Then the detail is closed
+
+  Scenario: a detail that was closed does not come back
+    Given a task "First" in new
+    And the new dashboard is open
+    And the human opens the detail of "First"
+    And the human presses Escape
+    And no detail is open
+    When the human goes back in the browser
+    Then the browser has left the dashboard
+
+  Scenario: a detail that was closed with its button does not come back
+    Given a task "First" in new
+    And the new dashboard is open
+    And the human opens the detail of "First"
+    And the human closes the detail with its button
+    And no detail is open
+    When the human goes back in the browser
+    Then the browser has left the dashboard
+
+  Scenario: Forward opens the task again
+    Given a task "First" in new
+    And the new dashboard is open
+    And the human opens the detail of "First"
+    And the human goes back in the browser
+    And the detail is closed
+    When the human goes forward in the browser
+    Then the detail shows "First"
+
+  Scenario: Back from an address that opens a detail goes where the browser came from
+    Given a task "First" in new
+    And the human opened the address of the detail of "First" directly
+    When the human goes back in the browser
+    Then the browser has left the dashboard
   Scenario: the human opens a task's working folder in the file manager
     Given a task "First" in development with a working folder
     And the new dashboard is open
