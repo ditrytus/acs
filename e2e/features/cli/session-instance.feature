@@ -107,7 +107,8 @@ Feature: A status with instance new gets a fresh session on every entry
     And the task's history has no new note
 
   Scenario: a restored session gets no version notice
-    Given a session that the board has recorded, in a shell with no ACS variables
+    Given a task "Busy" in in-development with a developer session
+    And the session is restored without its variables, in the task's worktree
     And the binary is newer than the one the session started with
     When the session runs a command
     Then the command works

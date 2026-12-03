@@ -3,7 +3,6 @@ import { type ChildProcess } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { readdir, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { startTask } from './cmux.ts';
 import { Given, When, Then } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
 import { repoRoot } from '../support/paths.ts';
@@ -289,15 +288,10 @@ Then('the command is refused', async ({ world }) => {
 
 const versionNotice = /Read the entries added to docs\/changelog\/ since /;
 
-Given('a session that the board has recorded, in a shell with no ACS variables', async ({ world }) => {
-  await startTask(world, 'Restored');
-  await world.project.recordSessionStart('developer', world.current, world.project.runProcess());
-});
-
 Given('the binary is newer than the one the session started with', async ({ world }) => {
-  // The binary that made the project and the session is the one whose version
-  // the project adopted. The same session with its variables gets the notice,
-  // so the silence of the restored one is not that of a current project.
+  // The newer binary, run with ACS_AGENT and ACS_PROMPT_FILE, gives the notice
+  // on this project. So the silence of the restored session does not come from
+  // a project that already adopted this version.
   const promptFile = join(world.project.dir, 'developer-prompt.md');
   const { stderr } = await world.project.nextAcsInSession('developer', promptFile, 'list');
   expect(stderr).toMatch(versionNotice);

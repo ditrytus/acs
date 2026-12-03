@@ -86,16 +86,21 @@ session needs no `ACS_*` variable, except for five things:
 
 - `acs prompt --diff` and `--ack` need `ACS_AGENT` and `ACS_PROMPT_FILE`.
   A task agent's session also needs `ACS_TASK`: without it, they use the
-  prompt of a project session. Without the first two, the prompt diff after
-  a compaction, a resume or a clear is skipped.
-- The stale-prompt notice needs `ACS_PROMPT_HASH`, `ACS_AGENT` and
-  `ACS_TASK`.
-- The version notice needs `ACS_AGENT` and `ACS_PROMPT_FILE`.
+  prompt of a project session.
+- The [stale-prompt notice](prompt-composition.md#stale-prompts) needs
+  `ACS_PROMPT_HASH`, `ACS_AGENT` and `ACS_TASK`.
+- The [version notice](running-a-project.md#adoption) needs `ACS_AGENT` and
+  `ACS_PROMPT_FILE`.
 - A coordinator's spawn places the new session next to the coordinator's
   own only when `ACS_AGENT` is set.
-- `acs hooks` finds the project's own hooks only with `-C`, with
-  `ACS_BOARD`, or from a directory in the project. It does not use the
-  session index.
+- `acs hooks` links the project's own hooks only with `-C`, with
+  `ACS_BOARD`, or when it runs in the board's directory or below it. A task
+  worktree can hold a copy of `acs.yaml`, and `acs hooks` then takes the
+  worktree as the project. It does not use the session index.
+
+In a restored session, the block after a compaction, a resume or a clear
+never shows the prompt diff. The hook does not get the variables of the
+session's shell, and the session's record names no prompt file.
 
 A task agent's prompt writes `$ACS_TASK` in commands such as `acs move`.
 In a restored shell it expands to nothing: write the task's ID instead.
