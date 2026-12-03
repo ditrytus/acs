@@ -207,6 +207,12 @@ export class Project {
     return outcomeOf(this.acs(...args));
   }
 
+  // initOutcome runs acs init for root, which is not this project, in the shell
+  // of the human with the variables of exported added.
+  async initOutcome(root: string, exported: Record<string, string>, ...args: string[]): Promise<CliOutcome> {
+    return outcomeOf(execFileAsync(acsBinary, ['-C', root, 'init', ...args], { env: { ...this.env(), ...exported } }));
+  }
+
   // acsAt runs acs as the human with the fixture's clock set to time, an
   // RFC 3339 time: the events that the command writes carry that time.
   async acsAt(time: string, ...args: string[]): Promise<CliResult> {
