@@ -47,8 +47,10 @@ export function listItems(tasks, { shown, values, blocks }, { group, order, fold
   if (!block) return sorted.map((task) => ({ task, hidden: !shown.has(task.id) }));
 
   const groups = new Map(block.values.map(({ value, label }) => [value, { value, label, tasks: [] }]));
-  // A task that the filters leave out stays in its group, so it keeps its place.
+  // A task whose value the block does not list, because other filters hide each
+  // task with it, goes after the groups, hidden.
   const unlisted = [];
+  // A task that the filters leave out stays in its group, so it keeps its place.
   for (const task of sorted) {
     const found = groups.get(values.get(task.id).get(group)[0]);
     if (found) found.tasks.push(task);

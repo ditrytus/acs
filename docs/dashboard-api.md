@@ -89,9 +89,9 @@ Two rows that are equal in `priority` or `last change` are in the order of their
 
 With a group, the rows are under one header for each value, and the order applies inside each group. A header has the value and the number of its rows that the filters keep. A value with no such row has no header. The headers are in the order of the values in the [filter block](#the-filters-of-the-new-page) of the same property, so `—`, a task with no initiative or no owner, is last. In the blocks that put the largest count first, a filter or a change on the board can change the order of the headers.
 
-A click on a header folds its group: the rows go and the header stays with its number. A second click opens it. `j` and `k` skip the rows of a folded group. From a selected row that a fold or a filter hides, they go on from its place. The groups do not change the filters or their counts.
+A click on a header folds its group: the rows go and the header stays with its number. A second click opens it. `j` and `k` skip the rows of a folded group. When a fold or a filter hides the selected row, they start at its place. The groups do not change the filters or their counts.
 
-The browser keeps the group, the order and the folded groups of each property.
+The browser keeps the choice in `Group by`, the order and the folded groups. A fold belongs to a value of one property, and stays when you change `Group by`.
 
 ## Bind and start
 
