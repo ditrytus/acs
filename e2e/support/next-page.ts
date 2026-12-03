@@ -12,6 +12,7 @@ const ONE_TICK_MS = 1_200;
 declare global {
   interface Window {
     before?: { rows: [Element, string | null][]; redrawn: Redrawn };
+    flashes?: { task: string; cell: string }[];
     timersSet?: number;
     // badgeCalls holds each call of the page for the badge of its app: the
     // count that it set, or null for a clear.
@@ -48,6 +49,7 @@ export const redrawnButAges = (target: Locator): Promise<string[]> =>
 
 // NextPage holds every selector of the new dashboard; a step never names one.
 export class NextPage extends LivePage {
+  private placeAtNote?: { x: number; y: number; width: number; height: number };
   // answers holds the answer to each read of the tasks that the page started
   // since noteRows, and drawnAtNote the sequence it had drawn then.
   private answers: Promise<Response>[] = [];
@@ -1190,4 +1192,99 @@ export class NextPage extends LivePage {
   async expectNoHighlight(): Promise<void> {
     await expect(this.list.locator('[data-rel]')).toHaveCount(0);
   }
+
+  // recordFlashes keeps each flash of a cell from the first drawing on. Call it
+  // before the page opens.
+  async recordFlashes(): Promise<void> {
+    await this.page.addInitScript(() => {
+      window.flashes = [];
+      document.addEventListener('animationstart', (event) => {
+        const target = event.target as Element;
+        if (event.animationName !== 'flash') return;
+        window.flashes!.push({
+          task: target.closest('[data-task]')?.getAttribute('data-task') ?? '',
+          cell: target.closest('[data-cell]')?.getAttribute('data-cell') ?? '',
+        });
+      }, true);
+    });
+  }
+
+  private flashes(): Promise<{ task: string; cell: string }[]> {
+    return this.page.evaluate(() => window.flashes!);
+  }
+
+  // expectOneFlash waits for the flash of the cell, then until it is over, and
+  // counts.
+  async expectOneFlash(taskId: string, cell: string): Promise<void> {
+    const count = async () => (await this.flashes()).filter((f) => f.task === taskId && f.cell === cell).length;
+    await expect.poll(count).toBe(1);
+    await expect(this.row(taskId).locator('[data-flash]')).toHaveCount(0);
+    expect(await count()).toBe(1);
+  }
+
+  async expectNoFlash(): Promise<void> {
+    expect(await this.flashes()).toEqual([]);
+  }
+
+  async waitForNewAge(taskId: string): Promise<void> {
+    await this.noteAge(taskId);
+    await expect(this.age(taskId)).not.toHaveText(this.ageAtNote);
+  }
+
+  private get listBox(): Locator {
+    return this.page.locator('#listbox');
+  }
+
+  private get pill(): Locator {
+    return this.page.locator('#held');
+  }
+
+  async pointAtList(): Promise<void> {
+    await this.listBox.hover();
+  }
+
+  // pointAway puts the pointer on the header of the page, outside the list.
+  async pointAway(): Promise<void> {
+    await this.page.locator('#live-status').hover();
+  }
+
+  async notePlace(taskId: string): Promise<void> {
+    this.placeAtNote = (await this.row(taskId).boundingBox())!;
+  }
+
+  async expectSamePlace(taskId: string): Promise<void> {
+    expect(await this.row(taskId).boundingBox()).toEqual(this.placeAtNote);
+  }
+
+  async expectPill(words: string): Promise<void> {
+    await expect(this.pill.locator('.words')).toHaveText(words);
+    await expect(this.pill.getByRole('button', { name: 'Show now' })).toBeVisible();
+  }
+
+  async expectNoPill(): Promise<void> {
+    await expect(this.pill).toBeHidden();
+  }
+
+  async pressPillButton(name: string): Promise<void> {
+    await this.pill.getByRole('button', { name }).click();
+  }
+
+  async expectDimmed(taskId: string): Promise<void> {
+    await expect(this.row(taskId)).toBeVisible();
+    await expect.poll(() => this.row(taskId).evaluate((row) => Number(getComputedStyle(row).opacity))).toBeLessThan(1);
+  }
+
+  async expectNoRow(taskId: string): Promise<void> {
+    await expect(this.row(taskId)).toBeHidden();
+  }
+
+  async focusCardBox(taskId: string): Promise<void> {
+    await this.row(taskId).locator('.task-title').click();
+    await this.page.locator('[data-region="detail"] .ncard textarea').first().focus();
+  }
+
+  async leaveBox(): Promise<void> {
+    await this.page.evaluate(() => (document.activeElement as HTMLElement).blur());
+  }
+
 }
