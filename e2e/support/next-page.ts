@@ -317,6 +317,109 @@ export class NextPage extends LivePage {
     await expect(this.row(taskId)).toHaveCSS('border-left-color', 'rgba(0, 0, 0, 0)');
   }
 
+  private get headerState(): Locator {
+    return this.page.locator('#live-status');
+  }
+
+  private get banner(): Locator {
+    return this.page.locator('#banner');
+  }
+
+  private notedSeconds = 0;
+  private notedStateWidth = 0;
+  private streamRefusals = 0;
+
+  // passOutage moves the page's clock while the board does not answer.
+  async passOutage(time: string): Promise<void> {
+    await this.expectHeaderState(/^No answer for /);
+    await this.page.clock.fastForward(time);
+  }
+
+  // refuseStreamOnce answers the first request for the stream with 502, after
+  // which a browser does not connect again by itself.
+  async refuseStreamOnce(): Promise<void> {
+    await this.page.route(/\/api\/stream$/, async (route) => {
+      if (this.streamRefusals) return route.continue();
+      this.streamRefusals++;
+      await route.fulfill({ status: 502, body: 'no' });
+    });
+  }
+
+  expectStreamRefusals(count: number): void {
+    expect(this.streamRefusals).toBe(count);
+  }
+
+  // expectHeaderState allows the browser the seconds that it waits before it
+  // connects again.
+  async expectHeaderState(text: string | RegExp): Promise<void> {
+    await expect(this.headerState).toHaveText(text, { timeout: 10_000 });
+  }
+
+  async expectNoAnswer(): Promise<void> {
+    await this.expectHeaderState(/^No answer for \d+s$/);
+  }
+
+  private async seconds(): Promise<number> {
+    return Number((await this.headerState.innerText()).match(/(\d+)s$/)?.[1]);
+  }
+
+  async letSecondsPass(): Promise<void> {
+    await this.expectNoAnswer();
+    this.notedSeconds = await this.seconds();
+    await this.page.waitForTimeout(3000);
+  }
+
+  async expectMoreSeconds(): Promise<void> {
+    await expect.poll(() => this.seconds()).toBeGreaterThan(this.notedSeconds);
+  }
+
+  async noteStateWidth(): Promise<void> {
+    await expect(this.headerState).toHaveText('Up to date');
+    this.notedStateWidth = (await this.headerState.boundingBox())!.width;
+  }
+
+  async expectSameStateWidth(): Promise<void> {
+    await this.expectNoAnswer();
+    expect((await this.headerState.boundingBox())!.width).toBe(this.notedStateWidth);
+  }
+
+  async expectNoBanner(): Promise<void> {
+    await expect(this.banner).toBeHidden();
+  }
+
+  async expectBanner(): Promise<void> {
+    await expect(this.banner).toHaveText(/as it was at .*\d{1,2}[:.]\d{2}[:.]\d{2}/);
+  }
+
+  async expectMarksRead(marks: Locator, said: string): Promise<void> {
+    await expect(marks.first()).toHaveAttribute('title', said);
+    for (const mark of await marks.all()) await expect(mark).toHaveAttribute('title', said);
+  }
+
+  async expectRowMarksRead(taskId: string, said: string): Promise<void> {
+    await this.expectMarksRead(this.row(taskId).locator('.mk'), said);
+    await expect(this.row(taskId).locator('.s-sess .sessline')).toHaveText(new RegExp(`^${said} · last \\d+s$`));
+  }
+
+  async expectRowNoWait(taskId: string): Promise<void> {
+    await expect(this.row(taskId)).not.toContainText(/permission|waits/);
+  }
+
+  async expectRowWait(taskId: string): Promise<void> {
+    await expect(this.row(taskId).locator('.chip.permission')).toBeVisible();
+    await expect(this.row(taskId).locator('.mk.waiting:visible')).toBeVisible();
+  }
+
+  async failTaskReads(): Promise<void> {
+    this.readsHeld = true;
+    await this.page.route(/\/api\/tasks(\?.*)?$/, (route) => route.fulfill({ status: 503, body: 'no' }));
+  }
+
+  async answerTaskReads(): Promise<void> {
+    this.readsHeld = false;
+    await this.page.unroute(/\/api\/tasks(\?.*)?$/);
+  }
+
   async expectFirstBlock(facet: string, name: string): Promise<void> {
     const first = this.column.locator('[data-facet]').first();
     await expect(first).toHaveAttribute('data-facet', facet);

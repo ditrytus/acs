@@ -44,7 +44,16 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #lefttog i { width: 15px; height: 12px; border: 1.5px solid var(--ink2); border-radius: 3px; position: relative; display: block; }
 #lefttog i::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--ink2); }
 .left-closed #lefttog i::before { background: transparent; border-right: 1.5px solid var(--ink2); width: 3px; }
-#live-status { margin-left: auto; color: var(--muted); font-size: 12px; }
+/* The width holds each of the state's texts, so that nothing moves as the
+   board stops and returns. */
+#live-status { margin-left: auto; width: 13em; display: flex; align-items: center; justify-content: flex-end; white-space: pre; color: var(--ink2); font-size: 12px; }
+#live-status::before { content: ""; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; }
+#live-status[data-state="live"]::before { background: var(--work); }
+#live-status[data-state="lost"] { color: var(--needs); font-weight: 600; }
+#live-status[data-state="lost"]::before { background: transparent; border: 2px solid var(--needs); }
+#live-status .age { text-align: left; }
+#banner:empty { display: none; }
+#banner { flex: none; padding: 7px 14px; border-bottom: 1px solid var(--line); background: var(--needs-bg); color: var(--needs); font-size: 12.5px; }
 
 [data-region] { overflow: auto; }
 [data-region="views"] { padding: 8px 0 60px; border-right: 1px solid var(--line); }

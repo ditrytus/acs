@@ -1,0 +1,114 @@
+import { Given, When, Then } from '../support/fixtures.ts';
+import type { World } from '../support/fixtures.ts';
+import { developerSession } from './next.ts';
+
+async function openWithSession(world: World): Promise<void> {
+  await developerSession(world, 'Fresh');
+  await world.next.open(await world.dashboardUrl());
+  await world.next.waitForBoard();
+  await world.next.noteRows();
+}
+
+Given('a task {string} in development with a session in a turn', async ({ world }, title: string) => {
+  await developerSession(world, title);
+});
+
+Given('the new dashboard is open and the dashboard has stopped answering', async ({ world }) => {
+  await openWithSession(world);
+  await world.stopDashboard();
+  await world.next.expectNoAnswer();
+});
+
+Given("the new dashboard is open and the width of the header's state is noted", async ({ world }) => {
+  await openWithSession(world);
+  await world.next.noteStateWidth();
+});
+
+When('the dashboard stops answering', async ({ world }) => {
+  await world.stopDashboard();
+});
+
+When('the dashboard answers again', async ({ world }) => {
+  await world.startDashboardAgain();
+});
+
+When('the task {string} moves to review in the meantime', async ({ world }, title: string) => {
+  await world.project.acs('move', world.tasks.get(title)!, 'review', '--force');
+});
+
+When('a few seconds pass', async ({ world }) => {
+  await world.next.letSecondsPass();
+});
+
+When('the board fails to list its tasks', async ({ world }) => {
+  await world.next.failTaskReads();
+  await world.project.createTask('made while the reads fail');
+});
+
+When('the board lists its tasks again', async ({ world }) => {
+  await world.next.answerTaskReads();
+});
+
+Then('the header says {string}', async ({ world }, text: string) => {
+  await world.next.expectHeaderState(text);
+});
+
+Then('the header says {string} and a number of seconds', async ({ world }, text: string) => {
+  await world.next.expectHeaderState(new RegExp(`^${text} \\d+s$`));
+});
+
+Then('the page has no banner', async ({ world }) => {
+  await world.next.expectNoBanner();
+});
+
+Then('a banner says from when the picture is', async ({ world }) => {
+  await world.next.expectBanner();
+});
+
+Then('the mark of the session of {string} reads {string}', async ({ world }, title: string, said: string) => {
+  await world.next.expectRowMarksRead(world.tasks.get(title)!, said);
+});
+
+Then('each session mark of the detail reads {string}', async ({ world }, said: string) => {
+  await world.nextDetail.expectMarksRead(said);
+});
+
+Then('the row of {string} still shows its status', async ({ world }, title: string) => {
+  await world.next.expectStatus(world.tasks.get(title)!, 'in-development');
+});
+
+Then("the header's number of seconds is larger", async ({ world }) => {
+  await world.next.expectMoreSeconds();
+});
+
+Then('the row of {string} shows review, without a reload by the human', async ({ world }, title: string) => {
+  await world.next.expectStatus(world.tasks.get(title)!, 'review');
+  await world.next.expectSameRows();
+});
+
+Then('neither the row of {string} nor its detail says that a session waits', async ({ world }, title: string) => {
+  await world.next.expectRowNoWait(world.tasks.get(title)!);
+  await world.nextDetail.expectNoWait();
+});
+
+Then('the row of {string} and its detail say that its session waits', async ({ world }, title: string) => {
+  await world.next.expectRowWait(world.tasks.get(title)!);
+  await world.nextDetail.expectWait();
+});
+
+Then("the header's state is as wide as before", async ({ world }) => {
+  await world.next.expectSameStateWidth();
+});
+
+When('two minutes pass on the page', async ({ world }) => {
+  await world.next.passOutage('02:00');
+});
+
+When('the human opens the new dashboard and the server refuses its stream once', async ({ world }) => {
+  await world.next.refuseStreamOnce();
+  await world.next.open(await world.dashboardUrl());
+});
+
+Then('the server has refused the stream once', async ({ world }) => {
+  world.next.expectStreamRefusals(1);
+});

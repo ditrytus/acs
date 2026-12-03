@@ -28,8 +28,8 @@ const MARK = { detail: true };
 
 const memory = createMemory(browserStorage);
 
-function Owner({ task, now }) {
-  const { owner, session } = rowView(task, now);
+function Owner({ task, now, lost }) {
+  const { owner, session } = rowView(task, now, lost);
   if (!session) {
     if (task.category === "done") return html`<span class="quiet">finished</span>`;
     return task.owner === "human"
@@ -41,7 +41,7 @@ function Owner({ task, now }) {
     <span class="sline">${signOf(session)}</span>`;
 }
 
-function Head({ task, now, close }) {
+function Head({ task, now, lost, close }) {
   return html`<div class="d-head">
     <div class="d-line">
       <span class="emo">${task.emoji}</span>
@@ -50,7 +50,7 @@ function Head({ task, now, close }) {
       <span class="quiet d-since" title="How long the task has had this status">for <span class="age">${formatAge(now - Date.parse(task.since))}</span></span>
       <button type="button" class="xbtn" title="Close (esc)" aria-label="Close" onClick=${close}>✕</button>
     </div>
-    <div class="d-line d-owner"><${Owner} task=${task} now=${now} /></div>
+    <div class="d-line d-owner"><${Owner} task=${task} now=${now} lost=${lost} /></div>
     <h2>${task.title}</h2>
   </div>`;
 }
@@ -93,12 +93,14 @@ function Links({ task }) {
 
 // createDetail draws the detail into region. The returned show gives it the
 // tasks of the list; loaded says that the list has arrived, so that a task
-// that is not in it is not on the board.
+// that is not in it is not on the board, and lost that the board does not
+// answer.
 export function createDetail({ region }) {
   let { task: open, tab } = readAddress(location.hash);
   let tasks = [];
   let now = Date.now();
   let loaded = false;
+  let lost = false;
   // The answer of the read of the open task, and the item of the list that it
   // was read for.
   let full = null;
@@ -151,17 +153,17 @@ export function createDetail({ region }) {
     const current = TABS.find((t) => t.name === tab) || TABS[0];
     render(
       html`<div key=${task.id}>
-        <${Head} task=${task} now=${now} close=${() => show("")} />
+        <${Head} task=${task} now=${now} lost=${lost} close=${() => show("")} />
         <${Moves} task=${task} />
         <${Links} task=${task} />
-        <${Cards} task=${task} now=${now} />
+        <${Cards} task=${task} now=${now} lost=${lost} />
         <div class="d-tabs" role="tablist">
           ${TABS.map(
             (t) => html`<button key=${t.name} type="button" role="tab" aria-selected=${String(t === current)} onClick=${() => show(task.id, t.name)}>${t.label}</button>`,
           )}
         </div>
         <div class="d-body" role="tabpanel">
-          <${current.View} task=${task} full=${full?.id === task.id ? full : null} failed=${failed} now=${now} memory=${memory} />
+          <${current.View} task=${task} full=${full?.id === task.id ? full : null} failed=${failed} now=${now} lost=${lost} memory=${memory} />
         </div>
       </div>`,
       region,
@@ -221,10 +223,11 @@ export function createDetail({ region }) {
   installResize(region);
 
   return {
-    show(list, at, arrived) {
+    show(list, at, arrived, unanswered) {
       tasks = list;
       now = at;
       loaded = arrived;
+      lost = unanswered;
       draw();
     },
     open: (id) => show(id),

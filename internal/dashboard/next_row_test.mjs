@@ -80,3 +80,10 @@ assert.equal(formatAge(100 * 7 * day), "1y");
 for (const state of ["closed", "ended"]) {
   assert.deepEqual(sessionLine(session("developer", state, 7200), now), { agent: "developer", kind: state, tool: "", before: `${state} · `, after: " ago", age: "2h" });
 }
+
+// While the board does not answer, a session claims nothing: whatever it did
+// last, and also when it is over, it is not known.
+for (const s of [session("developer", "started", 4, { in_tool: "Bash", in_tool_since: ago(4) }), session("developer", "waiting", 4), session("developer", "started", 4, { process_gone: true }), session("developer", "closed", 4)]) {
+  assert.deepEqual(sessionLine(s, now, true), { agent: "developer", kind: "unknown", tool: "", before: "not known · last ", after: "", age: "4s" });
+}
+assert.equal(rowView({ owner: "developer", sessions: [session("developer", "waiting", 4)] }, now, true).session.kind, "unknown");

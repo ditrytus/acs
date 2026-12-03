@@ -18,6 +18,18 @@ export class NextDetailPage {
     return this.page.locator('[data-region="detail"]');
   }
 
+  async expectMarksRead(said: string): Promise<void> {
+    await this.list.expectMarksRead(this.detail.locator('.mk'), said);
+  }
+
+  async expectNoWait(): Promise<void> {
+    await expect(this.detail).not.toContainText(/permission|waits in|waits for you/);
+  }
+
+  async expectWait(): Promise<void> {
+    await expect(this.detail.locator('.d-owner .mk.waiting')).toBeVisible();
+  }
+
   private get head(): Locator {
     return this.detail.locator('.d-head');
   }

@@ -56,7 +56,7 @@ const minutesAgo = (minutes: number): string => new Date(Date.now() - minutes * 
 // developer session started a turn. With ago, the whole of it happened that
 // many minutes ago; else each part has its own time, so that the sign of life is
 // that of the last one. pid is the harness process of the session.
-async function developerSession(world: World, title: string, ago = 0, pid = world.project.runProcess()): Promise<void> {
+export async function developerSession(world: World, title: string, ago = 0, pid = world.project.runProcess()): Promise<void> {
   const time = ago ? minutesAgo(ago) : undefined;
   const acs = (...args: string[]) => (time ? world.project.acsAt(time, ...args) : world.project.acs(...args));
   const { stdout } = await acs('create', '--title', title, '--type', 'feature');

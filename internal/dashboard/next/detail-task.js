@@ -10,8 +10,8 @@ import { sessionLine } from "./row.js";
 
 const html = htm.bind(h);
 
-function Session({ task, session, now }) {
-  const line = sessionLine(session, now);
+function Session({ task, session, now, lost }) {
+  const line = sessionLine(session, now, lost);
   const window = windows(task).includes(session);
   return html`<div class="srow" data-session=${line.agent}>
     <${Mark} kind=${line.kind} />
@@ -38,11 +38,11 @@ const Markdown = ({ name, html: __html }) => html`<div class="md ${name}" danger
 // TaskTab shows a task from two sources: task, its item in the answer of `GET /api/tasks`, and full,
 // the answer of `GET /api/tasks/{id}`, which is null until it arrives. failed
 // says that the last read of the task did not get an answer.
-function TaskTab({ task, full, failed, now, memory }) {
+function TaskTab({ task, full, failed, now, lost, memory }) {
   const sessions = task.sessions || [];
   return html`<div>
     <h3>Sessions</h3>
-    ${sessions.map((s, i) => html`<${Session} key=${`${s.agent}:${s.started || i}`} task=${task} session=${s} now=${now} />`)}
+    ${sessions.map((s, i) => html`<${Session} key=${`${s.agent}:${s.started || i}`} task=${task} session=${s} now=${now} lost=${lost} />`)}
     ${sessions.length ? null : html`<div class="quiet">No session on this task.</div>`}
     ${failed ? html`<div class="quiet">The page could not read the task. It tries again.</div>` : null}
     ${full || failed ? null : html`<div class="quiet">Reading the task…</div>`}

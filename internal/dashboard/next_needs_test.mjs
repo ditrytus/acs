@@ -48,3 +48,6 @@ assert.deepEqual(
 );
 // An assumption stays a need of a task that is done.
 assert.deepEqual(labels({ status: "done", category: "done", owner: undefined, open_assumptions: 1 }), ["assumption:1 assumption"]);
+
+// While the board does not answer, no session is said to wait.
+assert.deepEqual(needsOf(task({ open_question: "Which port?", sessions: [session("waiting")] }), now, true).map((n) => n.kind), ["question"]);

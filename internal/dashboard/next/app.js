@@ -4,21 +4,26 @@ import { installActions, RowActions } from "./actions.js";
 import { createArrangement } from "./arrange.js";
 import { createColumn } from "./column.js";
 import { createDetail } from "./detail.js";
+import { createFreshness } from "./freshness.js";
 import { createLoader } from "./load.js";
 import { Mark, signOf } from "./marks.js";
 import { needsOf } from "./needs.js";
-import { rowView } from "./row.js";
+import { formatAge, rowView } from "./row.js";
 
 const html = htm.bind(h);
 
 // How often the page draws the ages again, in milliseconds.
 const TICK = 1000;
 
+// How long the page waits before it reads again after a read that failed, or
+// opens a stream that the browser gave up, in milliseconds.
+const RETRY = 2000;
+
 // A value that can be empty is drawn as null: Preact writes an empty text node
 // again on every draw.
-function Row({ task, now, hidden }) {
-  const { note, owner, pill, session } = rowView(task, now);
-  const needs = needsOf(task, now);
+function Row({ task, now, lost, hidden }) {
+  const { note, owner, pill, session } = rowView(task, now, lost);
+  const needs = needsOf(task, now, lost);
   return html`<li class=${`row${needs.length ? " needs" : ""}${task.category === "done" ? " isdone" : ""}`} data-task=${task.id} hidden=${hidden}>
     <div key="id" class="s-id">
       <div class="l1"><span key="emoji" class="emo" data-cell="emoji">${task.emoji}</span><span key="id" class="task-id" data-cell="id">${task.id}</span></div>
@@ -63,17 +68,38 @@ function GroupHeader({ value, label, count, folded, fold }) {
 
 // The headers and the rows are siblings with their own keys, so a row that
 // changes its group or its place stays the same element.
-function TaskList({ items, now, fold }) {
+function TaskList({ items, now, lost, fold }) {
   return html`<ul>
     ${items.map((item) =>
       item.task
-        ? html`<${Row} key=${item.task.id} task=${item.task} now=${now} hidden=${item.hidden} />`
+        ? html`<${Row} key=${item.task.id} task=${item.task} now=${now} lost=${lost} hidden=${item.hidden} />`
         : html`<${GroupHeader} key=${`group:${item.value}`} ...${item} fold=${fold} />`,
     )}
   </ul>`;
 }
 
+// The header's words about the board.
+function State({ freshness, now }) {
+  const state = freshness.state();
+  if (state === "live") return "Up to date";
+  if (state === "connecting") return "Reading the board…";
+  return html`No answer for <span class="age">${formatAge(now - freshness.answered)}</span>`;
+}
+
+// While the board does not answer, the banner says so, with the time of the last
+// read that worked.
+function Banner({ freshness }) {
+  if (freshness.state() !== "lost") return null;
+  const { readAt } = freshness;
+  return html`<div>
+    <b>The board does not answer.</b>${" "}
+    ${readAt && `This is the board as it was at ${new Date(readAt).toLocaleTimeString()}. What sessions do now is not known. `}The page keeps asking.
+  </div>`;
+}
+
 const live = document.getElementById("live-status");
+const banner = document.getElementById("banner");
+const freshness = createFreshness(Date.now());
 const list = document.getElementById("list");
 
 let shown = [];
@@ -96,9 +122,16 @@ const arrangement = createArrangement({
 function draw(tasks = shown) {
   shown = tasks;
   const now = Date.now();
-  const items = arrangement.show(tasks, column.show(tasks, now));
-  render(html`<${TaskList} items=${items} now=${now} fold=${arrangement.fold} />`, list);
-  detail.show(tasks, now, loaded);
+  // The filters keep what they had when the answers stopped, so that no row
+  // leaves the list while there is no answer.
+  const items = arrangement.show(tasks, column.show(tasks, freshness.asOf(now)));
+  const state = freshness.state();
+  const lost = state === "lost";
+  if (live.dataset.state !== state) live.dataset.state = state;
+  render(html`<${State} freshness=${freshness} now=${now} />`, live);
+  render(html`<${Banner} freshness=${freshness} />`, banner);
+  render(html`<${TaskList} items=${items} now=${now} lost=${lost} fold=${arrangement.fold} />`, list);
+  detail.show(tasks, now, loaded, lost);
 }
 
 const load = createLoader({
@@ -115,23 +148,47 @@ const load = createLoader({
 
 setInterval(() => draw(), TICK);
 
+// A read that is waiting for its next try.
+let retry;
+
 function reload() {
-  load().catch((err) => console.error("acs dashboard: could not load the tasks", err));
+  const read = freshness.load();
+  load().then(
+    () => {
+      read.ok(Date.now());
+      draw();
+    },
+    (err) => {
+      console.error("acs dashboard: could not load the tasks", err);
+      read.fail(Date.now());
+      draw();
+      // While the stream is broken, the page reads again when it opens.
+      clearTimeout(retry);
+      retry = setTimeout(() => freshness.streaming && reload(), RETRY);
+    },
+  );
 }
 
-function setLiveState(state) {
-  if (live.dataset.state === state) return;
-  live.dataset.state = state;
-  live.textContent = state;
-}
-
-const stream = new EventSource("/api/stream");
-stream.onopen = () => {
-  setLiveState("live");
+function heard() {
+  freshness.heard(Date.now());
   reload();
-};
-stream.onerror = () => setLiveState("lost");
-stream.onmessage = reload;
-stream.addEventListener("project", reload);
-stream.addEventListener("refresh", reload);
+}
+
+// connect opens the stream. The browser connects it again by itself after a
+// network error, but not after an answer that is no stream.
+function connect() {
+  const stream = new EventSource("/api/stream");
+  stream.onopen = heard;
+  stream.onerror = () => {
+    freshness.broke(Date.now());
+    draw();
+    if (stream.readyState === EventSource.CLOSED) setTimeout(connect, RETRY);
+  };
+  stream.onmessage = heard;
+  stream.addEventListener("project", heard);
+  stream.addEventListener("refresh", heard);
+}
+
+connect();
+draw();
 reload();
