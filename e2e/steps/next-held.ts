@@ -47,6 +47,8 @@ Given('a task {string} in development, and the new dashboard is open', async ({ 
 });
 
 Given('a task {string} in development, and the new dashboard is open with the done tasks hidden', async ({ world }, title: string) => {
+  // The filters list a stage only when a task has it.
+  await createTaskIn(world, 'Finished', 'done');
   await createTaskIn(world, title, 'in-development');
   await openRecording(world);
   await world.next.untick('Stage', 'done');
@@ -161,4 +163,8 @@ Then('nothing flashed', async ({ world }) => {
 
 Given('the human watches the new dashboard', async ({ world }) => {
   await openRecording(world);
+});
+
+Then('the note box of {string} still has the cursor', async ({ world }, title: string) => {
+  await world.next.expectNoteBox(idOf(world, title));
 });

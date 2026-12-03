@@ -65,3 +65,10 @@ Feature: no row of the new dashboard moves under the reader
     And the human watches the new dashboard
     When the age of the row of "Busy" has changed
     Then nothing flashed
+
+  Scenario: "Show now" leaves an open box as it is
+    Given a task "Steady" in development, and the new dashboard is open with the note box of "Steady" open
+    When a task "Newcomer" is created
+    And the human presses "Show now"
+    Then the list has the row of "Newcomer"
+    And the note box of "Steady" still has the cursor
