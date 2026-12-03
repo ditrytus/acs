@@ -105,7 +105,7 @@ When('the human types {string} in the box of the assumption and presses the key 
 });
 
 When('the human presses the key for send in the box of the assumption', async ({ world }) => {
-  await world.nextCards.box('assumption').focus();
+  await world.nextCards.focusBox('assumption');
   await world.nextCards.pressSendKey();
 });
 

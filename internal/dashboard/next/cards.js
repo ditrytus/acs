@@ -162,7 +162,7 @@ function Assumption({ card, task, box, off, busy }) {
   return html`<${Heading} card=${card} verb="assumed" />
     <${Box} card=${card} box=${box} short placeholder="Only when you object: say what to do in its place" busy=${busy} onSend=${keyed} />
     <div class="pf">
-      <span class="hint">⌘↵ acknowledges an empty box, objects with text</span>
+      <span class="hint">⌘↵: “Acknowledge” if the box is empty, else “Object with this text”</span>
       <button type="button" class="mini" disabled=${off} onClick=${object}>Object with this text</button>
       <button type="button" class="mini pri" disabled=${off} onClick=${ack}>Acknowledge</button>
     </div>`;
