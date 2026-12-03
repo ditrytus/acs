@@ -8,6 +8,7 @@ import (
 
 	"github.com/ditrytus/acs/internal/board"
 	"github.com/ditrytus/acs/internal/eventlog"
+	"github.com/ditrytus/acs/internal/harness"
 )
 
 // stalePromptCLIProfileYAML is cmd/acs's own copy of the small profile
@@ -390,5 +391,36 @@ func TestAHookDecodesTheWholeLogOnlyToWrite(t *testing.T) {
 				t.Errorf("acs hook %s decoded the whole log %d times, want %d", tc.kind, got, tc.want)
 			}
 		})
+	}
+}
+
+// TestRunPromptAckInARestoredSession proves that `acs prompt --ack` takes
+// its actor, and the task, from the session's record when ACS_AGENT and
+// ACS_TASK are not set.
+func TestRunPromptAckInARestoredSession(t *testing.T) {
+	root, profileDir := stalePromptCLIProject(t)
+	session := map[string]string{"CLAUDECODE": "1", "CLAUDE_CODE_SESSION_ID": "s-restored-ack"}
+	launched := func(name string) string {
+		if v, ok := session[name]; ok {
+			return v
+		}
+		return os.Getenv(name)
+	}
+	if _, err := board.Hook(launched, harness.HookSessionStart, []byte(`{}`)); err != nil {
+		t.Fatal(err)
+	}
+	for name, value := range session {
+		t.Setenv(name, value)
+	}
+	t.Setenv("ACS_AGENT", "")
+	t.Setenv("ACS_TASK", "")
+	writeStaleCLIText(t, filepath.Join(profileDir, "notes", "in-progress", "developer.md"), "note v2, changed\n")
+
+	out, err := captureStdout(t, func() error { return runPrompt(root, []string{"--ack"}) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "acknowledged") {
+		t.Errorf("acs prompt --ack = %q, want it to confirm the acknowledgement", out)
 	}
 }

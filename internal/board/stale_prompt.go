@@ -196,14 +196,14 @@ type StalePromptNotice struct {
 	Message string
 }
 
-// CheckStalePrompt reports whether the session that getenv describes —
-// ACS_PROMPT_HASH, and the agent and the task of
-// [Project.sessionAgentTask] — still matches the prompt that
-// a spawn would hand a session of its role on its task now, recomposed the
-// same cheap way every acs command already loads its profile: from files
-// and the merged profile, no daemon, no separate cache. now is compared
-// against [PromptDir]'s own small notice-throttle file, so that a test can
-// give a fake clock instead of sleeping [staleNoticeInterval].
+// CheckStalePrompt reports whether the prompt of the session that getenv
+// describes still matches the prompt that a spawn would hand a session of
+// its role on its task now. The session is ACS_PROMPT_HASH, and the agent
+// and the task of [Project.sessionAgentTask]. The prompt is recomposed the
+// same cheap way every acs command already loads its profile: from files and
+// the merged profile, no daemon, no separate cache. now is compared against
+// [PromptDir]'s own small notice-throttle file, so that a test can give a
+// fake clock instead of sleeping [staleNoticeInterval].
 //
 // It never returns an error a caller must act on: any problem finding the
 // task, composing its prompt, or reading or writing the throttle file
@@ -301,14 +301,14 @@ func (p *Project) promptSessionEnv(getenv func(string) string) (agent, taskID, p
 	agent, taskID = p.sessionAgentTask(getenv)
 	promptFile = getenv("ACS_PROMPT_FILE")
 	if agent == "" || promptFile == "" {
-		return "", "", "", errors.New("this session has no recorded prompt: it was started by hand, or by a version of acs before acs prompt --diff/--ack existed")
+		return "", "", "", errors.New("this session has no recorded prompt: ACS_PROMPT_FILE is not set (a session started by hand, by an earlier acs, or restored by its terminal)")
 	}
 	return agent, taskID, promptFile, nil
 }
 
 // sessionPromptParts returns the prompt that acs would hand a fresh session
-// of agent now: [Project.taskPromptParts] for the task of the session, or, with taskID empty for a project session, every status agent
-// owns.
+// of agent now: [Project.taskPromptParts] for the task of the session, or,
+// with taskID empty for a project session, every status agent owns.
 func (p *Project) sessionPromptParts(agent, taskID string) ([]ComposedPart, error) {
 	if taskID == "" {
 		return p.ComposePromptParts(agent, "")

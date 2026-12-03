@@ -296,13 +296,14 @@ prompt, from its `ACS_AGENT`, `ACS_TASK`, `ACS_PROMPT_HASH` and
 `ACS_PROMPT_FILE` environment — the ones `acs spawn` and `agent.spawn` set.
 When `ACS_AGENT` or `ACS_TASK` is not set, they come from the harness
 session's record. When `ACS_AGENT` is set and the record names a different
-agent, the record is ignored. The file and the hash have no record. Neither takes `--role`, `--status` or `--task`, or any argument. `--diff` prints a
+agent, the record is ignored. The file and the hash have no record. Neither
+takes `--role`, `--status` or `--task`, or any argument. `--diff` prints a
 unified diff, grouped by the composition's own named parts, between the
 session's own reference and the prompt composed now; empty, it says so
 instead. `--ack` records that the session has read the change: a
 `session.prompt-acked` event with the old and the new hash, and a new
-reference for the next `--diff`. See
-[Stale prompts](prompt-composition.md#stale-prompts).
+reference for the next `--diff`. See [Stale
+prompts](prompt-composition.md#stale-prompts).
 
 ## `acs spawn`
 

@@ -2,6 +2,7 @@ package board
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -127,7 +128,26 @@ func TestPromptDiffOfARestoredSessionNeedsThePromptFile(t *testing.T) {
 	delete(res.Plan.Env, "ACS_PROMPT_FILE")
 	getenv := restoredEnv(t, p, res)
 
-	if _, err := p.PromptDiff(getenv); err == nil {
-		t.Error("PromptDiff with no ACS_PROMPT_FILE: no error, want one")
+	if _, err := p.PromptDiff(getenv); err == nil || !strings.Contains(err.Error(), "ACS_PROMPT_FILE is not set") {
+		t.Errorf("PromptDiff with no ACS_PROMPT_FILE = %v, want an error that names the variable", err)
+	}
+}
+
+func TestPromptCommandsIgnoreTheRecordOfAnotherAgent(t *testing.T) {
+	t.Parallel()
+	p, dir := stalePromptProject(t)
+	res := spawnInProgress(t, p)
+	restored := restoredEnv(t, p, res)
+	getenv := func(name string) string {
+		if name == "ACS_AGENT" {
+			return "coordinator"
+		}
+		return restored(name)
+	}
+	writeText(t, filepath.Join(dir, "notes", "in-progress", "developer.md"), "note v2\n")
+	nextCommand(p)
+
+	if n := p.CheckStalePrompt(getenv, time.Now()); n.Stale {
+		t.Errorf("CheckStalePrompt = %+v, want no task from the record of another agent", n)
 	}
 }
