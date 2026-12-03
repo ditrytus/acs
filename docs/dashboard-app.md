@@ -55,10 +55,13 @@ processes that cmux started. A dashboard that `launchd` starts cannot
 connect to cmux. The `window` button then fails, and a move from the page
 cannot start or wake a session.
 
-If you use cmux and you need these functions, do not use this file. Run
-[`acs up`](command-reference.md#acs-up) in cmux, which starts the
-dashboard in a tab. `acs up` does not start a second dashboard while one
-answers. Thus a dashboard from `launchd` stays the one in use.
+If you use cmux and you need these functions, do not use the `launchd`
+file below. Run [`acs up`](command-reference.md#acs-up) in cmux, which
+starts the dashboard in a tab.
+
+If you loaded the `launchd` file before, [remove it](#load-examine-and-remove)
+before you run `acs up`. While the dashboard from `launchd` answers,
+`acs up` does not start another one, and the limit stays.
 
 ### The file
 
