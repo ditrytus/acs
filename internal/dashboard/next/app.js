@@ -127,12 +127,21 @@ installActions(list, () => shown, { open: detail.open, escape: detail.close });
 
 const highlight = createHighlight(list);
 
+// Whether the list has the order of the statuses, which the column reads with
+// the workflows. A board with no task has none to wait for.
+let ordered = false;
 const column = createColumn({
   column: document.getElementById("left"),
   button: document.getElementById("lefttog"),
   count: document.getElementById("count"),
   onChange: apply,
-  onRead: () => draw(),
+  // The list that was drawn without the order of the statuses is not kept.
+  onRead: () => {
+    const first = !ordered;
+    ordered = true;
+    if (first) apply();
+    else draw();
+  },
 });
 
 const arrangement = createArrangement({
@@ -143,10 +152,13 @@ const arrangement = createArrangement({
 const hold = createHold();
 flashChanges(list);
 
-// The fields of the boxes: of a move or a note, and of a card of the detail.
-const BOXES = ".act-box textarea, .ncard textarea";
+// The boxes: of a move or a note, and of a card of the detail.
+const BOXES = ".act-box, .ncard";
 
-const isHeld = () => listBox.matches(":hover") || Boolean(document.activeElement?.matches(BOXES));
+// A move or note box holds the list while it is open, and a card while its box
+// or a button beside it has the focus.
+const isHeld = () =>
+  listBox.matches(":hover") || Boolean(document.querySelector(".act-box") || document.activeElement?.closest(".ncard:has(textarea)"));
 
 // apply draws the list as it is now. A change that the human makes is never
 // held.
@@ -155,7 +167,8 @@ function apply() {
   draw();
 }
 
-// say writes what the list holds on the pill, which shows only then.
+// showPill writes what the list holds on the pill, and hides the pill when
+// nothing is held.
 function showPill(held) {
   if (words.textContent !== held) words.textContent = held;
   if (pill.hidden === Boolean(held)) pill.hidden = !held;
@@ -166,9 +179,10 @@ showNow.addEventListener("click", apply);
 // The cursor stays in the box that holds the list.
 showNow.addEventListener("mousedown", (event) => event.preventDefault());
 listBox.addEventListener("pointerleave", () => draw());
-// The page does not know where the cursor goes until the event is over.
+// The page does not know where the focus goes, or that a box closed, until the
+// event is over.
 document.addEventListener("focusout", (event) => {
-  if (event.target.matches(BOXES)) setTimeout(draw);
+  if (event.target.closest(BOXES)) setTimeout(draw);
 });
 
 const views = createViews({
@@ -183,6 +197,7 @@ const views = createViews({
 
 function draw(tasks = shown) {
   shown = tasks;
+  if (loaded && !tasks.length) ordered = true;
   const now = Date.now();
   // The filters keep what they had when the answers stopped, so that no row
   // leaves the list while there is no answer.

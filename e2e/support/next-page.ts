@@ -1245,7 +1245,7 @@ export class NextPage extends LivePage {
 
   // pointAway puts the pointer on the header of the page, outside the list.
   async pointAway(): Promise<void> {
-    await this.page.locator('#live-status').hover();
+    await this.headerState.hover();
   }
 
   async notePlace(taskId: string): Promise<void> {
@@ -1278,13 +1278,38 @@ export class NextPage extends LivePage {
     await expect(this.row(taskId)).toBeHidden();
   }
 
-  async focusCardBox(taskId: string): Promise<void> {
-    await this.row(taskId).locator('.task-title').click();
-    await this.page.locator('[data-region="detail"] .ncard textarea').first().focus();
-  }
-
   async leaveBox(): Promise<void> {
     await this.page.evaluate(() => (document.activeElement as HTMLElement).blur());
   }
 
+  // reloadWithoutStatusOrder loads the page again and keeps the workflows,
+  // which order the statuses, from it until releaseStatusOrder.
+  async reloadWithoutStatusOrder(): Promise<void> {
+    const released = new Promise<void>((resolve) => (this.release = resolve));
+    await this.page.route(/\/api\/workflows$/, async (route) => {
+      await released;
+      await route.continue();
+    });
+    await this.page.reload();
+    await expect(this.list.locator('[data-task]').first()).toBeVisible();
+  }
+
+  async releaseStatusOrder(): Promise<void> {
+    const answered = this.page.waitForResponse(/\/api\/workflows$/);
+    this.release();
+    await answered;
+  }
+
+  async expectHeaders(values: string[]): Promise<void> {
+    await expect
+      .poll(() => this.list.locator('[data-group]').evaluateAll((all) => all.map((header) => header.getAttribute('data-group'))))
+      .toEqual(values);
+  }
+
+  // pauseFlash waits for a flash and stops its clock, so that it cannot end by
+  // itself.
+  async pauseFlash(): Promise<void> {
+    await expect.poll(async () => (await this.flashes()).length).toBeGreaterThan(0);
+    await this.page.evaluate(() => document.getAnimations().forEach((a) => (a as CSSAnimation).animationName === 'flash' && a.pause()));
+  }
 }

@@ -27,7 +27,7 @@ function wordsOf(held, fresh) {
   const left = held.filter((i) => i.task && !i.hidden && !wanted.has(i.task.id)).length;
   const places = (list, other) => JSON.stringify(list.filter(([key]) => other.has(key)).map(([, place]) => place));
   const words = [added && `${added} new`, left && `${left} left`].filter(Boolean);
-  // A header that comes or goes with no row to say it is a change of the order.
+  // A header that comes or goes, with no new row or left row, is a new order.
   const reordered = places(before, wanted) !== places(now, shown) || (!words.length && headers(held) !== headers(fresh));
   if (reordered) words.push("new order");
   return words.join(" · ");
