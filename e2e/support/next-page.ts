@@ -608,10 +608,6 @@ export class NextPage extends LivePage {
     await item.click();
   }
 
-  async expectNotice(text: string): Promise<void> {
-    await expect(this.page.locator('.act-notice')).toHaveText(text);
-  }
-
   async expectNoWindowButton(taskId: string): Promise<void> {
     await expect(this.actions(taskId)).toBeVisible();
     await expect(this.actions(taskId).locator('[data-act="window"]')).toHaveCount(0);
