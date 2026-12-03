@@ -277,7 +277,7 @@ export class NextPage extends LivePage {
 
   // expectChip finds a chip of any kind with exactly this text.
   async expectChip(taskId: string, label: string): Promise<void> {
-    await expect(this.row(taskId).locator('.chip').filter({ hasText: new RegExp(`^${label}$`) })).toBeVisible();
+    await expect(this.row(taskId).locator('.chip').filter({ hasText: label })).toHaveText(label);
   }
 
   async resizeTo(width: number): Promise<void> {

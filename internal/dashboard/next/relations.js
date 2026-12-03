@@ -13,7 +13,8 @@ export function openBlockers(tasks) {
 }
 
 // parentsOf returns, for each ID of ids, the shown tasks of ids that it waits
-// for. A blocker that is not shown, or not of ids, hands on its own blockers.
+// for. A blocker that is not shown, or that ids does not hold, is replaced by
+// the tasks that it waits for, by the same rule.
 function parentsOf(ids, shown, blockers) {
   const listed = new Set(ids);
   return new Map(
@@ -68,8 +69,9 @@ function componentsOf(ids, parents) {
 // for, as { id, depth, parent }. ids come in the order that decides between
 // tasks which do not wait for each other. The tasks of a cycle stay together,
 // by byIdNumber. As a tree, a task follows the last of the tasks that it waits
-// for, one level below it. parent is the last task of the level above, when the
-// task waits for that one. Else each depth is 0.
+// for, one level below it. parent is the last task of the level above when the
+// task waits for that one, and else undefined. When not a tree, each depth is 0
+// and each parent is undefined.
 export function dependencyOrder(ids, { shown, blockers, tree, byIdNumber }) {
   const parents = parentsOf(ids, shown, blockers);
   const rank = new Map(ids.map((id, at) => [id, at]));
