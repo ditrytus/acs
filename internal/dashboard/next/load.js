@@ -28,9 +28,9 @@ export function createLoader({ fetch, draw, mark }) {
 }
 
 // createProjectName reads the name of the project and gives it to take. refresh
-// reads unless a read that started after the last call of changed gave a name,
-// so a failed read is tried again. The answer to an older read never replaces
-// that of a newer one.
+// reads the name, unless a read that started after the last call of changed has
+// already given it. Thus a failed read is tried again. The answer to an older
+// read never replaces that of a newer one.
 export function createProjectName({ fetch, take }) {
   let started = 0;
   let applied = 0;

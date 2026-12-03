@@ -56,13 +56,14 @@ processes that cmux started. A dashboard that `launchd` starts cannot
 connect to cmux. The `window` button then does not work, and a move from
 the page cannot start or wake a session.
 
-If you use cmux and the button and the moves are necessary, do not use the `launchd`
+If you use cmux and need the `window` button or moves that start a
+session, do not use the `launchd`
 file below. Run [`acs up`](command-reference.md#acs-up) in cmux, which
 starts the dashboard in a tab.
 
 If you loaded the `launchd` file before, [remove it](#load-examine-and-remove)
 before you run `acs up`. While the dashboard from `launchd` answers,
-`acs up` does not start a second one, and the limit stays.
+`acs up` does not start its own dashboard, and the limit stays.
 
 ### The file
 
@@ -126,7 +127,7 @@ launchctl print gui/$(id -u)/acs.dashboard.NAME
 ```
 
 The log file shows the address of the server, or why it did not start.
-If a second dashboard holds the port, stop it. `launchd` tries again until
+If a different dashboard holds the port, stop it. `launchd` tries again until
 the port is free.
 
 To stop the server and remove the start at login:
