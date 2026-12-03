@@ -283,10 +283,19 @@ func TestHookRecordsSessionStoppedAndTruncatesTheMessageTail(t *testing.T) {
 	}
 }
 
-// permissionPromptStdin(t) and idlePromptStdin(t) are real Claude Code Notification
-// hook payloads, captured the same way as sessionStartPayload and its
-// siblings in the claudecode package's own tests: a permission request left
-// unanswered, and an ordinary idle wait, from a real interactive session.
+// permissionPromptStdin and idlePromptStdin return real Claude Code
+// Notification hook payloads, captured the same way as sessionStartPayload and
+// its siblings in the claudecode package's own tests: a permission request left
+// unanswered, and an ordinary idle wait, from a real interactive session. Each
+// payload names the session of t.
+func permissionPromptStdin(t testing.TB) string {
+	return `{"session_id":"` + sessionOf(t) + `","cwd":"/work/dir","hook_event_name":"Notification","message":"Claude needs your permission","notification_type":"permission_prompt"}`
+}
+
+func idlePromptStdin(t testing.TB) string {
+	return `{"session_id":"` + sessionOf(t) + `","cwd":"/work/dir","hook_event_name":"Notification","message":"Claude is waiting for your input","notification_type":"idle_prompt"}`
+}
+
 func TestHookRecordsSessionWaitingForAPermissionPrompt(t *testing.T) {
 	t.Parallel()
 	p := personal(t)
@@ -837,12 +846,4 @@ func TestPruneSessionRecordsLeavesAFileThatIsNoSessionRecord(t *testing.T) {
 	if _, err := os.Stat(other); err != nil {
 		t.Errorf("the file is gone: %v", err)
 	}
-}
-
-func permissionPromptStdin(t testing.TB) string {
-	return `{"session_id":"` + sessionOf(t) + `","cwd":"/work/dir","hook_event_name":"Notification","message":"Claude needs your permission","notification_type":"permission_prompt"}`
-}
-
-func idlePromptStdin(t testing.TB) string {
-	return `{"session_id":"` + sessionOf(t) + `","cwd":"/work/dir","hook_event_name":"Notification","message":"Claude is waiting for your input","notification_type":"idle_prompt"}`
 }
