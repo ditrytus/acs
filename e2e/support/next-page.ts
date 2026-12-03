@@ -850,4 +850,100 @@ export class NextPage extends LivePage {
     const row = (await this.list.locator('[data-task][data-selected]').boundingBox())!;
     expect(row.y).toBeGreaterThanOrEqual(header.y + header.height - 1);
   }
+
+  private view(name: string): Locator {
+    return this.column.locator('[data-view]').filter({ has: this.page.locator('.vname').getByText(name, { exact: true }) });
+  }
+
+  private viewButton(name: string): Locator {
+    return this.view(name).locator('.vopen');
+  }
+
+  private get nameBox(): Locator {
+    return this.column.getByRole('textbox', { name: 'Name of the view' });
+  }
+
+  private viewAction(action: string): Locator {
+    return this.column.locator('.viewmod').getByRole('button', { name: action, exact: true });
+  }
+
+  async openView(name: string): Promise<void> {
+    await this.viewButton(name).click();
+    await this.expectViewOpen(name);
+  }
+
+  async saveAsNewView(name: string): Promise<void> {
+    await this.viewAction('Save as new').click();
+    await this.nameBox.fill(name);
+    await this.nameBox.press('Enter');
+    await this.expectViewOpen(name);
+  }
+
+  async resetView(): Promise<void> {
+    await this.viewAction('Reset').click();
+  }
+
+  async doubleClickView(name: string): Promise<void> {
+    await this.view(name).locator('.vname').dblclick();
+  }
+
+  async renameView(name: string, renamed: string): Promise<void> {
+    await this.doubleClickView(name);
+    await this.nameBox.fill(renamed);
+    await this.nameBox.press('Enter');
+  }
+
+  async removeView(name: string): Promise<void> {
+    await this.view(name).getByRole('button', { name: `Menu of ${name}` }).click();
+    await this.column.getByRole('menuitem', { name: 'Remove' }).click();
+  }
+
+  async expectView(name: string): Promise<void> {
+    await expect(this.view(name)).toBeVisible();
+  }
+
+  async expectNoView(name: string): Promise<void> {
+    await expect(this.view(name)).toHaveCount(0);
+  }
+
+  async expectViewCount(name: string, count: number): Promise<void> {
+    await expect(this.view(name).locator('.n')).toHaveText(String(count));
+  }
+
+  // expectViewCountOrange checks the colour of the count in the light theme.
+  async expectViewCountOrange(name: string): Promise<void> {
+    await expect(this.view(name).locator('.n')).toHaveCSS('background-color', 'rgb(184, 72, 12)');
+  }
+
+  async expectViewOpen(name: string): Promise<void> {
+    await expect(this.viewButton(name)).toHaveAttribute('aria-current', 'true');
+  }
+
+  async expectViewChanged(name: string, changed: boolean): Promise<void> {
+    await expect(this.view(name)).toBeVisible();
+    await expect(this.view(name).locator('.dotmod')).toHaveCount(changed ? 1 : 0);
+  }
+
+  async expectViewAction(action: string, offered: boolean): Promise<void> {
+    await expect(this.viewAction('Reset')).toBeVisible();
+    await expect(this.viewAction(action)).toHaveCount(offered ? 1 : 0);
+  }
+
+  async expectViewLocked(name: string): Promise<void> {
+    await expect(this.view(name).locator('.lock')).toBeVisible();
+    await expect(this.view(name).getByRole('button', { name: `Menu of ${name}` })).toHaveCount(0);
+  }
+
+  async expectNoNameBox(): Promise<void> {
+    await expect(this.nameBox).toHaveCount(0);
+  }
+
+  async expectTopOfList(name: string, count: number): Promise<void> {
+    await expect(this.page.locator('#view-name')).toHaveText(name);
+    await this.expectShownCount(count);
+  }
+
+  async expectRowVisible(taskId: string, visible: boolean): Promise<void> {
+    await expect(this.row(taskId)).toBeVisible({ visible });
+  }
 }
