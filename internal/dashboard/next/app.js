@@ -23,10 +23,10 @@ const RETRY = 2000;
 
 // A value that can be empty is drawn as null: Preact writes an empty text node
 // again on every draw.
-function Row({ task, now, lost, hidden, depth, blockers, waitsFor, waiting }) {
+function Row({ task, now, lost, hidden, depth, highlightIds, waitsFor, waiting }) {
   const { note, owner, pill, session } = rowView(task, now, lost);
   const needs = needsOf(task, now, lost);
-  return html`<li class=${`row${needs.length ? " needs" : ""}${task.category === "done" ? " isdone" : ""}`} data-task=${task.id} data-depth=${depth || null} data-waits=${blockers || null} style=${depth ? `--depth:${depth}` : null} hidden=${hidden}>
+  return html`<li class=${`row${needs.length ? " needs" : ""}${task.category === "done" ? " isdone" : ""}`} data-task=${task.id} data-depth=${depth || null} data-waits=${highlightIds || null} style=${depth ? `--depth:${depth}` : null} hidden=${hidden}>
     <div key="id" class="s-id">
       <div class="l1"><span key="emoji" class="emo" data-cell="emoji">${task.emoji}</span><span key="id" class="task-id" data-cell="id">${task.id}</span></div>
     </div>

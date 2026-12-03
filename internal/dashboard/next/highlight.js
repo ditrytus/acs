@@ -6,7 +6,7 @@ const idsOf = (row) => row.dataset.waits?.split(" ") ?? [];
 // createHighlight marks, in list, the rows that the row under the pointer waits
 // for with data-rel="needed", those that wait for it with data-rel="waiting",
 // and itself with data-rel="self". The function that it returns marks them
-// again, after a drawing of the list.
+// again, after a drawing of the list. A row that is not shown takes no part.
 export function createHighlight(list) {
   let over = null;
   function show() {
@@ -14,6 +14,7 @@ export function createHighlight(list) {
     const needed = new Set(over ? idsOf(over) : []);
     const rows = [...list.querySelectorAll("[data-task]")];
     const kinds = rows.map((row) => {
+      if (row.hidden) return null;
       if (needed.has(row.dataset.task)) return "needed";
       return id && idsOf(row).includes(id) ? "waiting" : null;
     });

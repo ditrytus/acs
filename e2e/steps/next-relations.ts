@@ -1,3 +1,4 @@
+import { expect } from '@playwright/test';
 import { Given, When, Then } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
 
@@ -15,17 +16,26 @@ async function openOrdered(world: World): Promise<void> {
   await world.next.orderBy('dependencies');
 }
 
-Given('a task {string} and a task {string} that waits for {string}', async ({ world }, blocker: string, waiting: string, _: string) => {
+Given('a task {string} and a task {string} that waits for {string}', async ({ world }, blocker: string, waiting: string, named: string) => {
+  expect(named).toBe(blocker);
   await createWaiting(world, blocker, waiting);
 });
 
-Given('a task {string}, and the tasks {string} and {string} that wait for {string}', async ({ world }, blocker: string, first: string, second: string, _: string) => {
+Given('a task {string}, and the tasks {string} and {string} that wait for {string}', async ({ world }, blocker: string, first: string, second: string, named: string) => {
+  expect(named).toBe(blocker);
   await createWaiting(world, blocker, first, second);
 });
 
-Given('a done task {string} and a task {string} that waits for {string}', async ({ world }, blocker: string, waiting: string, _: string) => {
+Given('a done task {string} and a task {string} that waits for {string}', async ({ world }, blocker: string, waiting: string, named: string) => {
+  expect(named).toBe(blocker);
   await createWaiting(world, blocker, waiting);
   await world.project.moveToStatus(world.tasks.get(blocker)!, 'done');
+});
+
+Given('a task {string} in new and a task {string} that waits for {string}', async ({ world }, blocker: string, waiting: string, named: string) => {
+  expect(named).toBe(blocker);
+  await createWaiting(world, blocker, waiting);
+  await world.project.moveToStatus(world.tasks.get(blocker)!, 'new');
 });
 
 Given('the new dashboard is open, ordered by dependencies', async ({ world }) => {
@@ -62,12 +72,17 @@ Then('the row of {string} has no chip that says it waits', async ({ world }, tit
   await world.next.expectNoWaitChip(world.tasks.get(title)!);
 });
 
+// "highlighted" with no more words is the mark of a row that is needed.
 Then('the row of {string} is highlighted', async ({ world }, title: string) => {
   await world.next.expectHighlighted(world.tasks.get(title)!, 'needed');
 });
 
 Then('the row of {string} is highlighted as waiting', async ({ world }, title: string) => {
   await world.next.expectHighlighted(world.tasks.get(title)!, 'waiting');
+});
+
+Then('the row of {string} is not faint', async ({ world }, title: string) => {
+  await world.next.expectNotFaint(world.tasks.get(title)!);
 });
 
 Then('no row is highlighted', async ({ world }) => {

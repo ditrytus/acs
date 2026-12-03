@@ -52,7 +52,7 @@ export function createArrangement({ controls, onChange }) {
       render(
         html`<${Choice} name="Group by" choices=${GROUPS} value=${state.group} choose=${(group) => set({ group })} />
           <${Choice} name="Order by" choices=${ORDERS} value=${state.order} choose=${(order) => set({ order })} />
-          ${state.order === "dependencies" ? html`<${Switch} value=${state.rel} choose=${(rel) => set({ rel })} />` : null}`,
+          ${state.order === "dependencies" ? html`<${Switch} value=${state.relationsAs} choose=${(relationsAs) => set({ relationsAs })} />` : null}`,
         controls,
       );
       return listItems(tasks, view, state);

@@ -38,6 +38,14 @@ Feature: the order by dependencies of the new dashboard and the two ways to show
     When the human puts the pointer on the row of "Base"
     Then the row of "Next" is highlighted as waiting
 
+  Scenario: a row that is not shown takes no part in the highlight
+    Given a task "Base" in new and a task "Next" that waits for "Base"
+    And the new dashboard is open, ordered by dependencies, with the marks
+    When the human unticks "new" in the Status block
+    And the human puts the pointer on the row of "Next"
+    Then no row is highlighted
+    And the row of "Next" is not faint
+
   Scenario: a blocker that is done is no relation
     Given a done task "Base" and a task "Next" that waits for "Base"
     And the new dashboard is open, ordered by dependencies, with the marks

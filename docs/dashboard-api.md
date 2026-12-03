@@ -114,11 +114,13 @@ The browser keeps the choice in `Group by`, the order, the choice between the tr
 
 A task waits for the tasks in its `blocked_by` that are not over. A done or dropped task is no blocker, and waits for nothing.
 
-With this order, a switch `tree` / `marks` shows beside `Order by`. The page starts with the tree. Both put each task after every task that it waits for. Among tasks that do not wait for each other, the lowest priority is first, then the lowest number. With a group, this applies inside each group: a task can be above a task of another group that it waits for. The tasks of a cycle are listed together, in the order of their numbers.
+With this order, a switch `tree` / `marks` shows beside `Order by`. The page starts with the tree. Both put each task after every task that it waits for. Among tasks that do not wait for each other, the order of `priority` decides: the lowest number first, then the lowest task number. With a group, this applies inside each group: a task can be above a task of another group that it waits for. The tasks of a cycle are listed together, in the order of their numbers.
 
-The tree: a task is under the task that it waits for, one step in for each level, up to five steps. A task that waits for two or more tasks is under the last of them in the list, so that it is below all of them. A chip `waits for 293` (`waits for 293 +1` for more than one) names the others. A task that the filters hide, or that is in another group, is no parent: its child is at the level above.
+The tree: a task is under the task that it waits for, one step in for each level, up to five steps. A task that waits for two or more tasks is under the last of them in the list, so that it is below all of them. A chip `waits for 293` (`waits for 293 +1` for more than one) names the others. A task that the filters hide, or that is in another group, is no parent: its child is at the level above. A task that waits for a task of a cycle is one level below the whole cycle, and its chip names that task unless it is the row just above.
 
 The marks: the list is flat. On line 2, a row that waits for tasks has the chip `waits for 293` (`+1` and so on for more), and a row that tasks wait for has the chip `2 wait for it` (`1 waits for it` for one). While the pointer is on a row, the rows that it waits for are marked `needed`, the rows that wait for it are marked `waiting`, and the other rows are faint.
+
+A chip names or counts each open task of the relation, also one that the filters hide or that is in another group or a folded group. The highlight marks only rows that are shown: when no related row is shown, no row is marked or faint.
 
 ### The saved views of the new page
 

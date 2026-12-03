@@ -13,7 +13,7 @@ export function openBlockers(tasks) {
 }
 
 // parentsOf returns, for each ID of ids, the shown tasks of ids that it waits
-// for. A blocker that is not shown hands on its own blockers.
+// for. A blocker that is not shown, or not of ids, hands on its own blockers.
 function parentsOf(ids, shown, blockers) {
   const listed = new Set(ids);
   return new Map(
@@ -22,9 +22,9 @@ function parentsOf(ids, shown, blockers) {
       const seen = new Set([id]);
       const walk = (from) => {
         for (const blocker of blockers.get(from)) {
-          if (!listed.has(blocker) || seen.has(blocker)) continue;
+          if (seen.has(blocker)) continue;
           seen.add(blocker);
-          if (shown.has(blocker)) found.add(blocker);
+          if (listed.has(blocker) && shown.has(blocker)) found.add(blocker);
           else walk(blocker);
         }
       };
@@ -34,9 +34,9 @@ function parentsOf(ids, shown, blockers) {
   );
 }
 
-// cyclesOf returns the strongly connected components of the graph: each cycle
-// as one list of IDs, and each other ID alone.
-function cyclesOf(ids, parents) {
+// componentsOf returns the strongly connected components of the graph: each
+// cycle as one list of IDs, and each other ID alone.
+function componentsOf(ids, parents) {
   const index = new Map();
   const low = new Map();
   const stack = [];
@@ -67,13 +67,14 @@ function cyclesOf(ids, parents) {
 // dependencyOrder returns ids so that each comes after every task that it waits
 // for, as { id, depth, parent }. ids come in the order that decides between
 // tasks which do not wait for each other. The tasks of a cycle stay together,
-// by byNumber. As a tree, a task follows the last of the tasks that it waits
-// for, one level below it; parent is that task. Else each depth is 0.
-export function dependencyOrder(ids, { shown, blockers, tree, byNumber }) {
+// by byIdNumber. As a tree, a task follows the last of the tasks that it waits
+// for, one level below it. parent is the last task of the level above, when the
+// task waits for that one. Else each depth is 0.
+export function dependencyOrder(ids, { shown, blockers, tree, byIdNumber }) {
   const parents = parentsOf(ids, shown, blockers);
   const rank = new Map(ids.map((id, at) => [id, at]));
-  const nodes = cyclesOf(ids, parents).map((members) => ({
-    members: members.sort(byNumber),
+  const nodes = componentsOf(ids, parents).map((members) => ({
+    members: members.sort(byIdNumber),
     rank: Math.min(...members.map((id) => rank.get(id))),
     waits: 0,
     next: [],
@@ -88,15 +89,15 @@ export function dependencyOrder(ids, { shown, blockers, tree, byNumber }) {
 
   const byRank = (a, b) => a.rank - b.rank;
   const order = [];
-  const emit = (node, depth, parent) => {
-    for (const id of node.members) order.push({ id, depth, parent });
+  const emit = (node, depth, above) => {
+    for (const id of node.members) order.push({ id, depth, parent: parents.get(id).includes(above) ? above : undefined });
   };
   // A node is free once the last node that it waits for is in the order.
   const free = (node) => --node.waits === 0;
   const roots = nodes.filter((node) => !node.waits).sort(byRank);
   if (tree) {
-    const walk = (node, depth, parent) => {
-      emit(node, depth, parent);
+    const walk = (node, depth, above) => {
+      emit(node, depth, above);
       for (const next of node.next.sort(byRank)) if (free(next)) walk(next, depth + 1, node.members.at(-1));
     };
     for (const root of roots) walk(root, 0);
@@ -112,8 +113,8 @@ export function dependencyOrder(ids, { shown, blockers, tree, byNumber }) {
   return order;
 }
 
-// waitsChip names the first of the tasks by number, and how many more there
-// are. It returns null for none.
+// waitsChip names the first of numbers, in the order given, and how many more
+// there are. It returns null for none.
 export const waitsChip = (numbers) =>
   numbers.length ? `waits for ${numbers[0]}${numbers.length > 1 ? ` +${numbers.length - 1}` : ""}` : null;
 

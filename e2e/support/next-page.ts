@@ -63,6 +63,10 @@ export class NextPage extends LivePage {
     return this.list.locator(`[data-task="${taskId}"]`);
   }
 
+  private get shownCount(): Locator {
+    return this.page.locator('#count');
+  }
+
   private get column(): Locator {
     return this.page.locator('[data-region="views"]');
   }
@@ -132,7 +136,7 @@ export class NextPage extends LivePage {
   // the list.
   async expectShownCount(count: number): Promise<void> {
     await expect(this.list.locator('[data-task]:visible')).toHaveCount(count);
-    await expect(this.page.locator('#count')).toHaveText(`${count} ${count === 1 ? 'task' : 'tasks'}`);
+    await expect(this.shownCount).toHaveText(`${count} ${count === 1 ? 'task' : 'tasks'}`);
   }
 
   async expectShownOnly(shown: string[], hidden: string[]): Promise<void> {
@@ -268,9 +272,12 @@ export class NextPage extends LivePage {
   }
 
   async expectChips(taskId: string, labels: string[]): Promise<void> {
-    // A row has chips for what needs the human and chips for its relations.
-    const kind = labels.every((label) => label.endsWith(' for it')) ? 'rel' : 'need';
-    await expect(this.row(taskId).locator(`.chip.${kind}`)).toHaveText(labels);
+    await expect(this.row(taskId).locator('.chip.need')).toHaveText(labels);
+  }
+
+  // expectChip finds a chip of any kind with exactly this text.
+  async expectChip(taskId: string, label: string): Promise<void> {
+    await expect(this.row(taskId).locator('.chip').filter({ hasText: new RegExp(`^${label}$`) })).toBeVisible();
   }
 
   async resizeTo(width: number): Promise<void> {
@@ -1010,7 +1017,11 @@ export class NextPage extends LivePage {
   }
 
   async pointOffTheList(): Promise<void> {
-    await this.page.locator('#count').hover();
+    await this.shownCount.hover();
+  }
+
+  async expectNotFaint(taskId: string): Promise<void> {
+    await expect(this.row(taskId)).toHaveCSS('opacity', '1');
   }
 
   async expectNoHighlight(): Promise<void> {

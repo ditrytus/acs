@@ -33,11 +33,11 @@ const isOneOf = (choices, value) => choices.some(([v]) => v === value);
 // each part that it does not hold: no group, the order by priority, the tree
 // and no folded group.
 export function arrangementOf(value) {
-  const { group, order, rel, folded } = value ?? {};
+  const { group, order, relationsAs, folded } = value ?? {};
   return {
     group: isOneOf(GROUPS, group) ? group : "none",
     order: isOneOf(ORDERS, order) ? order : "priority",
-    rel: RELATIONS.includes(rel) ? rel : "tree",
+    relationsAs: RELATIONS.includes(relationsAs) ? relationsAs : "tree",
     folded: Array.isArray(folded) ? folded.filter((f) => typeof f === "string") : [],
   };
 }
@@ -45,12 +45,12 @@ export function arrangementOf(value) {
 // foldKey names the group of value under the property group, as folded holds it.
 export const foldKey = (group, value) => `${group}:${value}`;
 
-// rowsOf returns the function that makes the items of a list of tasks that are
-// in the order of the arrangement, before folds: { task, hidden } each, and in
-// the order by dependencies also what the row shows of the relations.
-function rowsOf(tasks, shown, { order, rel }) {
+// rowsOf returns the function that turns tasks, sorted by the order, into
+// items: { task, hidden } each, and in the order by dependencies also the depth,
+// the chips and highlightIds. Folds are applied after it.
+function rowsOf(tasks, shown, { order, relationsAs }) {
   if (order !== "dependencies") return (list) => list.map((task) => ({ task, hidden: !shown.has(task.id) }));
-  const tree = rel === "tree";
+  const tree = relationsAs === "tree";
   const blockers = openBlockers(tasks);
   const byID = new Map(tasks.map((task) => [task.id, task]));
   const waiting = new Map();
@@ -60,7 +60,7 @@ function rowsOf(tasks, shown, { order, rel }) {
       shown,
       blockers,
       tree,
-      byNumber: (a, b) => byNumber(byID.get(a), byID.get(b)),
+      byIdNumber: (a, b) => byNumber(byID.get(a), byID.get(b)),
     });
     const place = new Map(arranged.map(({ id }, at) => [id, at]));
     const placeOf = (id) => place.get(id) ?? arranged.length;
@@ -77,7 +77,7 @@ function rowsOf(tasks, shown, { order, rel }) {
         waitsFor: waitsChip(others.map(numberOf)),
         waiting: tree ? null : waitingChip(waiting.get(id)),
         // The pointer highlights relations in the marks only.
-        blockers: tree ? null : blockers.get(id).join(" ") || null,
+        highlightIds: tree ? null : blockers.get(id).join(" ") || null,
       };
     });
   };
