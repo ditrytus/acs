@@ -113,3 +113,9 @@ Feature: A status with instance new gets a fresh session on every entry
     When the session runs a command
     Then the command works
     And it prints no version notice
+
+  Scenario: a hook with no board in its environment and no record of its session does nothing
+    Given a session that no board has recorded
+    When the session's hook runs with no board in its environment
+    Then the hook ends without an error
+    And no board gets an event

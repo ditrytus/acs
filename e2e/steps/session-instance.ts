@@ -310,3 +310,22 @@ Then('the command works', async ({ world }) => {
 Then('it prints no version notice', async ({ world }) => {
   expect(JSON.parse(world.noted.get('outcome')!).stderr).not.toMatch(versionNotice);
 });
+
+Given('a session that no board has recorded', async ({ world }) => {
+  world.noted.set('session', 'session-nobody');
+  world.noted.set('seq', String(await world.project.lastSequence()));
+});
+
+When("the session's hook runs with no board in its environment", async ({ world }) => {
+  world.noted.set('outcome', JSON.stringify(await world.project.hookWithNoBoard(world.noted.get('session')!)));
+});
+
+Then('the hook ends without an error', async ({ world }) => {
+  const outcome = JSON.parse(world.noted.get('outcome')!);
+  expect(outcome.code, outcome.stderr).toBe(0);
+  expect(outcome.stderr).toBe('');
+});
+
+Then('no board gets an event', async ({ world }) => {
+  expect(await world.project.lastSequence()).toBe(Number(world.noted.get('seq')));
+});
