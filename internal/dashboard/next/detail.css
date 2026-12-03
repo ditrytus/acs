@@ -80,3 +80,22 @@ body.detail-open .d-resize { display: block; }
 .facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 3px 12px; margin: 0; font-size: 12.5px; }
 .facts dt { color: var(--muted); }
 .facts dd { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; overflow-wrap: anywhere; font: 12px var(--mono); }
+
+.d-empty { margin-top: 14px; }
+.note { margin: 10px 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; }
+.note .nh { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; font-size: 12.5px; }
+.n-when { margin-left: auto; color: var(--muted); font-size: 12px; }
+.n-asks { margin-top: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink2); font-size: 12px; }
+.note .n-text.clip { max-height: 190px; overflow: hidden; }
+.n-more { padding: 3px 8px; border: 0; border-radius: 6px; background: var(--sunken); color: var(--active); font-size: 12px; }
+.n-why { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); font-size: 12.5px; }
+
+.hbar { display: flex; align-items: center; gap: 6px; margin: 12px 0 2px; color: var(--ink2); font-size: 12.5px; cursor: pointer; }
+.hbar input { margin: 0; }
+.hday { margin: 12px 0 3px; color: var(--muted); font-size: 11px; font-weight: 650; }
+.hrow { display: grid; grid-template-columns: 40px 84px minmax(0, 1fr); align-items: baseline; gap: 8px; padding: 3px 0; border-top: 1px solid var(--line); font-size: 12.5px; }
+.hrow .ht { color: var(--muted); }
+.hrow .ha { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink2); font-weight: 550; }
+.hrow .hs { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hrow .hs a { color: var(--active); }
+.hrow[data-type="session"], .hrow[data-type="check"], .hrow[data-type="action"] { color: var(--muted); }

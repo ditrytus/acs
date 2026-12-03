@@ -83,21 +83,22 @@ export class NotesHistoryPage {
     await this.note.getByRole('button', { name: label }).click();
   }
 
-  // lastLineTop is where the end of the text of the long note is in the window.
-  private async lastLineTop(): Promise<number> {
+  // endOfNote is where the end of the text of the long note is in the window.
+  private async endOfNote(): Promise<number> {
     return this.note.locator('.n-text').evaluate((text) => Math.round(text.getBoundingClientRect().bottom));
   }
 
   async scrollToEndOfNote(lastLine: string): Promise<void> {
     await this.expectWhole(lastLine);
     await this.note.locator('.n-text').evaluate((text) => text.scrollIntoView({ block: 'end' }));
-    this.lastLineAt = await this.lastLineTop();
+    this.lastLineAt = await this.endOfNote();
   }
 
   async expectSamePlace(lastLine: string): Promise<void> {
     await this.detail.waitDrawn();
     await this.expectWhole(lastLine);
-    expect(await this.lastLineTop()).toBe(this.lastLineAt);
+    // A scroll can land a part of a pixel off.
+    expect(Math.abs((await this.endOfNote()) - this.lastLineAt)).toBeLessThanOrEqual(1);
   }
 
   async turnOn(label: string): Promise<void> {

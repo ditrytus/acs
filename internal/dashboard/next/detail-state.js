@@ -17,8 +17,8 @@ export function readAddress(hash) {
 export const writeAddress = ({ task, tab }) => (task ? `#${new URLSearchParams({ task, tab })}` : "");
 
 // createMemory keeps in storage, by the rules of [createStore], the width that
-// the human chose for the detail and the tasks whose text for agents the human
-// opened.
+// the human chose for the detail, the tasks whose text for agents the human
+// opened, and whether the History tab shows all events.
 export function createMemory(storage) {
   const store = createStore(storage, KEY);
   const write = (changes) => store.write({ ...store.read(), ...changes });
@@ -30,6 +30,8 @@ export function createMemory(storage) {
     // width returns the chosen width in pixels, or 0 for the default.
     width: () => Number(store.read().width) || 0,
     setWidth: (width) => write({ width }),
+    allEvents: () => Boolean(store.read().allEvents),
+    setAllEvents: (allEvents) => write({ allEvents }),
     agentsOpen: (task) => opened().includes(task),
     setAgentsOpen: (task, open) => {
       const others = opened().filter((id) => id !== task);
@@ -56,4 +58,19 @@ export function factsOf(task) {
     ids("finishes after", task.after),
     ids("waited for by", task.blocks, task.awaited_by),
   ].filter((f) => (f.tasks ? f.tasks.length : f.value != null && f.value !== ""));
+}
+
+// The events that the History tab shows only on request.
+const NOISE = /^(session|check|action)\./;
+
+// historyOf returns the events of history, the answer of `GET /api/tasks/{id}`
+// that is oldest first, newest first. Without all it leaves out the events of
+// sessions, checks and actions.
+export const historyOf = (history, all) => (history || []).filter((e) => all || !NOISE.test(e.type)).reverse();
+
+// reading returns what a tab says while it has no answer for the open task,
+// or "" when it has one.
+export function reading(full, failed) {
+  if (full) return "";
+  return failed ? "The page could not read the task. It tries again." : "Reading the task…";
 }

@@ -217,15 +217,46 @@ func onSubject(subject string) string {
 	return fmt.Sprintf("on **%s**", subject)
 }
 
+// describeActor is the actor of e as a summary of [Describe] names it.
+func describeActor(e eventlog.Event) string {
+	if e.Actor == profile.ActorHuman && e.ActorSession != "" {
+		return e.Actor + " (session " + shortSession(e.ActorSession) + ")"
+	}
+	return e.Actor
+}
+
+// describeHead is what a summary of [Describe] starts with: the sequence
+// number, the time and the actor of e.
+func describeHead(e eventlog.Event) string {
+	return fmt.Sprintf("#%d %s %s", e.Seq(), stamp(e.Time), describeActor(e))
+}
+
+// DescribeInTask returns [Describe] without what a list of the events of one
+// task says elsewhere: the sequence number, the time, the actor and the first
+// "on" with the ID of the task.
+func DescribeInTask(e eventlog.Event) string {
+	s, ok := strings.CutPrefix(Describe(e), describeHead(e)+" ")
+	if !ok {
+		// The summary of a queued prompt names its actor later.
+		s = strings.TrimPrefix(s, fmt.Sprintf("#%d %s ", e.Seq(), stamp(e.Time)))
+	}
+	if e.Subject == "" {
+		return s
+	}
+	name := "**" + e.Subject + "**"
+	for _, said := range []string{" on " + name, " " + name} {
+		if cut := strings.Replace(s, said, "", 1); cut != s {
+			return cut
+		}
+	}
+	return s
+}
+
 // describe builds [Describe]'s summary, running each piece of free text
 // through cut before it appends it. [Describe] passes [noCut]; [DescribeWait]
 // passes a [cutter].
 func describe(e eventlog.Event, cut func(string) string) string {
-	actor := e.Actor
-	if actor == profile.ActorHuman && e.ActorSession != "" {
-		actor += " (session " + shortSession(e.ActorSession) + ")"
-	}
-	head := fmt.Sprintf("#%d %s %s", e.Seq(), stamp(e.Time), actor)
+	head := describeHead(e)
 	switch e.ShortType() {
 	case TypeProjectCreated:
 		var d ProjectCreated
@@ -440,7 +471,7 @@ func describe(e eventlog.Event, cut func(string) string) string {
 	case TypeSessionPromptQueued:
 		var d SessionPromptQueued
 		_ = e.DecodeData(&d)
-		s := fmt.Sprintf("#%d %s a prompt was queued for %s %s", e.Seq(), stamp(e.Time), actor, onSubject(e.Subject))
+		s := fmt.Sprintf("#%d %s a prompt was queued for %s %s", e.Seq(), stamp(e.Time), describeActor(e), onSubject(e.Subject))
 		if d.Text != "" {
 			s += ": " + cut(cell(d.Text))
 		}

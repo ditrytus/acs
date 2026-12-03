@@ -2,7 +2,7 @@
 // address and in the browser, and which facts of a task it lists
 // (next/detail-state.js). See TestNextDetail, which shells out to it.
 import assert from "node:assert/strict";
-import { createMemory, factsOf, readAddress, writeAddress } from "./next/detail-state.js";
+import { createMemory, factsOf, historyOf, readAddress, writeAddress } from "./next/detail-state.js";
 
 // The address names the open task and its tab, in the form of the links that
 // the server puts in a body.
@@ -27,6 +27,17 @@ assert.equal(createMemory(storage).agentsOpen("T-1"), false);
 assert.equal(createMemory(storage).agentsOpen("T-2"), true);
 memory.setWidth(0);
 assert.equal(memory.width(), 0);
+assert.equal(memory.allEvents(), false);
+memory.setAllEvents(true);
+assert.equal(createMemory(storage).allEvents(), true);
+
+// The History tab shows the newest first, and the events of sessions, checks
+// and actions only on request.
+const events = ["task.created", "session.started", "check.ran", "action.ran", "task.labeled"].map((type) => ({ type }));
+const types = (all) => historyOf(events, all).map((e) => e.type);
+assert.deepEqual(types(false), ["task.labeled", "task.created"]);
+assert.deepEqual(types(true), ["task.labeled", "action.ran", "check.ran", "session.started", "task.created"]);
+assert.deepEqual(historyOf(undefined, true), []);
 
 // A browser that refuses its storage: the choices live as long as the page.
 const refuse = () => {
