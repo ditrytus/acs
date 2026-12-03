@@ -285,3 +285,28 @@ Then("the task's history has no new note", async ({ world }) => {
 Then('the command is refused', async ({ world }) => {
   expect(JSON.parse(world.noted.get('outcome')!).code).not.toBe(0);
 });
+
+const versionNotice = /Read the entries added to docs\/changelog\/ since /;
+
+Given('the binary is newer than the one the session started with', async ({ world }) => {
+  // The newer binary, run with ACS_AGENT and ACS_PROMPT_FILE, gives the notice
+  // on this project. So the silence of the restored session does not come from
+  // a project that already adopted this version.
+  const promptFile = join(world.project.dir, 'developer-prompt.md');
+  const { stderr } = await world.project.nextAcsInSession('developer', promptFile, 'list');
+  expect(stderr).toMatch(versionNotice);
+});
+
+When('the session runs a command', async ({ world }) => {
+  world.noted.set('outcome', JSON.stringify(await world.project.nextAcsRestored('developer', world.current, 'list')));
+});
+
+Then('the command works', async ({ world }) => {
+  const outcome = JSON.parse(world.noted.get('outcome')!);
+  expect(outcome.code, outcome.stderr).toBe(0);
+  expect(outcome.stdout).toContain(world.current);
+});
+
+Then('it prints no version notice', async ({ world }) => {
+  expect(JSON.parse(world.noted.get('outcome')!).stderr).not.toMatch(versionNotice);
+});

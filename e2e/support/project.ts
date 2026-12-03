@@ -260,11 +260,20 @@ export class Project {
   // directory that holds a copy of acs.yaml and no log, as a task worktree
   // does.
   async acsRestored(agent: string, task: string, ...args: string[]): Promise<CliOutcome> {
+    return this.runRestored(acsBinary, agent, task, args);
+  }
+
+  // nextAcsRestored is acsRestored with the newer binary.
+  async nextAcsRestored(agent: string, task: string, ...args: string[]): Promise<CliOutcome> {
+    return this.runRestored(nextAcsBinary, agent, task, args);
+  }
+
+  private async runRestored(binary: string, agent: string, task: string, args: string[]): Promise<CliOutcome> {
     const worktree = await mkdtemp(join(tmpdir(), 'acs-e2e-worktree-'));
     this.directories.push(worktree);
     await cp(join(this.dir, 'acs.yaml'), join(worktree, 'acs.yaml'));
     const env = { ...this.env(), CLAUDECODE: '1', CLAUDE_CODE_SESSION_ID: this.sessionId(agent, task) };
-    return outcomeOf(execFileAsync(acsBinary, args, { env, cwd: worktree }));
+    return outcomeOf(execFileAsync(binary, args, { env, cwd: worktree }));
   }
 
   // makeSendBackCloseSessions makes the send-back of the sessions workflow
