@@ -16,8 +16,7 @@ empty, is never taken as the human: a command that needs the actor
 refuses it, `acs list` shows no transitions, and `acs show` shows the
 refusal in their place. A command that loads no board, such as `acs version`,
 `acs init` or `acs check FILE`, does not read the index.
-`acs prompt --diff` and `--ack` still need `ACS_AGENT` and
-`ACS_PROMPT_FILE`.
+`acs prompt --diff` and `--ack` still need `ACS_PROMPT_FILE`.
 
 `-C` with no directory after it, or an empty one (`-C ""`), exits 2 with
 `acs: -C needs a directory`, without reading `ACS_BOARD` or opening any
@@ -294,8 +293,9 @@ only a human uses `--force`.
 
 `acs prompt --diff` and `acs prompt --ack` act on the calling session's own
 prompt, from its `ACS_AGENT`, `ACS_TASK`, `ACS_PROMPT_HASH` and
-`ACS_PROMPT_FILE` environment — the ones `acs spawn` and `agent.spawn` set;
-neither takes `--role`, `--status` or `--task`, or any argument. `--diff` prints a
+`ACS_PROMPT_FILE` environment — the ones `acs spawn` and `agent.spawn` set.
+When `ACS_AGENT` or `ACS_TASK` is not set, they come from the harness
+session's record. The file and the hash have no record. Neither takes `--role`, `--status` or `--task`, or any argument. `--diff` prints a
 unified diff, grouped by the composition's own named parts, between the
 session's own reference and the prompt composed now; empty, it says so
 instead. `--ack` records that the session has read the change: a

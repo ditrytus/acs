@@ -84,11 +84,12 @@ record; ACS_AGENT is not set in the environment)`.
 Every other command finds the board in the same way, so a restored
 session needs no `ACS_*` variable, except for five things:
 
-- `acs prompt --diff` and `--ack` need `ACS_AGENT` and `ACS_PROMPT_FILE`.
-  A task agent's session also needs `ACS_TASK`: without it, they use the
-  prompt of a project session.
+- `acs prompt --diff` and `--ack` need `ACS_PROMPT_FILE`, which the
+  record does not hold. Without it, they refuse: `this session has no
+  recorded prompt`.
 - The [stale-prompt notice](prompt-composition.md#stale-prompts) needs
-  `ACS_PROMPT_HASH`, `ACS_AGENT` and `ACS_TASK`.
+  `ACS_PROMPT_HASH`, which the record does not hold. Without it, there is
+  no notice.
 - The [version notice](running-a-project.md#adoption) needs `ACS_AGENT` and
   `ACS_PROMPT_FILE`.
 - A coordinator's spawn places the new session next to the coordinator's

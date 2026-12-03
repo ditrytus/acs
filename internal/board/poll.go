@@ -227,9 +227,9 @@ func (p *Project) runProbes(jobs []pollJob) <-chan probeReport {
 }
 
 // runProbe runs the probe of the trigger named on: `sh PATH`, in the project
-// root, with a time limit of [defaultProbeTimeout]. Its environment is that
-// of the caller ([callerEnviron]) with taskEnv, the environment of the task
-// as the pass read it ([Project.probeEnvIn]). Exit
+// root, with a time limit of [defaultProbeTimeout]. Its environment is
+// [Project.scriptEnv] of taskEnv, the environment of the task as the pass
+// read it ([Project.probeEnvIn]). Exit
 // 0 means the trigger fired: the first line of stdout is the evidence.
 // Exit 1 means the event did not occur. Each other exit code, or the time
 // limit, is an error. It changes nothing.
@@ -248,7 +248,7 @@ func (p *Project) runProbe(on string, taskEnv []string) (happened bool, evidence
 
 	cmd := exec.CommandContext(ctx, "sh", path)
 	cmd.Dir = p.Root
-	cmd.Env = append(callerEnviron(), taskEnv...)
+	cmd.Env = p.scriptEnv(taskEnv)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.WaitDelay = checkKillDelay
 	cmd.Cancel = func() error {
@@ -299,11 +299,25 @@ func (b *syncBuffer) Bytes() []byte {
 	return b.buf.Bytes()
 }
 
+// scriptEnv returns the environment of a probe, a check or a script action:
+// [callerEnviron], then taskEnv ([Project.probeEnv]). When ACS_AGENT is not
+// set and the process is a harness session with a [SessionRecord],
+// ACS_AGENT is the agent of that record, because the command itself acts as
+// that agent ([DetectIdentity]).
+func (p *Project) scriptEnv(taskEnv []string) []string {
+	env := append(callerEnviron(), taskEnv...)
+	if id, err := DetectIdentity(p, os.Getenv); err == nil && id.FromRecord {
+		env = append(env, "ACS_AGENT="+id.Actor.Name)
+	}
+	return env
+}
+
 // callerEnviron returns the process's own environment, with every variable
 // [probeEnv] sets for a task removed: ACS_STATUS, ACS_STATUS_SINCE, each
-// ACS_LINK_<KIND>, each ACS_LABEL_<NAME> and each ACS_SETTING_<NAME>. runProbe and runCheck build a
-// probe's or a check's environment by appending probeEnv(t) to this, rather
-// than to [os.Environ] directly, so a variable this process happens to
+// ACS_LINK_<KIND>, each ACS_LABEL_<NAME> and each ACS_SETTING_<NAME>. 
+// [Project.scriptEnv] builds the environment of a probe, a check or a script
+// action by appending the task's own variables to this, rather than to
+// [os.Environ] directly, so a variable this process happens to
 // carry from a task of its own — for example its own PR link, when acs
 // runs inside a session that acs itself started — cannot show through as a
 // stray fact of a different task: probeEnv sets ACS_LINK_<KIND> and

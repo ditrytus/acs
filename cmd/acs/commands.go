@@ -657,7 +657,7 @@ func runPrompt(dir string, args []string) error {
 			fmt.Print(out)
 			return nil
 		}
-		a, err := board.DetectActor(p.Profile, os.Getenv)
+		a, _, err := board.DetectActorOrRecord(p, os.Getenv)
 		if err != nil {
 			return err
 		}
