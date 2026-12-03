@@ -649,4 +649,71 @@ export class NextPage extends LivePage {
   async expectFocusAsked(request: { task: string; agent: string }): Promise<void> {
     await expect.poll(() => this.focusAsked).toEqual([request]);
   }
+
+  private control(name: 'Group by' | 'Order by'): Locator {
+    return this.page.getByRole('combobox', { name });
+  }
+
+  async groupBy(property: string): Promise<void> {
+    await this.control('Group by').selectOption({ label: property });
+  }
+
+  async orderBy(order: string): Promise<void> {
+    await this.control('Order by').selectOption({ label: order });
+  }
+
+  async expectArrangement(property: string, order: string): Promise<void> {
+    await expect(this.control('Group by').locator('option:checked')).toHaveText(property);
+    await expect(this.control('Order by').locator('option:checked')).toHaveText(order);
+  }
+
+  private groupHeader(value: string): Locator {
+    return this.list.locator(`[data-group="${value}"]`);
+  }
+
+  async pressGroupHeader(value: string): Promise<void> {
+    await this.groupHeader(value).click();
+  }
+
+  async expectGroupCount(value: string, count: number): Promise<void> {
+    await expect(this.groupHeader(value).locator('.gc')).toHaveText(String(count));
+  }
+
+  async expectGroupFolded(value: string): Promise<void> {
+    await expect(this.groupHeader(value).getByRole('button', { expanded: false })).toBeVisible();
+  }
+
+  // groupOfRow returns the value of the header above the row.
+  private groupOfRow(taskId: string): Promise<string | null> {
+    return this.row(taskId).evaluate((row) => {
+      let above = row.previousElementSibling;
+      while (above && !above.hasAttribute('data-group')) above = above.previousElementSibling;
+      return above?.getAttribute('data-group') ?? null;
+    });
+  }
+
+  async expectUnderGroup(taskId: string, value: string): Promise<void> {
+    await expect(this.row(taskId)).toBeVisible();
+    await expect.poll(() => this.groupOfRow(taskId)).toBe(value);
+  }
+
+  async expectUnderLastGroup(taskId: string): Promise<void> {
+    const headers = this.list.locator('[data-group]');
+    await expect(headers).toHaveCount(2);
+    await this.expectUnderGroup(taskId, (await headers.last().getAttribute('data-group'))!);
+  }
+
+  async expectRowHidden(taskId: string): Promise<void> {
+    await expect(this.row(taskId)).toBeHidden();
+  }
+
+  async expectRowVisible(taskId: string): Promise<void> {
+    await expect(this.row(taskId)).toBeVisible();
+  }
+
+  async expectAbove(upper: string, lower: string): Promise<void> {
+    await expect
+      .poll(async () => (await this.row(upper).boundingBox())!.y - (await this.row(lower).boundingBox())!.y)
+      .toBeLessThan(0);
+  }
 }
