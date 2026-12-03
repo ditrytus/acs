@@ -1,7 +1,5 @@
-import { Given, When, Then, createTaskIn } from '../support/fixtures.ts';
+import { Given, When, Then, createTaskIn, idOf } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
-
-const idOf = (world: World, title: string) => world.tasks.get(title)!;
 
 // An id that no task of a fixture project has.
 const NO_TASK = 'E-999';

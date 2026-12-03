@@ -5,6 +5,7 @@
 
 import { h, render } from "preact";
 import htm from "htm";
+import { Cards } from "./cards.js";
 import { focusWindow, isWeb, openBox, openLink, say, taskPath, windows } from "./actions.js";
 import { createMemory, readAddress, writeAddress } from "./detail-state.js";
 import { taskTab } from "./detail-task.js";
@@ -143,6 +144,7 @@ export function createDetail({ region }) {
         <${Head} task=${task} now=${now} close=${() => show("")} />
         <${Moves} task=${task} />
         <${Links} task=${task} />
+        <${Cards} task=${task} now=${now} />
         <div class="d-tabs" role="tablist">
           ${TABS.map(
             (t) => html`<button key=${t.name} type="button" role="tab" aria-selected=${String(t === current)} onClick=${() => show(task.id, t.name)}>${t.label}</button>`,

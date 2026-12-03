@@ -13,17 +13,17 @@
 .row:hover > .s-act, .row[data-selected] > .s-act { display: flex; }
 .row[data-selected] > .s-act { background: linear-gradient(90deg, transparent, var(--sel) 30px); }
 
-.s-act button, .act-box button, .act-menu button { font: inherit; cursor: pointer; }
-.act-box button:disabled, .act-menu button:disabled { cursor: default; opacity: .5; }
+.s-act button, .act-box button, .act-menu button, .ncard button { font: inherit; cursor: pointer; }
+.act-box button:disabled, .act-menu button:disabled, .ncard button:disabled { cursor: default; opacity: .5; }
 
 /* A move changes the task; a way out only goes somewhere: they do not look alike. */
 .mv { border: 1px solid transparent; background: var(--active-bg); color: var(--active); border-radius: 6px; padding: 3px 10px; white-space: nowrap; }
-.s-act .mv, .d-moves .mv { font-size: 12px; font-weight: 600; }
+.s-act .mv, .d-moves .mv, .ncard .mv { font-size: 12px; font-weight: 600; }
 .mv:hover { border-color: var(--active); }
 .s-act .mv.ghost, .d-moves .mv.ghost { background: var(--surface); border: 1px dashed var(--line2); color: var(--ink2); font-weight: 500; }
 .s-act .mv.ghost:hover, .d-moves .mv.ghost:hover { border-color: var(--ink2); border-style: solid; }
-.s-act .nav, .d-links .nav, .srow .nav { border: 0; background: none; color: var(--ink2); padding: 3px 4px; font-size: 12px; white-space: nowrap; text-decoration: none; border-radius: 4px; }
-.s-act .nav:hover, .d-links .nav:hover:not(:disabled), .srow .nav:hover { color: var(--ink); text-decoration: underline; }
+.s-act .nav, .d-links .nav, .srow .nav, .ncard .nav { border: 0; background: none; color: var(--ink2); padding: 3px 4px; font-size: 12px; white-space: nowrap; text-decoration: none; border-radius: 4px; }
+.s-act .nav:hover, .d-links .nav:hover:not(:disabled), .srow .nav:hover, .ncard .nav:hover { color: var(--ink); text-decoration: underline; }
 .vsep { width: 1px; height: 18px; background: var(--line2); margin: 0 3px; flex: none; }
 
 .act-box, .act-menu { position: fixed; background: var(--surface); border: 1px solid var(--line2); box-shadow: var(--shadow); }
@@ -31,14 +31,14 @@
 .act-box .ph { display: flex; gap: 8px; align-items: baseline; margin-bottom: 8px; }
 .act-box .ph b { color: var(--active); }
 .act-box .ph span { color: var(--muted); font: 12px var(--mono); }
-.act-box textarea { display: block; width: 100%; height: 96px; min-height: 60px; resize: vertical; border: 1px solid var(--line2); border-radius: 7px; padding: 8px 10px; background: var(--surface); color: var(--ink); font: 13px/1.45 var(--sans); outline: 0; }
-.act-box textarea:focus { border-color: var(--active); box-shadow: 0 0 0 3px var(--active-bg); }
-.act-box .pe { margin-top: 8px; color: var(--needs); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 120px; overflow: auto; }
-.act-box .pf { display: flex; gap: 6px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
-.act-box .hint { flex: 1; color: var(--muted); font-size: 11.5px; min-width: 120px; }
-.act-box .mini { border: 1px solid var(--line2); background: var(--surface); color: var(--ink); border-radius: 6px; padding: 3px 10px; font-size: 12px; }
-.act-box .mini.pri { background: var(--active); border-color: var(--active); color: #fff; }
-@media (prefers-color-scheme: dark) { .act-box .mini.pri { color: #10182c; } }
+.act-box textarea, .ncard textarea { display: block; width: 100%; height: 96px; min-height: 60px; resize: vertical; border: 1px solid var(--line2); border-radius: 7px; padding: 8px 10px; background: var(--surface); color: var(--ink); font: 13px/1.45 var(--sans); outline: 0; }
+.act-box textarea:focus, .ncard textarea:focus { border-color: var(--active); box-shadow: 0 0 0 3px var(--active-bg); }
+.act-box .pe, .ncard .pe { margin-top: 8px; color: var(--needs); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 120px; overflow: auto; }
+.act-box .pf, .ncard .pf { display: flex; gap: 6px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
+.act-box .hint, .ncard .hint { flex: 1; color: var(--muted); font-size: 11.5px; min-width: 120px; }
+.act-box .mini, .ncard .mini { border: 1px solid var(--line2); background: var(--surface); color: var(--ink); border-radius: 6px; padding: 3px 10px; font-size: 12px; }
+.act-box .mini.pri, .ncard .mini.pri, .ncard .mv.pri { background: var(--active); border-color: var(--active); color: #fff; }
+@media (prefers-color-scheme: dark) { .act-box .mini.pri, .ncard .mini.pri, .ncard .mv.pri { color: #10182c; } }
 
 .act-menu { z-index: 50; border-radius: 8px; padding: 4px; min-width: 180px; max-height: calc(100vh - 16px); overflow: auto; }
 .act-menu button { display: flex; width: 100%; gap: 8px; text-align: left; border: 0; background: none; color: var(--ink); padding: 5px 9px; border-radius: 5px; }

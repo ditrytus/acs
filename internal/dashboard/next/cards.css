@@ -1,0 +1,9 @@
+/* The cards of the detail: what waits for the human. The looks of a box, its
+   buttons and its refusal are those of actions.css. */
+
+.d-needs { display: flex; flex-direction: column; gap: 10px; padding-top: 6px; margin-bottom: 4px; }
+.ncard { padding: 10px 12px; border: 1px solid var(--needs-line); border-left: 3px solid var(--needs); border-radius: 8px; background: var(--needs-bg); }
+.ncard .nh { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; font-size: 12.5px; }
+.ncard .md.clip { max-height: 190px; overflow-y: auto; }
+.ncard textarea { height: 132px; margin-top: 8px; }
+.ncard textarea.short { height: 64px; }

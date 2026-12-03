@@ -1,8 +1,6 @@
 import { expect } from '@playwright/test';
-import { Given, When, Then, createTaskIn } from '../support/fixtures.ts';
+import { Given, When, Then, createTaskIn, idOf } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
-
-const idOf = (world: World, title: string) => world.tasks.get(title)!;
 
 // The fixture's send-back goes from review back to in-development, and the
 // server makes a note mandatory for every move backward, so there is nothing

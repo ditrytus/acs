@@ -58,11 +58,13 @@ const sending = new Set();
 
 const taskOf = (id) => tasks().find((t) => t.id === id);
 
-async function post(path, body) {
+// post sends body to path of the API. The error of a refusal has the server's
+// message, and its property answer has the whole body of the reply.
+export async function post(path, body) {
   const res = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   if (res.ok) return;
   const answer = await res.json().catch(() => ({}));
-  throw new Error(answer.error || `${path}: ${res.status}`);
+  throw Object.assign(new Error(answer.error || `${path}: ${res.status}`), { answer });
 }
 
 // say shows text on the page for a time, or with "" takes it away.
@@ -128,8 +130,9 @@ function closeBox() {
   draw();
 }
 
-// A note alone needs its text; a move needs it when the server says so.
-const needsText = (b) => !b.move || b.move.note_mandatory;
+// needsText says whether the box b needs a text: a note alone does, and a move
+// does when the server says so.
+export const needsText = (b) => !b.move || b.move.note_mandatory;
 
 async function send() {
   const sent = box;
