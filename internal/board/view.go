@@ -395,19 +395,61 @@ type hookSession struct {
 }
 
 // hookFold keeps one [hookSession] per agent and session ID, in the order
-// each session first appears, and updates them one hook event at a time. The
-// zero value is an empty fold. [State] keeps one for each task and one for the
-// project, so that a caller that needs only what the hooks last reported does
-// not walk the events again.
+// each session first appears, and one [sessionTail] per agent and actor
+// session, and updates them one event at a time. The zero value is an empty
+// fold. [State] keeps one for each task and one for the project, so that a
+// caller that needs only this state does not walk the events again.
 type hookFold struct {
 	order []hookKey
 	byKey map[hookKey]*hookSession
+
+	// tails is keyed by the actor and the actor session of an event, because an
+	// event that no hook wrote names no session in its data.
+	tails map[hookKey]sessionTail
+}
+
+// sessionTail is what the latest events of one session left behind.
+type sessionTail struct {
+	// openTurn is the turn ID of the latest session.turn-started or
+	// session.prompt-queued event, empty after a later session.stopped or
+	// session.ended.
+	openTurn string
+
+	// waitingSince is the time of the latest event of the session when that
+	// event is a session.waiting, and zero when it is not.
+	waitingSince time.Time
+}
+
+// applyTail folds e, of any type, into the tail of its session.
+func (f *hookFold) applyTail(e eventlog.Event) {
+	if e.ActorSession == "" {
+		return
+	}
+	k := hookKey{e.Actor, e.ActorSession}
+	tail := f.tails[k]
+	tail.waitingSince = time.Time{}
+	switch e.ShortType() {
+	case TypeSessionTurnStarted, TypeSessionPromptQueued:
+		var d SessionTurnStarted
+		_ = e.DecodeData(&d)
+		tail.openTurn = d.TurnID
+	case TypeSessionStopped, TypeSessionEnded:
+		tail.openTurn = ""
+	case TypeSessionWaiting:
+		tail.waitingSince = e.Time
+	}
+	if f.tails == nil {
+		f.tails = map[hookKey]sessionTail{}
+	}
+	f.tails[k] = tail
 }
 
 type hookKey struct{ agent, id string }
 
-// apply folds e into f. It ignores every event that is not a hook event.
+// apply folds e into f. Only the tail of a session changes at an event that is
+// not a hook event.
 func (f *hookFold) apply(e eventlog.Event) {
+	f.applyTail(e)
 	var (
 		id, state, message string
 		waits              string

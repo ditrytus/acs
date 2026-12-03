@@ -719,7 +719,7 @@ type Task struct {
 	Assumptions []*Assumption
 	Events      []eventlog.Event
 
-	// hooks is what the hook events of the task's sessions last reported.
+	// hooks is the hook state of the task's sessions.
 	hooks hookFold
 }
 
@@ -1381,7 +1381,8 @@ func (s *State) apply(e eventlog.Event) error {
 		t.WaitingWords, t.WaitingSession = d.Waits(), e.ActorSession
 		t.Events = append(t.Events, e)
 	}
-	// hookFold.apply ignores every event that is not a hook event.
+	// Every event goes to hookFold.apply: an event of a session ends that
+	// session's wait in its tail.
 	if e.Subject == "" {
 		s.projectHooks.apply(e)
 	} else if t, ok := s.Tasks[e.Subject]; ok {
