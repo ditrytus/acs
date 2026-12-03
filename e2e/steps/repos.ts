@@ -377,11 +377,6 @@ Then('the remote-tracking branch of {string} still exists, and the start\'s even
   expect(summaries.join('\n')).toContain(`kept origin/${world.noted.get(`branch of ${title}`)!} (${world.tasks.get(kept)!} is in in-review)`);
 });
 
-When('the human moves {string} to done', async ({ world }, title: string) => {
-  world.current = world.tasks.get(title)!;
-  await world.project.acs('move', world.current, 'done');
-});
-
 Then('its worktree is gone and its branch is gone from the repository', async ({ world }) => {
   expect(await exists(join(world.noted.get('worktrees')!, world.current))).toBe(false);
   expect(await git(world.noted.get('repository')!, 'branch', '--list', world.noted.get(`branch of ${world.current}`)!)).toBe('');

@@ -1,6 +1,7 @@
 import { h, render } from "preact";
 import htm from "htm";
 import { installActions, RowActions } from "./actions.js";
+import { createArrangement } from "./arrange.js";
 import { createColumn } from "./column.js";
 import { createDetail } from "./detail.js";
 import { createLoader } from "./load.js";
@@ -48,9 +49,27 @@ function Row({ task, now, hidden }) {
   </li>`;
 }
 
-function TaskList({ tasks, now, visible }) {
+function GroupHeader({ value, label, count, folded, fold }) {
+  // A press of the pointer leaves no focus behind, so that Enter then opens the
+  // selected row. A press of a key (detail 0) keeps it.
+  const pressed = (event) => {
+    if (event.detail) document.activeElement?.blur();
+    fold(value);
+  };
+  return html`<li class="grp" data-group=${value} onClick=${pressed}>
+    <button type="button" aria-expanded=${String(!folded)}><span class="caret" aria-hidden="true">${folded ? "▶" : "▼"}</span>${label}<span class="gc">${count}</span></button>
+  </li>`;
+}
+
+// The headers and the rows are siblings with their own keys, so a row that
+// changes its group or its place stays the same element.
+function TaskList({ items, now, fold }) {
   return html`<ul>
-    ${tasks.map((t) => html`<${Row} key=${t.id} task=${t} now=${now} hidden=${!visible.has(t.id)} />`)}
+    ${items.map((item) =>
+      item.task
+        ? html`<${Row} key=${item.task.id} task=${item.task} now=${now} hidden=${item.hidden} />`
+        : html`<${GroupHeader} key=${`group:${item.value}`} ...${item} fold=${fold} />`,
+    )}
   </ul>`;
 }
 
@@ -69,11 +88,16 @@ const column = createColumn({
   onChange: () => draw(),
 });
 
+const arrangement = createArrangement({
+  controls: document.getElementById("arrange"),
+  onChange: () => draw(),
+});
+
 function draw(tasks = shown) {
   shown = tasks;
   const now = Date.now();
-  const visible = column.show(tasks, now);
-  render(html`<${TaskList} tasks=${tasks} now=${now} visible=${visible} />`, list);
+  const items = arrangement.show(tasks, column.show(tasks, now));
+  render(html`<${TaskList} items=${items} now=${now} fold=${arrangement.fold} />`, list);
   detail.show(tasks, now, loaded);
 }
 

@@ -4,7 +4,7 @@
   --needs: #b8480c; --needs-bg: #fdefe3; --needs-line: #f3c8a5;
   --work: #1a7f43; --active: #2c5cc5; --active-bg: #e8eefb; --todo: #5f5c55; --todo-bg: #eceae4;
   --frozen: #6b4fb8; --frozen-bg: #efeafa; --done: #5c7a61; --done-bg: #e9f0ea;
-  --column: 224px; --header: 46px;
+  --column: 224px; --header: 46px; --group-header: 30px;
   --mono: ui-monospace, "SF Mono", Menlo, monospace;
   --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Inter", system-ui, sans-serif;
   color-scheme: light;
@@ -53,8 +53,11 @@ body.left-closed { grid-template-columns: minmax(0, 1fr); }
 .left-closed [data-region="views"] { display: none; }
 
 #main { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; background: var(--surface); }
-#toolbar { display: flex; align-items: center; min-height: 40px; padding: 6px 12px; border-bottom: 1px solid var(--line); flex: none; }
+#toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-height: 40px; padding: 6px 12px; border-bottom: 1px solid var(--line); flex: none; }
 #count { color: var(--muted); font-variant-numeric: tabular-nums; }
+#arrange { margin-left: auto; display: flex; flex-wrap: wrap; gap: 6px 10px; font-size: 12px; color: var(--muted); }
+#arrange label { display: inline-flex; align-items: center; gap: 5px; }
+#arrange select { appearance: none; -webkit-appearance: none; border: 1px solid var(--line2); border-radius: 6px; height: 24px; line-height: 22px; padding: 0 22px 0 8px; font: inherit; color: var(--ink); background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23888' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 7px center; }
 #list { flex: 1; min-height: 0; background: var(--surface); container-type: inline-size; }
 
 /* filters */
@@ -85,6 +88,13 @@ body.left-closed { grid-template-columns: minmax(0, 1fr); }
 .fv .n { min-width: 26px; text-align: right; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 
 ul { list-style: none; margin: 0; padding: 0; }
+
+/* The keys never scroll a row behind the header that stays at the top. */
+.grp ~ .row { scroll-margin-top: var(--group-header); }
+.grp { position: sticky; top: 0; z-index: 2; height: var(--group-header); background: var(--bg); border-bottom: 1px solid var(--line); cursor: pointer; font-size: 12px; }
+.grp button { display: flex; align-items: center; gap: 8px; width: 100%; height: 100%; border: 0; background: none; padding: 0 12px; font-weight: 650; }
+.grp .caret { font-size: 9px; color: var(--muted); width: 10px; }
+.grp .gc { color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
 
 .row { display: grid; grid-template-columns: 92px minmax(0, 1fr) 140px 150px; align-items: center; height: 52px; border-bottom: 1px solid var(--line); padding-left: 3px; border-left: 3px solid transparent; }
 .row:hover { background: var(--hover); }

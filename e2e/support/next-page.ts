@@ -55,19 +55,6 @@ export class NextPage extends LivePage {
     await this.goTo(new URL('next/', url));
   }
 
-  // serveNewestFirst makes each later list of tasks reach the page in the
-  // opposite order. The board itself never changes the order of its tasks.
-  async serveNewestFirst(): Promise<void> {
-    await this.page.route(/\/api\/tasks(\?.*)?$/, async (route) => {
-      const url = new URL(route.request().url());
-      const since = url.searchParams.has('since');
-      url.search = '';
-      const response = await route.fetch({ url: url.toString() });
-      const tasks: unknown[] = (await response.json()).reverse();
-      await route.fulfill({ response, json: since ? { full: true, tasks, gone: [] } : tasks });
-    });
-  }
-
   private get list(): Locator {
     return this.page.locator('[data-region="list"]');
   }
@@ -684,5 +671,80 @@ export class NextPage extends LivePage {
 
   async expectFocusAsked(request: { task: string; agent: string }): Promise<void> {
     await expect.poll(() => this.focusAsked).toEqual([request]);
+  }
+
+  private control(name: 'Group by' | 'Order by'): Locator {
+    return this.page.getByRole('combobox', { name });
+  }
+
+  // choose picks label as a human does: the control has the focus first.
+  private async choose(name: 'Group by' | 'Order by', label: string): Promise<void> {
+    await this.control(name).focus();
+    await this.control(name).selectOption({ label });
+  }
+
+  async groupBy(property: string): Promise<void> {
+    await this.choose('Group by', property);
+  }
+
+  async orderBy(order: string): Promise<void> {
+    await this.choose('Order by', order);
+  }
+
+  async expectArrangement(property: string, order: string): Promise<void> {
+    await expect(this.control('Group by').locator('option:checked')).toHaveText(property);
+    await expect(this.control('Order by').locator('option:checked')).toHaveText(order);
+  }
+
+  private groupHeader(value: string): Locator {
+    return this.list.locator(`[data-group="${value}"]`);
+  }
+
+  async pressGroupHeader(value: string): Promise<void> {
+    await this.groupHeader(value).click();
+  }
+
+  async expectGroupCount(value: string, count: number): Promise<void> {
+    await expect(this.groupHeader(value).locator('.gc')).toHaveText(String(count));
+  }
+
+  async expectGroupFolded(value: string): Promise<void> {
+    await expect(this.groupHeader(value).getByRole('button', { expanded: false })).toBeVisible();
+  }
+
+  // groupOfRow returns the value of the header above the row.
+  private groupOfRow(taskId: string): Promise<string | null> {
+    return this.row(taskId).evaluate((row) => {
+      let above = row.previousElementSibling;
+      while (above && !above.hasAttribute('data-group')) above = above.previousElementSibling;
+      return above?.getAttribute('data-group') ?? null;
+    });
+  }
+
+  async expectUnderGroup(taskId: string, value: string): Promise<void> {
+    await expect(this.row(taskId)).toBeVisible();
+    await expect.poll(() => this.groupOfRow(taskId)).toBe(value);
+  }
+
+  async expectUnderLastGroup(taskId: string): Promise<void> {
+    const headers = this.list.locator('[data-group]');
+    await expect(headers).toHaveCount(2);
+    await this.expectUnderGroup(taskId, (await headers.last().getAttribute('data-group'))!);
+  }
+
+  async expectAbove(upper: string, lower: string): Promise<void> {
+    await expect
+      .poll(async () => (await this.row(upper).boundingBox())!.y - (await this.row(lower).boundingBox())!.y)
+      .toBeLessThan(0);
+  }
+
+  async lowerWindow(): Promise<void> {
+    await this.page.setViewportSize({ width: 1100, height: 260 });
+  }
+
+  async expectSelectedBelowHeader(status: string): Promise<void> {
+    const header = (await this.groupHeader(status).boundingBox())!;
+    const row = (await this.list.locator('[data-task][data-selected]').boundingBox())!;
+    expect(row.y).toBeGreaterThanOrEqual(header.y + header.height - 1);
   }
 }

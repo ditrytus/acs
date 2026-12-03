@@ -283,10 +283,22 @@ function select(row) {
   row?.scrollIntoView({ block: "nearest" });
 }
 
+// step selects the next row that shows after the selected one, or before it
+// when by is negative. A selected row that does not show keeps its place: with
+// no row that way, the nearest one on the other side takes the selection.
 function step(by) {
-  const rows = [...list.querySelectorAll("[data-task]")].filter((row) => row.checkVisibility());
-  const at = rows.indexOf(selected());
-  select(at < 0 ? rows[0] : rows[Math.max(0, Math.min(rows.length - 1, at + by))]);
+  const rows = [...list.querySelectorAll("[data-task]")];
+  const shows = (row) => row.checkVisibility();
+  const current = selected();
+  const at = rows.indexOf(current);
+  if (at < 0) {
+    select(rows.find(shows));
+    return;
+  }
+  const after = rows.slice(at + 1);
+  const before = rows.slice(0, at).reverse();
+  const [ahead, behind] = by > 0 ? [after, before] : [before, after];
+  select(ahead.find(shows) ?? (shows(current) ? current : behind.find(shows)));
 }
 
 function act(button, row) {

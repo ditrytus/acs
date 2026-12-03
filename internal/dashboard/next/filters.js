@@ -64,8 +64,9 @@ function statusPlaces(tasks, workflows) {
 }
 
 // columnView returns the IDs of the tasks that filters keep at the time now,
-// and the blocks of the column. A block counts the tasks that every other block
-// keeps, and lists each value that has such a task or that its filter names.
+// the values of each task (a Map by task ID of Maps by facet) and the blocks of
+// the column. A block counts the tasks that every other block keeps, and lists
+// each value that has such a task or that its filter names.
 export function columnView(tasks, filters, workflows, now) {
   const context = { now, open: new Set(tasks.filter((t) => t.category !== "done").map((t) => t.id)) };
   // Each task with its values, and the facets whose filters hide it.
@@ -96,15 +97,22 @@ export function columnView(tasks, filters, workflows, now) {
     };
   });
 
-  return { shown: new Set(read.filter((r) => !r.hiddenBy.length).map((r) => r.task.id)), blocks };
+  return {
+    shown: new Set(read.filter((r) => !r.hiddenBy.length).map((r) => r.task.id)),
+    values: new Map(read.map((r) => [r.task.id, r.values])),
+    blocks,
+  };
 }
+
+// toggled returns list without item when it holds it, else with it at the end.
+export const toggled = (list, item) => (list.includes(item) ? list.filter((i) => i !== item) : [...list, item]);
 
 // toggle ticks or unticks value. A facet where values were only unticked stays
 // a list of values to hide, so that a value that appears later shows.
 export function toggle(filters, facet, value) {
   const filter = filters[facet] || { not: [] };
   const list = named(filter);
-  const next = list.includes(value) ? list.filter((v) => v !== value) : [...list, value];
+  const next = toggled(list, value);
   if (Array.isArray(filter)) return { ...filters, [facet]: next };
   return next.length ? { ...filters, [facet]: { not: next } } : all(filters, facet);
 }

@@ -20,14 +20,6 @@ Feature: the new dashboard page, beside the old one
     And the rows that were there are the same elements as before
     And nothing was redrawn outside the row of "Renamed"
 
-  Scenario: a row stays with its task when the order changes
-    Given a task "First" in new
-    And the new dashboard is open
-    When the server starts to list the tasks newest first
-    And the human creates a task "Late" in new
-    Then the list shows "Late"
-    And the rows that were there are the same elements as before
-
   Scenario: the new page catches up after a lost connection
     Given a task "First" in new
     And the new dashboard is open

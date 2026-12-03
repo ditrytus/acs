@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect } from '@playwright/test';
-import { Given, When, Then, createTaskIn } from '../support/fixtures.ts';
+import { Given, When, Then, createTaskIn, statusOf } from '../support/fixtures.ts';
 
 When('the human creates a task {string}', async ({ world }, title: string) => {
   world.remember(title, await world.project.createTask(title));
@@ -13,6 +13,11 @@ When('the human creates a task {string} of type {word}', async ({ world }, title
 
 When('the human creates a task {string} in {word}', async ({ world }, title: string, status: string) => {
   await createTaskIn(world, title, status);
+});
+
+When('the human moves {string} to {word}', async ({ world }, title: string, word: string) => {
+  world.current = world.tasks.get(title)!;
+  await world.project.acs('move', world.current, statusOf(word));
 });
 
 When('the human releases the task to new with the CLI', async ({ world }) => {
