@@ -548,6 +548,83 @@ export class NextPage extends LivePage {
     });
   }
 
+  // serveFocusableRoles does as [serveFocusableSessions] for the sessions of
+  // the project's roles.
+  async serveFocusableRoles(): Promise<void> {
+    await this.page.route(/\/api\/project$/, async (route) => {
+      const response = await route.fetch();
+      const answer = await response.json();
+      for (const session of answer.sessions ?? []) Object.assign(session, { can_focus: true, ref: 'window' });
+      await route.fulfill({ response, json: answer });
+    });
+    await this.serveFocusableSessions();
+  }
+
+  private get roles(): Locator {
+    return this.page.locator('#roles');
+  }
+
+  // A role of the header or of the list of the hidden ones.
+  private role(name: string): Locator {
+    return this.roles.locator(`[data-role="${name}"]`);
+  }
+
+  private moreRoles(label: string): Locator {
+    return this.roles.getByRole('button', { name: label });
+  }
+
+  async expectRoleHasMark(name: string): Promise<void> {
+    await expect(this.role(name)).toHaveText(name);
+    await expect(this.role(name).locator('.mk')).toBeVisible();
+  }
+
+  async expectRoleMark(name: string, kind: string): Promise<void> {
+    await expect(this.role(name).locator(`.mk.${kind}`)).toBeVisible();
+  }
+
+  async expectRoleMarkRead(name: string, said: string): Promise<void> {
+    await this.expectMarksRead(this.role(name).locator('.mk'), said);
+  }
+
+  async expectFolded(shown: number, label: string): Promise<void> {
+    await expect(this.moreRoles(label)).toBeVisible();
+    await expect(this.roles.locator('[data-role]:visible')).toHaveCount(shown);
+  }
+
+  async expectMoreMark(label: string, kind: string): Promise<void> {
+    await expect(this.moreRoles(label).locator(`.mk.${kind}`)).toBeVisible();
+  }
+
+  async pressMoreRoles(label: string): Promise<void> {
+    await this.moreRoles(label).click();
+  }
+
+  async expectHiddenRoles(count: number): Promise<void> {
+    await expect(this.roles.locator('[popover] [data-role]:visible')).toHaveCount(count);
+  }
+
+  async pressRole(name: string): Promise<void> {
+    await this.role(name).click();
+  }
+
+  async narrow(): Promise<void> {
+    await this.page.setViewportSize({ width: 600, height: 700 });
+  }
+
+  // expectHeaderFits checks that the header keeps its height with the roles in
+  // it, and that the state of the board stays inside the window.
+  async expectHeaderFits(): Promise<void> {
+    await expect(this.roles.locator('[data-role]').first()).toBeVisible();
+    const box = await this.page.evaluate(() => {
+      const top = document.getElementById('top')!;
+      const state = document.getElementById('live-status')!.getBoundingClientRect();
+      return { height: top.clientHeight, overflow: top.scrollHeight - top.clientHeight, right: state.right, width: window.innerWidth };
+    });
+    expect(box.height).toBeLessThanOrEqual(46);
+    expect(box.overflow).toBe(0);
+    expect(box.right).toBeLessThanOrEqual(box.width);
+  }
+
   private actions(taskId: string): Locator {
     return this.row(taskId).locator('.s-act');
   }
@@ -781,7 +858,7 @@ export class NextPage extends LivePage {
     expect(await this.page.evaluate(() => window.timersSet)).toBeLessThan(10);
   }
 
-  async expectFocusAsked(request: { task: string; agent: string }): Promise<void> {
+  async expectFocusAsked(request: { task?: string; agent: string }): Promise<void> {
     await expect.poll(() => this.focusAsked).toEqual([request]);
   }
 
