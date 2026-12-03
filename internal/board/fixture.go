@@ -29,7 +29,8 @@ var ErrLiveBoard = errors.New("a development build refuses to write to a board t
 //
 // [Project.transact] and [Project.transactTimeout] call checkLiveBoard
 // before they take the log's lock, so a read, which never reaches either,
-// is unaffected. The cleanup of stale records that `acs check` does follows
+// is unaffected. [CheckInit] calls it too, before the first file of a
+// project. The cleanup of stale records that `acs check` does follows
 // the same guard ([Project.KeepsStaleRecords]).
 func (p *Project) checkLiveBoard() error {
 	if version.Build == version.Release || p.Config.Fixture || os.Getenv(allowLiveBoardEnv) == "1" {

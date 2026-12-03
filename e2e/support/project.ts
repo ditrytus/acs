@@ -244,7 +244,13 @@ export class Project {
   // acsWithEnv runs acs with the given variables set, as a session whose
   // launcher script exports them does.
   async acsWithEnv(exported: Record<string, string>, ...args: string[]): Promise<CliResult> {
-    return execFileAsync(acsBinary, ['-C', this.dir, ...args], { env: { ...this.env(), ...exported } });
+    return this.acsWithEnvIn(this.dir, exported, ...args);
+  }
+
+  // acsWithEnvIn is acsWithEnv for the project root root, which can be a
+  // directory that holds no project.
+  async acsWithEnvIn(root: string, exported: Record<string, string>, ...args: string[]): Promise<CliResult> {
+    return execFileAsync(acsBinary, ['-C', root, ...args], { env: { ...this.env(), ...exported } });
   }
 
   // indexSessionOf makes the session index name this board for the harness

@@ -45,6 +45,11 @@ required. See
 [The project file, acs.yaml](profile-reference.md#the-project-file-acsyaml)
 for each flag's field.
 
+`acs init` checks `acs.yaml`'s fields, the profile, the actor and the
+guard of a development build before its first write. A refusal for one of
+these leaves the directory as it was. A failure after that point, such as
+a file that cannot be written, removes nothing.
+
 A development build (`acs version`'s second line is `dev`) writes
 `fixture: true` into a fresh `acs.yaml`, unless `--live` is given: see
 [Fixtures and a development

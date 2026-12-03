@@ -613,11 +613,28 @@ func LoadAllowingMissingScripts(path string) (*Profile, error) {
 }
 
 func loadFile(path string, allowMissingScripts bool) (*Profile, error) {
-	data, err := os.ReadFile(path)
+	return loadWith(path, allowMissingScripts, nil)
+}
+
+// An Unwritten is a profile file that is not on disk yet: the path that it is
+// to have and its content.
+type Unwritten struct {
+	Path string
+	Data []byte
+}
+
+// LoadWith is [Load] as it is after file is written. The profile at path can
+// be file, or reach it through extends:. It writes nothing.
+func LoadWith(path string, file Unwritten) (*Profile, error) {
+	return loadWith(path, false, &file)
+}
+
+func loadWith(path string, allowMissingScripts bool, file *Unwritten) (*Profile, error) {
+	data, err := file.read(path)
 	if err != nil {
 		return nil, err
 	}
-	p, err := parse(data, path, allowMissingScripts)
+	p, err := parse(data, path, allowMissingScripts, file)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
@@ -631,7 +648,7 @@ func loadFile(path string, allowMissingScripts bool) (*Profile, error) {
 // An unknown field is an error, so that a typo cannot go through without
 // an error.
 func Parse(data []byte) (*Profile, error) {
-	return parse(data, "", false)
+	return parse(data, "", false, nil)
 }
 
 // parse climbs data's extends chain (see [loadChain]), merges it (see
@@ -639,8 +656,8 @@ func Parse(data []byte) (*Profile, error) {
 // Path to path and records where each entry the merge tracks came from,
 // before it validates, so that a validation rule that resolves a path (a
 // trigger's probe) resolves it against the right level's own directory.
-func parse(data []byte, path string, allowMissingScripts bool) (*Profile, error) {
-	chain, err := loadChain(data, path)
+func parse(data []byte, path string, allowMissingScripts bool, file *Unwritten) (*Profile, error) {
+	chain, err := loadChain(data, path, file)
 	if err != nil {
 		return nil, err
 	}

@@ -1,6 +1,7 @@
 package profile
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -22,8 +23,8 @@ type chainLevel struct {
 // It climbs from child to parent, any depth, and returns the chain
 // root-most ancestor first, the originally requested profile last. A
 // parent that does not resolve, does not read, or does not parse is an
-// error; so is a cycle.
-func loadChain(data []byte, path string) ([]chainLevel, error) {
+// error; so is a cycle. file, if not nil, counts as a file that is there.
+func loadChain(data []byte, path string, file *Unwritten) ([]chainLevel, error) {
 	root, err := unmarshalRoot(data)
 	if err != nil {
 		return nil, err
@@ -42,7 +43,7 @@ func loadChain(data []byte, path string) ([]chainLevel, error) {
 		if name == "" {
 			break
 		}
-		parentPath, err := resolveExtends(dir, name)
+		parentPath, err := resolveExtends(dir, name, file)
 		if err != nil {
 			return nil, fmt.Errorf("extends %q: %w", name, err)
 		}
@@ -54,7 +55,7 @@ func loadChain(data []byte, path string) ([]chainLevel, error) {
 			return nil, fmt.Errorf("extends %q: cycle: %s", name, cycleTrail(chain, parentPath))
 		}
 		visited[abs] = true
-		pdata, err := os.ReadFile(parentPath)
+		pdata, err := file.read(parentPath)
 		if err != nil {
 			return nil, fmt.Errorf("extends %q: %w", name, err)
 		}
@@ -152,13 +153,13 @@ func stringValue(n *yaml.Node, key string) string {
 // findProfileByName looks for name inside base: a directory
 // base/name/profile.yaml, or a single file base/name.yaml. It returns the
 // path and true if either exists, the directory form first.
-func findProfileByName(base, name string) (string, bool) {
+func findProfileByName(base, name string, file *Unwritten) (string, bool) {
 	dirForm := filepath.Join(base, name, "profile.yaml")
-	if _, err := os.Stat(dirForm); err == nil {
+	if _, err := os.Stat(dirForm); err == nil || file.is(dirForm) {
 		return dirForm, true
 	}
 	fileForm := filepath.Join(base, name+".yaml")
-	if _, err := os.Stat(fileForm); err == nil {
+	if _, err := os.Stat(fileForm); err == nil || file.is(fileForm) {
 		return fileForm, true
 	}
 	return "", false
@@ -187,7 +188,7 @@ func profileSearchBases(dir string) ([]string, error) {
 // same way [Resolve] resolves one, against dir. Any other name is a
 // library name, searched with [profileSearchBases]; the first place that
 // has it, in the form [findProfileByName] accepts, wins.
-func resolveExtends(dir, name string) (string, error) {
+func resolveExtends(dir, name string, file *Unwritten) (string, error) {
 	if strings.Contains(name, "/") || strings.HasSuffix(name, ".yaml") {
 		return Resolve(dir, name)
 	}
@@ -197,7 +198,7 @@ func resolveExtends(dir, name string) (string, error) {
 	}
 	tried := make([]string, 0, len(bases))
 	for _, base := range bases {
-		if path, ok := findProfileByName(base, name); ok {
+		if path, ok := findProfileByName(base, name, file); ok {
 			return path, nil
 		}
 		tried = append(tried, filepath.Join(base, name))
@@ -444,4 +445,29 @@ func resolveInDir(dir, ref string) string {
 		return ref
 	}
 	return filepath.Join(dir, ref)
+}
+
+// read returns the content of the file at path, or the content of u when path
+// names u and u is not on disk. u can be nil.
+func (u *Unwritten) read(path string) ([]byte, error) {
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) && u.is(path) {
+		return u.Data, nil
+	}
+	return data, err
+}
+
+// is reports whether path names u, also with another spelling of its
+// directory, such as one through a symlink. u can be nil.
+func (u *Unwritten) is(path string) bool {
+	if u == nil || filepath.Base(path) != filepath.Base(u.Path) {
+		return false
+	}
+	dir, want := filepath.Dir(path), filepath.Dir(u.Path)
+	if dir == want {
+		return true
+	}
+	a, errA := os.Stat(dir)
+	b, errB := os.Stat(want)
+	return errA == nil && errB == nil && os.SameFile(a, b)
 }

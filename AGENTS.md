@@ -38,7 +38,7 @@ These skills do not trigger by themselves. Load them explicitly with the Skill t
 - A profile feature that the engine does not do at this time must stop the operation with `ErrNotImplemented`. Do not skip it.
 - A `BOARD.log` from an earlier version must continue to fold. If the event format must change, add a migration and a test with a log in the earlier format.
 - Only `acs init` and `acs restore` make a log. A checkpoint must continue the previous checkpoint.
-- A development build (`make build`, `go build`, `go run`) refuses to write to a project whose `acs.yaml` does not carry `fixture: true`, unless `ACS_ALLOW_LIVE_BOARD=1` is set; a release build (`make install`) ignores this. `Project.checkLiveBoard` is the one place the guard runs, ahead of `transact`/`transactTimeout`. Every fixture a test makes must set `Fixture: true`, or `board.Init` itself refuses it under `go test`, which is a development build too.
+- A development build (`make build`, `go build`, `go run`) refuses to write to a project whose `acs.yaml` does not carry `fixture: true`, unless `ACS_ALLOW_LIVE_BOARD=1` is set; a release build (`make install`) ignores this. `Project.checkLiveBoard` is the one guard; it runs ahead of `transact`/`transactTimeout`, and in `board.CheckInit`, ahead of the first file of a project. Every fixture a test makes must set `Fixture: true`, or `board.Init` itself refuses it under `go test`, which is a development build too.
 
 ## Comments
 

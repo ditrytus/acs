@@ -54,28 +54,10 @@ func projectFactsProse(workdir, knowledge string) string {
 	return fmt.Sprintf("## Project facts\n\nThe code is in %s.\n\nDesign notes and decisions are in %s.\n", code, notes)
 }
 
-// Bootstrap writes root's own profile.yaml, which extends ref, and
-// agents/coordinator.md, with the project's facts filled in from workdir
-// and knowledge, or left as a [placeholder] that [ScanPlaceholders] later
-// reports. It is `acs init`'s own step from a bare directory to a project
-// that a coordinator can start from.
-//
-// Bootstrap writes nothing, and reports wrote false, if root/profile.yaml
-// already exists: a project with a profile file of its own, which acs init
-// must never overwrite. It writes agents/coordinator.md only if that file,
-// too, does not exist yet, for the same reason.
-//
-// If ref does not resolve, or the profile it names does not validate,
-// Bootstrap removes what it just wrote and returns the error: a human
-// fixing a typo in --profile can simply run acs init again.
-func Bootstrap(root, ref, workdir, knowledge string) (wrote bool, err error) {
-	profilePath := filepath.Join(root, "profile.yaml")
-	if _, err := os.Stat(profilePath); err == nil {
-		return false, nil
-	} else if !errors.Is(err, os.ErrNotExist) {
-		return false, err
-	}
-
+// bootstrapProfile returns the content of a fresh profile.yaml at path that
+// extends ref, after it validates the profile that the content makes. It
+// writes nothing.
+func bootstrapProfile(path, ref string) ([]byte, error) {
 	// agents.coordinator: {} declares the coordinator at this level with no
 	// field of its own, so that [profile.Profile.AgentProse] treats this
 	// file as one of the chain's own levels for it, and resolves
@@ -89,12 +71,62 @@ func Bootstrap(root, ref, workdir, knowledge string) (wrote bool, err error) {
 	}{Extends: ref, Agents: map[string]map[string]string{"coordinator": {}}}
 	body, err := yaml.Marshal(doc)
 	if err != nil {
+		return nil, err
+	}
+	data := append([]byte(projectProfileHeader), body...)
+	if _, err := profile.LoadWith(path, profile.Unwritten{Path: path, Data: data}); err != nil {
+		return nil, fmt.Errorf("extends %q does not resolve: %w", ref, err)
+	}
+	return data, nil
+}
+
+// initProfile returns the profile at path as it is after [Bootstrap] with ref,
+// also when path reaches the profile.yaml that [Bootstrap] is to write.
+func initProfile(root, path, ref string) (*profile.Profile, error) {
+	if ref == "" {
+		return profile.Load(path)
+	}
+	own := filepath.Join(root, "profile.yaml")
+	if _, err := os.Stat(own); !errors.Is(err, os.ErrNotExist) {
+		return profile.Load(path)
+	}
+	data, err := bootstrapProfile(own, ref)
+	if err != nil {
+		return nil, err
+	}
+	return profile.LoadWith(path, profile.Unwritten{Path: own, Data: data})
+}
+
+// Bootstrap writes root's own profile.yaml, which extends ref, and
+// agents/coordinator.md, with the project's facts filled in from workdir
+// and knowledge, or left as a [placeholder] that [ScanPlaceholders] later
+// reports. It is `acs init`'s own step from a bare directory to a project
+// that a coordinator can start from.
+//
+// Bootstrap writes nothing, and reports wrote false, if root/profile.yaml
+// already exists: a project with a profile file of its own, which acs init
+// must never overwrite. It writes agents/coordinator.md only if that file,
+// too, does not exist yet, for the same reason.
+//
+// If ref does not resolve, or the profile it names does not validate,
+// Bootstrap writes nothing and returns the error: a human fixing a typo in
+// --profile can simply run acs init again.
+func Bootstrap(root, ref, workdir, knowledge string) (wrote bool, err error) {
+	profilePath := filepath.Join(root, "profile.yaml")
+	if _, err := os.Stat(profilePath); err == nil {
+		return false, nil
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return false, err
+	}
+
+	data, err := bootstrapProfile(profilePath, ref)
+	if err != nil {
 		return false, err
 	}
 	if err := os.MkdirAll(root, 0o755); err != nil {
 		return false, err
 	}
-	if err := os.WriteFile(profilePath, append([]byte(projectProfileHeader), body...), 0o644); err != nil {
+	if err := os.WriteFile(profilePath, data, 0o644); err != nil {
 		return false, err
 	}
 
@@ -103,26 +135,12 @@ func Bootstrap(root, ref, workdir, knowledge string) (wrote bool, err error) {
 		return false, err
 	}
 	coordPath := filepath.Join(agentsDir, "coordinator.md")
-	wroteCoord := false
 	if _, err := os.Stat(coordPath); errors.Is(err, os.ErrNotExist) {
 		if err := os.WriteFile(coordPath, []byte(projectFactsProse(workdir, knowledge)), 0o644); err != nil {
 			return false, err
 		}
-		wroteCoord = true
 	} else if err != nil {
 		return false, err
-	}
-
-	// ref must resolve, or Bootstrap leaves nothing behind: a human fixing
-	// a typo in --profile must be able to simply run acs init again, not
-	// find its own earlier, broken attempt in the way.
-	if _, err := profile.Load(profilePath); err != nil {
-		_ = os.Remove(profilePath)
-		if wroteCoord {
-			_ = os.Remove(coordPath)
-			_ = os.Remove(agentsDir) // no-op, silently, if agents/ held something else already
-		}
-		return false, fmt.Errorf("extends %q does not resolve: %w", ref, err)
 	}
 	return true, nil
 }

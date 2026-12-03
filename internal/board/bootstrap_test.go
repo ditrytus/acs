@@ -227,3 +227,22 @@ func TestScanPlaceholdersSkipsGeneratedFiles(t *testing.T) {
 
 // verbatim renders a prose file as it is.
 func verbatim(_ string, _ int, text string) (string, error) { return text, nil }
+
+// TestInitKeepsTheHomeShorthandInAcsYaml proves that the check of a
+// configuration does not expand the paths that [Init] writes.
+func TestInitKeepsTheHomeShorthandInAcsYaml(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	cfg := Config{Name: "acme", Prefix: "AC", Profile: libraryProfilePath(t), Checkpoint: CheckpointOff, Fixture: true,
+		Repos: map[string]RepoConfig{"other": {Workdir: "~/code"}}}
+	if _, err := Init(root, cfg, noEnv); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(root, ConfigFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), "workdir: ~/code") {
+		t.Errorf("acs.yaml = %q, want the workdir as it was given", data)
+	}
+}
