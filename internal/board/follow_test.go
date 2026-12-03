@@ -280,6 +280,43 @@ func TestFollowerKeepsItsStateOnAnError(t *testing.T) {
 	}
 }
 
+func TestFollowerSeesAnEditInPlaceAfterAReadThatFoundNoEvent(t *testing.T) {
+	t.Parallel()
+	p := followProject(t)
+	scenarioLog(t, p)
+	f := p.Follow()
+	if _, err := f.Next(); err != nil {
+		t.Fatal(err)
+	}
+	appendRaw(t, p, "\n")
+	if _, err := f.Next(); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(p.Log.Path())
+	if err != nil {
+		t.Fatal(err)
+	}
+	edited := strings.ReplaceAll(string(data), "a note", "A NOTE")
+	if err := os.WriteFile(p.Log.Path(), []byte(edited), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	later := time.Now().Add(time.Minute)
+	if err := os.Chtimes(p.Log.Path(), later, later); err != nil {
+		t.Fatal(err)
+	}
+	got, err := f.Next()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Error("the followed state differs from a fold from the start")
+	}
+}
+
 func logLines(data []byte) []string {
 	lines := strings.SplitAfter(string(data), "\n")
 	return lines[:len(lines)-1]

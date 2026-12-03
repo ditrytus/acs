@@ -47,6 +47,9 @@ func (f *Follower) Next() (*State, error) {
 		}
 		if ok {
 			if len(events) == 0 {
+				// The cursor holds the size and the time of this read, by
+				// which a later edit in place is seen.
+				f.cursor = next
 				return f.state, nil
 			}
 			s, err := f.p.advance(f.state, events)
