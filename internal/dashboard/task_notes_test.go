@@ -113,9 +113,9 @@ func TestTaskDetailNotes(t *testing.T) {
 	}
 }
 
-// Each case is the events of one task after its creation, and the items of
-// its Notes: the kind, the text, the state, the sequence number of the
-// answered question counted among the items, and who withdrew it.
+// Each case is the events that follow on one task of the fixture, and the items
+// that they add to its Notes: the kind, the text, the state, the first line of
+// the question that an answer answers, and who withdrew an assumption.
 func TestTaskNoteViews(t *testing.T) {
 	decision := func(q string) any {
 		return board.TaskAsked{Kind: "decision", From: "in-progress", To: "awaiting-decision", Question: q}

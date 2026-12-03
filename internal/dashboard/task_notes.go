@@ -56,8 +56,9 @@ type answeredQuestionView struct {
 // who gave it; a later answer of the same deferral takes its place.
 func taskNoteViews(t *board.Task, l linker) []taskNoteView {
 	var out []taskNoteView
-	// asked is the index in out of the question of the current wait, -1 with
-	// none, and deferred that of the answer that waits for the return.
+	// asked is the index in out of the question of the current wait, and
+	// deferred the index of the deferred answer of that wait. Each is -1 with
+	// none.
 	asked, deferred := -1, -1
 	var question *answeredQuestionView
 	// given is the text of the deferred answer, which the end of the wait

@@ -237,7 +237,8 @@ func describeHead(e eventlog.Event) string {
 func DescribeInTask(e eventlog.Event) string {
 	s := Describe(e)
 	if rest, ok := strings.CutPrefix(s, describeHead(e)); ok {
-		// The actor of a turn that did not finish has its summary as "'s turn".
+		// The summary of a turn that did not finish starts "developer's turn",
+		// with no space after the actor.
 		s = strings.TrimPrefix(strings.TrimPrefix(rest, "'s"), " ")
 	} else {
 		// The summary of a queued prompt names its actor later.

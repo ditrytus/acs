@@ -10,7 +10,8 @@ import { formatAge } from "./row.js";
 
 const html = htm.bind(h);
 
-// The words of an assumption's state before the note of the one who closed it.
+// The heading of the note that rejected or withdrew an assumption, by the state
+// of the assumption.
 const CLOSED = { rejected: "Rejected", withdrawn: "Withdrawn" };
 
 // Note is one item. opened holds the items that the human opened.

@@ -84,7 +84,8 @@ export class NotesHistoryPage {
     await this.note.getByRole('button', { name: label }).click();
   }
 
-  // endOfNote is where the end of the text of the long note is in the window.
+  // endOfNote returns the vertical position in the window of the end of the
+  // text of the long note.
   private async endOfNote(): Promise<number> {
     return this.note.locator('.n-text').evaluate((text) => Math.round(text.getBoundingClientRect().bottom));
   }
