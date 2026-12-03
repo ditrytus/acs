@@ -44,6 +44,8 @@ export function createArrangement({ controls, onChange }) {
       );
       return listItems(tasks, view, state);
     },
+    state: () => ({ group: state.group, order: state.order }),
+    set,
     // fold folds or opens the group of value.
     fold(value) {
       set({ folded: toggled(state.folded, foldKey(state.group, value)) });

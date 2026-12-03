@@ -51,6 +51,9 @@ const FACETS = [
 const named = (filter) => (Array.isArray(filter) ? filter : filter.not);
 const ticked = (filter, value) => !filter || (Array.isArray(filter) ? filter.includes(value) : !filter.not.includes(value));
 
+// keeps tells whether filters keep a task with these values, a Map by facet.
+export const keeps = (values, filters) => [...values].every(([facet, list]) => list.some((v) => ticked(filters[facet], v)));
+
 // statusPlaces returns the place of each status that a task has: its lowest
 // position in the workflows of the tasks that have it.
 function statusPlaces(tasks, workflows) {
@@ -145,9 +148,12 @@ export function parseObject(text) {
 // does not have the form of a filter.
 export const filtersOf = (value) => Object.fromEntries(Object.entries(isObject(value) ? value : {}).filter(([, f]) => isFilter(f)));
 
-// isColumnKey tells whether the key event hides or shows the column: "[" typed
-// outside a field. A key that is held counts once.
-export function isColumnKey({ key, target, metaKey, ctrlKey, altKey, repeat }) {
-  if (key !== "[" || metaKey || ctrlKey || altKey || repeat) return false;
+// isPageKey tells whether the key event is a key of the page: typed outside a
+// field, with no modifier. A key that is held counts once.
+export function isPageKey({ target, metaKey, ctrlKey, altKey, repeat, isComposing }) {
+  if (metaKey || ctrlKey || altKey || repeat || isComposing) return false;
   return !/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) && !target.isContentEditable;
 }
+
+// isColumnKey tells whether the key event hides or shows the column: "[".
+export const isColumnKey = (event) => event.key === "[" && isPageKey(event);

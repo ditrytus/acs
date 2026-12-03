@@ -893,6 +893,12 @@ export class NextPage extends LivePage {
     await this.nameBox.press('Enter');
   }
 
+  async dropName(name: string, typed: string): Promise<void> {
+    await this.doubleClickView(name);
+    await this.nameBox.fill(typed);
+    await this.nameBox.press('Escape');
+  }
+
   async removeView(name: string): Promise<void> {
     await this.view(name).getByRole('button', { name: `Menu of ${name}` }).click();
     await this.column.getByRole('menuitem', { name: 'Remove' }).click();

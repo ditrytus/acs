@@ -1,18 +1,19 @@
 import { Given, When, Then, createTaskIn } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
 
-const developmentTasks = ['Asked', 'Quiet'];
+const developmentTasks = ['Assumed', 'Quiet'];
 
 async function ask(world: World, title: string): Promise<void> {
   const id = world.tasks.get(title)!;
   await world.project.acsAs('developer', id, 'ask', id, 'Which port?');
 }
 
-// openOnView makes two tasks in development, one with a question, and one task
-// in new, and opens the view name.
+// openOnView makes two tasks in development, one with an assumption, so that it
+// needs the human and stays there, and one task in new, and opens the view name.
 async function openOnView(world: World, name: string): Promise<void> {
   for (const title of developmentTasks) await createTaskIn(world, title, 'in-development');
-  await ask(world, 'Asked');
+  const assumed = world.tasks.get('Assumed')!;
+  await world.project.acsAs('developer', assumed, 'assume', assumed, 'The port stays.');
   await createTaskIn(world, 'Fresh', 'new');
   await world.next.open(await world.dashboardUrl());
   await world.next.waitForBoard();
@@ -71,6 +72,10 @@ When('the human resets the view', async ({ world }) => {
 
 When('the human renames the view {string} to {string}', async ({ world }, name: string, renamed: string) => {
   await world.next.renameView(name, renamed);
+});
+
+When('the human types {string} as the name of the view {string} and presses Escape', async ({ world }, typed: string, name: string) => {
+  await world.next.dropName(name, typed);
 });
 
 When('the human double clicks the name of the view {string}', async ({ world }, name: string) => {

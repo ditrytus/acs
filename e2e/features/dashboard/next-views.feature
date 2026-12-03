@@ -42,6 +42,12 @@ Feature: the saved views of the new dashboard
     When the human renames the view "Mine" to "Review queue"
     Then the left column has the view "Review queue" and no view "Mine"
 
+  Scenario: Escape drops the new name of a view
+    Given the new dashboard is open with a saved view "Mine"
+    When the human types "Other" as the name of the view "Mine" and presses Escape
+    Then the left column has the view "Mine" and no view "Other"
+    And no box for a name is open
+
   Scenario: a view is removed from its menu
     Given the new dashboard is open with a saved view "Mine", which is open
     When the human removes the view "Mine" in its menu

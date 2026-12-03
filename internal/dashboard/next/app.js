@@ -9,6 +9,7 @@ import { createLoader } from "./load.js";
 import { Mark, signOf } from "./marks.js";
 import { needsOf } from "./needs.js";
 import { formatAge, rowView } from "./row.js";
+import { createViews } from "./views.js";
 
 const html = htm.bind(h);
 
@@ -119,12 +120,22 @@ const arrangement = createArrangement({
   onChange: () => draw(),
 });
 
+const views = createViews({
+  title: document.getElementById("view-name"),
+  current: () => ({ filters: column.filters(), ...arrangement.state() }),
+  apply: ({ filters, group, order }) => {
+    arrangement.set({ group, order });
+    column.setFilters(filters);
+  },
+  onChange: () => draw(),
+});
+
 function draw(tasks = shown) {
   shown = tasks;
   const now = Date.now();
   // The filters keep what they had when the answers stopped, so that no row
   // leaves the list while there is no answer.
-  const items = arrangement.show(tasks, column.show(tasks, freshness.asOf(now)));
+  const items = arrangement.show(tasks, column.show(tasks, freshness.asOf(now), views.block));
   const state = freshness.state();
   const lost = state === "lost";
   if (live.dataset.state !== state) live.dataset.state = state;
