@@ -486,8 +486,8 @@ func (p *Project) SourceFiles() []string {
 	return append([]string{filepath.Join(p.Root, ConfigFile)}, p.Profile.Sources()...)
 }
 
-// CheckInit returns the reason for which [Bootstrap] or [Init] would refuse
-// root, for each reason that it can find with no written file: the
+// CheckInit returns the first reason for which [Bootstrap] or [Init] would
+// refuse root, of those that it can find with no written file: the
 // configuration, the profile, the actor and the guard of a development build.
 // It writes nothing. An existing [ConfigFile] takes the place of cfg. ref is
 // the library profile that [Bootstrap] gets, or empty.

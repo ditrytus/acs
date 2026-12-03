@@ -101,8 +101,8 @@ func TestRunInitFromAReleaseBuildNeverSetsFixture(t *testing.T) {
 	}
 }
 
-// TestRunInitThatIsRefusedLeavesTheDirectoryAsItWas calls runInit with each
-// reason for a refusal that needs no written file.
+// TestRunInitThatIsRefusedLeavesTheDirectoryAsItWas calls runInit with
+// refusals that need no written file.
 func TestRunInitThatIsRefusedLeavesTheDirectoryAsItWas(t *testing.T) {
 	abs, err := filepath.Abs("../../examples/personal/profile.yaml")
 	if err != nil {
@@ -177,4 +177,55 @@ func dirNames(t *testing.T, dir string) []string {
 		names = append(names, e.Name())
 	}
 	return names
+}
+
+// TestRunInitWritesTheProfileThatAnExistingProjectReaches calls runInit on a
+// project whose acs.yaml reaches the profile.yaml that is not written yet, by
+// each way to name it.
+func TestRunInitWritesTheProfileThatAnExistingProjectReaches(t *testing.T) {
+	abs, err := filepath.Abs("../../examples/personal/profile.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name    string
+		profile func(root, link string) string
+		child   string
+	}{
+		{name: "a path that is not clean", profile: func(root, _ string) string { return root + "/./profile.yaml" }},
+		{name: "a path through a symlink", profile: func(_, link string) string { return filepath.Join(link, "profile.yaml") }},
+		{name: "a child that extends the path", child: "extends: ./profile.yaml\n"},
+		{name: "a child that extends the name", child: "extends: profile\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			withBuild(t, version.Dev)
+			root := t.TempDir()
+			link := filepath.Join(t.TempDir(), "link")
+			if err := os.Symlink(root, link); err != nil {
+				t.Fatal(err)
+			}
+			ref := "child.yaml"
+			if tt.child != "" {
+				if err := os.WriteFile(filepath.Join(root, ref), []byte(tt.child), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				ref = tt.profile(root, link)
+			}
+			config := "name: t\nprefix: T\ncheckpoint: \"off\"\nfixture: true\nprofile: " + ref + "\n"
+			if err := os.WriteFile(filepath.Join(root, board.ConfigFile), []byte(config), 0o644); err != nil {
+				t.Fatal(err)
+			}
+
+			if _, err := captureStdout(t, func() error {
+				return runInit(root, []string{"--profile", abs})
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := os.Stat(filepath.Join(root, "profile.yaml")); err != nil {
+				t.Error(err)
+			}
+		})
+	}
 }

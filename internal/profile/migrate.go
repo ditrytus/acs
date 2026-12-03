@@ -48,7 +48,7 @@ func Migrate(path string) (MigrateResult, error) {
 	if err != nil {
 		return MigrateResult{}, err
 	}
-	if _, err := parse(data, path, false); err != nil {
+	if _, err := parse(data, path, false, nil); err != nil {
 		return MigrateResult{}, err
 	}
 

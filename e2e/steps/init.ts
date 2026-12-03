@@ -4,6 +4,7 @@ import { expect } from '@playwright/test';
 import { Given, When, Then } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
 import { supportDir } from '../support/paths.ts';
+import { outcomeOf } from '../support/project.ts';
 
 // emptyDir is the directory that the scenario made for its init.
 function emptyDir(world: World): string {
@@ -13,8 +14,8 @@ function emptyDir(world: World): string {
 // init runs acs init with a library profile in the scenario's empty directory,
 // in the shell of the human with the variables of exported added.
 async function init(world: World, exported: Record<string, string> = {}): Promise<void> {
-  const outcome = await world.project.initOutcome(emptyDir(world), exported,
-    '--name', 'fresh', '--prefix', 'F', '--profile', join(supportDir, 'profile.yaml'), '--checkpoint', 'off');
+  const outcome = await outcomeOf(world.project.acsWithEnvIn(emptyDir(world), exported,
+    'init', '--name', 'fresh', '--prefix', 'F', '--profile', join(supportDir, 'profile.yaml'), '--checkpoint', 'off'));
   world.noted.set('outcome', JSON.stringify(outcome));
 }
 

@@ -54,9 +54,10 @@ func projectFactsProse(workdir, knowledge string) string {
 	return fmt.Sprintf("## Project facts\n\nThe code is in %s.\n\nDesign notes and decisions are in %s.\n", code, notes)
 }
 
-// bootstrapProfile returns the content of a fresh root/profile.yaml that
-// extends ref, and the profile that it makes at path. It writes nothing.
-func bootstrapProfile(path, ref string) ([]byte, *profile.Profile, error) {
+// bootstrapProfile returns the content of a fresh profile.yaml at path that
+// extends ref, after it validates the profile that the content makes. It
+// writes nothing.
+func bootstrapProfile(path, ref string) ([]byte, error) {
 	// agents.coordinator: {} declares the coordinator at this level with no
 	// field of its own, so that [profile.Profile.AgentProse] treats this
 	// file as one of the chain's own levels for it, and resolves
@@ -70,26 +71,30 @@ func bootstrapProfile(path, ref string) ([]byte, *profile.Profile, error) {
 	}{Extends: ref, Agents: map[string]map[string]string{"coordinator": {}}}
 	body, err := yaml.Marshal(doc)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	data := append([]byte(projectProfileHeader), body...)
-	prof, err := profile.ParseFile(data, path)
-	if err != nil {
-		return nil, nil, fmt.Errorf("extends %q does not resolve: %w", ref, err)
+	if _, err := profile.LoadWith(path, profile.Unwritten{Path: path, Data: data}); err != nil {
+		return nil, fmt.Errorf("extends %q does not resolve: %w", ref, err)
 	}
-	return data, prof, nil
+	return data, nil
 }
 
-// initProfile returns the profile at path as it is after [Bootstrap] with ref:
-// the one on disk, or the one that [Bootstrap] is to write.
+// initProfile returns the profile at path as it is after [Bootstrap] with ref,
+// also when path reaches the profile.yaml that [Bootstrap] is to write.
 func initProfile(root, path, ref string) (*profile.Profile, error) {
-	if ref != "" && path == filepath.Join(root, "profile.yaml") {
-		if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
-			_, prof, err := bootstrapProfile(path, ref)
-			return prof, err
-		}
+	if ref == "" {
+		return profile.Load(path)
 	}
-	return profile.Load(path)
+	own := filepath.Join(root, "profile.yaml")
+	if _, err := os.Stat(own); !errors.Is(err, os.ErrNotExist) {
+		return profile.Load(path)
+	}
+	data, err := bootstrapProfile(own, ref)
+	if err != nil {
+		return nil, err
+	}
+	return profile.LoadWith(path, profile.Unwritten{Path: own, Data: data})
 }
 
 // Bootstrap writes root's own profile.yaml, which extends ref, and
@@ -114,7 +119,7 @@ func Bootstrap(root, ref, workdir, knowledge string) (wrote bool, err error) {
 		return false, err
 	}
 
-	data, _, err := bootstrapProfile(profilePath, ref)
+	data, err := bootstrapProfile(profilePath, ref)
 	if err != nil {
 		return false, err
 	}
