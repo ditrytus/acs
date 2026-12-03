@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { Given, When, Then, createTaskIn, statusOf } from '../support/fixtures.ts';
+import { Given, When, Then, createTaskIn, developing, statusOf } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
 
 // idsIn returns the tasks of the scenario that are in status, and all those
@@ -142,4 +142,44 @@ Then('the selected row is below the header for {word}', async ({ world }, status
 
 Then('the detail of {string} is open', async ({ world }, title: string) => {
   await world.nextDetail.expectTask(world.tasks.get(title)!);
+});
+
+Given('a task {string} in development with an open question, and a task {string} in development', async ({ world }, asked: string, quiet: string) => {
+  const id = await developing(world, asked);
+  await world.project.acsAs('developer', id, 'ask', id, 'Which port?');
+  await createTaskIn(world, quiet, 'in-development');
+});
+
+Given('the new dashboard is open, grouped by status, with a selected row', async ({ world }) => {
+  await createGrouped(world);
+  await openGrouped(world);
+  await world.next.press('j');
+  await world.next.expectSelected(world.tasks.get('One')!);
+});
+
+When('the human opens {string} and leaves it without a choice', async ({ world }, control: 'Group by' | 'Order by') => {
+  await world.next.leaveWithoutChoice(control);
+});
+
+When('the human folds every group', async ({ world }) => {
+  for (const status of ['in-development', 'review']) {
+    await world.next.pressGroupHeader(status);
+    await world.next.expectGroupFolded(status);
+  }
+});
+
+Then('the header for {word} says {string}', async ({ world }, word: string, text: string) => {
+  await world.next.expectGroupNeeds(statusOf(word), text);
+});
+
+Then('the header for {word} says nothing about needs', async ({ world }, word: string) => {
+  await world.next.expectGroupNeeds(statusOf(word), null);
+});
+
+Then('{string} does not have the focus', async ({ world }, control: 'Group by' | 'Order by') => {
+  await world.next.expectNoFocus(control);
+});
+
+Then('the same row is still selected', async ({ world }) => {
+  await world.next.expectSelected(world.tasks.get('One')!);
 });

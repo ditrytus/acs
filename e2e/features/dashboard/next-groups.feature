@@ -99,3 +99,54 @@ Feature: the groups and the order of the list of the new dashboard
     Given eight tasks in draft and a new dashboard with a low window, grouped by status
     When the human walks to the last row and back up to the second
     Then the selected row is below the header for draft
+
+  Scenario: a group says how many of its tasks need the human
+    Given a task "Asked" in development with an open question, and a task "Quiet" in development
+    And the new dashboard is open
+    When the human groups the list by status
+    Then the header for development says "1 needs you"
+
+  Scenario: a folded group still says how many of its tasks need the human
+    Given a task "Asked" in development with an open question, and a task "Quiet" in development
+    And the new dashboard is open
+    When the human groups the list by status
+    And the human presses the header for development
+    Then the header for development says "1 needs you"
+
+  Scenario: a group with no need says nothing about needs
+    Given a task "Quiet" in development
+    And the new dashboard is open and the list is grouped by status
+    Then the header for development says nothing about needs
+
+  Scenario: the keys walk the rows after a control is left without a choice
+    Given the new dashboard is open and the list is grouped by status
+    When the human opens "Group by" and leaves it without a choice
+    And the human presses the key "j"
+    Then the row of "One" is selected
+
+  Scenario: a row key on a control that was left chooses nothing in it
+    Given the new dashboard is open and the list is grouped by status
+    When the human presses the key "j"
+    And the human opens "Group by" and leaves it without a choice
+    And the human presses the key "n"
+    Then the note box of "One" is open
+    And the list is grouped by status and ordered by priority
+
+  Scenario: Escape on a control gives the keys back to the list
+    Given the new dashboard is open and the list is grouped by status
+    When the human opens "Order by" and leaves it without a choice
+    And the human presses the key "Escape"
+    Then "Order by" does not have the focus
+    When the human presses the key "j"
+    Then the row of "One" is selected
+
+  Scenario: the keys keep the selection when every group is folded
+    Given the new dashboard is open, grouped by status, with a selected row
+    When the human folds every group
+    And the human presses the key "j"
+    Then the same row is still selected
+    When the human presses the key "k"
+    Then the same row is still selected
+    When the human presses the header for development
+    Then the same row is still selected
+    And the list shows every row in development

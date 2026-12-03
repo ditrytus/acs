@@ -1735,6 +1735,18 @@ export class NextPage extends LivePage {
     await expect(this.control('Order by').locator('option:checked')).toHaveText(order);
   }
 
+  // leaveWithoutChoice leaves the control as a human does who closes its list
+  // with no choice: the browser tells the page nothing, and the control keeps
+  // the focus.
+  async leaveWithoutChoice(name: 'Group by' | 'Order by'): Promise<void> {
+    await this.control(name).focus();
+    await expect(this.control(name)).toBeFocused();
+  }
+
+  async expectNoFocus(name: 'Group by' | 'Order by'): Promise<void> {
+    await expect(this.control(name)).not.toBeFocused();
+  }
+
   private groupHeader(value: string): Locator {
     return this.list.locator(`[data-group="${value}"]`);
   }
@@ -1745,6 +1757,15 @@ export class NextPage extends LivePage {
 
   async expectGroupCount(value: string, count: number): Promise<void> {
     await expect(this.groupHeader(value).locator('.gc')).toHaveText(String(count));
+  }
+
+  // expectGroupNeeds checks what the header says about needs: text, or nothing
+  // when it is null.
+  async expectGroupNeeds(value: string, text: string | null): Promise<void> {
+    await expect(this.groupHeader(value).locator('.gc')).toBeVisible();
+    const said = this.groupHeader(value).locator('.gn');
+    if (text === null) await expect(said).toHaveCount(0);
+    else await expect(said).toHaveText(text);
   }
 
   async expectGroupFolded(value: string): Promise<void> {
