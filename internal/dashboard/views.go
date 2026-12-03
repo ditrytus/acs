@@ -31,24 +31,41 @@ type taskTypeView struct {
 
 // A projectSessionView is one entry of `GET /api/project`'s sessions: a
 // project-scope agent type's own recorded session (ACS-124, D29). It carries
-// only what the header's "jump to a window" button needs — unlike a task's
-// own [board.SessionView], no session ID, no hook message, no prompt
-// staleness.
+// what the header needs to show the role and to jump to its window. Its
+// fields about what the session does are those of [board.SessionView], with
+// the same names; unlike a task's session, it has no session ID, no hook
+// message and no prompt staleness.
 type projectSessionView struct {
-	Agent   string `json:"agent"`
-	Name    string `json:"name,omitempty"`
-	Backend string `json:"backend,omitempty"`
-	Ref     string `json:"ref,omitempty"`
-	State   string `json:"state"`
-	// ProcessGone is [board.SessionView.ProcessGone].
-	ProcessGone bool `json:"process_gone,omitempty"`
-	CanFocus    bool `json:"can_focus,omitempty"`
+	Agent      string     `json:"agent"`
+	Name       string     `json:"name,omitempty"`
+	Backend    string     `json:"backend,omitempty"`
+	Ref        string     `json:"ref,omitempty"`
+	Started    *time.Time `json:"started,omitempty"`
+	State      string     `json:"state"`
+	StateSince time.Time  `json:"state_since"`
+	// Waits is [board.SessionView.Waits].
+	Waits string `json:"waits,omitempty"`
+	// LastActivity, LastTool, InTool and InToolSince are the session's
+	// heartbeat, as in [board.SessionView].
+	LastActivity time.Time `json:"last_activity,omitzero"`
+	LastTool     string    `json:"last_tool,omitempty"`
+	InTool       string    `json:"in_tool,omitempty"`
+	InToolSince  time.Time `json:"in_tool_since,omitzero"`
+	// ProcessGone and ProcessGoneSince are as in [board.SessionView].
+	ProcessGone      bool      `json:"process_gone,omitempty"`
+	ProcessGoneSince time.Time `json:"process_gone_since,omitzero"`
+	CanFocus         bool      `json:"can_focus,omitempty"`
 }
 
 // newProjectSessionView narrows v, [board.Project.ProjectSessions]'s own
 // full [board.SessionView], to [projectSessionView]'s smaller shape.
 func newProjectSessionView(v board.SessionView) projectSessionView {
-	return projectSessionView{Agent: v.Agent, Name: v.Name, Backend: v.Backend, Ref: v.Ref, State: v.State, ProcessGone: v.ProcessGone, CanFocus: v.CanFocus}
+	return projectSessionView{
+		Agent: v.Agent, Name: v.Name, Backend: v.Backend, Ref: v.Ref,
+		Started: v.Started, State: v.State, StateSince: v.StateSince, Waits: v.Waits,
+		LastActivity: v.LastActivity, LastTool: v.LastTool, InTool: v.InTool, InToolSince: v.InToolSince,
+		ProcessGone: v.ProcessGone, ProcessGoneSince: v.ProcessGoneSince, CanFocus: v.CanFocus,
+	}
 }
 
 // A projectView is the response of `GET /api/project`. Started is this
