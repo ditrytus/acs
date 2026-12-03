@@ -89,7 +89,7 @@ The filters have one block for each of these properties of a task: Needs you, St
 - A click on the header of a block folds or opens it. Type and Workflow start folded. A folded block with a filter shows `filtered`.
 - The button in the header, or the key `[` typed outside a field without Ctrl, Cmd or Alt, hides and shows the column.
 
-If you untick values and do not use `only`, the filter is a list of values to hide. A value that appears later then shows. After `only`, it is a list of values to keep, so a new value stays hidden. The browser keeps the filters, the folded blocks and the state of the column. If the browser refuses its storage, the page works and keeps nothing.
+If you untick values and do not use `only`, the filter is a list of values to hide. A value that appears later then shows. After `only`, it is a list of values to keep, so a new value stays hidden. The browser keeps the filters, the folded blocks and the state of the column. If the browser refuses its storage, the page works and keeps your changes until you reload it.
 
 The statuses are in the order of their workflows. Needs you, Stage, Sessions and Waits for have a fixed order, as listed above. Owner, Initiative, Type and Workflow put the largest count first, equal counts by name, and `—` last. The column reads `GET /api/workflows` for the order of the statuses.
 
