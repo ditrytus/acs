@@ -204,8 +204,8 @@ export class NextDetailPage {
     await expect.poll(() => new URL(this.page.url()).pathname).not.toContain('/next/');
   }
 
-  // openByAddress opens the page at the address of the detail of taskId, so that
-  // the entry of the page in the history names the task.
+  // openByAddress loads the page directly with the address of the detail of
+  // taskId, with no load of the list's address before it.
   async openByAddress(url: string, taskId: string): Promise<void> {
     await this.page.goto(`${new URL('next/', url)}#task=${taskId}`);
     await this.expectTask(taskId);

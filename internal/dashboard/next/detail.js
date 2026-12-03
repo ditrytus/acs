@@ -170,7 +170,7 @@ export function createDetail({ region }) {
 
   // show opens the detail of the task id at the tab name, or with no id closes
   // the detail. The history gets an entry when a detail opens and no detail was
-  // open, and keeps its entry while the human moves from task to task. A
+  // open, and keeps that entry when the detail changes to another task. A
   // change that comes from the address (Back, Forward, a typed address) writes
   // nothing.
   function show(id, name = TABS[0].name, { fromAddress = false } = {}) {
