@@ -8,6 +8,7 @@ import type { World } from '../support/fixtures.ts';
 import { repoRoot } from '../support/paths.ts';
 import { processesOf } from '../support/processes.ts';
 import { writeRecorder } from '../support/scripts.ts';
+import { writeScript } from './settings.ts';
 
 // A TabsNoted holds the refs of the tabs of the task, by title, as they were
 // when a step noted them.
@@ -231,6 +232,29 @@ Then('the process failed in words', async ({ world }) => {
 When("the session is restored without its variables, in the task's worktree", async ({ world }) => {
   await world.project.recordSessionStart('developer', world.current, world.project.runProcess());
   world.noted.set('seq', String(await world.project.lastSequence()));
+});
+
+Given('the hand-over has a check that records the agent it sees', async ({ world }) => {
+  await writeScript(world, 'checks/rec-agent.sh', 'printf %s "${ACS_AGENT-}" > "$ACS_BOARD/check-agent.txt"\n');
+  await world.project.replaceInProfile(
+    'hand-over: {from: in-development, to: in-review, restrict: [developer, human], actions: [agent.spawn]}',
+    'hand-over: {from: in-development, to: in-review, restrict: [developer, human], validate: [{check: checks/rec-agent.sh}], actions: [agent.spawn]}',
+  );
+});
+
+When('the session hands the task over', async ({ world }) => {
+  const outcome = await world.project.acsRestored('developer', world.current, 'move', world.current, 'in-review');
+  expect(outcome.code, outcome.stderr).toBe(0);
+});
+
+const agentSeenByCheck = (world: World) => readFile(join(world.project.dir, 'check-agent.txt'), 'utf8');
+
+Then('the check saw the agent {string}', async ({ world }, agent: string) => {
+  expect(await agentSeenByCheck(world)).toBe(agent);
+});
+
+Then('the check saw no agent', async ({ world }) => {
+  expect(await agentSeenByCheck(world)).toBe('');
 });
 
 When('the session writes a note on {string}', async ({ world }, title: string) => {

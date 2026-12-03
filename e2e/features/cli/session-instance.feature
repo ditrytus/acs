@@ -119,3 +119,16 @@ Feature: A status with instance new gets a fresh session on every entry
     When the session's hook runs with no board in its environment
     Then the hook ends without an error
     And no board gets an event
+
+  Scenario: a check of a restored session's move knows the agent
+    Given a task "Busy" in in-development with a developer session
+    And the hand-over has a check that records the agent it sees
+    And the session is restored without its variables, in the task's worktree
+    When the session hands the task over
+    Then the check saw the agent "developer"
+
+  Scenario: the human's move gives a check no agent
+    Given a task "Busy" in in-development
+    And the hand-over has a check that records the agent it sees
+    When the human moves the task to in-review
+    Then the check saw no agent
