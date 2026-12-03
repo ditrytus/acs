@@ -105,3 +105,10 @@ Feature: A status with instance new gets a fresh session on every entry
     When a harness session with no record and no variables writes a note on "Busy"
     Then the command is refused
     And the task's history has no new note
+
+  Scenario: a restored session gets no version notice
+    Given a session that the board has recorded, in a shell with no ACS variables
+    And the binary is newer than the one the session started with
+    When the session runs a command
+    Then the command works
+    And it prints no version notice
