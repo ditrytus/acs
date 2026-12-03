@@ -266,8 +266,8 @@ func (p *Project) CheckStalePrompt(getenv func(string) string, now time.Time) St
 
 // sessionAgentTask returns the agent and the task of the session that getenv
 // describes: ACS_AGENT and ACS_TASK, and for a variable that is not set, the
-// value of the harness session's [SessionRecord] on p. A record of an agent
-// other than ACS_AGENT gives nothing. The task is empty for a project
+// value of the harness session's [SessionRecord] on p. When ACS_AGENT is set
+// and the record names a different agent, the record is ignored. The task is empty for a project
 // session.
 func (p *Project) sessionAgentTask(getenv func(string) string) (agent, taskID string) {
 	agent, taskID = getenv("ACS_AGENT"), getenv("ACS_TASK")

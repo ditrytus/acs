@@ -187,7 +187,8 @@ branch), `ACS_STACKED_ON_STATUS`, and
 commas). It also gets `ACS_AFTER` (the IDs the task finishes after, its base
 included, separated by commas) and `ACS_AFTER_REMAINING` (those not yet
 done). A trigger's probe and a declared action get the same variables.
-All three also get `ACS_AGENT`: the agent that the command acts as, from
+A check, a `repo-check`, a probe and a declared action also get
+`ACS_AGENT`: the agent that the command acts as, from
 the environment, or from the session's record in a harness session where
 the variable is not set. A human's command gives none.
 Before it adds these, `acs` removes any `ACS_STATUS`, `ACS_STATUS_SINCE`,
