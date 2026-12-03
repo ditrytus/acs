@@ -617,7 +617,20 @@ func loadFile(path string, allowMissingScripts bool) (*Profile, error) {
 	if err != nil {
 		return nil, err
 	}
-	p, err := parse(data, path, allowMissingScripts)
+	if allowMissingScripts {
+		p, err := parse(data, path, true)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", path, err)
+		}
+		return p, nil
+	}
+	return ParseFile(data, path)
+}
+
+// ParseFile is [Load] for the content of a file that is not written yet: it
+// parses and validates data as the profile at path.
+func ParseFile(data []byte, path string) (*Profile, error) {
+	p, err := parse(data, path, false)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}

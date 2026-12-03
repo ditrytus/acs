@@ -87,7 +87,8 @@ func afterWrite(p *board.Project, checkpoint bool) error {
 // filled in from --workdir and --knowledge, or left as a placeholder `acs
 // check` later reports. Either way, cfg.Profile then names that
 // profile.yaml, so board.Init only ever loads a file that is already
-// there — its own, or one this run just wrote.
+// there — its own, or one this run just wrote. [board.CheckInit] runs before
+// the first write, so a refused init leaves the directory as it was.
 //
 // With no --profile, cfg.Profile defaults to "profile.yaml" unchanged:
 // today's behaviour, for a project that already has a profile file of its
@@ -120,6 +121,9 @@ func runInit(dir string, args []string) error {
 	ref := cfg.Profile
 	cfg.Profile = "profile.yaml"
 	if ref != "" {
+		if err := board.CheckInit(root, cfg, ref, os.Getenv); err != nil {
+			return err
+		}
 		wrote, err := board.Bootstrap(root, ref, cfg.Workdir, *knowledge)
 		if err != nil {
 			return err

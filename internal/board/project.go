@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -409,33 +410,9 @@ func LoadForCheck(root string) (*Project, error) {
 }
 
 func loadProject(root string, loadProfile func(string) (*profile.Profile, error)) (*Project, error) {
-	data, err := os.ReadFile(filepath.Join(root, ConfigFile))
+	cfg, err := readConfig(root)
 	if err != nil {
 		return nil, err
-	}
-	var cfg Config
-	dec := yaml.NewDecoder(bytes.NewReader(data))
-	dec.KnownFields(true)
-	if err := dec.Decode(&cfg); err != nil {
-		return nil, fmt.Errorf("%s: %w", ConfigFile, err)
-	}
-	if err := cfg.Validate(); err != nil {
-		return nil, fmt.Errorf("%s: %w", ConfigFile, err)
-	}
-	if cfg.Workdir, err = expandHome(cfg.Workdir); err != nil {
-		return nil, fmt.Errorf("%s: workdir: %w", ConfigFile, err)
-	}
-	if cfg.Worktrees, err = expandHome(cfg.Worktrees); err != nil {
-		return nil, fmt.Errorf("%s: worktrees: %w", ConfigFile, err)
-	}
-	for name, r := range cfg.Repos {
-		if r.Workdir, err = expandHome(r.Workdir); err != nil {
-			return nil, fmt.Errorf("%s: repos.%s.workdir: %w", ConfigFile, name, err)
-		}
-		if r.Worktrees, err = expandHome(r.Worktrees); err != nil {
-			return nil, fmt.Errorf("%s: repos.%s.worktrees: %w", ConfigFile, name, err)
-		}
-		cfg.Repos[name] = r
 	}
 	path, err := profile.Resolve(root, cfg.Profile)
 	if err != nil {
@@ -458,35 +435,95 @@ func loadProject(root string, loadProfile func(string) (*profile.Profile, error)
 	}, nil
 }
 
+// readConfig reads, validates and expands the [ConfigFile] of root.
+func readConfig(root string) (Config, error) {
+	data, err := os.ReadFile(filepath.Join(root, ConfigFile))
+	if err != nil {
+		return Config{}, err
+	}
+	var cfg Config
+	dec := yaml.NewDecoder(bytes.NewReader(data))
+	dec.KnownFields(true)
+	if err := dec.Decode(&cfg); err != nil {
+		return Config{}, fmt.Errorf("%s: %w", ConfigFile, err)
+	}
+	cfg, err = cfg.resolved()
+	if err != nil {
+		return Config{}, fmt.Errorf("%s: %w", ConfigFile, err)
+	}
+	return cfg, nil
+}
+
+// resolved validates c and returns a copy with each leading '~' of a path
+// expanded.
+func (c Config) resolved() (Config, error) {
+	if err := c.Validate(); err != nil {
+		return Config{}, err
+	}
+	var err error
+	if c.Workdir, err = expandHome(c.Workdir); err != nil {
+		return Config{}, fmt.Errorf("workdir: %w", err)
+	}
+	if c.Worktrees, err = expandHome(c.Worktrees); err != nil {
+		return Config{}, fmt.Errorf("worktrees: %w", err)
+	}
+	c.Repos = maps.Clone(c.Repos)
+	for name, r := range c.Repos {
+		if r.Workdir, err = expandHome(r.Workdir); err != nil {
+			return Config{}, fmt.Errorf("repos.%s.workdir: %w", name, err)
+		}
+		if r.Worktrees, err = expandHome(r.Worktrees); err != nil {
+			return Config{}, fmt.Errorf("repos.%s.worktrees: %w", name, err)
+		}
+		c.Repos[name] = r
+	}
+	return c, nil
+}
+
 // SourceFiles returns the paths of the files this project was loaded from:
 // [ConfigFile] and each file of the profile's extends chain.
 func (p *Project) SourceFiles() []string {
 	return append([]string{filepath.Join(p.Root, ConfigFile)}, p.Profile.Sources()...)
 }
 
+// CheckInit returns the reason for which [Bootstrap] or [Init] would refuse
+// root, for each reason that it can find with no written file: the
+// configuration, the profile, the actor and the guard of a development build.
+// It writes nothing. An existing [ConfigFile] takes the place of cfg. ref is
+// the library profile that [Bootstrap] gets, or empty.
+func CheckInit(root string, cfg Config, ref string, getenv func(string) string) error {
+	have, err := readConfig(root)
+	if errors.Is(err, os.ErrNotExist) {
+		have, err = cfg.resolved()
+	}
+	if err != nil {
+		return err
+	}
+	path, err := profile.Resolve(root, have.Profile)
+	if err != nil {
+		return err
+	}
+	prof, err := initProfile(root, path, ref)
+	if err != nil {
+		return err
+	}
+	if _, err := DetectActor(prof, getenv); err != nil {
+		return err
+	}
+	return (&Project{Root: root, Config: have}).checkLiveBoard()
+}
+
 // Init makes root a project root. It writes [ConfigFile] if there is no such
 // file, adds the board files to the .gitignore file in root, and records the
 // project.created event if the log is empty. It finds the actor with
-// [DetectActor] and getenv, like each other write.
+// [DetectActor] and getenv, like each other write. It writes nothing if
+// [CheckInit] refuses.
 func Init(root string, cfg Config, getenv func(string) string) (*Project, error) {
+	if err := CheckInit(root, cfg, "", getenv); err != nil {
+		return nil, err
+	}
 	cfgPath := filepath.Join(root, ConfigFile)
 	if _, err := os.Stat(cfgPath); errors.Is(err, os.ErrNotExist) {
-		if err := cfg.Validate(); err != nil {
-			return nil, err
-		}
-		// Find the actor before the first write, so that a refused actor
-		// leaves no files behind.
-		path, err := profile.Resolve(root, cfg.Profile)
-		if err != nil {
-			return nil, err
-		}
-		prof, err := profile.Load(path)
-		if err != nil {
-			return nil, err
-		}
-		if _, err := DetectActor(prof, getenv); err != nil {
-			return nil, err
-		}
 		data, err := yaml.Marshal(cfg)
 		if err != nil {
 			return nil, err
