@@ -9,6 +9,9 @@ declare global {
   interface Window {
     before?: { rows: [Element, string | null][]; redrawn: Redrawn };
     timersSet?: number;
+    // badgeCalls holds each call of the page for the badge of its app: the
+    // count that it set, or null for a clear.
+    badgeCalls?: (number | null)[];
   }
 }
 
@@ -50,9 +53,77 @@ export class NextPage extends LivePage {
   private notesSent = 0;
   private release: () => void = () => {};
   private listWidth?: number;
+  private badge: 'recorded' | 'missing' | undefined;
+  private errors: string[] = [];
 
   async open(url: string): Promise<void> {
+    await this.watchPage();
     await this.goTo(new URL('next/', url));
+  }
+
+  // removeBadgeCalls makes the browser one that has no call for a badge.
+  async removeBadgeCalls(): Promise<void> {
+    await this.page.addInitScript(() => {
+      for (const call of ['setAppBadge', 'clearAppBadge']) delete (Navigator.prototype as never)[call];
+    });
+    this.badge = 'missing';
+  }
+
+  // watchPage records the errors of the page and, in a browser that has them,
+  // its calls for the badge: the browser of the suite is no installed app.
+  private async watchPage(): Promise<void> {
+    if (this.errors.length || this.badge === 'recorded') return;
+    this.page.on('pageerror', (err) => this.errors.push(err.message));
+    this.page.on('console', (message) => {
+      if (message.type() === 'error') this.errors.push(message.text());
+    });
+    if (this.badge === 'missing') return;
+    await this.page.addInitScript(() => {
+      window.badgeCalls = [];
+      Navigator.prototype.setAppBadge = async (count?: number) => void window.badgeCalls!.push(count ?? NaN);
+      Navigator.prototype.clearAppBadge = async () => void window.badgeCalls!.push(null);
+    });
+    this.badge = 'recorded';
+  }
+
+  private badgeCalls(): Promise<(number | null)[] | undefined> {
+    return this.page.evaluate(() => window.badgeCalls);
+  }
+
+  async expectBadge(count: number): Promise<void> {
+    await expect.poll(() => this.badgeCalls()).toEqual([count]);
+  }
+
+  async expectBadgeCleared(): Promise<void> {
+    await expect.poll(async () => (await this.badgeCalls())?.at(-1)).toBeNull();
+  }
+
+  // expectBadgeStill checks the badge after the page drew itself once more.
+  async expectBadgeStill(count: number): Promise<void> {
+    await this.waitForBoard();
+    await this.page.waitForTimeout(1200);
+    expect(await this.badgeCalls()).toEqual([count]);
+  }
+
+  async expectTitleStart(start: string): Promise<void> {
+    await expect.poll(async () => (await this.page.title()).slice(0, start.length)).toBe(start);
+  }
+
+  expectNoError(): void {
+    expect(this.errors).toEqual([]);
+  }
+
+  async expectInstallable(): Promise<void> {
+    const href = await this.page.locator('link[rel="manifest"]').getAttribute('href');
+    const manifest = await (await this.page.request.get(new URL(href!, this.page.url()).toString())).json();
+    expect(manifest.name).toBeTruthy();
+    expect(manifest.start_url).toMatch(/^\/next\//);
+    expect(manifest.display).toBe('standalone');
+    expect(manifest.icons.map((icon: { sizes: string }) => icon.sizes)).toEqual(['192x192', '512x512']);
+    // Chrome's own list of what stops it from offering "Install".
+    const session = await this.page.context().newCDPSession(this.page);
+    const { installabilityErrors } = await session.send('Page.getInstallabilityErrors');
+    expect(installabilityErrors.map((e) => e.errorId).filter((id) => id !== 'in-incognito')).toEqual([]);
   }
 
   private get list(): Locator {
