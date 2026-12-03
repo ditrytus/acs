@@ -6,25 +6,25 @@
 import { filtersOf, isPageKey, keeps } from "./filters.js";
 import { arrangementOf } from "./groups.js";
 
-// The view that every browser has, as it is made. It hides the tasks that need
-// nothing, so that a new kind of need shows with no change to the view.
-export const NEEDS = {
-  id: "needs",
-  name: "Needs you",
-  locked: true,
-  filters: { needs: { not: ["nothing"] } },
-  group: "none",
-  order: "priority",
-};
-
-// The second view of a browser that kept none, which it can rename and remove.
-const ALL = { id: "all", name: "All tasks", filters: {}, group: "none", order: "priority" };
-
-// stateOf returns the filters, the group and the order that value holds.
+// stateOf returns the filters, the group and the order that value holds, with
+// the default for each part that it does not hold.
 function stateOf(value) {
   const { group, order } = arrangementOf(value);
   return { filters: filtersOf(value.filters), group, order };
 }
+
+// The view that every browser has, which the browser cannot change. It hides the
+// tasks that need nothing, so that a new kind of need shows with no change to
+// the view.
+export const NEEDS = {
+  id: "needs",
+  name: "Needs you",
+  locked: true,
+  ...stateOf({ filters: { needs: { not: ["nothing"] } } }),
+};
+
+// The second view of a browser that kept none, which it can rename and remove.
+const ALL = { id: "all", name: "All tasks", ...stateOf({}) };
 
 // viewsOf returns the views that kept holds, "Needs you" first, and the id of
 // the open one. A browser that kept no views has the first two, with "All

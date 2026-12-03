@@ -8,8 +8,9 @@ async function ask(world: World, title: string): Promise<void> {
   await world.project.acsAs('developer', id, 'ask', id, 'Which port?');
 }
 
-// openOnView makes two tasks in development, one with an assumption, so that it
-// needs the human and stays there, and one task in new, and opens the view name.
+// openOnView makes two tasks in development, one of them with an assumption,
+// which keeps it in development and in "Needs you", and one task in new. It then
+// opens the view name.
 async function openOnView(world: World, name: string): Promise<void> {
   for (const title of developmentTasks) await createTaskIn(world, title, 'in-development');
   const assumed = world.tasks.get('Assumed')!;
@@ -27,11 +28,6 @@ async function openWithSavedView(world: World, name: string): Promise<void> {
 }
 
 const idsOf = (world: World, titles: string[]): string[] => titles.map((t) => world.tasks.get(t)!);
-
-Given('a task {string} in development with an open question', async ({ world }, title: string) => {
-  await createTaskIn(world, title, 'in-development');
-  await ask(world, title);
-});
 
 Given('the new dashboard is open on the view {string}', async ({ world }, name: string) => {
   await openOnView(world, name);
@@ -52,6 +48,28 @@ Given('the new dashboard is open with a saved view {string}', async ({ world }, 
 Given('the new dashboard is open with a saved view {string}, which is open', async ({ world }, name: string) => {
   await openWithSavedView(world, name);
   await world.next.expectViewOpen(name);
+});
+
+Given('the new dashboard is open with the saved views {string} and {string}', async ({ world }, first: string, second: string) => {
+  await openWithSavedView(world, first);
+  await world.next.groupBy('owner');
+  await world.next.saveAsNewView(second);
+});
+
+When('the human saves the view', async ({ world }) => {
+  await world.next.saveView();
+});
+
+When('the human opens the menu of the view {string}', async ({ world }, name: string) => {
+  await world.next.openViewMenu(name);
+});
+
+Then('the box for a name holds {string}', async ({ world }, name: string) => {
+  await world.next.expectNameBox(name);
+});
+
+Then('no menu of a view is open', async ({ world }) => {
+  await world.next.expectNoViewMenu();
 });
 
 When('the human opens the view {string}', async ({ world }, name: string) => {
@@ -78,16 +96,16 @@ When('the human types {string} as the name of the view {string} and presses Esca
   await world.next.dropName(name, typed);
 });
 
+When('the human double clicks the count of the view {string}', async ({ world }, name: string) => {
+  await world.next.doubleClickViewCount(name);
+});
+
 When('the human double clicks the name of the view {string}', async ({ world }, name: string) => {
   await world.next.doubleClickView(name);
 });
 
 When('the human removes the view {string} in its menu', async ({ world }, name: string) => {
   await world.next.removeView(name);
-});
-
-When('the human presses the key {int}', async ({ world }, key: number) => {
-  await world.next.press(String(key));
 });
 
 When('a question is asked on {string}', async ({ world }, title: string) => {

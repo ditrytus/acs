@@ -4,6 +4,7 @@
 // keys. See TestNextViews, which shells out to it.
 import assert from "node:assert/strict";
 import { columnView } from "./next/filters.js";
+import { createStore } from "./next/store.js";
 import { countOf, sameState, viewKeyOf, viewsOf } from "./next/views-state.js";
 
 const needs = { id: "needs", name: "Needs you", locked: true, filters: { needs: { not: ["nothing"] } }, group: "none", order: "priority" };
@@ -41,6 +42,11 @@ assert.equal(sameState(state, { ...state, order: "priority" }), false);
 assert.equal(sameState(state, { ...state, filters: { status: ["new", "done"] } }), false);
 // A list of values to keep is not the list of the same values to hide.
 assert.equal(sameState({ ...state, filters: { status: ["new"] } }, { ...state, filters: { status: { not: ["new"] } } }), false);
+
+// A storage that reads and refuses to write keeps what the page wrote.
+const full = createStore({ getItem: () => JSON.stringify({ open: "all" }), setItem: () => { throw new Error("full"); } }, "k");
+full.write({ open: "v1" });
+assert.deepEqual(full.read(), { open: "v1" });
 
 // The count of a view is that of the tasks its filters keep, whatever the
 // filters of the column.

@@ -12,10 +12,14 @@ export const browserStorage = {
 // lives as long as the page.
 export function createStore(storage, key) {
   let kept = {};
+  // Whether the storage refused the last write, so that it holds an older value.
+  let behind = false;
   return {
-    // read asks the storage each time: another window of the dashboard writes
-    // the same item.
+    // read asks the storage each time, because another window of the dashboard
+    // writes the same item. After a write that the storage refused, it holds an
+    // older value, and read does not ask it.
     read() {
+      if (behind) return kept;
       try {
         kept = JSON.parse(storage.getItem(key)) || {};
       } catch {
@@ -27,8 +31,9 @@ export function createStore(storage, key) {
       kept = value;
       try {
         storage.setItem(key, JSON.stringify(kept));
+        behind = false;
       } catch {
-        // What this page has stays.
+        behind = true;
       }
     },
   };

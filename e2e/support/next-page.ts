@@ -887,6 +887,10 @@ export class NextPage extends LivePage {
     await this.view(name).locator('.vname').dblclick();
   }
 
+  async doubleClickViewCount(name: string): Promise<void> {
+    await this.view(name).locator('.n').dblclick();
+  }
+
   async renameView(name: string, renamed: string): Promise<void> {
     await this.doubleClickView(name);
     await this.nameBox.fill(renamed);
@@ -899,8 +903,25 @@ export class NextPage extends LivePage {
     await this.nameBox.press('Escape');
   }
 
-  async removeView(name: string): Promise<void> {
+  async saveView(): Promise<void> {
+    await this.viewAction('Save').click();
+  }
+
+  async openViewMenu(name: string): Promise<void> {
     await this.view(name).getByRole('button', { name: `Menu of ${name}` }).click();
+    await expect(this.column.getByRole('menu')).toBeVisible();
+  }
+
+  async expectNoViewMenu(): Promise<void> {
+    await expect(this.column.getByRole('menu')).toHaveCount(0);
+  }
+
+  async expectNameBox(name: string): Promise<void> {
+    await expect(this.nameBox).toHaveValue(name);
+  }
+
+  async removeView(name: string): Promise<void> {
+    await this.openViewMenu(name);
     await this.column.getByRole('menuitem', { name: 'Remove' }).click();
   }
 

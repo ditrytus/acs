@@ -4,7 +4,7 @@
 import { h } from "preact";
 import htm from "htm";
 import { browserStorage, createStore } from "./store.js";
-import { countOf, sameState, viewKeyOf, viewsOf } from "./views-state.js";
+import { countOf, NEEDS, sameState, viewKeyOf, viewsOf } from "./views-state.js";
 
 const html = htm.bind(h);
 
@@ -40,6 +40,9 @@ export function createViews({ title, current, apply, onChange }) {
   let { open } = viewsOf(store.read());
   let editing = null;
   let menu = null;
+  // The view that the first press of a double click was on, and whether that
+  // press was on its name.
+  let first = null;
 
   const read = () => viewsOf(store.read()).views;
   const openOf = (views) => views.find((v) => v.id === open) || views[0];
@@ -81,7 +84,7 @@ export function createViews({ title, current, apply, onChange }) {
   }
 
   // named ends the box for a name. A box that is already ended does nothing: the
-  // browser takes the focus from a box that goes.
+  // browser takes the focus from a box that is removed, which calls named again.
   function named(value) {
     const edit = editing;
     if (!edit) return;
@@ -124,10 +127,26 @@ export function createViews({ title, current, apply, onChange }) {
     const view = place >= 0 && read()[place];
     if (view) openView(view.id);
   });
-  document.addEventListener("pointerdown", (event) => {
-    if (!menu || event.target.closest("[data-viewmenu]")) return;
-    menu = null;
-    onChange();
+  // The first press of a double click opens a view, and what is under the
+  // pointer can then move. The second press does nothing, wherever it lands.
+  document.addEventListener(
+    "click",
+    (event) => {
+      if (event.detail > 1) {
+        if (first) event.stopPropagation();
+        return;
+      }
+      const id = event.target.closest("input") ? null : event.target.closest("[data-view]")?.dataset.view;
+      first = id ? { id, onName: Boolean(event.target.closest(".vopen")) } : null;
+      if (!menu || event.target.closest("[data-viewmenu]")) return;
+      menu = null;
+      onChange();
+    },
+    true,
+  );
+  document.addEventListener("dblclick", () => {
+    const view = first?.onName && read().find((v) => v.id === first.id);
+    if (view) rename(view);
   });
 
   function View({ view, place, count, isOpen, changed }) {
@@ -143,14 +162,14 @@ export function createViews({ title, current, apply, onChange }) {
       menu = null;
       onChange();
     };
-    const attention = view.id === "needs" && count ? " attn" : "";
+    const attention = view.id === NEEDS.id && count ? " attn" : "";
     const hint = place < 9 ? `Key ${place + 1}` : undefined;
     if (editing?.id === view.id) {
       return html`<div class="view" data-view=${view.id}><${NameBox} name=${view.name} done=${named} cancel=${cancel} /></div>`;
     }
     return html`<div onKeyDown=${escaped}>
       <div class="view${isOpen ? " cur" : ""}${attention}" data-view=${view.id} title=${hint} onClick=${pressed}>
-        <button type="button" class="vopen" aria-current=${String(isOpen)} onDblClick=${() => rename(view)}>
+        <button type="button" class="vopen" aria-current=${String(isOpen)}>
           <span class="vname">${view.name}</span>${changed ? html`<span class="dotmod" title="The list differs from the saved view"></span>` : null}
         </button>
         ${view.locked

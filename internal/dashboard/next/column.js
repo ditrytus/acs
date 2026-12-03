@@ -126,8 +126,8 @@ export function createColumn({ column, button, count, onChange }) {
     filters: () => state.filters,
     setFilters: (filters) => set({ filters }),
     // show draws the column for tasks at the time now and returns what
-    // columnView returns for them. above returns what stands over the filters,
-    // from the values of that answer.
+    // columnView returns for them. above gets the values of that result and
+    // returns what stands over the filters.
     show(tasks, now, above) {
       readWorkflows(tasks);
       const view = columnView(tasks, state.filters, workflows, now);
