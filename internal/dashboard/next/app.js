@@ -9,6 +9,7 @@ import { createHighlight } from "./highlight.js";
 import { createLoader } from "./load.js";
 import { Mark, signOf } from "./marks.js";
 import { needsOf } from "./needs.js";
+import { createRoles } from "./roles.js";
 import { formatAge, rowView } from "./row.js";
 import { createViews } from "./views.js";
 
@@ -107,6 +108,7 @@ const live = document.getElementById("live-status");
 const banner = document.getElementById("banner");
 const freshness = createFreshness(Date.now());
 const list = document.getElementById("list");
+const roles = createRoles({ element: document.getElementById("roles"), fetch: (path) => fetch(path) });
 
 let shown = [];
 let loaded = false;
@@ -148,6 +150,7 @@ function draw(tasks = shown) {
   if (live.dataset.state !== state) live.dataset.state = state;
   render(html`<${State} freshness=${freshness} now=${now} />`, live);
   render(html`<${Banner} freshness=${freshness} />`, banner);
+  roles.show(now, lost);
   render(html`<${TaskList} items=${items} now=${now} lost=${lost} fold=${arrangement.fold} />`, list);
   highlight();
   detail.show(tasks, now, loaded, lost);
@@ -172,13 +175,13 @@ let retry;
 
 function reload() {
   const read = freshness.load();
-  load().then(
+  Promise.all([load(), roles.load()]).then(
     () => {
       read.ok(Date.now());
       draw();
     },
     (err) => {
-      console.error("acs dashboard: could not load the tasks", err);
+      console.error("acs dashboard: could not load the board", err);
       read.fail(Date.now());
       draw();
       // While the stream is broken, the page reads again when it opens.

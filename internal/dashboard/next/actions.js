@@ -359,6 +359,8 @@ const isTyping = (el) => el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.tes
 function keyed(e) {
   if (e.isComposing) return;
   if (e.key === "Escape") {
+    // The browser closes an open popover itself.
+    if (document.querySelector(":popover-open")) return;
     if (menu || box) {
       menu = null;
       closeBox();
