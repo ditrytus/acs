@@ -82,12 +82,20 @@ names the record's own agent and task. It says so in its own line:
 record; ACS_AGENT is not set in the environment)`.
 
 Every other command finds the board in the same way, so a restored
-session needs no `ACS_*` variable, except for three things:
+session needs no `ACS_*` variable, except for five things:
 
 - `acs prompt --diff` and `--ack` need `ACS_AGENT` and `ACS_PROMPT_FILE`.
-- The stale-prompt notice needs `ACS_PROMPT_HASH`.
+  A task agent's session also needs `ACS_TASK`: without it, they use the
+  prompt of a project session. Without the first two, the prompt diff after
+  a compaction, a resume or a clear is skipped.
+- The stale-prompt notice needs `ACS_PROMPT_HASH`, `ACS_AGENT` and
+  `ACS_TASK`.
+- The version notice needs `ACS_AGENT` and `ACS_PROMPT_FILE`.
 - A coordinator's spawn places the new session next to the coordinator's
   own only when `ACS_AGENT` is set.
+- `acs hooks` finds the project's own hooks only with `-C`, with
+  `ACS_BOARD`, or from a directory in the project. It does not use the
+  session index.
 
 A task agent's prompt writes `$ACS_TASK` in commands such as `acs move`.
 In a restored shell it expands to nothing: write the task's ID instead.
