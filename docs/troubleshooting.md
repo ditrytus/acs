@@ -31,11 +31,13 @@ session is dead later, the next `acs start` or `acs spawn` resumes it.
 ## After a restart of cmux
 
 A restart of cmux brings back every workspace as a shell, or resumes some
-sessions by itself. Open cmux, then run `acs up` in it. It resumes every
-session that acs did not close, in one window each, and closes the shell
-windows that carry the session's title first. It starts the dashboard too.
-A session that cmux resumed itself is left alone, and a second `acs up`
-changes nothing. To bring back one session only, run `acs start TYPE` for
+sessions by itself. Open cmux, then run `acs up` in it. It resumes the
+project's own sessions and, for each task, the session of the agent type
+that owns the task now. Each gets one window, and acs first closes the
+shell windows that carry the session's title. The other sessions stay out
+until their task moves to them; `acs up --all` resumes them too. `acs up`
+starts the dashboard too. A session that cmux resumed itself is left
+alone, and a second `acs up` changes nothing. To bring back one session only, run `acs start TYPE` for
 a project agent type, or `acs spawn ID` for a task.
 
 ## A session that acs calls alive, over an empty window

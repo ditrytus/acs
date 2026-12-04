@@ -145,7 +145,7 @@ func (p *Project) staleSession(t *Task, owner string) (state string, since time.
 		return staleNone, time.Time{}, true
 	case p.heartbeat(hook.id).LastActivity.After(hook.stateSince):
 		return "", time.Time{}, false
-	case hook.state == "ended" && hook.message == "gone", p.harnessGone(hook):
+	case hook.state == "ended" && hook.message == reasonGone, p.harnessGone(hook):
 		return staleGone, hook.stateSince, true
 	case hook.state == "ended":
 		return staleEnded, hook.stateSince, true

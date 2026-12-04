@@ -866,7 +866,7 @@ func TestSessionThatAcsUpStartsFreshKeepsTheStatus(t *testing.T) {
 			mustRawEvent(t, p, developer, time.Now(), TypeSessionStarted, id, SessionStarted{SessionID: "s-dev", PID: 4242, PIDStarted: reviveBase})
 
 			b.startRef = "workspace:3"
-			lines := upLines(t, p, b, UpOptions{})
+			lines := upLines(t, p, b, UpOptions{All: true})
 			if !strings.Contains(strings.Join(lines, "\n"), "started fresh") {
 				t.Fatalf("acs up = %q, want a fresh developer session", lines)
 			}

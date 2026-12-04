@@ -455,3 +455,131 @@ Given('a task {string} in rollout whose developer session closed and whose deplo
   await world.project.recordSessionStart('deployer', world.current, world.project.runProcess());
   await world.project.recordTurnStart('deployer', world.current, 'go');
 });
+
+// confirmingResumes runs command and confirms each session that it resumes.
+export async function confirmingResumes(world: World, command: () => Promise<{ stdout: string }>): Promise<string> {
+  const after = await world.project.lastSequence();
+  world.noted.set('before', String(after));
+  let finished = false;
+  const pending = command().finally(() => (finished = true));
+  const [{ stdout }] = await Promise.all([pending, world.project.confirmResumes(after, () => finished)]);
+  return stdout;
+}
+
+async function bringUp(world: World, ...flags: string[]): Promise<void> {
+  const stdout = await confirmingResumes(world, () => world.project.acs('up', '--no-dashboard', '--no-otel', ...flags));
+  world.noted.set('up', stdout);
+}
+
+// spawnedSince are the data of the session.spawned events of a subject ("" for
+// the project) that the command under test recorded.
+async function spawnedSince(world: World, subject: string): Promise<Record<string, any>[]> {
+  const before = Number(world.noted.get('before'));
+  return (await world.project.events())
+    .filter((e) => Number(e.sequence) > before && e.type.endsWith('.session.spawned') && (e.subject ?? '') === subject)
+    .map((e) => e.data!);
+}
+
+async function reviewedTask(world: World, title: string): Promise<void> {
+  await startTask(world, title);
+  await liveSession(world, 'developer');
+  await world.project.acs('move', world.current, 'in-review');
+  await liveSession(world, 'reviewer');
+}
+
+// endEverySession kills the process of each session that a step made live.
+async function endEverySession(world: World): Promise<void> {
+  for (const [key, pid] of world.noted) if (key.endsWith(' pid')) await world.project.killProcess(Number(pid));
+}
+
+Given('a task {string} in in-review that had a developer session and a reviewer session', async ({ world }, title: string) => {
+  await reviewedTask(world, title);
+});
+
+Given('a task {string} in human-review that had a developer session and a tester session', async ({ world }, title: string) => {
+  await world.project.addHumanReviewStatus();
+  await world.project.replaceInProfile('  reviewer:    {model: sonnet, limit: 1}', '  reviewer:    {model: sonnet, limit: 1}\n  tester:      {model: sonnet}');
+  await startTask(world, title, [], 'feature');
+  await liveSession(world, 'developer');
+  await liveSession(world, 'tester');
+  await world.project.acs('move', world.current, 'human-review');
+});
+
+Given('every session of the project is gone, as after a restart', async ({ world }) => {
+  await endEverySession(world);
+});
+
+Given('a project whose coordinator session is gone, as after a restart', async ({ world }) => {
+  await world.project.acs('start', 'coordinator');
+  const pid = world.project.runProcess();
+  await world.project.recordSessionStart('coordinator', '', pid);
+  await world.project.killProcess(pid);
+});
+
+Given('a task {string} in in-review whose developer session was left out when the project came up', async ({ world }, title: string) => {
+  await world.project.replaceInProfile('send-back: {from: in-review, to: in-development, restrict: [coordinator, human]', 'send-back: {from: in-review, to: in-development, restrict: [reviewer, coordinator, human]');
+  await reviewedTask(world, title);
+  await endEverySession(world);
+  await bringUp(world);
+  expect(await spawnedSince(world, world.current)).not.toContainEqual(expect.objectContaining({ agent: 'developer' }));
+});
+
+When('the human brings the project up', async ({ world }) => {
+  await bringUp(world);
+});
+
+When('the human brings the project up with every session', async ({ world }) => {
+  await bringUp(world, '--all');
+});
+
+When('the human asks what bringing the project up would do', async ({ world }) => {
+  await bringUp(world, '--dry-run');
+});
+
+Then('the reviewer of {string} has a session again', async ({ world }, title: string) => {
+  expect(await spawnedSince(world, world.tasks.get(title)!)).toContainEqual(expect.objectContaining({ agent: 'reviewer', resumed: true }));
+});
+
+Then('the developer of {string} has none, and the output says that it comes back when the task moves to it', async ({ world }, title: string) => {
+  const id = world.tasks.get(title)!;
+  expect(world.noted.get('up')).toContain(`${id} developer: skipped: comes back when the task moves to it`);
+  expect(await spawnedSince(world, id)).not.toContainEqual(expect.objectContaining({ agent: 'developer' }));
+  const { stdout } = await world.project.acs('show', id);
+  expect(stdout).toMatch(/^session developer: .*, its process is gone/m);
+});
+
+Then('no session starts for {string}', async ({ world }, title: string) => {
+  const id = world.tasks.get(title)!;
+  expect(await spawnedSince(world, id)).toEqual([]);
+  for (const agent of ['developer', 'tester']) {
+    expect(world.noted.get('up')).toContain(`${id} ${agent}: skipped: comes back when the task moves to it`);
+  }
+});
+
+Then('the coordinator has a session again', async ({ world }) => {
+  expect(await spawnedSince(world, '')).toContainEqual(expect.objectContaining({ agent: 'coordinator', resumed: true }));
+});
+
+Then("the developer's session is resumed, not started fresh", async ({ world }) => {
+  const spawned = (await spawnedSince(world, world.current)).filter((d) => d.agent === 'developer');
+  expect(spawned).toHaveLength(1);
+  expect(spawned[0]).toMatchObject({ resumed: true, session_id: world.project.sessionId('developer', world.current) });
+});
+
+Then('the developer and the reviewer of {string} have a session again', async ({ world }, title: string) => {
+  const spawned = await spawnedSince(world, world.tasks.get(title)!);
+  for (const agent of ['developer', 'reviewer']) {
+    expect(spawned).toContainEqual(expect.objectContaining({ agent, resumed: true }));
+  }
+});
+
+Then('the answer names the reviewer of {string} as coming back and the developer as left out', async ({ world }, title: string) => {
+  const id = world.tasks.get(title)!;
+  expect(world.noted.get('up')).toContain(`${id} reviewer: resumed`);
+  expect(world.noted.get('up')).toContain(`${id} developer: skipped: comes back when the task moves to it`);
+});
+
+Then('no session starts', async ({ world }) => {
+  const before = Number(world.noted.get('before'));
+  expect(await world.project.lastSequence()).toBe(before);
+});

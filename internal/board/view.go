@@ -154,6 +154,12 @@ type SessionView struct {
 	spawnSeq    int
 }
 
+// Gone reports whether the process of the session is gone: a lookup found it
+// so, or the log says that the session ended because of it.
+func (v SessionView) Gone() bool {
+	return v.ProcessGone || v.State == "ended" && v.Message == reasonGone
+}
+
 // The three states [SessionView.Prompt] can name.
 const (
 	PromptCurrent = "current" // matches its reference; never acknowledged, or acknowledged and unchanged since

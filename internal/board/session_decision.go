@@ -25,6 +25,10 @@ const projectRestoreMessage = restoredMessage + " Read the board and continue."
 // window and starts a fresh session instead.
 const ResumeConfirmTimeout = 30 * time.Second
 
+// reasonGone is the [SessionEnded.Reason] that acs records for a session
+// whose process is gone.
+const reasonGone = "gone"
+
 // A sessionKind is what [decideSession] found for one agent type on one
 // subject (a task, or the project).
 type sessionKind int
@@ -310,7 +314,7 @@ func (p *Project) retireDead(ctx context.Context, a Actor, b Backend, subject st
 	_, err := p.transact(func(s *State) ([]eventlog.Event, error) {
 		var out []eventlog.Event
 		if d.Hook != nil && d.Hook.state != "ended" && !d.replaced {
-			e, err := p.event(Actor{Name: plan.Agent, Session: d.Hook.id}, TypeSessionEnded, subject, SessionEnded{SessionID: d.Hook.id, Reason: "gone"})
+			e, err := p.goneEvent(subject, plan.Agent, d.Hook)
 			if err != nil {
 				return nil, err
 			}
@@ -326,6 +330,28 @@ func (p *Project) retireDead(ctx context.Context, a Actor, b Backend, subject st
 		return out, nil
 	})
 	return position, p.explain(err)
+}
+
+// goneEvent is the session.ended event of a session of agent whose process is
+// gone and that sent no end itself.
+func (p *Project) goneEvent(subject, agent string, hook *hookSession) (eventlog.Event, error) {
+	return p.event(Actor{Name: agent, Session: hook.id}, TypeSessionEnded, subject, SessionEnded{SessionID: hook.id, Reason: reasonGone})
+}
+
+// recordGone records that the dead session of agent on subject ended, when
+// the log has no end for it. A session with no hook event gets none.
+func (p *Project) recordGone(subject, agent string, hook *hookSession) error {
+	if hook == nil || hook.state == "ended" {
+		return nil
+	}
+	_, err := p.transact(func(*State) ([]eventlog.Event, error) {
+		e, err := p.goneEvent(subject, agent, hook)
+		if err != nil {
+			return nil, err
+		}
+		return []eventlog.Event{e}, nil
+	})
+	return p.explain(err)
 }
 
 // startOrRevive starts the session that plan describes, in place of the

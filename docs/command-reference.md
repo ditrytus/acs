@@ -256,7 +256,7 @@ fields, in `lower_snake_case`, whether the task comes from `show` or
 | `last_note` | The task's last note. |
 | `links` | The task's outside references, by kind, from `acs link`. |
 | `labels` | The task's labels, by name, from `acs create`/`acs edit --label`. |
-| `sessions` | One entry per session on the task. Each has `agent`, `session_id`, `name`, `backend`, `ref`, `started`, `state` (`spawned`, `started`, `waiting`, `stopped`, `ended` or `closed`), `state_since`, `message`, `waits` (in state `waiting`, what the session waits for, for example `waits for a permission to use Bash`, when the report gave a kind; `message` then holds the same words), `last_activity`, `last_tool` and `can_focus` (true when `backend` can bring its window to the front, for the dashboard's own "jump to a window" button). `session_id`, `started` and `message` stay empty until a hook fires. A new turn (`session.turn-started`) sets `state` to `started`, and a later stop, wait or end replaces it. A queued prompt (`session.prompt-queued`) does not change `state`. `last_activity` and `last_tool` are the time and the tool name of the session's last tool use, empty when it has none. A tool use that is newer than the session's last hook event sets `state` to `started`, as a tool call proves a turn; a closed session stays closed. `acs show` prints it on the session line as `last activity 12s ago (Read)`. `in_tool` and `in_tool_since` are the tool that a `started` session runs now and its start, empty when it runs none; `acs show` then prints `in Bash for 40s` in place of the last activity. See [Hooks](agents.md#hooks). `process_gone` is true for a live session (any `state` but `ended` and `closed`) whose recorded harness process no longer runs; a session whose latest start recorded no process never has it. `acs show` adds `its process is gone` to the session line; `acs list` does not look. The dashboard also sets `process_gone_since`, the time it first saw the process gone. Neither value is in the log. `prompt` is `current`, `acked` or `stale`, empty for a session with no recorded prompt hash; `prompt_hash` and `prompt_since` go with it. See [Stale prompts](prompt-composition.md#stale-prompts). |
+| `sessions` | One entry per session on the task. Each has `agent`, `session_id`, `name`, `backend`, `ref`, `started`, `state` (`spawned`, `started`, `waiting`, `stopped`, `ended` or `closed`), `state_since`, `message`, `waits` (in state `waiting`, what the session waits for, for example `waits for a permission to use Bash`, when the report gave a kind; `message` then holds the same words), `last_activity`, `last_tool` and `can_focus` (true when `backend` can bring its window to the front, for the dashboard's own "jump to a window" button). `session_id`, `started` and `message` stay empty until a hook fires. A new turn (`session.turn-started`) sets `state` to `started`, and a later stop, wait or end replaces it. A queued prompt (`session.prompt-queued`) does not change `state`. `last_activity` and `last_tool` are the time and the tool name of the session's last tool use, empty when it has none. A tool use that is newer than the session's last hook event sets `state` to `started`, as a tool call proves a turn; a closed session stays closed. `acs show` prints it on the session line as `last activity 12s ago (Read)`. `in_tool` and `in_tool_since` are the tool that a `started` session runs now and its start, empty when it runs none; `acs show` then prints `in Bash for 40s` in place of the last activity. See [Hooks](agents.md#hooks). `process_gone` is true for a live session (any `state` but `ended` and `closed`) whose recorded harness process no longer runs; a session whose latest start recorded no process never has it. `acs show` adds `its process is gone` to the session line, also for a session that acs recorded as ended with the reason `gone`; `acs list` does not look. The dashboard also sets `process_gone_since`, the time it first saw the process gone. Neither `process_gone` nor `process_gone_since` is in the log. `prompt` is `current`, `acked` or `stale`, empty for a session with no recorded prompt hash; `prompt_hash` and `prompt_since` go with it. See [Stale prompts](prompt-composition.md#stale-prompts). |
 | `stale` | Set only when the task is stale now (see [Stale tasks](running-a-project.md#stale-tasks)): `since`, the time of the task's last event, and `session`, the state of the owner's session (`idle`, `ended`, `gone` or `none`). |
 | `transitions` | The transitions open from the task's current status, for the caller. Each has `name` (empty for the synthetic `ask`/`answer` options), `verb`, `to`, `restrict`, `on`, `blocked` (why the caller cannot do it now) and `info` (a check or an action that runs at the time of the move). |
 | `body` | The task's own text. |
@@ -409,20 +409,40 @@ acs start: resumed harness session 3f1a2b9c-...
 ## `acs up`
 
 ```
-acs up [--dry-run] [--no-dashboard] [--no-otel]
+acs up [--dry-run] [--all] [--no-dashboard] [--no-otel]
 ```
 
-Brings back every session of the project that acs did not close, the
+Brings back the sessions of the project that are necessary now, the
 dashboard, and, when an OTLP endpoint is set, the trace exporter. After a restart: open cmux, then run `acs up` in it. Human
 only, as `acs start` is. Run it again at any time: it leaves alone what
 runs, and that includes what cmux resumed itself.
 
-The set is the coordinator, always (it starts fresh when the project never
+`acs up` examines this set: the coordinator, always (it starts fresh when the project never
 had one); every other project agent type whose last session acs did not
 close; every agent type whose last session on a task that is not in a
-done-category status acs did not close; and the dashboard. Each session
-goes through the decision of `acs start` and `acs spawn`, under the same
-lock:
+done-category status acs did not close; and the dashboard. Not every
+member of the set comes back.
+
+For a task, only the session of the agent type that owns the status of the
+task comes back. In `awaiting-decision`, `awaiting-task` or a different
+interrupt status, this is the owner of the status that the task returns
+to. A task gets no session when the human, the coordinator or the system
+owns its status. A task in a frozen status that is not an interrupt gets
+none. `--all` brings back every session of the set.
+
+Each dead session that is left out gets one line: `ACS-12 developer:
+skipped: comes back when the task moves to it`. acs records that the
+session ended, with the reason `gone`, so `acs show` and the dashboard do
+not show it as alive. A session that never sent a start event has no end
+to record; it stays as it was. The next move that gives the task to the
+agent type of a left-out session treats it as any dead session. A session
+with a harness session ID is resumed with its conversation, and one with
+none is started fresh. A status with `instance: new` also starts a new
+one. A session that runs is left alone, whichever agent type owns the
+status.
+
+Each session that comes back goes through the decision of `acs start` and
+`acs spawn`, under the same lock:
 
 - A session that runs is left alone. It runs when the process that the
   log recorded for it runs, or, with no process on record or a recorded
@@ -455,6 +475,8 @@ $ acs up
 ACS-12 developer: resumed (no process ran for it)
 ACS-13 developer: woken
 ACS-14 developer: alive (process 1234)
+ACS-15 developer: skipped: comes back when the task moves to it
+ACS-15 reviewer: resumed (its harness process is gone)
 architect: skipped: its session is dead (its session ended) and the log holds no harness session ID; the next move that needs it starts one
 coordinator: resumed
 dashboard: started fresh: it does not answer on port 7413
