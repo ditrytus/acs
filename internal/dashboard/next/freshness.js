@@ -2,7 +2,7 @@
 // touches the page.
 
 // createFreshness keeps what the page knows from its stream and its reads of
-// the tasks, since the time now. Its state is "live" while the stream is open
+// the board, since the time now. Its state is "live" while the stream is open
 // and the last read worked, "lost" after the stream broke or a read failed, and
 // "connecting" before the first of these. answered is the last time at which
 // the board answered, and readAt that of the last read that worked, null before

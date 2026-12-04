@@ -2,7 +2,6 @@ package dashboard
 
 import (
 	"encoding/json"
-	"net"
 	"net/http"
 	"strings"
 	"testing"
@@ -30,21 +29,6 @@ func mustRawProjectEvent(t *testing.T, p *board.Project, actor, typ string, data
 	}
 }
 
-// serverOf returns a server of p on a port of its own.
-func serverOf(t *testing.T, p *board.Project) *Server {
-	t.Helper()
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	s, err := newServer(p, ln)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { s.listener.Close() })
-	return s
-}
-
 // TestHandleProjectIncludesALiveProjectSession proves ACS-124's API surface:
 // GET /api/project's own sessions carries the coordinator's live project
 // session, with can_focus filled in.
@@ -55,7 +39,7 @@ func TestHandleProjectIncludesALiveProjectSession(t *testing.T) {
 	})
 	mustRawProjectEvent(t, p, "coordinator", board.TypeSessionStarted, board.SessionStarted{SessionID: "sess-coord"})
 
-	s := serverOf(t, p)
+	s := newTestServer(t, p)
 
 	status, body := get(t, s, "/api/project")
 	if status != http.StatusOK {
@@ -92,7 +76,7 @@ func TestHandleProjectOmitsSessionsWithNoProjectSession(t *testing.T) {
 func TestHandleProjectSessionCarriesItsSignOfLife(t *testing.T) {
 	p, _, _ := fixture(t)
 	mustRawProjectEvent(t, p, "coordinator", board.TypeSessionStarted, board.SessionStarted{SessionID: "sess-coord"})
-	s := serverOf(t, p)
+	s := newTestServer(t, p)
 
 	session := func() map[string]any {
 		t.Helper()

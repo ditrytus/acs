@@ -30,7 +30,7 @@ type taskTypeView struct {
 }
 
 // A projectSessionView is one entry of `GET /api/project`'s sessions: a
-// project-scope agent type's own recorded session (ACS-124, D29). It carries
+// project-scope agent type's own recorded session. It carries
 // what the header needs to show the role and to jump to its window. Its
 // fields about what the session does are those of [board.SessionView], with
 // the same names; unlike a task's session, it has no session ID, no hook

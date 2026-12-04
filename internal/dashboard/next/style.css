@@ -44,10 +44,10 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #lefttog i { width: 15px; height: 12px; border: 1.5px solid var(--ink2); border-radius: 3px; position: relative; display: block; }
 #lefttog i::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--ink2); }
 .left-closed #lefttog i::before { background: transparent; border-right: 1.5px solid var(--ink2); width: 3px; }
-/* The width holds each of the state's texts, so that nothing moves as the
-   board stops and returns. */
-/* The roles give way, never the state of the board: their names are cut. */
+/* The roles give way, never the state of the board: their names are cut, and
+   then the roles themselves, before the item for the hidden ones. */
 #roles { display: flex; gap: 8px; min-width: 0; margin-left: auto; overflow: hidden; white-space: nowrap; color: var(--ink2); font-size: 12px; }
+.roles-shown { display: flex; gap: 8px; min-width: 0; overflow: hidden; }
 .role { display: inline-flex; align-items: center; gap: 5px; min-width: 26px; padding: 3px 4px; border: 0; border-radius: 5px; background: none; cursor: default; }
 .role.can { cursor: pointer; }
 .role:hover { background: var(--sunken); }
@@ -57,6 +57,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .role .mk { pointer-events: none; }
 .roles-list { position: fixed; inset: auto; margin: 0; max-height: calc(100vh - var(--header) - 16px); overflow: auto; padding: 4px; border: 1px solid var(--line2); border-radius: 8px; background: var(--surface); color: var(--ink2); font-size: 12px; box-shadow: 0 6px 24px rgb(0 0 0 / .18); }
 .roles-list:popover-open { display: flex; flex-direction: column; align-items: stretch; min-width: 160px; }
+/* The width holds each of the state's texts, so that nothing moves as the
+   board stops and returns. */
 #live-status { flex: none; width: 13em; display: flex; align-items: center; justify-content: flex-end; white-space: pre; color: var(--ink2); font-size: 12px; }
 #live-status::before { content: ""; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; }
 #live-status[data-state="live"]::before { background: var(--work); }

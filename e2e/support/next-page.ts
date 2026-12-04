@@ -607,8 +607,9 @@ export class NextPage extends LivePage {
     await this.role(name).click();
   }
 
-  async narrow(): Promise<void> {
-    await this.page.setViewportSize({ width: 600, height: 700 });
+  // expectMoreWhole checks that no edge cuts the item of the hidden roles.
+  async expectMoreWhole(label: string): Promise<void> {
+    await expect(this.moreRoles(label)).toBeInViewport({ ratio: 1 });
   }
 
   // expectHeaderFits checks that the header keeps its height with the roles in
@@ -618,9 +619,10 @@ export class NextPage extends LivePage {
     const box = await this.page.evaluate(() => {
       const top = document.getElementById('top')!;
       const state = document.getElementById('live-status')!.getBoundingClientRect();
-      return { height: top.clientHeight, overflow: top.scrollHeight - top.clientHeight, right: state.right, width: window.innerWidth };
+      const header = parseFloat(getComputedStyle(top).getPropertyValue('--header'));
+      return { header, height: top.clientHeight, overflow: top.scrollHeight - top.clientHeight, right: state.right, width: window.innerWidth };
     });
-    expect(box.height).toBeLessThanOrEqual(46);
+    expect(box.height).toBeLessThanOrEqual(box.header);
     expect(box.overflow).toBe(0);
     expect(box.right).toBeLessThanOrEqual(box.width);
   }

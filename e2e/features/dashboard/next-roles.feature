@@ -33,12 +33,12 @@ Feature: the header of the new dashboard shows the project's roles
   Scenario: the folded item carries the most urgent mark
     Given a project with nine roles, where the last one waits for a permission
     And the new dashboard is open
-    Then "+5 roles" has the mark of a session that waits in its window
+    Then the item "+5 roles" of the roles has the mark of a session that waits in its window
 
   Scenario: the folded item opens a list of the hidden roles
     Given a project with nine roles, where the last one waits for a permission
     And the new dashboard is open
-    When the human presses "+5 roles"
+    When the human presses the item "+5 roles" of the roles
     Then the list of hidden roles shows 5 roles
     And the role watcher has the mark of a session that waits in its window
 
@@ -58,6 +58,11 @@ Feature: the header of the new dashboard shows the project's roles
     Given a project with nine roles
     And the new dashboard is open in a narrow window
     Then the header is as high as with no role, and shows the state of the board
+
+  Scenario: a very narrow window keeps the folded item whole
+    Given a project with nine roles
+    And the new dashboard is open in a very narrow window
+    Then the item "+5 roles" of the roles shows whole
 
   Scenario: the roles claim nothing while the board does not answer
     Given a project with a coordinator session, and the new dashboard is open

@@ -75,11 +75,20 @@ Given('a project with a coordinator session, and the new dashboard is open', asy
 });
 
 Given('the new dashboard is open in a narrow window', async ({ world }) => {
-  await world.next.narrow();
+  await world.next.resizeTo(600);
   await openAndWait(world);
 });
 
-When('the human presses {string}', async ({ world }, label: string) => {
+Given('the new dashboard is open in a very narrow window', async ({ world }) => {
+  await world.next.resizeTo(360);
+  await openAndWait(world);
+});
+
+Then('the item {string} of the roles shows whole', async ({ world }, label: string) => {
+  await world.next.expectMoreWhole(label);
+});
+
+When('the human presses the item {string} of the roles', async ({ world }, label: string) => {
   await world.next.pressMoreRoles(label);
 });
 
@@ -119,7 +128,7 @@ Then('the header shows four roles and {string}', async ({ world }, label: string
   await world.next.expectFolded(4, label);
 });
 
-Then('{string} has the mark of a session that waits in its window', async ({ world }, label: string) => {
+Then('the item {string} of the roles has the mark of a session that waits in its window', async ({ world }, label: string) => {
   await world.next.expectMoreMark(label, 'waiting');
 });
 
