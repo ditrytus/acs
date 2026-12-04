@@ -18,8 +18,9 @@ import (
 )
 
 // linkURL is the shape of a bare URL. Unlike the pattern of goldmark, it takes a
-// host with no domain, such as localhost or an IP address.
-var linkURL = regexp.MustCompile("^https?://[A-Za-z0-9\\[][^\\s<>\"'`*\\[\\]]*")
+// host with no domain, such as localhost or 127.0.0.1. A host in brackets stays
+// text.
+var linkURL = regexp.MustCompile(`^https?://[A-Za-z0-9][^` + regexp.QuoteMeta(urlStopBytes) + `]*`)
 
 var autolinks = extension.NewLinkify(
 	extension.WithLinkifyAllowedProtocols([]string{"http:", "https:"}),
@@ -47,10 +48,10 @@ var (
 	)
 )
 
-// newMarkdown builds a converter with the block parsers blocks. It leaves out
-// some of goldmark's default parsers: the two of raw HTML, so that a tag is
-// text, and the one of link reference definitions, which drops a line such as
-// "[note]: failed" from the page.
+// newMarkdown builds a converter with the block parsers blocks. It has no parser
+// of inline raw HTML and no paragraph transformer for link reference
+// definitions, so a tag and a line such as "[note]: failed" stay text. The
+// caller leaves the parser of HTML blocks out of blocks for the same reason.
 func newMarkdown(blocks []util.PrioritizedValue, extensions ...goldmark.Extender) goldmark.Markdown {
 	p := parser.NewParser(
 		parser.WithBlockParsers(blocks...),
@@ -170,7 +171,7 @@ func openInNewTab(n ast.Node) {
 }
 
 // A linkTransformer makes each link safe: an image becomes a link, and a link
-// to a target that the page does not link goes back to its source text.
+// to a target that the page does not link shows as markdown text.
 type linkTransformer struct{}
 
 // Transform implements [parser.ASTTransformer].
@@ -189,6 +190,10 @@ func (linkTransformer) Transform(doc *ast.Document, reader text.Reader, _ parser
 			parent := n.Parent()
 			parent.ReplaceChild(parent, n, literal("<"+string(n.Label(source))+">"))
 		case *ast.Image:
+			if !inLink(n) && !isLinkTarget(n.Destination) {
+				unwrap(n, "![", linkEnd(n.Destination, n.Title))
+				continue
+			}
 			if n.FirstChild() == nil {
 				n.AppendChild(n, literal(string(n.Destination)))
 			}
@@ -203,23 +208,29 @@ func (linkTransformer) Transform(doc *ast.Document, reader text.Reader, _ parser
 			}
 			parent := n.Parent()
 			parent.ReplaceChild(parent, n, link)
-			finishLink(link)
+			openInNewTab(link)
 		case *ast.Link:
-			finishLink(n)
+			keepSafeLink(n)
 		}
 	}
 }
 
-func finishLink(n *ast.Link) {
+// linkEnd is the markdown text that follows the label of a link.
+func linkEnd(destination, title []byte) string {
+	if title != nil {
+		return "](" + string(destination) + ` "` + string(title) + `")`
+	}
+	return "](" + string(destination) + ")"
+}
+
+// keepSafeLink keeps n as a link if the page links its target, and else puts its
+// markdown text in its place.
+func keepSafeLink(n *ast.Link) {
 	if isLinkTarget(n.Destination) {
 		openInNewTab(n)
 		return
 	}
-	target := string(n.Destination)
-	if n.Title != nil {
-		target += ` "` + string(n.Title) + `"`
-	}
-	unwrap(n, "[", "]("+target+")")
+	unwrap(n, "[", linkEnd(n.Destination, n.Title))
 }
 
 var kindTaskRef = ast.NewNodeKind("TaskRef")
@@ -256,17 +267,27 @@ func (taskTransformer) Transform(doc *ast.Document, reader text.Reader, pc parse
 	}
 }
 
-// opensSpan reports whether n is at an edge of an emphasis or of a
-// strikethrough, the side where sibling would be. The markup at that edge does
-// not join a task ID to a longer word.
-func opensSpan(n, sibling ast.Node) bool {
+// atSpanEdge reports whether sibling is nil and n is in an emphasis or a
+// strikethrough, so that the markup on that side keeps a task ID apart from the
+// next word.
+func atSpanEdge(n, sibling ast.Node) bool {
 	kind := n.Parent().Kind()
 	return sibling == nil && (kind == ast.KindEmphasis || kind == extast.KindStrikethrough)
 }
 
+// isIDByte reports whether b can be a part of a chain of task IDs, or of the
+// word that joins one.
+func isIDByte(b byte) bool {
+	return isWordByte(b) || b == '-' || b == '/' || b == '.'
+}
+
+// linkTaskIDs cuts each task ID out of n and puts a [taskRef] before the text
+// that is left. The bytes around an ID come from source, as goldmark splits a
+// word between nodes, except at the edge of a span, where its markup is not a
+// neighbour of the ID.
 func linkTaskIDs(n *ast.Text, source []byte, l linker) {
 	start, stop := n.Segment.Start, n.Segment.Stop
-	first, last := opensSpan(n, n.PreviousSibling()), opensSpan(n, n.NextSibling())
+	first, last := atSpanEdge(n, n.PreviousSibling()), atSpanEdge(n, n.NextSibling())
 	prefix := []byte(l.prefix + "-")
 	parent, done := n.Parent(), start
 	for i := start; i < stop; i++ {
@@ -277,11 +298,17 @@ func linkTaskIDs(n *ast.Text, source []byte, l linker) {
 		if i > 0 && !(first && i == start) {
 			prev = source[i-1]
 		}
-		rest := source[i:]
+		limit := len(source)
 		if last {
-			rest = source[i:stop]
+			limit = stop
 		}
-		out, size, ok := matchTaskID(string(rest), prev, l)
+		// matchTaskID reads no further than this, and a copy of the whole rest
+		// of source at each ID takes quadratic time.
+		end := i + len(prefix)
+		for end < limit && isIDByte(source[end]) {
+			end++
+		}
+		out, size, ok := matchTaskID(string(source[i:end]), prev, l)
 		if !ok || i+size > stop {
 			continue
 		}

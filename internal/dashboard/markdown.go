@@ -12,7 +12,7 @@ import (
 // strikethrough (two tildes), task lists and autolinks, parsed by goldmark, where a single
 // line break stays a line break. Raw HTML in src is not parsed, so it reaches
 // the page as escaped text. An http, https or mailto link opens in a new tab; a
-// link with another target stays as written; an image is a link to its file,
+// link with another target shows as markdown text; an image is a link to its file,
 // so that no text makes the page load anything. A task ID of l's own project is
 // a link to the task (see [matchTaskID]), except in code and in a link. A code
 // block has no final newline, so its copy button copies none.
@@ -109,12 +109,11 @@ func paragraphEnd(lines []string, i int) int {
 	return i
 }
 
-// A linker is what [linkify] needs to recognize a task ID of this
-// project's own prefix, and to tell one that names a task on the board
-// apart from one that does not (ACS-106): a task ID that does not exist
-// stays plain text. taskEmoji looks up a task's own [board.TaskEmoji] by
-// ID, alongside whether it exists at all, so a task reference can carry
-// its emoji the same way a chip does (ACS-126).
+// A linker is what [matchTaskID] needs to recognize a task ID of this project's
+// own prefix, and to tell one that names a task on the board from one that does
+// not, which stays plain text. taskEmoji looks up a task's own
+// [board.TaskEmoji] by ID, alongside whether the task exists at all, so a task
+// reference can carry its emoji the same way a chip does.
 type linker struct {
 	prefix    string
 	taskEmoji func(id string) (emoji string, ok bool)
@@ -140,8 +139,8 @@ func newLinker(p *board.Project, st *board.State) linker {
 // [html.EscapeString], except for three constructs that become an anchor
 // instead — a bare http:// or https:// URL, a markdown [text](url) link
 // (again, only an http or https url; anything else stays text, unrendered),
-// and a task ID of l's own prefix — a dash, then digits — that l.exists
-// reports true for. Both kinds of link open in a new tab
+// and a task ID of l's own prefix — a dash, then digits — that
+// l.taskEmoji reports ok true for. Both kinds of link open in a new tab
 // (target="_blank" rel="noopener noreferrer"); a task ID instead becomes an
 // in-page #task=ID link, for the page's own click-to-select handling. This
 // renders the _html fields of a text that is not markdown.
@@ -301,15 +300,13 @@ func urlScheme(s string) string {
 	return "http://"
 }
 
-// isURLStopByte reports whether b ends a bare URL [matchBareURL] scans:
-// whitespace, an HTML-significant byte, or a markdown delimiter, none of
-// which a raw URL ever legitimately contains in this renderer's own text.
+// urlStopBytes are the bytes that end a bare URL: whitespace, an
+// HTML-significant byte, or a markdown delimiter. [linkURL] uses them too.
+const urlStopBytes = " \t\n\r<>\"'`*[]"
+
+// isURLStopByte reports whether b ends a bare URL [matchBareURL] scans.
 func isURLStopByte(b byte) bool {
-	switch b {
-	case ' ', '\t', '\n', '\r', '<', '>', '"', '\'', '`', '*', '[', ']':
-		return true
-	}
-	return false
+	return strings.IndexByte(urlStopBytes, b) >= 0
 }
 
 // isWordByte reports whether b is a letter, a digit or an underscore.

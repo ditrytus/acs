@@ -263,9 +263,10 @@ Given('a task {string} whose body has a script tag', async ({ world }, title: st
   await createTaskIn(world, title, 'new', { body: SCRIPT_TAG });
 });
 
-Given('tasks {string} and {string}, and the body of {string} names the id of {string}', async ({ world }, first: string, second: string, _in: string, _named: string) => {
-  await createTaskIn(world, second, 'new');
-  await createTaskIn(world, first, 'new', { body: `See ${idOf(world, second)} first.` });
+Given('tasks {string} and {string}, and the body of {string} names the id of {string}', async ({ world }, first: string, second: string, holder: string, named: string) => {
+  expect([holder, named].sort()).toEqual([first, second].sort());
+  await createTaskIn(world, named, 'new');
+  await createTaskIn(world, holder, 'new', { body: `See ${idOf(world, named)} first.` });
 });
 
 Then('the body shows a table with two columns and two rows', async ({ world }) => {
@@ -287,7 +288,7 @@ Then('the body shows the tag as text, and no script of the body runs', async ({ 
   await world.nextDetail.expectInertText(SCRIPT_TAG, 'bodyRan');
 });
 
-Then('the id of {string} in the body is a link to {string}', async ({ world }, named: string, _to: string) => {
+Then('the id of {string} in the body is a link to {string}', async ({ world }, named: string, target: string) => {
   await world.nextDetail.openBlock('Written for agents');
-  await world.nextDetail.expectBodyTaskLink(idOf(world, named));
+  await world.nextDetail.expectBodyTaskLink(idOf(world, named), idOf(world, target));
 });

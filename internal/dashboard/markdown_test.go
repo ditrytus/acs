@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"html"
 	"regexp"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -403,7 +404,25 @@ func TestRenderMarkdownOfGitHubForms(t *testing.T) {
 			"an image in a link", "[![shot](https://example.com/a.png)](https://example.com)",
 			`<p><a href="https://example.com" ` + blank + `>shot</a></p>` + "\n",
 		},
-		{"an image of data", "![x](data:image/png;base64,AA)", "<p>[x](data:image/png;base64,AA)</p>\n"},
+		{"an image of data", "![x](data:image/png;base64,AA)", "<p>![x](data:image/png;base64,AA)</p>\n"},
+		{
+			"an image of another target", "![x](javascript:a)",
+			"<p>![x](javascript:a)</p>\n",
+		},
+		{"an image of another target with no label", "![](javascript:a)", "<p>![](javascript:a)</p>\n"},
+		{"a link whose target is in brackets", `[t](<foo bar> 'a"b')`, "<p>[t](foo bar &quot;a&quot;b&quot;)</p>\n"},
+		{
+			"a www address", "www.example.com",
+			`<p><a href="http://www.example.com" ` + blank + `>www.example.com</a></p>` + "\n",
+		},
+		{
+			"a mail address", "a@example.com",
+			`<p><a href="mailto:a@example.com" ` + blank + `>a@example.com</a></p>` + "\n",
+		},
+		{
+			"a URL of a host in brackets is not cut short", "http://[::1]:8080/x",
+			"<p>http://[::1]:8080/x</p>\n",
+		},
 		{"a line like a link definition stays", "[note]: failed", "<p>[note]: failed</p>\n"},
 		{"a code block with a language", "```sh\nls\n\n```", "<pre><code>ls\n</code></pre>\n"},
 	}
@@ -463,5 +482,19 @@ func TestSummaryHTMLKeepsAPlainBlockWithQuotesInTheLine(t *testing.T) {
 	line, blockHTML := summaryHTML("noted: "+block, block, linker{})
 	if blockHTML != "" || !strings.HasPrefix(line, "noted: ") {
 		t.Errorf("summaryHTML = %q, %q; want the whole summary in the line and no block", line, blockHTML)
+	}
+}
+
+// A pass that copies the rest of the text at each task ID allocates gigabytes
+// here. The test does not run in parallel, as it reads a count of the process.
+func TestRenderMarkdownOfManyTaskIDsDoesNotCopyTheRestEachTime(t *testing.T) {
+	l := linker{prefix: "E", taskEmoji: func(string) (string, bool) { return "", false }}
+	src := strings.Repeat("E-1 ", 25_000)
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	renderMarkdown(src, l)
+	runtime.ReadMemStats(&after)
+	if got := after.TotalAlloc - before.TotalAlloc; got > 200<<20 {
+		t.Errorf("renderMarkdown of %d bytes allocated %d bytes", len(src), got)
 	}
 }

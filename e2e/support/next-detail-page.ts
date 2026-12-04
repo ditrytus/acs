@@ -293,7 +293,7 @@ export class NextDetailPage {
     expect(await this.page.evaluate((name) => name in window, ran)).toBe(false);
   }
 
-  async expectBodyTaskLink(taskId: string): Promise<void> {
-    await expect(this.detail.locator('.d-rest a.task-link', { hasText: taskId })).toHaveAttribute('href', `#task=${taskId}`);
+  async expectBodyTaskLink(text: string, target: string): Promise<void> {
+    await expect(this.detail.locator('.d-rest a.task-link', { hasText: text })).toHaveAttribute('href', `#task=${target}`);
   }
 }
