@@ -85,7 +85,7 @@ export function createColumn({ column, button, count, onChange, onRead, again })
   // Each pair of workflow and status for which the page already asked for the
   // workflows.
   const asked = new Set();
-  // Those of the tasks that the column showed last.
+  // The pairs of workflow and status of the tasks that the column showed last.
   let statuses = [];
 
   function set(changes) {
