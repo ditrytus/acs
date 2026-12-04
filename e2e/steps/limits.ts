@@ -4,10 +4,8 @@ import { expect } from '@playwright/test';
 import { Given, When, Then, createTaskIn } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
 import { supportDir } from '../support/paths.ts';
-import type { CliOutcome } from '../support/project.ts';
+import { pollOutcome } from './poll.ts';
 import { flat, printPrompt, promptOutcome } from './prompt.ts';
-
-const polls = new WeakMap<World, CliOutcome>();
 
 const id = (world: World, title: string) => world.tasks.get(title)!;
 
@@ -104,10 +102,6 @@ When('the coordinator answers the question of {string}', async ({ world }, title
   await answerAsCoordinator(world, title, 'Blue.');
 });
 
-When('the board is polled', async ({ world }) => {
-  polls.set(world, await world.project.acsOutcome('poll'));
-});
-
 Then('the move is refused and names the limit and {string}', async ({ world }, title: string) => {
   const outcome = JSON.parse(world.noted.get('outcome')!);
   expect(outcome.code).not.toBe(0);
@@ -124,7 +118,7 @@ Then('{string} still waits, and says that it returns when the limit frees', asyn
 
 Then('{string} is still in human-review, and the poll reports no error', async ({ world }, title: string) => {
   expect(await statusOf(world, title)).toBe('human-review');
-  const outcome = polls.get(world)!;
+  const outcome = await pollOutcome(world);
   expect(outcome.code).toBe(0);
   expect(outcome.stderr).toBe('');
 });
