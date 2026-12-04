@@ -68,17 +68,25 @@ function Block({ block, folded, fold, change }) {
   </section>`;
 }
 
+// How long the page waits before it asks again for the workflows, after a read
+// that failed, in milliseconds.
+const RETRY = 2000;
+
 // createColumn draws the column into column and the count of the rows shown
 // into count; button and the key "[" hide and show the column. onChange and
 // onRead ask for a new drawing of the page, which calls show: onChange after a
 // change that the human makes to what the list shows, onRead after the column
-// read the workflows.
-export function createColumn({ column, button, count, onChange, onRead }) {
+// read the workflows. read reads the workflows when a task of the last show has
+// a status that the page has not asked about, with the signal that can stop the
+// request. again asks for a later call of read, after one that failed.
+export function createColumn({ column, button, count, onChange, onRead, again }) {
   const state = restore();
   let workflows = [];
   // Each pair of workflow and status for which the page already asked for the
   // workflows.
   const asked = new Set();
+  // Those of the tasks that the column showed last.
+  let statuses = [];
 
   function set(changes) {
     Object.assign(state, changes);
@@ -105,11 +113,11 @@ export function createColumn({ column, button, count, onChange, onRead }) {
 
   // The order of the statuses is that of their workflows, which the page reads
   // again when a task has a status that it has not seen.
-  function readWorkflows(tasks) {
-    const unseen = tasks.map((t) => `${t.workflow}/${t.status}`).filter((s) => !asked.has(s));
-    if (!unseen.length) return;
+  function readWorkflows(signal) {
+    const unseen = statuses.filter((s) => !asked.has(s));
+    if (!unseen.length) return Promise.resolve();
     for (const s of unseen) asked.add(s);
-    fetch("/api/workflows")
+    return fetch("/api/workflows", { signal })
       .then((res) => {
         if (!res.ok) throw new Error(`/api/workflows: ${res.status}`);
         return res.json();
@@ -121,17 +129,19 @@ export function createColumn({ column, button, count, onChange, onRead }) {
       .catch((err) => {
         for (const s of unseen) asked.delete(s);
         console.error("acs dashboard: could not load the workflows", err);
+        setTimeout(again, RETRY);
       });
   }
 
   return {
+    read: readWorkflows,
     filters: () => state.filters,
     setFilters: (filters) => set({ filters }),
     // show draws the column for tasks at the time now and returns what
     // columnView returns for them. above gets the values of that result and
     // returns what stands over the filters.
     show(tasks, now, above) {
-      readWorkflows(tasks);
+      statuses = tasks.map((t) => `${t.workflow}/${t.status}`);
       const view = columnView(tasks, state.filters, workflows, now);
       const { shown, blocks } = view;
       render(

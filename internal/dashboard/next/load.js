@@ -9,9 +9,9 @@ export function createLoader({ fetch, draw, mark }) {
   let since;
   let started = 0;
   let applied = 0;
-  return async function load() {
+  return async function load(signal) {
     const mine = ++started;
-    const res = await fetch(since ? `/api/tasks?${since}` : "/api/tasks");
+    const res = await fetch(since ? `/api/tasks?${since}` : "/api/tasks", { signal });
     if (!res.ok) throw new Error(`/api/tasks: ${res.status}`);
     const answer = await res.json();
     if (mine < applied) return;
@@ -24,32 +24,6 @@ export function createLoader({ fetch, draw, mark }) {
     since = query.toString();
     draw([...tasks.values()]);
     mark(sequence);
-  };
-}
-
-// createProjectName reads the name of the project and gives it to take. refresh
-// reads the name, unless a read that started after the last call of changed has
-// already given it. Thus a failed read is tried again. The answer to an older
-// read never replaces that of a newer one.
-export function createProjectName({ fetch, take }) {
-  let started = 0;
-  let applied = 0;
-  let wanted = 1;
-  async function read() {
-    const mine = ++started;
-    const res = await fetch("/api/project");
-    if (!res.ok) throw new Error(`/api/project: ${res.status}`);
-    const { name } = await res.json();
-    if (mine < applied) return;
-    applied = mine;
-    take(name);
-  }
-  return {
-    // changed says that the server can now have a different name.
-    changed() {
-      wanted = started + 1;
-    },
-    refresh: () => (applied < wanted ? read() : Promise.resolve()),
   };
 }
 

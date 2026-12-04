@@ -2,7 +2,7 @@
 // replaces a newer load with an older one, and passes on the sequence number of
 // the last event in what it drew. See TestNextLoad, which shells out to it.
 import assert from "node:assert/strict";
-import { createLoader, createProjectName } from "./next/load.js";
+import { createLoader } from "./next/load.js";
 
 const answer = (tasks, sequence) => new Response(JSON.stringify(tasks), { headers: { "X-Acs-Sequence": sequence } });
 
@@ -100,36 +100,3 @@ await fast;
 holds[1](delta({ full: false, tasks: [{ id: "A", title: "older" }], gone: [] }, "2", "e"));
 await slow;
 assert.deepEqual(late, [["a"], ["newer"]]);
-
-// The name of the project is read until a read since the last change gave it,
-// and an older answer never replaces a newer one.
-{
-  const answers = [];
-  const taken = [];
-  const projectName = createProjectName({
-    fetch: () => new Promise((resolve) => answers.push(resolve)),
-    take: (name) => taken.push(name),
-  });
-  const named = (name) => ({ ok: true, json: async () => ({ name }) });
-
-  const failed = projectName.refresh();
-  answers[0]({ ok: false, status: 500 });
-  await assert.rejects(failed, /500/);
-  const again = projectName.refresh();
-  answers[1](named("demo"));
-  await again;
-  await projectName.refresh();
-  assert.equal(answers.length, 2);
-
-  projectName.changed();
-  const older = projectName.refresh();
-  projectName.changed();
-  const newer = projectName.refresh();
-  answers[3](named("newest"));
-  await newer;
-  answers[2](named("older"));
-  await older;
-  assert.deepEqual(taken, ["demo", "newest"]);
-  await projectName.refresh();
-  assert.equal(answers.length, 4);
-}

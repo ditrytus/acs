@@ -14,12 +14,6 @@ import { browserStorage } from "./store.js";
 
 const html = htm.bind(h);
 
-// How long the page waits before it asks again for the texts that it could not
-// read, in milliseconds.
-const RETRY = 5000;
-
-const NOTHING = { questions: [], assumptions: [] };
-
 const drafts = createDrafts(browserStorage);
 
 // What each card that was used is doing, by its key. It lives outside the
@@ -79,45 +73,6 @@ async function send(card, task, action, text = "", move) {
   }
   state.sending = false;
   redraw();
-}
-
-// useAsked returns the answer of `GET /api/needs-you`, which it reads again
-// each time the list gives a new item for a task with a question or an
-// assumption.
-function useAsked(task) {
-  const [asked, setAsked] = useState(NOTHING);
-  const reads = useRef({ started: 0, applied: 0 });
-  useEffect(() => {
-    if (!task.open_question && !task.open_assumptions) {
-      // A later question must not show the text of this one.
-      setAsked(NOTHING);
-      return;
-    }
-    let retry;
-    let replaced = false;
-    const read = async () => {
-      const mine = ++reads.current.started;
-      try {
-        const res = await fetch("/api/needs-you");
-        if (!res.ok) throw new Error(`/api/needs-you: ${res.status}`);
-        const answer = await res.json();
-        // A later change of the task does not stop this read. Its answer is
-        // ignored only if it arrives after the answer to a later read.
-        if (mine < reads.current.applied) return;
-        reads.current.applied = mine;
-        setAsked(answer);
-      } catch (err) {
-        console.error("acs dashboard: could not load what waits", err);
-        if (!replaced) retry = setTimeout(read, RETRY);
-      }
-    };
-    read();
-    return () => {
-      replaced = true;
-      clearTimeout(retry);
-    };
-  }, [task]);
-  return asked;
 }
 
 // Box is the text field of one card. It gets the kept text when it is made.
@@ -214,9 +169,8 @@ function Card({ card, task, now }) {
 // card whose send is on its way, or was refused, stays when the board no
 // longer has its need, so that its text is not lost; a refusal is forgotten
 // when the human leaves the task.
-export function Cards({ task, now, lost }) {
+export function Cards({ task, asked, now, lost }) {
   const [, setDrawn] = useState(0);
-  const asked = useAsked(task);
   current = task.id;
   useEffect(() => {
     redraw = () => setDrawn((n) => n + 1);

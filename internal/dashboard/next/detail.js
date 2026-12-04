@@ -6,6 +6,7 @@
 import { h, render } from "preact";
 import htm from "htm";
 import { Cards } from "./cards.js";
+import { createAsked } from "./cards-state.js";
 import { FOLDER_WAYS, focusWindow, isWeb, openBox, openFolder, openLink, say, taskPath, windows } from "./actions.js";
 import { historyTab } from "./detail-history.js";
 import { notesTab } from "./detail-notes.js";
@@ -97,8 +98,10 @@ function Links({ task }) {
 // createDetail draws the detail into region. The returned show gives it the
 // tasks of the list; loaded says that the list has arrived, so that a task
 // that is not in it is not on the board, and lost that the board does not
-// answer.
-export function createDetail({ region }) {
+// answer. read reads what the open detail lacks for the item of its task in
+// the list, with the signal that can stop the requests. again asks for a later
+// call of read: after the human opened a task, and for a read that failed.
+export function createDetail({ region, again }) {
   let { task: open, tab } = readAddress(location.hash);
   let tasks = [];
   let now = Date.now();
@@ -117,12 +120,13 @@ export function createDetail({ region }) {
   const headSize = new ResizeObserver(() => region.style.setProperty("--d-head", `${head.offsetHeight}px`));
 
   const entry = () => tasks.find((t) => t.id === open);
+  const needsYou = createAsked({ fetch: (path, options) => fetch(path, options), draw: () => draw(), again });
 
-  async function read(task) {
+  async function readTask(task, signal) {
     const mine = ++asked;
     readFor = task;
     try {
-      const res = await fetch(taskPath(task.id));
+      const res = await fetch(taskPath(task.id), { signal });
       if (!res.ok) throw new Error(`${taskPath(task.id)}: ${res.status}`);
       const answer = await res.json();
       if (mine !== asked) return;
@@ -137,7 +141,9 @@ export function createDetail({ region }) {
         draw();
       }
       setTimeout(() => {
-        if (mine === asked) readFor = null;
+        if (mine !== asked) return;
+        readFor = null;
+        again();
       }, RETRY);
     }
   }
@@ -154,14 +160,13 @@ export function createDetail({ region }) {
       render(null, region);
       return;
     }
-    if (task !== readFor) read(task);
     const current = TABS.find((t) => t.name === tab) || TABS[0];
     render(
       html`<div key=${task.id}>
         <${Head} task=${task} now=${now} lost=${lost} close=${() => show("")} />
         <${Moves} task=${task} />
         <${Links} task=${task} />
-        <${Cards} task=${task} now=${now} lost=${lost} />
+        <${Cards} task=${task} asked=${needsYou.of(task)} now=${now} lost=${lost} />
         <div class="d-tabs" role="tablist">
           ${TABS.map(
             (t) => html`<button key=${t.name} type="button" role="tab" aria-selected=${String(t === current)} onClick=${() => show(task.id, t.name)}>${t.label}</button>`,
@@ -188,7 +193,8 @@ export function createDetail({ region }) {
   // nothing.
   function show(id, name = TABS[0].name, { fromAddress = false } = {}) {
     const wasOpen = Boolean(open);
-    if (id !== open) {
+    const another = id !== open;
+    if (another) {
       open = id;
       full = null;
       readFor = null;
@@ -201,6 +207,7 @@ export function createDetail({ region }) {
     tab = name;
     if (!fromAddress) writeHistory(wasOpen);
     draw();
+    if (another && id) again();
   }
 
   // writeHistory puts the address of the open detail into the history. A detail
@@ -236,6 +243,11 @@ export function createDetail({ region }) {
       loaded = arrived;
       lost = unanswered;
       draw();
+    },
+    read(signal) {
+      const task = open ? entry() : null;
+      if (!task) return Promise.resolve();
+      return Promise.all([task === readFor ? null : readTask(task, signal), needsYou.read(task, signal)]);
     },
     open: (id) => show(id),
     // close closes the detail and says whether one was open.

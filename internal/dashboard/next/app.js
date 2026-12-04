@@ -1,5 +1,6 @@
 import { h, render } from "preact";
 import htm from "htm";
+import { createLoadGate } from "/load_gate.js";
 import { installActions, RowActions } from "./actions.js";
 import { createArrangement } from "./arrange.js";
 import { createBadge } from "./badge.js";
@@ -9,7 +10,7 @@ import { createFreshness } from "./freshness.js";
 import { flashChanges } from "./flash.js";
 import { createHold } from "./held.js";
 import { createHighlight } from "./highlight.js";
-import { createLoader, createProjectName } from "./load.js";
+import { createLoader } from "./load.js";
 import { Mark, signOf } from "./marks.js";
 import { needsOf } from "./needs.js";
 import { createRoles } from "./roles.js";
@@ -111,7 +112,7 @@ const live = document.getElementById("live-status");
 const banner = document.getElementById("banner");
 const freshness = createFreshness(Date.now());
 const list = document.getElementById("list");
-const roles = createRoles({ element: document.getElementById("roles"), fetch: (path) => fetch(path) });
+const roles = createRoles({ element: document.getElementById("roles"), fetch: (path, options) => fetch(path, options) });
 // The list and its pill: the pointer on either holds the list.
 const listBox = document.getElementById("listbox");
 const pill = document.getElementById("held");
@@ -119,10 +120,11 @@ const words = pill.querySelector(".words");
 
 let shown = [];
 let loaded = false;
-// The name of the project, empty until the server gives it.
-let name = "";
 const badge = createBadge({ navigator, document, matchMedia: (query) => window.matchMedia(query) });
-const detail = createDetail({ region: document.querySelector('[data-region="detail"]') });
+// readMore reads what the page lacks, in the round of reads that runs now or in
+// one of its own.
+const readMore = () => readRound();
+const detail = createDetail({ region: document.querySelector('[data-region="detail"]'), again: readMore });
 installActions(list, () => shown, { open: detail.open, escape: detail.close });
 
 const highlight = createHighlight(list);
@@ -142,6 +144,7 @@ const column = createColumn({
     if (first) apply();
     else draw();
   },
+  again: readMore,
 });
 
 const arrangement = createArrangement({
@@ -216,7 +219,7 @@ function draw(tasks = shown) {
   detail.show(tasks, now, loaded, lost);
   // Until the first read, the badge keeps what an earlier window set. With no
   // answer, it keeps the count of the last one.
-  if (loaded) badge(tasks, name, freshness.asOf(now));
+  if (loaded) badge(tasks, roles.name(), freshness.asOf(now));
 }
 
 const load = createLoader({
@@ -233,21 +236,24 @@ const load = createLoader({
 
 setInterval(() => draw(), TICK);
 
-const projectName = createProjectName({
-  fetch,
-  take: (taken) => {
-    name = taken;
-    draw();
-  },
-});
-
 // A read that is waiting for its next try.
 let retry;
 
-function reload() {
-  projectName.refresh().catch((err) => console.error("acs dashboard: could not load the project", err));
+// Whether the board can have changed since the last round of reads started.
+let stale = false;
+
+// Every read that follows a frame of the stream goes through this gate: one
+// round of reads runs at a time, and the frames that arrive during a round
+// share the next one. A round reads the board if it can have changed, and then
+// what the open task and the column lack.
+const readRound = createLoadGate((signal) => {
+  const rest = () => (signal.aborted ? null : Promise.all([detail.read(signal), column.read(signal)]));
+  if (!stale) return Promise.resolve().then(rest);
+  stale = false;
   const read = freshness.load();
-  Promise.all([load(), roles.load()]).then(
+  const tasks = load(signal);
+  const project = roles.load(signal);
+  Promise.all([tasks, project]).then(
     () => {
       read.ok(Date.now());
       draw();
@@ -261,6 +267,12 @@ function reload() {
       retry = setTimeout(() => freshness.streaming && reload(), RETRY);
     },
   );
+  return Promise.allSettled([tasks.finally(rest), project]);
+});
+
+function reload() {
+  stale = true;
+  readRound();
 }
 
 function heard() {
@@ -268,24 +280,18 @@ function heard() {
   reload();
 }
 
-// The name is read again when the server or the project can have changed.
-function heardProject() {
-  projectName.changed();
-  heard();
-}
-
 // connect opens the stream. The browser connects it again by itself after a
 // network error, but not after an answer that is no stream.
 function connect() {
   const stream = new EventSource("/api/stream");
-  stream.onopen = heardProject;
+  stream.onopen = heard;
   stream.onerror = () => {
     freshness.broke(Date.now());
     draw();
     if (stream.readyState === EventSource.CLOSED) setTimeout(connect, RETRY);
   };
   stream.onmessage = heard;
-  stream.addEventListener("project", heardProject);
+  stream.addEventListener("project", heard);
   stream.addEventListener("refresh", heard);
 }
 
