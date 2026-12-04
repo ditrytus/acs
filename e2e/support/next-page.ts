@@ -547,15 +547,18 @@ export class NextPage extends LivePage {
     expect(this.reads(path), `reads of ${path}`).toBeLessThanOrEqual(times);
   }
 
-  // holdReads keeps each read of paths from the server until releaseReads.
+  // holdReads keeps the answer to each read of paths from the page until
+  // releaseReads. The server answers at once, so a held answer lacks what the
+  // board got later.
   async holdReads(paths: string[]): Promise<void> {
     this.readsHeld = true;
     let release = () => {};
     const released = new Promise<void>((resolve) => (release = resolve));
     const held = (url: URL) => paths.includes(url.pathname);
     await this.page.route(held, async (route) => {
+      const response = await route.fetch();
       await released;
-      await route.continue();
+      await route.fulfill({ response });
     });
     this.letReadsGo = async () => {
       this.readsHeld = false;
