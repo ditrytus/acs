@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"unicode"
 
 	"github.com/ditrytus/acs/internal/promptkind"
 )
@@ -86,11 +87,15 @@ const PromptMax = 120
 // [HookData.Prompt].
 func FirstLine(prompt string) string {
 	line, _, _ := strings.Cut(strings.TrimSpace(prompt), "\n")
-	line = strings.TrimSpace(line)
-	if r := []rune(line); len(r) > PromptMax {
-		return string(r[:PromptMax])
+	return cutRunes(strings.TrimSpace(line), PromptMax)
+}
+
+// cutRunes returns the first n characters of s.
+func cutRunes(s string, n int) string {
+	if r := []rune(s); len(r) > n {
+		return string(r[:n])
 	}
-	return line
+	return s
 }
 
 // HookKinds returns the ten hook kinds, in the order that `acs hooks
@@ -114,8 +119,9 @@ const (
 )
 
 // BackgroundWork is one piece of work that a session leaves running, or
-// scheduled, when its turn ends. Text is the command or the prompt, or the
-// harness's own description of work that has neither, as [ShortText] cuts it.
+// scheduled, when its turn ends. A harness's ParseHook passes each string of
+// it through [ShortText]. Text is the command or the prompt, or the
+// harness's own description of work that has neither.
 // Schedule is set only for [WorkScheduled]: its time or rule, in the
 // harness's own notation, empty when the harness gives none.
 type BackgroundWork struct {
@@ -125,18 +131,16 @@ type BackgroundWork struct {
 	Schedule string   `json:"schedule,omitempty" yaml:"schedule,omitempty"`
 }
 
-// WorkTextMax is the most characters that [BackgroundWork.Text] keeps.
-const WorkTextMax = 120
+// WorkTextMax is the most characters of a string of a [BackgroundWork], the
+// same as of a turn's prompt.
+const WorkTextMax = PromptMax
 
-// ShortText returns text on one line, each run of white space as one space,
-// cut to [WorkTextMax] characters on a character boundary. A harness's
-// ParseHook uses it to fill [BackgroundWork.Text].
+// ShortText returns text on one line that is safe to print: each run of white
+// space and control characters is one space, and the line is cut to
+// [WorkTextMax] characters on a character boundary.
 func ShortText(text string) string {
-	line := strings.Join(strings.Fields(text), " ")
-	if r := []rune(line); len(r) > WorkTextMax {
-		return string(r[:WorkTextMax])
-	}
-	return line
+	words := strings.FieldsFunc(text, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) })
+	return cutRunes(strings.Join(words, " "), WorkTextMax)
 }
 
 // HookData is what the engine needs from one hook invocation, decoded from a

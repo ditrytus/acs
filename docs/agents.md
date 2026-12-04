@@ -512,6 +512,11 @@ empty list when there is none. Each entry has:
 | `text` | The command or the prompt, or the harness's description of work that has neither, on one line, at most 120 characters. |
 | `schedule` | For `scheduled` only: the time or rule, in the harness's own notation, when the harness gives it. Claude Code gives a cron expression. |
 
+Claude Code reports the work with two lists. When one of them is missing or
+is not a list, the event has no `background` field. An entry that acs cannot
+read has the kind `other`. Each string of an entry is on one line, with no
+control character, at most 120 characters.
+
 An event with no `background` field means that the harness reported
 nothing: the work is not known. This is the case for an event that an
 earlier version of acs wrote. `stop-failure` records the field in the same
@@ -524,11 +529,13 @@ A session keeps the work of its last stop, as `background` in
 [`acs show`](command-reference.md#acs-show):
 
 - The next stop replaces it. A stop that reports nothing makes it not known.
-- A new turn keeps it and sets `before_turn`: the record can be old.
+- A new turn keeps it and sets `before_turn`: the record can be old. A
+  prompt that is queued after a stop starts a turn too.
 - The end of an interrupted turn, which no hook reports, keeps it. So a
   record after an interrupt is that of the stop before.
-- A `session-start` of a different harness process makes it not known: the
-  work of the earlier process ended with it.
+- The work ends with the harness process. So a session that ended, is
+  closed or lost its process reads as not known, as after a `session-start`
+  of a different harness process.
 
 acs does not look whether the work still runs. It records only what the
 harness reports.

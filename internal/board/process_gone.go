@@ -86,6 +86,8 @@ func (p *Project) LiveSessionProcesses(s *State) []SessionProcess {
 func (p *Project) MarkGoneProcesses(views []SessionView) {
 	for i := range views {
 		v := &views[i]
-		v.ProcessGone = SessionIsLive(v.State) && p.ProcessGone(v.Process, false)
+		if SessionIsLive(v.State) && p.ProcessGone(v.Process, false) {
+			v.MarkGone(time.Time{})
+		}
 	}
 }

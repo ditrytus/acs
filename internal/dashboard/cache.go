@@ -415,7 +415,7 @@ func (h *hub) markGone(views []board.SessionView) {
 		v := &views[i]
 		since, gone := h.gone[v.Process]
 		if gone && board.SessionIsLive(v.State) {
-			v.ProcessGone, v.ProcessGoneSince = true, since
+			v.MarkGone(since)
 		}
 	}
 }

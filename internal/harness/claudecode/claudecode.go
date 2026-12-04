@@ -383,42 +383,58 @@ var workKinds = map[string]harness.WorkKind{
 	"subagent": harness.WorkSubagent,
 }
 
-// backgroundWork returns the work that the background_tasks and session_crons
-// lists of in name. reported is false when in holds neither list.
+// backgroundWork returns the work that in lists in background_tasks and
+// session_crons. reported is true only when both fields are lists: with one
+// of them missing or of another form, the work can be more than what is
+// listed. An entry that cannot be read is [harness.WorkOther].
 func backgroundWork(in claudeHookInput) (work []harness.BackgroundWork, reported bool) {
-	var tasks []struct {
-		ID          string `json:"id"`
-		Type        string `json:"type"`
-		Command     string `json:"command"`
-		Description string `json:"description"`
+	tasks, tasksListed := entries(in.BackgroundTasks)
+	crons, cronsListed := entries(in.SessionCrons)
+	if !tasksListed || !cronsListed {
+		return nil, false
 	}
-	var crons []struct {
-		ID       string `json:"id"`
-		Schedule string `json:"schedule"`
-		Prompt   string `json:"prompt"`
-	}
-	if json.Unmarshal(in.BackgroundTasks, &tasks) == nil && tasks != nil {
-		reported = true
-		for _, task := range tasks {
-			work = append(work, harness.BackgroundWork{
-				Kind: cmp.Or(workKinds[task.Type], harness.WorkOther),
-				ID:   task.ID,
-				Text: harness.ShortText(cmp.Or(task.Command, task.Description)),
-			})
+	for _, raw := range tasks {
+		var task struct {
+			ID          string `json:"id"`
+			Type        string `json:"type"`
+			Command     string `json:"command"`
+			Description string `json:"description"`
 		}
-	}
-	if json.Unmarshal(in.SessionCrons, &crons) == nil && crons != nil {
-		reported = true
-		for _, cron := range crons {
-			work = append(work, harness.BackgroundWork{
-				Kind:     harness.WorkScheduled,
-				ID:       cron.ID,
-				Text:     harness.ShortText(cron.Prompt),
-				Schedule: cron.Schedule,
-			})
+		if json.Unmarshal(raw, &task) != nil {
+			work = append(work, harness.BackgroundWork{Kind: harness.WorkOther, ID: harness.ShortText(task.ID)})
+			continue
 		}
+		work = append(work, harness.BackgroundWork{
+			Kind: cmp.Or(workKinds[task.Type], harness.WorkOther),
+			ID:   harness.ShortText(task.ID),
+			Text: harness.ShortText(cmp.Or(task.Command, task.Description)),
+		})
 	}
-	return work, reported
+	for _, raw := range crons {
+		var cron struct {
+			ID       string `json:"id"`
+			Schedule string `json:"schedule"`
+			Prompt   string `json:"prompt"`
+		}
+		if json.Unmarshal(raw, &cron) != nil {
+			work = append(work, harness.BackgroundWork{Kind: harness.WorkOther, ID: harness.ShortText(cron.ID)})
+			continue
+		}
+		work = append(work, harness.BackgroundWork{
+			Kind:     harness.WorkScheduled,
+			ID:       harness.ShortText(cron.ID),
+			Text:     harness.ShortText(cron.Prompt),
+			Schedule: harness.ShortText(cron.Schedule),
+		})
+	}
+	return work, true
+}
+
+// entries returns the entries of the JSON list raw. ok is false when raw is
+// absent, null or not a list.
+func entries(raw json.RawMessage) (list []json.RawMessage, ok bool) {
+	err := json.Unmarshal(raw, &list)
+	return list, err == nil && list != nil
 }
 
 // startReasons maps Claude Code's own SessionStart source values to
@@ -496,7 +512,7 @@ var shellTools = map[string]bool{"Bash": true, "Monitor": true}
 //
 // For [harness.HookStop] and [harness.HookStopFailure], Background comes from
 // the hook input's own background_tasks and session_crons lists, and
-// BackgroundReported is true when the input holds one of them.
+// BackgroundReported is true when the input holds both.
 //
 // For [harness.HookStop], the last assistant message comes from the hook
 // input's own last_assistant_message field, confirmed present by capturing a

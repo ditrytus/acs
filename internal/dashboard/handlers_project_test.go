@@ -84,6 +84,41 @@ func TestHandleProjectSessionCarriesItsBackgroundWork(t *testing.T) {
 	}
 }
 
+func TestHandleTaskDetailSessionCarriesTheFourKindsOfWork(t *testing.T) {
+	p, _, id := fixture(t)
+	work := []harness.BackgroundWork{
+		{Kind: harness.WorkCommand, ID: "c", Text: "make"},
+		{Kind: harness.WorkMonitor, ID: "m", Text: "tail"},
+		{Kind: harness.WorkSubagent, ID: "a", Text: "read"},
+		{Kind: harness.WorkScheduled, ID: "s", Text: "look", Schedule: "*/5 * * * *"},
+	}
+	developer := board.Actor{Name: "developer", Session: "sess-dev"}
+	if err := p.RecordHook(developer, id, harness.HookStop, harness.HookData{SessionID: "sess-dev", BackgroundReported: true, Background: work}); err != nil {
+		t.Fatal(err)
+	}
+
+	status, body := get(t, newTestServer(t, p), "/api/tasks/"+id)
+	if status != http.StatusOK {
+		t.Fatalf("status = %d, body = %s", status, body)
+	}
+	var v struct {
+		Sessions []struct {
+			Agent      string                  `json:"agent"`
+			Background board.SessionBackground `json:"background"`
+		} `json:"sessions"`
+	}
+	if err := json.Unmarshal([]byte(body), &v); err != nil {
+		t.Fatal(err)
+	}
+	want := board.SessionBackground{Known: true, Work: work}
+	for _, sess := range v.Sessions {
+		if sess.Agent == "developer" && reflect.DeepEqual(sess.Background, want) {
+			return
+		}
+	}
+	t.Errorf("sessions = %+v, want a developer session with %+v", v.Sessions, want)
+}
+
 // TestHandleProjectOmitsSessionsWithNoProjectSession checks the other side:
 // the shared fixture has no coordinator session, so sessions must be absent
 // (omitempty), not an empty list.

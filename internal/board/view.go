@@ -164,11 +164,19 @@ type SessionView struct {
 // then empty; a Known record with no Work means that there was none.
 // BeforeTurn is true when a turn started after that stop, so the record can
 // be old. The record is the report of that moment: acs does not look whether
-// the work still runs.
+// the work still runs. The work ends with the process of the session, so a
+// session that ended, is closed or lost its process has Known false.
 type SessionBackground struct {
 	Known      bool                     `json:"known" yaml:"known"`
 	BeforeTurn bool                     `json:"before_turn,omitempty" yaml:"before_turn,omitempty"`
 	Work       []harness.BackgroundWork `json:"work,omitempty" yaml:"work,omitempty"`
+}
+
+// MarkGone records on v that its process no longer runs. since is when that
+// was first seen, zero when nobody kept the time.
+func (v *SessionView) MarkGone(since time.Time) {
+	v.ProcessGone, v.ProcessGoneSince = true, since
+	v.Background = SessionBackground{}
 }
 
 // Gone reports whether the process of the session is gone: a lookup found it
@@ -495,7 +503,7 @@ func (f *hookFold) apply(e eventlog.Event) {
 		_ = e.DecodeData(&d)
 		if hs, ok := f.byKey[hookKey{e.Actor, d.SessionID}]; ok {
 			hs.turned = true
-			// With the log at a stop, the queued prompt begins a turn too.
+			// A prompt queued after a stop also starts a turn.
 			if hs.state == "stopped" {
 				hs.background.BeforeTurn = hs.background.Known
 			}
@@ -554,6 +562,9 @@ func (f *hookFold) apply(e eventlog.Event) {
 	if turn {
 		hs.turned = true
 		hs.background.BeforeTurn = hs.background.Known
+	}
+	if e.ShortType() == TypeSessionEnded {
+		hs.background = SessionBackground{}
 	}
 	// No hook reports an interrupted turn, so that stop says nothing new.
 	if stopped != nil && stopped.Reason != StopInterrupted {
@@ -796,6 +807,7 @@ func applySpawn(v *SessionView, sp *spawnRecord, agent string) {
 	}
 	if sp.Closed {
 		v.State, v.StateSince, v.Message, v.Waits = "closed", sp.closedAt, sp.Result, ""
+		v.Background = SessionBackground{}
 	}
 }
 

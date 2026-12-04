@@ -206,9 +206,9 @@ func sessionActivitySuffix(p *board.Project, views []board.SessionView, sess boa
 }
 
 // sessionBackgroundLine returns the line that says what background work the
-// last stop of the session that sess records reported, or "" for a closed
-// session and for a record that no view matches. Of two views of one record,
-// the later one speaks.
+// last stop of the session that sess records reported. It is "" for a closed
+// session and for a record that no view matches. When two views match the
+// record, the later one is used.
 func sessionBackgroundLine(views []board.SessionView, sess board.Session) string {
 	if sess.Closed {
 		return ""

@@ -16,6 +16,8 @@ func TestSessionBackgroundWorkFollowsTheLastStop(t *testing.T) {
 	developer := Actor{Name: "developer", Session: sessionOf(t)}
 	work := []harness.BackgroundWork{
 		{Kind: harness.WorkCommand, ID: "c", Text: "make build"},
+		{Kind: harness.WorkMonitor, ID: "m", Text: "tail -f build.log"},
+		{Kind: harness.WorkSubagent, ID: "a", Text: "read the code"},
 		{Kind: harness.WorkScheduled, ID: "s", Text: "look again", Schedule: "*/5 * * * *"},
 	}
 	record := func(kind harness.HookKind, data harness.HookData) {
@@ -85,5 +87,27 @@ func TestSessionBackgroundWorkEndsWithItsHarnessProcess(t *testing.T) {
 	apply(TypeSessionStarted, SessionStarted{SessionID: "s", PID: 11, PIDStarted: born})
 	if got := f.session("developer", "s").background; got.Known {
 		t.Errorf("after a start in a new process: %+v, want not known", got)
+	}
+	apply(TypeSessionStopped, SessionStopped{SessionID: "s", Background: &[]harness.BackgroundWork{}})
+	apply(TypeSessionEnded, SessionEnded{SessionID: "s"})
+	if got := f.session("developer", "s").background; got.Known {
+		t.Errorf("after the end of the session: %+v, want not known", got)
+	}
+}
+
+func TestAClosedOrGoneSessionHasNoKnownBackgroundWork(t *testing.T) {
+	t.Parallel()
+	known := SessionBackground{Known: true, Work: []harness.BackgroundWork{{Kind: harness.WorkCommand}}}
+
+	gone := SessionView{State: "stopped", Background: known}
+	gone.MarkGone(time.Time{})
+	if !gone.ProcessGone || gone.Background.Known {
+		t.Errorf("a gone process: %+v, want it marked gone and not known", gone)
+	}
+
+	closed := SessionView{State: "stopped", Background: known}
+	applySpawn(&closed, &spawnRecord{Session: Session{Closed: true}}, "developer")
+	if closed.Background.Known {
+		t.Errorf("a closed session: %+v, want not known", closed.Background)
 	}
 }
