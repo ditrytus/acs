@@ -335,6 +335,12 @@ export class Project {
     );
   }
 
+  // addParkFromNew gives the delivery workflow a move from new to parked.
+  async addParkFromNew(): Promise<void> {
+    const release = 'release:    {from: draft, to: new, restrict: human}';
+    await this.replaceInProfile(release, `${release}\n      park-new:   {from: new, to: parked, restrict: human}`);
+  }
+
   // addHumanReviewStatus gives the delivery workflow the status human-review,
   // which the human owns, with a move from in-development to it. A profile
   // that has the status stays as it is.

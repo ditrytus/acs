@@ -42,23 +42,26 @@ function Roles({ roles }) {
   `;
 }
 
-// createRoles draws the roles in element. load reads the project; the answer to
-// an older read never replaces that of a newer one. show draws the roles at the
-// time now; lost says that the board does not answer.
+// createRoles draws the roles in element. load reads the project, with the
+// signal that can stop the request; the answer to an older read never replaces
+// that of a newer one. name returns the name of the project, empty until a read
+// gives it. show draws the roles at the time now; lost says that the board does
+// not answer.
 export function createRoles({ element, fetch }) {
   let project = null;
   let started = 0;
   let applied = 0;
   return {
-    async load() {
+    async load(signal) {
       const mine = ++started;
-      const res = await fetch("/api/project");
+      const res = await fetch("/api/project", { signal });
       if (!res.ok) throw new Error(`/api/project: ${res.status}`);
       const answer = await res.json();
       if (mine < applied) return;
       applied = mine;
       project = answer;
     },
+    name: () => project?.name || "",
     show(now, lost) {
       render(html`<${Roles} roles=${rolesOf(project, now, lost)} />`, element);
     },

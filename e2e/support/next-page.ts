@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page, type Response } from '@playwright/test';
+import { holdRoute } from './hold.ts';
 import { LivePage } from './live-page.ts';
 
 // A mutation of the list, by the id of the row and the name of the cell it is
@@ -17,6 +18,8 @@ declare global {
     // badgeCalls holds each call of the page for the badge of its app: the
     // count that it set, or null for a clear.
     badgeCalls?: (number | null)[];
+    // framesHeard counts the events of the board that the page's stream gave.
+    framesHeard?: number;
   }
 }
 
@@ -62,6 +65,11 @@ export class NextPage extends LivePage {
   private watching = false;
   private badgeMissing = false;
   private errors: string[] = [];
+  // asked has the path of each request of the page since countReads.
+  private asked?: string[];
+  // held maps each path whose reads a step holds to the function that releases
+  // them.
+  private held = new Map<string, () => Promise<void>>();
 
   async open(url: string): Promise<void> {
     await this.watchPage();
@@ -84,6 +92,16 @@ export class NextPage extends LivePage {
     this.page.on('pageerror', (err) => this.errors.push(err.message));
     this.page.on('console', (message) => {
       if (message.type() === 'error') this.errors.push(message.text());
+    });
+    this.page.on('request', (request) => this.asked?.push(new URL(request.url()).pathname));
+    await this.page.addInitScript(() => {
+      window.framesHeard = 0;
+      window.EventSource = class extends EventSource {
+        constructor(url: string | URL) {
+          super(url);
+          this.addEventListener('message', () => window.framesHeard!++);
+        }
+      };
     });
     if (this.badgeMissing) return;
     await this.page.addInitScript(() => {
@@ -503,6 +521,113 @@ export class NextPage extends LivePage {
   async expectRowWait(taskId: string): Promise<void> {
     await expect(this.row(taskId).locator('.chip.permission')).toBeVisible();
     await expect(this.row(taskId).locator('.mk.waiting:visible')).toBeVisible();
+  }
+
+  async countReads(): Promise<void> {
+    this.asked = [];
+  }
+
+  private reads(path: string): number {
+    return this.asked!.filter((asked) => asked === path).length;
+  }
+
+  async expectReads(path: string, times: number): Promise<void> {
+    await expect.poll(() => this.reads(path), { message: `reads of ${path}` }).toBe(times);
+  }
+
+  // expectNoMoreReads waits long enough for the page to start another read of
+  // path, and then checks that it did not.
+  async expectNoMoreReads(path: string, times: number): Promise<void> {
+    await this.page.waitForTimeout(ONE_TICK_MS);
+    expect(this.reads(path), `reads of ${path}`).toBe(times);
+  }
+
+  // expectReadsUpTo checks that the page read path at least once and at most
+  // most times. It counts after the page drew the board and had the time to start
+  // one more read.
+  async expectReadsUpTo(path: string, most: number): Promise<void> {
+    await this.waitForBoard();
+    await this.page.waitForTimeout(ONE_TICK_MS);
+    expect(this.reads(path), `reads of ${path}`).toBeGreaterThanOrEqual(1);
+    expect(this.reads(path), `reads of ${path}`).toBeLessThanOrEqual(most);
+  }
+
+  async expectOneRead(path: string): Promise<void> {
+    await this.expectReads(path, 1);
+    await this.expectNoMoreReads(path, 1);
+  }
+
+  // holdReads keeps the answer to each read of paths from the page until
+  // releaseReads. The server answers at once, so a held answer lacks what the
+  // board got later.
+  async holdReads(paths: string[]): Promise<void> {
+    this.readsHeld = true;
+    for (const path of paths) {
+      const release = await holdRoute(
+        this.page,
+        (url) => url.pathname === path,
+        async (route, released) => {
+          const response = await route.fetch();
+          await released;
+          await route.fulfill({ response });
+        },
+      );
+      this.held.set(path, release);
+    }
+  }
+
+  // releaseReads releases the held reads of paths, by default of every held
+  // path.
+  async releaseReads(paths: string[] = [...this.held.keys()]): Promise<void> {
+    for (const path of paths) {
+      await this.held.get(path)!();
+      this.held.delete(path);
+    }
+    this.readsHeld = this.held.size > 0;
+  }
+
+  // loseOneListAnswer leaves the next read of the list with no answer for good.
+  // The page is behind the board until expectReadAgain.
+  async loseOneListAnswer(): Promise<void> {
+    this.readsHeld = true;
+    await this.page.route(
+      (url) => url.pathname === '/api/tasks',
+      () => {},
+      { times: 1 },
+    );
+  }
+
+  async expectReadAgain(path: string, times: number): Promise<void> {
+    await this.expectReads(path, times);
+    this.readsHeld = false;
+    await this.waitForBoard();
+  }
+
+  // timeLimitsFollowClock puts the time limits of requests on the page's clock,
+  // so that a step can pass one. Call it before the page opens.
+  async timeLimitsFollowClock(): Promise<void> {
+    await this.page.addInitScript(() => {
+      AbortSignal.timeout = (ms: number) => {
+        const limit = new AbortController();
+        setTimeout(() => limit.abort(new DOMException('The read took too long.', 'TimeoutError')), ms);
+        return limit.signal;
+      };
+    });
+  }
+
+  // passReadLimit moves the page's clock past the limit of a read and stops it
+  // there, so that no retry of the page runs by itself.
+  async passReadLimit(): Promise<void> {
+    const now = await this.page.evaluate(() => Date.now());
+    await this.page.clock.pauseAt(now + 31_000);
+  }
+
+  framesHeard(): Promise<number> {
+    return this.page.evaluate(() => window.framesHeard!);
+  }
+
+  async expectFramesHeard(count: number): Promise<void> {
+    await expect.poll(() => this.framesHeard()).toBeGreaterThanOrEqual(count);
   }
 
   async failTaskReads(): Promise<void> {

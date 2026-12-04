@@ -30,6 +30,8 @@ The colours follow the light or dark setting of the browser. When the list is 64
 
 The page reads the whole list once, and then asks `GET /api/tasks?since=N&epoch=E` for what changed. It writes only the part of a row that differs. Between two events, it counts the ages itself. `GET /api/stream` keeps the list current. `GET /next/manifest.webmanifest` is its web app manifest, with the name of the project. Chrome ("Install page as app") and Safari ("Add to Dock") can offer to install the page as an app; see [The dashboard as an installed app](dashboard-app.md).
 
+The reads that follow the stream run in rounds, one round at a time: the events that arrive during a round share the next one, so a burst of events does not start a read for each of them. A task that you open while a round reads the list is read in that round; one that you open later in the round is read when the round ends. 30 seconds after a round starts, the page stops each request of the round that has no answer. A stopped read of the list or of the project counts as no answer from the board. A stopped read of the open task, of what waits for you or of the workflows does not, and the page asks for it again.
+
 The page counts the tasks that need you, by the rules of [the badge](dashboard-app.md#what-the-badge-counts). The filters do not change this count. The title is the number and the name of the project (`GET /api/project`), for example `(3) myproject`. With no task that needs you, the title is the name alone. It calls `navigator.setAppBadge` with the number, and `navigator.clearAppBadge` when the number is zero. A browser without these calls gets the title only.
 
 ### The roles in the header
