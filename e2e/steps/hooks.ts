@@ -4,8 +4,8 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { expect } from '@playwright/test';
 import { Given, When, Then } from '../support/fixtures.ts';
-import { cloneRepository, shellOutsideGit } from '../support/clone.ts';
-import { repoRoot } from '../support/paths.ts';
+import { cloneRepository, gitIn, shellOutsideGit } from '../support/clone.ts';
+import { e2eDir, repoRoot } from '../support/paths.ts';
 import { outcomeOf } from '../support/project.ts';
 
 const execFileAsync = promisify(execFile);
@@ -73,4 +73,40 @@ Then('they give each package a time limit of two minutes', async ({ world }) => 
   for (const target of ['test-unit', 'test-claude-code']) {
     expect(world.noted.get(`${target} commands`), target).toContain('go test -timeout 2m ./...');
   }
+});
+
+Given('the repository', async ({ world }) => {
+  world.noted.set('source head', (await gitIn(repoRoot, 'rev-parse', 'HEAD')).trim());
+  world.noted.set('source files', await gitIn(repoRoot, 'ls-tree', '-r', '--name-only', 'HEAD'));
+});
+
+When('a scenario makes its clone of the repository', async ({ world, clones }) => {
+  const clone = await cloneRepository();
+  clones.push(clone);
+  world.noted.set('clone', clone);
+});
+
+Then('the clone is a repository with the tracked files and the hooks', async ({ world }) => {
+  const clone = world.noted.get('clone')!;
+  expect((await gitIn(clone, 'rev-parse', 'HEAD')).trim()).toBe(world.noted.get('source head'));
+  expect(await gitIn(clone, 'ls-files')).toBe(world.noted.get('source files'));
+  // No line: each tracked file is on disk, unchanged.
+  expect(await gitIn(clone, 'status', '--porcelain')).toBe('');
+  expect((await gitIn(clone, 'ls-files', '.githooks')).split('\n')).toContain('.githooks/pre-push');
+});
+
+Then('making it copies no object of the history', async ({ world }) => {
+  const counts = await gitIn(world.noted.get('clone')!, 'count-objects', '-v');
+  expect(counts).toMatch(/^count: 0$/m);
+  expect(counts).toMatch(/^in-pack: 0$/m);
+});
+
+Given('the steps of the hook scenarios', async ({ world }) => {
+  world.noted.set('hook steps', await readFile(join(e2eDir, 'steps', 'hooks.ts'), 'utf8'));
+  world.noted.set('hook feature', await readFile(join(e2eDir, 'features', 'cli', 'hooks.feature'), 'utf8'));
+});
+
+Then('none of them raises its own time limit', async ({ world }) => {
+  expect(world.noted.get('hook steps')).not.toMatch(/\.(setTimeout|slow)\(/);
+  expect(world.noted.get('hook feature')).not.toMatch(/^\s*@.*(slow|timeout)/m);
 });
