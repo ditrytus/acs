@@ -119,14 +119,20 @@ export class NextDetailPage {
     return Math.round((await this.detail.boundingBox())!.width);
   }
 
-  async dragWider(): Promise<void> {
-    const before = await this.width();
+  // dragEdge drags the edge of the detail across the window, from its place to
+  // the place that to gives for it.
+  private async dragEdge(to: (from: number) => number): Promise<void> {
     const edge = (await this.page.locator('.d-resize').boundingBox())!;
     const [x, y] = [edge.x + edge.width / 2, edge.y + edge.height / 2];
     await this.page.mouse.move(x, y);
     await this.page.mouse.down();
-    await this.page.mouse.move(x - 80, y, { steps: 4 });
+    await this.page.mouse.move(to(x), y, { steps: 4 });
     await this.page.mouse.up();
+  }
+
+  async dragWider(): Promise<void> {
+    const before = await this.width();
+    await this.dragEdge((x) => x - 80);
     this.chosenWidth = await this.width();
     expect(this.chosenWidth).toBe(before + 80);
   }
@@ -134,13 +140,9 @@ export class NextDetailPage {
   // dragNarrowest drags the edge of the detail to the right edge of the window,
   // which leaves the detail its least width.
   async dragNarrowest(): Promise<void> {
-    const edge = (await this.page.locator('.d-resize').boundingBox())!;
-    const y = edge.y + edge.height / 2;
-    await this.page.mouse.move(edge.x + edge.width / 2, y);
-    await this.page.mouse.down();
-    await this.page.mouse.move(this.page.viewportSize()!.width - 1, y, { steps: 4 });
-    await this.page.mouse.up();
-    expect(await this.width()).toBe(340);
+    await this.dragEdge(() => this.page.viewportSize()!.width - 1);
+    const least = await this.page.evaluate(() => parseFloat(getComputedStyle(document.body).getPropertyValue('--detail-min')));
+    expect(await this.width()).toBe(least);
   }
 
   private get type(): Locator {

@@ -80,7 +80,8 @@ Then("the dropdown's search is empty", async ({ world }) => {
 const titlesOf = (text: string): string[] => [...text.matchAll(/"([^"]*)"/g)].map((m) => m[1]);
 const fixedProperties = 'category|status|type|workflow|needs-you|priority';
 
-Given('a task {string} of type {word}', async ({ world }, title: string, type: string) => {
+Given('a task {string} of (the )type {word}', async ({ world }, title: string, type: string) => {
+  await world.project.ensureTaskType(type, 'delivery');
   world.remember(title, await world.project.createTask(title, { type }));
 });
 

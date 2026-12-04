@@ -19,11 +19,6 @@ Given('a task {string} in in-development whose developer session was resumed by 
   );
 });
 
-Given('a task {string} of the type {word}', async ({ world }, title: string, type: string) => {
-  await world.project.replaceInProfile('task_types: {', `task_types: {${type}: delivery, `);
-  world.remember(title, await world.project.createTask(title, { type }));
-});
-
 When('the human opens the detail of {string} in the narrowest panel', async ({ world }, title: string) => {
   world.current = idOf(world, title);
   await world.nextDetail.open(world.current);

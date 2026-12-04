@@ -841,6 +841,14 @@ export class Project {
     return child;
   }
 
+  // ensureTaskType gives the profile the task type type, of the workflow, and
+  // changes nothing when the profile has the type.
+  async ensureTaskType(type: string, workflow: string): Promise<void> {
+    const profile = await readFile(join(this.dir, 'profile.yaml'), 'utf8');
+    if (new RegExp(`^task_types:.*[{ ]${type}:`, 'm').test(profile)) return;
+    await this.replaceInProfile('task_types: {', `task_types: {${type}: ${workflow}, `);
+  }
+
   // addWorkflow adds the workflow name to the profile, with the task type
   // type, and returns a function that puts the profile back.
   async addWorkflow(name: string, type: string): Promise<() => Promise<void>> {
