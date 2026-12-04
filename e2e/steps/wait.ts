@@ -10,10 +10,18 @@ const settle = '15s';
 // A wait reads the log every 2 seconds, so after this pause a wait that runs
 // has read the stop.
 const longerThanOneRead = 3000;
+// The settle time of a scenario is 15 seconds; this pause is longer, so the
+// window that the settle time opened has ended after it.
+const longerThanSettle = 20000;
+
+// A wait that the unblock woke at once ends within a few seconds of it. A wait
+// that holds its own window ends 15 seconds or more after it.
+const atLeastAfterUnblock = 10000;
 
 interface RunningWait {
   outcome: Promise<CliOutcome>;
   ended: boolean;
+  endedAt?: number;
 }
 
 const waits = new WeakMap<World, RunningWait>();
@@ -22,7 +30,10 @@ async function startCoordinatorWait(world: World, settleTime: string): Promise<v
   const after = String(await world.project.lastSequence());
   const outcome = outcomeOf(world.project.startAs('coordinator', '', 'wait', '--after', after, '--settle', settleTime, '--timeout', '60s'));
   const wait: RunningWait = { outcome, ended: false };
-  void outcome.then(() => (wait.ended = true));
+  void outcome.then(() => {
+    wait.ended = true;
+    wait.endedAt = Date.now();
+  });
   waits.set(world, wait);
 }
 
@@ -74,4 +85,34 @@ Then('the wait does not end with an error', async ({ world }) => {
 Then('the wait reports the new task', async ({ world }) => {
   const { stdout } = await waits.get(world)!.outcome;
   expect(stdout).toContain(`created **${world.current}**`);
+});
+
+When('the coordinator blocks {string} after the wait has read the stop', async ({ world }, title: string) => {
+  const id = world.tasks.get(title)!;
+  await new Promise((resolve) => setTimeout(resolve, longerThanOneRead));
+  await world.project.acsAs('coordinator', id, 'move', id, 'blocked');
+});
+
+When('the settle time ends', async () => {
+  await new Promise((resolve) => setTimeout(resolve, longerThanSettle));
+});
+
+Then('the wait has not ended', async ({ world }) => {
+  expect(waits.get(world)!.ended, 'the wait ended').toBe(false);
+});
+
+const unblockedAt = new WeakMap<World, number>();
+
+When('the human unblocks {string}', async ({ world }, title: string) => {
+  const id = world.tasks.get(title)!;
+  await world.project.acs('move', id, 'in-development');
+  unblockedAt.set(world, Date.now());
+});
+
+Then('the wait ends on the unblock, after its own settle time', async ({ world }) => {
+  const wait = waits.get(world)!;
+  const { code, stdout } = await wait.outcome;
+  expect(code).toBe(0);
+  expect(stdout).toContain(`human moved **${world.current}** blocked → in-development`);
+  expect(wait.endedAt! - unblockedAt.get(world)!).toBeGreaterThanOrEqual(atLeastAfterUnblock);
 });
