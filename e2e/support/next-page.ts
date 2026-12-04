@@ -158,6 +158,61 @@ export class NextPage extends LivePage {
     await expect(this.page).toHaveTitle(title);
   }
 
+  // expectProjectBeforeRoles checks the name and the emoji of the project,
+  // and that they stand in this order between the button of the left column
+  // and the roles.
+  async expectProjectBeforeRoles(emoji: string, name: string): Promise<void> {
+    await expect(this.projectEmoji).toHaveText(emoji);
+    await expect(this.projectName).toHaveText(name);
+    const parts = [this.page.locator('#lefttog'), this.projectEmoji, this.projectName, this.roles];
+    const boxes = await Promise.all(parts.map(async (part) => (await part.boundingBox())!));
+    for (let i = 1; i < boxes.length; i++) expect(boxes[i - 1].x + boxes[i - 1].width).toBeLessThanOrEqual(boxes[i].x);
+  }
+
+  // expectProjectNameAlone checks that an absent emoji leaves no space: the
+  // name is as far from the button as the other items of the header are from
+  // each other.
+  async expectProjectNameAlone(name: string): Promise<void> {
+    await expect(this.projectName).toHaveText(name);
+    await expect(this.projectEmoji).toBeHidden();
+    const space = await this.page.evaluate(() => {
+      const button = document.getElementById('lefttog')!.getBoundingClientRect();
+      const named = document.querySelector('#project .nm')!.getBoundingClientRect();
+      return { found: named.left - button.right, gap: parseFloat(getComputedStyle(document.getElementById('top')!).columnGap) };
+    });
+    expect(space.found).toBeCloseTo(space.gap, 0);
+  }
+
+  // expectLongNameCut checks that the header keeps its one line with nothing
+  // over anything else, and that the cut name has its full text as a tooltip.
+  async expectLongNameCut(name: string): Promise<void> {
+    await expect(this.projectName).toHaveText(name);
+    await expect(this.projectName).toHaveAttribute('title', name);
+    await this.expectHeaderFits();
+    await expect(this.roles.locator('.more')).toBeVisible();
+    const seen = await this.page.evaluate(() => {
+      const named = document.querySelector('#project .nm')!;
+      const boxes = [...document.getElementById('top')!.children].map((child) => child.getBoundingClientRect());
+      return {
+        cut: named.scrollWidth > named.clientWidth,
+        overlaps: boxes.filter((box, i) => i > 0 && box.left < boxes[i - 1].right).length,
+        more: document.querySelector('#roles .more')!.getBoundingClientRect().right,
+        state: document.getElementById('live-status')!.getBoundingClientRect().left,
+      };
+    });
+    expect(seen.cut).toBe(true);
+    expect(seen.overlaps).toBe(0);
+    expect(seen.more).toBeLessThanOrEqual(seen.state);
+  }
+
+  private get projectName(): Locator {
+    return this.page.locator('#project .nm');
+  }
+
+  private get projectEmoji(): Locator {
+    return this.page.locator('#project .emo');
+  }
+
   // expectNoError gives an error of the page one draw to arrive.
   async expectNoError(): Promise<void> {
     await this.page.waitForTimeout(ONE_TICK_MS);

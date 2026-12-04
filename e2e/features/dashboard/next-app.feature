@@ -106,3 +106,26 @@ Feature: the new dashboard as an installed app
     Given a running dashboard
     When the browser asks for a file of the old page
     Then the answer is not that file
+
+  Scenario: the top bar names the project
+    Given a project "orchard" with the emoji "🍎"
+    When the human opens the new dashboard
+    Then the top bar shows "🍎" and "orchard" before the roles
+    And the title of the window holds "orchard"
+
+  Scenario: a project with no emoji shows its name alone
+    Given a project "orchard" with no emoji
+    When the human opens the new dashboard
+    Then the top bar shows "orchard" and no emoji
+
+  Scenario: a long name leaves room for the roles
+    Given a project with a name of 60 letters and nine roles
+    When the human opens the new dashboard
+    Then the top bar has one line, and the name is cut
+
+  Scenario: the top bar follows the project's configuration
+    Given a project "orchard" with the emoji "🍎"
+    And the new dashboard is open
+    When the project's configuration changes to "grove" with the emoji "🌳"
+    Then the top bar shows "🌳" and "grove" before the roles
+    And the title of the window holds "grove"

@@ -1,6 +1,7 @@
 import { expect } from '@playwright/test';
 import { Given, When, Then, idOf } from '../support/fixtures.ts';
 import { projectName } from '../support/project.ts';
+import { declareNineRoles } from './next-roles.ts';
 
 Given('a browser with no badge', async ({ world }) => {
   await world.next.removeBadgeCalls();
@@ -23,7 +24,7 @@ Then('the title of the page starts with {string}', async ({ world }, start: stri
 });
 
 Then('the title of the page then names the project', async ({ world }) => {
-  await world.next.expectTitle(`(1) ${projectName}`);
+  await world.next.expectTitle(`(1) ${projectName} dashboard`);
 });
 
 Then('the page has had no error', async ({ world }) => {
@@ -63,4 +64,39 @@ Then('the detail of {string} is open on the new page', async ({ world }, title: 
 
 Then('the answer is not that file', async ({ world }) => {
   expect(world.noted.get('old file status')).toBe('404');
+});
+
+const longName = 'orchard'.padEnd(60, 'x');
+
+Given('a project {string} with the emoji {string}', async ({ world }, name: string, emoji: string) => {
+  await world.project.setIdentity(name, emoji);
+});
+
+Given('a project {string} with no emoji', async ({ world }, name: string) => {
+  await world.project.setIdentity(name);
+});
+
+Given('a project with a name of 60 letters and nine roles', async ({ world }) => {
+  await world.project.setIdentity(longName, '🍎');
+  await declareNineRoles(world);
+});
+
+When("the project's configuration changes to {string} with the emoji {string}", async ({ world }, name: string, emoji: string) => {
+  await world.project.setIdentity(name, emoji);
+});
+
+Then('the top bar shows {string} and {string} before the roles', async ({ world }, emoji: string, name: string) => {
+  await world.next.expectProjectBeforeRoles(emoji, name);
+});
+
+Then('the top bar shows {string} and no emoji', async ({ world }, name: string) => {
+  await world.next.expectProjectNameAlone(name);
+});
+
+Then('the title of the window holds {string}', async ({ world }, name: string) => {
+  await world.next.expectTitle(`${name} dashboard`);
+});
+
+Then('the top bar has one line, and the name is cut', async ({ world }) => {
+  await world.next.expectLongNameCut(longName);
 });
