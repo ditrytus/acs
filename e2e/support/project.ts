@@ -137,7 +137,12 @@ export interface TaskShown {
   workdir?: string;
   branch?: string;
   history?: { sequence: number; type: string; summary: string }[];
-  sessions?: { agent: string; state: string; session_id: string }[];
+  sessions?: {
+    agent: string;
+    state: string;
+    session_id: string;
+    background?: { known: boolean; before_turn?: boolean; work?: { kind: string; id?: string; text?: string; schedule?: string }[] };
+  }[];
   links?: Record<string, string>;
   transitions?: { name?: string; to: string; restrict?: string[]; on?: string }[];
 }
@@ -542,8 +547,8 @@ export class Project {
 
   // recordTurnStop sends the hook of the end of a turn of the session of
   // agent on a task.
-  recordTurnStop(agent: string, task: string): Promise<unknown> {
-    return this.recordHook('stop', 'Stop', agent, task, 0);
+  recordTurnStop(agent: string, task: string, extra: object = {}): Promise<unknown> {
+    return this.recordHook('stop', 'Stop', agent, task, 0, extra);
   }
 
   // recordTurnFailure sends the hook of a turn of the session of agent on a
