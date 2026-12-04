@@ -26,9 +26,9 @@ func TestPruneOfStaleRecordsFollowsTheLiveBoardGuard(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			p := personal(t)
-			injectEvent(t, p, "developer", TypeSessionStarted, "", SessionStarted{SessionID: "s-ended"})
-			injectEvent(t, p, "developer", TypeSessionEnded, "", SessionEnded{SessionID: "s-ended"})
-			if err := p.writeSessionRecord(Actor{Name: "developer", Session: "s-ended"}, ""); err != nil {
+			injectEvent(t, p, "developer", TypeSessionStarted, "", SessionStarted{SessionID: sessionOf(t) + "-ended"})
+			injectEvent(t, p, "developer", TypeSessionEnded, "", SessionEnded{SessionID: sessionOf(t) + "-ended"})
+			if err := p.writeSessionRecord(Actor{Name: "developer", Session: sessionOf(t) + "-ended"}, ""); err != nil {
 				t.Fatal(err)
 			}
 			writeRawWaitRecord(t, p, "s-gone", WaitRecord{Agent: "coordinator", Session: "s-gone"})
@@ -52,13 +52,13 @@ func TestPruneOfStaleRecordsFollowsTheLiveBoardGuard(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			if want := []string{"s-ended.json"}; !slices.Equal(sessions, want) {
+			if want := []string{sessionOf(t) + "-ended.json"}; !slices.Equal(sessions, want) {
 				t.Errorf("stale session records = %v, want %v", sessions, want)
 			}
 			if want := []string{"s-gone.json"}; !slices.Equal(waits, want) {
 				t.Errorf("stale wait records = %v, want %v", waits, want)
 			}
-			for _, path := range []string{sessionRecordPath(p.Root, "s-ended"), p.waitRecordPath("s-gone")} {
+			for _, path := range []string{sessionRecordPath(p.Root, sessionOf(t)+"-ended"), p.waitRecordPath("s-gone")} {
 				_, err := os.Stat(path)
 				if gone := errors.Is(err, os.ErrNotExist); gone == tt.kept {
 					t.Errorf("%s: gone = %v, want %v", path, gone, !tt.kept)

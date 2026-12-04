@@ -282,6 +282,16 @@ export class Project {
     return outcomeOf(execFileAsync(binary, args, { env, cwd: worktree }));
   }
 
+  // hookWithNoBoard runs the stop hook of a harness session with no acs
+  // variable and no -C, in a directory that has no acs.yaml above it.
+  async hookWithNoBoard(sessionId: string): Promise<CliOutcome> {
+    const folder = await this.makeDirectory('acs-e2e-worktree-');
+    const env = { ...this.env(), CLAUDECODE: '1', CLAUDE_CODE_SESSION_ID: sessionId };
+    const hook = execFileAsync(acsBinary, ['hook', 'stop'], { env, cwd: folder });
+    hook.child.stdin!.end(JSON.stringify({ session_id: sessionId, hook_event_name: 'Stop', cwd: folder }));
+    return outcomeOf(hook);
+  }
+
   // makeSendBackCloseSessions makes the send-back of the sessions workflow
   // close the task's sessions before it spawns, and lets the reviewer run it.
   async makeSendBackCloseSessions(): Promise<void> {

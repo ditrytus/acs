@@ -11,10 +11,10 @@ import (
 func TestPruneSessionRecordsFollowsTheLastStartOrEnd(t *testing.T) {
 	t.Parallel()
 	start := func(p *Project, t *testing.T, task string) {
-		injectEvent(t, p, "developer", TypeSessionStarted, task, SessionStarted{SessionID: "s-1"})
+		injectEvent(t, p, "developer", TypeSessionStarted, task, SessionStarted{SessionID: sessionOf(t)})
 	}
 	end := func(p *Project, t *testing.T, task string) {
-		injectEvent(t, p, "developer", TypeSessionEnded, task, SessionEnded{SessionID: "s-1"})
+		injectEvent(t, p, "developer", TypeSessionEnded, task, SessionEnded{SessionID: sessionOf(t)})
 	}
 	startWithNoTask := func(p *Project, t *testing.T, _ string) {
 		start(p, t, "")
@@ -55,7 +55,7 @@ func TestPruneSessionRecordsFollowsTheLastStartOrEnd(t *testing.T) {
 			for _, event := range tt.events {
 				event(p, t, task.ID)
 			}
-			if err := p.writeSessionRecord(Actor{Name: "developer", Session: "s-1"}, task.ID); err != nil {
+			if err := p.writeSessionRecord(Actor{Name: "developer", Session: sessionOf(t)}, task.ID); err != nil {
 				t.Fatal(err)
 			}
 			s, err := p.State()
@@ -70,7 +70,7 @@ func TestPruneSessionRecordsFollowsTheLastStartOrEnd(t *testing.T) {
 
 			var want []string
 			if tt.stale {
-				want = []string{"s-1.json"}
+				want = []string{sessionOf(t) + ".json"}
 			}
 			if !slices.Equal(stale, want) {
 				t.Errorf("stale records = %v, want %v", stale, want)

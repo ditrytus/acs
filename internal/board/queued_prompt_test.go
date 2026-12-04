@@ -6,7 +6,7 @@ import (
 	"github.com/ditrytus/acs/internal/harness"
 )
 
-// promptSession records the hooks of kinds for the developer's session s-1 on
+// promptSession records the hooks of kinds for the developer's session of t on
 // task, then a prompt "next", and returns the task after them.
 func promptSession(t *testing.T, p *Project, task string, kinds ...harness.HookKind) *Task {
 	t.Helper()
@@ -14,16 +14,16 @@ func promptSession(t *testing.T, p *Project, task string, kinds ...harness.HookK
 		var err error
 		if k == harness.HookToolUse {
 			a := developer
-			a.Session = "s-1"
+			a.Session = sessionOf(t)
 			err = p.RecordToolUse(a, task, "Read", "")
 		} else {
-			err = p.RecordHook(developer, task, k, harness.HookData{SessionID: "s-1", Prompt: "go", WaitMessage: "needs your permission"})
+			err = p.RecordHook(developer, task, k, harness.HookData{SessionID: sessionOf(t), Prompt: "go", WaitMessage: "needs your permission"})
 		}
 		if err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := p.RecordHook(developer, task, harness.HookTurnStart, harness.HookData{SessionID: "s-1", Prompt: "next"}); err != nil {
+	if err := p.RecordHook(developer, task, harness.HookTurnStart, harness.HookData{SessionID: sessionOf(t), Prompt: "next"}); err != nil {
 		t.Fatal(err)
 	}
 	s, err := p.State()

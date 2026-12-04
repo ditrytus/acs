@@ -126,11 +126,11 @@ func TestNeedsYouViewWaiting(t *testing.T) {
 func TestNeedsYouViewUnwatched(t *testing.T) {
 	t.Parallel()
 	p := watchProject(t)
-	env := fakeHookEnv(p, "", "coordinator", "s-watch-6")
-	if _, err := Hook(hookEnv(env), harness.HookStop, []byte(stopStdin(t, "s-watch-6", false, false))); err != nil {
+	env := fakeHookEnv(p, "", "coordinator", sessionOf(t))
+	if _, err := Hook(hookEnv(env), harness.HookStop, []byte(stopStdin(t, sessionOf(t), false, false))); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Hook(hookEnv(env), harness.HookStop, []byte(stopStdin(t, "s-watch-6", true, false))); err != nil {
+	if _, err := Hook(hookEnv(env), harness.HookStop, []byte(stopStdin(t, sessionOf(t), true, false))); err != nil {
 		t.Fatal(err)
 	}
 

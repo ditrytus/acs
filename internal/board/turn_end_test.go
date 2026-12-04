@@ -17,7 +17,7 @@ func turnProject(t *testing.T) (*Project, string, func(harness.HookKind, string)
 	p := personal(t)
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress")
-	env := fullHookEnv(p, task.ID, "developer")
+	env := fullHookEnv(t, p, task.ID, "developer")
 	return p, task.ID, func(kind harness.HookKind, stdin string) {
 		t.Helper()
 		if _, err := Hook(hookEnv(env), kind, []byte(stdin)); err != nil {
@@ -26,8 +26,8 @@ func turnProject(t *testing.T) (*Project, string, func(harness.HookKind, string)
 	}
 }
 
-func promptStdin(turn string) string {
-	return fmt.Sprintf(`{"session_id":"s-hook-1","prompt":"p","prompt_id":%q}`, turn)
+func promptStdin(t testing.TB, turn string) string {
+	return fmt.Sprintf(`{"session_id":%q,"prompt":"p","prompt_id":%q}`, sessionOf(t), turn)
 }
 
 // turnEvents returns the turn events of the task, each as its short type
@@ -60,8 +60,8 @@ func turnEvents(t *testing.T, p *Project, task string) []string {
 func TestAPromptWithTheRunningTurnsIDIsQueued(t *testing.T) {
 	t.Parallel()
 	p, task, hook := turnProject(t)
-	hook(harness.HookTurnStart, promptStdin("a"))
-	hook(harness.HookTurnStart, promptStdin("a"))
+	hook(harness.HookTurnStart, promptStdin(t, "a"))
+	hook(harness.HookTurnStart, promptStdin(t, "a"))
 
 	want := []string{TypeSessionTurnStarted, TypeSessionPromptQueued}
 	if got := turnEvents(t, p, task); !slices.Equal(got, want) {
@@ -72,10 +72,10 @@ func TestAPromptWithTheRunningTurnsIDIsQueued(t *testing.T) {
 func TestAPromptWithANewTurnIDEndsTheInterruptedTurn(t *testing.T) {
 	t.Parallel()
 	p, task, hook := turnProject(t)
-	hook(harness.HookTurnStart, promptStdin("a"))
-	hook(harness.HookWaiting, permissionPromptStdin)
-	hook(harness.HookTurnStart, promptStdin("b"))
-	hook(harness.HookTurnStart, promptStdin("b"))
+	hook(harness.HookTurnStart, promptStdin(t, "a"))
+	hook(harness.HookWaiting, permissionPromptStdin(t))
+	hook(harness.HookTurnStart, promptStdin(t, "b"))
+	hook(harness.HookTurnStart, promptStdin(t, "b"))
 
 	want := []string{TypeSessionTurnStarted, TypeSessionStopped + " interrupted", TypeSessionTurnStarted, TypeSessionPromptQueued}
 	if got := turnEvents(t, p, task); !slices.Equal(got, want) {
@@ -88,9 +88,9 @@ func TestAPromptWithANewTurnIDEndsTheInterruptedTurn(t *testing.T) {
 func TestAnInterruptAfterACompactionIsRecorded(t *testing.T) {
 	t.Parallel()
 	p, task, hook := turnProject(t)
-	hook(harness.HookTurnStart, promptStdin("a"))
-	hook(harness.HookSessionStart, `{"session_id":"s-hook-1","source":"compact"}`)
-	hook(harness.HookTurnStart, promptStdin("b"))
+	hook(harness.HookTurnStart, promptStdin(t, "a"))
+	hook(harness.HookSessionStart, fmt.Sprintf(`{"session_id":%q,"source":"compact"}`, sessionOf(t)))
+	hook(harness.HookTurnStart, promptStdin(t, "b"))
 
 	want := []string{TypeSessionTurnStarted, TypeSessionStopped + " interrupted", TypeSessionTurnStarted}
 	if got := turnEvents(t, p, task); !slices.Equal(got, want) {
@@ -103,11 +103,11 @@ func TestAnInterruptAfterACompactionIsRecorded(t *testing.T) {
 func TestAnInterruptOfATurnKnownOnlyFromAQueuedPromptIsRecorded(t *testing.T) {
 	t.Parallel()
 	p, task, hook := turnProject(t)
-	hook(harness.HookTurnStart, promptStdin("a"))
-	hook(harness.HookStop, `{"session_id":"s-hook-1"}`)
-	hook(harness.HookToolStart, `{"session_id":"s-hook-1","tool_name":"Bash"}`)
-	hook(harness.HookTurnStart, promptStdin("b"))
-	hook(harness.HookTurnStart, promptStdin("c"))
+	hook(harness.HookTurnStart, promptStdin(t, "a"))
+	hook(harness.HookStop, fmt.Sprintf(`{"session_id":%q}`, sessionOf(t)))
+	hook(harness.HookToolStart, fmt.Sprintf(`{"session_id":%q,"tool_name":"Bash"}`, sessionOf(t)))
+	hook(harness.HookTurnStart, promptStdin(t, "b"))
+	hook(harness.HookTurnStart, promptStdin(t, "c"))
 
 	want := []string{TypeSessionTurnStarted, TypeSessionStopped, TypeSessionPromptQueued, TypeSessionStopped + " interrupted", TypeSessionTurnStarted}
 	if got := turnEvents(t, p, task); !slices.Equal(got, want) {
@@ -122,9 +122,9 @@ func TestAPromptAfterAnEndedTurnRecordsNoInterrupt(t *testing.T) {
 		harness.HookStopFailure: TypeSessionStopped + " error",
 	} {
 		p, task, hook := turnProject(t)
-		hook(harness.HookTurnStart, promptStdin("a"))
-		hook(kind, `{"session_id":"s-hook-1"}`)
-		hook(harness.HookTurnStart, promptStdin("b"))
+		hook(harness.HookTurnStart, promptStdin(t, "a"))
+		hook(kind, fmt.Sprintf(`{"session_id":%q}`, sessionOf(t)))
+		hook(harness.HookTurnStart, promptStdin(t, "b"))
 
 		want := []string{TypeSessionTurnStarted, end, TypeSessionTurnStarted}
 		if got := turnEvents(t, p, task); !slices.Equal(got, want) {
@@ -171,8 +171,8 @@ func TestAStopFailureDoesNotClearTheUnwatchedMark(t *testing.T) {
 func TestAnInterruptedEndDoesNotWake(t *testing.T) {
 	t.Parallel()
 	p, task, hook := turnProject(t)
-	hook(harness.HookTurnStart, promptStdin("a"))
-	hook(harness.HookTurnStart, promptStdin("b"))
+	hook(harness.HookTurnStart, promptStdin(t, "a"))
+	hook(harness.HookTurnStart, promptStdin(t, "b"))
 	s, err := p.State()
 	if err != nil {
 		t.Fatal(err)

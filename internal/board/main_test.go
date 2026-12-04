@@ -2,6 +2,7 @@ package board
 
 import (
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/ditrytus/acs/internal/harness/claudecode"
@@ -23,6 +24,12 @@ func TestMain(m *testing.M) {
 	testenv.Clear(claudecode.SessionEnvVars)
 	isolateGit()
 	os.Exit(testenv.RunWithStateHome(m.Run))
+}
+
+// sessionOf returns a session ID that is t's own. The tests of the package
+// share one session index, so two tests with one ID find each other's board.
+func sessionOf(t testing.TB) string {
+	return "s-" + strings.ReplaceAll(t.Name(), "/", "-")
 }
 
 // isolateGit isolates git from the global and system configuration of the
