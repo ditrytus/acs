@@ -14,7 +14,7 @@ import { file } from './poll.ts';
 const killDelay = 5_000;
 const margin = 5_000;
 
-// The longest time that a command that stops can take to end.
+// The longest time that a stopped command can take to end.
 const ending = killDelay + 15_000;
 
 interface Interrupted {

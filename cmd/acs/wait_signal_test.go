@@ -154,8 +154,8 @@ func TestRemoveRecordOnSignalRemovesTheRecordOnSIGHUP(t *testing.T) {
 	if signal.Ignored(syscall.SIGHUP) {
 		t.Skip("SIGHUP is ignored in this process")
 	}
-	// Without a watch of its own, a revert of the handler's would end the
-	// whole test binary, not fail this test.
+	// This test watches SIGHUP too, so that a handler that does not take SIGHUP
+	// fails the test and does not end the test binary.
 	own := make(chan os.Signal, 1)
 	signal.Notify(own, syscall.SIGHUP)
 	defer signal.Stop(own)

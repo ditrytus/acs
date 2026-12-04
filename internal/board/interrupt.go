@@ -42,8 +42,8 @@ func newStopper() *stopper { return &stopper{stop: make(chan struct{})} }
 func StopCommands() { commandStopper.stopAll() }
 
 // StoppedBy returns the first signal that stopped the commands of the profile,
-// or nil if no signal did. A process that it stopped ends by that signal, so
-// that its parent, such as a shell loop, stops too.
+// or nil if no signal did. A process whose commands a signal stopped ends by
+// that signal, so that its parent, such as a shell loop, stops too.
 func StoppedBy() os.Signal {
 	commandStopper.mu.Lock()
 	defer commandStopper.mu.Unlock()

@@ -57,15 +57,15 @@ func (f *resetCursorFlag) Set(s string) error {
 
 func (f *resetCursorFlag) IsBoolFlag() bool { return true }
 
-// removeRecordOnSignal arms SIGINT, SIGTERM and SIGHUP before the caller writes
-// anything for a signal to remove. Once [signal.Notify] runs, the Go
-// runtime takes all three. From that point on, no signal can stop the
-// process by the OS default (an immediate exit with no cleanup). If a
-// signal arrives while `acs wait` blocks in [board.Project.Wait], the
-// handler removes what the write function of withRecord last returned.
-// The process then exits. An unhandled signal would otherwise stop the
-// process with no cleanup, so the deferred remove of the caller would
-// never run.
+// removeRecordOnSignal arms SIGINT, SIGTERM and SIGHUP before the caller
+// writes anything for a signal to remove. Once [signal.Notify] runs, the Go
+// runtime takes these signals (a hang-up that the parent set to be ignored
+// stays ignored). From that point on, none of them can stop the process by the
+// OS default (an immediate exit with no cleanup). If a signal arrives while
+// `acs wait` blocks in [board.Project.Wait], the handler removes what the write
+// function of withRecord last returned. The process then exits. An unhandled
+// signal would otherwise stop the process with no cleanup, so the deferred
+// remove of the caller would never run.
 //
 // withRecord runs write under a lock. write must write the record of
 // the caller and return the function that removes it. The signal
