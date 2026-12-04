@@ -10,7 +10,7 @@ import (
 // A Cut lets the caller of one move stop the checks and the scripts of that
 // move alone. It also tells how long the checks waited for their turn. By
 // contrast, [StopCommands] stops the commands of every move, and no command can
-// start after it. A nil Cut stops nothing.
+// start after it. A nil *Cut stops nothing, and its methods do nothing.
 type Cut struct {
 	once sync.Once
 	stop chan struct{}
@@ -27,11 +27,19 @@ func NewCut() *Cut { return &Cut{stop: make(chan struct{})} }
 // Stop stops the command of the move that runs, as an interrupt does. No
 // later check or action of the move starts. Stop does not wait for the command
 // to end.
-func (c *Cut) Stop() { c.once.Do(func() { close(c.stop) }) }
+func (c *Cut) Stop() {
+	if c == nil {
+		return
+	}
+	c.once.Do(func() { close(c.stop) })
+}
 
 // Waited returns the wait that the checks of the move reported, which their
 // time limit does not count.
 func (c *Cut) Waited() time.Duration {
+	if c == nil {
+		return 0
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.ended + c.running

@@ -57,9 +57,11 @@ type reexecWatcher struct {
 	// it to control when each wait ends. A nil value means [time.After].
 	after func(time.Duration) <-chan time.Time
 	// hold is called before each exec, and returns when the process can be
-	// replaced (see [Server.holdRestart]). A false ok ends the watch, release
-	// takes the hold back, and waited says that time passed. A nil value holds
-	// nothing.
+	// replaced (see [Server.holdRestart]). A nil value holds nothing. Its
+	// results are:
+	//   - release takes the hold back.
+	//   - waited reports whether the hold took time.
+	//   - ok is false when the watch must end with no exec.
 	hold func(ctx context.Context) (release func(), waited, ok bool)
 }
 
@@ -95,7 +97,7 @@ func (s *Server) WatchExecutable(ctx context.Context) {
 }
 
 // run polls w.path every w.poll, starting from the stat started, until ctx
-// is canceled or an exec succeeds — which never returns in production; a
+// is canceled, w.hold ends the watch, or an exec succeeds — which never returns in production; a
 // test's fake exec does, so the loop can go on to prove a retry rule.
 func (w *reexecWatcher) run(ctx context.Context, started executableStat) {
 	for {

@@ -26,7 +26,8 @@ type Server struct {
 	http     *http.Server
 	hub      *hub
 
-	// writes is the writes from the page that run, which a restart waits for.
+	// writes holds the writes from the page that run now; a restart waits for
+	// them.
 	writes inFlight
 
 	// changes is what [Server.handleTaskList] compares a `since` with.

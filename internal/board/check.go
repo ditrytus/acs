@@ -170,7 +170,7 @@ const (
 	waitPassed
 )
 
-// runWithin runs cmd with [runStoppable] and calls stop when its time, less
+// runWithin runs cmd with [stopper.runCut] and calls stop when its time, less
 // the wait that waitFile reports, passes limit, or when that wait passes
 // [checkwait.Max]. A command that exits by itself before the stop reaches it
 // was not ended. It returns [ErrInterrupted] for a command that a signal or
@@ -368,5 +368,20 @@ func checkFailedError(r CheckRan) error {
 	if r.Output != "" {
 		msg += "\n" + r.Output
 	}
+	if r.TimedOut {
+		return &timeLimitError{msg}
+	}
 	return errors.New(msg)
 }
+
+// ErrTimeLimit means that the time limit of a check or of the script of an
+// action ended it, and thus the move was refused.
+var ErrTimeLimit = errors.New("the time limit ended a command")
+
+// A timeLimitError is an error that is [ErrTimeLimit] and has its own text.
+type timeLimitError struct{ text string }
+
+func (e *timeLimitError) Error() string { return e.text }
+
+// Unwrap makes [errors.Is] find [ErrTimeLimit].
+func (e *timeLimitError) Unwrap() error { return ErrTimeLimit }

@@ -2,8 +2,10 @@ package dashboard
 
 import (
 	"context"
+	"errors"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
@@ -29,7 +31,7 @@ workflows:
       new:  {category: todo, owner: coordinator}
       done: {category: done, final: true}
     transitions:
-      finish: {from: new, to: done, restrict: human, actions: [slow]}
+      finish: {from: new, to: done, restrict: human, validate: [{check: "sleep ${FIRST:-0}"}], actions: [slow]}
 `
 
 type response struct {
@@ -134,9 +136,12 @@ func TestRestartWaitsForAMoveFromThePage(t *testing.T) {
 	}
 }
 
+// The check and the script are each shorter than the limit, and their sum is
+// longer, so only the stop of the restart can refuse the move.
 func TestRestartStopsAMoveThatPassesTheLimit(t *testing.T) {
-	t.Setenv("ACS_FIXTURE_CHECK_LIMIT", "1s")
-	s, dir, id, answered := slowMove(t, "sleep 60")
+	t.Setenv("ACS_FIXTURE_CHECK_LIMIT", "5s")
+	t.Setenv("FIRST", "3")
+	s, dir, id, answered := slowMove(t, "sleep 3")
 
 	held := hold(t, s)
 
@@ -146,7 +151,7 @@ func TestRestartStopsAMoveThatPassesTheLimit(t *testing.T) {
 		t.Fatal("a move over the limit still holds the restart")
 	}
 	got := <-answered
-	if got.status != http.StatusConflict || !strings.Contains(got.body, "restarts on a new version") {
+	if got.status != http.StatusConflict || !strings.Contains(got.body, "restarts on a new version, and stopped the move") {
 		t.Errorf("move = %d %s, want a 409 that names the restart", got.status, got.body)
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, "pid"))
@@ -185,6 +190,13 @@ func TestRestartWithNoWriteDoesNotWaitAndRefusesLaterWrites(t *testing.T) {
 	if status != http.StatusServiceUnavailable {
 		t.Errorf("a write during the restart = %d %s, want 503", status, body)
 	}
+	late := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/api/tasks/"+id+"/note", strings.NewReader(`{"text":"late"}`))
+	req.Header.Set("Content-Type", "application/json")
+	s.http.Handler.ServeHTTP(late, req)
+	if !late.Flushed {
+		t.Error("the refusal during the restart stays in the buffer of the server")
+	}
 	release()
 	status, body = post(t, s, "/api/tasks/"+id+"/note", `{"text":"after a failed restart"}`)
 	if status != http.StatusOK {
@@ -205,5 +217,16 @@ func TestRestartDoesNotWaitForeverForAWriteThatNoStopReaches(t *testing.T) {
 	}
 	if _, ok := f.begin("a late write"); ok {
 		t.Error("a write began while the process was about to be replaced")
+	}
+}
+
+func TestRestartIsNamedOnlyForAMoveThatItEndedOrOutlasted(t *testing.T) {
+	failed := errors.New(`check "false" failed: exit code 1`)
+	f := inFlight{grace: time.Minute}
+	w, _ := f.begin("the move of R-1")
+	f.look(time.Nanosecond)
+
+	if got := f.refusal(w, time.Nanosecond, failed); got != failed {
+		t.Errorf("a check that failed by itself = %v, want no mention of the restart", got)
 	}
 }

@@ -96,6 +96,8 @@ func (p *Project) allKnown(names []string) bool {
 // earlier one just made, or the session that it closed:
 // agent.spawn, last in the list, needs the workdir that worktree.create made
 // earlier in it.
+// Once cut is stopped, the next action does not start, and it fails with
+// [ErrInterrupted].
 func (p *Project) runActions(a Actor, t *Task, tr profile.Transition, cut *Cut) (ran []ActionRan, extra []actionExtra, failed *ActionRan, failErr error) {
 	t = t.withOwnHistory()
 	for _, name := range tr.Actions {
@@ -255,7 +257,7 @@ func (p *Project) runScriptAction(t *Task, name, to string, cut *Cut) (ActionRan
 		return ActionRan{}, fmt.Errorf("%w: the script was stopped, and the move is not made", runErr)
 	}
 	if ctx.Err() != nil {
-		return ActionRan{}, fmt.Errorf("timed out after %s", timeout)
+		return ActionRan{}, &timeLimitError{fmt.Sprintf("timed out after %s", timeout)}
 	}
 	var exitErr *exec.ExitError
 	switch {

@@ -946,10 +946,8 @@ export class Project {
   // setDashboardEnv adds variables to the environment of each dashboard that
   // starts after it.
   setDashboardEnv(vars: Record<string, string>): void {
-    this.dashboardEnv = vars;
+    this.dashboardEnv = { ...this.dashboardEnv, ...vars };
   }
-
-  private dashboardEnv: Record<string, string> = {};
 
   // replaceOwnBinary installs the other build over the project's copy. The
   // rename gives the path a new file: macOS kills a process whose binary is
@@ -969,6 +967,8 @@ export class Project {
   async dashboardVersion(url: string): Promise<string> {
     return (await servedProject(url))?.version ?? 'not answering';
   }
+
+  private dashboardEnv: Record<string, string> = {};
 
   private get ownBinary(): string {
     return join(this.dir, 'acs-own');

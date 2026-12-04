@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"maps"
 	"net/http"
 	"slices"
@@ -85,11 +86,20 @@ func (f *inFlight) waitsFor() []string {
 	return what
 }
 
-// overdue reports whether a restart waits and w has worked for limit or more.
-func (f *inFlight) overdue(w *write, limit time.Duration) bool {
+// refusal adds to err, the error of the move of w, what a restart has to do
+// with it. A restart that stopped the move is named, and so is a restart that
+// waits when a command of the move reached its own time limit. No other error
+// changes.
+func (f *inFlight) refusal(w *write, limit time.Duration, err error) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.waiting && w.worked() >= limit
+	switch {
+	case !w.stopped.IsZero() && errors.Is(err, board.ErrInterrupted):
+		return fmt.Errorf("the dashboard restarts on a new version, and stopped the move, which passed the time limit of a check (%s): %w", limit, err)
+	case f.waiting && errors.Is(err, board.ErrTimeLimit):
+		return fmt.Errorf("the dashboard restarts on a new version, and the move passed a time limit: %w", err)
+	}
+	return err
 }
 
 // look stops the commands of each write that worked for limit or more. It
@@ -126,8 +136,10 @@ func (f *inFlight) reopen() {
 // page is in flight. A write that comes while it waits is served, and it waits
 // for that one too. A write that works longer than the time limit of a check
 // has its commands stopped. From its return no write starts, until release is
-// called. waited says that a write was in flight, and a false ok that the
-// server ends, so that nothing must replace it.
+// called.
+//
+// waited reports whether a write was in flight. ok is false when the server
+// ends; then the process must not be replaced.
 //
 // The other work of the server needs no wait: its background loop and its
 // reads change nothing, and a window that a request opens stays open.
@@ -199,7 +211,11 @@ func (s *Server) tracked(what string, next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		wr, ok := s.writes.begin(what + " " + r.PathValue("id"))
 		if !ok {
-			writeError(w, http.StatusServiceUnavailable, errors.New("the dashboard restarts on a new version; send it again"))
+			// The process can be replaced at once, so this answer goes out
+			// whole too.
+			held := &heldResponse{header: http.Header{}}
+			writeError(held, http.StatusServiceUnavailable, errors.New("the dashboard restarts on a new version; send it again"))
+			held.send(w)
 			return
 		}
 		defer func() {

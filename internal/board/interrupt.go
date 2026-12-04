@@ -10,9 +10,9 @@ import (
 	"time"
 )
 
-// ErrInterrupted means that a signal stopped a command of the profile (a
-// check, the script of an action or a probe), or that a command did not start,
-// because a signal had already stopped the commands.
+// ErrInterrupted means that a signal or a [Cut] stopped a command of the
+// profile (a check, the script of an action or a probe), or that a command did
+// not start, because one of them had already stopped the commands.
 var ErrInterrupted = errors.New("interrupted")
 
 // groupPoll is how often a stop looks whether a process group is empty.
