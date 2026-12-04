@@ -1,10 +1,12 @@
-// The block "Views" of the left column: each saved view with its count, what
-// the open one offers when the list differs from it, the box for a name, the
-// menu of a view and the keys 1 to 9.
+// The block "Views" of the left column: each saved view with its emoji and its
+// count, what the open one offers when the list differs from it, the box for a
+// name, the menu of a view, the order that the human makes by dragging or with
+// the keyboard, and the keys 1 to 9.
 import { h } from "preact";
 import htm from "htm";
+import { createEmojiPicker } from "./emoji.js";
 import { browserStorage, createStore } from "./store.js";
-import { countOf, NEEDS, sameState, viewKeyOf, viewsOf } from "./views-state.js";
+import { countOf, moved, moveStepOf, NEEDS, sameState, viewKeyOf, viewsOf } from "./views-state.js";
 
 const html = htm.bind(h);
 
@@ -30,6 +32,12 @@ function NameBox({ name, done, cancel }) {
   return html`<input class="vedit" aria-label="Name of the view" placeholder="Name of the view" defaultValue=${name} ref=${focusAll} onKeyDown=${keyed} onBlur=${(event) => done(event.target.value)} />`;
 }
 
+// clearDrop takes from the views under block the line that shows where the
+// dragged view lands.
+const clearDrop = (block) => {
+  for (const view of block.querySelectorAll("[data-drop]")) delete view.dataset.drop;
+};
+
 // createViews keeps the views of the browser. current returns the filters, the
 // group and the order of the list, apply sets them, title gets the name of the
 // open view and onChange asks for a new drawing of the page, which calls block.
@@ -43,6 +51,9 @@ export function createViews({ title, current, apply, onChange }) {
   // The view that the first press of a double click was on, and whether that
   // press was on its name.
   let first = null;
+  // The view that the human drags.
+  let dragged = null;
+  const picker = createEmojiPicker();
 
   const read = () => viewsOf(store.read()).views;
   const openOf = (views) => views.find((v) => v.id === open) || views[0];
@@ -122,6 +133,74 @@ export function createViews({ title, current, apply, onChange }) {
     onChange();
   }
 
+  function setEmoji(id, emoji) {
+    write(read().map((v) => (v.id === id && !v.locked ? { ...v, emoji } : v)));
+    onChange();
+  }
+
+  function pickEmoji(view, button) {
+    editing = null;
+    menu = null;
+    onChange();
+    picker.open(view, button.getBoundingClientRect(), (emoji) => setEmoji(view.id, emoji));
+  }
+
+  function move(id, to) {
+    menu = null;
+    write(moved(read(), id, to));
+    onChange();
+  }
+
+  // moveByKey moves the view with the focus, which stays on the element that had
+  // it, although the browser takes the focus from an element that moves.
+  function moveByKey(event, view) {
+    const step = moveStepOf(event);
+    if (!step || view.locked || editing) return;
+    event.preventDefault();
+    const focused = document.activeElement;
+    move(view.id, read().findIndex((v) => v.id === view.id) + step);
+    if (focused.isConnected) focused.focus();
+  }
+
+  function dragStart(event, view) {
+    dragged = view.id;
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("application/x-acs-view", view.id);
+  }
+
+  // A view lands after a locked one, wherever on it the pointer is.
+  const landsAfter = (event, view) => {
+    const { top, height } = event.currentTarget.getBoundingClientRect();
+    return view.locked || event.clientY >= top + height / 2;
+  };
+
+  function dragOver(event, view) {
+    if (!dragged) return;
+    event.preventDefault();
+    clearDrop(event.currentTarget.parentElement);
+    if (view.id !== dragged) event.currentTarget.dataset.drop = landsAfter(event, view) ? "after" : "before";
+  }
+
+  function dragLeave(event) {
+    if (!event.currentTarget.contains(event.relatedTarget)) delete event.currentTarget.dataset.drop;
+  }
+
+  function drop(event, view) {
+    if (!dragged) return;
+    event.preventDefault();
+    clearDrop(event.currentTarget.parentElement);
+    const id = dragged;
+    dragged = null;
+    if (view.id === id) return;
+    const rest = read().filter((v) => v.id !== id);
+    move(id, rest.findIndex((v) => v.id === view.id) + (landsAfter(event, view) ? 1 : 0));
+  }
+
+  function dragEnd(event) {
+    dragged = null;
+    clearDrop(event.currentTarget.parentElement);
+  }
+
   function showMenu(id) {
     editing = null;
     menu = menu === id ? null : id;
@@ -168,13 +247,23 @@ export function createViews({ title, current, apply, onChange }) {
       menu = null;
       onChange();
     };
+    const picked = (event) => {
+      event.stopPropagation();
+      if (event.detail) document.activeElement?.blur();
+      pickEmoji(view, event.currentTarget);
+    };
     const attention = view.id === NEEDS.id && count ? " attn" : "";
-    const hint = place < 9 ? `Key ${place + 1}` : undefined;
+    const reorder = view.locked ? "" : "Drag to move it, or press Alt+↑ or Alt+↓.";
+    const hint = [place < 9 ? `Key ${place + 1}.` : "", reorder].filter(Boolean).join(" ") || undefined;
+    const emoji = html`<span class="vemo">${view.emoji}</span>`;
     if (editing?.id === view.id) {
-      return html`<div class="view" data-view=${view.id}><${NameBox} name=${view.name} done=${named} cancel=${cancel} /></div>`;
+      return html`<div class="view" data-view=${view.id}>${emoji}<${NameBox} name=${view.name} done=${named} cancel=${cancel} /></div>`;
     }
     return html`<div onKeyDown=${escaped}>
       <div class="view${isOpen ? " cur" : ""}${attention}" data-view=${view.id} title=${hint} onClick=${pressed}>
+        ${view.locked
+          ? emoji
+          : html`<button type="button" class="vemo" title="Choose an emoji" aria-haspopup="dialog" aria-label="Emoji of ${view.name}" onClick=${picked}>${view.emoji}</button>`}
         <button type="button" class="vopen" aria-current=${String(isOpen)}>
           <span class="vname">${view.name}</span>${changed ? html`<span class="dotmod" title="The list differs from the saved view"></span>` : null}
         </button>
@@ -204,7 +293,9 @@ export function createViews({ title, current, apply, onChange }) {
     return html`<div class="views">
       <div class="lh"><span>Views</span></div>
       ${views.map(
-        (view, place) => html`<div key=${view.id}>
+        (view, place) => html`<div key=${view.id} class="vwrap" draggable=${!view.locked && editing?.id !== view.id}
+          onKeyDown=${(event) => moveByKey(event, view)} onDragStart=${(event) => dragStart(event, view)} onDragEnd=${dragEnd}
+          onDragOver=${(event) => dragOver(event, view)} onDragLeave=${dragLeave} onDrop=${(event) => drop(event, view)}>
           <${View} view=${view} place=${place} count=${countOf(view, values)} isOpen=${view === opened} changed=${view === opened && changed} />
           ${view === opened && changed
             ? html`<div class="viewmod">changed
@@ -215,7 +306,7 @@ export function createViews({ title, current, apply, onChange }) {
             : null}
         </div>`,
       )}
-      ${editing && !editing.id ? html`<div class="view" key="new"><${NameBox} name="" done=${named} cancel=${cancel} /></div>` : null}
+      ${editing && !editing.id ? html`<div class="view" key="new"><span class="vemo"></span><${NameBox} name="" done=${named} cancel=${cancel} /></div>` : null}
     </div>`;
   }
 

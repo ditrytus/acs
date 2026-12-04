@@ -21,10 +21,21 @@ async function openOnView(world: World, name: string): Promise<void> {
   await world.next.openView(name);
 }
 
-async function openWithSavedView(world: World, name: string): Promise<void> {
+// openWithSavedView opens the page with the view name saved and open. It hides
+// the tasks in development.
+export async function openWithSavedView(world: World, name: string): Promise<void> {
   await openOnView(world, 'All tasks');
   await world.next.untick('Status', 'in-development');
   await world.next.saveAsNewView(name);
+}
+
+// openWithSavedViews saves the view first and then the view second, which also
+// groups the list by owner.
+export async function openWithSavedViews(world: World, first: string, second: string): Promise<void> {
+  await openWithSavedView(world, first);
+  // A view is offered as a new one only when the list differs from the open one.
+  await world.next.groupBy('owner');
+  await world.next.saveAsNewView(second);
 }
 
 const idsOf = (world: World, titles: string[]): string[] => titles.map((t) => world.tasks.get(t)!);
@@ -51,9 +62,7 @@ Given('the new dashboard is open with a saved view {string}, which is open', asy
 });
 
 Given('the new dashboard is open with the saved views {string} and {string}', async ({ world }, first: string, second: string) => {
-  await openWithSavedView(world, first);
-  await world.next.groupBy('owner');
-  await world.next.saveAsNewView(second);
+  await openWithSavedViews(world, first, second);
 });
 
 When('the human saves the view', async ({ world }) => {
