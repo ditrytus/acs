@@ -122,7 +122,8 @@ body.left-closed { grid-template-columns: minmax(0, 1fr); }
 .emoji-picker input { width: 100%; border: 1px solid var(--line2); border-radius: 5px; padding: 3px 6px; font: inherit; color: var(--ink); background: var(--surface); }
 .emoji-picker input:focus { outline: 0; border-color: var(--active); }
 /* The list reaches the border of the picker, and holds the room of its scrollbar
-   also when it has none, so the grid has one place. The nine columns fit beside a
+   also when it has none, so the grid does not move
+   when the scrollbar comes or goes. The nine columns fit beside a
    scrollbar of up to 18 px. */
 .emoji-list { flex: 0 1 280px; height: 280px; min-height: 0; overflow: hidden auto; scrollbar-gutter: stable; margin: 6px -6px 0 0; }
 .emoji-list h3 { margin: 0; padding: 6px 4px 2px; font-size: 11px; font-weight: 600; color: var(--muted); }
