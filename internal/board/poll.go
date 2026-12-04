@@ -314,7 +314,7 @@ func (p *Project) scriptEnv(taskEnv []string) []string {
 
 // callerEnviron returns the process's own environment, with every variable
 // [probeEnv] sets for a task removed: ACS_STATUS, ACS_STATUS_SINCE, each
-// ACS_LINK_<KIND>, each ACS_LABEL_<NAME> and each ACS_SETTING_<NAME>. 
+// ACS_LINK_<KIND>, each ACS_LABEL_<NAME> and each ACS_SETTING_<NAME>.
 // [Project.scriptEnv] builds the environment of a probe, a check or a script
 // action by appending the task's own variables to this, rather than to
 // [os.Environ] directly, so a variable this process happens to
