@@ -1808,9 +1808,19 @@ export class NextPage extends LivePage {
     await this.expectViewOpen(name);
   }
 
-  async saveAsNewView(name: string): Promise<void> {
+  async tick(block: string, value: string): Promise<void> {
+    const tick = this.value(block, value).getByRole('checkbox');
+    await tick.click();
+    await expect(tick).toBeChecked();
+  }
+
+  async typeNewViewName(name: string): Promise<void> {
     await this.viewAction('Save as new').click();
     await this.nameBox.fill(name);
+  }
+
+  async saveAsNewView(name: string): Promise<void> {
+    await this.typeNewViewName(name);
     await this.nameBox.press('Enter');
     await this.expectViewOpen(name);
   }
