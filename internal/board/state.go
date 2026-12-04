@@ -419,8 +419,7 @@ type SessionUnwatched struct {
 // live session with no workspace the backend can find by title (ACS-107),
 // and started this one over the same harness session instead of a wholly
 // new conversation; SessionID is that harness session's own ID, the one
-// [harness.Harness.Resume] was asked to continue. Neither field applies to a
-// task's own spawn, which never resumes.
+// [harness.Harness.Resume] was asked to continue.
 type SessionSpawned struct {
 	Agent      string `json:"agent"`
 	Name       string `json:"name"`

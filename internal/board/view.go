@@ -78,7 +78,7 @@ type TaskView struct {
 // A SessionView is one session on a task: the fold of a session.spawned/
 // session.closed pair ([Session]) and the matching session.started/
 // turn-started/stopped/ended/waiting hook events into one entry, matched by agent type and by
-// time (see [sessionViewsOf]). State is spawned (a spawn record with no hook
+// time, and for a resume by session ID (see [sessionViewsOf]). State is spawned (a spawn record with no hook
 // event yet), started, waiting, stopped, ended, or closed (the entry's
 // spawn record has closed; this overrides whatever the hook events show,
 // since a closed backend session is final). Message is the hook's own text
@@ -599,7 +599,7 @@ func spawnRecords(events []eventlog.Event) []*spawnRecord {
 			var d SessionSpawned
 			_ = e.DecodeData(&d)
 			out = append(out, &spawnRecord{
-				Session:   Session{Agent: d.Agent, Name: d.Name, Backend: d.Backend, Ref: d.Ref, PromptHash: d.PromptHash},
+				Session:   Session{Agent: d.Agent, Name: d.Name, Backend: d.Backend, Ref: d.Ref, PromptHash: d.PromptHash, ResumedFrom: resumedFrom(d)},
 				seq:       e.Seq(),
 				spawnedAt: e.Time,
 			})
@@ -702,6 +702,31 @@ func matchHooksToSpawns(hooks []*hookSession, spawns []*spawnRecord) []*spawnRec
 	return matched
 }
 
+// pairResumes gives each spawn record of a resume that no hook session
+// claimed by time to the hook session that the record names, however long
+// before the record that one was first seen. matched is the result of
+// [matchHooksToSpawns] for hooks, and pairResumes changes it: the latest
+// resume of a hook session replaces the record it had. It returns every
+// record that a hook session holds or held, none of which stands on its own.
+func pairResumes(hooks []*hookSession, spawns, matched []*spawnRecord) map[*spawnRecord]bool {
+	claimed := make(map[*spawnRecord]bool, len(spawns))
+	for _, sp := range matched {
+		if sp != nil {
+			claimed[sp] = true
+		}
+	}
+	byID := make(map[string]int, len(hooks))
+	for i, hs := range hooks {
+		byID[hs.id] = i
+	}
+	for _, sp := range spawns {
+		if i, ok := byID[sp.ResumedFrom]; ok && sp.ResumedFrom != "" && !claimed[sp] {
+			matched[i], claimed[sp] = sp, true
+		}
+	}
+	return claimed
+}
+
 // applySpawn copies sp's own fields onto v, the same way for a hook session
 // it pairs with and for a spawn record that stands on its own: Name,
 // Backend and Ref, and the prompt reference for [Project.fillPromptStates].
@@ -725,15 +750,16 @@ func applySpawn(v *SessionView, sp *spawnRecord, agent string) {
 // rather than a [Task], so [ProjectSessionViews] can share it for a
 // project-scope agent's own events ([projectEvents]), with no task to hold
 // them. The two sources share no session identifier, so they are matched by
-// agent type and by time ([matchHooksToSpawns]): a hook session pairs with
+// agent type and by time ([matchHooksToSpawns]), and a resume that none claims
+// by time by the session ID it names ([pairResumes]). A hook session pairs with
 // the latest spawn record of its own agent from before it, on the reasoning
 // that a spawn always precedes the session it starts, not with whichever
 // spawn record happens to share its position in the two sequences — the
 // workflow can spawn a task-scope agent's session at most once at a time,
 // but a project-scope one restarts and resumes across a log with no such
 // guarantee (a hand resume records a hook session with no spawn of its own
-// at all). A surplus on either side (a spawn record no later hook session
-// claims, or a hook session no spawn precedes) becomes its own entry. It is
+// at all). A surplus on either side (a spawn record no hook session claims,
+// or a hook session with no spawn) becomes its own entry. It is
 // pure derivation from events that already exist: no new state.
 func sessionViewsOf(events []eventlog.Event) []SessionView {
 	hooksByAgent := map[string][]*hookSession{}
@@ -768,19 +794,17 @@ func sessionViewsOf(events []eventlog.Event) []SessionView {
 	for _, agent := range agents {
 		hooks, spawns := hooksByAgent[agent], spawnsByAgent[agent]
 		matched := matchHooksToSpawns(hooks, spawns)
-		claimed := make(map[*spawnRecord]bool, len(matched))
-		for _, sp := range matched {
-			if sp != nil {
-				claimed[sp] = true
-			}
-		}
+		claimed := pairResumes(hooks, spawns, matched)
 		for i, hs := range hooks {
 			v := SessionView{Agent: agent, SessionID: hs.id, Started: hs.started, Process: hs.process}
 			v.State, v.StateSince, v.Message, v.Waits = hs.state, hs.stateSince, hs.message, hs.waits
 			order := hs.firstSeen
 			if sp := matched[i]; sp != nil {
 				applySpawn(&v, sp, agent)
-				if sp.spawnedAt.Before(order) {
+				// A resumed session takes the place of its latest resume, so
+				// that [ProjectSessionViews] keeps it over one seen after it
+				// first was.
+				if sp.spawnedAt.Before(order) || sp.ResumedFrom == hs.id {
 					order = sp.spawnedAt
 				}
 			}
