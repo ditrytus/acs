@@ -329,26 +329,51 @@ function act(button, row) {
 
 const inOverlay = (el) => el.closest(".act-box, .act-menu");
 
+// Whether the last press closed the box or the menu.
+let dismissed = false;
+
 // A press outside closes the box or the menu. A click cannot tell: a selection
 // of text that starts in the box and ends outside it clicks outside. The pill
 // of the held list leaves them: it only brings the list up to date.
 function pressed(e) {
+  dismissed = false;
   if (inOverlay(e.target) || e.target.closest("#held") || !(menu || box)) return;
+  dismissed = true;
   menu = null;
   closeBox();
+}
+
+// A control of a row, whose click is no click on the row.
+const CONTROL = "[data-act], a, button, input, select, textarea, label, summary";
+
+// selectsText says whether text of el is selected, as after a drag over it.
+function selectsText(el) {
+  const selection = getSelection();
+  return !selection.isCollapsed && selection.containsNode(el, true);
 }
 
 function clicked(e) {
   if (inOverlay(e.target)) return;
   const row = list.contains(e.target) && e.target.closest("[data-task]");
   if (!row) return;
-  const button = e.target.closest("[data-act]");
-  if (button) {
-    act(button, row);
+  const control = e.target.closest(CONTROL);
+  if (control) {
+    if (control.matches("[data-act]")) act(control, row);
+    return;
+  }
+  if (selectsText(row)) return;
+  // A click that closed a box or a menu only selects its row.
+  if (dismissed) {
+    select(row);
+    return;
+  }
+  if (detail.shown() === row.dataset.task) {
+    detail.escape();
+    select(null);
     return;
   }
   select(row);
-  if (e.target.closest('[data-cell="title"]')) detail.open(row.dataset.task);
+  detail.open(row.dataset.task);
 }
 
 function rightClicked(e) {
@@ -409,7 +434,8 @@ function keyed(e) {
 // work. shown returns the tasks that the list draws. detailOfRows.open opens
 // the detail of a task by its id, at the tab that a second argument names.
 // detailOfRows.escape, which Escape calls, closes the detail and says whether
-// one was open.
+// one was open. detailOfRows.shown returns the id of the task whose detail is
+// open, or "".
 export function installActions(listElement, shown, detailOfRows) {
   list = listElement;
   tasks = shown;

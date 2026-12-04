@@ -61,7 +61,7 @@ A server that keeps the stream open and sends nothing is not detected.
 
 ### Acting from a row
 
-A click on a row selects it, and `j` and `k` walk the rows that show. One row at most is selected. The actions of a row are an overlay at its right end. They show on hover and stay on the selected row, and nothing else in the row moves.
+A click on a row selects it and opens its [detail](#the-detail-of-a-task), and `j` and `k` walk the rows that show. One row at most is selected. The actions of a row are an overlay at its right end. They show only while the pointer is on the row, and nothing else in the row moves. While they show, they cover the cells under them.
 
 - A filled button with an arrow is a move, and the row has one for each of the first two of the task's `moves`. Press it to open a box with a note field. Nothing is sent before you send. When the move has `note_mandatory`, the send button is off while the field is empty.
 - A dashed button opens a box for a note alone.
@@ -73,7 +73,7 @@ On the selected row, `m` opens the box of the first move, `n` the note box, `f` 
 
 ### The detail of a task
 
-A click on the title of a row, or `Enter` on the selected row, opens the detail of that task beside the list. A click elsewhere on a row only selects it. The ✕ or `Escape` closes the detail. Back closes a detail that you opened from the list. When the detail changes from one task to another, the page adds no history entry, except for a click on a card of the Map tab. Drag the left edge of the detail for the width; a double click on the edge puts the default width back. The browser keeps the width, and the address keeps the open task (`/next/#task=T-1&tab=task`), so a reload opens it again. For an address with a task that is not on the board, the page shows one line that says so, and no detail.
+A click anywhere on a row, or `Enter` on the selected row, opens the detail of that task beside the list. A click on a button or a link of the row does only what that control does. A drag that selects text in a row opens and closes nothing. A click on a row that closes a box or a menu only selects the row. A click on the row whose detail is open closes the detail and clears the selection. The ✕ or `Escape` also closes the detail. Back closes a detail that you opened from the list. When the detail changes from one task to another, the page adds no history entry, except for a click on a card of the Map tab. Drag the left edge of the detail for the width; a double click on the edge puts the default width back. The browser keeps the width, and the address keeps the open task (`/next/#task=T-1&tab=task`), so a reload opens it again. For an address with a task that is not on the board, the page shows one line that says so, and no detail.
 
 The detail shows the status, the session, the moves with the boxes of the row, the links, the working folder and the session windows. Beside the working folder it has two actions, "Open in Finder" ("Open folder" on a system that is not macOS) and "Open in terminal"; the row's menu has the same two. A refusal shows as the other refusals of the page do. `openable_workdir` in the task answer lists `files` and `terminal`, the ways that the server can open the folder; an action is off when its way is not in the list. It has four tabs, and the address keeps the open one (`tab=task`, `tab=notes`, `tab=history` or `tab=map`). If the page cannot read the task, the tab says so, and the page tries again.
 

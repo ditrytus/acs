@@ -1,12 +1,91 @@
 Feature: the human acts on a task from its row in the new dashboard
 
-  Scenario: the actions stay on the selected row
-    Given tasks "First" and "Second" in proposed
+  Scenario: the shortcuts show only under the pointer
+    Given the new dashboard is open with the tasks "First" and "Second"
+    When the human selects "First" and puts the pointer on "Second"
+    Then the row of "Second" shows its shortcuts
+    And the row of "First" shows none
+
+  Scenario: a click anywhere on a row opens its detail
+    Given the new dashboard is open with a task "First"
+    When the human clicks the status of the row of "First"
+    Then "First" is selected and its detail is open
+
+  Scenario: a click on the empty space of a row opens its detail
+    Given the new dashboard is open with a task "First"
+    When the human clicks the empty space of the row of "First"
+    Then "First" is selected and its detail is open
+
+  Scenario: a click on a control of a row opens no detail
+    Given the new dashboard is open with a task "First"
+    When the human clicks the menu button of the row of "First"
+    Then the menu is open and no detail is open
+
+  Scenario: a click on a shortcut of a row opens no detail
+    Given a task "First" in new
     And the new dashboard is open
+    When the human presses the note shortcut on the row of "First"
+    Then the note box of "First" is open
+    And no detail is open
+
+  Scenario: a click on a link of a row opens no detail
+    Given a task "First" in review with a PR link
+    And the new dashboard is open
+    When the human follows the PR link on the row of "First"
+    Then the browser opened the PR
+    And no detail is open
+
+  Scenario: a second click on the open row closes it
+    Given the new dashboard is open with the detail of "First" open
+    When the human clicks the row of "First"
+    Then no row is selected and no detail is open
+
+  Scenario: a click on a selected row whose detail is not open opens it
+    Given the new dashboard is open with a task "First"
     When the human selects the row of "First"
-    And the human moves the pointer to the row of "Second"
-    Then the row of "First" shows its actions
-    And the row of "Second" shows its actions
+    And the human clicks the row of "First"
+    Then "First" is selected and its detail is open
+
+  Scenario: a click on another row moves the selection and the detail
+    Given the new dashboard is open with the tasks "First" and "Second"
+    When the human clicks the row of "First"
+    And the human clicks the row of "Second"
+    Then "Second" is selected and its detail is open
+
+  Scenario: the keys act on a selected row with no shortcut in view
+    Given the new dashboard is open with a task "First" that the human can move
+    When the human selects "First" with the keys and presses m
+    Then the box of the first move of "First" is open
+    And the row of "First" shows none
+
+  Scenario: a box stays when the pointer leaves its row
+    Given the new dashboard is open with a task "First"
+    When the human presses the note shortcut on the row of "First"
+    And the human moves the pointer off the list
+    Then the note box of "First" is open
+
+  Scenario: a row keeps its height when its shortcuts show
+    Given the new dashboard is open with a task "First"
+    Then the row of "First" is as high with the pointer on it as without
+
+  Scenario: the click that closes a box leaves the detail open
+    Given the new dashboard is open with the detail of "First" open
+    When the human presses the note shortcut on the row of "First"
+    And the human clicks the row of "First"
+    Then no box is open
+    And "First" is selected and its detail is open
+
+  Scenario: the click that closes a menu opens no detail
+    Given the new dashboard is open with a task "First"
+    When the human opens the menu of the row of "First"
+    And the human clicks the row of "First"
+    Then no menu is open
+    And no detail is open
+
+  Scenario: selecting text in a row opens nothing
+    Given the new dashboard is open with a task "First"
+    When the human drags over the title of "First" to select its text
+    Then no detail is open
 
   Scenario: a move sends nothing before the human sends
     Given a task "First" in proposed
@@ -87,7 +166,7 @@ Feature: the human acts on a task from its row in the new dashboard
   Scenario: a session with no recorded window has no window button
     Given a task "First" whose developer session waits in its window, with no window the server can find
     And the new dashboard is open
-    When the human selects the row of "First"
+    When the human moves the pointer to the row of "First"
     Then the row of "First" has no window button
 
   Scenario: a selection dragged out of the box keeps it open

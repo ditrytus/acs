@@ -61,6 +61,7 @@ export class NextPage extends LivePage {
   private focusAsked: unknown[] = [];
   private notesSent = 0;
   private release: () => void = () => {};
+  private popup?: Page;
   private listWidth?: number;
   private watching = false;
   private badgeMissing = false;
@@ -957,8 +958,75 @@ export class NextPage extends LivePage {
     return this.page.locator('.act-box');
   }
 
+  // selectRow selects a row with the keys, which opens no detail. With a row
+  // selected below the one of taskId, it does not get there.
   async selectRow(taskId: string): Promise<void> {
+    await expect(this.row(taskId)).toBeVisible();
+    for (let left = await this.list.locator('[data-task]').count(); left > 0; left--) {
+      if ((await this.row(taskId).getAttribute('data-selected')) !== null) break;
+      await this.page.keyboard.press('j');
+    }
+    await this.expectSelected(taskId);
+  }
+
+  async clickRow(taskId: string): Promise<void> {
     await this.row(taskId).locator('.task-id').click();
+  }
+
+  async clickStatus(taskId: string): Promise<void> {
+    await this.row(taskId).locator('[data-cell="status"]').click();
+  }
+
+  // clickEmptySpace clicks the row just under its top edge, right of the title,
+  // where it draws nothing.
+  async clickEmptySpace(taskId: string): Promise<void> {
+    const title = (await this.row(taskId).locator('.task-title').boundingBox())!;
+    const row = (await this.row(taskId).boundingBox())!;
+    await this.page.mouse.click(title.x + title.width + 12, row.y + 3);
+  }
+
+  async selectTitleText(taskId: string): Promise<void> {
+    const title = (await this.row(taskId).locator('.task-title').boundingBox())!;
+    const middle = title.y + title.height / 2;
+    await this.page.mouse.move(title.x + 1, middle);
+    await this.page.mouse.down();
+    await this.page.mouse.move(title.x + title.width - 1, middle, { steps: 5 });
+    await this.page.mouse.up();
+    expect(await this.page.evaluate(() => String(getSelection()))).not.toBe('');
+  }
+
+  // followPR presses the PR link of a row and keeps the page that it opens off
+  // the network.
+  async followPR(taskId: string): Promise<void> {
+    await this.page.context().route('https://example.com/**', (route) => route.fulfill({ body: '' }));
+    await this.pointAt(taskId);
+    const opened = this.page.waitForEvent('popup');
+    await this.actions(taskId).locator('[data-act="pr"]').click();
+    this.popup = await opened;
+  }
+
+  async expectOpened(url: string): Promise<void> {
+    await expect(this.popup!).toHaveURL(url);
+  }
+
+  async expectNoActions(taskId: string): Promise<void> {
+    await expect(this.actions(taskId)).toBeHidden();
+  }
+
+  async expectNoSelection(): Promise<void> {
+    await expect(this.list.locator('[data-task][data-selected]')).toHaveCount(0);
+  }
+
+  async expectMenuOpen(): Promise<void> {
+    await expect(this.page.locator('.act-menu')).toBeVisible();
+  }
+
+  async expectSameHeightUnderPointer(taskId: string): Promise<void> {
+    const height = async () => (await this.row(taskId).boundingBox())!.height;
+    const without = await height();
+    await this.pointAt(taskId);
+    await this.expectActions(taskId);
+    expect(await height()).toBe(without);
   }
 
   async pointAt(taskId: string): Promise<void> {
