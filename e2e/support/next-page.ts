@@ -67,7 +67,8 @@ export class NextPage extends LivePage {
   private errors: string[] = [];
   // asked has the path of each request of the page since countReads.
   private asked?: string[];
-  // held has, for each path whose reads a step holds, what releases them.
+  // held maps each path whose reads a step holds to the function that releases
+  // them.
   private held = new Map<string, () => Promise<void>>();
 
   async open(url: string): Promise<void> {
@@ -534,15 +535,16 @@ export class NextPage extends LivePage {
     await expect.poll(() => this.reads(path), { message: `reads of ${path}` }).toBe(times);
   }
 
-  // expectNoMoreReads gives the page the time to start a read that it must not
-  // start.
+  // expectNoMoreReads waits long enough for the page to start another read of
+  // path, and then checks that it did not.
   async expectNoMoreReads(path: string, times: number): Promise<void> {
     await this.page.waitForTimeout(ONE_TICK_MS);
     expect(this.reads(path), `reads of ${path}`).toBe(times);
   }
 
-  // expectReadsUpTo counts once the page has drawn the board and had the time
-  // to start one more read. A page that did not read at all fails too.
+  // expectReadsUpTo checks that the page read path at least once and at most
+  // most times. It counts after the page drew the board and had the time to start
+  // one more read.
   async expectReadsUpTo(path: string, most: number): Promise<void> {
     await this.waitForBoard();
     await this.page.waitForTimeout(ONE_TICK_MS);
@@ -574,7 +576,8 @@ export class NextPage extends LivePage {
     }
   }
 
-  // releaseReads lets the held reads of paths go, or all of them.
+  // releaseReads releases the held reads of paths, by default of every held
+  // path.
   async releaseReads(paths: string[] = [...this.held.keys()]): Promise<void> {
     for (const path of paths) {
       await this.held.get(path)!();
@@ -600,8 +603,8 @@ export class NextPage extends LivePage {
     await this.waitForBoard();
   }
 
-  // timeLimitsFollowClock makes the time limit of a request one that a step can
-  // pass with the page's clock. Call it before the page opens.
+  // timeLimitsFollowClock puts the time limits of requests on the page's clock,
+  // so that a step can pass one. Call it before the page opens.
   async timeLimitsFollowClock(): Promise<void> {
     await this.page.addInitScript(() => {
       AbortSignal.timeout = (ms: number) => {

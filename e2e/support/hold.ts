@@ -2,9 +2,9 @@ import type { Page, Route } from '@playwright/test';
 
 type Url = Parameters<Page['route']>[0];
 
-// holdRoute gives each request of the page to url to answer, with a promise of
-// the release to wait for. The returned function releases them, waits for their
-// answers and removes the route.
+// holdRoute sends each request of the page to url to answer, which gets a
+// promise that ends at the release. The returned function releases the requests,
+// waits until each has its answer, and removes the route.
 export async function holdRoute(
   page: Page,
   url: Url,

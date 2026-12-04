@@ -25,7 +25,8 @@ const asked = createAsked({
   again: () => again++,
 });
 
-// One read for each item of a task that waits, and none for one that does not.
+// A task that waits is read once for each new item of it. A task that does not
+// wait is not read.
 await asked.read({ id: "Q" });
 assert.equal(reads, 0);
 const first = asks("A");

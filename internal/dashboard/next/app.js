@@ -244,11 +244,11 @@ let stale = false;
 
 // Every read that follows a frame of the stream goes through this gate: one
 // round of reads runs at a time, and the frames that arrive during a round
-// share the next one. A round reads what the open task and the column lack, and
-// the board if it can have changed, and then what they lack after that.
+// share the next one. A round first reads what the open task and the column lack.
+// If the board can have changed, it also reads the list and the project, and
+// after the list answers, it reads what the open task and the column lack then.
 const readRound = createLoadGate((signal) => {
   const rest = () => (signal.aborted ? null : Promise.all([detail.read(signal), column.read(signal)]));
-  // What the page lacks already does not wait for the list.
   const lacked = Promise.resolve().then(rest);
   if (!stale) return lacked;
   stale = false;

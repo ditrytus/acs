@@ -98,9 +98,10 @@ function Links({ task }) {
 // createDetail draws the detail into region. The returned show gives it the
 // tasks of the list; loaded says that the list has arrived, so that a task
 // that is not in it is not on the board, and lost that the board does not
-// answer. read reads what the open detail lacks for the item of its task in
-// the list, with the signal that can stop the requests. again asks for a later
-// call of read: after the human opened a task, and for a read that failed.
+// answer. When the list has an item of the open task that the detail has not
+// read for, read reads the text of the task and what waits on it, with the
+// signal that can stop the requests. again asks for a later call of read: after
+// the human opened a task, and for a read that failed.
 export function createDetail({ region, again }) {
   let { task: open, tab } = readAddress(location.hash);
   let tasks = [];

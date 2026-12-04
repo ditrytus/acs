@@ -14,8 +14,8 @@ async function writeNotes(world: World, id: string, count: number): Promise<void
   await Promise.all(Array.from({ length: count }, (_, n) => world.project.acs('note', id, `note ${n + 1}`)));
 }
 
-// burst writes on the board while the page waits for the answers to its reads
-// of paths, and lets them go when the page has heard of every event.
+// burst holds the answers to the page's reads of paths and writes on the board.
+// It releases the answers when the page has heard of every event.
 async function burst(world: World, paths: string[], events: number, write: () => Promise<void>): Promise<void> {
   await world.next.countReads();
   await world.next.holdReads(paths);
