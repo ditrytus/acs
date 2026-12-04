@@ -121,7 +121,14 @@ Feature: the new dashboard as an installed app
   Scenario: a long name leaves room for the roles
     Given a project with a name of 60 letters and nine roles
     When the human opens the new dashboard
+    And the window of the dashboard is 850 pixels wide
     Then the top bar has one line, and the name is cut
+
+  Scenario: a short name stays whole in a narrow window
+    Given a project "grove" with the emoji "🌳" and nine roles
+    When the human opens the new dashboard
+    And the window of the dashboard is 600 pixels wide
+    Then the top bar shows the name "grove" whole
 
   Scenario: the top bar follows the project's configuration
     Given a project "orchard" with the emoji "🍎"

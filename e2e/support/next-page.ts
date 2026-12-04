@@ -51,6 +51,17 @@ export async function recordRedrawnButAges(target: Locator): Promise<void> {
 export const redrawnButAges = (target: Locator): Promise<string[]> =>
   target.evaluate((element) => (element as unknown as { redrawn: string[] }).redrawn);
 
+// expectInARow checks that parts stand from left to right, none over the next.
+async function expectInARow(parts: Locator[]): Promise<void> {
+  const boxes = await Promise.all(parts.map(async (part) => (await part.boundingBox())!));
+  for (let i = 1; i < boxes.length; i++) expect(boxes[i - 1].x + boxes[i - 1].width).toBeLessThanOrEqual(boxes[i].x);
+}
+
+// isCut says if the text of element is wider than its box.
+function isCut(element: Locator): Promise<boolean> {
+  return element.evaluate((e) => e.scrollWidth > e.clientWidth);
+}
+
 // NextPage holds every selector of the new dashboard; a step never names one.
 export class NextPage extends LivePage {
   private placeAtNote?: { x: number; y: number; width: number; height: number };
@@ -164,9 +175,7 @@ export class NextPage extends LivePage {
   async expectProjectBeforeRoles(emoji: string, name: string): Promise<void> {
     await expect(this.projectEmoji).toHaveText(emoji);
     await expect(this.projectName).toHaveText(name);
-    const parts = [this.page.locator('#lefttog'), this.projectEmoji, this.projectName, this.roles];
-    const boxes = await Promise.all(parts.map(async (part) => (await part.boundingBox())!));
-    for (let i = 1; i < boxes.length; i++) expect(boxes[i - 1].x + boxes[i - 1].width).toBeLessThanOrEqual(boxes[i].x);
+    await expectInARow([this.leftToggle, this.projectEmoji, this.projectName, this.roles]);
   }
 
   // expectProjectNameAlone checks that an absent emoji leaves no space: the
@@ -175,42 +184,53 @@ export class NextPage extends LivePage {
   async expectProjectNameAlone(name: string): Promise<void> {
     await expect(this.projectName).toHaveText(name);
     await expect(this.projectEmoji).toBeHidden();
-    const space = await this.page.evaluate(() => {
-      const button = document.getElementById('lefttog')!.getBoundingClientRect();
-      const named = document.querySelector('#project .nm')!.getBoundingClientRect();
-      return { found: named.left - button.right, gap: parseFloat(getComputedStyle(document.getElementById('top')!).columnGap) };
-    });
-    expect(space.found).toBeCloseTo(space.gap, 0);
+    const button = (await this.leftToggle.boundingBox())!;
+    const named = (await this.projectName.boundingBox())!;
+    const gap = await this.leftToggle.evaluate((element) => parseFloat(getComputedStyle(element.parentElement!).columnGap));
+    expect(named.x - (button.x + button.width)).toBeCloseTo(gap, 0);
   }
 
   // expectLongNameCut checks that the header keeps its one line with nothing
-  // over anything else, and that the cut name has its full text as a tooltip.
+  // over anything else, that the name is cut while each shown role is whole,
+  // and that the cut name has its full text as a tooltip.
   async expectLongNameCut(name: string): Promise<void> {
     await expect(this.projectName).toHaveText(name);
     await expect(this.projectName).toHaveAttribute('title', name);
     await this.expectHeaderFits();
     await expect(this.roles.locator('.more')).toBeVisible();
-    const seen = await this.page.evaluate(() => {
-      const named = document.querySelector('#project .nm')!;
-      const boxes = [...document.getElementById('top')!.children].map((child) => child.getBoundingClientRect());
-      return {
-        cut: named.scrollWidth > named.clientWidth,
-        overlaps: boxes.filter((box, i) => i > 0 && box.left < boxes[i - 1].right).length,
-        more: document.querySelector('#roles .more')!.getBoundingClientRect().right,
-        state: document.getElementById('live-status')!.getBoundingClientRect().left,
-      };
-    });
-    expect(seen.cut).toBe(true);
-    expect(seen.overlaps).toBe(0);
-    expect(seen.more).toBeLessThanOrEqual(seen.state);
+    await expectInARow([this.leftToggle, this.project, this.roles, this.headerState]);
+    expect(await isCut(this.projectName)).toBe(true);
+    for (const role of await this.roles.locator('[data-role] .nm').filter({ visible: true }).all()) {
+      expect(await isCut(role), await role.innerText()).toBe(false);
+    }
+  }
+
+  async expectProjectNameWhole(name: string): Promise<void> {
+    await expect(this.projectName).toHaveText(name);
+    await this.expectHeaderFits();
+    expect(await isCut(this.projectName)).toBe(false);
+  }
+
+  // expectTitleNames checks the end of the title, which can start with the
+  // count of what needs the human.
+  async expectTitleNames(name: string): Promise<void> {
+    await expect(this.page).toHaveTitle(new RegExp(`${name} dashboard$`));
+  }
+
+  private get leftToggle(): Locator {
+    return this.page.locator('#lefttog');
+  }
+
+  private get project(): Locator {
+    return this.page.locator('#project');
   }
 
   private get projectName(): Locator {
-    return this.page.locator('#project .nm');
+    return this.project.locator('.nm');
   }
 
   private get projectEmoji(): Locator {
-    return this.page.locator('#project .emo');
+    return this.project.locator('.emo');
   }
 
   // expectNoError gives an error of the page one draw to arrive.

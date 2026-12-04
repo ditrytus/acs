@@ -94,7 +94,20 @@ Then('the top bar shows {string} and no emoji', async ({ world }, name: string) 
 });
 
 Then('the title of the window holds {string}', async ({ world }, name: string) => {
-  await world.next.expectTitle(`${name} dashboard`);
+  await world.next.expectTitleNames(name);
+});
+
+When('the window of the dashboard is {int} pixels wide', async ({ world }, width: number) => {
+  await world.next.resizeTo(width);
+});
+
+Given('a project {string} with the emoji {string} and nine roles', async ({ world }, name: string, emoji: string) => {
+  await world.project.setIdentity(name, emoji);
+  await declareNineRoles(world);
+});
+
+Then('the top bar shows the name {string} whole', async ({ world }, name: string) => {
+  await world.next.expectProjectNameWhole(name);
 });
 
 Then('the top bar has one line, and the name is cut', async ({ world }) => {

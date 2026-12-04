@@ -4,8 +4,9 @@ import { needsOf } from "./needs.js";
 
 // createBadge returns a function that shows how many of tasks need the human at
 // the time now. The title starts with the count and then has name, followed by
-// "dashboard". While name is empty, it has the title that the page had at load. A browser can have no
-// badge, or can refuse it. Then only the title shows the count.
+// "dashboard". While name is empty, it has the title that the page had at load.
+// A browser can have no badge, or can refuse it. Then only the title shows the
+// count.
 //
 // The function sends a count to the badge once. It sends the count again after a
 // refused call, and after a change of the display mode: a call from a tab does
