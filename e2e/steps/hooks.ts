@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { readFile, rm, writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { expect } from '@playwright/test';
@@ -32,8 +32,9 @@ Then('it runs no test', async ({ world }) => {
 
 const brokenEntry = 'docs/changelog/2026-12-01-E-1.md';
 
-Given('a clone of the repository with an entry file that has no Adopt line', async ({ world }) => {
+Given('a clone of the repository with an entry file that has no Adopt line', async ({ world, clones }) => {
   const clone = await cloneRepository();
+  clones.push(clone);
   world.noted.set('clone', clone);
   await writeFile(join(clone, brokenEntry), '# E-1: a change\n\nAdded: a change.\n');
 });
@@ -58,7 +59,6 @@ Then('the unit tests of the changelog fail and name that file', async ({ world }
   const { code, stdout, stderr } = await outcomeOf(execFileAsync('go', ['test', './internal/changelog'], { cwd: clone, env: shellOutsideGit() }));
   expect(code).not.toBe(0);
   expect(stdout + stderr).toContain(brokenEntry);
-  await rm(clone, { recursive: true });
 });
 
 Given('the make targets of the unit tests', async ({ world }) => {

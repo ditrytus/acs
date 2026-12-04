@@ -5,19 +5,12 @@ import { promisify } from 'node:util';
 import { expect } from '@playwright/test';
 import { Given, When, Then } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
+import { isolatedGitEnv } from '../support/clone.ts';
 import { exists } from '../support/paths.ts';
 
 const execFileAsync = promisify(execFile);
 
-const gitEnv = {
-  ...process.env,
-  GIT_CONFIG_GLOBAL: '/dev/null',
-  GIT_CONFIG_NOSYSTEM: '1',
-  GIT_AUTHOR_NAME: 'acs e2e',
-  GIT_COMMITTER_NAME: 'acs e2e',
-  GIT_AUTHOR_EMAIL: 'acs@e2e',
-  GIT_COMMITTER_EMAIL: 'acs@e2e',
-};
+const gitEnv = isolatedGitEnv();
 
 async function git(dir: string, ...args: string[]): Promise<string> {
   return (await execFileAsync('git', ['-C', dir, ...args], { env: gitEnv })).stdout.trim();

@@ -9,8 +9,22 @@ const execFileAsync = promisify(execFile);
 
 // shellOutsideGit is the environment without the GIT_ variables, which a git
 // hook sets and which would turn a command in a clone back to this repository.
-export function shellOutsideGit(): NodeJS.ProcessEnv {
-  return Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')));
+export function shellOutsideGit(base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  return Object.fromEntries(Object.entries(base).filter(([name]) => !name.startsWith('GIT_')));
+}
+
+// isolatedGitEnv is base with no GIT_ variable, no git configuration of the
+// machine, and an author of its own.
+export function isolatedGitEnv(base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  return {
+    ...shellOutsideGit(base),
+    GIT_CONFIG_GLOBAL: '/dev/null',
+    GIT_CONFIG_NOSYSTEM: '1',
+    GIT_AUTHOR_NAME: 'acs e2e',
+    GIT_COMMITTER_NAME: 'acs e2e',
+    GIT_AUTHOR_EMAIL: 'acs@e2e',
+    GIT_COMMITTER_EMAIL: 'acs@e2e',
+  };
 }
 
 // gitIn runs git in dir, with an author of its own.

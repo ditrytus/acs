@@ -3,6 +3,7 @@ import { chmod, copyFile, mkdir, mkdtemp, readFile, realpath, rm, writeFile } fr
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
+import { isolatedGitEnv } from './clone.ts';
 import { checkQueueBinary, exists, repoRoot } from './paths.ts';
 
 const execFileAsync = promisify(execFile);
@@ -27,8 +28,9 @@ while [ ! -e "$STAND_IN_ROOT/$STAND_IN_NAME.end" ]; do sleep 0.05; done
 if [ "$stage" = unit ] && [ -e broken-test ]; then exit 1; fi
 `;
 
-// Check is a run of make check: its process, what it printed until now, and
-// its exit code when it ends.
+// Check is a process that a scenario starts in a worktree, a make check or a
+// git push: the process, what it printed until now, and its exit code when it
+// ends.
 export interface Check {
   child: ChildProcess;
   output: string;
@@ -38,6 +40,8 @@ export interface Check {
 // CheckQueue is the queue of one scenario, kept in a folder of its own. Its
 // worktrees are folders that hold the repository's own Makefile.
 export class CheckQueue {
+  // checks holds each make check by the name of its worktree and each push as
+  // "push NAME", so that dispose kills them all.
   readonly checks = new Map<string, Check>();
   answer = '';
   lastPush?: Check;
@@ -98,25 +102,11 @@ export class CheckQueue {
     return check;
   }
 
-  private gitEnv(name: string): NodeJS.ProcessEnv {
-    const env = this.env(name);
-    for (const key of Object.keys(env)) {
-      if (key.startsWith('GIT_')) delete env[key];
-    }
-    env.GIT_CONFIG_GLOBAL = '/dev/null';
-    env.GIT_CONFIG_NOSYSTEM = '1';
-    for (const role of ['AUTHOR', 'COMMITTER']) {
-      env[`GIT_${role}_NAME`] = 'developer';
-      env[`GIT_${role}_EMAIL`] = 'developer@example.com';
-    }
-    return env;
-  }
-
   // commit makes the worktree name a repository with the repository's own
   // pre-push hook and a remote of its own, and commits file in it.
   async commit(name: string, file = 'change', content = ''): Promise<void> {
     const dir = await this.worktree(name);
-    const git = (...args: string[]) => execFileAsync('git', args, { cwd: dir, env: this.gitEnv(name) });
+    const git = (...args: string[]) => execFileAsync('git', args, { cwd: dir, env: isolatedGitEnv(this.env(name)) });
     if (!(await exists(join(dir, '.git')))) {
       const remote = join(this.root, `${name}.git`);
       await git('init', '--quiet', '--bare', remote);
@@ -137,7 +127,7 @@ export class CheckQueue {
   async push(name: string): Promise<Check> {
     const dir = await this.worktree(name);
     if (!(await exists(join(dir, '.git')))) await this.commit(name);
-    const push = this.run('git', ['push', 'origin', 'HEAD:refs/heads/main'], dir, this.gitEnv(name));
+    const push = this.run('git', ['push', 'origin', 'HEAD:refs/heads/main'], dir, isolatedGitEnv(this.env(name)));
     this.checks.set(`push ${name}`, push);
     this.lastPush = push;
     return push;

@@ -8,9 +8,14 @@ cd "$(git rev-parse --show-toplevel)"
 # git exports GIT_DIR and its kin to a hook; the tools must not inherit them.
 unset $(git rev-parse --local-env-vars)
 unformatted=$(gofmt -l .)
+# fmt rewrites the files before vet and lint run, so the list is printed on
+# every exit: a failure of vet or lint must not hide it.
+report() {
+	if [ -n "$unformatted" ]; then
+		echo "pre-push: make fmt changed these files; commit them and push again:" >&2
+		echo "$unformatted" >&2
+		exit 1
+	fi
+}
+trap report EXIT
 make fmt vet lint
-if [ -n "$unformatted" ]; then
-	echo "pre-push: make fmt changed these files; commit them and push again:" >&2
-	echo "$unformatted" >&2
-	exit 1
-fi

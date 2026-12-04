@@ -1,3 +1,4 @@
+import { rm } from 'node:fs/promises';
 import { test as base, createBdd } from 'playwright-bdd';
 import { DashboardPage, type Point } from './dashboard-page.ts';
 import { DependencyViewPage } from './dependency-view-page.ts';
@@ -56,7 +57,14 @@ export interface World {
   positions?: Map<string, Point>;
 }
 
-export const test = base.extend<{ world: World; checkQueue: CheckQueue }>({
+export const test = base.extend<{ world: World; checkQueue: CheckQueue; clones: string[] }>({
+  // clones are the folders of the clones that a scenario makes; each is
+  // removed when the scenario ends, passed or not.
+  clones: async ({}, use) => {
+    const clones: string[] = [];
+    await use(clones);
+    await Promise.all(clones.map((dir) => rm(dir, { recursive: true, force: true })));
+  },
   checkQueue: async ({}, use) => {
     const queue = await CheckQueue.create();
     await use(queue);
