@@ -45,7 +45,7 @@ const (
 // least one check validator: a transition with none never needs the
 // task's own repository, so a task with an unresolvable repo label
 // ([Project.ResolveRepo]) is not refused by a move that never reads it.
-func (p *Project) runChecks(t *Task, tr profile.Transition) (ran []CheckRan, failed *CheckRan, err error) {
+func (p *Project) runChecks(t *Task, tr profile.Transition, cut *Cut) (ran []CheckRan, failed *CheckRan, err error) {
 	var dir string
 	for _, v := range tr.Validate {
 		command, resolveIn := v.Check, tr.Dir()
@@ -64,7 +64,7 @@ func (p *Project) runChecks(t *Task, tr profile.Transition) (ran []CheckRan, fai
 				return nil, nil, err
 			}
 		}
-		r, err := p.runCheck(t, command, dir, resolveIn)
+		r, err := p.runCheck(t, command, dir, resolveIn, cut)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -89,9 +89,9 @@ func (p *Project) runChecks(t *Task, tr profile.Transition) (ran []CheckRan, fai
 // reports in the file that [checkwait.Env] names. A reported wait of more
 // than [checkwait.Max] ends the check too.
 //
-// A signal that stops the check makes runCheck return [ErrInterrupted] and
-// no result.
-func (p *Project) runCheck(t *Task, command, dir, profileDir string) (CheckRan, error) {
+// A signal or cut that stops the check makes runCheck return [ErrInterrupted]
+// and no result.
+func (p *Project) runCheck(t *Task, command, dir, profileDir string, cut *Cut) (CheckRan, error) {
 	start := time.Now()
 	if _, err := os.Stat(dir); errors.Is(err, os.ErrNotExist) {
 		return CheckRan{
@@ -120,7 +120,7 @@ func (p *Project) runCheck(t *Task, command, dir, profileDir string) (CheckRan, 
 	var out bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &out
 
-	end, runErr := runWithin(cmd, cancel, p.checkLimit(), waitFile)
+	end, runErr := runWithin(cmd, cancel, p.CheckLimit(), waitFile, cut)
 	if errors.Is(runErr, ErrInterrupted) {
 		return CheckRan{}, fmt.Errorf("%w: the check %q was stopped; the move is not made, and the board has no new event", ErrInterrupted, command)
 	}
@@ -147,9 +147,9 @@ func (p *Project) runCheck(t *Task, command, dir, profileDir string) (CheckRan, 
 	return r, nil
 }
 
-// checkLimit returns the time limit of a check: [defaultCheckTimeout], or the
+// CheckLimit returns the time limit of a check: [defaultCheckTimeout], or the
 // one that a test sets.
-func (p *Project) checkLimit() time.Duration {
+func (p *Project) CheckLimit() time.Duration {
 	if p.checkTimeout > 0 {
 		return p.checkTimeout
 	}
@@ -173,12 +173,16 @@ const (
 // runWithin runs cmd with [runStoppable] and calls stop when its time, less
 // the wait that waitFile reports, passes limit, or when that wait passes
 // [checkwait.Max]. A command that exits by itself before the stop reaches it
-// was not ended. It returns [ErrInterrupted] for a command that a signal
-// stopped.
-func runWithin(cmd *exec.Cmd, stop context.CancelFunc, limit time.Duration, waitFile string) (checkEnd, error) {
+// was not ended. It returns [ErrInterrupted] for a command that a signal or
+// cut stopped, and keeps in cut the wait that the command reported.
+func runWithin(cmd *exec.Cmd, stop context.CancelFunc, limit time.Duration, waitFile string, cut *Cut) (checkEnd, error) {
 	start := time.Now()
 	done := make(chan error, 1)
-	go func() { done <- runStoppable(cmd) }()
+	go func() { done <- commandStopper.runCut(cmd, cut) }()
+	defer func() {
+		cut.report(checkwait.Read(waitFile))
+		cut.endCheck()
+	}()
 	tick := time.NewTicker(min(limit/10+time.Millisecond, time.Second))
 	defer tick.Stop()
 	for {
@@ -188,6 +192,7 @@ func runWithin(cmd *exec.Cmd, stop context.CancelFunc, limit time.Duration, wait
 		case <-tick.C:
 		}
 		waited := checkwait.Read(waitFile)
+		cut.report(waited)
 		var end checkEnd
 		switch {
 		case waited > checkwait.Max:

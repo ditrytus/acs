@@ -756,7 +756,7 @@ func TestOnlyAFixtureBoardTakesTheCheckLimitOfTheEnvironment(t *testing.T) {
 		{fixture: false, want: defaultCheckTimeout},
 	} {
 		p := &Project{Config: Config{Fixture: c.fixture}}
-		if got := p.checkLimit(); got != c.want {
+		if got := p.CheckLimit(); got != c.want {
 			t.Errorf("fixture %v: limit = %v, want %v", c.fixture, got, c.want)
 		}
 	}

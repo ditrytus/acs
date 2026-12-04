@@ -152,7 +152,7 @@ func TestInstanceNewDoesNotReplaceTheSessionOfAReturnFromAnInterrupt(t *testing.
 	task, b := instanceTask(t, p, "in-testing", "tester", true)
 	b.findFound, b.findRef = true, "workspace:9"
 
-	if _, _, err := p.runAction(coordinator, task, "agent.spawn", profile.Transition{To: "in-testing", Return: true}); err != nil {
+	if _, _, err := p.runAction(coordinator, task, "agent.spawn", profile.Transition{To: "in-testing", Return: true}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if b.wakeCalled && strings.Contains(b.wakeMessage, "handoff:") {

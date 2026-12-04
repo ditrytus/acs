@@ -322,6 +322,9 @@ type Move struct {
 	// IfSince, when set, is the SinceSeq of the task that the caller read.
 	// The move is refused when the task moved after that.
 	IfSince int
+	// Cut, when given, lets the caller stop the checks and the scripts of
+	// this move.
+	Cut *Cut
 }
 
 // errTaskMoved refuses a move whose [Move.IfSince] is out of date.
@@ -395,7 +398,7 @@ func (p *Project) MoveTask(a Actor, m Move) (*Task, error) {
 		if err := p.checkTransition(s, t, tr, w.Statuses[tr.To], a); err != nil {
 			return nil, err
 		}
-		ran, failed, err = p.runChecks(t, tr)
+		ran, failed, err = p.runChecks(t, tr, m.Cut)
 		if err != nil {
 			return nil, err
 		}
@@ -405,7 +408,7 @@ func (p *Project) MoveTask(a Actor, m Move) (*Task, error) {
 		if m.Force {
 			run.Actions = p.knownActions(tr.Actions)
 		}
-		actionsRan, actionExtras, actionFailed, actionErr = p.runActions(a, t, run)
+		actionsRan, actionExtras, actionFailed, actionErr = p.runActions(a, t, run, m.Cut)
 	}
 	var returns []returnSpawn
 	if failed == nil && actionFailed == nil && w.Statuses[m.To].Category == profile.CategoryDone {
@@ -625,7 +628,7 @@ func (p *Project) planReturns(s *State, blocker string) []returnSpawn {
 			out = append(out, returnSpawn{taskID: t.ID, sinceSeq: t.SinceSeq, deferReason: err.Error()})
 			continue
 		}
-		ran, extras, _ := p.runAction(sys, t, "agent.spawn", profile.Transition{To: t.ReturnTo, Return: true})
+		ran, extras, _ := p.runAction(sys, t, "agent.spawn", profile.Transition{To: t.ReturnTo, Return: true}, nil)
 		out = append(out, returnSpawn{taskID: t.ID, sinceSeq: t.SinceSeq, ran: ran, extras: extras})
 		if ran.Pass {
 			s = returned(s, t.ID)
@@ -1282,7 +1285,7 @@ func (p *Project) AnswerTask(a Actor, ans Answer) (*Task, error) {
 		}
 	}
 
-	ran, extras, actionErr := p.runAction(a, t, "agent.spawn", profile.Transition{To: t.ReturnTo, Return: true})
+	ran, extras, actionErr := p.runAction(a, t, "agent.spawn", profile.Transition{To: t.ReturnTo, Return: true}, nil)
 
 	sinceSeq := t.SinceSeq
 	_, err = p.transact(func(s *State) ([]eventlog.Event, error) {
@@ -1407,7 +1410,7 @@ func (p *Project) runDeferredReturns() {
 			}
 			continue
 		}
-		ran, extras, actionErr := p.runAction(sys, t, "agent.spawn", profile.Transition{To: t.ReturnTo, Return: true})
+		ran, extras, actionErr := p.runAction(sys, t, "agent.spawn", profile.Transition{To: t.ReturnTo, Return: true}, nil)
 		sinceSeq, d := t.SinceSeq, *t.Deferred
 		_, _ = p.transact(func(s *State) ([]eventlog.Event, error) {
 			t, err := s.Task(id)

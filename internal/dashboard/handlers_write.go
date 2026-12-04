@@ -3,6 +3,7 @@ package dashboard
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 
@@ -32,7 +33,11 @@ func (s *Server) handleMove(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	if _, err := s.hub.project().MoveTask(human, board.Move{ID: id, To: in.To, Transition: in.Transition, Note: in.Note, Force: in.Force}); err != nil {
+	wr := writeOf(r)
+	if _, err := s.hub.project().MoveTask(human, board.Move{ID: id, To: in.To, Transition: in.Transition, Note: in.Note, Force: in.Force, Cut: wr.cut}); err != nil {
+		if limit := s.hub.project().CheckLimit(); s.writes.overdue(wr, limit) {
+			err = fmt.Errorf("the dashboard restarts on a new version, and the move passed the time limit of a check (%s): %w", limit, err)
+		}
 		writeError(w, http.StatusConflict, err)
 		return
 	}

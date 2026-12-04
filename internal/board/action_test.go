@@ -137,7 +137,7 @@ func TestActionsMakeTheBranchAndTheWorktree(t *testing.T) {
 		t.Fatalf("no new -> started transition: %+v", cands)
 	}
 	tr := cands[0]
-	ran, _, failed, err := p.runActions(coordinator, moved, tr)
+	ran, _, failed, err := p.runActions(coordinator, moved, tr, nil)
 	if err != nil || failed != nil {
 		t.Fatalf("second run: ran=%+v failed=%+v err=%v", ran, failed, err)
 	}

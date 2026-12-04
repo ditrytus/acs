@@ -72,8 +72,10 @@ func newProjectSessionView(v board.SessionView) projectSessionView {
 }
 
 // A projectView is the response of `GET /api/project`. Started is this
-// [Server]'s own start time — a later one, once [WatchExecutable] restarts
-// the process. Version is the running binary's own [version.Version];
+// [Server]'s own start time — a later one, once [Server.WatchExecutable]
+// restarts the process. RestartWaits names the writes from the page that a
+// restart on a new binary waits for, and is empty while no restart waits.
+// Version is the running binary's own [version.Version];
 // AdoptedVersion is the project's own [board.State.AdoptedVersion], "" for
 // a project with no adoption record at all. Emoji is the project's own
 // [board.Config.Emoji], "" when it declares none.
@@ -90,6 +92,7 @@ type projectView struct {
 	Sessions       []projectSessionView `json:"sessions,omitempty"`
 	Version        string               `json:"version"`
 	AdoptedVersion string               `json:"adopted_version"`
+	RestartWaits   []string             `json:"restart_waits,omitempty"`
 }
 
 // projectView builds the response of `GET /api/project` from the current
@@ -106,7 +109,7 @@ func (s *Server) projectView(st *board.State) projectView {
 	p := s.hub.project()
 	v := projectView{
 		Name: p.Config.Name, Emoji: p.Config.Emoji, Prefix: p.Config.Prefix, Root: p.Root, Started: s.started,
-		Version: version.Version, AdoptedVersion: st.AdoptedVersion(),
+		Version: version.Version, AdoptedVersion: st.AdoptedVersion(), RestartWaits: s.writes.waitsFor(),
 	}
 	if chain := p.Profile.Chain(); len(chain) > 1 {
 		v.ProfileChain = chain

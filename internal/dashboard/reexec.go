@@ -9,12 +9,12 @@ import (
 	"time"
 )
 
-// reexecPollInterval is how often [WatchExecutable] compares the running
+// reexecPollInterval is how often [Server.WatchExecutable] compares the running
 // binary's file against the one it last saw.
 const reexecPollInterval = 10 * time.Second
 
 // reexecStabilityWait is how long the executable's file must go unchanged
-// before [WatchExecutable] treats an install as finished and restarts.
+// before [Server.WatchExecutable] treats an install as finished and restarts.
 const reexecStabilityWait = 2 * time.Second
 
 // executableStat is a file's size and modification time: cheap enough to
@@ -35,7 +35,7 @@ func statExecutable(path string) (executableStat, error) {
 }
 
 // changed reports whether b differs from a in size or modification time.
-// [WatchExecutable] uses this one rule twice: to detect that the binary on
+// [Server.WatchExecutable] uses this one rule twice: to detect that the binary on
 // disk changed since the last stat it took, and, given two stats taken
 // [reexecStabilityWait] apart, to tell whether the file has stopped
 // changing.
@@ -56,12 +56,18 @@ type reexecWatcher struct {
 	// after is the timer of both the poll and the settle wait. A test sets
 	// it to control when each wait ends. A nil value means [time.After].
 	after func(time.Duration) <-chan time.Time
+	// hold is called before each exec, and returns when the process can be
+	// replaced (see [Server.holdRestart]). A false ok ends the watch, release
+	// takes the hold back, and waited says that time passed. A nil value holds
+	// nothing.
+	hold func(ctx context.Context) (release func(), waited, ok bool)
 }
 
 // WatchExecutable resolves the binary this process started from
 // ([os.Executable], resolved through symlinks) and watches it until ctx is
 // canceled. On a change, once the file has gone [reexecStabilityWait]
-// without changing again — an install still writing it — it logs one line
+// without changing again — an install still writing it — it waits until no
+// write from the page is in flight (see [Server.holdRestart]), logs one line
 // and replaces the process in place with [syscall.Exec], the same
 // arguments and environment; the new process rebinds the dashboard's port,
 // and the page's own EventSource reconnects, as it does after any lost
@@ -70,7 +76,7 @@ type reexecWatcher struct {
 // A failure to exec is logged and leaves the process running: [reexecWatcher.run]
 // does not retry it until the file changes again, so a persistent failure
 // logs once per install, not once per poll.
-func WatchExecutable(ctx context.Context) {
+func (s *Server) WatchExecutable(ctx context.Context) {
 	path, err := os.Executable()
 	if err != nil {
 		log.Printf("acs dashboard: warning: could not watch the installed binary: %v", err)
@@ -84,7 +90,7 @@ func WatchExecutable(ctx context.Context) {
 		log.Printf("acs dashboard: warning: could not watch the installed binary: %v", err)
 		return
 	}
-	w := &reexecWatcher{path: path, exec: execInPlace, poll: reexecPollInterval, settle: reexecStabilityWait}
+	w := &reexecWatcher{path: path, exec: execInPlace, poll: reexecPollInterval, settle: reexecStabilityWait, hold: s.holdRestart}
 	w.run(ctx, started)
 }
 
@@ -102,7 +108,7 @@ func (w *reexecWatcher) run(ctx context.Context, started executableStat) {
 		if err != nil || !changed(started, cur) {
 			continue
 		}
-		stable, ok := w.waitStable(ctx, cur)
+		stable, release, ok := w.waitReady(ctx, cur)
 		if !ok {
 			return
 		}
@@ -110,7 +116,36 @@ func (w *reexecWatcher) run(ctx context.Context, started executableStat) {
 		log.Printf("acs dashboard: restarting: the installed binary changed (%s)", w.path)
 		if err := w.exec(w.path); err != nil {
 			log.Printf("acs dashboard: warning: could not restart: %v", err)
+			release()
 		}
+	}
+}
+
+// waitReady blocks until the file of w is stable and w.hold lets the process
+// be replaced. An install can start while the hold waits, so a file that
+// changed in that time must become stable again. release takes the hold back.
+func (w *reexecWatcher) waitReady(ctx context.Context, last executableStat) (stable executableStat, release func(), ok bool) {
+	for {
+		stable, ok = w.waitStable(ctx, last)
+		if !ok {
+			return stable, nil, false
+		}
+		if w.hold == nil {
+			return stable, func() {}, true
+		}
+		release, waited, ok := w.hold(ctx)
+		if !ok {
+			return stable, nil, false
+		}
+		if !waited {
+			return stable, release, true
+		}
+		cur, err := statExecutable(w.path)
+		if err == nil && !changed(stable, cur) {
+			return stable, release, true
+		}
+		release()
+		last = stable
 	}
 }
 

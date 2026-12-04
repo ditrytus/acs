@@ -1,9 +1,11 @@
 package dashboard
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 )
@@ -213,3 +215,47 @@ func TestWatchExecutableWaitFiresWithNoTimerSet(t *testing.T) {
 // return: a permission error, a missing file. Its message plays no part in
 // the retry rule the test above checks.
 var errFailingExec = errors.New("exec: simulated failure")
+
+func TestWatchExecutableSettlesAgainWhenTheFileChangedWhileItWaited(t *testing.T) {
+	d := &drivenWatcher{path: filepath.Join(t.TempDir(), "acs"), calls: make(chan string, 8)}
+	rewrite(t, d.path, "v1", time.Unix(1000, 0))
+	started, err := statExecutable(d.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rewrite(t, d.path, "v2", time.Unix(2000, 0))
+	ctx, cancel := context.WithCancel(t.Context())
+	var waits []time.Duration
+	holds, released := 0, 0
+	w := &reexecWatcher{
+		path:   d.path,
+		exec:   func(path string) error { d.calls <- path; cancel(); return nil },
+		poll:   testPoll,
+		settle: testSettle,
+		after: func(dur time.Duration) <-chan time.Time {
+			fire := make(chan time.Time, 1)
+			if ctx.Err() == nil {
+				waits = append(waits, dur)
+				fire <- time.Time{}
+			}
+			return fire
+		},
+		hold: func(context.Context) (func(), bool, bool) {
+			holds++
+			if holds == 1 {
+				rewrite(t, d.path, "v3, still written", time.Unix(3000, 0))
+			}
+			return func() { released++ }, holds == 1, true
+		},
+	}
+
+	w.run(ctx, started)
+
+	d.wantOneExec(t, "after the second settle")
+	if want := []time.Duration{testPoll, testSettle, testSettle, testSettle}; !slices.Equal(waits, want) {
+		t.Errorf("waits = %v, want %v", waits, want)
+	}
+	if holds != 2 || released != 1 {
+		t.Errorf("holds = %d, released = %d, want 2 and 1", holds, released)
+	}
+}

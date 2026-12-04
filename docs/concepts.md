@@ -207,6 +207,11 @@ but records its checks and its actions, because the earlier actions occurred.
 A hang-up that `nohup` set to be ignored stays ignored. No program can catch
 SIGKILL, so a hard kill of `acs` leaves its commands running.
 
+`acs dashboard` stops the commands of one move from its page in the same way,
+when a restart on a new binary has waited for it too long (see
+[`acs dashboard`](command-reference.md#acs-dashboard)). It does not end by a
+signal, and its other writes are not stopped.
+
 Only a human can pass `--force` to `acs move`. Force skips the conditions
 and the checks of the move, which are its validators. The actions of the
 transition run, and an action that fails refuses the move, as in a move

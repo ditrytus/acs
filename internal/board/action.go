@@ -96,10 +96,18 @@ func (p *Project) allKnown(names []string) bool {
 // earlier one just made, or the session that it closed:
 // agent.spawn, last in the list, needs the workdir that worktree.create made
 // earlier in it.
-func (p *Project) runActions(a Actor, t *Task, tr profile.Transition) (ran []ActionRan, extra []actionExtra, failed *ActionRan, failErr error) {
+func (p *Project) runActions(a Actor, t *Task, tr profile.Transition, cut *Cut) (ran []ActionRan, extra []actionExtra, failed *ActionRan, failErr error) {
 	t = t.withOwnHistory()
 	for _, name := range tr.Actions {
-		r, ex, err := p.runAction(a, t, name, tr)
+		var r ActionRan
+		var ex []actionExtra
+		var err error
+		if cut.stopped() {
+			err = fmt.Errorf("action %q: %w: it did not start", name, ErrInterrupted)
+			r = ActionRan{Action: name, Error: err.Error()}
+		} else {
+			r, ex, err = p.runAction(a, t, name, tr, cut)
+		}
 		ran = append(ran, r)
 		extra = append(extra, ex...)
 		applyActionResult(t, r)
@@ -162,11 +170,12 @@ func (p *Project) applyActionExtras(a Actor, t *Task, extras []actionExtra) erro
 }
 
 // runAction runs the action named name for task t and times it. tr is the
-// transition that the action belongs to. An action that [Project.actionKnown] does not
+// transition that the action belongs to, and cut stops the script of a declared
+// action. An action that [Project.actionKnown] does not
 // know fails with [ErrNotImplemented].
-func (p *Project) runAction(a Actor, t *Task, name string, tr profile.Transition) (ActionRan, []actionExtra, error) {
+func (p *Project) runAction(a Actor, t *Task, name string, tr profile.Transition, cut *Cut) (ActionRan, []actionExtra, error) {
 	start := time.Now()
-	run, err := p.actionRunner(name)
+	run, err := p.actionRunner(name, cut)
 	if err != nil {
 		return ActionRan{Action: name, Duration: elapsed(start), Error: tail([]byte(err.Error()), checkOutputLines, checkOutputBytes)}, nil, err
 	}
@@ -194,7 +203,7 @@ func (p *Project) runAction(a Actor, t *Task, name string, tr profile.Transition
 // under `actions:`, [Project.runScriptAction] wrapped to the same shape. An
 // unknown name — refused already by [Project.checkTransition] before a
 // move ever reaches here — fails with [ErrNotImplemented].
-func (p *Project) actionRunner(name string) (func(Actor, *Task, profile.Transition) (ActionRan, []actionExtra, error), error) {
+func (p *Project) actionRunner(name string, cut *Cut) (func(Actor, *Task, profile.Transition) (ActionRan, []actionExtra, error), error) {
 	if fn, ok := builtActions[name]; ok {
 		return func(a Actor, t *Task, tr profile.Transition) (ActionRan, []actionExtra, error) {
 			return fn(p, a, t, tr)
@@ -202,7 +211,7 @@ func (p *Project) actionRunner(name string) (func(Actor, *Task, profile.Transiti
 	}
 	if _, ok := p.Profile.Actions[name]; ok {
 		return func(_ Actor, t *Task, tr profile.Transition) (ActionRan, []actionExtra, error) {
-			r, err := p.runScriptAction(t, name, tr.To)
+			r, err := p.runScriptAction(t, name, tr.To, cut)
 			return r, nil, err
 		}, nil
 	}
@@ -218,7 +227,7 @@ func (p *Project) actionRunner(name string) (func(Actor, *Task, profile.Transiti
 // overridable the same way ([Project.checkTimeout]). Exit 0 succeeds; any
 // other exit code refuses the move, with the exit code and the tail of the
 // script's combined output as the error.
-func (p *Project) runScriptAction(t *Task, name, to string) (ActionRan, error) {
+func (p *Project) runScriptAction(t *Task, name, to string, cut *Cut) (ActionRan, error) {
 	path, err := p.Profile.ActionScriptPath(name)
 	if err != nil {
 		return ActionRan{}, err
@@ -241,7 +250,7 @@ func (p *Project) runScriptAction(t *Task, name, to string) (ActionRan, error) {
 	var out bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &out
 
-	runErr := runStoppable(cmd)
+	runErr := commandStopper.runCut(cmd, cut)
 	if errors.Is(runErr, ErrInterrupted) {
 		return ActionRan{}, fmt.Errorf("%w: the script was stopped, and the move is not made", runErr)
 	}
