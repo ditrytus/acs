@@ -63,3 +63,10 @@ Feature: what the end-to-end suite runs
       | secret                          |
       | a secret for all of its jobs    |
       | all of the secrets in one value |
+
+  @slow
+  Scenario: two worktrees lint at the same time
+    Given two worktrees of the repository
+    And one of them has a lint error
+    When both run the lint at the same time
+    Then each ends with its own result, and neither is refused because of the other

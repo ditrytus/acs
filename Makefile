@@ -69,9 +69,12 @@ fmt:
 	gofmt -w .
 
 # lint runs golangci-lint with the config in .golangci.yml.
+# --allow-parallel-runners lets lints in several worktrees run at the same time:
+# without it, a second run waits 5 s for the lock in the temporary directory,
+# then exits with an error.
 lint:
 	@command -v golangci-lint >/dev/null || { echo "golangci-lint is missing; install it: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.12.2"; exit 1; }
-	golangci-lint run ./...
+	golangci-lint run --allow-parallel-runners ./...
 
 # hooks points this clone, and so every worktree of it, at the versioned
 # hooks in .githooks.

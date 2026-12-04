@@ -14,7 +14,7 @@ import { NextMapPage } from './next-map-page.ts';
 import { NextPage } from './next-page.ts';
 import { NotesHistoryPage } from './notes-history-page.ts';
 import { TaskTabPage } from './task-tab-page.ts';
-import { Project, type TaskOptions } from './project.ts';
+import { Project, type CliOutcome, type TaskOptions } from './project.ts';
 
 // World is what one scenario owns: a fixture project in its own temporary
 // directory and, for a dashboard scenario, its own dashboard on its own port.
@@ -59,6 +59,9 @@ export interface World {
   workflow?: Workflow;
   makefile?: string;
   checkTargets?: string[];
+  // lint holds the worktrees of the lint scenario, and what each run of the
+  // lint ended with.
+  lint?: { root: string; worktrees: string[]; results: CliOutcome[] };
   // positions are the chips' places before a click.
   positions?: Map<string, Point>;
 }
