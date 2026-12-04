@@ -11,9 +11,24 @@ const STAGES = { active: "active", todo: "to do", frozen: "frozen", done: "done"
 const SESSIONS = { ...Object.fromEntries(Object.entries(MARKS).map(([kind, mark]) => [kind, mark.title])), none: "no session" };
 const SESSION_ORDER = ["working", "waiting", "unknown", "spawned", "idle", "gone", "none"];
 
-// The blocks in the order of the column. get returns the values of a task. A
-// facet with an order lists its values in it.
-const FACETS = [
+// The facet of a label is "label:" and its name, except for initiative, whose
+// facet is its name, which saved views hold.
+const LABEL = "label:";
+const labelFacet = (label) => (label === "initiative" ? label : LABEL + label);
+const labelOfFacet = (facet) => (facet === "initiative" ? facet : facet.startsWith(LABEL) ? facet.slice(LABEL.length) : null);
+
+// The labels of a task that can have a block: the emoji is no property.
+const labelsOf = (task) => Object.keys(task.labels || {}).filter((label) => label !== "emoji");
+
+const labelValue = (task, label) => (Object.hasOwn(task.labels || {}, label) && task.labels[label]) || NONE;
+
+const ownerOf = (owner) => (owner === "human" ? "you" : owner || NONE);
+
+// The blocks of the properties that every task has, in the order of the column:
+// those before the blocks of the labels and those after. get returns the values
+// of a task. A facet with an order lists its values in it. all returns the
+// values that the configuration of the project defines.
+const BEFORE_LABELS = [
   {
     facet: "needs",
     name: "Needs you",
@@ -24,8 +39,13 @@ const FACETS = [
     order: [...NEED_KINDS, "nothing"],
   },
   { facet: "stage", name: "Stage", get: (t) => [t.category], order: Object.keys(STAGES), labels: STAGES },
-  { facet: "status", name: "Status", get: (t) => [t.status] },
-  { facet: "owner", name: "Owner", get: (t) => [t.category === "done" ? NONE : t.owner === "human" ? "you" : t.owner || NONE] },
+  { facet: "status", name: "Status", get: (t) => [t.status], all: ({ places }) => [...places.keys()] },
+  {
+    facet: "owner",
+    name: "Owner",
+    get: (t) => [t.category === "done" ? NONE : ownerOf(t.owner)],
+    all: ({ workflows }) => ["you", ...workflows.flatMap((w) => w.statuses.map((s) => ownerOf(s.owner))), NONE],
+  },
   {
     facet: "session",
     name: "Sessions",
@@ -43,63 +63,92 @@ const FACETS = [
     get: (t, { open }) => [t.category !== "done" && (t.blocked_by || []).some((id) => open.has(id)) ? "other tasks" : "nothing"],
     order: ["nothing", "other tasks"],
   },
-  { facet: "initiative", name: "Initiative", get: (t) => [t.labels?.initiative || NONE] },
-  { facet: "type", name: "Type", get: (t) => [t.type] },
-  { facet: "workflow", name: "Workflow", get: (t) => [t.workflow] },
 ];
+
+const AFTER_LABELS = [
+  { facet: "type", name: "Type", get: (t) => [t.type], all: ({ taskTypes }) => taskTypes },
+  { facet: "workflow", name: "Workflow", get: (t) => [t.workflow], all: ({ workflows }) => workflows.map((w) => w.name) },
+];
+
+// labelBlocks returns the facets of the labels that a task carries or that a
+// filter names, initiative first and the others by name. A facet is listed when
+// a task that is not done carries its label or when it has a filter. initiative
+// is always here, because the list can be grouped by it.
+function labelBlocks(tasks, filters) {
+  const carried = new Set(tasks.flatMap(labelsOf));
+  const open = new Set(tasks.filter((t) => t.category !== "done").flatMap(labelsOf));
+  const filtered = new Set(Object.keys(filters).map(labelOfFacet).filter((label) => label && label !== "emoji"));
+  const others = [...new Set([...carried, ...filtered])].filter((label) => label !== "initiative").sort((a, b) => a.localeCompare(b));
+  return ["initiative", ...others].map((label) => ({
+    facet: labelFacet(label),
+    name: label === "initiative" ? "Initiative" : label,
+    listed: open.has(label) || filtered.has(label),
+    get: (t) => [labelValue(t, label)],
+    all: () => [NONE],
+  }));
+}
 
 const named = (filter) => (Array.isArray(filter) ? filter : filter.not);
 const ticked = (filter, value) => !filter || (Array.isArray(filter) ? filter.includes(value) : !filter.not.includes(value));
 
-// keeps tells whether filters keep a task with these values, a Map by facet.
-export const keeps = (values, filters) => [...values].every(([facet, list]) => passes(list, filters[facet]));
+// keeps tells whether filters keep a task with these values, a Map by facet. A
+// label that the Map does not have is one that no task carries. A filter of
+// another facet that the Map does not have keeps every task.
+export const keeps = (values, filters) =>
+  Object.entries(filters).every(([facet, filter]) => {
+    const list = values.get(facet) ?? (labelOfFacet(facet) ? [NONE] : null);
+    return !list || passes(list, filter);
+  });
 
 // passes tells whether a filter keeps a task with these values of its facet.
 const passes = (values, filter) => values.some((v) => ticked(filter, v));
 
-// statusPlaces returns the place of each status that a task has: its lowest
-// position in the workflows of the tasks that have it.
-function statusPlaces(tasks, workflows) {
-  const byName = new Map(workflows.map((w) => [w.name, w.statuses.map((s) => s.name)]));
+// statusPlaces returns the place of each status of workflows: its lowest
+// position in them.
+function statusPlaces(workflows) {
   const places = new Map();
-  for (const t of tasks) {
-    const at = byName.get(t.workflow)?.indexOf(t.status) ?? -1;
-    if (at >= 0) places.set(t.status, Math.min(at, places.get(t.status) ?? at));
+  for (const { statuses } of workflows) {
+    statuses.forEach(({ name }, at) => places.set(name, Math.min(at, places.get(name) ?? at)));
   }
   return places;
 }
 
 // columnView returns the IDs of the tasks that filters keep at the time now,
 // the values of each task (a Map by task ID of Maps by facet) and the blocks of
-// the column. A block counts the tasks that every other block keeps, and lists
-// each value that has such a task or that its filter names.
-export function columnView(tasks, filters, workflows, now) {
+// the column. config holds the workflows and the task types of the project. A
+// block counts the tasks that every other block keeps. A value is in a block
+// when at least one of these is true: the order of the block or config defines
+// it, a task has it, or the filter of the block names it. The block of a label
+// also always has "—". A block that is not listed is not for the column to draw.
+export function columnView(tasks, filters, config, now) {
   const context = { now, open: new Set(tasks.filter((t) => t.category !== "done").map((t) => t.id)) };
+  const facets = [...BEFORE_LABELS, ...labelBlocks(tasks, filters), ...AFTER_LABELS];
   // Each task with its values, and the facets whose filters hide it.
   const read = tasks.map((task) => {
-    const values = new Map(FACETS.map((f) => [f.facet, f.get(task, context)]));
-    const hiddenBy = FACETS.filter((f) => !passes(values.get(f.facet), filters[f.facet])).map((f) => f.facet);
+    const values = new Map(facets.map((f) => [f.facet, f.get(task, context)]));
+    const hiddenBy = facets.filter((f) => !passes(values.get(f.facet), filters[f.facet])).map((f) => f.facet);
     return { task, values, hiddenBy };
   });
-  const places = statusPlaces(tasks, workflows);
+  const defined = { ...config, places: statusPlaces(config.workflows) };
 
-  const blocks = FACETS.map(({ facet, name, order, labels }) => {
+  const blocks = facets.map(({ facet, name, order, labels, all, listed = true }) => {
     const filter = filters[facet];
     const counts = new Map();
     for (const { values, hiddenBy } of read) {
       if (hiddenBy.some((other) => other !== facet)) continue;
       for (const v of values.get(facet)) counts.set(v, (counts.get(v) || 0) + 1);
     }
-    const listed = [...new Set([...counts.keys(), ...(filter ? named(filter) : [])])];
+    const every = [...new Set([...(order ?? all(defined)), ...read.flatMap((r) => r.values.get(facet)), ...(filter ? named(filter) : [])])];
     const count = (v) => counts.get(v) || 0;
-    if (facet === "status") listed.sort((a, b) => (places.get(a) ?? Infinity) - (places.get(b) ?? Infinity) || 0);
-    else if (order) listed.sort((a, b) => order.indexOf(a) - order.indexOf(b));
-    else listed.sort((a, b) => (a === NONE) - (b === NONE) || count(b) - count(a) || a.localeCompare(b));
+    if (facet === "status") every.sort((a, b) => (defined.places.get(a) ?? Infinity) - (defined.places.get(b) ?? Infinity) || 0);
+    else if (order) every.sort((a, b) => order.indexOf(a) - order.indexOf(b));
+    else every.sort((a, b) => !count(a) - !count(b) || (a === NONE) - (b === NONE) || count(b) - count(a) || a.localeCompare(b));
     return {
       facet,
       name,
+      listed,
       filtered: Boolean(filter),
-      values: listed.map((v) => ({ value: v, label: labels?.[v] || v, count: count(v), on: ticked(filter, v) })),
+      values: every.map((v) => ({ value: v, label: labels?.[v] || v, count: count(v), on: ticked(filter, v) })),
     };
   });
 

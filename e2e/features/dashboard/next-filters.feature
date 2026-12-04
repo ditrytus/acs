@@ -86,3 +86,47 @@ Feature: the filters of the new dashboard
     And the human unticks "new" in the Status block
     And the human presses the key for a note
     Then no box is open
+
+  Scenario: a status that no task has is offered
+    Given a project with a task "First" in new and no parked task
+    When the human opens the new dashboard
+    Then the Status block lists parked with the count 0
+
+  Scenario: a filter for a status that no task has yet fills later
+    Given the new dashboard is open with a task "First" in new
+    When the human keeps only the status parked
+    Then the list is empty
+    When "First" moves to parked
+    Then the list shows "First"
+
+  Scenario: every status of the profile is offered
+    Given a project whose profile has two workflows
+    When the human opens the new dashboard
+    Then the Status block lists every status of both workflows
+
+  Scenario: a label of an open task has a block
+    Given a task "First" in new with the label team set to "red"
+    When the human opens the new dashboard
+    Then the column has a block "team" with the values "red" and none
+
+  Scenario: a label that only done tasks carry has no block
+    Given a task "Old" in done with the label team set to "red"
+    And a task "First" in new with no label
+    When the human opens the new dashboard
+    Then the column has no block "team"
+
+  Scenario: a label's values come from done and dropped tasks too
+    Given a task "First" in new with the label team set to "red"
+    And a task "Old" in dropped with the label team set to "blue"
+    When the human opens the new dashboard
+    Then the block "team" lists "red" and "blue"
+
+  Scenario: the emoji of a task is no filter
+    Given a task "First" in new with an emoji label
+    When the human opens the new dashboard
+    Then the column has no block for the emoji
+
+  Scenario: a view that filters by initiative reads as before
+    Given a saved view that keeps the initiative "alpha" only
+    When the human opens the view on the new dashboard
+    Then the list shows the tasks of the initiative "alpha" only

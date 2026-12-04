@@ -183,6 +183,38 @@ export class NextPage extends LivePage {
     return this.block(block).locator(`[data-value="${value}"]`);
   }
 
+  // blockNamed is the block of the column whose header reads name.
+  private blockNamed(name: string): Locator {
+    // The header holds the caret, the name and, on a folded block with a
+    // filter, "filtered".
+    const header = new RegExp(`^[▶▼]${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(filtered)?$`);
+    return this.column.locator('section[data-facet]').filter({ has: this.page.locator('button.fname', { hasText: header }) });
+  }
+
+  // expectValues checks that the block lists these values and no other, in any
+  // order.
+  async expectValues(block: string, values: string[]): Promise<void> {
+    const listed = this.blockNamed(block).locator('[data-value]');
+    await expect
+      .poll(async () => (await listed.evaluateAll((all) => all.map((v) => v.getAttribute('data-value')!))).sort())
+      .toEqual([...values].sort());
+  }
+
+  // expectNoBlock checks the column after it drew the tasks of the board.
+  async expectNoBlock(name: string): Promise<void> {
+    await this.waitForBoard();
+    await expect(this.blockNamed('Status').locator('[data-value]').first()).toBeVisible();
+    await expect(this.blockNamed(name)).toHaveCount(0);
+  }
+
+  // keepView makes the browser hold the saved view before the page runs. The
+  // view is not open.
+  async keepView(view: { id: string; name: string; filters: Record<string, string[]> }): Promise<void> {
+    await this.page.addInitScript((kept) => {
+      localStorage.setItem('acs.next.views', JSON.stringify({ views: [kept] }));
+    }, view);
+  }
+
   async refuseStorage(): Promise<void> {
     await this.page.addInitScript(() => {
       Object.defineProperty(window, 'localStorage', {

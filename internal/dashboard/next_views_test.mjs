@@ -53,7 +53,7 @@ assert.deepEqual(full.read(), { open: "v1" });
 const now = Date.parse("2026-01-10T12:00:00Z");
 const task = (n, more) => ({ id: `T-${n}`, status: "new", category: "todo", type: "feature", workflow: "delivery", owner: "coordinator", ...more });
 const tasks = [task(1, { open_question: "Which port?" }), task(2, {}), task(3, { status: "done", category: "done" })];
-const { values } = columnView(tasks, { status: ["done"] }, [], now);
+const { values } = columnView(tasks, { status: ["done"] }, { workflows: [], taskTypes: [] }, now);
 assert.equal(countOf(needs, values), 1);
 assert.equal(countOf(all, values), 3);
 assert.equal(countOf(mine, values), 2);

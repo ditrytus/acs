@@ -136,6 +136,7 @@ const column = createColumn({
   column: document.getElementById("left"),
   button: document.getElementById("lefttog"),
   count: document.getElementById("count"),
+  taskTypes: roles.taskTypes,
   onChange: apply,
   // The list that was drawn without the order of the statuses is not kept.
   onRead: () => {
@@ -282,18 +283,24 @@ function heard() {
   reload();
 }
 
+// The workflows can differ when the server or the project changed.
+function heardProject() {
+  column.profileChanged();
+  heard();
+}
+
 // connect opens the stream. The browser connects it again by itself after a
 // network error, but not after an answer that is no stream.
 function connect() {
   const stream = new EventSource("/api/stream");
-  stream.onopen = heard;
+  stream.onopen = heardProject;
   stream.onerror = () => {
     freshness.broke(Date.now());
     draw();
     if (stream.readyState === EventSource.CLOSED) setTimeout(connect, RETRY);
   };
   stream.onmessage = heard;
-  stream.addEventListener("project", heard);
+  stream.addEventListener("project", heardProject);
   stream.addEventListener("refresh", heard);
 }
 

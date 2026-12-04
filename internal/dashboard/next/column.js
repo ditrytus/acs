@@ -48,7 +48,7 @@ function Value({ facet, value, label, count, on, change }) {
   return html`<div class="fv${on ? " on" : ""}${count ? "" : " zero"}" data-value=${value} onClick=${() => change((filters) => toggle(filters, facet, value))}>
     <button type="button" class="tick" role="checkbox" aria-checked=${String(on)}><span class="box" aria-hidden="true">✓</span><span class="lbl">${label}</span></button>
     <button type="button" class="only" title="Only this one: untick the others" onClick=${keepOnly}>only</button>
-    <span class="n">${count}</span>
+    <span class="n">${String(count)}</span>
   </div>`;
 }
 
@@ -76,12 +76,15 @@ const RETRY = 2000;
 // into count; button and the key "[" hide and show the column. onChange and
 // onRead ask for a new drawing of the page, which calls show: onChange after a
 // change that the human makes to what the list shows, onRead after the column
-// read the workflows. read reads the workflows when a task of the last show has
-// a status that the page has not asked about, with the signal that can stop the
-// request. again asks for a later call of read, after one that failed.
-export function createColumn({ column, button, count, onChange, onRead, again }) {
+// read the workflows. taskTypes returns the task types of the project, empty
+// until they are read. read reads the workflows at the start, after
+// profileChanged, and when a task of the last show has a status that they do
+// not have, with the signal that can stop the request. again asks for a later
+// call of read, after one that failed.
+export function createColumn({ column, button, count, taskTypes, onChange, onRead, again }) {
   const state = restore();
   let workflows = [];
+  let stale = true;
   // Each pair of workflow and status for which the page already asked for the
   // workflows.
   const asked = new Set();
@@ -111,11 +114,13 @@ export function createColumn({ column, button, count, onChange, onRead, again })
   });
   drawClosed();
 
-  // The order of the statuses is that of their workflows, which the page reads
-  // again when a task has a status that it has not seen.
+  // readWorkflows reads the workflows at the first call, after profileChanged,
+  // after a failed read, and when a task has a status that the last read did
+  // not give.
   function readWorkflows(signal) {
     const unseen = statuses.filter((s) => !asked.has(s));
-    if (!unseen.length) return Promise.resolve();
+    if (!stale && !unseen.length) return Promise.resolve();
+    stale = false;
     for (const s of unseen) asked.add(s);
     return fetch("/api/workflows", { signal })
       .then((res) => {
@@ -124,9 +129,11 @@ export function createColumn({ column, button, count, onChange, onRead, again })
       })
       .then((answer) => {
         workflows = answer;
+        for (const w of workflows) for (const s of w.statuses) asked.add(`${w.name}/${s.name}`);
         onRead();
       })
       .catch((err) => {
+        stale = true;
         for (const s of unseen) asked.delete(s);
         console.error("acs dashboard: could not load the workflows", err);
         setTimeout(again, RETRY);
@@ -137,17 +144,22 @@ export function createColumn({ column, button, count, onChange, onRead, again })
     read: readWorkflows,
     filters: () => state.filters,
     setFilters: (filters) => set({ filters }),
+    // profileChanged says that the project can now have another profile, whose
+    // workflows the next read gets.
+    profileChanged() {
+      stale = true;
+    },
     // show draws the column for tasks at the time now and returns what
     // columnView returns for them. above gets the values of that result and
     // returns what stands over the filters.
     show(tasks, now, above) {
       statuses = tasks.map((t) => `${t.workflow}/${t.status}`);
-      const view = columnView(tasks, state.filters, workflows, now);
+      const view = columnView(tasks, state.filters, { workflows, taskTypes: taskTypes() }, now);
       const { shown, blocks } = view;
       render(
         html`${above(view.values)}
           <div class="lh filters"><span>Filters</span>${Object.keys(state.filters).length ? html`<button type="button" onClick=${() => set({ filters: {} })}>show everything</button>` : null}</div>
-          ${blocks.map((b) => html`<${Block} key=${b.facet} block=${b} folded=${state.folded.includes(b.facet)} fold=${fold} change=${change} />`)}`,
+          ${blocks.filter((b) => b.listed).map((b) => html`<${Block} key=${b.facet} block=${b} folded=${state.folded.includes(b.facet)} fold=${fold} change=${change} />`)}`,
         column,
       );
       const text = `${shown.size} ${shown.size === 1 ? "task" : "tasks"}`;
