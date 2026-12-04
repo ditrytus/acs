@@ -78,6 +78,7 @@ Feature: what the end-to-end suite runs
     When both run the lint at the same time
     Then each ends with its own result, and neither is refused because of the other
 
+  @slow
   Scenario: the suite takes its workers from where it runs
     Given the suite runs where continuous integration says so
     When the suite starts
