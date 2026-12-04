@@ -224,6 +224,17 @@ export class Project {
     return running;
   }
 
+  // startSignalled starts acs as the human, or as an agent type on a task,
+  // and gives the way to send it a signal. A command with a harness session
+  // keeps a wait record.
+  startSignalled(actor: { agent: string; task: string; session?: boolean } | undefined, ...args: string[]): { running: Promise<CliResult>; signal: (name: NodeJS.Signals) => void } {
+    const env = this.env(actor);
+    if (actor?.session) Object.assign(env, { CLAUDECODE: '1', CLAUDE_CODE_SESSION_ID: this.sessionId(actor.agent, actor.task) });
+    const running = execFileAsync(acsBinary, ['-C', this.dir, ...args], { env });
+    this.processes.push(running.child);
+    return { running, signal: (name) => void running.child.kill(name) };
+  }
+
   /** Starts a command of the human that stays open, and the way to end it as a signal does. */
   start(...args: string[]): { running: Promise<CliResult>; kill: () => void } {
     const running = execFileAsync(acsBinary, ['-C', this.dir, ...args], { env: this.env() });

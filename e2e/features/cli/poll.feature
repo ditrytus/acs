@@ -49,3 +49,16 @@ Feature: a polling pass
     And the poll is ended after 1 second
     And the human asks for the last pass
     Then the answer says that the pass did not end
+
+  Scenario: an interrupted pass stops its probes
+    Given 3 tasks in human-review whose probes each take a minute
+    When the board is polled and the poll is interrupted
+    Then no probe is left
+    And the last pass says that it did not end
+
+  Scenario: an interrupted wait stops the probes of its pass
+    Given 3 tasks in human-review whose probes each take a minute
+    When the coordinator waits and polls, and the wait is interrupted during the pass
+    Then no probe is left
+    And the wait left no record
+    And the last pass says that it did not end
