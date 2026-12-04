@@ -2,6 +2,7 @@ import { expect } from '@playwright/test';
 import { existsSync } from 'node:fs';
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import type { Dirent } from 'node:fs';
 import { appendFile, chmod, copyFile, cp, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, utimes, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -1051,12 +1052,28 @@ export class Project {
       try {
         await rm(folder, { recursive: true, force: true });
       } catch {
-        const names = await readdir(folder, { recursive: true }).catch(() => []);
-        left.push(...names.map((name) => join(folder, name)));
+        left.push(...(await remaining(folder)));
       }
     }
     return left;
   }
+}
+
+// remaining returns path and all that is below it. A removal that failed can
+// still be at work on other folders, so a folder that goes away during the walk
+// is not there, and the walk goes on. A folder that cannot be listed stays in
+// the result.
+async function remaining(path: string): Promise<string[]> {
+  let entries: Dirent[];
+  try {
+    entries = await readdir(path, { withFileTypes: true });
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'ENOENT' ? [] : [path];
+  }
+  const below = await Promise.all(
+    entries.map((entry) => (entry.isDirectory() ? remaining(join(path, entry.name)) : [join(path, entry.name)])),
+  );
+  return [path, ...below.flat()];
 }
 
 // servedProject is the project that the dashboard at url serves, or undefined
