@@ -77,7 +77,9 @@ Then('the line of the note {string} is where it was', async ({ world }, text: st
 
 Given('a task {string} that the reviewer sent back with the note {string}', async ({ world }, title: string, note: string) => {
   await createTaskIn(world, title, 'review');
-  await world.project.acs('move', idOf(world, title), 'in-development', '--note', note);
+  await world.project.letReviewerSendBack();
+  const id = idOf(world, title);
+  await world.project.acsAs('reviewer', id, 'move', id, 'in-development', '--note', note);
 });
 
 Given('a task {string} that was moved to development with no note', async ({ world }, title: string) => {
@@ -85,7 +87,7 @@ Given('a task {string} that was moved to development with no note', async ({ wor
 });
 
 Then('the tab has an item for the move back to development, with the note {string}', async ({ world }, note: string) => {
-  await world.notesHistory.expectMove('review → in-development', note);
+  await world.notesHistory.expectMove('reviewer', 'review → in-development', note);
 });
 
 Then('the tab has no item for a move', async ({ world }) => {

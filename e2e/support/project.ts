@@ -442,6 +442,13 @@ export class Project {
     await this.replaceInProfile(line, line.replace(/\}$/, `, shortcuts: [${names.join(', ')}]}`));
   }
 
+  // letReviewerSendBack lets the reviewer do the send-back of the delivery
+  // workflow, which only the human does by default.
+  async letReviewerSendBack(): Promise<void> {
+    const line = 'send-back:  {from: review, to: in-development, restrict: human}';
+    await this.replaceInProfile(line, line.replace('restrict: human', 'restrict: [reviewer, human]'));
+  }
+
   // validateHandOver makes the hand-over of the delivery workflow validate
   // with the given validator.
   async validateHandOver(validator: string): Promise<void> {
