@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { readdir, readFile } from 'node:fs/promises';
+import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { CucumberExpression, ParameterTypeRegistry } from '@cucumber/cucumber-expressions';
@@ -7,7 +7,7 @@ import { expect } from '@playwright/test';
 import { oldDashboardRuns, readScenarios, type Scenario } from '../support/features.ts';
 import { fixturePath } from '../support/fixture-path.ts';
 import { Given, When, Then } from '../support/fixtures.ts';
-import { e2eDir } from '../support/paths.ts';
+import { e2eDir, repoRoot } from '../support/paths.ts';
 import { writeRecorder } from '../support/scripts.ts';
 
 const newDashboardFeatures = [
@@ -157,4 +157,39 @@ When('a fixture takes its path from it', async ({ world }) => {
 
 Then('the fixture fails and says that it cannot keep the real cmux away', async ({ world }) => {
   expect(world.noted.get('path error')).toContain('cannot keep the real cmux');
+});
+
+// The Go files that the guard reads in place of the engine's own, by name. Line
+// 4 of each is the one that names the source.
+const importer = 'importer.go';
+const mentions = new Map([
+  ['comment.go', '// The tables of GitHub.'],
+  ['string.go', 'var host = "github.com/some/library"'],
+  ['identifier.go', 'var githubHost string'],
+]);
+
+Given('the Go files of the engine', async ({ world }) => {
+  const folder = await world.project.makeDirectory('acs-engine-');
+  const files = new Map([[importer, 'import _ "github.com/some/library"'], ...mentions]);
+  for (const [name, line] of files) await writeFile(join(folder, name), `package engine\n\n\n${line}\n`);
+  world.noted.set('engine folder', folder);
+});
+
+When('the guard against naming a trigger source reads them', async ({ world }) => {
+  const env = { ...process.env, ACS_GUARD_ROOT: world.noted.get('engine folder')! };
+  const args = ['test', '-count=1', '-run', '^TestEngineNamesNoGitHub$', './cmd/acs'];
+  const output = await promisify(execFile)('go', args, { cwd: repoRoot, env }).then(
+    ({ stdout }) => stdout,
+    (error: { stdout: string; stderr: string }) => error.stdout + error.stderr,
+  );
+  world.noted.set('guard output', output);
+});
+
+Then('an import of a library is accepted', async ({ world }) => {
+  expect(world.noted.get('guard output')).toContain('comment.go:4:');
+  expect(world.noted.get('guard output')).not.toContain(importer);
+});
+
+Then('a mention of that source in code or in a comment is refused', async ({ world }) => {
+  for (const name of mentions.keys()) expect(world.noted.get('guard output')).toContain(`${name}:4:`);
 });
