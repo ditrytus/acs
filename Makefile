@@ -68,10 +68,12 @@ vet:
 fmt:
 	gofmt -w .
 
-# lint runs golangci-lint with the config in .golangci.yml.
+# lint runs golangci-lint with the config in .golangci.yml. By default the
+# linter holds one lock for the machine and refuses a second run, so a lint in
+# one worktree would fail one in another.
 lint:
 	@command -v golangci-lint >/dev/null || { echo "golangci-lint is missing; install it: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.12.2"; exit 1; }
-	golangci-lint run ./...
+	golangci-lint run --allow-parallel-runners ./...
 
 # hooks points this clone, and so every worktree of it, at the versioned
 # hooks in .githooks.
