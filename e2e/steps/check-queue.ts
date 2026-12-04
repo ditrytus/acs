@@ -102,3 +102,50 @@ Then('the answer names {string} as running and {string} as waiting', async ({ ch
   expect(lines[0]).toMatch(new RegExp(`^running \\S+: make check in ${join(checkQueue.root, running)}$`));
   expect(lines[1]).toMatch(new RegExp(`^waiting \\S+: make check in ${join(checkQueue.root, waiting)}$`));
 });
+
+async function pushEnds(queue: CheckQueue): Promise<number | null> {
+  const push = queue.lastPush!;
+  await expect.poll(() => push.child.exitCode, { ...within, message: 'the push ends' }).not.toBeNull();
+  return push.ended;
+}
+
+Given('a commit in the worktree {string} that the linter refuses', async ({ checkQueue }, name: string) => {
+  await checkQueue.commit(name, 'finding', 'main.go:3:2: declared and not used: x (typecheck)\n');
+});
+
+Given('a commit in the worktree {string} with a file that is not formatted', async ({ checkQueue }, name: string) => {
+  await checkQueue.commit(name, 'unformatted', 'internal/board/ragged.go\n');
+});
+
+Given('a commit in the worktree {string} with a unit test that fails', async ({ checkQueue }, name: string) => {
+  await checkQueue.commit(name, 'broken-test');
+});
+
+When('the developer pushes from the worktree {string}', async ({ checkQueue }, name: string) => {
+  await checkQueue.push(name);
+});
+
+Then('the push ends while the check of {string} still runs', async ({ checkQueue }, name: string) => {
+  expect(await pushEnds(checkQueue), checkQueue.lastPush!.output).toBe(0);
+  expect(checkQueue.checks.get(name)!.child.exitCode).toBeNull();
+});
+
+Then('the push is accepted', async ({ checkQueue }) => {
+  expect(await pushEnds(checkQueue), checkQueue.lastPush!.output).toBe(0);
+});
+
+Then("the push is refused and names the linter's finding", async ({ checkQueue }) => {
+  expect(await pushEnds(checkQueue)).not.toBe(0);
+  expect(checkQueue.lastPush!.output).toContain('declared and not used: x');
+});
+
+Then('the push is refused and names the file to format', async ({ checkQueue }) => {
+  expect(await pushEnds(checkQueue)).not.toBe(0);
+  expect(checkQueue.lastPush!.output).toContain('internal/board/ragged.go');
+});
+
+Then('a check of the worktree {string} is refused', async ({ checkQueue }, name: string) => {
+  await checkQueue.release(name);
+  const check = await checkQueue.start(name);
+  expect(await check.ended, check.output).not.toBe(0);
+});

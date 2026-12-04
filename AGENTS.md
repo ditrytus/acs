@@ -6,8 +6,8 @@ This repository is `acs`, the CLI of the Agent Coordination System. Read `README
 
 - CI runs the whole check on every push to a pull request and to `main`, while the repository is public (`docs/ci.md`).
 - `make check` must be successful before a hand-over. It formats the code, vets it, lints it with golangci-lint, and runs the tests once with no `CLAUDECODE` set and once with it set.
-- One heavy target runs at a time on a machine: `check`, `test`, `test-unit`, `test-e2e` and `test-claude-code` wait for their turn in a queue (`scripts/checkqueue`), also in the pre-push hook. A command that waits says how many are ahead. Let it wait: do not stop it, do not start a second one, and do not examine the load of the machine first. The wait can be longer than the time limit of your shell tool, so run `make check`, `git push` and `acs move` in the background. `make check-queue` shows the queue.
-- Run `make hooks` once in each clone. The pre-push hook then runs `make lint test-unit` on every push, in every worktree of the clone. The whole check, `make check`, runs at the hand-over. Never push with `--no-verify`.
+- One heavy target runs at a time on a machine: `check`, `test`, `test-unit`, `test-e2e` and `test-claude-code` wait for their turn in a queue (`scripts/checkqueue`). A command that waits says how many are ahead. Let it wait: do not stop it, do not start a second one, and do not examine the load of the machine first. The wait can be longer than the time limit of your shell tool, so run `make check` and `acs move` in the background. `make check-queue` shows the queue.
+- Run `make hooks` once in each clone. The pre-push hook then runs `make fmt vet lint` on every push, in every worktree of the clone, and refuses the push when one of them fails or `fmt` changes a file. It runs no test, so a push does not wait in the queue. The whole check, `make check`, runs the tests at the hand-over. Never push with `--no-verify`.
 - A test sets its own actor with `t.Setenv`; a package's `TestMain` clears the shell's, so no test's outcome depends on the shell it runs in.
 - For a change to locks, the log or checkpoints, also run `go test -race -count=1 ./...`.
 - Each fix and each feature has a test. If you revert the change, the test must show a failure. Show this: revert the change, run the test, see the failure, then restore the change. Write the result in the PR.
@@ -23,7 +23,7 @@ This repository is `acs`, the CLI of the Agent Coordination System. Read `README
 - `suite.feature` fails when a scenario that is not marked `@old-dashboard` opens the old page. `restart.feature` is the one exception, listed in `e2e/steps/suite.ts`.
 - A change to the old page (`internal/dashboard/static/`) is a fix only, and comes without a scenario. A change to the dashboard's server comes with a Go test, or with a scenario of the new page.
 - A new scenario of the dashboard is a scenario of the new page.
-- The unit tests run in less than two minutes on the machine of the owner, because the pre-push hook runs them. `make test-unit` and `make test-claude-code` give each package a time limit of two minutes (`go test -timeout 2m`), so a slow package fails with its name.
+- The unit tests run in less than two minutes on the machine of the owner, because each hand-over runs them. `make test-unit` and `make test-claude-code` give each package a time limit of two minutes (`go test -timeout 2m`), so a slow package fails with its name.
 - A unit test of `internal/board` calls `t.Parallel()` first. A test that changes process-wide state (the environment, the working directory, a package variable) cannot, and says so in a comment. `TestMain` sets the git identity for the whole process.
 
 ## Skills to load

@@ -3,26 +3,34 @@ import { chmod, copyFile, mkdir, mkdtemp, readFile, realpath, rm, writeFile } fr
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
+import { isolatedGitEnv } from './clone.ts';
 import { checkQueueBinary, exists, repoRoot } from './paths.ts';
 
 const execFileAsync = promisify(execFile);
 
-// The stand-in for each tool of the Makefile. A tool that runs tests notes
-// that it started, with the queue as it sees it, and waits until the
-// scenario lets the check of its worktree end. Every other tool does nothing.
+// The stand-in for each tool of the Makefile and of the pre-push hook. A tool
+// that runs tests notes that it started, with the queue as it sees it, and
+// waits until the scenario lets the check of its worktree end; a unit test
+// fails when the worktree has a broken-test file. The linter and the formatter
+// report what the files finding and unformatted of the worktree hold. Every
+// other tool does nothing.
 const standIn = `#!/bin/sh
 case "$(basename "$0") $1" in
 "go test") if [ -n "$CLAUDECODE" ]; then stage=claude-code; else stage=unit; fi ;;
 "npx playwright") stage=scenarios ;;
+"golangci-lint run") if [ -e finding ]; then cat finding; exit 1; fi; exit 0 ;;
+"gofmt -l") if [ -e unformatted ]; then cat unformatted; fi; exit 0 ;;
 *) exit 0 ;;
 esac
 { echo "== $STAND_IN_NAME $stage"; "$STAND_IN_QUEUE" show; ls "$ACS_CHECK_QUEUE_DIR"; } >"$STAND_IN_ROOT/$STAND_IN_NAME.$stage"
 echo "$STAND_IN_NAME $stage" >>"$STAND_IN_ROOT/tests"
 while [ ! -e "$STAND_IN_ROOT/$STAND_IN_NAME.end" ]; do sleep 0.05; done
+if [ "$stage" = unit ] && [ -e broken-test ]; then exit 1; fi
 `;
 
-// Check is a run of make check: its process, what it printed until now, and
-// its exit code when it ends.
+// Check is a process that a scenario starts in a worktree, a make check or a
+// git push: the process, what it printed until now, and its exit code when it
+// ends.
 export interface Check {
   child: ChildProcess;
   output: string;
@@ -32,8 +40,11 @@ export interface Check {
 // CheckQueue is the queue of one scenario, kept in a folder of its own. Its
 // worktrees are folders that hold the repository's own Makefile.
 export class CheckQueue {
+  // checks holds each make check by the name of its worktree and each push as
+  // "push NAME", so that dispose kills them all.
   readonly checks = new Map<string, Check>();
   answer = '';
+  lastPush?: Check;
 
   private constructor(readonly root: string) {}
 
@@ -79,11 +90,47 @@ export class CheckQueue {
   // start starts make check in the worktree name and does not wait for it.
   async start(name: string): Promise<Check> {
     const dir = await this.worktree(name);
-    const child = spawn('make', ['check'], { cwd: dir, env: this.env(name), detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
-    const check: Check = { child, output: '', ended: new Promise((resolve) => child.on('close', resolve)) };
-    for (const stream of [child.stdout!, child.stderr!]) stream.on('data', (data) => (check.output += data));
+    const check = this.run('make', ['check'], dir, this.env(name));
     this.checks.set(name, check);
     return check;
+  }
+
+  private run(command: string, args: string[], cwd: string, env: NodeJS.ProcessEnv): Check {
+    const child = spawn(command, args, { cwd, env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    const check: Check = { child, output: '', ended: new Promise((resolve) => child.on('close', resolve)) };
+    for (const stream of [child.stdout!, child.stderr!]) stream.on('data', (data) => (check.output += data));
+    return check;
+  }
+
+  // commit makes the worktree name a repository with the repository's own
+  // pre-push hook and a remote of its own, and commits file in it.
+  async commit(name: string, file = 'change', content = ''): Promise<void> {
+    const dir = await this.worktree(name);
+    const git = (...args: string[]) => execFileAsync('git', args, { cwd: dir, env: isolatedGitEnv(this.env(name)) });
+    if (!(await exists(join(dir, '.git')))) {
+      const remote = join(this.root, `${name}.git`);
+      await git('init', '--quiet', '--bare', remote);
+      await git('init', '--quiet');
+      await git('remote', 'add', 'origin', remote);
+      await mkdir(join(dir, '.githooks'));
+      const hook = join(dir, '.githooks', 'pre-push');
+      await copyFile(join(repoRoot, '.githooks', 'pre-push'), hook);
+      await chmod(hook, 0o755);
+      await git('config', 'core.hooksPath', '.githooks');
+    }
+    await writeFile(join(dir, file), content);
+    await git('add', file);
+    await git('commit', '--quiet', '-m', file);
+  }
+
+  // push starts a push of the worktree name and does not wait for it.
+  async push(name: string): Promise<Check> {
+    const dir = await this.worktree(name);
+    if (!(await exists(join(dir, '.git')))) await this.commit(name);
+    const push = this.run('git', ['push', 'origin', 'HEAD:refs/heads/main'], dir, isolatedGitEnv(this.env(name)));
+    this.checks.set(`push ${name}`, push);
+    this.lastPush = push;
+    return push;
   }
 
   // tests returns one line, "worktree stage", for each run of tests until

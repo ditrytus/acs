@@ -11,7 +11,7 @@ project, and its output is copied below.
 ```sh
 make install     # installs acs into $GOBIN
 make check       # formats, vets, lints and tests the source
-make hooks       # once per clone: a pre-push hook runs make lint test-unit
+make hooks       # once per clone: a pre-push hook runs make fmt vet lint
 ```
 
 `make test` runs the unit tests and the end-to-end scenarios under `e2e/`.
@@ -20,7 +20,9 @@ and its Chromium; `make e2e-setup` does the same by hand.
 
 `make lint` needs `golangci-lint` v2 on your `PATH`; it prints the install
 command when the binary is missing. `make hooks` sets `core.hooksPath` to
-`.githooks`, which every worktree of the clone shares. Never push with
+`.githooks`, which every worktree of the clone shares. The hook refuses a push
+when one of its targets fails or `make fmt` changes a file. It runs no test,
+so run `make check` before you hand a change over. Never push with
 `--no-verify`. A project that adopts the conventions of this repository
 does the same: a versioned hook directory, and `make hooks` once per clone.
 
