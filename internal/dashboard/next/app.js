@@ -2,11 +2,12 @@ import { h, render } from "preact";
 import htm from "htm";
 import { installActions, RowActions } from "./actions.js";
 import { createArrangement } from "./arrange.js";
+import { createBadge } from "./badge.js";
 import { createColumn } from "./column.js";
 import { createDetail } from "./detail.js";
 import { createFreshness } from "./freshness.js";
 import { createHighlight } from "./highlight.js";
-import { createLoader } from "./load.js";
+import { createLoader, createProjectName } from "./load.js";
 import { Mark, signOf } from "./marks.js";
 import { needsOf } from "./needs.js";
 import { createRoles } from "./roles.js";
@@ -112,6 +113,9 @@ const roles = createRoles({ element: document.getElementById("roles"), fetch: (p
 
 let shown = [];
 let loaded = false;
+// The name of the project, empty until the server gives it.
+let name = "";
+const badge = createBadge({ navigator, document, matchMedia: (query) => window.matchMedia(query) });
 const detail = createDetail({ region: document.querySelector('[data-region="detail"]') });
 installActions(list, () => shown, { open: detail.open, escape: detail.close });
 
@@ -154,6 +158,9 @@ function draw(tasks = shown) {
   render(html`<${TaskList} items=${items} now=${now} lost=${lost} fold=${arrangement.fold} />`, list);
   highlight();
   detail.show(tasks, now, loaded, lost);
+  // Until the first read, the badge keeps what an earlier window set. With no
+  // answer, it keeps the count of the last one.
+  if (loaded) badge(tasks, name, freshness.asOf(now));
 }
 
 const load = createLoader({
@@ -170,10 +177,19 @@ const load = createLoader({
 
 setInterval(() => draw(), TICK);
 
+const projectName = createProjectName({
+  fetch,
+  take: (taken) => {
+    name = taken;
+    draw();
+  },
+});
+
 // A read that is waiting for its next try.
 let retry;
 
 function reload() {
+  projectName.refresh().catch((err) => console.error("acs dashboard: could not load the project", err));
   const read = freshness.load();
   Promise.all([load(), roles.load()]).then(
     () => {
@@ -196,18 +212,24 @@ function heard() {
   reload();
 }
 
+// The name is read again when the server or the project can have changed.
+function heardProject() {
+  projectName.changed();
+  heard();
+}
+
 // connect opens the stream. The browser connects it again by itself after a
 // network error, but not after an answer that is no stream.
 function connect() {
   const stream = new EventSource("/api/stream");
-  stream.onopen = heard;
+  stream.onopen = heardProject;
   stream.onerror = () => {
     freshness.broke(Date.now());
     draw();
     if (stream.readyState === EventSource.CLOSED) setTimeout(connect, RETRY);
   };
   stream.onmessage = heard;
-  stream.addEventListener("project", heard);
+  stream.addEventListener("project", heardProject);
   stream.addEventListener("refresh", heard);
 }
 
