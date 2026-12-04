@@ -61,3 +61,9 @@ Feature: the emoji and the order of the saved views of the new dashboard
   Scenario: the emoji of "Needs you" is fixed
     Given the new dashboard is open with a saved view "Mine"
     Then the view "Needs you" has an emoji and no picker
+
+  Scenario: the picker does not scroll sideways when scrollbars take room
+    Given the new dashboard is open
+    When the human opens the emoji picker of a view
+    Then the list of the picker cannot scroll sideways
+    And the last emoji of the first row is whole

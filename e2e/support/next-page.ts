@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page, type Response } from '@playwright/test';
 import { holdRoute } from './hold.ts';
 import { LivePage } from './live-page.ts';
+import { scrollbarWidth } from './scrollbars.ts';
 
 // A mutation of the list, by the id of the row and the name of the cell it is
 // in; "" is outside every row or cell.
@@ -1458,6 +1459,26 @@ export class NextPage extends LivePage {
   async openEmojiPicker(view: string): Promise<void> {
     await this.emojiButton(view).click();
     await expect(this.emojiPicker.getByRole('button', { name: 'grinning face', exact: true })).toBeAttached();
+  }
+
+  // The vertical scrollbar has to take its room, or the check would pass in a
+  // browser that cannot show the fault.
+  async expectPickerNotSideways(): Promise<void> {
+    const list = await this.emojiPicker.locator('.emoji-list').evaluate((e: HTMLElement) => ({
+      scrollbar: e.offsetWidth - e.clientWidth,
+      sideways: e.scrollWidth - e.clientWidth,
+    }));
+    expect(list).toEqual({ scrollbar: scrollbarWidth, sideways: 0 });
+  }
+
+  async expectPickerRowWhole(): Promise<void> {
+    const cut = await this.emojiPicker.locator('.emoji-list').evaluate((e: HTMLElement) => {
+      const row = [...e.querySelector('.emoji-grid')!.children].map((b) => b.getBoundingClientRect());
+      const first = row.filter((b) => b.top === row[0].top);
+      const edge = e.getBoundingClientRect().left + e.clientLeft + e.clientWidth;
+      return { columns: first.length, cut: Math.max(0, first.at(-1)!.right - edge) };
+    });
+    expect(cut).toEqual({ columns: 9, cut: 0 });
   }
 
   async searchEmoji(words: string): Promise<void> {

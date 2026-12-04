@@ -121,10 +121,14 @@ body.left-closed { grid-template-columns: minmax(0, 1fr); }
 .emoji-picker:popover-open { display: flex; flex-direction: column; }
 .emoji-picker input { width: 100%; border: 1px solid var(--line2); border-radius: 5px; padding: 3px 6px; font: inherit; color: var(--ink); background: var(--surface); }
 .emoji-picker input:focus { outline: 0; border-color: var(--active); }
-.emoji-list { flex: 0 1 280px; height: 280px; min-height: 0; overflow-y: auto; margin-top: 6px; }
+/* The list reaches the border of the picker, and holds the room of its scrollbar
+   also when it has none, so the grid does not move
+   when the scrollbar comes or goes. The nine columns fit beside a
+   scrollbar of up to 18 px. */
+.emoji-list { flex: 0 1 280px; height: 280px; min-height: 0; overflow: hidden auto; scrollbar-gutter: stable; margin: 6px -6px 0 0; }
 .emoji-list h3 { margin: 0; padding: 6px 4px 2px; font-size: 11px; font-weight: 600; color: var(--muted); }
 .emoji-list p { margin: 0; padding: 6px 4px; color: var(--muted); }
-.emoji-grid { display: grid; grid-template-columns: repeat(9, 30px); gap: 1px; }
+.emoji-grid { display: grid; grid-template-columns: repeat(9, 30px); row-gap: 1px; }
 .emoji-grid button { width: 30px; height: 30px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 5px; background: none; font-size: 16px; }
 .emoji-grid button:hover, .emoji-grid button:focus-visible { background: var(--sunken); }
 .emoji-name { flex: none; min-height: 24px; padding: 5px 4px 0; border-top: 1px solid var(--line); font-size: 12px; color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

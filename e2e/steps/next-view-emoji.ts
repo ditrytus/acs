@@ -53,6 +53,18 @@ When('the human opens the emoji picker of the view {string}', async ({ world }, 
   await world.next.openEmojiPicker(view);
 });
 
+When('the human opens the emoji picker of a view', async ({ world }) => {
+  await world.next.openEmojiPicker('All tasks');
+});
+
+Then('the list of the picker cannot scroll sideways', async ({ world }) => {
+  await world.next.expectPickerNotSideways();
+});
+
+Then('the last emoji of the first row is whole', async ({ world }) => {
+  await world.next.expectPickerRowWhole();
+});
+
 When('the human moves to an emoji of the picker and presses the key {string}', async ({ world }, key: string) => {
   await world.next.pressOnPickerEmoji(key);
 });
