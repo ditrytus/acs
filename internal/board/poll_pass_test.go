@@ -235,7 +235,7 @@ func TestPollAsksForAProcessStartTimeOnce(t *testing.T) {
 	calls := 0
 	p.processStartTimeFunc = func(int) (time.Time, bool, error) {
 		calls++
-		return time.Time{}, true, nil
+		return time.Unix(1, 0), true, nil
 	}
 
 	mustPoll(t, p)
