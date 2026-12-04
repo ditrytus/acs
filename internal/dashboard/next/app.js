@@ -6,6 +6,8 @@ import { createBadge } from "./badge.js";
 import { createColumn } from "./column.js";
 import { createDetail } from "./detail.js";
 import { createFreshness } from "./freshness.js";
+import { flashChanges } from "./flash.js";
+import { createHold } from "./held.js";
 import { createHighlight } from "./highlight.js";
 import { createLoader, createProjectName } from "./load.js";
 import { Mark, signOf } from "./marks.js";
@@ -25,10 +27,10 @@ const RETRY = 2000;
 
 // A value that can be empty is drawn as null: Preact writes an empty text node
 // again on every draw.
-function Row({ task, now, lost, hidden, depth, highlightIds, waitsFor, waiting }) {
+function Row({ task, now, lost, hidden, depth, highlightIds, waitsFor, waiting, left }) {
   const { note, owner, pill, session } = rowView(task, now, lost);
   const needs = needsOf(task, now, lost);
-  return html`<li class=${`row${needs.length ? " needs" : ""}${task.category === "done" ? " isdone" : ""}`} data-task=${task.id} data-depth=${depth || null} data-waits=${highlightIds || null} style=${depth ? `--depth:${depth}` : null} hidden=${hidden}>
+  return html`<li class=${`row${needs.length ? " needs" : ""}${task.category === "done" ? " isdone" : ""}${left ? " left" : ""}`} data-task=${task.id} data-depth=${depth || null} data-waits=${highlightIds || null} style=${depth ? `--depth:${depth}` : null} hidden=${hidden}>
     <div key="id" class="s-id">
       <div class="l1"><span key="emoji" class="emo" data-cell="emoji">${task.emoji}</span><span key="id" class="task-id" data-cell="id">${task.id}</span></div>
     </div>
@@ -110,6 +112,10 @@ const banner = document.getElementById("banner");
 const freshness = createFreshness(Date.now());
 const list = document.getElementById("list");
 const roles = createRoles({ element: document.getElementById("roles"), fetch: (path) => fetch(path) });
+// The list and its pill: the pointer on either holds the list.
+const listBox = document.getElementById("listbox");
+const pill = document.getElementById("held");
+const words = pill.querySelector(".words");
 
 let shown = [];
 let loaded = false;
@@ -121,16 +127,62 @@ installActions(list, () => shown, { open: detail.open, escape: detail.close });
 
 const highlight = createHighlight(list);
 
+// Whether the list has the order of the statuses, which the column reads with
+// the workflows. A board with no task has none to wait for.
+let ordered = false;
 const column = createColumn({
   column: document.getElementById("left"),
   button: document.getElementById("lefttog"),
   count: document.getElementById("count"),
-  onChange: () => draw(),
+  onChange: apply,
+  // The list that was drawn without the order of the statuses is not kept.
+  onRead: () => {
+    const first = !ordered;
+    ordered = true;
+    if (first) apply();
+    else draw();
+  },
 });
 
 const arrangement = createArrangement({
   controls: document.getElementById("arrange"),
-  onChange: () => draw(),
+  onChange: apply,
+});
+
+const hold = createHold();
+flashChanges(list);
+
+// The boxes: of a move or a note, and of a card of the detail.
+const BOXES = ".act-box, .ncard";
+
+// A move or note box holds the list while it is open, and a card while its box
+// or a button beside it has the focus.
+const isHeld = () =>
+  listBox.matches(":hover") || Boolean(document.querySelector(".act-box") || document.activeElement?.closest(".ncard:has(textarea)"));
+
+// apply draws the list as it is now. A change that the human makes to what the
+// list shows is never held.
+function apply() {
+  hold.release();
+  draw();
+}
+
+// showPill writes what the list holds on the pill, and hides the pill when
+// nothing is held.
+function showPill(held) {
+  if (words.textContent !== held) words.textContent = held;
+  if (pill.hidden === Boolean(held)) pill.hidden = !held;
+}
+
+const showNow = pill.querySelector("button");
+showNow.addEventListener("click", apply);
+// The cursor stays in the box that holds the list.
+showNow.addEventListener("mousedown", (event) => event.preventDefault());
+listBox.addEventListener("pointerleave", () => draw());
+// The page does not know where the focus goes, or that a box closed, until the
+// event is over.
+document.addEventListener("focusout", (event) => {
+  if (event.target.closest(BOXES)) setTimeout(draw);
 });
 
 const views = createViews({
@@ -145,10 +197,13 @@ const views = createViews({
 
 function draw(tasks = shown) {
   shown = tasks;
+  if (loaded && !tasks.length) ordered = true;
   const now = Date.now();
   // The filters keep what they had when the answers stopped, so that no row
   // leaves the list while there is no answer.
-  const items = arrangement.show(tasks, column.show(tasks, freshness.asOf(now), views.block));
+  const fresh = arrangement.show(tasks, column.show(tasks, freshness.asOf(now), views.block));
+  // Until the board is read there is no list to keep.
+  const { items, words: held } = loaded ? hold.show(fresh, isHeld()) : { items: fresh, words: "" };
   const state = freshness.state();
   const lost = state === "lost";
   if (live.dataset.state !== state) live.dataset.state = state;
@@ -157,6 +212,7 @@ function draw(tasks = shown) {
   roles.show(now, lost);
   render(html`<${TaskList} items=${items} now=${now} lost=${lost} fold=${arrangement.fold} />`, list);
   highlight();
+  showPill(held);
   detail.show(tasks, now, loaded, lost);
   // Until the first read, the badge keeps what an earlier window set. With no
   // answer, it keeps the count of the last one.

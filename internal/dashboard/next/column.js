@@ -69,9 +69,11 @@ function Block({ block, folded, fold, change }) {
 }
 
 // createColumn draws the column into column and the count of the rows shown
-// into count; button and the key "[" hide and show the column. onChange asks
-// for a new drawing of the page, which calls show.
-export function createColumn({ column, button, count, onChange }) {
+// into count; button and the key "[" hide and show the column. onChange and
+// onRead ask for a new drawing of the page, which calls show: onChange after a
+// change that the human makes to what the list shows, onRead after the column
+// read the workflows.
+export function createColumn({ column, button, count, onChange, onRead }) {
   const state = restore();
   let workflows = [];
   // Each pair of workflow and status for which the page already asked for the
@@ -114,7 +116,7 @@ export function createColumn({ column, button, count, onChange }) {
       })
       .then((answer) => {
         workflows = answer;
-        onChange();
+        onRead();
       })
       .catch((err) => {
         for (const s of unseen) asked.delete(s);

@@ -51,6 +51,7 @@ Feature: the groups and the order of the list of the new dashboard
   Scenario: a folded group stays folded after a change on the board
     Given the new dashboard is open and the list is grouped by status
     When the human presses the header for development
+    And the pointer leaves the list
     And the human moves "Three" to in-development
     Then the header for development has the count 3
     And the list shows no row in development
