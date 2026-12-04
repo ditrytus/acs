@@ -119,6 +119,18 @@ Then('{string} is selected', async ({ world }, title: string) => {
   await world.next.expectSelected(world.tasks.get(title)!);
 });
 
+When('the human presses outside the box and the page does not get the release', async ({ world }) => {
+  await world.next.pressAndLoseRelease();
+});
+
+When('the human presses outside the box and leaves the window before the release', async ({ world }) => {
+  await world.next.pressAndLeaveWindow();
+});
+
+When('the human moves the pointer', async ({ world }) => {
+  await world.next.movePointer();
+});
+
 When('the human resets the view', async ({ world }) => {
   await world.next.resetView();
 });

@@ -393,6 +393,12 @@ export class NextPage extends LivePage {
     await expect(tick).not.toBeChecked();
   }
 
+  async tick(block: string, value: string): Promise<void> {
+    const tick = this.value(block, value).getByRole('checkbox');
+    await tick.click();
+    await expect(tick).toBeChecked();
+  }
+
   async chooseOnly(block: string, value: string): Promise<void> {
     await this.value(block, value).hover();
     await this.value(block, value).getByRole('button', { name: 'only' }).click();
@@ -1808,15 +1814,31 @@ export class NextPage extends LivePage {
     await this.expectViewOpen(name);
   }
 
-  async tick(block: string, value: string): Promise<void> {
-    const tick = this.value(block, value).getByRole('checkbox');
-    await tick.click();
-    await expect(tick).toBeChecked();
-  }
-
   async typeNewViewName(name: string): Promise<void> {
     await this.viewAction('Save as new').click();
     await this.nameBox.fill(name);
+  }
+
+  // pressOutsideBox holds the button down on the title above the list.
+  private async pressOutsideBox(): Promise<void> {
+    await this.page.locator('#view-name').hover();
+    await this.page.mouse.down();
+  }
+
+  async pressAndLoseRelease(): Promise<void> {
+    await this.pressOutsideBox();
+    await this.page.evaluate(() => addEventListener('pointerup', (e) => e.stopImmediatePropagation(), { capture: true, once: true }));
+    await this.page.mouse.up();
+  }
+
+  async pressAndLeaveWindow(): Promise<void> {
+    await this.pressOutsideBox();
+    await this.page.evaluate(() => void dispatchEvent(new Event('blur')));
+  }
+
+  async movePointer(): Promise<void> {
+    await this.page.mouse.move(600, 400);
+    await this.page.mouse.move(610, 410);
   }
 
   async saveAsNewView(name: string): Promise<void> {

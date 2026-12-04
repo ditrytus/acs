@@ -99,6 +99,19 @@ Feature: the saved views of the new dashboard
     Then the left column has the view "Mine"
     And "First" is selected
 
+  Scenario: a release that the page does not get does not hold the views
+    Given the new dashboard is open on the view "All tasks", with the status development hidden
+    When the human types "Mine" as a new view and does not press Enter
+    And the human presses outside the box and the page does not get the release
+    And the human moves the pointer
+    Then the left column has the view "Mine"
+
+  Scenario: leaving the window with the button down does not hold the views
+    Given the new dashboard is open on the view "All tasks", with the status development hidden
+    When the human types "Mine" as a new view and does not press Enter
+    And the human presses outside the box and leaves the window before the release
+    Then the left column has the view "Mine"
+
   Scenario: Escape drops the new name of a view
     Given the new dashboard is open with a saved view "Mine"
     When the human types "Other" as the name of the view "Mine" and presses Escape

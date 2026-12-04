@@ -47,12 +47,13 @@ export function createViews({ title, current, apply, onChange }) {
   // because another window of the dashboard writes them too.
   let { open } = viewsOf(store.read());
   let editing = null;
-  // Each box for a new view is a new element.
+  // A box that Save as new opens while the earlier box is still drawn gets a
+  // new key, so that it is empty and takes the focus.
   let boxes = 0;
   let menu = null;
   let pointerDown = false;
-  // What the block draws while the pointer that ended a box is down, so that
-  // what the human pressed stays under the pointer until the click.
+  // What the block draws from the press that closed a box until its click, so
+  // that the pressed element does not move.
   let still = null;
   // The view that the first press of a double click was on, and whether that
   // press was on its name.
@@ -231,8 +232,12 @@ export function createViews({ title, current, apply, onChange }) {
   }
 
   document.addEventListener("pointerdown", () => (pointerDown = true), true);
-  // A drag cancels the pointer, and a menu of the browser can keep the release.
-  for (const type of ["pointerup", "pointercancel", "contextmenu"]) document.addEventListener(type, release, true);
+  // The page does not always get the release: a drag cancels the pointer, and a
+  // menu or a popup of the browser, or another window, can keep it. A key, or a
+  // pointer that moves with no button down, shows that the press is over.
+  for (const type of ["pointerup", "pointercancel", "contextmenu", "keydown"]) document.addEventListener(type, release, true);
+  document.addEventListener("pointermove", (event) => event.buttons || release(), true);
+  window.addEventListener("blur", release);
   document.addEventListener("keydown", (event) => {
     const place = viewKeyOf(event);
     const view = place >= 0 && read()[place];
