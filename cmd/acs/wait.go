@@ -58,9 +58,9 @@ func (f *resetCursorFlag) Set(s string) error {
 
 func (f *resetCursorFlag) IsBoolFlag() bool { return true }
 
-// removeRecordOnSignal arms SIGINT and SIGTERM before the caller writes
+// removeRecordOnSignal arms SIGINT, SIGTERM and SIGHUP before the caller writes
 // anything for a signal to remove. Once [signal.Notify] runs, the Go
-// runtime takes both signals. From that point on, no signal can stop the
+// runtime takes these signals. From that point on, no signal can stop the
 // process by the OS default (an immediate exit with no cleanup). If a
 // signal arrives while `acs wait` blocks in [board.Project.Wait], the
 // handler removes what the write function of withRecord last returned.
@@ -83,7 +83,11 @@ func (f *resetCursorFlag) IsBoolFlag() bool { return true }
 // disarm stops the signal watch. The caller defers it. A normal return
 // then leaves the ordinary deferred remove to do the work instead.
 func removeRecordOnSignal() (withRecord func(write func() (func(), error)) (func(), error), disarm func()) {
-	return removeRecordOnSignalWithExit(os.Exit)
+	return removeRecordOnSignalWithExit(func(code int) {
+		// The probes of a --poll pass must end before the process does.
+		board.StopCommands()
+		os.Exit(code)
+	})
 }
 
 // removeRecordOnSignalWithExit is [removeRecordOnSignal] with a
@@ -93,6 +97,10 @@ func removeRecordOnSignal() (withRecord func(write func() (func(), error)) (func
 func removeRecordOnSignalWithExit(exit func(int)) (withRecord func(write func() (func(), error)) (func(), error), disarm func()) {
 	sigs := make(chan os.Signal, 1)
 	signal.Notify(sigs, os.Interrupt, syscall.SIGTERM)
+	// A SIGHUP that nohup set to be ignored stays ignored.
+	if !signal.Ignored(syscall.SIGHUP) {
+		signal.Notify(sigs, syscall.SIGHUP)
+	}
 	var mu sync.Mutex
 	var remove func()
 	go func() {

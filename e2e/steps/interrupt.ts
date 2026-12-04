@@ -101,6 +101,22 @@ When('the developer hands {string} over and the command loses its terminal durin
   await handOverAndSignal(world, title, 'SIGHUP');
 });
 
+When('the human hands {string} over on the dashboard and the dashboard is terminated during the check', async ({ world }, title: string) => {
+  const url = await world.project.startDashboard();
+  const lastSequence = await world.project.lastSequence();
+  const move = fetch(new URL(`/api/tasks/${world.tasks.get(title)}/move`, url), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ to: 'review' }),
+  }).then((response) => response.text(), () => '');
+  await expect.poll(() => groups(world), { timeout: 20_000 }).toHaveLength(1);
+  const sent = Date.now();
+  await world.project.signalDashboard('SIGTERM');
+  const tookMs = Date.now() - sent;
+  expect(tookMs).toBeLessThan(ending);
+  interrupted.set(world, { outcome: { code: 0, stdout: await move, stderr: '' }, tookMs, lastSequence });
+});
+
 Then(/^no (?:process of the (?:check|script)|probe) is left$/, async ({ world }) => {
   expect(await running(world)).toEqual([]);
 });

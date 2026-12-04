@@ -9,6 +9,7 @@ import (
 	"os/signal"
 	"runtime"
 
+	"github.com/ditrytus/acs/internal/board"
 	"github.com/ditrytus/acs/internal/dashboard"
 )
 
@@ -58,6 +59,14 @@ func runDashboard(dir string, args []string) error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
+	// A signal that stops the check of a move from the page ends the server too.
+	go func() {
+		select {
+		case <-board.Interrupted():
+			stop()
+		case <-ctx.Done():
+		}
+	}()
 	if !*noReexec {
 		go dashboard.WatchExecutable(ctx)
 	}

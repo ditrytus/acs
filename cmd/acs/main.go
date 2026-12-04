@@ -137,6 +137,8 @@ func runCommand(dir string, args []string) int {
 			commandProject.loaded, commandProject.root, commandProject.keepsState = nil, "", !longRunning[c.name]
 			defer func() { commandProject.loaded, commandProject.root, commandProject.keepsState = nil, "", false }()
 			err := c.run(dir, args[1:])
+			// The process must not end before the commands that a signal stopped.
+			board.AwaitStopped()
 			code, message := exitCode(err)
 			if message {
 				fmt.Fprintf(os.Stderr, "acs %s: %v\n", c.name, err)

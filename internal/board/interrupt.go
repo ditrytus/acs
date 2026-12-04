@@ -1,0 +1,197 @@
+package board
+
+import (
+	"errors"
+	"os"
+	"os/exec"
+	"os/signal"
+	"sync"
+	"syscall"
+	"time"
+)
+
+// ErrInterrupted means that a signal stopped a command of the profile (a
+// check, the script of an action or a probe). A command that would start after
+// the signal does not start, and gives the same error.
+var ErrInterrupted = errors.New("interrupted")
+
+// groupPoll is how often a stop looks whether a process group is empty.
+const groupPoll = 20 * time.Millisecond
+
+// A stopper stops the commands of the profile that run when the process gets
+// SIGINT, SIGTERM or SIGHUP. It watches the signals only while a command
+// runs, so that at other times a signal ends the process as usual. A stop is
+// final: the process must end after it, and no later command starts.
+type stopper struct {
+	mu      sync.Mutex
+	stop    chan struct{}
+	running int
+	idle    sync.WaitGroup
+	signals chan os.Signal
+	unwatch chan struct{}
+	watched chan struct{}
+}
+
+var commandStopper = &stopper{stop: make(chan struct{})}
+
+// StopCommands stops each command of the profile that runs, as a signal
+// does, and returns when no process of those commands is left.
+func StopCommands() {
+	commandStopper.interrupt()
+	commandStopper.idle.Wait()
+}
+
+// Interrupted returns a channel that is closed when a signal, or
+// [StopCommands], stops the commands of the profile.
+func Interrupted() <-chan struct{} { return commandStopper.stop }
+
+// AwaitStopped returns at once if nothing stopped the commands of the
+// profile. If something did, it returns when no process of them is left.
+func AwaitStopped() {
+	if commandStopper.interrupted() {
+		commandStopper.idle.Wait()
+	}
+}
+
+func (s *stopper) interrupted() bool {
+	select {
+	case <-s.stop:
+		return true
+	default:
+		return false
+	}
+}
+
+func (s *stopper) interrupt() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.interrupted() {
+		close(s.stop)
+	}
+}
+
+// stopSignals returns the signals that stop a command. A signal that the
+// parent of the process set to be ignored, as nohup does, stays ignored.
+func stopSignals() []os.Signal {
+	signals := []os.Signal{syscall.SIGTERM}
+	for _, sig := range []os.Signal{os.Interrupt, syscall.SIGHUP} {
+		if !signal.Ignored(sig) {
+			signals = append(signals, sig)
+		}
+	}
+	return signals
+}
+
+func (s *stopper) enter() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.interrupted() {
+		return ErrInterrupted
+	}
+	if s.running == 0 {
+		s.signals = make(chan os.Signal, 1)
+		s.unwatch, s.watched = make(chan struct{}), make(chan struct{})
+		signal.Notify(s.signals, stopSignals()...)
+		go s.watch(s.signals, s.unwatch, s.watched)
+	}
+	s.running++
+	s.idle.Add(1)
+	return nil
+}
+
+func (s *stopper) watch(signals <-chan os.Signal, unwatch <-chan struct{}, watched chan<- struct{}) {
+	defer close(watched)
+	for {
+		select {
+		case <-signals:
+			s.interrupt()
+		case <-unwatch:
+			// A signal that came before the end of the watch must not be lost.
+			select {
+			case <-signals:
+				s.interrupt()
+			default:
+			}
+			return
+		}
+	}
+}
+
+// leave ends the watch of one command.
+func (s *stopper) leave() {
+	defer s.idle.Done()
+	s.mu.Lock()
+	s.running--
+	if s.running > 0 {
+		s.mu.Unlock()
+		return
+	}
+	signal.Stop(s.signals)
+	close(s.unwatch)
+	watched := s.watched
+	s.mu.Unlock()
+	<-watched
+}
+
+// runStoppable runs cmd, which [exec.CommandContext] made with the time limit
+// of the command, in its own process group. At the time limit it kills the
+// group. On a signal it asks the group to terminate, kills what is left after
+// [checkKillDelay], and returns [ErrInterrupted].
+func runStoppable(cmd *exec.Cmd) error {
+	s := commandStopper
+	if err := s.enter(); err != nil {
+		return err
+	}
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.WaitDelay = checkKillDelay
+	cmd.Cancel = func() error {
+		return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+	}
+	err := s.run(cmd)
+	s.leave()
+	if s.interrupted() {
+		return ErrInterrupted
+	}
+	return err
+}
+
+func (s *stopper) run(cmd *exec.Cmd) error {
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	select {
+	case err := <-done:
+		if s.interrupted() {
+			stopGroup(cmd.Process.Pid, nil)
+		}
+		return err
+	case <-s.stop:
+		stopGroup(cmd.Process.Pid, done)
+		return ErrInterrupted
+	}
+}
+
+// stopGroup asks the process group pgid to terminate, and kills it if a
+// process of it is left after [checkKillDelay]. With done, the channel of the
+// end of the group's leader, it returns only after the leader ended.
+func stopGroup(pgid int, done <-chan error) {
+	_ = syscall.Kill(-pgid, syscall.SIGTERM)
+	kill := time.After(checkKillDelay)
+	tick := time.NewTicker(groupPoll)
+	defer tick.Stop()
+	for done != nil || syscall.Kill(-pgid, 0) == nil {
+		select {
+		case <-done:
+			done = nil
+		case <-tick.C:
+		case <-kill:
+			_ = syscall.Kill(-pgid, syscall.SIGKILL)
+			if done != nil {
+				<-done
+			}
+			return
+		}
+	}
+}

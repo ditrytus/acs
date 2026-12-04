@@ -1331,7 +1331,7 @@ func runPoll(dir string, args []string) error {
 		return printLastPoll(p)
 	}
 	res, err := p.Poll()
-	if err != nil {
+	if err != nil && !errors.Is(err, board.ErrInterrupted) {
 		return err
 	}
 	for _, m := range res.Moved {
@@ -1347,7 +1347,10 @@ func runPoll(dir string, args []string) error {
 		fmt.Fprintf(os.Stderr, "acs poll: %v\n", e)
 	}
 	fmt.Println(res.Pass.Summary())
-	return afterWrite(p, len(res.Moved) > 0)
+	if werr := afterWrite(p, len(res.Moved) > 0); werr != nil {
+		return werr
+	}
+	return err
 }
 
 // printLastPoll prints the record of the last polling pass: when it ran, what

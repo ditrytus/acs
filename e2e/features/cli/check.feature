@@ -115,3 +115,9 @@ Feature: acs check reads what a profile names
     Then no process of the script is left
     And the command says that it was interrupted
     And "First" is still in in-development
+
+  Scenario: a dashboard that is terminated during a move stops its check
+    Given a task "First" whose hand-over runs a check that takes a minute
+    When the human hands "First" over on the dashboard and the dashboard is terminated during the check
+    Then no process of the check is left
+    And "First" is still in in-development, and the board has no new event

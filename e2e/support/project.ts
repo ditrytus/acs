@@ -1023,6 +1023,16 @@ export class Project {
     return join(this.dir, 'BOARD.log');
   }
 
+  // signalDashboard sends the signal to the project's dashboard, and returns
+  // when it ended.
+  async signalDashboard(name: NodeJS.Signals): Promise<void> {
+    const child = this.dashboardProcess!;
+    child.removeAllListeners('exit');
+    const exited = new Promise((resolve) => child.once('exit', resolve));
+    child.kill(name);
+    await exited;
+  }
+
   async stopDashboard(): Promise<void> {
     const child = this.dashboardProcess!;
     child.removeAllListeners('exit');

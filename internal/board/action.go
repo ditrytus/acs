@@ -13,7 +13,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/ditrytus/acs/internal/harness"
@@ -178,7 +177,11 @@ func (p *Project) runAction(a Actor, t *Task, name string, tr profile.Transition
 	r.Action = name
 	r.Duration = elapsed(start)
 	if err != nil {
-		err = fmt.Errorf("action %q failed: %w", name, err)
+		outcome := " failed"
+		if errors.Is(err, ErrInterrupted) {
+			outcome = ""
+		}
+		err = fmt.Errorf("action %q%s: %w", name, outcome, err)
 		r.Error = tail([]byte(err.Error()), checkOutputLines, checkOutputBytes)
 		return r, extra, err
 	}
@@ -235,15 +238,13 @@ func (p *Project) runScriptAction(t *Task, name, to string) (ActionRan, error) {
 	cmd := exec.CommandContext(ctx, "sh", path)
 	cmd.Dir = dir
 	cmd.Env = append(p.scriptEnv(p.probeEnv(t)), "ACS_TO="+to)
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.WaitDelay = checkKillDelay
-	cmd.Cancel = func() error {
-		return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
-	}
 	var out bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &out
 
-	runErr := cmd.Run()
+	runErr := runStoppable(cmd)
+	if errors.Is(runErr, ErrInterrupted) {
+		return ActionRan{}, fmt.Errorf("%w: the script was stopped, and the move is not made", runErr)
+	}
 	if ctx.Err() != nil {
 		return ActionRan{}, fmt.Errorf("timed out after %s", timeout)
 	}
