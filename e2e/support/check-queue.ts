@@ -1,10 +1,9 @@
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
-import { existsSync } from 'node:fs';
 import { chmod, copyFile, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { checkQueueBinary, repoRoot } from './paths.ts';
+import { checkQueueBinary, exists, repoRoot } from './paths.ts';
 
 const execFileAsync = promisify(execFile);
 
@@ -22,14 +21,16 @@ echo "$STAND_IN_NAME $stage" >>"$STAND_IN_ROOT/tests"
 while [ ! -e "$STAND_IN_ROOT/$STAND_IN_NAME.end" ]; do sleep 0.05; done
 `;
 
+// Check is a run of make check: its process, what it printed until now, and
+// its exit code when it ends.
 export interface Check {
   child: ChildProcess;
   output: string;
   ended: Promise<number | null>;
 }
 
-// CheckQueue is the queue of one scenario, in a place of its own, with its
-// worktrees: folders that hold the repository's own Makefile.
+// CheckQueue is the queue of one scenario, kept in a folder of its own. Its
+// worktrees are folders that hold the repository's own Makefile.
 export class CheckQueue {
   readonly checks = new Map<string, Check>();
   answer = '';
@@ -49,7 +50,7 @@ export class CheckQueue {
 
   private async worktree(name: string): Promise<string> {
     const dir = join(this.root, name);
-    if (existsSync(dir)) return dir;
+    if (await exists(dir)) return dir;
     await mkdir(join(dir, 'bin'), { recursive: true });
     await mkdir(join(dir, 'e2e', 'node_modules'), { recursive: true });
     await copyFile(join(repoRoot, 'Makefile'), join(dir, 'Makefile'));
@@ -59,8 +60,8 @@ export class CheckQueue {
     return dir;
   }
 
-  // env is a shell with no trace of the make, the check or the queue that runs
-  // the suite itself.
+  // env is the environment of a shell for the worktree name. It has no
+  // variable of the make, the check or the queue that runs the suite.
   private env(name: string): NodeJS.ProcessEnv {
     const env: NodeJS.ProcessEnv = { ...process.env };
     for (const key of Object.keys(env)) {
@@ -75,6 +76,7 @@ export class CheckQueue {
     return env;
   }
 
+  // start starts make check in the worktree name and does not wait for it.
   async start(name: string): Promise<Check> {
     const dir = await this.worktree(name);
     const child = spawn('make', ['check'], { cwd: dir, env: this.env(name), detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -84,17 +86,19 @@ export class CheckQueue {
     return check;
   }
 
-  // tests are the "worktree stage" of each run of tests so far, in order.
+  // tests returns one line, "worktree stage", for each run of tests until
+  // now, in order.
   async tests(): Promise<string[]> {
     const text = await readFile(join(this.root, 'tests'), 'utf8').catch(() => '');
     return text.split('\n').filter(Boolean);
   }
 
-  // seen is what the tests of a stage saw of the queue when they started.
+  // seen returns the queue as the tests of a stage saw it when they started.
   async seen(name: string, stage: string): Promise<string> {
     return readFile(join(this.root, `${name}.${stage}`), 'utf8');
   }
 
+  // release lets the tests of the worktree name end.
   async release(name: string): Promise<void> {
     await writeFile(join(this.root, `${name}.end`), '');
   }
@@ -109,11 +113,13 @@ export class CheckQueue {
     }
   }
 
+  // show returns what make check-queue prints in the worktree name.
   async show(name: string): Promise<string> {
     const { stdout } = await execFileAsync('make', ['--no-print-directory', '-s', 'check-queue'], { cwd: await this.worktree(name), env: this.env(name) });
     return stdout;
   }
 
+  // dispose kills each check and removes the folders of the scenario.
   async dispose(): Promise<void> {
     for (const name of this.checks.keys()) this.kill(name);
     await Promise.all([...this.checks.values()].map((check) => check.ended));

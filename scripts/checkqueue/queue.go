@@ -17,9 +17,9 @@ import (
 const ticketPrefix = "ticket-"
 
 // queue is the line of commands that wait for one place, kept in dir. Each
-// command has a ticket file and holds a file lock on it for as long as it
-// lives, so the ticket of a process that is gone is one that nothing locks.
-// The first live ticket in the order of the numbers is the holder.
+// command has a ticket file and holds a file lock on it while its process
+// lives. Thus nothing locks the ticket of a process that is gone. The command
+// of the first live ticket, in the order of the numbers, holds the place.
 type queue struct{ dir string }
 
 // entry is what a ticket says about its command. Started is zero while the
@@ -42,8 +42,8 @@ func (e entry) describe(now time.Time) string {
 	return "running " + now.Sub(e.Started).Round(time.Second).String()
 }
 
-// place is the ticket of this process.
-type place struct {
+// ticket is the ticket of this process.
+type ticket struct {
 	file  *os.File
 	entry entry
 }
@@ -64,57 +64,83 @@ func (q queue) locked(fn func() error) error {
 	return fn()
 }
 
-// join puts a command at the end of the queue.
-func (q queue) join(worktree, target string) (*place, error) {
-	p := &place{entry: entry{Worktree: worktree, Target: target, Joined: time.Now()}}
-	err := q.locked(func() error {
-		counter := filepath.Join(q.dir, "next")
-		data, err := os.ReadFile(counter)
-		if err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return err
+// nextNumber returns the number of a new ticket and records the one after
+// it. The number is also higher than that of each ticket in the folder,
+// because the counter can be lost or empty. The caller holds the queue's lock.
+func (q queue) nextNumber() (int, error) {
+	counter := filepath.Join(q.dir, "next")
+	data, err := os.ReadFile(counter)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return 0, err
+	}
+	n, _ := strconv.Atoi(strings.TrimSpace(string(data)))
+	paths, err := q.tickets()
+	if err != nil {
+		return 0, err
+	}
+	if len(paths) > 0 {
+		last, err := strconv.Atoi(strings.TrimPrefix(filepath.Base(paths[len(paths)-1]), ticketPrefix))
+		if err != nil {
+			return 0, fmt.Errorf("read the number of the ticket %s: %w", paths[len(paths)-1], err)
 		}
-		n, _ := strconv.Atoi(strings.TrimSpace(string(data)))
-		if err := os.WriteFile(counter, []byte(strconv.Itoa(n+1)), 0o600); err != nil {
-			return err
-		}
-		p.entry.path = filepath.Join(q.dir, fmt.Sprintf("%s%012d", ticketPrefix, n))
-		if p.file, err = os.OpenFile(p.entry.path, os.O_CREATE|os.O_TRUNC|os.O_RDWR, 0o600); err != nil {
-			return err
-		}
-		if err := syscall.Flock(int(p.file.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-			return fmt.Errorf("lock the ticket: %w", err)
-		}
-		return p.write()
-	})
-	return p, err
+		n = max(n, last+1)
+	}
+	return n, os.WriteFile(counter, []byte(strconv.Itoa(n+1)), 0o600)
 }
 
-// write replaces the content of the ticket. The caller holds the queue's lock.
-func (p *place) write() error {
-	data, err := json.Marshal(p.entry)
+// tickets returns the paths of the ticket files in the order of their numbers.
+func (q queue) tickets() ([]string, error) {
+	paths, err := filepath.Glob(filepath.Join(q.dir, ticketPrefix+"*"))
+	slices.Sort(paths)
+	return paths, err
+}
+
+// join puts a command at the end of the queue.
+func (q queue) join(worktree, target string) (*ticket, error) {
+	t := &ticket{entry: entry{Worktree: worktree, Target: target, Joined: time.Now()}}
+	err := q.locked(func() error {
+		n, err := q.nextNumber()
+		if err != nil {
+			return err
+		}
+		t.entry.path = filepath.Join(q.dir, fmt.Sprintf("%s%012d", ticketPrefix, n))
+		if t.file, err = os.OpenFile(t.entry.path, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0o600); err != nil {
+			return err
+		}
+		if err := syscall.Flock(int(t.file.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+			return fmt.Errorf("lock the ticket: %w", err)
+		}
+		return t.write()
+	})
+	return t, err
+}
+
+// write replaces the content of the ticket file. The caller holds the queue's lock.
+func (t *ticket) write() error {
+	data, err := json.Marshal(t.entry)
 	if err != nil {
 		return err
 	}
-	if err := p.file.Truncate(0); err != nil {
+	if err := t.file.Truncate(0); err != nil {
 		return err
 	}
-	_, err = p.file.WriteAt(data, 0)
+	_, err = t.file.WriteAt(data, 0)
 	return err
 }
 
 // start records on the ticket that its command runs now.
-func (q queue) start(p *place) error {
+func (q queue) start(t *ticket) error {
 	return q.locked(func() error {
-		p.entry.Started = time.Now()
-		return p.write()
+		t.entry.Started = time.Now()
+		return t.write()
 	})
 }
 
 // leave removes the ticket from the queue.
-func (q queue) leave(p *place) error {
+func (q queue) leave(t *ticket) error {
 	return q.locked(func() error {
-		defer p.file.Close()
-		return os.Remove(p.entry.path)
+		defer t.file.Close()
+		return os.Remove(t.entry.path)
 	})
 }
 
@@ -123,11 +149,10 @@ func (q queue) leave(p *place) error {
 func (q queue) entries() ([]entry, error) {
 	var live []entry
 	err := q.locked(func() error {
-		paths, err := filepath.Glob(filepath.Join(q.dir, ticketPrefix+"*"))
+		paths, err := q.tickets()
 		if err != nil {
 			return err
 		}
-		slices.Sort(paths)
 		for _, path := range paths {
 			e, alive, err := readTicket(path)
 			if err != nil {

@@ -1,10 +1,7 @@
-import { chmod, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect } from '@playwright/test';
-import { developing, Given, When, Then } from '../support/fixtures.ts';
+import { Given, When, Then } from '../support/fixtures.ts';
 import type { CheckQueue } from '../support/check-queue.ts';
-import type { World } from '../support/fixtures.ts';
-import type { CliOutcome } from '../support/project.ts';
 
 const within = { timeout: 20_000 };
 
@@ -104,44 +101,4 @@ Then('the answer names {string} as running and {string} as waiting', async ({ ch
   expect(lines).toHaveLength(2);
   expect(lines[0]).toMatch(new RegExp(`^running \\S+: make check in ${join(checkQueue.root, running)}$`));
   expect(lines[1]).toMatch(new RegExp(`^waiting \\S+: make check in ${join(checkQueue.root, waiting)}$`));
-});
-
-const moves = new WeakMap<World, CliOutcome>();
-
-// waitingCheck makes the check of the human's accept the script, with a task
-// in review for that move.
-async function waitingCheck(world: World, script: string): Promise<void> {
-  await developing(world, 'queued');
-  await world.project.acs('move', world.current, 'review');
-  const path = join(world.project.dir, 'checks', 'pass.sh');
-  await writeFile(path, `#!/bin/sh\n${script}\n`);
-  await chmod(path, 0o755);
-}
-
-Given('a check that waits for its turn longer than the time limit of a check', async ({ world }) => {
-  await waitingCheck(world, 'echo 4 >"$ACS_CHECK_WAIT_FILE"\nsleep 4');
-});
-
-Given('a check that says it waited more than 2 hours for its turn', async ({ world }) => {
-  await waitingCheck(world, 'echo 7201 >"$ACS_CHECK_WAIT_FILE"\nsleep 60');
-});
-
-When('the human makes the move that runs the check', async ({ world }) => {
-  moves.set(world, await world.project.acsWithEnv({ ACS_FIXTURE_CHECK_LIMIT: '3s' }, 'move', world.current, 'done').then(
-    (result) => ({ ...result, code: 0 }),
-    (error) => error as CliOutcome,
-  ));
-});
-
-Then('the move is made', async ({ world }) => {
-  expect(moves.get(world)!.code, moves.get(world)!.stderr).toBe(0);
-  expect((await world.project.show(world.current)).status).toBe('done');
-});
-
-Then('the move is refused because the check waited too long for its turn', async ({ world }) => {
-  const outcome = moves.get(world)!;
-  expect(outcome.code).not.toBe(0);
-  expect(outcome.stderr).toContain('waited too long for its turn');
-  expect(outcome.stderr).not.toContain('the time limit ended it');
-  expect((await world.project.show(world.current)).status).toBe('review');
 });

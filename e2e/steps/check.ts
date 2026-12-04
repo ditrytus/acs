@@ -1,7 +1,7 @@
-import { cp, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { chmod, cp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect } from '@playwright/test';
-import { Given, When, Then } from '../support/fixtures.ts';
+import { developing, Given, When, Then } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
 import { exists, supportDir } from '../support/paths.ts';
 import { outcomeOf, type CliOutcome } from '../support/project.ts';
@@ -222,4 +222,39 @@ Then('the check names it as stale', async ({ world }) => {
   const { code, stderr } = checkOutcome(world);
   expect(code).toBe(0);
   expect(stderr).toContain(`${staleSessionRecord}: stale session record removed`);
+});
+
+// waitingCheck makes script the check of the human's move accept, and puts a
+// task in review for that move.
+async function waitingCheck(world: World, script: string): Promise<void> {
+  await developing(world, 'queued');
+  await world.project.acs('move', world.current, 'review');
+  const path = join(world.project.dir, 'checks', 'pass.sh');
+  await writeFile(path, `#!/bin/sh\n${script}\n`);
+  await chmod(path, 0o755);
+}
+
+Given('a check that waits for its turn longer than the time limit of a check', async ({ world }) => {
+  await waitingCheck(world, 'echo 4 >"$ACS_CHECK_WAIT_FILE"\nsleep 4');
+});
+
+Given('a check that says it waited more than 2 hours for its turn', async ({ world }) => {
+  await waitingCheck(world, 'echo 7201 >"$ACS_CHECK_WAIT_FILE"\nsleep 60');
+});
+
+When('the human makes the move that runs the check', async ({ world }) => {
+  outcomes.set(world, await outcomeOf(world.project.acsWithEnv({ ACS_FIXTURE_CHECK_LIMIT: '3s' }, 'move', world.current, 'done')));
+});
+
+Then('the move is made', async ({ world }) => {
+  expect(checkOutcome(world).code, checkOutcome(world).stderr).toBe(0);
+  expect((await world.project.show(world.current)).status).toBe('done');
+});
+
+Then('the move is refused because the check waited too long for its turn', async ({ world }) => {
+  const outcome = checkOutcome(world);
+  expect(outcome.code).not.toBe(0);
+  expect(outcome.stderr).toContain('waited too long for its turn');
+  expect(outcome.stderr).not.toContain('the time limit ended it');
+  expect((await world.project.show(world.current)).status).toBe('review');
 });

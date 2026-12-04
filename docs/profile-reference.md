@@ -332,7 +332,7 @@ Each entry sets exactly one field:
 | `blockers` | `done` (the only known value) | Passes when every task this task is blocked by has reached a `done` status. |
 | `stacked_on` | `branched` or `done` | `branched` passes when the task has no base task, its base has a branch (`branch.create` ran on it), or its base is in a `done` status. `done` is an alias of `after: done`; write `after: done`. See [Tasks](concepts.md#tasks). |
 | `after` | `done` (the only known value) | Passes when every task in the task's after list, and its base task if it has one, is in a `done` status, as `blockers: done` judges; a dropped task counts. The tasks may be in any workflow and any repository. See [Tasks](concepts.md#tasks). |
-| `check` | a shell command | Passes when the command exits 0. See [Transitions](concepts.md#transitions) for its environment and time limit. The command reports the time that it waits for its turn in the file that `ACS_CHECK_WAIT_FILE` names. |
+| `check` | a shell command | Passes when the command exits 0. See [Transitions](concepts.md#transitions) for its environment and time limit. The command can report the time that it waits for its turn in the file that `ACS_CHECK_WAIT_FILE` names. |
 | `repo-check` | `true` (the only known value) | Runs the check that the task's repository declares, as a `check` does. If its first word names a file, that file is looked up beside `acs.yaml`, not beside the profile. The command is the first of: `check` in the task's entry under `repos:` in `acs.yaml`; the top-level `check` of `acs.yaml`, for a task on the project's own repository; `make check`. |
 
 If a `check` command's first word names a file that exists, resolved the

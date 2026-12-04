@@ -4,37 +4,36 @@
 //	checkqueue run TARGET -- COMMAND [ARG...]
 //	checkqueue show
 //
-// run takes a place in the queue, waits until the place is the first one,
-// runs the command, and gives the place back. A run inside a command that
+// One command at a time holds the place. run joins the queue, waits for its
+// turn, runs the command, and leaves the queue. A run inside the command that
 // holds the place does not queue again. TARGET is the make target that the
 // messages name. show prints the queue.
 //
 // The queue is the folder that ACS_CHECK_QUEUE_DIR names, else
 // acs-check-queue in the user's cache folder. A run that waits prints a line
 // each 30 seconds, or each ACS_CHECK_QUEUE_EVERY. If ACS_CHECK_WAIT_FILE is
-// set, the run adds the seconds that it waits to the number in that file, so
-// that acs does not count them against its time limit for a check.
+// set, the run adds the seconds that it waits to the number in that file.
+// Then acs does not count them against its time limit for a check.
 package main
 
 import (
 	"errors"
 	"fmt"
 	"io"
-	"math"
 	"os"
 	"os/exec"
 	"os/signal"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/ditrytus/acs/internal/checkwait"
 )
 
 const (
-	dirEnv      = "ACS_CHECK_QUEUE_DIR"
-	everyEnv    = "ACS_CHECK_QUEUE_EVERY"
-	waitFileEnv = "ACS_CHECK_WAIT_FILE"
+	dirEnv   = "ACS_CHECK_QUEUE_DIR"
+	everyEnv = "ACS_CHECK_QUEUE_EVERY"
 	// heldEnv names the ticket of the command that holds the place, for the
 	// runs inside it.
 	heldEnv = "ACS_CHECK_QUEUE_HELD"
@@ -59,7 +58,7 @@ func main() {
 	r := runner{
 		poll:     200 * time.Millisecond,
 		every:    30 * time.Second,
-		waitFile: os.Getenv(waitFileEnv),
+		waitFile: os.Getenv(checkwait.Env),
 		held:     os.Getenv(heldEnv),
 		messages: os.Stderr,
 		signals:  signals,
@@ -125,28 +124,28 @@ func (r runner) run(worktree, target string, command []string) (int, error) {
 	if inside {
 		return r.execute(command, r.held)
 	}
-	p, err := r.queue.join(worktree, target)
+	t, err := r.queue.join(worktree, target)
 	if err != nil {
 		return 1, err
 	}
 	defer func() {
-		if err := r.queue.leave(p); err != nil {
+		if err := r.queue.leave(t); err != nil {
 			fmt.Fprintln(r.messages, "check-queue:", err)
 		}
 	}()
-	if sig, err := r.wait(p); err != nil {
+	if sig, err := r.wait(t); err != nil {
 		return 1, err
 	} else if sig != nil {
 		return 128 + int(sig.(syscall.Signal)), nil
 	}
-	if err := r.queue.start(p); err != nil {
+	if err := r.queue.start(t); err != nil {
 		return 1, err
 	}
-	return r.execute(command, p.entry.path)
+	return r.execute(command, t.entry.path)
 }
 
 // insideHolder reports whether this run is a part of the command that holds
-// the place: the ticket that its environment names is the first of the queue.
+// the place. It is one if its environment names the first ticket of the queue.
 func (r runner) insideHolder() (bool, error) {
 	if r.held == "" {
 		return false, nil
@@ -155,10 +154,11 @@ func (r runner) insideHolder() (bool, error) {
 	return err == nil && len(entries) > 0 && entries[0].path == r.held, err
 }
 
-// wait returns when p is the first of the queue, or with the signal that
+// wait returns when t is the first of the queue, or with the signal that
 // interrupted the wait.
-func (r runner) wait(p *place) (os.Signal, error) {
-	before := r.waited()
+func (r runner) wait(t *ticket) (os.Signal, error) {
+	// The wait file can hold the wait of an earlier command of the same check.
+	before := checkwait.Read(r.waitFile)
 	poll := time.NewTicker(r.poll)
 	defer poll.Stop()
 	var said time.Time
@@ -168,24 +168,24 @@ func (r runner) wait(p *place) (os.Signal, error) {
 			return nil, err
 		}
 		ahead := 0
-		for ahead < len(entries) && entries[ahead].path != p.entry.path {
+		for ahead < len(entries) && entries[ahead].path != t.entry.path {
 			ahead++
 		}
 		if ahead == len(entries) {
-			return nil, fmt.Errorf("the ticket %s is gone from the queue", p.entry.path)
+			return nil, fmt.Errorf("the ticket %s is gone from the queue", t.entry.path)
 		}
-		waited := time.Since(p.entry.Joined)
+		waited := time.Since(t.entry.Joined)
 		if ahead == 0 {
 			if !said.IsZero() {
 				r.report(before + waited)
-				fmt.Fprintf(r.messages, "check-queue: make %s runs now, after a wait of %s\n", p.entry.Target, waited.Round(time.Second))
+				fmt.Fprintf(r.messages, "check-queue: make %s runs now, after a wait of %s\n", t.entry.Target, waited.Round(time.Second))
 			}
 			return nil, nil
 		}
 		r.report(before + waited)
 		if time.Since(said) >= r.every {
 			said = time.Now()
-			fmt.Fprintln(r.messages, waitingLine(p.entry.Target, entries[:ahead], said))
+			fmt.Fprintln(r.messages, waitingLine(t.entry.Target, entries[:ahead], said))
 		}
 		select {
 		case sig := <-r.signals:
@@ -209,49 +209,30 @@ func waitingLine(target string, ahead []entry, now time.Time) string {
 	return fmt.Sprintf("check-queue: make %s waits, %d %s ahead: %s", target, len(ahead), noun, strings.Join(others, "; "))
 }
 
-// waited returns the wait that the wait file holds already, from an earlier
-// command of the same check.
-func (r runner) waited() time.Duration {
-	data, err := os.ReadFile(r.waitFile)
-	if err != nil {
-		return 0
-	}
-	seconds, err := strconv.ParseFloat(strings.TrimSpace(string(data)), 64)
-	if err != nil || math.IsNaN(seconds) || math.IsInf(seconds, 0) || seconds < 0 {
-		return 0
-	}
-	return time.Duration(seconds * float64(time.Second))
-}
-
-// report writes total to the wait file, in one step, so that a reader never
-// sees a part of the number. A file that cannot be written does not stop the
-// command: its wait then counts against the time limit.
+// report writes total to the wait file. A file that cannot be written does
+// not stop the command: its wait then counts against the time limit.
 func (r runner) report(total time.Duration) {
 	if r.waitFile == "" {
 		return
 	}
-	next := r.waitFile + ".next"
-	err := os.WriteFile(next, fmt.Appendf(nil, "%.1f\n", total.Seconds()), 0o600)
-	if err == nil {
-		err = os.Rename(next, r.waitFile)
-	}
-	if err != nil {
+	if err := checkwait.Write(r.waitFile, total); err != nil {
 		fmt.Fprintln(r.messages, "check-queue: cannot report the wait:", err)
 	}
 }
 
-// execute runs command, with ticket as the place that it holds, and passes on
-// each signal that this process gets. It returns when the command ends.
-func (r runner) execute(command []string, ticket string) (int, error) {
+// execute runs command as the holder of the place, whose ticket is the file
+// at path. It sends each signal that this process gets to the command, and
+// returns when the command ends.
+func (r runner) execute(command []string, path string) (int, error) {
 	cmd := exec.Command(command[0], command[1:]...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
-	// The wait file is for the wait for the place only, and this command has it.
+	// This command holds the place already, so it gets no wait file.
 	for _, kv := range os.Environ() {
-		if name, _, _ := strings.Cut(kv, "="); name != waitFileEnv && name != heldEnv {
+		if name, _, _ := strings.Cut(kv, "="); name != checkwait.Env && name != heldEnv {
 			cmd.Env = append(cmd.Env, kv)
 		}
 	}
-	cmd.Env = append(cmd.Env, heldEnv+"="+ticket)
+	cmd.Env = append(cmd.Env, heldEnv+"="+path)
 	if err := cmd.Start(); err != nil {
 		return 1, err
 	}
@@ -260,7 +241,7 @@ func (r runner) execute(command []string, ticket string) (int, error) {
 	for {
 		select {
 		case sig := <-r.signals:
-			// The command can be gone already; Wait then reports how it ended.
+			// The command can be gone already. Wait then reports how it ended.
 			_ = cmd.Process.Signal(sig)
 		case err := <-done:
 			var exit *exec.ExitError

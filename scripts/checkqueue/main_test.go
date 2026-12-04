@@ -139,7 +139,7 @@ func TestTheTicketOfAProcessThatIsGoneHasNoPlace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The system gives up the lock of a process that is gone, as Close does.
+	// The system releases the lock of a process that is gone, as Close does.
 	if err := gone.file.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -230,5 +230,32 @@ func TestThreeWaitersRunInTheOrderInWhichTheyJoined(t *testing.T) {
 	}
 	if got := string(data); got != "one\ntwo\nthree\n" {
 		t.Errorf("order = %q, want one, two, three", got)
+	}
+}
+
+func TestALostCounterGivesNoNewcomerAPlaceAheadOfTheHolder(t *testing.T) {
+	t.Parallel()
+	for name, lose := range map[string]func(string) error{
+		"empty": func(path string) error { return os.WriteFile(path, nil, 0o600) },
+		"gone":  os.Remove,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			q := queue{dir: t.TempDir()}
+			holder, err := q.join("/one", "check")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := lose(filepath.Join(q.dir, "next")); err != nil {
+				t.Fatal(err)
+			}
+			second, err := q.join("/two", "check")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if entries := queued(t, q.dir, 2); entries[0].path != holder.entry.path || entries[1].path != second.entry.path {
+				t.Errorf("the first of the queue is %s, want the holder /one", entries[0].Worktree)
+			}
+		})
 	}
 }
