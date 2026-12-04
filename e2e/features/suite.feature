@@ -29,3 +29,32 @@ Feature: what the end-to-end suite runs
     Given the workflow file of the repository
     When its jobs are read
     Then no job reads a secret, and no job runs for a pull request with the rights of the target
+
+  Scenario Outline: a run that no merge waits for does not cover its target
+    Given the workflow file of the repository and its Makefile
+    And the unit tests run only <way>
+    When the test targets of the full check are compared with the jobs of the workflow
+    Then the unit tests count as not run
+
+    Examples:
+      | way                                |
+      | in a job that a merge does not need |
+      | in a job that only some events run  |
+      | on some events                     |
+      | with their failure ignored         |
+      | in a step that may fail            |
+
+  Scenario: a test target that needs another target first is counted
+    Given the full check also runs a test target that needs the build first
+    When the test targets of the full check are listed
+    Then the list names that test target
+
+  Scenario Outline: a secret outside the jobs or as a whole is found
+    Given the workflow file of the repository
+    And the workflow reads <secret>
+    Then the workflow counts as reading a secret
+
+    Examples:
+      | secret                          |
+      | a secret for all of its jobs    |
+      | all of the secrets in one value |

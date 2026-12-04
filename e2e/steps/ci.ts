@@ -1,44 +1,88 @@
 import { expect } from '@playwright/test';
-import { readMakefile, readWorkflow, requiredTargets, targetsOf, type Workflow } from '../support/ci.ts';
+import { readMakefile, readsSecret, readWorkflow, requiredTargets, targetsOf, type Step } from '../support/ci.ts';
 import { Given, When, Then } from '../support/fixtures.ts';
 
-let workflow: Workflow;
-let makefile: string;
-let notRun: string[];
-let checkTargets: string[];
+const unitStep = 'make test-unit';
 
-// A scenario runs from its first step to its last in one worker, so its steps
-// share these values.
-Given('the workflow file of the repository and its Makefile', async () => {
-  workflow = await readWorkflow();
-  makefile = await readMakefile();
+Given('the workflow file of the repository and its Makefile', async ({ world }) => {
+  world.workflow = await readWorkflow();
+  world.makefile = await readMakefile();
 });
 
-When('the test targets of the full check are compared with the jobs of the workflow', async () => {
-  checkTargets = targetsOf(makefile, 'check');
-  const run = requiredTargets(workflow);
-  notRun = checkTargets.filter((target) => !run.has(target));
+Given(/^the unit tests run only (.*)$/, async ({ world }, way: string) => {
+  const { jobs } = world.workflow!;
+  for (const job of Object.values(jobs)) job.steps = job.steps?.filter((step) => step.run !== unitStep);
+  const changed: Record<string, Step> = {
+    'in a job that a merge does not need': { run: unitStep },
+    'on some events': { run: unitStep, if: "github.event_name == 'push'" },
+    'with their failure ignored': { run: `${unitStep} || true` },
+    'in a step that may fail': { run: unitStep, 'continue-on-error': true },
+  };
+  if (way === 'in a job that only some events run') {
+    jobs.fast.if = "github.event_name == 'push'";
+    jobs.fast.steps!.push({ run: unitStep });
+    return;
+  }
+  expect(Object.keys(changed)).toContain(way);
+  if (way === 'in a job that a merge does not need') jobs.extra = { steps: [changed[way]] };
+  else jobs.fast.steps!.push(changed[way]);
 });
 
-Then('every test target is run by a job', async () => {
-  expect(checkTargets).toEqual(expect.arrayContaining(['test-claude-code', 'test-e2e', 'test-unit']));
-  expect(notRun, 'targets of make check that no required job runs').toEqual([]);
+When('the test targets of the full check are compared with the jobs of the workflow', async ({ world }) => {
+  world.checkTargets = targetsOf(world.makefile!, 'check');
 });
 
-Given('the workflow file of the repository', async () => {
-  workflow = await readWorkflow();
+const notRun = (checkTargets: string[], run: Set<string>) => checkTargets.filter((target) => !run.has(target));
+
+Then('every test target is run by a job', async ({ world }) => {
+  expect(world.checkTargets).toEqual(expect.arrayContaining(['test-claude-code', 'test-e2e', 'test-unit']));
+  expect(notRun(world.checkTargets!, requiredTargets(world.workflow!)), 'targets of make check that no required job runs').toEqual([]);
 });
 
-let read: string;
-
-When('its jobs are read', async () => {
-  read = JSON.stringify(workflow.jobs);
+Then('the unit tests count as not run', async ({ world }) => {
+  expect(notRun(world.checkTargets!, requiredTargets(world.workflow!))).toContain('test-unit');
 });
 
-Then('no job reads a secret, and no job runs for a pull request with the rights of the target', async () => {
+Given('the full check also runs a test target that needs the build first', async ({ world }) => {
+  world.makefile = [
+    'check: test-race',
+    'build:',
+    '\tgo build ./...',
+    'test-race: build',
+    '\tgo test -race ./...',
+    '',
+  ].join('\n');
+});
+
+When('the test targets of the full check are listed', async ({ world }) => {
+  world.checkTargets = targetsOf(world.makefile!, 'check');
+});
+
+Then('the list names that test target', async ({ world }) => {
+  expect(world.checkTargets).toContain('test-race');
+});
+
+Given('the workflow file of the repository', async ({ world }) => {
+  world.workflow = await readWorkflow();
+});
+
+Given(/^the workflow reads (a secret for all of its jobs|all of the secrets in one value)$/, async ({ world }, secret: string) => {
+  if (secret === 'a secret for all of its jobs') Object.assign(world.workflow!, { env: { TOKEN: '${{ secrets.TOKEN }}' } });
+  else Object.assign(world.workflow!.jobs.fast, { env: { TOKEN: '${{ secrets }}' } });
+});
+
+Then('the workflow counts as reading a secret', async ({ world }) => {
+  expect(readsSecret(world.workflow!)).toBe(true);
+});
+
+When('its jobs are read', async ({ world }) => {
+  expect(Object.keys(world.workflow!.jobs).length).toBeGreaterThan(0);
+});
+
+Then('no job reads a secret, and no job runs for a pull request with the rights of the target', async ({ world }) => {
+  const workflow = world.workflow!;
   const jobs = Object.values(workflow.jobs);
-  expect(jobs.length).toBeGreaterThan(0);
-  expect(read, 'an expression that reads a secret').not.toMatch(/\bsecrets\b\s*[.[)]/);
+  expect(readsSecret(workflow), 'an expression that reads a secret').toBe(false);
   expect(jobs.filter((job) => job.secrets !== undefined), 'jobs that pass secrets on').toEqual([]);
   expect(Object.keys(workflow.on as object).sort()).toEqual(['pull_request', 'push']);
   expect(workflow.permissions).toEqual({ contents: 'read' });

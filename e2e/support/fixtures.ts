@@ -4,6 +4,7 @@ import { DependencyViewPage } from './dependency-view-page.ts';
 import { CheckQueue } from './check-queue.ts';
 import { keepDashboardEvidence } from './evidence.ts';
 import type { Scenario } from './features.ts';
+import type { Workflow } from './ci.ts';
 import { FilterPage } from './filter-page.ts';
 import { GroupingPage } from './grouping-page.ts';
 import { NextCardsPage } from './next-cards-page.ts';
@@ -52,6 +53,11 @@ export interface World {
   // "file › scenario" of each test that the suite runs.
   scenarios?: Scenario[];
   suiteList?: string[];
+  // workflow is the CI workflow that the scenario examines, makefile the text
+  // of the Makefile, and checkTargets the targets of its full check.
+  workflow?: Workflow;
+  makefile?: string;
+  checkTargets?: string[];
   // positions are the chips' places before a click.
   positions?: Map<string, Point>;
 }
