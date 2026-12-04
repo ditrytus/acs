@@ -1,8 +1,7 @@
 import { expect } from '@playwright/test';
-import { existsSync } from 'node:fs';
+import { existsSync, type Dirent } from 'node:fs';
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import type { Dirent } from 'node:fs';
 import { appendFile, chmod, copyFile, cp, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, utimes, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -414,12 +413,13 @@ export class Project {
   // and to remove its folder, in milliseconds.
   disposeLimit = 5_000;
 
-  // pinned are folders that keepFile took the permission to write from.
+  // pinned are the folders whose mode keepFile changed.
   private readonly pinned: string[] = [];
 
   // keepFile makes a file of the project that nothing can remove: its folder
-  // has the mode, which does not let it be written, until dispose has failed to
-  // remove it. A scenario uses it to see the failure of the cleanup.
+  // gets mode until dispose has failed to remove it. The default, 0o555, stops
+  // writes; 0o000 also stops a listing. A scenario uses it to see the failure
+  // of the cleanup.
   async keepFile(path: string, mode = 0o555): Promise<void> {
     const file = join(this.dir, path);
     const folder = dirname(file);
@@ -1059,10 +1059,9 @@ export class Project {
   }
 }
 
-// remaining returns path and all that is below it. A removal that failed can
-// still be at work on other folders, so a folder that goes away during the walk
-// is not there, and the walk goes on. A folder that cannot be listed stays in
-// the result.
+// remaining returns path and all that is below it. A failed removal can still
+// delete other folders, so a path that goes away during the walk is left out.
+// A folder that cannot be listed is in the result.
 async function remaining(path: string): Promise<string[]> {
   let entries: Dirent[];
   try {
