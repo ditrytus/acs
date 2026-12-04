@@ -211,3 +211,32 @@ Feature: the new dashboard opens a task's detail beside the list
     And the new dashboard is open
     When the human chooses "Open in Finder" from the menu of the row of "First"
     Then the page says that the folder does not exist, with its path
+
+  Scenario: a table in a task body renders as a table
+    Given a task "First" whose body has a table of two columns and two rows
+    And the new dashboard is open
+    When the human opens the detail of "First"
+    Then the body shows a table with two columns and two rows
+
+  Scenario: a wide table scrolls inside its box
+    Given a task "First" whose body has a table wider than the detail panel
+    And the new dashboard is open
+    When the human opens the detail of "First"
+    Then the detail panel does not scroll sideways, and the table does
+
+  Scenario: a table in a note renders as a table
+    Given a task "First" with a note that has a table
+    When the human opens the detail of "First" on its Notes tab
+    Then the note shows a table
+
+  Scenario: raw HTML in a body is still shown as text
+    Given a task "First" whose body has a script tag
+    And the new dashboard is open
+    When the human opens the detail of "First"
+    Then the body shows the tag as text, and no script of the body runs
+
+  Scenario: a task id in a body is still a link
+    Given tasks "First" and "Second", and the body of "First" names the id of "Second"
+    And the new dashboard is open
+    When the human opens the detail of "First"
+    Then the id of "Second" in the body is a link to "Second"
