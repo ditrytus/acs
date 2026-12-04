@@ -41,6 +41,7 @@ const (
 	TypeSessionClosed           = "session.closed"
 	TypeSessionUnwatched        = "session.unwatched"
 	TypeSessionPromptAcked      = "session.prompt-acked"
+	TypeSessionCommandRefused   = "session.command-refused"
 	TypeProjectAdopted          = "project.adopted"
 )
 
@@ -397,6 +398,16 @@ func (w SessionWaiting) Text() string {
 // wait, checked at render time, clears it.
 type SessionUnwatched struct {
 	SessionID string `json:"session_id,omitempty"`
+}
+
+// SessionCommandRefused is the data of a session.command-refused event:
+// [Hook] refused a shell command of the session before it ran, because the
+// entry Name of forbidden_commands matched it. Command is the text of the
+// command, at most [refusedCommandMax] characters.
+type SessionCommandRefused struct {
+	SessionID string `json:"session_id,omitempty"`
+	Name      string `json:"name"`
+	Command   string `json:"command"`
 }
 
 // SessionSpawned is the data of a session.spawned event: [Project.Spawn]
@@ -1381,6 +1392,19 @@ func (s *State) apply(e eventlog.Event) error {
 		}
 		t.WaitingSince, t.WaitingAgent, t.WaitingMessage = e.Time, e.Actor, d.Text()
 		t.WaitingWords, t.WaitingSession = d.Waits(), e.ActorSession
+		t.Events = append(t.Events, e)
+	case TypeSessionCommandRefused:
+		if e.Subject == "" {
+			break
+		}
+		var d SessionCommandRefused
+		if err := e.DecodeData(&d); err != nil {
+			return err
+		}
+		t, err := s.Task(e.Subject)
+		if err != nil {
+			return err
+		}
 		t.Events = append(t.Events, e)
 	}
 	// Every event goes to hookFold.apply: an event of a session ends that

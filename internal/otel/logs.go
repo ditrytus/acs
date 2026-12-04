@@ -99,7 +99,7 @@ func (t *taskTrace) spanBefore(e eventlog.Event) ([8]byte, bool) {
 		if t.interrupt != nil {
 			return t.interrupt.id, true
 		}
-	case board.TypeSessionEnded, board.TypeSessionStopped, board.TypeSessionPromptQueued, board.TypeSessionWaiting:
+	case board.TypeSessionEnded, board.TypeSessionStopped, board.TypeSessionPromptQueued, board.TypeSessionWaiting, board.TypeSessionCommandRefused:
 		var d struct {
 			SessionID string `json:"session_id"`
 		}

@@ -432,6 +432,7 @@ and `acs.event.seq`:
 | `task.assumption-withdrawn` | `acs.assumption` (the sequence number), `acs.note` |
 | `task.linked` | `acs.link.kind`, `acs.link.url` |
 | `session.prompt-acked` | `acs.agent` |
+| `session.command-refused` | none |
 | `task.labeled`, `task.edited` | none |
 
 A link carries `acs.link` (`blocks` for the blockers, `stacked-on`, or

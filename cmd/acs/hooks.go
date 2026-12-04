@@ -145,6 +145,11 @@ func runHooks(dir string, args []string) error {
 		return err
 	}
 	printHookStates(hooksDir, root, states)
+	if sub == "install" {
+		if _, err := h.RefuseToolCall(""); errors.Is(err, harness.ErrToolRefusalNotSupported) {
+			fmt.Printf("%s cannot refuse a tool call: forbidden_commands has no effect on its sessions\n", h.Name())
+		}
+	}
 	return nil
 }
 

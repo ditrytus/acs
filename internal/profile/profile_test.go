@@ -798,3 +798,7 @@ func TestStaleAfterParsesAndDefaults(t *testing.T) {
 		t.Errorf("stale_after: 90m: got %s", got)
 	}
 }
+
+func (stubHarness) RefuseToolCall(string) ([]byte, error) {
+	return nil, harness.ErrToolRefusalNotSupported
+}

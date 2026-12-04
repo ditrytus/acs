@@ -9,3 +9,20 @@ description: The built-in root that every profile extends by default.
 
 agents:
   coordinator: {scope: project}
+
+# The shell commands that no agent session runs. A project removes an entry
+# with `NAME: null`, or changes it by its name. A pattern matches one command
+# of the shell text, not the raw text.
+forbidden_commands:
+  pkill:
+    pattern: '^pkill( |$)'
+    message: "acs refused this command: it ends processes by name or pattern, which has ended the human's own processes before. End only what you started: record each process id when you start it, check its command line with `ps -o command= -p ID`, and kill that id."
+  killall:
+    pattern: '^killall( |$)'
+    message: "acs refused this command: it ends processes by name or pattern, which has ended the human's own processes before. End only what you started: record each process id when you start it, check its command line with `ps -o command= -p ID`, and kill that id."
+  kill-searched:
+    pattern: '^xargs kill( |$)|^kill .*(\$|<)\((.*; )?(pgrep|ps|lsof)[ )]'
+    message: "acs refused this command: it ends processes by name or pattern, which has ended the human's own processes before. End only what you started: record each process id when you start it, check its command line with `ps -o command= -p ID`, and kill that id."
+  kill-everything:
+    pattern: '^kill( +[^- ]\S*)* +0( |$)|^kill( +[^- ]\S*)+ +-[0-9]+( |$)|^kill +(--|-[sn] +\S+|-([0-9A-Za-mo-rt-z]|[0-9A-Za-z]{2,}))( +\S+)*? +(0|-[0-9]+)( |$)'
+    message: "acs refused this command: it ends processes by name or pattern, which has ended the human's own processes before. End only what you started: record each process id when you start it, check its command line with `ps -o command= -p ID`, and kill that id."

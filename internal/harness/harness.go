@@ -112,6 +112,8 @@ func HookKinds() []HookKind {
 // for the tool that the session starts, used or asks about. ToolUseID is set
 // only for [HookToolStart], [HookToolUse] and [HookToolFailure], as the
 // harness's own ID of that call; a harness with no such ID leaves it empty.
+// Command is set only for [HookToolStart], and only when the tool is a shell:
+// the text of the command that it is about to run.
 // WaitKind is set only for [HookPermissionRequest]: an empty WaitKind tells
 // the engine to record nothing. WaitMessage is set only for [HookWaiting],
 // and only when the harness's own notification means that the session needs
@@ -130,6 +132,7 @@ type HookData struct {
 	TurnID      string
 	ToolName    string
 	ToolUseID   string
+	Command     string
 	WaitMessage string
 	WaitKind    WaitKind
 	StartReason StartReason
@@ -265,6 +268,13 @@ type Harness interface {
 	// [ErrStopRefusalNotSupported] for a harness that has no way to refuse
 	// a stop at all.
 	RefuseStop(stdin []byte, reason string) (output []byte, continuation bool, err error)
+
+	// RefuseToolCall returns the bytes that the hook of a [HookToolStart]
+	// must write to its own standard output to stop the tool call before it
+	// runs, with reason as the text that the agent reads. It returns
+	// [ErrToolRefusalNotSupported] for a harness that has no way to refuse a
+	// tool call.
+	RefuseToolCall(reason string) (output []byte, err error)
 }
 
 // A Process is one process in the chain above a hook: its ID, and its
@@ -279,6 +289,10 @@ type Process struct {
 // [Harness.RefuseStop] treats a stop it cannot refuse the same way it
 // treats a continuation: the turn is left to end.
 var ErrStopRefusalNotSupported = errors.New("this harness cannot refuse a stop")
+
+// ErrToolRefusalNotSupported means that a harness has no way to stop a tool
+// call before it runs. The engine then lets the call run.
+var ErrToolRefusalNotSupported = errors.New("this harness cannot refuse a tool call")
 
 // ErrResumeNotSupported means that a harness has no way to continue a
 // session it did not itself just start. The caller of [Harness.Resume]

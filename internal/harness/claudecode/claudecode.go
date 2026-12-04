@@ -363,8 +363,11 @@ type claudeHookInput struct {
 	ToolName             string `json:"tool_name"`
 	ToolUseID            string `json:"tool_use_id"`
 	PromptID             string `json:"prompt_id"`
-	Error                string `json:"error"`
-	ErrorDetails         string `json:"error_details"`
+	ToolInput            struct {
+		Command any `json:"command"`
+	} `json:"tool_input"`
+	Error        string `json:"error"`
+	ErrorDetails string `json:"error_details"`
 }
 
 // startReasons maps Claude Code's own SessionStart source values to
@@ -407,6 +410,10 @@ var dialogWaitKinds = map[string]harness.WaitKind{
 	"AskUserQuestion": harness.WaitQuestion,
 }
 
+// shellTools names the tools of Claude Code that run the command field of
+// their input in a shell.
+var shellTools = map[string]bool{"Bash": true, "Monitor": true}
+
 // ParseHook decodes the JSON that Claude Code's SessionStart, UserPromptSubmit,
 // PreToolUse, PostToolUse, PostToolUseFailure, Stop, StopFailure, SessionEnd,
 // Notification or PermissionRequest hook gives on standard input.
@@ -428,7 +435,8 @@ var dialogWaitKinds = map[string]harness.WaitKind{
 //
 // For [harness.HookToolStart], [harness.HookToolUse] and
 // [harness.HookToolFailure], ToolName and ToolUseID are the hook input's own
-// tool_name and tool_use_id fields.
+// tool_name and tool_use_id fields. For [harness.HookToolStart] of a tool in
+// [shellTools], Command is the command field of tool_input.
 //
 // For [harness.HookPermissionRequest], ToolName is the same field, and
 // WaitKind is [harness.WaitPlan] for ExitPlanMode, [harness.WaitQuestion] for
@@ -462,6 +470,9 @@ func (claudeCode) ParseHook(kind harness.HookKind, stdin []byte) (harness.HookDa
 		data.TurnID = in.PromptID
 	case harness.HookToolStart, harness.HookToolUse, harness.HookToolFailure:
 		data.ToolName, data.ToolUseID = in.ToolName, in.ToolUseID
+		if kind == harness.HookToolStart && shellTools[in.ToolName] {
+			data.Command, _ = in.ToolInput.Command.(string)
+		}
 	case harness.HookPermissionRequest:
 		data.ToolName = in.ToolName
 		if in.ToolName != "" {
@@ -520,6 +531,26 @@ func (claudeCode) RefuseStop(stdin []byte, reason string) ([]byte, bool, error) 
 		return nil, false, err
 	}
 	return output, in.StopHookActive, nil
+}
+
+// toolDecision is the JSON that a PreToolUse hook writes to decide a tool
+// call, in the form of Claude Code's hooks reference.
+type toolDecision struct {
+	HookSpecificOutput struct {
+		HookEventName            string `json:"hookEventName"`
+		PermissionDecision       string `json:"permissionDecision"`
+		PermissionDecisionReason string `json:"permissionDecisionReason"`
+	} `json:"hookSpecificOutput"`
+}
+
+// RefuseToolCall returns the JSON that denies the call of a PreToolUse hook.
+// Claude Code gives reason to the agent.
+func (claudeCode) RefuseToolCall(reason string) ([]byte, error) {
+	var d toolDecision
+	d.HookSpecificOutput.HookEventName = hookDirs[harness.HookToolStart]
+	d.HookSpecificOutput.PermissionDecision = "deny"
+	d.HookSpecificOutput.PermissionDecisionReason = reason
+	return json.Marshal(d)
 }
 
 // transcriptEntry is one line of a Claude Code transcript file: a JSONL

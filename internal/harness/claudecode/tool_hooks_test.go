@@ -22,3 +22,21 @@ func TestToolHooksNameTheToolAndItsEvent(t *testing.T) {
 		}
 	}
 }
+
+func TestToolStartCarriesTheCommandOfAShell(t *testing.T) {
+	h := claudeCode{}
+	for tool, want := range map[string]string{"Bash": "pkill x", "Monitor": "pkill x", "Write": ""} {
+		data, err := h.ParseHook(harness.HookToolStart, []byte(`{"tool_name":"`+tool+`","tool_input":{"command":"pkill x"}}`))
+		if err != nil || data.Command != want {
+			t.Errorf("ParseHook of %s: command = %q, %v, want %q", tool, data.Command, err, want)
+		}
+	}
+}
+
+func TestRefuseToolCallDeniesThePreToolUse(t *testing.T) {
+	out, err := claudeCode{}.RefuseToolCall("no")
+	want := `{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"no"}}`
+	if err != nil || string(out) != want {
+		t.Errorf("RefuseToolCall = %s, %v, want %s", out, err, want)
+	}
+}

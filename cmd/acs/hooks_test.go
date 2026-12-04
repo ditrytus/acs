@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/ditrytus/acs/internal/board"
+	"github.com/ditrytus/acs/internal/harness"
 )
 
 // clearHookEnv sets every variable that a hook invocation reads to "", so a
@@ -299,5 +300,34 @@ func TestRunHookLogsFailuresToTheHookLog(t *testing.T) {
 	}
 	if !strings.Contains(string(data), "not-an-event") {
 		t.Errorf("hook.log = %q, want it to mention the event", data)
+	}
+}
+
+// It changes the default harness of the process, so it does not run in
+// parallel.
+func TestHooksInstallSaysThatAHarnessCannotRefuseAToolCall(t *testing.T) {
+	t.Setenv("ACS_BOARD", "")
+	prev := harness.DefaultName()
+	const note = "no-compact-harness cannot refuse a tool call"
+	install := func() string {
+		out, err := captureStdout(t, func() error { return runHooks("", []string{"install", "--dir", t.TempDir()}) })
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	if out := install(); strings.Contains(out, "cannot refuse a tool call") {
+		t.Errorf("claude-code can refuse a tool call, got:\n%s", out)
+	}
+	harness.SetDefault("no-compact-harness", noCompactHarness{})
+	defer func() {
+		h, err := harness.Get(prev)
+		if err != nil {
+			t.Fatal(err)
+		}
+		harness.SetDefault(prev, h)
+	}()
+	if out := install(); !strings.Contains(out, note) {
+		t.Errorf("install output lacks %q:\n%s", note, out)
 	}
 }

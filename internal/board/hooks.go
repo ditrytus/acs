@@ -20,6 +20,10 @@ const HookLockTimeout = 5 * time.Second
 // that a session.stopped event keeps.
 const hookMessageTailMax = 500
 
+// refusedCommandMax is the most characters of a command that a
+// session.command-refused event keeps.
+const refusedCommandMax = 2000
+
 // recommendedWaitPoll is the --poll value that [Project.armWaitReason]
 // suggests, as the flag itself spells it: --poll parses "60s" as a
 // duration, but (60*time.Second).String() would print "1m0s" instead.
@@ -36,10 +40,12 @@ const maxConsecutiveRefusals = 10
 // the harness, asks it to parse stdin for kind, and appends the ACS event
 // that kind maps to. output is the bytes, if any, that the caller must write
 // to its own standard output: nil in every case except a watching session's
-// Stop hook that gets refused ([Project.stopGuard]), and a SessionStart hook
+// Stop hook that gets refused ([Project.stopGuard]), a SessionStart hook
 // that continues a conversation the session already had
-// ([Project.recordSessionStart]) — the only two cases the caller must
-// otherwise never print anything for.
+// ([Project.recordSessionStart]), and a tool start whose shell command the
+// profile forbids ([profile.Profile.Forbidding]); for any other hook the
+// caller must print nothing. output can hold such a refusal also when err is
+// not nil, and the caller must then write it.
 //
 // With ACS_BOARD and ACS_AGENT both set, the event's actor is ACS_AGENT and
 // its session the harness's own session ID, exactly as always; ACS_TASK is
@@ -105,7 +111,20 @@ func Hook(getenv func(string) string, kind harness.HookKind, stdin []byte) ([]by
 // in a nested harness run ([Project.nestedRun]). With ACS_DEBUG set in
 // getenv, a nested run prints one line to stderr.
 func (p *Project) dispatchHook(h harness.Harness, getenv func(string) string, kind harness.HookKind, a Actor, task string, data harness.HookData, stdin []byte, envPresent bool) ([]byte, error) {
-	if own, outer, nested := p.nestedRun(a.Name); nested {
+	own, outer, nested := p.nestedRun(a.Name)
+	if kind == harness.HookToolStart {
+		if name, rule, ok := p.Profile.Forbidding(data.Command); ok {
+			output, err := h.RefuseToolCall(rule.Message)
+			switch {
+			case errors.Is(err, harness.ErrToolRefusalNotSupported):
+			case err != nil || nested:
+				return output, err
+			default:
+				return output, p.refuseCommand(a, task, name, data)
+			}
+		}
+	}
+	if nested {
 		if getenv("ACS_DEBUG") != "" {
 			fmt.Fprintf(os.Stderr, "nested harness run (pid %d under %d): not recorded\n", own, outer)
 		}
@@ -125,6 +144,34 @@ func (p *Project) dispatchHook(h harness.Harness, getenv func(string) string, ki
 		return nil, p.RecordToolUse(a, task, data.ToolName, data.ToolUseID)
 	}
 	return nil, p.RecordHook(a, task, kind, data)
+}
+
+// refuseCommand records that the entry name of forbidden_commands refused the
+// command of data. Like [Project.RecordHook], it records nothing for a task
+// that does not exist.
+func (p *Project) refuseCommand(a Actor, task, name string, data harness.HookData) error {
+	timeout := p.hookLockTimeout
+	if timeout <= 0 {
+		timeout = HookLockTimeout
+	}
+	_, err := p.transactTimeout(timeout, func(s *State) ([]eventlog.Event, error) {
+		if task != "" {
+			if _, err := s.Task(task); err != nil {
+				return nil, nil
+			}
+		}
+		command := []rune(data.Command)
+		e, err := p.event(a, TypeSessionCommandRefused, task, SessionCommandRefused{
+			SessionID: data.SessionID,
+			Name:      name,
+			Command:   string(command[:min(len(command), refusedCommandMax)]),
+		})
+		if err != nil {
+			return nil, err
+		}
+		return []eventlog.Event{e}, nil
+	})
+	return p.explain(err)
 }
 
 // recordSessionEnd handles a SessionEnd hook: it records the ordinary

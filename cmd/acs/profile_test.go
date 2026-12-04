@@ -264,3 +264,7 @@ func TestProfileUnknownSubCommand(t *testing.T) {
 		t.Errorf("err = %v, want it to name the unknown sub-command", err)
 	}
 }
+
+func (noCompactHarness) RefuseToolCall(string) ([]byte, error) {
+	return nil, harness.ErrToolRefusalNotSupported
+}

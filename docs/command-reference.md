@@ -1323,13 +1323,16 @@ session that already waits (see
 [Sessions waiting for input](agents.md#sessions-waiting-for-input)). The
 other three events, `tool-start`, `tool-use` and `tool-failure`, record no
 event in the log: they write the session's heartbeat file (see
-[Hooks](agents.md#hooks)). `acs hook` prints no stale-prompt notice and no
-version notice.
+[Hooks](agents.md#hooks)). A `tool-start` of a shell command that
+`forbidden_commands` matches does not write the heartbeat: it records
+`session.command-refused` and prints the refusal (see
+[Refused commands](agents.md#refused-commands)). `acs hook` prints no
+stale-prompt notice and no version notice.
 
 Meant to run from a hook dispatcher's drop-in, never by hand: it always
 exits 0, so that a hook never stops or slows the session that calls it,
-and prints nothing in almost every case. The two exceptions: a watching
-session's refused stop, and a `session-start` for a session that
+and prints nothing in almost every case. The three exceptions: a watching
+session's refused stop, a refused shell command, and a `session-start` for a session that
 continues a conversation it already had (a resume, a compaction or a
 clear), which prints what changed in its prompt since, and its wait
 status if it watches. See [Hooks](agents.md#hooks) and
@@ -1346,7 +1349,9 @@ acs hooks uninstall [--dir DIR]
 Installs, inspects, or removes the harness's hook drop-ins in `DIR` (the
 harness's own drop-in directory, by default). With a project root, also
 links each executable in the project's own `hooks/` directory next to
-them. `status` reports `outdated` for a drop-in an earlier version of acs
+them. `install` says so when the harness cannot refuse a tool call, so that
+[`forbidden_commands`](profile-reference.md#forbidden-commands) has no
+effect. `status` reports `outdated` for a drop-in an earlier version of acs
 installed. `install` rewrites an `outdated` drop-in the same way it
 writes a missing one.
 
