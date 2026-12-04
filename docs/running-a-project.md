@@ -360,10 +360,10 @@ commands "Needs you" already wrote out:
    endpoint is set. For each task, it brings back only the session of the
    agent type that owns the task now. A different session of the task comes
    back when the task moves to its agent type. `acs up --all` brings back
-   every session that acs did not close. A session whose
-   process died is resumed in a new window at the same place, with the
-   same conversation. A session that has work now gets a message; an idle
-   one gets none. A session that runs is left alone, so a second `acs up`
+   every session that acs did not close. A session that comes back and
+   whose process died is resumed in a new window at the same place, with
+   the same conversation. Such a session gets a message when it has work
+   now; an idle one gets none. A session that runs is left alone, so a second `acs up`
    changes nothing. See [After a restart of
    cmux](troubleshooting.md#after-a-restart-of-cmux) and [`acs
    up`](command-reference.md#acs-up).

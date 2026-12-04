@@ -204,8 +204,8 @@ func sessionActivitySuffix(p *board.Project, views []board.SessionView, sess boa
 }
 
 // sessionGoneSuffix returns ", its process is gone" for the session that
-// sess records when views says that it is gone, or "". A closed session gets
-// "": with the Terminal backend it has the same ref as the session spawned after it.
+// sess records when views says that it is gone, or "". A closed session
+// gets "": with the Terminal backend it has the same ref as the session spawned after it.
 func sessionGoneSuffix(views []board.SessionView, sess board.Session) string {
 	for _, v := range views {
 		if v.Agent == sess.Agent && v.Backend == sess.Backend && v.Ref == sess.Ref && v.Gone() && !sess.Closed {

@@ -36,8 +36,8 @@ project's own sessions and, for each task, the session of the agent type
 that owns the task now. Each gets one window, and acs first closes the
 shell windows that carry the session's title. The other sessions stay out
 until their task moves to them; `acs up --all` resumes them too. `acs up`
-starts the dashboard too. A session that cmux resumed itself is left alone, and a second `acs up`
-changes nothing. To bring back one session only, run `acs start TYPE` for
+starts the dashboard too. A session that cmux resumed itself is left
+alone, and a second `acs up` changes nothing. To bring back one session only, run `acs start TYPE` for
 a project agent type, or `acs spawn ID` for a task.
 
 ## A session that acs calls alive, over an empty window

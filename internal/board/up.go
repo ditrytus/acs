@@ -117,9 +117,10 @@ type upMember struct {
 }
 
 // Up brings back the sessions of the project that acs did not close and that
-// are needed now, and the dashboard, in one pass. It applies the decision of [decideSession] to
-// each member, under the same spawn lock as [Project.Start] and
-// [Project.Spawn]:
+// are needed now, and the dashboard, in one pass. It applies the decision of
+// [decideSession] to each member, under the same spawn lock as
+// [Project.Start] and [Project.Spawn]. For each member that it does not leave
+// out:
 //
 //   - A session that runs is left alone. It is woken, with the pointer of a
 //     resumed session, when it has work now and has started no turn since it
@@ -132,8 +133,10 @@ type upMember struct {
 //
 // A dead session of a task is left out when its agent type does not own the
 // status of the task ([Project.upOwner]) and opts.All is false. Up records
-// that such a session ended, so that no view shows it as alive. The next move
-// that needs it resumes it.
+// that such a session ended, so that no view shows it as alive. A session
+// that never sent a start event has no end to record; it stays as it was.
+// The next move that needs a session that was left out resumes it when the
+// log holds its harness session ID, and starts a fresh one when it does not.
 //
 // The set is the coordinator, always; every other project-scope agent type
 // whose last session acs did not close; and, for every task that is not in a

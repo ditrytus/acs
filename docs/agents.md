@@ -142,9 +142,10 @@ that was renamed shows its new title. A tab runs `cd <directory> && sh
 A workspace in the old shape, one workspace for each session with the
 title `ID agent` or `PROJECT agent`, counts as the place of that session.
 acs does not convert it at once. While the session is alive, `acs up` and
-`acs spawn` leave the workspace alone. When the session is dead, they
-close the workspace and open the session again as a tab, in the new
-shape.
+`acs spawn` leave the workspace alone. When the session is dead and one
+of these commands brings it back, the command closes the workspace and
+opens the session again as a tab, in the new shape. `acs up` does not
+bring back [every dead session](command-reference.md#acs-up).
 
 ## Spawning a session
 
