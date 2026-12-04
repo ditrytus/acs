@@ -214,7 +214,7 @@ func callerEnviron() []string {
 	env := make([]string, 0, len(base))
 	for _, kv := range base {
 		name, _, _ := strings.Cut(kv, "=")
-		if name == "ACS_AFTER" || name == "ACS_AFTER_REMAINING" || name == "ACS_STATUS" || name == "ACS_STATUS_SINCE" || strings.HasPrefix(name, "ACS_STACKED_") ||
+		if name == checkWaitFileEnv || name == "ACS_AFTER" || name == "ACS_AFTER_REMAINING" || name == "ACS_STATUS" || name == "ACS_STATUS_SINCE" || strings.HasPrefix(name, "ACS_STACKED_") ||
 			strings.HasPrefix(name, acsLinkPrefix) || strings.HasPrefix(name, acsLabelPrefix) || strings.HasPrefix(name, acsSettingPrefix) {
 			continue
 		}

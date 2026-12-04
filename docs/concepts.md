@@ -161,7 +161,18 @@ whose `restrict` admits the caller. A transition with `on:` never fires
 this way, however its `restrict` reads: only `acs poll` can do that move,
 when the trigger's probe finds it correct.
 
-A `check` validator's shell command, and the command of a `repo-check` validator, gets a 10-minute time limit, and its
+A `check` validator's shell command, and the command of a `repo-check` validator, gets a 10-minute time limit. When the
+limit ends, `acs` stops the command and all its processes, and the check fails.
+
+The limit does not count the time that the command waits for its turn to run, for example in a queue.
+`ACS_CHECK_WAIT_FILE` names a file for this. The command writes into the file the total number of seconds that it
+waited until now, as one number such as `42` or `42.5`, and writes it again while it waits. Replace the file in one step
+(write a second file, then rename it), so that `acs` never reads a part of the number. A file that is not there, is
+empty, or does not hold a number of zero or more counts as no wait, and does not fail the check. A command that reports
+more than 2 hours is stopped, and the refusal says that it waited too long for its turn. Each command gets a path of
+its own. A probe and an action get no such file.
+
+The command also gets its
 own environment: `ACS_TASK`, `ACS_BOARD`, `ACS_STATUS`,
 `ACS_STATUS_SINCE`, one `ACS_LINK_<KIND>` per link the task carries, and
 one `ACS_LABEL_<NAME>` per label it carries, and one `ACS_SETTING_<NAME>` per [setting](profile-reference.md#settings) that the project supplies. It also gets the stack

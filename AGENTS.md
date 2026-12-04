@@ -5,6 +5,7 @@ This repository is `acs`, the CLI of the Agent Coordination System. Read `README
 ## Checks
 
 - `make check` must be successful before a hand-over. It formats the code, vets it, lints it with golangci-lint, and runs the tests once with no `CLAUDECODE` set and once with it set.
+- One heavy target runs at a time on a machine: `check`, `test`, `test-unit`, `test-e2e` and `test-claude-code` wait for their turn in a queue (`scripts/checkqueue`), also in the pre-push hook. A command that waits says how many are ahead. Let it wait: do not stop it, do not start a second one, and do not look at the load first. The wait can be longer than the time limit of your shell tool, so run `make check`, `git push` and `acs move` in the background. `make check-queue` shows the queue.
 - Run `make hooks` once in each clone. The pre-push hook then runs `make lint test-unit` on every push, in every worktree of the clone. The whole check, `make check`, runs at the hand-over. Never push with `--no-verify`.
 - A test sets its own actor with `t.Setenv`; a package's `TestMain` clears the shell's, so no test's outcome depends on the shell it runs in.
 - For a change to locks, the log or checkpoints, also run `go test -race -count=1 ./...`.
