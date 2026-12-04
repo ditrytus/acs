@@ -19,3 +19,13 @@ Feature: what the end-to-end suite runs
     Given a path on which git is only in a folder with a cmux
     When a fixture takes its path from it
     Then the fixture fails and says that it cannot keep the real cmux away
+
+  Scenario: the workflow runs everything that the full check runs
+    Given the workflow file of the repository and its Makefile
+    When the test targets of the full check are compared with the jobs of the workflow
+    Then every test target is run by a job
+
+  Scenario: the workflow asks for no secret
+    Given the workflow file of the repository
+    When its jobs are read
+    Then no job reads a secret, and no job runs for a pull request with the rights of the target
