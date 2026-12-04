@@ -6,8 +6,8 @@ const ROCKET = '🚀';
 // A word of the keywords of one emoji, and not of its name.
 const KEYWORD = { word: 'gesundheit', emoji: '🤧' };
 
-// openWithOnlyViews opens the page with "Needs you", first and second, so that
-// the key 2 is the key of the view at the second place.
+// openWithOnlyViews opens the page with only "Needs you" and the views first and
+// second, in this order, so that the key 2 is the key of the view first.
 async function openWithOnlyViews(world: World, first: string, second: string): Promise<void> {
   await openWithSavedViews(world, first, second);
   await world.next.removeView('All tasks');

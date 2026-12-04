@@ -1,7 +1,7 @@
 // The picker of the emoji of a view: every emoji in headed groups, with a field
 // that narrows them. It is a popover, so the browser closes it on Escape and on
-// a click outside it. It draws itself apart from the page, which draws each
-// second.
+// a click outside it. It has its own render root, so the redraw of the page each
+// second does not touch it.
 import { h, render } from "preact";
 import { useMemo, useState } from "preact/hooks";
 import htm from "htm";
