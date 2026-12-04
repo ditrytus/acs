@@ -79,6 +79,13 @@ Feature: the detail of the new dashboard has a Map tab with what the task waits 
     When the human presses the chip "1 waits for it" on the row of "Base"
     Then the detail of "Base" is open on the tab "Map"
 
+  Scenario: a second row chip opens the Map tab while a detail is open
+    Given a task "Base", a task "Middle" that waits for "Base" and a task "Top" that waits for "Middle"
+    And the new dashboard is open, ordered by dependencies, with the marks
+    When the human presses the chip "1 waits for it" on the row of "Base"
+    And the human presses the chip "1 waits for it" on the row of "Middle"
+    Then the detail of "Middle" is open on the tab "Map"
+
   Scenario: a blocker that is done is dimmed
     Given a done task "Base" and a task "Next" that waits for "Base"
     And the detail of "Next" is open on the new dashboard, on the tab "Map"
