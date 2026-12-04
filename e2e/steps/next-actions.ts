@@ -1,6 +1,7 @@
 import { expect } from '@playwright/test';
 import { Given, When, Then, createTaskIn, idOf } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
+import { checkOutcome } from './check.ts';
 
 // The fixture's send-back goes from review back to in-development, and the
 // server makes a note mandatory for every move backward, so there is nothing
@@ -343,4 +344,72 @@ Then('no other box opens', async ({ world }) => {
 
 Then('the page asked the server to show the developer\'s window of {string}', async ({ world }, title: string) => {
   await world.next.expectFocusAsked({ task: idOf(world, title), agent: 'developer' });
+});
+
+const REVIEW_LINE = 'human-review:      {category: active, owner: human}';
+const NEW_LINE = 'new:               {category: todo,   owner: coordinator}';
+
+Given('a profile whose status human-review lists the shortcuts {string} and {string}', async ({ world }, first: string, second: string) => {
+  await world.project.addReviewMoves();
+  await world.project.listShortcuts(REVIEW_LINE, [first, second]);
+});
+
+Given('a profile whose status new lists no shortcuts', async ({ world }) => {
+  await world.project.listShortcuts(NEW_LINE, []);
+});
+
+Given('a profile whose statuses carry no list of shortcuts', async ({ world }) => {
+  await world.project.addReviewMoves();
+});
+
+Given('a profile whose status new lists the shortcut {string}', async ({ world }, name: string) => {
+  await world.project.listShortcuts(NEW_LINE, [name]);
+});
+
+Given('a library profile whose status human-review lists the shortcut {string}', async ({ world }, name: string) => {
+  await world.project.addReviewMoves();
+  await world.project.listShortcuts(REVIEW_LINE, [name]);
+  await world.project.moveProfileToLibrary();
+});
+
+Given('a project profile whose status human-review lists the shortcut {string}', async ({ world }, name: string) => {
+  await world.project.addToProfile(`workflows:\n  delivery:\n    statuses:\n      human-review: {shortcuts: [${name}]}\n`);
+});
+
+When('the human puts the pointer on the row of {string} on the new dashboard', async ({ world }, title: string) => {
+  world.current = idOf(world, title);
+  await world.next.open(await world.dashboardUrl());
+  await world.next.waitForBoard();
+  await world.next.pointAt(world.current);
+});
+
+Then('the row offers {string} then {string}, and no other move', async ({ world }, first: string, second: string) => {
+  await world.next.expectRowMoves(world.current, [first, second]);
+});
+
+Then('the menu lists the moves {string}, {string} and {string} in that order', async ({ world }, first: string, second: string, third: string) => {
+  await world.next.expectMenuMoves([first, second, third]);
+});
+
+Then('the row offers no move', async ({ world }) => {
+  await world.next.expectRowMoves(world.current, []);
+});
+
+Then('the menu of the row lists every move of {string}', async ({ world }, title: string) => {
+  await world.next.openMenu(idOf(world, title));
+  await world.next.expectMenuMoves(await humanMoves(world, idOf(world, title)));
+});
+
+Then('the row offers the moves that it offers today', async ({ world }) => {
+  await world.next.expectRowMoves(world.current, ['human-sends-back', 'accept']);
+});
+
+Then('the row offers {string} only', async ({ world }, name: string) => {
+  await world.next.expectRowMoves(world.current, [name]);
+});
+
+Then('the check fails and names the status new and the shortcut {string}', async ({ world }, name: string) => {
+  const { code, stdout, stderr } = checkOutcome(world);
+  expect(code).not.toBe(0);
+  expect(stdout + stderr).toContain(`workflows.delivery: statuses.new: shortcuts: "${name}"`);
 });

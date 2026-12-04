@@ -359,6 +359,16 @@ export class Project {
     await writeFile(file, text.replace(from, to));
   }
 
+  // moveProfileToLibrary moves the fixture's profile to the folder lib, with its
+  // scripts, and leaves a project profile that extends it.
+  async moveProfileToLibrary(): Promise<void> {
+    const lib = join(this.dir, 'lib');
+    await mkdir(lib);
+    await rename(join(this.dir, 'profile.yaml'), join(lib, 'profile.yaml'));
+    for (const sub of ['checks', 'triggers', 'agents']) await cp(join(this.dir, sub), join(lib, sub), { recursive: true });
+    await writeFile(join(this.dir, 'profile.yaml'), 'profile: e2e-lib\nextends: lib/profile.yaml\n');
+  }
+
   // addToProfile adds top-level keys to the fixture's profile.yaml.
   async addToProfile(keys: string): Promise<void> {
     await appendFile(join(this.dir, 'profile.yaml'), `\n${keys}`);
@@ -391,6 +401,25 @@ export class Project {
     await this.replaceInProfile(parked, `${parked}\n      human-review:      {category: active, owner: human}`);
     const block = 'block:      {from: in-development, to: blocked, restrict: [coordinator, human]}';
     await this.replaceInProfile(block, `${block}\n      present:    {from: in-development, to: human-review, restrict: human}`);
+  }
+
+  // addReviewMoves gives human-review three moves of the human, in this order:
+  // human-sends-back, accept and human-parks. The accept of review gets another
+  // name, as two moves of a workflow cannot share one.
+  async addReviewMoves(): Promise<void> {
+    await this.addHumanReviewStatus();
+    await this.replaceInProfile('accept:     {from: review', 'approve:    {from: review');
+    const present = 'present:    {from: in-development, to: human-review, restrict: human}';
+    await this.replaceInProfile(
+      present,
+      `${present}\n      human-sends-back: {from: human-review, to: in-development, restrict: human}\n      accept:     {from: human-review, to: done, restrict: human}\n      human-parks: {from: human-review, to: parked, restrict: human}`,
+    );
+  }
+
+  // listShortcuts gives a status of the delivery workflow its shortcuts. line is
+  // the status's line of the profile.
+  async listShortcuts(line: string, names: string[]): Promise<void> {
+    await this.replaceInProfile(line, line.replace(/}$/, `, shortcuts: [${names.join(', ')}]}`));
   }
 
   // validateHandOver makes the hand-over of the delivery workflow validate

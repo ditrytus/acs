@@ -1400,6 +1400,21 @@ export class NextPage extends LivePage {
     await expect(this.actions(taskId)).toBeVisible();
   }
 
+  // expectRowMoves expects the shortcuts of the row to hold these moves, in this
+  // order, and no other move.
+  async expectRowMoves(taskId: string, moves: string[]): Promise<void> {
+    await this.expectActions(taskId);
+    await expect
+      .poll(() => this.actions(taskId).locator('[data-act="move"]').evaluateAll((all) => all.map((m) => m.getAttribute('data-move'))))
+      .toEqual(moves);
+  }
+
+  async expectMenuMoves(moves: string[]): Promise<void> {
+    await expect
+      .poll(() => this.page.locator('.act-menu [data-move]').evaluateAll((all) => all.map((m) => m.getAttribute('data-move'))))
+      .toEqual(moves);
+  }
+
   async expectMoveBox(taskId: string, move: string): Promise<void> {
     await expect(this.box).toHaveAttribute('data-task', taskId);
     await expect(this.box).toHaveAttribute('data-move', move);

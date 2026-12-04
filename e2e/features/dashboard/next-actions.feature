@@ -207,3 +207,36 @@ Feature: the human acts on a task from its row in the new dashboard
     And the human chooses "Copy the id"
     Then the page says that the copy of the id of "First" failed
     And no menu is open
+
+  Scenario: a status lists its shortcuts in order
+    Given a profile whose status human-review lists the shortcuts "accept" and "human-sends-back"
+    And a task "First" in human-review
+    When the human puts the pointer on the row of "First" on the new dashboard
+    Then the row offers "accept" then "human-sends-back", and no other move
+
+  Scenario: the menu lists the listed moves first, in the order of the list
+    Given a profile whose status human-review lists the shortcuts "accept" and "human-sends-back"
+    And a task "First" in human-review
+    And the new dashboard is open
+    When the human opens the menu of the row of "First"
+    Then the menu lists the moves "accept", "human-sends-back" and "human-parks" in that order
+
+  Scenario: an empty list offers no move
+    Given a profile whose status new lists no shortcuts
+    And a task "First" in new
+    When the human puts the pointer on the row of "First" on the new dashboard
+    Then the row offers no move
+    And the menu of the row lists every move of "First"
+
+  Scenario: a status that lists nothing keeps its shortcuts
+    Given a profile whose statuses carry no list of shortcuts
+    And a task "First" in human-review
+    When the human puts the pointer on the row of "First" on the new dashboard
+    Then the row offers the moves that it offers today
+
+  Scenario: a project replaces the library's list
+    Given a library profile whose status human-review lists the shortcut "accept"
+    And a project profile whose status human-review lists the shortcut "human-sends-back"
+    And a task "First" in human-review
+    When the human puts the pointer on the row of "First" on the new dashboard
+    Then the row offers "human-sends-back" only
