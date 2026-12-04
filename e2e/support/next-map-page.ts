@@ -1,4 +1,4 @@
-import { expect, type Locator } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import type { NextDetailPage } from './next-detail-page.ts';
 import type { NextPage } from './next-page.ts';
 
@@ -6,6 +6,7 @@ import type { NextPage } from './next-page.ts';
 // and of the row chip that opens it.
 export class NextMapPage {
   constructor(
+    private readonly page: Page,
     private readonly detail: NextDetailPage,
     private readonly list: NextPage,
   ) {}
@@ -44,5 +45,9 @@ export class NextMapPage {
   async expectDimmed(taskId: string, status: string): Promise<void> {
     await expect(this.card(taskId).locator('.pill')).toHaveText(status);
     await expect.poll(() => this.card(taskId).evaluate((card) => Number(getComputedStyle(card).opacity))).toBeLessThan(1);
+  }
+
+  async expectNoTaskInAddress(): Promise<void> {
+    await expect.poll(() => new URL(this.page.url()).hash).toBe('');
   }
 }

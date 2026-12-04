@@ -17,15 +17,16 @@ export function readAddress(hash) {
 // writeAddress returns the fragment that names task and its tab.
 export const writeAddress = ({ task, tab }) => (task ? `#${new URLSearchParams({ task, tab })}` : "");
 
-// stepsOf returns how far a close of the detail steps back from a history entry
-// with state: back entries to one with no detail, or walk entries to the one
-// that the address opened. With neither, the entry is the one to change.
+// stepsOf returns how many history entries a close of the detail steps back
+// from an entry with state. back counts the entries back to one with no detail.
+// walk counts the entries back to the detail that the address opened. When both
+// are 0, the close changes the current entry.
 export const stepsOf = (state) => ({ back: Number(state?.detail) || 0, walk: Number(state?.walk) || 0 });
 
 // mapOf returns the neighbours of task among tasks: waitsFor, the tasks of its
 // blocked_by in that order, and waiting, the tasks that have it in theirs, by
-// number. Each has the task and more, the number of its own neighbours on the
-// same side.
+// number. Each item has task, and `more`, which is the number of the
+// neighbours of that task on the same side.
 export function mapOf(task, tasks) {
   const byID = new Map(tasks.map((t) => [t.id, t]));
   const blockers = (t) => [...new Set(t.blocked_by)].filter((id) => id !== t.id && byID.has(id)).map((id) => byID.get(id));

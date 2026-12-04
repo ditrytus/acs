@@ -213,8 +213,9 @@ export function createDetail({ region, again }) {
   // writeHistory puts the address of the open detail into the history. The
   // state of an entry that the page made says how far a close steps back, by
   // the rules of [stepsOf], so that Back does not open the detail again. A
-  // detail that the address opened has no such entry, and its close only
-  // changes the address.
+  // detail that the address opened has no entry of its own. Its close steps
+  // back over the steps of a walk, if there are any, and then takes the task
+  // out of the address.
   function writeHistory(wasOpen, step) {
     const url = writeAddress({ task: open, tab }) || location.pathname + location.search;
     const { back, walk: walked } = stepsOf(history.state);

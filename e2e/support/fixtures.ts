@@ -84,7 +84,7 @@ export const test = base.extend<{ world: World; checkQueue: CheckQueue }>({
       nextDetail,
       nextCards: new NextCardsPage(page, nextDetail),
       notesHistory: new NotesHistoryPage(nextDetail),
-      nextMap: new NextMapPage(nextDetail, next),
+      nextMap: new NextMapPage(page, nextDetail, next),
       dashboardUrl: async () => {
         for (const work of queued.splice(0)) await work();
         return (url ??= await project.startDashboard());

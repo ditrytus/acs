@@ -71,3 +71,7 @@ Then('the detail of {string} is open on the tab {string}', async ({ world }, tit
 Then('the card of {string} is dimmed and says that it is {word}', async ({ world }, title: string, status: string) => {
   await world.nextMap.expectDimmed(idOf(world, title), status);
 });
+
+Then('the address names no task', async ({ world }) => {
+  await world.nextMap.expectNoTaskInAddress();
+});

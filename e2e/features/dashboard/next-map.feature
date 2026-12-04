@@ -56,6 +56,17 @@ Feature: the detail of the new dashboard has a Map tab with what the task waits 
     When the human goes back
     Then the browser has left the dashboard
 
+  Scenario: a close after a reload in the middle of a walk keeps the detail closed
+    Given a task "Base", a task "Middle" that waits for "Base" and a task "Top" that waits for "Middle"
+    And the human opened the address of the detail of "Top" directly
+    When the human opens the tab "Map"
+    And the human presses the card of "Middle"
+    And the human presses the card of "Base"
+    And the human reloads the page
+    And the human closes the detail with Escape
+    Then the address names no task
+    And the detail is closed
+
   Scenario: an empty column says so
     Given a task "Alone"
     And the detail of "Alone" is open on the new dashboard, on the tab "Map"

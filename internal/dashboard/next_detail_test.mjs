@@ -77,9 +77,9 @@ assert.deepEqual(map("T-3"), [[["T-2", 1], ["T-1", 0]], []]);
 assert.deepEqual(map("T-4"), [[], []]);
 assert.deepEqual(mapOf(task("T-5", "T-99"), board).waitsFor, []);
 
-// A step along the chain adds a history entry, and a close steps back over all
-// of them: to an entry with no detail, or to the one that the address opened,
-// which then loses its detail.
+// stepsOf reads how far a close steps back: `detail` entries back to the list,
+// or `walk` entries back to the detail that the address opened. The
+// `detail: true` of the earlier page is one step.
 assert.deepEqual(stepsOf(null), { back: 0, walk: 0 });
 assert.deepEqual(stepsOf({ detail: 1 }), { back: 1, walk: 0 });
 assert.deepEqual(stepsOf({ detail: true }), { back: 1, walk: 0 });

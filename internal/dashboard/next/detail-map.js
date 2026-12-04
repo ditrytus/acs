@@ -10,7 +10,8 @@ import { rowView } from "./row.js";
 const html = htm.bind(h);
 
 // Card shows task as a button that walks to it, or without walk as the card of
-// the open task. more says that the chain goes on past the card.
+// the open task. `more` is the line which says that the chain goes on past the
+// card, or "".
 function Card({ task, now, lost, more, walk }) {
   const { pill, session } = rowView(task, now, lost);
   const content = html`<span class="mc-head">

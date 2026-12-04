@@ -407,8 +407,9 @@ function keyed(e) {
 
 // installActions makes the rows of listElement selectable and their actions
 // work. shown returns the tasks that the list draws. detailOfRows.open opens
-// the detail of a task by its id, at the tab that a second argument names. detailOfRows.escape, which Escape calls,
-// closes the detail and says whether one was open.
+// the detail of a task by its id, at the tab that a second argument names.
+// detailOfRows.escape, which Escape calls, closes the detail and says whether
+// one was open.
 export function installActions(listElement, shown, detailOfRows) {
   list = listElement;
   tasks = shown;
