@@ -51,16 +51,17 @@ type inFlight struct {
 	waiting, closed bool
 }
 
-// begin adds a write, unless the process is about to be replaced.
-func (f *inFlight) begin(what string) (*write, bool) {
+// begin adds a write, unless the process is about to be replaced, and reports
+// whether a restart waits.
+func (f *inFlight) begin(what string) (w *write, waiting, ok bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.closed {
-		return nil, false
+		return nil, false, false
 	}
-	w := &write{what: what, started: time.Now(), cut: board.NewCut()}
+	w = &write{what: what, started: time.Now(), cut: board.NewCut()}
 	f.running = append(f.running, w)
-	return w, true
+	return w, f.waiting, true
 }
 
 // end removes w, and reports whether a restart waits.
@@ -209,7 +210,7 @@ func (h *heldResponse) send(w http.ResponseWriter) {
 // human reads the name of a write: what, then the task of the request.
 func (s *Server) tracked(what string, next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		wr, ok := s.writes.begin(what + " " + r.PathValue("id"))
+		wr, waiting, ok := s.writes.begin(what + " " + r.PathValue("id"))
 		if !ok {
 			// The process can be replaced at once, so this answer goes out
 			// whole too.
@@ -217,6 +218,10 @@ func (s *Server) tracked(what string, next http.HandlerFunc) http.HandlerFunc {
 			writeError(held, http.StatusServiceUnavailable, errors.New("the dashboard restarts on a new version; send it again"))
 			held.send(w)
 			return
+		}
+		// The page reads the list of the writes again on each change of it.
+		if waiting {
+			s.hub.broadcast([]byte(refreshFrame))
 		}
 		defer func() {
 			if s.writes.end(wr) {

@@ -208,14 +208,14 @@ func TestRestartWithNoWriteDoesNotWaitAndRefusesLaterWrites(t *testing.T) {
 // grace.
 func TestRestartDoesNotWaitForeverForAWriteThatNoStopReaches(t *testing.T) {
 	f := inFlight{grace: 0}
-	if _, ok := f.begin("the move of R-1"); !ok {
+	if _, _, ok := f.begin("the move of R-1"); !ok {
 		t.Fatal("the write did not begin")
 	}
 
 	if !f.look(time.Nanosecond) {
 		t.Error("a stopped write past its grace still holds the restart")
 	}
-	if _, ok := f.begin("a late write"); ok {
+	if _, _, ok := f.begin("a late write"); ok {
 		t.Error("a write began while the process was about to be replaced")
 	}
 }
@@ -223,7 +223,7 @@ func TestRestartDoesNotWaitForeverForAWriteThatNoStopReaches(t *testing.T) {
 func TestRestartIsNamedOnlyForAMoveThatItEndedOrOutlasted(t *testing.T) {
 	failed := errors.New(`check "false" failed: exit code 1`)
 	f := inFlight{grace: time.Minute}
-	w, _ := f.begin("the move of R-1")
+	w, _, _ := f.begin("the move of R-1")
 	f.look(time.Nanosecond)
 
 	if got := f.refusal(w, time.Nanosecond, failed); got != failed {

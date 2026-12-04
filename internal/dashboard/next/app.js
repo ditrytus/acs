@@ -89,11 +89,19 @@ function TaskList({ items, now, lost, fold }) {
   </ul>`;
 }
 
+// The words about a restart that waits. The header has room for two names; the
+// others are in the tooltip.
+function RestartWaits({ writes }) {
+  const more = writes.length - 2;
+  const names = more > 1 ? `${writes.slice(0, 2).join(", ")} and ${more} more writes` : writes.join(", ");
+  return html`<span class="waits" title=${writes.join(", ")}>A new version is installed. The restart waits for ${names}.</span>`;
+}
+
 // The header's words about the board, and about a new version of the dashboard
 // that waits to restart.
 function State({ freshness, restartWaits, now }) {
   const state = freshness.state();
-  if (state === "live" && restartWaits.length) return `A new version is installed. The restart waits for ${restartWaits.join(", ")}.`;
+  if (state === "live" && restartWaits.length) return html`<${RestartWaits} writes=${restartWaits} />`;
   if (state === "live") return "Up to date";
   if (state === "connecting") return "Reading the board…";
   return html`No answer for <span class="age">${formatAge(now - freshness.answered)}</span>`;
