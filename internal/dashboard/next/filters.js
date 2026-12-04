@@ -116,9 +116,10 @@ function statusPlaces(workflows) {
 // columnView returns the IDs of the tasks that filters keep at the time now,
 // the values of each task (a Map by task ID of Maps by facet) and the blocks of
 // the column. config holds the workflows and the task types of the project. A
-// block counts the tasks that every other block keeps. It lists each value that
-// its order or config defines, that any task has and that its filter names, and
-// a label also "—". A block that is not listed is not for the column to draw.
+// block counts the tasks that every other block keeps. A value is in a block
+// when at least one of these is true: the order of the block or config defines
+// it, a task has it, or the filter of the block names it. The block of a label
+// also always has "—". A block that is not listed is not for the column to draw.
 export function columnView(tasks, filters, config, now) {
   const context = { now, open: new Set(tasks.filter((t) => t.category !== "done").map((t) => t.id)) };
   const facets = [...BEFORE_LABELS, ...labelBlocks(tasks, filters), ...AFTER_LABELS];

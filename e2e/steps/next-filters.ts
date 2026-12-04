@@ -147,15 +147,6 @@ Given('a project with a task {string} in new and no parked task', async ({ world
   await createTaskIn(world, title, 'new');
 });
 
-Given('the new dashboard is open with a task {string} in new', async ({ world }, title: string) => {
-  // The e2e profile has no move from new to parked.
-  const park = 'park:       {from: draft, to: parked, restrict: human}';
-  await world.project.replaceInProfile(park, `${park}\n      park-new:   {from: new, to: parked, restrict: human}`);
-  await createTaskIn(world, title, 'new');
-  await world.next.open(await world.dashboardUrl());
-  await world.next.waitForBoard();
-});
-
 Given('a project whose profile has two workflows', async () => {});
 
 Given(

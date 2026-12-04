@@ -101,7 +101,7 @@ In a box, the keys of the list do nothing. `Cmd+Enter` or `Ctrl+Enter` presses t
 
 The filters have one block for each of these properties of a task: Needs you, Stage, Status, Owner, Sessions, Waits for, then the [labels](#the-blocks-of-the-labels), then Type and Workflow. Each value of a block has a tick and a count. The count of a value is the number of tasks that have the value and that the filters of all the other blocks keep.
 
-A block lists every value that can exist, also a value that no task has at this time. Such a value shows the count `0`, dimmed. Thus you can filter for something that does not occur yet.
+A block lists every value that can exist, also a value that no task has at this time. It also lists a value that your filter of the block names, even if nothing else has that value. A value with the count `0` is dimmed. Thus you can filter for something that does not occur yet.
 
 - Status is every status of every workflow of the profile. Type is every task type of the profile, and Workflow every workflow.
 - Owner is `you`, every agent type that owns a status, and `—`.
@@ -118,13 +118,15 @@ A block lists every value that can exist, also a value that no task has at this 
 
 If you untick values and do not use `only`, the filter is a list of values to hide. A value that appears later then shows. After `only`, it is a list of values to keep, so a new value stays hidden. The browser keeps the filters, the folded blocks and the state of the column. If the browser refuses its storage, the page works and keeps your changes until you reload it.
 
-The statuses are in the order of their places: the lowest position of each status in the workflows. Needs you, Stage, Sessions and Waits for have a fixed order, as listed above. A value with the count `0` keeps its place in these blocks. The other blocks put the values with tasks first, and in each part the largest count first, equal counts by name, and `—` last.
+The statuses are in the order of their lowest position in the workflows. Needs you, Stage, Sessions and Waits for have a fixed order, as listed above. In Status and in these four blocks, a value with the count `0` stays where the order puts it. The other blocks put the values with tasks first, and in each part the largest count first, equal counts by name, and `—` last.
 
-The column reads `GET /api/workflows` and `task_types` of [`GET /api/project`](#get-apiproject). It reads them again when the server or the project changes, and when a task has a status that it has not seen.
+The column takes the statuses and the workflows from `GET /api/workflows`. It reads them when the page opens, when the server or the project changes, and when a task has a status that they do not have. It takes the task types from `task_types` of [`GET /api/project`](#get-apiproject), which the page reads for the header.
 
 #### The blocks of the labels
 
 Each label that a task which is not done carries has a block with the name of the label. A dropped task is done. The block of `initiative` has the name Initiative and is the first; the others follow by name. The label `emoji` has no block.
+
+A saved view stores the filter of such a block under `label:NAME`, and that of Initiative under `initiative`.
 
 The values of such a block are every value of the label on any task of the board, the done and the dropped included, and `—`. When no task that is not done carries the label, the block goes, unless a filter of the list names it, so that you can take the filter off.
 
