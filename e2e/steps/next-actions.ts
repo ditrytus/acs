@@ -176,8 +176,107 @@ When('the human presses the window button on the row of {string}', async ({ worl
   await world.next.pressWindow(idOf(world, title));
 });
 
-Then('the row of {string} shows its actions', async ({ world }, title: string) => {
+async function openWithTask(world: World, title: string, status: string): Promise<void> {
+  await createTaskIn(world, title, status);
+  await world.next.open(await world.dashboardUrl());
+  await world.next.waitForBoard();
+}
+
+async function expectDetailOf(world: World, title: string): Promise<void> {
+  await world.next.expectSelected(idOf(world, title));
+  await world.nextDetail.expectTask(idOf(world, title));
+}
+
+Given('the new dashboard is open with a task {string}', async ({ world }, title: string) => {
+  await openWithTask(world, title, 'new');
+});
+
+Given('the new dashboard is open with a task {string} that the human can move', async ({ world }, title: string) => {
+  await openWithTask(world, title, 'proposed');
+});
+
+Given('the new dashboard is open with the detail of {string} open', async ({ world }, title: string) => {
+  await openWithTask(world, title, 'new');
+  await world.nextDetail.open(idOf(world, title));
+});
+
+When('the human selects {string} and puts the pointer on {string}', async ({ world }, selected: string, pointed: string) => {
+  await world.next.selectRow(idOf(world, selected));
+  await world.next.pointAt(idOf(world, pointed));
+});
+
+When('the human selects {string} with the keys and presses m', async ({ world }, title: string) => {
+  world.current = idOf(world, title);
+  await world.next.selectRow(world.current);
+  await world.next.press('m');
+});
+
+When('the human clicks the status of the row of {string}', async ({ world }, title: string) => {
+  await world.next.clickStatus(idOf(world, title));
+});
+
+When('the human clicks the empty space of the row of {string}', async ({ world }, title: string) => {
+  await world.next.clickEmptySpace(idOf(world, title));
+});
+
+When('the human clicks the row of {string}', async ({ world }, title: string) => {
+  await world.next.clickRow(idOf(world, title));
+});
+
+When('the human clicks the menu button of the row of {string}', async ({ world }, title: string) => {
+  await world.next.openMenu(idOf(world, title));
+});
+
+When('the human presses the note shortcut on the row of {string}', async ({ world }, title: string) => {
+  await world.next.pressNote(idOf(world, title));
+});
+
+When('the human follows the PR link on the row of {string}', async ({ world }, title: string) => {
+  await world.next.followPR(idOf(world, title));
+});
+
+Then('the browser opened the PR', async ({ world }) => {
+  await world.next.expectOpened('https://example.com/pull/7');
+});
+
+When('the human moves the pointer off the list', async ({ world }) => {
+  await world.next.pointAway();
+});
+
+When('the human drags over the title of {string} to select its text', async ({ world }, title: string) => {
+  await world.next.selectTitleText(idOf(world, title));
+});
+
+Then('the row of {string} shows its shortcuts', async ({ world }, title: string) => {
   await world.next.expectActions(idOf(world, title));
+});
+
+Then('the row of {string} shows none', async ({ world }, title: string) => {
+  await world.next.expectNoActions(idOf(world, title));
+});
+
+Then('{string} is selected and its detail is open', async ({ world }, title: string) => {
+  await expectDetailOf(world, title);
+});
+
+Then('the menu is open and no detail is open', async ({ world }) => {
+  await world.next.expectMenuOpen();
+  await world.nextDetail.expectNoDetail();
+});
+
+Then('no row is selected and no detail is open', async ({ world }) => {
+  await world.next.expectNoSelection();
+  await world.nextDetail.expectNoDetail();
+});
+
+Then('the box of the first move of {string} is open', async ({ world }, title: string) => {
+  const task = await world.project.show(idOf(world, title));
+  const first = task.transitions!.find((t) => t.name && !t.on && t.restrict?.includes('human'))!;
+  await world.next.expectMoveBox(idOf(world, title), first.name!);
+});
+
+Then('the row of {string} is as high with the pointer on it as without', async ({ world }, title: string) => {
+  await world.next.expectSameHeightUnderPointer(idOf(world, title));
 });
 
 Then('a box with a note field is open for that move', async ({ world }) => {
