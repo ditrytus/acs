@@ -6,6 +6,8 @@ export const scrollbarWidth = 15;
 // as a constructed sheet, which leaves the document as the dashboard made it.
 export function classicScrollbars(width: number): void {
   const sheet = new CSSStyleSheet();
-  sheet.replaceSync(`::-webkit-scrollbar { width: ${width}px; height: ${width}px }`);
+  // A styled scrollbar has no thumb of its own, so a screenshot or a trace would
+  // show blank room without this one.
+  sheet.replaceSync(`::-webkit-scrollbar { width: ${width}px; height: ${width}px } ::-webkit-scrollbar-thumb { background: #999 }`);
   document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
 }
