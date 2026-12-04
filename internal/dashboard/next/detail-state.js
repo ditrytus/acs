@@ -1,6 +1,7 @@
 // What the detail keeps in the address and in the browser, and the facts that it
 // lists. Nothing here touches the page.
 
+import { byNumber } from "./groups.js";
 import { createStore } from "./store.js";
 
 const KEY = "acs.next.detail";
@@ -15,6 +16,27 @@ export function readAddress(hash) {
 
 // writeAddress returns the fragment that names task and its tab.
 export const writeAddress = ({ task, tab }) => (task ? `#${new URLSearchParams({ task, tab })}` : "");
+
+// stepsOf returns how far a close of the detail steps back from a history entry
+// with state: back entries to one with no detail, or walk entries to the one
+// that the address opened. With neither, the entry is the one to change.
+export const stepsOf = (state) => ({ back: Number(state?.detail) || 0, walk: Number(state?.walk) || 0 });
+
+// mapOf returns the neighbours of task among tasks: waitsFor, the tasks of its
+// blocked_by in that order, and waiting, the tasks that have it in theirs, by
+// number. Each has the task and more, the number of its own neighbours on the
+// same side.
+export function mapOf(task, tasks) {
+  const byID = new Map(tasks.map((t) => [t.id, t]));
+  const blockers = (t) => [...new Set(t.blocked_by)].filter((id) => id !== t.id && byID.has(id)).map((id) => byID.get(id));
+  const waiters = (t) => tasks.filter((other) => other.id !== t.id && other.blocked_by?.includes(t.id));
+  return {
+    waitsFor: blockers(task).map((t) => ({ task: t, more: blockers(t).length })),
+    waiting: waiters(task)
+      .sort(byNumber)
+      .map((t) => ({ task: t, more: waiters(t).length })),
+  };
+}
 
 // createMemory keeps in storage, by the rules of [createStore], the width that
 // the human chose for the detail, the tasks whose text for agents the human

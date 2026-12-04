@@ -15,7 +15,8 @@ export const ORDERS = [
 export const RELATIONS = ["tree", "marks"];
 
 const numberOf = (task) => Number(/\d+$/.exec(task.id)?.[0] ?? 0);
-const byNumber = (a, b) => numberOf(a) - numberOf(b);
+// byNumber orders two tasks by the numbers of their IDs.
+export const byNumber = (a, b) => numberOf(a) - numberOf(b);
 
 const byPriority = (a, b) => (a.priority ?? Infinity) - (b.priority ?? Infinity);
 
