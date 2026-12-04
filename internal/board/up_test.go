@@ -194,10 +194,10 @@ func upFixture(t *testing.T) (*Project, *upBackend) {
 	return p, newUpBackend(p)
 }
 
-func TestUpResumesEverySessionAndWakesOnlyThoseWithWork(t *testing.T) {
+func TestUpAllResumesEverySessionAndWakesOnlyThoseWithWork(t *testing.T) {
 	t.Parallel()
 	p, b := upFixture(t)
-	got := upLines(t, p, b, UpOptions{})
+	got := upLines(t, p, b, UpOptions{All: true})
 	want := []string{
 		"T-1 developer: resumed (its harness process is gone)",
 		"T-2 developer: resumed (its harness process is gone)",
@@ -232,6 +232,54 @@ func TestUpResumesEverySessionAndWakesOnlyThoseWithWork(t *testing.T) {
 	}
 }
 
+func TestUpLeavesOutTheSessionOfARoleThatDoesNotOwnTheTask(t *testing.T) {
+	t.Parallel()
+	p, b := upFixture(t)
+
+	got := upLines(t, p, b, UpOptions{})
+	if want := "T-2 developer: skipped: comes back when the task moves to it"; got[1] != want {
+		t.Fatalf("lines = %q, want the second %q", got, want)
+	}
+	if want := []string{"T-1 developer", "test architect", "test coordinator"}; !slices.Equal(b.starts, want) {
+		t.Errorf("starts = %q, want %q", b.starts, want)
+	}
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	task, err := s.Task("T-2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	views := p.SessionViews(task)
+	if len(views) != 1 || views[0].State != "ended" || !views[0].Gone() {
+		t.Errorf("views = %+v, want one session that ended as gone", views)
+	}
+	if d := p.decide(task.Events, "developer"); d.Kind != sessionDead || d.SessionID != "s-developerT-2" {
+		t.Errorf("decision = %+v, want a dead session that the next move resumes", d)
+	}
+}
+
+func TestUpInAnInterruptStatusBringsBackTheOwnerOfTheReturnStatus(t *testing.T) {
+	t.Parallel()
+	p := upProject(t)
+	task := mustCreate(t, p, "asks")
+	mustMove(t, p, coordinator, task.ID, "in-progress")
+	if _, err := p.AskTask(developer, Ask{ID: task.ID, Text: "which?"}); err != nil {
+		t.Fatal(err)
+	}
+	seedSession(t, p, "developer", task.ID, false, true)
+	b := newUpBackend(p)
+
+	got := upLines(t, p, b, UpOptions{})
+	if want := "T-1 developer: resumed (its harness process is gone)"; got[0] != want {
+		t.Fatalf("lines = %q, want first %q", got, want)
+	}
+	if m := b.startPlans[0].Message; m != "" {
+		t.Errorf("message = %q, want none: the task waits for its answer", m)
+	}
+}
+
 func TestUpASecondRunLeavesEverythingAlone(t *testing.T) {
 	t.Parallel()
 	p, b := upFixture(t)
@@ -239,9 +287,13 @@ func TestUpASecondRunLeavesEverythingAlone(t *testing.T) {
 	starts, closes, n := len(b.starts), len(b.closes), logLen(t, p)
 
 	got := upLines(t, p, b, UpOptions{})
-	for _, l := range got {
-		if !strings.Contains(l, ": "+UpAlive) {
-			t.Errorf("line %q, want %q", l, UpAlive)
+	for i, l := range got {
+		want := ": " + UpAlive
+		if i == 1 {
+			want = ": " + UpSkipped + upLeftOut
+		}
+		if !strings.Contains(l, want) {
+			t.Errorf("line %q, want %q", l, want)
 		}
 	}
 	if len(got) != 4 {
@@ -349,7 +401,7 @@ func TestUpOneFailureDoesNotStopTheRest(t *testing.T) {
 	p, b := upFixture(t)
 	b.failTitle = "T-1 developer"
 
-	lines, err := p.Up(context.Background(), human, b, UpOptions{}, nil)
+	lines, err := p.Up(context.Background(), human, b, UpOptions{All: true}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -375,7 +427,7 @@ func TestUpDryRunChangesNothing(t *testing.T) {
 	got := upLines(t, p, b, UpOptions{DryRun: true, Dashboard: &UpDashboard{Port: 7000, Alive: func(context.Context) bool { return false }}})
 	want := []string{
 		"T-1 developer: resumed (its harness process is gone)",
-		"T-2 developer: resumed (its harness process is gone)",
+		"T-2 developer: skipped: comes back when the task moves to it",
 		"architect: resumed (its harness process is gone)",
 		"coordinator: resumed (its harness process is gone)",
 		"dashboard: started fresh: it does not answer on port 7000",

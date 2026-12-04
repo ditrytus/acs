@@ -17,6 +17,7 @@ workflows:
       new:         {category: todo,   owner: coordinator}
       in-progress: {category: active, owner: developer}
       review:      {category: active, owner: human}
+      awaiting-decision: {category: frozen, interrupt: decision}
       done:        {category: done,   final: true}
     transitions:
       - {from: new, to: in-progress, restrict: coordinator}

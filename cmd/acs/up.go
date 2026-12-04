@@ -14,12 +14,14 @@ import (
 	"github.com/ditrytus/acs/internal/otel"
 )
 
-// runUp implements `acs up [--dry-run] [--no-dashboard] [--no-otel]`: it brings back
-// every session of the project that acs did not close, the dashboard and the
-// trace exporter, for a human only. See [board.Project.Up].
+// runUp implements `acs up [--dry-run] [--all] [--no-dashboard] [--no-otel]`:
+// it brings back the sessions of the project that are needed now, or with
+// --all every session that acs did not close, the dashboard and the trace
+// exporter, for a human only. See [board.Project.Up].
 func runUp(dir string, args []string) error {
 	fs := newFlags("up")
 	dry := fs.Bool("dry-run", false, "print what each session would get, and change nothing")
+	all := fs.Bool("all", false, "bring back also the sessions of roles that do not own their task now")
 	noDashboard := fs.Bool("no-dashboard", false, "leave the dashboard out")
 	noOtel := fs.Bool("no-otel", false, "leave the trace exporter out")
 	if err := parseNone(fs, args); err != nil {
@@ -33,7 +35,7 @@ func runUp(dir string, args []string) error {
 	if err != nil {
 		return err
 	}
-	opts := board.UpOptions{DryRun: *dry}
+	opts := board.UpOptions{DryRun: *dry, All: *all}
 	if !*noDashboard {
 		bin, err := os.Executable()
 		if err != nil {

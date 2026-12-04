@@ -25,6 +25,10 @@ type UpOptions struct {
 	// no close, no message.
 	DryRun bool
 
+	// All brings back also the sessions of the roles that do not own their
+	// task now.
+	All bool
+
 	// Dashboard describes the dashboard to bring up, nil to leave it out.
 	Dashboard *UpDashboard
 
@@ -81,6 +85,9 @@ const (
 	UpFailed  = "failed: "
 )
 
+// upLeftOut is the reason of a session that [Project.Up] leaves out.
+const upLeftOut = "comes back when the task moves to it"
+
 // withReason adds the reason of a decision to an outcome: "alive (process
 // 1234)". An outcome with no reason stays as it is.
 func withReason(outcome, reason string) string {
@@ -109,8 +116,8 @@ type upMember struct {
 	task  string // "" for a project session
 }
 
-// Up brings back every session of the project that acs did not close, and
-// the dashboard, in one pass. It applies the decision of [decideSession] to
+// Up brings back the sessions of the project that acs did not close and that
+// are needed now, and the dashboard, in one pass. It applies the decision of [decideSession] to
 // each member, under the same spawn lock as [Project.Start] and
 // [Project.Spawn]:
 //
@@ -122,6 +129,11 @@ type upMember struct {
 //     so it costs nothing until it is needed.
 //   - A dead session with no harness session ID is started fresh when it
 //     has work now, and skipped otherwise.
+//
+// A dead session of a task is left out when its agent type does not own the
+// status of the task ([Project.upOwner]) and opts.All is false. Up records
+// that such a session ended, so that no view shows it as alive. The next move
+// that needs it resumes it.
 //
 // The set is the coordinator, always; every other project-scope agent type
 // whose last session acs did not close; and, for every task that is not in a
@@ -151,7 +163,7 @@ func (p *Project) Up(ctx context.Context, a Actor, b Backend, opts UpOptions, em
 		}
 	}
 	for _, m := range p.upMembers(s) {
-		add(p.upMember(ctx, a, b, m, opts.DryRun))
+		add(p.upMember(ctx, a, b, m, opts))
 	}
 	if opts.Dashboard != nil {
 		add(p.upDashboard(ctx, b, *opts.Dashboard, opts.DryRun))
@@ -216,6 +228,21 @@ func (p *Project) taskSessionAgents(t *Task) []string {
 	return agents
 }
 
+// upOwner returns the agent type whose session on t [Project.Up] brings back,
+// "" for none. An interrupt status counts as the status that the task returns
+// to. Any other frozen status has no such agent type.
+func (p *Project) upOwner(t *Task) string {
+	w := p.Profile.Workflows[t.Workflow]
+	st := w.Statuses[t.Status]
+	switch {
+	case st.Interrupt != "":
+		return w.Statuses[t.ReturnTo].Owner
+	case st.Category == profile.CategoryFrozen:
+		return ""
+	}
+	return st.Owner
+}
+
 // hasWork reports whether the session of m has work now, in the state s.
 func (p *Project) hasWork(s *State, m upMember) bool {
 	if m.task == "" {
@@ -227,11 +254,11 @@ func (p *Project) hasWork(s *State, m upMember) bool {
 
 // upMember decides on one session and carries the decision out, under the
 // spawn lock of the session. A failure is the outcome of its line.
-func (p *Project) upMember(ctx context.Context, a Actor, b Backend, m upMember, dry bool) UpLine {
+func (p *Project) upMember(ctx context.Context, a Actor, b Backend, m upMember, opts UpOptions) UpLine {
 	line := UpLine{Agent: m.agent, Task: m.task}
 	err := withSpawnLock(p.Root, m.task, m.agent, func() error {
 		var err error
-		line.Outcome, err = p.upSession(ctx, a, b, m, dry)
+		line.Outcome, err = p.upSession(ctx, a, b, m, opts)
 		return err
 	})
 	if err != nil {
@@ -241,7 +268,8 @@ func (p *Project) upMember(ctx context.Context, a Actor, b Backend, m upMember, 
 }
 
 // upSession is the work that [Project.upMember] does under the lock.
-func (p *Project) upSession(ctx context.Context, a Actor, b Backend, m upMember, dry bool) (string, error) {
+func (p *Project) upSession(ctx context.Context, a Actor, b Backend, m upMember, opts UpOptions) (string, error) {
+	dry := opts.DryRun
 	s, err := p.State()
 	if err != nil {
 		return "", err
@@ -258,6 +286,14 @@ func (p *Project) upSession(ctx context.Context, a Actor, b Backend, m upMember,
 		events = t.Events
 	}
 	d := p.decide(events, m.agent)
+	if !opts.All && t != nil && d.Kind == sessionDead && p.upOwner(t) != m.agent {
+		if !dry {
+			if err := p.recordGone(t.ID, m.agent, d.Hook); err != nil {
+				return "", err
+			}
+		}
+		return UpSkipped + upLeftOut, nil
+	}
 	work := p.hasWork(s, m)
 
 	var message string
