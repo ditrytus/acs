@@ -61,3 +61,16 @@ assert.equal(lines(hold.show([row("T-2")], true).items), "T-2");
 
 // A held list with no drawing yet has nothing to keep.
 assert.equal(lines(createHold().show(two, true).items), "T-1 T-2");
+
+// In a held list a row keeps its level in the tree, and a new level is a new
+// order. Its chips are as they are now.
+const tree = createHold();
+tree.show([row("T-1", { depth: 0 }), row("T-2", { depth: 1, waitsFor: "waits for 1" })], false);
+const flat = tree.show([row("T-1", { depth: 0 }), row("T-2", { depth: 0, waitsFor: undefined })], true);
+assert.equal(flat.words, "new order");
+assert.equal(flat.items[1].depth, 1);
+assert.equal(flat.items[1].waitsFor, undefined);
+// A gone row keeps its chips with the rest of what the list showed of it.
+tree.release();
+tree.show([row("T-1", { waiting: "1 waits for it" })], false);
+assert.equal(tree.show([], true).items[0].waiting, "1 waits for it");

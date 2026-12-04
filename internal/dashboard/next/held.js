@@ -4,13 +4,14 @@
 const keyOf = (item) => (item.task ? item.task.id : `group:${item.value}`);
 
 // seen returns the headers and the rows of items that the screen shows, top to
-// bottom, each as [key, place]. The place of a row names its group.
+// bottom, each as [key, place]. The place of a row names its group and its
+// level in a tree.
 function seen(items) {
   let group = "";
   const list = [];
   for (const item of items) {
     if (!item.task) group = item.value;
-    if (!item.hidden) list.push([keyOf(item), item.task ? `${group}/${item.task.id}` : keyOf(item)]);
+    if (!item.hidden) list.push([keyOf(item), item.task ? `${group}/${item.task.id}/${item.depth || 0}` : keyOf(item)]);
   }
   return list;
 }
@@ -33,15 +34,15 @@ function wordsOf(held, fresh) {
   return words.join(" · ");
 }
 
-// keep returns the items of held, each as fresh has it. A row that fresh no
-// longer shows has left. A header with no row in fresh counts none.
+// keep returns the items of held, each as fresh has it. A row keeps its level
+// in a tree, and has left when fresh no longer shows it. A header with no row in fresh counts none.
 function keep(held, fresh) {
   const now = new Map(fresh.map((item) => [keyOf(item), item]));
   return held.map((item) => {
     const next = now.get(keyOf(item));
     if (!item.task) return next ?? { ...item, count: 0 };
-    const task = next?.task ?? item.task;
-    return { task, hidden: item.hidden, left: !item.hidden && (!next || next.hidden) };
+    const row = next ?? item;
+    return { ...row, depth: item.depth, hidden: item.hidden, left: !item.hidden && (!next || next.hidden) };
   });
 }
 

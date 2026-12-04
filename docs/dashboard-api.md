@@ -151,7 +151,7 @@ The browser keeps the views and which one is open, for the address of the dashbo
 
 While you read the list, no change on the board moves a row. The list is held while the pointer is on it, while a move box or a note box is open, or while the focus is in a card of the detail that has a box.
 
-- A held list keeps its rows, its group headers and their order. A row still changes in place: its status, chips, marks and text, and the count of a header.
+- A held list keeps its rows, its group headers, their order and the level of each row in the tree. A row still changes in place: its status, chips, marks and text, and the count of a header.
 - A row whose task left the view stays, dimmed. A task leaves the view when a filter hides it, when it is gone, or when it moves into a folded group.
 - A new task and a new order wait.
 - A pill over the list says what is held, such as `2 new · 1 left · new order`. **Show now** applies it at once, and an open box stays open. With nothing held there is no pill.
