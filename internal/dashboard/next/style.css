@@ -161,7 +161,7 @@ ul { list-style: none; margin: 0; padding: 0; }
 .row.needs { border-left-color: var(--needs); }
 .row[hidden] { display: none; }
 .row.isdone .ttl { color: var(--ink2); }
-/* A row of a held list whose task left the view. */
+/* A row of a held list whose task is no longer shown. */
 .row.left { opacity: .45; }
 [data-cell][data-flash]:not(.chips), .chips[data-flash] > * { animation: flash 1.2s ease-out; }
 @keyframes flash { from, 30% { background-color: var(--flash); } }

@@ -18,8 +18,8 @@ function seen(items) {
 
 const headers = (items) => JSON.stringify(items.filter((i) => !i.task).map(keyOf).sort());
 
-// wordsOf says what fresh has that a list of the items of held does not show,
-// or "" for nothing.
+// wordsOf says how fresh differs from a list of the items of held, or "" when
+// both show the same rows in the same places.
 function wordsOf(held, fresh) {
   const [before, now] = [seen(held), seen(fresh)];
   const rows = (list) => new Set(list.map(([key]) => key));
@@ -35,7 +35,8 @@ function wordsOf(held, fresh) {
 }
 
 // keep returns the items of held, each as fresh has it. A row keeps its level
-// in a tree, and has left when fresh no longer shows it. A header with no row in fresh counts none.
+// in a tree, and has left when fresh no longer shows it. A header with no row
+// in fresh counts none.
 function keep(held, fresh) {
   const now = new Map(fresh.map((item) => [keyOf(item), item]));
   return held.map((item) => {
@@ -52,7 +53,8 @@ export function createHold() {
   let drawn = null;
   return {
     // show returns the items to draw for the fresh ones, and the words about
-    // what is held. A row of a held list that left the view has left: true.
+    // what is held. A row of a held list that is no longer shown has left:
+    // true.
     show(fresh, held) {
       const words = held && drawn ? wordsOf(drawn, fresh) : "";
       drawn = words ? keep(drawn, fresh) : fresh;

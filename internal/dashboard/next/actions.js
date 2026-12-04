@@ -326,8 +326,8 @@ function act(button, row) {
 const inOverlay = (el) => el.closest(".act-box, .act-menu");
 
 // A press outside closes the box or the menu. A click cannot tell: a selection
-// of text that starts in the box and ends outside it clicks outside. The pill of
-// the held list leaves them: it only brings the list up to date.
+// of text that starts in the box and ends outside it clicks outside. The pill
+// of the held list leaves them: it only brings the list up to date.
 function pressed(e) {
   if (inOverlay(e.target) || e.target.closest("#held") || !(menu || box)) return;
   menu = null;

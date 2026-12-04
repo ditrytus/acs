@@ -160,8 +160,8 @@ const BOXES = ".act-box, .ncard";
 const isHeld = () =>
   listBox.matches(":hover") || Boolean(document.querySelector(".act-box") || document.activeElement?.closest(".ncard:has(textarea)"));
 
-// apply draws the list as it is now. A change that the human makes is never
-// held.
+// apply draws the list as it is now. A change that the human makes to what the
+// list shows is never held.
 function apply() {
   hold.release();
   draw();

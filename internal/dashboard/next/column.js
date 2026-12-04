@@ -71,7 +71,8 @@ function Block({ block, folded, fold, change }) {
 // createColumn draws the column into column and the count of the rows shown
 // into count; button and the key "[" hide and show the column. onChange and
 // onRead ask for a new drawing of the page, which calls show: onChange after a
-// change that the human makes, onRead after the column read the workflows.
+// change that the human makes to what the list shows, onRead after the column
+// read the workflows.
 export function createColumn({ column, button, count, onChange, onRead }) {
   const state = restore();
   let workflows = [];
