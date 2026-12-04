@@ -55,6 +55,13 @@ Feature: one full check at a time
     When the developer pushes from the worktree "two"
     Then the push is refused and names the file to format
 
+  Scenario: a lint fault does not hide the file that is not formatted
+    Given a commit in the worktree "two" with a file that is not formatted
+    And a commit in the worktree "two" that the linter refuses
+    When the developer pushes from the worktree "two"
+    Then the push is refused and names the linter's finding
+    And the push is refused and names the file to format
+
   Scenario: a unit test that fails stops the check, not the push
     Given a commit in the worktree "two" with a unit test that fails
     When the developer pushes from the worktree "two"
