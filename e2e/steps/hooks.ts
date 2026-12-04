@@ -12,19 +12,21 @@ const execFileAsync = promisify(execFile);
 
 Given('the pre-push hook of the repository', async ({ world }) => {
   const hook = await readFile(join(repoRoot, '.githooks', 'pre-push'), 'utf8');
-  const targets = /^exec make (.+)$/m.exec(hook)?.[1].split(/\s+/);
-  expect(targets, 'the hook ends in "exec make <targets>"').toBeDefined();
+  const targets = /^make (.+)$/m.exec(hook)?.[1].split(/\s+/);
+  expect(targets, 'the hook has a line "make <targets>"').toBeDefined();
   // A dry run lists the commands of the targets and of their prerequisites.
   const { stdout } = await execFileAsync('make', ['--dry-run', ...targets!], { cwd: repoRoot });
   world.noted.set('hook commands', stdout);
 });
 
-Then('it runs the lint and the unit tests', async ({ world }) => {
-  expect(world.noted.get('hook commands')).toContain('golangci-lint run ./...');
-  expect(world.noted.get('hook commands')).toContain('go test -timeout 2m ./...');
+Then('it runs the format, the vet and the lint', async ({ world }) => {
+  for (const command of ['gofmt -w .', 'go vet ./...', 'golangci-lint run ./...']) {
+    expect(world.noted.get('hook commands')).toContain(command);
+  }
 });
 
-Then('it does not run the end-to-end suite', async ({ world }) => {
+Then('it runs no test', async ({ world }) => {
+  expect(world.noted.get('hook commands')).not.toContain('go test');
   expect(world.noted.get('hook commands')).not.toContain('playwright test');
 });
 
@@ -40,25 +42,23 @@ When('the pre-push hook runs', async ({ world, $test }) => {
   // The lint of a new clone has no cache to start from.
   $test.setTimeout(180_000);
   const clone = world.noted.get('clone')!;
-  // The unit tests that run are narrowed to those of the changelog, so that
-  // the scenario does not run the whole of them a second time.
-  const env = { ...shellOutsideGit(), GOFLAGS: '-run=Changelog' };
-  const { code, stdout, stderr } = await outcomeOf(execFileAsync('sh', [join('.githooks', 'pre-push')], { cwd: clone, env }));
+  const { code, stdout, stderr } = await outcomeOf(execFileAsync('sh', [join('.githooks', 'pre-push')], { cwd: clone, env: shellOutsideGit() }));
   world.noted.set('hook code', String(code));
   world.noted.set('hook output', stdout + stderr);
+});
+
+Then('the hook succeeds', async ({ world }) => {
+  expect(world.noted.get('hook code'), world.noted.get('hook output')).toBe('0');
+});
+
+Then('the unit tests of the changelog fail and name that file', async ({ world }) => {
+  const clone = world.noted.get('clone')!;
+  // Only the package of the changelog runs, and not through make test-unit,
+  // which waits for a turn in the check queue.
+  const { code, stdout, stderr } = await outcomeOf(execFileAsync('go', ['test', './internal/changelog'], { cwd: clone, env: shellOutsideGit() }));
+  expect(code).not.toBe(0);
+  expect(stdout + stderr).toContain(brokenEntry);
   await rm(clone, { recursive: true });
-});
-
-Then('the hook fails', async ({ world }) => {
-  expect(world.noted.get('hook code')).not.toBe('0');
-});
-
-Then('its output names that file', async ({ world }) => {
-  expect(world.noted.get('hook output')).toContain(brokenEntry);
-});
-
-Then('no end-to-end scenario ran', async ({ world }) => {
-  expect(world.noted.get('hook output')).not.toContain('playwright');
 });
 
 Given('the make targets of the unit tests', async ({ world }) => {
