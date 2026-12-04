@@ -107,6 +107,13 @@ function State({ freshness, restartWaits, now }) {
   return html`No answer for <span class="age">${formatAge(now - freshness.answered)}</span>`;
 }
 
+// The project's emoji and name in the header. A long name is cut, so its
+// tooltip has all of it.
+function ProjectName({ name, emoji }) {
+  if (!name) return null;
+  return html`${emoji ? html`<span key="emo" class="emo">${emoji}</span>` : null}<span key="nm" class="nm" title=${name}>${name}</span>`;
+}
+
 // While the board does not answer, the banner says so, with the time of the last
 // read that worked.
 function Banner({ freshness }) {
@@ -119,6 +126,7 @@ function Banner({ freshness }) {
 }
 
 const live = document.getElementById("live-status");
+const projectBox = document.getElementById("project");
 const banner = document.getElementById("banner");
 const freshness = createFreshness(Date.now());
 const list = document.getElementById("list");
@@ -225,6 +233,7 @@ function draw(tasks = shown) {
   live.classList.toggle("restart-waits", restartWaits.length > 0);
   render(html`<${State} freshness=${freshness} restartWaits=${restartWaits} now=${now} />`, live);
   render(html`<${Banner} freshness=${freshness} />`, banner);
+  render(html`<${ProjectName} name=${roles.name()} emoji=${roles.emoji()} />`, projectBox);
   roles.show(now, lost);
   render(html`<${TaskList} items=${items} now=${now} lost=${lost} fold=${arrangement.fold} />`, list);
   highlight();

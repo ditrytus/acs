@@ -46,6 +46,12 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #lefttog i { width: 15px; height: 12px; border: 1.5px solid var(--ink2); border-radius: 3px; position: relative; display: block; }
 #lefttog i::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--ink2); }
 .left-closed #lefttog i::before { background: transparent; border-right: 1.5px solid var(--ink2); width: 3px; }
+/* A long name of the project is cut before the roles give way. The least width
+   holds a short name; a very narrow window has no room even for that. */
+#project { display: flex; flex: 0 100 auto; gap: 6px; min-width: 6em; max-width: 20em; overflow: hidden; white-space: nowrap; font-weight: 600; }
+#project:empty { display: none; }
+#project .nm { overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 430px) { #project { min-width: 0; } }
 /* The roles give way, never the state of the board: their names are cut, and
    then the roles themselves, before the item for the hidden ones. */
 #roles { display: flex; gap: 8px; min-width: 0; margin-left: auto; overflow: hidden; white-space: nowrap; color: var(--ink2); font-size: 12px; }
