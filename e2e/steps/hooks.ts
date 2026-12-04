@@ -42,8 +42,9 @@ Given('a clone of the repository with an entry file that has no Adopt line', asy
 
 When('the pre-push hook runs', async ({ world, clones }) => {
   const clone = world.noted.get('clone')!;
-  // go and golangci-lint are recorded and do no work: vet and lint of a whole
-  // clone take as long as the machine is busy, and no step asserts on them.
+  // go and golangci-lint are recorded and do no work: the time of a vet and a
+  // lint of a whole clone grows with the load, and no step asserts on their
+  // findings.
   const records = await mkdtemp(join(tmpdir(), 'acs-e2e-tools-'));
   clones.push(records);
   const record = join(records, 'commands');
@@ -96,7 +97,7 @@ Then('the clone is a repository with the tracked files and the hooks', async ({ 
   const clone = world.noted.get('clone')!;
   expect((await gitIn(clone, 'rev-parse', 'HEAD')).trim()).toBe(world.noted.get('source head'));
   expect(await gitIn(clone, 'ls-files')).toBe(world.noted.get('source files'));
-  // No line: each tracked file is on disk, unchanged.
+  // git status prints nothing when each tracked file is on disk, unchanged.
   expect(await gitIn(clone, 'status', '--porcelain')).toBe('');
   expect((await gitIn(clone, 'ls-files', '.githooks')).split('\n')).toContain('.githooks/pre-push');
 });
