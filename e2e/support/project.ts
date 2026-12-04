@@ -929,6 +929,12 @@ export class Project {
     return readFile(this.logPath, 'utf8').catch((err: Error) => err.message);
   }
 
+  // appendToLog adds text to the end of the project's log, as a writer that
+  // stopped during a write leaves it.
+  async appendToLog(text: string): Promise<void> {
+    await appendFile(this.logPath, text);
+  }
+
   private get logPath(): string {
     return join(this.dir, 'BOARD.log');
   }

@@ -6,6 +6,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -62,6 +63,88 @@ func TestHubRefreshServesTheCacheUntilTheLogChanges(t *testing.T) {
 	}
 	if len(st3.Events) != from3+1 {
 		t.Errorf("the new state must have exactly one more event, got %d more", len(st3.Events)-from3)
+	}
+}
+
+func TestHubReadsOnlyTheNewEventsOfAChange(t *testing.T) {
+	p, _, id := fixture(t)
+	h, err := newHub(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := p.NoteTask(human, id, "one new event"); err != nil {
+		t.Fatal(err)
+	}
+	before := p.Log.EventsRead()
+	state, _, err := h.refresh()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := p.Log.EventsRead() - before; got != 1 {
+		t.Errorf("a change of one event read %d events, want 1", got)
+	}
+	want, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(state, want) {
+		t.Error("the hub's state differs from a fold from the start")
+	}
+}
+
+func TestHubReadsTheWholeLogWhenTheLogGotShorter(t *testing.T) {
+	p, _, id := fixture(t)
+	h, err := newHub(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(p.Log.Path())
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.SplitAfter(string(data), "\n")
+	lines = lines[:len(lines)-1]
+	kept := len(lines) - 2
+	if err := os.WriteFile(p.Log.Path(), []byte(strings.Join(lines[:kept], "")), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.NoteTask(human, id, "after the log got shorter"); err != nil {
+		t.Fatal(err)
+	}
+	before := p.Log.EventsRead()
+	state, _, err := h.refresh()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := p.Log.EventsRead() - before; got != int64(kept+1) {
+		t.Errorf("the refresh read %d events, want the whole log of %d", got, kept+1)
+	}
+	want, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(state, want) {
+		t.Error("the hub's state differs from a fold from the start")
+	}
+}
+
+func TestHubReadsTheWholeLogAfterAReload(t *testing.T) {
+	p, _, id := fixture(t)
+	h, err := newHub(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rewriteProfile(t, p.Profile.Path, strings.Replace(fixtureProfileYAML, "limit: 3", "limit: 6", 1))
+	if err := p.NoteTask(human, id, "after the reload"); err != nil {
+		t.Fatal(err)
+	}
+	before := p.Log.EventsRead()
+	state, _, err := h.refresh()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := h.project().Log.EventsRead(); got < int64(len(state.Events)) {
+		t.Errorf("after a reload the refresh read %d events (log of the old project: %d more), want the whole log of %d", got, p.Log.EventsRead()-before, len(state.Events))
 	}
 }
 

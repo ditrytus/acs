@@ -18,7 +18,11 @@ const openersThatStay = new Map([
   ],
 ]);
 
-const newDashboardFeatures = ['features/dashboard/next.feature', 'features/dashboard/next-actions.feature'];
+const newDashboardFeatures = [
+  'features/dashboard/next.feature',
+  'features/dashboard/next-actions.feature',
+  'features/dashboard/next-catch-up.feature',
+];
 
 // The call by which a step opens the old page.
 const opensOldPage = /\bdashboard\s*\.\s*open\(/g;
