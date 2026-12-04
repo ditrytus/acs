@@ -125,7 +125,7 @@ const badge = createBadge({ navigator, document, matchMedia: (query) => window.m
 // readRound, which is made after them.
 const readMore = () => readRound();
 const detail = createDetail({ region: document.querySelector('[data-region="detail"]'), again: readMore });
-installActions(list, () => shown, { open: detail.open, escape: detail.close });
+installActions(list, () => shown, { open: detail.open, escape: detail.close, shown: detail.shown });
 
 const highlight = createHighlight(list);
 

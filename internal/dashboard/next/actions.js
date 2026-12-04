@@ -338,17 +338,32 @@ function pressed(e) {
   closeBox();
 }
 
+// A control of a row, whose click is no click on the row.
+const CONTROL = "[data-act], a, button, input, select, textarea, label, summary";
+
+// selectsText says whether text of el is selected, as after a drag over it.
+function selectsText(el) {
+  const selection = getSelection();
+  return !selection.isCollapsed && selection.containsNode(el, true);
+}
+
 function clicked(e) {
   if (inOverlay(e.target)) return;
   const row = list.contains(e.target) && e.target.closest("[data-task]");
   if (!row) return;
-  const button = e.target.closest("[data-act]");
-  if (button) {
-    act(button, row);
+  const control = e.target.closest(CONTROL);
+  if (control) {
+    act(control, row);
+    return;
+  }
+  if (selectsText(row)) return;
+  if (detail.shown() === row.dataset.task) {
+    detail.escape();
+    select(null);
     return;
   }
   select(row);
-  if (e.target.closest('[data-cell="title"]')) detail.open(row.dataset.task);
+  detail.open(row.dataset.task);
 }
 
 function rightClicked(e) {
@@ -409,7 +424,8 @@ function keyed(e) {
 // work. shown returns the tasks that the list draws. detailOfRows.open opens
 // the detail of a task by its id, at the tab that a second argument names.
 // detailOfRows.escape, which Escape calls, closes the detail and says whether
-// one was open.
+// one was open. detailOfRows.shown returns the id of the task whose detail is
+// open, or "".
 export function installActions(listElement, shown, detailOfRows) {
   list = listElement;
   tasks = shown;

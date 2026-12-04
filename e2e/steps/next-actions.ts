@@ -187,8 +187,10 @@ async function expectDetailOf(world: World, title: string): Promise<void> {
   await world.nextDetail.expectTask(idOf(world, title));
 }
 
+// A done task has no move, so its shortcuts leave its status in view under the
+// pointer.
 Given('the new dashboard is open with a task {string}', async ({ world }, title: string) => {
-  await openWithTask(world, title, 'new');
+  await openWithTask(world, title, 'done');
 });
 
 Given('the new dashboard is open with a task {string} that the human can move', async ({ world }, title: string) => {

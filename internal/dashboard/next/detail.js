@@ -256,6 +256,7 @@ export function createDetail({ region, again }) {
       return Promise.all([task === readFor ? null : readTask(task, signal), needsYou.read(task, signal)]);
     },
     open: (id, name) => show(id, name),
+    shown: () => open,
     // close closes the detail and says whether one was open.
     close() {
       if (!open) return false;
