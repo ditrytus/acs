@@ -9,7 +9,7 @@ import (
 )
 
 // nextEmbed holds the files of the page: its shell, its modules, their
-// vendored libraries and the icons, all plain files with no build step (D23).
+// vendored libraries and the icons, all plain files with no build step.
 //
 //go:embed next
 var nextEmbed embed.FS
