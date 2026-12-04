@@ -276,16 +276,21 @@ export class Project {
     return this.runRestored(acsBinary, agent, task, args);
   }
 
+  // acsRestoredWith is acsRestored for a session that has the given variables.
+  async acsRestoredWith(exported: Record<string, string>, agent: string, task: string, ...args: string[]): Promise<CliOutcome> {
+    return this.runRestored(acsBinary, agent, task, args, exported);
+  }
+
   // nextAcsRestored is acsRestored with the newer binary.
   async nextAcsRestored(agent: string, task: string, ...args: string[]): Promise<CliOutcome> {
     return this.runRestored(nextAcsBinary, agent, task, args);
   }
 
-  private async runRestored(binary: string, agent: string, task: string, args: string[]): Promise<CliOutcome> {
+  private async runRestored(binary: string, agent: string, task: string, args: string[], exported: Record<string, string> = {}): Promise<CliOutcome> {
     const worktree = await mkdtemp(join(tmpdir(), 'acs-e2e-worktree-'));
     this.directories.push(worktree);
     await cp(join(this.dir, 'acs.yaml'), join(worktree, 'acs.yaml'));
-    const env = { ...this.env(), CLAUDECODE: '1', CLAUDE_CODE_SESSION_ID: this.sessionId(agent, task) };
+    const env = { ...this.env(), ...exported, CLAUDECODE: '1', CLAUDE_CODE_SESSION_ID: this.sessionId(agent, task) };
     return outcomeOf(execFileAsync(binary, args, { env, cwd: worktree }));
   }
 

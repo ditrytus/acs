@@ -195,13 +195,14 @@ type StalePromptNotice struct {
 	Message string
 }
 
-// CheckStalePrompt reports whether the session that getenv describes —
-// ACS_TASK, ACS_AGENT and ACS_PROMPT_HASH — still matches the prompt that
-// a spawn would hand a session of its role on its task now, recomposed the
-// same cheap way every acs command already loads its profile: from files
-// and the merged profile, no daemon, no separate cache. now is compared
-// against [PromptDir]'s own small notice-throttle file, so that a test can
-// give a fake clock instead of sleeping [staleNoticeInterval].
+// CheckStalePrompt reports whether the prompt of the session that getenv
+// describes still matches the prompt that a spawn would hand a session of
+// its role on its task now. The session is ACS_PROMPT_HASH, and the agent
+// and the task of [Project.sessionAgentTask]. The prompt is recomposed the
+// same cheap way every acs command already loads its profile: from files and
+// the merged profile, no daemon, no separate cache. now is compared against
+// [PromptDir]'s own small notice-throttle file, so that a test can give a
+// fake clock instead of sleeping [staleNoticeInterval].
 //
 // It never returns an error a caller must act on: any problem finding the
 // task, composing its prompt, or reading or writing the throttle file
@@ -213,9 +214,11 @@ type StalePromptNotice struct {
 // breaks.
 func (p *Project) CheckStalePrompt(getenv func(string) string, now time.Time) StalePromptNotice {
 	hash := getenv("ACS_PROMPT_HASH")
-	taskID := getenv("ACS_TASK")
-	agent := getenv("ACS_AGENT")
-	if hash == "" || taskID == "" || agent == "" {
+	if hash == "" {
+		return StalePromptNotice{}
+	}
+	agent, taskID := p.sessionAgentTask(getenv)
+	if taskID == "" || agent == "" {
 		return StalePromptNotice{}
 	}
 
@@ -260,28 +263,41 @@ func (p *Project) CheckStalePrompt(getenv func(string) string, now time.Time) St
 	}
 }
 
-// promptSessionEnv reads the environment variables `acs prompt --diff` and
-// `acs prompt --ack` need from the running session: ACS_AGENT and
-// ACS_PROMPT_FILE always, ACS_TASK only for a task session — empty for a
-// project session, which [Project.sessionPromptParts] then reads as "cover
-// every status this role owns" rather than one task's own status. It is an
-// error, naming what a real session would have, if ACS_AGENT or
-// ACS_PROMPT_FILE is empty: a session started by hand, or by a version of
-// acs before this feature (or, for a project session, before ACS-62 gave
-// `acs start` the same prompt-reference files a task session's spawn
-// already had), has no prompt reference to diff or acknowledge.
-func promptSessionEnv(getenv func(string) string) (agent, taskID, promptFile string, err error) {
-	agent, taskID, promptFile = getenv("ACS_AGENT"), getenv("ACS_TASK"), getenv("ACS_PROMPT_FILE")
-	if agent == "" || promptFile == "" {
-		return "", "", "", errors.New("this session has no recorded prompt: it was started by hand, or by a version of acs before acs prompt --diff/--ack existed")
+// sessionAgentTask returns the agent and the task of the session that getenv
+// describes, as [DetectIdentity] gives them. Both are empty when that gives
+// an error or the human.
+func (p *Project) sessionAgentTask(getenv func(string) string) (agent, taskID string) {
+	id, err := DetectIdentity(p, getenv)
+	if err != nil || id.Actor.IsHuman() {
+		return "", ""
+	}
+	return id.Actor.Name, id.Task
+}
+
+// promptSessionEnv returns what `acs prompt --diff` and `acs prompt --ack`
+// need from the running session: the agent and the task of
+// [Project.sessionAgentTask], and ACS_PROMPT_FILE, which no record holds.
+// The task is empty for a project session, which
+// [Project.sessionPromptParts] then reads as "cover every status this role
+// owns" rather than one task's own status. It is an error if the agent or
+// ACS_PROMPT_FILE is empty: a session started by hand, by a version of acs
+// with no prompt reference, or restored without ACS_PROMPT_FILE, has no
+// prompt reference to diff or acknowledge.
+func (p *Project) promptSessionEnv(getenv func(string) string) (agent, taskID, promptFile string, err error) {
+	agent, taskID = p.sessionAgentTask(getenv)
+	promptFile = getenv("ACS_PROMPT_FILE")
+	if agent == "" {
+		return "", "", "", errors.New("this session has no recorded prompt: no agent (ACS_AGENT is not set and the session has no record)")
+	}
+	if promptFile == "" {
+		return "", "", "", errors.New("this session has no recorded prompt: ACS_PROMPT_FILE is not set (a session started by hand, by an earlier acs, or restored by its terminal)")
 	}
 	return agent, taskID, promptFile, nil
 }
 
 // sessionPromptParts returns the prompt that acs would hand a fresh session
-// of agent now: [Project.taskPromptParts] for the task a session's ACS_TASK
-// names, or, with taskID empty for a project session, every status agent
-// owns.
+// of agent now: [Project.taskPromptParts] for the task of the session, or,
+// with taskID empty for a project session, every status agent owns.
 func (p *Project) sessionPromptParts(agent, taskID string) ([]ComposedPart, error) {
 	if taskID == "" {
 		return p.ComposePromptParts(agent, "")
@@ -340,14 +356,14 @@ func referenceParts(promptFile string) ([]ComposedPart, error) {
 }
 
 // promptDiffParts resolves the calling session's own environment (see
-// [promptSessionEnv]) into the two [ComposedPart] lists a diff needs: the
-// session's own reference (its [promptRefPath] file, or ACS_PROMPT_FILE's
-// own content if that is missing) and the prompt of
+// [Project.promptSessionEnv]) into the two [ComposedPart] lists a diff
+// needs: the session's own reference (its [promptRefPath] file, or
+// ACS_PROMPT_FILE's own content if that is missing) and the prompt of
 // [Project.sessionPromptParts]. It is the shared first step of
 // [Project.PromptDiff] and [Project.sessionStartPromptStatus], which also
 // needs promptFile's own name, for its "since" time.
 func (p *Project) promptDiffParts(getenv func(string) string) (oldParts, newParts []ComposedPart, promptFile string, err error) {
-	agent, taskID, promptFile, err := promptSessionEnv(getenv)
+	agent, taskID, promptFile, err := p.promptSessionEnv(getenv)
 	if err != nil {
 		return nil, nil, "", err
 	}
@@ -384,7 +400,7 @@ func (p *Project) PromptDiff(getenv func(string) string) (string, error) {
 // session's reference: there is nothing to acknowledge, so PromptAck writes
 // nothing.
 func (p *Project) PromptAck(a Actor, getenv func(string) string) (ok bool, err error) {
-	agent, taskID, promptFile, err := promptSessionEnv(getenv)
+	agent, taskID, promptFile, err := p.promptSessionEnv(getenv)
 	if err != nil {
 		return false, err
 	}

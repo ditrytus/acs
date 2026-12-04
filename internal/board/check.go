@@ -71,11 +71,11 @@ func (p *Project) runChecks(t *Task, tr profile.Transition) (ran []CheckRan, fai
 	return ran, nil, nil
 }
 
-// runCheck runs command through sh -c, in dir, with the caller's own
-// environment plus the environment of a probe (ACS_TASK, ACS_BOARD,
+// runCheck runs command through sh -c, in dir, with the environment of
+// [Project.scriptEnv]: the caller's own, plus ACS_TASK, ACS_BOARD,
 // ACS_STATUS, ACS_STATUS_SINCE, one ACS_LINK_<KIND> per link of t and one
-// ACS_LABEL_<NAME> per label of t; see [callerEnviron] and
-// [Project.probeEnv]). If the first word of command
+// ACS_LABEL_<NAME> per label of t, and the ACS_AGENT of a session's record
+// when the variable is not set. If the first word of command
 // names a file beside profileDir — tr.Dir()
 // of the transition the validator belongs to — [profile.Profile.CheckCommand]
 // resolves it there, the same as a probe path. If the command does not
@@ -100,7 +100,7 @@ func (p *Project) runCheck(t *Task, command, dir, profileDir string) CheckRan {
 
 	cmd := exec.CommandContext(ctx, "sh", "-c", p.Profile.CheckCommand(profileDir, command))
 	cmd.Dir = dir
-	cmd.Env = append(callerEnviron(), p.probeEnv(t)...)
+	cmd.Env = p.scriptEnv(p.probeEnv(t))
 	// With no folder for the file, the command gets no variable and the check
 	// has the time limit alone.
 	var waitFile string

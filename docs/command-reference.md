@@ -9,15 +9,15 @@ so the index comes before the walk up from the current directory. An
 entry for a board that is gone is ignored.
 
 When `ACS_AGENT` is empty, a harness session takes its agent from its
-record on that board. The task comes from `ACS_TASK`, or else from the
-record. `-C`, `ACS_BOARD`, `ACS_AGENT` and `ACS_TASK` always come first.
+record on that board. The task comes from `ACS_TASK`, or else from a record
+that names the same agent as the command. `-C`, `ACS_BOARD`, `ACS_AGENT` and
+`ACS_TASK` always come first.
 A harness session with no record on the board, and with `ACS_AGENT`
 empty, is never taken as the human: a command that needs the actor
 refuses it, `acs list` shows no transitions, and `acs show` shows the
 refusal in their place. A command that loads no board, such as `acs version`,
 `acs init` or `acs check FILE`, does not read the index.
-`acs prompt --diff` and `--ack` still need `ACS_AGENT` and
-`ACS_PROMPT_FILE`.
+`acs prompt --diff` and `--ack` still need `ACS_PROMPT_FILE`.
 
 `-C` with no directory after it, or an empty one (`-C ""`), exits 2 with
 `acs: -C needs a directory`, without reading `ACS_BOARD` or opening any
@@ -294,14 +294,16 @@ only a human uses `--force`.
 
 `acs prompt --diff` and `acs prompt --ack` act on the calling session's own
 prompt, from its `ACS_AGENT`, `ACS_TASK`, `ACS_PROMPT_HASH` and
-`ACS_PROMPT_FILE` environment — the ones `acs spawn` and `agent.spawn` set;
-neither takes `--role`, `--status` or `--task`, or any argument. `--diff` prints a
-unified diff, grouped by the composition's own named parts, between the
-session's own reference and the prompt composed now; empty, it says so
-instead. `--ack` records that the session has read the change: a
+`ACS_PROMPT_FILE` environment — the ones `acs spawn` and `agent.spawn` set.
+A variable that is not set comes from the session's record, by the rule at
+the top of this page. The file and the hash have no record. Neither takes
+`--role`, `--status` or `--task`, or any argument. `--diff` prints a unified
+diff, grouped by the composition's own named parts, between the session's
+own reference and the prompt composed now; empty, it says so instead.
+`--ack` records that the session has read the change: a
 `session.prompt-acked` event with the old and the new hash, and a new
-reference for the next `--diff`. See
-[Stale prompts](prompt-composition.md#stale-prompts).
+reference for the next `--diff`. See [Stale
+prompts](prompt-composition.md#stale-prompts).
 
 ## `acs spawn`
 
@@ -1262,13 +1264,17 @@ Prints the actor `acs` detects for the caller, and the project's name.
 With `ACS_AGENT` empty in a harness session that has a session record
 (see [Hooks](agents.md#hooks)), it acts as that record's own agent
 instead. It prints the task, from `ACS_TASK` or else from the record, and
-says which value comes from the record.
+says which value comes from the record. With `ACS_AGENT` set and `ACS_TASK`
+not set, it prints the task of a record that names the same agent, and says
+so.
 
 ```
 $ acs whoami
 human (from session 77982911) on project demo
 $ acs whoami
 developer on task DEMO-3, project demo (agent and task from the session's record; ACS_AGENT is not set in the environment)
+$ acs whoami
+developer on task DEMO-3, project demo (task from the session's record)
 ```
 
 ## `acs hook`

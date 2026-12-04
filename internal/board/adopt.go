@@ -128,7 +128,7 @@ func recordVersionNoticeShown(path string) error {
 //
 // getenv's own ACS_AGENT names the session; a human's own shell, which
 // sets none, gets no notice this way — `acs check` warns a human every
-// time instead. ACS_PROMPT_FILE, the same variable [promptSessionEnv]
+// time instead. ACS_PROMPT_FILE, the same variable [Project.promptSessionEnv]
 // reads, names the session's own prompt reference, whose
 // [versionNoticeMarkerPath] records that this session has already been
 // told; a session with no ACS_PROMPT_FILE (started by hand, with no

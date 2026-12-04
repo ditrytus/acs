@@ -62,3 +62,9 @@ Feature: a session's prompt is stale only when its own prompt changed
     And the deployer's note for rollout changes
     When the deployer's session adds a note "seen" to the task
     Then that command tells the session that its prompt changed
+
+  Scenario: a restored task session sees no change in a prompt that did not change
+    Given a task "Busy" in in-development with a developer session
+    And the session is restored with only its prompt file known
+    When the session asks what changed in its prompt
+    Then the answer says that nothing changed

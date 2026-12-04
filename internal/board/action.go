@@ -210,7 +210,7 @@ func (p *Project) actionRunner(name string) (func(Actor, *Task, profile.Transiti
 // name — `sh PATH`, PATH resolved by [profile.Profile.ActionScriptPath] —
 // for task t moving into status to. It runs in the same directory a check
 // validator's command would ([Project.checkDir]), with the same
-// environment a check gets ([Project.probeEnv]) plus ACS_TO, the
+// environment a check gets ([Project.scriptEnv]) plus ACS_TO, the
 // transition's target status, and the same [defaultCheckTimeout] limit,
 // overridable the same way ([Project.checkTimeout]). Exit 0 succeeds; any
 // other exit code refuses the move, with the exit code and the tail of the
@@ -234,7 +234,7 @@ func (p *Project) runScriptAction(t *Task, name, to string) (ActionRan, error) {
 
 	cmd := exec.CommandContext(ctx, "sh", path)
 	cmd.Dir = dir
-	cmd.Env = append(callerEnviron(), append(p.probeEnv(t), "ACS_TO="+to)...)
+	cmd.Env = append(p.scriptEnv(p.probeEnv(t)), "ACS_TO="+to)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.WaitDelay = checkKillDelay
 	cmd.Cancel = func() error {

@@ -101,6 +101,20 @@ func TestWhoamiInARestoredSessionFindsBoardAgentAndTask(t *testing.T) {
 	}
 }
 
+func TestWhoamiWithOnlyTheAgentSetNamesTheRecordsTask(t *testing.T) {
+	restoredSession(t, "coordinator", "T-1")
+	t.Setenv("ACS_AGENT", "coordinator")
+	code, out, errOut := run1(t, "", "whoami")
+	if code != 0 {
+		t.Fatalf("exit code = %d, stderr = %q, want 0", code, errOut)
+	}
+	for _, want := range []string{"coordinator", "task T-1", "project alpha", "(task from the session's record)"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("stdout = %q, want it to contain %q", out, want)
+		}
+	}
+}
+
 func TestACTaskVariableWinsOverTheRecordsTask(t *testing.T) {
 	restoredSession(t, "coordinator", "T-1")
 	t.Setenv("ACS_TASK", "B-9")

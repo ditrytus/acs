@@ -93,3 +93,19 @@ Then('that command tells the session that its prompt changed', async ({ world })
 Then("the {word}'s session sees that its prompt has not changed", async ({ world }, agent: string) => {
   await saysUnchanged(world, agent);
 });
+
+Given('the session is restored with only its prompt file known', async ({ world }) => {
+  await world.project.recordSessionStart('developer', world.current, world.project.runProcess());
+});
+
+When('the session asks what changed in its prompt', async ({ world }) => {
+  const promptFile = (await launcherExports(world, 'developer')).get('ACS_PROMPT_FILE')!;
+  const outcome = await world.project.acsRestoredWith({ ACS_PROMPT_FILE: promptFile }, 'developer', world.current, 'prompt', '--diff');
+  world.noted.set('outcome', JSON.stringify(outcome));
+});
+
+Then('the answer says that nothing changed', async ({ world }) => {
+  const outcome = JSON.parse(world.noted.get('outcome')!);
+  expect(outcome.code, outcome.stderr).toBe(0);
+  expect(outcome.stdout).toBe('your prompt has not changed.\n');
+});

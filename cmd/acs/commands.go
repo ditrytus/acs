@@ -657,7 +657,7 @@ func runPrompt(dir string, args []string) error {
 			fmt.Print(out)
 			return nil
 		}
-		a, err := board.DetectActor(p.Profile, os.Getenv)
+		a, _, err := board.DetectActorOrRecord(p, os.Getenv)
 		if err != nil {
 			return err
 		}
@@ -1838,6 +1838,10 @@ func runWhoami(dir string, args []string) error {
 		return err
 	}
 	if !id.FromRecord {
+		if id.TaskFromRecord {
+			fmt.Printf("%s on task %s, project %s (task from the session's record)\n", id.Actor, id.Task, p.Config.Name)
+			return nil
+		}
 		fmt.Printf("%s on project %s\n", id.Actor, p.Config.Name)
 		return nil
 	}
