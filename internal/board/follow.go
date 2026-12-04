@@ -21,6 +21,9 @@ type Follower struct {
 	p      *Project
 	state  *State
 	cursor eventlog.Cursor
+	// eventsOnly keeps the events and folds none of them, so that a log that
+	// does not agree with the profile is still followed.
+	eventsOnly bool
 }
 
 // Follow returns a Follower for p. Its first [Follower.Next] reads the whole
@@ -52,7 +55,7 @@ func (f *Follower) Next() (*State, error) {
 				f.cursor = next
 				return f.state, nil
 			}
-			s, err := f.p.advance(f.state, events)
+			s, err := f.add(events)
 			if err != nil {
 				return nil, err
 			}
@@ -64,12 +67,42 @@ func (f *Follower) Next() (*State, error) {
 	if err != nil {
 		return nil, f.p.explain(err)
 	}
-	s, err := f.p.fold(events)
+	s, err := f.start(events)
 	if err != nil {
 		return nil, err
 	}
 	f.state, f.cursor = s, next
 	return s, nil
+}
+
+// start returns the state of a whole log.
+func (f *Follower) start(events []eventlog.Event) (*State, error) {
+	if f.eventsOnly {
+		return &State{Events: events}, nil
+	}
+	return f.p.fold(events)
+}
+
+// add returns the state of f with the events added after it.
+func (f *Follower) add(events []eventlog.Event) (*State, error) {
+	if f.eventsOnly {
+		return &State{Events: append(f.state.Events[:len(f.state.Events):len(f.state.Events)], events...)}, nil
+	}
+	return f.p.advance(f.state, events)
+}
+
+// moveTo returns a Follower for p, a later load of the project of f, that
+// starts at the events that f has read, without a read of the log. A project
+// loaded after those events is at least as new as they are. A new read could
+// return events that are newer than p.
+func (f *Follower) moveTo(p *Project) (*Follower, error) {
+	n := &Follower{p: p, cursor: f.cursor, eventsOnly: f.eventsOnly}
+	s, err := n.start(f.state.Events)
+	if err != nil {
+		return nil, err
+	}
+	n.state = s
+	return n, nil
 }
 
 // advance applies added, the events after those of s, to a copy of s and

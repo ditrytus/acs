@@ -129,6 +129,9 @@ type WaitResult struct {
 // clock to find the earliest moment a task can turn stale and does not
 // sleep past it. [WaitOptions.EveryEvent] does not report stale tasks.
 //
+// Wait follows the log ([Follower]): after its first read, it reads only the
+// new events, and the whole log again when the file was replaced or edited.
+//
 // Wait reads the profile again when a file of it changes, after each read of
 // the log. A profile that does not load, or that does not agree with the log
 // that was read, does not end the wait: it keeps the last good profile and
@@ -178,6 +181,7 @@ func (p *Project) Wait(a Actor, opts WaitOptions) (result WaitResult, _ error) {
 	// The zero Reloader loads at the first pass, so that a change made since
 	// the caller loaded p is not lost.
 	reloader := Reloader{load: p.loadForReload}
+	follower := &Follower{p: p, eventsOnly: opts.EveryEvent}
 	for {
 		if opts.TriggerPoll > 0 && !time.Now().Before(nextTriggerPoll) {
 			res, err := p.poll("acs wait --poll")
@@ -194,33 +198,37 @@ func (p *Project) Wait(a Actor, opts WaitOptions) (result WaitResult, _ error) {
 			}
 			nextTriggerPoll = time.Now().Add(opts.TriggerPoll)
 		}
-		events, err := p.Log.ReadAll()
-		if err != nil {
-			return WaitResult{}, p.explain(err)
-		}
-		tail := eventsAfter(events, after)
-		var stale []StaleView
-		var nextStale time.Time
-		var st *State
+		st, readErr := follower.Next()
 		// The profile is read after the events, so that it is at least as
 		// new as they are.
 		next, rerr := reloader.Reload(p)
 		if rerr != nil {
 			reportOnce(opts.Errors, seenErrors, "could not reload the project, keeping the last good one: "+rerr.Error())
 		}
-		if !opts.EveryEvent {
-			st, err = next.fold(events)
-			if err != nil && next != p {
-				reportOnce(opts.Errors, seenErrors, "the reloaded profile does not agree with the log, keeping the last good one: "+err.Error())
-				next = p
-				st, err = p.fold(events)
+		if next != p {
+			var moved *Follower
+			var err error
+			if readErr == nil {
+				moved, err = follower.moveTo(next)
+			} else {
+				// The new events can need the new profile.
+				moved = &Follower{p: next, eventsOnly: opts.EveryEvent}
+				_, err = moved.Next()
 			}
 			if err != nil {
-				return WaitResult{}, p.explain(err)
+				reportOnce(opts.Errors, seenErrors, "the reloaded profile does not agree with the log, keeping the last good one: "+err.Error())
+			} else {
+				p, follower, st, readErr = next, moved, moved.state, nil
 			}
 		}
-		p = next
+		if readErr != nil {
+			return WaitResult{}, readErr
+		}
 		p.traceWaitTurn()
+		events := st.Events
+		tail := eventsAfter(events, after)
+		var stale []StaleView
+		var nextStale time.Time
 		if !opts.EveryEvent {
 			var all []StaleView
 			all, nextStale = p.Stale(st, now())
