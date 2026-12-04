@@ -34,6 +34,7 @@ func TestDescribeInTask(t *testing.T) {
 	}{
 		{"on and the ID", TypeTaskNoted, "T-1", "developer", "", TaskNoted{Text: "T-1 and **T-1**"}, "noted: T-1 and **T-1**"},
 		{"the ID with no on", TypeTaskMoved, "T-1", "developer", "", TaskMoved{From: "new", To: "done"}, "moved new → done"},
+		{"a deferred return", TypeTaskReturnDeferred, "T-1", "coordinator", "", TaskReturnDeferred{From: "waiting", To: "review", Reason: "the return of **T-1**"}, "deferred the return of the task, waiting → review: the return of **T-1**"},
 		{"a queued prompt", TypeSessionPromptQueued, "T-1", "developer", "", SessionPromptQueued{Text: "go"}, "a prompt was queued: go"},
 		{"a turn with an error", TypeSessionStopped, "T-1", "developer", "", SessionStopped{Reason: StopError}, "turn ended with an error"},
 		{"an interrupted turn", TypeSessionStopped, "T-1", "developer", "", SessionStopped{Reason: StopInterrupted}, "turn was interrupted"},

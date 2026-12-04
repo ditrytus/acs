@@ -241,7 +241,9 @@ func describeHead(e eventlog.Event) string {
 
 // DescribeInTask returns [Describe] without what a list of the events of one
 // task shows elsewhere: the sequence number, the time, the actor and the first
-// mention of the ID of the task, with the "on" before it if there is one.
+// mention of the ID of the task, with the "on" before it if there is one. A
+// deferred return says "the task," in place of the ID, so that its "of" keeps
+// an object.
 func DescribeInTask(e eventlog.Event) string {
 	s := Describe(e)
 	if rest, ok := strings.CutPrefix(s, describeHead(e)); ok {
@@ -257,6 +259,9 @@ func DescribeInTask(e eventlog.Event) string {
 		return s
 	}
 	name := "**" + e.Subject + "**"
+	if e.ShortType() == TypeTaskReturnDeferred {
+		return strings.Replace(s, " "+name, " the task,", 1)
+	}
 	for _, said := range []string{" on " + name, " " + name} {
 		if cut := strings.Replace(s, said, "", 1); cut != s {
 			return cut
