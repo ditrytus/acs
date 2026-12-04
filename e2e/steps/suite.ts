@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
-import { readFile, readdir, writeFile } from 'node:fs/promises';
-import { availableParallelism } from 'node:os';
+import { readFile, readdir, symlink, writeFile } from 'node:fs/promises';
+import { cpus } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { CucumberExpression, ParameterTypeRegistry } from '@cucumber/cucumber-expressions';
@@ -156,7 +156,10 @@ Then('the cleanup fails and names that folder', async ({ world }) => {
 Given('a path on which git is only in a folder with a cmux', async ({ world }) => {
   const folder = await world.project.makeDirectory('acs-path-');
   for (const name of ['cmux', 'git']) await writeRecorder(folder, name);
-  world.noted.set('suite path', `${folder}:/bin`);
+  // A system folder such as /bin can hold git, so sh gets a folder of its own.
+  const shell = await world.project.makeDirectory('acs-path-sh-');
+  await symlink('/bin/sh', join(shell, 'sh'));
+  world.noted.set('suite path', `${folder}:${shell}`);
 });
 
 When('a fixture takes its path from it', async ({ world }) => {
@@ -215,5 +218,5 @@ When('the suite starts', async ({ world }) => {
 });
 
 Then('it uses as many workers as the machine has cores', async ({ world }) => {
-  expect(world.noted.get('suite workers')).toBe(String(availableParallelism()));
+  expect(world.noted.get('suite workers')).toBe(String(cpus().length));
 });
