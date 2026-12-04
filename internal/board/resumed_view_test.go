@@ -22,6 +22,10 @@ func stoppedAs(id string) viewEvent {
 	return viewEvent{TypeSessionStopped, SessionStopped{SessionID: id}}
 }
 
+func endedAs(id string) viewEvent {
+	return viewEvent{TypeSessionEnded, SessionEnded{SessionID: id, Reason: "gone"}}
+}
+
 func closedRef(ref string) viewEvent {
 	return viewEvent{TypeSessionClosed, SessionClosed{Backend: "cmux", Ref: ref, Result: CloseGone}}
 }
@@ -70,6 +74,26 @@ func TestProjectSessionViewsPairsAResumeWithItsConversation(t *testing.T) {
 			"a resume of a conversation that the log does not hold",
 			[]viewEvent{spawnedAs("a", "w:1", ""), startedAs("s-1"), spawnedAs("a", "w:2", "s-9")},
 			want{"", "w:2", "spawned"},
+		},
+		{
+			"a resume of a dead session that its conversation has not followed",
+			[]viewEvent{spawnedAs("a", "w:1", ""), startedAs("s-1"), endedAs("s-1"), closedRef("w:1"), spawnedAs("a", "w:2", "s-1")},
+			want{"", "w:2", "spawned"},
+		},
+		{
+			"a resume of a live session that its conversation has not followed",
+			[]viewEvent{spawnedAs("a", "w:1", ""), startedAs("s-1"), stoppedAs("s-1"), closedRef("w:1"), spawnedAs("a", "w:2", "s-1")},
+			want{"", "w:2", "spawned"},
+		},
+		{
+			"a resume of a dead session that its conversation followed",
+			[]viewEvent{spawnedAs("a", "w:1", ""), startedAs("s-1"), endedAs("s-1"), closedRef("w:1"), spawnedAs("a", "w:2", "s-1"), startedAs("s-1")},
+			want{"s-1", "w:2", "started"},
+		},
+		{
+			"two resumes before the first event of the conversation",
+			[]viewEvent{spawnedAs("a", "w:2", "s-1"), closedRef("w:2"), spawnedAs("a", "w:3", "s-1"), startedAs("s-1")},
+			want{"s-1", "w:3", "started"},
 		},
 		{
 			"a fresh start that no conversation followed",

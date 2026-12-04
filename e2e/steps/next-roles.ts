@@ -28,7 +28,7 @@ async function openAndWait(world: World): Promise<void> {
   await world.next.waitForBoard();
 }
 
-// The time of the whole of a resumed coordinator session, in minutes before now.
+// How many minutes ago all the events of the resumed coordinator session happened.
 const RESUMED_AGO = 3;
 
 Given('a project whose coordinator session was started and then resumed by acs', async ({ world }) => {
