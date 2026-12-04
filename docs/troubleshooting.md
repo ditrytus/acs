@@ -150,6 +150,9 @@ See [Hooks](agents.md#hooks).
 | `validator "KIND": not implemented yet` / `action "NAME": not implemented yet` | The profile names a validator or action the engine parses but does not run — see [Fields the engine parses but does not run](profile-reference.md#fields-the-engine-parses-but-does-not-run). | A human can `acs move --force` past it; otherwise wait for the feature. |
 | `TASK moved to STATUS while a check or an action ran; the move is refused, try again` | A different actor moved the task while this move's check or action was still running. | Run the move again. |
 | `only a human can force a transition` | `--force` is human-only. | Ask a human to run it, or drop `--force`. |
+| `interrupted: the check ... was stopped`, or `action "NAME": interrupted: ...` | A signal stopped the move while a check or the script of an action ran. The task did not move. | Run the move again. |
+| `interrupted: the pass was cut short` | A signal stopped a polling pass. Moves that the pass made before the signal stay. | See them with `acs poll --last`. Then run `acs poll`, or start the wait again. |
+| A check runs with no `acs` command that waits for it | An earlier version of `acs` was interrupted, or `acs` got SIGKILL. | Find it with `make check-queue` in the `acs` repository, or with `ps`, and stop it by its process ID. |
 | A `check:` command exits non-zero | The validator's shell command failed. `acs` shows its exit code and the last 20 lines (2 KB) of its output. | Fix what the command reports, then move again. |
 
 ## A trigger that fired did not move the task

@@ -377,7 +377,8 @@ which a restack changes), `ACS_STACKED_ON_STATUS`
 and `ACS_STACKED_BY`, and the two after variables `ACS_AFTER` and
 `ACS_AFTER_REMAINING`) plus `ACS_TO`, the transition's target
 status, and the same 10-minute time limit. It gets the same `ACS_AGENT`
-as a check (see [Transitions](concepts.md#transitions)). Exit 0 succeeds; any other
+as a check, and an interrupted `acs` stops it as it stops a check (see
+[Transitions](concepts.md#transitions)). Exit 0 succeeds; any other
 exit code refuses the move, the same as a failed built-in action.
 
 Each action is idempotent — a declared one by its own script's own duty,

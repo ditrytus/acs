@@ -7,7 +7,6 @@ import (
 	"os/signal"
 	"strconv"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/ditrytus/acs/internal/board"
@@ -58,15 +57,15 @@ func (f *resetCursorFlag) Set(s string) error {
 
 func (f *resetCursorFlag) IsBoolFlag() bool { return true }
 
-// removeRecordOnSignal arms SIGINT and SIGTERM before the caller writes
-// anything for a signal to remove. Once [signal.Notify] runs, the Go
-// runtime takes both signals. From that point on, no signal can stop the
-// process by the OS default (an immediate exit with no cleanup). If a
-// signal arrives while `acs wait` blocks in [board.Project.Wait], the
-// handler removes what the write function of withRecord last returned.
-// The process then exits. An unhandled signal would otherwise stop the
-// process with no cleanup, so the deferred remove of the caller would
-// never run.
+// removeRecordOnSignal arms SIGINT, SIGTERM and SIGHUP before the caller
+// writes anything for a signal to remove. Once [signal.Notify] runs, the Go
+// runtime takes these signals (a hang-up that the parent set to be ignored
+// stays ignored). From that point on, none of them can stop the process by the
+// OS default (an immediate exit with no cleanup). If a signal arrives while
+// `acs wait` blocks in [board.Project.Wait], the handler removes what the write
+// function of withRecord last returned. The process then exits. An unhandled
+// signal would otherwise stop the process with no cleanup, so the deferred
+// remove of the caller would never run.
 //
 // withRecord runs write under a lock. write must write the record of
 // the caller and return the function that removes it. The signal
@@ -83,7 +82,12 @@ func (f *resetCursorFlag) IsBoolFlag() bool { return true }
 // disarm stops the signal watch. The caller defers it. A normal return
 // then leaves the ordinary deferred remove to do the work instead.
 func removeRecordOnSignal() (withRecord func(write func() (func(), error)) (func(), error), disarm func()) {
-	return removeRecordOnSignalWithExit(os.Exit)
+	return removeRecordOnSignalWithExit(func(code int) {
+		// The probes of a --poll pass must end before the process does.
+		board.StopCommands()
+		endBySignal()
+		os.Exit(code)
+	})
 }
 
 // removeRecordOnSignalWithExit is [removeRecordOnSignal] with a
@@ -92,7 +96,8 @@ func removeRecordOnSignal() (withRecord func(write func() (func(), error)) (func
 // and watch the handler run. The test binary does not stop.
 func removeRecordOnSignalWithExit(exit func(int)) (withRecord func(write func() (func(), error)) (func(), error), disarm func()) {
 	sigs := make(chan os.Signal, 1)
-	signal.Notify(sigs, os.Interrupt, syscall.SIGTERM)
+	// The interrupt ends a wait also when the parent set it to be ignored.
+	signal.Notify(sigs, append(board.StopSignals(), os.Interrupt)...)
 	var mu sync.Mutex
 	var remove func()
 	go func() {

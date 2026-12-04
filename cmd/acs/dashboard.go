@@ -9,6 +9,7 @@ import (
 	"os/signal"
 	"runtime"
 
+	"github.com/ditrytus/acs/internal/board"
 	"github.com/ditrytus/acs/internal/dashboard"
 )
 
@@ -61,7 +62,20 @@ func runDashboard(dir string, args []string) error {
 	if !*noReexec {
 		go dashboard.WatchExecutable(ctx)
 	}
-	return srv.Run(ctx)
+	// The commands of a move from the page stop before the server does, so that
+	// none starts or stays while it shuts down. A signal that stops such a
+	// command ends the server too.
+	shutdown, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() {
+		select {
+		case <-ctx.Done():
+		case <-board.Interrupted():
+		}
+		board.StopCommands()
+		cancel()
+	}()
+	return srv.Run(shutdown)
 }
 
 // openBrowser opens url in the human's default browser.

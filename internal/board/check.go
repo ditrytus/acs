@@ -9,7 +9,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/ditrytus/acs/internal/checkwait"
@@ -26,8 +25,10 @@ const defaultCheckTimeout = 10 * time.Minute
 // development build only, for the end-to-end scenarios.
 const checkLimitEnv = "ACS_FIXTURE_CHECK_LIMIT"
 
-// checkKillDelay bounds how long the engine waits, after it kills a check's
-// process group, for the command's pipes to close.
+// checkKillDelay is how long a check, the script of an action or a probe has to
+// end after [stopGroup] asks it to, before the engine kills it. It also bounds
+// how long the engine waits, after such a command ended or was killed, for its
+// pipes to close.
 const checkKillDelay = 5 * time.Second
 
 // checkOutputLines and checkOutputBytes bound the output tail that a
@@ -63,7 +64,11 @@ func (p *Project) runChecks(t *Task, tr profile.Transition) (ran []CheckRan, fai
 				return nil, nil, err
 			}
 		}
-		ran = append(ran, p.runCheck(t, command, dir, resolveIn))
+		r, err := p.runCheck(t, command, dir, resolveIn)
+		if err != nil {
+			return nil, nil, err
+		}
+		ran = append(ran, r)
 		if !ran[len(ran)-1].Pass {
 			return ran, &ran[len(ran)-1], nil
 		}
@@ -83,7 +88,10 @@ func (p *Project) runChecks(t *Task, tr profile.Transition) (ran []CheckRan, fai
 // the check fails. The time limit does not count the wait that the command
 // reports in the file that [checkwait.Env] names. A reported wait of more
 // than [checkwait.Max] ends the check too.
-func (p *Project) runCheck(t *Task, command, dir, profileDir string) CheckRan {
+//
+// A signal that stops the check makes runCheck return [ErrInterrupted] and
+// no result.
+func (p *Project) runCheck(t *Task, command, dir, profileDir string) (CheckRan, error) {
 	start := time.Now()
 	if _, err := os.Stat(dir); errors.Is(err, os.ErrNotExist) {
 		return CheckRan{
@@ -92,7 +100,7 @@ func (p *Project) runCheck(t *Task, command, dir, profileDir string) CheckRan {
 			Duration: time.Since(start).Round(time.Millisecond).String(),
 			ExitCode: -1,
 			Output:   fmt.Sprintf("the directory %q does not exist (acs.yaml: workdir)", dir),
-		}
+		}, nil
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -109,15 +117,13 @@ func (p *Project) runCheck(t *Task, command, dir, profileDir string) CheckRan {
 		waitFile = filepath.Join(tmp, "wait")
 		cmd.Env = append(cmd.Env, checkwait.Env+"="+waitFile)
 	}
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.WaitDelay = checkKillDelay
-	cmd.Cancel = func() error {
-		return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
-	}
 	var out bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &out
 
 	end, runErr := runWithin(cmd, cancel, p.checkLimit(), waitFile)
+	if errors.Is(runErr, ErrInterrupted) {
+		return CheckRan{}, fmt.Errorf("%w: the check %q was stopped; the move is not made, and the board has no new event", ErrInterrupted, command)
+	}
 	r := CheckRan{
 		Command:       command,
 		Dir:           dir,
@@ -138,7 +144,7 @@ func (p *Project) runCheck(t *Task, command, dir, profileDir string) CheckRan {
 	default:
 		r.ExitCode = -1
 	}
-	return r
+	return r, nil
 }
 
 // checkLimit returns the time limit of a check: [defaultCheckTimeout], or the
@@ -164,16 +170,15 @@ const (
 	waitPassed
 )
 
-// runWithin runs cmd and calls stop when its time, less the wait that
-// waitFile reports, passes limit, or when that wait passes [checkwait.Max].
-// A command that exits by itself before the stop reaches it was not ended.
+// runWithin runs cmd with [runStoppable] and calls stop when its time, less
+// the wait that waitFile reports, passes limit, or when that wait passes
+// [checkwait.Max]. A command that exits by itself before the stop reaches it
+// was not ended. It returns [ErrInterrupted] for a command that a signal
+// stopped.
 func runWithin(cmd *exec.Cmd, stop context.CancelFunc, limit time.Duration, waitFile string) (checkEnd, error) {
 	start := time.Now()
-	if err := cmd.Start(); err != nil {
-		return notEnded, err
-	}
 	done := make(chan error, 1)
-	go func() { done <- cmd.Wait() }()
+	go func() { done <- runStoppable(cmd) }()
 	tick := time.NewTicker(min(limit/10+time.Millisecond, time.Second))
 	defer tick.Stop()
 	for {
@@ -194,6 +199,9 @@ func runWithin(cmd *exec.Cmd, stop context.CancelFunc, limit time.Duration, wait
 		}
 		stop()
 		err := <-done
+		if errors.Is(err, ErrInterrupted) {
+			return notEnded, err
+		}
 		if s := cmd.ProcessState; s != nil && s.Exited() {
 			// The stop can turn the success of such a command into an error.
 			if s.Success() {

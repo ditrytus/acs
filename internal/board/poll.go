@@ -11,7 +11,6 @@ import (
 	"sort"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/ditrytus/acs/internal/checkwait"
@@ -105,6 +104,10 @@ type probeReport struct {
 // A refusal writes nothing, and a later pass tries again.
 //
 // Poll keeps a record of the pass as it goes ([Project.LastPoll]).
+//
+// A signal that stops the probes ([StopCommands]) cuts the pass short: Poll
+// makes no more moves, keeps the record with no end, and returns what it did
+// with [ErrInterrupted].
 func (p *Project) Poll() (PollResult, error) {
 	return p.poll("acs poll")
 }
@@ -162,13 +165,15 @@ func (p *Project) poll(by string) (PollResult, error) {
 		}
 		record()
 		for ; next < len(jobs) && final[next] != nil; next++ {
-			if !final[next].happened {
+			if !final[next].happened || commandStopper.interrupted() {
 				continue
 			}
 			job, tr, evidence := jobs[next], final[next].transition, final[next].evidence
 			_, merr := p.MoveTask(Actor{Name: profile.ActorSystem}, Move{ID: job.id, To: tr.To, Transition: tr.Name, On: tr.On, Evidence: evidence, IfSince: job.sinceSeq})
 			var waits waitError
 			switch {
+			case errors.Is(merr, ErrInterrupted):
+				// The record has no such move: the pass did not end.
 			case errors.Is(merr, errTaskMoved):
 				pass.Dropped = append(pass.Dropped, PollDropped{ID: job.id, From: job.status, To: tr.To, On: tr.On})
 			case errors.As(merr, &waits):
@@ -181,6 +186,11 @@ func (p *Project) poll(by string) (PollResult, error) {
 			}
 			record()
 		}
+	}
+	if commandStopper.interrupted() {
+		record()
+		res.Moved, res.Pass = pass.Moves, pass
+		return res, fmt.Errorf("%w: the pass was cut short", ErrInterrupted)
 	}
 	p.runDeferredReturns()
 	pass.Ended = now().UTC()
@@ -210,6 +220,9 @@ func (p *Project) runProbes(jobs []pollJob) <-chan probeReport {
 			for i := range queue {
 				for k, tr := range jobs[i].transitions {
 					happened, evidence, err := p.runProbe(tr.On, jobs[i].env)
+					if errors.Is(err, ErrInterrupted) {
+						return
+					}
 					last := happened || k == len(jobs[i].transitions)-1
 					reports <- probeReport{job: i, transition: tr, happened: happened, evidence: evidence, err: err, last: last}
 					if last {
@@ -249,11 +262,6 @@ func (p *Project) runProbe(on string, taskEnv []string) (happened bool, evidence
 	cmd := exec.CommandContext(ctx, "sh", path)
 	cmd.Dir = p.Root
 	cmd.Env = p.scriptEnv(taskEnv)
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.WaitDelay = checkKillDelay
-	cmd.Cancel = func() error {
-		return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
-	}
 	// combined takes the output of both streams, so it needs a lock: Cmd
 	// copies stdout and stderr in two different goroutines when they go to
 	// two different writers, unlike [runCheck], which gives both streams
@@ -263,7 +271,10 @@ func (p *Project) runProbe(on string, taskEnv []string) (happened bool, evidence
 	cmd.Stdout = io.MultiWriter(&stdout, combined)
 	cmd.Stderr = combined
 
-	runErr := cmd.Run()
+	runErr := runStoppable(cmd)
+	if errors.Is(runErr, ErrInterrupted) {
+		return false, "", runErr
+	}
 	if ctx.Err() != nil {
 		return false, "", fmt.Errorf("probe %s timed out after %s", on, timeout)
 	}

@@ -1,6 +1,7 @@
 package board
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"time"
@@ -174,6 +175,9 @@ func (p *Project) Wait(a Actor, opts WaitOptions) (result WaitResult, _ error) {
 	for {
 		if opts.TriggerPoll > 0 && !time.Now().Before(nextTriggerPoll) {
 			res, err := p.poll("acs wait --poll")
+			if errors.Is(err, ErrInterrupted) {
+				return WaitResult{}, err
+			}
 			if err != nil {
 				reportOnce(opts.Errors, seenErrors, err.Error())
 			} else {

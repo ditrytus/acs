@@ -1095,6 +1095,10 @@ is the file `prompts/poll/last.json` beside the board. It is not in the
 log. With no record, `acs poll --last` prints
 `no polling pass is recorded`.
 
+An interrupted pass, of `acs poll` or of `acs wait --poll`, stops its probes
+(see [Transitions](concepts.md#transitions)). It makes no more moves, its
+record says `did not end`, and the command ends by the signal.
+
 ## `acs workflow`
 
 ```

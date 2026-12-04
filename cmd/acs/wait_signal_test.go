@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"sync/atomic"
 	"syscall"
@@ -146,5 +147,36 @@ func TestRemoveRecordOnSignalWaitsForARecordStillBeingWritten(t *testing.T) {
 	}
 	if !removed.Load() {
 		t.Error("a signal landing mid-write removed nothing")
+	}
+}
+
+func TestRemoveRecordOnSignalRemovesTheRecordOnSIGHUP(t *testing.T) {
+	if signal.Ignored(syscall.SIGHUP) {
+		t.Skip("SIGHUP is ignored in this process")
+	}
+	// This test watches SIGHUP too, so that a handler that does not take SIGHUP
+	// fails the test and does not end the test binary.
+	own := make(chan os.Signal, 1)
+	signal.Notify(own, syscall.SIGHUP)
+	defer signal.Stop(own)
+	exitCode := make(chan int, 1)
+	withRecord, disarm := removeRecordOnSignalWithExit(func(code int) { exitCode <- code })
+	defer disarm()
+	var removed atomic.Bool
+	if _, err := withRecord(func() (func(), error) { return func() { removed.Store(true) }, nil }); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := syscall.Kill(os.Getpid(), syscall.SIGHUP); err != nil {
+		t.Fatal(err)
+	}
+
+	select {
+	case <-exitCode:
+	case <-time.After(inProcessDeadline):
+		t.Fatal("the handler never ran")
+	}
+	if !removed.Load() {
+		t.Error("the hang-up removed no record")
 	}
 }

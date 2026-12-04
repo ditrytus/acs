@@ -85,3 +85,46 @@ Feature: acs check reads what a profile names
     Given a check that says it waited more than 2 hours for its turn
     When the human makes the move that runs the check
     Then the move is refused because the check waited too long for its turn
+
+  Scenario: an interrupted move stops its check
+    Given a task "First" whose hand-over runs a check that takes a minute
+    When the developer hands "First" over and interrupts the command during the check
+    Then no process of the check is left
+    And the command says that it was interrupted
+    And the command ends by the interrupt
+    And "First" is still in in-development, and the board has no new event
+
+  Scenario: a move that is terminated stops its check
+    Given a task "First" whose hand-over runs a check that takes a minute
+    When the developer hands "First" over and terminates the command during the check
+    Then no process of the check is left
+    And "First" is still in in-development, and the board has no new event
+
+  Scenario: a move that loses its terminal stops its check
+    Given a task "First" whose hand-over runs a check that takes a minute
+    When the developer hands "First" over and the command loses its terminal during the check
+    Then no process of the check is left
+
+  Scenario: a check that ignores the request to stop is killed
+    Given a task "First" whose hand-over runs a check that ignores a request to stop
+    When the developer hands "First" over and interrupts the command during the check
+    Then no process of the check is left after the kill delay
+
+  Scenario: an interrupted move stops the script of its action
+    Given a task "First" whose hand-over runs an action's script that takes a minute
+    When the developer hands "First" over and interrupts the command during the script
+    Then no process of the script is left
+    And the command says that it was interrupted
+    And "First" is still in in-development
+
+  Scenario: a dashboard that is terminated during a move stops its check
+    Given a task "First" whose hand-over runs a check that takes a minute
+    When the human hands "First" over on the dashboard and the dashboard is terminated during the check
+    Then no process of the check is left
+    And "First" is still in in-development, and the board has no new event
+
+  Scenario: a dashboard that is interrupted waits for a check that ignores the request to stop
+    Given a task "First" whose hand-over runs a check that ignores a request to stop
+    When the human hands "First" over on the dashboard and the dashboard is interrupted during the check
+    Then no process of the check is left after the kill delay
+    And the dashboard ends by the interrupt
