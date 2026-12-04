@@ -583,3 +583,27 @@ Then('no session starts', async ({ world }) => {
   const before = Number(world.noted.get('before'));
   expect(await world.project.lastSequence()).toBe(before);
 });
+
+Given('acs runs on a system that is not macOS', async ({ $test }) => {
+  $test.skip(process.platform === 'darwin', 'on macOS a focus also activates the application');
+});
+
+When('the human asks for the window of a session', async ({ world }) => {
+  await startTask(world, 'Show me');
+  await liveSession(world, 'developer');
+  const url = await world.project.startDashboard();
+  const answer = await fetch(new URL('/api/sessions/focus', url), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ task: world.current, agent: 'developer' }),
+  });
+  expect(await answer.json()).toEqual({ ok: true });
+});
+
+Then('acs asks cmux for the window', async ({ world }) => {
+  expect(await world.project.cmuxCalls()).toContainEqual(['focus-window', '--window', 'window:1']);
+});
+
+Then('acs activates no application', async ({ world }) => {
+  expect(await world.project.opened()).toEqual([]);
+});
