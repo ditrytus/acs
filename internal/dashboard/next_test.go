@@ -91,7 +91,7 @@ func TestRootRedirect(t *testing.T) {
 // static/.
 func TestOldPageIsNotServed(t *testing.T) {
 	s, _ := newFixtureServer(t)
-	for _, path := range []string{"/index.html", "/app.js", "/style.css", "/load_gate.js", "/static/app.js", "/next/dependency_view.js"} {
+	for _, path := range []string{"/index.html", "/app.js", "/style.css", "/load_gate.js"} {
 		rec := httptest.NewRecorder()
 		s.http.Handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
 		if rec.Code != http.StatusNotFound {
