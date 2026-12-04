@@ -132,6 +132,12 @@ func (t *taskTrace) spanAfter(e eventlog.Event) [8]byte {
 		if s := t.openSession(e.Actor, d.SessionID); s != nil {
 			return s.innermost()
 		}
+	case board.TypeSessionCommandRefused:
+		var d board.SessionCommandRefused
+		_ = e.DecodeData(&d)
+		if s := t.openSession(e.Actor, d.SessionID); s != nil {
+			return s.innermost()
+		}
 	case board.TypeSessionTurnStarted:
 		var d board.SessionTurnStarted
 		_ = e.DecodeData(&d)

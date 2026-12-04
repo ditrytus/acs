@@ -45,6 +45,7 @@ that accept one:
 | `settings` | map of name to string | The values that a project must supply in its own `acs.yaml`: a setting name, and one line that says what the value is. See [Settings](#settings). |
 | `workflows` | map of name to [Workflow](#workflows) | The workflows this profile declares. |
 | `limits` | map of name to [Limit](#limits) | The most tasks that can be in a named set of statuses at one time. |
+| `forbidden_commands` | map of name to [Forbidden command](#forbidden-commands) | The shell commands that acs refuses before a session of an agent runs them. |
 
 ## Tracker
 
@@ -181,6 +182,66 @@ A status can be in more than one limit. The profile is refused when:
 A profile that extends another merges
 `limits` by name, as it merges `agents`: see [Profile
 inheritance](#profile-inheritance).
+
+## Forbidden commands
+
+```yaml
+forbidden_commands:
+  force-push:
+    pattern: '^git push( .*)? (-f|--force)( |$)'
+    message: "Do not force a push. Ask the human."
+  pkill: null   # removes the entry of the root profile
+```
+
+Before a session of an agent runs a shell command, the `tool-start` hook
+matches the command against each entry. On a match the command does not run,
+and the agent reads `message`. A refusal in a session's own run is recorded
+as a `session.command-refused` event (see
+[Refused commands](agents.md#refused-commands)).
+
+| Field | Type | Meaning |
+|---|---|---|
+| `pattern` | string, required | A regular expression, in the [Go syntax](https://pkg.go.dev/regexp/syntax). `acs check` refuses one that does not compile. |
+| `message` | string, required | What the agent reads: why the command is refused, and what to do. |
+
+The merge rule of [Profile inheritance](#profile-inheritance) applies: a
+later layer adds an entry, changes one field of an entry, or removes an
+entry with `NAME: null`.
+
+The root profile has four entries:
+
+| Name | Refuses |
+|---|---|
+| `pkill` | `pkill` |
+| `killall` | `killall` |
+| `kill-searched` | `kill` that `xargs` runs, or whose target comes from `pgrep`, `ps` or `lsof` in the same command |
+| `kill-everything` | `kill` with the target `-1`, `0` or a negative number written in the command |
+
+A pattern does not match the raw text of the shell. acs reads the text as a
+shell does, and matches each command on its own, as one line:
+
+- The line holds the words of the command, joined by one space, with the
+  quotes removed and the command word without its directory. So `^pkill( |$)`
+  matches `/usr/bin/pkill -f x`, and does not match `grep pkill notes.md`.
+- A quoted argument, a comment and the body of a heredoc are not commands.
+  A substitution inside one is, and so is the string of `sh -c`, `eval` or
+  `trap`.
+- A shell that reads its script from its standard input runs what the command
+  line gives it there: a heredoc, a here-string, or the output of `echo`,
+  `printf` or a heredoc through a pipe.
+- A command that `sudo`, `doas`, `env`, `exec`, `time`, `nohup`, `nice`,
+  `timeout`, `stdbuf`, `setsid`, `command`, `builtin` or `xargs` runs has a
+  line of its own. Each command that `xargs` runs, also one inside its
+  `sh -c` string, has a second line with `xargs ` before it.
+- A substitution stays in its word, as `$(…)`. A variable that the same text
+  set from a substitution is replaced by it, so `p=$(pgrep x); kill $p` has
+  the line `kill $(pgrep x)`.
+- A text that is not valid in bash or zsh is split at `;`, `&`, `|`,
+  parentheses, backticks and line ends, also inside quotes.
+
+The limit: acs reads the text of the command. It does not see a command inside
+a script file that the shell runs, or in a script that comes from a variable,
+a substitution or another program.
 
 ## Resources
 

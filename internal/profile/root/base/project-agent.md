@@ -30,3 +30,6 @@ If your first message says that the session was restored after an
 interruption, the window was lost and brought back. Read the history on
 the board, look at the state of the work, and continue. Do not start
 over.
+
+Never end processes by name or pattern (`pkill`, `killall`, `kill` with
+`pgrep`); end only a process that you started, by the id you recorded.

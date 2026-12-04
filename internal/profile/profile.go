@@ -136,6 +136,10 @@ type Profile struct {
 	Actions     map[string]Action    `yaml:"actions"`
 	Workflows   map[string]*Workflow `yaml:"workflows"`
 
+	// ForbiddenCommands names the shell commands that an agent's session
+	// must not run, by entry name; see [Profile.Forbidding].
+	ForbiddenCommands map[string]ForbiddenCommand `yaml:"forbidden_commands"`
+
 	// Limits declares the named limits, by name; see [Limit].
 	Limits map[string]Limit `yaml:"limits"`
 
@@ -861,6 +865,7 @@ func (p *Profile) Validate() error {
 		}
 	}
 	errs = append(errs, p.validateLimits()...)
+	errs = append(errs, p.validateForbiddenCommands()...)
 	claimed := map[string]string{}
 	for _, name := range slices.Sorted(maps.Keys(p.Workflows)) {
 		w := p.Workflows[name]

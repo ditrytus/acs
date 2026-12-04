@@ -1,3 +1,6 @@
+Never end processes by name or pattern (`pkill`, `killall`, `kill` with
+`pgrep`); end only a process that you started, by the id you recorded.
+
 ## When a status changes
 
 Three rules cover most of what happens on the board, keyed on who owns the

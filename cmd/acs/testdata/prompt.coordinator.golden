@@ -166,6 +166,9 @@ it: a pointer to what changed, never the content. To keep an `acs wait`
 armed, run it with `run_in_background: true`; it then outlives one tool call
 and keeps running while you do other work.
 
+Never end processes by name or pattern (`pkill`, `killall`, `kill` with
+`pgrep`); end only a process that you started, by the id you recorded.
+
 ## When a status changes
 
 Three rules cover most of what happens on the board, keyed on who owns the

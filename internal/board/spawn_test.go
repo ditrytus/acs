@@ -1114,3 +1114,7 @@ func TestPlanSpawnCarriesTheStackVariablesOfAStackedTaskOnly(t *testing.T) {
 		}
 	}
 }
+
+func (fakeHarness) RefuseToolCall(string) ([]byte, error) {
+	return nil, harness.ErrToolRefusalNotSupported
+}

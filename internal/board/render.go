@@ -528,6 +528,10 @@ func describe(e eventlog.Event, cut func(string) string) string {
 			s += " (override)"
 		}
 		return s
+	case TypeSessionCommandRefused:
+		var d SessionCommandRefused
+		_ = e.DecodeData(&d)
+		return fmt.Sprintf("%s had a command refused %s (%s): %s", head, onSubject(e.Subject), d.Name, cut(cell(d.Command)))
 	case TypeSessionUnwatched:
 		return fmt.Sprintf("%s ended a turn with no wait armed, after a refused stop", head)
 	case TypeSessionPromptAcked:

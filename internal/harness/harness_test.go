@@ -83,3 +83,7 @@ func TestDetectAsksEveryRegisteredHarness(t *testing.T) {
 		t.Error("an empty environment must not be detected")
 	}
 }
+
+func (stubHarness) RefuseToolCall(string) ([]byte, error) {
+	return nil, ErrToolRefusalNotSupported
+}

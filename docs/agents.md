@@ -399,11 +399,12 @@ is a project-scope session (the coordinator, say, working the project
 rather than one task), and the event's subject is the project instead.
 It always exits 0, because a hook must never stop or slow the session
 that calls it; an error goes to `~/.cache/acs/hook.log` instead. It
-prints nothing to its own standard output in almost every case — the two
+prints nothing to its own standard output in almost every case — the three
 exceptions are a watching session's refused stop (see
-[Watching](#watching)) and a `session-start` hook that continues a
-conversation the session already had (see [After a compaction, a resume
-or a clear](#after-a-compaction-a-resume-or-a-clear)).
+[Watching](#watching)), a `tool-start` hook that refuses a shell command (see
+[Refused commands](#refused-commands)), and a `session-start` hook that
+continues a conversation the session already had (see [After a compaction, a
+resume or a clear](#after-a-compaction-a-resume-or-a-clear)).
 
 `acs hooks install [--dir DIR]` writes the harness's drop-in scripts into
 `DIR`, the harness's own dispatcher directory by default. With a project
@@ -474,6 +475,28 @@ does not say this; it is observed in versions 2.1.304 to 2.1.319. So
 `session.prompt-queued` is the only record of that prompt, and the log does
 not say whether the session received it: a prompt that the human takes back
 from the queue is recorded too.
+
+### Refused commands
+
+`acs hook tool-start` reads the text of a shell command before the session
+runs it (with Claude Code, the `Bash` and `Monitor` tools). When an entry of
+the profile's [`forbidden_commands`](profile-reference.md#forbidden-commands)
+matches, the hook answers the harness with a refusal, and the command does not
+run. With Claude Code the answer is a `PreToolUse` decision `deny` on
+standard output, with the entry's message as its reason.
+
+A refusal in a session's own run appends `session.command-refused`, with the
+session, the name of the entry and the command (its first 2000 characters).
+A session of a task that does not exist records nothing. The history reads
+"AGENT had a command refused on TASK (NAME): COMMAND".
+
+acs refuses nothing in a shell that is not a session of acs. In a harness run
+inside a session, the command is refused and nothing is recorded. A harness
+that cannot refuse a call lets it run, and `acs hooks install` says so.
+
+The dispatcher must give the standard output of the drop-in to the harness,
+and no other `PreToolUse` drop-in may write to standard output for the same
+call.
 
 ### A turn with an error or an interrupt
 

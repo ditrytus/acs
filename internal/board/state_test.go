@@ -89,15 +89,16 @@ var eventTypeSubjectRules = map[string]eventTypeSubjectRule{
 	// The remaining session.* events are a project-scope session's own
 	// hooks and lifecycle: each has its own `if e.Subject == "" { break }`
 	// guard in State.apply.
-	TypeSessionSpawned:      {data: SessionSpawned{Agent: "coordinator", Name: "s", Backend: "b", Ref: "r"}},
-	TypeSessionClosed:       {data: SessionClosed{Backend: "b", Ref: "r", Result: CloseClosed}},
-	TypeSessionStarted:      {data: SessionStarted{}},
-	TypeSessionTurnStarted:  {data: SessionTurnStarted{}},
-	TypeSessionPromptQueued: {data: SessionPromptQueued{}},
-	TypeSessionStopped:      {data: SessionStopped{}},
-	TypeSessionEnded:        {data: SessionEnded{}},
-	TypeSessionWaiting:      {data: SessionWaiting{Message: "waiting"}},
-	TypeSessionPromptAcked:  {data: SessionPromptAcked{Agent: "coordinator", OldHash: "aaa", NewHash: "bbb"}},
+	TypeSessionSpawned:        {data: SessionSpawned{Agent: "coordinator", Name: "s", Backend: "b", Ref: "r"}},
+	TypeSessionClosed:         {data: SessionClosed{Backend: "b", Ref: "r", Result: CloseClosed}},
+	TypeSessionStarted:        {data: SessionStarted{}},
+	TypeSessionTurnStarted:    {data: SessionTurnStarted{}},
+	TypeSessionPromptQueued:   {data: SessionPromptQueued{}},
+	TypeSessionStopped:        {data: SessionStopped{}},
+	TypeSessionEnded:          {data: SessionEnded{}},
+	TypeSessionWaiting:        {data: SessionWaiting{Message: "waiting"}},
+	TypeSessionCommandRefused: {data: SessionCommandRefused{Name: "pkill", Command: "pkill x"}},
+	TypeSessionPromptAcked:    {data: SessionPromptAcked{Agent: "coordinator", OldHash: "aaa", NewHash: "bbb"}},
 }
 
 // TestEmptySubjectEventsFoldForEveryProjectScopeType proves acceptance
