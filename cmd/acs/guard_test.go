@@ -161,16 +161,15 @@ func githubMentions(root string) ([]string, error) {
 	return mentions, err
 }
 
-// TestEngineNamesNoGitHub is the guard for the design behind triggers
-// (personal wiki, acs/decisions/d13-triggers-are-probes.md): the engine
-// knows nothing about GitHub, or any other trigger source. A trigger is a
-// probe that the profile names; GitHub support is two example scripts
-// beside the example profile, not Go code. No .go file outside a _test.go
-// file, a testdata directory, an import of a library from the code host, or a
-// comment that points at the example scripts may name GitHub. NAMING_GUARD_ROOT
-// names a folder that the guard reads in place of the module, so that the
-// end-to-end suite can show it files of its own. Its name does not start with
-// ACS_, because the package's TestMain unsets those.
+// TestEngineNamesNoGitHub is the guard for the design behind triggers: the
+// engine knows nothing about GitHub, or any other trigger source. A trigger is a
+// probe that the profile names; GitHub support is two example scripts beside the
+// example profile, not Go code. No .go file outside a _test.go file, a testdata
+// directory, an import of a library from the code host, or a comment that points
+// at the example scripts may name GitHub. NAMING_GUARD_ROOT names a folder that
+// the guard reads in place of the module, so that the end-to-end suite can show
+// it files of its own. Its name does not start with ACS_, because the package's
+// TestMain unsets those.
 func TestEngineNamesNoGitHub(t *testing.T) {
 	root := os.Getenv("NAMING_GUARD_ROOT")
 	if root == "" {
