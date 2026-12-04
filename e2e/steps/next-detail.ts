@@ -1,3 +1,4 @@
+import { expect } from '@playwright/test';
 import { Given, When, Then, createTaskIn, idOf } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
 
@@ -5,6 +6,31 @@ import type { World } from '../support/fixtures.ts';
 const NO_TASK = 'E-999';
 
 const HUMAN_TEXT = 'The human reads this part first.';
+
+Given('a task {string} in in-development whose developer session was resumed by acs', async ({ world }, title: string) => {
+  await world.project.useFakeCmux();
+  const id = await world.project.createTask(title, { type: 'session' });
+  world.remember(title, id);
+  await world.project.resumeByAcs(
+    'developer',
+    id,
+    () => world.project.acsAs('coordinator', id, 'move', id, 'in-development'),
+    () => world.project.acsAs('coordinator', id, 'spawn', id),
+  );
+});
+
+Given('the developer waits for the human', async ({ world }) => {
+  await world.project.recordWaiting('developer', world.current);
+});
+
+Then("the developer's line says that it waits, not that it starts", async ({ world }) => {
+  await world.nextDetail.expectOwnerWaits('developer');
+});
+
+Then('acs show gives the developer one session, which waits', async ({ world }) => {
+  const { stdout } = await world.project.acs('show', world.current, '-o', 'json');
+  expect(JSON.parse(stdout).sessions).toEqual([expect.objectContaining({ agent: 'developer', state: 'waiting' })]);
+});
 
 Given('{string} has a {string} text', async ({ world }, title: string, heading: string) => {
   await world.project.acs('edit', idOf(world, title), '--body', `${heading}\n${HUMAN_TEXT}`);
@@ -55,6 +81,11 @@ Then('the close button of the detail is in view', async ({ world }) => {
 
 When('the human opens the detail of {string}', async ({ world }, title: string) => {
   world.current = idOf(world, title);
+  await world.nextDetail.open(world.current);
+});
+
+When('the human opens the task', async ({ world }) => {
+  await world.next.open(await world.dashboardUrl());
   await world.nextDetail.open(world.current);
 });
 

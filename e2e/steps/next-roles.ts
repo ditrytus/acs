@@ -28,6 +28,32 @@ async function openAndWait(world: World): Promise<void> {
   await world.next.waitForBoard();
 }
 
+// How many minutes ago all the events of the resumed coordinator session happened.
+const RESUMED_AGO = 3;
+
+Given('a project whose coordinator session was started and then resumed by acs', async ({ world }) => {
+  await world.project.useFakeCmux();
+  const time = minutesAgo(RESUMED_AGO);
+  const start = () => world.project.acsAt(time, 'start', 'coordinator');
+  await world.project.resumeByAcs('coordinator', '', start, start, { ACS_FIXTURE_NOW: time });
+});
+
+Given('the coordinator works on a turn', async ({ world }) => {
+  await world.project.recordTurnStart('coordinator', '', 'go', {}, 'turn-1');
+});
+
+Given("the coordinator's session reported activity a minute ago", async ({ world }) => {
+  await world.project.recordToolUse('coordinator', '', 'Bash', { ACS_FIXTURE_NOW: minutesAgo(1) });
+});
+
+Then('the header shows the coordinator as working, not as starting', async ({ world }) => {
+  await world.next.expectRoleMark('coordinator', 'working');
+});
+
+Then("the coordinator's sign of life is a minute old", async ({ world }) => {
+  await world.next.expectRoleSignAge('coordinator', '1m');
+});
+
 Given('a project with a coordinator session and an architect session', async ({ world }) => {
   await declare(world, ['architect']);
   await start(world, 'coordinator');

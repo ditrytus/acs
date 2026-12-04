@@ -672,6 +672,12 @@ export class NextPage extends LivePage {
     await this.expectMarksRead(this.role(name).locator('.mk'), said);
   }
 
+  // expectRoleSignAge checks the age that hover on the role gives for its
+  // last sign of life.
+  async expectRoleSignAge(name: string, age: string): Promise<void> {
+    await expect(this.role(name)).toHaveAttribute('title', new RegExp(`\\b${age} ago$`));
+  }
+
   async expectFolded(shown: number, label: string): Promise<void> {
     await expect(this.moreRoles(label)).toBeVisible();
     await expect(this.roles.locator('[data-role]:visible')).toHaveCount(shown);

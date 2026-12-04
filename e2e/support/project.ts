@@ -461,8 +461,8 @@ export class Project {
 
   // recordSessionResume sends the SessionStart hook of the latest session of
   // agent on a task, resumed under the same harness session id.
-  recordSessionResume(agent: string, task: string): Promise<void> {
-    return this.recordHook('session-start', 'SessionStart', agent, task, 0, { source: 'resume' });
+  recordSessionResume(agent: string, task: string, pid = 0, exported: Record<string, string> = {}): Promise<void> {
+    return this.recordHook('session-start', 'SessionStart', agent, task, pid, { source: 'resume' }, exported);
   }
 
   // emptySessionIndex removes every entry of the session index of the project.
@@ -613,10 +613,36 @@ export class Project {
   // hook that came before that record would not pair with it. It stops when
   // finished says so.
   async confirmStart(agent: string, task: string, after: number, finished: () => boolean, pid?: number): Promise<void> {
+    await this.onSpawn(after, finished, () => this.recordSessionStart(agent, task, pid ?? this.runProcess()));
+  }
+
+  // resumeByAcs runs start, which makes acs start a session of agent on a
+  // task, ends the process of that session and runs again, which makes acs
+  // resume it under the same harness session id. The hooks of the session get
+  // the variables of clock.
+  async resumeByAcs(agent: string, task: string, start: () => Promise<unknown>, again = start, clock: Record<string, string> = {}): Promise<void> {
+    const run = async (command: () => Promise<unknown>, hook: (pid: number) => Promise<void>): Promise<number> => {
+      const pid = this.runProcess();
+      const after = await this.lastSequence();
+      let finished = false;
+      let spawned = false;
+      const pending = command().finally(() => (finished = true));
+      await Promise.all([pending, this.onSpawn(after, () => finished, () => ((spawned = true), hook(pid)))]);
+      if (!spawned) throw new Error(`acs started no session of ${agent}`);
+      return pid;
+    };
+    const first = await run(start, (pid) => this.recordSessionStart(agent, task, pid, clock));
+    await this.killProcess(first);
+    await run(again, (pid) => this.recordSessionResume(agent, task, pid, clock));
+  }
+
+  // onSpawn runs hook once the board records a spawn with a sequence number
+  // greater than after, unless finished says that no spawn comes.
+  private async onSpawn(after: number, finished: () => boolean, hook: () => Promise<void>): Promise<void> {
     for (;;) {
       const done = finished();
       if ((await this.events()).some((e) => Number(e.sequence) > after && e.type.endsWith('.session.spawned'))) {
-        await this.recordSessionStart(agent, task, pid ?? this.runProcess());
+        await hook();
         return;
       }
       if (done) return;
