@@ -127,7 +127,7 @@ func (p *Project) runCheck(t *Task, command, dir, profileDir string) CheckRan {
 	var out bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &out
 
-	runErr, end := runWithin(cmd, cancel, p.checkLimit(), waitFile)
+	end, runErr := runWithin(cmd, cancel, p.checkLimit(), waitFile)
 	r := CheckRan{
 		Command:       command,
 		Dir:           dir,
@@ -176,10 +176,10 @@ const (
 
 // runWithin runs cmd and calls stop when its time, less the wait that
 // waitFile reports, passes limit, or when that wait passes [maxCheckWait].
-func runWithin(cmd *exec.Cmd, stop context.CancelFunc, limit time.Duration, waitFile string) (error, checkEnd) {
+func runWithin(cmd *exec.Cmd, stop context.CancelFunc, limit time.Duration, waitFile string) (checkEnd, error) {
 	start := time.Now()
 	if err := cmd.Start(); err != nil {
-		return err, notEnded
+		return notEnded, err
 	}
 	done := make(chan error, 1)
 	go func() { done <- cmd.Wait() }()
@@ -188,11 +188,11 @@ func runWithin(cmd *exec.Cmd, stop context.CancelFunc, limit time.Duration, wait
 	for {
 		select {
 		case err := <-done:
-			return err, notEnded
+			return notEnded, err
 		case <-tick.C:
 		}
 		waited := reportedWait(waitFile)
-		end := notEnded
+		var end checkEnd
 		switch {
 		case waited > maxCheckWait:
 			end = waitPassed
@@ -202,7 +202,7 @@ func runWithin(cmd *exec.Cmd, stop context.CancelFunc, limit time.Duration, wait
 			continue
 		}
 		stop()
-		return <-done, end
+		return end, <-done
 	}
 }
 
