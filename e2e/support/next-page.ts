@@ -1126,6 +1126,81 @@ export class NextPage extends LivePage {
     await expect(this.viewButton(name)).toHaveAttribute('aria-current', 'true');
   }
 
+  private get emojiPicker(): Locator {
+    return this.page.getByRole('dialog', { name: /^Emoji for/ });
+  }
+
+  async openEmojiPicker(view: string): Promise<void> {
+    await this.view(view).getByRole('button', { name: `Emoji of ${view}` }).click();
+    await expect(this.emojiPicker.getByRole('button', { name: 'grinning face', exact: true })).toBeAttached();
+  }
+
+  async searchEmoji(words: string): Promise<void> {
+    await this.emojiPicker.getByRole('textbox', { name: 'Search emoji' }).fill(words);
+  }
+
+  async chooseFirstEmoji(): Promise<void> {
+    await this.emojiPicker.locator('[data-emoji]').first().click();
+  }
+
+  async expectPickerShows(emoji: string): Promise<void> {
+    await expect(this.emojiPicker.locator(`[data-emoji="${emoji}"]`)).toBeVisible();
+    await expect(this.emojiPicker.locator('[data-emoji]')).toHaveCount(1);
+  }
+
+  async expectNoEmojiPicker(): Promise<void> {
+    await expect(this.emojiPicker).toHaveCount(0);
+  }
+
+  async expectEmojiDataLoaded(loaded: boolean): Promise<void> {
+    const entries = () =>
+      this.page.evaluate(() => performance.getEntriesByType('resource').filter((e) => e.name.endsWith('/next/emoji.json')).length);
+    if (loaded) await expect.poll(entries).toBe(1);
+    else {
+      await this.waitForBoard();
+      expect(await entries()).toBe(0);
+    }
+  }
+
+  async expectViewEmoji(view: string, emoji: string): Promise<void> {
+    await expect(this.view(view).locator('.vemo')).toHaveText(emoji);
+  }
+
+  async expectViewEmojiFixed(view: string): Promise<void> {
+    await expect(this.view(view).locator('.vemo')).not.toBeEmpty();
+    await expect(this.view(view).getByRole('button', { name: `Emoji of ${view}` })).toHaveCount(0);
+  }
+
+  async expectViewOrder(names: string[]): Promise<void> {
+    await expect(this.column.locator('[data-view] .vname')).toHaveText(names);
+  }
+
+  async expectViewAbove(upper: string, lower: string): Promise<void> {
+    await expect
+      .poll(async () => {
+        const names = await this.column.locator('[data-view] .vname').allTextContents();
+        return names.includes(upper) && names.indexOf(upper) < names.indexOf(lower);
+      })
+      .toBe(true);
+  }
+
+  async expectFirstView(view: string): Promise<void> {
+    await expect(this.column.locator('[data-view] .vname').first()).toHaveText(view);
+  }
+
+  // dragViewAbove drops moved on the upper half of target.
+  async dragViewAbove(moved: string, target: string): Promise<void> {
+    await this.view(moved).dragTo(this.view(target), { targetPosition: { x: 40, y: 3 } });
+  }
+
+  async moveViewByKey(view: string, arrow: 'ArrowUp' | 'ArrowDown'): Promise<void> {
+    const button = this.viewButton(view);
+    // The focus stays on a view that moved, so that the key acts again.
+    if (!(await button.evaluate((b) => b === document.activeElement))) await button.focus();
+    await button.press(`Alt+${arrow}`);
+    await expect(button).toBeFocused();
+  }
+
   async expectViewChanged(name: string, changed: boolean): Promise<void> {
     await expect(this.view(name)).toBeVisible();
     await expect(this.view(name).locator('.dotmod')).toHaveCount(changed ? 1 : 0);

@@ -21,7 +21,7 @@ async function openOnView(world: World, name: string): Promise<void> {
   await world.next.openView(name);
 }
 
-async function openWithSavedView(world: World, name: string): Promise<void> {
+export async function openWithSavedView(world: World, name: string): Promise<void> {
   await openOnView(world, 'All tasks');
   await world.next.untick('Status', 'in-development');
   await world.next.saveAsNewView(name);
