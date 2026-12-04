@@ -4,7 +4,7 @@
 import { h } from "preact";
 import htm from "htm";
 import { focusWindow, windows } from "./actions.js";
-import { factsOf } from "./detail-state.js";
+import { factsOf, reading } from "./detail-state.js";
 import { Mark, signOf } from "./marks.js";
 import { sessionLine } from "./row.js";
 
@@ -32,20 +32,21 @@ function Facts({ task }) {
   </dl>`;
 }
 
-// The server renders the Markdown of a body, so its HTML goes in as it is.
-const Markdown = ({ name, html: __html }) => html`<div class="md ${name}" dangerouslySetInnerHTML=${{ __html }} />`;
+// The server renders the Markdown of a text, so its HTML goes in as it is. box
+// is a ref to the element, for a caller that measures it.
+export const Markdown = ({ name = "", html: __html, box }) => html`<div ref=${box} class="md ${name}" dangerouslySetInnerHTML=${{ __html }} />`;
 
 // TaskTab shows a task from two sources: task, its item in the answer of `GET /api/tasks`, and full,
 // the answer of `GET /api/tasks/{id}`, which is null until it arrives. failed
 // says that the last read of the task did not get an answer.
 function TaskTab({ task, full, failed, now, lost, memory }) {
   const sessions = task.sessions || [];
+  const waits = reading(full, failed);
   return html`<div>
     <h3>Sessions</h3>
     ${sessions.map((s, i) => html`<${Session} key=${`${s.agent}:${s.started || i}`} task=${task} session=${s} now=${now} lost=${lost} />`)}
     ${sessions.length ? null : html`<div class="quiet">No session on this task.</div>`}
-    ${failed ? html`<div class="quiet">The page could not read the task. It tries again.</div>` : null}
-    ${full || failed ? null : html`<div class="quiet">Reading the task…</div>`}
+    ${waits ? html`<div class="quiet">${waits}</div>` : null}
     ${full?.body_human_html ? html`<${Markdown} name="d-human" html=${full.body_human_html} />` : null}
     ${full?.body_html
       ? html`<details class="d-agents" open=${memory.agentsOpen(task.id)} onToggle=${(e) => memory.setAgentsOpen(task.id, e.currentTarget.open)}>

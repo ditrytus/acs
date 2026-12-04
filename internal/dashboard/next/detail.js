@@ -7,6 +7,9 @@ import { h, render } from "preact";
 import htm from "htm";
 import { Cards } from "./cards.js";
 import { FOLDER_WAYS, focusWindow, isWeb, openBox, openFolder, openLink, say, taskPath, windows } from "./actions.js";
+import { historyTab } from "./detail-history.js";
+import { notesTab } from "./detail-notes.js";
+import { holdPlace } from "./detail-place.js";
 import { createMemory, readAddress, writeAddress } from "./detail-state.js";
 import { taskTab } from "./detail-task.js";
 import { Mark, signOf } from "./marks.js";
@@ -16,7 +19,7 @@ import { browserStorage } from "./store.js";
 const html = htm.bind(h);
 
 // The tabs of the bar. Each has a name for the address, a label and a View.
-const TABS = [taskTab];
+const TABS = [taskTab, notesTab, historyTab];
 
 // How long the page waits before it asks again for a task that it could not
 // read, in milliseconds.
@@ -108,6 +111,8 @@ export function createDetail({ region }) {
   let failed = false;
   let asked = 0;
   let head = null;
+  // The sequence numbers of the notes of the open task that the human opened.
+  let opened = new Set();
 
   const headSize = new ResizeObserver(() => region.style.setProperty("--d-head", `${head.offsetHeight}px`));
 
@@ -163,7 +168,7 @@ export function createDetail({ region }) {
           )}
         </div>
         <div class="d-body" role="tabpanel">
-          <${current.View} task=${task} full=${full?.id === task.id ? full : null} failed=${failed} now=${now} lost=${lost} memory=${memory} />
+          <${current.View} task=${task} full=${full?.id === task.id ? full : null} failed=${failed} now=${now} lost=${lost} memory=${memory} opened=${opened} />
         </div>
       </div>`,
       region,
@@ -188,6 +193,7 @@ export function createDetail({ region }) {
       full = null;
       readFor = null;
       failed = false;
+      opened = new Set();
       asked++;
       delete region.dataset.sequence;
       region.scrollTop = 0;
@@ -221,6 +227,7 @@ export function createDetail({ region }) {
     show(readAddress(new URL(link.href).hash).task);
   });
   installResize(region);
+  holdPlace(region);
 
   return {
     show(list, at, arrived, unanswered) {

@@ -24,3 +24,30 @@ func TestDescribeASessionEventWithNoSubjectSaysForTheProject(t *testing.T) {
 		}
 	}
 }
+
+func TestDescribeInTask(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name, typ, subject, actor, session string
+		data                               any
+		want                               string
+	}{
+		{"on and the ID", TypeTaskNoted, "T-1", "developer", "", TaskNoted{Text: "T-1 and **T-1**"}, "noted: T-1 and **T-1**"},
+		{"the ID with no on", TypeTaskMoved, "T-1", "developer", "", TaskMoved{From: "new", To: "done"}, "moved new → done"},
+		{"a queued prompt", TypeSessionPromptQueued, "T-1", "developer", "", SessionPromptQueued{Text: "go"}, "a prompt was queued: go"},
+		{"a turn with an error", TypeSessionStopped, "T-1", "developer", "", SessionStopped{Reason: StopError}, "turn ended with an error"},
+		{"an interrupted turn", TypeSessionStopped, "T-1", "developer", "", SessionStopped{Reason: StopInterrupted}, "turn was interrupted"},
+		{"a human with a session", TypeTaskNoted, "T-1", "human", "0123456789abcdef", TaskNoted{Text: "hello"}, "noted: hello"},
+		{"no subject", TypeSessionStarted, "", "coordinator", "", SessionStarted{}, "started a session for the project"},
+	}
+	for _, c := range cases {
+		e, err := eventlog.New(c.typ, c.subject, c.data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		e.Actor, e.ActorSession = c.actor, c.session
+		if got := DescribeInTask(e); !strings.HasPrefix(got, c.want) {
+			t.Errorf("%s: DescribeInTask = %q, want %q", c.name, got, c.want)
+		}
+	}
+}

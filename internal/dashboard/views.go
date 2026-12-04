@@ -376,6 +376,7 @@ type taskDetailView struct {
 	BodyHTML        string             `json:"body_html,omitempty"`
 	LastNoteHTML    string             `json:"last_note_html,omitempty"`
 	History         []historyEntryView `json:"history,omitempty"`
+	Notes           []taskNoteView     `json:"notes,omitempty"`
 
 	WithdrawnAssumptions []withdrawnAssumptionView `json:"withdrawn_assumptions,omitempty"`
 }
@@ -391,11 +392,13 @@ type withdrawnAssumptionView struct {
 }
 
 // A historyEntryView is one [board.HistoryEntry], with its own summary
-// rendered as safe HTML beside its plain text (ACS-106).
+// rendered as safe HTML beside its plain text. LineHTML is
+// [board.HistoryEntry.Line], rendered the same way.
 type historyEntryView struct {
 	board.HistoryEntry
 	SummaryHTML string `json:"summary_html,omitempty"`
 	BlockHTML   string `json:"block_html,omitempty"`
+	LineHTML    string `json:"line_html,omitempty"`
 }
 
 // newTaskDetailView wraps v as the response body of a task endpoint, its
@@ -409,6 +412,7 @@ func newTaskDetailView(v board.TaskView, t *board.Task, l linker) taskDetailView
 		BodyHTML:         renderMarkdown(rest, l),
 		LastNoteHTML:     renderMarkdown(v.LastNote, l),
 		History:          historyEntryViews(v.History, l),
+		Notes:            taskNoteViews(t, l),
 	}
 	if header != "" {
 		d.BodyHumanHTML = renderMarkdown(header, l)
@@ -432,7 +436,7 @@ func historyEntryViews(entries []board.HistoryEntry, l linker) []historyEntryVie
 	out := make([]historyEntryView, 0, len(entries))
 	for _, e := range entries {
 		lead, blockHTML := summaryHTML(e.Summary, e.Block, l)
-		out = append(out, historyEntryView{HistoryEntry: e, SummaryHTML: lead, BlockHTML: blockHTML})
+		out = append(out, historyEntryView{HistoryEntry: e, SummaryHTML: lead, BlockHTML: blockHTML, LineHTML: summaryLine(e.Line, l)})
 	}
 	return out
 }
