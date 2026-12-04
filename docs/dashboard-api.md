@@ -77,7 +77,7 @@ A click on a row selects it and opens its [detail](#the-detail-of-a-task), and `
 
 Each box keeps its text for its task and its move, in the storage of the browser, until you send it. `Escape` or a click outside closes the box. `⌘↵` or `Ctrl+Enter` sends. A refusal stays in the box, with your text. A refusal of an action that has no box shows for 6 seconds. The page sends the move by its name, so the server refuses it for a task that left the status of the box. At 430 pixels or less, a row shows only `⋯`.
 
-On the selected row, `m` opens the box of the first move, `n` the note box, `f` shows the window and `p` opens the PR. No key acts while you type in a field, or on a selected row that the filters or a folded group hide. `Escape` with a box or a menu open closes that. If not, it closes the [detail](#the-detail-of-a-task), and with no detail open it clears the selection. The page cannot force a move.
+On the selected row, `m` opens the box of the first of the task's `moves`, in the profile's order, whatever the row offers; `n` the note box, `f` shows the window and `p` opens the PR. No key acts while you type in a field, or on a selected row that the filters or a folded group hide. `Escape` with a box or a menu open closes that. If not, it closes the [detail](#the-detail-of-a-task), and with no detail open it clears the selection. The page cannot force a move.
 
 ### The detail of a task
 

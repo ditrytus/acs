@@ -400,7 +400,7 @@ Then('the menu of the row lists every move of {string}', async ({ world }, title
   await world.next.expectMenuMoves(await humanMoves(world, idOf(world, title)));
 });
 
-Then('the row offers the moves that it offers today', async ({ world }) => {
+Then('the row offers the first two moves of the profile', async ({ world }) => {
   await world.next.expectRowMoves(world.current, ['human-sends-back', 'accept']);
 });
 

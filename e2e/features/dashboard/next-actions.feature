@@ -228,11 +228,11 @@ Feature: the human acts on a task from its row in the new dashboard
     Then the row offers no move
     And the menu of the row lists every move of "First"
 
-  Scenario: a status that lists nothing keeps its shortcuts
+  Scenario: a status with no list offers its first two moves
     Given a profile whose statuses carry no list of shortcuts
     And a task "First" in human-review
     When the human puts the pointer on the row of "First" on the new dashboard
-    Then the row offers the moves that it offers today
+    Then the row offers the first two moves of the profile
 
   Scenario: a project replaces the library's list
     Given a library profile whose status human-review lists the shortcut "accept"
