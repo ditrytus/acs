@@ -180,3 +180,17 @@ func TestDetectIdentityTakesTheTaskOfTheRecordOfTheSameAgent(t *testing.T) {
 		})
 	}
 }
+
+func TestPromptDiffNamesTheAgentWhenTheSessionHasNone(t *testing.T) {
+	t.Parallel()
+	p, _ := stalePromptProject(t)
+	res := spawnInProgress(t, p)
+	env := map[string]string{
+		"CLAUDECODE": "1", "CLAUDE_CODE_SESSION_ID": "s-no-record",
+		"ACS_PROMPT_FILE": res.Plan.Env["ACS_PROMPT_FILE"],
+	}
+
+	if _, err := p.PromptDiff(hookEnv(env)); err == nil || !strings.Contains(err.Error(), "no agent") || strings.Contains(err.Error(), "ACS_PROMPT_FILE") {
+		t.Errorf("PromptDiff with no agent = %v, want an error that names the agent and not the file", err)
+	}
+}

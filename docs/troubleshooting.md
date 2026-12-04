@@ -82,7 +82,9 @@ set, the task is the record's, but only if `ACS_AGENT` is not set or names
 the same agent as the record. So a session where a human set only
 `ACS_AGENT` still finds its task.
 
-`acs whoami` shows what the record gives. Run it with no `ACS_AGENT` set. It then
+`acs whoami` shows what the record gives. With only `ACS_AGENT` set, it
+prints `NAME on task TASK, project PROJECT (task from the session's
+record)`. Run it with no `ACS_AGENT` set. It then
 names the record's own agent and task. It says so in its own line:
 `NAME on task TASK, project PROJECT (agent and task from the session's
 record; ACS_AGENT is not set in the environment)`.

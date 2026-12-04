@@ -1264,13 +1264,17 @@ Prints the actor `acs` detects for the caller, and the project's name.
 With `ACS_AGENT` empty in a harness session that has a session record
 (see [Hooks](agents.md#hooks)), it acts as that record's own agent
 instead. It prints the task, from `ACS_TASK` or else from the record, and
-says which value comes from the record.
+says which value comes from the record. With `ACS_AGENT` set and `ACS_TASK`
+not set, it prints the task of a record that names the same agent, and says
+so.
 
 ```
 $ acs whoami
 human (from session 77982911) on project demo
 $ acs whoami
 developer on task DEMO-3, project demo (agent and task from the session's record; ACS_AGENT is not set in the environment)
+$ acs whoami
+developer on task DEMO-3, project demo (task from the session's record)
 ```
 
 ## `acs hook`

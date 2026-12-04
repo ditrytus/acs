@@ -286,7 +286,10 @@ func (p *Project) sessionAgentTask(getenv func(string) string) (agent, taskID st
 func (p *Project) promptSessionEnv(getenv func(string) string) (agent, taskID, promptFile string, err error) {
 	agent, taskID = p.sessionAgentTask(getenv)
 	promptFile = getenv("ACS_PROMPT_FILE")
-	if agent == "" || promptFile == "" {
+	if agent == "" {
+		return "", "", "", errors.New("this session has no recorded prompt: no agent (ACS_AGENT is not set and the session has no record)")
+	}
+	if promptFile == "" {
 		return "", "", "", errors.New("this session has no recorded prompt: ACS_PROMPT_FILE is not set (a session started by hand, by an earlier acs, or restored by its terminal)")
 	}
 	return agent, taskID, promptFile, nil

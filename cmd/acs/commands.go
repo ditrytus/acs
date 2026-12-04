@@ -1838,6 +1838,10 @@ func runWhoami(dir string, args []string) error {
 		return err
 	}
 	if !id.FromRecord {
+		if id.TaskFromRecord {
+			fmt.Printf("%s on task %s, project %s (task from the session's record)\n", id.Actor, id.Task, p.Config.Name)
+			return nil
+		}
 		fmt.Printf("%s on project %s\n", id.Actor, p.Config.Name)
 		return nil
 	}
