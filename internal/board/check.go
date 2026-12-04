@@ -25,8 +25,10 @@ const defaultCheckTimeout = 10 * time.Minute
 // development build only, for the end-to-end scenarios.
 const checkLimitEnv = "ACS_FIXTURE_CHECK_LIMIT"
 
-// checkKillDelay bounds how long the engine waits, after it kills a check's
-// process group, for the command's pipes to close.
+// checkKillDelay is how long a check, the script of an action or a probe has to
+// end after [stopGroup] asks it to, before the engine kills it. It also bounds
+// how long the engine waits, after such a command ended or was killed, for its
+// pipes to close.
 const checkKillDelay = 5 * time.Second
 
 // checkOutputLines and checkOutputBytes bound the output tail that a
@@ -168,10 +170,11 @@ const (
 	waitPassed
 )
 
-// runWithin runs cmd with [runStoppable] and calls stop when its time, less the wait that
-// waitFile reports, passes limit, or when that wait passes [checkwait.Max].
-// A command that exits by itself before the stop reaches it was not ended.
-// It returns [ErrInterrupted] for a command that a signal stopped.
+// runWithin runs cmd with [runStoppable] and calls stop when its time, less
+// the wait that waitFile reports, passes limit, or when that wait passes
+// [checkwait.Max]. A command that exits by itself before the stop reaches it
+// was not ended. It returns [ErrInterrupted] for a command that a signal
+// stopped.
 func runWithin(cmd *exec.Cmd, stop context.CancelFunc, limit time.Duration, waitFile string) (checkEnd, error) {
 	start := time.Now()
 	done := make(chan error, 1)

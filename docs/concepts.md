@@ -200,11 +200,12 @@ in a `check.ran` event whether it passes or not.
 An interrupted `acs` command stops what it started: a check, the script of
 an action, or a probe. This applies when `acs` gets SIGINT, SIGTERM or
 SIGHUP while such a command runs. `acs` sends SIGTERM to the process group
-of the command, kills after 5 seconds what is left, and then ends. A move
+of the command, kills after 5 seconds what is left, and then ends by the
+signal that it got. A move
 that is stopped during a check writes nothing. A move that is stopped during
 the script of an action does not move the task, but records its checks and
-its actions, because the earlier actions occurred. A signal that `nohup`, or
-a different parent, set to be ignored stays ignored. No program can catch
+its actions, because the earlier actions occurred. A hang-up that `nohup`
+set to be ignored stays ignored. No program can catch
 SIGKILL, so a hard kill of `acs` leaves its commands.
 
 Only a human can pass `--force` to `acs move`. Force skips the conditions

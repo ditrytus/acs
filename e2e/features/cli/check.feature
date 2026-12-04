@@ -91,6 +91,7 @@ Feature: acs check reads what a profile names
     When the developer hands "First" over and interrupts the command during the check
     Then no process of the check is left
     And the command says that it was interrupted
+    And the command ends by the interrupt
     And "First" is still in in-development, and the board has no new event
 
   Scenario: a move that is terminated stops its check
@@ -121,3 +122,9 @@ Feature: acs check reads what a profile names
     When the human hands "First" over on the dashboard and the dashboard is terminated during the check
     Then no process of the check is left
     And "First" is still in in-development, and the board has no new event
+
+  Scenario: a dashboard that is interrupted waits for a check that ignores the request to stop
+    Given a task "First" whose hand-over runs a check that ignores a request to stop
+    When the human hands "First" over on the dashboard and the dashboard is interrupted during the check
+    Then no process of the check is left after the kill delay
+    And the dashboard ends by the interrupt

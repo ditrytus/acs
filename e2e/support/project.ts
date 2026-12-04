@@ -224,22 +224,15 @@ export class Project {
     return running;
   }
 
-  // startSignalled starts acs as the human, or as an agent type on a task,
-  // and gives the way to send it a signal. A command with a harness session
+  // start starts a command that stays open, as the human or as an agent type on
+  // a task, and gives the way to signal it. A command with a harness session
   // keeps a wait record.
-  startSignalled(actor: { agent: string; task: string; session?: boolean } | undefined, ...args: string[]): { running: Promise<CliResult>; signal: (name: NodeJS.Signals) => void } {
+  start(args: string[], actor?: { agent: string; task: string; session?: boolean }): { running: Promise<CliResult>; kill: (signal?: NodeJS.Signals) => void } {
     const env = this.env(actor);
-    if (actor?.session) Object.assign(env, { CLAUDECODE: '1', CLAUDE_CODE_SESSION_ID: this.sessionId(actor.agent, actor.task) });
+    if (actor?.session) Object.assign(env, this.sessionEnv(actor.agent, actor.task));
     const running = execFileAsync(acsBinary, ['-C', this.dir, ...args], { env });
     this.processes.push(running.child);
-    return { running, signal: (name) => void running.child.kill(name) };
-  }
-
-  /** Starts a command of the human that stays open, and the way to end it as a signal does. */
-  start(...args: string[]): { running: Promise<CliResult>; kill: () => void } {
-    const running = execFileAsync(acsBinary, ['-C', this.dir, ...args], { env: this.env() });
-    this.processes.push(running.child);
-    return { running, kill: () => void running.child.kill('SIGTERM') };
+    return { running, kill: (signal = 'SIGTERM') => void running.child.kill(signal) };
   }
 
   // acsAs runs acs as an agent of the given type, working on one task.
@@ -255,11 +248,15 @@ export class Project {
     return run;
   }
 
+  private sessionEnv(agent: string, task: string): NodeJS.ProcessEnv {
+    return { CLAUDECODE: '1', CLAUDE_CODE_SESSION_ID: this.sessionId(agent, task) };
+  }
+
   // acsAsSession runs acs as an agent of the given type, working on one
   // task, from inside the harness session that recordSessionStart records
   // for it: acs knows the caller's own session and leaves it open.
   async acsAsSession(agent: string, task: string, ...args: string[]): Promise<CliResult> {
-    const env = { ...this.env({ agent, task }), CLAUDECODE: '1', CLAUDE_CODE_SESSION_ID: this.sessionId(agent, task) };
+    const env = { ...this.env({ agent, task }), ...this.sessionEnv(agent, task) };
     return execFileAsync(acsBinary, ['-C', this.dir, ...args], { env });
   }
 
@@ -1023,22 +1020,15 @@ export class Project {
     return join(this.dir, 'BOARD.log');
   }
 
-  // signalDashboard sends the signal to the project's dashboard, and returns
-  // when it ended.
-  async signalDashboard(name: NodeJS.Signals): Promise<void> {
+  // stopDashboard sends the signal to the project's dashboard, and returns how
+  // it ended.
+  async stopDashboard(signal: NodeJS.Signals = 'SIGTERM'): Promise<{ code: number | null; signal: NodeJS.Signals | null }> {
     const child = this.dashboardProcess!;
     child.removeAllListeners('exit');
-    const exited = new Promise((resolve) => child.once('exit', resolve));
-    child.kill(name);
+    const exited = new Promise<void>((resolve) => child.once('exit', () => resolve()));
+    child.kill(signal);
     await exited;
-  }
-
-  async stopDashboard(): Promise<void> {
-    const child = this.dashboardProcess!;
-    child.removeAllListeners('exit');
-    const exited = new Promise((resolve) => child.once('exit', resolve));
-    child.kill();
-    await exited;
+    return { code: child.exitCode, signal: child.signalCode };
   }
 
   // dispose ends every process of the project and then removes its folders.

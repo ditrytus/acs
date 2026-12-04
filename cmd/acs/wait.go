@@ -7,7 +7,6 @@ import (
 	"os/signal"
 	"strconv"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/ditrytus/acs/internal/board"
@@ -60,7 +59,7 @@ func (f *resetCursorFlag) IsBoolFlag() bool { return true }
 
 // removeRecordOnSignal arms SIGINT, SIGTERM and SIGHUP before the caller writes
 // anything for a signal to remove. Once [signal.Notify] runs, the Go
-// runtime takes these signals. From that point on, no signal can stop the
+// runtime takes all three. From that point on, no signal can stop the
 // process by the OS default (an immediate exit with no cleanup). If a
 // signal arrives while `acs wait` blocks in [board.Project.Wait], the
 // handler removes what the write function of withRecord last returned.
@@ -86,6 +85,7 @@ func removeRecordOnSignal() (withRecord func(write func() (func(), error)) (func
 	return removeRecordOnSignalWithExit(func(code int) {
 		// The probes of a --poll pass must end before the process does.
 		board.StopCommands()
+		endBySignal()
 		os.Exit(code)
 	})
 }
@@ -96,11 +96,8 @@ func removeRecordOnSignal() (withRecord func(write func() (func(), error)) (func
 // and watch the handler run. The test binary does not stop.
 func removeRecordOnSignalWithExit(exit func(int)) (withRecord func(write func() (func(), error)) (func(), error), disarm func()) {
 	sigs := make(chan os.Signal, 1)
-	signal.Notify(sigs, os.Interrupt, syscall.SIGTERM)
-	// A SIGHUP that nohup set to be ignored stays ignored.
-	if !signal.Ignored(syscall.SIGHUP) {
-		signal.Notify(sigs, syscall.SIGHUP)
-	}
+	// The interrupt ends a wait also when the parent set it to be ignored.
+	signal.Notify(sigs, append(board.StopSignals(), os.Interrupt)...)
 	var mu sync.Mutex
 	var remove func()
 	go func() {

@@ -24,8 +24,11 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"os/signal"
 	"slices"
 	"strings"
+	"syscall"
+	"time"
 
 	"github.com/ditrytus/acs/internal/board"
 	_ "github.com/ditrytus/acs/internal/harness/claudecode" // registers the default harness
@@ -83,7 +86,24 @@ func init() {
 }
 
 func main() {
-	os.Exit(run(os.Args[1:]))
+	code := run(os.Args[1:])
+	endBySignal()
+	os.Exit(code)
+}
+
+// endBySignal ends the process by the signal that stopped a command of the
+// profile, if one did. An exit code would tell a shell that acs handled the
+// signal, and a loop of the shell would go on.
+func endBySignal() {
+	sig, ok := board.StoppedBy().(syscall.Signal)
+	if !ok {
+		return
+	}
+	signal.Reset(sig)
+	if syscall.Kill(os.Getpid(), sig) == nil {
+		// The delivery is not immediate.
+		time.Sleep(time.Second)
+	}
 }
 
 // run implements the top-level argument handling that main itself would

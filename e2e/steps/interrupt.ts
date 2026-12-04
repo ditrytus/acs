@@ -1,11 +1,13 @@
 import { existsSync } from 'node:fs';
-import { chmod, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect } from '@playwright/test';
 import { Given, When, Then, createTaskIn } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
 import { psTable } from '../support/processes.ts';
 import { outcomeOf, type CliOutcome } from '../support/project.ts';
+import { writeScript } from '../support/scripts.ts';
+import { file } from './poll.ts';
 
 // The delay between the request to stop and the kill, with a margin for a
 // loaded machine.
@@ -17,14 +19,13 @@ const ending = killDelay + 15_000;
 
 interface Interrupted {
   outcome: CliOutcome;
+  endedBy: NodeJS.Signals | null;
   tookMs: number;
   lastSequence: number;
 }
 
 const interrupted = new WeakMap<World, Interrupted>();
 const waits = new WeakMap<World, number>();
-
-const file = (world: World, name: string) => join(world.project.dir, name);
 
 // groups are the process groups of the checks, scripts and probes that a
 // scenario started. Each of them writes its own to a file.
@@ -41,12 +42,9 @@ async function running(world: World): Promise<string[]> {
   return table.split('\n').filter((line) => wanted.has(Number(line.trim().split(/\s+/)[0])));
 }
 
-async function writeScript(world: World, path: string, ignoresStop: boolean): Promise<void> {
-  const script = file(world, path);
-  await mkdir(join(script, '..'), { recursive: true });
+async function writeSlowScript(world: World, path: string, ignoresStop: boolean): Promise<void> {
   const ignore = ignoresStop ? "trap '' INT TERM HUP\n" : '';
-  await writeFile(script, `#!/bin/sh\n${ignore}ps -o pgid= -p $$ >>"$ACS_BOARD/stoppable-groups"\nsleep 60\n`);
-  await chmod(script, 0o755);
+  await writeScript(world.project.dir, path, `#!/bin/sh\n${ignore}ps -o pgid= -p $$ >>"$ACS_BOARD/stoppable-groups"\nsleep 60\n`);
 }
 
 async function developmentTask(world: World, title: string): Promise<void> {
@@ -54,7 +52,7 @@ async function developmentTask(world: World, title: string): Promise<void> {
 }
 
 async function slowCheck(world: World, title: string, ignoresStop: boolean): Promise<void> {
-  await writeScript(world, 'checks/slow.sh', ignoresStop);
+  await writeSlowScript(world, 'checks/slow.sh', ignoresStop);
   await world.project.validateHandOver('{check: checks/slow.sh}');
   await developmentTask(world, title);
 }
@@ -68,7 +66,7 @@ Given('a task {string} whose hand-over runs a check that ignores a request to st
 });
 
 Given("a task {string} whose hand-over runs an action's script that takes a minute", async ({ world }, title: string) => {
-  await writeScript(world, 'actions/slow.sh', false);
+  await writeSlowScript(world, 'actions/slow.sh', false);
   await world.project.replaceInProfile(
     'hand-over:  {from: in-development, to: review, restrict: [developer, human]}',
     'hand-over:  {from: in-development, to: review, restrict: [developer, human], actions: [slow]}',
@@ -80,12 +78,13 @@ Given("a task {string} whose hand-over runs an action's script that takes a minu
 async function handOverAndSignal(world: World, title: string, signal: NodeJS.Signals): Promise<void> {
   const task = world.tasks.get(title)!;
   const lastSequence = await world.project.lastSequence();
-  const command = world.project.startSignalled({ agent: 'developer', task }, 'move', task, 'review');
+  const command = world.project.start(['move', task, 'review'], { agent: 'developer', task });
+  const endedBy = command.running.then(() => null, (error: { signal: NodeJS.Signals | null }) => error.signal);
   const outcome = outcomeOf(command.running);
   await expect.poll(() => groups(world), { timeout: 20_000 }).toHaveLength(1);
   const sent = Date.now();
-  command.signal(signal);
-  interrupted.set(world, { outcome: await outcome, tookMs: Date.now() - sent, lastSequence });
+  command.kill(signal);
+  interrupted.set(world, { outcome: await outcome, endedBy: await endedBy, tookMs: Date.now() - sent, lastSequence });
   expect(interrupted.get(world)!.tookMs).toBeLessThan(ending);
 }
 
@@ -101,7 +100,7 @@ When('the developer hands {string} over and the command loses its terminal durin
   await handOverAndSignal(world, title, 'SIGHUP');
 });
 
-When('the human hands {string} over on the dashboard and the dashboard is terminated during the check', async ({ world }, title: string) => {
+When(/^the human hands "([^"]*)" over on the dashboard and the dashboard is (terminated|interrupted) during the check$/, async ({ world }, title: string, how: string) => {
   const url = await world.project.startDashboard();
   const lastSequence = await world.project.lastSequence();
   const move = fetch(new URL(`/api/tasks/${world.tasks.get(title)}/move`, url), {
@@ -111,10 +110,18 @@ When('the human hands {string} over on the dashboard and the dashboard is termin
   }).then((response) => response.text(), () => '');
   await expect.poll(() => groups(world), { timeout: 20_000 }).toHaveLength(1);
   const sent = Date.now();
-  await world.project.signalDashboard('SIGTERM');
+  const { code, signal } = await world.project.stopDashboard(how === 'terminated' ? 'SIGTERM' : 'SIGINT');
   const tookMs = Date.now() - sent;
   expect(tookMs).toBeLessThan(ending);
-  interrupted.set(world, { outcome: { code: 0, stdout: await move, stderr: '' }, tookMs, lastSequence });
+  interrupted.set(world, { outcome: { code: code ?? 0, stdout: await move, stderr: '' }, endedBy: signal, tookMs, lastSequence });
+});
+
+Then('the dashboard ends by the interrupt', async ({ world }) => {
+  expect(interrupted.get(world)!.endedBy).toBe('SIGINT');
+});
+
+Then('the command ends by the interrupt', async ({ world }) => {
+  expect(interrupted.get(world)!.endedBy).toBe('SIGINT');
 });
 
 Then(/^no (?:process of the (?:check|script)|probe) is left$/, async ({ world }) => {
@@ -148,23 +155,23 @@ Given(/^(\d+) tasks in human-review whose probes each take a minute$/, async ({ 
 
 async function signalDuringProbes(
   world: World,
-  command: { running: Promise<unknown>; signal: (name: NodeJS.Signals) => void },
+  command: { running: Promise<unknown>; kill: (signal: NodeJS.Signals) => void },
 ): Promise<void> {
   const ended = command.running.then(() => undefined, () => undefined);
   await expect.poll(() => groups(world), { timeout: 20_000 }).toHaveLength(waits.get(world)!);
   const sent = Date.now();
-  command.signal('SIGINT');
+  command.kill('SIGINT');
   await ended;
   expect(Date.now() - sent).toBeLessThan(ending);
 }
 
 When('the board is polled and the poll is interrupted', async ({ world }) => {
-  await signalDuringProbes(world, world.project.startSignalled(undefined, 'poll'));
+  await signalDuringProbes(world, world.project.start(['poll']));
 });
 
 When('the coordinator waits and polls, and the wait is interrupted during the pass', async ({ world }) => {
   const actor = { agent: 'coordinator', task: '', session: true };
-  await signalDuringProbes(world, world.project.startSignalled(actor, 'wait', '--poll', '30s', '--timeout', '2m'));
+  await signalDuringProbes(world, world.project.start(['wait', '--poll', '30s', '--timeout', '2m'], actor));
 });
 
 Then('the wait left no record', async ({ world }) => {

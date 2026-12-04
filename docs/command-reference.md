@@ -1097,7 +1097,7 @@ log. With no record, `acs poll --last` prints
 
 An interrupted pass, of `acs poll` or of `acs wait --poll`, stops its probes
 (see [Transitions](concepts.md#transitions)). It makes no more moves, its
-record says `did not end`, and the command exits 1.
+record says `did not end`, and the command ends by the signal.
 
 ## `acs workflow`
 

@@ -25,7 +25,7 @@ const fired = new WeakMap<World, number>();
 
 const id = (world: World, title: string) => world.tasks.get(title)!;
 
-const file = (world: World, name: string) => join(world.project.dir, name);
+export const file = (world: World, name: string) => join(world.project.dir, name);
 
 async function probeRuns(world: World, task: string): Promise<number> {
   const path = file(world, `probed-${task}`);
@@ -42,7 +42,7 @@ const lastPass = async (world: World) => (await world.project.acsOutcome('poll',
 // while the probe runs.
 When('the board is polled', async ({ world }) => {
   const started = Date.now();
-  const { running, kill } = world.project.start('poll');
+  const { running, kill } = world.project.start(['poll']);
   const poll: Poll = { outcome: outcomeOf(running), kill };
   polls.set(world, poll);
   const slow = slowProbes.get(world);

@@ -59,18 +59,23 @@ func runDashboard(dir string, args []string) error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
-	// A signal that stops the check of a move from the page ends the server too.
-	go func() {
-		select {
-		case <-board.Interrupted():
-			stop()
-		case <-ctx.Done():
-		}
-	}()
 	if !*noReexec {
 		go dashboard.WatchExecutable(ctx)
 	}
-	return srv.Run(ctx)
+	// The commands of a move from the page stop before the server does, so that
+	// none starts or stays while it shuts down. A signal that stops such a
+	// command ends the server too.
+	shutdown, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() {
+		select {
+		case <-ctx.Done():
+		case <-board.Interrupted():
+		}
+		board.StopCommands()
+		cancel()
+	}()
+	return srv.Run(shutdown)
 }
 
 // openBrowser opens url in the human's default browser.

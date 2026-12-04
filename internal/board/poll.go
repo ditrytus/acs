@@ -173,6 +173,7 @@ func (p *Project) poll(by string) (PollResult, error) {
 			var waits waitError
 			switch {
 			case errors.Is(merr, ErrInterrupted):
+				// The record has no such move: the pass did not end.
 			case errors.Is(merr, errTaskMoved):
 				pass.Dropped = append(pass.Dropped, PollDropped{ID: job.id, From: job.status, To: tr.To, On: tr.On})
 			case errors.As(merr, &waits):
