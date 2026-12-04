@@ -34,7 +34,7 @@ test: $(QUEUE)
 	$(QUEUE) run test -- $(MAKE) test-unit test-e2e
 
 # test-unit gives each package two minutes: a package that hangs or runs
-# too long fails with its name and does not hold a push for the default of ten minutes.
+# too long fails with its name and does not hold the queue for the default of ten minutes.
 test-unit: $(QUEUE)
 	$(QUEUE) run test-unit -- go test -timeout 2m ./...
 
