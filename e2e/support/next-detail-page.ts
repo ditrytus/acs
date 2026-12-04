@@ -131,6 +131,56 @@ export class NextDetailPage {
     expect(this.chosenWidth).toBe(before + 80);
   }
 
+  // dragNarrowest drags the edge of the detail to the right edge of the window,
+  // which leaves the detail its least width.
+  async dragNarrowest(): Promise<void> {
+    const edge = (await this.page.locator('.d-resize').boundingBox())!;
+    const y = edge.y + edge.height / 2;
+    await this.page.mouse.move(edge.x + edge.width / 2, y);
+    await this.page.mouse.down();
+    await this.page.mouse.move(this.page.viewportSize()!.width - 1, y, { steps: 4 });
+    await this.page.mouse.up();
+    expect(await this.width()).toBe(340);
+  }
+
+  private get type(): Locator {
+    return this.head.locator('.d-type');
+  }
+
+  async expectType(type: string): Promise<void> {
+    await expect(this.type).toHaveText(type);
+    const [id, shown, status] = await Promise.all(
+      [this.head.locator('.task-id'), this.type, this.head.locator('.pill')].map(async (part) => (await part.boundingBox())!),
+    );
+    expect(id.x + id.width).toBeLessThanOrEqual(shown.x);
+    expect(shown.x + shown.width).toBeLessThanOrEqual(status.x);
+    for (const part of [shown, status]) expect(Math.abs(part.y + part.height / 2 - (id.y + id.height / 2))).toBeLessThan(3);
+  }
+
+  async expectTypeTooltip(words: string): Promise<void> {
+    await expect(this.type).toHaveAttribute('title', words);
+  }
+
+  // expectWholeIdAndStatus checks that neither the id nor the status is cut or
+  // covered, and that the close button after them is in the head.
+  async expectWholeIdAndStatus(status: string): Promise<void> {
+    await this.expectStatus(status);
+    const close = this.detail.getByRole('button', { name: 'Close' });
+    await expect(close).toBeInViewport({ ratio: 1 });
+    const end = (await close.boundingBox())!.x;
+    for (const part of [this.head.locator('.task-id'), this.head.locator('.pill')]) {
+      expect(await part.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(0);
+      const box = (await part.boundingBox())!;
+      expect(box.x + box.width).toBeLessThanOrEqual(end);
+    }
+  }
+
+  async expectTypeCut(): Promise<void> {
+    await expect(this.type).toHaveCSS('text-overflow', 'ellipsis');
+    expect(await this.type.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeGreaterThan(0);
+    expect(await this.head.locator('.d-since').evaluate((element) => element.clientWidth)).toBe(0);
+  }
+
   async expectChosenWidth(): Promise<void> {
     await expect.poll(() => this.width()).toBe(this.chosenWidth);
   }

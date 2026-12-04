@@ -122,6 +122,27 @@ Feature: the new dashboard opens a task's detail beside the list
     When the human resizes the window to 400 pixels wide
     Then the close button of the detail is in view
 
+  Scenario: the head of the detail shows the type of the task
+    Given a task "First" of the type design
+    And the new dashboard is open
+    When the human opens the detail of "First"
+    Then the head shows the type "design" between the id and the status
+    And the tooltip of the type names the type "design" and the workflow "delivery"
+
+  Scenario: the type does not push the status out of a narrow panel
+    Given a task "First" of the type investigation
+    And the new dashboard is open
+    When the human opens the detail of "First" in the narrowest panel
+    Then the head shows the type "investigation" between the id and the status
+    And the head shows the whole id and the whole status
+
+  Scenario: a long type is cut, and the id and the status stay whole
+    Given a task "First" of the type investigation-of-a-production-incident-and-its-causes
+    And the new dashboard is open
+    When the human opens the detail of "First" in the narrowest panel
+    Then the head shows the whole id and the whole status
+    And the type of the head is cut short
+
   Scenario: Back closes the detail and keeps the list
     Given many tasks in new and a task "Built" in development
     And the new dashboard is open
