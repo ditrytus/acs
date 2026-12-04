@@ -47,7 +47,13 @@ export function createViews({ title, current, apply, onChange }) {
   // because another window of the dashboard writes them too.
   let { open } = viewsOf(store.read());
   let editing = null;
+  // Each box for a new view is a new element.
+  let boxes = 0;
   let menu = null;
+  let pointerDown = false;
+  // What the block draws while the pointer that ended a box is down, so that
+  // what the human pressed stays under the pointer until the click.
+  let still = null;
   // The view that the first press of a double click was on, and whether that
   // press was on its name.
   let first = null;
@@ -60,6 +66,22 @@ export function createViews({ title, current, apply, onChange }) {
 
   function write(views) {
     store.write({ views: views.filter((v) => !v.locked), open });
+  }
+
+  function drawing() {
+    const views = read();
+    const opened = openOf(views);
+    return { views, opened, changed: !sameState(current(), opened), edit: editing };
+  }
+
+  function release() {
+    pointerDown = false;
+    // The click comes after the release, in the same task of the browser.
+    if (still)
+      setTimeout(() => {
+        still = null;
+        onChange();
+      });
   }
 
   function close() {
@@ -105,6 +127,7 @@ export function createViews({ title, current, apply, onChange }) {
   function named(value) {
     const edit = editing;
     if (!edit) return;
+    if (pointerDown) still = drawing();
     editing = null;
     const name = value.trim();
     if (name && edit.id) write(read().map((v) => (v.id === edit.id ? { ...v, name } : v)));
@@ -129,7 +152,7 @@ export function createViews({ title, current, apply, onChange }) {
 
   function saveAs() {
     menu = null;
-    editing = {};
+    editing = { box: ++boxes };
     onChange();
   }
 
@@ -207,6 +230,9 @@ export function createViews({ title, current, apply, onChange }) {
     onChange();
   }
 
+  document.addEventListener("pointerdown", () => (pointerDown = true), true);
+  // A drag cancels the pointer, and a menu of the browser can keep the release.
+  for (const type of ["pointerup", "pointercancel", "contextmenu"]) document.addEventListener(type, release, true);
   document.addEventListener("keydown", (event) => {
     const place = viewKeyOf(event);
     const view = place >= 0 && read()[place];
@@ -234,7 +260,7 @@ export function createViews({ title, current, apply, onChange }) {
     if (view) rename(view);
   });
 
-  function View({ view, place, count, isOpen, changed }) {
+  function View({ view, place, count, isOpen, changed, edit }) {
     // A press of the pointer leaves no focus behind, so that the keys of the
     // list act again. A press of a key (detail 0) keeps it.
     const pressed = (event) => {
@@ -256,7 +282,7 @@ export function createViews({ title, current, apply, onChange }) {
     const reorder = view.locked ? "" : "Drag to move it, or press Alt+↑ or Alt+↓.";
     const hint = [place < 9 ? `Key ${place + 1}.` : "", reorder].filter(Boolean).join(" ") || undefined;
     const emoji = html`<span class="vemo">${view.emoji}</span>`;
-    if (editing?.id === view.id) {
+    if (edit?.id === view.id) {
       return html`<div class="view" data-view=${view.id}>${emoji}<${NameBox} name=${view.name} done=${named} cancel=${cancel} /></div>`;
     }
     return html`<div onKeyDown=${escaped}>
@@ -287,16 +313,14 @@ export function createViews({ title, current, apply, onChange }) {
   // The component keeps one identity across the drawings, so that a box keeps
   // its text.
   function Views({ values }) {
-    const views = read();
-    const opened = openOf(views);
-    const changed = !sameState(current(), opened);
+    const { views, opened, changed, edit } = still || drawing();
     return html`<div class="views">
       <div class="lh"><span>Views</span></div>
       ${views.map(
-        (view, place) => html`<div key=${view.id} class="vwrap" draggable=${!view.locked && editing?.id !== view.id}
+        (view, place) => html`<div key=${view.id} class="vwrap" draggable=${!view.locked && edit?.id !== view.id}
           onKeyDown=${(event) => moveByKey(event, view)} onDragStart=${(event) => dragStart(event, view)} onDragEnd=${dragEnd}
           onDragOver=${(event) => dragOver(event, view)} onDragLeave=${dragLeave} onDrop=${(event) => drop(event, view)}>
-          <${View} view=${view} place=${place} count=${countOf(view, values)} isOpen=${view === opened} changed=${view === opened && changed} />
+          <${View} view=${view} place=${place} count=${countOf(view, values)} isOpen=${view === opened} changed=${view === opened && changed} edit=${edit} />
           ${view === opened && changed
             ? html`<div class="viewmod">changed
                 ${view.locked ? null : html`<button type="button" class="pri" onClick=${save}>Save</button>`}
@@ -306,7 +330,7 @@ export function createViews({ title, current, apply, onChange }) {
             : null}
         </div>`,
       )}
-      ${editing && !editing.id ? html`<div class="view" key="new"><span class="vemo"></span><${NameBox} name="" done=${named} cancel=${cancel} /></div>` : null}
+      ${edit && !edit.id ? html`<div class="view" key="new${edit.box}"><span class="vemo"></span><${NameBox} name="" done=${named} cancel=${cancel} /></div>` : null}
     </div>`;
   }
 
@@ -314,7 +338,7 @@ export function createViews({ title, current, apply, onChange }) {
     // block draws the title of the open view and returns the block of the
     // column. values is what columnView returns of the tasks.
     block(values) {
-      const { name } = openOf(read());
+      const { name } = still?.opened || openOf(read());
       if (title.textContent !== name) title.textContent = name;
       return html`<${Views} values=${values} />`;
     },
