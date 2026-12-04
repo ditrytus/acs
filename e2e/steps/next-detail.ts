@@ -261,3 +261,56 @@ Then('the list has the same filter, the same place and the same selected row', a
 Then('the browser has left the dashboard', async ({ world }) => {
   await world.nextDetail.expectLeftDashboard();
 });
+
+const SMALL_TABLE = '| Name | Value |\n| --- | --- |\n| one | 1 |\n| two | 2 |';
+const SCRIPT_TAG = '<script>window.bodyRan = true</script>';
+
+const WIDE_COLUMNS = Array.from({ length: 12 }, (_, n) => `unbreakable_column_name_${n + 1}`);
+const WIDE_TABLE = [WIDE_COLUMNS, WIDE_COLUMNS.map(() => '---'), WIDE_COLUMNS].map((cells) => `| ${cells.join(' | ')} |`).join('\n');
+
+Given('a task {string} whose body has a table of two columns and two rows', async ({ world }, title: string) => {
+  await createTaskIn(world, title, 'new', { body: SMALL_TABLE });
+});
+
+Given('a task {string} whose body has a table wider than the detail panel', async ({ world }, title: string) => {
+  await createTaskIn(world, title, 'new', { body: WIDE_TABLE });
+});
+
+Given('a task {string} with a note that has a table', async ({ world }, title: string) => {
+  await createTaskIn(world, title, 'new');
+  await world.project.acs('note', idOf(world, title), SMALL_TABLE);
+});
+
+Given('a task {string} whose body has a script tag', async ({ world }, title: string) => {
+  await createTaskIn(world, title, 'new', { body: SCRIPT_TAG });
+});
+
+Given('tasks {string} and {string}, and the body of {string} names the id of {string}', async ({ world }, first: string, second: string, holder: string, named: string) => {
+  expect([holder, named].sort()).toEqual([first, second].sort());
+  await createTaskIn(world, named, 'new');
+  await createTaskIn(world, holder, 'new', { body: `See ${idOf(world, named)} first.` });
+});
+
+Then('the body shows a table with two columns and two rows', async ({ world }) => {
+  await world.nextDetail.openBlock('Written for agents');
+  await world.nextDetail.expectBodyTable(['Name', 'Value'], 2);
+});
+
+Then('the detail panel does not scroll sideways, and the table does', async ({ world }) => {
+  await world.nextDetail.openBlock('Written for agents');
+  await world.nextDetail.expectOnlyTableScrollsSideways();
+});
+
+Then('the note shows a table', async ({ world }) => {
+  await world.nextDetail.expectNoteTable(['Name', 'Value'], 2);
+});
+
+Then('the body shows the tag as text, and no script of the body runs', async ({ world }) => {
+  await world.nextDetail.openBlock('Written for agents');
+  await world.nextDetail.expectInertText(SCRIPT_TAG, 'bodyRan');
+});
+
+Then('the id of {string} in the body is a link to {string}', async ({ world }, named: string, target: string) => {
+  await world.nextDetail.openBlock('Written for agents');
+  await world.nextDetail.expectBodyTaskLink(idOf(world, named), idOf(world, target));
+});

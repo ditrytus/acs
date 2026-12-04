@@ -313,4 +313,39 @@ export class NextDetailPage {
   async expectNotice(text: string): Promise<void> {
     await expect(this.page.getByRole('status').filter({ hasText: text })).toBeVisible();
   }
+
+  async expectBodyTable(header: string[], rows: number): Promise<void> {
+    await this.expectTable(this.detail.locator('.d-rest'), header, rows);
+  }
+
+  async expectNoteTable(header: string[], rows: number): Promise<void> {
+    await this.expectTable(this.detail.locator('.note .n-text'), header, rows);
+  }
+
+  private async expectTable(box: Locator, header: string[], rows: number): Promise<void> {
+    await expect(box.locator('table thead th')).toHaveText(header);
+    await expect(box.locator('table tbody tr')).toHaveCount(rows);
+  }
+
+  async expectOnlyTableScrollsSideways(): Promise<void> {
+    const table = this.detail.locator('.d-rest table');
+    await expect(table).toBeVisible();
+    const overflow = (element: Locator) => element.evaluate((e) => e.scrollWidth - e.clientWidth);
+    await expect.poll(() => overflow(table)).toBeGreaterThan(0);
+    expect(await overflow(this.detail)).toBeLessThanOrEqual(0);
+    expect(await overflow(this.detail.locator('.d-body'))).toBeLessThanOrEqual(0);
+  }
+
+  // expectInertText checks that tag is shown as written, and that the script in
+  // it did not set the global ran.
+  async expectInertText(tag: string, ran: string): Promise<void> {
+    const body = this.detail.locator('.d-rest');
+    await expect(body).toContainText(tag);
+    await expect(body.locator('script')).toHaveCount(0);
+    expect(await this.page.evaluate((name) => name in window, ran)).toBe(false);
+  }
+
+  async expectBodyTaskLink(text: string, target: string): Promise<void> {
+    await expect(this.detail.locator('.d-rest a.task-link', { hasText: text })).toHaveAttribute('href', `#task=${target}`);
+  }
 }
