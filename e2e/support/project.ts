@@ -197,6 +197,10 @@ export class Project {
     return env;
   }
 
+  get onFakeCmux(): boolean {
+    return this.cmux !== undefined;
+  }
+
   async acs(...args: string[]): Promise<CliResult> {
     return execFileAsync(acsBinary, ['-C', this.dir, ...args], { env: this.env() });
   }
@@ -439,7 +443,7 @@ export class Project {
 
   // sessionId is the harness session id of the latest session of agent on a
   // task.
-  private sessionId(agent: string, task: string): string {
+  sessionId(agent: string, task: string): string {
     const key = `${agent}-${task}`;
     const round = this.rounds.get(key) ?? 0;
     return round > 1 ? `session-${key}-${round}` : `session-${key}`;
@@ -632,6 +636,21 @@ export class Project {
   // finished says so.
   async confirmStart(agent: string, task: string, after: number, finished: () => boolean, pid?: number): Promise<void> {
     await this.onSpawn(after, finished, () => this.recordSessionStart(agent, task, pid ?? this.runProcess()));
+  }
+
+  // confirmResumes sends the SessionStart hook of each session that acs
+  // resumes after the sequence number after, which acs waits for. It stops
+  // when finished says so.
+  async confirmResumes(after: number, finished: () => boolean): Promise<void> {
+    const seen = new Set<string>();
+    while (!finished()) {
+      for (const e of await this.events()) {
+        if (Number(e.sequence) <= after || seen.has(e.sequence) || !e.type.endsWith('.session.spawned') || !e.data?.resumed) continue;
+        seen.add(e.sequence);
+        await this.recordSessionResume(e.data.agent, e.subject ?? '', this.runProcess());
+      }
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
   }
 
   // resumeByAcs runs start, which makes acs start a session of agent on a
@@ -859,7 +878,7 @@ export class Project {
   }
 
   // events are the complete lines of the board's log.
-  private async events(): Promise<{ sequence: string; type: string }[]> {
+  async events(): Promise<{ sequence: string; type: string; subject?: string; data?: Record<string, any> }[]> {
     const text = await readFile(this.logPath, 'utf8');
     return text.slice(0, text.lastIndexOf('\n')).split('\n').map((line) => JSON.parse(line));
   }

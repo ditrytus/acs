@@ -6,6 +6,7 @@ import type { World } from '../support/fixtures.ts';
 import { supportDir } from '../support/paths.ts';
 import { pollOutcome } from './poll.ts';
 import { flat, printPrompt, promptOutcome } from './prompt.ts';
+import { confirmingResumes } from './cmux.ts';
 
 const id = (world: World, title: string) => world.tasks.get(title)!;
 
@@ -84,7 +85,10 @@ Given('a task {string} in human-review whose trigger for a conflict fires', asyn
 });
 
 When('the reviewer sends {string} back', async ({ world }, title: string) => {
-  await world.project.acsAs('reviewer', id(world, title), 'move', id(world, title), 'in-development');
+  const send = () => world.project.acsAs('reviewer', id(world, title), 'move', id(world, title), 'in-development');
+  // On cmux, acs waits for each session that it resumes to say that it started.
+  if (world.project.onFakeCmux) await confirmingResumes(world, send);
+  else await send();
 });
 
 // The owner of the status that the task is in makes the move, so that the

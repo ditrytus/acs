@@ -139,3 +139,39 @@ Feature: cmux workspaces and tabs
     Given a task "Gone" in in-development with a developer session whose process is gone
     When the human runs acs spawn on it with --force-new
     Then the fake cmux received no send, and the replacement starts at once
+
+  Scenario: acs up brings back only the session that owns the task
+    Given a task "First" in in-review that had a developer session and a reviewer session
+    And every session of the project is gone, as after a restart
+    When the human brings the project up
+    Then the reviewer of "First" has a session again
+    And the developer of "First" has none, and the output says that it comes back when the task moves to it
+
+  Scenario: a task that waits for the human gets no session
+    Given a task "First" in human-review that had a developer session and a tester session
+    And every session of the project is gone, as after a restart
+    When the human brings the project up
+    Then no session starts for "First"
+
+  Scenario: the project's own sessions come back
+    Given a project whose coordinator session is gone, as after a restart
+    When the human brings the project up
+    Then the coordinator has a session again
+
+  Scenario: a session that was left out comes back with its conversation
+    Given a task "First" in in-review whose developer session was left out when the project came up
+    When the reviewer sends "First" back
+    Then the developer's session is resumed, not started fresh
+
+  Scenario: acs up can still bring back every session
+    Given a task "First" in in-review that had a developer session and a reviewer session
+    And every session of the project is gone, as after a restart
+    When the human brings the project up with every session
+    Then the developer and the reviewer of "First" have a session again
+
+  Scenario: a dry run names what would come back and what would not
+    Given a task "First" in in-review that had a developer session and a reviewer session
+    And every session of the project is gone, as after a restart
+    When the human asks what bringing the project up would do
+    Then the answer names the reviewer of "First" as coming back and the developer as left out
+    And no session starts
