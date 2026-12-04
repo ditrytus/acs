@@ -121,8 +121,8 @@ const words = pill.querySelector(".words");
 let shown = [];
 let loaded = false;
 const badge = createBadge({ navigator, document, matchMedia: (query) => window.matchMedia(query) });
-// readMore reads what the page lacks, in the round of reads that runs now or in
-// one of its own.
+// readMore asks for a round of reads. detail and column get it in place of
+// readRound, which is made after them.
 const readMore = () => readRound();
 const detail = createDetail({ region: document.querySelector('[data-region="detail"]'), again: readMore });
 installActions(list, () => shown, { open: detail.open, escape: detail.close });
@@ -244,11 +244,13 @@ let stale = false;
 
 // Every read that follows a frame of the stream goes through this gate: one
 // round of reads runs at a time, and the frames that arrive during a round
-// share the next one. A round reads the board if it can have changed, and then
-// what the open task and the column lack.
+// share the next one. A round reads what the open task and the column lack, and
+// the board if it can have changed, and then what they lack after that.
 const readRound = createLoadGate((signal) => {
   const rest = () => (signal.aborted ? null : Promise.all([detail.read(signal), column.read(signal)]));
-  if (!stale) return Promise.resolve().then(rest);
+  // What the page lacks already does not wait for the list.
+  const lacked = Promise.resolve().then(rest);
+  if (!stale) return lacked;
   stale = false;
   const read = freshness.load();
   const tasks = load(signal);
@@ -267,7 +269,7 @@ const readRound = createLoadGate((signal) => {
       retry = setTimeout(() => freshness.streaming && reload(), RETRY);
     },
   );
-  return Promise.allSettled([tasks.finally(rest), project]);
+  return Promise.allSettled([tasks.finally(() => lacked.then(rest)), project]);
 });
 
 function reload() {

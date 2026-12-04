@@ -1,3 +1,4 @@
+import { holdRoute } from './hold.ts';
 import { expect, type ElementHandle, type Locator, type Page } from '@playwright/test';
 import type { NextDetailPage } from './next-detail-page.ts';
 
@@ -108,17 +109,13 @@ export class NextCardsPage {
   // pressOnStaleCard presses the button of a card after change, while the page
   // does not hear of the change, and then lets the page hear of it.
   async pressOnStaleCard(change: () => Promise<unknown>, kind: CardKind, button: string): Promise<void> {
-    let release = () => {};
-    const held = new Promise<void>((resolve) => (release = resolve));
-    const reads = /\/api\/tasks(\?.*)?$/;
-    await this.page.route(reads, async (route) => {
-      await held;
+    const release = await holdRoute(this.page, /\/api\/tasks(\?.*)?$/, async (route, released) => {
+      await released;
       await route.fallback();
     });
     await change();
     await this.press(kind, button);
     await expect(this.card(kind).getByRole('alert')).toBeVisible();
-    release();
-    await this.page.unroute(reads, undefined);
+    await release();
   }
 }

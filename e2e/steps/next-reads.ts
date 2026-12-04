@@ -82,23 +82,25 @@ When('the limit of a read passes', async ({ world }) => {
 
 When('the limit of a read passes and a note is written on the board', async ({ world }) => {
   await world.next.passReadLimit();
+  await world.next.expectState('lost');
+  await world.next.expectNoMoreReads(LIST, 1);
   await writeNotes(world, world.current, 1);
 });
 
 Then('the page asks for the list of tasks at most {int} times', async ({ world }, times: number) => {
-  await world.next.expectReadsAtMost(LIST, times);
+  await world.next.expectReadsUpTo(LIST, times);
 });
 
 Then('the page asks for the project at most {int} times', async ({ world }, times: number) => {
-  await world.next.expectReadsAtMost('/api/project', times);
+  await world.next.expectReadsUpTo('/api/project', times);
 });
 
 Then('the page asks for the task {string} at most {int} times', async ({ world }, title: string, times: number) => {
-  await world.next.expectReadsAtMost(`${LIST}/${idOf(world, title)}`, times);
+  await world.next.expectReadsUpTo(`${LIST}/${idOf(world, title)}`, times);
 });
 
 Then('the page asks for what waits for the human at most {int} times', async ({ world }, times: number) => {
-  await world.next.expectReadsAtMost('/api/needs-you', times);
+  await world.next.expectReadsUpTo('/api/needs-you', times);
 });
 
 Then('the page does not ask for the list of tasks again until the held answer arrives', async ({ world }) => {
@@ -108,9 +110,39 @@ Then('the page does not ask for the list of tasks again until the held answer ar
 });
 
 Then('the page asks for the list of tasks again', async ({ world }) => {
-  await world.next.expectReads(LIST, 2);
+  await world.next.expectReadAgain(LIST, 2);
 });
 
 Then('the list shows {string} in parked', async ({ world }, title: string) => {
   await world.next.expectStatus(idOf(world, title), 'parked');
+});
+
+Given('the new dashboard is open with the tasks {string} and {string}', async ({ world }, first: string, second: string) => {
+  for (const title of [first, second]) await createTaskIn(world, title, 'new');
+  await openDashboard(world);
+});
+
+Given('the human has opened {string}, and the answer about it is held back', async ({ world }, title: string) => {
+  const path = `${LIST}/${idOf(world, title)}`;
+  await world.next.countReads();
+  await world.next.holdReads([path]);
+  await world.nextDetail.open(idOf(world, title));
+  await world.next.expectReads(path, 1);
+});
+
+When('the human opens {string} while the list of tasks is held back', async ({ world }, title: string) => {
+  await world.next.holdReads([LIST]);
+  await world.nextDetail.open(idOf(world, title));
+});
+
+When('the answer about {string} arrives', async ({ world }, title: string) => {
+  await world.next.releaseReads([`${LIST}/${idOf(world, title)}`]);
+});
+
+Then('the page asks for the task {string} once', async ({ world }, title: string) => {
+  await world.next.expectOneRead(`${LIST}/${idOf(world, title)}`);
+});
+
+Then('the page does not ask for the list of tasks', async ({ world }) => {
+  await world.next.expectNoMoreReads(LIST, 0);
 });

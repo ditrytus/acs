@@ -81,5 +81,13 @@ Feature: the new dashboard as an installed app
     Given a task "Asked" in development with an open question "Which port?"
     And the new dashboard is open
     When the human opens the detail of "Asked"
-    Then the page asks for the task "Asked" at most 1 times
-    And the page asks for the list of tasks at most 0 times
+    Then the page asks for the task "Asked" once
+    And the page does not ask for the list of tasks
+
+  Scenario: a task that the human opens during a round does not wait for the next list
+    Given the new dashboard is open with the tasks "First" and "Second"
+    And the human has opened "First", and the answer about it is held back
+    And a note is written on the board
+    When the human opens "Second" while the list of tasks is held back
+    And the answer about "First" arrives
+    Then the page asks for the task "Second" once

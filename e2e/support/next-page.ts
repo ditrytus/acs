@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page, type Response } from '@playwright/test';
+import { holdRoute } from './hold.ts';
 import { LivePage } from './live-page.ts';
 
 // A mutation of the list, by the id of the row and the name of the cell it is
@@ -66,7 +67,8 @@ export class NextPage extends LivePage {
   private errors: string[] = [];
   // asked has the path of each request of the page since countReads.
   private asked?: string[];
-  private letReadsGo: () => Promise<void> = async () => {};
+  // held has, for each path whose reads a step holds, what releases them.
+  private held = new Map<string, () => Promise<void>>();
 
   async open(url: string): Promise<void> {
     await this.watchPage();
@@ -539,12 +541,18 @@ export class NextPage extends LivePage {
     expect(this.reads(path), `reads of ${path}`).toBe(times);
   }
 
-  // expectReadsAtMost counts once the page has drawn the board and had the time
-  // to start one more read.
-  async expectReadsAtMost(path: string, times: number): Promise<void> {
+  // expectReadsUpTo counts once the page has drawn the board and had the time
+  // to start one more read. A page that did not read at all fails too.
+  async expectReadsUpTo(path: string, most: number): Promise<void> {
     await this.waitForBoard();
     await this.page.waitForTimeout(ONE_TICK_MS);
-    expect(this.reads(path), `reads of ${path}`).toBeLessThanOrEqual(times);
+    expect(this.reads(path), `reads of ${path}`).toBeGreaterThanOrEqual(1);
+    expect(this.reads(path), `reads of ${path}`).toBeLessThanOrEqual(most);
+  }
+
+  async expectOneRead(path: string): Promise<void> {
+    await this.expectReads(path, 1);
+    await this.expectNoMoreReads(path, 1);
   }
 
   // holdReads keeps the answer to each read of paths from the page until
@@ -552,25 +560,31 @@ export class NextPage extends LivePage {
   // board got later.
   async holdReads(paths: string[]): Promise<void> {
     this.readsHeld = true;
-    let release = () => {};
-    const released = new Promise<void>((resolve) => (release = resolve));
-    const held = (url: URL) => paths.includes(url.pathname);
-    await this.page.route(held, async (route) => {
-      const response = await route.fetch();
-      await released;
-      await route.fulfill({ response });
-    });
-    this.letReadsGo = async () => {
-      this.readsHeld = false;
-      release();
-    };
+    for (const path of paths) {
+      const release = await holdRoute(
+        this.page,
+        (url) => url.pathname === path,
+        async (route, released) => {
+          const response = await route.fetch();
+          await released;
+          await route.fulfill({ response });
+        },
+      );
+      this.held.set(path, release);
+    }
   }
 
-  async releaseReads(): Promise<void> {
-    await this.letReadsGo();
+  // releaseReads lets the held reads of paths go, or all of them.
+  async releaseReads(paths: string[] = [...this.held.keys()]): Promise<void> {
+    for (const path of paths) {
+      await this.held.get(path)!();
+      this.held.delete(path);
+    }
+    this.readsHeld = this.held.size > 0;
   }
 
   // loseOneListAnswer leaves the next read of the list with no answer for good.
+  // The page is behind the board until expectReadAgain.
   async loseOneListAnswer(): Promise<void> {
     this.readsHeld = true;
     await this.page.route(
@@ -578,6 +592,12 @@ export class NextPage extends LivePage {
       () => {},
       { times: 1 },
     );
+  }
+
+  async expectReadAgain(path: string, times: number): Promise<void> {
+    await this.expectReads(path, times);
+    this.readsHeld = false;
+    await this.waitForBoard();
   }
 
   // timeLimitsFollowClock makes the time limit of a request one that a step can
@@ -592,8 +612,11 @@ export class NextPage extends LivePage {
     });
   }
 
+  // passReadLimit moves the page's clock past the limit of a read and stops it
+  // there, so that no retry of the page runs by itself.
   async passReadLimit(): Promise<void> {
-    await this.page.clock.fastForward('00:31');
+    const now = await this.page.evaluate(() => Date.now());
+    await this.page.clock.pauseAt(now + 31_000);
   }
 
   framesHeard(): Promise<number> {
