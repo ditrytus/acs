@@ -7,6 +7,8 @@
 
 .row { position: relative; cursor: default; }
 .row[data-selected] { background: var(--sel); }
+.row [data-cell="title"] { cursor: pointer; }
+.row [data-cell="title"]:hover { text-decoration: underline; }
 
 /* An overlay, so nothing in the row moves when it appears. */
 .row > .s-act { position: absolute; right: 0; top: 0; bottom: 0; display: none; align-items: center; gap: 5px; padding: 0 10px 0 36px; background: linear-gradient(90deg, transparent, var(--hover) 30px); }
