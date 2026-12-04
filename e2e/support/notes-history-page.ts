@@ -25,6 +25,14 @@ export class NotesHistoryPage {
     return this.body.locator(`.note[data-kind="${kind}"]`).filter({ has: this.body.page().locator('.n-text', { hasText: text }) });
   }
 
+  async expectFrame(text: string): Promise<void> {
+    const note = this.body.locator('.note').filter({ hasText: text });
+    await expect(note).toHaveCSS('border-top-width', '1px');
+    await expect(note).toHaveCSS('border-top-style', 'solid');
+    await expect(note).toHaveCSS('border-top-left-radius', '8px');
+    await expect(note).toHaveCSS('padding', '10px 12px');
+  }
+
   private tab(name: string): Locator {
     return this.detail.detail.getByRole('tab', { name });
   }

@@ -259,3 +259,39 @@ Then('the age is not wider than its box', async ({ world }) => {
 Then('the row of {string} marks its session as gone', async ({ world }, title: string) => {
   await world.next.expectSession(world.tasks.get(title)!, 'gone', /^process gone · \d+s$/);
 });
+
+Given('a project with a task {string} that has no note', async ({ world }, title: string) => {
+  world.remember(title, await world.project.createTask(title));
+});
+
+Given('a project with a task {string} whose last note is {string}', async ({ world }, title: string, note: string) => {
+  const id = await world.project.createTask(title);
+  world.remember(title, id);
+  await world.project.acs('note', id, note);
+});
+
+When('the human opens the new page', async ({ world }) => {
+  await world.next.open(await world.dashboardUrl());
+});
+
+When('the human opens the detail of {string} on its Notes tab', async ({ world }, title: string) => {
+  await world.next.open(await world.dashboardUrl());
+  await world.nextDetail.open(world.tasks.get(title)!);
+  await world.notesHistory.openTab('Notes');
+});
+
+Then('the row of {string} shows nothing where its note would be', async ({ world }, title: string) => {
+  await world.next.expectNoNoteBox(world.tasks.get(title)!);
+});
+
+Then('the row of {string} shows {string} with no frame around it', async ({ world }, title: string, note: string) => {
+  await world.next.expectUnframedNote(world.tasks.get(title)!, note);
+});
+
+Then('the note {string} has a frame', async ({ world }, note: string) => {
+  await world.notesHistory.expectFrame(note);
+});
+
+Then("no rule of the detail's stylesheets applies to a row or to the filter column", async ({ world }) => {
+  await world.next.expectNoDetailRuleOutsideDetail();
+});
