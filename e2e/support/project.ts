@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify } from 'node:util';
+import { shellOutsideGit } from './clone.ts';
 import { fixturePath } from './fixture-path.ts';
 import { acsBinary, fakeOtlpBinary, nextAcsBinary, supportDir } from './paths.ts';
 import { endProcesses, projectVariable, type Running } from './processes.ts';
@@ -791,6 +792,15 @@ export class Project {
       if (move) record.data = { from: move[1], to: move[2], transition: move[3] };
       return record;
     });
+  }
+
+  // runMake runs a target of the Makefile in dir, with extra over the shell's
+  // environment. dispose ends it.
+  runMake(dir: string, target: string, extra: NodeJS.ProcessEnv): Promise<CliOutcome> {
+    const env = { ...shellOutsideGit(), ...extra, [projectVariable]: this.dir };
+    const run = execFileAsync('make', [target], { cwd: dir, env });
+    this.processes.push(run.child);
+    return outcomeOf(run);
   }
 
   // followOtel starts `acs otel` and leaves it running until the project is
