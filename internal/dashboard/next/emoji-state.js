@@ -5,8 +5,9 @@
 // that a human can type what the data holds with the keys that they have.
 const folded = (text) => text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replaceAll("’", "'");
 
-// indexOf prepares the data of emoji.json for [search]: its groups hold the
-// names of the groups, and its emoji one [char, name, keywords, group] each.
+// indexOf prepares the data of emoji.json for [search]. In that data, groups is
+// the list of the headings, and emoji is a list of [char, name, keywords, group],
+// where group is a place in groups.
 export function indexOf({ groups, emoji }) {
   const index = groups.map((name) => ({ name, emoji: [] }));
   for (const [char, name, keywords, group] of emoji) {
@@ -16,9 +17,10 @@ export function indexOf({ groups, emoji }) {
 }
 
 // search returns the groups of index that have an emoji whose name or keywords
-// hold every word of query, each with those emoji. An emoji with that name comes
-// first, then those with the words in their name, then the others, and a group
-// stands at the place of its best one. With no words, all keeps the order of the
+// hold every word of query, each with those emoji. In a group, an emoji whose
+// name is the query comes first, then the emoji with every word in their name,
+// then the others. The groups are in the order of their first emoji by the same
+// rule. A query with no word returns every group and emoji in the order of the
 // data.
 export function search(index, query) {
   const words = folded(query).split(/\s+/).filter(Boolean);

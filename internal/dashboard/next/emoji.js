@@ -77,6 +77,19 @@ export function createEmojiPicker() {
   box.className = "emoji-picker";
   box.popover = "auto";
   box.setAttribute("role", "dialog");
+  // A click on a part of the picker that takes no focus leaves the focus in it.
+  box.tabIndex = -1;
+  // While the picker is open, no key of the page acts. A key typed in the picker
+  // ends at the picker, and a key typed elsewhere ends before it reaches the
+  // page. What the browser does for a key, such as Escape or Tab, stays.
+  box.addEventListener("keydown", (event) => event.stopPropagation());
+  window.addEventListener(
+    "keydown",
+    (event) => {
+      if (box.matches(":popover-open") && !box.contains(event.target)) event.stopPropagation();
+    },
+    true,
+  );
   // Each opening has a number, so that a late read draws into no later picker.
   let opening = 0;
 

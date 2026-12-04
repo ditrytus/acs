@@ -17,6 +17,15 @@ Feature: the emoji and the order of the saved views of the new dashboard
     Then no emoji picker is open
     And the view "Mine" shows the default emoji
 
+  Scenario: no key of the page acts while the picker is open
+    Given the new dashboard is open with the emoji picker of a view open
+    When the human moves to an emoji of the picker and presses the key "1"
+    Then the view "Mine" is open
+    When the human clicks a heading of the picker and presses the key "["
+    Then the left column is still shown
+    When the human moves the focus out of the open picker and presses the key "1"
+    Then the view "Mine" is open
+
   Scenario: the emoji data is loaded when the picker first opens
     Given the new dashboard is open with a saved view "Mine"
     When the human reloads the page

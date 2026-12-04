@@ -1,18 +1,17 @@
 import { Given, When, Then } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
-import { openWithSavedView } from './next-views.ts';
+import { openWithSavedView, openWithSavedViews } from './next-views.ts';
 
 const ROCKET = '🚀';
 // A word of the keywords of one emoji, and not of its name.
 const KEYWORD = { word: 'gesundheit', emoji: '🤧' };
 
-async function openWithTwoViews(world: World): Promise<void> {
-  await openWithSavedView(world, 'Mine');
-  // A view is offered as a new one only when the list differs from the open one.
-  await world.next.groupBy('owner');
-  await world.next.saveAsNewView('Later');
+// openWithOnlyViews opens the page with "Needs you", first and second, so that
+// the key 2 is the key of the view at the second place.
+async function openWithOnlyViews(world: World, first: string, second: string): Promise<void> {
+  await openWithSavedViews(world, first, second);
   await world.next.removeView('All tasks');
-  await world.next.expectViewOrder(['Needs you', 'Mine', 'Later']);
+  await world.next.expectViewOrder(['Needs you', first, second]);
 }
 
 async function chooseRocket(world: World, view: string): Promise<void> {
@@ -27,14 +26,13 @@ Given('the new dashboard is open with the emoji picker of a view open', async ({
 });
 
 Given('the new dashboard is open with the saved views {string} and {string}, in this order', async ({ world }, first: string, second: string) => {
-  await openWithTwoViews(world);
-  await world.next.expectViewOrder(['Needs you', first, second]);
+  await openWithOnlyViews(world, first, second);
 });
 
 Given(
   'the new dashboard is open, the view {string} is above the view {string} and has the rocket emoji',
   async ({ world }, upper: string, lower: string) => {
-    await openWithTwoViews(world);
+    await openWithOnlyViews(world, lower, upper);
     await world.next.dragViewAbove(upper, lower);
     await world.next.expectViewAbove(upper, lower);
     await chooseRocket(world, upper);
@@ -53,6 +51,22 @@ When(
 
 When('the human opens the emoji picker of the view {string}', async ({ world }, view: string) => {
   await world.next.openEmojiPicker(view);
+});
+
+When('the human moves to an emoji of the picker and presses the key {string}', async ({ world }, key: string) => {
+  await world.next.pressOnPickerEmoji(key);
+});
+
+When('the human clicks a heading of the picker and presses the key {string}', async ({ world }, key: string) => {
+  await world.next.pressAfterPickerHeading(key);
+});
+
+When('the human moves the focus out of the open picker and presses the key {string}', async ({ world }, key: string) => {
+  await world.next.pressOutsideOpenPicker(key);
+});
+
+Then('the left column is still shown', async ({ world }) => {
+  await world.next.expectColumnVisible();
 });
 
 When('the human types a keyword of one emoji that is not in its name', async ({ world }) => {

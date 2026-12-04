@@ -1130,8 +1130,39 @@ export class NextPage extends LivePage {
     return this.page.getByRole('dialog', { name: /^Emoji for/ });
   }
 
+  private emojiButton(view: string): Locator {
+    return this.view(view).getByRole('button', { name: `Emoji of ${view}` });
+  }
+
+  private viewEmoji(view: string): Locator {
+    return this.view(view).locator('.vemo');
+  }
+
+  private get viewNames(): Locator {
+    return this.column.locator('[data-view] .vname');
+  }
+
+  async pressOnPickerEmoji(key: string): Promise<void> {
+    await this.page.keyboard.press('Tab');
+    await expect(this.emojiPicker.locator('[data-emoji]').first()).toBeFocused();
+    await this.page.keyboard.press(key);
+    await expect(this.emojiPicker).toBeVisible();
+  }
+
+  async pressAfterPickerHeading(key: string): Promise<void> {
+    await this.emojiPicker.getByRole('heading').first().click();
+    await this.page.keyboard.press(key);
+    await expect(this.emojiPicker).toBeVisible();
+  }
+
+  async pressOutsideOpenPicker(key: string): Promise<void> {
+    await this.page.evaluate(() => (document.activeElement as HTMLElement).blur());
+    await this.page.keyboard.press(key);
+    await expect(this.emojiPicker).toBeVisible();
+  }
+
   async openEmojiPicker(view: string): Promise<void> {
-    await this.view(view).getByRole('button', { name: `Emoji of ${view}` }).click();
+    await this.emojiButton(view).click();
     await expect(this.emojiPicker.getByRole('button', { name: 'grinning face', exact: true })).toBeAttached();
   }
 
@@ -1163,29 +1194,29 @@ export class NextPage extends LivePage {
   }
 
   async expectViewEmoji(view: string, emoji: string): Promise<void> {
-    await expect(this.view(view).locator('.vemo')).toHaveText(emoji);
+    await expect(this.viewEmoji(view)).toHaveText(emoji);
   }
 
   async expectViewEmojiFixed(view: string): Promise<void> {
-    await expect(this.view(view).locator('.vemo')).not.toBeEmpty();
-    await expect(this.view(view).getByRole('button', { name: `Emoji of ${view}` })).toHaveCount(0);
+    await expect(this.viewEmoji(view)).not.toBeEmpty();
+    await expect(this.emojiButton(view)).toHaveCount(0);
   }
 
   async expectViewOrder(names: string[]): Promise<void> {
-    await expect(this.column.locator('[data-view] .vname')).toHaveText(names);
+    await expect(this.viewNames).toHaveText(names);
   }
 
   async expectViewAbove(upper: string, lower: string): Promise<void> {
     await expect
       .poll(async () => {
-        const names = await this.column.locator('[data-view] .vname').allTextContents();
+        const names = await this.viewNames.allTextContents();
         return names.includes(upper) && names.indexOf(upper) < names.indexOf(lower);
       })
       .toBe(true);
   }
 
   async expectFirstView(view: string): Promise<void> {
-    await expect(this.column.locator('[data-view] .vname').first()).toHaveText(view);
+    await expect(this.viewNames.first()).toHaveText(view);
   }
 
   // dragViewAbove drops moved on the upper half of target.
