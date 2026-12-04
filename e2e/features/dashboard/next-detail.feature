@@ -8,6 +8,13 @@ Feature: the new dashboard opens a task's detail beside the list
     Then the detail shows "First" with its status and its "For the human" text
     And the list still shows the rows of "First" and "Second"
 
+  Scenario: a task's session that was resumed shows its state
+    Given a task "First" in in-development whose developer session was resumed by acs
+    And the developer waits for the human
+    When the human opens the task
+    Then the developer's line says that it waits, not that it starts
+    And acs show gives the developer one session, which waits
+
   Scenario: the text for agents is closed until the human opens it
     Given a task "First" in new whose body has a section for the human and a section "Acceptance criteria"
     And the new dashboard is open

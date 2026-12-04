@@ -182,6 +182,15 @@ export class NextDetailPage {
     await expect(this.head.locator('.d-owner')).toContainText(agent);
   }
 
+  // expectOwnerWaits checks that the line of the owner's session in the head
+  // shows one session, which waits.
+  async expectOwnerWaits(agent: string): Promise<void> {
+    const line = this.head.locator('.d-owner');
+    await expect(line).toContainText(agent);
+    await expect(line.locator('.mk.waiting')).toBeVisible();
+    await expect(line.locator('.sline')).toContainText('waits for you');
+  }
+
   async expectSameLook(move: string, taskId: string): Promise<void> {
     const look = (button: Locator) =>
       button.evaluate((element) => {

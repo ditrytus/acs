@@ -68,3 +68,15 @@ Feature: the header of the new dashboard shows the project's roles
     Given a project with a coordinator session, and the new dashboard is open
     When the dashboard stops answering
     Then the role coordinator has the mark "not known"
+
+  Scenario: a role that was resumed shows that it works
+    Given a project whose coordinator session was started and then resumed by acs
+    And the coordinator works on a turn
+    When the human opens the new dashboard
+    Then the header shows the coordinator as working, not as starting
+
+  Scenario: a role that was resumed shows its sign of life
+    Given a project whose coordinator session was started and then resumed by acs
+    And the coordinator's session reported activity a minute ago
+    When the human opens the new dashboard
+    Then the coordinator's sign of life is a minute old
