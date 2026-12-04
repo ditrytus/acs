@@ -11,6 +11,9 @@ import { outcomeOf } from '../support/project.ts';
 
 const execFileAsync = promisify(execFile);
 
+// The command of `make lint`, with any flags.
+const lintCommand = /^golangci-lint run( .+)? \.\/\.\.\.$/m;
+
 Given('the pre-push hook of the repository', async ({ world }) => {
   const hook = await readFile(join(repoRoot, '.githooks', 'pre-push'), 'utf8');
   const targets = /^make (.+)$/m.exec(hook)?.[1].split(/\s+/);
@@ -21,9 +24,10 @@ Given('the pre-push hook of the repository', async ({ world }) => {
 });
 
 Then('it runs the format, the vet and the lint', async ({ world }) => {
-  for (const command of ['gofmt -w .', 'go vet ./...', 'golangci-lint run ./...']) {
+  for (const command of ['gofmt -w .', 'go vet ./...']) {
     expect(world.noted.get('hook commands')).toContain(command);
   }
+  expect(world.noted.get('hook commands')).toMatch(lintCommand);
 });
 
 Then('it runs no test', async ({ world }) => {
@@ -52,7 +56,10 @@ When('the pre-push hook runs', async ({ world, clones }) => {
   const { code, stdout, stderr } = await outcomeOf(execFileAsync('sh', [join('.githooks', 'pre-push')], { cwd: clone, env }));
   world.noted.set('hook code', String(code));
   world.noted.set('hook output', stdout + stderr);
-  expect(await readFile(record, 'utf8'), stdout + stderr).toBe('go vet ./...\ngolangci-lint run ./...\n');
+  const [vet, lint, ...rest] = (await readFile(record, 'utf8')).split('\n');
+  expect(vet, stdout + stderr).toBe('go vet ./...');
+  expect(lint, stdout + stderr).toMatch(lintCommand);
+  expect(rest, stdout + stderr).toEqual(['']);
 });
 
 Then('the hook succeeds', async ({ world }) => {
