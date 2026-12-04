@@ -3,6 +3,7 @@ package board
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -82,6 +83,28 @@ func TestStopperKillsAGroupThatIgnoresTheRequest(t *testing.T) {
 	if took := time.Since(start); took < checkKillDelay {
 		t.Errorf("killed after %s, want at least %s", took, checkKillDelay)
 	}
+}
+
+// lateReaped is the start of a script whose helper outlives the leader of the
+// group on SIGTERM, and stays in the group for reapAfter seconds after the
+// helper ends. It also returns the file with the ID of the helper's parent.
+func lateReaped(t *testing.T, reapAfter int) (script, parentFile string) {
+	t.Helper()
+	parentFile = filepath.Join(t.TempDir(), "parent")
+	script = fmt.Sprintf("perl testdata/interrupt/late-reaper.pl '%s' %d >/dev/null 2>&1 &\nwhile [ ! -s '%[1]s' ]; do sleep 0.01; done", parentFile, reapAfter)
+	return script, parentFile
+}
+
+func TestStopperWaitsForAMemberThatOutlivesTheLeader(t *testing.T) {
+	t.Parallel()
+	s := newStopper()
+	script, _ := lateReaped(t, 2)
+	pgid, done := startStoppable(t, s, script)
+	s.stopAll()
+	if err := syscall.Kill(-pgid, 0); !errors.Is(err, syscall.ESRCH) {
+		t.Errorf("signal to group %d after stopAll returned: %v, want ESRCH", pgid, err)
+	}
+	wantStopped(t, pgid, done)
 }
 
 func TestStopperStopsCommandsThatRunAtOnce(t *testing.T) {

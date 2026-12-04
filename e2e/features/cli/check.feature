@@ -128,3 +128,9 @@ Feature: acs check reads what a profile names
     When the human hands "First" over on the dashboard and the dashboard is interrupted during the check
     Then no process of the check is left after the kill delay
     And the dashboard ends by the interrupt
+
+  Scenario: an interrupted move leaves no process of its check behind
+    Given a task "First" with a move whose check starts a helper that ignores a request to stop
+    When the human interrupts the move
+    Then acs ends only after the check and its helper are gone
+    And no process of the check is left
