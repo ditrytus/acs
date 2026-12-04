@@ -8,6 +8,7 @@ import { FilterPage } from './filter-page.ts';
 import { GroupingPage } from './grouping-page.ts';
 import { NextCardsPage } from './next-cards-page.ts';
 import { NextDetailPage } from './next-detail-page.ts';
+import { NextMapPage } from './next-map-page.ts';
 import { NextPage } from './next-page.ts';
 import { NotesHistoryPage } from './notes-history-page.ts';
 import { TaskTabPage } from './task-tab-page.ts';
@@ -26,6 +27,7 @@ export interface World {
   nextDetail: NextDetailPage;
   nextCards: NextCardsPage;
   notesHistory: NotesHistoryPage;
+  nextMap: NextMapPage;
   dashboardUrl: () => Promise<string>;
   // stopDashboard stops the dashboard and leaves its open pages with no
   // server; startDashboardAgain serves the project at the same address.
@@ -82,6 +84,7 @@ export const test = base.extend<{ world: World; checkQueue: CheckQueue }>({
       nextDetail,
       nextCards: new NextCardsPage(page, nextDetail),
       notesHistory: new NotesHistoryPage(nextDetail),
+      nextMap: new NextMapPage(nextDetail, next),
       dashboardUrl: async () => {
         for (const work of queued.splice(0)) await work();
         return (url ??= await project.startDashboard());
