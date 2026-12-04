@@ -51,5 +51,5 @@ Feature: a wait gathers what lands while it settles
 
   Scenario: a wait goes on when the log is replaced
     Given the coordinator waits
-    When the log is restored from a checkpoint with more events
+    When the log file is replaced by one with more events
     Then the wait reads the log whole once and goes on

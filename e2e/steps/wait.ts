@@ -213,7 +213,7 @@ const readsBeforeReplace = new WeakMap<World, number>();
 
 // The coordinator's own events wake no wait of the coordinator, so the wait
 // goes on after them.
-When('the log is restored from a checkpoint with more events', async ({ world }) => {
+When('the log file is replaced by one with more events', async ({ world }) => {
   readsBeforeReplace.set(world, (await untilTurns(world, 2)).at(-1)!);
   await world.project.replaceLogWithLonger('coordinator', 'create', '--title', 'From the checkpoint', '--type', 'feature');
 });
