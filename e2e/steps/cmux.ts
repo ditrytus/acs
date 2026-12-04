@@ -591,7 +591,7 @@ Given('acs runs on a system that is not macOS', async ({ $test }) => {
 When('the human asks for the window of a session', async ({ world }) => {
   await startTask(world, 'Show me');
   await liveSession(world, 'developer');
-  const url = await world.project.startDashboard();
+  const url = await world.dashboardUrl();
   const answer = await fetch(new URL('/api/sessions/focus', url), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

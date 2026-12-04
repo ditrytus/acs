@@ -540,7 +540,7 @@ func TestCmuxBackendFocusSelectsTheWorkspaceAndTheTab(t *testing.T) {
 		}
 	}
 	if want := activatedByFocus("com.example.other"); !slices.Equal(f.activated, want) {
-		t.Errorf("activated = %v, want %v, the bundle from CMUX_BUNDLE_ID", f.activated, want)
+		t.Errorf("activated = %v, want %v (the bundle from CMUX_BUNDLE_ID on macOS, none elsewhere)", f.activated, want)
 	}
 }
 
