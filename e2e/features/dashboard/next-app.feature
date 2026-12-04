@@ -42,3 +42,44 @@ Feature: the new dashboard as an installed app
   Scenario: the page can be installed
     When the human opens the new dashboard
     Then the page's manifest has a name, a start address, a window of its own and icons
+
+  Scenario: a burst of events does not start a read for each event
+    Given the new dashboard is open
+    When 20 notes are written on the board at once
+    Then the page asks for the list of tasks at most 3 times
+    And the page asks for the project at most 3 times
+
+  Scenario: the page shows the last event of a burst
+    Given the new dashboard is open with a task "First" in new
+    When "First" gets 20 notes at once, and then moves to parked
+    Then the list shows "First" in parked
+
+  Scenario: two reads of the same kind never overlap
+    Given the new dashboard is open and the answer to the list of tasks is held back
+    When a note is written on the board
+    Then the page does not ask for the list of tasks again until the held answer arrives
+
+  Scenario: a read with no answer does not stop the page for good
+    Given the new dashboard is open and one answer to the list of tasks never arrives
+    When the limit of a read passes and a note is written on the board
+    Then the page asks for the list of tasks again
+
+  Scenario: a read with no answer counts as no answer from the board
+    Given the new dashboard is open and one answer to the list of tasks never arrives
+    When the limit of a read passes
+    Then the new page says that its connection is lost
+
+  Scenario: a burst of events does not start a read of the open task for each event
+    Given a task "Asked" in development with an open question "Which port?"
+    And the new dashboard is open
+    And the human opens the detail of "Asked"
+    When "Asked" gets 20 notes at once while the answers about it are held back
+    Then the page asks for the task "Asked" at most 3 times
+    And the page asks for what waits for the human at most 3 times
+
+  Scenario: a task that the human opens is read with no new read of the list
+    Given a task "Asked" in development with an open question "Which port?"
+    And the new dashboard is open
+    When the human opens the detail of "Asked"
+    Then the page asks for the task "Asked" at most 1 times
+    And the page asks for the list of tasks at most 0 times

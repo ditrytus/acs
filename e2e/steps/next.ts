@@ -9,6 +9,7 @@ Given('the new dashboard is open', async ({ world }) => {
   await world.next.open(await world.dashboardUrl());
   await world.next.waitForBoard();
   await world.next.noteRows();
+  await world.next.countReads();
 });
 
 When('the dashboard stops', async ({ world }) => {
