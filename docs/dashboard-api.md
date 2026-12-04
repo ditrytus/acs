@@ -99,13 +99,17 @@ In a box, the keys of the list do nothing. `Cmd+Enter` or `Ctrl+Enter` presses t
 
 ### The filters of the new page
 
-The filters have one block for each of these properties of a task: Needs you, Stage, Status, Owner, Sessions, Waits for, Initiative, Type and Workflow. Each value of a block has a tick and a count. The count of a value is the number of tasks that have the value and that the filters of all the other blocks keep. A block lists a value if its count is more than zero, or if you ticked or unticked that value before and the block still stores it.
+The filters have one block for each of these properties of a task: Needs you, Stage, Status, Owner, Sessions, Waits for, then the [labels](#the-blocks-of-the-labels), then Type and Workflow. Each value of a block has a tick and a count. The count of a value is the number of tasks that have the value and that the filters of all the other blocks keep.
 
+A block lists every value that can exist, also a value that no task has at this time. Such a value shows the count `0`, dimmed. Thus you can filter for something that does not occur yet.
+
+- Status is every status of every workflow of the profile. Type is every task type of the profile, and Workflow every workflow.
+- Owner is `you`, every agent type that owns a status, and `—`.
 - Needs you is `question`, `assumption`, `proposal`, `review`, `blocked`, `permission` or `nothing`: what the task [needs from you](#what-waits-for-you). A task with two needs has two values.
 - Stage is `active`, `to do`, `frozen` or `done`.
 - Sessions is `working now`, `waits in its window`, `not known`, `starting`, `idle`, `process gone` or `no session`.
 - Waits for is `nothing` or `other tasks`. It is `other tasks` for a task that is not done and has a blocker that is not done.
-- `—` in Initiative is a task with no initiative. In Owner, it is a task that is done or has no owner.
+- `—` in the block of a label is a task without that label. In Owner, it is a task that is done or has no owner.
 - Every value starts ticked. Untick a value to hide its tasks. A task can have more than one value in a block, such as two sessions. It shows while one of these values is ticked.
 - `only`, shown on a value under the pointer or with the keyboard focus, keeps that value alone.
 - `all`, in the header of a block with a filter, ticks every value of the block. `show everything` shows at the top of the column when a block has a filter, and does this for every block.
@@ -114,7 +118,15 @@ The filters have one block for each of these properties of a task: Needs you, St
 
 If you untick values and do not use `only`, the filter is a list of values to hide. A value that appears later then shows. After `only`, it is a list of values to keep, so a new value stays hidden. The browser keeps the filters, the folded blocks and the state of the column. If the browser refuses its storage, the page works and keeps your changes until you reload it.
 
-The statuses are in the order of their workflows. Needs you, Stage, Sessions and Waits for have a fixed order, as listed above. Owner, Initiative, Type and Workflow put the largest count first, equal counts by name, and `—` last. The column reads `GET /api/workflows` for the order of the statuses.
+The statuses are in the order of their places: the lowest position of each status in the workflows. Needs you, Stage, Sessions and Waits for have a fixed order, as listed above. A value with the count `0` keeps its place in these blocks. The other blocks put the values with tasks first, and in each part the largest count first, equal counts by name, and `—` last.
+
+The column reads `GET /api/workflows` and `task_types` of [`GET /api/project`](#get-apiproject). It reads them again when the server or the project changes, and when a task has a status that it has not seen.
+
+#### The blocks of the labels
+
+Each label that a task which is not done carries has a block with the name of the label. A dropped task is done. The block of `initiative` has the name Initiative and is the first; the others follow by name. The label `emoji` has no block.
+
+The values of such a block are every value of the label on any task of the board, the done and the dropped included, and `—`. When no task that is not done carries the label, the block goes, unless a filter of the list names it, so that you can take the filter off.
 
 ### The groups and the order of the new page
 

@@ -18,6 +18,7 @@ const task = (n, more) => ({
   ...more,
 });
 const workflows = [{ name: "delivery", statuses: [{ name: "new" }, { name: "in-development" }, { name: "done" }] }];
+const config = { workflows, taskTypes: [] };
 
 // T-10 is after T-9 by number, and before it by name.
 const tasks = [
@@ -29,7 +30,7 @@ const tasks = [
 ];
 
 const items = (group, order, { filters = {}, folded = [] } = {}) =>
-  listItems(tasks, columnView(tasks, filters, workflows, now), { group, order, folded });
+  listItems(tasks, columnView(tasks, filters, config, now), { group, order, folded });
 const lines = (...args) =>
   items(...args)
     .map((i) => (i.task ? `${i.hidden ? "-" : ""}${i.task.id}` : `${i.folded ? ">" : ""}${i.label} ${i.count}:`))
@@ -81,7 +82,7 @@ assert.deepEqual(arrangementOf(kept), kept);
 // The order by dependencies. A line is each row, indented by its depth, with
 // "-" for a hidden one and its two chips in brackets.
 function related(list, { relationsAs = "marks", group = "none", filters = {}, folded = [] } = {}) {
-  const view = columnView(list, filters, workflows, now);
+  const view = columnView(list, filters, config, now);
   return listItems(list, view, { group, order: "dependencies", relationsAs, folded })
     .map((i) => {
       if (!i.task) return `${i.label}:`;
