@@ -141,6 +141,20 @@ See [Hooks](agents.md#hooks).
 | `only a human can force a transition` | `--force` is human-only. | Ask a human to run it, or drop `--force`. |
 | A `check:` command exits non-zero | The validator's shell command failed. `acs` shows its exit code and the last 20 lines (2 KB) of its output. | Fix what the command reports, then move again. |
 
+## A trigger that fired did not move the task
+
+Run `acs poll --last`, and read the record of the last pass:
+
+| The record shows | Meaning | Do this |
+|---|---|---|
+| `TASK: waits for room: ...` | The probe fired, and a limit is full. | Wait for the limit to have room. A later pass makes the move. |
+| `error: TASK: trigger NAME: ...` | The probe failed, perhaps only in the environment of the wait. | Fix what the message names. `acs wait` prints each such error only one time. |
+| `error: TASK: ...` with no trigger | The probe fired, and a validator or an action refused the move. | Fix what the message names. |
+| `did not end` | Something ended the process during the pass. | Start the wait again, or run `acs poll`. |
+| `still runs` | The pass is not complete. A probe has a limit of 30 seconds. | Wait, then run `acs poll --last` again. |
+| An old `ended` time, or no record | No wait polls. | Start a wait with `--poll`. |
+| None of the above | The probe did not exit 0. | Run `acs poll`, or run the probe script by hand. |
+
 ## Editing a task
 
 | Message | Meaning | Do this |

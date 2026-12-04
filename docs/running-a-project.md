@@ -192,6 +192,12 @@ that refuses the move leaves the task where it was, and the next poll
 tries again; so does a task whose status a different actor changed while
 its probe was still running.
 
+To see that polling works, run `acs poll --last`. It shows when the last
+pass started and ended, which command ran it, how many probes ran, and
+what the pass moved, held or failed on. A last pass that ended longer ago
+than the interval of the wait means that no wait polls now. See
+[`acs poll`](command-reference.md#acs-poll).
+
 The engine knows no forge. A trigger on a CI run, a file appearing, or a
 different forge entirely is a different script and one line in
 `triggers:` — no change to the engine.

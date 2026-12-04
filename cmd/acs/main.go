@@ -69,7 +69,7 @@ func init() {
 		{"restore", "", "Get the log from the remote checkpoint ref", runRestore},
 		{"log", "[-n N] [--since TIME] [--until TIME]", "Show the most recent events, or a time window", runLog},
 		{"wait", "[--after SEQ] [--timeout DURATION] [--poll DURATION]", "Block until a different actor's event, then print it", runWait},
-		{"poll", "", "Run each task's triggers once, and move a task whose probe fired", runPoll},
+		{"poll", "[--last]", "Run each task's triggers once, and move a task whose probe fired; --last prints the record of the last pass", runPoll},
 		{"workflow", "[TASK-TYPE]", "Show a workflow as a Mermaid state diagram", runWorkflow},
 		{"check", "[FILE | DIR...] | --event SEQ", "Validate a profile file, or a project's log against its profile, one or several projects at once, the scripts that the profile and acs.yaml name, and the acs move commands that the prose names; --event prints one event whole, even if the fold refuses it", runCheck},
 		{"profile", "migrate FILE | show [--merged] [--origin]", "Rewrite a profile's deprecated transitions list, or show it merged over its extends chain", runProfile},

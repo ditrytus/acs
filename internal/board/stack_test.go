@@ -363,7 +363,11 @@ func TestStackedOnBranchFollowsARestack(t *testing.T) {
 		}
 		task := stackTask(t, p, c.ID)
 
-		env := p.stackEnv(task)
+		s, err := p.State()
+		if err != nil {
+			t.Fatal(err)
+		}
+		env := p.stackEnv(s, task)
 		for _, want := range []string{"ACS_STACKED_ON=" + tc.base, "ACS_STACKED_ON_BRANCH=" + tc.branch} {
 			if !slices.Contains(env, want) {
 				t.Errorf("%s: env = %q, want %q", tc.name, env, want)

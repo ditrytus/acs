@@ -1318,24 +1318,68 @@ func parseLogTime(flagName, s string) (time.Time, error) {
 }
 
 func runPoll(dir string, args []string) error {
-	if err := parseNone(newFlags("poll"), args); err != nil {
+	fs := newFlags("poll")
+	last := fs.Bool("last", false, "print the record of the last polling pass and run no probe")
+	if err := parseNone(fs, args); err != nil {
 		return err
 	}
 	p, err := load(dir)
 	if err != nil {
 		return err
 	}
+	if *last {
+		return printLastPoll(p)
+	}
 	res, err := p.Poll()
 	if err != nil {
 		return err
 	}
 	for _, m := range res.Moved {
-		fmt.Printf("%s: %s -> %s (on %s: %s)\n", m.ID, m.From, m.To, m.On, m.Evidence)
+		fmt.Println(m)
+	}
+	for _, h := range res.Pass.Held {
+		fmt.Println(h)
 	}
 	for _, e := range res.Errors {
 		fmt.Fprintf(os.Stderr, "acs poll: %v\n", e)
 	}
+	fmt.Println(res.Pass.Summary())
 	return afterWrite(p, len(res.Moved) > 0)
+}
+
+// printLastPoll prints the record of the last polling pass: when it ran, what
+// it did and its summary line.
+func printLastPoll(p *board.Project) error {
+	pass, running, ok, err := p.LastPoll()
+	if err != nil {
+		return err
+	}
+	if !ok {
+		fmt.Println("no polling pass is recorded")
+		return nil
+	}
+	const layout = "2006-01-02 15:04:05Z"
+	var end string
+	switch {
+	case !pass.Ended.IsZero():
+		end = fmt.Sprintf("ended %s (%s ago)", pass.Ended.UTC().Format(layout), time.Since(pass.Ended).Round(time.Second))
+	case running:
+		end = "still runs"
+	default:
+		end = "did not end"
+	}
+	fmt.Printf("last pass: %s, started %s, %s\n", pass.By, pass.Started.UTC().Format(layout), end)
+	for _, m := range pass.Moves {
+		fmt.Println(m)
+	}
+	for _, h := range pass.Held {
+		fmt.Println(h)
+	}
+	for _, e := range pass.Errors {
+		fmt.Println("error:", e)
+	}
+	fmt.Println(pass.Summary())
+	return nil
 }
 
 func runWorkflow(dir string, args []string) error {

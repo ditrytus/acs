@@ -315,7 +315,8 @@ next acs poll".
 **The poll rule.** A triggered move is not an error of `acs poll` when
 limits are its only refusal and one of them is a named limit. The run
 writes nothing for it, and a later run makes the move when each set has
-room. A refusal of an agent limit alone is an error of the run. `acs
+room. The run counts it in its summary line and in its record
+([`acs poll`](command-reference.md#acs-poll)). A refusal of an agent limit alone is an error of the run. `acs
 show` gives the reason under the transition ("not now: ...").
 
 The composed prompt of a status names each limit that applies to it.

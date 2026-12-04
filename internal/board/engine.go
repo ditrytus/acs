@@ -319,7 +319,13 @@ type Move struct {
 	Transition string
 	On         string
 	Evidence   string
+	// IfSince, when set, is the SinceSeq of the task that the caller read.
+	// The move is refused when the task moved after that.
+	IfSince int
 }
+
+// errTaskMoved refuses a move whose [Move.IfSince] is out of date.
+var errTaskMoved = errors.New("the task moved after the caller read it")
 
 // MoveTask does the transition of task m.ID to status m.To.
 //
@@ -366,6 +372,9 @@ func (p *Project) MoveTask(a Actor, m Move) (*Task, error) {
 	t, err := s.Task(m.ID)
 	if err != nil {
 		return nil, err
+	}
+	if m.IfSince != 0 && t.SinceSeq != m.IfSince {
+		return nil, fmt.Errorf("%s: %w", t.ID, errTaskMoved)
 	}
 	w := p.Profile.Workflows[t.Workflow]
 	tr, err := p.selectTransition(w, t, m, a)
