@@ -53,3 +53,13 @@ Feature: what the pre-push hook runs
     When the human runs acs check
     Then it refuses
     And the refusal names the forbidden command
+
+  Scenario: the clone of the repository that a scenario uses is cheap
+    Given the repository
+    When a scenario makes its clone of the repository
+    Then the clone is a repository with the tracked files and the hooks
+    And making it copies no object of the history
+
+  Scenario: no step of the hook scenarios asks for more time than the suite gives
+    Given the steps of the hook scenarios
+    Then none of them raises its own time limit
