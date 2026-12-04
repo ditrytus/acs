@@ -567,7 +567,8 @@ workflows:
 ```
 
 `acs profile show [--merged] [--origin]` prints the merged document that
-results. `--origin` marks each top-level entry, the `was` list of a workflow, each status and each transition
+results. `--origin` marks each top-level entry, the `was` list of a workflow, each
+status, the `shortcuts` of a status and each transition
 with a comment naming the profile file, among the chain, that last set
 it — the way to trace a surprise in a merge back to its source.
 `acs check DIR...` validates several project directories at once, the

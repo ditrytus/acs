@@ -968,6 +968,11 @@ func (p *Profile) validateWorkflow(name string, w *Workflow) []error {
 		if s.Excerpt != "" && !slices.Contains(Excerpts, s.Excerpt) {
 			add("statuses.%s: excerpt %q is not known (known: %s)", sn, s.Excerpt, strings.Join(Excerpts, ", "))
 		}
+		for _, name := range s.Shortcuts {
+			if !slices.ContainsFunc(w.From(sn), func(t Transition) bool { return t.Name == name }) {
+				add("statuses.%s: shortcuts: %q is not a transition from %s", sn, name, sn)
+			}
+		}
 		for _, r := range s.Holds {
 			if _, ok := p.Resources[r]; !ok {
 				add("statuses.%s: resource %q does not exist", sn, r)
@@ -989,14 +994,6 @@ func (p *Profile) validateWorkflow(name string, w *Workflow) []error {
 	}
 
 	seen := map[[3]string]string{}
-	for sn, s := range w.Statuses {
-		for _, name := range s.Shortcuts {
-			if !slices.ContainsFunc(w.From(sn), func(t Transition) bool { return t.Name == name }) {
-				add("statuses.%s: shortcuts: %q is not a transition from %s", sn, name, sn)
-			}
-		}
-	}
-
 	for _, t := range w.AllTransitions() {
 		where := fmt.Sprintf("transitions.%s", t.Name)
 		if !w.Transitions.Legacy && !transitionNamePattern.MatchString(t.Name) {

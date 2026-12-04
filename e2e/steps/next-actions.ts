@@ -346,16 +346,13 @@ Then('the page asked the server to show the developer\'s window of {string}', as
   await world.next.expectFocusAsked({ task: idOf(world, title), agent: 'developer' });
 });
 
-const REVIEW_LINE = 'human-review:      {category: active, owner: human}';
-const NEW_LINE = 'new:               {category: todo,   owner: coordinator}';
-
 Given('a profile whose status human-review lists the shortcuts {string} and {string}', async ({ world }, first: string, second: string) => {
   await world.project.addReviewMoves();
-  await world.project.listShortcuts(REVIEW_LINE, [first, second]);
+  await world.project.listShortcuts('human-review', [first, second]);
 });
 
 Given('a profile whose status new lists no shortcuts', async ({ world }) => {
-  await world.project.listShortcuts(NEW_LINE, []);
+  await world.project.listShortcuts('new', []);
 });
 
 Given('a profile whose statuses carry no list of shortcuts', async ({ world }) => {
@@ -363,12 +360,12 @@ Given('a profile whose statuses carry no list of shortcuts', async ({ world }) =
 });
 
 Given('a profile whose status new lists the shortcut {string}', async ({ world }, name: string) => {
-  await world.project.listShortcuts(NEW_LINE, [name]);
+  await world.project.listShortcuts('new', [name]);
 });
 
 Given('a library profile whose status human-review lists the shortcut {string}', async ({ world }, name: string) => {
   await world.project.addReviewMoves();
-  await world.project.listShortcuts(REVIEW_LINE, [name]);
+  await world.project.listShortcuts('human-review', [name]);
   await world.project.moveProfileToLibrary();
 });
 
@@ -401,7 +398,7 @@ Then('the menu of the row lists every move of {string}', async ({ world }, title
 });
 
 Then('the row offers the first two moves of the profile', async ({ world }) => {
-  await world.next.expectRowMoves(world.current, ['human-sends-back', 'accept']);
+  await world.next.expectRowMoves(world.current, (await humanMoves(world, world.current)).slice(0, 2));
 });
 
 Then('the row offers {string} only', async ({ world }, name: string) => {

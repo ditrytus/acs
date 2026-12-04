@@ -416,10 +416,14 @@ export class Project {
     );
   }
 
-  // listShortcuts gives a status of the delivery workflow its shortcuts. line is
-  // the status's line of the profile.
-  async listShortcuts(line: string, names: string[]): Promise<void> {
-    await this.replaceInProfile(line, line.replace(/}$/, `, shortcuts: [${names.join(', ')}]}`));
+  // listShortcuts gives a status of the delivery workflow its shortcuts. The
+  // delivery workflow comes first in the profile, so its status is the first of
+  // that name.
+  async listShortcuts(status: string, names: string[]): Promise<void> {
+    const profile = await readFile(join(this.dir, 'profile.yaml'), 'utf8');
+    const line = profile.match(new RegExp(`^ +${status}: +\\{.*\\}$`, 'm'))?.[0];
+    if (!line) throw new Error(`the e2e profile has no line for the status ${status}`);
+    await this.replaceInProfile(line, line.replace(/\}$/, `, shortcuts: [${names.join(', ')}]}`));
   }
 
   // validateHandOver makes the hand-over of the delivery workflow validate

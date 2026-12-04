@@ -1,7 +1,7 @@
 package dashboard
 
 import (
-	"encoding/json"
+	"maps"
 	"testing"
 
 	"github.com/ditrytus/acs/internal/profile"
@@ -35,34 +35,17 @@ workflows:
 	if err != nil {
 		t.Fatal(err)
 	}
-	for status, want := range map[string]string{
-		"new":    `{"start":1,"empty":2,"third":0}`,
-		"listed": `{"a":0,"b":2,"c":1}`,
-		"empty":  `{"leave":0}`,
+	for status, want := range map[string]map[string]int{
+		"new":    {"start": 1, "empty": 2, "third": 0},
+		"listed": {"a": 0, "b": 2, "c": 1},
+		"empty":  {"leave": 0},
 	} {
-		places := map[string]int{}
-		data, err := json.Marshal(humanMoves(p.Workflows["delivery"], status))
-		if err != nil {
-			t.Fatal(err)
+		got := map[string]int{}
+		for _, m := range humanMoves(p.Workflows["delivery"], status) {
+			got[m.Name] = m.Shortcut
 		}
-		var moves []struct {
-			Name     string `json:"name"`
-			Shortcut int    `json:"shortcut"`
-		}
-		if err := json.Unmarshal(data, &moves); err != nil {
-			t.Fatal(err)
-		}
-		for _, m := range moves {
-			places[m.Name] = m.Shortcut
-		}
-		var wanted map[string]int
-		if err := json.Unmarshal([]byte(want), &wanted); err != nil {
-			t.Fatal(err)
-		}
-		got, _ := json.Marshal(places)
-		expected, _ := json.Marshal(wanted)
-		if string(got) != string(expected) {
-			t.Errorf("%s: shortcuts = %s, want %s", status, got, expected)
+		if !maps.Equal(got, want) {
+			t.Errorf("%s: shortcuts = %v, want %v", status, got, want)
 		}
 	}
 }

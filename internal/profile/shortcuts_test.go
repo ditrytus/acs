@@ -78,7 +78,7 @@ func TestChildSetsTheShortcutsOfAStatus(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: the merged profile does not parse: %v\n%s", c.name, err, out)
 		}
-		if again := merged.Workflows["delivery"].Statuses[status].Shortcuts; !slices.Equal(again, c.want) {
+		if again := merged.Workflows["delivery"].Statuses[status].Shortcuts; !slices.Equal(again, c.want) || (again == nil) != (c.want == nil) {
 			t.Errorf("%s: shortcuts of the printed profile = %#v, want %#v\n%s", c.name, again, c.want, out)
 		}
 		var marked []string
@@ -90,5 +90,30 @@ func TestChildSetsTheShortcutsOfAStatus(t *testing.T) {
 		if c.from != "" && !slices.Contains(marked, c.from+".yaml") {
 			t.Errorf("%s: the shortcuts are marked %v, want %s.yaml\n%s", c.name, marked, c.from, out)
 		}
+	}
+}
+
+func TestRemovedStatusKeepsNoOriginOfItsShortcuts(t *testing.T) {
+	sandboxHome(t)
+	dir := t.TempDir()
+	writeProfile(t, filepath.Join(dir, "base.yaml"), shortcutsBase)
+	writeProfile(t, filepath.Join(dir, "gone.yaml"), `
+extends: base
+workflows:
+  delivery:
+    statuses:
+      new: null
+    transitions:
+      start: null
+      drop: null
+`)
+	child := filepath.Join(dir, "child.yaml")
+	writeProfile(t, child, "extends: gone\nworkflows:\n  delivery:\n    statuses:\n      new: {category: todo, owner: human}\n")
+	p, err := Load(child)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if from, ok := p.Origin("workflows.delivery.statuses.new.shortcuts"); ok {
+		t.Errorf("origin of the shortcuts = %s, want none", from)
 	}
 }

@@ -30,7 +30,8 @@ workflows:
       new:               {category: todo,   owner: coordinator}
       in-planning:       {category: active, owner: planner,   instance: reuse}
       in-development:    {category: active, owner: developer, instance: reuse}
-      in-review:         {category: active, owner: reviewer,  instance: reuse, activity: activities/review/SKILL.md}
+      in-review:         {category: active, owner: reviewer,  instance: reuse, activity: activities/review/SKILL.md,
+                          shortcuts: [send-to-testing, send-back]}
       in-testing:        {category: active, owner: tester,    instance: new, holds: [test-env]}
       human-review:      {category: active, owner: human,
                           needs: "Review the PR and merge it, or send it back with a note.",
