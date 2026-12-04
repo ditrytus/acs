@@ -956,7 +956,8 @@ The start point is `SEQ`, or the caller's own stored cursor if
 `--after` is not given. `--timeout` gives up after `DURATION` with no
 match, and exits 3. `--poll DURATION` (30 seconds minimum) also runs
 an `acs poll` pass at that interval while it waits, so a trigger's own
-move can end the wait too. `--cursor` prints the caller's stored
+move can end the wait too. When such a wait ends, it prints the
+summary line of its last pass (see [`acs poll`](#acs-poll)). `--cursor` prints the caller's stored
 cursor, how many events follow it, and how many of those are waking,
 then exits; `--reset-cursor` (human only) sets or clears it.
 
@@ -1019,20 +1020,56 @@ See [Watching](agents.md#watching) for what this record is for.
 ## `acs poll`
 
 ```
-acs poll
+acs poll [--last]
 ```
 
 Runs the probe of every `on:` transition from every task's current
 status, and moves a task whose probe exits 0. See
 [Triggers](running-a-project.md#triggers).
 
+The probes of different tasks run at the same time, at most 8 at once.
+The probes of one task run in their order, until one exits 0. The pass
+sets the `ACS_*` variables of every probe from the board as it was when
+the pass started. An `acs` command that a probe runs reads the current
+board, which can already have a move of the same pass.
+
+The pass makes the moves one at a time, in board order: the order in which
+the tasks were created. So when a limit has room for only one of two
+tasks, the older task moves. The pass does not move a task that changed
+status after the pass started, and says so on a `not moved` line. An
+earlier move of the same pass can cause such a change. The pass does not
+run the probes of a task that was created after it started.
+
 ```
 $ acs poll
+DEMO-1: review -> done (on pr-merged: 4f2a9c1)
+DEMO-2: waits for room: review -> in-progress (on pr-conflict): limit in-flight is full (1 of 1): DEMO-3
+poll: 2 probes in 1.4s, 1 move, 0 errors, 1 move waits for room
 ```
 
-With nothing to move, `acs poll` prints nothing and exits 0. A triggered
-move that only limits refuse, a named limit among them, is not an error:
-see [Work-in-progress limits](concepts.md#work-in-progress-limits).
+The last line is the summary, and `acs poll` always prints it: the probes
+that ran, the time, the moves, the errors, and the moves that wait for
+room. A move that only limits refuse, a named limit among them, is not an
+error: see
+[Work-in-progress limits](concepts.md#work-in-progress-limits). Errors go
+to standard error.
+
+`acs poll --last` runs no probe. It prints the record of the last pass,
+whether `acs poll` or `acs wait --poll` ran it:
+
+```
+$ acs poll --last
+last pass: acs wait --poll, started 2026-09-20 17:07:00Z, ended 2026-09-20 17:07:02Z (40s ago)
+poll: 3 probes in 1.9s, 0 moves, 0 errors, 0 moves wait for room
+```
+
+The record also has the moves, the moves that wait for room, the moves that
+were not made and the errors of the pass. Only the record of the last pass stays.
+A pass that still runs says `still runs`. A pass whose process stopped
+before the pass was complete says `did not end`, and shows what it reached. The record
+is the file `prompts/poll/last.json` beside the board. It is not in the
+log. With no record, `acs poll --last` prints
+`no polling pass is recorded`.
 
 ## `acs workflow`
 

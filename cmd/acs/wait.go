@@ -223,6 +223,9 @@ func runWait(dir string, args []string) error {
 	if err := p.WriteCursor(a.Name, res.Last); err != nil {
 		return err
 	}
+	if res.LastPass != nil {
+		fmt.Println(res.LastPass.Summary())
+	}
 	next := "acs wait"
 	if *poll > 0 {
 		next += " --poll " + poll.String()

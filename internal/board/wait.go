@@ -83,6 +83,10 @@ type WaitResult struct {
 	// the same agent type reported ([Project.Stale]). A wait that ends on
 	// a stale task alone has Matched true and no Events.
 	Stale []StaleView
+
+	// LastPass is the record of the last [WaitOptions.TriggerPoll] pass of
+	// this wait, nil when it ran none.
+	LastPass *PollPass
 }
 
 // Wait blocks until the log has a WAKING event whose actor is not a
@@ -127,7 +131,9 @@ type WaitResult struct {
 // writer never waits on it. Each read takes the log's own shared lock, so a
 // read during a concurrent write sees either the write's events or none of
 // them, never a torn line.
-func (p *Project) Wait(a Actor, opts WaitOptions) (WaitResult, error) {
+func (p *Project) Wait(a Actor, opts WaitOptions) (result WaitResult, _ error) {
+	var lastPass *PollPass
+	defer func() { result.LastPass = lastPass }()
 	poll := opts.Poll
 	if poll <= 0 || poll > defaultWaitPoll {
 		poll = defaultWaitPoll
@@ -167,9 +173,11 @@ func (p *Project) Wait(a Actor, opts WaitOptions) (WaitResult, error) {
 	reloader := Reloader{load: p.loadForReload}
 	for {
 		if opts.TriggerPoll > 0 && !time.Now().Before(nextTriggerPoll) {
-			res, err := p.Poll()
+			res, err := p.poll("acs wait --poll")
 			if err != nil {
 				reportOnce(opts.Errors, seenErrors, err.Error())
+			} else {
+				lastPass = &res.Pass
 			}
 			for _, e := range res.Errors {
 				reportOnce(opts.Errors, seenErrors, e.Error())

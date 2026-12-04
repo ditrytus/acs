@@ -28,110 +28,211 @@ const acsLabelPrefix = "ACS_LABEL_"
 // defaultProbeTimeout is the time limit for the probe command of a trigger.
 const defaultProbeTimeout = 30 * time.Second
 
-// A PollMove is one move that a run of [Project.Poll] made.
+// maxProbesAtOnce is how many probes a pass of [Project.Poll] runs at the
+// same time.
+const maxProbesAtOnce = 8
+
+// A PollMove is one move that a pass of [Project.Poll] made.
 type PollMove struct {
-	ID       string
-	From     string
-	To       string
-	On       string
-	Evidence string
+	ID       string `json:"id"`
+	From     string `json:"from"`
+	To       string `json:"to"`
+	On       string `json:"on"`
+	Evidence string `json:"evidence"`
 }
 
-// PollResult is the outcome of one run of [Project.Poll].
+// String returns the line that reports m.
+func (m PollMove) String() string {
+	return fmt.Sprintf("%s: %s -> %s (on %s: %s)", m.ID, m.From, m.To, m.On, m.Evidence)
+}
+
+// PollResult is the outcome of one pass of [Project.Poll].
 type PollResult struct {
 	// Moved lists the tasks that a probe moved, in the order Poll moved
 	// them.
 	Moved []PollMove
 
-	// Errors lists what went wrong in the run: a probe with an exit code
+	// Errors lists what went wrong in the pass: a probe with an exit code
 	// other than 0 or 1, a probe that ran longer than its time limit, or a
 	// move that a probe found correct but a validator then refused. Such a
-	// failure writes nothing, and a later run tries again.
+	// failure writes nothing, and a later pass tries again.
 	//
 	// A move is not in the list when limits are its only refusal and one of
-	// them is a named limit. It waits for room.
+	// them is a named limit. It waits for room, and is in Pass.Held.
 	Errors []error
+
+	// Pass is the record of the pass.
+	Pass PollPass
 }
 
-// Poll makes one run on every task that existed when it started. For each
+// A pollJob is the probes of one task, with the facts of the task as the pass
+// read them.
+type pollJob struct {
+	id, status  string
+	sinceSeq    int
+	transitions []profile.Transition
+	env         []string
+}
+
+// A probeReport is the outcome of one probe of the job at index job. last
+// marks the final probe of that job.
+type probeReport struct {
+	job        int
+	transition profile.Transition
+	happened   bool
+	evidence   string
+	err        error
+	last       bool
+}
+
+// Poll makes one pass over every task that existed when it started. For each
 // task, it finds the transitions from the current status of the task that
 // fire `on:` a trigger. It takes them in [profile.Workflow.TriggeredFrom]'s
 // priority order — the lowest `order:` first, then the name — and runs
-// their probes until one exits 0. It then makes that move as the actor
+// their probes until one exits 0. The probes of different tasks run at the
+// same time, at most [maxProbesAtOnce] of them. Poll sets the environment of
+// every probe from the board as it was when the pass started. A command that a
+// probe runs reads the current board.
+//
+// Poll makes the moves one at a time, in board order (the order in which the
+// tasks were created), as the actor
 // [profile.ActorSystem], naming the transition whose probe fired, so
 // [Project.MoveTask] uses exactly that one even when another transition
-// shares its from and to. Validators and limits apply as for any move. A
-// refusal writes nothing, and a later run tries again.
+// shares its from and to. It makes no move for a task that changed status
+// after the pass read it, also through an earlier move of the same pass, and
+// lists that move in Pass.Dropped. Validators and limits apply as for any move.
+// A refusal writes nothing, and a later pass tries again.
 //
-// Before it runs the probes of a task, Poll reads the status of the task.
-// It reads the status of the task again right after, to make sure that no
-// different actor moved the task while a probe ran. If one did, Poll makes
-// no move for that task in this run. A later run tries again.
+// Poll keeps a record of the pass as it goes ([Project.LastPoll]).
 func (p *Project) Poll() (PollResult, error) {
+	return p.poll("acs poll")
+}
+
+// poll is [Project.Poll] for the command by.
+func (p *Project) poll(by string) (PollResult, error) {
 	p.ResetPromptCache()
-	first, err := p.State()
+	now := p.now
+	if now == nil {
+		now = time.Now
+	}
+	pass := PollPass{By: by, PID: os.Getpid(), Started: now().UTC()}
+	if started, ok, err := p.processStartTime(pass.PID); err == nil && ok {
+		pass.ProcessStarted = started
+	}
+	s, err := p.State()
 	if err != nil {
 		return PollResult{}, p.explain(err)
 	}
+	var jobs []pollJob
+	for _, id := range s.Order {
+		t := s.Tasks[id]
+		trs := p.Profile.Workflows[t.Workflow].TriggeredFrom(t.Status)
+		if len(trs) > 0 {
+			jobs = append(jobs, pollJob{id: id, status: t.Status, sinceSeq: t.SinceSeq, transitions: trs, env: p.probeEnvIn(s, t)})
+		}
+	}
+
 	var res PollResult
-	for _, id := range first.Order {
-		s, err := p.State()
-		if err != nil {
-			return res, p.explain(err)
+	fail := func(err error) {
+		res.Errors = append(res.Errors, err)
+		pass.Errors = append(pass.Errors, err.Error())
+	}
+	recordFailed := false
+	record := func() {
+		if err := p.writePollRecord(pass); err != nil && !recordFailed {
+			recordFailed = true
+			fail(fmt.Errorf("could not keep the record of the pass: %w", err))
 		}
-		t, err := s.Task(id)
-		if err != nil {
-			continue
+	}
+	record()
+
+	final := make([]*probeReport, len(jobs))
+	next := 0
+	for r := range p.runProbes(jobs) {
+		pass.Probes++
+		if r.err != nil {
+			fail(fmt.Errorf("%s: trigger %s: %w", jobs[r.job].id, r.transition.On, r.err))
 		}
-		w := p.Profile.Workflows[t.Workflow]
-		for _, tr := range w.TriggeredFrom(t.Status) {
-			happened, evidence, perr := p.runProbe(t, tr.On)
-			if perr != nil {
-				res.Errors = append(res.Errors, fmt.Errorf("%s: trigger %s: %w", id, tr.On, perr))
+		if r.happened {
+			pass.Fired++
+		}
+		if r.last {
+			final[r.job] = &r
+		}
+		record()
+		for ; next < len(jobs) && final[next] != nil; next++ {
+			if !final[next].happened {
 				continue
 			}
-			if !happened {
-				continue
-			}
-			fresh, err := p.State()
-			if err != nil {
-				res.Errors = append(res.Errors, p.explain(err))
-				break
-			}
-			cur, err := fresh.Task(id)
-			if err != nil {
-				break
-			}
-			if cur.SinceSeq != t.SinceSeq {
-				break // the task moved while the probe ran. A later run tries again.
-			}
-			_, merr := p.MoveTask(Actor{Name: profile.ActorSystem}, Move{ID: id, To: tr.To, Transition: tr.Name, On: tr.On, Evidence: evidence})
+			job, tr, evidence := jobs[next], final[next].transition, final[next].evidence
+			_, merr := p.MoveTask(Actor{Name: profile.ActorSystem}, Move{ID: job.id, To: tr.To, Transition: tr.Name, On: tr.On, Evidence: evidence, IfSince: job.sinceSeq})
 			var waits waitError
-			if errors.As(merr, &waits) {
-				break
+			switch {
+			case errors.Is(merr, errTaskMoved):
+				pass.Dropped = append(pass.Dropped, PollDropped{ID: job.id, From: job.status, To: tr.To, On: tr.On})
+			case errors.As(merr, &waits):
+				reason := strings.ReplaceAll(waits.Error(), "\n", "; ")
+				pass.Held = append(pass.Held, PollHeld{ID: job.id, From: job.status, To: tr.To, On: tr.On, Reason: reason})
+			case merr != nil:
+				fail(fmt.Errorf("%s: %w", job.id, merr))
+			default:
+				pass.Moves = append(pass.Moves, PollMove{ID: job.id, From: job.status, To: tr.To, On: tr.On, Evidence: evidence})
 			}
-			if merr != nil {
-				res.Errors = append(res.Errors, fmt.Errorf("%s: %w", id, merr))
-			} else {
-				res.Moved = append(res.Moved, PollMove{ID: id, From: t.Status, To: tr.To, On: tr.On, Evidence: evidence})
-			}
-			break
+			record()
 		}
 	}
 	p.runDeferredReturns()
+	pass.Ended = now().UTC()
+	record()
+	res.Moved, res.Pass = pass.Moves, pass
 	return res, nil
 }
 
-// runProbe runs the probe of the trigger named on for task t: `sh PATH`, in
-// the project root, with a time limit of [defaultProbeTimeout]. Its
-// environment has ACS_TASK, ACS_BOARD, ACS_STATUS (the current status of
-// t), ACS_STATUS_SINCE (RFC 3339, when t entered that status), one
-// ACS_LINK_<KIND> for each link of t, and one ACS_LABEL_<NAME> for each
-// label of t — and nothing else of either shape: see [callerEnviron]. Exit
+// runProbes runs the probes of the jobs, the jobs at the same time and the
+// probes of one job in their order until one fires. It sends the outcome of
+// each probe, and closes the channel after the last one. The channel holds
+// every outcome, so a slow reader does not hold a probe back.
+func (p *Project) runProbes(jobs []pollJob) <-chan probeReport {
+	total := 0
+	queue := make(chan int, len(jobs))
+	for i, j := range jobs {
+		total += len(j.transitions)
+		queue <- i
+	}
+	close(queue)
+	reports := make(chan probeReport, total)
+	var workers sync.WaitGroup
+	for range min(maxProbesAtOnce, len(jobs)) {
+		workers.Add(1)
+		go func() {
+			defer workers.Done()
+			for i := range queue {
+				for k, tr := range jobs[i].transitions {
+					happened, evidence, err := p.runProbe(tr.On, jobs[i].env)
+					last := happened || k == len(jobs[i].transitions)-1
+					reports <- probeReport{job: i, transition: tr, happened: happened, evidence: evidence, err: err, last: last}
+					if last {
+						break
+					}
+				}
+			}
+		}()
+	}
+	go func() {
+		workers.Wait()
+		close(reports)
+	}()
+	return reports
+}
+
+// runProbe runs the probe of the trigger named on: `sh PATH`, in the project
+// root, with a time limit of [defaultProbeTimeout]. Its environment is that
+// of the caller ([callerEnviron]) with taskEnv, the environment of the task
+// as the pass read it ([Project.probeEnvIn]). Exit
 // 0 means the trigger fired: the first line of stdout is the evidence.
 // Exit 1 means the event did not occur. Each other exit code, or the time
 // limit, is an error. It changes nothing.
-func (p *Project) runProbe(t *Task, on string) (happened bool, evidence string, err error) {
+func (p *Project) runProbe(on string, taskEnv []string) (happened bool, evidence string, err error) {
 	path, err := p.Profile.TriggerProbePath(on)
 	if err != nil {
 		return false, "", err
@@ -146,7 +247,7 @@ func (p *Project) runProbe(t *Task, on string) (happened bool, evidence string, 
 
 	cmd := exec.CommandContext(ctx, "sh", path)
 	cmd.Dir = p.Root
-	cmd.Env = append(callerEnviron(), p.probeEnv(t)...)
+	cmd.Env = append(callerEnviron(), taskEnv...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.WaitDelay = checkKillDelay
 	cmd.Cancel = func() error {
@@ -223,9 +324,22 @@ func callerEnviron() []string {
 	return env
 }
 
-// probeEnv returns the extra environment of a run of a probe for task t, in
-// addition to ACS_TASK and ACS_BOARD.
+// probeEnv returns the extra environment of a run of a probe or a check for
+// task t, as the board is now. It holds ACS_TASK, ACS_BOARD, ACS_STATUS (the
+// current status of t), ACS_STATUS_SINCE (RFC 3339, when t entered that
+// status), one ACS_LINK_<KIND> for each link of t, one ACS_LABEL_<NAME> for
+// each label of t, the settings, and the stack and after variables.
 func (p *Project) probeEnv(t *Task) []string {
+	s, err := p.State()
+	if err != nil {
+		s = nil
+	}
+	return p.probeEnvIn(s, t)
+}
+
+// probeEnvIn is [Project.probeEnv] over a state s that the caller already
+// read. With a nil s, the stack and after variables are empty.
+func (p *Project) probeEnvIn(s *State, t *Task) []string {
 	env := []string{
 		"ACS_TASK=" + t.ID,
 		"ACS_BOARD=" + p.Root,
@@ -249,16 +363,16 @@ func (p *Project) probeEnv(t *Task) []string {
 		env = append(env, acsLabelPrefix+linkEnvName(n)+"="+t.Labels[n])
 	}
 	env = append(env, p.settingEnv()...)
-	env = append(env, p.stackEnv(t)...)
-	return append(env, p.afterEnv(t)...)
+	env = append(env, p.stackEnv(s, t)...)
+	return append(env, p.afterEnv(s, t)...)
 }
 
 // afterEnv returns the two after variables of task t: ACS_AFTER, the tasks
 // that t finishes after (its base included), and ACS_AFTER_REMAINING, those
 // not yet done. Each is empty when it does not apply.
-func (p *Project) afterEnv(t *Task) []string {
+func (p *Project) afterEnv(s *State, t *Task) []string {
 	var all, remaining []string
-	if s, err := p.State(); err == nil {
+	if s != nil {
 		all = afterIDs(t)
 		_, remaining = p.afterProgress(s, t, "")
 	}
@@ -272,9 +386,9 @@ func (p *Project) afterEnv(t *Task) []string {
 // ACS_STACKED_ON_BRANCH, ACS_STACKED_ON_STATUS and ACS_STACKED_BY. Each is
 // empty when it does not apply. ACS_STACKED_ON_BRANCH is the current branch of the
 // base task, which a restack changes. It is empty when the base task has no branch.
-func (p *Project) stackEnv(t *Task) []string {
+func (p *Project) stackEnv(s *State, t *Task) []string {
 	var base, branch, status, by string
-	if s, err := p.State(); err == nil {
+	if s != nil {
 		by = strings.Join(s.StackedBy(t.ID), ",")
 		if b, ok := s.Tasks[t.StackedOn]; ok {
 			base, branch, status = b.ID, b.Branch, b.Status

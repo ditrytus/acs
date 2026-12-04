@@ -220,6 +220,13 @@ export class Project {
     return running;
   }
 
+  /** Starts a command of the human that stays open, and the way to end it as a signal does. */
+  start(...args: string[]): { running: Promise<CliResult>; kill: () => void } {
+    const running = execFileAsync(acsBinary, ['-C', this.dir, ...args], { env: this.env() });
+    this.processes.push(running.child);
+    return { running, kill: () => void running.child.kill('SIGTERM') };
+  }
+
   // acsAs runs acs as an agent of the given type, working on one task.
   async acsAs(agent: string, task: string, ...args: string[]): Promise<CliResult> {
     return execFileAsync(acsBinary, ['-C', this.dir, ...args], { env: this.env({ agent, task }) });
