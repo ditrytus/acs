@@ -14,3 +14,41 @@ Feature: what the pre-push hook runs
   Scenario: a unit test package that runs too long fails by its own limit
     Given the make targets of the unit tests
     Then they give each package a time limit of two minutes
+
+  Scenario Outline: acs refuses a command that ends processes by pattern
+    Given a session of "First"
+    When the session is about to run the shell command <command>
+    Then acs refuses the command and tells the session to end only what it started
+    And the history of "First" says that a command was refused
+
+    Examples:
+      | command                          |
+      | pkill -f "^sleep 3600" -P 1      |
+      | killall node                     |
+      | kill $(pgrep -f dashboard)       |
+      | pgrep -f fixture \| xargs kill   |
+      | kill -9 -1                       |
+
+  Scenario Outline: acs lets a command through that names a kill only in text
+    Given a session of "First"
+    When the session is about to run the shell command <command>
+    Then acs does not refuse the command
+
+    Examples:
+      | command                                   |
+      | kill 12345                                |
+      | kill -TERM "$PID"                         |
+      | grep pkill notes.md                       |
+      | git commit -m "never use pkill"           |
+      | cat > notes.md <<'EOF'\npkill node\nEOF   |
+
+  Scenario: a project removes an entry of the list
+    Given a project whose profile removes the forbidden command "pkill"
+    And a session of "First"
+    When the session is about to run the shell command pkill -f fixture
+    Then acs does not refuse the command
+
+  Scenario: a pattern that does not compile fails the check of the project
+    Given a project whose profile adds a forbidden command with a pattern that does not compile
+    When the project is checked
+    Then the check fails and names the forbidden command

@@ -340,6 +340,11 @@ export class Project {
     await writeFile(file, text.replace(from, to));
   }
 
+  // addToProfile adds top-level keys to the fixture's profile.yaml.
+  async addToProfile(keys: string): Promise<void> {
+    await appendFile(join(this.dir, 'profile.yaml'), `\n${keys}`);
+  }
+
   // addProposedStatus gives the delivery workflow a status the human owns,
   // with a move on to new and a move back to draft that needs a note.
   async addProposedStatus(): Promise<void> {
@@ -459,7 +464,13 @@ export class Project {
 
   // recordHook sends a hook event of a harness session of agent on a task,
   // as the harness does. pid is the harness process of the session.
-  private async recordHook(kind: string, event: string, agent: string, task: string, pid: number, extra: object = {}, exported: Record<string, string> = {}): Promise<void> {
+  private async recordHook(...hook: Parameters<Project['sendHook']>): Promise<void> {
+    await this.sendHook(...hook);
+  }
+
+  // sendHook runs one hook and returns what it prints, its answer to the
+  // harness.
+  private async sendHook(kind: string, event: string, agent: string, task: string, pid: number, extra: object = {}, exported: Record<string, string> = {}): Promise<string> {
     const key = `${agent}-${task}`;
     const starts = kind === 'session-start' && !('source' in extra && extra.source === 'resume');
     this.rounds.set(key, (this.rounds.get(key) ?? 0) + (starts ? 1 : 0));
@@ -479,8 +490,10 @@ export class Project {
       stdio: ['pipe', 'pipe', 'ignore'],
     });
     child.stdin!.end(JSON.stringify({ session_id: sessionId, hook_event_name: event, ...extra }));
-    child.stdout!.resume();
+    let answer = '';
+    child.stdout!.setEncoding('utf8').on('data', (chunk: string) => (answer += chunk));
     await new Promise<void>((resolve) => child.once('close', () => resolve()));
+    return answer;
   }
 
   // recordSessionStart sends the SessionStart hook of a session of agent on
@@ -564,6 +577,12 @@ export class Project {
   // a task starts.
   recordToolStart(agent: string, task: string, tool: string, exported: Record<string, string> = {}, toolUseId?: string): Promise<void> {
     return this.recordHook('tool-start', 'PreToolUse', agent, task, 0, { tool_name: tool, tool_use_id: toolUseId }, exported);
+  }
+
+  // refusalOfShellCommand sends the hook of a shell command that the session
+  // of agent on a task is about to run, and returns what the hook answers.
+  refusalOfShellCommand(agent: string, task: string, command: string): Promise<string> {
+    return this.sendHook('tool-start', 'PreToolUse', agent, task, 0, { tool_name: 'Bash', tool_input: { command } });
   }
 
   // recordToolFailure sends the hook of a tool call of the session of agent on
