@@ -413,19 +413,19 @@ export class Project {
   // and to remove its folder, in milliseconds.
   disposeLimit = 5_000;
 
-  // pinned are folders that keepFile made read-only.
+  // pinned are folders that keepFile took the permission to write from.
   private readonly pinned: string[] = [];
 
   // keepFile makes a file of the project that nothing can remove: its folder
-  // is read-only until dispose has failed to remove it. A scenario uses it to
-  // see the failure of the cleanup.
-  async keepFile(path: string): Promise<void> {
+  // has the mode, which does not let it be written, until dispose has failed to
+  // remove it. A scenario uses it to see the failure of the cleanup.
+  async keepFile(path: string, mode = 0o555): Promise<void> {
     const file = join(this.dir, path);
     const folder = dirname(file);
     await mkdir(folder, { recursive: true });
     await writeFile(file, '');
     this.pinned.push(folder);
-    await chmod(folder, 0o555);
+    await chmod(folder, mode);
   }
 
   // makeDirectory makes a temporary folder outside the project that dispose
