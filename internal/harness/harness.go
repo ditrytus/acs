@@ -99,6 +99,46 @@ func HookKinds() []HookKind {
 	return []HookKind{HookSessionStart, HookTurnStart, HookStop, HookSessionEnd, HookWaiting, HookToolUse, HookPermissionRequest, HookToolStart, HookToolFailure, HookStopFailure}
 }
 
+// A WorkKind names the kind of one piece of background work, in the engine's
+// own vocabulary.
+type WorkKind string
+
+// The kinds of work that a [BackgroundWork] can have. [WorkOther] is work of
+// a kind that the harness's own [Harness.ParseHook] does not know.
+const (
+	WorkCommand   WorkKind = "command"   // a command that runs in the background
+	WorkMonitor   WorkKind = "monitor"   // a command whose output comes back to the session
+	WorkSubagent  WorkKind = "subagent"  // an agent that the session started
+	WorkScheduled WorkKind = "scheduled" // a prompt that the session gets later
+	WorkOther     WorkKind = "other"
+)
+
+// BackgroundWork is one piece of work that a session leaves running, or
+// scheduled, when its turn ends. Text is the command or the prompt, or the
+// harness's own description of work that has neither, as [ShortText] cuts it.
+// Schedule is set only for [WorkScheduled]: its time or rule, in the
+// harness's own notation, empty when the harness gives none.
+type BackgroundWork struct {
+	Kind     WorkKind `json:"kind" yaml:"kind"`
+	ID       string   `json:"id,omitempty" yaml:"id,omitempty"`
+	Text     string   `json:"text,omitempty" yaml:"text,omitempty"`
+	Schedule string   `json:"schedule,omitempty" yaml:"schedule,omitempty"`
+}
+
+// WorkTextMax is the most characters that [BackgroundWork.Text] keeps.
+const WorkTextMax = 120
+
+// ShortText returns text on one line, each run of white space as one space,
+// cut to [WorkTextMax] characters on a character boundary. A harness's
+// ParseHook uses it to fill [BackgroundWork.Text].
+func ShortText(text string) string {
+	line := strings.Join(strings.Fields(text), " ")
+	if r := []rune(line); len(r) > WorkTextMax {
+		return string(r[:WorkTextMax])
+	}
+	return line
+}
+
 // HookData is what the engine needs from one hook invocation, decoded from a
 // harness's own hook input. Reason is set only for [HookSessionEnd];
 // MessageTail only for [HookStop], as the last message of the session, and
@@ -123,6 +163,12 @@ func HookKinds() []HookKind {
 // reports a source [Harness.ParseHook] does not recognize: the engine treats
 // that the same as [StartNew], since printing nothing is the safe default
 // for a reason it cannot place.
+//
+// BackgroundReported and Background are set only for [HookStop] and
+// [HookStopFailure]. BackgroundReported is true when the hook input says what
+// background work the session has, and Background then lists it; an empty
+// list means that there is none. A harness that does not say leaves
+// BackgroundReported false: the work is not known.
 type HookData struct {
 	SessionID   string
 	Cwd         string
@@ -136,6 +182,9 @@ type HookData struct {
 	WaitMessage string
 	WaitKind    WaitKind
 	StartReason StartReason
+
+	BackgroundReported bool
+	Background         []BackgroundWork
 }
 
 // A StartReason names why a [HookSessionStart] hook fired, in the engine's

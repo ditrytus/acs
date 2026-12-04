@@ -368,6 +368,57 @@ type claudeHookInput struct {
 	} `json:"tool_input"`
 	Error        string `json:"error"`
 	ErrorDetails string `json:"error_details"`
+
+	// The two lists stay raw, so that a form that [backgroundWork] cannot
+	// read does not fail the whole hook.
+	BackgroundTasks json.RawMessage `json:"background_tasks"`
+	SessionCrons    json.RawMessage `json:"session_crons"`
+}
+
+// workKinds maps the type of an entry of the Stop input's background_tasks to
+// a [harness.WorkKind]. Any other type is [harness.WorkOther].
+var workKinds = map[string]harness.WorkKind{
+	"shell":    harness.WorkCommand,
+	"monitor":  harness.WorkMonitor,
+	"subagent": harness.WorkSubagent,
+}
+
+// backgroundWork returns the work that the background_tasks and session_crons
+// lists of in name. reported is false when in holds neither list.
+func backgroundWork(in claudeHookInput) (work []harness.BackgroundWork, reported bool) {
+	var tasks []struct {
+		ID          string `json:"id"`
+		Type        string `json:"type"`
+		Command     string `json:"command"`
+		Description string `json:"description"`
+	}
+	var crons []struct {
+		ID       string `json:"id"`
+		Schedule string `json:"schedule"`
+		Prompt   string `json:"prompt"`
+	}
+	if json.Unmarshal(in.BackgroundTasks, &tasks) == nil && tasks != nil {
+		reported = true
+		for _, task := range tasks {
+			work = append(work, harness.BackgroundWork{
+				Kind: cmp.Or(workKinds[task.Type], harness.WorkOther),
+				ID:   task.ID,
+				Text: harness.ShortText(cmp.Or(task.Command, task.Description)),
+			})
+		}
+	}
+	if json.Unmarshal(in.SessionCrons, &crons) == nil && crons != nil {
+		reported = true
+		for _, cron := range crons {
+			work = append(work, harness.BackgroundWork{
+				Kind:     harness.WorkScheduled,
+				ID:       cron.ID,
+				Text:     harness.ShortText(cron.Prompt),
+				Schedule: cron.Schedule,
+			})
+		}
+	}
+	return work, reported
 }
 
 // startReasons maps Claude Code's own SessionStart source values to
@@ -443,6 +494,10 @@ var shellTools = map[string]bool{"Bash": true, "Monitor": true}
 // AskUserQuestion and [harness.WaitPermission] for any other tool. An input
 // with no tool_name leaves WaitKind empty.
 //
+// For [harness.HookStop] and [harness.HookStopFailure], Background comes from
+// the hook input's own background_tasks and session_crons lists, and
+// BackgroundReported is true when the input holds one of them.
+//
 // For [harness.HookStop], the last assistant message comes from the hook
 // input's own last_assistant_message field, confirmed present by capturing a
 // real Claude Code Stop hook's payload. If a future or older Claude Code
@@ -479,6 +534,7 @@ func (claudeCode) ParseHook(kind harness.HookKind, stdin []byte) (harness.HookDa
 			data.WaitKind = cmp.Or(dialogWaitKinds[in.ToolName], harness.WaitPermission)
 		}
 	case harness.HookStop:
+		data.Background, data.BackgroundReported = backgroundWork(in)
 		data.MessageTail = in.LastAssistantMessage
 		if data.MessageTail == "" && in.TranscriptPath != "" {
 			if msg, err := lastAssistantMessage(in.TranscriptPath); err == nil {
@@ -486,6 +542,7 @@ func (claudeCode) ParseHook(kind harness.HookKind, stdin []byte) (harness.HookDa
 			}
 		}
 	case harness.HookStopFailure:
+		data.Background, data.BackgroundReported = backgroundWork(in)
 		data.MessageTail = cmp.Or(in.LastAssistantMessage, in.ErrorDetails, in.Error)
 	case harness.HookWaiting:
 		if in.NotificationType == notificationTypeNeedsHuman {

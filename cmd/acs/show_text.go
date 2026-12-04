@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 
 	"github.com/ditrytus/acs/internal/board"
@@ -158,6 +159,7 @@ func showSessionsSection(p *board.Project, s *board.State, t *board.Task, paint 
 			state += ", resumed " + sess.ResumedFrom
 		}
 		fmt.Fprintf(&b, "session %s: %s %s (%s, %s)%s%s\n", sess.Agent, sess.Backend, sess.Ref, sess.Name, state, sessionPromptSuffix(views, sess), sessionActivitySuffix(p, views, sess)+sessionGoneSuffix(views, sess))
+		b.WriteString(sessionBackgroundLine(views, sess))
 	}
 	if p.Waits(t) {
 		since := t.WaitingSince.UTC().Format("2006-01-02 15:04Z")
@@ -201,6 +203,45 @@ func sessionActivitySuffix(p *board.Project, views []board.SessionView, sess boa
 		return suffix
 	}
 	return ""
+}
+
+// sessionBackgroundLine returns the line that says what background work the
+// last stop of the session that sess records reported, or "" for a closed
+// session and for a record that no view matches. Of two views of one record,
+// the later one speaks.
+func sessionBackgroundLine(views []board.SessionView, sess board.Session) string {
+	if sess.Closed {
+		return ""
+	}
+	for _, v := range slices.Backward(views) {
+		if v.Agent != sess.Agent || v.Backend != sess.Backend || v.Ref != sess.Ref {
+			continue
+		}
+		return "  background: " + backgroundText(v.Background) + "\n"
+	}
+	return ""
+}
+
+// backgroundText words b on one line.
+func backgroundText(b board.SessionBackground) string {
+	if !b.Known {
+		return "not known"
+	}
+	text := "none"
+	if len(b.Work) > 0 {
+		parts := make([]string, len(b.Work))
+		for i, w := range b.Work {
+			parts[i] = fmt.Sprintf("%s %q", w.Kind, w.Text)
+			if w.Schedule != "" {
+				parts[i] += " (" + w.Schedule + ")"
+			}
+		}
+		text = strings.Join(parts, ", ")
+	}
+	if b.BeforeTurn {
+		text += " (from before this turn)"
+	}
+	return text
 }
 
 // sessionGoneSuffix returns ", its process is gone" for the session that

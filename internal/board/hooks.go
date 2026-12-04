@@ -560,6 +560,10 @@ func hookEvent(kind harness.HookKind, data harness.HookData) (string, any, error
 		if kind == harness.HookStopFailure {
 			stopped.Reason = StopError
 		}
+		if data.BackgroundReported {
+			work := append([]harness.BackgroundWork{}, data.Background...)
+			stopped.Background = &work
+		}
 		return TypeSessionStopped, stopped, nil
 	case harness.HookSessionEnd:
 		return TypeSessionEnded, SessionEnded{SessionID: data.SessionID, Cwd: data.Cwd, Reason: data.Reason}, nil

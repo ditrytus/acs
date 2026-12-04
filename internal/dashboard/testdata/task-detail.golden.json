@@ -29,7 +29,10 @@
       "started": "2026-01-02T09:10:00Z",
       "state": "stopped",
       "state_since": "2026-01-02T09:30:00Z",
-      "message": "implemented the tokenizer"
+      "message": "implemented the tokenizer",
+      "background": {
+        "known": false
+      }
     }
   ],
   "transitions": [
