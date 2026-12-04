@@ -1,6 +1,5 @@
 import { execFile } from 'node:child_process';
-import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readFile, writeFile } from 'node:fs/promises';
 import { delimiter, join } from 'node:path';
 import { promisify } from 'node:util';
 import { expect } from '@playwright/test';
@@ -44,19 +43,19 @@ Given('a clone of the repository with an entry file that has no Adopt line', asy
   await writeFile(join(clone, brokenEntry), '# E-1: a change\n\nAdded: a change.\n');
 });
 
-When('the pre-push hook runs', async ({ world, clones }) => {
+When('the pre-push hook runs', async ({ world }) => {
   const clone = world.noted.get('clone')!;
-  // go and golangci-lint are recorded and do no work: the time of a vet and a
-  // lint of a whole clone grows with the load, and no step asserts on their
+  // go and golangci-lint are recorded and do no work. A real vet and lint of a
+  // whole clone take longer on a busy machine, and no step asserts on their
   // findings.
-  const records = await mkdtemp(join(tmpdir(), 'acs-e2e-tools-'));
-  clones.push(records);
-  const record = join(records, 'commands');
+  const record = join(clone, '.git', 'tool-calls');
   const env = shellOutsideGit({ ...process.env, PATH: `${recordedToolsDir}${delimiter}${process.env.PATH}`, ACS_E2E_TOOL_RECORD: record });
   const { code, stdout, stderr } = await outcomeOf(execFileAsync('sh', [join('.githooks', 'pre-push')], { cwd: clone, env }));
   world.noted.set('hook code', String(code));
   world.noted.set('hook output', stdout + stderr);
-  const [vet, lint, ...rest] = (await readFile(record, 'utf8')).split('\n');
+  // A hook that stops before vet writes no record; its output says why.
+  const calls = await readFile(record, 'utf8').catch(() => '');
+  const [vet, lint, ...rest] = calls.split('\n');
   expect(vet, stdout + stderr).toBe('go vet ./...');
   expect(lint, stdout + stderr).toMatch(lintCommand);
   expect(rest, stdout + stderr).toEqual(['']);

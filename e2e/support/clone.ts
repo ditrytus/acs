@@ -43,7 +43,7 @@ export async function cloneRepository(): Promise<string> {
   const [gitDir, head] = (await gitIn(repoRoot, 'rev-parse', '--path-format=absolute', '--git-common-dir', 'HEAD')).split('\n');
   await gitIn(repoRoot, 'init', '--quiet', dir);
   await writeFile(join(dir, '.git', 'objects', 'info', 'alternates'), `${join(gitDir, 'objects')}\n`);
-  // A shallow source lacks the parents of its oldest commits, and says which.
+  // A shallow source lists in this file the commits whose parents it lacks.
   if (await exists(join(gitDir, 'shallow'))) {
     await copyFile(join(gitDir, 'shallow'), join(dir, '.git', 'shallow'));
   }
