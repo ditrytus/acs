@@ -119,16 +119,68 @@ export class NextDetailPage {
     return Math.round((await this.detail.boundingBox())!.width);
   }
 
-  async dragWider(): Promise<void> {
-    const before = await this.width();
+  // dragEdge drags the edge of the detail across the window, from its place to
+  // the place that to gives for it.
+  private async dragEdge(to: (from: number) => number): Promise<void> {
     const edge = (await this.page.locator('.d-resize').boundingBox())!;
     const [x, y] = [edge.x + edge.width / 2, edge.y + edge.height / 2];
     await this.page.mouse.move(x, y);
     await this.page.mouse.down();
-    await this.page.mouse.move(x - 80, y, { steps: 4 });
+    await this.page.mouse.move(to(x), y, { steps: 4 });
     await this.page.mouse.up();
+  }
+
+  async dragWider(): Promise<void> {
+    const before = await this.width();
+    await this.dragEdge((x) => x - 80);
     this.chosenWidth = await this.width();
     expect(this.chosenWidth).toBe(before + 80);
+  }
+
+  // dragNarrowest drags the edge of the detail to the right edge of the window,
+  // which leaves the detail its least width.
+  async dragNarrowest(): Promise<void> {
+    await this.dragEdge(() => this.page.viewportSize()!.width - 1);
+    const least = await this.page.evaluate(() => parseFloat(getComputedStyle(document.body).getPropertyValue('--detail-min')));
+    expect(await this.width()).toBe(least);
+  }
+
+  private get type(): Locator {
+    return this.head.locator('.d-type');
+  }
+
+  async expectType(type: string): Promise<void> {
+    await expect(this.type).toHaveText(type);
+    const [id, shown, status] = await Promise.all(
+      [this.head.locator('.task-id'), this.type, this.head.locator('.pill')].map(async (part) => (await part.boundingBox())!),
+    );
+    expect(id.x + id.width).toBeLessThanOrEqual(shown.x);
+    expect(shown.x + shown.width).toBeLessThanOrEqual(status.x);
+    for (const part of [shown, status]) expect(Math.abs(part.y + part.height / 2 - (id.y + id.height / 2))).toBeLessThan(3);
+  }
+
+  async expectTypeTooltip(words: string): Promise<void> {
+    await expect(this.type).toHaveAttribute('title', words);
+  }
+
+  // expectWholeIdAndStatus checks that neither the id nor the status is cut or
+  // covered, and that the close button after them is in the head.
+  async expectWholeIdAndStatus(status: string): Promise<void> {
+    await this.expectStatus(status);
+    const close = this.detail.getByRole('button', { name: 'Close' });
+    await expect(close).toBeInViewport({ ratio: 1 });
+    const end = (await close.boundingBox())!.x;
+    for (const part of [this.head.locator('.task-id'), this.head.locator('.pill')]) {
+      expect(await part.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(0);
+      const box = (await part.boundingBox())!;
+      expect(box.x + box.width).toBeLessThanOrEqual(end);
+    }
+  }
+
+  async expectTypeCut(): Promise<void> {
+    await expect(this.type).toHaveCSS('text-overflow', 'ellipsis');
+    expect(await this.type.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeGreaterThan(0);
+    expect(await this.head.locator('.d-since').evaluate((element) => element.clientWidth)).toBe(0);
   }
 
   async expectChosenWidth(): Promise<void> {

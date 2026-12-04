@@ -19,6 +19,28 @@ Given('a task {string} in in-development whose developer session was resumed by 
   );
 });
 
+When('the human opens the detail of {string} in the narrowest panel', async ({ world }, title: string) => {
+  world.current = idOf(world, title);
+  await world.nextDetail.open(world.current);
+  await world.nextDetail.dragNarrowest();
+});
+
+Then('the head shows the type {string} between the id and the status', async ({ world }, type: string) => {
+  await world.nextDetail.expectType(type);
+});
+
+Then('the tooltip of the type names the type {string} and the workflow {string}', async ({ world }, type: string, workflow: string) => {
+  await world.nextDetail.expectTypeTooltip(`type ${type}, workflow ${workflow}`);
+});
+
+Then('the head shows the whole id and the whole status', async ({ world }) => {
+  await world.nextDetail.expectWholeIdAndStatus((await world.project.show(world.current)).status);
+});
+
+Then('the type of the head is cut short', async ({ world }) => {
+  await world.nextDetail.expectTypeCut();
+});
+
 Given('the developer waits for the human', async ({ world }) => {
   await world.project.recordWaiting('developer', world.current);
 });
