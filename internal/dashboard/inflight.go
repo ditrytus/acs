@@ -86,10 +86,10 @@ func (f *inFlight) waitsFor() []string {
 	return what
 }
 
-// refusal adds to err, the error of the move of w, what a restart has to do
-// with it. A restart that stopped the move is named, and so is a restart that
-// waits when a command of the move reached its own time limit. No other error
-// changes.
+// refusal returns err, the error of the move of w, with the cause of a restart
+// added. There are two such causes. A restart stopped the move. Or a restart
+// waits while a command of the move reached its own time limit. refusal returns
+// any other error as it is.
 func (f *inFlight) refusal(w *write, limit time.Duration, err error) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -205,8 +205,8 @@ func (h *heldResponse) send(w http.ResponseWriter) {
 	_ = http.NewResponseController(w).Flush()
 }
 
-// tracked counts the requests of next as writes that a restart waits for. what
-// and the task of the request name the write to the human.
+// tracked counts the requests of next as writes that a restart waits for. The
+// human reads the name of a write: what, then the task of the request.
 func (s *Server) tracked(what string, next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		wr, ok := s.writes.begin(what + " " + r.PathValue("id"))
