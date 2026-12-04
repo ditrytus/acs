@@ -220,6 +220,7 @@ func (p *Project) Wait(a Actor, opts WaitOptions) (result WaitResult, _ error) {
 			}
 		}
 		p = next
+		p.traceWaitTurn()
 		if !opts.EveryEvent {
 			var all []StaleView
 			all, nextStale = p.Stale(st, now())

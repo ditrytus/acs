@@ -1,4 +1,6 @@
 import { expect } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { Given, When, Then } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
 import { outcomeOf, type CliOutcome } from '../support/project.ts';
@@ -27,9 +29,14 @@ interface RunningWait {
 
 const waits = new WeakMap<World, RunningWait>();
 
+const traces = new WeakMap<World, string>();
+
 async function startCoordinatorWait(world: World, settleTime: string): Promise<void> {
   const after = String(await world.project.lastSequence());
-  const outcome = outcomeOf(world.project.startAs('coordinator', '', 'wait', '--after', after, '--settle', settleTime, '--timeout', '60s'));
+  const trace = join(world.project.dir, 'wait-trace');
+  traces.set(world, trace);
+  const outcome = outcomeOf(world.project.startAsWithEnv({ ACS_FIXTURE_WAIT_TRACE: trace },
+    'coordinator', '', 'wait', '--after', after, '--settle', settleTime, '--timeout', '60s'));
   const wait: RunningWait = { outcome, ended: false };
   void outcome.then(() => {
     wait.ended = true;
@@ -152,4 +159,68 @@ Then('{string} is not silent, and the report says that a background command runs
 
 Then('{string} is silent', async ({ world }, title: string) => {
   expect(staleReports.get(world)!).toMatch(silentLine(world, title));
+});
+
+// turns returns, for each turn that the wait finished, the number of whole
+// reads of the log that its process had made by then.
+async function turns(world: World): Promise<number[]> {
+  const trace = await readFile(traces.get(world)!, 'utf8').catch(() => '');
+  return trace.split('\n').filter(Boolean).map(Number);
+}
+
+async function untilTurns(world: World, count: number): Promise<number[]> {
+  await expect.poll(async () => (await turns(world)).length, { timeout: 40000 }).toBeGreaterThanOrEqual(count);
+  return turns(world);
+}
+
+Given('a board with a long log', async ({ world }) => {
+  world.current = await world.project.createTask('Long');
+  await world.project.acs('move', world.current, 'new');
+  await world.project.acs('move', world.current, 'in-development');
+  await world.project.lengthenLog(world.current, 2000);
+});
+
+Given('the coordinator waits', async ({ world }) => {
+  await startCoordinatorWait(world, '0');
+  await untilTurns(world, 1);
+});
+
+Given('the coordinator waits through three quiet turns', async ({ world }) => {
+  await startCoordinatorWait(world, '0');
+  await untilTurns(world, 4);
+});
+
+When('no event is written for three turns of the wait', async ({ world }) => {
+  await untilTurns(world, 4);
+});
+
+Then('the wait read no event of the log again in those turns', async ({ world }) => {
+  const [first, ...later] = (await turns(world)).slice(0, 4);
+  expect(later).toEqual([first, first, first]);
+});
+
+When('a developer writes a note', async ({ world }) => {
+  await world.project.acsAs('developer', world.current, 'note', world.current, 'after the quiet turns');
+});
+
+Then('the wait ends and prints the note', async ({ world }) => {
+  const { code, stdout, stderr } = await waits.get(world)!.outcome;
+  expect(code, stderr).toBe(0);
+  expect(stdout).toContain('after the quiet turns');
+});
+
+const readsBeforeReplace = new WeakMap<World, number>();
+
+// The coordinator's own events wake no wait of the coordinator, so the wait
+// goes on after them.
+When('the log is restored from a checkpoint with more events', async ({ world }) => {
+  readsBeforeReplace.set(world, (await untilTurns(world, 2)).at(-1)!);
+  await world.project.replaceLogWithLonger('coordinator', 'create', '--title', 'From the checkpoint', '--type', 'feature');
+});
+
+Then('the wait reads the log whole once and goes on', async ({ world }) => {
+  const seen = (await turns(world)).length;
+  const after = await untilTurns(world, seen + 3);
+  expect(after.at(-1)! - readsBeforeReplace.get(world)!).toBe(1);
+  expect(waits.get(world)!.ended, 'the wait ended').toBe(false);
 });

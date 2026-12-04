@@ -36,3 +36,20 @@ Feature: a wait gathers what lands while it settles
     Given a task "First" whose developer ended its turn long ago with nothing running
     When the coordinator reads the stale report
     Then "First" is silent
+
+  Scenario: a wait that hears nothing reads nothing again
+    Given a board with a long log
+    And the coordinator waits
+    When no event is written for three turns of the wait
+    Then the wait read no event of the log again in those turns
+
+  Scenario: a wait still ends on an event after quiet turns
+    Given a board with a long log
+    And the coordinator waits through three quiet turns
+    When a developer writes a note
+    Then the wait ends and prints the note
+
+  Scenario: a wait goes on when the log is replaced
+    Given the coordinator waits
+    When the log is restored from a checkpoint with more events
+    Then the wait reads the log whole once and goes on
