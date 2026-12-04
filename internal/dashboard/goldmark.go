@@ -48,7 +48,7 @@ var (
 )
 
 // newMarkdown builds a converter with the block parsers blocks. It leaves out
-// two parsers of goldmark's defaults: the ones of raw HTML, so that a tag is
+// some of goldmark's default parsers: the two of raw HTML, so that a tag is
 // text, and the one of link reference definitions, which drops a line such as
 // "[note]: failed" from the page.
 func newMarkdown(blocks []util.PrioritizedValue, extensions ...goldmark.Extender) goldmark.Markdown {
@@ -76,8 +76,8 @@ func newMarkdown(blocks []util.PrioritizedValue, extensions ...goldmark.Extender
 }
 
 // strikethrough is the strikethrough of GFM with two tildes only. goldmark also
-// takes one tilde, which strikes out the text between the two paths of
-// "'~' or '~/'" and drops the tildes.
+// takes one tilde, and then a text that names the paths '~' and '~/' loses both
+// tildes and strikes out the words between them.
 type strikethrough struct{}
 
 // Extend implements [goldmark.Extender].
