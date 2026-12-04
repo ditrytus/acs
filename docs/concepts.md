@@ -314,10 +314,11 @@ next acs poll".
 
 **The poll rule.** A triggered move is not an error of `acs poll` when
 limits are its only refusal and one of them is a named limit. The pass
-writes nothing to the log for it, and a later pass makes the move when each set has
-room. The pass counts it in its summary line and in its record
-([`acs poll`](command-reference.md#acs-poll)). A refusal of an agent limit alone is an error of the pass. `acs
-show` gives the reason under the transition ("not now: ...").
+writes nothing to the log for it, and a later pass makes the move when
+each set has room. The pass counts it in its summary line and in its
+record ([`acs poll`](command-reference.md#acs-poll)). A refusal of an
+agent limit alone is an error of the pass. `acs show` gives the reason
+under the transition ("not now: ...").
 
 The composed prompt of a status names each limit that applies to it.
 
