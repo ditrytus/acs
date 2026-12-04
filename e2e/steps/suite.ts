@@ -176,7 +176,7 @@ Given('the Go files of the engine', async ({ world }) => {
 });
 
 When('the guard against naming a trigger source reads them', async ({ world }) => {
-  const env = { ...process.env, ACS_GUARD_ROOT: world.noted.get('engine folder')! };
+  const env = { ...process.env, NAMING_GUARD_ROOT: world.noted.get('engine folder')! };
   const args = ['test', '-count=1', '-run', '^TestEngineNamesNoGitHub$', './cmd/acs'];
   const output = await promisify(execFile)('go', args, { cwd: repoRoot, env }).then(
     ({ stdout }) => stdout,

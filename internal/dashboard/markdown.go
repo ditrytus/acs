@@ -8,9 +8,9 @@ import (
 	"github.com/ditrytus/acs/internal/board"
 )
 
-// renderMarkdown renders src as safe HTML: CommonMark with GitHub's tables,
-// strikethrough (two tildes), task lists and autolinks, parsed by goldmark, where a single
-// line break stays a line break. Raw HTML in src is not parsed, so it reaches
+// renderMarkdown renders src as safe HTML: CommonMark with tables,
+// strikethrough (two tildes), task lists and autolinks, parsed by goldmark, where
+// a single line break stays a line break. Raw HTML in src is not parsed, so it reaches
 // the page as escaped text. An http, https or mailto link opens in a new tab; a
 // link with another target shows as markdown text; an image is a link to its file,
 // so that no text makes the page load anything. A task ID of l's own project is
