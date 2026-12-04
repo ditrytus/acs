@@ -30,12 +30,14 @@
     "moves": [
       {
         "name": "start",
-        "to": "in-progress"
+        "to": "in-progress",
+        "shortcut": 1
       },
       {
         "name": "drop",
         "to": "dropped",
-        "note_mandatory": true
+        "note_mandatory": true,
+        "shortcut": 2
       }
     ]
   },
@@ -86,12 +88,14 @@
     "moves": [
       {
         "name": "accept",
-        "to": "done"
+        "to": "done",
+        "shortcut": 1
       },
       {
         "name": "send-back",
         "to": "in-progress",
-        "note_mandatory": true
+        "note_mandatory": true,
+        "shortcut": 2
       }
     ]
   },

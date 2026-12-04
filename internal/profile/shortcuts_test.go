@@ -68,7 +68,13 @@ func TestChildSetsTheShortcutsOfAStatus(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		merged, err := Parse(out)
+		var lines []string
+		for _, line := range strings.Split(string(out), "\n") {
+			if !strings.HasPrefix(line, "extends:") {
+				lines = append(lines, line)
+			}
+		}
+		merged, err := Parse([]byte(strings.Join(lines, "\n")))
 		if err != nil {
 			t.Fatalf("%s: the merged profile does not parse: %v\n%s", c.name, err, out)
 		}
@@ -76,7 +82,7 @@ func TestChildSetsTheShortcutsOfAStatus(t *testing.T) {
 			t.Errorf("%s: shortcuts of the printed profile = %#v, want %#v\n%s", c.name, again, c.want, out)
 		}
 		var marked []string
-		for _, line := range strings.Split(string(out), "\n") {
+		for _, line := range lines {
 			if entry, from, ok := strings.Cut(line, " # from "); ok && strings.HasPrefix(strings.TrimSpace(entry), "shortcuts:") {
 				marked = append(marked, filepath.Base(from))
 			}

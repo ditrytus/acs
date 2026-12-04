@@ -344,6 +344,21 @@ statuses:
 | `activity` | path | The status's own activity prose, relative to the directory of the profile file that sets this status. Default: `activities/NAME/SKILL.md`. See [Agents](agents.md#activity-prose). |
 | `needs` | string | One line the board's "Needs you" section shows for a human-owned status. |
 | `excerpt` | `body` or `note` | Which text the board shows beside `needs`: the task's current body (cut to eight lines), or its last note. Default: the last note. |
+| `shortcuts` | list of transition names | The moves that a row of the new dashboard offers as shortcuts for a task in this status, in this order. See [Shortcuts](#shortcuts). |
+
+### Shortcuts
+
+```yaml
+human-review: {category: active, owner: human, shortcuts: [accept, human-sends-back]}
+```
+
+- Each name is a transition from the status. A name that is none is a profile error, which names the workflow, the status and the name.
+- A row offers the listed moves that the human can make by hand, in the order of the list, and no other move. A listed transition that does not name `human` in `restrict`, or that has `on:`, is not offered.
+- `shortcuts: []` offers no move.
+- A status with no `shortcuts` key offers the first two moves of the human, in the profile's order.
+- The menu of a row lists every move: the shortcuts first, in their order.
+- The list changes only the row. The detail of a task and the key `m` use the profile's order.
+- A child profile that sets `shortcuts` replaces the inherited list, as for any list; `shortcuts: null` removes it. `acs profile show --merged --origin` names the file that a list comes from.
 
 ### Transitions
 

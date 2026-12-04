@@ -28,7 +28,7 @@ workflows:
       a:       {from: listed, to: done, restrict: human}
       b:       {from: listed, to: new, restrict: human}
       c:       {from: listed, to: empty, restrict: human}
-      theirs:  {from: listed, to: done, restrict: coordinator}
+      theirs:  {from: listed, to: listed, restrict: coordinator}
       leave:   {from: empty, to: done, restrict: human}
 `
 	p, err := profile.Parse([]byte(src))

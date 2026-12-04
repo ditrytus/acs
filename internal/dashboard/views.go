@@ -334,7 +334,14 @@ type moveView struct {
 	To   string `json:"to"`
 	// NoteMandatory is [transitionView.NoteMandatory].
 	NoteMandatory bool `json:"note_mandatory,omitempty"`
+	// Shortcut is the place of the move among the shortcuts of a row, from 1,
+	// or 0 for a move that a row does not offer.
+	Shortcut int `json:"shortcut,omitempty"`
 }
+
+// defaultShortcuts is how many moves a row offers for a status that lists no
+// shortcuts.
+const defaultShortcuts = 2
 
 // humanMoves returns the transitions of w out of status whose restrict names
 // the human, in the profile's order. A move can still be refused: the answer
@@ -351,7 +358,26 @@ func humanMoves(w *profile.Workflow, status string) []moveView {
 		}
 		moves = append(moves, moveView{Name: tr.Name, To: tr.To, NoteMandatory: mandatory[tr.Name]})
 	}
+	numberShortcuts(moves, w.Statuses[status].Shortcuts)
 	return moves
+}
+
+// numberShortcuts sets [moveView.Shortcut] on the moves that listed names, in
+// its order. A nil listed numbers the first [defaultShortcuts] moves.
+func numberShortcuts(moves []moveView, listed []string) {
+	if listed == nil {
+		for _, m := range moves[:min(len(moves), defaultShortcuts)] {
+			listed = append(listed, m.Name)
+		}
+	}
+	place := 0
+	for _, name := range listed {
+		i := slices.IndexFunc(moves, func(m moveView) bool { return m.Name == name })
+		if i >= 0 && moves[i].Shortcut == 0 {
+			place++
+			moves[i].Shortcut = place
+		}
+	}
 }
 
 // A taskChanges is the response of `GET /api/tasks?since=N`. Full says that

@@ -71,9 +71,9 @@ The browser connects the stream again by itself. When the server answers the req
 
 A click on a row selects it and opens its [detail](#the-detail-of-a-task), and `j` and `k` walk the rows that show. One row at most is selected. The actions of a row are an overlay at its right end. They show only while the pointer is on the row, and nothing else in the row moves. While they show, they cover the cells under them.
 
-- A filled button with an arrow is a move, and the row has one for each of the first two of the task's `moves`. Press it to open a box with a note field. Nothing is sent before you send. When the move has `note_mandatory`, the send button is off while the field is empty.
+- A filled button with an arrow is a move, and the row has one for each move of the task's `moves` that has a `shortcut`, in the order of that number. The profile chooses them for each status ([Shortcuts](profile-reference.md#shortcuts)). Press it to open a box with a note field. Nothing is sent before you send. When the move has `note_mandatory`, the send button is off while the field is empty.
 - A dashed button opens a box for a note alone.
-- After a divider: `window` asks the server to show the session's window, for a session that has `can_focus` and a `ref` and is not `closed` or `ended`. `PR` opens the `pr` link in a new tab. The `⋯` button, or a right click on the row, opens a menu of every move and every link. The server opens a file link ([`POST /api/tasks/{id}/open`](#post-apitasksidopen)). A link that is not a web page or a file is listed but off.
+- After a divider: `window` asks the server to show the session's window, for a session that has `can_focus` and a `ref` and is not `closed` or `ended`. `PR` opens the `pr` link in a new tab. The `⋯` button, or a right click on the row, opens a menu of every move and every link; the moves of the shortcuts come first, in their order. The server opens a file link ([`POST /api/tasks/{id}/open`](#post-apitasksidopen)). A link that is not a web page or a file is listed but off.
 
 Each box keeps its text for its task and its move, in the storage of the browser, until you send it. `Escape` or a click outside closes the box. `⌘↵` or `Ctrl+Enter` sends. A refusal stays in the box, with your text. A refusal of an action that has no box shows for 6 seconds. The page sends the move by its name, so the server refuses it for a task that left the status of the box. At 430 pixels or less, a row shows only `⋯`.
 
@@ -266,7 +266,7 @@ and `return_deferred` says when the task returns), `question_sequence` (the sequ
 
 An entry also carries `stacked_on` (the base task) and `stacked_by` (the tasks stacked on it), `after` (the tasks that it finishes after) and `awaited_by` (the tasks that list it in their `after`). `stale` is there for a stale task, see [Stale tasks](running-a-project.md#stale-tasks).
 
-`moves` lists the moves out of the task's status whose `restrict` names the human, in the profile's order: `name`, `to` and `note_mandatory` (see [`GET /api/workflows`](#get-apiworkflows)). A move that a trigger fires is not in it. The validators do not run for this field, so `POST /api/tasks/{id}/move` can refuse a move that the field lists.
+`moves` lists the moves out of the task's status whose `restrict` names the human, in the profile's order: `name`, `to`, `note_mandatory` (see [`GET /api/workflows`](#get-apiworkflows)) and `shortcut`, the place of the move among the shortcuts of a row, from 1. A move that a row does not offer has no `shortcut`. The status's [`shortcuts`](profile-reference.md#shortcuts) give the places; a status with no `shortcuts` key gives them to its first two moves. A move that a trigger fires is not in it. The validators do not run for this field, so `POST /api/tasks/{id}/move` can refuse a move that the field lists.
 
 A query parameter narrows the list. Its key must be one of the keys of `acs list --where`. Its value matches an exact value, the same way `acs list --status VALUE` does. A comma between values gives an OR.
 

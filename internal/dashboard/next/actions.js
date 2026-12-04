@@ -10,9 +10,6 @@ import { browserStorage } from "./store.js";
 
 const html = htm.bind(h);
 
-// The moves that a row has room for. The menu lists every move.
-const ON_ROW = 2;
-
 // How long a refusal with no box of its own stays on the page, in milliseconds.
 const NOTICE_FOR = 6000;
 
@@ -26,12 +23,16 @@ export const windows = (task) =>
     .filter((s) => s.can_focus && s.ref && !OVER.has(s.state))
     .sort((a, b) => (b.agent === task.owner) - (a.agent === task.owner));
 
+// onRow returns the moves that the row of task offers, in the order that the
+// server numbers them.
+const onRow = (task) => (task.moves || []).filter((m) => m.shortcut).sort((a, b) => a.shortcut - b.shortcut);
+
 // RowActions is the overlay of one row.
 export function RowActions({ task }) {
   const [session] = windows(task);
   const pr = task.links?.pr;
   return html`<div key="actions" class="s-act" data-cell="actions">
-    ${(task.moves || []).slice(0, ON_ROW).map(
+    ${onRow(task).map(
       (m) => html`<button key=${`move:${m.name}`} type="button" class="mv" data-act="move" data-move=${m.name} title=${`Move to ${m.to}; you can add a note`}>→ ${m.name}</button>`,
     )}
     <button key="note" type="button" class="mv ghost" data-act="note" title="Write a note on this task (n)">✎ note</button>
@@ -230,7 +231,7 @@ function Menu({ menu }) {
         closeMenu();
         run?.();
       }}>${label}${hint && html`<span>${hint}</span>`}</button>`;
-  const moves = task.moves || [];
+  const moves = [...onRow(task), ...(task.moves || []).filter((m) => !m.shortcut)];
   return html`<div class="act-menu" role="menu">
     <div role="group">
       <div class="mh">Moves from ${task.status}</div>
