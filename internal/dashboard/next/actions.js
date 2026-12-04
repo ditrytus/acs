@@ -329,11 +329,16 @@ function act(button, row) {
 
 const inOverlay = (el) => el.closest(".act-box, .act-menu");
 
+// Whether the last press closed the box or the menu.
+let dismissed = false;
+
 // A press outside closes the box or the menu. A click cannot tell: a selection
 // of text that starts in the box and ends outside it clicks outside. The pill
 // of the held list leaves them: it only brings the list up to date.
 function pressed(e) {
+  dismissed = false;
   if (inOverlay(e.target) || e.target.closest("#held") || !(menu || box)) return;
+  dismissed = true;
   menu = null;
   closeBox();
 }
@@ -353,10 +358,15 @@ function clicked(e) {
   if (!row) return;
   const control = e.target.closest(CONTROL);
   if (control) {
-    act(control, row);
+    if (control.matches("[data-act]")) act(control, row);
     return;
   }
   if (selectsText(row)) return;
+  // A click that closed a box or a menu only selects its row.
+  if (dismissed) {
+    select(row);
+    return;
+  }
   if (detail.shown() === row.dataset.task) {
     detail.escape();
     select(null);

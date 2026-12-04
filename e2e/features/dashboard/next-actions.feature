@@ -68,6 +68,20 @@ Feature: the human acts on a task from its row in the new dashboard
     Given the new dashboard is open with a task "First"
     Then the row of "First" is as high with the pointer on it as without
 
+  Scenario: the click that closes a box leaves the detail open
+    Given the new dashboard is open with the detail of "First" open
+    When the human presses the note shortcut on the row of "First"
+    And the human clicks the row of "First"
+    Then no box is open
+    And "First" is selected and its detail is open
+
+  Scenario: the click that closes a menu opens no detail
+    Given the new dashboard is open with a task "First"
+    When the human opens the menu of the row of "First"
+    And the human clicks the row of "First"
+    Then no menu is open
+    And no detail is open
+
   Scenario: selecting text in a row opens nothing
     Given the new dashboard is open with a task "First"
     When the human drags over the title of "First" to select its text

@@ -14,9 +14,18 @@ Given('a task {string} in new that is blocked by a task that is not done', async
   world.remember(title, id);
 });
 
+const PR_URL = 'https://example.com/pull/7';
+
+// humanMoves returns the names of the moves of the task that the human can make.
+async function humanMoves(world: World, id: string): Promise<string[]> {
+  const task = await world.project.show(id);
+  // An ask has a verb and no name.
+  return task.transitions!.flatMap((t) => (t.name && !t.on && t.restrict?.includes('human') ? [t.name] : []));
+}
+
 Given('a task {string} in review with a PR link', async ({ world }, title: string) => {
   await createTaskIn(world, title, 'review');
-  await world.project.acs('link', world.current, 'pr', 'https://example.com/pull/7');
+  await world.project.acs('link', world.current, 'pr', PR_URL);
 });
 
 async function createWaitingTask(world: World, title: string): Promise<void> {
@@ -238,7 +247,7 @@ When('the human follows the PR link on the row of {string}', async ({ world }, t
 });
 
 Then('the browser opened the PR', async ({ world }) => {
-  await world.next.expectOpened('https://example.com/pull/7');
+  await world.next.expectOpened(PR_URL);
 });
 
 When('the human moves the pointer off the list', async ({ world }) => {
@@ -272,9 +281,8 @@ Then('no row is selected and no detail is open', async ({ world }) => {
 });
 
 Then('the box of the first move of {string} is open', async ({ world }, title: string) => {
-  const task = await world.project.show(idOf(world, title));
-  const first = task.transitions!.find((t) => t.name && !t.on && t.restrict?.includes('human'))!;
-  await world.next.expectMoveBox(idOf(world, title), first.name!);
+  const [first] = await humanMoves(world, idOf(world, title));
+  await world.next.expectMoveBox(idOf(world, title), first);
 });
 
 Then('the row of {string} is as high with the pointer on it as without', async ({ world }, title: string) => {
@@ -319,8 +327,7 @@ Then('acs show says the task has the note {string}', async ({ world }, note: str
 
 Then('the menu lists the moves of {string} under one heading and its links under another', async ({ world }, title: string) => {
   const task = await world.project.show(idOf(world, title));
-  // An ask has a verb and no name.
-  const moves = task.transitions!.flatMap((t) => (t.name && !t.on && t.restrict?.includes('human') ? [t.name] : []));
+  const moves = await humanMoves(world, idOf(world, title));
   expect(moves.length).toBeGreaterThan(1);
   await world.next.expectMenu(moves, Object.keys(task.links!));
 });
