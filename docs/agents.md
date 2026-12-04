@@ -485,8 +485,9 @@ matches, the hook answers the harness with a refusal, and the command does not
 run. With Claude Code the answer is a `PreToolUse` decision `deny` on
 standard output, with the entry's message as its reason.
 
-The refusal appends `session.command-refused`, with the session, the name of
-the entry and the command (its first 2000 characters). The history reads
+A refusal in a session's own run appends `session.command-refused`, with the
+session, the name of the entry and the command (its first 2000 characters).
+A session of a task that does not exist records nothing. The history reads
 "AGENT had a command refused on TASK (NAME): COMMAND".
 
 acs refuses nothing in a shell that is not a session of acs. In a harness run

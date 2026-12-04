@@ -1324,8 +1324,8 @@ session that already waits (see
 other three events, `tool-start`, `tool-use` and `tool-failure`, record no
 event in the log: they write the session's heartbeat file (see
 [Hooks](agents.md#hooks)). A `tool-start` of a shell command that
-`forbidden_commands` matches does not write the heartbeat: it records
-`session.command-refused` and prints the refusal (see
+`forbidden_commands` matches does not write the heartbeat: it prints the
+refusal and, in a session's own run, records `session.command-refused` (see
 [Refused commands](agents.md#refused-commands)). `acs hook` prints no
 stale-prompt notice and no version notice.
 

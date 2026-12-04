@@ -195,8 +195,9 @@ forbidden_commands:
 
 Before a session of an agent runs a shell command, the `tool-start` hook
 matches the command against each entry. On a match the command does not run,
-the agent reads `message`, and the log gets a `session.command-refused` event
-(see [Refused commands](agents.md#refused-commands)).
+and the agent reads `message`. A refusal in a session's own run is recorded
+as a `session.command-refused` event (see
+[Refused commands](agents.md#refused-commands)).
 
 | Field | Type | Meaning |
 |---|---|---|
@@ -230,8 +231,8 @@ shell does, and matches each command on its own, as one line:
   `printf` or a heredoc through a pipe.
 - A command that `sudo`, `doas`, `env`, `exec`, `time`, `nohup`, `nice`,
   `timeout`, `stdbuf`, `setsid`, `command`, `builtin` or `xargs` runs has a
-  line of its own. What comes from the command of `xargs`, also from its `sh -c` string, has the
-  line `xargs COMMAND` too.
+  line of its own. Each command that `xargs` runs, also one inside its
+  `sh -c` string, has a second line with `xargs ` before it.
 - A substitution stays in its word, as `$(…)`. A variable that the same text
   set from a substitution is replaced by it, so `p=$(pgrep x); kill $p` has
   the line `kill $(pgrep x)`.

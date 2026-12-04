@@ -13,9 +13,10 @@ import (
 )
 
 // Commands returns one line for each command that a shell runs for text, also
-// the commands inside a substitution, a subshell, a compound command, the
-// string of `sh -c`, `eval` or `trap`, and a heredoc, a here-string or the
-// output of echo, printf or a heredoc that a shell reads as its script.
+// the commands inside a substitution, a subshell, a compound command and the
+// string of `sh -c`, `eval` or `trap`, and the commands of a script that a
+// shell reads from its standard input: a heredoc, a here-string, or the
+// output of echo, printf or a heredoc through a pipe.
 //
 // A line is the words of one command, joined by one space, with the quotes
 // removed and the command word without its directory. Redirections,
@@ -72,7 +73,7 @@ func (r *reader) add(text string) {
 	r.lines = append(r.lines, line{text: text})
 }
 
-// since returns the commands from the line start on, without those of the
+// since returns the commands of r.lines[start:], without those of the
 // substitutions inside them, joined by "; ".
 func (r *reader) since(start int) string {
 	var own []string
