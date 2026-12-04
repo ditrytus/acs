@@ -3,17 +3,37 @@ package dashboard
 import (
 	"embed"
 	"encoding/json"
+	"io/fs"
 	"net/http"
+	"net/url"
 )
 
-// nextEmbed holds the files of the new page: its shell, its modules, their
-// vendored libraries and the icons. The server also keeps the old page until
-// the new page replaces it.
+// nextEmbed holds the files of the page: its shell, its modules, their
+// vendored libraries and the icons, all plain files with no build step (D23).
 //
 //go:embed next
 var nextEmbed embed.FS
 
 var nextFS = mustSub(nextEmbed, "next")
+
+func mustSub(f embed.FS, dir string) fs.FS {
+	sub, err := fs.Sub(f, dir)
+	if err != nil {
+		panic(err)
+	}
+	return sub
+}
+
+// handleRoot sends the browser from the root address to the page. A browser
+// keeps the fragment of a link such as /#task=ID across the redirect; a link
+// that names the task in its query (?select=ID) gets that fragment here.
+func handleRoot(w http.ResponseWriter, r *http.Request) {
+	target := "/next/"
+	if id := r.URL.Query().Get("select"); id != "" {
+		target += "#task=" + url.QueryEscape(id)
+	}
+	http.Redirect(w, r, target, http.StatusFound)
+}
 
 type webManifest struct {
 	ID              string         `json:"id"`
@@ -32,7 +52,7 @@ type manifestIcon struct {
 	Type  string `json:"type"`
 }
 
-// handleNextManifest serves the web app manifest of the new page. The server
+// handleNextManifest serves the web app manifest of the page. The server
 // makes it, because the installed app has the name of the project.
 func (s *Server) handleNextManifest(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/manifest+json")

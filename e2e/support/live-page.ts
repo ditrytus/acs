@@ -15,6 +15,15 @@ export class LivePage {
     protected readonly lastSequence: () => Promise<number>,
   ) {}
 
+  // markLoad leaves a value that only this load of the page holds.
+  async markLoad(): Promise<void> {
+    await this.page.evaluate(() => Object.assign(window, { loadMark: true }));
+  }
+
+  async expectNoReload(): Promise<void> {
+    expect(await this.page.evaluate(() => 'loadMark' in window)).toBe(true);
+  }
+
   protected async goTo(url: URL): Promise<void> {
     this.openedAt = await this.lastSequence();
     await this.page.goto(url.toString());

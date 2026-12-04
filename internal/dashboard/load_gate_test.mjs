@@ -1,9 +1,9 @@
 // load_gate_test.mjs checks [createLoadGate] and [drawnSequence]
-// (static/load_gate.js): the page runs one load at a time, and says no more
+// (next/load_gate.js): the page runs one load at a time, and says no more
 // than every answer of a load covers. See TestLoadGate, which shells out to
 // it.
 import assert from "node:assert/strict";
-import { createLoadGate, drawnSequence } from "./static/load_gate.js";
+import { createLoadGate, drawnSequence } from "./next/load_gate.js";
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 

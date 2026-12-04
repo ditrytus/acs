@@ -25,7 +25,7 @@ import {
 } from "./panel_resize.js";
 import { dashboardTitle } from "./tab_title.js";
 import { emojiPrefix } from "./emoji_prefix.js";
-import { createLoadGate, drawnSequence } from "./load_gate.js";
+import { createLoadGate, drawnSequence } from "../next/load_gate.js";
 import { applyDoneSelection, renderDoneList } from "./done_list.js";
 import { keepFocus, keyFocus } from "./focus_keeper.js";
 import { appendRejectControl, rejectKey } from "./assumption_actions.js";

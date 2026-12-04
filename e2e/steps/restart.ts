@@ -13,8 +13,7 @@ Given('the dashboard runs from its own copy of the binary, and is open', async (
   $test.setTimeout(2 * restartTimeout);
   const url = await world.project.startOwnDashboard();
   world.noted.set('dashboard url', url);
-  await world.dashboard.open(url);
-  await world.dependencyView.switchTo('workflows');
+  await world.next.open(url);
 });
 
 Given('the dashboard runs from its own copy of the binary, told not to restart', async ({ world }) => {
@@ -28,7 +27,7 @@ Given('the dashboard runs from its own copy of the binary, told not to restart',
 });
 
 When('that copy of the binary is replaced by another build', async ({ world }) => {
-  await world.dashboard.markLoad();
+  await world.next.markLoad();
   await world.project.replaceOwnBinary();
 });
 
@@ -40,10 +39,10 @@ Then('the dashboard runs as a new process from the new build', async ({ world })
 });
 
 Then('the page shows the board again without a reload by the human', async ({ world }) => {
-  await world.dashboard.expectLive(restartTimeout);
-  await world.dashboard.expectNoReload();
+  await world.next.expectLive(restartTimeout);
+  await world.next.expectNoReload();
   const id = await world.project.createTask('made after the restart');
-  await world.dashboard.expectTaskInStatusOf(id, 'draft', 'delivery', restartTimeout);
+  await world.next.expectRow(id, 'made after the restart');
 });
 
 // No event shows that a restart did not occur. Thus the step first waits longer

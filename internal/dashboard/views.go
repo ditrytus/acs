@@ -76,8 +76,7 @@ func newProjectSessionView(v board.SessionView) projectSessionView {
 // the process. Version is the running binary's own [version.Version];
 // AdoptedVersion is the project's own [board.State.AdoptedVersion], "" for
 // a project with no adoption record at all. Emoji is the project's own
-// [board.Config.Emoji], "" when it declares none — the page then draws no
-// emoji in the header, the tab title or the favicon.
+// [board.Config.Emoji], "" when it declares none.
 type projectView struct {
 	Name           string               `json:"name"`
 	Emoji          string               `json:"emoji,omitempty"`
