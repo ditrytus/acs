@@ -124,7 +124,7 @@ The column takes the statuses and the workflows from `GET /api/workflows`. It re
 
 #### The blocks of the labels
 
-Each label that a task which is not done carries has a block with the name of the label. A dropped task is done. The block of `initiative` has the name Initiative and is the first; the others follow by name. The label `emoji` has no block.
+A label has a block when a task that is not done carries it. The block has the name of the label. A dropped task is done. The block of `initiative` has the name Initiative and is the first; the others follow by name. The label `emoji` has no block.
 
 A saved view stores the filter of such a block under `label:NAME`, and that of Initiative under `initiative`.
 

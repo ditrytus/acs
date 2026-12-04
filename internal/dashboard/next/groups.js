@@ -88,8 +88,9 @@ function rowsOf(tasks, shown, { order, relationsAs }) {
 // each task, and { value, label, count, folded } for the header of each group.
 // view is what columnView returns for tasks. A group takes its place and its
 // label from the block of its property. It counts the tasks that the filters
-// keep, and has no header when they keep none. A hidden task is one that the
-// filters leave out or whose group is folded.
+// keep, and has no header when they keep none; its tasks keep their place,
+// hidden. A hidden task is one that the filters leave out or whose group is
+// folded. The block of the property lists the value of every task.
 export function listItems(tasks, { shown, values, blocks }, arrangement) {
   const { group, order, folded } = arrangement;
   const rows = rowsOf(tasks, shown, arrangement);
@@ -98,15 +99,8 @@ export function listItems(tasks, { shown, values, blocks }, arrangement) {
   if (!block) return rows(sorted);
 
   const groups = new Map(block.values.map(({ value, label }) => [value, { value, label, tasks: [] }]));
-  // A task whose value the block does not list, because other filters hide each
-  // task with it, goes after the groups, hidden.
-  const unlisted = [];
   // A task that the filters leave out stays in its group, so it keeps its place.
-  for (const task of sorted) {
-    const found = groups.get(values.get(task.id).get(group)[0]);
-    if (found) found.tasks.push(task);
-    else unlisted.push(task);
-  }
+  for (const task of sorted) groups.get(values.get(task.id).get(group)[0]).tasks.push(task);
   const items = [];
   for (const { value, label, tasks: members } of groups.values()) {
     const count = members.filter((task) => shown.has(task.id)).length;
@@ -114,6 +108,5 @@ export function listItems(tasks, { shown, values, blocks }, arrangement) {
     if (count) items.push({ value, label, count, folded: closed });
     for (const item of rows(members)) items.push(closed ? { ...item, hidden: true } : item);
   }
-  for (const task of unlisted) items.push({ task, hidden: true });
   return items;
 }

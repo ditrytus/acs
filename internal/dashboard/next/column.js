@@ -114,8 +114,9 @@ export function createColumn({ column, button, count, taskTypes, onChange, onRea
   });
   drawClosed();
 
-  // The workflows are those of the profile when they are read: stale says that
-  // they must be read again.
+  // readWorkflows reads the workflows at the first call, after profileChanged,
+  // after a failed read, and when a task has a status that the last read did
+  // not give.
   function readWorkflows(signal) {
     const unseen = statuses.filter((s) => !asked.has(s));
     if (!stale && !unseen.length) return Promise.resolve();

@@ -1,3 +1,4 @@
+import { expect } from '@playwright/test';
 import { Given, When, Then, createTaskIn } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
 
@@ -137,17 +138,27 @@ When('the human opens the {word} block', async ({ world }, block: string) => {
   await world.next.openBlock(block);
 });
 
-// The statuses of all the workflows of the fixture profile.
-const profileStatuses = [
-  'draft', 'new', 'in-development', 'review', 'parked', 'blocked', 'awaiting-decision', 'awaiting-task',
-  'done', 'dropped', 'rollout', 'in-review',
-];
+// profileWorkflows returns the statuses of each workflow of the project's
+// profile, by the name of the workflow, as `acs workflow` draws them.
+async function profileWorkflows(world: World): Promise<Map<string, string[]>> {
+  const { stdout } = await world.project.acs('workflow');
+  const workflows = new Map<string, string[]>();
+  for (const drawn of stdout.split('%% workflow ').slice(1)) {
+    const statuses = [...drawn.matchAll(/^\s+\w+ : (\S+) \(/gm)].map((m) => m[1]);
+    workflows.set(drawn.split('\n')[0], statuses);
+  }
+  return workflows;
+}
+
+const keptView = 'Kept only';
 
 Given('a project with a task {string} in new and no parked task', async ({ world }, title: string) => {
   await createTaskIn(world, title, 'new');
 });
 
-Given('a project whose profile has two workflows', async () => {});
+Given('a project whose profile has two workflows', async ({ world }) => {
+  expect((await profileWorkflows(world)).size).toBeGreaterThanOrEqual(2);
+});
 
 Given(
   'a task {string} in {word} with the label {word} set to {string}',
@@ -168,11 +179,13 @@ Given('a saved view that keeps the initiative {string} only', async ({ world }, 
   await createTaskIn(world, 'Kept', 'new', { labels: [`initiative=${initiative}`] });
   await createTaskIn(world, 'Other', 'new', { labels: ['initiative=beta'] });
   await createTaskIn(world, 'Plain', 'new');
-  await world.next.keepView({ id: 'kept', name: 'Kept only', filters: { initiative: [initiative] } });
+  await world.next.keepView({ id: 'kept', name: keptView, filters: { initiative: [initiative] } });
 });
 
 When('the human opens the view on the new dashboard', async ({ world }) => {
   await world.next.open(await world.dashboardUrl());
+  await world.next.waitForBoard();
+  await world.next.openView(keptView);
 });
 
 When('the human keeps only the status parked', async ({ world }) => {
@@ -192,7 +205,8 @@ Then('the {word} block lists {word} with the count {int}', async ({ world }, blo
 });
 
 Then('the Status block lists every status of both workflows', async ({ world }) => {
-  await world.next.expectValues('Status', profileStatuses);
+  const statuses = [...(await profileWorkflows(world)).values()].flat();
+  await world.next.expectValues('Status', [...new Set(statuses)]);
 });
 
 Then('the column has a block {string} with the values {string} and none', async ({ world }, name: string, value: string) => {
@@ -211,6 +225,14 @@ Then('the column has no block for the emoji', async ({ world }) => {
   await world.next.expectNoBlock('emoji');
 });
 
-Then('the list shows the tasks of the initiative {string} only', async ({ world }, _initiative: string) => {
-  await world.next.expectShownOnly([world.tasks.get('Kept')!], ['Other', 'Plain'].map((t) => world.tasks.get(t)!));
+Then('the list shows the tasks of the initiative {string} only', async ({ world }, initiative: string) => {
+  const ids = async (...where: string[]): Promise<string[]> => {
+    const { stdout } = await world.project.acs('list', '-o', 'json', ...where);
+    return (JSON.parse(stdout) as { id: string }[]).map((t) => t.id);
+  };
+  const kept = await ids('--label', `initiative=${initiative}`);
+  const others = (await ids()).filter((id) => !kept.includes(id));
+  expect(kept).not.toEqual([]);
+  expect(others).not.toEqual([]);
+  await world.next.expectShownOnly(kept, others);
 });
