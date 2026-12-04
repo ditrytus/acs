@@ -1,6 +1,7 @@
 import { test as base, createBdd } from 'playwright-bdd';
 import { DashboardPage, type Point } from './dashboard-page.ts';
 import { DependencyViewPage } from './dependency-view-page.ts';
+import { CheckQueue } from './check-queue.ts';
 import { keepDashboardEvidence } from './evidence.ts';
 import type { Scenario } from './features.ts';
 import { FilterPage } from './filter-page.ts';
@@ -53,7 +54,12 @@ export interface World {
   positions?: Map<string, Point>;
 }
 
-export const test = base.extend<{ world: World }>({
+export const test = base.extend<{ world: World; checkQueue: CheckQueue }>({
+  checkQueue: async ({}, use) => {
+    const queue = await CheckQueue.create();
+    await use(queue);
+    await queue.dispose();
+  },
   // A scenario tagged @clipboard reads and writes the clipboard of its browser
   // with no question to a human.
   permissions: async ({ $tags, permissions }, use) => {
