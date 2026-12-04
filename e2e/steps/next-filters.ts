@@ -136,3 +136,87 @@ Given('a browser that refuses its storage', async ({ world }) => {
 When('the human opens the {word} block', async ({ world }, block: string) => {
   await world.next.openBlock(block);
 });
+
+// The statuses of all the workflows of the fixture profile.
+const profileStatuses = [
+  'draft', 'new', 'in-development', 'review', 'parked', 'blocked', 'awaiting-decision', 'awaiting-task',
+  'done', 'dropped', 'rollout', 'in-review',
+];
+
+Given('a project with a task {string} in new and no parked task', async ({ world }, title: string) => {
+  await createTaskIn(world, title, 'new');
+});
+
+Given('the new dashboard is open with a task {string} in new', async ({ world }, title: string) => {
+  await createTaskIn(world, title, 'new');
+  await world.next.open(await world.dashboardUrl());
+  await world.next.waitForBoard();
+});
+
+Given('a project whose profile has two workflows', async () => {});
+
+Given(
+  'a task {string} in {word} with the label {word} set to {string}',
+  async ({ world }, title: string, status: string, label: string, value: string) => {
+    await createTaskIn(world, title, status, { labels: [`${label}=${value}`] });
+  },
+);
+
+Given('a task {string} in new with no label', async ({ world }, title: string) => {
+  await createTaskIn(world, title, 'new');
+});
+
+Given('a task {string} in new with an emoji label', async ({ world }, title: string) => {
+  await createTaskIn(world, title, 'new', { labels: ['emoji=🧪'] });
+});
+
+Given('a saved view that keeps the initiative {string} only', async ({ world }, initiative: string) => {
+  await createTaskIn(world, 'Kept', 'new', { labels: [`initiative=${initiative}`] });
+  await createTaskIn(world, 'Other', 'new', { labels: ['initiative=beta'] });
+  await createTaskIn(world, 'Plain', 'new');
+  await world.next.keepView({ id: 'kept', name: 'Kept only', filters: { initiative: [initiative] } });
+});
+
+When('the human opens the view on the new dashboard', async ({ world }) => {
+  await world.next.open(await world.dashboardUrl());
+});
+
+When('the human keeps only the status parked', async ({ world }) => {
+  await world.next.chooseOnly('Status', 'parked');
+});
+
+When('{string} moves to parked', async ({ world }, title: string) => {
+  await world.project.moveToStatus(world.tasks.get(title)!, 'parked', { force: true });
+});
+
+Then('the list is empty', async ({ world }) => {
+  await world.next.expectShownCount(0);
+});
+
+Then('the {word} block lists {word} with the count {int}', async ({ world }, block: string, value: string, count: number) => {
+  await world.next.expectCount(block, value, count);
+});
+
+Then('the Status block lists every status of both workflows', async ({ world }) => {
+  await world.next.expectValues('Status', profileStatuses);
+});
+
+Then('the column has a block {string} with the values {string} and none', async ({ world }, name: string, value: string) => {
+  await world.next.expectValues(name, [value, '—']);
+});
+
+Then('the column has no block {string}', async ({ world }, name: string) => {
+  await world.next.expectNoBlock(name);
+});
+
+Then('the block {string} lists {string} and {string}', async ({ world }, name: string, first: string, second: string) => {
+  await world.next.expectValues(name, [first, second, '—']);
+});
+
+Then('the column has no block for the emoji', async ({ world }) => {
+  await world.next.expectNoBlock('emoji');
+});
+
+Then('the list shows the tasks of the initiative {string} only', async ({ world }, _initiative: string) => {
+  await world.next.expectShownOnly([world.tasks.get('Kept')!], ['Other', 'Plain'].map((t) => world.tasks.get(t)!));
+});
