@@ -50,5 +50,6 @@ Feature: what the pre-push hook runs
 
   Scenario: a pattern that does not compile fails the check of the project
     Given a project whose profile adds a forbidden command with a pattern that does not compile
-    When the project is checked
-    Then the check fails and names the forbidden command
+    When the human runs acs check
+    Then it refuses
+    And the refusal names the forbidden command

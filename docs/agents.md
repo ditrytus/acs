@@ -489,12 +489,13 @@ The refusal appends `session.command-refused`, with the session, the name of
 the entry and the command (its first 2000 characters). The history reads
 "AGENT had a command refused on TASK (NAME): COMMAND".
 
-A shell that acs does not know as a session is not touched. In a harness run
+acs refuses nothing in a shell that is not a session of acs. In a harness run
 inside a session, the command is refused and nothing is recorded. A harness
 that cannot refuse a call lets it run, and `acs hooks install` says so.
 
 The dispatcher must give the standard output of the drop-in to the harness,
-and no other `PreToolUse` drop-in must write JSON for the same call.
+and no other `PreToolUse` drop-in may write to standard output for the same
+call.
 
 ### A turn with an error or an interrupt
 

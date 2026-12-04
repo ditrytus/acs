@@ -18,10 +18,9 @@ import (
 // returns as an error goes to the hook log instead, and runHook always
 // returns nil. A hook must never stop or slow the session that runs it.
 //
-// The one exception to printing nothing is [board.Hook]'s own output: a
-// watching session's Stop hook that gets refused writes bytes to its own
-// standard output so the harness reads them as its refusal, the one case
-// d14 carves out of "a hook prints nothing".
+// The one exception to printing nothing is [board.Hook]'s own output, which
+// the harness reads from standard output: for example the refusal of a stop
+// or of a shell command. It is written also when Hook returns an error.
 func runHook(dir string, args []string) error {
 	kindArg := ""
 	if len(args) > 0 {

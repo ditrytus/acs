@@ -99,7 +99,7 @@ func (t *taskTrace) spanBefore(e eventlog.Event) ([8]byte, bool) {
 		if t.interrupt != nil {
 			return t.interrupt.id, true
 		}
-	case board.TypeSessionEnded, board.TypeSessionStopped, board.TypeSessionPromptQueued, board.TypeSessionWaiting, board.TypeSessionCommandRefused:
+	case board.TypeSessionEnded, board.TypeSessionStopped, board.TypeSessionPromptQueued, board.TypeSessionWaiting:
 		var d struct {
 			SessionID string `json:"session_id"`
 		}
@@ -128,6 +128,12 @@ func (t *taskTrace) spanAfter(e eventlog.Event) [8]byte {
 		}
 	case board.TypeSessionStarted:
 		var d board.SessionStarted
+		_ = e.DecodeData(&d)
+		if s := t.openSession(e.Actor, d.SessionID); s != nil {
+			return s.innermost()
+		}
+	case board.TypeSessionCommandRefused:
+		var d board.SessionCommandRefused
 		_ = e.DecodeData(&d)
 		if s := t.openSession(e.Actor, d.SessionID); s != nil {
 			return s.innermost()

@@ -104,6 +104,22 @@ func TestRootForbiddenCommands(t *testing.T) {
 		`P=$(pgrep x); export P; kill $P`:                     "kill-searched",
 		`trap - EXIT`:                                         "",
 		"git commit -m \"$(cat <<'EOF'\nnever pkill\nEOF\n)\"": "",
+		`bash -o pipefail -c 'pkill x'`:                        "pkill",
+		`bash -euo pipefail -c 'pkill x'`:                      "pkill",
+		`bash +o histexpand -c 'pkill x'`:                      "pkill",
+		`bash -O extglob -c 'pkill x'`:                         "pkill",
+		`bash --rcfile /dev/null -c 'pkill x'`:                 "pkill",
+		`echo 'pkill x' | sh`:                                  "pkill",
+		`printf 'cd /\npkill x\n' | sudo bash`:                 "pkill",
+		"cat <<'EOF' | bash\npkill x\nEOF":                     "pkill",
+		"cat <<'EOF' | tee log | bash\npkill x\nEOF":           "pkill",
+		"bash -s -- arg <<'EOF'\npkill x\nEOF":                 "pkill",
+		"bash -o pipefail <<'EOF'\npkill x\nEOF":               "pkill",
+		`pgrep x | xargs -I{} sh -c 'kill {}'`:                 "kill-searched",
+		`pgrep x | xargs -I{} bash -c 'sleep 1; kill -9 {}'`:   "kill-searched",
+		`echo 'pkill x' | grep pkill`:                          "",
+		`echo 'pkill x' | bash script.sh`:                      "",
+		"cat <<'EOF' | bash -c 'cat'\npkill x\nEOF":            "",
 	} {
 		name, entry, ok := p.Forbidding(text)
 		if name != want || ok != (want != "") || (ok && entry.Message == "") {

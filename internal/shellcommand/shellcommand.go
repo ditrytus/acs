@@ -7,7 +7,6 @@ import (
 	"maps"
 	"path"
 	"regexp"
-	"slices"
 	"strings"
 
 	"mvdan.cc/sh/v3/syntax"
@@ -15,38 +14,75 @@ import (
 
 // Commands returns one line for each command that a shell runs for text, also
 // the commands inside a substitution, a subshell, a compound command, the
-// string of `sh -c`, `eval` or `trap`, and a heredoc that a shell reads.
+// string of `sh -c`, `eval` or `trap`, and a heredoc, a here-string or the
+// output of echo, printf or a heredoc that a shell reads as its script.
 //
 // A line is the words of one command, joined by one space, with the quotes
 // removed and the command word without its directory. Redirections,
-// assignments, comments and heredoc bodies are not part of a line. A
-// substitution stays in its word, as `$(…)` or `<(…)` around its own lines,
-// joined by "; ". A variable that the text set from a substitution is
-// replaced by that substitution.
+// assignments, comments and the other heredoc bodies are not part of a line. A
+// substitution stays in its word, as `$(…)` or `<(…)` around the lines of its
+// own commands, joined by "; ". A variable that the text set from a
+// substitution is replaced by that substitution.
 //
 // A command that runs a further command, such as sudo or xargs, gives one
-// line as written and one for the further command. xargs also gives "xargs "
-// and the further command, without the options of xargs.
+// line as written and one for the further command. Each line that comes from
+// the command of xargs is also given with "xargs " before it, without the
+// options of xargs.
 //
 // Text that is not valid in bash or in zsh is split at the shell's own
 // separators, quoted or not.
 func Commands(text string) []string {
-	r := &reader{vars: map[string]string{}}
+	r := &reader{vars: map[string]string{}, substitutions: map[syntax.Node]string{}}
 	r.read(text)
-	return r.lines
+	lines := make([]string, len(r.lines))
+	for i, l := range r.lines {
+		lines[i] = l.text
+	}
+	return lines
 }
 
-// maxDepth bounds how deep a reader follows a string that is itself a shell
-// command.
-const maxDepth = 8
+const (
+	// maxDepth bounds how deep a reader follows a string that is itself a
+	// shell command.
+	maxDepth = 8
+	// maxValue bounds the substitution that a variable stands for, so that
+	// assignments that repeat a variable cannot grow it without end.
+	maxValue = 1000
+)
+
+// A line is one command. nested marks a command of a substitution, which the
+// text of an outer substitution holds already, inside the word that has it.
+type line struct {
+	text   string
+	nested bool
+}
 
 type reader struct {
-	lines []string
+	lines []line
 	vars  map[string]string
-	depth int
+	// substitutions holds the text of each substitution that was read, so
+	// that each one is read once.
+	substitutions map[syntax.Node]string
+	depth         int
 }
 
 var separators = regexp.MustCompile("\\$\\(|[;&|\n()`]")
+
+func (r *reader) add(text string) {
+	r.lines = append(r.lines, line{text: text})
+}
+
+// since returns the commands from the line start on, without those of the
+// substitutions inside them, joined by "; ".
+func (r *reader) since(start int) string {
+	var own []string
+	for _, l := range r.lines[start:] {
+		if !l.nested {
+			own = append(own, l.text)
+		}
+	}
+	return strings.Join(own, "; ")
+}
 
 func (r *reader) read(text string) {
 	if r.depth >= maxDepth {
@@ -72,11 +108,7 @@ func (r *reader) walk(node syntax.Node) {
 		case *syntax.Stmt:
 			r.stmt(n)
 		case *syntax.CallExpr:
-			words := make([]string, len(n.Args))
-			for i, w := range n.Args {
-				words[i] = r.word(w)
-			}
-			r.command(words)
+			r.command(r.args(n))
 		case *syntax.Assign:
 			r.assign(n)
 		case *syntax.ForClause:
@@ -85,46 +117,100 @@ func (r *reader) walk(node syntax.Node) {
 			}
 		case *syntax.BinaryCmd:
 			if n.Op == syntax.Pipe || n.Op == syntax.PipeAll {
-				r.taintReads(n.Y, "$("+strings.Join(r.sub([]*syntax.Stmt{n.X}), "; ")+")")
+				r.pipe(n)
+				return false
 			}
+		case *syntax.CmdSubst:
+			r.substitution(n, "$(", n.Stmts)
+			return false
+		case *syntax.ProcSubst:
+			r.substitution(n, "<(", n.Stmts)
+			return false
 		}
 		return true
 	})
 }
 
-// stmt handles what the redirections of a statement feed into it: the body
-// of a heredoc that a shell runs, and the source of the variables of a read.
+// pipe reads both sides of a pipe, and what the left side gives the right one:
+// the source of the variables of a read, or the script of a shell.
+func (r *reader) pipe(b *syntax.BinaryCmd) {
+	start := len(r.lines)
+	r.walk(b.X)
+	r.taintReads(b.Y, "$("+r.since(start)+")")
+	if call, ok := b.Y.Cmd.(*syntax.CallExpr); ok && r.readsScript(call) {
+		for _, script := range r.written(b.X) {
+			r.read(script)
+		}
+	}
+	r.walk(b.Y)
+}
+
+// written returns the texts that stmt writes out and the command line holds:
+// the arguments of echo and printf, heredoc bodies and here-strings.
+func (r *reader) written(stmt *syntax.Stmt) []string {
+	var texts []string
+	syntax.Walk(stmt, func(n syntax.Node) bool {
+		switch n := n.(type) {
+		case *syntax.Stmt:
+			for _, redir := range n.Redirs {
+				if body := scriptWord(redir); body != nil {
+					texts = append(texts, r.word(body))
+				}
+			}
+		case *syntax.CallExpr:
+			words := r.args(n)
+			if len(words) == 0 || (path.Base(words[0]) != "echo" && path.Base(words[0]) != "printf") {
+				break
+			}
+			words = words[1:]
+			for len(words) > 0 && strings.HasPrefix(words[0], "-") {
+				words = words[1:]
+			}
+			texts = append(texts, strings.ReplaceAll(strings.Join(words, " "), `\n`, "\n"))
+		case *syntax.CmdSubst, *syntax.ProcSubst:
+			return false
+		}
+		return true
+	})
+	return texts
+}
+
+// scriptWord returns the heredoc body or the here-string of redir, or nil.
+func scriptWord(redir *syntax.Redirect) *syntax.Word {
+	switch redir.Op {
+	case syntax.Hdoc, syntax.DashHdoc:
+		return redir.Hdoc
+	case syntax.WordHdoc:
+		return redir.Word
+	}
+	return nil
+}
+
+// stmt handles what the redirections of a statement feed into it: the script
+// of a shell, and the source of the variables of a read.
 func (r *reader) stmt(s *syntax.Stmt) {
 	for _, redir := range s.Redirs {
-		var input *syntax.Word
-		switch redir.Op {
-		case syntax.Hdoc, syntax.DashHdoc:
-			input = redir.Hdoc
-		case syntax.WordHdoc, syntax.RdrIn:
-			input = redir.Word
+		if body := scriptWord(redir); body != nil {
+			text := r.word(body)
+			if call, ok := s.Cmd.(*syntax.CallExpr); ok && r.readsScript(call) {
+				r.read(text)
+			}
+			r.taintReads(s.Cmd, text)
+		} else if redir.Op == syntax.RdrIn {
+			r.taintReads(s.Cmd, r.word(redir.Word))
 		}
-		if input == nil {
-			continue
-		}
-		text := r.word(input)
-		if call, ok := s.Cmd.(*syntax.CallExpr); ok && redir.Op != syntax.RdrIn && r.readsScript(call) {
-			r.read(text)
-		}
-		r.taintReads(s.Cmd, text)
 	}
 }
 
 // readsScript reports whether call is a shell that takes its commands from
 // its standard input.
 func (r *reader) readsScript(call *syntax.CallExpr) bool {
-	words := make([]string, len(call.Args))
-	for i, w := range call.Args {
-		words[i] = r.word(w)
-	}
+	words := r.args(call)
 	for len(words) > 0 {
 		name := path.Base(words[0])
 		if shells[name] {
-			return !slices.ContainsFunc(words[1:], func(w string) bool { return !strings.HasPrefix(w, "-") })
+			_, _, stdin := shellInput(words[1:])
+			return stdin
 		}
 		words = unwrap(name, words[1:])
 	}
@@ -144,7 +230,7 @@ func (r *reader) taintReads(node syntax.Node, source string) {
 		}
 		for _, w := range call.Args[1:] {
 			if name := w.Lit(); name != "" && !strings.HasPrefix(name, "-") {
-				r.vars[name] = source
+				r.set(name, source)
 			}
 		}
 		return true
@@ -171,7 +257,7 @@ func (r *reader) assign(a *syntax.Assign) {
 
 func (r *reader) set(name, value string) {
 	if substituted(value) {
-		r.vars[name] = value
+		r.vars[name] = value[:min(len(value), maxValue)]
 	} else {
 		delete(r.vars, name)
 	}
@@ -179,6 +265,14 @@ func (r *reader) set(name, value string) {
 
 func substituted(s string) bool {
 	return strings.Contains(s, "$(") || strings.Contains(s, "<(")
+}
+
+func (r *reader) args(call *syntax.CallExpr) []string {
+	words := make([]string, len(call.Args))
+	for i, w := range call.Args {
+		words[i] = r.word(w)
+	}
+	return words
 }
 
 func (r *reader) words(words []*syntax.Word) string {
@@ -226,9 +320,9 @@ func (r *reader) parts(b *strings.Builder, parts []syntax.WordPart, quoted bool)
 				b.WriteString("$" + p.Param.Value)
 			}
 		case *syntax.CmdSubst:
-			b.WriteString("$(" + strings.Join(r.sub(p.Stmts), "; ") + ")")
+			b.WriteString(r.substitution(p, "$(", p.Stmts))
 		case *syntax.ProcSubst:
-			b.WriteString("<(" + strings.Join(r.sub(p.Stmts), "; ") + ")")
+			b.WriteString(r.substitution(p, "<(", p.Stmts))
 		case *syntax.ArithmExp:
 			b.WriteString("$((...))")
 		case *syntax.ExtGlob:
@@ -237,17 +331,25 @@ func (r *reader) parts(b *strings.Builder, parts []syntax.WordPart, quoted bool)
 	}
 }
 
-// sub returns the lines of stmts, apart from the lines of r.
-func (r *reader) sub(stmts []*syntax.Stmt) []string {
-	if r.depth >= maxDepth {
-		return nil
+// substitution reads the commands of node, once, and returns the text that
+// stands for it in a word. What its commands set stays inside it.
+func (r *reader) substitution(node syntax.Node, open string, stmts []*syntax.Stmt) string {
+	if text, ok := r.substitutions[node]; ok {
+		return text
 	}
-	inner := &reader{vars: map[string]string{}, depth: r.depth + 1}
-	maps.Copy(inner.vars, r.vars)
+	vars := r.vars
+	r.vars = maps.Clone(vars)
+	start := len(r.lines)
 	for _, s := range stmts {
-		inner.walk(s)
+		r.walk(s)
 	}
-	return inner.lines
+	r.vars = vars
+	text := open + r.since(start) + ")"
+	for i := start; i < len(r.lines); i++ {
+		r.lines[i].nested = true
+	}
+	r.substitutions[node] = text
+	return text
 }
 
 var shells = map[string]bool{"sh": true, "bash": true, "zsh": true, "dash": true, "ksh": true}
@@ -294,22 +396,26 @@ func unwrap(name string, args []string) []string {
 	return args
 }
 
-// command adds the lines of one command with the words, and returns the words
-// of the command that it runs in the end.
-func (r *reader) command(words []string) []string {
+// command adds the lines of one command with the words.
+func (r *reader) command(words []string) {
 	if len(words) == 0 {
-		return nil
+		return
 	}
 	name := path.Base(words[0])
 	words = append([]string{name}, words[1:]...)
-	r.lines = append(r.lines, oneLine(words))
+	r.add(oneLine(words))
 
 	if inner := unwrap(name, words[1:]); len(inner) > 0 {
-		final := r.command(inner)
+		start := len(r.lines)
+		r.command(inner)
 		if name == "xargs" {
-			r.lines = append(r.lines, "xargs "+oneLine(final))
+			for _, l := range r.lines[start:] {
+				if !l.nested && !strings.HasPrefix(l.text, "xargs ") {
+					r.add("xargs " + l.text)
+				}
+			}
 		}
-		return final
+		return
 	}
 	switch {
 	case name == "eval":
@@ -317,26 +423,46 @@ func (r *reader) command(words []string) []string {
 	case name == "trap" && len(words) > 2:
 		r.read(words[1])
 	case shells[name]:
-		if script, ok := commandString(words[1:]); ok {
+		if script, ok, _ := shellInput(words[1:]); ok {
 			r.read(script)
 		}
 	}
-	return words
 }
 
-// commandString returns the argument of the -c option of a shell.
-func commandString(args []string) (string, bool) {
-	command := false
-	for _, a := range args {
+// shellInput reads the arguments of a shell: command is the string of its -c
+// option, when ok, and stdin is true when it takes its script from its
+// standard input.
+func shellInput(args []string) (command string, ok, stdin bool) {
+	var c, s bool
+	i := 0
+options:
+	for ; i < len(args); i++ {
+		a := args[i]
 		switch {
+		case a == "--" || a == "-":
+			i++
+			break options
+		case a == "--rcfile" || a == "--init-file":
+			i++
 		case strings.HasPrefix(a, "--"):
-		case strings.HasPrefix(a, "-"):
-			command = command || strings.Contains(a, "c")
+		case len(a) > 1 && (a[0] == '-' || a[0] == '+'):
+			c = c || (a[0] == '-' && strings.Contains(a, "c"))
+			s = s || (a[0] == '-' && strings.Contains(a, "s"))
+			if last := a[len(a)-1]; last == 'o' || last == 'O' {
+				i++
+			}
 		default:
-			return a, command
+			break options
 		}
 	}
-	return "", false
+	operands := args[min(i, len(args)):]
+	if c {
+		if len(operands) == 0 {
+			return "", false, false
+		}
+		return operands[0], true, false
+	}
+	return "", false, s || len(operands) == 0
 }
 
 func oneLine(words []string) string {

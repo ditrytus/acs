@@ -1,3 +1,6 @@
+Never end processes by name or pattern (`pkill`, `killall`, `kill` with
+`pgrep`); end only a process that you started, by the id you recorded.
+
 ## When a status changes
 
 Three rules cover most of what happens on the board, keyed on who owns the
@@ -10,8 +13,3 @@ wait` says `found` with a wake error, wake that session yourself with a
 pointer. When you own it yourself, that is your move: the entry below
 names what you may do from here. The entries below name the owner of each
 status, so you look the rule up instead of guessing it.
-
-## Processes
-
-Never end processes by name or pattern (`pkill`, `killall`, `kill` with
-`pgrep`); end only a process that you started, by the id you recorded.

@@ -76,9 +76,11 @@ own `questions:` field decides which. Each harness supplies both
 variants of its own text, for each kind. See
 `internal/harness/claudecode/prompt_*.md` for Claude Code's own text.
 
-### 3. The three ownership rules
+### 3. The root rules
 
-One paragraph, from the root, for the coordinator only:
+For the coordinator only, from the root: the sentence that processes are ended
+only by the id the session recorded (each other agent type has it in part (1)),
+and one paragraph, the three ownership rules:
 
 - A status passes to a human: tell the human.
 - A status passes to an agent: the move's own action starts or wakes the

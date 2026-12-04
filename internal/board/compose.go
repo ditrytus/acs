@@ -15,7 +15,7 @@ import (
 // A Composed prompt is the full prose ACS builds for one role, from four
 // kinds of text, root to leaf: what the agent is
 // ([profile.Profile.AgentProse]), the harness section
-// ([harness.Harness.PromptSection]), the three ownership rules (the
+// ([harness.Harness.PromptSection]), the root rules (the
 // coordinator only, [profile.RootRules]), and one generated entry per
 // status the role's prompt covers ([profile.Profile.RoleStatuses],
 // [profile.Profile.StatusEntry]), each carrying its own (status, role)

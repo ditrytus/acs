@@ -20,7 +20,7 @@ import (
 
 // embeddedRootFS embeds the built-in root profile: root.yaml, the prose of
 // the coordinator and of the architect, the generic base prose for a task-scope and a
-// project-scope agent type, and the three ownership rules. See
+// project-scope agent type, and the root rules. See
 // [builtinRootLevel].
 //
 //go:embed root
@@ -160,11 +160,13 @@ func builtinRootLevel() (chainLevel, error) {
 	if err != nil {
 		return chainLevel{}, err
 	}
+	expandAliases(node)
 	return chainLevel{path: rootChainPath, node: node}, nil
 }
 
-// RootRules returns the three ownership rules paragraph: the root's own
-// prose for part (3) of a composed prompt, from [rootFS]'s rules.md. It
+// RootRules returns the root's rules: the sentence on ending processes and
+// the three ownership rules, the root's own prose for part (3) of a composed
+// prompt, from [rootFS]'s rules.md. It
 // applies only to the coordinator; see [Profile.AgentKind].
 func RootRules() (string, error) {
 	return ReadProse(resolveInDir(builtinDir, "rules.md"))

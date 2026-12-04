@@ -464,13 +464,9 @@ export class Project {
 
   // recordHook sends a hook event of a harness session of agent on a task,
   // as the harness does. pid is the harness process of the session.
-  private async recordHook(...hook: Parameters<Project['sendHook']>): Promise<void> {
-    await this.sendHook(...hook);
-  }
-
-  // sendHook runs one hook and returns what it prints, its answer to the
+  // recordHook runs one hook and returns what it prints, its answer to the
   // harness.
-  private async sendHook(kind: string, event: string, agent: string, task: string, pid: number, extra: object = {}, exported: Record<string, string> = {}): Promise<string> {
+  private async recordHook(kind: string, event: string, agent: string, task: string, pid: number, extra: object = {}, exported: Record<string, string> = {}): Promise<string> {
     const key = `${agent}-${task}`;
     const starts = kind === 'session-start' && !('source' in extra && extra.source === 'resume');
     this.rounds.set(key, (this.rounds.get(key) ?? 0) + (starts ? 1 : 0));
@@ -498,13 +494,13 @@ export class Project {
 
   // recordSessionStart sends the SessionStart hook of a session of agent on
   // a task, whose harness process is pid.
-  recordSessionStart(agent: string, task: string, pid: number, exported: Record<string, string> = {}): Promise<void> {
+  recordSessionStart(agent: string, task: string, pid: number, exported: Record<string, string> = {}): Promise<unknown> {
     return this.recordHook('session-start', 'SessionStart', agent, task, pid, { source: 'startup' }, exported);
   }
 
   // recordSessionResume sends the SessionStart hook of the latest session of
   // agent on a task, resumed under the same harness session id.
-  recordSessionResume(agent: string, task: string, pid = 0, exported: Record<string, string> = {}): Promise<void> {
+  recordSessionResume(agent: string, task: string, pid = 0, exported: Record<string, string> = {}): Promise<unknown> {
     return this.recordHook('session-start', 'SessionStart', agent, task, pid, { source: 'resume' }, exported);
   }
 
@@ -544,63 +540,63 @@ export class Project {
 
   // recordTurnStop sends the hook of the end of a turn of the session of
   // agent on a task.
-  recordTurnStop(agent: string, task: string): Promise<void> {
+  recordTurnStop(agent: string, task: string): Promise<unknown> {
     return this.recordHook('stop', 'Stop', agent, task, 0);
   }
 
   // recordTurnFailure sends the hook of a turn of the session of agent on a
   // task that an API error ends.
-  recordTurnFailure(agent: string, task: string): Promise<void> {
+  recordTurnFailure(agent: string, task: string): Promise<unknown> {
     return this.recordHook('stop-failure', 'StopFailure', agent, task, 0, { error: 'unknown', last_assistant_message: 'API Error: 400 refused' });
   }
 
   // recordWaiting sends the hook of a session of agent on a task that waits
   // for a human in its own window.
-  recordWaiting(agent: string, task: string): Promise<void> {
+  recordWaiting(agent: string, task: string): Promise<unknown> {
     return this.recordHook('waiting', 'Notification', agent, task, 0, { notification_type: 'permission_prompt', message: 'waiting' });
   }
 
   // recordPermissionRequest sends the hook of a session of agent on a task
   // that opens a dialog for the tool.
-  recordPermissionRequest(agent: string, task: string, tool: string): Promise<void> {
+  recordPermissionRequest(agent: string, task: string, tool: string): Promise<unknown> {
     return this.recordHook('permission-request', 'PermissionRequest', agent, task, 0, { tool_name: tool });
   }
 
   // recordToolUse sends the hook of a tool call of the session of agent on a
   // task, with the variables that exported adds to the environment of the
   // hook.
-  recordToolUse(agent: string, task: string, tool: string, exported: Record<string, string> = {}, toolUseId?: string): Promise<void> {
+  recordToolUse(agent: string, task: string, tool: string, exported: Record<string, string> = {}, toolUseId?: string): Promise<unknown> {
     return this.recordHook('tool-use', 'PostToolUse', agent, task, 0, { tool_name: tool, tool_use_id: toolUseId }, exported);
   }
 
   // recordToolStart sends the hook of a tool call that the session of agent on
   // a task starts.
-  recordToolStart(agent: string, task: string, tool: string, exported: Record<string, string> = {}, toolUseId?: string): Promise<void> {
+  recordToolStart(agent: string, task: string, tool: string, exported: Record<string, string> = {}, toolUseId?: string): Promise<unknown> {
     return this.recordHook('tool-start', 'PreToolUse', agent, task, 0, { tool_name: tool, tool_use_id: toolUseId }, exported);
   }
 
   // refusalOfShellCommand sends the hook of a shell command that the session
   // of agent on a task is about to run, and returns what the hook answers.
   refusalOfShellCommand(agent: string, task: string, command: string): Promise<string> {
-    return this.sendHook('tool-start', 'PreToolUse', agent, task, 0, { tool_name: 'Bash', tool_input: { command } });
+    return this.recordHook('tool-start', 'PreToolUse', agent, task, 0, { tool_name: 'Bash', tool_input: { command } });
   }
 
   // recordToolFailure sends the hook of a tool call of the session of agent on
   // a task that ends with an error.
-  recordToolFailure(agent: string, task: string, tool: string): Promise<void> {
+  recordToolFailure(agent: string, task: string, tool: string): Promise<unknown> {
     return this.recordHook('tool-failure', 'PostToolUseFailure', agent, task, 0, { tool_name: tool });
   }
 
   // recordSessionEnd sends the hook of the end of the session of agent on a
   // task, for the reason.
-  recordSessionEnd(agent: string, task: string, reason: string): Promise<void> {
+  recordSessionEnd(agent: string, task: string, reason: string): Promise<unknown> {
     return this.recordHook('session-end', 'SessionEnd', agent, task, 0, { reason });
   }
 
   // recordTurnStart sends the hook of a turn that the session of agent on a
   // task starts with the text prompt. exported adds to the environment of the
   // hook, and turn is the harness's ID of the turn that the prompt belongs to.
-  recordTurnStart(agent: string, task: string, prompt: string, exported: Record<string, string> = {}, turn?: string): Promise<void> {
+  recordTurnStart(agent: string, task: string, prompt: string, exported: Record<string, string> = {}, turn?: string): Promise<unknown> {
     return this.recordHook('turn-start', 'UserPromptSubmit', agent, task, 0, { prompt, prompt_id: turn }, exported);
   }
 
@@ -685,7 +681,7 @@ export class Project {
   // resume it under the same harness session id. The hooks of the session get
   // the variables of clock.
   async resumeByAcs(agent: string, task: string, start: () => Promise<unknown>, again = start, clock: Record<string, string> = {}): Promise<void> {
-    const run = async (command: () => Promise<unknown>, hook: (pid: number) => Promise<void>): Promise<number> => {
+    const run = async (command: () => Promise<unknown>, hook: (pid: number) => Promise<unknown>): Promise<number> => {
       const pid = this.runProcess();
       const after = await this.lastSequence();
       let finished = false;
@@ -702,7 +698,7 @@ export class Project {
 
   // onSpawn runs hook once the board records a spawn with a sequence number
   // greater than after, unless finished says that no spawn comes.
-  private async onSpawn(after: number, finished: () => boolean, hook: () => Promise<void>): Promise<void> {
+  private async onSpawn(after: number, finished: () => boolean, hook: () => Promise<unknown>): Promise<void> {
     for (;;) {
       const done = finished();
       if ((await this.events()).some((e) => Number(e.sequence) > after && e.type.endsWith('.session.spawned'))) {

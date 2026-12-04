@@ -1,5 +1,6 @@
 import { expect } from '@playwright/test';
 import { Given, When, Then } from '../support/fixtures.ts';
+import { checkOutcome } from './check.ts';
 
 Given('a session of {string}', async ({ world }, title: string) => {
   const id = await world.project.createTask(title);
@@ -36,13 +37,6 @@ Given('a project whose profile adds a forbidden command with a pattern that does
   await world.project.addToProfile(`forbidden_commands:\n  broken: {pattern: '(', message: 'no'}\n`);
 });
 
-When('the project is checked', async ({ world }) => {
-  const { code, stdout, stderr } = await world.project.acsOutcome('check');
-  world.noted.set('check code', String(code));
-  world.noted.set('check output', stdout + stderr);
-});
-
-Then('the check fails and names the forbidden command', async ({ world }) => {
-  expect(world.noted.get('check code')).not.toBe('0');
-  expect(world.noted.get('check output')).toContain('forbidden command broken');
+Then('the refusal names the forbidden command', async ({ world }) => {
+  expect(checkOutcome(world).stdout + checkOutcome(world).stderr).toContain('forbidden command broken');
 });

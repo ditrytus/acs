@@ -223,11 +223,15 @@ shell does, and matches each command on its own, as one line:
   quotes removed and the command word without its directory. So `^pkill( |$)`
   matches `/usr/bin/pkill -f x`, and does not match `grep pkill notes.md`.
 - A quoted argument, a comment and the body of a heredoc are not commands.
-  A substitution inside one is, and so is the text of `sh -c`, `eval`,
-  `trap`, or a heredoc that a shell reads.
+  A substitution inside one is, and so is the string of `sh -c`, `eval` or
+  `trap`.
+- A shell that reads its script from its standard input runs what the command
+  line gives it there: a heredoc, a here-string, or the output of `echo`,
+  `printf` or a heredoc through a pipe.
 - A command that `sudo`, `doas`, `env`, `exec`, `time`, `nohup`, `nice`,
   `timeout`, `stdbuf`, `setsid`, `command`, `builtin` or `xargs` runs has a
-  line of its own. With `xargs` there is also the line `xargs COMMAND`.
+  line of its own. What comes from the command of `xargs`, also from its `sh -c` string, has the
+  line `xargs COMMAND` too.
 - A substitution stays in its word, as `$(…)`. A variable that the same text
   set from a substitution is replaced by it, so `p=$(pgrep x); kill $p` has
   the line `kill $(pgrep x)`.
@@ -235,7 +239,8 @@ shell does, and matches each command on its own, as one line:
   parentheses, backticks and line ends, also inside quotes.
 
 The limit: acs reads the text of the command. It does not see a command inside
-a script file that the shell runs.
+a script file that the shell runs, or in a script that comes from a variable,
+a substitution or another program.
 
 ## Resources
 

@@ -119,6 +119,21 @@ func unmarshalRoot(data []byte) (*yaml.Node, error) {
 	return mappingValue(&doc, ""), nil
 }
 
+// expandAliases replaces each alias under n with a copy of what it names, in
+// place, so that a later level that removes or changes the entry with the
+// anchor leaves no alias without it. It is for the built-in root only: an
+// anchor that holds itself would not end.
+func expandAliases(n *yaml.Node) {
+	for i, c := range n.Content {
+		if c.Kind == yaml.AliasNode {
+			c = cloneNode(c.Alias)
+			c.Anchor = ""
+			n.Content[i] = c
+		}
+		expandAliases(c)
+	}
+}
+
 // normalizeNulls sets the literal value "null" on every null scalar in the
 // tree rooted at n, in place. [yaml.Node.Decode]'s resolver accepts "", "~"
 // and "null" alike as null on the way in, but [yaml.Marshal] does not
