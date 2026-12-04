@@ -3,6 +3,7 @@ package dashboard
 import (
 	"cmp"
 	"encoding/json"
+	"html"
 	"regexp"
 	"slices"
 	"sort"
@@ -454,7 +455,8 @@ func summaryHTML(summary, block string, l linker) (lineHTML, blockHTML string) {
 		return summaryLine(summary, l), ""
 	}
 	blockHTML = renderMarkdown(block, l)
-	if blockHTML == "<p>"+linkify(strings.TrimSpace(block), l)+"</p>\n" {
+	// The two renderers escape quotes in different forms.
+	if html.UnescapeString(blockHTML) == html.UnescapeString("<p>"+linkify(strings.TrimSpace(block), l)+"</p>\n") {
 		return summaryLine(summary, l), ""
 	}
 	return summaryLine(board.Lead(summary, block), l), blockHTML

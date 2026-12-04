@@ -345,7 +345,7 @@ func TestRenderMarkdownOfAgentNotes(t *testing.T) {
 	for _, want := range []string{
 		"<p><strong>Options:</strong><br>\nfirst line<br>\nsecond line</p>",
 		"<ul>", "<ol>",
-		"<blockquote><p>quoted</p>\n</blockquote>",
+		"<blockquote>\n<p>quoted</p>\n</blockquote>",
 		"<pre><code>acs move X &lt;y&gt;</code></pre>",
 	} {
 		if !strings.Contains(got, want) {
@@ -365,5 +365,103 @@ func TestRenderMarkdownEscapesRawHTMLInANote(t *testing.T) {
 	got := renderMarkdown("<script>alert(1)</script>\n> <img src=x onerror=y>", linker{})
 	if strings.Contains(got, "<script") || strings.Contains(got, "<img") {
 		t.Errorf("renderMarkdown = %q, raw HTML passed through", got)
+	}
+}
+
+func TestRenderMarkdownOfGitHubForms(t *testing.T) {
+	const blank = `target="_blank" rel="noopener noreferrer"`
+	cases := []struct{ name, src, want string }{
+		{
+			"table", "| a | b |\n| --- | --- |\n| 1 | 2 |",
+			"<table>\n<thead>\n<tr>\n<th>a</th>\n<th>b</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td>1</td>\n<td>2</td>\n</tr>\n</tbody>\n</table>\n",
+		},
+		{"nested list", "- a\n  - b", "<ul>\n<li>a\n<ul>\n<li>b</li>\n</ul>\n</li>\n</ul>\n"},
+		{
+			"task list", "- [x] a\n- [ ] b",
+			"<ul>\n<li><input checked=\"\" disabled=\"\" type=\"checkbox\"> a</li>\n<li><input disabled=\"\" type=\"checkbox\"> b</li>\n</ul>\n",
+		},
+		{"strikethrough", "~~gone~~", "<p><del>gone</del></p>\n"},
+		{"one tilde is text", "'~' or '~/'", "<p>'~' or '~/'</p>\n"},
+		{"a list that does not start at one", "3. c", "<ol start=\"3\">\n<li>c</li>\n</ol>\n"},
+		{
+			"a URL of a host with no domain", "at http://localhost:8080/x.",
+			`<p>at <a href="http://localhost:8080/x" ` + blank + `>http://localhost:8080/x</a>.</p>` + "\n",
+		},
+		{
+			"a mail link", "[write](mailto:a@example.com)",
+			`<p><a href="mailto:a@example.com" ` + blank + `>write</a></p>` + "\n",
+		},
+		{"a link to a script", "[x](javascript:alert(1))", "<p>[x](javascript:alert(1))</p>\n"},
+		{"a link to a script behind an entity", "[x](javascript&colon;alert(1))", "<p>[x](javascript&amp;colon;alert(1))</p>\n"},
+		{"a relative link", `[page](../a.md "T")`, "<p>[page](../a.md &quot;T&quot;)</p>\n"},
+		{"an autolink of another scheme", "<data:text/html,x>", "<p>&lt;data:text/html,x&gt;</p>\n"},
+		{
+			"an image is a link", "![shot](https://example.com/a.png)",
+			`<p><a href="https://example.com/a.png" ` + blank + `>shot</a></p>` + "\n",
+		},
+		{
+			"an image in a link", "[![shot](https://example.com/a.png)](https://example.com)",
+			`<p><a href="https://example.com" ` + blank + `>shot</a></p>` + "\n",
+		},
+		{"an image of data", "![x](data:image/png;base64,AA)", "<p>[x](data:image/png;base64,AA)</p>\n"},
+		{"a line like a link definition stays", "[note]: failed", "<p>[note]: failed</p>\n"},
+		{"a code block with a language", "```sh\nls\n\n```", "<pre><code>ls\n</code></pre>\n"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := renderMarkdown(c.src, linker{}); got != c.want {
+				t.Errorf("renderMarkdown(%q) = %q, want %q", c.src, got, c.want)
+			}
+		})
+	}
+}
+
+func TestRenderMarkdownLinksTaskIDs(t *testing.T) {
+	l := linker{prefix: "E", taskEmoji: func(id string) (string, bool) { return "🐶", id == "E-1" || id == "E-2" }}
+	cases := []struct {
+		src   string
+		links int
+	}{
+		{"E-2", 1},
+		{"see (E-2) now", 1},
+		{"E-1/E-2.", 2},
+		{"**E-2** and ~~E-1~~", 2},
+		{"_E-2_ and x**E-1**", 2},
+		{"- [ ] E-2\n\n| E-1 |\n| --- |\n| E-2 |", 3},
+		{"`E-2`", 0},
+		{"```\nE-2\n```", 0},
+		{"[see E-2](https://example.com)", 0},
+		{"https://example.com/E-2", 0},
+		{"/tmp/E-2 and E-2_old and x_E-2 and E-2.md and ~E-2", 0},
+		{"E-2*x*", 1},
+	}
+	for _, c := range cases {
+		got := renderMarkdown(c.src, l)
+		if n := strings.Count(got, `class="task-link"`); n != c.links {
+			t.Errorf("renderMarkdown(%q) = %q: %d task links, want %d", c.src, got, n, c.links)
+		}
+	}
+}
+
+func TestRenderInlineKeepsTheStartOfALine(t *testing.T) {
+	cases := []struct{ src, want string }{
+		{"1. ship **it**?", "1. ship <strong>it</strong>?"},
+		{"- or not", "- or not"},
+		{"| a |", "| a |"},
+		{"<b>", "&lt;b&gt;"},
+		{"", ""},
+	}
+	for _, c := range cases {
+		if got := renderInline(c.src, linker{}); got != c.want {
+			t.Errorf("renderInline(%q) = %q, want %q", c.src, got, c.want)
+		}
+	}
+}
+
+func TestSummaryHTMLKeepsAPlainBlockWithQuotesInTheLine(t *testing.T) {
+	const block = `it's "done", see https://example.com`
+	line, blockHTML := summaryHTML("noted: "+block, block, linker{})
+	if blockHTML != "" || !strings.HasPrefix(line, "noted: ") {
+		t.Errorf("summaryHTML = %q, %q; want the whole summary in the line and no block", line, blockHTML)
 	}
 }

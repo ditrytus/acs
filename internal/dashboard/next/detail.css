@@ -71,12 +71,23 @@ body.detail-open .d-resize { display: block; }
   .md { font-size: 13px; line-height: 1.5; color: var(--ink); overflow-wrap: anywhere; }
   .md p, .md ul, .md ol { margin: 6px 0; }
   .md ul, .md ol { padding-left: 20px; list-style: revert; }
-  .md h1, .md h2, .md h3, .md h4, .d-body .md h3 { margin: 12px 0 4px; color: var(--ink); font-size: 13px; font-weight: 650; letter-spacing: 0; text-transform: none; }
+  .md h1, .md h2, .md h3, .md h4, .md h5, .md h6, .d-body .md h3 { margin: 12px 0 4px; color: var(--ink); font-size: 13px; font-weight: 650; letter-spacing: 0; text-transform: none; }
   .md code { padding: 1px 4px; border-radius: 4px; background: var(--sunken); font: 12px var(--mono); }
   .md pre { overflow-x: auto; padding: 8px 10px; border-radius: 6px; background: var(--sunken); font: 12px/1.45 var(--mono); }
   .md pre code { padding: 0; background: none; }
   .md blockquote { margin: 6px 0; padding-left: 10px; border-left: 3px solid var(--line2); color: var(--ink2); }
   .md a, .task-link { color: var(--active); }
+  .md li > ul, .md li > ol { margin: 0; }
+  .md li > input[type="checkbox"], .md li > p > input[type="checkbox"] { margin: 0 4px 0 0; vertical-align: -2px; }
+  .md ul > li:has(> input[type="checkbox"]), .md ul > li:has(> p:first-child > input[type="checkbox"]) { list-style: none; }
+  .md del { color: var(--muted); }
+  .md hr { margin: 10px 0; border: 0; border-top: 1px solid var(--line2); }
+  /* A table is as wide as its cells need, and one wider than its place scrolls inside its own box. */
+  .md table { display: block; width: max-content; max-width: 100%; overflow-x: auto; margin: 6px 0; border-collapse: collapse; overflow-wrap: normal; }
+  .md th, .md td { padding: 3px 8px; border: 1px solid var(--line2); text-align: left; vertical-align: top; }
+  .md th[align="center"], .md td[align="center"] { text-align: center; }
+  .md th[align="right"], .md td[align="right"] { text-align: right; }
+  .md th { background: var(--sunken); font-weight: 650; }
 
   .facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 3px 12px; margin: 0; font-size: 12.5px; }
   .facts dt { color: var(--muted); }

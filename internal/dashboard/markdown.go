@@ -8,134 +8,23 @@ import (
 	"github.com/ditrytus/acs/internal/board"
 )
 
-// renderMarkdown renders src as safe HTML: a deliberately small subset of
-// Markdown — paragraphs, headings (# through ######), fenced code blocks,
-// bulleted and numbered lists, block quotes, and the inline spans `code`, **bold**,
-// *italic*, a bare http(s) URL, a markdown [text](url) link and a task ID
-// of l's own project (see [linkify]) — enough for a task's own body and
-// notes. Every byte of src reaches the page only after [html.EscapeString];
-// renderMarkdown never writes a byte of src itself into the output, only
-// literal tags of its own — its own generated anchors included — so raw
-// HTML in a body — a <script> tag, an event handler attribute, a bare
-// "javascript:" — never renders as anything but escaped text. This is the
-// task tab's only source of "no HTML passed through" (ACS-74, ACS-106).
+// renderMarkdown renders src as safe HTML: CommonMark with GitHub's tables,
+// strikethrough (two tildes), task lists and autolinks, parsed by goldmark, where a single
+// line break stays a line break. Raw HTML in src is not parsed, so it reaches
+// the page as escaped text. An http, https or mailto link opens in a new tab; a
+// link with another target stays as written; an image is a link to its file,
+// so that no text makes the page load anything. A task ID of l's own project is
+// a link to the task (see [matchTaskID]), except in code and in a link. A code
+// block has no final newline, so its copy button copies none.
 func renderMarkdown(src string, l linker) string {
-	lines := strings.Split(strings.ReplaceAll(src, "\r\n", "\n"), "\n")
-	var b strings.Builder
-	i := 0
-	for i < len(lines) {
-		trimmed := strings.TrimSpace(lines[i])
-		switch {
-		case trimmed == "":
-			i++
-		case strings.HasPrefix(trimmed, "```"):
-			i++
-			start := i
-			for i < len(lines) && !strings.HasPrefix(strings.TrimSpace(lines[i]), "```") {
-				i++
-			}
-			b.WriteString("<pre><code>")
-			b.WriteString(html.EscapeString(strings.Join(lines[start:i], "\n")))
-			b.WriteString("</code></pre>\n")
-			if i < len(lines) {
-				i++ // consume the closing fence
-			}
-		case strings.HasPrefix(trimmed, ">"):
-			var quote []string
-			for i < len(lines) {
-				t := strings.TrimSpace(lines[i])
-				if !strings.HasPrefix(t, ">") {
-					break
-				}
-				quote = append(quote, strings.TrimSpace(strings.TrimPrefix(t, ">")))
-				i++
-			}
-			fmt.Fprintf(&b, "<blockquote>%s</blockquote>\n", renderMarkdown(strings.Join(quote, "\n"), l))
-		case headingLevel(trimmed) > 0:
-			level := headingLevel(trimmed)
-			text := strings.TrimSpace(trimmed[level:])
-			fmt.Fprintf(&b, "<h%d>%s</h%d>\n", level, renderInline(text, l), level)
-			i++
-		case isListItem(trimmed):
-			ordered := isOrderedItem(trimmed)
-			tag := "ul"
-			if ordered {
-				tag = "ol"
-			}
-			fmt.Fprintf(&b, "<%s>\n", tag)
-			for i < len(lines) {
-				t := strings.TrimSpace(lines[i])
-				if !isListItem(t) || isOrderedItem(t) != ordered {
-					break
-				}
-				fmt.Fprintf(&b, "<li>%s</li>\n", renderInline(itemText(t), l))
-				i++
-			}
-			fmt.Fprintf(&b, "</%s>\n", tag)
-		default:
-			var para []string
-			for i < len(lines) {
-				t := strings.TrimSpace(lines[i])
-				if t == "" || strings.HasPrefix(t, "```") || strings.HasPrefix(t, ">") || headingLevel(t) > 0 || isListItem(t) {
-					break
-				}
-				para = append(para, renderInline(t, l))
-				i++
-			}
-			fmt.Fprintf(&b, "<p>%s</p>\n", strings.Join(para, "<br>\n"))
-		}
-	}
-	return b.String()
+	return convertMarkdown(blockMarkdown, src, l)
 }
 
-// renderInline renders one line's worth of inline Markdown — `code`,
-// **bold** and *italic*, recursively inside bold and italic — and, in every
-// other run of text, whatever [linkify] finds in it: a bare URL, a markdown
-// link or a task ID (ACS-106). A code span is never linkified: its content
-// reaches the page only through [html.EscapeString], literally. An
-// unmatched `, * or ** degrades to its own literal, escaped character
-// rather than eating the rest of the line.
+// renderInline is [renderMarkdown] for a field of one line: it renders inline
+// spans only, so that a line which starts like a list or a heading stays text,
+// with no paragraph around the result.
 func renderInline(s string, l linker) string {
-	var b strings.Builder
-	for len(s) > 0 {
-		switch {
-		case strings.HasPrefix(s, "`"):
-			if end := strings.Index(s[1:], "`"); end >= 0 {
-				b.WriteString("<code>")
-				b.WriteString(html.EscapeString(s[1 : 1+end]))
-				b.WriteString("</code>")
-				s = s[1+end+1:]
-				continue
-			}
-		case strings.HasPrefix(s, "**"):
-			if end := strings.Index(s[2:], "**"); end >= 0 {
-				b.WriteString("<strong>")
-				b.WriteString(renderInline(s[2:2+end], l))
-				b.WriteString("</strong>")
-				s = s[2+end+2:]
-				continue
-			}
-		case strings.HasPrefix(s, "*"):
-			if end := strings.Index(s[1:], "*"); end >= 0 {
-				b.WriteString("<em>")
-				b.WriteString(renderInline(s[1:1+end], l))
-				b.WriteString("</em>")
-				s = s[1+end+1:]
-				continue
-			}
-		}
-		i := strings.IndexAny(s, "`*")
-		if i < 0 {
-			b.WriteString(linkify(s, l))
-			return b.String()
-		}
-		if i == 0 {
-			i = 1 // no matching close: this special char is its own literal text
-		}
-		b.WriteString(linkify(s[:i], l))
-		s = s[i:]
-	}
-	return b.String()
+	return strings.TrimSuffix(strings.TrimPrefix(convertMarkdown(inlineMarkdown, s, l), "<p>"), "</p>\n")
 }
 
 // headingLevel returns the ATX heading level of trimmed (1 to 6 "#"
@@ -149,42 +38,6 @@ func headingLevel(trimmed string) int {
 		return 0
 	}
 	return n
-}
-
-// isListItem reports whether trimmed opens a bulleted or numbered list
-// item.
-func isListItem(trimmed string) bool {
-	return isBulletItem(trimmed) || isOrderedItem(trimmed)
-}
-
-// isBulletItem reports whether trimmed opens a "- " or "* " list item.
-func isBulletItem(trimmed string) bool {
-	return strings.HasPrefix(trimmed, "- ") || strings.HasPrefix(trimmed, "* ")
-}
-
-// isOrderedItem reports whether trimmed opens a "1. " or "1) " list item.
-func isOrderedItem(trimmed string) bool {
-	i := 0
-	for i < len(trimmed) && trimmed[i] >= '0' && trimmed[i] <= '9' {
-		i++
-	}
-	if i == 0 || i+1 >= len(trimmed) {
-		return false
-	}
-	return (trimmed[i] == '.' || trimmed[i] == ')') && trimmed[i+1] == ' '
-}
-
-// itemText returns the text of list item line trimmed, past its bullet or
-// number marker.
-func itemText(trimmed string) string {
-	if isBulletItem(trimmed) {
-		return strings.TrimSpace(trimmed[2:])
-	}
-	i := 0
-	for trimmed[i] >= '0' && trimmed[i] <= '9' {
-		i++
-	}
-	return strings.TrimSpace(trimmed[i+2:])
 }
 
 // humanHeaderAndRest splits body into its leading "For the human" part and the
@@ -291,8 +144,7 @@ func newLinker(p *board.Project, st *board.State) linker {
 // reports true for. Both kinds of link open in a new tab
 // (target="_blank" rel="noopener noreferrer"); a task ID instead becomes an
 // in-page #task=ID link, for the page's own click-to-select handling. This
-// is the one function behind every _html field the API adds beside its own
-// plain text (D23, ACS-106).
+// renders the _html fields of a text that is not markdown.
 func linkify(src string, l linker) string {
 	var b strings.Builder
 	boundary := true // true at the start of src, and right after any link
