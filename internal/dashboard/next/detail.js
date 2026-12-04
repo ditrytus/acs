@@ -47,6 +47,7 @@ function Head({ task, now, lost, close }) {
     <div class="d-line">
       <span class="emo">${task.emoji}</span>
       <span class="task-id">${task.id}</span>
+      <span class="quiet d-type" title=${`type ${task.type}, workflow ${task.workflow}`}>${task.type}</span>
       <span class="pill ${rowView(task, now).pill}">${task.status}</span>
       <span class="quiet d-since" title="How long the task has had this status">for <span class="age">${formatAge(now - Date.parse(task.since))}</span></span>
       <button type="button" class="xbtn" title="Close (esc)" aria-label="Close" onClick=${close}>✕</button>
