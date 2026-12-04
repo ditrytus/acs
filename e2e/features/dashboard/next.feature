@@ -150,3 +150,24 @@ Feature: the new dashboard page, beside the old one
     Given a task "First" whose developer session's process is gone
     When the human opens the new dashboard
     Then the row of "First" marks its session as gone
+
+  Scenario: a row with no note shows no empty box
+    Given a project with a task "First" that has no note
+    When the human opens the new page
+    Then the row of "First" shows nothing where its note would be
+
+  Scenario: the note of a row has no frame
+    Given a project with a task "First" whose last note is "ready for you"
+    When the human opens the new page
+    Then the row of "First" shows "ready for you" with no frame around it
+
+  Scenario: a note in the detail keeps its frame
+    Given a project with a task "First" whose last note is "ready for you"
+    When the human opens the detail of "First" on its Notes tab
+    Then the note "ready for you" has a frame
+
+  Scenario: the styles of the detail do not reach the list or the filters
+    Given a project with a task "First" whose last note is "ready for you"
+    And a task "Second" whose developer session waits in its window
+    When the human opens the detail of "First" on its Notes tab
+    Then no rule of the detail's stylesheets applies to a row or to the filter column

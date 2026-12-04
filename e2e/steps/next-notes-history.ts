@@ -7,7 +7,7 @@ const LAST_LINE = `line ${LONG_NOTE_LINES}`;
 
 const write = (world: World, id: string, text: string) => world.project.acsAsWithInput('developer', id, text, 'note', id, '--file', '-');
 
-async function openDetail(world: World, title: string, tab?: string): Promise<void> {
+export async function openDetail(world: World, title: string, tab?: string): Promise<void> {
   await world.next.open(await world.dashboardUrl());
   await world.nextDetail.open(idOf(world, title));
   if (tab) await world.notesHistory.openTab(tab);

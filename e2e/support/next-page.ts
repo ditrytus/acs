@@ -398,8 +398,77 @@ export class NextPage extends LivePage {
     await expect(this.row(taskId).locator('.owner')).toHaveText(owner);
   }
 
+  private noteCell(taskId: string): Locator {
+    return this.row(taskId).locator('[data-cell="note"]');
+  }
+
   async expectNote(title: string, taskId: string, note: string): Promise<void> {
-    await expect(this.row(taskId).locator('.note'), `the note of ${title}`).toHaveText(note);
+    await expect(this.noteCell(taskId), `the note of ${title}`).toHaveText(note);
+  }
+
+  async expectNoNoteBox(taskId: string): Promise<void> {
+    await expect(this.row(taskId).locator('.task-title')).toBeVisible();
+    const box = await this.noteCell(taskId).evaluate((note) => {
+      const { width, height } = note.getBoundingClientRect();
+      return { text: note.textContent, width, height };
+    });
+    expect(box).toEqual({ text: '', width: 0, height: 0 });
+  }
+
+  // expectUnframedNote checks that the note has no box of its own, and that it
+  // fits in the height of its line, which cuts what does not.
+  async expectUnframedNote(taskId: string, text: string): Promise<void> {
+    const note = this.noteCell(taskId);
+    await expect(note).toHaveText(text);
+    expect(
+      await note.evaluate((n) => {
+        const own = n.getBoundingClientRect();
+        const line = n.parentElement!.getBoundingClientRect();
+        return own.top >= line.top && own.bottom <= line.bottom;
+      }),
+      'the note fits in the height of its line',
+    ).toBe(true);
+    for (const side of ['top', 'right', 'bottom', 'left']) {
+      await expect(note).toHaveCSS(`border-${side}-width`, '0px');
+      await expect(note).toHaveCSS(`padding-${side}`, '0px');
+      await expect(note).toHaveCSS(`margin-${side}`, '0px');
+    }
+    await expect(note).toHaveCSS('font-size', '12px');
+  }
+
+  // expectNoDetailRuleOutsideDetail checks that no rule of a stylesheet of the
+  // detail matches an element of a row or of the filter column.
+  async expectNoDetailRuleOutsideDetail(): Promise<void> {
+    await expect(this.list.locator('[data-task]').first()).toBeVisible();
+    await expect(this.column.locator('.fv').first()).toBeVisible();
+    const found = await this.page.evaluate(() => {
+      const outside = [...document.querySelectorAll('[data-task], [data-task] *, [data-region="views"], [data-region="views"] *')];
+      const matches: string[] = [];
+      let rules = 0;
+      // A nested rule names its parent with "&", or means a descendant of it.
+      const walk = (list: CSSRuleList, parent: string) => {
+        for (const rule of list) {
+          let inner = parent;
+          if (rule instanceof CSSStyleRule) {
+            const own = rule.selectorText;
+            inner = !parent ? own : own.includes('&') ? own.replaceAll('&', `:is(${parent})`) : `:is(${parent}) ${own}`;
+            // A rule for a state or a part of an element counts for the element.
+            const selector = inner.replace(/::[a-z-]+|:(hover|focus-visible|focus-within|focus|active)\b/g, '');
+            rules++;
+            for (const element of outside) {
+              if (element.matches(selector)) matches.push(`${own} applies to <${element.tagName.toLowerCase()} class="${element.className}">`);
+            }
+          }
+          if ('cssRules' in rule) walk(rule.cssRules as CSSRuleList, inner);
+        }
+      };
+      for (const sheet of document.styleSheets) {
+        if (/\/(detail|cards)\.css$/.test(sheet.href ?? '')) walk(sheet.cssRules, '');
+      }
+      return { rules, matches: [...new Set(matches)] };
+    });
+    expect(found.rules).toBeGreaterThan(0);
+    expect(found.matches).toEqual([]);
   }
 
   // expectOrangeEdge checks the colour of the left edge in the light theme.
@@ -426,7 +495,7 @@ export class NextPage extends LivePage {
   // whole text inside the line.
   async expectNoteReadable(taskId: string, text: string): Promise<void> {
     const row = this.row(taskId);
-    const note = row.locator('.note');
+    const note = this.noteCell(taskId);
     await expect(note).toHaveText(text);
     const shown = await note.evaluate((n) => n.getBoundingClientRect().width);
     expect(shown).toBeGreaterThanOrEqual(60);
