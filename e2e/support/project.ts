@@ -943,6 +943,14 @@ export class Project {
     return this.serve(this.ownBinary, undefined, ...flags);
   }
 
+  // setDashboardEnv adds variables to the environment of each dashboard that
+  // starts after it.
+  setDashboardEnv(vars: Record<string, string>): void {
+    this.dashboardEnv = vars;
+  }
+
+  private dashboardEnv: Record<string, string> = {};
+
   // replaceOwnBinary installs the other build over the project's copy. The
   // rename gives the path a new file: macOS kills a process whose binary is
   // written in place.
@@ -1007,7 +1015,7 @@ export class Project {
   // The dashboard finds a fake opener first on its PATH, so that no scenario
   // opens a real window.
   private async spawnDashboard(binary: string, ...flags: string[]): Promise<string> {
-    const env = this.env();
+    const env = { ...this.env(), ...this.dashboardEnv };
     if (this.periodicLookOff) env.ACS_FIXTURE_NO_POLL = '1';
     const child = spawn(binary, ['-C', this.dir, 'dashboard', ...flags], {
       env: { ...env, PATH: `${join(supportDir, 'fake-opener')}:${env.PATH}`, FAKE_OPEN_LOG: this.openLog },
