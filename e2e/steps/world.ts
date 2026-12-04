@@ -1,4 +1,5 @@
 import { Given, createTaskIn, useProposed } from '../support/fixtures.ts';
+import type { World } from '../support/fixtures.ts';
 
 // The `world` fixture makes the project before any step runs, so these two
 // steps only name the starting point of a scenario.
@@ -6,9 +7,12 @@ Given('an empty project', async () => {});
 
 Given('a fixture project with the e2e profile', async () => {});
 
-Given('a task {string}', async ({ world }, title: string) => {
+async function aTask({ world }: { world: World }, title: string): Promise<void> {
   world.remember(title, await world.project.createTask(title));
-});
+}
+
+Given('a task {string}', aTask);
+Given('a project with a task {string} that has no note', aTask);
 
 Given('a task {string} of type {word} with priority {int}', async ({ world }, title: string, type: string, priority: number) => {
   world.remember(title, await world.project.createTask(title, { type, priority }));

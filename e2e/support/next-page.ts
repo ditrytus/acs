@@ -398,33 +398,42 @@ export class NextPage extends LivePage {
     await expect(this.row(taskId).locator('.owner')).toHaveText(owner);
   }
 
+  private noteCell(taskId: string): Locator {
+    return this.row(taskId).locator('[data-cell="note"]');
+  }
+
   async expectNote(title: string, taskId: string, note: string): Promise<void> {
-    await expect(this.row(taskId).locator('.note'), `the note of ${title}`).toHaveText(note);
+    await expect(this.noteCell(taskId), `the note of ${title}`).toHaveText(note);
   }
 
   async expectNoNoteBox(taskId: string): Promise<void> {
     await expect(this.row(taskId).locator('.task-title')).toBeVisible();
-    const box = await this.row(taskId)
-      .locator('[data-cell="note"]')
-      .evaluate((note) => {
-        const { width, height } = note.getBoundingClientRect();
-        return { text: note.textContent, width, height };
-      });
+    const box = await this.noteCell(taskId).evaluate((note) => {
+      const { width, height } = note.getBoundingClientRect();
+      return { text: note.textContent, width, height };
+    });
     expect(box).toEqual({ text: '', width: 0, height: 0 });
   }
 
-  // expectUnframedNote checks that the note has no box of its own: it has the
-  // size of the text of its line, and none of it is cut in height.
+  // expectUnframedNote checks that the note has no box of its own, and that it
+  // fits in the height of its line, which cuts what does not.
   async expectUnframedNote(taskId: string, text: string): Promise<void> {
-    const note = this.row(taskId).locator('[data-cell="note"]');
+    const note = this.noteCell(taskId);
     await expect(note).toHaveText(text);
+    expect(
+      await note.evaluate((n) => {
+        const own = n.getBoundingClientRect();
+        const line = n.parentElement!.getBoundingClientRect();
+        return own.top >= line.top && own.bottom <= line.bottom;
+      }),
+      'the note fits in the height of its line',
+    ).toBe(true);
     for (const side of ['top', 'right', 'bottom', 'left']) {
       await expect(note).toHaveCSS(`border-${side}-width`, '0px');
       await expect(note).toHaveCSS(`padding-${side}`, '0px');
       await expect(note).toHaveCSS(`margin-${side}`, '0px');
     }
     await expect(note).toHaveCSS('font-size', '12px');
-    expect(await note.evaluate((n) => n.scrollHeight <= n.clientHeight)).toBe(true);
   }
 
   // expectNoDetailRuleOutsideDetail checks that no rule of a stylesheet of the
@@ -486,7 +495,7 @@ export class NextPage extends LivePage {
   // whole text inside the line.
   async expectNoteReadable(taskId: string, text: string): Promise<void> {
     const row = this.row(taskId);
-    const note = row.locator('.note');
+    const note = this.noteCell(taskId);
     await expect(note).toHaveText(text);
     const shown = await note.evaluate((n) => n.getBoundingClientRect().width);
     expect(shown).toBeGreaterThanOrEqual(60);

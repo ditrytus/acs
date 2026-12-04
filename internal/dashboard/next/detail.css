@@ -89,6 +89,8 @@ body.detail-open .d-resize { display: block; }
   .mcol { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
   .marrow { align-self: center; color: var(--muted); text-align: center; }
   .mc { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; padding: 7px 9px; border: 1px solid var(--line2); border-radius: 8px; background: var(--surface); text-align: left; }
+  /* The older nesting syntax rejects a nested selector that starts with an
+     element name. */
   & button.mc:hover { border-color: var(--active); }
   .mc.self { border: 2px solid var(--ink); }
   .mc.done { opacity: .6; }
