@@ -37,6 +37,9 @@ install the dashboard from Chrome and start it at login.
 [The command reference](command-reference.md) points to: every endpoint
 of `acs dashboard`'s HTTP API.
 
+[CI of the acs repository](ci.md) tells which jobs run on each push to the
+source code of `acs`, and which of them a merge needs.
+
 This manual describes the installed engine only: no plans, and no
 history. The design records behind a decision live in the owner's
 private wiki, and this manual links none of them.
