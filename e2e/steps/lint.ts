@@ -30,7 +30,9 @@ Given('one of them has a lint error', async ({ world }) => {
 // one machine do. Both are of this scenario alone: an empty cache makes each run
 // long enough to overlap the other, and the lock of the linter, which is in the
 // temporary directory, holds no lint outside the scenario.
-When('both run the lint at the same time', async ({ world }) => {
+When('both run the lint at the same time', async ({ world, $testInfo }) => {
+  // Two lints with an empty cache can take minutes on a busy machine.
+  $testInfo.setTimeout(300_000);
   const { root, worktrees } = world.lint!;
   const temporary = join(root, 'tmp');
   await mkdir(temporary);
