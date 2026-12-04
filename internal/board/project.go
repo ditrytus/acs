@@ -260,6 +260,9 @@ type Project struct {
 	// while an action runs.
 	actionDelay time.Duration
 
+	// onFold, when set, is called at each [Project.fold], for a test.
+	onFold func()
+
 	// hookLockTimeout overrides [HookLockTimeout] for [Project.RecordHook].
 	// Zero keeps the default; tests set it to run a short time limit.
 	hookLockTimeout time.Duration

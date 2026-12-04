@@ -181,7 +181,9 @@ func (p *Project) Wait(a Actor, opts WaitOptions) (result WaitResult, _ error) {
 	// The zero Reloader loads at the first pass, so that a change made since
 	// the caller loaded p is not lost.
 	reloader := Reloader{load: p.loadForReload}
-	follower := &Follower{p: p, eventsOnly: opts.EveryEvent}
+	// The first read folds nothing, so that the first turn folds the log once,
+	// with the profile that it loads after the read.
+	follower := &Follower{p: p, eventsOnly: true}
 	for {
 		if opts.TriggerPoll > 0 && !time.Now().Before(nextTriggerPoll) {
 			res, err := p.poll("acs wait --poll")
@@ -198,7 +200,11 @@ func (p *Project) Wait(a Actor, opts WaitOptions) (result WaitResult, _ error) {
 			}
 			nextTriggerPoll = time.Now().Add(opts.TriggerPoll)
 		}
-		st, readErr := follower.Next()
+		_, readErr := follower.Next()
+		var unfit profileError
+		if readErr != nil && !errors.As(readErr, &unfit) {
+			return WaitResult{}, readErr
+		}
 		// The profile is read after the events, so that it is at least as
 		// new as they are.
 		next, rerr := reloader.Reload(p)
@@ -209,21 +215,34 @@ func (p *Project) Wait(a Actor, opts WaitOptions) (result WaitResult, _ error) {
 			var moved *Follower
 			var err error
 			if readErr == nil {
-				moved, err = follower.moveTo(next)
+				moved, err = follower.moveTo(next, opts.EveryEvent)
 			} else {
-				// The new events can need the new profile.
+				// The old profile could not fold the new events: read the log
+				// again with the new one.
 				moved = &Follower{p: next, eventsOnly: opts.EveryEvent}
 				_, err = moved.Next()
 			}
-			if err != nil {
+			switch {
+			case err == nil:
+				p, follower, readErr = next, moved, nil
+			case !errors.As(err, &unfit):
+				return WaitResult{}, err
+			default:
 				reportOnce(opts.Errors, seenErrors, "the reloaded profile does not agree with the log, keeping the last good one: "+err.Error())
-			} else {
-				p, follower, st, readErr = next, moved, moved.state, nil
 			}
 		}
 		if readErr != nil {
 			return WaitResult{}, readErr
 		}
+		// The first turn, when it has no reloaded profile that holds.
+		if follower.eventsOnly != opts.EveryEvent {
+			moved, err := follower.moveTo(p, opts.EveryEvent)
+			if err != nil {
+				return WaitResult{}, err
+			}
+			follower = moved
+		}
+		st := follower.state
 		p.traceWaitTurn()
 		events := st.Events
 		tail := eventsAfter(events, after)

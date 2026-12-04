@@ -215,7 +215,7 @@ const readsBeforeReplace = new WeakMap<World, number>();
 // goes on after them.
 When('the log file is replaced by one with more events', async ({ world }) => {
   readsBeforeReplace.set(world, (await untilTurns(world, 2)).at(-1)!);
-  await world.project.replaceLogWithLonger('coordinator', 'create', '--title', 'From the checkpoint', '--type', 'feature');
+  await world.project.replaceLogWithLonger('coordinator', 'create', '--title', 'In the replaced log', '--type', 'feature');
 });
 
 Then('the wait reads the log whole once and goes on', async ({ world }) => {

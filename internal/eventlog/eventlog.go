@@ -97,7 +97,8 @@ func New(t, subject string, data any) (Event, error) {
 type Log struct {
 	path string
 
-	// eventsRead counts the events of [Log.EventsRead].
+	// eventsRead counts the events that [Log.ReadAll] and [Log.ReadSince]
+	// decoded.
 	eventsRead atomic.Int64
 
 	// Now returns the current time. Tests replace it.

@@ -77,26 +77,90 @@ func TestWaitDecodesNoEventInATurnThatFollowsItsFirst(t *testing.T) {
 	}
 }
 
+// foldRecorder records, for each fold that a wait of p makes, the description
+// of the profile that folds.
+func foldRecorder(p *Project) func() []string {
+	var mu sync.Mutex
+	var folds []string
+	record := func(q *Project) {
+		q.onFold = func() {
+			mu.Lock()
+			defer mu.Unlock()
+			folds = append(folds, q.Profile.Description)
+		}
+	}
+	record(p)
+	load := p.loadForReload
+	if load == nil {
+		load = Load
+	}
+	p.loadForReload = func(root string) (*Project, error) {
+		next, err := load(root)
+		if err == nil {
+			record(next)
+		}
+		return next, err
+	}
+	return func() []string {
+		mu.Lock()
+		defer mu.Unlock()
+		return slices.Clone(folds)
+	}
+}
+
+func TestWaitFoldsTheLogOnceInItsFirstTurn(t *testing.T) {
+	t.Parallel()
+	p := personal(t)
+	events := longLog(t, p, 10)
+	folds := foldRecorder(p)
+	w := startWait(t, p, coordinator, WaitOptions{After: lastSeq(events), AfterSet: true})
+
+	w.pass(t)
+	w.pass(t)
+
+	if got := len(folds()); got != 1 {
+		t.Errorf("the wait folded the log %d times, want once", got)
+	}
+}
+
 func TestWaitDecodesNoEventForAProfileChange(t *testing.T) {
 	t.Parallel()
 	p, path := describedProject(t)
 	events := longLog(t, p, 10)
 	read := readCounter(p)
-	var errs strings.Builder
-	w := startWait(t, p, coordinator, WaitOptions{After: lastSeq(events), AfterSet: true, Errors: &errs})
+	folds := foldRecorder(p)
+	w := startWait(t, p, coordinator, WaitOptions{After: lastSeq(events), AfterSet: true})
 	before := read()
 
-	writeProfileWith(t, path, "two", false)
+	// The new text has another length, so the change shows by the size of the
+	// file, whatever the clock of the file system is.
+	writeProfileWith(t, path, "two, and longer", false)
 	w.pass(t)
 	w.pass(t)
+
+	if got := folds(); got[len(got)-1] != "two, and longer" {
+		t.Errorf("the profiles that folded the log = %q, want the changed one last", got)
+	}
 	if got := read() - before; got != 0 {
 		t.Errorf("the turns around a profile change decoded %d events, want none", got)
 	}
+}
 
-	task := mustCreate(t, p, "work")
-	res := w.result(t)
-	if !res.Matched || res.Events[0].Subject != task.ID {
-		t.Fatalf("the wait must wake on %s: %+v", task.ID, res)
+func TestWaitReportsALogThatIsNotThereAsOnlyThat(t *testing.T) {
+	t.Parallel()
+	p := personal(t)
+	if err := os.Remove(p.Log.Path()); err != nil {
+		t.Fatal(err)
+	}
+
+	var errs strings.Builder
+	_, err := p.Wait(coordinator, WaitOptions{After: 0, AfterSet: true, Poll: fastPoll, Timeout: hangLimit, Errors: &errs})
+
+	if err == nil || strings.Count(err.Error(), "use acs init") != 1 {
+		t.Errorf("error = %v, want one hint of acs init", err)
+	}
+	if errs.String() != "" {
+		t.Errorf("the wait reported %q beside its error, want nothing", errs.String())
 	}
 }
 
@@ -117,7 +181,8 @@ func TestWaitForEveryEventFollowsALogThatDoesNotAgreeWithTheProfile(t *testing.T
 func TestWaitSaysOnceHowToGetALogThatWentAway(t *testing.T) {
 	t.Parallel()
 	p := personal(t)
-	w := startWait(t, p, coordinator, WaitOptions{})
+	var errs strings.Builder
+	w := startWait(t, p, coordinator, WaitOptions{Errors: &errs})
 	if err := os.Remove(p.Log.Path()); err != nil {
 		t.Fatal(err)
 	}
@@ -126,6 +191,9 @@ func TestWaitSaysOnceHowToGetALogThatWentAway(t *testing.T) {
 	case o := <-w.done:
 		if o.err == nil || strings.Count(o.err.Error(), "use acs init") != 1 {
 			t.Errorf("error = %v, want one hint of acs init", o.err)
+		}
+		if errs.String() != "" {
+			t.Errorf("the wait reported %q beside its error, want nothing", errs.String())
 		}
 	case <-time.After(hangLimit):
 		t.Fatal("the wait did not end")

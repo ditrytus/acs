@@ -229,12 +229,10 @@ export class Project {
 
   /** Starts a command that stays open; `dispose` ends it if it still runs. */
   startAs(agent: string, task: string, ...args: string[]): Promise<CliResult> {
-    const running = execFileAsync(acsBinary, ['-C', this.dir, ...args], { env: this.env({ agent, task }) });
-    this.processes.push(running.child);
-    return running;
+    return this.startAsWithEnv({}, agent, task, ...args);
   }
 
-  /** startAs with the given variables set. */
+  // startAsWithEnv is startAs with the given variables set.
   startAsWithEnv(exported: Record<string, string>, agent: string, task: string, ...args: string[]): Promise<CliResult> {
     const running = execFileAsync(acsBinary, ['-C', this.dir, ...args], { env: { ...this.env({ agent, task }), ...exported } });
     this.processes.push(running.child);
@@ -936,12 +934,11 @@ export class Project {
   // the file, so that a long log does not cost a process for each event.
   async lengthenLog(id: string, count: number): Promise<void> {
     await this.acs('note', id, 'a note of a long log');
-    const log = join(this.dir, 'BOARD.log');
-    const lines = (await readFile(log, 'utf8')).trimEnd().split('\n');
+    const lines = (await readFile(this.logPath, 'utf8')).trimEnd().split('\n');
     const note = JSON.parse(lines.at(-1)!) as EventRecord & { id: string };
     const added = Array.from({ length: count }, (_, index) =>
-      JSON.stringify({ ...note, id: randomUUID(), sequence: String(lines.length + index + 1).padStart(10, '0') }));
-    await appendFile(log, `${added.join('\n')}\n`);
+      JSON.stringify({ ...note, id: randomUUID(), sequence: String(Number(note.sequence) + index + 1).padStart(10, '0') }));
+    await appendFile(this.logPath, `${added.join('\n')}\n`);
   }
 
   // replaceLogWithLonger puts a different file in the place of the log: the
@@ -952,7 +949,7 @@ export class Project {
     await execFileAsync(acsBinary, ['-C', copy, ...args], { env: this.env({ agent, task: '' }) });
     const next = join(this.dir, 'BOARD.log.next');
     await copyFile(join(copy, 'BOARD.log'), next);
-    await rename(next, join(this.dir, 'BOARD.log'));
+    await rename(next, this.logPath);
     await rm(copy, { recursive: true, force: true });
   }
 
