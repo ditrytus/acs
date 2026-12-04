@@ -9,9 +9,10 @@ import { createAsked } from "./asked.js";
 import { Cards } from "./cards.js";
 import { FOLDER_WAYS, focusWindow, isWeb, openBox, openFolder, openLink, say, taskPath, windows } from "./actions.js";
 import { historyTab } from "./detail-history.js";
+import { mapTab } from "./detail-map.js";
 import { notesTab } from "./detail-notes.js";
 import { holdPlace } from "./detail-place.js";
-import { createMemory, readAddress, writeAddress } from "./detail-state.js";
+import { createMemory, readAddress, stepsOf, writeAddress } from "./detail-state.js";
 import { taskTab } from "./detail-task.js";
 import { Mark, signOf } from "./marks.js";
 import { formatAge, rowView } from "./row.js";
@@ -20,15 +21,11 @@ import { browserStorage } from "./store.js";
 const html = htm.bind(h);
 
 // The tabs of the bar. Each has a name for the address, a label and a View.
-const TABS = [taskTab, notesTab, historyTab];
+const TABS = [taskTab, notesTab, historyTab, mapTab];
 
 // How long the page waits before it asks again for a task that it could not
 // read, in milliseconds.
 const RETRY = 5000;
-
-// MARK is the state of the history entry that the page makes when it opens a
-// detail.
-const MARK = { detail: true };
 
 const memory = createMemory(browserStorage);
 
@@ -174,7 +171,7 @@ export function createDetail({ region, again }) {
           )}
         </div>
         <div class="d-body" role="tabpanel">
-          <${current.View} task=${task} full=${full?.id === task.id ? full : null} failed=${failed} now=${now} lost=${lost} memory=${memory} opened=${opened} />
+          <${current.View} task=${task} tasks=${tasks} walk=${walk} full=${full?.id === task.id ? full : null} failed=${failed} now=${now} lost=${lost} memory=${memory} opened=${opened} />
         </div>
       </div>`,
       region,
@@ -189,10 +186,10 @@ export function createDetail({ region, again }) {
 
   // show opens the detail of the task id at the tab name, or with no id closes
   // the detail. The history gets an entry when a detail opens and no detail was
-  // open, and keeps that entry when the detail changes to another task. A
-  // change that comes from the address (Back, Forward, a typed address) writes
-  // nothing.
-  function show(id, name = TABS[0].name, { fromAddress = false } = {}) {
+  // open, and for each step of a walk. It keeps that entry when the detail
+  // otherwise changes to another task. A change that comes from the address
+  // (Back, Forward, a typed address) writes nothing.
+  function show(id, name = TABS[0].name, { fromAddress = false, step = false } = {}) {
     const wasOpen = Boolean(open);
     const another = id !== open;
     if (another) {
@@ -206,22 +203,30 @@ export function createDetail({ region, again }) {
       region.scrollTop = 0;
     }
     tab = name;
-    if (!fromAddress) writeHistory(wasOpen);
+    if (!fromAddress) writeHistory(wasOpen, step);
     draw();
     if (another && id) again();
   }
 
-  // writeHistory puts the address of the open detail into the history. A detail
-  // that the page opened has an entry of its own, marked in its state, and
-  // closing it steps back over that entry, so that Back does not open the
-  // detail again. A detail that the address opened has no such entry, and its
-  // close only changes the address.
-  function writeHistory(wasOpen) {
+  const walk = (id) => show(id, mapTab.name, { step: true });
+
+  // writeHistory puts the address of the open detail into the history. The
+  // state of an entry that the page made says how far a close steps back, by
+  // the rules of [stepsOf], so that Back does not open the detail again. A
+  // detail that the address opened has no entry of its own. Its close steps
+  // back over the steps of a walk, if there are any, and then takes the task
+  // out of the address.
+  function writeHistory(wasOpen, step) {
     const url = writeAddress({ task: open, tab }) || location.pathname + location.search;
-    if (open && !wasOpen) history.pushState(MARK, "", url);
+    const { back, walk: walked } = stepsOf(history.state);
+    if (step) history.pushState(back ? { detail: back + 1 } : { walk: walked + 1 }, "", url);
+    else if (open && !wasOpen) history.pushState({ detail: 1 }, "", url);
     else if (open) history.replaceState(history.state, "", url);
-    else if (history.state?.detail) history.back();
-    else history.replaceState(null, "", url);
+    else if (back) history.go(-back);
+    else if (walked) {
+      addEventListener("popstate", () => history.replaceState(null, "", url), { once: true });
+      history.go(-walked);
+    } else history.replaceState(null, "", url);
   }
 
   addEventListener("hashchange", () => {
@@ -250,7 +255,7 @@ export function createDetail({ region, again }) {
       if (!task) return Promise.resolve();
       return Promise.all([task === readFor ? null : readTask(task, signal), needsYou.read(task, signal)]);
     },
-    open: (id) => show(id),
+    open: (id, name) => show(id, name),
     // close closes the detail and says whether one was open.
     close() {
       if (!open) return false;

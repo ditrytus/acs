@@ -44,7 +44,7 @@ function Row({ task, now, lost, hidden, depth, highlightIds, waitsFor, waiting, 
         </span>
         <span key="relations" class="chips" data-cell="relations">
           ${waitsFor ? html`<span key="waits" class="chip rel">${waitsFor}</span>` : null}
-          ${waiting ? html`<span key="waiting" class="chip rel">${waiting}</span>` : null}
+          ${waiting ? html`<button key="waiting" type="button" class="chip rel" data-act="map" title="Open the map of this task">${waiting}</button>` : null}
         </span>
         <span key="note" class="txt note" data-cell="note">${note || null}</span>
       </div>

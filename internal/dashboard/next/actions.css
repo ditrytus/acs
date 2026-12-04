@@ -12,6 +12,9 @@
 .row > .s-act { position: absolute; right: 0; top: 0; bottom: 0; display: none; align-items: center; gap: 5px; padding: 0 10px 0 36px; background: linear-gradient(90deg, transparent, var(--hover) 30px); }
 .row:hover > .s-act, .row[data-selected] > .s-act { display: flex; }
 .row[data-selected] > .s-act { background: linear-gradient(90deg, transparent, var(--sel) 30px); }
+/* The chip that opens the Map tab is on line 2, so the actions of its row keep
+   to line 1 and do not cover it. */
+.row:has([data-act="map"]) > .s-act { bottom: auto; height: 26px; }
 
 .s-act button, .act-box button, .act-menu button, .ncard button { font: inherit; cursor: pointer; }
 .act-box button:disabled, .act-menu button:disabled, .ncard button:disabled { cursor: default; opacity: .5; }

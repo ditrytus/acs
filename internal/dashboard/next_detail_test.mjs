@@ -2,7 +2,7 @@
 // address and in the browser, and which facts of a task it lists
 // (next/detail-state.js). See TestNextDetail, which shells out to it.
 import assert from "node:assert/strict";
-import { createMemory, factsOf, historyOf, readAddress, writeAddress } from "./next/detail-state.js";
+import { createMemory, factsOf, historyOf, mapOf, readAddress, stepsOf, writeAddress } from "./next/detail-state.js";
 
 // The address names the open task and its tab, in the form of the links that
 // the server puts in a body.
@@ -58,3 +58,29 @@ assert.deepEqual(facts, [
   { key: "label:priority", name: "priority", value: "high" },
   { key: "waits for", name: "waits for", tasks: ["T-1", "T-2"] },
 ]);
+
+// The map: one step on each side. A card counts what a step further would show.
+const task = (id, ...blocked_by) => ({ id, blocked_by });
+const board = [task("T-1"), task("T-2", "T-1"), task("T-3", "T-2", "T-1", "T-2"), task("T-10", "T-2"), task("T-4", "T-4")];
+const cards = (side) => side.map(({ task, more }) => [task.id, more]);
+const map = (id) => {
+  const { waitsFor, waiting } = mapOf(board.find((t) => t.id === id), board);
+  return [cards(waitsFor), cards(waiting)];
+};
+assert.deepEqual(map("T-1"), [[], [["T-2", 2], ["T-3", 0]]]);
+// What waits for it is in number order.
+assert.deepEqual(map("T-2"), [[["T-1", 0]], [["T-3", 0], ["T-10", 0]]]);
+// What it waits for keeps the order of blocked_by, each task once.
+assert.deepEqual(map("T-3"), [[["T-2", 1], ["T-1", 0]], []]);
+// A task that waits for itself has no card, and a blocker that is not on the
+// board has none either.
+assert.deepEqual(map("T-4"), [[], []]);
+assert.deepEqual(mapOf(task("T-5", "T-99"), board).waitsFor, []);
+
+// stepsOf reads how far a close steps back: `detail` entries back to the list,
+// or `walk` entries back to the detail that the address opened. The
+// `detail: true` of the earlier page is one step.
+assert.deepEqual(stepsOf(null), { back: 0, walk: 0 });
+assert.deepEqual(stepsOf({ detail: 1 }), { back: 1, walk: 0 });
+assert.deepEqual(stepsOf({ detail: true }), { back: 1, walk: 0 });
+assert.deepEqual(stepsOf({ walk: 2 }), { back: 0, walk: 2 });
