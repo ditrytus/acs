@@ -175,3 +175,9 @@ Feature: cmux workspaces and tabs
     When the human asks what bringing the project up would do
     Then the answer names the reviewer of "First" as coming back and the developer as left out
     And no session starts
+
+  Scenario: a focus on a system that is not macOS asks only cmux
+    Given acs runs on a system that is not macOS
+    When the human asks for the window of a session
+    Then acs asks cmux for the window
+    And acs activates no application

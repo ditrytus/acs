@@ -7,6 +7,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -506,6 +508,15 @@ func TestCmuxBackendFindsAWorkspaceInTheOldShape(t *testing.T) {
 	}
 }
 
+// activatedByFocus is the list of applications that a focus activates on the
+// system of the test: bundleID on macOS, and none elsewhere.
+func activatedByFocus(bundleID string) []string {
+	if runtime.GOOS != "darwin" {
+		return nil
+	}
+	return []string{bundleID}
+}
+
 func TestCmuxBackendFocusSelectsTheWorkspaceAndTheTab(t *testing.T) {
 	t.Parallel()
 	f := newCmuxFake(t)
@@ -528,8 +539,8 @@ func TestCmuxBackendFocusSelectsTheWorkspaceAndTheTab(t *testing.T) {
 			t.Errorf("call %d = %q, want %q", i, tail[i], want[i])
 		}
 	}
-	if len(f.activated) != 1 || f.activated[0] != "com.example.other" {
-		t.Errorf("activated = %v, want the bundle from CMUX_BUNDLE_ID", f.activated)
+	if want := activatedByFocus("com.example.other"); !slices.Equal(f.activated, want) {
+		t.Errorf("activated = %v, want %v (the bundle from CMUX_BUNDLE_ID on macOS, none elsewhere)", f.activated, want)
 	}
 }
 
@@ -540,8 +551,8 @@ func TestCmuxBackendFocusActivatesTheDefaultBundleWithNoEnv(t *testing.T) {
 	if err := f.Focus(context.Background(), developer, taskDeveloper); err != nil {
 		t.Fatal(err)
 	}
-	if len(f.activated) != 1 || f.activated[0] != cmuxDefaultBundleID {
-		t.Errorf("activated = %v, want %s", f.activated, cmuxDefaultBundleID)
+	if want := activatedByFocus(cmuxDefaultBundleID); !slices.Equal(f.activated, want) {
+		t.Errorf("activated = %v, want %v", f.activated, want)
 	}
 }
 
@@ -550,7 +561,14 @@ func TestCmuxBackendFocusPropagatesTheActivateError(t *testing.T) {
 	f := newCmuxFake(t)
 	developer, _ := startBoth(t, f)
 	f.activate = func(context.Context, string) (string, error) { return "", errors.New("open: application not found") }
-	if err := f.Focus(context.Background(), developer, taskDeveloper); err == nil || !strings.Contains(err.Error(), "application not found") {
+	err := f.Focus(context.Background(), developer, taskDeveloper)
+	if runtime.GOOS != "darwin" {
+		if err != nil {
+			t.Errorf("Focus = %v, want no error: it activates no application here", err)
+		}
+		return
+	}
+	if err == nil || !strings.Contains(err.Error(), "application not found") {
 		t.Errorf("Focus = %v, want the activate error", err)
 	}
 }
