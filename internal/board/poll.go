@@ -98,8 +98,9 @@ type probeReport struct {
 // tasks were created), as the actor
 // [profile.ActorSystem], naming the transition whose probe fired, so
 // [Project.MoveTask] uses exactly that one even when another transition
-// shares its from and to. It makes no move for a task that a different actor
-// moved after the run read it. Validators and limits apply as for any move.
+// shares its from and to. It makes no move for a task that changed status
+// after the run read it, also through an earlier move of the same run, and
+// lists that move in Pass.Dropped. Validators and limits apply as for any move.
 // A refusal writes nothing, and a later run tries again.
 //
 // Poll keeps a record of the run as it goes ([Project.LastPoll]).
@@ -168,6 +169,7 @@ func (p *Project) poll(by string) (PollResult, error) {
 			var waits waitError
 			switch {
 			case errors.Is(merr, errTaskMoved):
+				pass.Dropped = append(pass.Dropped, PollDropped{ID: job.id, From: job.status, To: tr.To, On: tr.On})
 			case errors.As(merr, &waits):
 				reason := strings.ReplaceAll(waits.Error(), "\n", "; ")
 				pass.Held = append(pass.Held, PollHeld{ID: job.id, From: job.status, To: tr.To, On: tr.On, Reason: reason})
@@ -226,7 +228,7 @@ func (p *Project) runProbes(jobs []pollJob) <-chan probeReport {
 // runProbe runs the probe of the trigger named on: `sh PATH`, in the project
 // root, with a time limit of [defaultProbeTimeout]. Its environment is that
 // of the caller ([callerEnviron]) with taskEnv, the environment of the task
-// ([Project.probeEnv]). Exit
+// as the pass read it ([Project.probeEnvIn]). Exit
 // 0 means the trigger fired: the first line of stdout is the evidence.
 // Exit 1 means the event did not occur. Each other exit code, or the time
 // limit, is an error. It changes nothing.

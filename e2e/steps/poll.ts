@@ -20,6 +20,8 @@ const polls = new WeakMap<World, Poll>();
 const lastPasses = new WeakMap<World, string>();
 // The tasks whose probes are still running when "the board is polled" ends.
 const slowProbes = new WeakMap<World, string>();
+// When the trigger of a task started to fire during a wait.
+const fired = new WeakMap<World, number>();
 
 const id = (world: World, title: string) => world.tasks.get(title)!;
 
@@ -78,27 +80,36 @@ Given('a task {string} in human-review whose probe takes {int} seconds', async (
 });
 
 Given('the coordinator waits and polls', async ({ world }) => {
-  // A second task, whose slow probe holds each pass open long enough for a
-  // different actor to write during it.
+  // A second task, for a different actor to write on.
   await createTaskIn(world, 'Other', 'human-review');
-  await writeFile(file(world, `delay-${world.current}`), '3');
   const after = String(await world.project.lastSequence());
   void outcomeOf(world.project.startAs('coordinator', '', 'wait', '--after', after, '--poll', `${interval / 1000}s`, '--timeout', '2m'));
   await expect.poll(() => lastPass(world), { timeout: 20_000 }).toMatch(/, ended /);
 });
 
 When('the trigger of {string} starts to fire', async ({ world }, title: string) => {
+  // The probe is held, so that its pass stays open until a later step.
+  await writeFile(file(world, `hold-${id(world, title)}`), '');
   await writeFile(file(world, `conflict-${id(world, title)}`), '');
+  fired.set(world, Date.now());
 });
 
 When('a developer writes a note on another task during the next pass', async ({ world }) => {
+  const first = id(world, 'First');
   const other = id(world, 'Other');
-  await expect.poll(() => probeRuns(world, other), { timeout: interval + 15_000, intervals: [100] }).toBe(2);
+  await expect.poll(() => probeRuns(world, first), { timeout: interval + 15_000, intervals: [100] }).toBe(2);
   await world.project.acsAs('developer', other, 'note', other, 'a note during a pass');
+  expect((await world.project.show(first)).status).toBe('human-review');
+  await rm(file(world, `hold-${first}`));
 });
 
 Then('{string} is in in-development within the interval and one pass', async ({ world }, title: string) => {
   await expect.poll(async () => (await world.project.show(id(world, title))).status, { timeout: 20_000 }).toBe('in-development');
+  const movedAfter = Date.now() - fired.get(world)!;
+  await expect.poll(() => lastPass(world)).toMatch(/^poll: .* 1 move, /m);
+  const pass = Number(/^poll: .* in ([0-9.]+)s, /m.exec(await lastPass(world))![1]) * 1000;
+  // The margin is for a loaded machine.
+  expect(movedAfter).toBeLessThan(interval + pass + 15_000);
 });
 
 When('the human asks for the last pass', async ({ world }) => {
@@ -157,6 +168,7 @@ Then('the pass makes no move for {string}', async ({ world }, title: string) => 
   expect(outcome.stderr).toBe('');
   expect(outcome.stdout).toMatch(/^poll: 1 probe in [0-9.]+s, 0 moves, 0 errors, /m);
   expect((await world.project.show(id(world, title))).status).toBe('done');
+  expect(await lastPass(world)).toMatch(new RegExp(`^${id(world, title)}: not moved: .*the task changed status after the pass read it$`, 'm'));
 });
 
 Then('the answer says that the pass did not end', async ({ world }) => {

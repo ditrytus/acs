@@ -194,7 +194,7 @@ its probe was still running.
 
 To see that polling works, run `acs poll --last`. It shows when the last
 pass started and ended, which command ran it, how many probes ran, and
-what the pass moved, which moves wait for room, and what failed. A last pass that ended longer ago
+what the pass moved, which moves wait for room or were not made, and what failed. A last pass that ended longer ago
 than the interval of the wait means that no wait polls now. See
 [`acs poll`](command-reference.md#acs-poll).
 

@@ -148,6 +148,7 @@ Run `acs poll --last`, and read the record of the last pass:
 | The record shows | Meaning | Do this |
 |---|---|---|
 | `TASK: waits for room: ...` | The probe fired, and a limit is full. | Wait for the limit to have room. A later pass makes the move. |
+| `TASK: not moved: ...` | The probe fired, but the task changed status after the pass started. | Read the task's history. A later pass runs the probes of its new status. |
 | `error: TASK: trigger NAME: ...` | The probe failed. It can fail in the shell of the wait and pass in your shell. | Fix what the message names. `acs wait` prints each such error only one time. |
 | `error: TASK: ...` with no trigger | The probe fired, and a validator or an action refused the move. | Fix what the message names. |
 | `did not end` | Something ended the process during the pass. | Start the wait again, or run `acs poll`. |

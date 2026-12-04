@@ -226,3 +226,22 @@ func TestWaitReturnsItsLastPass(t *testing.T) {
 		t.Errorf("By = %q", pass.By)
 	}
 }
+
+func TestPollAsksForAProcessStartTimeOnce(t *testing.T) {
+	t.Parallel()
+	p := pollProject(t, "exit 1", "exit 1")
+	mustCreate(t, p, "first")
+	mustCreate(t, p, "second")
+	calls := 0
+	p.processStartTimeFunc = func(int) (time.Time, bool, error) {
+		calls++
+		return time.Time{}, true, nil
+	}
+
+	mustPoll(t, p)
+
+	// Each call starts a process, so a pass asks only for its own.
+	if calls != 1 {
+		t.Errorf("calls = %d, want 1", calls)
+	}
+}

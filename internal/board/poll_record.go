@@ -22,14 +22,17 @@ type PollPass struct {
 	Started        time.Time `json:"started"`
 	// Ended is zero until the pass ends.
 	Ended time.Time `json:"ended,omitzero"`
-	// Probes is how many probes ran to their end, and Fired how many of
-	// them exited 0.
+	// Probes is how many probes ran, a failed one included, and Fired how
+	// many of them exited 0.
 	Probes int        `json:"probes"`
 	Fired  int        `json:"fired"`
 	Moves  []PollMove `json:"moves,omitempty"`
 	Errors []string   `json:"errors,omitempty"`
 	// Held lists the moves that wait for room.
 	Held []PollHeld `json:"held,omitempty"`
+	// Dropped lists the moves that the pass did not make, because the task
+	// changed status after the pass read it.
+	Dropped []PollDropped `json:"dropped,omitempty"`
 }
 
 // A PollHeld is a move whose probe fired and that only limits refuse, at
@@ -45,6 +48,20 @@ type PollHeld struct {
 // String returns the line that reports h.
 func (h PollHeld) String() string {
 	return fmt.Sprintf("%s: waits for room: %s -> %s (on %s): %s", h.ID, h.From, h.To, h.On, h.Reason)
+}
+
+// A PollDropped is a move whose probe fired for a task that changed status
+// after the pass read it.
+type PollDropped struct {
+	ID   string `json:"id"`
+	From string `json:"from"`
+	To   string `json:"to"`
+	On   string `json:"on"`
+}
+
+// String returns the line that reports d.
+func (d PollDropped) String() string {
+	return fmt.Sprintf("%s: not moved: %s -> %s (on %s): the task changed status after the pass read it", d.ID, d.From, d.To, d.On)
 }
 
 // Summary returns the one line that sums up the pass. A pass that did not end
@@ -79,18 +96,28 @@ func (p *Project) pollRecordPath() string {
 // process is gone is a pass that was cut short. ok is false when no pass is
 // recorded.
 func (p *Project) LastPoll() (pass PollPass, running, ok bool, err error) {
-	data, err := os.ReadFile(p.pollRecordPath())
-	if errors.Is(err, os.ErrNotExist) {
-		return PollPass{}, false, false, nil
-	}
-	if err != nil {
+	pass, ok, err = p.readPollRecord()
+	if err != nil || !ok {
 		return PollPass{}, false, false, err
-	}
-	if err := json.Unmarshal(data, &pass); err != nil {
-		return PollPass{}, false, false, fmt.Errorf("%s: %w", p.pollRecordPath(), err)
 	}
 	running = pass.Ended.IsZero() && p.waitRecordLive(WaitRecord{PID: pass.PID, Started: pass.ProcessStarted})
 	return pass, running, true, nil
+}
+
+// readPollRecord reads the record of the last pass. ok is false when there is
+// none.
+func (p *Project) readPollRecord() (pass PollPass, ok bool, err error) {
+	data, err := os.ReadFile(p.pollRecordPath())
+	if errors.Is(err, os.ErrNotExist) {
+		return PollPass{}, false, nil
+	}
+	if err != nil {
+		return PollPass{}, false, err
+	}
+	if err := json.Unmarshal(data, &pass); err != nil {
+		return PollPass{}, false, fmt.Errorf("%s: %w", p.pollRecordPath(), err)
+	}
+	return pass, true, nil
 }
 
 // writePollRecord writes pass as the record of the last pass. It does not
@@ -100,7 +127,7 @@ func (p *Project) writePollRecord(pass PollPass) error {
 	if p.checkLiveBoard() != nil {
 		return nil
 	}
-	if last, _, ok, err := p.LastPoll(); err == nil && ok && last.PID != pass.PID && last.Started.After(pass.Started) {
+	if last, ok, err := p.readPollRecord(); err == nil && ok && last.PID != pass.PID && last.Started.After(pass.Started) {
 		return nil
 	}
 	path := p.pollRecordPath()

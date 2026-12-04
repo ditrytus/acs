@@ -399,6 +399,10 @@ func TestPollRefusesWhenTheStatusChangesWhileTheProbeRuns(t *testing.T) {
 	if len(res.Moved) != 0 {
 		t.Fatalf("Moved = %+v, want none: the task left and returned to review while the probe ran", res.Moved)
 	}
+	pass, _ := mustLastPoll(t, p)
+	if want := (PollDropped{ID: task.ID, From: "review", To: "done", On: "merged"}); len(pass.Dropped) != 1 || pass.Dropped[0] != want {
+		t.Errorf("Dropped = %+v, want %+v", pass.Dropped, want)
+	}
 	s, err := p.State()
 	if err != nil {
 		t.Fatal(err)

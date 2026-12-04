@@ -1340,6 +1340,9 @@ func runPoll(dir string, args []string) error {
 	for _, h := range res.Pass.Held {
 		fmt.Println(h)
 	}
+	for _, d := range res.Pass.Dropped {
+		fmt.Println(d)
+	}
 	for _, e := range res.Errors {
 		fmt.Fprintf(os.Stderr, "acs poll: %v\n", e)
 	}
@@ -1374,6 +1377,9 @@ func printLastPoll(p *board.Project) error {
 	}
 	for _, h := range pass.Held {
 		fmt.Println(h)
+	}
+	for _, d := range pass.Dropped {
+		fmt.Println(d)
 	}
 	for _, e := range pass.Errors {
 		fmt.Println("error:", e)
