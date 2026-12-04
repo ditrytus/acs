@@ -4,7 +4,9 @@ import { AstBuilder, compile, GherkinClassicTokenMatcher, Parser } from '@cucumb
 import { IdGenerator } from '@cucumber/messages';
 import { e2eDir } from './paths.ts';
 
-// The tag of a scenario of the old dashboard.
+// The tag of a scenario of the old dashboard. The server does not serve that
+// page, so these scenarios fail if they run; they stay only until the page's
+// code is removed.
 export const oldDashboardTag = '@old-dashboard';
 
 // Whether the suite runs the scenarios of the old dashboard. It takes effect

@@ -10,14 +10,6 @@ import { Given, When, Then } from '../support/fixtures.ts';
 import { e2eDir } from '../support/paths.ts';
 import { writeRecorder } from '../support/scripts.ts';
 
-// The features that open the old dashboard and stay in the run all the same.
-const openersThatStay = new Map([
-  [
-    'features/dashboard/restart.feature',
-    'it tests the restart of the server, and sees it through the old page',
-  ],
-]);
-
 const newDashboardFeatures = [
   'features/dashboard/next.feature',
   'features/dashboard/next-actions.feature',
@@ -118,7 +110,7 @@ Given('the feature files of the suite', async ({ world }) => {
 Then('each feature that is not marked as the old dashboard has no step that opens the old dashboard', async ({ world }) => {
   const patterns = await oldPageSteps();
   const opening = world.scenarios!
-    .filter((s) => !s.oldDashboard && !openersThatStay.has(s.file))
+    .filter((s) => !s.oldDashboard)
     .filter((s) => s.steps.some((step) => patterns.some((p) => p.match(step))))
     .map(id);
   expect(opening).toEqual([]);

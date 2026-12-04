@@ -19,10 +19,10 @@ This repository is `acs`, the CLI of the Agent Coordination System. Read `README
 - A step speaks the language of the board: "the human moves "x" to new on the dashboard". A `.feature` file has no CSS selector, no flag and no file path. Selectors are in the page objects, and commands are in the steps.
 - Each scenario has its own fixture project and, if it needs one, its own dashboard on its own port. Scenarios run in parallel, and a development build never writes to another board.
 - A change to behavior comes with its scenario.
-- The scenarios marked `@old-dashboard` are frozen: nobody updates or adds one, and the suite makes no test for them. `ACS_E2E_OLD_DASHBOARD=1` makes their tests too; it takes effect when `bddgen` makes the tests, so run `bddgen` again after such a run.
-- `suite.feature` fails when a scenario that is not marked `@old-dashboard` opens the old page. `restart.feature` is the one exception, listed in `e2e/steps/suite.ts`.
-- A change to the old page (`internal/dashboard/static/`) is a fix only, and comes without a scenario. A change to the dashboard's server comes with a Go test, or with a scenario of the new page.
-- A new scenario of the dashboard is a scenario of the new page.
+- The scenarios marked `@old-dashboard` are frozen: nobody updates or adds one. `bddgen` makes no test for that tag unless `ACS_E2E_OLD_DASHBOARD=1` is set when it runs (`e2e/support/features.ts`). The server does not serve their page, so they fail when they run; they leave with that page's code.
+- `suite.feature` fails when a scenario that is not marked `@old-dashboard` opens the old page.
+- The files of the old page (`internal/dashboard/static/`) are not in the binary and are not served: do not change them. A change to the dashboard's server comes with a Go test, or with a scenario of the page (`internal/dashboard/next/`).
+- A new scenario of the dashboard is a scenario of the page at `/next/`.
 - The unit tests run in less than two minutes on the machine of the owner, because each hand-over runs them. `make test-unit` and `make test-claude-code` give each package a time limit of two minutes (`go test -timeout 2m`), so a slow package fails with its name.
 - A unit test of `internal/board` calls `t.Parallel()` first. A test that changes process-wide state (the environment, the working directory, a package variable) cannot, and says so in a comment. `TestMain` sets the git identity for the whole process.
 

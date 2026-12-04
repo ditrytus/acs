@@ -91,3 +91,18 @@ Feature: the new dashboard as an installed app
     When the human opens "Second" while the list of tasks is held back
     And the answer about "First" arrives
     Then the page asks for the task "Second" once
+
+  Scenario: the root address shows the dashboard
+    Given a project with a task "First"
+    When the human opens the root address of the dashboard
+    Then the browser is on the new page, and the list shows "First"
+
+  Scenario: an old link to a task opens the task
+    Given a project with a task "First"
+    When the human opens a link to "First" in the form that the old page used
+    Then the detail of "First" is open on the new page
+
+  Scenario: the old page is not served
+    Given a running dashboard
+    When the browser asks for a file of the old page
+    Then the answer is not that file

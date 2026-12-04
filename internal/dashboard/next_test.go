@@ -9,9 +9,8 @@ import (
 	"testing"
 )
 
-// TestNextRoutes checks the routes of the new page: its shell, its manifest
-// with the project's name and icons that the server has, and the old page at
-// the root as before.
+// TestNextRoutes checks the routes of the page: its shell, and its manifest
+// with the project's name and icons that the server has.
 func TestNextRoutes(t *testing.T) {
 	s, _ := newFixtureServer(t)
 	srv := httptest.NewServer(s.routes())
@@ -37,10 +36,6 @@ func TestNextRoutes(t *testing.T) {
 	if shell, _ := get("/next/"); !strings.Contains(shell, `href="/next/manifest.webmanifest"`) {
 		t.Errorf("GET /next/ is not the new shell: %s", shell)
 	}
-	if old, _ := get("/"); !strings.Contains(old, `src="/app.js"`) {
-		t.Errorf("GET / is not the old page: %s", old)
-	}
-
 	body, contentType := get("/next/manifest.webmanifest")
 	if contentType != "application/manifest+json" {
 		t.Errorf("manifest Content-Type = %q", contentType)
@@ -68,6 +63,39 @@ func TestNextRoutes(t *testing.T) {
 	for _, icon := range manifest.Icons {
 		if _, ct := get(icon.Src); ct != "image/png" {
 			t.Errorf("GET %s: Content-Type = %q", icon.Src, ct)
+		}
+	}
+}
+
+// TestRootRedirect checks that the root address, and a link to a task in its
+// query form, lead to the page.
+func TestRootRedirect(t *testing.T) {
+	s, _ := newFixtureServer(t)
+	cases := []struct{ path, want string }{
+		{"/", "/next/"},
+		{"/?select=D-1", "/next/#task=D-1"},
+		{"/?select=D-1&open_move=start", "/next/#task=D-1"},
+		{"/?select=a%26b%20c", "/next/#task=a%26b+c"},
+		{"/?view=workflows", "/next/"},
+	}
+	for _, c := range cases {
+		rec := httptest.NewRecorder()
+		s.http.Handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, c.path, nil))
+		if got := rec.Header().Get("Location"); rec.Code != http.StatusFound || got != c.want {
+			t.Errorf("GET %s: %d to %q, want %d to %q", c.path, rec.Code, got, http.StatusFound, c.want)
+		}
+	}
+}
+
+// TestOldPageIsNotServed checks that no address answers with a file of
+// static/.
+func TestOldPageIsNotServed(t *testing.T) {
+	s, _ := newFixtureServer(t)
+	for _, path := range []string{"/index.html", "/app.js", "/style.css", "/load_gate.js"} {
+		rec := httptest.NewRecorder()
+		s.http.Handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != http.StatusNotFound {
+			t.Errorf("GET %s: %d, want 404", path, rec.Code)
 		}
 	}
 }

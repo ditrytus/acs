@@ -236,7 +236,7 @@ left once the title is nowhere in the backend's own list either.
 
 ## Jump to a window
 
-The dashboard's "jump to a window" button (see [Jump to a window](dashboard-api.md#jump-to-a-window)) checks the session's recorded reference against its own title the same way `agents.close` does, and falls back the same way once that reference has gone stale: cmux renumbered every session on a restart, or gave a closed workspace's old number to an unrelated session. Clicking the button still reaches the session's actual window either way. The messages below, shown beside the button that was clicked, are what is left once the title's own lookup in the backend's list cannot settle on one window to raise.
+The dashboard's button that shows the window of a session (see [Jump to a window](dashboard-api.md#jump-to-a-window)) checks the session's recorded reference against its own title the same way `agents.close` does, and falls back the same way once that reference has gone stale: cmux renumbered every session on a restart, or gave a closed workspace's old number to an unrelated session. Clicking the button still reaches the session's actual window either way. The page shows the messages below for 6 seconds. They are what is left once the title's own lookup in the backend's list cannot settle on one window to raise.
 
 | Message | Meaning | Do this |
 |---|---|---|

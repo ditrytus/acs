@@ -17,15 +17,6 @@ export class DashboardPage extends LivePage {
     await this.goTo(target);
   }
 
-  // markLoad leaves a value that only this load of the page holds.
-  async markLoad(): Promise<void> {
-    await this.page.evaluate(() => Object.assign(window, { loadMark: true }));
-  }
-
-  async expectNoReload(): Promise<void> {
-    expect(await this.page.evaluate(() => 'loadMark' in window)).toBe(true);
-  }
-
   async reload(): Promise<void> {
     this.openedAt = await this.lastSequence();
     await this.page.reload();

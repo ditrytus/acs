@@ -1,6 +1,6 @@
 import { h, render } from "preact";
 import htm from "htm";
-import { createLoadGate } from "/load_gate.js";
+import { createLoadGate } from "./load_gate.js";
 import { installActions, RowActions } from "./actions.js";
 import { createArrangement } from "./arrange.js";
 import { createBadge } from "./badge.js";
