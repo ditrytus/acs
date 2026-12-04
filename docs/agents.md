@@ -498,6 +498,48 @@ The dispatcher must give the standard output of the drop-in to the harness,
 and no other `PreToolUse` drop-in may write to standard output for the same
 call.
 
+### Background work at the end of a turn
+
+A session can end its turn and leave work behind. When the harness says
+what that work is, `acs hook stop` records it on `session.stopped`, in the
+field `background`: a list with one entry for each piece of work, and an
+empty list when there is none. Each entry has:
+
+| Field | What it is |
+|---|---|
+| `kind` | `command` (a command that runs in the background), `monitor` (a command whose output comes back to the session), `subagent` (an agent that the session started), `scheduled` (a prompt that the session gets later) or `other` (a kind that the harness adapter does not know) |
+| `id` | The harness's own ID of the work. |
+| `text` | The command or the prompt, or the harness's description of work that has neither, on one line, at most 120 characters. |
+| `schedule` | For `scheduled` only: the time or rule, in the harness's own notation, when the harness gives it. Claude Code gives a cron expression. |
+
+Claude Code reports the work with two lists. When one of them is missing or
+is not a list, the event has no `background` field. An entry that acs cannot
+read has the kind `other`. Each string of an entry is on one line, with no
+control character, at most 120 characters.
+
+An event with no `background` field means that the harness reported
+nothing: the work is not known. This is the case for an event that an
+earlier version of acs wrote. `stop-failure` records the field in the same
+way. Claude Code reports the work in the input of its stop hook, in version
+2.1.336 and later versions; earlier versions were not examined. A
+scheduled prompt, a background command, a monitor and a background
+subagent are all reported.
+
+A session keeps the work of its last stop, as `background` in
+[`acs show`](command-reference.md#acs-show):
+
+- The next stop replaces it. A stop that reports nothing makes it not known.
+- A new turn keeps it and sets `before_turn`: the record can be old. A
+  prompt that is queued after a stop starts a turn too.
+- The end of an interrupted turn, which no hook reports, keeps it. So a
+  record after an interrupt is that of the stop before.
+- The work ends with the harness process. So a session that ended, is
+  closed or lost its process reads as not known, as after a `session-start`
+  of a different harness process.
+
+acs does not look whether the work still runs. It records only what the
+harness reports.
+
 ### A turn with an error or an interrupt
 
 When an API error ends a turn, Claude Code runs its `StopFailure` hook and

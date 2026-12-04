@@ -212,3 +212,70 @@ Then("the developer's session does not show a turn as running", async ({ world }
   const session = (await world.project.show(world.current)).sessions!.find((s) => s.agent === 'developer')!;
   expect(session).toMatchObject({ state: 'stopped' });
 });
+
+const backgroundCommand = { id: 'c1', type: 'shell', status: 'running', description: 'build', command: 'make build' };
+const backgroundMonitor = { id: 'm1', type: 'monitor', status: 'running', description: 'ticks', command: 'tail -f build.log' };
+
+async function sessionEndsTurn(world: World, title: string, input: object): Promise<void> {
+  await developerInTurn(world, title);
+  world.current = world.tasks.get(title)!;
+  await world.project.recordTurnStop('developer', world.current, input);
+}
+
+// show keeps what `acs show` says about the current task, as text and as JSON.
+async function show(world: World): Promise<void> {
+  const { stdout } = await world.project.acs('show', world.current);
+  world.noted.set('shown text', stdout);
+  world.noted.set('shown json', JSON.stringify(await world.project.show(world.current)));
+}
+
+function developerBackground(world: World) {
+  const shown: Awaited<ReturnType<World['project']['show']>> = JSON.parse(world.noted.get('shown json')!);
+  return shown.sessions!.find((s) => s.agent === 'developer')!.background;
+}
+
+const shownText = (world: World) => world.noted.get('shown text')!;
+
+Given('a session of {string} whose turn ends with a background command and a monitor running', async ({ world }, title: string) => {
+  await sessionEndsTurn(world, title, { background_tasks: [backgroundCommand, backgroundMonitor], session_crons: [] });
+});
+
+Given('a session of {string} whose turn ended with a background command running', async ({ world }, title: string) => {
+  await sessionEndsTurn(world, title, { background_tasks: [backgroundCommand], session_crons: [] });
+});
+
+Given('a session of {string} whose harness reports no background work at the end of a turn', async ({ world }, title: string) => {
+  await sessionEndsTurn(world, title, {});
+});
+
+When('its next turn ends with nothing running', async ({ world }) => {
+  await world.project.recordTurnStart('developer', world.current, 'next', {}, 'second-turn');
+  await world.project.recordTurnStop('developer', world.current, { background_tasks: [], session_crons: [] });
+  await show(world);
+});
+
+When('the human shows {string}', async ({ world }, title: string) => {
+  world.current = world.tasks.get(title)!;
+  await show(world);
+});
+
+Then('its session has a background command and a monitor', async ({ world }) => {
+  expect(developerBackground(world)).toEqual({
+    known: true,
+    work: [
+      { kind: 'command', id: 'c1', text: 'make build' },
+      { kind: 'monitor', id: 'm1', text: 'tail -f build.log' },
+    ],
+  });
+  expect(shownText(world)).toContain('  background: command "make build", monitor "tail -f build.log"');
+});
+
+Then('its session has no background work', async ({ world }) => {
+  expect(developerBackground(world)).toEqual({ known: true });
+  expect(shownText(world)).toContain('  background: none');
+});
+
+Then('the background work of its session is not known', async ({ world }) => {
+  expect(developerBackground(world)).toEqual({ known: false });
+  expect(shownText(world)).toContain('  background: not known');
+});

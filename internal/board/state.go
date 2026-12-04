@@ -333,11 +333,17 @@ type SessionPromptQueued SessionTurnStarted
 // [StopInterrupted] says that something stopped the turn before it finished.
 // No hook reports this, so the event is written at the next prompt of the
 // session, immediately before the turn that the prompt starts.
+//
+// Background is the background work that the harness reported at the end of
+// the turn, an empty list for none. It is nil, and absent from the event,
+// when the harness reported nothing.
 type SessionStopped struct {
 	SessionID   string `json:"session_id,omitempty"`
 	Cwd         string `json:"cwd,omitempty"`
 	MessageTail string `json:"message_tail,omitempty"`
 	Reason      string `json:"reason,omitempty"`
+
+	Background *[]harness.BackgroundWork `json:"background,omitempty"`
 }
 
 // The values of [SessionStopped.Reason].

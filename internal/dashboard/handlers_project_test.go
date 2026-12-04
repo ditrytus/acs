@@ -3,12 +3,14 @@ package dashboard
 import (
 	"encoding/json"
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/ditrytus/acs/internal/board"
 	"github.com/ditrytus/acs/internal/eventlog"
+	"github.com/ditrytus/acs/internal/harness"
 )
 
 // mustRawProjectEvent appends one event directly to p's log, with no task
@@ -54,6 +56,67 @@ func TestHandleProjectIncludesALiveProjectSession(t *testing.T) {
 	if !strings.Contains(body, `"ref": "workspace:1"`) {
 		t.Errorf("body = %s, want the session's own ref", body)
 	}
+}
+
+func TestHandleProjectSessionCarriesItsBackgroundWork(t *testing.T) {
+	p, _, _ := fixture(t)
+	mustRawProjectEvent(t, p, "coordinator", board.TypeSessionStarted, board.SessionStarted{SessionID: "sess-coord"})
+	mustRawProjectEvent(t, p, "coordinator", board.TypeSessionStopped, board.SessionStopped{
+		SessionID:  "sess-coord",
+		Background: &[]harness.BackgroundWork{{Kind: harness.WorkCommand, ID: "c1", Text: "acs wait"}},
+	})
+
+	status, body := get(t, newTestServer(t, p), "/api/project")
+	if status != http.StatusOK {
+		t.Fatalf("status = %d, body = %s", status, body)
+	}
+	var v struct {
+		Sessions []struct {
+			Background board.SessionBackground `json:"background"`
+		} `json:"sessions"`
+	}
+	if err := json.Unmarshal([]byte(body), &v); err != nil {
+		t.Fatal(err)
+	}
+	want := board.SessionBackground{Known: true, Work: []harness.BackgroundWork{{Kind: harness.WorkCommand, ID: "c1", Text: "acs wait"}}}
+	if len(v.Sessions) != 1 || !reflect.DeepEqual(v.Sessions[0].Background, want) {
+		t.Errorf("sessions = %+v, want one with %+v", v.Sessions, want)
+	}
+}
+
+func TestHandleTaskDetailSessionCarriesTheFourKindsOfWork(t *testing.T) {
+	p, _, id := fixture(t)
+	work := []harness.BackgroundWork{
+		{Kind: harness.WorkCommand, ID: "c", Text: "make"},
+		{Kind: harness.WorkMonitor, ID: "m", Text: "tail"},
+		{Kind: harness.WorkSubagent, ID: "a", Text: "read"},
+		{Kind: harness.WorkScheduled, ID: "s", Text: "look", Schedule: "*/5 * * * *"},
+	}
+	developer := board.Actor{Name: "developer", Session: "sess-dev"}
+	if err := p.RecordHook(developer, id, harness.HookStop, harness.HookData{SessionID: "sess-dev", BackgroundReported: true, Background: work}); err != nil {
+		t.Fatal(err)
+	}
+
+	status, body := get(t, newTestServer(t, p), "/api/tasks/"+id)
+	if status != http.StatusOK {
+		t.Fatalf("status = %d, body = %s", status, body)
+	}
+	var v struct {
+		Sessions []struct {
+			Agent      string                  `json:"agent"`
+			Background board.SessionBackground `json:"background"`
+		} `json:"sessions"`
+	}
+	if err := json.Unmarshal([]byte(body), &v); err != nil {
+		t.Fatal(err)
+	}
+	want := board.SessionBackground{Known: true, Work: work}
+	for _, sess := range v.Sessions {
+		if sess.Agent == "developer" && reflect.DeepEqual(sess.Background, want) {
+			return
+		}
+	}
+	t.Errorf("sessions = %+v, want a developer session with %+v", v.Sessions, want)
 }
 
 // TestHandleProjectOmitsSessionsWithNoProjectSession checks the other side:

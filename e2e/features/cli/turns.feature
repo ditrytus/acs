@@ -100,3 +100,18 @@ Feature: a prompt submitted during a turn is queued, not a turn
     When the developer's session reports a prompt "also this" in the running turn
     Then the task's history says that a prompt was queued for the developer, with that text
     And the developer's session still shows its turn as running
+
+  Scenario: a stop records the background work that the harness reports
+    Given a session of "First" whose turn ends with a background command and a monitor running
+    When the human shows "First"
+    Then its session has a background command and a monitor
+
+  Scenario: the next stop replaces the record
+    Given a session of "First" whose turn ended with a background command running
+    When its next turn ends with nothing running
+    Then its session has no background work
+
+  Scenario: a stop that says nothing about background work is not known
+    Given a session of "First" whose harness reports no background work at the end of a turn
+    When the human shows "First"
+    Then the background work of its session is not known

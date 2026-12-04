@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/ditrytus/acs/internal/eventlog"
+	"github.com/ditrytus/acs/internal/harness"
 	"github.com/ditrytus/acs/internal/profile"
 )
 
@@ -111,6 +112,10 @@ type SessionView struct {
 	// empty for a report with no kind and in every other state.
 	Waits string `json:"waits,omitempty" yaml:"waits,omitempty"`
 
+	// Background is the background work that the last stop of the session
+	// reported.
+	Background SessionBackground `json:"background" yaml:"background"`
+
 	// LastActivity is the time of the session's last tool use, and LastTool
 	// the name of that tool: the session's heartbeat ([Project.RecordToolUse]),
 	// zero and empty when it has none. A heartbeat newer than the session's
@@ -152,6 +157,26 @@ type SessionView struct {
 	promptAgent string
 	promptAcked bool
 	spawnSeq    int
+}
+
+// SessionBackground is what the last stop of a session said about its
+// background work. Known is false when no stop said anything, and Work is
+// then empty; a Known record with no Work means that there was none.
+// BeforeTurn is true when a turn started after that stop, so the record can
+// be old. The record is the report of that moment: acs does not look whether
+// the work still runs. The work ends with the process of the session, so a
+// session that ended, is closed or lost its process has Known false.
+type SessionBackground struct {
+	Known      bool                     `json:"known" yaml:"known"`
+	BeforeTurn bool                     `json:"before_turn,omitempty" yaml:"before_turn,omitempty"`
+	Work       []harness.BackgroundWork `json:"work,omitempty" yaml:"work,omitempty"`
+}
+
+// MarkGone records on v that its process no longer runs. since is when that
+// was first seen, zero when nobody kept the time.
+func (v *SessionView) MarkGone(since time.Time) {
+	v.ProcessGone, v.ProcessGoneSince = true, since
+	v.Background = SessionBackground{}
 }
 
 // Gone reports whether the process of the session is gone: a lookup found it
@@ -385,6 +410,7 @@ type hookSession struct {
 	stateSince time.Time
 	message    string
 	waits      string // the [SessionWaiting.Waits] of a waiting state
+	background SessionBackground
 
 	// pid and pidStarted are the harness process that the session's
 	// session.started event recorded; both are zero when it recorded none.
@@ -468,6 +494,7 @@ func (f *hookFold) apply(e eventlog.Event) {
 		pid                int
 		pidStarted         time.Time
 		resets, turn       bool
+		stopped            *SessionStopped
 	)
 	switch e.ShortType() {
 	case TypeSessionPromptQueued:
@@ -476,6 +503,10 @@ func (f *hookFold) apply(e eventlog.Event) {
 		_ = e.DecodeData(&d)
 		if hs, ok := f.byKey[hookKey{e.Actor, d.SessionID}]; ok {
 			hs.turned = true
+			// A prompt queued after a stop also starts a turn.
+			if hs.state == "stopped" {
+				hs.background.BeforeTurn = hs.background.Known
+			}
 		}
 		return
 	case TypeSessionStarted:
@@ -495,6 +526,7 @@ func (f *hookFold) apply(e eventlog.Event) {
 		var d SessionStopped
 		_ = e.DecodeData(&d)
 		id, state, message = d.SessionID, "stopped", d.MessageTail
+		stopped = &d
 	case TypeSessionEnded:
 		var d SessionEnded
 		_ = e.DecodeData(&d)
@@ -520,11 +552,26 @@ func (f *hookFold) apply(e eventlog.Event) {
 		hs.started = started
 	}
 	if resets {
+		// The background work of a harness process ends with it.
+		if pid > 0 && hs.pid > 0 && (pid != hs.pid || !pidStarted.Equal(hs.pidStarted)) {
+			hs.background = SessionBackground{}
+		}
 		hs.turned = false
 		hs.process = sessionProcess(pid, pidStarted)
 	}
 	if turn {
 		hs.turned = true
+		hs.background.BeforeTurn = hs.background.Known
+	}
+	if e.ShortType() == TypeSessionEnded {
+		hs.background = SessionBackground{}
+	}
+	// No hook reports an interrupted turn, so that stop says nothing new.
+	if stopped != nil && stopped.Reason != StopInterrupted {
+		hs.background = SessionBackground{}
+		if stopped.Background != nil {
+			hs.background = SessionBackground{Known: true, Work: *stopped.Background}
+		}
 	}
 	if pid > 0 {
 		hs.pid, hs.pidStarted = pid, pidStarted
@@ -760,6 +807,7 @@ func applySpawn(v *SessionView, sp *spawnRecord, agent string) {
 	}
 	if sp.Closed {
 		v.State, v.StateSince, v.Message, v.Waits = "closed", sp.closedAt, sp.Result, ""
+		v.Background = SessionBackground{}
 	}
 }
 
@@ -816,6 +864,11 @@ func sessionViewsOf(events []eventlog.Event) []SessionView {
 		for i, hs := range hooks {
 			v := SessionView{Agent: agent, SessionID: hs.id, Started: hs.started, Process: hs.process}
 			v.State, v.StateSince, v.Message, v.Waits = hs.state, hs.stateSince, hs.message, hs.waits
+			v.Background = hs.background
+			// An empty list reads the same as a nil one in every output.
+			if len(v.Background.Work) == 0 {
+				v.Background.Work = nil
+			}
 			order := hs.firstSeen
 			if sp := matched[i]; sp != nil {
 				applySpawn(&v, sp, agent)

@@ -368,6 +368,73 @@ type claudeHookInput struct {
 	} `json:"tool_input"`
 	Error        string `json:"error"`
 	ErrorDetails string `json:"error_details"`
+
+	// The two lists stay raw, so that a form that [backgroundWork] cannot
+	// read does not fail the whole hook.
+	BackgroundTasks json.RawMessage `json:"background_tasks"`
+	SessionCrons    json.RawMessage `json:"session_crons"`
+}
+
+// workKinds maps the type of an entry of the Stop input's background_tasks to
+// a [harness.WorkKind]. Any other type is [harness.WorkOther].
+var workKinds = map[string]harness.WorkKind{
+	"shell":    harness.WorkCommand,
+	"monitor":  harness.WorkMonitor,
+	"subagent": harness.WorkSubagent,
+}
+
+// backgroundWork returns the work that in lists in background_tasks and
+// session_crons. reported is true only when both fields are lists: with one
+// of them missing or of another form, the work can be more than what is
+// listed. An entry that cannot be read is [harness.WorkOther].
+func backgroundWork(in claudeHookInput) (work []harness.BackgroundWork, reported bool) {
+	tasks, tasksListed := entries(in.BackgroundTasks)
+	crons, cronsListed := entries(in.SessionCrons)
+	if !tasksListed || !cronsListed {
+		return nil, false
+	}
+	for _, raw := range tasks {
+		var task struct {
+			ID          string `json:"id"`
+			Type        string `json:"type"`
+			Command     string `json:"command"`
+			Description string `json:"description"`
+		}
+		if json.Unmarshal(raw, &task) != nil {
+			work = append(work, harness.BackgroundWork{Kind: harness.WorkOther, ID: harness.ShortText(task.ID)})
+			continue
+		}
+		work = append(work, harness.BackgroundWork{
+			Kind: cmp.Or(workKinds[task.Type], harness.WorkOther),
+			ID:   harness.ShortText(task.ID),
+			Text: harness.ShortText(cmp.Or(task.Command, task.Description)),
+		})
+	}
+	for _, raw := range crons {
+		var cron struct {
+			ID       string `json:"id"`
+			Schedule string `json:"schedule"`
+			Prompt   string `json:"prompt"`
+		}
+		if json.Unmarshal(raw, &cron) != nil {
+			work = append(work, harness.BackgroundWork{Kind: harness.WorkOther, ID: harness.ShortText(cron.ID)})
+			continue
+		}
+		work = append(work, harness.BackgroundWork{
+			Kind:     harness.WorkScheduled,
+			ID:       harness.ShortText(cron.ID),
+			Text:     harness.ShortText(cron.Prompt),
+			Schedule: harness.ShortText(cron.Schedule),
+		})
+	}
+	return work, true
+}
+
+// entries returns the entries of the JSON list raw. ok is false when raw is
+// absent, null or not a list.
+func entries(raw json.RawMessage) (list []json.RawMessage, ok bool) {
+	err := json.Unmarshal(raw, &list)
+	return list, err == nil && list != nil
 }
 
 // startReasons maps Claude Code's own SessionStart source values to
@@ -443,6 +510,10 @@ var shellTools = map[string]bool{"Bash": true, "Monitor": true}
 // AskUserQuestion and [harness.WaitPermission] for any other tool. An input
 // with no tool_name leaves WaitKind empty.
 //
+// For [harness.HookStop] and [harness.HookStopFailure], Background comes from
+// the hook input's own background_tasks and session_crons lists, and
+// BackgroundReported is true when the input holds both.
+//
 // For [harness.HookStop], the last assistant message comes from the hook
 // input's own last_assistant_message field, confirmed present by capturing a
 // real Claude Code Stop hook's payload. If a future or older Claude Code
@@ -479,6 +550,7 @@ func (claudeCode) ParseHook(kind harness.HookKind, stdin []byte) (harness.HookDa
 			data.WaitKind = cmp.Or(dialogWaitKinds[in.ToolName], harness.WaitPermission)
 		}
 	case harness.HookStop:
+		data.Background, data.BackgroundReported = backgroundWork(in)
 		data.MessageTail = in.LastAssistantMessage
 		if data.MessageTail == "" && in.TranscriptPath != "" {
 			if msg, err := lastAssistantMessage(in.TranscriptPath); err == nil {
@@ -486,6 +558,7 @@ func (claudeCode) ParseHook(kind harness.HookKind, stdin []byte) (harness.HookDa
 			}
 		}
 	case harness.HookStopFailure:
+		data.Background, data.BackgroundReported = backgroundWork(in)
 		data.MessageTail = cmp.Or(in.LastAssistantMessage, in.ErrorDetails, in.Error)
 	case harness.HookWaiting:
 		if in.NotificationType == notificationTypeNeedsHuman {

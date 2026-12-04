@@ -90,7 +90,7 @@ func TestRunShowSessionAndBlockedByKeepLegacyOrder(t *testing.T) {
 		t.Fatalf("runShow err = %v", err)
 	}
 
-	sessionLine := "session developer: cmux workspace:1 (acs-s-2-developer, open)"
+	sessionLine := "session developer: cmux workspace:1 (acs-s-2-developer, open)\n  background: not known"
 	blockedLine := "blocked by " + blocker.ID
 	si := strings.Index(out, sessionLine)
 	bi := strings.Index(out, blockedLine)

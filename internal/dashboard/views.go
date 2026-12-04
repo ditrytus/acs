@@ -45,6 +45,8 @@ type projectSessionView struct {
 	StateSince time.Time  `json:"state_since"`
 	// Waits is [board.SessionView.Waits].
 	Waits string `json:"waits,omitempty"`
+	// Background is [board.SessionView.Background].
+	Background board.SessionBackground `json:"background"`
 	// LastActivity, LastTool, InTool and InToolSince are the session's
 	// heartbeat, as in [board.SessionView].
 	LastActivity time.Time `json:"last_activity,omitzero"`
@@ -62,7 +64,7 @@ type projectSessionView struct {
 func newProjectSessionView(v board.SessionView) projectSessionView {
 	return projectSessionView{
 		Agent: v.Agent, Name: v.Name, Backend: v.Backend, Ref: v.Ref,
-		Started: v.Started, State: v.State, StateSince: v.StateSince, Waits: v.Waits,
+		Started: v.Started, State: v.State, StateSince: v.StateSince, Waits: v.Waits, Background: v.Background,
 		LastActivity: v.LastActivity, LastTool: v.LastTool, InTool: v.InTool, InToolSince: v.InToolSince,
 		ProcessGone: v.ProcessGone, ProcessGoneSince: v.ProcessGoneSince, CanFocus: v.CanFocus,
 	}

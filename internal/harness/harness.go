@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"unicode"
 
 	"github.com/ditrytus/acs/internal/promptkind"
 )
@@ -86,17 +87,60 @@ const PromptMax = 120
 // [HookData.Prompt].
 func FirstLine(prompt string) string {
 	line, _, _ := strings.Cut(strings.TrimSpace(prompt), "\n")
-	line = strings.TrimSpace(line)
-	if r := []rune(line); len(r) > PromptMax {
-		return string(r[:PromptMax])
+	return cutRunes(strings.TrimSpace(line), PromptMax)
+}
+
+// cutRunes returns the first n characters of s.
+func cutRunes(s string, n int) string {
+	if r := []rune(s); len(r) > n {
+		return string(r[:n])
 	}
-	return line
+	return s
 }
 
 // HookKinds returns the ten hook kinds, in the order that `acs hooks
 // install` uses.
 func HookKinds() []HookKind {
 	return []HookKind{HookSessionStart, HookTurnStart, HookStop, HookSessionEnd, HookWaiting, HookToolUse, HookPermissionRequest, HookToolStart, HookToolFailure, HookStopFailure}
+}
+
+// A WorkKind names the kind of one piece of background work, in the engine's
+// own vocabulary.
+type WorkKind string
+
+// The kinds of work that a [BackgroundWork] can have. [WorkOther] is work of
+// a kind that the harness's own [Harness.ParseHook] does not know.
+const (
+	WorkCommand   WorkKind = "command"   // a command that runs in the background
+	WorkMonitor   WorkKind = "monitor"   // a command whose output comes back to the session
+	WorkSubagent  WorkKind = "subagent"  // an agent that the session started
+	WorkScheduled WorkKind = "scheduled" // a prompt that the session gets later
+	WorkOther     WorkKind = "other"
+)
+
+// BackgroundWork is one piece of work that a session leaves running, or
+// scheduled, when its turn ends. A harness's ParseHook passes each string of
+// it through [ShortText]. Text is the command or the prompt, or the
+// harness's own description of work that has neither.
+// Schedule is set only for [WorkScheduled]: its time or rule, in the
+// harness's own notation, empty when the harness gives none.
+type BackgroundWork struct {
+	Kind     WorkKind `json:"kind" yaml:"kind"`
+	ID       string   `json:"id,omitempty" yaml:"id,omitempty"`
+	Text     string   `json:"text,omitempty" yaml:"text,omitempty"`
+	Schedule string   `json:"schedule,omitempty" yaml:"schedule,omitempty"`
+}
+
+// WorkTextMax is the most characters of a string of a [BackgroundWork], the
+// same as of a turn's prompt.
+const WorkTextMax = PromptMax
+
+// ShortText returns text on one line that is safe to print: each run of white
+// space and control characters is one space, and the line is cut to
+// [WorkTextMax] characters on a character boundary.
+func ShortText(text string) string {
+	words := strings.FieldsFunc(text, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) })
+	return cutRunes(strings.Join(words, " "), WorkTextMax)
 }
 
 // HookData is what the engine needs from one hook invocation, decoded from a
@@ -123,6 +167,12 @@ func HookKinds() []HookKind {
 // reports a source [Harness.ParseHook] does not recognize: the engine treats
 // that the same as [StartNew], since printing nothing is the safe default
 // for a reason it cannot place.
+//
+// BackgroundReported and Background are set only for [HookStop] and
+// [HookStopFailure]. BackgroundReported is true when the hook input says what
+// background work the session has, and Background then lists it; an empty
+// list means that there is none. A harness that does not say leaves
+// BackgroundReported false: the work is not known.
 type HookData struct {
 	SessionID   string
 	Cwd         string
@@ -136,6 +186,9 @@ type HookData struct {
 	WaitMessage string
 	WaitKind    WaitKind
 	StartReason StartReason
+
+	BackgroundReported bool
+	Background         []BackgroundWork
 }
 
 // A StartReason names why a [HookSessionStart] hook fired, in the engine's
