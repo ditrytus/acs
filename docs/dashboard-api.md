@@ -10,7 +10,7 @@
 
 `GET /next/` serves the start of a new page that will replace this one. The old page does not change.
 
-The new page has a header, a column on its left and a list of tasks. The column holds the [saved views](#the-saved-views-of-the-new-page) and, under them, the [filters](#the-filters-of-the-new-page). The header holds the button that hides the column and [the state of the board](#when-the-board-stops-answering). The top of the list has the name of the open view, the number of rows that it shows and the two controls that [group and order](#the-groups-and-the-order-of-the-new-page) them. Each task of `GET /api/tasks` is a row of two lines with a fixed height. A long text is cut with an ellipsis.
+The new page has a header, a column on its left and a list of tasks. The column holds the [saved views](#the-saved-views-of-the-new-page) and, under them, the [filters](#the-filters-of-the-new-page). The header holds the button that hides the column and [the state of the board](#when-the-board-stops-answering). The top of the list has the name of the open view, the number of rows that it shows and the controls that [group and order](#the-groups-and-the-order-of-the-new-page) them. Each task of `GET /api/tasks` is a row of two lines with a fixed height. A long text is cut with an ellipsis.
 
 - Line 1: the task's emoji, ID, title and status, and the mark of one session with its agent.
 - Line 2: the first line of the last note that is not empty, without its markdown marks, the owner of the status (`you` for the human, whose status also has its own colour until the task is done), and the age of that session's last sign of life. While the session runs a tool, the tool's name and its time take the place of that age.
@@ -97,6 +97,7 @@ The statuses are in the order of their workflows. Needs you, Stage, Sessions and
 
 `Group by` is `none`, `stage`, `status`, `owner`, `type`, `workflow` or `initiative`. `Order by` is one of these:
 
+- `dependencies`: each task comes after every task that it waits for, see [below](#the-order-by-dependencies).
 - `priority`: the lowest number first, and a task with no priority last.
 - `last change`: the newest first. The time is the one when the task reached its status.
 - `number`: the highest number of a task ID first.
@@ -107,7 +108,19 @@ With a group, the rows are under one header for each value, and the order applie
 
 A click on a header folds its group: the rows go and the header stays with its number. A second click opens it. `j` and `k` skip the rows of a folded group. When a fold or a filter hides the selected row, they start at its place. The groups do not change the filters or their counts.
 
-The browser keeps the choice in `Group by`, the order and the folded groups. A fold belongs to a value of one property, and stays when you change `Group by`.
+The browser keeps the choice in `Group by`, the order, the choice between the tree and the marks, and the folded groups. A fold belongs to a value of one property, and stays when you change `Group by`.
+
+### The order by dependencies
+
+A task waits for the tasks in its `blocked_by` that are not over. A done or dropped task is no blocker, and waits for nothing.
+
+With this order, a switch `tree` / `marks` shows beside `Order by`. The page starts with the tree. The tree and the marks both put each task after every task that it waits for. Among tasks that do not wait for each other, the marks follow the order of `priority`: the lowest number first, then the lowest task number. The tree uses that order too, but keeps the children of a task right after it, so a child can be above an unrelated task with a lower number. With a group, this applies inside each group: a task can be above a task of another group that it waits for. The tasks of a cycle are listed together, in the order of their numbers. A [saved view](#the-saved-views-of-the-new-page) holds the order, but not the choice between the tree and the marks.
+
+The tree: a task is under the task that it waits for, one step in for each level, up to five steps. A task that waits for two or more tasks is under the last of them in the list, so that it is below all of them. A chip `waits for 293` (`waits for 293 +1` for more than one) names the others. A task that the filters hide, or that is in another group, is no parent: its child goes under the shown task of the same group that the missing task waits for, or to the top level when there is none. A task that waits for a task of a cycle is one level below the whole cycle, and its chip names that task unless it is the row just above.
+
+The marks: the list is flat. On line 2, a row that waits for tasks has the chip `waits for 293` (`+1` and so on for more), and a row that tasks wait for has the chip `2 wait for it` (`1 waits for it` for one). While the pointer is on a row, the rows that it waits for are marked `needed`, the rows that wait for it are marked `waiting`, and the other rows are faint.
+
+A chip names or counts each open task of the relation, also one that the filters hide or that is in another group or a folded group. The highlight marks only rows that are shown: when no related row is shown, no row is marked or faint.
 
 ### The saved views of the new page
 

@@ -63,6 +63,10 @@ export class NextPage extends LivePage {
     return this.list.locator(`[data-task="${taskId}"]`);
   }
 
+  private get shownCount(): Locator {
+    return this.page.locator('#count');
+  }
+
   private get column(): Locator {
     return this.page.locator('[data-region="views"]');
   }
@@ -132,7 +136,7 @@ export class NextPage extends LivePage {
   // the list.
   async expectShownCount(count: number): Promise<void> {
     await expect(this.list.locator('[data-task]:visible')).toHaveCount(count);
-    await expect(this.page.locator('#count')).toHaveText(`${count} ${count === 1 ? 'task' : 'tasks'}`);
+    await expect(this.shownCount).toHaveText(`${count} ${count === 1 ? 'task' : 'tasks'}`);
   }
 
   async expectShownOnly(shown: string[], hidden: string[]): Promise<void> {
@@ -269,6 +273,11 @@ export class NextPage extends LivePage {
 
   async expectChips(taskId: string, labels: string[]): Promise<void> {
     await expect(this.row(taskId).locator('.chip.need')).toHaveText(labels);
+  }
+
+  // expectChip finds a chip of any kind with exactly this text.
+  async expectChip(taskId: string, label: string): Promise<void> {
+    await expect(this.row(taskId).locator('.chip').filter({ hasText: label })).toHaveText(label);
   }
 
   async resizeTo(width: number): Promise<void> {
@@ -972,5 +981,50 @@ export class NextPage extends LivePage {
 
   async expectRowVisible(taskId: string, visible: boolean): Promise<void> {
     await expect(this.row(taskId)).toBeVisible({ visible });
+  }
+
+  private relationSwitch(way: string): Locator {
+    return this.page.getByRole('group', { name: 'Show relations as' }).getByRole('button', { name: way });
+  }
+
+  async showRelationsAs(way: string): Promise<void> {
+    await this.relationSwitch(way).click();
+  }
+
+  async expectRelationsAs(way: string): Promise<void> {
+    await expect(this.relationSwitch(way)).toHaveAttribute('aria-pressed', 'true');
+  }
+
+  async expectIndentedUnder(lower: string, upper: string): Promise<void> {
+    await this.expectAbove(upper, lower);
+    const left = async (taskId: string) => (await this.row(taskId).locator('.task-title').boundingBox())!.x;
+    await expect.poll(async () => (await left(lower)) - (await left(upper))).toBeGreaterThan(10);
+  }
+
+  async expectRelationChip(taskId: string, text: string): Promise<void> {
+    await expect(this.row(taskId).locator('.chip.rel').filter({ hasText: text })).toHaveText(text);
+  }
+
+  async expectNoWaitChip(taskId: string): Promise<void> {
+    await expect(this.row(taskId)).toBeVisible();
+    await expect(this.row(taskId).locator('.chip.rel').filter({ hasText: 'waits for' })).toHaveCount(0);
+  }
+
+  // The mark of a highlighted row is drawn by the style, under its ID.
+  async expectHighlighted(taskId: string, as: 'needed' | 'waiting'): Promise<void> {
+    const mark = () => this.row(taskId).locator('.s-id').evaluate((cell) => getComputedStyle(cell, '::after').content);
+    await expect.poll(mark).toContain(as);
+  }
+
+  async pointOffTheList(): Promise<void> {
+    await this.shownCount.hover();
+  }
+
+  async expectNotFaint(taskId: string): Promise<void> {
+    await expect(this.row(taskId)).toHaveCSS('opacity', '1');
+  }
+
+  async expectNoHighlight(): Promise<void> {
+    await expect(this.list.locator('[data-rel]')).toHaveCount(0);
   }
 }

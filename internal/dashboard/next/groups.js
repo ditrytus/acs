@@ -1,19 +1,28 @@
 // How the list is arranged: the order of its rows and the groups they sit in.
 // Nothing here touches the page.
+import { dependencyOrder, openBlockers, waitingChip, waitsChip } from "./relations.js";
 
 // The properties that can group the list and the orders, as [value, label].
 export const GROUPS = ["none", "stage", "status", "owner", "type", "workflow", "initiative"].map((g) => [g, g]);
 export const ORDERS = [
+  ["dependencies", "dependencies"],
   ["priority", "priority"],
   ["changed", "last change"],
   ["number", "number"],
 ];
 
+// The two ways to show the relations in the order by dependencies.
+export const RELATIONS = ["tree", "marks"];
+
 const numberOf = (task) => Number(/\d+$/.exec(task.id)?.[0] ?? 0);
 const byNumber = (a, b) => numberOf(a) - numberOf(b);
 
+const byPriority = (a, b) => (a.priority ?? Infinity) - (b.priority ?? Infinity);
+
 const COMPARE = {
-  priority: (a, b) => (a.priority ?? Infinity) - (b.priority ?? Infinity),
+  // The order that decides between tasks which do not wait for each other.
+  dependencies: byPriority,
+  priority: byPriority,
   changed: (a, b) => (Date.parse(b.since) || 0) - (Date.parse(a.since) || 0),
   number: (a, b) => byNumber(b, a),
 };
@@ -21,13 +30,14 @@ const COMPARE = {
 const isOneOf = (choices, value) => choices.some(([v]) => v === value);
 
 // arrangementOf returns the arrangement that value holds, with the default for
-// each part that it does not hold: no group, the order by priority and no
-// folded group.
+// each part that it does not hold: no group, the order by priority, the tree
+// and no folded group.
 export function arrangementOf(value) {
-  const { group, order, folded } = value ?? {};
+  const { group, order, relationsAs, folded } = value ?? {};
   return {
     group: isOneOf(GROUPS, group) ? group : "none",
     order: isOneOf(ORDERS, order) ? order : "priority",
+    relationsAs: RELATIONS.includes(relationsAs) ? relationsAs : "tree",
     folded: Array.isArray(folded) ? folded.filter((f) => typeof f === "string") : [],
   };
 }
@@ -35,16 +45,56 @@ export function arrangementOf(value) {
 // foldKey names the group of value under the property group, as folded holds it.
 export const foldKey = (group, value) => `${group}:${value}`;
 
-// listItems returns what the list holds, top to bottom: { task, hidden } for
+// rowsOf returns the function that turns tasks, sorted by the order, into
+// items: { task, hidden } each, and in the order by dependencies also the depth,
+// the chips and highlightIds. Folds are applied after it.
+function rowsOf(tasks, shown, { order, relationsAs }) {
+  if (order !== "dependencies") return (list) => list.map((task) => ({ task, hidden: !shown.has(task.id) }));
+  const tree = relationsAs === "tree";
+  const blockers = openBlockers(tasks);
+  const byID = new Map(tasks.map((task) => [task.id, task]));
+  const waiting = new Map();
+  for (const id of [...blockers.values()].flat()) waiting.set(id, (waiting.get(id) ?? 0) + 1);
+  return (list) => {
+    const arranged = dependencyOrder(list.map((task) => task.id), {
+      shown,
+      blockers,
+      tree,
+      byIdNumber: (a, b) => byNumber(byID.get(a), byID.get(b)),
+    });
+    const place = new Map(arranged.map(({ id }, at) => [id, at]));
+    const placeOf = (id) => place.get(id) ?? arranged.length;
+    return arranged.map(({ id, depth, parent }) => {
+      const others = blockers
+        .get(id)
+        .filter((blocker) => blocker !== parent)
+        .map((blocker) => byID.get(blocker))
+        .sort((a, b) => placeOf(a.id) - placeOf(b.id) || byNumber(a, b));
+      return {
+        task: byID.get(id),
+        hidden: !shown.has(id),
+        depth,
+        waitsFor: waitsChip(others.map(numberOf)),
+        waiting: tree ? null : waitingChip(waiting.get(id)),
+        // The pointer highlights relations in the marks only.
+        highlightIds: tree ? null : blockers.get(id).join(" ") || null,
+      };
+    });
+  };
+}
+
+// listItems returns what the list holds, top to bottom: an item of rowsOf for
 // each task, and { value, label, count, folded } for the header of each group.
 // view is what columnView returns for tasks. A group takes its place and its
 // label from the block of its property. It counts the tasks that the filters
 // keep, and has no header when they keep none. A hidden task is one that the
 // filters leave out or whose group is folded.
-export function listItems(tasks, { shown, values, blocks }, { group, order, folded }) {
+export function listItems(tasks, { shown, values, blocks }, arrangement) {
+  const { group, order, folded } = arrangement;
+  const rows = rowsOf(tasks, shown, arrangement);
   const sorted = [...tasks].sort((a, b) => COMPARE[order](a, b) || byNumber(a, b));
   const block = blocks.find((b) => b.facet === group);
-  if (!block) return sorted.map((task) => ({ task, hidden: !shown.has(task.id) }));
+  if (!block) return rows(sorted);
 
   const groups = new Map(block.values.map(({ value, label }) => [value, { value, label, tasks: [] }]));
   // A task whose value the block does not list, because other filters hide each
@@ -61,7 +111,7 @@ export function listItems(tasks, { shown, values, blocks }, { group, order, fold
     const count = members.filter((task) => shown.has(task.id)).length;
     const closed = folded.includes(foldKey(group, value));
     if (count) items.push({ value, label, count, folded: closed });
-    for (const task of members) items.push({ task, hidden: closed || !shown.has(task.id) });
+    for (const item of rows(members)) items.push(closed ? { ...item, hidden: true } : item);
   }
   for (const task of unlisted) items.push({ task, hidden: true });
   return items;

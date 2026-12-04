@@ -76,7 +76,7 @@ Then('the row of {string} has the orange edge and a chip for the permission', as
 });
 
 Then('the row of {string} has the chip {string}', async ({ world }, title: string, chip: string) => {
-  await world.next.expectChips(world.tasks.get(title)!, [chip]);
+  await world.next.expectChip(world.tasks.get(title)!, chip);
 });
 
 Then('the row of {string} shows {string} on its second line', async ({ world }, title: string, text: string) => {
