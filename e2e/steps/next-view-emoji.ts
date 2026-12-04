@@ -8,6 +8,8 @@ const KEYWORD = { word: 'gesundheit', emoji: '🤧' };
 
 async function openWithTwoViews(world: World): Promise<void> {
   await openWithSavedView(world, 'Mine');
+  // A view is offered as a new one only when the list differs from the open one.
+  await world.next.groupBy('owner');
   await world.next.saveAsNewView('Later');
   await world.next.removeView('All tasks');
   await world.next.expectViewOrder(['Needs you', 'Mine', 'Later']);
