@@ -536,7 +536,7 @@ binary under development that changes often.
 The restart waits for each write that the page started and that still runs:
 a move, an answer, an acknowledgement, a rejection, a note or a priority
 change. The server serves a write that comes during this wait, and waits for
-it too. The new page says in its header what the restart waits for. While a
+it too. The page says in its header what the restart waits for. While a
 restart waits, a write can run for the time limit of a check, 10 minutes,
 plus the wait that its checks report for their turn. After that the
 dashboard stops the check or the
