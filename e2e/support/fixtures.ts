@@ -59,6 +59,9 @@ export interface World {
   workflow?: Workflow;
   makefile?: string;
   checkTargets?: string[];
+  // lint holds the worktrees of the lint scenario, and what each run of the
+  // lint ended with.
+  lint?: { root: string; worktrees: string[]; results: { code: number | string; output: string }[] };
   // positions are the chips' places before a click.
   positions?: Map<string, Point>;
 }
