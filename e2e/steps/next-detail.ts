@@ -268,12 +268,6 @@ Given('tasks {string} and {string}, and the body of {string} names the id of {st
   await createTaskIn(world, first, 'new', { body: `See ${idOf(world, second)} first.` });
 });
 
-When('the human opens the detail of {string} on its Notes tab', async ({ world }, title: string) => {
-  await world.next.open(await world.dashboardUrl());
-  await world.nextDetail.open(idOf(world, title));
-  await world.notesHistory.openTab('Notes');
-});
-
 Then('the body shows a table with two columns and two rows', async ({ world }) => {
   await world.nextDetail.openBlock('Written for agents');
   await world.nextDetail.expectBodyTable(['Name', 'Value'], 2);
