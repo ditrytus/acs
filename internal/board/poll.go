@@ -32,7 +32,7 @@ const defaultProbeTimeout = 30 * time.Second
 // same time.
 const maxProbesAtOnce = 8
 
-// A PollMove is one move that a run of [Project.Poll] made.
+// A PollMove is one move that a pass of [Project.Poll] made.
 type PollMove struct {
 	ID       string `json:"id"`
 	From     string `json:"from"`
@@ -46,22 +46,22 @@ func (m PollMove) String() string {
 	return fmt.Sprintf("%s: %s -> %s (on %s: %s)", m.ID, m.From, m.To, m.On, m.Evidence)
 }
 
-// PollResult is the outcome of one run of [Project.Poll].
+// PollResult is the outcome of one pass of [Project.Poll].
 type PollResult struct {
 	// Moved lists the tasks that a probe moved, in the order Poll moved
 	// them.
 	Moved []PollMove
 
-	// Errors lists what went wrong in the run: a probe with an exit code
+	// Errors lists what went wrong in the pass: a probe with an exit code
 	// other than 0 or 1, a probe that ran longer than its time limit, or a
 	// move that a probe found correct but a validator then refused. Such a
-	// failure writes nothing, and a later run tries again.
+	// failure writes nothing, and a later pass tries again.
 	//
 	// A move is not in the list when limits are its only refusal and one of
 	// them is a named limit. It waits for room, and is in Pass.Held.
 	Errors []error
 
-	// Pass is the record of the run.
+	// Pass is the record of the pass.
 	Pass PollPass
 }
 
@@ -85,13 +85,13 @@ type probeReport struct {
 	last       bool
 }
 
-// Poll makes one run on every task that existed when it started. For each
+// Poll makes one pass over every task that existed when it started. For each
 // task, it finds the transitions from the current status of the task that
 // fire `on:` a trigger. It takes them in [profile.Workflow.TriggeredFrom]'s
 // priority order — the lowest `order:` first, then the name — and runs
 // their probes until one exits 0. The probes of different tasks run at the
 // same time, at most [maxProbesAtOnce] of them. Poll sets the environment of
-// every probe from the board as it was when the run started. A command that a
+// every probe from the board as it was when the pass started. A command that a
 // probe runs reads the current board.
 //
 // Poll makes the moves one at a time, in board order (the order in which the
@@ -99,11 +99,11 @@ type probeReport struct {
 // [profile.ActorSystem], naming the transition whose probe fired, so
 // [Project.MoveTask] uses exactly that one even when another transition
 // shares its from and to. It makes no move for a task that changed status
-// after the run read it, also through an earlier move of the same run, and
+// after the pass read it, also through an earlier move of the same pass, and
 // lists that move in Pass.Dropped. Validators and limits apply as for any move.
-// A refusal writes nothing, and a later run tries again.
+// A refusal writes nothing, and a later pass tries again.
 //
-// Poll keeps a record of the run as it goes ([Project.LastPoll]).
+// Poll keeps a record of the pass as it goes ([Project.LastPoll]).
 func (p *Project) Poll() (PollResult, error) {
 	return p.poll("acs poll")
 }
