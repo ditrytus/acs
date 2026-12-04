@@ -107,6 +107,34 @@ func TestStopperWaitsForAMemberThatOutlivesTheLeader(t *testing.T) {
 	wantStopped(t, pgid, done)
 }
 
+func TestStopperGivesUpOnAGroupThatStays(t *testing.T) {
+	t.Parallel()
+	s := newStopper()
+	var warning strings.Builder
+	s.killLimit, s.warn = 500*time.Millisecond, &warning
+	script, parentFile := lateReaped(t, 60)
+	pgid, done := startStoppable(t, s, script)
+	t.Cleanup(func() {
+		data, err := os.ReadFile(parentFile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		parent, err := strconv.Atoi(string(data))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = syscall.Kill(parent, syscall.SIGKILL)
+	})
+	s.stopAll()
+	if err := <-done; !errors.Is(err, ErrInterrupted) {
+		t.Errorf("error = %v, want ErrInterrupted", err)
+	}
+	want := fmt.Sprintf("acs: warning: process group %d is not gone 500ms after SIGKILL; left: pid ", pgid)
+	if got := warning.String(); !strings.HasPrefix(got, want) {
+		t.Errorf("warning = %q, want it to start with %q", got, want)
+	}
+}
+
 func TestStopperStopsCommandsThatRunAtOnce(t *testing.T) {
 	t.Parallel()
 	s := newStopper()
