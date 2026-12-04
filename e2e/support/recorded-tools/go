@@ -1,0 +1,4 @@
+#!/bin/sh
+# Records the call. Only vet succeeds: a hook that builds or tests is to fail.
+echo "go $*" >>"$ACS_E2E_TOOL_RECORD"
+[ "$1" = vet ] || { echo "recorded go: only go vet is stood in for, got: go $*" >&2; exit 1; }

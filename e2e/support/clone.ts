@@ -1,9 +1,9 @@
 import { execFile } from 'node:child_process';
-import { mkdtemp } from 'node:fs/promises';
+import { copyFile, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { repoRoot } from './paths.ts';
+import { exists, repoRoot } from './paths.ts';
 
 const execFileAsync = promisify(execFile);
 
@@ -34,10 +34,19 @@ export async function gitIn(dir: string, ...args: string[]): Promise<string> {
   return stdout;
 }
 
-// cloneRepository clones the current commit of this repository into a
-// temporary directory.
+// cloneRepository makes a repository in a temporary directory, with the current
+// commit of this repository checked out. It borrows the objects of this
+// repository and copies none. It does not use `git clone --shared`, which git
+// ignores for a shallow source, such as a CI checkout.
 export async function cloneRepository(): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), 'acs-e2e-clone-'));
-  await gitIn(repoRoot, 'clone', '--quiet', repoRoot, dir);
+  const [gitDir, head] = (await gitIn(repoRoot, 'rev-parse', '--path-format=absolute', '--git-common-dir', 'HEAD')).split('\n');
+  await gitIn(repoRoot, 'init', '--quiet', dir);
+  await writeFile(join(dir, '.git', 'objects', 'info', 'alternates'), `${join(gitDir, 'objects')}\n`);
+  // A shallow source lacks the parents of its oldest commits, and says which.
+  if (await exists(join(gitDir, 'shallow'))) {
+    await copyFile(join(gitDir, 'shallow'), join(dir, '.git', 'shallow'));
+  }
+  await gitIn(dir, 'reset', '--quiet', '--hard', head);
   return dir;
 }

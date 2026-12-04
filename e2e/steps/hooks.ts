@@ -1,11 +1,12 @@
 import { execFile } from 'node:child_process';
-import { readFile, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { delimiter, join } from 'node:path';
 import { promisify } from 'node:util';
 import { expect } from '@playwright/test';
 import { Given, When, Then } from '../support/fixtures.ts';
 import { cloneRepository, gitIn, shellOutsideGit } from '../support/clone.ts';
-import { e2eDir, repoRoot } from '../support/paths.ts';
+import { e2eDir, recordedToolsDir, repoRoot } from '../support/paths.ts';
 import { outcomeOf } from '../support/project.ts';
 
 const execFileAsync = promisify(execFile);
@@ -39,13 +40,18 @@ Given('a clone of the repository with an entry file that has no Adopt line', asy
   await writeFile(join(clone, brokenEntry), '# E-1: a change\n\nAdded: a change.\n');
 });
 
-When('the pre-push hook runs', async ({ world, $test }) => {
-  // The lint of a new clone has no cache to start from.
-  $test.setTimeout(180_000);
+When('the pre-push hook runs', async ({ world, clones }) => {
   const clone = world.noted.get('clone')!;
-  const { code, stdout, stderr } = await outcomeOf(execFileAsync('sh', [join('.githooks', 'pre-push')], { cwd: clone, env: shellOutsideGit() }));
+  // go and golangci-lint are recorded and do no work: vet and lint of a whole
+  // clone take as long as the machine is busy, and no step asserts on them.
+  const records = await mkdtemp(join(tmpdir(), 'acs-e2e-tools-'));
+  clones.push(records);
+  const record = join(records, 'commands');
+  const env = shellOutsideGit({ ...process.env, PATH: `${recordedToolsDir}${delimiter}${process.env.PATH}`, ACS_E2E_TOOL_RECORD: record });
+  const { code, stdout, stderr } = await outcomeOf(execFileAsync('sh', [join('.githooks', 'pre-push')], { cwd: clone, env }));
   world.noted.set('hook code', String(code));
   world.noted.set('hook output', stdout + stderr);
+  expect(await readFile(record, 'utf8'), stdout + stderr).toBe('go vet ./...\ngolangci-lint run ./...\n');
 });
 
 Then('the hook succeeds', async ({ world }) => {
