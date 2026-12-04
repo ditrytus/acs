@@ -256,9 +256,9 @@ func (taskTransformer) Transform(doc *ast.Document, reader text.Reader, pc parse
 	}
 }
 
-// opensSpan reports whether the markup of an emphasis or of a strikethrough is
-// all that separates n from its sibling, so that this markup does not join a
-// task ID to a longer word.
+// opensSpan reports whether n is at an edge of an emphasis or of a
+// strikethrough, the side where sibling would be. The markup at that edge does
+// not join a task ID to a longer word.
 func opensSpan(n, sibling ast.Node) bool {
 	kind := n.Parent().Kind()
 	return sibling == nil && (kind == ast.KindEmphasis || kind == extast.KindStrikethrough)
