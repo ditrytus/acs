@@ -64,12 +64,25 @@ const checkLimit = 25_000;
 
 const checkFile = (world: World, name: string) => join(world.project.dir, name);
 
+// The check of a slow move ends when a step releases it, and by itself too,
+// so that a failed scenario leaves no process.
+const slowCheck = (world: World) =>
+  `i=0; while [ ! -e '${checkFile(world, 'release')}' ] && [ $i -lt 900 ]; do sleep 0.1; i=$((i+1)); done`;
+
+async function taskInReview(world: World, title: string): Promise<string> {
+  const id = await developing(world, title);
+  await world.project.acs('move', id, 'review');
+  return id;
+}
+
+const waitsFor = (ids: string[]) =>
+  `A new version is installed. The restart waits for ${ids.map((id) => `the move of ${id}`).join(', ')}.`;
+
 // moveFromPage serves the project from a binary of its own and, on the new
 // page, makes the move whose check runs script. The check first records its
 // process, so that a step can wait for it and ask for its end.
 async function moveFromPage(world: World, script: string): Promise<void> {
-  await developing(world, 'checked');
-  await world.project.acs('move', world.current, 'review');
+  await taskInReview(world, 'checked');
   const check = checkFile(world, 'checks/pass.sh');
   await writeFile(check, `#!/bin/sh\necho $$ >'${checkFile(world, 'check.pid')}'\n${script}\n`);
   await chmod(check, 0o755);
@@ -87,9 +100,7 @@ const served = (world: World) => world.project.dashboardVersion(world.noted.get(
 
 Given('a dashboard whose page started a move with a slow check', async ({ world, $test }) => {
   $test.setTimeout(4 * restartTimeout);
-  // The check ends by itself too, so that a failed scenario leaves no process.
-  const release = checkFile(world, 'release');
-  await moveFromPage(world, `i=0; while [ ! -e '${release}' ] && [ $i -lt 900 ]; do sleep 0.1; i=$((i+1)); done`);
+  await moveFromPage(world, slowCheck(world));
 });
 
 Given('a dashboard whose page started a move with a check that does not end', async ({ world, $test }) => {
@@ -104,7 +115,7 @@ Given('a dashboard with no move in flight', async ({ world, $test }) => {
   world.noted.set('dashboard url', url);
 });
 
-When('a new binary is installed', async ({ world }) => {
+Given('a new binary is installed', async ({ world }) => {
   await world.project.replaceOwnBinary();
 });
 
@@ -139,4 +150,48 @@ Then(
 
 Then('the dashboard restarts on the new binary', async ({ world }) => {
   await expect.poll(() => served(world), { timeout: restartTimeout }).toBe(nextAcsVersion);
+});
+
+// postMove sends the move that a box of the page sends, and does not wait for
+// its answer. It goes beside the browser, which holds only a few requests to
+// one server at a time.
+function postMove(world: World, id: string): void {
+  const url = new URL(`/api/tasks/${id}/move`, world.noted.get('dashboard url'));
+  const body = JSON.stringify({ to: 'done', transition: 'accept', note: '' });
+  void fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: url.origin }, body }).catch(() => {});
+}
+
+// The watcher polls and settles before the restart waits.
+const sayWait = (world: World, ids: string[]) => world.next.expectHeaderState(waitsFor(ids), restartTimeout);
+
+Given('the page says that the restart waits for the move', async ({ world }) => {
+  await sayWait(world, [world.current]);
+});
+
+When('a second move with a slow check starts', async ({ world }) => {
+  const first = world.current;
+  const second = await taskInReview(world, 'checked too');
+  postMove(world, second);
+  world.noted.set('first task', first);
+  world.noted.set('second task', second);
+});
+
+Then('the page says that the restart waits for the moves of both tasks', async ({ world }) => {
+  await sayWait(world, [world.noted.get('first task')!, world.noted.get('second task')!]);
+});
+
+Given('a dashboard that waits to restart for eight moves', async ({ world, $test }) => {
+  $test.setTimeout(4 * restartTimeout);
+  await moveFromPage(world, slowCheck(world));
+  for (let i = 2; i <= 8; i++) postMove(world, await taskInReview(world, `checked ${i}`));
+  await world.project.replaceOwnBinary();
+  await world.next.expectHeaderState(/^A new version is installed\./, restartTimeout);
+});
+
+Then('the state dot of the header is round', async ({ world }) => {
+  await world.next.expectRoundStateDot();
+});
+
+Then("the header's words are inside the header", async ({ world }) => {
+  await world.next.expectStateInsideHeader();
 });

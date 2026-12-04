@@ -29,3 +29,17 @@ Feature: the dashboard restarts itself when its binary changes
     Given a dashboard with no move in flight
     When a new binary is installed
     Then the dashboard restarts on the new binary
+
+  @slow
+  Scenario: the page names a move that starts while the restart waits
+    Given a dashboard whose page started a move with a slow check
+    And a new binary is installed
+    And the page says that the restart waits for the move
+    When a second move with a slow check starts
+    Then the page says that the restart waits for the moves of both tasks
+
+  @slow
+  Scenario: the header keeps its form while the restart waits for several moves
+    Given a dashboard that waits to restart for eight moves
+    Then the state dot of the header is round
+    And the header's words are inside the header
