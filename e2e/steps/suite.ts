@@ -129,6 +129,10 @@ Given('two files of the project that cannot be removed', async ({ world }) => {
   await world.project.keepFile('stuck-two/pinned');
 });
 
+Given('a folder of the project that cannot be listed', async ({ world }) => {
+  await world.project.keepFile('unlisted/pinned', 0o000);
+});
+
 When('the cleanup of the project runs', async ({ world }) => {
   world.project.disposeLimit = 300;
   await world.project.dispose().then(
@@ -139,6 +143,10 @@ When('the cleanup of the project runs', async ({ world }) => {
 
 Then('the cleanup fails and names both files', async ({ world }) => {
   for (const file of ['stuck-one/pinned', 'stuck-two/pinned']) expect(world.noted.get('cleanup error')).toContain(file);
+});
+
+Then('the cleanup fails and names that folder', async ({ world }) => {
+  expect(world.noted.get('cleanup error')).toContain('/unlisted');
 });
 
 Given('a path on which git is only in a folder with a cmux', async ({ world }) => {

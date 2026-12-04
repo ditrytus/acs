@@ -15,6 +15,11 @@ Feature: what the end-to-end suite runs
     When the cleanup of the project runs
     Then the cleanup fails and names both files
 
+  Scenario: a folder that cannot be listed fails the cleanup and is named
+    Given a folder of the project that cannot be listed
+    When the cleanup of the project runs
+    Then the cleanup fails and names that folder
+
   Scenario: a fixture that cannot keep the real cmux from its processes says so
     Given a path on which git is only in a folder with a cmux
     When a fixture takes its path from it
