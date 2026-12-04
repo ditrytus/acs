@@ -93,9 +93,9 @@ func (p *Project) LastPoll() (pass PollPass, running, ok bool, err error) {
 	return pass, running, true, nil
 }
 
-// writePollRecord keeps pass as the record of the last pass. It keeps the
-// record of a pass of a different process that started later. A development
-// build writes nothing to a board that it must not write to.
+// writePollRecord writes pass as the record of the last pass. It does not
+// overwrite the record of a pass of a different process that started later. A
+// development build writes nothing to a board that it must not write to.
 func (p *Project) writePollRecord(pass PollPass) error {
 	if p.checkLiveBoard() != nil {
 		return nil

@@ -90,10 +90,12 @@ type probeReport struct {
 // fire `on:` a trigger. It takes them in [profile.Workflow.TriggeredFrom]'s
 // priority order — the lowest `order:` first, then the name — and runs
 // their probes until one exits 0. The probes of different tasks run at the
-// same time, at most [maxProbesAtOnce] of them, and each sees the board as it
-// was when the run started.
+// same time, at most [maxProbesAtOnce] of them. Poll sets the environment of
+// every probe from the board as it was when the run started. A command that a
+// probe runs reads the current board.
 //
-// Poll makes the moves one at a time, in board order, as the actor
+// Poll makes the moves one at a time, in board order (the order in which the
+// tasks were created), as the actor
 // [profile.ActorSystem], naming the transition whose probe fired, so
 // [Project.MoveTask] uses exactly that one even when another transition
 // shares its from and to. It makes no move for a task that a different actor

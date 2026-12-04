@@ -1028,10 +1028,16 @@ status, and moves a task whose probe exits 0. See
 [Triggers](running-a-project.md#triggers).
 
 The probes of different tasks run at the same time, at most 8 at once.
-The probes of one task run in their order, until one exits 0. Each probe
-sees the board as it was when the pass started. The moves are made one at
-a time, in board order. A task that a different actor moved during the
-pass is not moved.
+The probes of one task run in their order, until one exits 0. The pass
+sets the `ACS_*` variables of every probe from the board as it was when
+the pass started. An `acs` command that a probe runs reads the current
+board, which can already have a move of the same pass.
+
+The pass makes the moves one at a time, in board order: the order in which
+the tasks were created. So when a limit has room for only one of two
+tasks, the older task moves. The pass does not move a task that a
+different actor moved after the pass started. It does not run the probes
+of a task that was created after that time.
 
 ```
 $ acs poll
@@ -1056,9 +1062,10 @@ last pass: acs wait --poll, started 2026-09-20 17:07:00Z, ended 2026-09-20 17:07
 poll: 3 probes in 1.9s, 0 moves, 0 errors, 0 moves wait for room
 ```
 
-The record also has the moves, the held moves and the errors of the pass.
-A pass that still runs says `still runs`. A pass that something ended
-before its end says `did not end`, and shows what it reached. The record
+The record also has the moves, the moves that wait for room and the errors
+of the pass. Only the record of the last pass stays.
+A pass that still runs says `still runs`. A pass whose process stopped
+before the pass was complete says `did not end`, and shows what it reached. The record
 is the file `prompts/poll/last.json` beside the board. It is not in the
 log. With no record, `acs poll --last` prints
 `no polling pass is recorded`.
