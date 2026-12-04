@@ -14,5 +14,10 @@ export default defineConfig({
   fullyParallel: true,
   reporter: [['list'], ['html', { outputFolder: 'report', open: 'never' }]],
   outputDir: 'test-results',
-  use: { trace: 'retain-on-failure' },
+  use: {
+    trace: 'retain-on-failure',
+    // Headless Chromium hides its scrollbars, so they take no room and a fault
+    // of layout that a human sees does not exist in the suite.
+    launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] },
+  },
 });

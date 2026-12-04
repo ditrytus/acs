@@ -15,6 +15,7 @@ import { NextPage } from './next-page.ts';
 import { NotesHistoryPage } from './notes-history-page.ts';
 import { TaskTabPage } from './task-tab-page.ts';
 import { Project, type CliOutcome, type TaskOptions } from './project.ts';
+import { classicScrollbars, scrollbarWidth } from './scrollbars.ts';
 
 // World is what one scenario owns: a fixture project in its own temporary
 // directory and, for a dashboard scenario, its own dashboard on its own port.
@@ -83,6 +84,10 @@ export const test = base.extend<{ world: World; checkQueue: CheckQueue; clones: 
   // with no question to a human.
   permissions: async ({ $tags, permissions }, use) => {
     await use($tags.includes('@clipboard') ? ['clipboard-read', 'clipboard-write'] : permissions);
+  },
+  context: async ({ context }, use) => {
+    await context.addInitScript(classicScrollbars, scrollbarWidth);
+    await use(context);
   },
   world: async ({ page }, use, testInfo) => {
     const project = await Project.create();
