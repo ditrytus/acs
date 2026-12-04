@@ -12,13 +12,19 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/ditrytus/acs/internal/checkwait"
 	"github.com/ditrytus/acs/internal/profile"
+	"github.com/ditrytus/acs/internal/version"
 )
 
 // defaultCheckTimeout is the time limit for a check validator's command.
 // When the limit ends, the engine kills the whole process group, and the
 // check fails.
 const defaultCheckTimeout = 10 * time.Minute
+
+// checkLimitEnv sets a short time limit for a check, on a fixture board of a
+// development build only, for the end-to-end scenarios.
+const checkLimitEnv = "ACS_FIXTURE_CHECK_LIMIT"
 
 // checkKillDelay bounds how long the engine waits, after it kills a check's
 // process group, for the command's pipes to close.
@@ -74,7 +80,9 @@ func (p *Project) runChecks(t *Task, tr profile.Transition) (ran []CheckRan, fai
 // of the transition the validator belongs to — [profile.Profile.CheckCommand]
 // resolves it there, the same as a probe path. If the command does not
 // finish within the time limit, runCheck kills its whole process group, and
-// the check fails.
+// the check fails. The time limit does not count the wait that the command
+// reports in the file that [checkwait.Env] names. A reported wait of more
+// than [checkwait.Max] ends the check too.
 func (p *Project) runCheck(t *Task, command, dir, profileDir string) CheckRan {
 	start := time.Now()
 	if _, err := os.Stat(dir); errors.Is(err, os.ErrNotExist) {
@@ -87,16 +95,20 @@ func (p *Project) runCheck(t *Task, command, dir, profileDir string) CheckRan {
 		}
 	}
 
-	timeout := p.checkTimeout
-	if timeout <= 0 {
-		timeout = defaultCheckTimeout
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
 	cmd := exec.CommandContext(ctx, "sh", "-c", p.Profile.CheckCommand(profileDir, command))
 	cmd.Dir = dir
 	cmd.Env = append(callerEnviron(), p.probeEnv(t)...)
+	// With no folder for the file, the command gets no variable and the check
+	// has the time limit alone.
+	var waitFile string
+	if tmp, err := os.MkdirTemp("", "acs-check-"); err == nil {
+		defer func() { _ = os.RemoveAll(tmp) }()
+		waitFile = filepath.Join(tmp, "wait")
+		cmd.Env = append(cmd.Env, checkwait.Env+"="+waitFile)
+	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.WaitDelay = checkKillDelay
 	cmd.Cancel = func() error {
@@ -105,13 +117,14 @@ func (p *Project) runCheck(t *Task, command, dir, profileDir string) CheckRan {
 	var out bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &out
 
-	runErr := cmd.Run()
+	end, runErr := runWithin(cmd, cancel, p.checkLimit(), waitFile)
 	r := CheckRan{
-		Command:  command,
-		Dir:      dir,
-		Duration: time.Since(start).Round(time.Millisecond).String(),
-		TimedOut: ctx.Err() != nil,
-		Output:   tail(out.Bytes(), checkOutputLines, checkOutputBytes),
+		Command:       command,
+		Dir:           dir,
+		Duration:      time.Since(start).Round(time.Millisecond).String(),
+		TimedOut:      end == limitPassed,
+		WaitedTooLong: end == waitPassed,
+		Output:        tail(out.Bytes(), checkOutputLines, checkOutputBytes),
 	}
 	if commit, err := gitHead(dir); err == nil {
 		r.Commit = commit
@@ -126,6 +139,70 @@ func (p *Project) runCheck(t *Task, command, dir, profileDir string) CheckRan {
 		r.ExitCode = -1
 	}
 	return r
+}
+
+// checkLimit returns the time limit of a check: [defaultCheckTimeout], or the
+// one that a test sets.
+func (p *Project) checkLimit() time.Duration {
+	if p.checkTimeout > 0 {
+		return p.checkTimeout
+	}
+	if version.Build == version.Dev && p.Config.Fixture {
+		if d, err := time.ParseDuration(os.Getenv(checkLimitEnv)); err == nil && d > 0 {
+			return d
+		}
+	}
+	return defaultCheckTimeout
+}
+
+// checkEnd says which limit ended a check, if one did.
+type checkEnd int
+
+const (
+	notEnded checkEnd = iota
+	limitPassed
+	waitPassed
+)
+
+// runWithin runs cmd and calls stop when its time, less the wait that
+// waitFile reports, passes limit, or when that wait passes [checkwait.Max].
+// A command that exits by itself before the stop reaches it was not ended.
+func runWithin(cmd *exec.Cmd, stop context.CancelFunc, limit time.Duration, waitFile string) (checkEnd, error) {
+	start := time.Now()
+	if err := cmd.Start(); err != nil {
+		return notEnded, err
+	}
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	tick := time.NewTicker(min(limit/10+time.Millisecond, time.Second))
+	defer tick.Stop()
+	for {
+		select {
+		case err := <-done:
+			return notEnded, err
+		case <-tick.C:
+		}
+		waited := checkwait.Read(waitFile)
+		var end checkEnd
+		switch {
+		case waited > checkwait.Max:
+			end = waitPassed
+		case time.Since(start)-waited > limit:
+			end = limitPassed
+		default:
+			continue
+		}
+		stop()
+		err := <-done
+		if s := cmd.ProcessState; s != nil && s.Exited() {
+			// The stop can turn the success of such a command into an error.
+			if s.Success() {
+				err = nil
+			}
+			return notEnded, err
+		}
+		return end, err
+	}
 }
 
 // repoCheckCommand returns the command that the repo-check validator runs
@@ -271,6 +348,9 @@ func checkFailedError(r CheckRan) error {
 	msg := fmt.Sprintf("check %q failed: exit code %d", r.Command, r.ExitCode)
 	if r.TimedOut {
 		msg += " (the time limit ended it)"
+	}
+	if r.WaitedTooLong {
+		msg += fmt.Sprintf(" (it waited too long for its turn: more than %g hours)", checkwait.Max.Hours())
 	}
 	if r.Output != "" {
 		msg += "\n" + r.Output

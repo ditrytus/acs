@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ditrytus/acs/internal/checkwait"
 	"github.com/ditrytus/acs/internal/eventlog"
 	"gopkg.in/yaml.v3"
 )
@@ -567,6 +568,12 @@ func TestDescribeShowsACheckRun(t *testing.T) {
 	if d := Describe(e2); !strings.Contains(d, "failed (exit 1, 1s), the time limit ended it") {
 		t.Errorf("Describe = %q", d)
 	}
+
+	e3, _ := eventlog.New(TypeCheckRan, "T-1", CheckRan{Command: "make check", ExitCode: -1, Duration: "2s", WaitedTooLong: true})
+	e3.Actor = "developer"
+	if d := Describe(e3); !strings.Contains(d, "failed (exit -1, 2s), it waited too long for its turn") {
+		t.Errorf("Describe = %q", d)
+	}
 }
 
 func TestRepoCheckCommandResolution(t *testing.T) {
@@ -640,5 +647,129 @@ func TestCheckKeyOfAcsYamlMustBeAString(t *testing.T) {
 	var cfg Config
 	if err := yaml.Unmarshal([]byte("check: make check"), &cfg); err != nil || cfg.Check != "make check" {
 		t.Errorf("string check: %q, %v", cfg.Check, err)
+	}
+}
+
+// lastCheck returns the data of the latest check.ran event of the task.
+func lastCheck(t *testing.T, p *Project, id string) CheckRan {
+	t.Helper()
+	s, err := p.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var d CheckRan
+	for _, e := range s.Tasks[id].Events {
+		if e.ShortType() != TypeCheckRan {
+			continue
+		}
+		d = CheckRan{}
+		if err := e.DecodeData(&d); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return d
+}
+
+func TestCheckTimeLimitDoesNotCountTheReportedWait(t *testing.T) {
+	t.Parallel()
+	p := checkProject(t, `echo 3600 >"$ACS_CHECK_WAIT_FILE"; sleep 1`)
+	p.checkTimeout = 300 * time.Millisecond
+	task := mustCreate(t, p, "work")
+
+	if _, err := p.MoveTask(coordinator, Move{ID: task.ID, To: "done"}); err != nil {
+		t.Fatalf("a check that waited for its turn must not be refused for the wait: %v", err)
+	}
+}
+
+func TestCheckTimeLimitStillBoundsTheWork(t *testing.T) {
+	t.Parallel()
+	for name, report := range map[string]string{
+		"a short wait": "echo 0.1",
+		"no number":    "echo soon",
+		"an empty":     "printf ''",
+		"not a number": "echo NaN",
+		"infinity":     "echo inf",
+		"a negative":   "echo -5000",
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			p := checkProject(t, report+` >"$ACS_CHECK_WAIT_FILE"; sleep 30`)
+			p.checkTimeout = 300 * time.Millisecond
+			task := mustCreate(t, p, "work")
+
+			_, err := p.MoveTask(coordinator, Move{ID: task.ID, To: "done"})
+			if err == nil || !strings.Contains(err.Error(), "the time limit ended it") {
+				t.Fatalf("err = %v, want the time limit", err)
+			}
+		})
+	}
+}
+
+func TestCheckThatWaitsTooLongIsStopped(t *testing.T) {
+	t.Parallel()
+	for _, reported := range []string{"7201", "1e10"} {
+		t.Run(reported, func(t *testing.T) {
+			t.Parallel()
+			p := checkProject(t, `echo `+reported+` >"$ACS_CHECK_WAIT_FILE"; sleep 30`)
+			p.checkTimeout = time.Second
+			task := mustCreate(t, p, "work")
+
+			start := time.Now()
+			_, err := p.MoveTask(coordinator, Move{ID: task.ID, To: "done"})
+			if err == nil || !strings.Contains(err.Error(), "waited too long for its turn") || strings.Contains(err.Error(), "the time limit") {
+				t.Fatalf("err = %v, want a refusal for the wait", err)
+			}
+			if elapsed := time.Since(start); elapsed > 10*time.Second {
+				t.Errorf("MoveTask took %v, want it to stop the command", elapsed)
+			}
+			if d := lastCheck(t, p, task.ID); !d.WaitedTooLong || d.TimedOut || d.Pass {
+				t.Errorf("check.ran = %+v, want waited_too_long alone", d)
+			}
+		})
+	}
+}
+
+func TestACheckThatExitedByItselfIsNotRecordedAsStopped(t *testing.T) {
+	t.Parallel()
+	// The command exits at once, and a child holds its output open past the
+	// time limit, so the limit passes after the exit.
+	p := checkProject(t, "sleep 5 & exit 0")
+	p.checkTimeout = 300 * time.Millisecond
+	task := mustCreate(t, p, "work")
+
+	if _, err := p.MoveTask(coordinator, Move{ID: task.ID, To: "done"}); err != nil {
+		t.Fatal(err)
+	}
+	if d := lastCheck(t, p, task.ID); !d.Pass || d.TimedOut {
+		t.Errorf("check.ran = %+v, want a pass that no limit ended", d)
+	}
+}
+
+func TestOnlyAFixtureBoardTakesTheCheckLimitOfTheEnvironment(t *testing.T) {
+	// Not parallel: it sets a variable of the process.
+	t.Setenv(checkLimitEnv, "3s")
+	for _, c := range []struct {
+		fixture bool
+		want    time.Duration
+	}{
+		{fixture: true, want: 3 * time.Second},
+		{fixture: false, want: defaultCheckTimeout},
+	} {
+		p := &Project{Config: Config{Fixture: c.fixture}}
+		if got := p.checkLimit(); got != c.want {
+			t.Errorf("fixture %v: limit = %v, want %v", c.fixture, got, c.want)
+		}
+	}
+}
+
+func TestCheckGetsAWaitFileOfItsOwn(t *testing.T) {
+	// Not parallel: it sets a variable of the process.
+	outer := filepath.Join(t.TempDir(), "outer")
+	t.Setenv(checkwait.Env, outer)
+	p := checkProject(t, fmt.Sprintf(`test -n "$%[1]s" && test "$%[1]s" != %[2]s`, checkwait.Env, outer))
+	task := mustCreate(t, p, "work")
+
+	if _, err := p.MoveTask(coordinator, Move{ID: task.ID, To: "done"}); err != nil {
+		t.Fatal(err)
 	}
 }

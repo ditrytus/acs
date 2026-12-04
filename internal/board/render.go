@@ -404,6 +404,9 @@ func describe(e eventlog.Event, cut func(string) string) string {
 		if d.TimedOut {
 			s += ", the time limit ended it"
 		}
+		if d.WaitedTooLong {
+			s += ", it waited too long for its turn"
+		}
 		return s
 	case TypeActionRan:
 		var d ActionRan

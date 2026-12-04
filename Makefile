@@ -5,7 +5,19 @@ VERSION := $(shell git describe --tags --always --dirty)
 LDFLAGS_BUILD := -X github.com/ditrytus/acs/internal/version.Version=$(VERSION) -X github.com/ditrytus/acs/internal/version.Build=dev
 LDFLAGS_INSTALL := -X github.com/ditrytus/acs/internal/version.Version=$(VERSION) -X github.com/ditrytus/acs/internal/version.Build=release
 
-.PHONY: build install test test-unit test-e2e e2e-setup test-claude-code vet fmt lint hooks check clean
+.PHONY: build install test test-unit test-e2e e2e-setup test-claude-code check-queue vet fmt lint hooks check clean
+
+# The heavy targets run through the queue: one holder runs at a time on the
+# machine, over every worktree and clone, and the others wait. override keeps
+# a command line from taking the queue out.
+override QUEUE := bin/checkqueue
+
+$(QUEUE): $(wildcard scripts/checkqueue/*.go)
+	go build -o $@ ./scripts/checkqueue
+
+# check-queue shows who runs and who waits.
+check-queue: $(QUEUE)
+	@$(QUEUE) show
 
 # build makes a development build: bin/acs refuses to write to a board that
 # is not a fixture (see internal/board.Project.checkLiveBoard).
@@ -18,12 +30,13 @@ install:
 	go install -ldflags "$(LDFLAGS_INSTALL)" ./cmd/acs
 
 # test runs the unit tests and the end-to-end scenarios.
-test: test-unit test-e2e
+test: $(QUEUE)
+	$(QUEUE) run test -- $(MAKE) test-unit test-e2e
 
 # test-unit gives each package two minutes: a package that hangs or runs
 # too long fails with its name and does not hold a push for the default of ten minutes.
-test-unit:
-	go test -timeout 2m ./...
+test-unit: $(QUEUE)
+	$(QUEUE) run test-unit -- go test -timeout 2m ./...
 
 E2E_STAMP := e2e/node_modules/.setup
 
@@ -39,15 +52,15 @@ e2e-setup: $(E2E_STAMP)
 
 # test-e2e runs the Gherkin scenarios under e2e/ with Playwright. The run
 # builds bin/acs itself.
-test-e2e: $(E2E_STAMP)
-	cd e2e && npx tsc --noEmit -p . && npx bddgen && npx playwright test
+test-e2e: $(E2E_STAMP) $(QUEUE)
+	$(QUEUE) run test-e2e -- sh -c 'cd e2e && npx tsc --noEmit -p . && npx bddgen && npx playwright test'
 
 # test-claude-code re-runs the suite as if it ran inside a real Claude Code
 # session. A test that does not isolate its own actor with t.Setenv, and
 # so depends on the shell it runs in, fails here, even when "test" above
 # passes.
-test-claude-code:
-	CLAUDECODE=1 CLAUDE_CODE_SESSION_ID=test-claude-code-session CLAUDE_CODE_ENTRYPOINT=cli go test -timeout 2m ./...
+test-claude-code: $(QUEUE)
+	$(QUEUE) run test-claude-code -- env CLAUDECODE=1 CLAUDE_CODE_SESSION_ID=test-claude-code-session CLAUDE_CODE_ENTRYPOINT=cli go test -timeout 2m ./...
 
 vet:
 	go vet ./...
@@ -65,7 +78,9 @@ lint:
 hooks:
 	git config core.hooksPath .githooks
 
-check: fmt vet lint test test-claude-code
+# check takes one place for all its tests, from the first to the last.
+check: fmt vet lint $(QUEUE)
+	$(QUEUE) run check -- $(MAKE) test test-claude-code
 
 clean:
 	rm -rf bin

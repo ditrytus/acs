@@ -7,6 +7,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 export const repoRoot = join(here, '..', '..');
 export const acsBinary = join(repoRoot, 'bin', 'acs');
 export const supportDir = here;
+export const checkQueueBinary = join(repoRoot, 'bin', 'checkqueue');
 // A second development build that differs only in its version, to replace the first.
 export const nextAcsBinary = join(repoRoot, 'bin', 'acs-next');
 export const nextAcsVersion = 'e2e-next-build';

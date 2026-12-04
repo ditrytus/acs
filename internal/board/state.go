@@ -236,7 +236,10 @@ type CheckRan struct {
 	ExitCode int    `json:"exit_code"`
 	Duration string `json:"duration"`
 	TimedOut bool   `json:"timed_out,omitempty"`
-	Output   string `json:"output,omitempty"`
+	// WaitedTooLong says that the engine stopped the command because it
+	// reported a longer wait for its turn than a check can have.
+	WaitedTooLong bool   `json:"waited_too_long,omitempty"`
+	Output        string `json:"output,omitempty"`
 }
 
 // ActionRan is the data of an action.ran event: one run of a transition's

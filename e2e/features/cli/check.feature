@@ -75,3 +75,13 @@ Feature: acs check reads what a profile names
     When acs check runs
     Then the session record is gone
     And the check names it as stale
+
+  Scenario: a check that waited for its turn is not refused for the wait
+    Given a check that waits for its turn longer than the time limit of a check
+    When the human makes the move that runs the check
+    Then the move is made
+
+  Scenario: a check that waited too long for its turn is stopped
+    Given a check that says it waited more than 2 hours for its turn
+    When the human makes the move that runs the check
+    Then the move is refused because the check waited too long for its turn

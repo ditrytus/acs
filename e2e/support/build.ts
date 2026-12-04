@@ -6,5 +6,6 @@ import { nextAcsBinary, nextAcsVersion, repoRoot } from './paths.ts';
 export default function globalSetup(): void {
   execFileSync('make', ['build'], { cwd: repoRoot, stdio: 'inherit' });
   execFileSync('make', ['build', `BIN=${nextAcsBinary}`, `VERSION=${nextAcsVersion}`], { cwd: repoRoot, stdio: 'inherit' });
+  execFileSync('make', ['bin/checkqueue'], { cwd: repoRoot, stdio: 'inherit' });
   execFileSync('go', ['build', '-o', 'bin/fake-otlp', './e2e/support/fake-otlp'], { cwd: repoRoot, stdio: 'inherit' });
 }
