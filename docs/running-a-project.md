@@ -143,8 +143,9 @@ its task is not stale (see [Hooks](agents.md#hooks)). So does a tool that
 started after the stop and still runs. A session that waits for a human
 in its window is not stale either: that already wakes the coordinator.
 
-The dashboard shows the same tasks: a "silent 25m" mark on the chip and
-in the task tab, and a "Silent" section in the Needs-you column.
+The dashboard page does not mark a stale task. The API of the dashboard
+gives the same tasks: `stale` in `GET /api/tasks`, and `silent` in `GET
+/api/needs-you` (see [The dashboard API](dashboard-api.md#get-apineeds-you)).
 
 `acs wait` computes the moment that the first task can turn stale and
 wakes then. It reports a task once for each silence: a task is reported

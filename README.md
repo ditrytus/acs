@@ -9,9 +9,7 @@
 
 ACS uses `acs` to coordinate its own development; this repository's own board lives outside it, in the owner's private wiki.
 
-`acs dashboard` opens the picture: the project's workflows as layered graphs, every task a chip in its status, live. Select a chip to show its task tab beside the Needs-you tab, with its move buttons and the full detail of a task, and see everything that needs you in one column. A count on the tab, and a notification, call your attention to it; a panel at the bottom carries the full event stream.
-
-![The dashboard's picture: two workflows, each a layered graph of status boxes with task chips inside them, a shelf of frozen statuses below the path, and collapsed done/dropped counts.](docs/img/dashboard-picture-light-1600.png)
+`acs dashboard` serves a page that shows the tasks of the project as a list, live. Saved views and filters at the left select the tasks. A task opens in a detail beside the list, where you move it, answer its questions and read its notes and its history. The count of the tasks that need you is in the title of the page.
 
 ## The manual
 

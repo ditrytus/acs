@@ -1,6 +1,6 @@
 # The dashboard as an installed app
 
-You can install [the new dashboard page](dashboard-api.md) as a web app
+You can install [the dashboard](dashboard-api.md#the-page) as a web app
 from Chrome. The app has its own window and its own Dock icon. The icon
 shows a badge with the number of tasks that need you.
 
@@ -11,8 +11,8 @@ It shows the page only while `acs dashboard` runs.
 
 1. Start `acs dashboard` in the project, or use the one that runs. To see
    the address, run `acs dashboard --url`.
-2. In Chrome, open that address with `/next/` at the end, for example
-   `http://127.0.0.1:7413/next/`.
+2. In Chrome, open that address, for example `http://127.0.0.1:7413`. It
+   leads to the page at `/next/`.
 3. In the Chrome menu, select **Cast, save, and share**, then
    **Install page as app**.
 4. In the box that opens, select **Install**.

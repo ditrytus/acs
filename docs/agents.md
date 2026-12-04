@@ -331,7 +331,7 @@ that cmux refuses to close because it is the last one, which happens when
 cmux lists a tab that the previous close just closed, closes the workspace
 with it, and the result is `closed`.
 
-The dashboard's own "jump to a window" button runs the same check before
+The dashboard's own button that shows a window runs the same check before
 it raises a window, and the same fallback: when the recorded reference is
 in the workspace of the session's place, the button selects that workspace
 and the session's tab; otherwise it looks the place up in cmux's own
@@ -461,8 +461,8 @@ a prompt is submitted, also while a turn runs.
   that session. In a trace, the event falls in the open turn.
 - `session.turn-started`: every other case, for example after a stop or an
   [interrupt](#a-turn-with-an-error-or-an-interrupt). The
-  session's state is `started` (the dashboard says "running") from this
-  event until a stop, a wait or an end.
+  session's state is `started` from this event
+  until a stop, a wait or an end.
 
 Neither event wakes `acs wait`. `agent.spawn` reads both to confirm a
 wake (see [Spawning a session](#spawning-a-session)); a pointer longer
@@ -588,7 +588,7 @@ file of a session that ended or closed and did not start again after that.
 
 A `tool-start` hook, run before each tool call, writes `running_tool` and
 `running_since` into the same file. While they are set, the session's line
-of `acs show` and of the dashboard says `in Bash for 40s`. A `tool-use`
+of `acs show` says `in Bash for 40s`, and the dashboard says `Bash · 40s`. A `tool-use`
 hook clears them, and so does a `tool-failure` hook, which the harness runs
 in its place for a tool that ends with an error. The rules:
 

@@ -302,7 +302,8 @@ profile has two kinds:
 
 A task counts against a limit while its status is in the set.
 [`acs limits`](command-reference.md#acs-limits) shows how full each limit
-is, and the dashboard's header shows the named limits.
+is. [`GET /api/project`](dashboard-api.md#get-apiproject) of the dashboard
+gives the same numbers.
 
 **The entry rule.** A move from a status outside the set to a status
 inside it is an entry. The limit refuses an entry when the set is full,
@@ -325,9 +326,9 @@ coordinator. A human's `acs answer` skips them.
 When a limit refuses a return, the return is deferred, not lost. The task
 stays in its interrupt, and the engine records one `task.return-deferred`
 event with the refusal and, for an answer, the answer text. `acs show`
-and the interrupt badge of the task in the dashboard say "returns to
-STATUS when a AGENT slot frees" or "returns to STATUS when the limit NAME
-frees".
+says "returns to STATUS when a AGENT slot frees" or "returns to STATUS
+when the limit NAME frees". The History tab of the task in the dashboard
+shows the event.
 
 The engine runs the deferred returns itself, in the order of their
 deferral. It does this in each `acs poll` run and after `acs ask`. It

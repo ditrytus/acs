@@ -34,8 +34,8 @@ four parts of the text a session reads at the start of its turn.
 install the dashboard from Chrome and start it at login.
 
 [The dashboard API](dashboard-api.md) is a reference page that
-[The command reference](command-reference.md) points to: every endpoint
-of `acs dashboard`'s HTTP API.
+[The command reference](command-reference.md) points to: the page of
+`acs dashboard` and every endpoint of its HTTP API.
 
 [CI of the acs repository](ci.md) tells which jobs run on each push to the
 source code of `acs`, and which of them a merge is to
