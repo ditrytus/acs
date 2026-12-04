@@ -50,7 +50,7 @@ Then('nothing was redrawn outside the row of {string}', async ({ world }, title:
   await world.next.expectRedrawnOnly(world.tasks.get(title)!);
 });
 
-const minutesAgo = (minutes: number): string => new Date(Date.now() - minutes * 60_000).toISOString();
+export const minutesAgo = (minutes: number): string => new Date(Date.now() - minutes * 60_000).toISOString();
 
 // developerSession makes a task of the delivery workflow in development whose
 // developer session started a turn. With ago, the whole of it happened that
