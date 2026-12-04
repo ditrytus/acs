@@ -1,6 +1,6 @@
 # The jobs run only while the repository is public: hosted runners cost
-# nothing there. The names `fast` and `e2e` are what the protection of main
-# requires, see docs/ci.md.
+# nothing there. The protection of main must require the jobs by the names
+# `fast` and `e2e`, see docs/ci.md.
 name: ci
 
 on:
@@ -75,7 +75,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  # The tests that run only on macOS run here. A merge does not need this job:
+  # The tests that run only on macOS run here. A merge is not to need this job:
   # the queue of macOS runners has no promise.
   macos:
     if: github.event.repository.private == false
