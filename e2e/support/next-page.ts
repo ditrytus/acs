@@ -78,6 +78,22 @@ export class NextPage extends LivePage {
     await this.goTo(new URL('next/', url));
   }
 
+  // openAddress loads the address path of the dashboard at url, as a bookmark
+  // does.
+  async openAddress(url: string, path: string): Promise<void> {
+    await this.watchPage();
+    await this.goTo(new URL(path, url));
+  }
+
+  async expectAtPage(): Promise<void> {
+    await expect.poll(() => new URL(this.page.url()).pathname).toBe('/next/');
+  }
+
+  async request(url: string): Promise<{ status: number }> {
+    const answer = await this.page.request.get(url);
+    return { status: answer.status() };
+  }
+
   // removeBadgeCalls makes the browser one that has no call for a badge.
   async removeBadgeCalls(): Promise<void> {
     await this.page.addInitScript(() => {
