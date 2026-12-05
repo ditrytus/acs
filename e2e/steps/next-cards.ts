@@ -26,6 +26,54 @@ Given('a task {string} in development with open assumptions {string} and {string
   await assume(world, id, second);
 });
 
+Given('a task {string} in development with the open assumption {string}', async ({ world }, title: string, text: string) => {
+  await assume(world, await developing(world, title), text);
+});
+
+Given('a task {string} in development with the open assumptions {string} and {string}', async ({ world }, title: string, first: string, second: string) => {
+  const id = await developing(world, title);
+  await assume(world, id, first);
+  await assume(world, id, second);
+});
+
+Given('a task {string} that waits for an answer of the human', async ({ world }, title: string) => {
+  const id = await developing(world, title);
+  await world.project.acsAs('developer', id, 'ask', id, 'Which port?');
+});
+
+Given('the human has opened and closed the detail of {string}', async ({ world }, title: string) => {
+  await world.nextDetail.open(idOf(world, title));
+  await world.nextCards.expectSomeCard();
+  await world.nextDetail.close();
+});
+
+// The page must hear of a change before the detail opens again, so that the
+// scenario is about what the detail kept.
+When('the assumption {string} of {string} is acknowledged', async ({ world }, text: string, title: string) => {
+  const id = idOf(world, title);
+  await world.project.acs('ack', id, String(await sequenceOf(world, text)));
+  await world.next.waitForBoard();
+});
+
+When('the question of {string} is answered', async ({ world }, title: string) => {
+  await world.project.acs('answer', idOf(world, title), '8080');
+  await world.next.waitForBoard();
+});
+
+When('the human opens the detail of {string} while the answer about what waits is held back', async ({ world }, title: string) => {
+  await world.next.holdReads(['/api/needs-you']);
+  await world.nextDetail.open(idOf(world, title));
+  await world.nextDetail.waitDrawn();
+});
+
+Then('the detail has no card for {string}', async ({ world }, text: string) => {
+  await expect(world.nextCards.card('assumption', text)).toHaveCount(0);
+});
+
+Then('the detail has the card for {string}', async ({ world }, text: string) => {
+  await expect(world.nextCards.card('assumption', text)).toBeVisible();
+});
+
 Given('the detail of {string} is open on the new dashboard', async ({ world }, title: string) => {
   // A fixture project has no window to show, so the page is told that each
   // session has one.

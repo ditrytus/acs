@@ -128,3 +128,26 @@ Feature: what waits for the human, in the detail of the new dashboard
     When an agent's answer closes the question, and the human presses "Answer"
     Then the page says that the question is already closed
     And the text "8080" is not lost
+
+  Scenario: a detail that opens again shows no card for an assumption acknowledged meanwhile
+    Given a task "Asked" in development with the open assumptions "Port 1" and "Port 2"
+    And the new dashboard is open
+    And the human has opened and closed the detail of "Asked"
+    When the assumption "Port 1" of "Asked" is acknowledged
+    And the human opens the detail of "Asked" while the answer about what waits is held back
+    Then the detail has no card for "Port 1"
+
+  Scenario: a detail that opens again shows no card for a question answered meanwhile
+    Given a task "Asked" that waits for an answer of the human
+    And the new dashboard is open
+    And the human has opened and closed the detail of "Asked"
+    When the question of "Asked" is answered
+    And the human opens the detail of "Asked" while the answer about what waits is held back
+    Then the detail has no card for the question
+
+  Scenario: a detail that opens again with nothing changed shows its cards at once
+    Given a task "Asked" in development with the open assumption "Port 1"
+    And the new dashboard is open
+    And the human has opened and closed the detail of "Asked"
+    When the human opens the detail of "Asked" while the answer about what waits is held back
+    Then the detail has the card for "Port 1"
