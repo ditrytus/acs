@@ -21,6 +21,17 @@ The app has the name of the project. Each project has its own port, so
 each project can have its own app. The app keeps its address. If you
 change the port, install the app again.
 
+## The icon
+
+The icon of the tab and of the app is the emoji of the project, the key
+`emoji` of `acs.yaml`. A project with no emoji has the plain icon of the
+dashboard.
+
+A new emoji shows after the next start of `acs dashboard` and a reload of
+the page. An app that you installed before keeps its old icon. To get the
+new icon, remove the app and install it again. Chrome can also show **App
+update available** in the window of the app.
+
 ## What the badge counts
 
 The badge shows the number of tasks that have a need of one of these
