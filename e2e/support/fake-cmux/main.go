@@ -18,8 +18,9 @@ import (
 	"syscall"
 )
 
-// The pointer fields keep a key that a seeded state does not have out of the
-// state that the fake writes, and out of its listings.
+// A surface is one tab of a workspace. A pointer field that the state file does
+// not have stays nil, and a nil field is left out of the state that the fake
+// writes and out of its listing of surfaces.
 type surface struct {
 	Ref      string  `json:"ref"`
 	Title    *string `json:"title,omitempty"`
