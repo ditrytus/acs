@@ -486,3 +486,133 @@ Then('the box over the blocks is empty and has the focus', async ({ world }) => 
 Then('the box over the blocks is empty', async ({ world }) => {
   await world.next.expectOverBlocksEmpty();
 });
+
+Given('the box over the blocks has the focus', async ({ world }) => {
+  await openForFind(world);
+  await world.next.focusOverBlocks();
+});
+
+Given('the focus is on the first option of the Status block', async ({ world }) => {
+  await openForFind(world);
+  await world.next.focusFirstOption('Status');
+});
+
+Given('the focus is on the name of the Status block', async ({ world }) => {
+  await world.next.focusName('Status');
+});
+
+Given('the text {string} in the box of the Status block', async ({ world }, text: string) => {
+  await openForFind(world);
+  await world.next.typeInFind('Status', text);
+});
+
+Given('the filter column in a low window', async ({ world }) => {
+  await openForFind(world);
+  await world.next.lowerWindow();
+  await world.next.focusOverBlocks();
+});
+
+Given('a selected row, and the focus on the first option of the Status block', async ({ world }) => {
+  await openForFind(world);
+  await world.next.selectRow(world.tasks.get(unnamed.new)!);
+  await world.next.focusFirstOption('Status');
+});
+
+Given('the new page with the focus on the list of tasks', async ({ world }) => {
+  await openForFind(world);
+  await world.next.selectRow(world.tasks.get(unnamed.new)!);
+  await world.next.noteArrows();
+});
+
+When('the human presses the down arrow', async ({ world }) => {
+  await world.next.press('ArrowDown');
+});
+
+When('the human presses the up arrow', async ({ world }) => {
+  await world.next.press('ArrowUp');
+});
+
+When('the human presses the up arrow twice', async ({ world }) => {
+  await world.next.press('ArrowUp');
+  await world.next.press('ArrowUp');
+});
+
+When('the human presses Space', async ({ world }) => {
+  await world.next.press('Space');
+});
+
+When('the human presses the down arrow twice', async ({ world }) => {
+  await world.next.press('ArrowDown');
+  world.noted.set('first stop', await world.next.focusedStop());
+  await world.next.press('ArrowDown');
+});
+
+When('the human walks the options of the Status block with the down arrow', async ({ world }) => {
+  const walked = (await world.next.walkDown()).map((w) => w.stop);
+  const inStatus = (stop: string) => stop.split(':')[1] === 'status';
+  const end = walked.findIndex((stop) => !inStatus(stop));
+  world.noted.set('walk', JSON.stringify(end < 0 ? walked : walked.slice(0, end)));
+});
+
+When('the human walks down to the end of the column', async ({ world }) => {
+  // A text typed just before leaves the focus in its box, where the walk starts.
+  world.noted.set('walk', JSON.stringify(await world.next.walkDown()));
+});
+
+Then('the focus is on the name of the first block, then on its box or its first option', async ({ world }) => {
+  const [first] = await world.next.facets();
+  expect(world.noted.get('first stop')).toBe(`name:${first}`);
+  expect(await world.next.focusedStop()).toMatch(new RegExp(`^(box:${first}$|tick:${first}:)`));
+});
+
+Then('the focus is on the box of the Status block', async ({ world }) => {
+  await world.next.expectFindFocused('Status');
+});
+
+Then('the focus lands only on options whose name holds {string}', async ({ world }, text: string) => {
+  // The statuses of the fixture profile that hold "review".
+  const held = ['in-', ''].map((prefix) => `tick:status:${prefix}${text}`);
+  const walked = JSON.parse(world.noted.get('walk')!) as string[];
+  expect([...walked].sort()).toEqual(held.sort());
+});
+
+Then(
+  'the walk went over the Status block, its option {string} and its line of the rest',
+  async ({ world }, value: string) => {
+    const walked = (JSON.parse(world.noted.get('walk')!) as { stop: string }[]).map((w) => w.stop);
+    expect(walked).toEqual(['name:status', `tick:status:${value}`, 'more:status']);
+  },
+);
+
+Then('the focus is on the name of the next block', async ({ world }) => {
+  const facets = await world.next.facets();
+  expect(await world.next.focusedStop()).toBe(`name:${facets[facets.indexOf('status') + 1]}`);
+});
+
+Then('the first option of the Status block is unticked and has the focus', async ({ world }) => {
+  await world.next.expectFirstOptionUntickedAndFocused('Status');
+});
+
+Then('the focus goes to the name of the Status block', async ({ world }) => {
+  await expect.poll(() => world.next.focusedStop()).toBe('name:status');
+});
+
+Then('every line that the walk reached was in view', async ({ world }) => {
+  const walked = JSON.parse(world.noted.get('walk')!) as { stop: string; inView: boolean }[];
+  expect(walked.length).toBeGreaterThan(20);
+  expect(walked.filter((w) => !w.inView)).toEqual([]);
+});
+
+Then('no element of the column has the focus', async ({ world }) => {
+  await world.next.expectNoFocusInColumn();
+});
+
+Then('the row is still selected', async ({ world }) => {
+  await world.next.expectSelected(world.tasks.get(unnamed.new)!);
+});
+
+Then('the arrow is left to the browser, and the same row stays selected', async ({ world }) => {
+  await world.next.expectArrowLeftToBrowser();
+  await world.next.expectNoFocusInColumn();
+  await world.next.expectSelected(world.tasks.get(unnamed.new)!);
+});

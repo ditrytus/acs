@@ -550,6 +550,92 @@ export class NextPage extends LivePage {
     await this.page.keyboard.press('\\');
   }
 
+  // focusedStop names the line of the filter column that has the focus, such as
+  // "box:over", "name:status", "tick:status:new" or "more:status", and is ""
+  // when no line of the column has it.
+  async focusedStop(): Promise<string> {
+    return this.page.evaluate(() => {
+      const el = document.activeElement;
+      const facet = el?.closest('[data-facet]')?.getAttribute('data-facet');
+      if (el?.matches('.find-over input')) return 'box:over';
+      if (el?.matches('.find input')) return `box:${facet}`;
+      if (el?.matches('.fname')) return `name:${facet}`;
+      if (el?.matches('.tick')) return `tick:${facet}:${el.closest('[data-value]')!.getAttribute('data-value')}`;
+      if (el?.matches('.fmore')) return `more:${facet}`;
+      return '';
+    });
+  }
+
+  // facets returns the blocks that the column draws, in their order.
+  async facets(): Promise<string[]> {
+    await expect(this.blocks.first()).toBeVisible();
+    return this.blocks.evaluateAll((all) => all.map((b) => b.getAttribute('data-facet')!));
+  }
+
+  async focusOverBlocks(): Promise<void> {
+    await this.boxOverBlocks.focus();
+    await this.expectOverBlocksFocused();
+  }
+
+  async focusName(block: string): Promise<void> {
+    await this.header(block).focus();
+    await expect(this.header(block)).toBeFocused();
+  }
+
+  private firstTick(block: string): Locator {
+    return this.block(block).getByRole('checkbox').first();
+  }
+
+  async focusFirstOption(block: string): Promise<void> {
+    await this.firstTick(block).focus();
+    await expect(this.firstTick(block)).toBeFocused();
+  }
+
+  async expectFirstOptionUntickedAndFocused(block: string): Promise<void> {
+    await expect(this.firstTick(block)).not.toBeChecked();
+    await expect(this.firstTick(block)).toBeFocused();
+  }
+
+  // walkDown presses the down arrow until the focus stays where it is, and
+  // returns each line that it got to, with whether the line was whole in view.
+  async walkDown(): Promise<{ stop: string; inView: boolean }[]> {
+    const walked: { stop: string; inView: boolean }[] = [];
+    for (let last = await this.focusedStop(); walked.length < 200; ) {
+      await this.page.keyboard.press('ArrowDown');
+      const stop = await this.focusedStop();
+      if (stop === last) break;
+      last = stop;
+      const inView = await this.page.evaluate(() => {
+        const line = document.activeElement!.getBoundingClientRect();
+        const column = document.activeElement!.closest('[data-region]')!.getBoundingClientRect();
+        return line.top >= column.top && line.bottom <= column.bottom;
+      });
+      walked.push({ stop, inView });
+    }
+    return walked;
+  }
+
+  async lowerWindow(): Promise<void> {
+    await this.page.setViewportSize({ width: 1100, height: 260 });
+  }
+
+  // noteArrows records, for each arrow that the page gets from now on, whether
+  // the page took it from the browser.
+  async noteArrows(): Promise<void> {
+    await this.page.evaluate(() => {
+      const taken: boolean[] = ((window as unknown as { taken: boolean[] }).taken = []);
+      window.addEventListener('keydown', (e) => e.key.startsWith('Arrow') && taken.push(e.defaultPrevented));
+    });
+  }
+
+  async expectArrowLeftToBrowser(): Promise<void> {
+    await expect.poll(() => this.page.evaluate(() => (window as unknown as { taken: boolean[] }).taken)).toEqual([false]);
+  }
+
+  async expectNoFocusInColumn(): Promise<void> {
+    await expect.poll(() => this.column.evaluate((c) => c.contains(document.activeElement))).toBe(false);
+  }
+
   async expectOnlyBlock(block: string): Promise<void> {
     await expect(this.blocks).toHaveCount(1);
     await expect(this.block(block)).toBeVisible();
