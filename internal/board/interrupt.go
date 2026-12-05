@@ -249,7 +249,7 @@ func (s *stopper) stopGroup(pgid int, done <-chan error) {
 				_, _ = fmt.Fprintf(s.warn, "acs: warning: process group %d is not gone %s after SIGKILL; left: %s\n", pgid, s.killLimit, groupMembers(pgid))
 				return
 			}
-			// The leader ended, and [exec.Cmd.WaitDelay] bounds the rest.
+			// The group is empty. [exec.Cmd.WaitDelay] limits the wait for done.
 			giveUp = nil
 		}
 	}
