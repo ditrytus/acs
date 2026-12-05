@@ -152,8 +152,11 @@ work](agents.md#background-work-at-the-end-of-a-turn)). `acs list
 background: ACS-12 in in-progress, no event for 25m, developer idle since 12:03Z, a background command runs ("make check")
 ```
 
-`acs wait` prints the same lines when it ends, but such a task does not
-end a wait. acs sets no time limit on the work. A session whose work is
+Such a task does not end a wait. `acs wait` prints the same line for it
+each time the wait ends on events or on a stale task, but not after
+`--timeout` or with `--every-event`. Such a task is also not in "Needs
+you", and has no `stale` or `silent` entry in the dashboard API. acs sets no
+time limit on the work or the prompt. A session whose work is
 not known, or is from before a later turn, counts as one with no work.
 `-o yaml`, `-o json`, `-o csv` and `-o mermaid` of `acs list --stale`
 hold only the stale tasks.
@@ -170,7 +173,7 @@ stale task again. `acs wait --every-event` does not report stale tasks.
 Staleness is an observation: the log records nothing about it. Look at
 the session (its last turn, its window) before you wake it again or
 report the task. `acs list --stale` lists the tasks that are stale now,
-with the same line for each.
+with the same line for each. Its table then lists the `background:` tasks.
 
 ## Triggers
 

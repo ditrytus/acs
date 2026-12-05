@@ -2,14 +2,15 @@ import { expect } from '@playwright/test';
 import { Given, When, Then } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
 
-async function developerInTurn(world: World, title: string): Promise<void> {
-  const id = await world.project.createTask(title);
+export async function developerInTurn(world: World, title: string, at?: string): Promise<void> {
+  const clock: Record<string, string> = at ? { ACS_FIXTURE_NOW: at } : {};
+  const id = await world.project.createTask(title, { at });
   world.remember(title, id);
-  await world.project.moveToStatus(id, 'in-development');
+  await world.project.moveToStatus(id, 'in-development', { at });
   const pid = world.project.runProcess();
   world.noted.set('developer pid', String(pid));
-  await world.project.recordSessionStart('developer', id, pid);
-  await world.project.recordTurnStart('developer', id, 'go', {}, 'first-turn');
+  await world.project.recordSessionStart('developer', id, pid, clock);
+  await world.project.recordTurnStart('developer', id, 'go', clock, 'first-turn');
 }
 
 async function history(world: World): Promise<string> {
@@ -213,7 +214,7 @@ Then("the developer's session does not show a turn as running", async ({ world }
   expect(session).toMatchObject({ state: 'stopped' });
 });
 
-const backgroundCommand = { id: 'c1', type: 'shell', status: 'running', description: 'build', command: 'make build' };
+export const backgroundCommand = { id: 'c1', type: 'shell', status: 'running', description: 'build', command: 'make build' };
 const backgroundMonitor = { id: 'm1', type: 'monitor', status: 'running', description: 'ticks', command: 'tail -f build.log' };
 
 async function sessionEndsTurn(world: World, title: string, input: object): Promise<void> {

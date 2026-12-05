@@ -433,7 +433,8 @@ func runList(dir string, args []string) error {
 	if *onlyStale {
 		now := p.Log.Now()
 		stale, _ := p.Stale(s, now)
-		// Only the table lists a task with background work: it is not stale.
+		// A task with background work is not stale, so only the table lists
+		// it, on its own "background:" line.
 		if format == "table" {
 			stale = append(stale, p.Background(s, now)...)
 		}
@@ -474,7 +475,7 @@ func runList(dir string, args []string) error {
 			// The silent tasks come first.
 			for _, background := range []bool{false, true} {
 				for _, v := range views {
-					if line := staleLines[v.ID]; (len(line.Background) > 0) == background {
+					if line := staleLines[v.ID]; line.HasBackground() == background {
 						fmt.Println(line)
 					}
 				}

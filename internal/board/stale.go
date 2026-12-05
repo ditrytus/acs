@@ -24,7 +24,7 @@ const (
 // A StaleView is one task with no event for too long: it is in a status
 // that an agent type owns, its last event is older than that type's
 // stale_after, and its session for that type is idle, ended, gone or absent.
-// The task has gone silent, unless Background lists work. Staleness is an
+// The task has gone silent, unless [StaleView.HasBackground]. Staleness is an
 // observation, derived from the log and the clock; the log records nothing
 // about it.
 type StaleView struct {
@@ -48,10 +48,14 @@ type StaleView struct {
 	SessionSince time.Time `json:"session_since,omitempty" yaml:"session_since,omitempty"`
 
 	// Background is the work that the last stop of an idle session left
-	// running or scheduled. A task with such work is not silent
-	// ([Project.Stale] leaves it out, [Project.Background] lists it).
+	// running or scheduled.
 	Background []harness.BackgroundWork `json:"background,omitempty" yaml:"background,omitempty"`
 }
+
+// HasBackground reports whether the session of v has background work or a
+// scheduled prompt. Such a task is not silent: [Project.Stale] leaves it out,
+// and [Project.Background] lists it.
+func (v StaleView) HasBackground() bool { return len(v.Background) > 0 }
 
 // String is the line that `acs wait` and `acs list --stale` print for v. It
 // starts with "stale:" for a silent task, and with "background:" and what
@@ -64,7 +68,7 @@ func (v StaleView) String() string {
 	default:
 		session = fmt.Sprintf("%s %s since %s", v.Owner, v.Session, v.SessionSince.UTC().Format("15:04Z"))
 	}
-	if len(v.Background) > 0 {
+	if v.HasBackground() {
 		return fmt.Sprintf("background: %s in %s, no event for %s, %s, %s", v.Task, v.Status, formatSilent(v.Silent), session, describeWork(v.Background))
 	}
 	return fmt.Sprintf("stale: %s in %s, silent %s, %s", v.Task, v.Status, formatSilent(v.Silent), session)
@@ -105,10 +109,9 @@ func formatSilent(d time.Duration) string {
 	return fmt.Sprintf("%dh%dm", m/60, m%60)
 }
 
-// Stale returns the tasks of s that are stale, that is silent, at time now,
-// in board order,
-// and the earliest moment after now at which a task that is not stale yet
-// can turn stale on the clock alone (zero if there is none).
+// Stale returns the silent tasks of s at time now, in board order, and the
+// earliest moment after now at which a task that is not stale yet can turn
+// stale on the clock alone (zero if there is none).
 //
 // A task is stale when the agent type that owns its status is a task-scope
 // type, its last event is older than the type's stale_after
@@ -128,7 +131,7 @@ func formatSilent(d time.Duration) string {
 func (p *Project) Stale(s *State, now time.Time) (stale []StaleView, next time.Time) {
 	for _, id := range s.Order {
 		v, due, ok := p.staleOf(s.Tasks[id], now)
-		if ok && len(v.Background) == 0 {
+		if ok && !v.HasBackground() {
 			stale = append(stale, v)
 		} else if !due.IsZero() && (next.IsZero() || due.Before(next)) {
 			next = due
@@ -142,7 +145,7 @@ func (p *Project) Stale(s *State, now time.Time) (stale []StaleView, next time.T
 func (p *Project) Background(s *State, now time.Time) []StaleView {
 	var out []StaleView
 	for _, id := range s.Order {
-		if v, _, ok := p.staleOf(s.Tasks[id], now); ok && len(v.Background) > 0 {
+		if v, _, ok := p.staleOf(s.Tasks[id], now); ok && v.HasBackground() {
 			out = append(out, v)
 		}
 	}
@@ -153,13 +156,13 @@ func (p *Project) Background(s *State, now time.Time) []StaleView {
 // not stale.
 func (p *Project) staleView(t *Task, now time.Time) (StaleView, bool) {
 	v, _, ok := p.staleOf(t, now)
-	return v, ok && len(v.Background) == 0
+	return v, ok && !v.HasBackground()
 }
 
 // staleOf is the rule of [Project.Stale] and [Project.Background] for one
-// task. When t is not stale
-// only because its silence is not long enough yet, due is the moment it can
-// turn stale on the clock alone; otherwise due is zero.
+// task. When t is not stale only because its silence is not long enough yet,
+// due is the moment it can turn stale on the clock alone; otherwise due is
+// zero.
 func (p *Project) staleOf(t *Task, now time.Time) (v StaleView, due time.Time, ok bool) {
 	if len(t.Events) == 0 {
 		return StaleView{}, time.Time{}, false

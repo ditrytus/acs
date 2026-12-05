@@ -538,7 +538,7 @@ A session keeps the work of its last stop, as `background` in
   of a different harness process.
 
 acs does not look whether the work still runs. It records only what the
-harness reports. A task whose idle session has such work is not reported
+harness reports. A task whose idle session has such work or prompt is not reported
 as silent (see [Stale tasks](running-a-project.md#stale-tasks)).
 
 ### A turn with an error or an interrupt

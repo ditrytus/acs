@@ -2,6 +2,7 @@ import { expect } from '@playwright/test';
 import { Given, When, Then } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
 import { outcomeOf, type CliOutcome } from '../support/project.ts';
+import { backgroundCommand, developerInTurn } from './turns.ts';
 
 // The settle time leaves a loaded machine several seconds to write the
 // hand-over after the pause below.
@@ -120,20 +121,14 @@ Then('the wait ends on the unblock, after its own settle time', async ({ world }
 // endedLongAgo makes a task in development whose developer ended its turn 30
 // minutes ago, with background as the background work that the harness lists.
 async function endedLongAgo(world: World, title: string, background: object[]): Promise<void> {
-  const time = new Date(Date.now() - 30 * 60_000).toISOString();
-  const clock = { ACS_FIXTURE_NOW: time };
-  const { stdout } = await world.project.acsAt(time, 'create', '--title', title, '--type', 'feature');
-  const id = stdout.split(/\s+/)[0];
-  world.remember(title, id);
-  await world.project.acsAt(time, 'move', id, 'new');
-  await world.project.acsAt(time, 'move', id, 'in-development');
-  await world.project.recordSessionStart('developer', id, world.project.runProcess(), clock);
-  await world.project.recordTurnStart('developer', id, 'go', clock, 'first-turn');
-  await world.project.recordTurnStop('developer', id, { background_tasks: background, session_crons: [] }, clock);
+  const at = new Date(Date.now() - 30 * 60_000).toISOString();
+  await developerInTurn(world, title, at);
+  const input = { background_tasks: background, session_crons: [] };
+  await world.project.recordTurnStop('developer', world.tasks.get(title)!, input, { ACS_FIXTURE_NOW: at });
 }
 
 Given('a task {string} whose developer ended its turn long ago with a background command running', async ({ world }, title: string) => {
-  await endedLongAgo(world, title, [{ id: 'c1', type: 'shell', status: 'running', description: 'check', command: 'make check' }]);
+  await endedLongAgo(world, title, [backgroundCommand]);
 });
 
 Given('a task {string} whose developer ended its turn long ago with nothing running', async ({ world }, title: string) => {
@@ -152,7 +147,7 @@ const silentLine = (world: World, title: string) => new RegExp(`^stale: ${world.
 Then('{string} is not silent, and the report says that a background command runs', async ({ world }, title: string) => {
   const report = staleReports.get(world)!;
   expect(report).not.toMatch(silentLine(world, title));
-  expect(report).toMatch(new RegExp(`^background: ${world.tasks.get(title)} .*, a background command runs \\("make check"\\)$`, 'm'));
+  expect(report).toMatch(new RegExp(`^background: ${world.tasks.get(title)} .*, a background command runs \\("${backgroundCommand.command}"\\)$`, 'm'));
 });
 
 Then('{string} is silent', async ({ world }, title: string) => {

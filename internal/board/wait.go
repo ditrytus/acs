@@ -87,7 +87,8 @@ type WaitResult struct {
 
 	// Background holds the tasks that [Project.Background] lists when the
 	// wait ends on events or on a stale task. Such a task alone does not
-	// end a wait.
+	// end a wait. It is empty after a timeout and with
+	// [WaitOptions.EveryEvent].
 	Background []StaleView
 
 	// LastPass is the record of the last [WaitOptions.TriggerPoll] pass of
