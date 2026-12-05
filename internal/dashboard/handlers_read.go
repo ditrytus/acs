@@ -269,8 +269,9 @@ func (s *Server) handleNeedsYou(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleStream serves `GET /api/stream`: one server-sent event per new log
-// event, plus a comment line every [keepAliveInterval] to keep the
-// connection open.
+// event, plus the frame "alive" every [signOfLifeInterval]. The frame has a
+// name, so that the page's EventSource gives it to a listener, and no data of
+// the board.
 func (s *Server) handleStream(w http.ResponseWriter, r *http.Request) {
 	flusher, ok := w.(http.Flusher)
 	if !ok {
@@ -288,8 +289,8 @@ func (s *Server) handleStream(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 	flusher.Flush()
 
-	keepAlive := time.NewTicker(keepAliveInterval)
-	defer keepAlive.Stop()
+	signOfLife := time.NewTicker(signOfLifeInterval)
+	defer signOfLife.Stop()
 	for {
 		select {
 		case <-r.Context().Done():
@@ -302,8 +303,8 @@ func (s *Server) handleStream(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			flusher.Flush()
-		case <-keepAlive.C:
-			if _, err := w.Write([]byte(": keep-alive\n\n")); err != nil {
+		case <-signOfLife.C:
+			if _, err := w.Write([]byte("event: alive\ndata: {}\n\n")); err != nil {
 				return
 			}
 			flusher.Flush()

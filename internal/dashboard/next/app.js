@@ -247,7 +247,10 @@ const load = createLoader({
   },
 });
 
-setInterval(() => draw(), TICK);
+setInterval(() => {
+  freshness.listen(Date.now());
+  draw();
+}, TICK);
 
 // A read that is waiting for its next try.
 let retry;
@@ -301,6 +304,14 @@ function heardProject() {
   heard();
 }
 
+// A sign of life says nothing of a change. After a silence or a break it does
+// say that the stream is back, and the board can have changed in between.
+function alive() {
+  const silent = !freshness.streaming;
+  freshness.heard(Date.now());
+  if (silent) reload();
+}
+
 // connect opens the stream. The browser connects it again by itself after a
 // network error, but not after an answer that is no stream.
 function connect() {
@@ -314,6 +325,7 @@ function connect() {
   stream.onmessage = heard;
   stream.addEventListener("project", heardProject);
   stream.addEventListener("refresh", heard);
+  stream.addEventListener("alive", alive);
 }
 
 connect();

@@ -1,12 +1,16 @@
 // Whether the board answers the page, and since when it does not. Nothing here
 // touches the page.
 
+// How long an open stream can give no frame before it counts as no answer, in
+// milliseconds: three paces of the server's sign of life.
+const SILENT_AFTER = 15000;
+
 // createFreshness keeps what the page knows from its stream and its reads of
 // the board, since the time now. Its state is "live" while the stream is open
-// and the last read worked, "lost" after the stream broke or a read failed, and
-// "connecting" before the first of these. answered is the last time at which
-// the board answered, and readAt that of the last read that worked, null before
-// the first.
+// and the last read worked, "lost" after the stream broke or fell silent or a
+// read failed, and "connecting" before the first of these. answered is the last
+// time at which the board answered, and readAt that of the last read that
+// worked, null before the first.
 export function createFreshness(now) {
   let streaming = false;
   let worked = false;
@@ -14,8 +18,10 @@ export function createFreshness(now) {
   let answered = now;
   let readAt = null;
   let lostAt = null;
+  let heardAt = now;
   // The numbers of the last read that started and of the last one that counts:
-  // a read that ends after a newer one, or after the stream broke, does not.
+  // a read that ends after a newer one, or after the stream broke or fell
+  // silent, does not.
   let started = 0;
   let settled = 0;
 
@@ -24,6 +30,13 @@ export function createFreshness(now) {
   const lose = (at) => {
     if (state() !== "lost") lostAt = at;
     broken = true;
+  };
+
+  const broke = (at) => {
+    lose(at);
+    streaming = false;
+    worked = false;
+    settled = started;
   };
 
   return {
@@ -44,13 +57,14 @@ export function createFreshness(now) {
     // up to date, the stream alone is no answer.
     heard(at) {
       streaming = true;
+      heardAt = at;
       if (state() === "live") answered = at;
     },
-    broke(at) {
-      lose(at);
-      streaming = false;
-      worked = false;
-      settled = started;
+    broke,
+    // listen takes the clock of the page: an open stream that gave no frame for
+    // [SILENT_AFTER] counts as broken until its next frame.
+    listen(at) {
+      if (streaming && at - heardAt >= SILENT_AFTER) broke(at);
     },
     // load takes the start of a read. The caller tells its end with ok or fail.
     load() {
