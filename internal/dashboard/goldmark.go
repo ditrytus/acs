@@ -40,7 +40,7 @@ var (
 			util.Prioritized(parser.NewBlockquoteParser(), 800),
 			util.Prioritized(parser.NewParagraphParser(), 1000),
 		},
-		extension.Table, extension.TaskList, strikethrough{}, autolinks,
+		tables{}, extension.TaskList, strikethrough{}, autolinks,
 	)
 	inlineMarkdown = newMarkdown(
 		[]util.PrioritizedValue{util.Prioritized(parser.NewParagraphParser(), 1000)},

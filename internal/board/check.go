@@ -26,7 +26,7 @@ const defaultCheckTimeout = 10 * time.Minute
 const checkLimitEnv = "ACS_FIXTURE_CHECK_LIMIT"
 
 // checkKillDelay is how long a check, the script of an action or a probe has to
-// end after [stopGroup] asks it to, before the engine kills it. It also bounds
+// end after [stopper.stopGroup] asks it to, before the engine kills it. It also bounds
 // how long the engine waits, after such a command ended or was killed, for its
 // pipes to close.
 const checkKillDelay = 5 * time.Second

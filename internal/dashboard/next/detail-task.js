@@ -45,7 +45,7 @@ function TaskTab({ task, full, failed, now, lost, memory }) {
   return html`<div>
     <h3>Sessions</h3>
     ${sessions.map((s, i) => html`<${Session} key=${`${s.agent}:${s.started || i}`} task=${task} session=${s} now=${now} lost=${lost} />`)}
-    ${sessions.length ? null : html`<div class="quiet">No session on this task.</div>`}
+    ${sessions.length ? null : html`<div class="quiet">${lost ? "The sessions of this task are not known." : "No session on this task."}</div>`}
     ${waits ? html`<div class="quiet">${waits}</div>` : null}
     ${full?.body_human_html ? html`<${Markdown} name="d-human" html=${full.body_human_html} />` : null}
     ${full?.body_html

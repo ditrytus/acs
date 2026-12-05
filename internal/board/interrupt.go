@@ -1,10 +1,15 @@
 package board
 
 import (
+	"context"
 	"errors"
+	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"os/signal"
+	"strconv"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -17,6 +22,10 @@ var ErrInterrupted = errors.New("interrupted")
 
 // groupPoll is how often a stop looks whether a process group is empty.
 const groupPoll = 20 * time.Millisecond
+
+// groupKillLimit is how long a stop waits for a process group to be empty
+// after it killed the group.
+const groupKillLimit = 5 * time.Second
 
 // A stopper stops the commands of the profile that run when the process gets
 // SIGINT, SIGTERM or SIGHUP. It watches the signals only while a command
@@ -31,14 +40,23 @@ type stopper struct {
 	signals chan os.Signal
 	unwatch chan struct{}
 	watched chan struct{}
+
+	// killLimit is [groupKillLimit], and warn gets the processes that a stop
+	// leaves. A test replaces them.
+	killLimit time.Duration
+	warn      io.Writer
 }
 
 var commandStopper = newStopper()
 
-func newStopper() *stopper { return &stopper{stop: make(chan struct{})} }
+func newStopper() *stopper {
+	return &stopper{stop: make(chan struct{}), killLimit: groupKillLimit, warn: os.Stderr}
+}
 
 // StopCommands stops each command of the profile that runs, as a signal
-// does, and returns when no process of those commands is left.
+// does, and returns when no process of those commands is left. If a process
+// is left [groupKillLimit] after it was killed, StopCommands names it on
+// stderr and returns.
 func StopCommands() { commandStopper.stopAll() }
 
 // StoppedBy returns the first signal that stopped the commands of the profile,
@@ -155,7 +173,9 @@ func (s *stopper) leave() {
 // runStoppable runs cmd, which [exec.CommandContext] made with the time limit
 // of the command, in its own process group. At the time limit it kills the
 // group. On a signal it asks the group to terminate, kills what is left after
-// [checkKillDelay], and returns [ErrInterrupted].
+// [checkKillDelay], and returns [ErrInterrupted] when the group is empty. If a
+// process is left [groupKillLimit] after the kill, it names what is left in a
+// warning and returns.
 func runStoppable(cmd *exec.Cmd) error { return commandStopper.runStoppable(cmd) }
 
 func (s *stopper) runStoppable(cmd *exec.Cmd) error { return s.runCut(cmd, nil) }
@@ -192,38 +212,70 @@ func (s *stopper) run(cmd *exec.Cmd, cut <-chan struct{}) error {
 	case err := <-done:
 		select {
 		case <-s.stop:
-			stopGroup(cmd.Process.Pid, nil)
+			s.stopGroup(cmd.Process.Pid, nil)
 		case <-cut:
-			stopGroup(cmd.Process.Pid, nil)
+			s.stopGroup(cmd.Process.Pid, nil)
 		default:
 		}
 		return err
 	case <-s.stop:
 	case <-cut:
 	}
-	stopGroup(cmd.Process.Pid, done)
+	s.stopGroup(cmd.Process.Pid, done)
 	return ErrInterrupted
 }
 
 // stopGroup asks the process group pgid to terminate, and kills it if a
-// process of it is left after [checkKillDelay]. With done, the channel of the
-// end of the group's leader, it returns only after the leader ended.
-func stopGroup(pgid int, done <-chan error) {
+// process of it is left after [checkKillDelay]. It returns when the group is
+// empty and, with done, the channel of the end of the group's leader, when
+// the leader ended. A process can stay after the kill, for example in an
+// uninterruptible wait. Thus, [stopper.killLimit] after the kill, stopGroup
+// names each process that is left and returns.
+func (s *stopper) stopGroup(pgid int, done <-chan error) {
 	_ = syscall.Kill(-pgid, syscall.SIGTERM)
 	kill := time.After(checkKillDelay)
+	var giveUp <-chan time.Time
 	tick := time.NewTicker(groupPoll)
 	defer tick.Stop()
-	for done != nil || syscall.Kill(-pgid, 0) == nil {
+	for done != nil || groupLeft(pgid) {
 		select {
 		case <-done:
 			done = nil
 		case <-tick.C:
 		case <-kill:
 			_ = syscall.Kill(-pgid, syscall.SIGKILL)
-			if done != nil {
-				<-done
+			giveUp = time.After(s.killLimit)
+		case <-giveUp:
+			if groupLeft(pgid) {
+				_, _ = fmt.Fprintf(s.warn, "acs: warning: process group %d is not gone %s after SIGKILL; left: %s\n", pgid, s.killLimit, groupMembers(pgid))
+				return
 			}
-			return
+			// The group is empty. [exec.Cmd.WaitDelay] limits the wait for done.
+			giveUp = nil
 		}
 	}
+}
+
+// groupLeft reports whether a process of the group pgid exists, also one that
+// ended and was not reaped, or one that this process cannot signal.
+func groupLeft(pgid int) bool {
+	return !errors.Is(syscall.Kill(-pgid, 0), syscall.ESRCH)
+}
+
+// groupMembers returns the ID, the state and the command of each process of
+// the group pgid, for a person to read.
+func groupMembers(pgid int) string {
+	ctx, cancel := context.WithTimeout(context.Background(), checkKillDelay)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "ps", "-A", "-o", "pgid=,pid=,stat=,args=").Output()
+	if err != nil {
+		return fmt.Sprintf("unknown (ps: %v)", err)
+	}
+	var members []string
+	for line := range strings.Lines(string(out)) {
+		if f := strings.Fields(line); len(f) > 3 && f[0] == strconv.Itoa(pgid) {
+			members = append(members, fmt.Sprintf("pid %s (%s) %s", f[1], f[2], strings.Join(f[3:], " ")))
+		}
+	}
+	return strings.Join(members, "; ")
 }

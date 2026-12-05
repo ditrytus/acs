@@ -26,3 +26,13 @@ Feature: a wait gathers what lands while it settles
     And a task is created in that workflow
     Then the wait does not end with an error
     And the wait reports the new task
+
+  Scenario: a session with background work is not silent
+    Given a task "First" whose developer ended its turn long ago with a background command running
+    When the coordinator reads the stale report
+    Then "First" is not silent, and the report says that a background command runs
+
+  Scenario: a session with nothing running is silent as before
+    Given a task "First" whose developer ended its turn long ago with nothing running
+    When the coordinator reads the stale report
+    Then "First" is silent
