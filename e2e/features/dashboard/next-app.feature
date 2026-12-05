@@ -106,3 +106,49 @@ Feature: the new dashboard as an installed app
     Given a running dashboard
     When the browser asks for a file of the old page
     Then the answer is not that file
+
+  Scenario: the top bar names the project
+    Given a project "orchard" with the emoji "🍎"
+    When the human opens the new dashboard
+    Then the top bar shows "🍎" and "orchard" before the roles
+    And the title of the window holds "orchard"
+
+  Scenario: a project with no emoji shows its name alone
+    Given a project "orchard" with no emoji
+    When the human opens the new dashboard
+    Then the top bar shows "orchard" and no emoji
+
+  Scenario: a long name leaves room for the roles
+    Given a project with a name of 60 letters and nine roles
+    When the human opens the new dashboard
+    And the window of the dashboard is 850 pixels wide
+    Then the top bar has one line, and the name is cut
+
+  Scenario: a short name stays whole in a narrow window
+    Given a project "grove" with the emoji "🌳" and nine roles
+    When the human opens the new dashboard
+    And the window of the dashboard is 600 pixels wide
+    Then the top bar shows the name "grove" whole
+
+  Scenario: the folded item stays whole beside the project in a very narrow window
+    Given a project "grove" with the emoji "🌳" and nine roles
+    And the new dashboard is open in a window 330 pixels wide
+    Then the item "+5 roles" of the roles shows whole
+
+  Scenario: the top bar follows the project's configuration
+    Given a project "orchard" with the emoji "🍎"
+    And the new dashboard is open
+    When the project's configuration changes to "grove" with the emoji "🌳"
+    Then the top bar shows "🌳" and "grove" before the roles
+    And the title of the window holds "grove"
+
+  Scenario Outline: a narrow window shows no part of the emoji or of a letter
+    Given a project "orchard" with the emoji "🍎"
+    And the new dashboard is open in a window <width> pixels wide
+    Then the emoji of the project shows whole or not at all
+    And the name of the project shows with a whole ellipsis, whole, or not at all
+
+    Examples:
+      | width |
+      | 352   |
+      | 374   |

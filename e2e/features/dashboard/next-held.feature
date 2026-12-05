@@ -101,3 +101,19 @@ Feature: no row of the new dashboard moves under the reader
     And the human presses "Show now" on the pill
     Then the list has the row of "Newcomer"
     And the note box of "Steady" still has the cursor
+
+  Scenario: the pill does not come under the pointer
+    Given the new dashboard is open and the pointer is on the first row of the list
+    When a task "Newcomer" is created
+    Then the pill of held changes shows
+    And the row is still what the pointer is on
+
+  Scenario: the pill moves no row
+    Given the new dashboard is open with a task "First" in the list
+    When a task "Newcomer" is created
+    Then the row of "First" is where it was on the screen
+
+  Scenario: the pill stays in view in a scrolled list
+    Given the new dashboard is open with more tasks than the list shows, scrolled to its end
+    When a task "Newcomer" is created
+    Then the pill of held changes is in view

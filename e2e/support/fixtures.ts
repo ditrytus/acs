@@ -36,6 +36,10 @@ export interface World {
   // server; startDashboardAgain serves the project at the same address.
   stopDashboard: () => Promise<void>;
   startDashboardAgain: () => Promise<void>;
+  // hangDashboard keeps the dashboard's process and its connections, but the
+  // server sends nothing until resumeDashboard.
+  hangDashboard: () => Promise<void>;
+  resumeDashboard: () => Promise<void>;
   // restartDashboard stops the dashboard and serves the project again at the
   // same address.
   restartDashboard: () => Promise<void>;
@@ -120,6 +124,15 @@ export const test = base.extend<{ world: World; checkQueue: CheckQueue; clones: 
       startDashboardAgain: async () => {
         url = await project.startDashboard(Number(new URL(url!).port));
         world.dashboard.serverStopped = false;
+        world.next.serverStopped = false;
+      },
+      hangDashboard: async () => {
+        await world.dashboardUrl();
+        project.signalDashboard('SIGSTOP');
+        world.next.serverStopped = true;
+      },
+      resumeDashboard: async () => {
+        project.signalDashboard('SIGCONT');
         world.next.serverStopped = false;
       },
       restartDashboard: async () => {
