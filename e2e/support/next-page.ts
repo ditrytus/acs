@@ -1435,6 +1435,13 @@ export class NextPage extends LivePage {
     expect(shown).toEqual(listed.slice(0, shown.length));
   }
 
+  // expectWholeMoves expects the row to show these moves and no other, each
+  // with its whole name.
+  async expectWholeMoves(taskId: string, moves: string[]): Promise<void> {
+    await this.expectRowMoves(taskId, moves);
+    await expect.poll(() => this.reachable(taskId)).toEqual(expect.arrayContaining(moves));
+  }
+
   async expectOtherActionsInsideRow(taskId: string, kinds: string[]): Promise<void> {
     expect(await this.reachable(taskId)).toEqual(expect.arrayContaining(kinds));
   }

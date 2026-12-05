@@ -31,14 +31,14 @@ const onRow = (task) => (task.moves || []).filter((m) => m.shortcut).sort((a, b)
 export function RowActions({ task }) {
   const [session] = windows(task);
   const pr = task.links?.pr;
-  const moves = onRow(task);
-  return html`<div key="actions" class="s-act" data-cell="actions">
-    ${moves.length > 0 &&
-    html`<span key="moves" class="moves">
-      ${moves.map(
-        (m) => html`<button key=${`move:${m.name}`} type="button" class="mv" data-act="move" data-move=${m.name} title=${`Move to ${m.to}; you can add a note`}>→ ${m.name}</button>`,
-      )}
-    </span>`}
+  const moves = onRow(task).map(
+    (m) => html`<button key=${`move:${m.name}`} type="button" class="mv" data-act="move" data-move=${m.name} title=${`Move to ${m.to}; you can add a note`}>→ ${m.name}</button>`,
+  );
+  // The moves of a list give way in a narrow row. With no list, the actions are
+  // as wide as they are.
+  const listed = task.shortcuts_listed;
+  return html`<div key="actions" class=${listed ? "s-act listed" : "s-act"} data-cell="actions">
+    ${listed && moves.length > 0 ? html`<span key="moves" class="moves">${moves}</span>` : moves}
     <button key="note" type="button" class="mv ghost" data-act="note" title="Write a note on this task (n)">✎ note</button>
     <span key="sep" class="vsep" />
     ${session && html`<button key="window" type="button" class="nav" data-act="window" title=${`Go to the ${session.agent} session's window (f)`}>⧉ window</button>`}

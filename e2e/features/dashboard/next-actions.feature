@@ -259,3 +259,10 @@ Feature: the human acts on a task from its row in the new dashboard
     Then the row keeps its note, window, PR and menu actions
     And the list does not scroll sideways
     And the menu of the row lists the five moves in the order of the list
+
+  Scenario: a status with no list keeps both moves beside an open detail
+    Given a profile whose statuses carry no list of shortcuts
+    And a task "First" in human-review with a developer window and a pull request
+    And a window 1440 pixels wide
+    When the human opens the detail of "First" and puts the pointer on its row
+    Then the row offers its first two moves, each with its whole name

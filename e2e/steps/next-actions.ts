@@ -443,3 +443,15 @@ Then('the menu of the row lists the five moves in the order of the list', async 
   await world.next.openMenu(world.current);
   await world.next.expectMenuMoves(LONG_LIST);
 });
+
+When('the human opens the detail of {string} and puts the pointer on its row', async ({ world }, title: string) => {
+  world.current = idOf(world, title);
+  await world.next.open(await world.dashboardUrl());
+  await world.next.waitForBoard();
+  await world.nextDetail.open(world.current);
+  await world.next.pointAt(world.current);
+});
+
+Then('the row offers its first two moves, each with its whole name', async ({ world }) => {
+  await world.next.expectWholeMoves(world.current, (await humanMoves(world, world.current)).slice(0, 2));
+});

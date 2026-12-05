@@ -326,6 +326,15 @@ type taskListItem struct {
 
 	// Moves is [humanMoves] of the task's status.
 	Moves []moveView `json:"moves,omitempty"`
+
+	// ShortcutsListed says that the task's status lists its shortcuts, an
+	// empty list included.
+	ShortcutsListed bool `json:"shortcuts_listed,omitempty"`
+}
+
+// listsShortcuts reports whether status of w has a list of shortcuts.
+func listsShortcuts(w *profile.Workflow, status string) bool {
+	return w != nil && w.Statuses[status].Shortcuts != nil
 }
 
 // A moveView is one move of a task for the human, in the list answer.
