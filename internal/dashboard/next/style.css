@@ -89,10 +89,12 @@ body.left-closed { grid-template-columns: minmax(0, 1fr); }
 .seg button { border: 0; background: var(--surface); padding: 0 9px; color: var(--ink2); }
 .seg button + button { border-left: 1px solid var(--line2); }
 .seg button[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
-#listbox { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }
+#listbox { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 #list { flex: 1; min-height: 0; background: var(--surface); container-type: inline-size; }
-/* Over the list, so that it moves no row when it comes. */
-#held { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); z-index: 3; display: flex; align-items: center; gap: 10px; padding: 3px 4px 3px 12px; border-radius: 16px; background: var(--ink); color: var(--surface); font-size: 12px; white-space: nowrap; box-shadow: 0 4px 14px rgba(0, 0, 0, .2); }
+/* The pill's own strip, as high without the pill as with it, so that the pill
+   covers no row and moves none. */
+#heldbar { flex: none; height: 34px; display: flex; align-items: center; justify-content: center; border-bottom: 1px solid var(--line); }
+#held { display: flex; align-items: center; gap: 10px; padding: 3px 4px 3px 12px; border-radius: 16px; background: var(--ink); color: var(--surface); font-size: 12px; white-space: nowrap; }
 #held[hidden] { display: none; }
 #held button { border: 0; border-radius: 12px; padding: 2px 10px; background: var(--surface); color: var(--ink); font-size: 12px; font-weight: 600; }
 
