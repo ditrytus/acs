@@ -15,7 +15,7 @@ func promptSession(t *testing.T, p *Project, task string, kinds ...harness.HookK
 		if k == harness.HookToolUse {
 			a := developer
 			a.Session = sessionOf(t)
-			err = p.RecordToolUse(a, task, "Read", "")
+			err = p.RecordToolUse(a, task, "Read", "", "")
 		} else {
 			err = p.RecordHook(developer, task, k, harness.HookData{SessionID: sessionOf(t), Prompt: "go", WaitMessage: "needs your permission"})
 		}

@@ -142,7 +142,7 @@ func TestSessionViewsGivesAResumedTaskSessionOneEntry(t *testing.T) {
 	for i, e := range events {
 		mustRawEvent(t, p, developer, at.Add(time.Duration(i)*time.Minute), e.typ, id, e.data)
 	}
-	if err := p.RecordToolUse(Actor{Name: "developer", Session: "s-1"}, id, "Bash", ""); err != nil {
+	if err := p.RecordToolUse(Actor{Name: "developer", Session: "s-1"}, id, "Bash", "", ""); err != nil {
 		t.Fatal(err)
 	}
 

@@ -57,6 +57,8 @@ type projectSessionView struct {
 	LastTool     string    `json:"last_tool,omitempty"`
 	InTool       string    `json:"in_tool,omitempty"`
 	InToolSince  time.Time `json:"in_tool_since,omitzero"`
+	// Subagent is [board.SessionView.Subagent].
+	Subagent *board.SubagentView `json:"subagent,omitempty"`
 	// ProcessGone and ProcessGoneSince are as in [board.SessionView].
 	ProcessGone      bool      `json:"process_gone,omitempty"`
 	ProcessGoneSince time.Time `json:"process_gone_since,omitzero"`
@@ -70,7 +72,7 @@ func newProjectSessionView(v board.SessionView) projectSessionView {
 		Agent: v.Agent, Name: v.Name, Backend: v.Backend, Ref: v.Ref,
 		Started: v.Started, State: v.State, StateSince: v.StateSince, Waits: v.Waits, Background: v.Background,
 		TurnOrigin:   v.TurnOrigin,
-		LastActivity: v.LastActivity, LastTool: v.LastTool, InTool: v.InTool, InToolSince: v.InToolSince,
+		LastActivity: v.LastActivity, LastTool: v.LastTool, InTool: v.InTool, InToolSince: v.InToolSince, Subagent: v.Subagent,
 		ProcessGone: v.ProcessGone, ProcessGoneSince: v.ProcessGoneSince, CanFocus: v.CanFocus,
 	}
 }

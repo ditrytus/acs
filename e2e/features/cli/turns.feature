@@ -125,3 +125,13 @@ Feature: a prompt submitted during a turn is queued, not a turn
     Given a session of "First"
     When a prompt with no mark of the harness starts a turn
     Then the turn of the session was not started by its background work
+
+  Scenario: a subagent's tool call leaves the session's turn ended
+    Given a session of "First" whose turn ended with a background subagent running
+    When the subagent uses a tool
+    Then the turn of the session is still ended, and the session shows that a subagent uses a tool
+
+  Scenario: the hand-back of a subagent starts a turn
+    Given a session of "First" whose background subagent used a tool after the turn ended
+    When the harness gives the session the subagent's result as a prompt
+    Then a turn of the session starts, and no prompt is queued

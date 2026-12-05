@@ -66,7 +66,7 @@ func TestFactsReaderAgreesWithTheViews(t *testing.T) {
 	injectEvent(t, p, "developer", TypeSessionStopped, id, SessionStopped{SessionID: sessionOf(t)})
 	checkFacts(t, p, r, "stopped session")
 	*now = now.Add(time.Minute)
-	if err := p.RecordToolUse(Actor{Name: "developer", Session: sessionOf(t)}, id, "Read", ""); err != nil {
+	if err := p.RecordToolUse(Actor{Name: "developer", Session: sessionOf(t)}, id, "Read", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	checkFacts(t, p, r, "tool use")

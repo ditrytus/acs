@@ -26,7 +26,7 @@ func TestSessionTurnOriginFollowsTheCurrentTurn(t *testing.T) {
 	stop := func() { t.Helper(); record(harness.HookStop, harness.HookData{}) }
 	tool := func() {
 		t.Helper()
-		if err := p.RecordToolUse(developer, task.ID, "Read", "u"); err != nil {
+		if err := p.RecordToolUse(developer, task.ID, "Read", "u", ""); err != nil {
 			t.Fatal(err)
 		}
 	}
