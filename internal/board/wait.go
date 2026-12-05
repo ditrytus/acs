@@ -117,9 +117,10 @@ type WaitResult struct {
 // ends the wait, with no settling and no quiet-backlog limit.
 //
 // With [WaitOptions.TriggerPoll] set, Wait also runs [Project.Poll]'s pass
-// at that interval while it waits. A move that a pass makes is an event of
-// `system`, so it counts like any other. A pass that fails does not end the
-// wait; each distinct error it returns goes to [WaitOptions.Errors] once,
+// at that interval while it waits. The first pass runs after the first read of
+// the log. The pass takes the state of the wait. A move that a pass makes is an
+// event of `system`, so it counts like any other. A pass that fails does not end
+// the wait; each distinct error it returns goes to [WaitOptions.Errors] once,
 // no matter how many passes repeat it.
 //
 // Wait also ends when a task turns stale ([Project.Stale]) and no earlier
@@ -132,7 +133,7 @@ type WaitResult struct {
 // Wait follows the log ([Follower]): after its first read, it reads only the
 // new events. It reads the whole log again when the file was replaced or
 // edited, when a reloaded profile must fold events that the old one could not,
-// and at each pass of [WaitOptions.TriggerPoll].
+// and when a pass writes to it.
 //
 // Wait reads the profile again when a file of it changes, after each read of
 // the log. A profile that does not load, or that does not agree with the log
@@ -186,22 +187,17 @@ func (p *Project) Wait(a Actor, opts WaitOptions) (result WaitResult, _ error) {
 	// The first read folds nothing, so that the first turn folds the log once,
 	// with the profile that it loads after the read.
 	follower := &Follower{p: p, eventsOnly: true}
-	for {
-		if opts.TriggerPoll > 0 && !time.Now().Before(nextTriggerPoll) {
-			res, err := p.poll("acs wait --poll")
-			if errors.Is(err, ErrInterrupted) {
-				return WaitResult{}, err
-			}
-			if err != nil {
-				reportOnce(opts.Errors, seenErrors, err.Error())
-			} else {
-				lastPass = &res.Pass
-			}
-			for _, e := range res.Errors {
-				reportOnce(opts.Errors, seenErrors, e.Error())
-			}
-			nextTriggerPoll = time.Now().Add(opts.TriggerPoll)
+	// read gives a pass the state of the wait, with the events that the log
+	// gained since. A wait for every event follows them without a fold.
+	read := func() (*State, error) {
+		s, err := follower.Next()
+		if err != nil || !follower.eventsOnly {
+			return s, err
 		}
+		return p.fold(s.Events)
+	}
+	passed := false
+	for {
 		_, readErr := follower.Next()
 		var unfit profileError
 		if readErr != nil && !errors.As(readErr, &unfit) {
@@ -245,6 +241,25 @@ func (p *Project) Wait(a Actor, opts WaitOptions) (result WaitResult, _ error) {
 			}
 			follower = moved
 		}
+		if opts.TriggerPoll > 0 && !passed && !time.Now().Before(nextTriggerPoll) {
+			res, err := p.poll("acs wait --poll", read)
+			if errors.Is(err, ErrInterrupted) {
+				return WaitResult{}, err
+			}
+			if err != nil {
+				reportOnce(opts.Errors, seenErrors, err.Error())
+			} else {
+				lastPass = &res.Pass
+			}
+			for _, e := range res.Errors {
+				reportOnce(opts.Errors, seenErrors, e.Error())
+			}
+			nextTriggerPoll = time.Now().Add(opts.TriggerPoll)
+			// Read what the pass wrote before the turn goes on.
+			passed = true
+			continue
+		}
+		passed = false
 		st := follower.state
 		p.traceWaitTurn()
 		events := st.Events

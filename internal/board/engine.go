@@ -328,6 +328,9 @@ type Move struct {
 	// Cut, when given, lets the caller stop the checks and the scripts of
 	// this move.
 	Cut *Cut
+	// read, when set, gives the move each state that it needs outside the
+	// log's lock, in place of [Project.State].
+	read stateReader
 }
 
 // errTaskMoved refuses a move whose [Move.IfSince] is out of date.
@@ -371,7 +374,11 @@ func (p *Project) MoveTask(a Actor, m Move) (*Task, error) {
 	if m.Force && !a.IsHuman() {
 		return nil, errors.New("only a human can force a transition")
 	}
-	s, err := p.State()
+	read, latest := p.State, p.latest
+	if m.read != nil {
+		read, latest = m.read, m.read
+	}
+	s, err := read()
 	if err != nil {
 		return nil, p.explain(err)
 	}
@@ -506,9 +513,9 @@ func (p *Project) MoveTask(a Actor, m Move) (*Task, error) {
 		return nil, actionErr
 	}
 	if p.leavesLimit(t.Workflow, t.Status, m.To) {
-		p.runDeferredReturns()
+		p.runDeferredReturns(read)
 	}
-	s, err = p.latest()
+	s, err = latest()
 	if err != nil {
 		return nil, err
 	}
@@ -1210,7 +1217,7 @@ func (p *Project) AskTask(a Actor, ak Ask) (*Task, error) {
 	if err != nil {
 		return nil, p.explain(err)
 	}
-	p.runDeferredReturns()
+	p.runDeferredReturns(p.State)
 	s, err := p.latest()
 	if err != nil {
 		return nil, err
@@ -1380,8 +1387,8 @@ func (p *Project) deferReturn(a Actor, t *Task, text string, question int, limit
 // their order. It is best effort: a failed spawn is recorded, and the task stays
 // deferred for the next run. It runs after a command commits, never under
 // the log's lock.
-func (p *Project) runDeferredReturns() {
-	s, err := p.State()
+func (p *Project) runDeferredReturns(read stateReader) {
+	s, err := read()
 	if err != nil {
 		return
 	}
@@ -1396,7 +1403,7 @@ func (p *Project) runDeferredReturns() {
 	full := map[string]bool{}
 	key := func(l workLimit) string { return fmt.Sprint(l.agent, l.name) }
 	for _, id := range ids {
-		s, err := p.State()
+		s, err := read()
 		if err != nil {
 			return
 		}
