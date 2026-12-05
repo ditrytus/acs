@@ -127,6 +127,7 @@ func (s *Server) newTaskListItem(p *board.Project, st *board.State, t *board.Tas
 		OpenableLinks:    openableLinks(t.Links),
 		OpenableWorkdir:  s.openableWorkdir(t),
 		Moves:            humanMoves(p.Profile.Workflows[t.Workflow], t.Status),
+		ShortcutsListed:  listsShortcuts(p.Profile.Workflows[t.Workflow], t.Status),
 	}, shown, err
 }
 

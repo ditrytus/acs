@@ -382,6 +382,11 @@ type Status struct {
 	Needs     string   `yaml:"needs"`
 	Excerpt   string   `yaml:"excerpt"`
 
+	// Shortcuts names the transitions out of this status that a row of the
+	// dashboard offers, in order. Nil means that the status lists nothing; an
+	// empty list offers no move.
+	Shortcuts []string `yaml:"shortcuts"`
+
 	// dir is the directory of the profile file, among an extends chain,
 	// that last set this status: [Profile.ActivityPath] resolves Activity
 	// against it.
@@ -963,6 +968,11 @@ func (p *Profile) validateWorkflow(name string, w *Workflow) []error {
 		if s.Excerpt != "" && !slices.Contains(Excerpts, s.Excerpt) {
 			add("statuses.%s: excerpt %q is not known (known: %s)", sn, s.Excerpt, strings.Join(Excerpts, ", "))
 		}
+		for _, name := range s.Shortcuts {
+			if !slices.ContainsFunc(w.From(sn), func(t Transition) bool { return t.Name == name }) {
+				add("statuses.%s: shortcuts: %q is not a transition from %s", sn, name, sn)
+			}
+		}
 		for _, r := range s.Holds {
 			if _, ok := p.Resources[r]; !ok {
 				add("statuses.%s: resource %q does not exist", sn, r)
@@ -1442,7 +1452,8 @@ func (p *Profile) Sources() []string {
 // whose own content last set the document entry named by key: a top-level
 // scalar ("profile", "description", "harness" or "tracker"),
 // "agents.NAME", "resources.NAME", "task_types.NAME", "triggers.NAME",
-// "actions.NAME", "workflows.WORKFLOW.statuses.STATUS" or
+// "actions.NAME", "workflows.WORKFLOW.statuses.STATUS",
+// "workflows.WORKFLOW.statuses.STATUS.shortcuts" or
 // "workflows.WORKFLOW.transitions.TRANSITION". The second result is false
 // if key names no entry that carries an origin.
 func (p *Profile) Origin(key string) (string, bool) {
