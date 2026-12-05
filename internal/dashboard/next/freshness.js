@@ -4,6 +4,9 @@
 // How long an open stream can give no frame before it counts as no answer, in
 // milliseconds: three paces of the server's sign of life.
 const SILENT_AFTER = 15000;
+// A tick of the page's clock this long after the one before it shows that the
+// page did not run, so that time says nothing of the server.
+const LATE = 5000;
 
 // createFreshness keeps what the page knows from its stream and its reads of
 // the board, since the time now. Its state is "live" while the stream is open
@@ -19,6 +22,7 @@ export function createFreshness(now) {
   let readAt = null;
   let lostAt = null;
   let heardAt = now;
+  let listenedAt = now;
   // The numbers of the last read that started and of the last one that counts:
   // a read that ends after a newer one, or after the stream broke or fell
   // silent, does not.
@@ -61,9 +65,12 @@ export function createFreshness(now) {
       if (state() === "live") answered = at;
     },
     broke,
-    // listen takes the clock of the page: an open stream that gave no frame for
-    // [SILENT_AFTER] counts as broken until its next frame.
+    // listen takes each tick of the page's clock: an open stream that gave no
+    // frame for [SILENT_AFTER] of the page's own running counts as broken until
+    // its next frame.
     listen(at) {
+      if (at - listenedAt > LATE) heardAt = at;
+      listenedAt = at;
       if (streaming && at - heardAt >= SILENT_AFTER) broke(at);
     },
     // load takes the start of a read. The caller tells its end with ok or fail.

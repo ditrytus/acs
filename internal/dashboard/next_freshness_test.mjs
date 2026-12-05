@@ -73,29 +73,47 @@ assert.equal(f.asOf(130), 130);
 f.load().fail(140);
 assert.equal(f.asOf(150), 140);
 
+// run gives the freshness each tick of the page's clock, one a second.
+const run = (f, from, to) => {
+  for (let at = from; at <= to; at += 1000) f.listen(at);
+};
+
 // A stream that stays open and gives no frame for 15 seconds is no answer. The
 // count starts at the last frame, and the next frame and a read end the state.
 f = createFreshness(0);
 f.heard(0);
 f.load().ok(0);
+run(f, 1000, 5000);
 f.heard(5000);
-f.listen(19999);
+run(f, 6000, 19000);
 assert.equal(f.state(), "live");
 f.listen(20000);
 assert.deepEqual(says(f), ["lost", 5000, 0]);
 assert.equal(f.streaming, false);
-f.heard(60000);
+f.heard(21000);
 assert.equal(f.streaming, true);
-f.load().ok(60001);
-assert.deepEqual(says(f), ["live", 60001, 60001]);
+f.load().ok(21001);
+assert.deepEqual(says(f), ["live", 21001, 21001]);
 
 // A read that started before the silence does not end it.
 const held = f.load();
-f.listen(80000);
-held.ok(80001);
+run(f, 22000, 36000);
+held.ok(36001);
+assert.equal(f.state(), "lost");
+
+// A page that did not run, as on a machine that slept, says nothing of the
+// server: its 15 seconds start again.
+f = createFreshness(0);
+f.heard(0);
+f.load().ok(0);
+f.listen(60000);
+assert.equal(f.state(), "live");
+run(f, 61000, 74000);
+assert.equal(f.state(), "live");
+f.listen(75000);
 assert.equal(f.state(), "lost");
 
 // A stream that has not opened is not silent.
 f = createFreshness(0);
-f.listen(100000);
+run(f, 1000, 30000);
 assert.equal(f.state(), "connecting");
