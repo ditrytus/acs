@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { readMakefile, readsSecret, readWorkflow, requiredTargets, targetsOf, type Step, type Workflow } from '../support/ci.ts';
+import { readAgentGuide, readMakefile, readsSecret, readWorkflow, requiredTargets, targetsOf, type Step, type Workflow } from '../support/ci.ts';
 import { Given, When, Then } from '../support/fixtures.ts';
 
 const unitStep = 'make test-unit';
@@ -97,4 +97,23 @@ Then('every job runs on Linux', async ({ world }) => {
 
 Then('no job runs on macOS', async ({ world }) => {
   expect(runnersOf(world.workflow!).filter((job) => job.runsOn.includes('macos')), 'jobs that run on macOS').toEqual([]);
+});
+
+Given('the guide for agents of the repository and its workflow file', async ({ world }) => {
+  world.agentGuide = await readAgentGuide();
+  world.workflow = await readWorkflow();
+});
+
+When('the guide is read', async ({ world }) => {
+  expect(world.agentGuide).toBeTruthy();
+});
+
+Then('it says that continuous integration runs the whole check', async ({ world }) => {
+  expect(world.agentGuide).toContain('CI runs the whole check on every push to a pull request and to `main`');
+  expect(Object.keys(world.workflow!.on as object)).toEqual(expect.arrayContaining(['pull_request', 'push']));
+});
+
+Then('it does not require the whole check before a hand-over', async ({ world }) => {
+  const sentences = world.agentGuide!.split(/(?<=[.;])\s+|\n/);
+  expect(sentences.filter((s) => /make check|whole check/i.test(s) && /hand(s|ed|ing)?[- ]?(\w+ ){0,2}over/i.test(s))).toEqual([]);
 });

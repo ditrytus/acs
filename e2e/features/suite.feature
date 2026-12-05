@@ -25,6 +25,12 @@ Feature: what the end-to-end suite runs
     When a fixture takes its path from it
     Then the fixture fails and says that it cannot keep the real cmux away
 
+  Scenario: the guide for agents says where the whole check runs
+    Given the guide for agents of the repository and its workflow file
+    When the guide is read
+    Then it says that continuous integration runs the whole check
+    And it does not require the whole check before a hand-over
+
   Scenario: the workflow runs everything that the full check runs
     Given the workflow file of the repository and its Makefile
     When the test targets of the full check are compared with the jobs of the workflow
