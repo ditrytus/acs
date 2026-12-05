@@ -1,4 +1,4 @@
-Feature: the new dashboard page, beside the old one
+Feature: the new dashboard page
 
   Scenario: the new page lists the tasks
     Given tasks "First" and "Second" in new
@@ -36,12 +36,6 @@ Feature: the new dashboard page, beside the old one
     Then the new page says that its connection is lost
     When the dashboard starts again
     Then the new page says that it is live
-
-  @old-dashboard
-  Scenario: the old page is still there
-    Given a task "First" in new
-    When the human opens the dashboard
-    Then the chip of "First" is shown
 
   Scenario: a row shows the basics of its task
     Given a task "First" in development with an emoji and a note "the first line"

@@ -196,7 +196,7 @@ type workflowView struct {
 	Statuses    []statusView     `json:"statuses"`
 	Transitions []transitionView `json:"transitions"`
 
-	// Layers is the picture's own layered graph of the path (todo, active
+	// Layers is a layered graph of the path (todo, active
 	// and done statuses): left to right, each layer top to bottom in the
 	// profile's own declared order. Shelf is the frozen, non-interrupt
 	// statuses that sit below the path instead. See [layoutWorkflow].
@@ -314,10 +314,11 @@ type taskListItem struct {
 	OpenQuestion     string `json:"open_question,omitempty"`
 	QuestionSequence int    `json:"question_sequence,omitempty"`
 
-	// Column is the status the picture draws this task's chip under: Status
+	// Column is the status under which a client that draws the graph of
+	// layers puts the task: Status
 	// itself, unless the task waits in an interrupt, when it is ReturnTo
 	// instead (see [layoutWorkflow]'s own doc comment on where an interrupt
-	// status goes). The page never computes this itself.
+	// status goes). A client does not compute this itself.
 	Column string `json:"column"`
 
 	// OpenableLinks is [openableLinks] of the task's links.
@@ -403,9 +404,9 @@ type taskChanges struct {
 
 // A taskDetailView is the response of `GET /api/tasks/{id}` and of every
 // write endpoint that returns a task: a [board.TaskView] plus its body
-// rendered as safe HTML for the task tab, split at its own leading "For the
+// rendered as safe HTML for the detail, split at its own leading "For the
 // human" section, if it has one (see [humanHeaderAndRest], [renderMarkdown]
-// — ACS-74), and every other free-text field the task tab shows, each beside
+// — ACS-74), and every other free-text field the detail shows, each beside
 // its own rendered "_html" twin (ACS-106): the last note and each history
 // entry's own summary. History shadows [board.TaskView.History] with its
 // own rendered copy, [historyEntryView]. The page never renders Markdown,
@@ -428,7 +429,7 @@ type taskDetailView struct {
 }
 
 // A withdrawnAssumptionView is one withdrawn assumption of the task, for the
-// task tab.
+// detail.
 type withdrawnAssumptionView struct {
 	Sequence    int    `json:"sequence"`
 	Actor       string `json:"actor"`

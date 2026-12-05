@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect } from '@playwright/test';
 import { Given, When, Then, createTaskIn, statusOf } from '../support/fixtures.ts';
+import type { World } from '../support/fixtures.ts';
 
 When('the human creates a task {string}', async ({ world }, title: string) => {
   world.remember(title, await world.project.createTask(title));
@@ -32,10 +33,6 @@ Then('acs list shows {string} in {word}', async ({ world }, title: string, statu
   const { stdout } = await world.project.acs('list', '-o', 'json');
   const tasks: { id: string; status: string }[] = JSON.parse(stdout);
   expect(tasks.find((task) => task.id === world.tasks.get(title))?.status).toBe(status);
-});
-
-Then('acs show says {string} is in {word}', async ({ world }, title: string, status: string) => {
-  await expect.poll(async () => (await world.project.show(world.tasks.get(title)!)).status).toBe(status);
 });
 
 Then('acs show says the task is in {word}', async ({ world }, status: string) => {
@@ -98,4 +95,43 @@ Then('the board file names {string} with its note {string}', async ({ world }, t
   const row = board.split('\n').find((line) => line.startsWith(`| ${world.tasks.get(title)} |`));
   expect(row).toContain(title);
   expect(row).toContain(text);
+});
+
+// summariesOf are the history lines of the task that "the task" names.
+const summariesOf = (world: World) => world.project.summaries(world.current);
+
+async function expectSummary(world: World, pattern: RegExp): Promise<void> {
+  await expect
+    .poll(async () => (await summariesOf(world)).filter((line) => pattern.test(line)).length, { timeout: 5000 })
+    .toBeGreaterThan(0);
+}
+
+// expectStatus waits for the board to say the task is in status: a write
+// from the page lands a moment after its click.
+async function expectStatus(world: World, status: string): Promise<void> {
+  await expect.poll(async () => (await world.project.show(world.current)).status, { timeout: 5000 }).toBe(status);
+}
+
+const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+async function expectMovedWithNote(world: World, status: string, note: string): Promise<void> {
+  await expectSummary(world, new RegExp(`human moved \\*\\*${world.current}\\*\\* \\S+ → ${status} .*: ${escaped(note)}$`));
+  await expectStatus(world, status);
+}
+
+Then('acs show says the task is in {word} with the note {string}', async ({ world }, status: string, note: string) => {
+  await expectMovedWithNote(world, status, note);
+});
+
+Then('acs show says the task is in {word}, moved by human with force', async ({ world }, status: string) => {
+  await expectSummary(world, new RegExp(`human moved \\*\\*${world.current}\\*\\* \\S+ → ${status} .*\\(forced\\)`));
+  await expectStatus(world, status);
+});
+
+Then('{string} still waits for its answer', async ({ world }, title: string) => {
+  const id = world.tasks.get(title)!;
+  expect((await world.project.show(id)).status).toBe('awaiting-decision');
+  const types = (await world.project.history(id)).map((event) => event.type);
+  const sinceAsk = types.slice(types.findLastIndex((type) => type.endsWith('task.asked')));
+  expect(sinceAsk.filter((type) => type.endsWith('task.answered'))).toHaveLength(0);
 });

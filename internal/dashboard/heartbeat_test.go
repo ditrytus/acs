@@ -4,7 +4,6 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -173,55 +172,5 @@ func TestNewNeedsYouViewCarriesSilent(t *testing.T) {
 	out := newNeedsYouView(in, linker{})
 	if len(out.Silent) != 1 || out.Silent[0].ID != "T-1" {
 		t.Errorf("Silent = %+v", out.Silent)
-	}
-}
-
-// TestSilentTaskIsShownEverywhere guards, in the page's source, what node
-// cannot run (see [TestWaitingItemCarriesFocusControl]): the Silent section
-// with its jump button, the count in the tab title, the label filter, and
-// the session line's age and silent mark.
-func TestSilentTaskIsShownEverywhere(t *testing.T) {
-	js, err := os.ReadFile("static/app.js")
-	if err != nil {
-		t.Fatal(err)
-	}
-	src := string(js)
-
-	start := strings.Index(src, "for (const s of n.silent)")
-	if start < 0 {
-		t.Fatal("static/app.js: no silent loop in renderNeedsYou")
-	}
-	loop := src[start:]
-	loop = loop[:strings.Index(loop, "aside.appendChild(section)")]
-	for _, want := range []string{`renderFocusControl(s.id, s.agent, "button")`, `${s.agent} `, "silentText(s.since"} {
-		if !strings.Contains(loop, want) {
-			t.Errorf("silent item must contain %s", want)
-		}
-	}
-	if !strings.Contains(src, `textEl("h3", "Silent"`) {
-		t.Error("the Needs-you panel has no Silent section")
-	}
-
-	count := src[strings.Index(src, "function needsYouCount()"):]
-	count = count[:strings.Index(count, "\n}\n")]
-	if !strings.Contains(count, "(n.silent || []).length") {
-		t.Error("the tab title's count leaves out the silent tasks")
-	}
-
-	chip := src[strings.Index(src, "chipSessionLines(task.sessions"):]
-	chip = chip[:strings.Index(chip, "chip.appendChild(sessions)")]
-	if !strings.Contains(chip, "task.stale, task.owner") || !strings.Contains(chip, "appendSessionMarks(text, line)") {
-		t.Error("the chip's session line must show the age and the silent mark")
-	}
-	if !strings.Contains(src, "chipSessionLines(sessions, stale, owner)") || !strings.Contains(src, "appendSessionMarks(row, line)") {
-		t.Error("the task tab's session line must show the age and the silent mark")
-	}
-
-	css, err := os.ReadFile("static/style.css")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(css), ".session-silent {\n  color: var(--danger);") {
-		t.Error("the silent mark is not in the danger colour")
 	}
 }

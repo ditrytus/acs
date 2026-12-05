@@ -167,8 +167,8 @@ func TestRootRedirect(t *testing.T) {
 	}
 }
 
-// TestOldPageIsNotServed checks that no address answers with a file of
-// static/.
+// TestOldPageIsNotServed checks that no address answers with a file of the
+// old page.
 func TestOldPageIsNotServed(t *testing.T) {
 	s, _ := newFixtureServer(t)
 	for _, path := range []string{"/index.html", "/app.js", "/style.css", "/load_gate.js"} {

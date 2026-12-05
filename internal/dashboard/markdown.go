@@ -113,7 +113,7 @@ func paragraphEnd(lines []string, i int) int {
 // own prefix, and to tell one that names a task on the board from one that does
 // not, which stays plain text. taskEmoji looks up a task's own
 // [board.TaskEmoji] by ID, alongside whether the task exists at all, so a task
-// reference can carry its emoji the same way a chip does.
+// reference can carry its emoji the same way a row does.
 type linker struct {
 	prefix    string
 	taskEmoji func(id string) (emoji string, ok bool)

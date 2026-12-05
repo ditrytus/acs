@@ -13,7 +13,7 @@ import (
 
 // bigFixtureProfileYAML is a two-workflow profile — "delivery", the main
 // path, and "operations", a second and smaller one — with everything the
-// picture must draw at least once: a shelf status, both interrupt kinds, a
+// page must draw at least once: a shelf status, both interrupt kinds, a
 // send-back (a back edge), a triggered transition, and a work-in-progress
 // limit. It mirrors the shape of ACS's own project profile, generically.
 // "abandon" carries a check validator that always fails, with multi-line
@@ -79,9 +79,9 @@ workflows:
 
 // bigFixture builds a board with at least 40 tasks, at least 12 of them
 // open (not done or dropped), spread across both workflows: enough to
-// check, by eye, that no chip overlaps another and no title is cut without
+// check, by eye, that no row overlaps another and no title is cut without
 // an ellipsis (working rule of ACS-73). The project itself carries an
-// emoji, and richTitle its own "emoji" label, so a look at the picture
+// emoji, and richTitle its own "emoji" label, so a look at the page
 // also covers both of a task's own emoji sources and the project's own
 // (ACS-126). It is used by TestDevServer, which only runs when asked; see
 // that test for how to open it in a browser.
@@ -243,11 +243,11 @@ func bigFixture(t *testing.T) (*board.Project, string) {
 	move(coordinator, richTitle.ID, "in-progress")
 	hook(developer1, richTitle.ID, harness.HookSessionStart, harness.HookData{SessionID: "sess-1", Cwd: root})
 	note(developer1, richTitle.ID, "wiring the SVG overlay")
-	// A URL here also renders as a link in the event panel's own
-	// task.assumed summary, not only in the task tab's own assumption row.
+	// A URL here also renders as a link in the task.assumed summary of the
+	// history, not only on the card of the assumption.
 	assume(developer1, richTitle.ID, "assuming the profile never nests a workflow inside another, per https://example.com/acs-profile-schema")
 
-	// A cmux-backed session, so richTitle's own chip and task tab show the
+	// A cmux-backed session, so richTitle's own row and detail show the
 	// "jump to a window" button (D23, ACS-75): this pairs, by agent and
 	// position, with the hook session started above.
 	tick()
@@ -256,7 +256,7 @@ func bigFixture(t *testing.T) (*board.Project, string) {
 	})
 
 	// A second, plain-terminal session of a different agent, with no
-	// recorded backend: richTitle's own chip and task tab show two session
+	// recorded backend: richTitle's own detail shows two session
 	// lines (ACS-125), only the first with a "jump to a window" button.
 	hook(reviewer1, richTitle.ID, harness.HookSessionStart, harness.HookData{SessionID: "sess-3", Cwd: root})
 

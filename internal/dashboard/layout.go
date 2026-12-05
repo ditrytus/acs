@@ -6,7 +6,7 @@ import (
 	"github.com/ditrytus/acs/internal/profile"
 )
 
-// layoutWorkflow computes the picture's own layered graph of w: layers, the
+// layoutWorkflow computes the layered graph of w: layers, the
 // statuses on the path (todo, active and done categories), left to right,
 // each layer top to bottom in the profile's own declared order; and shelf,
 // the frozen, non-interrupt statuses that sit below the path instead
