@@ -148,6 +148,8 @@ const column = createColumn({
   count: document.getElementById("count"),
   taskTypes: roles.taskTypes,
   onChange: apply,
+  // The text of a search box changes no row, so what the list holds stays held.
+  onText: () => draw(),
   // The list that was drawn without the order of the statuses is not kept.
   onRead: () => {
     const first = !ordered;
@@ -247,7 +249,15 @@ const load = createLoader({
   },
 });
 
-setInterval(() => draw(), TICK);
+// A silent stream can be a connection that is dead with no error, which gives
+// no frame again, so the page opens a new one.
+setInterval(() => {
+  if (freshness.listen(Date.now())) {
+    stream.close();
+    connect();
+  }
+  draw();
+}, TICK);
 
 // A read that is waiting for its next try.
 let retry;
@@ -301,10 +311,20 @@ function heardProject() {
   heard();
 }
 
+// A sign of life says nothing of a change. After a silence or a break it does
+// say that the stream is back, and the board can have changed in between.
+function alive() {
+  const silent = !freshness.streaming;
+  freshness.heard(Date.now());
+  if (silent) reload();
+}
+
+let stream;
+
 // connect opens the stream. The browser connects it again by itself after a
 // network error, but not after an answer that is no stream.
 function connect() {
-  const stream = new EventSource("/api/stream");
+  stream = new EventSource("/api/stream");
   stream.onopen = heardProject;
   stream.onerror = () => {
     freshness.broke(Date.now());
@@ -314,6 +334,7 @@ function connect() {
   stream.onmessage = heard;
   stream.addEventListener("project", heardProject);
   stream.addEventListener("refresh", heard);
+  stream.addEventListener("alive", alive);
 }
 
 connect();

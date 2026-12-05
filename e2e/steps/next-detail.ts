@@ -263,6 +263,10 @@ Then('the browser has left the dashboard', async ({ world }) => {
 });
 
 const SMALL_TABLE = '| Name | Value |\n| --- | --- |\n| one | 1 |\n| two | 2 |';
+const LONG_ROW = '| Name | Value |\n| --- | --- |\n| one | 1 | the extra cell |';
+const BARRED_COMMAND = 'ls | wc -l';
+const COMMAND_TABLE = `| Command | What it does |\n| --- | --- |\n| \`${BARRED_COMMAND}\` | counts the files |`;
+const PADDED_ROW = `| Step | Command | Note |\n| :---: | --- | --- |\n|    one | \`${BARRED_COMMAND}\` | counts |`;
 const SCRIPT_TAG = '<script>window.bodyRan = true</script>';
 
 const WIDE_COLUMNS = Array.from({ length: 12 }, (_, n) => `unbreakable_column_name_${n + 1}`);
@@ -274,6 +278,18 @@ Given('a task {string} whose body has a table of two columns and two rows', asyn
 
 Given('a task {string} whose body has a table wider than the detail panel', async ({ world }, title: string) => {
   await createTaskIn(world, title, 'new', { body: WIDE_TABLE });
+});
+
+Given('a task {string} whose body has a table row with one cell more than the header', async ({ world }, title: string) => {
+  await createTaskIn(world, title, 'new', { body: LONG_ROW });
+});
+
+Given('a task {string} whose body has a table cell with a command that has a bar in it', async ({ world }, title: string) => {
+  await createTaskIn(world, title, 'new', { body: COMMAND_TABLE });
+});
+
+Given('a task {string} whose body has a table row with a padded first cell and a command that has a bar', async ({ world }, title: string) => {
+  await createTaskIn(world, title, 'new', { body: PADDED_ROW });
 });
 
 Given('a task {string} with a note that has a table', async ({ world }, title: string) => {
@@ -294,6 +310,16 @@ Given('tasks {string} and {string}, and the body of {string} names the id of {st
 Then('the body shows a table with two columns and two rows', async ({ world }) => {
   await world.nextDetail.openBlock('Written for agents');
   await world.nextDetail.expectBodyTable(['Name', 'Value'], 2);
+});
+
+Then('the body shows the text of that cell', async ({ world }) => {
+  await world.nextDetail.openBlock('Written for agents');
+  await world.nextDetail.expectBodyRow(['one', '1 | the extra cell']);
+});
+
+Then('the body shows the whole command', async ({ world }) => {
+  await world.nextDetail.openBlock('Written for agents');
+  await world.nextDetail.expectBodyCode(BARRED_COMMAND);
 });
 
 Then('the detail panel does not scroll sideways, and the table does', async ({ world }) => {
