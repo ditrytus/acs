@@ -43,14 +43,6 @@ async function expectEmojiPicture(world: World, icon: Icon, emoji: string): Prom
   await world.next.expectDrawable(icon);
 }
 
-Given('a project {string} with the emoji {string}', async ({ world }, name: string, emoji: string) => {
-  await world.project.describe(name, emoji);
-});
-
-Given('a project {string} with no emoji', async ({ world }, name: string) => {
-  await world.project.describe(name);
-});
-
 When('the browser reads the manifest of the new dashboard', async ({ world }) => {
   const url = await world.dashboardUrl();
   await world.next.open(url);
