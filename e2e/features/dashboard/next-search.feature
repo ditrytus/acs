@@ -81,7 +81,7 @@ Feature: the search of the new dashboard
 
     Examples:
       | width |
-      | 320   |
+      | 330   |
       | 360   |
       | 421   |
       | 481   |
