@@ -43,6 +43,11 @@ export function readMakefile(): Promise<string> {
   return readFile(join(repoRoot, 'Makefile'), 'utf8');
 }
 
+/** readAgentGuide returns the guide for agents of the repository. */
+export function readAgentGuide(): Promise<string> {
+  return readFile(join(repoRoot, 'AGENTS.md'), 'utf8');
+}
+
 /**
  * targetsOf returns the targets that `make name` runs and that have work of
  * their own: a recipe line that does not call `$(MAKE)`, or nothing else to
