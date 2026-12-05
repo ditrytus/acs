@@ -61,7 +61,7 @@ func TestHubPushesAFrameWhenASessionFileChanges(t *testing.T) {
 func TestHubSeesASessionFileThatLeavesTheDirectoryAsItWas(t *testing.T) {
 	p, _, id := fixture(t)
 	actor := board.Actor{Name: "developer", Session: "sess-hb"}
-	if err := p.RecordToolUse(actor, id, "Read", ""); err != nil {
+	if err := p.RecordToolUse(actor, id, "Read", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	h, err := newHub(p)
@@ -77,7 +77,7 @@ func TestHubSeesASessionFileThatLeavesTheDirectoryAsItWas(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := p.RecordToolUse(actor, id, "Write", ""); err != nil {
+	if err := p.RecordToolUse(actor, id, "Write", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Chtimes(dir, before.ModTime(), before.ModTime()); err != nil {
