@@ -207,3 +207,69 @@ Feature: the human acts on a task from its row in the new dashboard
     And the human chooses "Copy the id"
     Then the page says that the copy of the id of "First" failed
     And no menu is open
+
+  Scenario: a status lists its shortcuts in order
+    Given a profile whose status human-review lists the shortcuts "accept" and "human-sends-back"
+    And a task "First" in human-review
+    When the human puts the pointer on the row of "First" on the new dashboard
+    Then the row offers "accept" then "human-sends-back", and no other move
+
+  Scenario: the menu lists the listed moves first, in the order of the list
+    Given a profile whose status human-review lists the shortcuts "accept" and "human-sends-back"
+    And a task "First" in human-review
+    And the new dashboard is open
+    When the human opens the menu of the row of "First"
+    Then the menu lists the moves "accept", "human-sends-back" and "human-parks" in that order
+
+  Scenario: an empty list offers no move
+    Given a profile whose status new lists no shortcuts
+    And a task "First" in new
+    When the human puts the pointer on the row of "First" on the new dashboard
+    Then the row offers no move
+    And the menu of the row lists every move of "First"
+
+  Scenario: a status with no list offers its first two moves
+    Given a profile whose statuses carry no list of shortcuts
+    And a task "First" in human-review
+    When the human puts the pointer on the row of "First" on the new dashboard
+    Then the row offers the first two moves of the profile
+
+  Scenario: a project replaces the library's list
+    Given a library profile whose status human-review lists the shortcut "accept"
+    And a project profile whose status human-review lists the shortcut "human-sends-back"
+    And a task "First" in human-review
+    When the human puts the pointer on the row of "First" on the new dashboard
+    Then the row offers "human-sends-back" only
+
+  Scenario: a narrow row with a long list keeps its menu and its other actions
+    Given a profile whose status human-review lists five long shortcuts
+    And a task "First" in human-review with a developer window and a pull request
+    And a window 700 pixels wide
+    When the human puts the pointer on the row of "First" on the new dashboard
+    Then the row shows the first moves of the list that fit, each with its whole name
+    And the row keeps its note, window, PR and menu actions
+    And the list does not scroll sideways
+    And the menu of the row lists the five moves in the order of the list
+
+  Scenario: a row with no room for a move keeps its other actions
+    Given a profile whose status human-review lists five long shortcuts
+    And a task "First" in human-review with a developer window and a pull request
+    And a window 655 pixels wide
+    When the human puts the pointer on the row of "First" on the new dashboard
+    Then the row keeps its note, window, PR and menu actions
+    And the list does not scroll sideways
+    And the menu of the row lists the five moves in the order of the list
+
+  Scenario: a status with no list keeps both moves beside an open detail
+    Given a profile whose statuses carry no list of shortcuts
+    And a task "First" in human-review with a developer window and a pull request
+    And a window 1440 pixels wide
+    When the human opens the detail of "First" and puts the pointer on its row
+    Then the row offers its first two moves, each with its whole name
+
+  Scenario: a row of 430 pixels or less shows only its menu, with a list too
+    Given a profile whose status human-review lists the shortcuts "accept" and "human-sends-back"
+    And a task "First" in human-review
+    And a window 600 pixels wide
+    When the human puts the pointer on the row of "First" on the new dashboard
+    Then the row shows only its menu

@@ -587,6 +587,12 @@ export class NextPage extends LivePage {
     await recordRedrawnButAges(this.page.locator('body'));
   }
 
+  // recordRedrawsFromNow drops what was recorded since the page opened, such as
+  // what a text typed into a box drew.
+  async recordRedrawsFromNow(): Promise<void> {
+    await recordRedrawnButAges(this.page.locator('body'));
+  }
+
   async noteAge(taskId: string): Promise<void> {
     this.ageAtNote = await this.age(taskId).innerText();
     expect(this.ageAtNote).toMatch(/^\d+s$/);
@@ -1435,6 +1441,74 @@ export class NextPage extends LivePage {
 
   async expectActions(taskId: string): Promise<void> {
     await expect(this.actions(taskId)).toBeVisible();
+  }
+
+  // expectRowMoves expects the shortcuts of the row to hold these moves, in this
+  // order, and no other move.
+  async expectRowMoves(taskId: string, moves: string[]): Promise<void> {
+    await this.expectActions(taskId);
+    await expect
+      .poll(() => this.actions(taskId).locator('[data-act="move"]').evaluateAll((all) => all.map((m) => m.getAttribute('data-move'))))
+      .toEqual(moves);
+  }
+
+  // reachable returns, of the actions of the row, those that lie inside the row
+  // with their whole text and that a press at their middle reaches. A move is
+  // named by its transition, another action by its kind.
+  private async reachable(taskId: string): Promise<string[]> {
+    await this.expectActions(taskId);
+    return this.row(taskId).evaluate((row) => {
+      const edge = row.getBoundingClientRect();
+      return [...row.querySelectorAll<HTMLElement>('.s-act [data-act]')]
+        .filter((action) => {
+          const box = action.getBoundingClientRect();
+          const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+          return box.left >= edge.left && box.right <= edge.right && action.scrollWidth <= action.clientWidth && action.contains(hit);
+        })
+        .map((action) => action.dataset.move ?? action.dataset.act!);
+    });
+  }
+
+  // expectFirstMovesThatFit expects the row to show some of the first moves of
+  // listed, not all of them, and no other move.
+  async expectFirstMovesThatFit(taskId: string, listed: string[]): Promise<void> {
+    const shown = (await this.reachable(taskId)).filter((name) => listed.includes(name));
+    expect(shown.length).toBeGreaterThan(0);
+    expect(shown.length).toBeLessThan(listed.length);
+    expect(shown).toEqual(listed.slice(0, shown.length));
+  }
+
+  // expectWholeMoves expects the row to show these moves and no other, each
+  // with its whole name.
+  async expectWholeMoves(taskId: string, moves: string[]): Promise<void> {
+    await this.expectRowMoves(taskId, moves);
+    await expect.poll(() => this.reachable(taskId)).toEqual(expect.arrayContaining(moves));
+  }
+
+  async expectOnlyMenu(taskId: string): Promise<void> {
+    await this.expectActions(taskId);
+    await expect
+      .poll(() => this.actions(taskId).locator('[data-act]').filter({ visible: true }).evaluateAll((all) => all.map((a) => a.getAttribute('data-act'))))
+      .toEqual(['more']);
+  }
+
+  // pointAtRow puts the pointer on a row whose actions can cover its id.
+  async pointAtRow(taskId: string): Promise<void> {
+    await this.row(taskId).hover();
+  }
+
+  async expectOtherActionsInsideRow(taskId: string, kinds: string[]): Promise<void> {
+    expect(await this.reachable(taskId)).toEqual(expect.arrayContaining(kinds));
+  }
+
+  async expectNoSidewaysScroll(): Promise<void> {
+    expect(await this.list.evaluate((list) => list.scrollWidth - list.clientWidth)).toBe(0);
+  }
+
+  async expectMenuMoves(moves: string[]): Promise<void> {
+    await expect
+      .poll(() => this.page.locator('.act-menu [data-move]').evaluateAll((all) => all.map((m) => m.getAttribute('data-move'))))
+      .toEqual(moves);
   }
 
   async expectMoveBox(taskId: string, move: string): Promise<void> {
