@@ -970,7 +970,7 @@ export class NextPage extends LivePage {
     return this.page.locator('#live-status');
   }
 
-  private get banner(): Locator {
+  get banner(): Locator {
     return this.page.locator('#banner');
   }
 

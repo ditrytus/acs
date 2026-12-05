@@ -28,7 +28,7 @@
 body {
   display: grid;
   grid-template-columns: var(--column) minmax(0, 1fr);
-  grid-template-rows: var(--header) minmax(0, 1fr);
+  grid-template-rows: var(--header) auto minmax(0, 1fr);
   height: 100vh;
   margin: 0;
   overflow: hidden;
@@ -82,14 +82,16 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #live-status.restart-waits { width: auto; max-width: 34em; white-space: normal; text-align: right; }
 #live-status .waits { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 #banner:empty { display: none; }
-#banner { flex: none; padding: 7px 14px; border-bottom: 1px solid var(--line); background: var(--needs-bg); color: var(--needs); font-size: 12.5px; }
+#banner { padding: 7px 14px; border-bottom: 1px solid var(--line); background: var(--needs-bg); color: var(--needs); font-size: 12.5px; }
 
 [data-region] { overflow: auto; }
-/* The column and the list have fixed places, so that a detail over them moves
-   neither. --behind is hidden while a detail covers them. */
-#left { grid-area: 2 / 1; visibility: var(--behind, visible); }
-#main { grid-area: 2 / 2; visibility: var(--behind, visible); }
-.left-closed #main { grid-column: 1; }
+/* The column, the banner and the list have fixed places, so that a detail over
+   them moves none. --behind is hidden while a detail covers the column and the
+   list. The banner has a row of its own, so that it is never covered. */
+#left { grid-area: 2 / 1 / 4 / 2; visibility: var(--behind, visible); }
+#banner { grid-area: 2 / 2; }
+#main { grid-area: 3 / 2; visibility: var(--behind, visible); }
+.left-closed #banner, .left-closed #main { grid-column: 1; }
 [data-region="views"] { padding: 8px 0 60px; border-right: 1px solid var(--line); }
 [data-region="detail"]:empty { display: none; }
 body.left-closed { grid-template-columns: minmax(0, 1fr); }

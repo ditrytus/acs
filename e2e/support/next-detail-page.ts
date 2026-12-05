@@ -319,7 +319,7 @@ export class NextDetailPage {
   // expectBannerAbove checks that the banner of the page ends where the detail
   // starts, and that nothing covers it.
   async expectBannerAbove(): Promise<void> {
-    const banner = this.page.locator('#banner');
+    const { banner } = this.list;
     await expect(banner).toBeVisible();
     await banner.click({ trial: true });
     const [top, below] = [(await banner.boundingBox())!, (await this.detail.boundingBox())!];
