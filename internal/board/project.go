@@ -57,8 +57,8 @@ type Config struct {
 
 	// Emoji is the one emoji of the project, a fact about the project and
 	// not about a workflow, so it lives here rather than in a profile.
-	// `GET /api/project` gives it, and the name of the session group starts
-	// with it. Empty means that the project has none.
+	// The dashboard shows it before the name of the project, and the name of
+	// the session group starts with it. Empty means that the project has none.
 	Emoji string `yaml:"emoji,omitempty"`
 
 	// Otel configures `acs otel`. The standard OTEL_EXPORTER_OTLP_*

@@ -222,3 +222,7 @@ Then('the page says that the question is already closed', async ({ world }) => {
 });
 
 Then('the text {string} is not lost', expectAnswerBox);
+
+When('the question of {string} is answered from the command line', async ({ world }, title: string) => {
+  await world.project.acs('answer', idOf(world, title), 'green');
+});
