@@ -123,5 +123,5 @@ export function createEmojiPicker() {
     );
   }
 
-  return { open };
+  return { open, close: () => box.hidePopover() };
 }
