@@ -64,6 +64,7 @@ export interface FakeCmux {
   workspaces: FakeWorkspace[];
   groups: { ref: string; name: string; members: string[] }[];
   failNext?: { command: string; message: string };
+  faults?: Record<string, { message: string; done?: boolean }>;
   relistClosed?: boolean;
 }
 
@@ -141,6 +142,7 @@ export interface TaskShown {
   history?: { sequence: number; type: string; summary: string }[];
   sessions?: {
     agent: string;
+    ref: string;
     state: string;
     session_id: string;
     turn_origin?: string;

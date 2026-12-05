@@ -10,6 +10,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"slices"
@@ -54,12 +55,21 @@ type failNext struct {
 	Message string `json:"message"`
 }
 
+// A fault makes each call of one command fail with Message. With Done, cmux
+// does the command first, as when only the answer is lost.
+type fault struct {
+	Message string `json:"message"`
+	Done    bool   `json:"done,omitempty"`
+}
+
 type state struct {
 	Next       int             `json:"next"`
 	Workspaces []*workspace    `json:"workspaces"`
 	Groups     []*group        `json:"groups"`
 	Surfaces   json.RawMessage `json:"surfaces,omitempty"`
 	FailNext   *failNext       `json:"failNext,omitempty"`
+	// Faults are the commands that fail, by name.
+	Faults map[string]fault `json:"faults,omitempty"`
 	// RelistClosed makes the next listing of a workspace show a closed surface
 	// once more, as cmux does for a surface that a call just closed.
 	RelistClosed bool `json:"relistClosed,omitempty"`
@@ -504,6 +514,17 @@ func run(argv []string) (string, error) {
 			return "", err
 		}
 		return "", failure("not_found", next.Message)
+	}
+	if f, ok := s.Faults[c.command]; ok {
+		if f.Done {
+			if _, err := s.do(c); err != nil {
+				return "", err
+			}
+			if err := save(path, s, held); err != nil {
+				return "", err
+			}
+		}
+		return "", errors.New(f.Message)
 	}
 	out, err := s.do(c)
 	if err != nil {
