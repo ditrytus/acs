@@ -61,13 +61,12 @@ macOS opens cmux when you log in. An
 [automation rule](https://github.com/manaflow-ai/cmux/blob/main/docs/automations.md)
 of cmux then runs [`acs up`](command-reference.md#acs-up) in a new tab.
 cmux starts that process, thus the dashboard can connect to cmux. The
-socket access of cmux stays at its default. These steps agree with cmux
+socket access of cmux stays at its default. These steps are for cmux
 0.64.25.
 
-A trial used a cmux that was open, and `cmux automation reload` loaded the
-rule. The dashboard answered, and a move from it started a session. A start
-of cmux and a login are not tried. After your first start, make sure that
-the dashboard answers. If it does not, run `acs up` in a cmux tab.
+Nobody tried these steps at a start of cmux or at a login. After your first
+login, make sure that the dashboard answers. If it does not, run `acs up` in
+a cmux tab.
 
 1. If you loaded the `launchd` file before,
    [remove it](#load-examine-and-remove).
@@ -95,7 +94,7 @@ the dashboard answers. If it does not, run `acs up` in a cmux tab.
 
 3. Replace `NAME` with the name of the project, and `PROJECT_ROOT` with
    the full path of the folder that has `acs.yaml`. Do not use a path or
-   a name that has a quotation mark.
+   a name that has a quotation mark, `$`, `` ` ``, `\` or `!`.
 4. Run `cmux automation reload`. The rule operates at the next event of
    cmux. After approximately 30 seconds, a tab with the name `acs up NAME`
    runs `acs up`.
@@ -105,8 +104,10 @@ the dashboard answers. If it does not, run `acs up` in a cmux tab.
 The parts of the rule:
 
 - `"event": "*"` is each event of cmux. cmux has no event for its own
-  start, and it can read the rules after it opens its first window.
-- The rate limit lets the rule operate one time while cmux runs.
+  start, and it possibly reads the rules only after its first events. Thus
+  each event of cmux can start the rule.
+- The rate limit lets the rule operate one time each time cmux reads its
+  rules: at its start, and after a reload of its rules or configuration.
 - `sleep 30` gives cmux time to resume its own sessions before `acs up`
   looks for them.
 - `acs up` runs in a tab, thus it has the `PATH` of your shell. The tab
@@ -122,12 +123,14 @@ What this way costs:
   runs.
 - `acs up` starts more than the dashboard. It also starts the coordinator
   and the sessions that are necessary, and the trace exporter. These
-  sessions use tokens while you do not look at them. For the dashboard
-  alone, there is no flag.
+  sessions use tokens while you do not look at them. `acs up` has no flag
+  that starts only the dashboard.
 - The rule operates at each start of cmux, not only at login. It also
   operates again after cmux reads its rules or its configuration again.
   `acs up` does not change a session that runs.
 - The dashboard is available approximately one minute after the start.
+- If the tab does not open, the rule does not try again. Run
+  `cmux automation reload` or `acs up`.
 - If the dashboard stops, nothing starts it again until the rule operates
   or you run `acs up`.
 - `cmux automation logs` fills with `skipped_rate_limit` lines.
@@ -138,7 +141,7 @@ To remove the start, delete the rule from the file, run
 ### `launchd` starts the dashboard
 
 `launchd` starts the server when you log in, and starts it again if it
-stops. Use this way if you want only the page.
+stops. Use this way if you do not use cmux.
 
 #### Before you start: the limit with cmux
 
@@ -147,8 +150,9 @@ processes that cmux started. A dashboard that `launchd` starts cannot
 connect to cmux. The `window` button then does not work, and a move from
 the page cannot start or wake a session.
 
-While the dashboard from `launchd` answers, `acs up` does not start its
-own dashboard, and the limit stays.
+If you need the `window` button or moves that start a session, run `acs up`
+in cmux, or use the first way. Remove the `launchd` file first: while its
+dashboard answers, `acs up` does not start its own.
 
 #### The file
 
