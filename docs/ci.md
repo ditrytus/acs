@@ -13,17 +13,20 @@ pull request cancels the run that it replaces.
 |---|---|---|---|
 | `fast` | Linux | build, format (fails if a file changes), vet, lint, the unit tests, and the unit tests again as inside Claude Code | yes |
 | `e2e` | Linux | the end-to-end suite; on a failure, the report and the traces are the artifact `e2e-report` | yes |
-| `macos` | macOS | the unit tests | no |
 
-The end-to-end suite runs only in the job `e2e`, on Linux.
+CI runs on Linux only, so no job examines the code for macOS:
+
+- No job builds, vets, lints or tests `internal/board/process_start_darwin.go`.
+- No job runs the macOS branches of the code and of the unit tests, for example
+  to bring the window of cmux to the front, or to open a folder.
+
+The checks that you run on a Mac examine this code. The end-to-end suite runs
+only in the job `e2e`.
 
 A merge is to require `fast` and `e2e`, and the protection of `main` is to
 name them. The workflow does not set this protection: the owner sets it in the
 settings of the repository. If you rename one of the jobs, change the
 protection too.
-
-The job `macos` has `continue-on-error`: a run can succeed while the check of
-`macos` shows a failure.
 
 - The workflow uses no secret, never `pull_request_target`, and its token can
   only read.
