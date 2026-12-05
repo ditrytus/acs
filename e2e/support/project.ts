@@ -2,7 +2,7 @@ import { expect } from '@playwright/test';
 import { existsSync, type Dirent } from 'node:fs';
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { appendFile, chmod, copyFile, cp, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, utimes, writeFile } from 'node:fs/promises';
+import { appendFile, chmod, copyFile, cp, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, symlink, utimes, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -10,7 +10,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { shellOutsideGit } from './clone.ts';
 import { fixturePath } from './fixture-path.ts';
-import { acsBinary, fakeOtlpBinary, nextAcsBinary, supportDir } from './paths.ts';
+import { acsBinary, fakeCmuxBinary, fakeOtlpBinary, nextAcsBinary, supportDir } from './paths.ts';
 import { endProcesses, projectVariable, type Running } from './processes.ts';
 
 const execFileAsync = promisify(execFile);
@@ -59,7 +59,7 @@ export interface TaskOptions {
 }
 
 // A FakeCmux is the state and the call log of the fake cmux that a scenario
-// puts first on PATH; see fake-cmux.mjs.
+// puts first on PATH; see fake-cmux/main.go.
 export interface FakeCmux {
   workspaces: FakeWorkspace[];
   groups: { ref: string; name: string; members: string[] }[];
@@ -165,6 +165,7 @@ export class Project {
   private output = '';
   private cmux?: { bin: string; state: string; log: string };
   private otelEnv: Record<string, string | undefined> = {};
+  private nodeRecorder?: { script: string; log: string };
   private receiver?: { process: ChildProcess; url: string; out: string };
 
   private constructor(readonly dir: string) {}
@@ -194,6 +195,7 @@ export class Project {
     for (const name of Object.keys(env)) if (name.startsWith('OTEL_')) delete env[name];
     for (const [name, value] of Object.entries(this.otelEnv)) if (value !== undefined) env[name] = value;
     env.PATH = fixturePath(this.suitePath);
+    if (this.nodeRecorder) env.NODE_OPTIONS = `--require=${this.nodeRecorder.script}`;
     if (this.cmux) {
       env.ACS_BACKEND = 'cmux';
       env.PATH = `${this.cmux.bin}:${env.PATH}`;
@@ -454,11 +456,7 @@ export class Project {
   async useFakeCmux(): Promise<void> {
     const bin = join(this.dir, '.fake-cmux');
     await mkdir(bin);
-    const script = join(bin, 'cmux');
-    // node by its own path: its folder can hold a real cmux, so it can be
-    // missing from the PATH of the project.
-    await writeFile(script, `#!/bin/sh\nexec '${process.execPath}' '${join(supportDir, 'fake-cmux.mjs')}' "$@"\n`);
-    await chmod(script, 0o755);
+    await symlink(fakeCmuxBinary, join(bin, 'cmux'));
     const state = join(bin, 'state.json');
     const group = { ref: 'workspace_group:900', name: projectName, members: [] };
     await writeFile(state, JSON.stringify({ next: 1, workspaces: [], groups: [group], surfaces: {} }));
@@ -499,6 +497,24 @@ export class Project {
     expect(command).toContain(last);
     // exec leaves the dashboard as the one process, which dispose can end.
     return this.spawnDashboard(['/bin/sh', '-c', command.replace(last, ' && exec sh ')], this.tabEnv());
+  }
+
+  // recordNodeStarts makes each node process that a later command of this
+  // project starts, directly or not, write its arguments to a file.
+  async recordNodeStarts(): Promise<void> {
+    const script = join(this.dir, '.node-starts.cjs');
+    const log = join(this.dir, '.node-starts.log');
+    const append = `require('node:fs').appendFileSync(${JSON.stringify(log)}, JSON.stringify(process.argv) + '\\n');\n`;
+    await writeFile(script, append);
+    await writeFile(log, '');
+    this.nodeRecorder = { script, log };
+  }
+
+  // nodeStarts are the arguments of each node process recorded since
+  // recordNodeStarts, one line for each.
+  async nodeStarts(): Promise<string[]> {
+    const text = await readFile(this.nodeRecorder!.log, 'utf8');
+    return text.split('\n').filter(Boolean);
   }
 
   // fakeCmux is what the fake cmux holds now.
