@@ -190,7 +190,7 @@ Feature: the new dashboard opens a task's detail beside the list
     When the human resizes the window to 599 pixels wide
     Then the detail is as wide as the window
 
-  Scenario: the find key does not open a column that the detail would cover the list for
+  Scenario: the find key does not open the column when the detail would then cover the list
     Given the new dashboard is open in a window 700 pixels wide with the detail of "First" open
     And the human presses the key for the left column
     And the list and the detail are side by side

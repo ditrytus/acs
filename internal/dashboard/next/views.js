@@ -242,7 +242,8 @@ export function createViews({ title, current, apply, onChange }) {
   document.addEventListener("keydown", (event) => {
     const place = viewKeyOf(event);
     const view = place >= 0 && read()[place];
-    // title is a part of the list: an open detail can cover both.
+    // title is in the list area, so an open detail that covers the list covers
+    // title too.
     if (view && shows(title)) choose(view.id);
   });
   // The first press of a double click opens a view, and what is under the

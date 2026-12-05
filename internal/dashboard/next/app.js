@@ -221,8 +221,9 @@ const views = createViews({
   onChange: () => draw(),
 });
 
-// A box, a menu or a picker of what an open detail covers goes with it. The
-// detail changes its size at each switch to the whole window.
+// When an open detail covers the list, the box and the menu of a row and the
+// emoji picker of a view close. The detail changes its size at each switch to
+// the whole window.
 new ResizeObserver(() => {
   if (shows(list)) return;
   closeRowOverlays();
