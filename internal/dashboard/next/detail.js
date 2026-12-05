@@ -14,8 +14,8 @@ import { notesTab } from "./detail-notes.js";
 import { holdPlace } from "./detail-place.js";
 import { createMemory, readAddress, stepsOf, writeAddress } from "./detail-state.js";
 import { taskTab } from "./detail-task.js";
-import { Mark, MARKS, signOf } from "./marks.js";
-import { formatAge, rowView } from "./row.js";
+import { Mark, signOf } from "./marks.js";
+import { MARKS, formatAge, rowView } from "./row.js";
 import { browserStorage } from "./store.js";
 
 const html = htm.bind(h);
