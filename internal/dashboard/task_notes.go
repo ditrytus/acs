@@ -15,6 +15,7 @@ const (
 	noteKindQuestion   = "question"
 	noteKindAnswer     = "answer"
 	noteKindAssumption = "assumption"
+	noteKindMove       = "move"
 )
 
 // The states of a question. An assumption has the states of
@@ -25,7 +26,8 @@ const (
 	questionUnanswered = "not answered"
 )
 
-// A taskNoteView is one note, question, answer or assumption of a task.
+// A taskNoteView is one note, question, answer or assumption of a task, or the
+// note of one of its moves.
 type taskNoteView struct {
 	Sequence int       `json:"sequence"`
 	Time     time.Time `json:"time"`
@@ -40,6 +42,14 @@ type taskNoteView struct {
 	// assumption, and ClosedBy the actor who withdrew it.
 	ReasonHTML string `json:"reason_html,omitempty"`
 	ClosedBy   string `json:"closed_by,omitempty"`
+	// Move is the move that a note of the kind move came with.
+	Move *notedMoveView `json:"move,omitempty"`
+}
+
+// A notedMoveView names a move: the statuses that it left and entered.
+type notedMoveView struct {
+	From string `json:"from"`
+	To   string `json:"to"`
 }
 
 // An answeredQuestionView names a question: its sequence number and its first
@@ -49,8 +59,9 @@ type answeredQuestionView struct {
 	LineHTML string `json:"line_html"`
 }
 
-// taskNoteViews returns the notes, questions, answers and assumptions of t,
-// oldest first, rendered through l. A wait for a task is not a question. An
+// taskNoteViews returns the notes, questions, answers and assumptions of t and
+// the notes of its moves, oldest first, rendered through l. A move that no
+// actor wrote a note for is not there. A wait for a task is not a question. An
 // answer names a question only when it ends, or defers the end of, the wait of
 // that question. An answer that a limit deferred is there once, with the actor
 // who gave it; a later answer of the same deferral takes its place.
@@ -73,7 +84,11 @@ func taskNoteViews(t *board.Task, l linker) []taskNoteView {
 			v.Kind, text = noteKindNote, board.EventBlock(e)
 		case board.TypeTaskMoved:
 			endWait()
-			continue
+			var d board.TaskMoved
+			if e.DecodeData(&d) != nil || strings.TrimSpace(d.Note) == "" {
+				continue
+			}
+			v.Kind, text, v.Move = noteKindMove, d.Note, &notedMoveView{From: d.From, To: d.To}
 		case board.TypeTaskAsked:
 			endWait()
 			var d board.TaskAsked
