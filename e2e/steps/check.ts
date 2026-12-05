@@ -1,8 +1,9 @@
-import { chmod, cp, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect } from '@playwright/test';
 import { createTaskIn, developing, Given, When, Then } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
+import { writeAcceptCheck } from '../support/accept-check.ts';
 import { exists, supportDir } from '../support/paths.ts';
 import { outcomeOf, type CliOutcome } from '../support/project.ts';
 import { seenByCheck, writeScript } from './settings.ts';
@@ -230,9 +231,7 @@ Then('the check names it as stale', async ({ world }) => {
 async function waitingCheck(world: World, script: string): Promise<void> {
   await developing(world, 'queued');
   await world.project.acs('move', world.current, 'review');
-  const path = join(world.project.dir, 'checks', 'pass.sh');
-  await writeFile(path, `#!/bin/sh\n${script}\n`);
-  await chmod(path, 0o755);
+  await writeAcceptCheck(world.project.dir, script);
 }
 
 Given('a check that waits for its turn longer than the time limit of a check', async ({ world }) => {

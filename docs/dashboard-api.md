@@ -81,6 +81,17 @@ Each box keeps its text for its task and its move, in the storage of the browser
 
 On the selected row, `m` opens the box of the first of the task's `moves`, in the profile's order, whatever the row offers; `n` the note box, `f` shows the window and `p` opens the PR. No key acts while you type in a field, or on a selected row that the filters or a folded group hide. `Escape` with a box or a menu open closes that. If not, it closes the [detail](#the-detail-of-a-task), and with no detail open it clears the selection. The page cannot force a move.
 
+### A request in progress
+
+While a request of the page has no answer, the button that sent it shows a spinner and the word for what it does: `Moving…`, `Adding…`, `Answering…`, `Acknowledging…`, `Rejecting…` or `Opening…`. With the "reduce motion" setting of the system, the spinner is a still mark. The item of a role in the header keeps its name, and the spinner takes the place of its mark.
+
+The button takes no second press, and it keeps the focus. The text field of the box or of the card is dimmed, and you cannot change it. While the request runs, `Cancel` of a box reads `Close`: it closes the box and does not stop the request. After two seconds, the line under the text field says how long the request has run, and counts. When the server runs a check or a script for the move ([`GET /api/tasks/{id}/running`](#get-apitasksidrunning)), the line names it, for example `a check runs (make test), 40s`.
+
+The row of a task and the head of its detail show a small spinner until the answer comes in these cases:
+
+- You closed the box of the request, or you left the detail of its card. A refusal of such a request shows for 6 seconds, as a notice.
+- The request opens a link, a folder or a window of the task. The spinner shows also while the button of the request is in view, because the buttons of a row hide and the menu closes.
+
 ### The detail of a task
 
 A click anywhere on a row, or `Enter` on the selected row, opens the detail of that task beside the list. A click on a button or a link of the row does only what that control does. A drag that selects text in a row opens and closes nothing. A click on a row that closes a box or a menu only selects the row. A click on the row whose detail is open closes the detail and clears the selection. The ✕ or `Escape` also closes the detail. Back closes a detail that you opened from the list. When the detail changes from one task to another, the page adds no history entry, except for a click on a card of the Map tab. Drag the left edge of the detail for the width; a double click on the edge puts the default width back. The browser keeps the width, and the address keeps the open task (`/next/#task=T-1&tab=task`), so a reload opens it again. For an address with a task that is not on the board, the page shows one line that says so, and no detail.
@@ -333,6 +344,10 @@ Each entry of `sessions` also carries `turn_origin`, in the same three places: `
 Each entry of `sessions` also carries `can_focus`: true when its own `backend` can bring its window to the front (see [`POST /api/sessions/focus`](#post-apisessionsfocus)), the fact that shows, or hides, the [button that shows the window](#jump-to-a-window).
 
 A session's own hook events (`session.started` and its siblings) and its own `acs spawn` record (which names `name`, `backend` and `ref`) come from two different sources that share no session identifier, so the engine pairs them by time: a hook session takes the latest spawn record of its own agent type from before it, not one already taken by a hook session that started later. A hook session with no spawn from before it (a session started outside `acs spawn`, or one resumed by hand with no fresh spawn of its own) shows with no `name`, `backend` or `ref`, and `can_focus` false. A spawn record with no hook session after it shows on its own, state `spawned`. This is why the coordinator's own session, `sessions` on `GET /api/project` above, always carries the backend and the reference of whichever `acs start` or `acs spawn` most recently preceded its current hook session, even across a restart that left older hook sessions with no spawn of their own in between.
+
+### `GET /api/tasks/{id}/running`
+
+The check or the script that a request to the [move endpoint](#write-endpoints) of the task runs now: `{"kind": "check", "name": "make test"}`. The name of a check is its command, as the profile has it. The name of a script is the name of its action. The kind of a script is `script`. The answer is `{}` when no request from the page runs a check or a script for the task, also for a task that does not exist. A built-in action is not reported, and neither is a move that the CLI makes. It changes nothing on the board.
 
 ### `GET /api/events`
 

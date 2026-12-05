@@ -27,9 +27,9 @@ const holdPoll = 100 * time.Millisecond
 // A write is one write from the page, from its request to the end of its
 // answer.
 type write struct {
-	what    string
-	started time.Time
-	cut     *board.Cut
+	what, id string
+	started  time.Time
+	cut      *board.Cut
 	// stopped is when a restart stopped the commands of the write.
 	stopped time.Time
 }
@@ -53,13 +53,13 @@ type inFlight struct {
 
 // begin adds a write, unless the process is about to be replaced, and reports
 // whether a restart waits.
-func (f *inFlight) begin(what string) (w *write, waiting, ok bool) {
+func (f *inFlight) begin(what, id string) (w *write, waiting, ok bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.closed {
 		return nil, false, false
 	}
-	w = &write{what: what, started: time.Now(), cut: board.NewCut()}
+	w = &write{what: what, id: id, started: time.Now(), cut: board.NewCut()}
 	f.running = append(f.running, w)
 	return w, f.waiting, true
 }
@@ -82,9 +82,21 @@ func (f *inFlight) waitsFor() []string {
 	}
 	var what []string
 	for _, w := range f.running {
-		what = append(what, w.what)
+		what = append(what, w.what+" "+w.id)
 	}
 	return what
+}
+
+// command returns the check or the script that a write of the task id runs.
+func (f *inFlight) command(id string) (board.Command, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, w := range f.running {
+		if c, ok := w.cut.Running(); ok && w.id == id {
+			return c, true
+		}
+	}
+	return board.Command{}, false
 }
 
 // refusal returns err, the error of the move of w, with the cause of a restart
@@ -211,7 +223,7 @@ func (h *heldResponse) send(w http.ResponseWriter) {
 // human reads the name of a write: what, then the task of the request.
 func (s *Server) tracked(what string, next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		wr, waiting, ok := s.writes.begin(what + " " + r.PathValue("id"))
+		wr, waiting, ok := s.writes.begin(what, r.PathValue("id"))
 		if !ok {
 			// The process can be replaced at once, so this answer goes out
 			// whole too.

@@ -253,6 +253,8 @@ func (p *Project) runScriptAction(a Actor, t *Task, name, to string, cut *Cut) (
 	var out bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &out
 
+	cut.runs(Command{Kind: "script", Name: name})
+	defer cut.runs(Command{})
 	runErr := commandStopper.runCut(cmd, cut)
 	if errors.Is(runErr, ErrInterrupted) {
 		return ActionRan{}, fmt.Errorf("%w: the script was stopped, and the move is not made", runErr)

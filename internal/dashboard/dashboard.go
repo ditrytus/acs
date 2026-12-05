@@ -165,6 +165,7 @@ func (s *Server) routes() *http.ServeMux {
 	mux.HandleFunc("GET /api/workflows", s.handleWorkflows)
 	mux.HandleFunc("GET /api/tasks", s.handleTaskList)
 	mux.HandleFunc("GET /api/tasks/{id}", s.handleTaskDetail)
+	mux.HandleFunc("GET /api/tasks/{id}/running", s.handleRunning)
 	mux.HandleFunc("GET /api/events", s.handleEvents)
 	mux.HandleFunc("GET /api/needs-you", s.handleNeedsYou)
 	mux.HandleFunc("GET /api/stream", s.handleStream)

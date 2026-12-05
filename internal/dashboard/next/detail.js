@@ -7,7 +7,7 @@ import { h, render } from "preact";
 import htm from "htm";
 import { createAsked } from "./asked.js";
 import { Cards } from "./cards.js";
-import { FOLDER_WAYS, focusWindow, isWeb, openBox, openFolder, openLink, say, taskPath, windows } from "./actions.js";
+import { FOLDER_WAYS, focusKey, focusWindow, folderKey, isWeb, linkKey, openBox, openFolder, openLink, say, taskPath, windows } from "./actions.js";
 import { historyTab } from "./detail-history.js";
 import { mapTab } from "./detail-map.js";
 import { notesTab } from "./detail-notes.js";
@@ -16,6 +16,7 @@ import { createMemory, readAddress, stepsOf, writeAddress } from "./detail-state
 import { taskTab } from "./detail-task.js";
 import { Mark, signOf } from "./marks.js";
 import { MARKS, formatAge, rowView } from "./row.js";
+import { SendButton, TaskSign, sendingOf } from "./sending.js";
 import { browserStorage } from "./store.js";
 
 const html = htm.bind(h);
@@ -50,6 +51,7 @@ function Head({ task, now, lost, close }) {
       <span class="quiet d-type" title=${`type ${task.type}, workflow ${task.workflow}`}>${task.type}</span>
       <span class="pill ${rowView(task, now).pill}">${task.status}</span>
       <span class="quiet d-since" title="How long the task has had this status">for <span class="age">${formatAge(now - Date.parse(task.since))}</span></span>
+      <${TaskSign} id=${task.id} />
       <button type="button" class="xbtn" title="Close (esc)" aria-label="Close" onClick=${close}>✕</button>
     </div>
     <div class="d-line d-owner"><${Owner} task=${task} now=${now} lost=${lost} /></div>
@@ -74,7 +76,7 @@ function Link({ task, kind, url }) {
   if (!task.openable_links?.includes(kind) && isWeb(url)) {
     return html`<a class="nav" data-link=${kind} href=${url} title=${url} target="_blank" rel="noopener noreferrer">↗ ${kind}</a>`;
   }
-  return html`<button type="button" class="nav" data-link=${kind} title=${url} disabled=${!task.openable_links?.includes(kind)} onClick=${() => openLink(task, kind)}>↗ ${kind}</button>`;
+  return html`<${SendButton} class="nav" data-link=${kind} title=${url} busy=${Boolean(sendingOf(linkKey(task.id, kind)))} action="open" disabled=${!task.openable_links?.includes(kind)} onClick=${() => openLink(task, kind)}>↗ ${kind}<//>`;
 }
 
 function Links({ task }) {
@@ -84,11 +86,11 @@ function Links({ task }) {
     ${task.workdir
       ? FOLDER_WAYS.map(
           ({ way, label }) =>
-            html`<button key=${`folder:${way}`} type="button" class="nav" data-folder=${way} title=${task.workdir} disabled=${!task.openable_workdir?.includes(way)} onClick=${() => openFolder(task, way)}>${label}</button>`,
+            html`<${SendButton} key=${`folder:${way}`} class="nav" data-folder=${way} title=${task.workdir} busy=${Boolean(sendingOf(folderKey(task.id, way)))} action="open" disabled=${!task.openable_workdir?.includes(way)} onClick=${() => openFolder(task, way)}>${label}<//>`,
         )
       : null}
     ${windows(task).map(
-      (s) => html`<button key=${`window:${s.ref}`} type="button" class="nav" data-window=${s.agent} title=${`Go to the ${s.agent} session's window`} onClick=${() => focusWindow(task, s)}>⧉ ${s.agent}</button>`,
+      (s) => html`<${SendButton} key=${`window:${s.ref}`} class="nav" data-window=${s.agent} title=${`Go to the ${s.agent} session's window`} busy=${Boolean(sendingOf(focusKey(task.id, s.agent)))} action="open" onClick=${() => focusWindow(task, s)}>⧉ ${s.agent}<//>`,
     )}
   </div>`;
 }

@@ -5,19 +5,26 @@ import htm from "htm";
 import { post, say } from "./actions.js";
 import { Mark } from "./marks.js";
 import { foldRoles, rolesOf } from "./roles-state.js";
+import { Spin, during, sendingOf } from "./sending.js";
 
 const html = htm.bind(h);
 
 const LIST = "roles-more";
 
+const keyOf = (role) => `role:${role.agent}`;
+
 function press(role) {
   document.getElementById(LIST)?.hidePopover();
-  if (role.canFocus) post("/api/sessions/focus", { agent: role.agent }).catch((err) => say(err.message));
+  if (!role.canFocus || sendingOf(keyOf(role))) return;
+  during(keyOf(role), { action: "open" }, () => post("/api/sessions/focus", { agent: role.agent })).catch((err) => say(err.message));
 }
 
+// A role keeps its name while its request runs, so that the header does not
+// move: the mark of the request takes the place of that of the role.
 function Role({ role }) {
-  return html`<button type="button" class=${`role${role.canFocus ? " can" : ""}`} data-role=${role.agent} title=${role.title} onClick=${() => press(role)}>
-    <${Mark} kind=${role.kind} /><span class=${`nm sk-${role.kind}`}>${role.agent}</span>
+  const busy = Boolean(sendingOf(keyOf(role)));
+  return html`<button type="button" class=${`role${role.canFocus ? " can" : ""}`} data-role=${role.agent} aria-busy=${busy ? "true" : null} title=${busy ? "Opening…" : role.title} onClick=${() => press(role)}>
+    ${busy ? html`<${Spin} />` : html`<${Mark} kind=${role.kind} />`}<span class=${`nm sk-${role.kind}`}>${role.agent}</span>
   </button>`;
 }
 
