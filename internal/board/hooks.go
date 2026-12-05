@@ -142,9 +142,9 @@ func (p *Project) dispatchHook(h harness.Harness, getenv func(string) string, ki
 	case kind == harness.HookSessionEnd:
 		return nil, p.recordSessionEnd(a, task, data)
 	case kind == harness.HookToolStart:
-		return nil, p.recordToolStart(a, task, data.ToolName, data.ToolUseID, data.SubagentID)
+		return nil, p.RecordToolStart(a, task, data.ToolName, data.ToolUseID, data.SubagentID)
 	case kind == harness.HookToolUse, kind == harness.HookToolFailure:
-		return nil, p.recordToolUse(a, task, data.ToolName, data.ToolUseID, data.SubagentID)
+		return nil, p.RecordToolUse(a, task, data.ToolName, data.ToolUseID, data.SubagentID)
 	}
 	return nil, p.RecordHook(a, task, kind, data)
 }

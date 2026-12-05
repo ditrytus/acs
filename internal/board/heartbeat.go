@@ -15,18 +15,14 @@ import (
 // the name of the tool the session just used, into the session's own
 // [SessionRecord] file. It ends the mark of the call that callID names
 // ([Project.RecordToolStart]); with no callID, it ends the oldest mark of tool.
-// The marks of other running calls stay. It never takes the log's lock and never
+// The marks of other running calls stay. subagent is the harness's ID of the
+// subagent that made the call, empty for a call of the session's own; a
+// subagent's use is kept apart ([SessionRecord]). It never takes the log's lock and never
 // appends to the log, because a session makes a tool call very often. The
 // file is replaced with a rename, so a reader never sees half of it. A record
 // that already exists keeps its own fields; with none, RecordToolUse writes
 // one the way [Project.writeSessionRecord] does. a.Session empty does nothing.
-func (p *Project) RecordToolUse(a Actor, task, tool, callID string) error {
-	return p.recordToolUse(a, task, tool, callID, "")
-}
-
-// recordToolUse is [Project.RecordToolUse] for a call of subagent, or of the
-// session itself when subagent is empty.
-func (p *Project) recordToolUse(a Actor, task, tool, callID, subagent string) error {
+func (p *Project) RecordToolUse(a Actor, task, tool, callID, subagent string) error {
 	return p.writeHeartbeat(a, task, func(rec *SessionRecord, now time.Time) {
 		if subagent != "" {
 			rec.SubagentActivity = now
@@ -53,15 +49,9 @@ func (p *Project) endRunningCalls(a Actor) error {
 // RecordToolStart marks in the heartbeat of a's session that the tool call
 // callID, the harness's ID of the call, runs since now. A session has one mark
 // for each running call. It leaves the last tool use as it is, so a session
-// that waits continues to wait. Like [Project.RecordToolUse], it never appends
+// that waits continues to wait. subagent is as in [Project.RecordToolUse]. Like [Project.RecordToolUse], it never appends
 // to the log. An empty tool does nothing.
-func (p *Project) RecordToolStart(a Actor, task, tool, callID string) error {
-	return p.recordToolStart(a, task, tool, callID, "")
-}
-
-// recordToolStart is [Project.RecordToolStart] for a call of subagent, or of
-// the session itself when subagent is empty.
-func (p *Project) recordToolStart(a Actor, task, tool, callID, subagent string) error {
+func (p *Project) RecordToolStart(a Actor, task, tool, callID, subagent string) error {
 	if tool == "" {
 		return nil
 	}
@@ -75,9 +65,9 @@ func (p *Project) recordToolStart(a Actor, task, tool, callID, subagent string) 
 	})
 }
 
-// endSubagentCalls ends the marks of each subagent that work, the background
-// work that a stop reports, does not list as running: its calls are over, also
-// one that reported no end.
+// endSubagentCalls removes the running calls of each subagent that work does
+// not list. work is the background work that a stop reports. A subagent that is
+// not in it has finished, also when one of its calls reported no end.
 func (p *Project) endSubagentCalls(a Actor, work []harness.BackgroundWork) error {
 	if a.Session == "" || len(p.heartbeat(a.Session).SubagentCalls) == 0 {
 		return nil

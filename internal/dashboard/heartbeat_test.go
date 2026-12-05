@@ -34,7 +34,7 @@ func TestHubPushesAFrameWhenASessionFileChanges(t *testing.T) {
 	case <-time.After(100 * time.Millisecond):
 	}
 
-	if err := p.RecordToolUse(board.Actor{Name: "developer", Session: "sess-hb"}, id, "Read", ""); err != nil {
+	if err := p.RecordToolUse(board.Actor{Name: "developer", Session: "sess-hb"}, id, "Read", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	select {

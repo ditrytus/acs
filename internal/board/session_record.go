@@ -54,7 +54,7 @@ func SessionRecordsDir(root string) string {
 // them.
 //
 // SubagentActivity and SubagentCalls are the same for the calls that the
-// harness marks as a subagent's. They are kept apart, because such a call says
+// harness labels as a subagent's. They are kept apart, because such a call says
 // nothing about the turn of the session.
 type SessionRecord struct {
 	Agent        string        `json:"agent"`

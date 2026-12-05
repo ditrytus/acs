@@ -10,17 +10,17 @@ import (
 
 // helperHarness is a second adapter, with its own words for a tool call: its
 // input is the tool's name, and "helper:Tool" for a call of a subagent. A
-// harness that marks no call is the same adapter with marks false.
+// harness that labels no call is the same adapter with labels false.
 type helperHarness struct {
 	harness.Harness
-	marks bool
+	labels bool
 }
 
 func (h helperHarness) ParseHook(_ harness.HookKind, stdin []byte) (harness.HookData, error) {
 	data := harness.HookData{ToolName: string(stdin)}
 	if helper, tool, ok := strings.Cut(string(stdin), ":"); ok {
 		data.ToolName = tool
-		if h.marks {
+		if h.labels {
 			data.SubagentID = helper
 		}
 	}
@@ -62,19 +62,15 @@ func (f subagentFixture) stop(work ...harness.BackgroundWork) {
 	f.hook(harness.HookStop, harness.HookData{BackgroundReported: true, Background: work})
 }
 
-func (f subagentFixture) tool(h harness.Harness, kind harness.HookKind, input string) {
+func (f subagentFixture) tool(h helperHarness, kind harness.HookKind, input string) {
 	f.t.Helper()
 	*f.now = f.now.Add(time.Minute)
 	data, err := h.ParseHook(kind, []byte(input))
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	if kind == harness.HookToolStart {
-		err = f.p.recordToolStart(f.a, f.task, data.ToolName, data.ToolUseID, data.SubagentID)
-	} else {
-		err = f.p.recordToolUse(f.a, f.task, data.ToolName, data.ToolUseID, data.SubagentID)
-	}
-	if err != nil {
+	data.SessionID = f.a.Session
+	if _, err := f.p.dispatchHook(h, f.p.getenv, kind, f.a, f.task, data, nil, true); err != nil {
 		f.t.Fatal(err)
 	}
 }
@@ -83,34 +79,26 @@ func (f subagentFixture) view() SessionView { return sessionState(f.t, f.p, f.ta
 
 func (f subagentFixture) history() string {
 	f.t.Helper()
-	s, err := f.p.State()
+	task, err := mustState(f.t, f.p).Task(f.task)
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	task, err := s.Task(f.task)
-	if err != nil {
-		f.t.Fatal(err)
-	}
-	var types []string
-	for _, e := range task.Events {
-		types = append(types, e.ShortType())
-	}
-	return strings.Join(types, " ")
+	return strings.Join(eventTypes(task), " ")
 }
 
 func TestASubagentsCallIsNoTurnOfItsSession(t *testing.T) {
 	t.Parallel()
 	f := stoppedSession(t)
-	marked := helperHarness{marks: true}
+	labelled := helperHarness{labels: true}
 
-	f.tool(marked, harness.HookToolStart, "h1:Bash")
+	f.tool(labelled, harness.HookToolStart, "h1:Bash")
 	since := *f.now
 	v := f.view()
 	if v.State != "stopped" || v.InTool != "" || v.Subagent == nil || v.Subagent.InTool != "Bash" || !v.Subagent.InToolSince.Equal(since) {
 		t.Fatalf("a subagent's call: state %q in %q subagent %+v, want stopped and the subagent in Bash", v.State, v.InTool, v.Subagent)
 	}
 
-	f.tool(marked, harness.HookToolUse, "h1:Bash")
+	f.tool(labelled, harness.HookToolUse, "h1:Bash")
 	used := *f.now
 	v = f.view()
 	if v.State != "stopped" || v.LastTool != "" || v.Subagent.InTool != "" || !v.Subagent.LastActivity.Equal(used) {
@@ -123,23 +111,23 @@ func TestASubagentsCallIsNoTurnOfItsSession(t *testing.T) {
 	}
 }
 
-func TestAHarnessThatMarksNoCallGivesNotKnown(t *testing.T) {
+func TestAHarnessThatLabelsNoCallGivesNotKnown(t *testing.T) {
 	t.Parallel()
 	f := stoppedSession(t)
 
 	f.tool(helperHarness{}, harness.HookToolStart, "h1:Bash")
 
 	if v := f.view(); v.State != "started" || v.InTool != "Bash" || v.Subagent != nil {
-		t.Errorf("a call with no mark: state %q in %q subagent %+v, want started, Bash, nil", v.State, v.InTool, v.Subagent)
+		t.Errorf("a call with no label: state %q in %q subagent %+v, want started, Bash, nil", v.State, v.InTool, v.Subagent)
 	}
 }
 
 func TestAStopEndsTheCallsOfASubagentThatNoLongerRuns(t *testing.T) {
 	t.Parallel()
 	f := stoppedSession(t)
-	marked := helperHarness{marks: true}
-	f.tool(marked, harness.HookToolStart, "h1:Bash")
-	f.tool(marked, harness.HookToolStart, "h2:Read")
+	labelled := helperHarness{labels: true}
+	f.tool(labelled, harness.HookToolStart, "h1:Bash")
+	f.tool(labelled, harness.HookToolStart, "h2:Read")
 	f.hook(harness.HookTurnStart, harness.HookData{Prompt: "next"})
 	if v := f.view(); v.Subagent.InTool != "Bash" {
 		t.Fatalf("a new turn: subagent %+v, want its calls to stay", v.Subagent)
@@ -163,7 +151,7 @@ func TestASubagentsToolUseEndsAWait(t *testing.T) {
 			}
 			f.hook(harness.HookPermissionRequest, harness.HookData{ToolName: "Bash", WaitKind: harness.WaitPermission})
 
-			f.tool(helperHarness{marks: true}, harness.HookToolUse, "h1:Bash")
+			f.tool(helperHarness{labels: true}, harness.HookToolUse, "h1:Bash")
 
 			want, next := "stopped", TypeSessionTurnStarted
 			if midTurn {
@@ -185,7 +173,7 @@ func TestASubagentAtWorkWithNoReportedBackgroundIsNotStale(t *testing.T) {
 	f := stoppedSession(t)
 	f.hook(harness.HookTurnStart, harness.HookData{Prompt: "next"})
 	f.hook(harness.HookStop, harness.HookData{})
-	f.tool(helperHarness{marks: true}, harness.HookToolUse, "h1:Bash")
+	f.tool(helperHarness{labels: true}, harness.HookToolUse, "h1:Bash")
 	s, err := f.p.State()
 	if err != nil {
 		t.Fatal(err)

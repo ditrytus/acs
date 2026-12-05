@@ -632,11 +632,12 @@ in its place for a tool that ends with an error. The rules:
   the next stop or turn ends it.
 - A tool that starts after a stop makes the session `started`, like a tool
   use.
-- The file holds one mark for each running call, by the `tool_use_id` of the
-  hook input. When tools run in parallel, the end of a call ends only its own mark, and the session
-  shows the call that has run longest. A hook input with no ID ends the oldest
-  mark of the same tool. A file of an earlier version, with one mark, is read
-  as one call.
+- The file holds one mark for each running call, by the `tool_use_id` of
+  the hook input. When tools run in parallel, the end of a call ends
+  only its own mark, and the session shows the call that has run
+  longest. A hook input with no ID ends the oldest mark of the same
+  tool. A file of an earlier version, with one mark, is read as one
+  call.
 - A prompt that starts a turn ends every mark, because the calls of an earlier
   turn are over; this includes a turn that follows an interrupted one. A
   prompt that is queued ends none.
@@ -780,8 +781,7 @@ comes after it writes a line again, also for a dialog that has one.
 
 This has two other limits. After a denial, a second dialog with no event or tool
 use before it writes nothing, and the first line keeps its tool. A tool
-that runs while the dialog is open, in parallel or in a subagent (which
-shares the session ID), counts as a tool use of the session: it ends the
+that runs while the dialog is open, in parallel or in a subagent, ends the
 mark, and the late notification then writes a second line.
 
 The hook runs only if the harness runs it. A dispatcher that the harness
@@ -802,7 +802,8 @@ you". The mark ends with the first of these:
 
 - a `session.stopped`, a `session.ended`, or any other event from that
   agent on the task, a queued prompt excepted;
-- a tool use of the session, a failed one included;
+- a tool use of the session or of one of its subagents, a failed one
+  included;
 - a move of the task to a different status.
 
 No hook reports the answer to a dialog. After an approval, the mark stays

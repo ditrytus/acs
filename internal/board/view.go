@@ -145,9 +145,9 @@ type SessionView struct {
 	InToolSince time.Time `json:"in_tool_since,omitzero" yaml:"in_tool_since,omitempty"`
 
 	// Subagent is what the harness reported about the tool calls of the
-	// session's subagents. It is nil when it reported none, which means "not
-	// known": a harness that cannot mark such a call counts it as the
-	// session's own.
+	// session's subagents. It is nil when the harness reported no such call,
+	// which means "not known": a harness that cannot label such a call counts
+	// it as the session's own.
 	Subagent *SubagentView `json:"subagent,omitempty" yaml:"subagent,omitempty"`
 
 	// ProcessGone is true for a live session whose recorded process no
