@@ -40,3 +40,15 @@ func TestRefuseToolCallDeniesThePreToolUse(t *testing.T) {
 		t.Errorf("RefuseToolCall = %s, %v, want %s", out, err, want)
 	}
 }
+
+func TestToolHooksNameTheSubagentThatMakesTheCall(t *testing.T) {
+	h := claudeCode{}
+	for _, kind := range []harness.HookKind{harness.HookToolStart, harness.HookToolUse, harness.HookToolFailure} {
+		for input, want := range map[string]string{`{"tool_name":"Bash","agent_id":"a1","agent_type":"general-purpose"}`: "a1", `{"tool_name":"Bash"}`: ""} {
+			data, err := h.ParseHook(kind, []byte(input))
+			if err != nil || data.SubagentID != want {
+				t.Errorf("ParseHook(%s, %s) subagent = %q, %v, want %q", kind, input, data.SubagentID, err, want)
+			}
+		}
+	}
+}

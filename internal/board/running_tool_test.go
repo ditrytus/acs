@@ -27,9 +27,9 @@ func toolHook(t *testing.T, p *Project, id string, kind harness.HookKind, tool, 
 	a := Actor{Name: "developer", Session: sessionOf(t)}
 	var err error
 	if kind == harness.HookToolStart {
-		err = p.RecordToolStart(a, id, tool, call)
+		err = p.RecordToolStart(a, id, tool, call, "")
 	} else {
-		err = p.RecordToolUse(a, id, tool, call)
+		err = p.RecordToolUse(a, id, tool, call, "")
 	}
 	if err != nil {
 		t.Fatal(err)
@@ -269,10 +269,10 @@ func TestParallelHooksOfOneSessionLoseNoCall(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			call := fmt.Sprintf("c%d", i)
-			if err := p.RecordToolStart(a, id, "Bash", call); err != nil {
+			if err := p.RecordToolStart(a, id, "Bash", call, ""); err != nil {
 				t.Error(err)
 			}
-			if err := p.RecordToolUse(a, id, "Bash", call); err != nil {
+			if err := p.RecordToolUse(a, id, "Bash", call, ""); err != nil {
 				t.Error(err)
 			}
 		}()

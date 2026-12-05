@@ -175,7 +175,7 @@ func TestTasksSinceAToolUseHoldsItsTaskAlone(t *testing.T) {
 	s := newTestServer(t, p)
 	r := readList(t, s)
 
-	if err := p.RecordToolUse(developer, id, "Read", ""); err != nil {
+	if err := p.RecordToolUse(developer, id, "Read", "", ""); err != nil {
 		t.Fatal(err)
 	}
 
@@ -247,7 +247,7 @@ func TestTasksSinceAnotherReadersAnswerStillHoldsTheChange(t *testing.T) {
 	}
 	s := newTestServer(t, p)
 	first := readList(t, s)
-	if err := p.RecordToolUse(developer, id, "Read", ""); err != nil {
+	if err := p.RecordToolUse(developer, id, "Read", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	second := readList(t, s)

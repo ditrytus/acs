@@ -171,6 +171,13 @@ func ShortText(text string) string {
 // Origin is set only for [HookTurnStart]. An empty Origin says the same as
 // [OriginUnknown].
 //
+// SubagentID is set only for [HookToolStart], [HookToolUse] and
+// [HookToolFailure], when an agent that the session started makes the call and
+// not the session itself: the harness's own ID of that agent. It is the ID of
+// the [WorkSubagent] work in Background. A harness that does not tell the two
+// apart leaves it empty, which therefore means "not known", not "the session
+// itself".
+//
 // BackgroundReported and Background are set only for [HookStop] and
 // [HookStopFailure]. BackgroundReported is true when the hook input says what
 // background work the session has, and Background then lists it; an empty
@@ -185,6 +192,7 @@ type HookData struct {
 	TurnID      string
 	ToolName    string
 	ToolUseID   string
+	SubagentID  string
 	Command     string
 	WaitMessage string
 	WaitKind    WaitKind

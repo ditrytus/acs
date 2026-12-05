@@ -191,18 +191,31 @@ func sessionActivitySuffix(p *board.Project, views []board.SessionView, sess boa
 			continue
 		}
 		if v.InTool != "" && !v.ProcessGone && !sess.Closed {
-			return ", in " + v.InTool + " for " + board.FormatAge(p.Log.Now().Sub(v.InToolSince))
+			return ", in " + v.InTool + " for " + board.FormatAge(p.Log.Now().Sub(v.InToolSince)) + subagentSuffix(p, v, sess)
 		}
-		if v.LastActivity.IsZero() {
+		suffix := subagentSuffix(p, v, sess)
+		if !v.LastActivity.IsZero() {
+			own := ", last activity " + board.FormatAge(p.Log.Now().Sub(v.LastActivity)) + " ago"
+			if v.LastTool != "" {
+				own += " (" + v.LastTool + ")"
+			}
+			suffix = own + suffix
+		}
+		if suffix == "" {
 			continue
-		}
-		suffix := ", last activity " + board.FormatAge(p.Log.Now().Sub(v.LastActivity)) + " ago"
-		if v.LastTool != "" {
-			suffix += " (" + v.LastTool + ")"
 		}
 		return suffix
 	}
 	return ""
+}
+
+// subagentSuffix returns ", a subagent in Bash for 40s" when a subagent of the
+// session of v runs a tool, or "".
+func subagentSuffix(p *board.Project, v board.SessionView, sess board.Session) string {
+	if v.Subagent == nil || v.Subagent.InTool == "" || v.ProcessGone || sess.Closed {
+		return ""
+	}
+	return ", a subagent in " + v.Subagent.InTool + " for " + board.FormatAge(p.Log.Now().Sub(v.Subagent.InToolSince))
 }
 
 // sessionBackgroundLine returns the line that says what background work the

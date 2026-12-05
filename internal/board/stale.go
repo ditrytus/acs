@@ -123,7 +123,8 @@ func formatSilent(d time.Duration) string {
 // exited counts as gone. A tool use that came after the session's last hook
 // event ([Project.RecordToolUse]) is activity: the session is at work, and
 // the task is not stale. So is a tool that started after a stop and still runs
-// ([Project.RecordToolStart]).
+// ([Project.RecordToolStart]). A tool of a subagent after a stop counts the
+// same way when the stop reported no background work.
 //
 // A task whose idle session left background work or a scheduled prompt at
 // its last stop is not stale: see [Project.Background]. Work that is not
@@ -213,6 +214,9 @@ func (p *Project) staleSession(t *Task, owner string) (state string, since time.
 	case hook.state == "stopped":
 		if hook.background.Known && !hook.background.BeforeTurn {
 			work = hook.background.Work
+		}
+		if len(work) == 0 && p.heartbeat(hook.id).subagentAfter(hook.stateSince) {
+			return "", time.Time{}, nil, false
 		}
 		return staleIdle, hook.stateSince, work, true
 	}
