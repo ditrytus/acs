@@ -616,10 +616,6 @@ export class NextPage extends LivePage {
     return walked;
   }
 
-  async lowerWindow(): Promise<void> {
-    await this.page.setViewportSize({ width: 1100, height: 260 });
-  }
-
   // noteArrows records, for each arrow that the page gets from now on, whether
   // the page took it from the browser.
   async noteArrows(): Promise<void> {
