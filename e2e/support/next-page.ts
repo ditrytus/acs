@@ -64,6 +64,12 @@ function isCut(element: Locator): Promise<boolean> {
   return element.evaluate((e) => e.scrollWidth > e.clientWidth);
 }
 
+// Icon is the answer of the server for an icon.
+export interface Icon {
+  type: string;
+  body: Buffer;
+}
+
 // NextPage holds every selector of the new dashboard; a step never names one.
 export class NextPage extends LivePage {
   private placeAtNote?: { x: number; y: number; width: number; height: number };
@@ -270,11 +276,42 @@ export class NextPage extends LivePage {
     expect(manifest.name).toBeTruthy();
     expect(manifest.start_url).toMatch(/^\/next\//);
     expect(manifest.display).toBe('standalone');
-    expect(manifest.icons.map((icon: { sizes: string }) => icon.sizes)).toEqual(['192x192', '512x512']);
+    expect(manifest.icons.length).toBeGreaterThan(0);
     // Chrome's own list of what stops it from offering "Install".
     const session = await this.page.context().newCDPSession(this.page);
     const { installabilityErrors } = await session.send('Page.getInstallabilityErrors');
     expect(installabilityErrors.map((e) => e.errorId).filter((id) => id !== 'in-incognito')).toEqual([]);
+  }
+
+  // pageIcon reads the picture that the icon link of the page names.
+  async pageIcon(): Promise<Icon> {
+    const href = await this.page.locator('link[rel="icon"]').getAttribute('href');
+    return this.icon(new URL(href!, this.page.url()));
+  }
+
+  // manifestIcons reads each picture that the manifest at the dashboard at url
+  // names.
+  async manifestIcons(url: string): Promise<Icon[]> {
+    const manifest = new URL('/next/manifest.webmanifest', url);
+    const { icons } = await (await this.page.request.get(manifest.toString())).json();
+    return Promise.all(icons.map((icon: { src: string }) => this.icon(new URL(icon.src, manifest))));
+  }
+
+  async icon(address: URL): Promise<Icon> {
+    const answer = await this.page.request.get(address.toString());
+    expect(answer.status()).toBe(200);
+    return { type: answer.headers()['content-type'], body: await answer.body() };
+  }
+
+  // expectDrawable checks that the browser makes a picture of the icon.
+  async expectDrawable({ type, body }: Icon): Promise<void> {
+    const width = await this.page.evaluate(async (source) => {
+      const image = new Image();
+      image.src = source;
+      await image.decode();
+      return image.naturalWidth;
+    }, `data:${type};base64,${body.toString('base64')}`);
+    expect(width).toBeGreaterThan(0);
   }
 
   private get list(): Locator {

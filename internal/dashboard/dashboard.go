@@ -160,6 +160,7 @@ func (s *Server) routes() *http.ServeMux {
 	mux.HandleFunc("GET /{$}", handleRoot)
 	mux.Handle("GET /next/", http.StripPrefix("/next/", http.FileServerFS(nextFS)))
 	mux.HandleFunc("GET /next/manifest.webmanifest", s.handleNextManifest)
+	mux.HandleFunc("GET "+iconPath, s.handleNextIcon)
 	mux.HandleFunc("GET /api/project", s.handleProject)
 	mux.HandleFunc("GET /api/workflows", s.handleWorkflows)
 	mux.HandleFunc("GET /api/tasks", s.handleTaskList)

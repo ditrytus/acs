@@ -53,7 +53,7 @@ type manifestIcon struct {
 }
 
 // handleNextManifest serves the web app manifest of the page. The server
-// makes it, because the installed app has the name of the project.
+// makes it, because the installed app has the name and the icon of the project.
 func (s *Server) handleNextManifest(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/manifest+json")
 	_ = json.NewEncoder(w).Encode(webManifest{
@@ -64,9 +64,6 @@ func (s *Server) handleNextManifest(w http.ResponseWriter, r *http.Request) {
 		Display:         "standalone",
 		BackgroundColor: "#ffffff",
 		ThemeColor:      "#ffffff",
-		Icons: []manifestIcon{
-			{Src: "/next/icon-192.png", Sizes: "192x192", Type: "image/png"},
-			{Src: "/next/icon-512.png", Sizes: "512x512", Type: "image/png"},
-		},
+		Icons:           s.manifestIcons(),
 	})
 }

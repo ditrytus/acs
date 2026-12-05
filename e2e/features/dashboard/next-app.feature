@@ -43,6 +43,21 @@ Feature: the new dashboard as an installed app
     When the human opens the new dashboard
     Then the page's manifest has a name, a start address, a window of its own and icons
 
+  Scenario: the icon of the tab is the project's emoji
+    Given a project "orchard" with the emoji "🍎"
+    When the human opens the new dashboard
+    Then the icon of the page is a picture that holds "🍎"
+
+  Scenario: the installed app gets the project's emoji
+    Given a project "orchard" with the emoji "🍎"
+    When the browser reads the manifest of the new dashboard
+    Then every icon of the manifest is the picture that holds "🍎"
+
+  Scenario: a project with no emoji keeps the plain icon
+    Given a project "orchard" with no emoji
+    When the human opens the new dashboard
+    Then the icon of the page and of the manifest is the plain icon
+
   Scenario: a burst of events does not start a read for each event
     Given the new dashboard is open
     When 20 notes are written on the board at once
