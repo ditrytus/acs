@@ -21,13 +21,22 @@ const emojiIcon = `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="5
 </svg>
 `
 
+// iconEmoji returns the emoji of the project as acs.yaml has it now, "" for a
+// project with none. The browser can ask for an icon before any read that
+// loads a changed acs.yaml, so this loads it.
+func (s *Server) iconEmoji() string {
+	// A board that gives no answer keeps the last project that loaded.
+	_, _ = s.state()
+	return s.hub.project().Config.Emoji
+}
+
 // handleNextIcon serves the icon of the page: a picture of the emoji of the
 // project, or icon-192.png for a project with no emoji. The browser keeps the
 // answer and asks each time if it changed.
 func (s *Server) handleNextIcon(w http.ResponseWriter, r *http.Request) {
 	var body []byte
 	contentType := "image/svg+xml"
-	if emoji := s.hub.project().Config.Emoji; emoji != "" {
+	if emoji := s.iconEmoji(); emoji != "" {
 		body = fmt.Appendf(nil, emojiIcon, emoji)
 	} else {
 		var err error
@@ -45,7 +54,7 @@ func (s *Server) handleNextIcon(w http.ResponseWriter, r *http.Request) {
 
 // manifestIcons returns the icons of the installed app.
 func (s *Server) manifestIcons() []manifestIcon {
-	if s.hub.project().Config.Emoji != "" {
+	if s.iconEmoji() != "" {
 		return []manifestIcon{{Src: iconPath, Sizes: "any", Type: "image/svg+xml"}}
 	}
 	return []manifestIcon{

@@ -6,8 +6,12 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/ditrytus/acs/internal/board"
 )
 
 // TestNextRoutes checks the routes of the page: its shell, and its manifest
@@ -83,6 +87,19 @@ func TestNextIcon(t *testing.T) {
 		routes.ServeHTTP(rec, req)
 		return rec
 	}
+	// setEmoji changes acs.yaml of the running server, as a human does.
+	setEmoji := func(emoji string) {
+		t.Helper()
+		file := filepath.Join(s.hub.project().Root, board.ConfigFile)
+		config, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		before, _, _ := strings.Cut(string(config), "emoji:")
+		if err := os.WriteFile(file, []byte(before+"emoji: "+emoji+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
 	icons := func() []manifestIcon {
 		t.Helper()
 		var m webManifest
@@ -103,7 +120,7 @@ func TestNextIcon(t *testing.T) {
 		t.Error("icon with no emoji is not icon-192.png")
 	}
 
-	s.hub.project().Config.Emoji = "🍎"
+	setEmoji("🍎")
 	rec := get("/next/icon", "")
 	if ct := rec.Header().Get("Content-Type"); rec.Code != http.StatusOK || ct != "image/svg+xml" {
 		t.Fatalf("icon: %d %q, want 200 image/svg+xml", rec.Code, ct)
@@ -124,7 +141,7 @@ func TestNextIcon(t *testing.T) {
 		}
 	}
 
-	s.hub.project().Config.Emoji = "🍐"
+	setEmoji("🍐")
 	if changed := get("/next/icon", etag); changed.Code != http.StatusOK {
 		t.Errorf("icon of a changed emoji with the old ETag: %d, want 200", changed.Code)
 	}
