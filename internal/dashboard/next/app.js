@@ -89,9 +89,19 @@ function TaskList({ items, now, lost, fold }) {
   </ul>`;
 }
 
-// The header's words about the board.
-function State({ freshness, now }) {
+// The words about a restart that waits. The header has room for two names; the
+// others are in the tooltip.
+function RestartWaits({ writes }) {
+  const more = writes.length - 2;
+  const names = more > 1 ? `${writes.slice(0, 2).join(", ")} and ${more} more writes` : writes.join(", ");
+  return html`<span class="waits" title=${writes.join(", ")}>A new version is installed. The restart waits for ${names}.</span>`;
+}
+
+// The header's words about the board, and about a new version of the dashboard
+// that waits to restart.
+function State({ freshness, restartWaits, now }) {
   const state = freshness.state();
+  if (state === "live" && restartWaits.length) return html`<${RestartWaits} writes=${restartWaits} />`;
   if (state === "live") return "Up to date";
   if (state === "connecting") return "Reading the board…";
   return html`No answer for <span class="age">${formatAge(now - freshness.answered)}</span>`;
@@ -211,7 +221,9 @@ function draw(tasks = shown) {
   const state = freshness.state();
   const lost = state === "lost";
   if (live.dataset.state !== state) live.dataset.state = state;
-  render(html`<${State} freshness=${freshness} now=${now} />`, live);
+  const restartWaits = roles.restartWaits();
+  live.classList.toggle("restart-waits", restartWaits.length > 0);
+  render(html`<${State} freshness=${freshness} restartWaits=${restartWaits} now=${now} />`, live);
   render(html`<${Banner} freshness=${freshness} />`, banner);
   roles.show(now, lost);
   render(html`<${TaskList} items=${items} now=${now} lost=${lost} fold=${arrangement.fold} />`, list);

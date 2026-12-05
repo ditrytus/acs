@@ -62,11 +62,13 @@ button { font: inherit; color: inherit; cursor: pointer; }
 /* The width holds each of the state's texts, so that nothing moves as the
    board stops and returns. */
 #live-status { flex: none; width: 13em; display: flex; align-items: center; justify-content: flex-end; white-space: pre; color: var(--ink2); font-size: 12px; }
-#live-status::before { content: ""; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; }
+#live-status::before { content: ""; flex: none; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; }
 #live-status[data-state="live"]::before { background: var(--work); }
 #live-status[data-state="lost"] { color: var(--needs); font-weight: 600; }
 #live-status[data-state="lost"]::before { background: transparent; border: 2px solid var(--needs); }
 #live-status .age { text-align: left; }
+#live-status.restart-waits { width: auto; max-width: 34em; white-space: normal; text-align: right; }
+#live-status .waits { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 #banner:empty { display: none; }
 #banner { flex: none; padding: 7px 14px; border-bottom: 1px solid var(--line); background: var(--needs-bg); color: var(--needs); font-size: 12.5px; }
 

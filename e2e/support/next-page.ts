@@ -583,8 +583,28 @@ export class NextPage extends LivePage {
 
   // expectHeaderState allows the browser the seconds that it waits before it
   // connects again.
-  async expectHeaderState(text: string | RegExp): Promise<void> {
-    await expect(this.headerState).toHaveText(text, { timeout: 10_000 });
+  async expectHeaderState(text: string | RegExp, timeout = 10_000): Promise<void> {
+    await expect(this.headerState).toHaveText(text, { timeout });
+  }
+
+  async expectRoundStateDot(): Promise<void> {
+    const dot = await this.headerState.evaluate((el) => {
+      const { width, height } = getComputedStyle(el, '::before');
+      return { width, height };
+    });
+    expect(dot).toEqual({ width: '8px', height: '8px' });
+  }
+
+  async expectStateInsideHeader(): Promise<void> {
+    const fits = await this.headerState.evaluate((el) => {
+      const header = el.closest('header')!;
+      const words = document.createRange();
+      words.selectNodeContents(el);
+      const box = words.getBoundingClientRect();
+      const outer = header.getBoundingClientRect();
+      return box.top >= outer.top && box.bottom <= outer.bottom && header.scrollHeight <= header.clientHeight;
+    });
+    expect(fits).toBe(true);
   }
 
   async expectNoAnswer(): Promise<void> {

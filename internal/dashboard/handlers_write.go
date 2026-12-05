@@ -32,8 +32,9 @@ func (s *Server) handleMove(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	if _, err := s.hub.project().MoveTask(human, board.Move{ID: id, To: in.To, Transition: in.Transition, Note: in.Note, Force: in.Force}); err != nil {
-		writeError(w, http.StatusConflict, err)
+	wr := writeOf(r)
+	if _, err := s.hub.project().MoveTask(human, board.Move{ID: id, To: in.To, Transition: in.Transition, Note: in.Note, Force: in.Force, Cut: wr.cut}); err != nil {
+		writeError(w, http.StatusConflict, s.writes.refusal(wr, s.hub.project().CheckLimit(), err))
 		return
 	}
 	s.afterWrite(true)

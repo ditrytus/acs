@@ -26,11 +26,15 @@ type Server struct {
 	http     *http.Server
 	hub      *hub
 
+	// writes holds the writes from the page that run now; a restart waits for
+	// them.
+	writes inFlight
+
 	// changes is what [Server.handleTaskList] compares a `since` with.
 	changes changeLog
 
 	// started is when this Server was built: a new, later time after
-	// [WatchExecutable] restarts the process, until the binary carries a
+	// [Server.WatchExecutable] restarts the process, until the binary carries a
 	// version a running dashboard can show instead (see [Server.projectView]).
 	started time.Time
 
@@ -92,6 +96,7 @@ func newServer(p *board.Project, ln net.Listener) (*Server, error) {
 		open:     openWithSystem,
 
 		terminalWait: defaultTerminalWait,
+		writes:       inFlight{grace: restartGrace},
 	}
 	s.openTerminal, s.canOpenTerminal = s.defaultOpenTerminal, s.defaultCanOpenTerminal
 	s.openTerminalApp, s.hasTerminalApp = openTerminalWithSystem, systemHasTerminal
@@ -157,12 +162,12 @@ func (s *Server) routes() *http.ServeMux {
 	mux.HandleFunc("GET /api/events", s.handleEvents)
 	mux.HandleFunc("GET /api/needs-you", s.handleNeedsYou)
 	mux.HandleFunc("GET /api/stream", s.handleStream)
-	mux.HandleFunc("POST /api/tasks/{id}/move", s.handleMove)
-	mux.HandleFunc("POST /api/tasks/{id}/answer", s.handleAnswer)
-	mux.HandleFunc("POST /api/tasks/{id}/ack", s.handleAck)
-	mux.HandleFunc("POST /api/tasks/{id}/reject", s.handleReject)
-	mux.HandleFunc("POST /api/tasks/{id}/note", s.handleNote)
-	mux.HandleFunc("POST /api/tasks/{id}/priority", s.handlePriority)
+	mux.HandleFunc("POST /api/tasks/{id}/move", s.tracked("the move of", s.handleMove))
+	mux.HandleFunc("POST /api/tasks/{id}/answer", s.tracked("the answer on", s.handleAnswer))
+	mux.HandleFunc("POST /api/tasks/{id}/ack", s.tracked("the acknowledgement on", s.handleAck))
+	mux.HandleFunc("POST /api/tasks/{id}/reject", s.tracked("the rejection on", s.handleReject))
+	mux.HandleFunc("POST /api/tasks/{id}/note", s.tracked("the note on", s.handleNote))
+	mux.HandleFunc("POST /api/tasks/{id}/priority", s.tracked("the priority change of", s.handlePriority))
 	mux.HandleFunc("POST /api/tasks/{id}/open", s.handleOpen)
 	mux.HandleFunc("POST /api/sessions/focus", s.handleFocus)
 	return mux

@@ -10,9 +10,9 @@ import (
 	"time"
 )
 
-// ErrInterrupted means that a signal stopped a command of the profile (a
-// check, the script of an action or a probe), or that a command did not start,
-// because a signal had already stopped the commands.
+// ErrInterrupted means that a signal or a [Cut] stopped a command of the
+// profile (a check, the script of an action or a probe), or that a command did
+// not start, because one of them had already stopped the commands.
 var ErrInterrupted = errors.New("interrupted")
 
 // groupPoll is how often a stop looks whether a process group is empty.
@@ -158,7 +158,14 @@ func (s *stopper) leave() {
 // [checkKillDelay], and returns [ErrInterrupted].
 func runStoppable(cmd *exec.Cmd) error { return commandStopper.runStoppable(cmd) }
 
-func (s *stopper) runStoppable(cmd *exec.Cmd) error {
+func (s *stopper) runStoppable(cmd *exec.Cmd) error { return s.runCut(cmd, nil) }
+
+// runCut is [stopper.runStoppable] for a command that cut can stop too, in
+// the same way. A nil cut stops nothing.
+func (s *stopper) runCut(cmd *exec.Cmd, cut *Cut) error {
+	if cut.stopped() {
+		return ErrInterrupted
+	}
 	if err := s.enter(); err != nil {
 		return err
 	}
@@ -167,15 +174,15 @@ func (s *stopper) runStoppable(cmd *exec.Cmd) error {
 	cmd.Cancel = func() error {
 		return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
 	}
-	err := s.run(cmd)
+	err := s.run(cmd, cut.stopping())
 	s.leave()
-	if s.interrupted() {
+	if s.interrupted() || cut.stopped() {
 		return ErrInterrupted
 	}
 	return err
 }
 
-func (s *stopper) run(cmd *exec.Cmd) error {
+func (s *stopper) run(cmd *exec.Cmd, cut <-chan struct{}) error {
 	if err := cmd.Start(); err != nil {
 		return err
 	}
@@ -183,14 +190,19 @@ func (s *stopper) run(cmd *exec.Cmd) error {
 	go func() { done <- cmd.Wait() }()
 	select {
 	case err := <-done:
-		if s.interrupted() {
+		select {
+		case <-s.stop:
 			stopGroup(cmd.Process.Pid, nil)
+		case <-cut:
+			stopGroup(cmd.Process.Pid, nil)
+		default:
 		}
 		return err
 	case <-s.stop:
-		stopGroup(cmd.Process.Pid, done)
-		return ErrInterrupted
+	case <-cut:
 	}
+	stopGroup(cmd.Process.Pid, done)
+	return ErrInterrupted
 }
 
 // stopGroup asks the process group pgid to terminate, and kills it if a

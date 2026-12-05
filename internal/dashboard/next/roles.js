@@ -44,7 +44,8 @@ function Roles({ roles }) {
 
 // createRoles draws the roles in element. load reads the project, with the
 // signal that can stop the request; the answer to an older read never replaces
-// that of a newer one. name returns the name of the project and taskTypes its
+// that of a newer one. restartWaits returns what a restart on a new version
+// waits for, empty while none waits. name returns the name of the project and taskTypes its
 // task types, each empty until a read gives it. show draws the roles at the time
 // now; lost says that the board does not answer.
 export function createRoles({ element, fetch }) {
@@ -62,6 +63,7 @@ export function createRoles({ element, fetch }) {
       project = answer;
     },
     name: () => project?.name || "",
+    restartWaits: () => project?.restart_waits || [],
     taskTypes: () => (project?.task_types || []).map((t) => t.type),
     show(now, lost) {
       render(html`<${Roles} roles=${rolesOf(project, now, lost)} />`, element);
