@@ -70,6 +70,13 @@ export interface Icon {
   body: Buffer;
 }
 
+// expectCheckLineFits checks that the line under a text field names a check
+// and is no wider than its place.
+export async function expectCheckLineFits(line: Locator): Promise<void> {
+  await expect(line).toContainText('a check runs (checks/verify');
+  expect(await line.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+}
+
 // NextPage holds every selector of the new dashboard; a step never names one.
 export class NextPage extends LivePage {
   private placeAtNote?: { x: number; y: number; width: number; height: number };
@@ -1821,12 +1828,8 @@ export class NextPage extends LivePage {
     await this.page.route('**/api/tasks/*/running', (route) => route.fulfill({ json: { kind: 'check', name } }));
   }
 
-  // expectLongLineFits checks that the line under the text field of the box or
-  // the card at selector names a check and is no wider than its place.
-  async expectLongLineFits(selector: string): Promise<void> {
-    const hint = this.page.locator(`${selector} .hint`);
-    await expect(hint).toContainText('a check runs (checks/verify');
-    expect(await hint.evaluate((line) => line.scrollWidth - line.clientWidth)).toBeLessThanOrEqual(0);
+  async expectLongLineFits(): Promise<void> {
+    await expectCheckLineFits(this.box.locator('.hint'));
   }
 
   async preferLessMotion(): Promise<void> {

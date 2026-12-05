@@ -601,9 +601,9 @@ When('the human sends that move from its status card', async ({ world }) => {
 });
 
 Then('after a moment the line that names the check stays clear of the buttons of the box', async ({ world }) => {
-  await world.next.expectLongLineFits('.act-box');
+  await world.next.expectLongLineFits();
 });
 
 Then('after a moment the line that names the check stays clear of the buttons of the card', async ({ world }) => {
-  await world.next.expectLongLineFits('[data-card="status"]');
+  await world.nextCards.expectLongLineFits('status');
 });

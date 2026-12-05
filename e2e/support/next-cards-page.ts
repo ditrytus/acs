@@ -1,4 +1,5 @@
 import { holdRoute } from './hold.ts';
+import { expectCheckLineFits } from './next-page.ts';
 import { expect, type ElementHandle, type Locator, type Page } from '@playwright/test';
 import type { NextDetailPage } from './next-detail-page.ts';
 
@@ -51,6 +52,10 @@ export class NextCardsPage {
     const button = this.card(kind).getByRole('button', { name: word });
     await expect(button).toBeDisabled();
     await expect(button.locator('.spin')).toBeVisible();
+  }
+
+  async expectLongLineFits(kind: CardKind): Promise<void> {
+    await expectCheckLineFits(this.card(kind).locator('.hint'));
   }
 
   async pressWindow(): Promise<void> {
