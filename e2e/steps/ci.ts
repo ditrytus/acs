@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { readMakefile, readsSecret, readWorkflow, requiredTargets, targetsOf, type Step } from '../support/ci.ts';
+import { readMakefile, readsSecret, readWorkflow, requiredTargets, targetsOf, type Step, type Workflow } from '../support/ci.ts';
 import { Given, When, Then } from '../support/fixtures.ts';
 
 const unitStep = 'make test-unit';
@@ -87,4 +87,14 @@ Then('no job reads a secret, and no job runs for a pull request with the rights 
   expect(Object.keys(workflow.on as object).sort()).toEqual(['pull_request', 'push']);
   expect(workflow.permissions).toEqual({ contents: 'read' });
   expect(jobs.filter((job) => job.permissions !== undefined), 'jobs with rights of their own').toEqual([]);
+});
+
+const runnersOf = (workflow: Workflow) => Object.entries(workflow.jobs).map(([name, job]) => ({ name, runsOn: String(job['runs-on']) }));
+
+Then('every job runs on Linux', async ({ world }) => {
+  expect(runnersOf(world.workflow!).filter((job) => !job.runsOn.startsWith('ubuntu-')), 'jobs that do not run on Linux').toEqual([]);
+});
+
+Then('no job runs on macOS', async ({ world }) => {
+  expect(runnersOf(world.workflow!).filter((job) => job.runsOn.includes('macos')), 'jobs that run on macOS').toEqual([]);
 });
