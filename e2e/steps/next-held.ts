@@ -185,3 +185,42 @@ When('the human folds and opens the group of review while the cell flashes', asy
   await world.next.expectGroupFolded('review');
   await world.next.pressGroupHeader('review');
 });
+
+Given('the new dashboard is open and the pointer is on the first row of the list', async ({ world }) => {
+  await createTask(world, 'First');
+  await openRecording(world);
+  await world.next.pointAtFirstRow();
+});
+
+Given('the new dashboard is open with a task {string} in the list', async ({ world }, title: string) => {
+  await createTask(world, title);
+  await openRecording(world);
+  await world.next.notePlace(idOf(world, title));
+  await world.next.pointAtList();
+});
+
+Given('the new dashboard is open with more tasks than the list shows, scrolled to its end', async ({ world }) => {
+  for (let n = 1; n <= 20; n++) await createTask(world, `Task ${n}`);
+  await openOnList(world);
+  await world.next.scrollListToEnd();
+});
+
+Then('the pill of held changes shows', async ({ world }) => {
+  await world.next.expectPill('1 new');
+});
+
+Then('the row is still what the pointer is on', async ({ world }) => {
+  await world.next.expectPointerOnFirstRow();
+});
+
+// The pill is awaited first: before it comes, no row had a reason to move.
+Then('the row of {string} is where it was on the screen', async ({ world }, title: string) => {
+  await world.next.expectPill('1 new');
+  await world.next.expectSamePlace(idOf(world, title));
+});
+
+Then('the pill of held changes is in view', async ({ world }) => {
+  await world.next.expectPill('1 new');
+  await world.next.expectPillInView();
+});
+

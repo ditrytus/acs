@@ -62,6 +62,7 @@ export class NextPage extends LivePage {
   private focusAsked: unknown[] = [];
   private notesSent = 0;
   private release: () => void = () => {};
+  private pointer?: { x: number; y: number; task: string };
   private popup?: Page;
   private listWidth?: number;
   private watching = false;
@@ -1704,6 +1705,33 @@ export class NextPage extends LivePage {
 
   async pointAtList(): Promise<void> {
     await this.listBox.hover();
+  }
+
+  async pointAtFirstRow(): Promise<void> {
+    const row = this.list.locator('[data-task]').first();
+    const { x, y, width, height } = (await row.boundingBox())!;
+    this.pointer = { x: x + width / 2, y: y + height / 2, task: (await row.getAttribute('data-task'))! };
+    await this.page.mouse.move(this.pointer.x, this.pointer.y);
+  }
+
+  async expectPointerOnFirstRow(): Promise<void> {
+    const under = await this.page.evaluate(
+      ({ x, y }) => document.elementFromPoint(x, y)?.closest('[data-task]')?.getAttribute('data-task') ?? null,
+      this.pointer!,
+    );
+    expect(under).toBe(this.pointer!.task);
+  }
+
+  async scrollListToEnd(): Promise<void> {
+    const top = await this.list.evaluate((list) => {
+      list.scrollTop = list.scrollHeight;
+      return list.scrollTop;
+    });
+    expect(top).toBeGreaterThan(0);
+  }
+
+  async expectPillInView(): Promise<void> {
+    await expect(this.pill).toBeInViewport({ ratio: 1 });
   }
 
   // pointAway puts the pointer on the header of the page, outside the list.
