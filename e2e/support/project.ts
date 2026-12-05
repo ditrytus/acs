@@ -794,6 +794,16 @@ export class Project {
     this.otelEnv[name] = value;
   }
 
+  // describe gives the project a name, and an emoji or none.
+  async describe(name: string, emoji?: string): Promise<void> {
+    const file = join(this.dir, 'acs.yaml');
+    const config = await readFile(file, 'utf8');
+    const named = config.replace(`name: ${projectName}`, `name: ${name}`);
+    const described = named.replace(`emoji: ${projectEmoji}\n`, emoji ? `emoji: ${emoji}\n` : '');
+    if (named === config || described === named) throw new Error('acs.yaml has not the name and the emoji of the fixture');
+    await writeFile(file, described);
+  }
+
   // appendConfig adds text to acs.yaml.
   async appendConfig(text: string): Promise<void> {
     await appendFile(join(this.dir, 'acs.yaml'), text);

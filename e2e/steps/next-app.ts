@@ -1,5 +1,7 @@
 import { expect } from '@playwright/test';
 import { Given, When, Then, idOf } from '../support/fixtures.ts';
+import type { World } from '../support/fixtures.ts';
+import type { Icon } from '../support/next-page.ts';
 import { projectName } from '../support/project.ts';
 import { declareNineRoles } from './next-roles.ts';
 
@@ -33,6 +35,42 @@ Then('the page has had no error', async ({ world }) => {
 
 Then("the page's manifest has a name, a start address, a window of its own and icons", async ({ world }) => {
   await world.next.expectInstallable();
+});
+
+async function expectEmojiPicture(world: World, icon: Icon, emoji: string): Promise<void> {
+  expect(icon.type).toBe('image/svg+xml');
+  expect(icon.body.toString('utf8')).toContain(emoji);
+  await world.next.expectDrawable(icon);
+}
+
+Given('a project {string} with the emoji {string}', async ({ world }, name: string, emoji: string) => {
+  await world.project.describe(name, emoji);
+});
+
+Given('a project {string} with no emoji', async ({ world }, name: string) => {
+  await world.project.describe(name);
+});
+
+When('the browser reads the manifest of the new dashboard', async ({ world }) => {
+  const url = await world.dashboardUrl();
+  await world.next.open(url);
+  world.manifestIcons = await world.next.manifestIcons(url);
+});
+
+Then('the icon of the page is a picture that holds {string}', async ({ world }, emoji: string) => {
+  await expectEmojiPicture(world, await world.next.pageIcon(), emoji);
+});
+
+Then('every icon of the manifest is the picture that holds {string}', async ({ world }, emoji: string) => {
+  expect(world.manifestIcons!.length).toBeGreaterThan(0);
+  for (const icon of world.manifestIcons!) await expectEmojiPicture(world, icon, emoji);
+});
+
+Then('the icon of the page and of the manifest is the plain icon', async ({ world }) => {
+  const url = await world.dashboardUrl();
+  const plain = (size: number) => world.next.icon(new URL(`/next/icon-${size}.png`, url));
+  expect(await world.next.pageIcon()).toEqual(await plain(192));
+  expect(await world.next.manifestIcons(url)).toEqual([await plain(192), await plain(512)]);
 });
 
 Given('a running dashboard', async ({ world }) => {
