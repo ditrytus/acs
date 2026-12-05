@@ -113,3 +113,11 @@ Then('the top bar shows the name {string} whole', async ({ world }, name: string
 Then('the top bar has one line, and the name is cut', async ({ world }) => {
   await world.next.expectLongNameCut(longName);
 });
+
+Then('the emoji of the project shows whole or not at all', async ({ world }) => {
+  await world.next.expectProjectEmojiWholeOrAbsent();
+});
+
+Then('the name of the project shows with a whole ellipsis, whole, or not at all', async ({ world }) => {
+  await world.next.expectProjectNameWholeOrAbsent();
+});

@@ -211,6 +211,26 @@ export class NextPage extends LivePage {
     expect(await isCut(this.projectName)).toBe(false);
   }
 
+  // expectProjectEmojiWholeOrAbsent checks that the box of the project does
+  // not slice its emoji.
+  async expectProjectEmojiWholeOrAbsent(): Promise<void> {
+    await this.waitForBoard();
+    if (!(await this.projectEmoji.isVisible())) return;
+    await expect(this.projectEmoji).toBeInViewport({ ratio: 1 });
+  }
+
+  // expectProjectNameWholeOrAbsent checks that a name that is cut keeps room
+  // for a letter and its ellipsis.
+  async expectProjectNameWholeOrAbsent(): Promise<void> {
+    await this.waitForBoard();
+    if (!(await this.projectName.isVisible())) return;
+    const { cut, room } = await this.projectName.evaluate((e) => ({
+      cut: e.scrollWidth > e.clientWidth,
+      room: e.clientWidth / parseFloat(getComputedStyle(e).fontSize),
+    }));
+    if (cut) expect(room).toBeGreaterThanOrEqual(2);
+  }
+
   // expectTitleNames checks the end of the title, which can start with the
   // count of what needs the human.
   async expectTitleNames(name: string): Promise<void> {

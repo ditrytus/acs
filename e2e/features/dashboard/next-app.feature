@@ -141,3 +141,14 @@ Feature: the new dashboard as an installed app
     When the project's configuration changes to "grove" with the emoji "🌳"
     Then the top bar shows "🌳" and "grove" before the roles
     And the title of the window holds "grove"
+
+  Scenario Outline: a narrow window shows no part of the emoji or of a letter
+    Given a project "orchard" with the emoji "🍎"
+    And the new dashboard is open in a window <width> pixels wide
+    Then the emoji of the project shows whole or not at all
+    And the name of the project shows with a whole ellipsis, whole, or not at all
+
+    Examples:
+      | width |
+      | 352   |
+      | 374   |
