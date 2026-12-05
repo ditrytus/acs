@@ -43,6 +43,11 @@ export function readMakefile(): Promise<string> {
   return readFile(join(repoRoot, 'Makefile'), 'utf8');
 }
 
+/** readModuleFile returns the module file of the repository. */
+export function readModuleFile(): Promise<string> {
+  return readFile(join(repoRoot, 'go.mod'), 'utf8');
+}
+
 /** readAgentGuide returns the guide for agents of the repository. */
 export function readAgentGuide(): Promise<string> {
   return readFile(join(repoRoot, 'AGENTS.md'), 'utf8');
