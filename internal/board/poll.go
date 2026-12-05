@@ -112,13 +112,17 @@ type probeReport struct {
 // makes no more moves, keeps the record with no end, and returns what it did
 // with [ErrInterrupted].
 func (p *Project) Poll() (PollResult, error) {
-	return p.poll("acs poll", p.State)
+	return p.poll("acs poll", nil)
 }
 
-// poll is [Project.Poll] for the command by. The pass takes each state of the
-// board from read; a move and a deferred return that it writes still read the
-// log under its lock, as every write does.
-func (p *Project) poll(by string, read stateReader) (PollResult, error) {
+// poll is [Project.Poll] for the command by. With waitRead set, the pass and
+// its moves take their states from it, as [Move] says; with nil, they read the
+// board as [Project.State] does. Each write still reads the log under its lock.
+func (p *Project) poll(by string, waitRead stateReader) (PollResult, error) {
+	read := waitRead
+	if read == nil {
+		read = p.State
+	}
 	p.ResetPromptCache()
 	now := p.now
 	if now == nil {
@@ -174,7 +178,7 @@ func (p *Project) poll(by string, read stateReader) (PollResult, error) {
 				continue
 			}
 			job, tr, evidence := jobs[next], final[next].transition, final[next].evidence
-			_, merr := p.MoveTask(Actor{Name: profile.ActorSystem}, Move{ID: job.id, To: tr.To, Transition: tr.Name, On: tr.On, Evidence: evidence, IfSince: job.sinceSeq, read: read})
+			_, merr := p.MoveTask(Actor{Name: profile.ActorSystem}, Move{ID: job.id, To: tr.To, Transition: tr.Name, On: tr.On, Evidence: evidence, IfSince: job.sinceSeq, read: waitRead})
 			var waits waitError
 			switch {
 			case errors.Is(merr, ErrInterrupted):

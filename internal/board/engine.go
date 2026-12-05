@@ -328,8 +328,9 @@ type Move struct {
 	// Cut, when given, lets the caller stop the checks and the scripts of
 	// this move.
 	Cut *Cut
-	// read, when set, gives the move each state that it needs outside the
-	// log's lock, in place of [Project.State].
+	// read, when set, gives the move the state that it judges, the state that
+	// it returns, and the states of the deferred returns after it. The checks
+	// and the actions of the move read the board themselves.
 	read stateReader
 }
 

@@ -118,10 +118,12 @@ type WaitResult struct {
 //
 // With [WaitOptions.TriggerPoll] set, Wait also runs [Project.Poll]'s pass
 // at that interval while it waits. The first pass runs after the first read of
-// the log. The pass takes the state of the wait. A move that a pass makes is an
-// event of `system`, so it counts like any other. A pass that fails does not end
-// the wait; each distinct error it returns goes to [WaitOptions.Errors] once,
-// no matter how many passes repeat it.
+// the log. Each pass takes its states from the wait's [Follower], so a pass that
+// writes nothing decodes only the events that the log gained since the wait's
+// last read. A write of a pass reads the whole log under the log's lock. A move
+// that a pass makes is an event of `system`, so it counts like any other. A pass
+// that fails does not end the wait; each distinct error it returns goes to
+// [WaitOptions.Errors] once, no matter how many passes repeat it.
 //
 // Wait also ends when a task turns stale ([Project.Stale]) and no earlier
 // wait of the same agent type reported that silence: the tasks are in
@@ -132,8 +134,8 @@ type WaitResult struct {
 //
 // Wait follows the log ([Follower]): after its first read, it reads only the
 // new events. It reads the whole log again when the file was replaced or
-// edited, when a reloaded profile must fold events that the old one could not,
-// and when a pass writes to it.
+// edited, and when a reloaded profile must fold events that the old one could
+// not.
 //
 // Wait reads the profile again when a file of it changes, after each read of
 // the log. A profile that does not load, or that does not agree with the log
@@ -187,8 +189,9 @@ func (p *Project) Wait(a Actor, opts WaitOptions) (result WaitResult, _ error) {
 	// The first read folds nothing, so that the first turn folds the log once,
 	// with the profile that it loads after the read.
 	follower := &Follower{p: p, eventsOnly: true}
-	// read gives a pass the state of the wait, with the events that the log
-	// gained since. A wait for every event follows them without a fold.
+	// read gives a pass the state of the wait with the events that the log
+	// gained since. A follower that keeps only events ([WaitOptions.EveryEvent])
+	// has no folded state, so read folds them.
 	read := func() (*State, error) {
 		s, err := follower.Next()
 		if err != nil || !follower.eventsOnly {
