@@ -116,7 +116,7 @@ func TestAPromptQueuedAfterAStopMarksTheBackgroundRecordAsOld(t *testing.T) {
 		"after a stop and a wait": {
 			[]step{{TypeSessionStopped, stopped}, {TypeSessionWaiting, waiting}}, old,
 		},
-		"in a running turn": {
+		"in a running turn, whose start marked the record": {
 			[]step{{TypeSessionStopped, stopped}, {TypeSessionTurnStarted, turn}}, old,
 		},
 		"after a stop that reports nothing": {
