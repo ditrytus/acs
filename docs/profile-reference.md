@@ -357,7 +357,7 @@ human-review: {category: active, owner: human, shortcuts: [accept, human-sends-b
 - `shortcuts: []` offers no move.
 - A status with no `shortcuts` key offers the first two moves of the human, in the profile's order.
 - The menu of a row lists every move: the shortcuts first, in their order.
-- A row too narrow for a list shows the first moves of the list that fit. The menu has the others. A row of a status with no key is laid out with no such limit.
+- A row too narrow for a list shows the first moves of the list that fit. The menu has the others. A row of a status with no `shortcuts` key shows its two moves whatever the width, except at 430 pixels or less, where every row shows only `⋯`.
 - The list changes only the row. The detail of a task, its card under What waits for you and the key `m` use the profile's order.
 - A child profile that sets `shortcuts` replaces the inherited list, as for any list; `shortcuts: null` removes it. `acs profile show --merged --origin` names the file that a list comes from.
 

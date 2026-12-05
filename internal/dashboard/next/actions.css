@@ -64,5 +64,7 @@
 .act-notice { position: fixed; z-index: 40; left: 50%; bottom: 24px; transform: translateX(-50%); max-width: min(620px, calc(100vw - 16px)); background: var(--ink); color: var(--surface); padding: 7px 12px; border-radius: 8px; font-size: 12.5px; box-shadow: var(--shadow); }
 
 @container (max-width: 430px) {
-  .row > .s-act > :not([data-act="more"]) { display: none; }
+  /* The second selector outranks the box of the listed moves. */
+  .row > .s-act > :not([data-act="more"]),
+  .row > .s-act.listed > .moves { display: none; }
 }

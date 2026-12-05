@@ -449,9 +449,13 @@ When('the human opens the detail of {string} and puts the pointer on its row', a
   await world.next.open(await world.dashboardUrl());
   await world.next.waitForBoard();
   await world.nextDetail.open(world.current);
-  await world.next.pointAt(world.current);
+  await world.next.pointAtRow(world.current);
 });
 
 Then('the row offers its first two moves, each with its whole name', async ({ world }) => {
   await world.next.expectWholeMoves(world.current, (await humanMoves(world, world.current)).slice(0, 2));
+});
+
+Then('the row shows only its menu', async ({ world }) => {
+  await world.next.expectOnlyMenu(world.current);
 });

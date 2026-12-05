@@ -1442,6 +1442,18 @@ export class NextPage extends LivePage {
     await expect.poll(() => this.reachable(taskId)).toEqual(expect.arrayContaining(moves));
   }
 
+  async expectOnlyMenu(taskId: string): Promise<void> {
+    await this.expectActions(taskId);
+    await expect
+      .poll(() => this.actions(taskId).locator('[data-act]').filter({ visible: true }).evaluateAll((all) => all.map((a) => a.getAttribute('data-act'))))
+      .toEqual(['more']);
+  }
+
+  // pointAtRow puts the pointer on a row whose actions can cover its id.
+  async pointAtRow(taskId: string): Promise<void> {
+    await this.row(taskId).hover();
+  }
+
   async expectOtherActionsInsideRow(taskId: string, kinds: string[]): Promise<void> {
     expect(await this.reachable(taskId)).toEqual(expect.arrayContaining(kinds));
   }

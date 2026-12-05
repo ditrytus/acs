@@ -266,3 +266,10 @@ Feature: the human acts on a task from its row in the new dashboard
     And a window 1440 pixels wide
     When the human opens the detail of "First" and puts the pointer on its row
     Then the row offers its first two moves, each with its whole name
+
+  Scenario: a row of 430 pixels or less shows only its menu, with a list too
+    Given a profile whose status human-review lists the shortcuts "accept" and "human-sends-back"
+    And a task "First" in human-review
+    And a window 600 pixels wide
+    When the human puts the pointer on the row of "First" on the new dashboard
+    Then the row shows only its menu
