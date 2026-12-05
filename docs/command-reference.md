@@ -413,7 +413,8 @@ acs up [--dry-run] [--all] [--no-dashboard] [--no-otel]
 ```
 
 Brings back the sessions of the project that are necessary now, the
-dashboard, and, when an OTLP endpoint is set, the trace exporter. After a restart: open cmux, then run `acs up` in it. Human
+dashboard, and, when an OTLP endpoint is set, the trace exporter. After a restart: open cmux, then run `acs up` in it, or let
+[cmux run it at its start](dashboard-app.md#cmux-starts-the-dashboard). Human
 only, as `acs start` is. Run it again at any time: it leaves alone what
 runs, and that includes what cmux resumed itself.
 

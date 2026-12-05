@@ -619,7 +619,8 @@ const cmuxPath = '/Applications/cmux.app/Contents/Resources/bin/cmux';
 // of the placeholders and without the wait for cmux to restore its sessions.
 async function documentedLogin(root: string): Promise<string> {
   const docs = await readFile(join(repoRoot, 'docs', 'dashboard-app.md'), 'utf8');
-  const block = [...docs.matchAll(/^```json\n([\s\S]*?)^```/gm)].map((m) => m[1]).find((text) => text.includes('"rules"'));
+  // A block in a list is indented, and its end has the same indent.
+  const block = [...docs.matchAll(/^( *)```json\n([\s\S]*?)^\1```/gm)].map((m) => m[2]).find((text) => text.includes('"rules"'));
   expect(block, 'an automation rule of cmux in docs/dashboard-app.md').toBeDefined();
   const command: string = JSON.parse(block!.replaceAll('PROJECT_ROOT', root)).rules[0].then[0].command;
   return command.replace(/^sleep \d+; /, '');
@@ -650,12 +651,15 @@ Given('a task {string} that can start', async ({ world }, title: string) => {
 When('the human starts the task from the dashboard', async ({ world }) => {
   await world.next.open(world.noted.get('url')!);
   await world.next.waitForBoard();
+  await world.next.openView('All tasks');
   const before = await world.project.lastSequence();
   let finished = false;
   const confirmed = world.project.confirmStart('developer', world.current, before, () => finished);
   await world.next.pressMove(world.current, 'start');
+  await world.next.sendBox();
   await confirmed;
   finished = true;
+  await world.next.expectNoBox();
 });
 
 Then("the task's session opens in cmux", async ({ world }) => {
