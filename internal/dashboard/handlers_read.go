@@ -114,8 +114,7 @@ func (s *Server) taskListAnswer(w http.ResponseWriter, r *http.Request) (any, in
 // newTaskListItem returns the list entry of t, and whether it matches filters.
 // The moves are those of p's profile.
 func (s *Server) newTaskListItem(p *board.Project, st *board.State, t *board.Task, filters []board.WhereFilter) (taskListItem, bool, error) {
-	v := p.TaskViewWithoutHistory(st, t, nil)
-	s.hub.markGone(v.Sessions)
+	v := s.taskListView(st, t)
 	v.Body = ""
 	shown, err := board.MatchesAllWhere(filters, v)
 	return taskListItem{

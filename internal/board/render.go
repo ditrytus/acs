@@ -114,7 +114,7 @@ func (p *Project) RenderState(s *State) string {
 var descriptions atomic.Int64
 
 // Descriptions returns the number of summaries that [Describe] made in this
-// process.
+// process. Tests use it to count the descriptions of one command.
 func Descriptions() int64 { return descriptions.Load() }
 
 // Describe returns a one-line summary of an event, with its free text

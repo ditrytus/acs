@@ -249,9 +249,8 @@ func (p *Project) TaskView(s *State, t *Task, a *Actor) TaskView {
 	return v
 }
 
-// TaskViewWithoutHistory is [Project.TaskView] with History empty, for a
-// reader that does not show it: the history describes every event of the
-// task.
+// TaskViewWithoutHistory is [Project.TaskView] without History. It describes
+// no event of t. A caller that does not show the history uses it.
 func (p *Project) TaskViewWithoutHistory(s *State, t *Task, a *Actor) TaskView {
 	st := p.Status(t)
 	v := TaskView{
