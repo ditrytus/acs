@@ -179,3 +179,19 @@ func TestOptionsShowDeclaredActionAsInfoNotBlocked(t *testing.T) {
 		t.Errorf("info = %v", opt.Info)
 	}
 }
+
+func TestDeclaredActionSeesTheActorOfTheMove(t *testing.T) {
+	t.Parallel()
+	p := scriptActionProject(t, "#!/bin/sh\nprintf %s \"${ACS_ACTOR-}\" > \"$ACS_BOARD/actor.txt\"\n")
+	task := mustCreate(t, p, "work")
+
+	mustMove(t, p, coordinator, task.ID, "done")
+
+	got, err := os.ReadFile(filepath.Join(p.Root, "actor.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != "coordinator" {
+		t.Errorf("ACS_ACTOR = %q, want coordinator", got)
+	}
+}

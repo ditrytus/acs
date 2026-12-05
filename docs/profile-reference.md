@@ -437,7 +437,7 @@ same environment (`ACS_TASK`, `ACS_BOARD`, `ACS_STATUS`,
 which a restack changes), `ACS_STACKED_ON_STATUS`
 and `ACS_STACKED_BY`, and the two after variables `ACS_AFTER` and
 `ACS_AFTER_REMAINING`) plus `ACS_TO`, the transition's target
-status, and the same 10-minute time limit. It gets the same `ACS_AGENT`
+status, and the same 10-minute time limit. It gets the same `ACS_ACTOR` and `ACS_AGENT`
 as a check, and an interrupted `acs` stops it as it stops a check (see
 [Transitions](concepts.md#transitions)). Exit 0 succeeds; any other
 exit code refuses the move, the same as a failed built-in action.
@@ -450,6 +450,14 @@ an `action.ran` event for each action it runs, with its name, how long
 it took, and its error text if it failed — for a declared action's
 script, the exit code and the tail of its output. A failed action
 refuses the move; the task's status does not change.
+
+## Who made the move
+
+A check, a `repo-check`, a probe and a declared action get `ACS_ACTOR`: the actor that the move's event records,
+which is an agent type, `human` or `system`. A probe gets `system`.
+`ACS_AGENT` is different: it is the agent of the process that runs the move.
+On a trigger's move, `ACS_ACTOR` is `system`, and `ACS_AGENT` is the agent of the poller, for example `coordinator`.
+On a human's move, `ACS_ACTOR` is `human`, and `ACS_AGENT` is only what the process itself carries.
 
 ## Fields the engine parses but does not run
 

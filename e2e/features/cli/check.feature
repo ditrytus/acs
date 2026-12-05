@@ -134,3 +134,22 @@ Feature: acs check reads what a profile names
     When the human interrupts the move of "First"
     Then acs ends only after the check and its helper are gone
     And no process of the check is left
+
+  Scenario: a check sees the agent that made the move
+    Given a task "Busy" in in-development with a developer session
+    And the hand-over has a check that records the actor it sees
+    When the developer hands the task over
+    Then the check saw the actor "developer"
+
+  Scenario: a check sees the human's move
+    Given a task "Busy" in in-development
+    And the hand-over has a check that records the actor it sees
+    When the human moves the task to review
+    Then the check saw the actor of the human
+
+  Scenario: a move that a trigger fires is not the coordinator's
+    Given a task "Waiting" in human-review with a move that fires when its PR is merged
+    And that move has a check that records the actor and the agent it sees
+    When the PR is merged and the coordinator polls
+    Then the check saw the actor of the system
+    And the check saw the agent "coordinator"

@@ -8,7 +8,7 @@ import type { World } from '../support/fixtures.ts';
 import { repoRoot } from '../support/paths.ts';
 import { processesOf } from '../support/processes.ts';
 import { writeRecorder } from '../support/scripts.ts';
-import { writeScript } from './settings.ts';
+import { seenByCheck, writeScript } from './settings.ts';
 
 // A TabsNoted holds the refs of the tabs of the task, by title, as they were
 // when a step noted them.
@@ -255,14 +255,12 @@ When('the session hands the task over', async ({ world }) => {
   expect(outcome.code, outcome.stderr).toBe(0);
 });
 
-const agentSeenByCheck = (world: World) => readFile(join(world.project.dir, 'check-agent.txt'), 'utf8');
-
 Then('the check saw the agent {string}', async ({ world }, agent: string) => {
-  expect(await agentSeenByCheck(world)).toBe(agent);
+  expect(await seenByCheck(world, 'agent')).toBe(agent);
 });
 
 Then('the check saw no agent', async ({ world }) => {
-  expect(await agentSeenByCheck(world)).toBe('');
+  expect(await seenByCheck(world, 'agent')).toBe('');
 });
 
 When('the session writes a note on {string}', async ({ world }, title: string) => {

@@ -13,6 +13,11 @@ export function writeScript(world: World, path: string, text: string): Promise<v
   return writeScriptIn(world.project.dir, path, text);
 }
 
+// seenByCheck is the value that a recording check of the scenario wrote.
+export function seenByCheck(world: World, name: 'actor' | 'agent'): Promise<string> {
+  return readFile(join(world.project.dir, `check-${name}.txt`), 'utf8');
+}
+
 Given('the library profile declares the setting {string} as {string}', async ({ world }, name: string, description: string) => {
   await appendFile(join(world.project.dir, 'profile.yaml'), `settings:\n  ${name}: ${JSON.stringify(description)}\n`);
 });
