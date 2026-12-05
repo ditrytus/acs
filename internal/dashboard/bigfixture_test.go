@@ -21,8 +21,8 @@ import (
 // see the engine's own refusal in place (ACS-74's acceptance criterion 1),
 // since every other move this fixture leaves open for a human to click
 // passes. [bigFixture] itself also attempts it once, on [richTitle], so the
-// event panel (ACS-75's acceptance criterion 1) has a real check.ran event
-// with an output tail to expand, with no click needed for a screenshot.
+// history of that task has a real check.ran event with an output tail, with
+// no click needed.
 const bigFixtureProfileYAML = `
 profile: bigfixture
 agents:
@@ -199,7 +199,7 @@ func bigFixture(t *testing.T) (*board.Project, string) {
 	}
 
 	doneTitles := []string{
-		"ship the first cut of the picture", "wire the event stream to the badge",
+		"ship the first cut of the list", "wire the event stream to the badge",
 		"land the golden files for /api/workflows", "cut the release notes",
 		"fix the flaky guard test", "add the port hash test",
 		"write the getting-started walkthrough", "add acs wait --full",
@@ -231,7 +231,7 @@ func bigFixture(t *testing.T) (*board.Project, string) {
 
 	priority := 1
 	richTitle := create(human, board.NewTask{
-		Title: `Draw the picture: layered graph, tinted status boxes, chips with every badge, and the "quote" in a title to prove escaping`,
+		Title: `Draw the list: sections, tinted status rows, marks with every badge, and the "quote" in a title to prove escaping`,
 		Type:  "feature",
 		Body: "The long title above must end in an ellipsis, not a hard cut. See the design " +
 			"notes at https://example.com/acs-73-design-notes, and " + blocker.ID + " for the layout algorithm it blocks on.",
@@ -242,7 +242,7 @@ func bigFixture(t *testing.T) (*board.Project, string) {
 	move(coordinator, richTitle.ID, "new")
 	move(coordinator, richTitle.ID, "in-progress")
 	hook(developer1, richTitle.ID, harness.HookSessionStart, harness.HookData{SessionID: "sess-1", Cwd: root})
-	note(developer1, richTitle.ID, "wiring the SVG overlay")
+	note(developer1, richTitle.ID, "wiring the event stream")
 	// A URL here also renders as a link in the task.assumed summary of the
 	// history, not only on the card of the assumption.
 	assume(developer1, richTitle.ID, "assuming the profile never nests a workflow inside another, per https://example.com/acs-profile-schema")
@@ -281,7 +281,7 @@ func bigFixture(t *testing.T) (*board.Project, string) {
 	hook(developer1, stopped.ID, harness.HookSessionStart, harness.HookData{SessionID: "sess-3", Cwd: root})
 	hook(developer1, stopped.ID, harness.HookStop, harness.HookData{SessionID: "sess-3", MessageTail: "took the 1600x1000 screenshot"})
 
-	stuckOnPermission := create(human, board.NewTask{Title: "add the force confirmation to the task tab", Type: "feature"})
+	stuckOnPermission := create(human, board.NewTask{Title: "add the move confirmation to the detail", Type: "feature"})
 	move(coordinator, stuckOnPermission.ID, "new")
 	move(coordinator, stuckOnPermission.ID, "in-progress")
 	hook(developer1, stuckOnPermission.ID, harness.HookSessionStart, harness.HookData{SessionID: "sess-4", Cwd: root})
@@ -317,8 +317,8 @@ func bigFixture(t *testing.T) (*board.Project, string) {
 	opsRollout := create(coordinator, board.NewTask{Title: "roll the profile change out to the live board", Type: "ops"})
 	move(coordinator, opsRollout.ID, "rollout")
 	// blockedByTask (delivery) blocks opsBlocked (operations): a
-	// cross-workflow dependency, so the overlay's own lines-across-workflows
-	// case (ACS-122) has a real pair to draw, not only same-workflow ones.
+	// cross-workflow dependency, so the relations have such a pair too, not
+	// only same-workflow ones.
 	opsBlocked := create(coordinator, board.NewTask{
 		Title:     "roll out the vendored layout library",
 		Type:      "ops",
@@ -346,9 +346,8 @@ func bigFixture(t *testing.T) (*board.Project, string) {
 	}
 
 	// abandon always fails its own check, with multi-line output: attempting
-	// it here, last, on a task that stays in-progress either way, gives the
-	// event panel's own default (most recent) page a real check.ran event
-	// to expand, with no click needed for a screenshot.
+	// it here, last, on a task that stays in-progress either way, puts a real
+	// check.ran event among the most recent events.
 	tick()
 	if _, err := p.MoveTask(human, board.Move{ID: richTitle.ID, To: "dropped"}); err == nil {
 		t.Fatal("abandon must fail its own check")

@@ -203,8 +203,7 @@ type workflowView struct {
 	Layers [][]string `json:"layers"`
 	Shelf  []string   `json:"shelf,omitempty"`
 
-	// Counts is this workflow's own live counts, for the heading bar
-	// (ACS-112).
+	// Counts is this workflow's own live counts.
 	Counts workflowCountsView `json:"counts"`
 }
 
@@ -314,11 +313,10 @@ type taskListItem struct {
 	OpenQuestion     string `json:"open_question,omitempty"`
 	QuestionSequence int    `json:"question_sequence,omitempty"`
 
-	// Column is the status under which a client that draws the graph of
-	// layers puts the task: Status
-	// itself, unless the task waits in an interrupt, when it is ReturnTo
+	// Column is the status under which the graph of layers and shelf holds
+	// the task: Status itself, unless the task waits in an interrupt, when it is ReturnTo
 	// instead (see [layoutWorkflow]'s own doc comment on where an interrupt
-	// status goes). A client does not compute this itself.
+	// status goes).
 	Column string `json:"column"`
 
 	// OpenableLinks is [openableLinks] of the task's links.
@@ -492,8 +490,8 @@ func historyEntryViews(entries []board.HistoryEntry, l linker) []historyEntryVie
 // that goes under it. A block that is one plain line stays in the line,
 // exactly as [summaryLine] renders the whole summary; a block of more than one
 // line, or with any markup, leaves the line — which then ends at the words
-// before it — and renders as a block through [renderMarkdown]. History and
-// the event panel both use this one rule.
+// before it — and renders as a block through [renderMarkdown]. The history of
+// a task and the events both use this one rule.
 func summaryHTML(summary, block string, l linker) (lineHTML, blockHTML string) {
 	if block == "" {
 		return summaryLine(summary, l), ""
@@ -563,8 +561,7 @@ type eventView struct {
 	Type     string    `json:"type"`
 	Summary  string    `json:"summary"`
 
-	// SummaryHTML is Summary rendered as safe HTML (ACS-106): the one field
-	// the event panel and the stream ever set as innerHTML.
+	// SummaryHTML is Summary rendered as safe HTML.
 	SummaryHTML string `json:"summary_html,omitempty"`
 
 	// BlockHTML is the event's free text rendered as a block, for the event
@@ -572,14 +569,12 @@ type eventView struct {
 	BlockHTML string `json:"block_html,omitempty"`
 
 	// Output is a check.ran event's own command output, or a failed
-	// action.ran event's own error tail — a "check or action event expands
-	// to its output tail" in the event panel (D23, ACS-75), which Summary
-	// never carries in full. See [eventOutput].
+	// action.ran event's own error tail, which Summary never carries in full.
+	// See [eventOutput].
 	Output string `json:"output,omitempty"`
 
 	// Notify, NotifyTitle and NotifyText are [eventNotify]'s own decision:
-	// whether the browser raises a Notification for this event, and what it
-	// reads. The page never decides this itself.
+	// whether the human is to be told of this event, and in what words.
 	Notify      bool   `json:"notify,omitempty"`
 	NotifyTitle string `json:"notify_title,omitempty"`
 	NotifyText  string `json:"notify_text,omitempty"`
@@ -637,8 +632,8 @@ func eventOutput(typ string, decode func(any) error) string {
 	return ""
 }
 
-// eventNotify decides whether one event notifies the human in the browser,
-// and what a Notification for it reads (D23, ACS-75). typ, subject and
+// eventNotify decides whether the human is to be told of one event, and in
+// what words. typ, subject and
 // actor are the event's own fields; decode reads its own data, the same
 // way [eventOutput] does. p and st resolve the profile fact a decision
 // needs: the status a task.moved event's own new status is, and whether an
@@ -704,14 +699,13 @@ func eventNotify(p *board.Project, st *board.State, typ, subject, actor string, 
 	return false, "", ""
 }
 
-// taskLabel is the title [eventNotify] gives a task-bound Notification.
+// taskLabel is the title [eventNotify] gives the notice of a task's event.
 func taskLabel(t *board.Task) string {
 	return t.ID + " — " + t.Title
 }
 
 // A needsYouView is the response of `GET /api/needs-you`: [board.NeedsYouView]
-// with a rendered "_html" twin beside each field the column shows as text
-// (ACS-106).
+// with a rendered "_html" twin beside each field of free text.
 type needsYouView struct {
 	Waiting     []waitingView         `json:"waiting,omitempty"`
 	Unwatched   []board.UnwatchedView `json:"unwatched,omitempty"`

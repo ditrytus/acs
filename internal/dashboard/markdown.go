@@ -15,7 +15,7 @@ import (
 // link with another target shows as markdown text; an image is a link to its file,
 // so that no text makes the page load anything. A task ID of l's own project is
 // a link to the task (see [matchTaskID]), except in code and in a link. A code
-// block has no final newline, so its copy button copies none.
+// block has no final newline.
 func renderMarkdown(src string, l linker) string {
 	return convertMarkdown(blockMarkdown, src, l)
 }

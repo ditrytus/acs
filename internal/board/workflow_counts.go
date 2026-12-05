@@ -2,8 +2,8 @@ package board
 
 import "github.com/ditrytus/acs/internal/profile"
 
-// A WorkflowCounts is one workflow's own live counts, for the dashboard's
-// heading bar (ACS-112): Active, the workflow's own tasks whose current
+// A WorkflowCounts is one workflow's own live counts, which the dashboard's
+// API gives: Active, the workflow's own tasks whose current
 // status category is [profile.CategoryActive]; NeedsYou, its own "Needs
 // you" items. A label filter never changes either count: they belong to
 // the workflow, not to a view of it.

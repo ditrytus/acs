@@ -10,14 +10,13 @@ import (
 // statuses on the path (todo, active and done categories), left to right,
 // each layer top to bottom in the profile's own declared order; and shelf,
 // the frozen, non-interrupt statuses that sit below the path instead
-// (D23, ACS-73). An interrupt status is neither: a task there is drawn in
+// (D23, ACS-73). An interrupt status is neither: a task there belongs to
 // the status it returns to (see [taskListItem.Column]).
 //
 // A layer is one more than the longest chain of forward transitions from
 // the workflow's initial status. A transition whose target's layer is not
 // strictly greater than its source's layer is a back edge — a send-back —
-// and does not decide layers; the client draws it as a return arrow by
-// comparing the layer of its own From and To against this result.
+// and does not decide layers.
 func layoutWorkflow(w *profile.Workflow) (layers [][]string, shelf []string) {
 	path := map[string]bool{}
 	for _, name := range w.Order {
