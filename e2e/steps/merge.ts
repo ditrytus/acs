@@ -7,6 +7,8 @@ import { prLink, writeFakeGh } from '../support/fake-gh.ts';
 import { acsBinary, repoRoot } from '../support/paths.ts';
 import type { CliOutcome } from '../support/project.ts';
 
+const newPrLink = 'https://github.com/o/r/pull/8';
+
 const outcomes = new WeakMap<World, CliOutcome>();
 
 // The fake gh keeps what GitHub holds in files beside itself, and writes each
@@ -19,8 +21,8 @@ case "$1 $2" in
 "pr view")
   status=BLOCKED
   [ "$(holds behind 0)" = 0 ] || status=BEHIND
-  printf '{"state":"%s","mergeable":"%s","mergeStateStatus":"%s","isDraft":false,"baseRefName":"%s","url":"${prLink}","autoMergeRequest":%s,"mergeCommit":{"oid":"abc123"}}\\n' \\
-    "$(holds state OPEN)" "$(holds mergeable MERGEABLE)" "$status" "$(holds base main)" "$(holds auto null)" ;;
+  printf '{"state":"%s","mergeable":"%s","mergeStateStatus":"%s","isDraft":%s,"baseRefName":"%s","url":"${prLink}","autoMergeRequest":%s,"mergeCommit":{"oid":"abc123"}}\\n' \\
+    "$(holds state OPEN)" "$(holds mergeable MERGEABLE)" "$status" "$(holds draft false)" "$(holds base main)" "$(holds auto null)" ;;
 "repo view")
   case "$*" in
   *--jq*) echo main ;;
@@ -30,8 +32,16 @@ case "$1 $2" in
 "pr merge")
   case "$*" in
   *--disable-auto*) echo null >"$dir/auto" ;;
-  *) echo '{}' >"$dir/auto" ;;
+  *)
+    [ "$(holds allowed true)" = true ] || { echo "auto-merge is not allowed" >&2; exit 1; }
+    echo '{}' >"$dir/auto" ;;
   esac ;;
+"pr ready")
+  case "$*" in
+  *--undo*) echo true >"$dir/draft" ;;
+  *) echo false >"$dir/draft"; echo ready >"$dir/readied" ;;
+  esac ;;
+"api repos/o/r") holds allowed true ;;
 "pr checks") holds red "" ;;
 "api repos/o/r/compare/main...abc123") echo identical ;;
 *) echo "unexpected gh call: $*" >&2; exit 1 ;;
@@ -50,12 +60,18 @@ const conflictProbe = `#!/bin/sh
 gh pr view "$ACS_LINK_PR" --json mergeable | grep -q CONFLICTING
 `;
 
+// A ready_for_review event of the PR stays, also after the PR is a draft again.
+const readyProbe = `#!/bin/sh
+test -e fake-gh/readied
+`;
+
 const transitions = [
   'merge:                    {from: human-review, to: human-review, restrict: human, actions: [pr-merge-when-green]}',
   'human-sends-back:         {from: human-review, to: in-development, restrict: human, actions: [pr-merge-cancel]}',
   'accept-on-merge-asked:    {from: human-review, to: done, on: pr-merged, order: 1}',
   'conflict-in-human-review: {from: human-review, to: in-development, on: pr-conflict, order: 3, actions: [pr-merge-cancel]}',
   'red-in-human-review:      {from: human-review, to: in-development, on: checks-red, order: 6, actions: [pr-merge-cancel]}',
+  'ready-for-team:           {from: human-review, to: review, on: pr-ready, order: 5, actions: [pr-merge-cancel]}',
   'merge-again:              {from: human-review, to: human-review, on: merge-behind, order: 7, actions: [pr-merge-again]}',
 ];
 
@@ -85,11 +101,14 @@ async function mergeProject(world: World): Promise<void> {
   await writeFile(join(project.dir, 'triggers', 'red.sh'), redProbe);
   await writeFile(join(project.dir, 'triggers', 'conflicting.sh'), conflictProbe);
 
+  await writeFile(join(project.dir, 'triggers', 'ready.sh'), readyProbe);
+
   await project.addHumanReviewStatus();
   await project.replaceInProfile('pr-merged: {probe: triggers/never.sh}', [
     'pr-merged: {probe: triggers/github-pr-merged.sh}',
     '  pr-conflict: {probe: triggers/conflicting.sh}',
     '  checks-red: {probe: triggers/red.sh}',
+    '  pr-ready: {probe: triggers/ready.sh}',
     '  merge-behind: {probe: triggers/github-merge-behind.sh}',
     'actions:',
     '  pr-merge-when-green: {run: actions/pr-merge-when-green.sh}',
@@ -207,4 +226,56 @@ Then('the board asks the human about {string} and updates its branch no more', a
   await poll(world);
   expect(await updates(world)).toBe(3);
   expect(await assumed()).toHaveLength(1);
+});
+
+Given('a task {string} whose PR the board merged', async ({ world }, title: string) => {
+  await mergeProject(world);
+  // As in a project with a rollout, an accepted task can still come back.
+  await world.project.replaceInProfile('to: done, on: pr-merged', 'to: review, on: pr-merged');
+  await createTaskIn(world, title, 'human-review');
+  await world.project.acs('link', idOf(world, title), 'pr', prLink);
+  await merge(world, title);
+  await set(world, 'state', 'MERGED');
+  await poll(world);
+  expect((await world.project.show(idOf(world, title))).status).toBe('review');
+});
+
+Given('{string} is in human-review again with a new PR that is behind its base', async ({ world }, title: string) => {
+  const id = idOf(world, title);
+  await world.project.acs('move', id, 'in-development', '--note', 'again');
+  await world.project.acs('move', id, 'human-review');
+  await world.project.acs('link', id, 'pr', newPrLink);
+  await set(world, 'state', 'OPEN');
+  await set(world, 'auto', 'null');
+  await set(world, 'behind', '2');
+  await rm(join(ghDir(world), 'asked'), { force: true });
+});
+
+Given('a task {string} in human-review with a draft PR on a repository that allows no auto-merge', async ({ world }, title: string) => {
+  await taskInReview(world, title);
+  await set(world, 'draft', 'true');
+  await set(world, 'allowed', 'false');
+});
+
+Then('the move is made, and gh was asked again to merge the PR when its checks pass', async ({ world }) => {
+  expect(outcomes.get(world)).toMatchObject({ code: 0 });
+  expect((await changes(world)).filter((call) => call.startsWith(`pr merge ${prLink} --auto`))).toHaveLength(2);
+});
+
+Then('gh was not asked to change the new PR', async ({ world }) => {
+  expect(await changes(world)).toEqual([]);
+});
+
+Then('the human can merge {string} on the board', async ({ world }, title: string) => {
+  await merge(world, title);
+  expect(outcomes.get(world)).toMatchObject({ code: 0 });
+  expect(await changes(world)).toContain(`pr merge ${newPrLink} --auto --squash`);
+});
+
+Then('the move is refused, the PR is still a draft, and {string} is in human-review', async ({ world }, title: string) => {
+  const { code, stderr } = outcomes.get(world)!;
+  expect(code).not.toBe(0);
+  expect(stderr).toContain('auto-merge');
+  expect(await changes(world)).toEqual([]);
+  expect((await world.project.show(idOf(world, title))).status).toBe('human-review');
 });

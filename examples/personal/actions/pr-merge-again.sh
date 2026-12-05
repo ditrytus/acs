@@ -9,9 +9,11 @@ set -u
 . "$(dirname "$0")/../lib/pr-merge.sh"
 
 limit=3
-count="${ACS_LABEL_MERGE_UPDATES:-}"
+count=$(updates)
+# The label is of another PR: nobody asked to merge this one.
+[ -n "$count" ] || exit 0
 case "$count" in
-  '' | *[!0-9]*) count=$limit ;;
+  *[!0-9]*) count=$limit ;;
 esac
 
 if [ "$count" -ge "$limit" ]; then
@@ -22,5 +24,5 @@ Default taken: no more updates. To try again, press \`merge\` on the board (thre
   exit 0
 fi
 
-acs edit "$ACS_TASK" --label "merge-updates=$((count + 1))" >/dev/null || fail "cannot label $ACS_TASK"
+set_updates "$((count + 1))"
 update_branch

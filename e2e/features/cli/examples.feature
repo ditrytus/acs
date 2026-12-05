@@ -46,3 +46,21 @@ Feature: the example profile's scripts
     Given a task "First" in human-review with a PR that is stacked on another branch
     When the human merges "First" on the board
     Then the move is refused and says that the PR targets another branch
+
+  Scenario: the human can ask to merge a second time
+    Given a task "First" in human-review that the human asked to merge
+    When the human merges "First" on the board
+    Then the move is made, and gh was asked again to merge the PR when its checks pass
+
+  Scenario: a task that comes back after its merge is not updated unasked
+    Given a task "First" whose PR the board merged
+    And "First" is in human-review again with a new PR that is behind its base
+    When the board is polled
+    Then gh was not asked to change the new PR
+    And the human can merge "First" on the board
+
+  Scenario: a refused auto-merge leaves a draft PR a draft
+    Given a task "First" in human-review with a draft PR on a repository that allows no auto-merge
+    When the human merges "First" on the board
+    And the board is polled
+    Then the move is refused, the PR is still a draft, and "First" is in human-review

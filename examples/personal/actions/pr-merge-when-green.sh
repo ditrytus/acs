@@ -30,14 +30,21 @@ case "$(field .viewerDefaultMergeMethod)" in
   *) method=--merge ;;
 esac
 
+# Where the repository allows no auto-merge, nothing is changed: a draft that
+# was ready for a moment would still count as a request for review.
+gh_or_fail api "repos/$slug" --jq .allow_auto_merge
+[ "$out" != "false" ] || fail "the repository $slug allows no auto-merge: merge the PR on GitHub: $pr"
+
 update_branch
 # A draft cannot have auto-merge. It is marked ready late, so that a failed
 # update leaves it a draft.
 if [ "$draft" = "true" ]; then
   gh_or_fail pr ready "$pr"
 fi
-acs edit "$ACS_TASK" --label merge-updates=1 >/dev/null || fail "cannot label $ACS_TASK"
+set_updates 1
 if ! out=$(gh_out pr merge "$pr" --auto "$method"); then
+  reason=$out
   acs edit "$ACS_TASK" --unlabel merge-updates >/dev/null
-  fail "the branch is updated, and auto-merge is not on: $out"
+  [ "$draft" != "true" ] || gh_or_fail pr ready "$pr" --undo
+  fail "the branch is updated, and auto-merge is not on: $reason"
 fi

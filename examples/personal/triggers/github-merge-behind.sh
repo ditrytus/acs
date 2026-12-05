@@ -1,6 +1,6 @@
 #!/bin/sh
 # Probe for the merge-behind trigger: the human asked to merge the task's PR
-# (the label merge-updates) and GitHub reports the PR as behind its base.
+# (the label merge-updates names it) and GitHub reports the PR as behind its base.
 # GitHub does so only where the base asks for an up-to-date branch.
 #
 # Exit 0: behind; stdout names the base.
@@ -14,8 +14,8 @@ for file in gh-out.sh pr-merge.sh; do
   [ -r "$lib/$file" ] || { echo "missing $lib/$file" >&2; exit 2; }
 done
 . "$lib/pr-merge.sh"
-[ -n "${ACS_LABEL_MERGE_UPDATES:-}" ] || exit 1
 [ -n "$slug" ] || exit 1
+[ -n "$(updates)" ] || exit 1
 
 out=$(gh_out pr view "$pr" --json state,mergeStateStatus,baseRefName) || { echo "$out" >&2; exit 2; }
 readable "($known_state) and (.mergeStateStatus | type == \"string\")" || {
