@@ -30,6 +30,14 @@
 .s-act button, .act-box button, .act-menu button, .ncard button { font: inherit; cursor: pointer; }
 .act-box button:disabled, .act-menu button:disabled, .ncard button:disabled { cursor: default; opacity: .5; }
 
+/* A button whose request runs is not a button that is off: it keeps its look. */
+.act-box button.busy:disabled, .ncard button.busy:disabled, button.busy:disabled { cursor: progress; opacity: 1; }
+.act-box textarea:read-only, .ncard textarea:read-only { opacity: .6; cursor: progress; }
+.spin { display: inline-block; flex: none; width: 10px; height: 10px; margin-right: 5px; vertical-align: -1px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .7s linear infinite; }
+@keyframes spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation: none; border-right-color: currentColor; background: currentColor; } }
+.tsign { flex: none; display: inline-flex; color: var(--active); }
+
 /* A move changes the task; a way out only goes somewhere: they do not look alike. */
 .mv { border: 1px solid transparent; background: var(--active-bg); color: var(--active); border-radius: 6px; padding: 3px 10px; white-space: nowrap; }
 .s-act .mv, .d-moves .mv, .ncard .mv { font-size: 12px; font-weight: 600; }

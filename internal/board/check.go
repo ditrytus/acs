@@ -121,6 +121,8 @@ func (p *Project) runCheck(a Actor, t *Task, command, dir, profileDir string, cu
 	var out bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &out
 
+	cut.runs(Command{Kind: "check", Name: command})
+	defer cut.runs(Command{})
 	end, runErr := runWithin(cmd, cancel, p.CheckLimit(), waitFile, cut)
 	if errors.Is(runErr, ErrInterrupted) {
 		return CheckRan{}, fmt.Errorf("%w: the check %q was stopped; the move is not made, and the board has no new event", ErrInterrupted, command)

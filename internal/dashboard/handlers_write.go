@@ -41,6 +41,18 @@ func (s *Server) handleMove(w http.ResponseWriter, r *http.Request) {
 	s.respondTask(w, id)
 }
 
+// handleRunning serves `GET /api/tasks/{id}/running`: the check or the script
+// that a write from the page runs on the task now. The body is an empty object
+// when the server knows of none.
+func (s *Server) handleRunning(w http.ResponseWriter, r *http.Request) {
+	command, ok := s.writes.command(r.PathValue("id"))
+	if !ok {
+		writeJSON(w, http.StatusOK, struct{}{})
+		return
+	}
+	writeJSON(w, http.StatusOK, command)
+}
+
 // A textRequest is the body of `POST /api/tasks/{id}/note`.
 type textRequest struct {
 	Text string `json:"text"`

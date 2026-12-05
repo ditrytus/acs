@@ -15,6 +15,7 @@ import { Mark, signOf } from "./marks.js";
 import { needsOf } from "./needs.js";
 import { createRoles } from "./roles.js";
 import { formatAge, rowView } from "./row.js";
+import { TaskSign, onSending } from "./sending.js";
 import { createViews } from "./views.js";
 
 const html = htm.bind(h);
@@ -36,7 +37,7 @@ function Row({ task, now, lost, hidden, depth, highlightIds, waitsFor, waiting, 
       <div class="l1"><span key="emoji" class="emo" data-cell="emoji">${task.emoji}</span><span key="id" class="task-id" data-cell="id">${task.id}</span></div>
     </div>
     <div key="main" class="s-main">
-      <div class="l1"><span key="title" class="ttl task-title" data-cell="title" title=${task.title}>${task.title}</span></div>
+      <div class="l1"><${TaskSign} key="sign" id=${task.id} /><span key="title" class="ttl task-title" data-cell="title" title=${task.title}>${task.title}</span></div>
       <div class="l2">
         <span key="mark" class="ns" data-cell="mark">${session && html`<${Mark} kind=${session.kind} />`}</span>
         <span key="needs" class="chips" data-cell="needs">
@@ -246,6 +247,8 @@ function draw(tasks = shown) {
   // answer, it keeps the count of the last one.
   if (loaded) badge(tasks, roles.name(), freshness.asOf(now));
 }
+
+onSending(() => draw());
 
 const load = createLoader({
   fetch,

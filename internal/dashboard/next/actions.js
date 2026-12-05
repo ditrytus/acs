@@ -6,6 +6,8 @@ import { h, render } from "preact";
 import htm from "htm";
 import { createDrafts, draftKey } from "./drafts.js";
 import { OVER } from "./row.js";
+import { SendButton, during, onSending, sendingOf } from "./sending.js";
+import { elapsedLine } from "./sending-state.js";
 import { browserStorage } from "./store.js";
 
 const html = htm.bind(h);
@@ -41,7 +43,7 @@ export function RowActions({ task }) {
     ${listed && moves.length > 0 ? html`<span key="moves" class="moves">${moves}</span>` : moves}
     <button key="note" type="button" class="mv ghost" data-act="note" title="Write a note on this task (n)">✎ note</button>
     <span key="sep" class="vsep" />
-    ${session && html`<button key="window" type="button" class="nav" data-act="window" title=${`Go to the ${session.agent} session's window (f)`}>⧉ window</button>`}
+    ${session && html`<${SendButton} key="window" class="nav" data-act="window" title=${`Go to the ${session.agent} session's window (f)`} busy=${Boolean(sendingOf(focusKey(task.id, session.agent)))} action="open">⧉ window<//>`}
     ${isWeb(pr) && html`<a key="pr" class="nav" data-act="pr" href=${pr} target="_blank" rel="noopener noreferrer" title=${`${pr} (p)`}>↗ PR</a>`}
     <button key="more" type="button" class="nav" data-act="more" title="Every move and link" aria-label="Every move and link">⋯</button>
   </div>`;
@@ -58,9 +60,6 @@ let box = null;
 let menu = null;
 let notice = "";
 let noticeTimer;
-// The draft keys of the boxes whose send has no answer yet. A box that the
-// human closes and opens again stays off until the answer comes.
-const sending = new Set();
 
 const taskOf = (id) => tasks().find((t) => t.id === id);
 
@@ -97,15 +96,27 @@ async function copyId(id) {
 // taskPath returns the API path of the task with the given id.
 export const taskPath = (id) => `/api/tasks/${encodeURIComponent(id)}`;
 
+// opening runs send, a request that opens something of task, unless the one of
+// key runs already, and shows a refusal.
+function opening(key, task, send) {
+  if (!sendingOf(key)) tell(during(key, { task: task.id, action: "open" }, send));
+}
+
+// focusKey, linkKey and folderKey name the requests that open something of the
+// task with the given id.
+export const focusKey = (id, agent) => `focus:${id}:${agent}`;
+export const linkKey = (id, kind) => `link:${id}:${kind}`;
+export const folderKey = (id, way) => `folder:${id}:${way}`;
+
 // focusWindow asks the server to show the window of session, one of task.
 export function focusWindow(task, session = windows(task)[0]) {
-  if (session) tell(post("/api/sessions/focus", { task: task.id, agent: session.agent }));
+  if (session) opening(focusKey(task.id, session.agent), task, () => post("/api/sessions/focus", { task: task.id, agent: session.agent }));
 }
 
 // openLink opens a link of task: a web page in a new tab, and a file through the
 // server, which the page cannot open itself.
 export function openLink(task, kind) {
-  if (task.openable_links?.includes(kind)) tell(post(`${taskPath(task.id)}/open`, { kind }));
+  if (task.openable_links?.includes(kind)) opening(linkKey(task.id, kind), task, () => post(`${taskPath(task.id)}/open`, { kind }));
   else if (isWeb(task.links?.[kind])) window.open(task.links[kind], "_blank", "noopener,noreferrer");
 }
 
@@ -123,7 +134,7 @@ export const FOLDER_WAYS = [
 // manager (way "files") or in a terminal (way "terminal"). The request names no
 // path: the server opens the folder that the task records.
 export function openFolder(task, way) {
-  if (task.openable_workdir?.includes(way)) tell(post(`${taskPath(task.id)}/open`, { workdir: way }));
+  if (task.openable_workdir?.includes(way)) opening(folderKey(task.id, way), task, () => post(`${taskPath(task.id)}/open`, { workdir: way }));
 }
 
 // openBox opens the box of a move of task, or with no move that of a note, under
@@ -159,22 +170,21 @@ export const needsText = (b) => !b.move || b.move.note_mandatory;
 
 async function send() {
   const sent = box;
-  if (!sent || sending.has(sent.key) || (needsText(sent) && !sent.text.trim())) return;
+  // A box that the human closes and opens again stays off until the answer.
+  if (!sent || sendingOf(sent.key) || (needsText(sent) && !sent.text.trim())) return;
   const path = taskPath(sent.task);
   const text = sent.text;
-  sending.add(sent.key);
   sent.error = "";
-  draw();
+  const facts = { task: sent.task, action: sent.move ? "move" : "note", move: sent.move?.name, seen: () => box?.key === sent.key };
   try {
     // The name of the move makes the server refuse it for a task that left the
     // status of the box, where the target alone could make another move.
-    if (sent.move) await post(`${path}/move`, { to: sent.move.to, transition: sent.move.name, note: text.trim() });
-    else await post(`${path}/note`, { text: text.trim() });
-    sending.delete(sent.key);
+    await during(sent.key, facts, () =>
+      sent.move ? post(`${path}/move`, { to: sent.move.to, transition: sent.move.name, note: text.trim() }) : post(`${path}/note`, { text: text.trim() }),
+    );
     drafts.drop(sent.key, text);
     if (box?.key === sent.key) closeBox();
   } catch (err) {
-    sending.delete(sent.key);
     if (box?.key === sent.key) {
       box.error = err.message;
       draw();
@@ -193,7 +203,9 @@ function typed(e) {
 function Box({ box }) {
   const { move } = box;
   const must = needsText(box);
-  const busy = sending.has(box.key);
+  const request = sendingOf(box.key);
+  const busy = Boolean(request);
+  const elapsed = request && elapsedLine(request, Date.now());
   return html`<div class="act-box" role="dialog" aria-label=${move ? move.name : "Note"} data-task=${box.task} data-move=${move?.name}>
     <div class="ph"><b>${move ? `→ ${move.name}` : "✎ Note"}</b><span>${move ? `${box.task}: ${box.from} → ${move.to}` : box.task}</span></div>
     <textarea value=${box.text} readOnly=${busy} onInput=${typed}
@@ -206,9 +218,9 @@ function Box({ box }) {
       placeholder=${must ? (move ? "This one needs a note: say why" : "The note") : "A note, if you want one"} />
     ${box.error && html`<div class="pe" role="alert">${box.error}</div>`}
     <div class="pf">
-      <span class="hint">${move && must ? "note required · " : ""}⌘↵ sends · esc keeps the text</span>
-      <button type="button" class="mini" onClick=${closeBox}>Cancel</button>
-      <button type="button" class="mini pri" data-act="send" disabled=${busy || (must && !box.text.trim())} onClick=${send}>${move ? "Move" : "Add the note"}</button>
+      <span class="hint">${elapsed || `${move && must ? "note required · " : ""}⌘↵ sends · esc keeps the text`}</span>
+      <button type="button" class="mini" onClick=${closeBox}>${busy ? "Close" : "Cancel"}</button>
+      <${SendButton} class="mini pri" data-act="send" busy=${busy} action=${move ? "move" : "note"} disabled=${must && !box.text.trim()} onClick=${send}>${move ? "Move" : "Add the note"}<//>
     </div>
   </div>`;
 }
@@ -461,6 +473,7 @@ export function installActions(listElement, shown, detailOfRows, controlsElement
   detail = detailOfRows;
   controls = controlsElement;
   layer = document.body.appendChild(document.createElement("div"));
+  onSending(draw);
   document.addEventListener("pointerdown", pressed);
   document.addEventListener("click", clicked);
   document.addEventListener("keydown", keyed);

@@ -7,8 +7,17 @@ import (
 	"github.com/ditrytus/acs/internal/checkwait"
 )
 
+// A Command is a check or a script of a move.
+type Command struct {
+	// Kind is "check" or "script".
+	Kind string `json:"kind"`
+	// Name is the command of a check, or the name of a script action.
+	Name string `json:"name"`
+}
+
 // A Cut lets the caller of one move stop the checks and the scripts of that
-// move alone. It also tells how long the checks waited for their turn. By
+// move alone. It also tells which of them runs, and how long the checks waited
+// for their turn. By
 // contrast, [StopCommands] stops the commands of every move, and no command can
 // start after it. A nil *Cut stops nothing, and its methods do nothing.
 type Cut struct {
@@ -19,6 +28,7 @@ type Cut struct {
 	// ended is the wait of the checks that ended, and running that of the
 	// check that runs.
 	ended, running time.Duration
+	command        Command
 }
 
 // NewCut returns a Cut for one move (see [Move.Cut]).
@@ -59,6 +69,27 @@ func (c *Cut) stopped() bool {
 	default:
 		return false
 	}
+}
+
+// Running returns the check or the script of the move that runs, and false
+// when none does.
+func (c *Cut) Running() (Command, bool) {
+	if c == nil {
+		return Command{}, false
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.command, c.command != Command{}
+}
+
+// runs keeps the command that runs; the zero Command says that none does.
+func (c *Cut) runs(command Command) {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.command = command
 }
 
 // report takes the wait that the check that runs has reported so far.
