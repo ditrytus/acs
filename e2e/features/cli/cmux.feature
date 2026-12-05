@@ -187,3 +187,40 @@ Feature: cmux workspaces and tabs
     And a task "Ready" that can start
     When the human starts the task from the dashboard
     Then the task's session opens in cmux
+
+  Scenario: a tab that cannot be named is still the session of the task
+    Given a cmux that fails to rename a tab
+    And a task "First"
+    When the coordinator starts "First"
+    Then "First" is in in-development
+    And the developer's session is recorded with its tab
+    And the move warns that the tab could not be named
+    And the history of "First" warns that the tab could not be named
+
+  Scenario: a retry after such a start makes no second session
+    Given a cmux that fails to rename a tab
+    And a task "First"
+    And the coordinator started "First"
+    When acs starts the developer's session of "First" again
+    Then cmux holds one tab for the developer of "First"
+
+  Scenario: a later move reaches the tab that has no name
+    Given a cmux that fails to rename a tab
+    And a task "First"
+    And the coordinator started "First"
+    When the coordinator deploys "First"
+    Then cmux holds no tab for the developer of "First"
+
+  Scenario: a start that makes nothing fails and leaves nothing
+    Given a cmux that fails to make a tab
+    And a task "First"
+    When the coordinator starts "First"
+    Then the move is refused
+    And cmux holds no tab for "First"
+
+  Scenario: a tab that cmux made without an answer is found
+    Given a cmux that makes the tab but gives no answer in time
+    And a task "First"
+    When the coordinator starts "First"
+    Then the developer's session is recorded with its tab
+

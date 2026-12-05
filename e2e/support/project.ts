@@ -64,6 +64,7 @@ export interface FakeCmux {
   workspaces: FakeWorkspace[];
   groups: { ref: string; name: string; members: string[] }[];
   failNext?: { command: string; message: string };
+  faults?: Record<string, { message: string; done?: boolean }>;
   relistClosed?: boolean;
 }
 
@@ -141,6 +142,7 @@ export interface TaskShown {
   history?: { sequence: number; type: string; summary: string }[];
   sessions?: {
     agent: string;
+    ref: string;
     state: string;
     session_id: string;
     turn_origin?: string;
@@ -440,6 +442,13 @@ export class Project {
     const line = profile.match(new RegExp(`^ +${status}: +\\{.*\\}$`, 'm'))?.[0];
     if (!line) throw new Error(`the e2e profile has no line for the status ${status}`);
     await this.replaceInProfile(line, line.replace(/\}$/, `, shortcuts: [${names.join(', ')}]}`));
+  }
+
+  // letReviewerSendBack lets the reviewer do the send-back of the delivery
+  // workflow, which only the human does by default.
+  async letReviewerSendBack(): Promise<void> {
+    const line = 'send-back:  {from: review, to: in-development, restrict: human}';
+    await this.replaceInProfile(line, line.replace('restrict: human', 'restrict: [reviewer, human]'));
   }
 
   // validateHandOver makes the hand-over of the delivery workflow validate

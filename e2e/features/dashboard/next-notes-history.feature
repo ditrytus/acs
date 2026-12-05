@@ -91,3 +91,14 @@ Feature: the detail of the new dashboard has a Notes tab and a History tab
     Given the detail of a task "Noted" is open on the new dashboard, on the tab "History"
     When the human reloads the page
     Then the tab "History" is open
+
+  Scenario: the note of a move is in Notes
+    Given a task "Returned" that the reviewer sent back with the note "The test for the empty case is missing"
+    And the detail of "Returned" is open on the new dashboard
+    When the human opens the tab "Notes"
+    Then the tab has an item for the move back to development, with the note "The test for the empty case is missing"
+
+  Scenario: a move with no note is not in Notes
+    Given a task "Moved" that was moved to development with no note
+    And the detail of "Moved" is open on the new dashboard, on the tab "Notes"
+    Then the tab has no item for a move

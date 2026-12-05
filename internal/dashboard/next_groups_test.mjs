@@ -71,6 +71,17 @@ const folded = { folded: ["status:new"] };
 assert.equal(lines("status", "number", folded), ">new 2: -T-10 -T-1 in-development 2: T-11 T-9 done 1: T-2");
 assert.equal(lines("stage", "number", folded), "active 2: T-11 T-9 to do 2: T-10 T-1 done 1: T-2");
 
+// A header counts the shown tasks that need the human, folded or not, so the
+// headers add up to what the view "Needs you" counts inside the same filters.
+const asking = [task(1, { open_question: "Which port?" }), task(2, { open_assumptions: 2 }), task(3), task(4, { type: "bug", open_assumptions: 1 })];
+const needs = (filters = {}, closed = []) =>
+  listItems(asking, columnView(asking, filters, config, now), { group: "type", order: "number", folded: closed })
+    .filter((i) => !i.task)
+    .map((i) => `${i.label}=${i.needs}`)
+    .join(" ");
+assert.equal(needs(), "feature=2 bug=1");
+assert.equal(needs({ type: ["feature"] }, ["type:feature"]), "feature=2");
+
 // What the browser kept, and the default for what it did not.
 const defaults = { group: "none", order: "priority", relationsAs: "tree", folded: [] };
 assert.deepEqual(arrangementOf({}), defaults);

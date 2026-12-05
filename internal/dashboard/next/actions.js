@@ -52,6 +52,7 @@ const drafts = createDrafts(browserStorage);
 let list;
 let tasks = () => [];
 let detail;
+let controls;
 let layer;
 let box = null;
 let menu = null;
@@ -290,7 +291,8 @@ function select(row) {
 
 // step selects the next row that shows after the selected one, or before it
 // when by is negative. A selected row that does not show keeps its place: with
-// no row that way, the nearest one on the other side takes the selection.
+// no row that way, the nearest one on the other side takes the selection. With
+// no row that shows, the selection stays.
 function step(by) {
   const rows = [...list.querySelectorAll("[data-task]")];
   const shows = (row) => row.checkVisibility();
@@ -303,7 +305,7 @@ function step(by) {
   const after = rows.slice(at + 1);
   const before = rows.slice(0, at).reverse();
   const [ahead, behind] = by > 0 ? [after, before] : [before, after];
-  select(ahead.find(shows) ?? (shows(current) ? current : behind.find(shows)));
+  select(ahead.find(shows) ?? (shows(current) ? current : (behind.find(shows) ?? current)));
 }
 
 function act(button, row) {
@@ -391,8 +393,19 @@ function rightClicked(e) {
 
 const isTyping = (el) => el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName);
 
+const ROW_KEYS = new Set(["j", "k", "m", "n", "f", "p"]);
+
 function keyed(e) {
   if (e.isComposing) return;
+  const modified = e.metaKey || e.ctrlKey || e.altKey;
+  // A select of the list that the human closes with no choice keeps the focus,
+  // and the browser says nothing about it. So Escape or a row key there gives
+  // the focus up, and the same press of a row key acts on the list.
+  const left = e.target.tagName === "SELECT" && controls.contains(e.target) && !modified && (e.key === "Escape" || ROW_KEYS.has(e.key));
+  if (left) {
+    e.preventDefault();
+    e.target.blur();
+  }
   if (e.key === "Escape") {
     // The browser closes an open popover itself.
     if (document.querySelector(":popover-open")) return;
@@ -404,7 +417,7 @@ function keyed(e) {
     }
     return;
   }
-  if (isTyping(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
+  if ((isTyping(e.target) && !left) || modified) return;
   if (e.key === "j" || e.key === "k") {
     e.preventDefault();
     step(e.key === "j" ? 1 : -1);
@@ -440,11 +453,13 @@ function keyed(e) {
 // the detail of a task by its id, at the tab that a second argument names.
 // detailOfRows.escape, which Escape calls, closes the detail and says whether
 // one was open. detailOfRows.shown returns the id of the task whose detail is
-// open, or "".
-export function installActions(listElement, shown, detailOfRows) {
+// open, or "". controlsElement holds the controls of the list; a row key
+// pressed on a select there acts on the list.
+export function installActions(listElement, shown, detailOfRows, controlsElement) {
   list = listElement;
   tasks = shown;
   detail = detailOfRows;
+  controls = controlsElement;
   layer = document.body.appendChild(document.createElement("div"));
   document.addEventListener("pointerdown", pressed);
   document.addEventListener("click", clicked);

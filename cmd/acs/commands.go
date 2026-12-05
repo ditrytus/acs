@@ -832,13 +832,13 @@ func runMove(dir string, args []string) error {
 	if t, ok := before.Tasks[m.ID]; ok {
 		from = t.Status
 	}
-	printWakeFailures := collectWakeFailures(p)
+	printSpawnProblems := collectSpawnProblems(p)
 	t, err := p.MoveTask(a, m)
 	if err != nil {
 		return err
 	}
 	fmt.Printf("%s: %s -> %s\n", t.ID, from, t.Status)
-	printWakeFailures()
+	printSpawnProblems()
 	return afterWrite(p, true)
 }
 
@@ -987,7 +987,7 @@ func runAnswer(dir string, args []string) error {
 	if t, ok := before.Tasks[id]; ok {
 		from = t.Status
 	}
-	printWakeFailures := collectWakeFailures(p)
+	printSpawnProblems := collectSpawnProblems(p)
 	t, err := p.AnswerTask(a, board.Answer{ID: id, Text: text, Question: question})
 	if err != nil {
 		return err
@@ -1001,16 +1001,21 @@ func runAnswer(dir string, args []string) error {
 		}
 		fmt.Printf("%s: answer recorded; %s\n", t.ID, p.ReturnDeferredText(after, t))
 	}
-	printWakeFailures()
+	printSpawnProblems()
 	return afterWrite(p, true)
 }
 
-// collectWakeFailures notes each wake of p that fails from now on, and returns
-// the function that prints them, one line for each.
-func collectWakeFailures(p *board.Project) (printAll func()) {
+// collectSpawnProblems notes each wake of p that fails and each session that
+// starts with a warning from now on, and returns the call that prints them.
+func collectSpawnProblems(p *board.Project) (printAll func()) {
 	var failed []board.WakeFailure
+	var warned []board.SpawnWarning
 	p.OnWakeFailed = func(f board.WakeFailure) { failed = append(failed, f) }
+	p.OnSpawnWarning = func(w board.SpawnWarning) { warned = append(warned, w) }
 	return func() {
+		for _, w := range warned {
+			fmt.Printf("%s: warning: %s; the %s's session (%s) started\n", w.Task, w.Warning, w.Agent, w.Ref)
+		}
 		for _, f := range failed {
 			fmt.Printf("%s: wake failed: %s; send the %s's session (%s) a pointer\n", f.Task, f.Error, f.Agent, f.Ref)
 		}
