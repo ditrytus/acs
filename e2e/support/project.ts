@@ -141,6 +141,7 @@ export interface TaskShown {
     agent: string;
     state: string;
     session_id: string;
+    turn_origin?: string;
     background?: { known: boolean; before_turn?: boolean; work?: { kind: string; id?: string; text?: string; schedule?: string }[] };
   }[];
   links?: Record<string, string>;
