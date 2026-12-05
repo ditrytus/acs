@@ -110,11 +110,10 @@ When('the guide is read', async ({ world }) => {
 
 Then('it says that continuous integration runs the whole check', async ({ world }) => {
   expect(world.agentGuide).toContain('CI runs the whole check on every push to a pull request and to `main`');
-  const on = (world.workflow as unknown as { on: Record<string, unknown> }).on;
-  expect(Object.keys(on)).toEqual(expect.arrayContaining(['pull_request', 'push']));
+  expect(Object.keys(world.workflow!.on as object)).toEqual(expect.arrayContaining(['pull_request', 'push']));
 });
 
 Then('it does not require the whole check before a hand-over', async ({ world }) => {
   const sentences = world.agentGuide!.split(/(?<=[.;])\s+|\n/);
-  expect(sentences.filter((s) => /make check|whole check/.test(s) && /hand(s|ed)?[- ](it )?over/.test(s))).toEqual([]);
+  expect(sentences.filter((s) => /make check|whole check/i.test(s) && /hand(s|ed|ing)?[- ]?(\w+ ){0,2}over/i.test(s))).toEqual([]);
 });
