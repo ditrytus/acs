@@ -1,6 +1,7 @@
 package board
 
 import (
+	"cmp"
 	"sort"
 	"time"
 
@@ -112,6 +113,11 @@ type SessionView struct {
 	// empty for a report with no kind and in every other state.
 	Waits string `json:"waits,omitempty" yaml:"waits,omitempty"`
 
+	// TurnOrigin is what gave the session the prompt of its current turn, or
+	// of its last one when the turn ended. It is [harness.OriginUnknown] when
+	// the harness did not say, and for a turn with no recorded prompt.
+	TurnOrigin harness.TurnOrigin `json:"turn_origin" yaml:"turn_origin"`
+
 	// Background is the background work that the last stop of the session
 	// reported.
 	Background SessionBackground `json:"background" yaml:"background"`
@@ -157,6 +163,8 @@ type SessionView struct {
 	promptAgent string
 	promptAcked bool
 	spawnSeq    int
+	// queuedAfterStop is [hookSession.queuedAfterStop].
+	queuedAfterStop bool
 }
 
 // SessionBackground is what the last stop of a session said about its
@@ -418,6 +426,10 @@ type hookSession struct {
 	message    string
 	waits      string // the [SessionWaiting.Waits] of a waiting state
 	background SessionBackground
+	origin     harness.TurnOrigin // the origin of the latest turn, empty if none is known
+	// queuedAfterStop is true when the latest stop was followed by a queued
+	// prompt: that prompt started the turn.
+	queuedAfterStop bool
 
 	// pid and pidStarted are the harness process that the session's
 	// session.started event recorded; both are zero when it recorded none.
@@ -501,6 +513,7 @@ func (f *hookFold) apply(e eventlog.Event) {
 		pid                int
 		pidStarted         time.Time
 		resets, turn       bool
+		origin             harness.TurnOrigin
 		stopped            *SessionStopped
 	)
 	switch e.ShortType() {
@@ -513,6 +526,7 @@ func (f *hookFold) apply(e eventlog.Event) {
 			// A prompt queued after a stop also starts a turn.
 			if hs.state == "stopped" {
 				hs.background.BeforeTurn = hs.background.Known
+				hs.origin, hs.queuedAfterStop = d.Origin, true
 			}
 		}
 		return
@@ -528,7 +542,7 @@ func (f *hookFold) apply(e eventlog.Event) {
 		var d SessionTurnStarted
 		_ = e.DecodeData(&d)
 		id, state, message = d.SessionID, "started", d.Text
-		turn = true
+		turn, origin = true, d.Origin
 	case TypeSessionStopped:
 		var d SessionStopped
 		_ = e.DecodeData(&d)
@@ -561,7 +575,7 @@ func (f *hookFold) apply(e eventlog.Event) {
 	if resets {
 		// The background work of a harness process ends with it.
 		if pid > 0 && hs.pid > 0 && (pid != hs.pid || !pidStarted.Equal(hs.pidStarted)) {
-			hs.background = SessionBackground{}
+			hs.background, hs.origin = SessionBackground{}, ""
 		}
 		hs.turned = false
 		hs.process = sessionProcess(pid, pidStarted)
@@ -569,7 +583,13 @@ func (f *hookFold) apply(e eventlog.Event) {
 	if turn {
 		hs.turned = true
 		hs.background.BeforeTurn = hs.background.Known
+		hs.origin = origin
 	}
+	// A stop right after a stop ends a turn that no prompt hook reported.
+	if stopped != nil && hs.state == "stopped" && !hs.queuedAfterStop {
+		hs.origin = ""
+	}
+	hs.queuedAfterStop = false
 	if e.ShortType() == TypeSessionEnded {
 		hs.background = SessionBackground{}
 	}
@@ -872,6 +892,8 @@ func sessionViewsOf(events []eventlog.Event) []SessionView {
 			v := SessionView{Agent: agent, SessionID: hs.id, Started: hs.started, Process: hs.process}
 			v.State, v.StateSince, v.Message, v.Waits = hs.state, hs.stateSince, hs.message, hs.waits
 			v.Background = hs.background
+			v.TurnOrigin = cmp.Or(hs.origin, harness.OriginUnknown)
+			v.queuedAfterStop = hs.queuedAfterStop
 			// An empty list reads the same as a nil one in every output.
 			if len(v.Background.Work) == 0 {
 				v.Background.Work = nil
@@ -892,7 +914,7 @@ func sessionViewsOf(events []eventlog.Event) []SessionView {
 			if claimed[sp] {
 				continue
 			}
-			v := SessionView{Agent: agent, State: "spawned", StateSince: sp.spawnedAt}
+			v := SessionView{Agent: agent, State: "spawned", StateSince: sp.spawnedAt, TurnOrigin: harness.OriginUnknown}
 			applySpawn(&v, sp, agent)
 			all = append(all, ordered{v, sp.spawnedAt})
 		}

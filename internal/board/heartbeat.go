@@ -7,6 +7,8 @@ import (
 	"slices"
 	"syscall"
 	"time"
+
+	"github.com/ditrytus/acs/internal/harness"
 )
 
 // RecordToolUse writes the heartbeat of a's session: the time of now, and
@@ -103,6 +105,14 @@ func (p *Project) Waits(t *Task) bool {
 	return t.WaitingSession == "" || !p.heartbeat(t.WaitingSession).LastActivity.After(t.WaitingSince)
 }
 
+// startUnprompted sets the origin of a turn that a tool call shows after a
+// stop: unknown, unless a prompt queued after that stop started it.
+func (v *SessionView) startUnprompted() {
+	if !v.queuedAfterStop {
+		v.TurnOrigin = harness.OriginUnknown
+	}
+}
+
 // applyHeartbeats sets [SessionView.LastActivity], [SessionView.LastTool],
 // [SessionView.InTool] and [SessionView.InToolSince] of each of views from its
 // session's heartbeat file. A tool use newer than the view's own state means
@@ -131,6 +141,9 @@ func (p *Project) applyHeartbeats(views []SessionView) {
 		if !rec.LastActivity.IsZero() {
 			v.LastActivity, v.LastTool = rec.LastActivity, rec.LastTool
 			if v.State != "closed" && rec.LastActivity.After(v.StateSince) {
+				if v.State == "stopped" {
+					v.startUnprompted()
+				}
 				v.State, v.StateSince, v.Message = "started", rec.LastActivity, ""
 				v.Waits = ""
 			}
@@ -142,6 +155,7 @@ func (p *Project) applyHeartbeats(views []SessionView) {
 		longest := slices.MinFunc(calls, func(x, y RunningCall) int { return x.Since.Compare(y.Since) })
 		if v.State == "stopped" {
 			v.State, v.StateSince, v.Message = "started", longest.Since, ""
+			v.startUnprompted()
 		}
 		if v.State == "started" {
 			v.InTool, v.InToolSince = longest.Tool, longest.Since

@@ -476,6 +476,33 @@ does not say this; it is observed in versions 2.1.304 to 2.1.319. So
 not say whether the session received it: a prompt that the human takes back
 from the queue is recorded too.
 
+### The origin of a turn
+
+Both events carry `origin`: what gave the session the prompt.
+
+| `origin` | What it says |
+|---|---|
+| `human` | A human or another session gave the prompt. |
+| `background` | The harness made the prompt because the session's own background work reported back. |
+| `unknown` | The harness adapter cannot say. An event with no `origin` field, as an earlier version of acs wrote it, says the same. |
+
+The Claude Code adapter gives `background` or `unknown`, from the first
+bytes of the prompt. `background` is a task notification (a background
+command or a monitor) or the hand-back of a background subagent. Every
+other prompt is `unknown`: a typed prompt and a scheduled one look the
+same. Claude Code does not document these marks; they were measured in
+version 2.1.336. A mark that changes in a later version gives `unknown`.
+The `origin` adds no text of the prompt to the log.
+
+A session keeps the origin of its current turn, and after the turn ends of
+that turn, as `turn_origin` in `acs show -o json` and in the API:
+
+- A prompt queued during a turn does not change it.
+- A prompt queued after a stop starts a turn, so it sets it.
+- A turn that shows only by a tool call or by its stop, with no recorded
+  prompt, makes it `unknown`.
+- A `session-start` of a different harness process makes it `unknown`.
+
 ### Refused commands
 
 `acs hook tool-start` reads the text of a shell command before the session
@@ -573,9 +600,8 @@ If your `~/.claude/settings.json` calls a dispatcher, `StopFailure`
 needs its own entry under `hooks` there, as
 [`PermissionRequest`](#sessions-waiting-for-input) does.
 
-Some turns start with no prompt: a background task's notification, a
-message from another session, the continuation after a compaction. They
-record no `session.turn-started`. A `tool-use` hook, run after each tool
+Some turns start with no prompt hook, for example the continuation after a
+compaction. They record no `session.turn-started`. A `tool-use` hook, run after each tool
 call, covers them. It records no event, because a session makes
 hundreds of tool calls. It writes `last_activity` (the time) and
 `last_tool` (the tool's name) into the session's file under
