@@ -13,7 +13,9 @@ pull request cancels the run that it replaces.
 |---|---|---|---|
 | `fast` | Linux | build, format (fails if a file changes), vet, lint, the unit tests, and the unit tests again as inside Claude Code | yes |
 | `e2e` | Linux | the end-to-end suite; on a failure, the report and the traces are the artifact `e2e-report` | yes |
-| `macos` | macOS | the unit tests and the end-to-end suite | no |
+| `macos` | macOS | the unit tests | no |
+
+The end-to-end suite runs only in the job `e2e`, on Linux.
 
 A merge is to require `fast` and `e2e`, and the protection of `main` is to
 name them. The workflow does not set this protection: the owner sets it in the

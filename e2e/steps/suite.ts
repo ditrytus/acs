@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process';
-import { readdir, readFile, writeFile } from 'node:fs/promises';
+import { readFile, readdir, symlink, writeFile } from 'node:fs/promises';
+import { cpus } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { CucumberExpression, ParameterTypeRegistry } from '@cucumber/cucumber-expressions';
@@ -22,19 +23,27 @@ const newDashboardFeatures = [
 // The call by which a step opens the old page.
 const opensOldPage = /\bdashboard\s*\.\s*open\(/g;
 
-// listRun returns "file › scenario" for each test that the suite runs.
-async function listRun(): Promise<string[]> {
+// listReport returns the JSON report of the list of the suite, made in an
+// environment with env. It runs no scenario.
+async function listReport(env: NodeJS.ProcessEnv) {
   const playwright = join(e2eDir, 'node_modules', '.bin', 'playwright');
   const { stdout } = await execFileAsync(playwright, ['test', '--list', '--reporter=json'], {
     cwd: e2eDir,
+    env,
     maxBuffer: 64 * 1024 * 1024,
   });
-  interface Suite {
-    title: string;
-    file: string;
-    specs?: { title: string }[];
-    suites?: Suite[];
-  }
+  return JSON.parse(stdout) as { config: { workers: number }; suites: Suite[] };
+}
+
+interface Suite {
+  title: string;
+  file: string;
+  specs?: { title: string }[];
+  suites?: Suite[];
+}
+
+// listRun returns "file › scenario" for each test that the suite runs.
+async function listRun(): Promise<string[]> {
   const found: string[] = [];
   const walk = (suite: Suite, file: string) => {
     for (const spec of suite.specs ?? []) {
@@ -44,7 +53,7 @@ async function listRun(): Promise<string[]> {
     }
     for (const child of suite.suites ?? []) walk(child, file);
   };
-  const report: { suites: Suite[] } = JSON.parse(stdout);
+  const report = await listReport(process.env);
   for (const suite of report.suites) walk(suite, suite.file.replace(/\.spec\.js$/, ''));
   return found;
 }
@@ -147,7 +156,10 @@ Then('the cleanup fails and names that folder', async ({ world }) => {
 Given('a path on which git is only in a folder with a cmux', async ({ world }) => {
   const folder = await world.project.makeDirectory('acs-path-');
   for (const name of ['cmux', 'git']) await writeRecorder(folder, name);
-  world.noted.set('suite path', `${folder}:/bin`);
+  // A system folder such as /bin can hold git, so sh gets a folder of its own.
+  const shell = await world.project.makeDirectory('acs-path-sh-');
+  await symlink('/bin/sh', join(shell, 'sh'));
+  world.noted.set('suite path', `${folder}:${shell}`);
 });
 
 When('a fixture takes its path from it', async ({ world }) => {
@@ -194,4 +206,17 @@ Then('an import of a library is accepted', async ({ world }) => {
 Then('a mention of that source in code or in a comment is refused', async ({ world }) => {
   expect(world.noted.get('guard code')).not.toBe('0');
   for (const name of mentions.keys()) expect(world.noted.get('guard output')).toContain(`${name}:4:`);
+});
+
+Given('the suite runs where continuous integration says so', async ({ world }) => {
+  world.noted.set('suite CI', 'true');
+});
+
+When('the suite starts', async ({ world }) => {
+  const report = await listReport({ ...process.env, CI: world.noted.get('suite CI') });
+  world.noted.set('suite workers', String(report.config.workers));
+});
+
+Then('it uses as many workers as the machine has cores', async ({ world }) => {
+  expect(world.noted.get('suite workers')).toBe(String(cpus().length));
 });
