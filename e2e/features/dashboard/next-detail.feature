@@ -261,3 +261,27 @@ Feature: the new dashboard opens a task's detail beside the list
     And the new dashboard is open
     When the human opens the detail of "First"
     Then the id of "Second" in the body is a link to "Second"
+
+  Scenario: a table row with more cells than its header loses no text
+    Given a task "First" whose body has a table row with one cell more than the header
+    And the new dashboard is open
+    When the human opens the detail of "First"
+    Then the body shows the text of that cell
+
+  Scenario: a command with a bar in a table cell reads whole
+    Given a task "First" whose body has a table cell with a command that has a bar in it
+    And the new dashboard is open
+    When the human opens the detail of "First"
+    Then the body shows the whole command
+
+  Scenario: a well-formed table keeps its columns
+    Given a task "First" whose body has a table of two columns and two rows
+    And the new dashboard is open
+    When the human opens the detail of "First"
+    Then the body shows a table with two columns and two rows
+
+  Scenario: a command with a bar reads whole in a padded table row
+    Given a task "First" whose body has a table row with a padded first cell and a command that has a bar
+    And the new dashboard is open
+    When the human opens the detail of "First"
+    Then the body shows the whole command

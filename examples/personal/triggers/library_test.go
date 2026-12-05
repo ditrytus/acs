@@ -8,7 +8,7 @@ import (
 )
 
 func TestProbesErrorWhenTheirLibraryIsMissing(t *testing.T) {
-	for _, name := range []string{"github-pr-merged.sh", "github-review-submitted.sh"} {
+	for _, name := range []string{"github-pr-merged.sh", "github-review-submitted.sh", "github-merge-behind.sh"} {
 		data, err := os.ReadFile(name)
 		if err != nil {
 			t.Fatal(err)

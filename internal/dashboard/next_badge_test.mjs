@@ -26,12 +26,12 @@ function browser() {
   show([quiet, asked, offered], "demo", now);
   show([quiet, asked, offered], "demo", now + 1000);
   assert.deepEqual(calls, [["set", 2]]);
-  assert.equal(document.title, "(2) demo");
+  assert.equal(document.title, "(2) demo dashboard");
 
   // With no need left, the badge is cleared, not set to 0.
   show([quiet], "demo", now);
   assert.deepEqual(calls, [["set", 2], ["clear"]]);
-  assert.equal(document.title, "demo");
+  assert.equal(document.title, "demo dashboard");
 }
 
 // The first count of zero clears a badge that an earlier window left.
@@ -64,7 +64,7 @@ function browser() {
     const show = createBadge({ navigator, document });
     show([asked], "demo", now);
     show([quiet], "demo", now);
-    assert.equal(document.title, "demo");
+    assert.equal(document.title, "demo dashboard");
   }
   await new Promise((resolve) => setTimeout(resolve, 10));
   assert.deepEqual(unhandled, []);

@@ -30,6 +30,7 @@
       "state": "stopped",
       "state_since": "2026-01-02T09:30:00Z",
       "message": "implemented the tokenizer",
+      "turn_origin": "unknown",
       "background": {
         "known": false
       }

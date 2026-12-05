@@ -1,6 +1,7 @@
 package board
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"os"
@@ -550,7 +551,7 @@ func hookEvent(kind harness.HookKind, data harness.HookData) (string, any, error
 	case harness.HookSessionStart:
 		return TypeSessionStarted, SessionStarted{SessionID: data.SessionID, Cwd: data.Cwd, Version: version.Version}, nil
 	case harness.HookTurnStart:
-		return TypeSessionTurnStarted, SessionTurnStarted{SessionID: data.SessionID, Cwd: data.Cwd, Text: data.Prompt, TurnID: data.TurnID}, nil
+		return TypeSessionTurnStarted, SessionTurnStarted{SessionID: data.SessionID, Cwd: data.Cwd, Text: data.Prompt, TurnID: data.TurnID, Origin: cmp.Or(data.Origin, harness.OriginUnknown)}, nil
 	case harness.HookStop, harness.HookStopFailure:
 		stopped := SessionStopped{
 			SessionID:   data.SessionID,

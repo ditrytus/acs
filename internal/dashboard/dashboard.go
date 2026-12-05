@@ -26,6 +26,9 @@ type Server struct {
 	http     *http.Server
 	hub      *hub
 
+	// signOfLife is [signOfLifeInterval]; a test makes it shorter.
+	signOfLife time.Duration
+
 	// writes holds the writes from the page that run now; a restart waits for
 	// them.
 	writes inFlight
@@ -94,6 +97,8 @@ func newServer(p *board.Project, ln net.Listener) (*Server, error) {
 		hub:      h,
 		started:  time.Now(),
 		open:     openWithSystem,
+
+		signOfLife: signOfLifeInterval,
 
 		terminalWait: defaultTerminalWait,
 		writes:       inFlight{grace: restartGrace},

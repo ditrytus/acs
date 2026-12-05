@@ -107,6 +107,13 @@ function State({ freshness, restartWaits, now }) {
   return html`No answer for <span class="age">${formatAge(now - freshness.answered)}</span>`;
 }
 
+// The project's emoji and name in the header. A long name is cut, so its
+// tooltip has all of it.
+function ProjectName({ name, emoji }) {
+  if (!name) return null;
+  return html`${emoji ? html`<span key="emo" class="emo">${emoji}</span>` : null}<span key="nm" class="nm" title=${name}>${name}</span>`;
+}
+
 // While the board does not answer, the banner says so, with the time of the last
 // read that worked.
 function Banner({ freshness }) {
@@ -119,11 +126,12 @@ function Banner({ freshness }) {
 }
 
 const live = document.getElementById("live-status");
+const projectBox = document.getElementById("project");
 const banner = document.getElementById("banner");
 const freshness = createFreshness(Date.now());
 const list = document.getElementById("list");
 const roles = createRoles({ element: document.getElementById("roles"), fetch: (path, options) => fetch(path, options) });
-// The list and its pill: the pointer on either holds the list.
+// The list and the strip of its pill: the pointer on either holds the list.
 const listBox = document.getElementById("listbox");
 const pill = document.getElementById("held");
 const words = pill.querySelector(".words");
@@ -148,6 +156,8 @@ const column = createColumn({
   count: document.getElementById("count"),
   taskTypes: roles.taskTypes,
   onChange: apply,
+  // The text of a search box changes no row, so what the list holds stays held.
+  onText: () => draw(),
   // The list that was drawn without the order of the statuses is not kept.
   onRead: () => {
     const first = !ordered;
@@ -225,6 +235,7 @@ function draw(tasks = shown) {
   live.classList.toggle("restart-waits", restartWaits.length > 0);
   render(html`<${State} freshness=${freshness} restartWaits=${restartWaits} now=${now} />`, live);
   render(html`<${Banner} freshness=${freshness} />`, banner);
+  render(html`<${ProjectName} name=${roles.name()} emoji=${roles.emoji()} />`, projectBox);
   roles.show(now, lost);
   render(html`<${TaskList} items=${items} now=${now} lost=${lost} fold=${arrangement.fold} />`, list);
   highlight();
@@ -247,7 +258,15 @@ const load = createLoader({
   },
 });
 
-setInterval(() => draw(), TICK);
+// A silent stream can be a connection that is dead with no error, which gives
+// no frame again, so the page opens a new one.
+setInterval(() => {
+  if (freshness.listen(Date.now())) {
+    stream.close();
+    connect();
+  }
+  draw();
+}, TICK);
 
 // A read that is waiting for its next try.
 let retry;
@@ -301,10 +320,20 @@ function heardProject() {
   heard();
 }
 
+// A sign of life says nothing of a change. After a silence or a break it does
+// say that the stream is back, and the board can have changed in between.
+function alive() {
+  const silent = !freshness.streaming;
+  freshness.heard(Date.now());
+  if (silent) reload();
+}
+
+let stream;
+
 // connect opens the stream. The browser connects it again by itself after a
 // network error, but not after an answer that is no stream.
 function connect() {
-  const stream = new EventSource("/api/stream");
+  stream = new EventSource("/api/stream");
   stream.onopen = heardProject;
   stream.onerror = () => {
     freshness.broke(Date.now());
@@ -314,6 +343,7 @@ function connect() {
   stream.onmessage = heard;
   stream.addEventListener("project", heardProject);
   stream.addEventListener("refresh", heard);
+  stream.addEventListener("alive", alive);
 }
 
 connect();

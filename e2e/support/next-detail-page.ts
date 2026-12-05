@@ -26,6 +26,12 @@ export class NextDetailPage {
     await expect(this.detail).not.toContainText(/permission|waits in|waits for you/);
   }
 
+  async expectNoSessionClaim(taskId: string): Promise<void> {
+    await this.expectTask(taskId);
+    await expect(this.detail.locator('.d-owner')).toContainText('not known');
+    await expect(this.detail).not.toContainText(/no session/i);
+  }
+
   async expectWait(): Promise<void> {
     await expect(this.detail.locator('.d-owner .mk.waiting')).toBeVisible();
   }
@@ -316,6 +322,14 @@ export class NextDetailPage {
 
   async expectBodyTable(header: string[], rows: number): Promise<void> {
     await this.expectTable(this.detail.locator('.d-rest'), header, rows);
+  }
+
+  async expectBodyRow(cells: string[]): Promise<void> {
+    await expect(this.detail.locator('.d-rest table tbody tr td')).toHaveText(cells);
+  }
+
+  async expectBodyCode(code: string): Promise<void> {
+    await expect(this.detail.locator('.d-rest table tbody td code')).toHaveText(code);
   }
 
   async expectNoteTable(header: string[], rows: number): Promise<void> {
