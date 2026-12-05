@@ -14,6 +14,6 @@ setpgrp(0, 0);
 open my $ready, '>', $ARGV[0] or die "$ARGV[0]: $!";
 print $ready $$;
 close $ready;
-select(undef, undef, undef, 0.05) while `ps -o stat= -p $helper` !~ /^\s*Z/;
+select(undef, undef, undef, 0.2) while `ps -o stat= -p $helper` !~ /^\s*Z/;
 sleep $ARGV[1];
 waitpid $helper, 0;
