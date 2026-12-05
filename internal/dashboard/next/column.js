@@ -120,8 +120,8 @@ function Block({ block, folded, fold, change, text, setText, afterOnly, over, fo
 const RETRY = 2000;
 
 // createColumn draws the column into column and the count of the rows shown
-// into count; button and the key "[" hide and show the column, and the key "\"
-// goes to the search box over the blocks, in a column that it shows. onChange, onText
+// into count. button and the key "[" hide and show the column. The key "\"
+// focuses the search box over the blocks, and first shows a hidden column. onChange, onText
 // and onRead ask for a new drawing of the page, which calls show: onChange
 // after a change that the human makes to what the list shows, onText after a
 // change of the text of a search box, onRead after the column read the

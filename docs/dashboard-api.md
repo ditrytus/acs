@@ -136,16 +136,18 @@ A block lists every value that can exist, also a value that no task has at this 
 - `all`, in the header of a block with a filter, ticks every value of the block. `show everything` shows at the top of the column when a block has a filter, and does this for every block.
 - A click on the header of a block folds or opens it. Type and Workflow start folded. A folded block with a filter shows `filtered`.
 - The button in the header, or the key `[` typed outside a field without Ctrl, Cmd or Alt, hides and shows the column.
-- The key `\`, typed in the same way, goes to the search box over the blocks. It shows the column when it is hidden.
+- The key `\`, typed in the same way, puts the cursor in the search box under `Filters`, described below. It shows the column when it is hidden.
 
-A search box under `Filters` finds blocks and values. It does not change the filters or the list of tasks.
+A search box under `Filters`, over all blocks, finds blocks and values. It does not change the ticked values or the list of tasks.
 
-- A block whose name holds the text, in any case, shows as it is without the text, with the match marked in its name.
-- Else, a block with a value whose name holds the text shows open, also when it was folded, and keeps only those values, with the match marked. Its line `N more in <block>` shows the whole block. As long as the box has a text, such a block has no box of its own and its header does not fold it. After `only`, a ticked value that the text does not match stays under `also ticked`.
+- A block whose name holds the text you type, in any case, looks the same as with an empty box, folded or open. The match is marked in its name.
+- A block whose name does not hold the text, but which has a value whose name holds it, shows open, also when it was folded. It keeps only those values, with the match marked. After `only`, a ticked value that the text does not match stays under `also ticked`.
+- The line `N more in <block>` under such a block shows all its values. While the search box under `Filters` has a text, such a block has no search box of its own, and a click on its header does not fold it.
 - The other blocks do not show. With no block to show, the column says `no block and no option has “<text>”`.
-- A cleared box leaves each block folded or open as before.
-- `Esc`, `×` and what empties the box of a block act on this box in the same way, except a fold.
-- The box of a block keeps its text while the search over the blocks does not show that box.
+- When you clear the box, each block is folded or open as before.
+- `Esc` clears the text, and a second `Esc` leaves the box. The `×` also clears the text. While you type in the box, no key of the page acts.
+- Nothing keeps the text, and a saved view does not hold it. A reload, another view and `Reset` empty the box. A fold of a block does not.
+- The search box of a single block, described next, keeps its text while the search under `Filters` hides that box. The text is there when the box comes back.
 
 An open block that lists more than 8 values has a search box under its header. The box finds values. It does not change the filters or the list of tasks.
 
