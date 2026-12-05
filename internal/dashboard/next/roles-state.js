@@ -7,12 +7,12 @@ import { MARKS, OVER, sessionLine } from "./row.js";
 const SHOWN = 4;
 
 // The kinds of a role, the most urgent first.
-const URGENCY = ["waiting", "gone", "unknown", "working", "spawned", "idle", "none"];
+const URGENCY = ["waiting", "gone", "unknown", "working", "quiet", "spawned", "idle", "none"];
 
 // said returns what hover says about the state of a session, a result of
 // sessionLine, and its age.
-function said({ kind, tool, before, after, age }) {
-  if (tool) return `${tool} · ${age}`;
+function said({ kind, tool, more = "", before, after, age }) {
+  if (tool) return `${tool}${more} · ${age}`;
   return `${before || `${MARKS[kind].title} · `}${age}${after}`;
 }
 
@@ -23,7 +23,8 @@ function roleOf(agent, session, now, lost) {
   return {
     agent,
     kind,
-    title: `${live?.name || agent}\n${line ? said(line) : lost ? MARKS.unknown.title : "no session"}`,
+    title: [live?.name || agent, line ? said(line) : lost ? MARKS.unknown.title : "no session", line?.title].filter(Boolean).join("\n"),
+    label: line?.label,
     canFocus: Boolean(live?.can_focus && live.ref),
   };
 }

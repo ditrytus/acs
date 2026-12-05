@@ -1,5 +1,7 @@
 // What a row says about its task. Nothing here touches the page.
 
+import { nextRun } from "./cron.js";
+
 // A session in a turn that runs no tool reads as working only while its last
 // sign of life is younger than this.
 const WORKING_WITHIN = 90e3;
@@ -12,6 +14,7 @@ export const OVER = new Set(["closed", "ended"]);
 // time take the place of those words and that age; the tooltip stays.
 export const MARKS = {
   working: { title: "working now", after: " ago" },
+  quiet: { title: "background work" },
   unknown: { title: "not known", before: "no sign for " },
   waiting: { title: "waits in its window", before: "waits for you · " },
   gone: { title: "process gone", before: "process gone · " },
@@ -36,13 +39,42 @@ export function formatAge(ms) {
 const lastSign = (s) =>
   Math.max(...[s.last_activity, s.in_tool_since, s.state_since, s.started].map((time) => Date.parse(time) || 0));
 
+// What a session can leave behind when its turn ends, by the kind of the work:
+// the words of its line and its mark. The line says the first of this list that
+// the session has.
+const LEFT = [
+  ["command", { words: "waits for a command", mark: "quiet" }],
+  ["monitor", { words: "watches", mark: "quiet" }],
+  ["subagent", { words: "a subagent works", mark: "working" }],
+  ["other", { words: "background work runs", mark: "quiet" }],
+  ["scheduled", { words: "wakes itself", mark: "idle" }],
+];
+
+const rank = ({ kind }) => {
+  const at = LEFT.findIndex(([known]) => known === kind);
+  return at < 0 ? LEFT.findIndex(([known]) => known === "other") : at;
+};
+
+// leftBy returns what a session whose turn ended left behind, in the order of
+// [LEFT], and whether the harness told it. A report from before a turn that
+// came after it tells nothing. A subagent that uses a tool now is there,
+// whatever the report says.
+function leftBy({ background, subagent }) {
+  const told = Boolean(background?.known && !background.before_turn);
+  const work = told ? [...(background.work || [])] : [];
+  if (subagent?.in_tool && !work.some((w) => w.kind === "subagent")) work.push({ kind: "subagent" });
+  return { told, work: work.sort((a, b) => rank(a) - rank(b)) };
+}
+
 // sessionKind returns the kind of a session that is not over, at the time now:
-// a key of [MARKS].
+// "working", "unknown", "waiting", "gone", "spawned", "idle", or "background"
+// for one whose turn ended with work that runs or is scheduled.
 export function sessionKind(s, now) {
   if (s.process_gone) return "gone";
   if (s.state === "waiting") return "waiting";
   if (s.state === "started") return s.in_tool || now - lastSign(s) < WORKING_WITHIN ? "working" : "unknown";
-  return s.state === "spawned" ? "spawned" : "idle";
+  if (s.state === "spawned") return "spawned";
+  return leftBy(s).work.length ? "background" : "idle";
 }
 
 const liveSessions = (task) => (task.sessions || []).filter((s) => !OVER.has(s.state));
@@ -61,10 +93,36 @@ function sessionOf(task, now, lost) {
   return sessionLine(best, now, lost);
 }
 
+// backgroundLine returns the line of a session whose turn ended and left work.
+// The age counts from the end of the turn. The tooltip lists each piece of
+// work.
+function backgroundLine(session, now) {
+  const { work } = leftBy(session);
+  const [first] = work;
+  const { words, mark } = LEFT[rank(first)][1];
+  const more = work.length > 1 ? ` +${work.length - 1}` : "";
+  const title = work.map(({ kind, text }) => (text ? `${kind}: ${text}` : kind)).join("\n");
+  const line = { agent: session.agent, kind: mark, tool: "", before: `${words}${more} · `, after: "", title, words };
+  const ended = Date.parse(session.state_since);
+  const age = formatAge(now - ended);
+  const { in_tool: tool, in_tool_since: since } = session.subagent || {};
+  if (first.kind === "subagent" && tool) {
+    return { ...line, tool: `subagent: ${tool}`, more, before: "", words: "", age: formatAge(now - Date.parse(since)) };
+  }
+  if (first.kind !== "scheduled") return { ...line, age };
+  line.label = words;
+  const times = work.map((w) => nextRun(w.schedule, ended)).filter((time) => time !== null);
+  if (!times.length) return { ...line, age };
+  return { ...line, before: `${words}${more} · next in `, age: formatAge(Math.min(...times) - now) };
+}
+
 // sessionLine returns what a line about session shows at the time now: its
-// agent, its kind, and the tool or the words around its age. The kind of a
-// session that is over is its state. lost says that the board does not answer:
-// the page then claims nothing about a session.
+// agent, the kind of its mark (a key of [MARKS]), and the tool or the words
+// around its age. The kind of a session that is over is its state. A line can
+// also have title, the tooltip of the line, label, the tooltip of the mark when
+// that of its kind does not fit, more, which follows the tool, and words, the
+// start of before that can be cut where the line has no room. lost says that the
+// board does not answer: the page then claims nothing about a session.
 export function sessionLine(session, now, lost) {
   if (lost) {
     const age = formatAge(now - lastSign(session));
@@ -75,12 +133,16 @@ export function sessionLine(session, now, lost) {
     return { agent: session.agent, kind: session.state, tool: "", before: `${session.state} · `, after: " ago", age };
   }
   const kind = sessionKind(session, now);
+  if (kind === "background") return backgroundLine(session, now);
   // GET /api/tasks gives in_tool only while the tool runs. A session whose
   // process is gone, or that waits, says that instead.
   const tool = (kind === "working" && session.in_tool) || "";
   const { before = "", after = "" } = tool ? {} : MARKS[kind];
   const since = tool ? Date.parse(session.in_tool_since) : lastSign(session);
-  return { agent: session.agent, kind, tool, before, after, age: formatAge(now - since) };
+  const line = { agent: session.agent, kind, tool, before, after, age: formatAge(now - since) };
+  if (kind === "idle" && !leftBy(session).told) return { ...line, before: "turn ended ", label: "turn ended" };
+  const own = session.state === "started" && session.turn_origin === "background" && (kind === "working" || kind === "unknown");
+  return own ? { ...line, title: "started by its own background work" } : line;
 }
 
 // A line that only draws: the fence of a code block, or a rule.

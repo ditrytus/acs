@@ -54,5 +54,5 @@ const roles = (...kinds) => kinds.map((kind, i) => ({ agent: `r${i}`, kind }));
 let folded = foldRoles(roles("idle", "idle", "idle", "idle"));
 assert.deepEqual([folded.shown.length, folded.hidden.length, folded.urgent], [4, 0, null]);
 const urgent = (...kinds) => foldRoles(roles("waiting", "idle", "idle", "idle", ...kinds)).urgent;
-const order = ["waiting", "gone", "unknown", "working", "spawned", "idle", "none"];
+const order = ["waiting", "gone", "unknown", "working", "quiet", "spawned", "idle", "none"];
 order.forEach((kind, i) => assert.equal(urgent(...order.slice(i).reverse()), kind));

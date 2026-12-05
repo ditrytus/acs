@@ -2,6 +2,7 @@
 // session a row shows, what its mark claims, and what the row and the line of
 // one session say. See TestNextRow, which shells out to it.
 import assert from "node:assert/strict";
+import { nextRun } from "./next/cron.js";
 import { formatAge, rowView, sessionLine } from "./next/row.js";
 
 const now = Date.parse("2026-01-01T12:00:00Z");
@@ -14,7 +15,7 @@ const shown = (sessions, more) => {
 };
 
 // The session of the status's owner, else the one with the youngest sign.
-assert.equal(shown([session("reviewer", "started", 1), session("developer", "stopped", 600)]), "developer idle idle · ended 10m ago");
+assert.equal(shown([session("reviewer", "started", 1), session("developer", "stopped", 600)]), "developer idle turn ended 10m ago");
 assert.equal(shown([session("reviewer", "started", 30), session("deployer", "started", 5)]), "deployer working 5s ago");
 assert.equal(shown([session("developer", "started", 700), session("developer", "started", 20)]), "developer working 20s ago");
 
@@ -87,3 +88,74 @@ for (const s of [session("developer", "started", 4, { in_tool: "Bash", in_tool_s
   assert.deepEqual(sessionLine(s, now, true), { agent: "developer", kind: "unknown", tool: "", before: "not known · last ", after: "", age: "4s" });
 }
 assert.equal(rowView({ owner: "developer", sessions: [session("developer", "waiting", 4)] }, now, true).session.kind, "unknown");
+
+// A session whose turn ended says what it left behind. The age counts from the
+// end of the turn, and the tooltip lists each piece of work.
+const left = (work, more) => session("developer", "stopped", 300, { background: { known: true, work }, last_activity: ago(500), ...more });
+const lineOf = (s) => {
+  const { kind, tool, more = "", before, after, age, title = "" } = sessionLine(s, now);
+  return [kind, tool ? `${tool}${more} · ${age}` : `${before}${age}${after}`, title];
+};
+const command = { kind: "command", id: "c", text: "make check" };
+const monitor = { kind: "monitor", id: "m", text: "tail log" };
+const agent = { kind: "subagent", id: "a" };
+const other = { kind: "other", id: "o" };
+assert.deepEqual(lineOf(left([command])), ["quiet", "waits for a command · 5m", "command: make check"]);
+assert.deepEqual(lineOf(left([monitor])), ["quiet", "watches · 5m", "monitor: tail log"]);
+assert.deepEqual(lineOf(left([agent])), ["working", "a subagent works · 5m", "subagent"]);
+assert.deepEqual(lineOf(left([other])), ["quiet", "background work runs · 5m", "other"]);
+assert.deepEqual(lineOf(left([agent, monitor, command])), ["quiet", "waits for a command +2 · 5m", "command: make check\nmonitor: tail log\nsubagent"]);
+assert.deepEqual(lineOf(left([])), ["idle", "idle · ended 5m ago", ""]);
+
+// A subagent that uses a tool now is named with it, also when the report of the
+// stop does not have it.
+const using = { subagent: { in_tool: "Bash", in_tool_since: ago(12) } };
+assert.deepEqual(lineOf(left([agent], using)), ["working", "subagent: Bash · 12s", "subagent"]);
+assert.deepEqual(lineOf(left([agent, other], using)), ["working", "subagent: Bash +1 · 12s", "subagent\nother"]);
+assert.deepEqual(lineOf(session("developer", "stopped", 300, using)), ["working", "subagent: Bash · 12s", "subagent"]);
+assert.deepEqual(lineOf(left([command], using)).slice(0, 2), ["quiet", "waits for a command +1 · 5m"]);
+
+// A scheduled prompt says when it comes next, from the end of the turn, and
+// only the age of the turn for a rule that the page cannot read. Rules are in
+// local time.
+const rule = (time) => `${time.getMinutes()} ${time.getHours()} ${time.getDate()} ${time.getMonth() + 1} *`;
+const scheduled = (...schedules) => left(schedules.map((schedule) => ({ kind: "scheduled", text: "look", schedule })));
+const inMinutes = (minutes) => rule(new Date(now + minutes * 60e3));
+assert.deepEqual(lineOf(scheduled(inMinutes(12))), ["idle", "wakes itself · next in 12m", "scheduled: look"]);
+assert.deepEqual(lineOf(scheduled(inMinutes(40), inMinutes(7))).slice(0, 2), ["idle", "wakes itself +1 · next in 7m"]);
+assert.equal(lineOf(scheduled(inMinutes(-1)))[1], "wakes itself · next in 0s");
+for (const unread of [undefined, "", "every hour", "61 * * * *", "0 0 31 2 *"]) {
+  assert.equal(lineOf(scheduled(unread))[1], "wakes itself · 5m", String(unread));
+}
+
+// A report that the harness did not give, or from before a later turn, tells
+// nothing.
+for (const background of [undefined, { known: false }, { known: true, before_turn: true, work: [command] }]) {
+  assert.deepEqual(lineOf(session("developer", "stopped", 300, { background })), ["idle", "turn ended 5m ago", ""]);
+}
+
+// A turn that background work started reads as any turn, and its tooltip says
+// what started it.
+const own = { turn_origin: "background", background: { known: true, before_turn: true, work: [command] } };
+assert.deepEqual(lineOf(session("developer", "started", 5, own)), ["working", "5s ago", "started by its own background work"]);
+assert.deepEqual(lineOf(session("developer", "started", 5, { turn_origin: "human" })), ["working", "5s ago", ""]);
+assert.deepEqual(lineOf(session("developer", "waiting", 5, own)), ["waiting", "waits for you · 5s", ""]);
+
+// The rules of a scheduled prompt: ranges, lists, steps and the day of the week.
+const from = new Date(2026, 0, 1, 12, 2).getTime();
+const next = (schedule) => nextRun(schedule, from);
+assert.equal(next("*/15 * * * *"), new Date(2026, 0, 1, 12, 15).getTime());
+assert.equal(next("0,30 9-17 * * *"), new Date(2026, 0, 1, 12, 30).getTime());
+assert.equal(next("0 9 * * 1-5"), new Date(2026, 0, 2, 9, 0).getTime());
+assert.equal(next("0 9 * * 7"), new Date(2026, 0, 4, 9, 0).getTime());
+assert.equal(next("0 9 10 * 1"), new Date(2026, 0, 5, 9, 0).getTime());
+assert.equal(next("2 12 1 1 *"), new Date(2027, 0, 1, 12, 2).getTime());
+assert.equal(next("0 0 29 2 *"), new Date(2028, 1, 29).getTime());
+
+// The words of the work can be cut where the line has no room; what follows
+// them, with the count and the age, stays.
+for (const [s, words] of [[left([command, monitor]), "waits for a command"], [scheduled(inMinutes(12)), "wakes itself"], [left([agent], using), ""]]) {
+  const line = sessionLine(s, now);
+  assert.equal(line.words, words);
+  assert.ok(line.before.startsWith(words));
+}

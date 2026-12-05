@@ -24,7 +24,7 @@ function press(role) {
 function Role({ role }) {
   const busy = Boolean(sendingOf(keyOf(role)));
   return html`<button type="button" class=${`role${role.canFocus ? " can" : ""}`} data-role=${role.agent} aria-busy=${busy ? "true" : null} title=${busy ? "Opening…" : role.title} onClick=${() => press(role)}>
-    ${busy ? html`<${Spin} />` : html`<${Mark} kind=${role.kind} />`}<span class=${`nm sk-${role.kind}`}>${role.agent}</span>
+    ${busy ? html`<${Spin} />` : html`<${Mark} kind=${role.kind} label=${role.label} />`}<span class=${`nm sk-${role.kind}`}>${role.agent}</span>
   </button>`;
 }
 

@@ -47,11 +47,14 @@ Given('a task {string} whose developer is in a turn that its background work sta
 Given('a project with a coordinator session that ended its turn with a background command running', async ({ world }) => {
   await world.project.recordSessionStart('coordinator', '', world.project.runProcess());
   await world.project.recordTurnStart('coordinator', '', 'go', {}, 'turn-1');
+  // The coordinator watches, so its first stop with no live wait is refused.
+  await world.project.recordTurnStop('coordinator', '', stop([backgroundCommand]));
   await world.project.recordTurnStop('coordinator', '', stop([backgroundCommand]));
 });
 
 When('the human filters the sessions by background work', async ({ world }) => {
-  await world.next.chooseOnly('Sessions', 'background work');
+  await world.next.open(await world.dashboardUrl());
+  await world.next.chooseOnly('session', 'background');
 });
 
 const line = (text: string) => new RegExp(`^${text.replace(/[+]/g, '\\+')}( |$)`);

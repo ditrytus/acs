@@ -29,7 +29,8 @@ The row shows the session of the status's owner. With none, it shows the session
 - Moving bars, `Bash · 10m`: the session runs a tool. The line names the tool and how long it has run, however long that is. A long name is cut, and the time stays whole.
 - `!`, `waits for you · 2m`: the session waits in its window.
 - `×`, `process gone · 5s`: its process is gone. The age counts from the last sign of life.
-- A ring, `starting · 4s`, or a dot, `idle · ended 3m ago`: the session has not started a turn, or its turn is over.
+- A ring, `starting · 4s`: acs started the session, and it has not started a turn.
+- A mark and words for a session whose turn is over: see [After a turn ends](#after-a-turn-ends).
 
 An age, and the time of a tool, is in the largest whole unit: `s`, `m`, `h` or `d`. So that an age of up to 99 years stays in its box, one of 100 days or more is in weeks (`14w`), and one of 100 weeks or more is in years of 365 days (`1y`).
 
@@ -41,6 +42,30 @@ The reads that follow the stream run in rounds, one round at a time: the events 
 
 The page counts the tasks that need you, by the rules of [the badge](dashboard-app.md#what-the-badge-counts). The filters do not change this count. The title is the number, the name of the project (`GET /api/project`) and the word `dashboard`, for example `(3) myproject dashboard`. With no task that needs you, the title has no number. It calls `navigator.setAppBadge` with the number, and `navigator.clearAppBadge` when the number is zero. A browser without these calls gets the title only.
 
+### After a turn ends
+
+The words come from what the harness reports: the [`background`](#get-apitasks) of the session and the tool calls of its `subagent`. The page does not look at processes.
+
+| What the session left | The line | Mark |
+|---|---|---|
+| a command that runs in the background | `waits for a command · 5m` | quiet bars |
+| a monitor | `watches · 5m` | quiet bars |
+| a background subagent | `a subagent works · 5m` | moving bars |
+| a subagent that uses a tool now | `subagent: Bash · 12s` | moving bars |
+| work of another kind | `background work runs · 5m` | quiet bars |
+| a scheduled prompt | `wakes itself · next in 12m` | a dot |
+| nothing | `idle · ended 5m ago` | a dot |
+| no report | `turn ended 5m ago` | a dot |
+
+- Quiet bars are bars that do not move.
+- The age of a line for work that runs counts from the end of the turn. The age of `subagent: Bash` is the time of that tool call.
+- With more than one piece of work, the line is that of the first one in the order of the table, and `+2` counts the other pieces.
+- The tooltip of the line lists each piece of work with its kind and its short text.
+- On a row with no room for the whole line, the words are cut. The count and the age stay whole.
+- `next in` is the time of the next scheduled prompt. The page reads it from a schedule in the five fields of cron, in the local time of the browser. For a schedule that it cannot read, the line is `wakes itself · 5m`, the time since the end of the turn.
+- A session has no report when its harness said nothing about background work, or when a turn started after the report.
+- A session in a turn that its own background work started reads as any session in a turn. The tooltip of its line says `started by its own background work`.
+
 ### The project in the header
 
 After the button that hides the column, the header shows the `emoji` and the `name` of [`GET /api/project`](#get-apiproject). A project with no `emoji` shows its name alone. The name and the emoji take at most 20 times the font size; a longer name is cut with an ellipsis in any window. In a window with too little room, the name is cut first, down to a width of about six letters; only then do the roles give way. Its tooltip has the full name. In a window of 430 pixels or less, the name and the emoji do not show; while a restart waits, they do not show in a window of 680 pixels or less. A change of `name` or `emoji` in `acs.yaml` shows with no reload.
@@ -51,7 +76,7 @@ The header shows one item for each agent type of the profile with project scope,
 
 Hover an item to see the name of the session, its state and the age of its last sign of life. A click asks the server to show the session's window ([`POST /api/sessions/focus`](#post-apisessionsfocus) with no task), for a session that has `can_focus` and a `ref`. A click on an item whose session cannot show its window does nothing.
 
-With more than four roles, the header shows the first four and `+N roles`. That item has the mark of the most urgent role that it hides: one that waits in its window, then one whose process is gone, then one with no sign, then one that works, then one that starts, then an idle one, then one with no session. A click opens a list of the hidden roles, with the same items. `Escape` or a click outside closes it.
+With more than four roles, the header shows the first four and `+N roles`. That item has the mark of the most urgent role that it hides: one that waits in its window, then one whose process is gone, then one with no sign, then one that works, then one with quiet bars, then one that starts, then one with a dot, then one with no session. A click opens a list of the hidden roles, with the same items. `Escape` or a click outside closes it.
 
 The header keeps its height. In a narrow window, the names of the roles are cut. In a very narrow window, the roles themselves are cut, and `+N roles` stays whole. While the board does not answer, each mark is `not known`. A change of a project session shows with no reload by you.
 
@@ -141,7 +166,7 @@ A block lists every value that can exist, also a value that no task has at this 
 - Owner is `you`, every agent type that owns a status, and `—`.
 - Needs you is `question`, `assumption`, `proposal`, `review`, `blocked`, `permission` or `nothing`: what the task [needs from you](#what-waits-for-you). A task with two needs has two values.
 - Stage is `active`, `to do`, `frozen` or `done`.
-- Sessions is `working now`, `waits in its window`, `not known`, `starting`, `idle`, `process gone` or `no session`.
+- Sessions is `working now`, `background work`, `waits in its window`, `not known`, `starting`, `idle`, `process gone` or `no session`. `background work` is a session whose turn is over and left work that runs or a scheduled prompt (see [After a turn ends](#after-a-turn-ends)). `idle` is one that left nothing, or has no report.
 - Waits for is `nothing` or `other tasks`. It is `other tasks` for a task that is not done and has a blocker that is not done.
 - `—` in the block of a label is a task without that label. In Owner, it is a task that is done or has no owner.
 - Every value starts ticked. Untick a value to hide its tasks. A task can have more than one value in a block, such as two sessions. It shows while one of these values is ticked.
