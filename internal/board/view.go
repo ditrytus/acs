@@ -545,8 +545,8 @@ func (f *hookFold) apply(e eventlog.Event) {
 				if !hs.queuedAfterStop {
 					hs.origin, hs.queuedAfterStop = d.Origin, true
 				}
-				// A prompt queued after a stop also starts a turn, also
-				// when the session waited in between.
+				// A prompt queued after the last stop starts a turn,
+				// whatever came between the stop and the prompt.
 				hs.background.BeforeTurn = hs.background.Known
 			}
 		}

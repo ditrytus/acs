@@ -360,8 +360,8 @@ Given('its next turn runs', async ({ world }) => {
   world.noted.set('background of the next turn', JSON.stringify(developerBackground(world)));
 });
 
-// The tool call is the sign of life after which a prompt of a stopped session
-// is queued and does not start a turn.
+// The tool call is the sign of life after which the prompt of a stopped
+// session is recorded as queued, not as the start of a turn.
 When('a prompt is queued for the session', async ({ world }) => {
   await world.project.recordToolUse('developer', world.current, 'Read');
   await world.project.recordTurnStart('developer', world.current, 'one more thing');
@@ -376,4 +376,3 @@ Then('the background work of its session is marked as from before a turn', async
 Then('the background work of its session is as the next turn left it', async ({ world }) => {
   expect(developerBackground(world)).toEqual(JSON.parse(world.noted.get('background of the next turn')!));
 });
-
