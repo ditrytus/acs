@@ -1,6 +1,7 @@
 package dashboard
 
 import (
+	"bytes"
 	"encoding/json"
 	"net/http"
 	"reflect"
@@ -165,7 +166,7 @@ func TestHandleProjectSessionCarriesItsSignOfLife(t *testing.T) {
 			t.Errorf("session = %v, want %s", before, key)
 		}
 	}
-	for _, key := range []string{"last_activity", "last_tool", "in_tool", "in_tool_since", "process_gone_since"} {
+	for _, key := range []string{"last_activity", "last_tool", "in_tool", "in_tool_since", "subagent", "process_gone_since"} {
 		if _, ok := before[key]; ok {
 			t.Errorf("session = %v, want no %s with no heartbeat", before, key)
 		}
@@ -175,7 +176,7 @@ func TestHandleProjectSessionCarriesItsSignOfLife(t *testing.T) {
 	// event, and the clock of the fixture stands still.
 	later := p.Log.Now().Add(time.Minute)
 	p.Log.Now = func() time.Time { return later }
-	if err := p.RecordToolStart(board.Actor{Name: "coordinator", Session: "sess-coord"}, "", "Bash", "call-1"); err != nil {
+	if err := p.RecordToolStart(board.Actor{Name: "coordinator", Session: "sess-coord"}, "", "Bash", "call-1", ""); err != nil {
 		t.Fatal(err)
 	}
 	running := session()
@@ -183,12 +184,47 @@ func TestHandleProjectSessionCarriesItsSignOfLife(t *testing.T) {
 		t.Errorf("session = %v, want the running tool and its start", running)
 	}
 
-	if err := p.RecordToolUse(board.Actor{Name: "coordinator", Session: "sess-coord"}, "", "Bash", "call-1"); err != nil {
+	if err := p.RecordToolUse(board.Actor{Name: "coordinator", Session: "sess-coord"}, "", "Bash", "call-1", ""); err != nil {
 		t.Fatal(err)
 	}
 	after := session()
 	if after["last_tool"] != "Bash" || after["last_activity"] == nil {
 		t.Errorf("session = %v, want the last tool use and its time", after)
+	}
+
+	if err := p.RecordToolStart(board.Actor{Name: "coordinator", Session: "sess-coord"}, "", "Read", "call-2", "a1"); err != nil {
+		t.Fatal(err)
+	}
+	if sub, _ := session()["subagent"].(map[string]any); sub["in_tool"] != "Read" || sub["in_tool_since"] == nil {
+		t.Errorf("subagent = %v, want its running tool and its start", sub)
+	}
+}
+
+// TestHandleTaskSessionsCarryTheCallOfASubagent checks that the list and the
+// detail of a task give the call of a subagent apart from the session's own.
+func TestHandleTaskSessionsCarryTheCallOfASubagent(t *testing.T) {
+	p, _, id := fixture(t)
+	developer := board.Actor{Name: "developer", Session: "sess-dev"}
+	if err := p.RecordHook(developer, id, harness.HookStop, harness.HookData{SessionID: "sess-dev"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.RecordToolStart(developer, id, "Read", "call-1", "a1"); err != nil {
+		t.Fatal(err)
+	}
+	s := newTestServer(t, p)
+
+	for _, path := range []string{"/api/tasks", "/api/tasks/" + id} {
+		status, body := get(t, s, path)
+		if status != http.StatusOK {
+			t.Fatalf("%s: status = %d, body = %s", path, status, body)
+		}
+		var compact bytes.Buffer
+		if err := json.Compact(&compact, []byte(body)); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(compact.String(), `"subagent":{"in_tool":"Read","in_tool_since":`) {
+			t.Errorf("%s = %s, want the call of the subagent", path, body)
+		}
 	}
 }
 

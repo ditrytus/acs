@@ -52,6 +52,10 @@ func SessionRecordsDir(root string) string {
 // call ([SessionRecord.calls]). The heartbeat fields share the file because it
 // is the one per-session file under [SessionRecordDir]; the log never holds
 // them.
+//
+// SubagentActivity and SubagentCalls are the same for the calls that the
+// harness labels as a subagent's. They are kept apart, because such a call says
+// nothing about the turn of the session.
 type SessionRecord struct {
 	Agent        string        `json:"agent"`
 	Board        string        `json:"board"`
@@ -62,15 +66,21 @@ type SessionRecord struct {
 	RunningTool  string        `json:"running_tool,omitempty"`
 	RunningSince time.Time     `json:"running_since,omitzero"`
 	RunningCalls []RunningCall `json:"running_calls,omitempty"`
+
+	SubagentActivity time.Time     `json:"subagent_activity,omitzero"`
+	SubagentCalls    []RunningCall `json:"subagent_calls,omitempty"`
 }
 
 // A RunningCall is one tool call of a session that started and reported no end.
 // ID is the harness's own ID of the call; it is empty when the harness gives
-// none.
+// none. Subagent is the harness's ID of the subagent that makes the call, empty
+// for a call of the session's own.
 type RunningCall struct {
 	ID    string    `json:"id,omitempty"`
 	Tool  string    `json:"tool"`
 	Since time.Time `json:"since"`
+
+	Subagent string `json:"subagent,omitempty"`
 }
 
 // calls returns the running calls of r. A file with one mark and no call list
@@ -101,25 +111,45 @@ func (r *SessionRecord) setCalls(calls []RunningCall) {
 	}
 }
 
-// endCall removes from r the call that a tool end reports: the call with id.
-// When id is empty, it removes the oldest call of tool. When no call has id, it
-// removes the oldest call of tool that has no ID: the call that a file with one
-// mark and no call list gives.
+// subagentAfter reports whether a subagent of r used or started a tool after t.
+func (r SessionRecord) subagentAfter(t time.Time) bool {
+	return r.SubagentActivity.After(t) || slices.ContainsFunc(r.SubagentCalls, func(c RunningCall) bool { return c.Since.After(t) })
+}
+
+// lastToolUse returns the time of the last tool use of the session or of one of
+// its subagents.
+func (r SessionRecord) lastToolUse() time.Time {
+	if r.SubagentActivity.After(r.LastActivity) {
+		return r.SubagentActivity
+	}
+	return r.LastActivity
+}
+
+// endCall removes from r the session's own call that a tool end reports
+// ([withoutCall]).
 func (r *SessionRecord) endCall(id, tool string) {
-	calls := slices.Clone(r.calls())
+	r.setCalls(withoutCall(r.calls(), "", id, tool))
+}
+
+// withoutCall returns calls without the one that a tool end reports: the call
+// with id. When id is empty, it removes the oldest call of tool that subagent
+// makes. When no call has id, it removes the oldest such call that has no ID:
+// the call that a file with one mark and no call list gives.
+func withoutCall(calls []RunningCall, subagent, id, tool string) []RunningCall {
+	calls = slices.Clone(calls)
 	at := -1
 	if id != "" {
 		at = slices.IndexFunc(calls, func(c RunningCall) bool { return c.ID == id })
 	}
 	if at < 0 {
 		at = slices.IndexFunc(calls, func(c RunningCall) bool {
-			return c.Tool == tool && (id == "" || c.ID == "")
+			return c.Subagent == subagent && c.Tool == tool && (id == "" || c.ID == "")
 		})
 	}
 	if at >= 0 {
 		calls = slices.Delete(calls, at, at+1)
 	}
-	r.setCalls(calls)
+	return calls
 }
 
 // sessionRecordPath returns the file that records session under root, an

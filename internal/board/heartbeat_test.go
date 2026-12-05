@@ -63,7 +63,7 @@ func TestHeartbeatOverridesAStopButNotAnEnd(t *testing.T) {
 
 	*now = now.Add(time.Minute)
 	beat := *now
-	if err := p.RecordToolUse(Actor{Name: "developer", Session: sessionOf(t)}, id, "Read", ""); err != nil {
+	if err := p.RecordToolUse(Actor{Name: "developer", Session: sessionOf(t)}, id, "Read", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	v := sessionState(t, p, id)
@@ -128,7 +128,7 @@ func TestToolUseKeepsTheSessionRecordsOwnFields(t *testing.T) {
 	if err := p.writeSessionRecord(Actor{Name: "developer", Session: sessionOf(t)}, "T-1"); err != nil {
 		t.Fatal(err)
 	}
-	if err := p.RecordToolUse(Actor{Name: "developer", Session: sessionOf(t)}, "T-9", "Edit", ""); err != nil {
+	if err := p.RecordToolUse(Actor{Name: "developer", Session: sessionOf(t)}, "T-9", "Edit", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	rec, _, err := readSessionRecord(p.Root, sessionOf(t))
@@ -148,7 +148,7 @@ func TestPruneSessionRecordsRemovesTheFileOfAnEndedSession(t *testing.T) {
 	injectEvent(t, p, "developer", TypeSessionEnded, id, SessionEnded{SessionID: "s-gone"})
 	injectEvent(t, p, "developer", TypeSessionStarted, id, SessionStarted{SessionID: sessionOf(t) + "-live"})
 	for _, session := range []string{"s-gone", sessionOf(t) + "-live"} {
-		if err := p.RecordToolUse(Actor{Name: "developer", Session: session}, id, "Read", ""); err != nil {
+		if err := p.RecordToolUse(Actor{Name: "developer", Session: session}, id, "Read", "", ""); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -191,7 +191,7 @@ func TestHeartbeatKeepsATaskFromGoingStale(t *testing.T) {
 
 	// The session works in a turn that never recorded a turn-started event.
 	*now = now.Add(20 * time.Minute)
-	if err := p.RecordToolUse(Actor{Name: "developer", Session: sessionOf(t)}, id, "Grep", ""); err != nil {
+	if err := p.RecordToolUse(Actor{Name: "developer", Session: sessionOf(t)}, id, "Grep", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	*now = now.Add(5 * time.Minute)

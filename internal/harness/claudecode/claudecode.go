@@ -363,6 +363,7 @@ type claudeHookInput struct {
 	ToolName             string `json:"tool_name"`
 	ToolUseID            string `json:"tool_use_id"`
 	PromptID             string `json:"prompt_id"`
+	AgentID              string `json:"agent_id"`
 	ToolInput            struct {
 		Command any `json:"command"`
 	} `json:"tool_input"`
@@ -529,8 +530,10 @@ func turnOrigin(prompt string) harness.TurnOrigin {
 //
 // For [harness.HookToolStart], [harness.HookToolUse] and
 // [harness.HookToolFailure], ToolName and ToolUseID are the hook input's own
-// tool_name and tool_use_id fields. For [harness.HookToolStart] of a tool in
-// [shellTools], Command is the command field of tool_input.
+// tool_name and tool_use_id fields, and SubagentID is its agent_id field, which
+// the input has when a subagent makes the call (measured in version 2.1.336).
+// For [harness.HookToolStart] of a tool in [shellTools], Command is the command
+// field of tool_input.
 //
 // For [harness.HookPermissionRequest], ToolName is the same field, and
 // WaitKind is [harness.WaitPlan] for ExitPlanMode, [harness.WaitQuestion] for
@@ -568,7 +571,7 @@ func (claudeCode) ParseHook(kind harness.HookKind, stdin []byte) (harness.HookDa
 		data.TurnID = in.PromptID
 		data.Origin = turnOrigin(in.Prompt)
 	case harness.HookToolStart, harness.HookToolUse, harness.HookToolFailure:
-		data.ToolName, data.ToolUseID = in.ToolName, in.ToolUseID
+		data.ToolName, data.ToolUseID, data.SubagentID = in.ToolName, in.ToolUseID, in.AgentID
 		if kind == harness.HookToolStart && shellTools[in.ToolName] {
 			data.Command, _ = in.ToolInput.Command.(string)
 		}

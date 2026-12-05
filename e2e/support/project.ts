@@ -144,6 +144,8 @@ export interface TaskShown {
     state: string;
     session_id: string;
     turn_origin?: string;
+    in_tool?: string;
+    subagent?: { in_tool?: string; in_tool_since?: string; last_activity?: string };
     background?: { known: boolean; before_turn?: boolean; work?: { kind: string; id?: string; text?: string; schedule?: string }[] };
   }[];
   links?: Record<string, string>;
@@ -681,14 +683,15 @@ export class Project {
   // recordToolUse sends the hook of a tool call of the session of agent on a
   // task, with the variables that exported adds to the environment of the
   // hook.
-  recordToolUse(agent: string, task: string, tool: string, exported: Record<string, string> = {}, toolUseId?: string): Promise<unknown> {
-    return this.recordHook('tool-use', 'PostToolUse', agent, task, 0, { tool_name: tool, tool_use_id: toolUseId }, exported);
+  recordToolUse(agent: string, task: string, tool: string, exported: Record<string, string> = {}, toolUseId?: string, subagent?: string): Promise<unknown> {
+    return this.recordHook('tool-use', 'PostToolUse', agent, task, 0, { tool_name: tool, tool_use_id: toolUseId, agent_id: subagent }, exported);
   }
 
   // recordToolStart sends the hook of a tool call that the session of agent on
-  // a task starts.
-  recordToolStart(agent: string, task: string, tool: string, exported: Record<string, string> = {}, toolUseId?: string): Promise<unknown> {
-    return this.recordHook('tool-start', 'PreToolUse', agent, task, 0, { tool_name: tool, tool_use_id: toolUseId }, exported);
+  // a task starts. subagent is the harness's ID of the subagent that makes the
+  // call.
+  recordToolStart(agent: string, task: string, tool: string, exported: Record<string, string> = {}, toolUseId?: string, subagent?: string): Promise<unknown> {
+    return this.recordHook('tool-start', 'PreToolUse', agent, task, 0, { tool_name: tool, tool_use_id: toolUseId, agent_id: subagent }, exported);
   }
 
   // refusalOfShellCommand sends the hook of a shell command that the session
