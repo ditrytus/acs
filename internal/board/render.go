@@ -503,6 +503,9 @@ func describe(e eventlog.Event, cut func(string) string) string {
 			what = head + "'s turn was interrupted"
 		}
 		s := what + " " + onSubject(e.Subject)
+		if d.Background != nil && len(*d.Background) > 0 {
+			s += "; " + cut(cell(describeWork(*d.Background)))
+		}
 		if d.MessageTail != "" {
 			s += ": " + cut(cell(d.MessageTail))
 		}

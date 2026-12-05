@@ -133,7 +133,8 @@ Shows every task. `-o` (or `--output`) picks the format; `table` is the
 default. `--full` adds each task's body and history to `yaml` and
 `json`. `--all` (mermaid only) also shows tasks whose category is
 `done`. `--stale` keeps only the stale tasks; in a table, it prints the
-`stale:` line of each, as `acs wait` does. See
+`stale:` line of each, as `acs wait` does, then a `background:` line for
+each task that is quiet while its session has background work. See
 [Stale tasks](running-a-project.md#stale-tasks). See [Filters](#filters) for `--where`, `--status`, `--owner`,
 `--type` and `--label`.
 
@@ -1015,8 +1016,13 @@ what came in.
 
 `acs wait` also ends when a task is stale, and then prints one
 `stale: TASK in STATUS, silent DURATION, AGENT idle since TIME` line for
-it after the events. A task is reported once for each silence. See
-[Stale tasks](running-a-project.md#stale-tasks).
+it after the events. A task is reported once for each silence. A task
+whose idle session has background work is not stale: `acs wait` does not
+end for it, and prints one `background:` line for it each time that it
+ends on events or on a stale task. The line of a stop names the work that
+the session left running, for example `developer finished a turn on
+**ACS-12**; a background command runs ("make check")`. See [Stale
+tasks](running-a-project.md#stale-tasks).
 
 `--every-event` restores the plain rule `acs wait` used before it told
 a waking event from a quiet one: the first event of any kind, from an

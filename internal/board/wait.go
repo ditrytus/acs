@@ -85,6 +85,11 @@ type WaitResult struct {
 	// a stale task alone has Matched true and no Events.
 	Stale []StaleView
 
+	// Background holds the tasks that [Project.Background] lists when the
+	// wait ends on events or on a stale task. Such a task alone does not
+	// end a wait.
+	Background []StaleView
+
 	// LastPass is the record of the last [WaitOptions.TriggerPoll] pass of
 	// this wait, nil when it ran none.
 	LastPass *PollPass
@@ -225,7 +230,11 @@ func (p *Project) Wait(a Actor, opts WaitOptions) (result WaitResult, _ error) {
 					return WaitResult{}, err
 				}
 			}
-			return WaitResult{Events: tail, Matched: true, Last: lastSeq(events), Stale: stale}, nil
+			var background []StaleView
+			if st != nil {
+				background = p.Background(st, now())
+			}
+			return WaitResult{Events: tail, Matched: true, Last: lastSeq(events), Stale: stale, Background: background}, nil
 		}
 
 		switch {

@@ -143,6 +143,21 @@ its task is not stale (see [Hooks](agents.md#hooks)). So does a tool that
 started after the stop and still runs. A session that waits for a human
 in its window is not stale either: that already wakes the coordinator.
 
+A task is not stale either when the last stop of its idle session
+recorded background work or a scheduled prompt (see [Background
+work](agents.md#background-work-at-the-end-of-a-turn)). `acs list
+--stale` lists such a task apart, after the stale tasks:
+
+```
+background: ACS-12 in in-progress, no event for 25m, developer idle since 12:03Z, a background command runs ("make check")
+```
+
+`acs wait` prints the same lines when it ends, but such a task does not
+end a wait. acs sets no time limit on the work. A session whose work is
+not known, or is from before a later turn, counts as one with no work.
+`-o yaml`, `-o json`, `-o csv` and `-o mermaid` of `acs list --stale`
+hold only the stale tasks.
+
 The dashboard page does not mark a stale task. The API of the dashboard
 gives the same tasks: `stale` in `GET /api/tasks`, and `silent` in `GET
 /api/needs-you` (see [The dashboard API](dashboard-api.md#get-apineeds-you)).

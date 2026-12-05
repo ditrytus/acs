@@ -431,7 +431,12 @@ func runList(dir string, args []string) error {
 	}
 	staleLines := map[string]board.StaleView{}
 	if *onlyStale {
-		stale, _ := p.Stale(s, p.Log.Now())
+		now := p.Log.Now()
+		stale, _ := p.Stale(s, now)
+		// Only the table lists a task with background work: it is not stale.
+		if format == "table" {
+			stale = append(stale, p.Background(s, now)...)
+		}
 		for _, sv := range stale {
 			staleLines[sv.Task] = sv
 		}
@@ -466,8 +471,13 @@ func runList(dir string, args []string) error {
 		}
 		board.SortTaskViewsForList(views)
 		if *onlyStale {
-			for _, v := range views {
-				fmt.Println(staleLines[v.ID])
+			// The silent tasks come first.
+			for _, background := range []bool{false, true} {
+				for _, v := range views {
+					if line := staleLines[v.ID]; (len(line.Background) > 0) == background {
+						fmt.Println(line)
+					}
+				}
 			}
 			return nil
 		}
