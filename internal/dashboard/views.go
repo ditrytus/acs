@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/ditrytus/acs/internal/board"
+	"github.com/ditrytus/acs/internal/harness"
 	"github.com/ditrytus/acs/internal/profile"
 	"github.com/ditrytus/acs/internal/version"
 )
@@ -46,6 +47,8 @@ type projectSessionView struct {
 	StateSince time.Time  `json:"state_since"`
 	// Waits is [board.SessionView.Waits].
 	Waits string `json:"waits,omitempty"`
+	// TurnOrigin is [board.SessionView.TurnOrigin].
+	TurnOrigin harness.TurnOrigin `json:"turn_origin"`
 	// Background is [board.SessionView.Background].
 	Background board.SessionBackground `json:"background"`
 	// LastActivity, LastTool, InTool and InToolSince are the session's
@@ -66,6 +69,7 @@ func newProjectSessionView(v board.SessionView) projectSessionView {
 	return projectSessionView{
 		Agent: v.Agent, Name: v.Name, Backend: v.Backend, Ref: v.Ref,
 		Started: v.Started, State: v.State, StateSince: v.StateSince, Waits: v.Waits, Background: v.Background,
+		TurnOrigin:   v.TurnOrigin,
 		LastActivity: v.LastActivity, LastTool: v.LastTool, InTool: v.InTool, InToolSince: v.InToolSince,
 		ProcessGone: v.ProcessGone, ProcessGoneSince: v.ProcessGoneSince, CanFocus: v.CanFocus,
 	}
