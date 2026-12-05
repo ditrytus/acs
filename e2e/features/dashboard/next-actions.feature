@@ -316,3 +316,13 @@ Feature: the human acts on a task from its row in the new dashboard
     Given a task "First" with a window that the server does not show yet
     When the human presses the window button of the detail with the keyboard
     Then the window button says that it opens, keeps its look and the focus, and sends once
+
+  Scenario: a long check name stays clear of the buttons of the box
+    Given a task "First" with a move whose slow check has a long name with no break point
+    When the human sends that move from its box
+    Then after a moment the line that names the check stays clear of the buttons of the box
+
+  Scenario: a long check name stays clear of the buttons of a card
+    Given a task "First" with a move whose slow check has a long name with no break point
+    When the human sends that move from its status card
+    Then after a moment the line that names the check stays clear of the buttons of the card

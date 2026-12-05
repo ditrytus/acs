@@ -1816,6 +1816,19 @@ export class NextPage extends LivePage {
     expect(this.focusHeld).toBe(1);
   }
 
+  // nameRunningCheck makes the page hear that each move runs the check name.
+  async nameRunningCheck(name: string): Promise<void> {
+    await this.page.route('**/api/tasks/*/running', (route) => route.fulfill({ json: { kind: 'check', name } }));
+  }
+
+  // expectLongLineFits checks that the line under the text field of the box or
+  // the card at selector names a check and is no wider than its place.
+  async expectLongLineFits(selector: string): Promise<void> {
+    const hint = this.page.locator(`${selector} .hint`);
+    await expect(hint).toContainText('a check runs (checks/verify');
+    expect(await hint.evaluate((line) => line.scrollWidth - line.clientWidth)).toBeLessThanOrEqual(0);
+  }
+
   async preferLessMotion(): Promise<void> {
     await this.page.emulateMedia({ reducedMotion: 'reduce' });
   }

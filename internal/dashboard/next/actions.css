@@ -58,7 +58,7 @@ button.busy { cursor: progress; }
 .act-box textarea:focus, .ncard textarea:focus { border-color: var(--active); box-shadow: 0 0 0 3px var(--active-bg); }
 .act-box .pe, .ncard .pe { margin-top: 8px; color: var(--needs); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 120px; overflow: auto; }
 .act-box .pf, .ncard .pf { display: flex; gap: 6px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
-.act-box .hint, .ncard .hint { flex: 1; color: var(--muted); font-size: 11.5px; min-width: 120px; }
+.act-box .hint, .ncard .hint { flex: 1; color: var(--muted); font-size: 11.5px; min-width: 120px; overflow-wrap: anywhere; }
 .act-box .mini, .ncard .mini { border: 1px solid var(--line2); background: var(--surface); color: var(--ink); border-radius: 6px; padding: 3px 10px; font-size: 12px; }
 .act-box .mini.pri, .ncard .mini.pri, .ncard .mv.pri { background: var(--active); border-color: var(--active); color: #fff; }
 @media (prefers-color-scheme: dark) { .act-box .mini.pri, .ncard .mini.pri, .ncard .mv.pri { color: #10182c; } }

@@ -584,3 +584,26 @@ When('the human presses the window button of the detail with the keyboard', asyn
 Then('the window button says that it opens, keeps its look and the focus, and sends once', async ({ world }) => {
   await world.next.expectDetailWindowBusy('developer');
 });
+
+// A path that a line can break only inside a part of it.
+const LONG_CHECK = 'checks/verify_the_pull_request_body_has_a_verification_section.sh';
+
+// The page is told the long name, so that the profile keeps its checks.
+Given('a task {string} with a move whose slow check has a long name with no break point', async ({ world }, title: string) => {
+  await createTaskIn(world, title, 'review');
+  await writeAcceptCheck(world.project.dir, slowScript(world.project.dir));
+  await world.next.nameRunningCheck(LONG_CHECK);
+});
+
+When('the human sends that move from its status card', async ({ world }) => {
+  await openDetail(world);
+  await world.nextCards.pressMove('accept');
+});
+
+Then('after a moment the line that names the check stays clear of the buttons of the box', async ({ world }) => {
+  await world.next.expectLongLineFits('.act-box');
+});
+
+Then('after a moment the line that names the check stays clear of the buttons of the card', async ({ world }) => {
+  await world.next.expectLongLineFits('[data-card="status"]');
+});
