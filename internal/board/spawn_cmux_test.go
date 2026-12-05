@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -174,6 +175,37 @@ func planFor(place Place) SpawnPlan {
 	return SpawnPlan{
 		Place: place, Description: "The task", Cwd: "/work/t-1",
 		ScriptFile: "/work/prompts/t-1-" + place.Tab + ".sh", Group: "acs",
+	}
+}
+
+// The long names make the state grow fast, so that a call that reads while
+// another writes can meet a part of it.
+func TestFakeCmuxKeepsItsStateWholeUnderOverlappingCalls(t *testing.T) {
+	t.Parallel()
+	f := newCmuxFake(t)
+	name := strings.Repeat("x", 200)
+	for range 25 {
+		var wg sync.WaitGroup
+		for range 4 {
+			for _, args := range [][]string{{"new-workspace", "--name", name}, {"list-workspaces", "--json"}} {
+				wg.Go(func() {
+					if _, err := f.run(context.Background(), args...); err != nil {
+						t.Error(err)
+					}
+				})
+			}
+		}
+		wg.Wait()
+		if t.Failed() {
+			return
+		}
+	}
+	state, err := os.ReadFile(f.state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !json.Valid(state) {
+		t.Errorf("the state file is not JSON:\n%s", state)
 	}
 }
 

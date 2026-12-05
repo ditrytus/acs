@@ -12,6 +12,9 @@ export default defineConfig({
   testDir,
   globalSetup: './support/build.ts',
   fullyParallel: true,
+  // A runner of continuous integration runs only the suite, so it gets all the
+  // cores. Elsewhere the default of Playwright, half the cores, stays.
+  workers: process.env.CI ? '100%' : undefined,
   reporter: [['list'], ['html', { outputFolder: 'report', open: 'never' }]],
   outputDir: 'test-results',
   use: {
