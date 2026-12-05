@@ -111,10 +111,6 @@ When('the human shows the status development in the filters', async ({ world }) 
   await world.next.tick('Status', 'in-development');
 });
 
-When('the human clicks the row of {string}', async ({ world }, title: string) => {
-  await world.next.selectRow(world.tasks.get(title)!);
-});
-
 Then('{string} is selected', async ({ world }, title: string) => {
   await world.next.expectSelected(world.tasks.get(title)!);
 });
