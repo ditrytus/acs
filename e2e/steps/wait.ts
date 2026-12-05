@@ -116,3 +116,45 @@ Then('the wait ends on the unblock, after its own settle time', async ({ world }
   expect(stdout).toContain(`human moved **${world.current}** blocked → in-development`);
   expect(wait.endedAt! - unblockedAt.get(world)!).toBeGreaterThanOrEqual(atLeastAfterUnblock);
 });
+
+// endedLongAgo makes a task in development whose developer ended its turn 30
+// minutes ago, with background as the background work that the harness lists.
+async function endedLongAgo(world: World, title: string, background: object[]): Promise<void> {
+  const time = new Date(Date.now() - 30 * 60_000).toISOString();
+  const clock = { ACS_FIXTURE_NOW: time };
+  const { stdout } = await world.project.acsAt(time, 'create', '--title', title, '--type', 'feature');
+  const id = stdout.split(/\s+/)[0];
+  world.remember(title, id);
+  await world.project.acsAt(time, 'move', id, 'new');
+  await world.project.acsAt(time, 'move', id, 'in-development');
+  await world.project.recordSessionStart('developer', id, world.project.runProcess(), clock);
+  await world.project.recordTurnStart('developer', id, 'go', clock, 'first-turn');
+  await world.project.recordTurnStop('developer', id, { background_tasks: background, session_crons: [] }, clock);
+}
+
+Given('a task {string} whose developer ended its turn long ago with a background command running', async ({ world }, title: string) => {
+  await endedLongAgo(world, title, [{ id: 'c1', type: 'shell', status: 'running', description: 'check', command: 'make check' }]);
+});
+
+Given('a task {string} whose developer ended its turn long ago with nothing running', async ({ world }, title: string) => {
+  await endedLongAgo(world, title, []);
+});
+
+const staleReports = new WeakMap<World, string>();
+
+When('the coordinator reads the stale report', async ({ world }) => {
+  const { stdout } = await world.project.acsAs('coordinator', '', 'list', '--stale');
+  staleReports.set(world, stdout);
+});
+
+const silentLine = (world: World, title: string) => new RegExp(`^stale: ${world.tasks.get(title)} .*silent`, 'm');
+
+Then('{string} is not silent, and the report says that a background command runs', async ({ world }, title: string) => {
+  const report = staleReports.get(world)!;
+  expect(report).not.toMatch(silentLine(world, title));
+  expect(report).toMatch(new RegExp(`^background: ${world.tasks.get(title)} .*, a background command runs \\("make check"\\)$`, 'm'));
+});
+
+Then('{string} is silent', async ({ world }, title: string) => {
+  expect(staleReports.get(world)!).toMatch(silentLine(world, title));
+});

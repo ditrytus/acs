@@ -547,8 +547,8 @@ export class Project {
 
   // recordTurnStop sends the hook of the end of a turn of the session of
   // agent on a task.
-  recordTurnStop(agent: string, task: string, extra: object = {}): Promise<unknown> {
-    return this.recordHook('stop', 'Stop', agent, task, 0, extra);
+  recordTurnStop(agent: string, task: string, extra: object = {}, exported: Record<string, string> = {}): Promise<unknown> {
+    return this.recordHook('stop', 'Stop', agent, task, 0, extra, exported);
   }
 
   // recordTurnFailure sends the hook of a turn of the session of agent on a
