@@ -144,9 +144,9 @@ Then('the detail of {string} is open', async ({ world }, title: string) => {
   await world.nextDetail.expectTask(world.tasks.get(title)!);
 });
 
-Given('a task {string} in development with an open question, and a task {string} in development', async ({ world }, asked: string, quiet: string) => {
+Given('a task {string} in development with an open assumption, and a task {string} in development', async ({ world }, asked: string, quiet: string) => {
   const id = await developing(world, asked);
-  await world.project.acsAs('developer', id, 'ask', id, 'Which port?');
+  await world.project.acsAs('developer', id, 'assume', id, 'Port 80.');
   await createTaskIn(world, quiet, 'in-development');
 });
 
@@ -182,4 +182,8 @@ Then('{string} does not have the focus', async ({ world }, control: 'Group by' |
 
 Then('the same row is still selected', async ({ world }) => {
   await world.next.expectSelected(world.tasks.get('One')!);
+});
+
+Then('the header for {word} is one line high', async ({ world }, word: string) => {
+  await world.next.expectGroupOneLine(statusOf(word));
 });

@@ -101,13 +101,13 @@ Feature: the groups and the order of the list of the new dashboard
     Then the selected row is below the header for draft
 
   Scenario: a group says how many of its tasks need the human
-    Given a task "Asked" in development with an open question, and a task "Quiet" in development
+    Given a task "Asked" in development with an open assumption, and a task "Quiet" in development
     And the new dashboard is open
     When the human groups the list by status
     Then the header for development says "1 needs you"
 
   Scenario: a folded group still says how many of its tasks need the human
-    Given a task "Asked" in development with an open question, and a task "Quiet" in development
+    Given a task "Asked" in development with an open assumption, and a task "Quiet" in development
     And the new dashboard is open
     When the human groups the list by status
     And the human presses the header for development
@@ -149,4 +149,11 @@ Feature: the groups and the order of the list of the new dashboard
     Then the same row is still selected
     When the human presses the header for development
     Then the same row is still selected
-    And the list shows every row in development
+    And the row of "One" is under the header for development
+
+  Scenario: a group header stays on one line in a narrow window
+    Given a task "Asked" in development with an open assumption, and a task "Quiet" in development
+    And the new dashboard is open and the list is grouped by status
+    When the human resizes the window to 400 pixels wide
+    Then the header for development is one line high
+    And the header for development says "1 needs you"

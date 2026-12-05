@@ -64,7 +64,7 @@ While there is no answer:
 - A banner above the list says the time of the last read that worked: the page shows the board as it was then. When no read has worked, the banner has no time, and the count in the header starts when the page opened.
 - Each session mark, in the header, the rows and the detail, is the dashed `?` with `not known`, and its line says `not known · last 3m`. This is also true for a session that is `closed` or `ended`. No row has a permission chip, and the detail has no permission card.
 - The detail of a task with no live session says `not known` too. It does not say that the task has no session.
-- The status, the title and the text of each task stay. The filters keep the values that they had when the answers stopped, so no row leaves the list while there is no answer.
+- The status, the title and the text of each task stay. The filters keep the values that they had when the answers stopped, so no row leaves the list while there is no answer. The counts of `need you` on the group headers keep them too.
 - You can still use the buttons and the boxes that write. A send that fails keeps its text.
 
 The browser connects the stream again by itself. When the server answers the request for the stream with an error, the browser gives up, and the page opens a new stream 2 seconds later. After a read that fails while the stream is open, the page reads again 2 seconds later. When the stream is open and a read works, the banner goes, the marks come back and the header says `Up to date`, with no reload by you.
@@ -181,9 +181,11 @@ The values of such a block are every value of the label on any task of the board
 
 Two rows that are equal in `priority` or `last change` are in the order of their numbers, the lowest first. The page starts with no group, in the order by priority.
 
-With a group, the rows are under one header for each value, and the order applies inside each group. A header has the value and the number of its rows that the filters keep. A value with no such row has no header. The headers are in the order of the values in the [filter block](#the-filters) of the same property, so `—`, a task with no initiative or no owner, is last. In the blocks that put the largest count first, a filter or a change on the board can change the order of the headers.
+With a group, the rows are under one header for each value, and the order applies inside each group. A header has the value and the number of its rows that the filters keep. When some of those rows need you, it also says so, in orange: `1 needs you` or `2 need you`. These are the rows that the `Needs you` block does not count as `nothing`, and a folded group shows the number too. A header is one line: in a narrow window, the value ends in an ellipsis, and the number of needs stays whole. A value with no such row has no header. The headers are in the order of the values in the [filter block](#the-filters) of the same property, so `—`, a task with no initiative or no owner, is last. In the blocks that put the largest count first, a filter or a change on the board can change the order of the headers.
 
-A click on a header folds its group: the rows go and the header stays with its number. A second click opens it. `j` and `k` skip the rows of a folded group. When a fold or a filter hides the selected row, they start at its place. The groups do not change the filters or their counts.
+A click on a header folds its group: the rows go and the header stays with its number. A second click opens it. `j` and `k` skip the rows of a folded group. When a fold or a filter hides the selected row, they start at its place. When no row shows, they keep the selection, and the row is selected again when its group opens. The groups do not change the filters or their counts.
+
+After a choice in `Group by` or `Order by`, the keys of the rows act at once. When you close one of these controls with no choice, the control can keep the focus, because the browser does not tell the page that you closed it. The next `Escape`, `j`, `k`, `m`, `n`, `f` or `p` on the control gives the focus back to the list. A row key (`j`, `k`, `m`, `n`, `f` or `p`) also acts on the list with that same press. Thus these keys do not select a value in the control by its first letter.
 
 The browser keeps the choice in `Group by`, the order, the choice between the tree and the marks, and the folded groups. A fold belongs to a value of one property, and stays when you change `Group by`.
 
@@ -220,7 +222,7 @@ The data of the picker is one file in the binary, `GET /next/emoji.json`. The pa
 
 While you read the list, no change on the board moves a row. The list is held while the pointer is on it, while a move box or a note box is open, or while the focus is in a card of the detail that has a box.
 
-- A held list keeps its rows, its group headers, their order and the level of each row in the tree. A row still changes in place: its status, chips, marks and text, and the count of a header.
+- A held list keeps its rows, its group headers, their order and the level of each row in the tree. A row still changes in place: its status, chips, marks and text, and the count of a header and its number of needs.
 - A row whose task is no longer shown stays, dimmed. That is so when a filter hides the task, when the task is gone, or when it moves into a folded group.
 - A new task and a new order wait.
 - A pill in a strip above the first row says what is held, such as `2 new · 1 left · new order`. **Show now** applies it at once, and an open box stays open. With nothing held there is no pill; the strip stays, so the pill covers no row and moves none. The pointer on the strip holds the list too.

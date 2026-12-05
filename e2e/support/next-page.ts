@@ -1768,6 +1768,23 @@ export class NextPage extends LivePage {
     else await expect(said).toHaveText(text);
   }
 
+  // expectGroupOneLine checks that no part of the header takes a second line or
+  // leaves the header, and that what it says about needs is not cut.
+  async expectGroupOneLine(value: string): Promise<void> {
+    await expect
+      .poll(() =>
+        this.groupHeader(value).evaluate((header) => {
+          const box = header.getBoundingClientRect();
+          return [...header.querySelectorAll('button > *')].every((part) => {
+            const { top, bottom, right, height } = part.getBoundingClientRect();
+            const cut = part.matches('.gn') && (right > box.right || part.scrollWidth > Math.ceil(part.getBoundingClientRect().width));
+            return top >= box.top && bottom <= box.bottom && height < box.height * 0.8 && !cut;
+          });
+        }),
+      )
+      .toBe(true);
+  }
+
   async expectGroupFolded(value: string): Promise<void> {
     await expect(this.groupHeader(value).getByRole('button', { expanded: false })).toBeVisible();
   }
