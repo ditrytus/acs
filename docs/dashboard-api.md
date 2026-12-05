@@ -41,7 +41,7 @@ The page counts the tasks that need you, by the rules of [the badge](dashboard-a
 
 ### The project in the header
 
-After the button that hides the column, the header shows the `emoji` and the `name` of [`GET /api/project`](#get-apiproject). A project with no `emoji` shows its name alone. A long name is cut with an ellipsis first, down to a width of about six letters; only then do the roles give way. Its tooltip has the full name. In a window of 430 pixels or less, the name and the emoji give all their room to the roles when necessary. A change of `name` or `emoji` in `acs.yaml` shows with no reload by you.
+After the button that hides the column, the header shows the `emoji` and the `name` of [`GET /api/project`](#get-apiproject). A project with no `emoji` shows its name alone. A long name is cut with an ellipsis first, down to a width of about six letters; only then do the roles give way. Its tooltip has the full name. In a window of 430 pixels or less, the name and the emoji give all their room to the roles when necessary. In a window of 340 pixels or less, they do not show. A change of `name` or `emoji` in `acs.yaml` shows with no reload by you.
 
 ### The roles in the header
 

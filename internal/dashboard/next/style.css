@@ -54,6 +54,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #project:empty { display: none; }
 #project .nm { overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 430px) { #project { min-width: 0; } }
+/* A box with no width still takes the gap of the header, which would cut the
+   folded roles. */
+@media (max-width: 340px) { #project { display: none; } }
 /* The roles give way, never the state of the board: their names are cut, and
    then the roles themselves, before the item for the hidden ones. */
 #roles { display: flex; gap: 8px; min-width: 0; margin-left: auto; overflow: hidden; white-space: nowrap; color: var(--ink2); font-size: 12px; }
