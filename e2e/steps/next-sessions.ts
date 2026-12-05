@@ -1,7 +1,7 @@
 import { expect } from '@playwright/test';
 import { Given, When, Then } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
-import { developerInTurn, backgroundCommand, backgroundMonitor } from './turns.ts';
+import { backgroundCommand, backgroundMonitor, sessionEndsTurn } from './turns.ts';
 
 const subagent = { id: 'a1', type: 'subagent', status: 'running', agent_type: 'general-purpose' };
 const cron = { id: 's1', schedule: '25 18 4 12 *', recurring: false, prompt: 'read the board' };
@@ -19,19 +19,14 @@ const left: Record<string, object> = {
   'a command, a monitor and a prompt scheduled': stop([backgroundCommand, backgroundMonitor], [cron]),
 };
 
-async function endedTurn(world: World, title: string, input: object): Promise<void> {
-  await developerInTurn(world, title);
-  await world.project.recordTurnStop('developer', world.tasks.get(title)!, input);
-}
-
 Given(/^a task "([^"]*)" whose developer ended its turn with (a background command running|a monitor running|a background subagent running|a prompt scheduled|nothing running|nothing told by the harness|a command, a monitor and a prompt scheduled)$/, async ({ world }, title: string, work: string) => {
-  await endedTurn(world, title, left[work]);
+  await sessionEndsTurn(world, title, left[work]);
 });
 
 Given('a task {string} whose developer ended its turn with a prompt scheduled in twelve minutes', async ({ world }, title: string) => {
   const at = new Date(Date.now() + 12 * 60_000);
   const schedule = `${at.getMinutes()} ${at.getHours()} ${at.getDate()} ${at.getMonth() + 1} *`;
-  await endedTurn(world, title, stop([], [{ ...cron, schedule }]));
+  await sessionEndsTurn(world, title, stop([], [{ ...cron, schedule }]));
 });
 
 Given('the subagent of {string} uses the tool {string} now', async ({ world }, title: string, tool: string) => {
@@ -39,7 +34,7 @@ Given('the subagent of {string} uses the tool {string} now', async ({ world }, t
 });
 
 Given('a task {string} whose developer is in a turn that its background work started', async ({ world }, title: string) => {
-  await endedTurn(world, title, stop([backgroundCommand]));
+  await sessionEndsTurn(world, title, stop([backgroundCommand]));
   const report = `<task-notification>\n<task-id>${backgroundCommand.id}</task-id>\n<status>completed</status>\n</task-notification>`;
   await world.project.recordTurnStart('developer', world.tasks.get(title)!, report, {}, 'report-turn');
 });
@@ -47,7 +42,8 @@ Given('a task {string} whose developer is in a turn that its background work sta
 Given('a project with a coordinator session that ended its turn with a background command running', async ({ world }) => {
   await world.project.recordSessionStart('coordinator', '', world.project.runProcess());
   await world.project.recordTurnStart('coordinator', '', 'go', {}, 'turn-1');
-  // The coordinator watches, so its first stop with no live wait is refused.
+  // A coordinator's first stop without a live wait is refused, so the stop is
+  // recorded twice.
   await world.project.recordTurnStop('coordinator', '', stop([backgroundCommand]));
   await world.project.recordTurnStop('coordinator', '', stop([backgroundCommand]));
 });
@@ -83,4 +79,11 @@ Then('the tooltip of the session of {string} says that its own background work s
 
 Then('the role coordinator says that it waits for a command', async ({ world }) => {
   await world.next.expectRoleTooltip('coordinator', /\nwaits for a command · \d+s\n/);
+});
+
+Then('the card of {string} on its map has the mark {string}', async ({ world }, title: string, said: string) => {
+  const id = world.tasks.get(title)!;
+  await world.nextDetail.open(id);
+  await world.notesHistory.openTab('Map');
+  await world.nextMap.expectMarkRead(id, said);
 });

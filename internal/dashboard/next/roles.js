@@ -42,7 +42,7 @@ function Roles({ roles }) {
     <div key="shown" class="roles-shown">
       ${shown.map((role) => html`<${Role} key=${role.agent} role=${role} />`)}
     </div>
-    ${hidden.length ? html`<button key="more" type="button" class="role more can" popovertarget=${LIST}><${Mark} kind=${urgent} />+${hidden.length} roles</button>` : null}
+    ${hidden.length ? html`<button key="more" type="button" class="role more can" popovertarget=${LIST}><${Mark} kind=${urgent} label=${hidden.find((r) => r.kind === urgent)?.label} />+${hidden.length} roles</button>` : null}
     ${hidden.length ? html`<div key="list" id=${LIST} class="roles-list" popover="auto" onBeforeToggle=${place}>
       ${hidden.map((role) => html`<${Role} key=${role.agent} role=${role} />`)}
     </div>` : null}

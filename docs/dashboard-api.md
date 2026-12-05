@@ -20,7 +20,7 @@
 The page has a header, a column on its left and a list of tasks. The column holds the [saved views](#the-saved-views) and, under them, the [filters](#the-filters). The header holds the button that hides the column, [the emoji and the name of the project](#the-project-in-the-header), [the roles of the project](#the-roles-in-the-header) and [the state of the board](#when-the-board-stops-answering). The top of the list has the name of the open view, the number of rows that it shows and the controls that [group and order](#the-groups-and-the-order) them. Each task of `GET /api/tasks` is a row of two lines with a fixed height. A long text is cut with an ellipsis.
 
 - Line 1: the task's emoji, ID, title and status, and the mark of one session with its agent.
-- Line 2: the first line of the last note that is not empty, without its markdown marks, the owner of the status (`you` for the human, whose status also has its own colour until the task is done), and the age of that session's last sign of life. While the session runs a tool, the tool's name and its time take the place of that age.
+- Line 2: the first line of the last note that is not empty, without its markdown marks, the owner of the status (`you` for the human, whose status also has its own colour until the task is done), and the age of that session's last sign of life. While the session runs a tool, the tool's name and its time take the place of that age. For a session whose turn is over, the age is that of [After a turn ends](#after-a-turn-ends).
 
 The row shows the session of the status's owner. With none, it shows the session with the youngest sign of life. A session that is `closed` or `ended` does not count, and a task with no session has no mark. The sign of life is the latest of the session's start, its last change of state, its last tool use and the start of the tool that it runs now.
 
@@ -62,7 +62,7 @@ The words come from what the harness reports: the [`background`](#get-apitasks) 
 - With more than one piece of work, the line is that of the first one in the order of the table, and `+2` counts the other pieces.
 - The tooltip of the line lists each piece of work with its kind and its short text.
 - On a row with no room for the whole line, the words are cut. The count and the age stay whole.
-- `next in` is the time of the next scheduled prompt. The page reads it from a schedule in the five fields of cron, in the local time of the browser. For a schedule that it cannot read, the line is `wakes itself · 5m`, the time since the end of the turn.
+- `next in` is the time of the next scheduled prompt. The page reads it from a schedule in the five fields of cron, in the local time of the browser. For a schedule that it cannot read, or whose time after the end of the turn has passed, the line is `wakes itself · 5m`, the time since the end of the turn.
 - A session has no report when its harness said nothing about background work, or when a turn started after the report.
 - A session in a turn that its own background work started reads as any session in a turn. The tooltip of its line says `started by its own background work`.
 
@@ -74,7 +74,7 @@ After the button that hides the column, the header shows the `emoji` and the `na
 
 The header shows one item for each agent type of the profile with project scope, the coordinator first and the others in the order of their names. An item has the name of the role and the mark of its session. The mark and its rule are those of a row (see above), from `sessions` of [`GET /api/project`](#get-apiproject). A session that waits in its window has the `!` in the colour of "needs you". A role with no session, or whose session is `closed` or `ended`, has the mark of no session, an empty dashed ring.
 
-Hover an item to see the name of the session, its state and the age of its last sign of life. A click asks the server to show the session's window ([`POST /api/sessions/focus`](#post-apisessionsfocus) with no task), for a session that has `can_focus` and a `ref`. A click on an item whose session cannot show its window does nothing.
+Hover an item to see the name of the session and the words of its line, with the age as on a row (see above and [After a turn ends](#after-a-turn-ends)), and the list of its background work. A click asks the server to show the session's window ([`POST /api/sessions/focus`](#post-apisessionsfocus) with no task), for a session that has `can_focus` and a `ref`. A click on an item whose session cannot show its window does nothing.
 
 With more than four roles, the header shows the first four and `+N roles`. That item has the mark of the most urgent role that it hides: one that waits in its window, then one whose process is gone, then one with no sign, then one that works, then one with quiet bars, then one that starts, then one with a dot, then one with no session. A click opens a list of the hidden roles, with the same items. `Escape` or a click outside closes it.
 

@@ -47,3 +47,8 @@ Feature: the new dashboard says what a session does after its turn ended
     And a task "Second" whose developer ended its turn with nothing running
     When the human filters the sessions by background work
     Then the list shows "First" and not "Second"
+
+  Scenario: the card of the map has the mark of the same words
+    Given a task "First" whose developer ended its turn with a prompt scheduled
+    When the human opens the new page
+    Then the card of "First" on its map has the mark "wakes itself"

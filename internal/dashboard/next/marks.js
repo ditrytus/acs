@@ -1,5 +1,5 @@
-// The mark of a session and the words about its last sign of life, as the rows
-// and the detail draw them.
+// The mark of a session and the words of its line, as the rows and the detail
+// draw them.
 
 import { h } from "preact";
 import htm from "htm";
@@ -16,8 +16,7 @@ export function Mark({ kind, label }) {
   return html`<span class="mk ${kind}" title=${label || MARKS[kind]?.title || (kind === "none" ? "no session" : kind)}>${BARS.has(kind) ? [html`<i />`, html`<i />`, html`<i />`] : null}</span>`;
 }
 
-// signOf returns the content of the line about the sign of life of session, a
-// result of sessionLine.
+// signOf returns the content of the line of session, a result of sessionLine.
 export const signOf = (session) => [
   session.tool ? html`<span class="tool" title=${[session.tool, session.title].filter(Boolean).join("\n")}>${session.tool}</span>` : null,
   session.words ? html`<span class="words">${session.words}</span>` : null,

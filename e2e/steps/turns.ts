@@ -217,7 +217,7 @@ Then("the developer's session does not show a turn as running", async ({ world }
 export const backgroundCommand = { id: 'c1', type: 'shell', status: 'running', description: 'build', command: 'make build' };
 export const backgroundMonitor = { id: 'm1', type: 'monitor', status: 'running', description: 'ticks', command: 'tail -f build.log' };
 
-async function sessionEndsTurn(world: World, title: string, input: object): Promise<void> {
+export async function sessionEndsTurn(world: World, title: string, input: object): Promise<void> {
   await developerInTurn(world, title);
   world.current = world.tasks.get(title)!;
   await world.project.recordTurnStop('developer', world.current, input);

@@ -123,7 +123,10 @@ const scheduled = (...schedules) => left(schedules.map((schedule) => ({ kind: "s
 const inMinutes = (minutes) => rule(new Date(now + minutes * 60e3));
 assert.deepEqual(lineOf(scheduled(inMinutes(12))), ["idle", "wakes itself · next in 12m", "scheduled: look"]);
 assert.deepEqual(lineOf(scheduled(inMinutes(40), inMinutes(7))).slice(0, 2), ["idle", "wakes itself +1 · next in 7m"]);
-assert.equal(lineOf(scheduled(inMinutes(-1)))[1], "wakes itself · next in 0s");
+// A time that has passed says nothing of the next one: the line has the age of
+// the turn. Another prompt that is still to come is named.
+assert.equal(lineOf(scheduled(inMinutes(-1)))[1], "wakes itself · 5m");
+assert.equal(lineOf(scheduled(inMinutes(-1), inMinutes(7)))[1], "wakes itself +1 · next in 7m");
 for (const unread of [undefined, "", "every hour", "61 * * * *", "0 0 31 2 *"]) {
   assert.equal(lineOf(scheduled(unread))[1], "wakes itself · 5m", String(unread));
 }

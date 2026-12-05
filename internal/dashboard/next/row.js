@@ -11,7 +11,8 @@ export const OVER = new Set(["closed", "ended"]);
 
 // Each mark of a session: what its tooltip says, and the words around the age
 // of its last sign of life. While a session runs a tool, the tool's name and its
-// time take the place of those words and that age; the tooltip stays.
+// time take the place of those words and that age; the tooltip stays. A session
+// whose turn ended and left work has words of its own, from [LEFT].
 export const MARKS = {
   working: { title: "working now", after: " ago" },
   quiet: { title: "background work" },
@@ -80,7 +81,7 @@ export function sessionKind(s, now) {
 const liveSessions = (task) => (task.sessions || []).filter((s) => !OVER.has(s.state));
 
 // sessionKinds returns the kind of each session of task that is not over, at
-// the time now: a key of [MARKS].
+// the time now, as [sessionKind] gives it.
 export const sessionKinds = (task, now) => liveSessions(task).map((s) => sessionKind(s, now));
 
 // The session that matters most: one of the status's owner, else any, and of
@@ -111,7 +112,7 @@ function backgroundLine(session, now) {
   }
   if (first.kind !== "scheduled") return { ...line, age };
   line.label = words;
-  const times = work.map((w) => nextRun(w.schedule, ended)).filter((time) => time !== null);
+  const times = work.map((w) => nextRun(w.schedule, ended)).filter((time) => time > now);
   if (!times.length) return { ...line, age };
   return { ...line, before: `${words}${more} · next in `, age: formatAge(Math.min(...times) - now) };
 }
