@@ -168,6 +168,9 @@ func ShortText(text string) string {
 // that the same as [StartNew], since printing nothing is the safe default
 // for a reason it cannot place.
 //
+// Origin is set only for [HookTurnStart]. An empty Origin says the same as
+// [OriginUnknown].
+//
 // BackgroundReported and Background are set only for [HookStop] and
 // [HookStopFailure]. BackgroundReported is true when the hook input says what
 // background work the session has, and Background then lists it; an empty
@@ -187,9 +190,24 @@ type HookData struct {
 	WaitKind    WaitKind
 	StartReason StartReason
 
+	Origin TurnOrigin
+
 	BackgroundReported bool
 	Background         []BackgroundWork
 }
+
+// A TurnOrigin says what gave a session the prompt that started a turn.
+type TurnOrigin string
+
+// The origins of a turn. [OriginHuman] is a prompt from a human or from
+// another session. [OriginBackground] is a prompt that the harness made
+// because the session's own background work reported back. [OriginUnknown] is
+// every prompt that the harness cannot place.
+const (
+	OriginHuman      TurnOrigin = "human"
+	OriginBackground TurnOrigin = "background"
+	OriginUnknown    TurnOrigin = "unknown"
+)
 
 // A StartReason names why a [HookSessionStart] hook fired, in the engine's
 // own vocabulary; a harness's [Harness.ParseHook] maps its own source names

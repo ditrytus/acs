@@ -306,14 +306,16 @@ type SessionStarted struct {
 
 // SessionTurnStarted is the data of a session.turn-started event: a
 // harness's hook reported that a session on the task began a turn. Text is
-// the first line of the prompt, at most 120 characters. The event is quiet
-// for [Project.Wait]: a turn starting wakes nobody.
+// the first line of the prompt, at most 120 characters. Origin is what gave
+// the session the prompt; a log from an earlier version has none. The event
+// is quiet for [Project.Wait]: a turn starting wakes nobody.
 type SessionTurnStarted struct {
 	SessionID string `json:"session_id,omitempty"`
 	Cwd       string `json:"cwd,omitempty"`
 	Text      string `json:"text,omitempty"`
 	// TurnID is the harness's own ID of the turn that the prompt belongs to.
-	TurnID string `json:"turn_id,omitempty"`
+	TurnID string             `json:"turn_id,omitempty"`
+	Origin harness.TurnOrigin `json:"origin,omitempty"`
 }
 
 // SessionPromptQueued is the data of a session.prompt-queued event: a
