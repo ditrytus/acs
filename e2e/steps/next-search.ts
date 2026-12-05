@@ -98,3 +98,11 @@ Then('one row of the list is selected', async ({ world }) => {
 Then('the search has room for a phrase', async ({ world }) => {
   await world.next.expectSearchRoom();
 });
+
+Then('the item {string} of the roles shows all its words', async ({ world }, label: string) => {
+  await world.next.expectMoreWords(label);
+});
+
+Then('the state of the board stays inside the window', async ({ world }) => {
+  await world.next.expectStateInsideWindow();
+});

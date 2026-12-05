@@ -3,9 +3,13 @@
 // choice after a reload.
 import { isPageKey } from "./filters.js";
 
+// A box narrower than this, in pixels, cannot show a phrase.
+const ROOM = 160;
+
 // createSearch makes field the search field of the page. onChange asks for a
 // new drawing of the page, which reads query and everywhere. openFirst, which
-// Enter in field calls, opens the detail of the first row.
+// Enter in field calls, opens the detail of the first row. The box of field has
+// the class "compact" while it is too narrow for a phrase.
 export function createSearch({ field, onChange, openFirst }) {
   let query = "";
   let everywhere = false;
@@ -15,6 +19,8 @@ export function createSearch({ field, onChange, openFirst }) {
     if (!query.trim()) everywhere = false;
     onChange();
   }
+  const box = field.parentElement;
+  new ResizeObserver(([entry]) => box.classList.toggle("compact", entry.borderBoxSize[0].inlineSize < ROOM)).observe(box);
   // A browser can put the text of a field back after a reload.
   field.value = "";
   field.addEventListener("input", () => type(field.value));

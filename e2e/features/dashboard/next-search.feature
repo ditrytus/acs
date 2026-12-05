@@ -74,32 +74,47 @@ Feature: the search of the new dashboard
     Then no box is open
     And the search holds "n"
 
-  Scenario Outline: the search leaves the item of the hidden roles whole
+  Scenario Outline: the search leaves the item of the hidden roles all its words
     Given a project with nine roles
     And the new dashboard is open in a window <width> pixels wide
-    Then the item "+5 roles" of the roles shows whole
+    Then the item "+5 roles" of the roles shows all its words
 
     Examples:
       | width |
       | 320   |
       | 360   |
       | 421   |
-      | 440   |
-      | 480   |
       | 481   |
-      | 600   |
+      | 500   |
+      | 560   |
+      | 700   |
 
-  Scenario: a narrow window gives the search room while the cursor is in it
+  Scenario Outline: a header with no room gives the search its room while the cursor is in it
     Given a project with nine roles
-    And the new dashboard is open in a window 360 pixels wide
+    And the new dashboard is open in a window <width> pixels wide
     When the human presses the key "/"
     Then the search has room for a phrase
+    And the state of the board stays inside the window
     When the human presses the key "Escape"
-    Then the item "+5 roles" of the roles shows whole
+    Then the item "+5 roles" of the roles shows all its words
 
-  Scenario: a window of middle width gives the search room while the cursor is in it
+    Examples:
+      | width |
+      | 360   |
+      | 560   |
+      | 700   |
+
+  Scenario: a search with a text keeps its room after the cursor leaves it
     Given a project with nine roles
-    And the new dashboard is open in a window 700 pixels wide
+    And the new dashboard is open in a window 560 pixels wide
     When the human presses the key "/"
+    And the human types "export" in the search
+    And the human presses the key "Tab"
     Then the search has room for a phrase
-    And the item "+5 roles" of the roles shows whole
+
+  @slow
+  Scenario: a restart that waits keeps the state of the board inside a middle window
+    Given a project with nine roles
+    And a dashboard that waits to restart for eight moves
+    When the window of the dashboard is 500 pixels wide
+    Then the state of the board stays inside the window

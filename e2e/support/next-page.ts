@@ -1413,6 +1413,19 @@ export class NextPage extends LivePage {
     await expect(this.moreRoles(label)).toBeInViewport({ ratio: 1 });
   }
 
+  // expectMoreWords checks that the item of the hidden roles is whole and that
+  // its box holds all its words.
+  async expectMoreWords(label: string): Promise<void> {
+    await this.expectMoreWhole(label);
+    expect(await this.moreRoles(label).evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+  }
+
+  async expectStateInsideWindow(): Promise<void> {
+    await expect
+      .poll(() => this.page.evaluate(() => document.getElementById('live-status')!.getBoundingClientRect().right <= window.innerWidth && document.documentElement.scrollWidth <= window.innerWidth))
+      .toBe(true);
+  }
+
   // expectHeaderFits checks that the header keeps its height with the roles in
   // it, and that the state of the board stays inside the window.
   async expectHeaderFits(): Promise<void> {
