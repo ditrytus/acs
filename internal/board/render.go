@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/ditrytus/acs/internal/eventlog"
@@ -110,9 +111,16 @@ func (p *Project) RenderState(s *State) string {
 	return b.String()
 }
 
+var descriptions atomic.Int64
+
+// Descriptions returns the number of summaries that [Describe] made in this
+// process. Tests use it to count the descriptions of one command.
+func Descriptions() int64 { return descriptions.Load() }
+
 // Describe returns a one-line summary of an event, with its free text
 // printed in full. acs log, the board and acs wait --full use it.
 func Describe(e eventlog.Event) string {
+	descriptions.Add(1)
 	return describe(e, noCut)
 }
 

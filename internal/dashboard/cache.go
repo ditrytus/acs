@@ -437,3 +437,11 @@ func (s *Server) taskView(st *board.State, t *board.Task, a *board.Actor) board.
 	s.hub.markGone(v.Sessions)
 	return v
 }
+
+// taskListView is [Server.taskView] for a list: with no actor, and made by
+// [board.Project.TaskViewWithoutHistory].
+func (s *Server) taskListView(st *board.State, t *board.Task) board.TaskView {
+	v := s.hub.project().TaskViewWithoutHistory(st, t, nil)
+	s.hub.markGone(v.Sessions)
+	return v
+}
