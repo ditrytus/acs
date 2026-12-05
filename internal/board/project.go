@@ -243,6 +243,10 @@ type Project struct {
 	// found and could not wake.
 	OnWakeFailed func(WakeFailure)
 
+	// OnSpawnWarning, when set, is called for each session that agent.spawn
+	// started with a warning.
+	OnSpawnWarning func(SpawnWarning)
+
 	// loadForReload overrides [Load] in the [Reloader] of [Project.Wait], for a test.
 	loadForReload func(root string) (*Project, error)
 

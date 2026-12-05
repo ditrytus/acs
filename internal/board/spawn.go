@@ -187,19 +187,31 @@ type Place struct {
 	// ends with a space and the key, is the place's workspace although its
 	// emoji differs; Start renames it.
 	Key string
+	// Others are the tab names that sessions of the project can have,
+	// separated by spaces: a tab with such a name, other than Tab, belongs
+	// to a different session.
+	Others string
 }
 
 // String returns the workspace title and the tab name, joined with a space.
 func (pl Place) String() string { return pl.Workspace + " " + pl.Tab }
 
+// otherTabs returns the tab names that sessions of the project can have, for
+// [Place.Others].
+func (p *Project) otherTabs() string {
+	names := slices.Sorted(maps.Keys(p.Profile.Agents))
+	return strings.Join(append(names, DashboardAgent, OtelAgent), " ")
+}
+
 // taskPlace returns the [Place] of t's own session of agent: the workspace
 // "<emoji> <id>", the tab agent.
-func taskPlace(t *Task, agent string) Place {
+func (p *Project) taskPlace(t *Task, agent string) Place {
 	return Place{
 		Workspace: TaskEmoji(t.ID, t.Labels) + " " + t.ID,
 		Tab:       agent,
 		Legacy:    sessionTitle(t.ID, agent),
 		Key:       t.ID,
+		Others:    p.otherTabs(),
 	}
 }
 
@@ -211,7 +223,7 @@ func (p *Project) projectPlace(agent string) Place {
 	if p.Config.Emoji != "" {
 		ws = p.Config.Emoji + " " + ws
 	}
-	return Place{Workspace: ws, Tab: agent, Legacy: p.projectSessionTitle(agent), Key: p.Config.Name}
+	return Place{Workspace: ws, Tab: agent, Legacy: p.projectSessionTitle(agent), Key: p.Config.Name, Others: p.otherTabs()}
 }
 
 // projectSessionTitle returns the human title of the project's own session
@@ -278,7 +290,7 @@ func (p *Project) planTaskSession(t *Task, name, cwd, permissionMode string) (Sp
 	session := fmt.Sprintf("acs-%s-%s-%s", p.Config.Name, t.ID, name)
 	promptFile := filepath.Join(p.Root, PromptDir, session+".md")
 	plan := SpawnPlan{
-		Place:          taskPlace(t, name),
+		Place:          p.taskPlace(t, name),
 		Description:    t.Title,
 		SessionName:    session,
 		Agent:          name,
@@ -511,7 +523,7 @@ func (p *Project) Focus(ctx context.Context, t *Task, agent string) error {
 	if !ok {
 		return ErrCannotFocus
 	}
-	return f.Focus(ctx, sess.Ref, taskPlace(t, agent))
+	return f.Focus(ctx, sess.Ref, p.taskPlace(t, agent))
 }
 
 // FocusProject runs the backend's own focus operation for the project's own
@@ -1001,7 +1013,7 @@ func (p *Project) recordSessionSpawned(a Actor, subject string, plan SpawnPlan, 
 		e, err := p.event(a, TypeSessionSpawned, subject, SessionSpawned{
 			Agent: plan.Agent, Name: plan.SessionName, Backend: res.Backend, Ref: res.Ref, Cwd: plan.Cwd, Group: res.Group,
 			PromptHash: plan.PromptHash, CompactAt: plan.CompactAt,
-			Resumed: res.Resumed, SessionID: res.SessionID,
+			Resumed: res.Resumed, SessionID: res.SessionID, Warning: res.Warning,
 		})
 		if err != nil {
 			return nil, err

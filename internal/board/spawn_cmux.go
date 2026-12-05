@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -85,6 +86,12 @@ func (c CmuxBackend) CallerRef() (string, bool) {
 // When the workspace closed after the listing, so that cmux answers "gone" to
 // the rename, the description or the new tab, Start makes a new workspace.
 //
+// Once cmux holds the session's tab, no later step fails Start: a tab that
+// cannot be listed or named is a warning on the result, and its reference is
+// marked ([cmuxUnnamed]). When the command that makes the tab gives no answer,
+// Start takes the one new tab that cmux shows, and otherwise returns an error
+// that says a session may be running.
+//
 // A new workspace is made at plan.Cwd with plan.Place's workspace title and
 // plan.Description, and its first terminal runs the session. For an existing
 // workspace Start brings its description up to plan.Description, then opens
@@ -107,12 +114,10 @@ func (c CmuxBackend) Start(ctx context.Context, plan SpawnPlan) (StartResult, er
 	command := "cd " + shQuote(plan.Cwd) + " && sh " + shQuote(plan.ScriptFile)
 
 	if row, ok := listing.byPlace(plan.Place); ok {
-		workspace, surface, err := c.startInRow(ctx, row, plan, command)
+		surface, noAnswerWarning, err := c.startInRow(ctx, row, plan, command)
 		if err == nil {
-			if err := c.renameTab(ctx, workspace, surface, plan.Place.Tab); err != nil {
-				return StartResult{}, err
-			}
-			return StartResult{Ref: cmuxRef(workspace, surface)}, nil
+			sessionRef, nameWarning := c.nameTab(ctx, row.Ref, surface, plan.Place.Tab)
+			return StartResult{Ref: sessionRef, Warning: joinWarnings(noAnswerWarning, nameWarning)}, nil
 		}
 		if !cmuxGone(err) {
 			return StartResult{}, err
@@ -132,39 +137,70 @@ func (c CmuxBackend) Start(ctx context.Context, plan SpawnPlan) (StartResult, er
 	if groupRef != "" {
 		args = append(args, "--group", groupRef, "--group-placement", "end")
 	}
-	out, err := c.run(ctx, args...)
+	workspace, noAnswerWarning, err := c.newWorkspace(ctx, listing, plan.Place.Workspace, args)
 	if err != nil {
 		return StartResult{}, err
 	}
-	ref, ok := strings.CutPrefix(out, "OK ")
-	if !ok {
-		return StartResult{}, fmt.Errorf("cmux new-workspace: unexpected output %q", out)
-	}
+	warning = joinWarnings(warning, noAnswerWarning)
 	if plan.Position > 0 {
-		if _, err := c.run(ctx, "reorder-workspace", "--workspace", ref, "--index", strconv.Itoa(plan.Position-1)); err != nil {
-			warning = strings.TrimSpace(warning + " could not place the workspace at its old position: " + err.Error())
+		if _, err := c.run(ctx, "reorder-workspace", "--workspace", workspace, "--index", strconv.Itoa(plan.Position-1)); err != nil {
+			warning = joinWarnings(warning, "could not place the workspace at its old position: "+err.Error())
 		}
 	}
-	tabs, err := c.tabs(ctx, ref)
+	tabs, err := c.tabs(ctx, workspace)
 	if err != nil {
-		return StartResult{}, err
+		tabs, err = c.tabs(ctx, workspace)
 	}
-	if len(tabs) == 0 {
-		return StartResult{}, fmt.Errorf("cmux new-workspace: workspace %s has no tab", ref)
+	if err == nil && len(tabs) == 0 {
+		err = errors.New("list-pane-surfaces: the workspace shows no tab")
 	}
-	if err := c.renameTab(ctx, ref, tabs[0].Ref, plan.Place.Tab); err != nil {
-		return StartResult{}, err
+	if err != nil {
+		warning = joinWarnings(warning, fmt.Sprintf("could not name the tab %q: %v", plan.Place.Tab, err))
+		return StartResult{Ref: cmuxRef(workspace, "") + cmuxUnnamed, Group: group, Warning: warning}, nil
 	}
-	return StartResult{Ref: cmuxRef(ref, tabs[0].Ref), Group: group, Warning: warning}, nil
+	sessionRef, nameWarning := c.nameTab(ctx, workspace, tabs[0].Ref, plan.Place.Tab)
+	return StartResult{Ref: sessionRef, Group: group, Warning: joinWarnings(warning, nameWarning)}, nil
+}
+
+// newWorkspace runs the new-workspace command args and returns the reference
+// of the workspace. When cmux gives no answer, it takes the one workspace
+// titled title that before does not list, and says so in warning.
+func (c CmuxBackend) newWorkspace(ctx context.Context, before cmuxWorkspaceListing, title string, args []string) (ref, warning string, err error) {
+	out, err := c.run(ctx, args...)
+	if err == nil {
+		if ref, ok := strings.CutPrefix(out, "OK "); ok {
+			return ref, "", nil
+		}
+		err = fmt.Errorf("cmux new-workspace: %w %q", errCmuxUnexpectedOutput, out)
+	}
+	if !cmuxAnswerLost(err) {
+		return "", "", err
+	}
+	after, listErr := c.listWorkspacesJSON(ctx)
+	if listErr == nil {
+		var made []string
+		for _, w := range after.Workspaces {
+			known := slices.ContainsFunc(before.Workspaces, func(b cmuxWorkspaceRow) bool { return b.Ref == w.Ref })
+			if !known && titleMatches(w.CustomTitle, title) {
+				made = append(made, w.Ref)
+			}
+		}
+		if len(made) == 1 {
+			return made[0], fmt.Sprintf("new-workspace gave no answer, took the new workspace %s: %v", made[0], err), nil
+		}
+	}
+	return "", "", fmt.Errorf("a session may be running: look in cmux for a workspace titled %q: %w", title, err)
 }
 
 // startInRow opens the session as a new tab of the existing workspace row,
 // after it brings the workspace's title and description up to plan, and
-// returns the references of the workspace and the tab. An error that
-// [cmuxGone] accepts means the workspace closed after the listing that found
-// row. The tab is not renamed here: once it exists, an error must not start
-// the session a second time.
-func (c CmuxBackend) startInRow(ctx context.Context, row cmuxWorkspaceRow, plan SpawnPlan, command string) (workspace, surface string, err error) {
+// returns the reference of the tab. An error that [cmuxGone] accepts means the
+// workspace closed after the listing that found row. The tab is not named
+// here: once it exists, an error must not start the session a second time.
+//
+// When cmux gives no answer to new-surface, startInRow takes the one tab that
+// the workspace did not have before, and says so in warning.
+func (c CmuxBackend) startInRow(ctx context.Context, row cmuxWorkspaceRow, plan SpawnPlan, command string) (surface, warning string, err error) {
 	if row.CustomTitle != plan.Place.Workspace {
 		if _, err := c.run(ctx, "workspace-action", "--action", "rename", "--workspace", row.Ref, "--title", plan.Place.Workspace); err != nil {
 			return "", "", err
@@ -175,15 +211,63 @@ func (c CmuxBackend) startInRow(ctx context.Context, row cmuxWorkspaceRow, plan 
 			return "", "", err
 		}
 	}
+	before, beforeErr := c.tabs(ctx, row.Ref)
+	if beforeErr != nil && cmuxGone(beforeErr) {
+		return "", "", beforeErr
+	}
 	out, err := c.run(ctx, "new-surface", "--type", "terminal", "--workspace", row.Ref, "--command", command, "--focus", "false")
-	if err != nil {
+	if err == nil {
+		if surface, ok := cmuxFirstRef(out, "surface:"); ok {
+			return surface, "", nil
+		}
+		err = fmt.Errorf("cmux new-surface: %w %q", errCmuxUnexpectedOutput, out)
+	}
+	if !cmuxAnswerLost(err) {
 		return "", "", err
 	}
-	surface, ok := cmuxFirstRef(out, "surface:")
-	if !ok {
-		return "", "", fmt.Errorf("cmux new-surface: unexpected output %q", out)
+	if after, listErr := c.tabs(ctx, row.Ref); beforeErr == nil && listErr == nil {
+		made := slices.DeleteFunc(after, func(t cmuxTab) bool {
+			return slices.ContainsFunc(before, func(b cmuxTab) bool { return b.Ref == t.Ref })
+		})
+		if len(made) == 1 {
+			return made[0].Ref, fmt.Sprintf("new-surface gave no answer, took the new tab %s: %v", made[0].Ref, err), nil
+		}
 	}
-	return row.Ref, surface, nil
+	return "", "", fmt.Errorf("a session may be running: look for a new tab in the cmux workspace %q (%s): %w", plan.Place.Workspace, row.Ref, err)
+}
+
+// errCmuxUnexpectedOutput is a command that succeeded with output that names
+// no reference.
+var errCmuxUnexpectedOutput = errors.New("unexpected output")
+
+// cmuxAnswerLostMarkers are substrings of a command's error that leave open
+// whether cmux did the command.
+var cmuxAnswerLostMarkers = []string{"timed out", "signal: killed"}
+
+// cmuxAnswerLost reports whether err leaves open that cmux did the command.
+func cmuxAnswerLost(err error) bool {
+	return errors.Is(err, errCmuxUnexpectedOutput) || cmuxSays(err, cmuxAnswerLostMarkers)
+}
+
+// cmuxSays reports whether the text of err holds one of markers, in any case.
+func cmuxSays(err error, markers []string) bool {
+	msg := strings.ToLower(err.Error())
+	return slices.ContainsFunc(markers, func(m string) bool { return strings.Contains(msg, m) })
+}
+
+// nameTab gives the tab surface of workspace the name title, and returns the
+// reference of the session. A tab that cmux does not name gets a marked
+// reference ([cmuxUnnamed]) and a warning.
+func (c CmuxBackend) nameTab(ctx context.Context, workspace, surface, title string) (ref, warning string) {
+	if err := c.renameTab(ctx, workspace, surface, title); err != nil {
+		return cmuxRef(workspace, surface) + cmuxUnnamed, fmt.Sprintf("could not name the tab %q: %v", title, err)
+	}
+	return cmuxRef(workspace, surface), ""
+}
+
+// joinWarnings joins the warnings that are not empty.
+func joinWarnings(warnings ...string) string {
+	return strings.Join(slices.DeleteFunc(warnings, func(w string) bool { return w == "" }), "; ")
 }
 
 // renameTab gives the tab surface of workspace the name title.
@@ -213,11 +297,16 @@ func cmuxRef(workspace, surface string) string {
 	return workspace + "/" + surface
 }
 
+// cmuxUnnamed ends the reference of a session whose tab cmux did not name:
+// "workspace:12/surface:30/unnamed", or "workspace:12/unnamed" when the tab
+// is not known either. Such a tab is found by its reference, not by its name.
+const cmuxUnnamed = "/unnamed"
+
 // splitCmuxRef returns the workspace and the tab of a reference. The tab is
 // "" for a plain workspace reference: a session that was a workspace of its
 // own, or the caller's [CmuxBackend.CallerRef].
 func splitCmuxRef(ref string) (workspace, surface string) {
-	workspace, surface, _ = strings.Cut(ref, "/")
+	workspace, surface, _ = strings.Cut(strings.TrimSuffix(ref, cmuxUnnamed), "/")
 	return workspace, surface
 }
 
@@ -292,6 +381,42 @@ func (c CmuxBackend) seats(ctx context.Context, place Place) ([]cmuxSeat, error)
 	return out, nil
 }
 
+// seatsFor returns the seats where the session that ref names can sit. These
+// are the seats that [CmuxBackend.seats] finds by name, except for a ref that
+// [cmuxUnnamed] marks. For such a ref, the one seat is the tab that ref names,
+// if the workspace that ref names is still a workspace of place and still
+// holds that tab. A marked ref that names no tab matches the first tab of that
+// workspace, because new-workspace made that tab and cmux adds every later tab
+// after it. A tab that carries the name of a different session
+// ([Place.Others]) never matches. When nothing matches a marked ref, seatsFor
+// returns the seats found by name.
+func (c CmuxBackend) seatsFor(ctx context.Context, ref string, place Place) ([]cmuxSeat, error) {
+	if !strings.HasSuffix(ref, cmuxUnnamed) {
+		return c.seats(ctx, place)
+	}
+	listing, err := c.listWorkspacesJSON(ctx)
+	if err != nil {
+		return nil, err
+	}
+	workspace, surface := splitCmuxRef(ref)
+	for _, w := range listing.Workspaces {
+		if w.Ref != workspace || !workspaceOf(w.CustomTitle, place) {
+			continue
+		}
+		tabs, err := c.tabs(ctx, w.Ref)
+		if err != nil {
+			return nil, err
+		}
+		for i, t := range tabs {
+			other := t.Title != place.Tab && slices.Contains(strings.Fields(place.Others), t.Title)
+			if !other && (t.Ref == surface || surface == "" && i == 0) {
+				return []cmuxSeat{{Workspace: w.Ref, Surface: t.Ref, Position: w.Index + 1, Tabs: len(tabs)}}, nil
+			}
+		}
+	}
+	return c.seats(ctx, place)
+}
+
 // seatOf returns the one seat of place that ref names. When ref's workspace
 // holds a seat of place, only the seats of that workspace count; otherwise
 // ref is stale — cmux reuses a closed workspace's number, and a restart
@@ -299,7 +424,7 @@ func (c CmuxBackend) seats(ctx context.Context, place Place) ([]cmuxSeat, error)
 // [ErrNotThisSession], and more than one is too, rather than a guess between
 // them.
 func (c CmuxBackend) seatOf(ctx context.Context, ref string, place Place) (cmuxSeat, error) {
-	seats, err := c.seats(ctx, place)
+	seats, err := c.seatsFor(ctx, ref, place)
 	if err != nil {
 		return cmuxSeat{}, err
 	}
@@ -641,27 +766,11 @@ var cmuxLastSurfaceMarkers = []string{"cannot close the last surface"}
 
 // cmuxLastSurface reports whether err is cmux's refusal to close the last
 // surface of a workspace, as [cmuxLastSurfaceMarkers] classify it.
-func cmuxLastSurface(err error) bool {
-	msg := strings.ToLower(err.Error())
-	for _, marker := range cmuxLastSurfaceMarkers {
-		if strings.Contains(msg, marker) {
-			return true
-		}
-	}
-	return false
-}
+func cmuxLastSurface(err error) bool { return cmuxSays(err, cmuxLastSurfaceMarkers) }
 
 // cmuxGone reports whether err is cmux's answer for a workspace that no
 // longer exists, as [cmuxGoneMarkers] classify it.
-func cmuxGone(err error) bool {
-	msg := strings.ToLower(err.Error())
-	for _, marker := range cmuxGoneMarkers {
-		if strings.Contains(msg, marker) {
-			return true
-		}
-	}
-	return false
-}
+func cmuxGone(err error) bool { return cmuxSays(err, cmuxGoneMarkers) }
 
 // A cmuxWorkspaceRow is one workspace of `cmux list-workspaces --json`: its
 // reference, its custom title and its description. A row cmux gave no custom
@@ -743,7 +852,7 @@ func titleMatches(rowTitle, title string) bool {
 // can close in between. That text is classified through [cmuxGoneMarkers], a
 // second net, not the only one; any other failure is a genuine error.
 func (c CmuxBackend) Close(ctx context.Context, ref string, place Place) (string, error) {
-	seats, err := c.seats(ctx, place)
+	seats, err := c.seatsFor(ctx, ref, place)
 	if err != nil {
 		return "", err
 	}

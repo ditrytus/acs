@@ -97,6 +97,15 @@ func withReason(outcome, reason string) string {
 	return outcome + " (" + reason + ")"
 }
 
+// withWarning adds the warning of a start to an outcome. An outcome of a
+// start with no warning stays as it is.
+func withWarning(outcome, warning string) string {
+	if warning == "" {
+		return outcome
+	}
+	return outcome + ", warning: " + warning
+}
+
 // String gives the line as `acs up` prints it: what the member is, then the
 // outcome.
 func (l UpLine) String() string {
@@ -352,13 +361,13 @@ func (p *Project) upSession(ctx context.Context, a Actor, b Backend, m upMember,
 		return "", err
 	}
 	if res.Resumed {
-		return withReason(UpResumed, d.Reason), nil
+		return withWarning(withReason(UpResumed, d.Reason), res.Warning), nil
 	}
 	reason := res.Note
 	if reason == "" {
 		reason = p.freshReason(d)
 	}
-	return UpFresh + reason, nil
+	return withWarning(UpFresh+reason, res.Warning), nil
 }
 
 // canResume reports whether the harness of plan can continue a session.
@@ -384,7 +393,7 @@ func (p *Project) freshReason(d sessionDecision) string {
 func (p *Project) upWake(ctx context.Context, b Backend, m upMember, t *Task, d sessionDecision, message string) (string, error) {
 	place := p.projectPlace(m.agent)
 	if t != nil {
-		place = taskPlace(t, m.agent)
+		place = p.taskPlace(t, m.agent)
 	}
 	ref := d.Ref
 	if ref == "" {
@@ -421,54 +430,58 @@ func (p *Project) upDashboard(ctx context.Context, b Backend, d UpDashboard, dry
 		line.Outcome = UpFresh + reason
 		return line
 	}
-	if err := p.startDashboard(ctx, b, d); err != nil {
+	warning, err := p.startDashboard(ctx, b, d)
+	if err != nil {
 		line.Outcome, line.Failed = UpFailed+err.Error(), true
 		return line
 	}
-	line.Outcome = UpFresh + reason
+	line.Outcome = withWarning(UpFresh+reason, warning)
 	return line
 }
 
-func (p *Project) startDashboard(ctx context.Context, b Backend, d UpDashboard) error {
+func (p *Project) startDashboard(ctx context.Context, b Backend, d UpDashboard) (warning string, err error) {
 	name := fmt.Sprintf("acs-%s-%s", p.Config.Name, DashboardAgent)
 	body := fmt.Sprintf("#!/bin/sh\nexport ACS_BOARD=%s\nexec %s %s\n", shQuote(p.Root), shQuote(d.Command), DashboardAgent)
 	return p.startProjectTab(ctx, b, DashboardAgent, name, body, 0o644)
 }
 
 // startProjectTab closes the window that has the title of agent, if there
-// is one, and starts a new one that runs the launcher script body.
-func (p *Project) startProjectTab(ctx context.Context, b Backend, agent, name, body string, mode os.FileMode) error {
+// is one, and starts a new one that runs the launcher script body. It returns
+// the [StartResult.Warning] of the start. The log holds no reference of such a
+// tab, so a tab that could not be named is not found, and not closed, by the
+// next call.
+func (p *Project) startProjectTab(ctx context.Context, b Backend, agent, name, body string, mode os.FileMode) (warning string, err error) {
 	place := p.projectPlace(agent)
 	if placer, ok := b.(Placer); ok {
 		titled, err := placer.Titled(ctx, place)
 		if err != nil {
-			return fmt.Errorf("looking for the %s window: %w", agent, err)
+			return "", fmt.Errorf("looking for the %s window: %w", agent, err)
 		}
 		for _, w := range titled {
 			if _, err := b.Close(ctx, w.Ref, place); err != nil {
-				return fmt.Errorf("closing the %s window %s: %w", agent, w.Ref, err)
+				return "", fmt.Errorf("closing the %s window %s: %w", agent, w.Ref, err)
 			}
 		}
 	} else if ref, found, err := b.Find(ctx, place); err != nil {
-		return fmt.Errorf("looking for the %s window: %w", agent, err)
+		return "", fmt.Errorf("looking for the %s window: %w", agent, err)
 	} else if found {
 		if _, err := b.Close(ctx, ref, place); err != nil {
-			return fmt.Errorf("closing the %s window %s: %w", agent, ref, err)
+			return "", fmt.Errorf("closing the %s window %s: %w", agent, ref, err)
 		}
 	}
 
 	s, err := p.State()
 	if err != nil {
-		return err
+		return "", err
 	}
 	script, err := p.writeLauncher(name, body, mode)
 	if err != nil {
-		return err
+		return "", err
 	}
 	plan := SpawnPlan{Place: place, SessionName: name, Agent: agent, Cwd: p.Root, ScriptFile: script}
 	plan.Group, plan.Anchor, plan.GroupMembers = p.groupPlan(b, s)
-	_, err = b.Start(ctx, plan)
-	return err
+	started, err := p.startTab(ctx, b, "", plan)
+	return started.Warning, err
 }
 
 // writeLauncher writes the launcher script called name under [PromptDir]
@@ -505,10 +518,10 @@ func (p *Project) upOtel(ctx context.Context, b Backend, o UpOtel, dry bool) UpL
 	case dry:
 		line.Outcome = "would start"
 	default:
-		if err := p.startOtel(ctx, b, o); err != nil {
+		if warning, err := p.startOtel(ctx, b, o); err != nil {
 			line.Outcome, line.Failed = UpFailed+err.Error(), true
 		} else {
-			line.Outcome = UpStarted
+			line.Outcome = withWarning(UpStarted, warning)
 		}
 	}
 	return line
@@ -544,9 +557,10 @@ func (p *Project) otelScript() string {
 	return filepath.Join(p.Root, PromptDir, fmt.Sprintf("acs-%s-%s.sh", p.Config.Name, OtelAgent))
 }
 
-// startOtel starts `acs otel` in the otel tab of the project's workspace.
-// The none backend has no tabs: the process then runs detached.
-func (p *Project) startOtel(ctx context.Context, b Backend, o UpOtel) error {
+// startOtel starts `acs otel` in the otel tab of the project's workspace and
+// returns the warning of the start. The none backend has no tabs: the process
+// then runs detached.
+func (p *Project) startOtel(ctx context.Context, b Backend, o UpOtel) (warning string, err error) {
 	var body strings.Builder
 	body.WriteString("#!/bin/sh\n")
 	for _, kv := range o.Env {
@@ -560,18 +574,18 @@ func (p *Project) startOtel(ctx context.Context, b Backend, o UpOtel) error {
 	}
 	script, err := p.writeLauncher(name, body.String(), 0o600)
 	if err != nil {
-		return err
+		return "", err
 	}
 	logFile, err := os.OpenFile(filepath.Join(p.Root, PromptDir, name+".log"), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer logFile.Close()
 	cmd := exec.Command("sh", script)
 	cmd.Stdout, cmd.Stderr = logFile, logFile
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := cmd.Start(); err != nil {
-		return err
+		return "", err
 	}
-	return cmd.Process.Release()
+	return "", cmd.Process.Release()
 }
