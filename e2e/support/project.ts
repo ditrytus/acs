@@ -364,6 +364,16 @@ export class Project {
     await writeFile(file, text.replace(from, to));
   }
 
+  // moveProfileToLibrary moves the fixture's profile to the folder lib, with its
+  // scripts, and leaves a project profile that extends it.
+  async moveProfileToLibrary(): Promise<void> {
+    const lib = join(this.dir, 'lib');
+    await mkdir(lib);
+    await rename(join(this.dir, 'profile.yaml'), join(lib, 'profile.yaml'));
+    for (const sub of ['checks', 'triggers', 'agents']) await cp(join(this.dir, sub), join(lib, sub), { recursive: true });
+    await writeFile(join(this.dir, 'profile.yaml'), 'profile: e2e-lib\nextends: lib/profile.yaml\n');
+  }
+
   // addToProfile adds top-level keys to the fixture's profile.yaml.
   async addToProfile(keys: string): Promise<void> {
     await appendFile(join(this.dir, 'profile.yaml'), `\n${keys}`);
@@ -398,6 +408,36 @@ export class Project {
     await this.replaceInProfile(block, `${block}\n      present:    {from: in-development, to: human-review, restrict: human}`);
   }
 
+  // addReviewMoves gives human-review three moves of the human, in this order:
+  // human-sends-back, accept and human-parks. The accept of review gets another
+  // name, as two moves of a workflow cannot share one.
+  async addReviewMoves(): Promise<void> {
+    await this.addHumanReviewStatus();
+    await this.replaceInProfile('accept:     {from: review', 'approve:    {from: review');
+    const present = 'present:    {from: in-development, to: human-review, restrict: human}';
+    await this.replaceInProfile(
+      present,
+      `${present}\n      human-sends-back: {from: human-review, to: in-development, restrict: human}\n      accept:     {from: human-review, to: done, restrict: human}\n      human-parks: {from: human-review, to: parked, restrict: human}`,
+    );
+  }
+
+  // addReviewMove gives human-review one more move of the human, after those of
+  // addReviewMoves.
+  async addReviewMove(name: string, to: string): Promise<void> {
+    const parks = 'human-parks: {from: human-review, to: parked, restrict: human}';
+    await this.replaceInProfile(parks, `${parks}\n      ${name}: {from: human-review, to: ${to}, restrict: human}`);
+  }
+
+  // listShortcuts gives a status of the delivery workflow its shortcuts. The
+  // delivery workflow comes first in the profile, so its status is the first of
+  // that name.
+  async listShortcuts(status: string, names: string[]): Promise<void> {
+    const profile = await readFile(join(this.dir, 'profile.yaml'), 'utf8');
+    const line = profile.match(new RegExp(`^ +${status}: +\\{.*\\}$`, 'm'))?.[0];
+    if (!line) throw new Error(`the e2e profile has no line for the status ${status}`);
+    await this.replaceInProfile(line, line.replace(/\}$/, `, shortcuts: [${names.join(', ')}]}`));
+  }
+
   // validateHandOver makes the hand-over of the delivery workflow validate
   // with the given validator.
   async validateHandOver(validator: string): Promise<void> {
@@ -424,6 +464,41 @@ export class Project {
     await writeFile(state, JSON.stringify({ next: 1, workspaces: [], groups: [group], surfaces: {} }));
     this.cmux = { bin, state, log: join(bin, 'calls.log') };
     await writeFile(this.cmux.log, '');
+  }
+
+  // runAsCmux runs command as an automation rule of cmux does: by /bin/sh,
+  // from /, with a short PATH and in no tab. documented is the path of cmux
+  // that the command names; the fake takes its place.
+  async runAsCmux(command: string, documented: string): Promise<void> {
+    const { bin, state, log } = this.cmux!;
+    const env = { HOME: process.env.HOME, PATH: '/usr/bin:/bin:/usr/sbin:/sbin', CMUX_FAKE_STATE: state, CMUX_FAKE_LOG: log };
+    expect(command).toContain(documented);
+    const running = execFileAsync('/bin/sh', ['-c', command.replaceAll(documented, `'${join(bin, 'cmux')}'`)], { cwd: '/', env });
+    this.processes.push(running.child);
+    await running;
+  }
+
+  // tabEnv is the environment of the shell of a cmux tab: the human's, with
+  // acs on its PATH.
+  private tabEnv(): NodeJS.ProcessEnv {
+    const env = this.withFakeOpener(this.env());
+    return { ...env, PATH: `${env.PATH}:${dirname(acsBinary)}` };
+  }
+
+  // runTab runs the command of a tab that ends by itself.
+  async runTab(command: string): Promise<CliResult> {
+    const running = execFileAsync('/bin/sh', ['-c', command], { env: this.tabEnv() });
+    this.processes.push(running.child);
+    return running;
+  }
+
+  // serveTab runs the command of the tab of a dashboard and returns the
+  // address that the dashboard prints.
+  async serveTab(command: string): Promise<string> {
+    const last = ' && sh ';
+    expect(command).toContain(last);
+    // exec leaves the dashboard as the one process, which dispose can end.
+    return this.spawnDashboard(['/bin/sh', '-c', command.replace(last, ' && exec sh ')], this.tabEnv());
   }
 
   // fakeCmux is what the fake cmux holds now.
@@ -1035,7 +1110,7 @@ export class Project {
 
   // startDashboardOnDefaultPort serves the project with no port given.
   async startDashboardOnDefaultPort(): Promise<string> {
-    return this.spawnDashboard(acsBinary, '--no-reexec');
+    return this.spawnDashboard(this.dashboardCommand(acsBinary, '--no-reexec'));
   }
 
   private get openLog(): string {
@@ -1051,18 +1126,27 @@ export class Project {
 
   private async serve(binary: string, port: number | undefined, ...flags: string[]): Promise<string> {
     port ??= await freePort();
-    return this.spawnDashboard(binary, '--port', String(port), ...flags);
+    return this.spawnDashboard(this.dashboardCommand(binary, '--port', String(port), ...flags));
   }
 
-  // The dashboard finds a fake opener first on its PATH, so that no scenario
-  // opens a real window.
-  private async spawnDashboard(binary: string, ...flags: string[]): Promise<string> {
-    const env = { ...this.env(), ...this.dashboardEnv };
-    if (this.periodicLookOff) env.ACS_FIXTURE_NO_POLL = '1';
-    const child = spawn(binary, ['-C', this.dir, 'dashboard', ...flags], {
-      env: { ...env, PATH: `${join(supportDir, 'fake-opener')}:${env.PATH}`, FAKE_OPEN_LOG: this.openLog },
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
+  // withFakeOpener puts a fake opener first on the PATH of env, so that no
+  // scenario opens a real window.
+  private withFakeOpener(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+    return { ...env, PATH: `${join(supportDir, 'fake-opener')}:${env.PATH}`, FAKE_OPEN_LOG: this.openLog };
+  }
+
+  private dashboardCommand(binary: string, ...flags: string[]): string[] {
+    return [binary, '-C', this.dir, 'dashboard', ...flags];
+  }
+
+  // spawnDashboard starts the command of a dashboard and returns the address
+  // that it prints.
+  private async spawnDashboard([file, ...args]: string[], env?: NodeJS.ProcessEnv): Promise<string> {
+    if (!env) {
+      env = this.withFakeOpener({ ...this.env(), ...this.dashboardEnv });
+      if (this.periodicLookOff) env.ACS_FIXTURE_NO_POLL = '1';
+    }
+    const child = spawn(file, args, { env, stdio: ['ignore', 'pipe', 'pipe'] });
     this.dashboardProcess = child;
     for (const stream of [child.stdout!, child.stderr!]) {
       stream.setEncoding('utf8');

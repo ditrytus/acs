@@ -69,9 +69,10 @@ function Value({ facet, value, label, count, on, change, needle }) {
     event.stopPropagation();
     change((filters) => only(filters, facet, value));
   };
+  // Preact writes an empty text again on each draw, so an empty part is no child.
   const [before, match, after] = parts(label, needle);
   return html`<div class="fv${on ? " on" : ""}${count ? "" : " zero"}" data-value=${value} onClick=${() => change((filters) => toggle(filters, facet, value))}>
-    <button type="button" class="tick" role="checkbox" aria-checked=${String(on)}><span class="box" aria-hidden="true">✓</span><span class="lbl">${before}${match ? html`<mark>${match}</mark>` : null}${after}</span></button>
+    <button type="button" class="tick" role="checkbox" aria-checked=${String(on)}><span class="box" aria-hidden="true">✓</span><span class="lbl">${before || null}${match ? html`<mark>${match}</mark>` : null}${after || null}</span></button>
     <button type="button" class="only" title="Only this one: untick the others" onClick=${keepOnly}>only</button>
     <span class="n">${String(count)}</span>
   </div>`;

@@ -52,3 +52,8 @@ Feature: A repository's own check
     Given a repository with a committed broken.json and a branch that changes only good.json
     When the branch also changes a file "sp ace.sh" with a syntax error
     Then checks/dotfiles.sh exits 1 and names "sp ace.sh"
+
+  Scenario: a shortcut that is no move of the status fails the check
+    Given a profile whose status new lists the shortcut "accept"
+    When the human checks the project
+    Then the check fails and names the status new and the shortcut "accept"

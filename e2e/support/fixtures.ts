@@ -12,6 +12,7 @@ import { NextCardsPage } from './next-cards-page.ts';
 import { NextDetailPage } from './next-detail-page.ts';
 import { NextMapPage } from './next-map-page.ts';
 import { NextPage } from './next-page.ts';
+import type { Icon } from './next-page.ts';
 import { NotesHistoryPage } from './notes-history-page.ts';
 import { TaskTabPage } from './task-tab-page.ts';
 import { Project, type CliOutcome, type TaskOptions } from './project.ts';
@@ -55,6 +56,8 @@ export interface World {
   later: (work: () => Promise<void>) => Promise<void>;
   // noted holds a value that a step keeps for a later step of its scenario.
   noted: Map<string, string>;
+  // manifestIcons are the pictures that the manifest named when a step read it.
+  manifestIcons?: Icon[];
   // scenarios are those of the feature files, and suiteList the
   // "file › scenario" of each test that the suite runs.
   scenarios?: Scenario[];

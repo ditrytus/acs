@@ -200,6 +200,11 @@ When('the human writes the note {string} on {string}', async ({ world }, note: s
   await world.project.acs('note', world.tasks.get(title)!, note);
 });
 
+Given('the human typed {string} in the box of the Status block', async ({ world }, text: string) => {
+  await world.next.typeInFind('Status', text);
+  await world.next.recordRedrawsFromNow();
+});
+
 When('a minute passes with no event', async ({ world }) => {
   await world.next.passMinute(world.current);
 });

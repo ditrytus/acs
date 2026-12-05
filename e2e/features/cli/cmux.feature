@@ -181,3 +181,9 @@ Feature: cmux workspaces and tabs
     When the human asks for the window of a session
     Then acs asks cmux for the window
     And acs activates no application
+
+  Scenario: a dashboard that was started the way the docs give for a login can start a session
+    Given a project whose dashboard was started outside any cmux window, in the way the docs give
+    And a task "Ready" that can start
+    When the human starts the task from the dashboard
+    Then the task's session opens in cmux

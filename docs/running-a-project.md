@@ -375,7 +375,9 @@ commands "Needs you" already wrote out:
 4. If "Unwatched" names an agent type, wake it, or start its session
    again: nothing else reacts to new events on its own while its wait is
    down.
-5. After a restart: open cmux, then run `acs up`. It brings back the
+5. After a restart: open cmux, then run `acs up`, or let
+   [cmux run it at its start](dashboard-app.md#cmux-starts-the-dashboard).
+   `acs up` brings back the
    project's own sessions, the dashboard, and the trace exporter when an
    endpoint is set. For each task, it brings back only the session of the
    agent type that owns the task now. A different session of the task comes
