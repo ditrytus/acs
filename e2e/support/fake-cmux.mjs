@@ -3,7 +3,7 @@
 // and appends every invocation, as one JSON array of arguments per line, to
 // the file that CMUX_FAKE_LOG names. A project of the suite starts it from a
 // script named "cmux" that it writes; the Go tests start it by fake-cmux.sh.
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 
 const stateFile = process.env.CMUX_FAKE_STATE;
 const logFile = process.env.CMUX_FAKE_LOG;
@@ -11,9 +11,19 @@ const argv = process.argv.slice(2);
 if (logFile) appendFileSync(logFile, JSON.stringify(argv) + '\n');
 
 const empty = { next: 1, workspaces: [], groups: [], surfaces: {} };
-const state = existsSync(stateFile) ? JSON.parse(readFileSync(stateFile, 'utf8')) : structuredClone(empty);
+const read = existsSync(stateFile) ? readFileSync(stateFile, 'utf8') : '';
+const state = read ? JSON.parse(read) : structuredClone(empty);
 
-const save = () => writeFileSync(stateFile, JSON.stringify(state, null, 1));
+// Calls of the fake overlap. A rename puts a whole state in place, so no call
+// reads a part of one, and a call that changed nothing writes nothing over the
+// change of another.
+const save = () => {
+  const next = JSON.stringify(state, null, 1);
+  if (next === read) return;
+  const draft = `${stateFile}.${process.pid}`;
+  writeFileSync(draft, next);
+  renameSync(draft, stateFile);
+};
 const fail = (kind, message) => {
   process.stderr.write(`Error: ${kind}: ${message}\n`);
   process.exit(1);

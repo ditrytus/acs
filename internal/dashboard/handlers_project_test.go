@@ -191,3 +191,24 @@ func TestHandleProjectSessionCarriesItsSignOfLife(t *testing.T) {
 		t.Errorf("session = %v, want the last tool use and its time", after)
 	}
 }
+
+func TestHandleSessionsCarryTheOriginOfTheirTurn(t *testing.T) {
+	p, _, id := fixture(t)
+	mustRawProjectEvent(t, p, "coordinator", board.TypeSessionStarted, board.SessionStarted{SessionID: "sess-coord"})
+	mustRawProjectEvent(t, p, "coordinator", board.TypeSessionTurnStarted, board.SessionTurnStarted{SessionID: "sess-coord", Origin: harness.OriginBackground})
+	developer := board.Actor{Name: "developer", Session: "sess-dev"}
+	if err := p.RecordHook(developer, id, harness.HookTurnStart, harness.HookData{SessionID: "sess-dev"}); err != nil {
+		t.Fatal(err)
+	}
+	s := newTestServer(t, p)
+
+	for path, want := range map[string]string{
+		"/api/project":     `"turn_origin": "background"`,
+		"/api/tasks/" + id: `"turn_origin": "unknown"`,
+	} {
+		status, body := get(t, s, path)
+		if status != http.StatusOK || !strings.Contains(body, want) {
+			t.Errorf("%s: status %d, body = %s, want %s", path, status, body, want)
+		}
+	}
+}

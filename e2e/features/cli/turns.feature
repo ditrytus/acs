@@ -115,3 +115,13 @@ Feature: a prompt submitted during a turn is queued, not a turn
     Given a session of "First" whose harness reports no background work at the end of a turn
     When the human shows "First"
     Then the background work of its session is not known
+
+  Scenario: a turn that background work started says so
+    Given a session of "First" whose background command ended
+    When the harness gives the session the report of that command as a prompt
+    Then the turn of the session was started by its background work
+
+  Scenario: a prompt with no mark is an ordinary turn
+    Given a session of "First"
+    When a prompt with no mark of the harness starts a turn
+    Then the turn of the session was not started by its background work

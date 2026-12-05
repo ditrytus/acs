@@ -130,3 +130,85 @@ Feature: the filters of the new dashboard
     Given a saved view that keeps the initiative "alpha" only
     When the human opens the view on the new dashboard
     Then the list shows the tasks of the initiative "alpha" only
+
+  Scenario: a long block has a search box and a short one has none
+    Given a project whose Status block lists more than eight options
+    When the human opens the filter column
+    Then the Status block has a search box
+    And a block with eight options or fewer has none
+
+  Scenario: a text in a block's box narrows its options and not the tasks
+    Given the filter column with the Status block open
+    When the human types "review" in the box of the Status block
+    Then the block shows only the options whose name holds "review", with that part marked
+    And the list shows the same tasks as before
+
+  Scenario: an option kept by "only" stays when the text hides it
+    Given the Status block filtered to only "new"
+    When the human types "review" in the box of the Status block
+    Then "new" shows under "also ticked"
+
+  Scenario: a ticked option hides with the rest when values were only unticked
+    Given the filter column with "draft" unticked in the Status block
+    When the human types "review" in the box of the Status block
+    Then the block shows only the options whose name holds "review", with that part marked
+    And nothing shows under "also ticked"
+
+  Scenario: a text that finds no option says so
+    Given the filter column with the Status block open
+    When the human types "zzz" in the box of the Status block
+    Then the block says that no option has "zzz"
+
+  Scenario: a long text that finds no option ends in an ellipsis
+    Given the filter column with the Status block open
+    When the human types "waiting for a review" in the box of the Status block
+    Then the line that says no option has it ends in an ellipsis
+
+  Scenario: the text of a box is not kept
+    Given a text in the box of the Status block
+    When the human reloads the page
+    Then the box of the Status block is empty
+
+  Scenario: another view empties the box
+    Given a text in the box of the Status block
+    When the human opens the view "Needs you"
+    Then the box of the Status block is empty
+
+  Scenario: Reset empties the box
+    Given a text in the box of the Status block of a changed view
+    When the human resets the view
+    Then the box of the Status block is empty
+
+  Scenario: a fold empties the box
+    Given a text in the box of the Status block
+    When the human folds and opens the Status block
+    Then the box of the Status block is empty
+
+  Scenario: Escape clears the text, then leaves the box to the keys of the page
+    Given a text in the box of the Status block
+    When the human presses Escape
+    Then the box of the Status block is empty and has the focus
+    When the human presses Escape
+    And the human presses the key for the left column
+    Then the left column is hidden and the list is wider
+
+  Scenario: the cross of a box clears its text
+    Given a text in the box of the Status block
+    When the human clears the box of the Status block with its cross
+    Then the box of the Status block is empty and has the focus
+
+  Scenario: Escape in a box leaves an open note box alone
+    Given a text in the box of the Status block, beside an open note box
+    When the human presses Escape
+    Then the box of the Status block is empty and has the focus
+    And the note box is still open
+
+  Scenario: an Escape that ends an input composition keeps the text
+    Given a text in the box of the Status block
+    When an Escape ends an input composition in the box of the Status block
+    Then the box of the Status block holds "review"
+
+  Scenario: a key typed in a box is not a key of the page
+    Given the box of the Status block has the focus
+    When the human types "2"
+    Then the box holds "2" and the view does not change

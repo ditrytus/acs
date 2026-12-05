@@ -15,7 +15,7 @@ import { holdPlace } from "./detail-place.js";
 import { createMemory, readAddress, stepsOf, writeAddress } from "./detail-state.js";
 import { taskTab } from "./detail-task.js";
 import { Mark, signOf } from "./marks.js";
-import { formatAge, rowView } from "./row.js";
+import { MARKS, formatAge, rowView } from "./row.js";
 import { browserStorage } from "./store.js";
 
 const html = htm.bind(h);
@@ -35,7 +35,7 @@ function Owner({ task, now, lost }) {
     if (task.category === "done") return html`<span class="quiet">finished</span>`;
     return task.owner === "human"
       ? html`<span class="sk-waiting">waits for you</span>`
-      : html`<span class="quiet">${owner ? `${owner} has it · no session` : "no session"}</span>`;
+      : html`<span class="quiet">${owner ? `${owner} has it · ` : ""}${lost ? MARKS.unknown.title : "no session"}</span>`;
   }
   return html`<${Mark} kind=${session.kind} />
     <span class="sk-${session.kind}">${session.agent}</span>
@@ -202,6 +202,7 @@ export function createDetail({ region, again }) {
       asked++;
       delete region.dataset.sequence;
       region.scrollTop = 0;
+      if (id) needsYou.open(entry());
     }
     tab = name;
     if (!fromAddress) writeHistory(wasOpen, step);

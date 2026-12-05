@@ -242,7 +242,8 @@ func (p *Project) runProbes(jobs []pollJob) <-chan probeReport {
 // runProbe runs the probe of the trigger named on: `sh PATH`, in the project
 // root, with a time limit of [defaultProbeTimeout]. Its environment is
 // [Project.scriptEnv] of taskEnv, the environment of the task as the pass
-// read it ([Project.probeEnvIn]). Exit
+// read it ([Project.probeEnvIn]), with ACS_ACTOR set to
+// [profile.ActorSystem]. Exit
 // 0 means the trigger fired: the first line of stdout is the evidence.
 // Exit 1 means the event did not occur. Each other exit code, or the time
 // limit, is an error. It changes nothing.
@@ -261,7 +262,7 @@ func (p *Project) runProbe(on string, taskEnv []string) (happened bool, evidence
 
 	cmd := exec.CommandContext(ctx, "sh", path)
 	cmd.Dir = p.Root
-	cmd.Env = p.scriptEnv(taskEnv)
+	cmd.Env = p.scriptEnv(Actor{Name: profile.ActorSystem}, taskEnv)
 	// combined takes the output of both streams, so it needs a lock: Cmd
 	// copies stdout and stderr in two different goroutines when they go to
 	// two different writers, unlike [runCheck], which gives both streams
@@ -311,12 +312,14 @@ func (b *syncBuffer) Bytes() []byte {
 }
 
 // scriptEnv returns the environment of a probe, a check or a script action:
-// [callerEnviron], then taskEnv ([Project.probeEnv]). When ACS_AGENT is not
+// [callerEnviron], then taskEnv ([Project.probeEnv]), then ACS_ACTOR set to
+// the name of a, which is the actor that the move's event records. When ACS_AGENT is not
 // set and the process is a harness session with a [SessionRecord],
 // ACS_AGENT is the agent of that record, because the command itself acts as
 // that agent ([DetectIdentity]).
-func (p *Project) scriptEnv(taskEnv []string) []string {
+func (p *Project) scriptEnv(a Actor, taskEnv []string) []string {
 	env := append(callerEnviron(), taskEnv...)
+	env = append(env, "ACS_ACTOR="+a.Name)
 	if id, err := DetectIdentity(p, os.Getenv); err == nil && id.FromRecord {
 		env = append(env, "ACS_AGENT="+id.Actor.Name)
 	}
@@ -325,7 +328,8 @@ func (p *Project) scriptEnv(taskEnv []string) []string {
 
 // callerEnviron returns the process's own environment, with every variable
 // [probeEnv] sets for a task removed: ACS_STATUS, ACS_STATUS_SINCE, each
-// ACS_LINK_<KIND>, each ACS_LABEL_<NAME> and each ACS_SETTING_<NAME>.
+// ACS_LINK_<KIND>, each ACS_LABEL_<NAME> and each ACS_SETTING_<NAME>. It
+// removes ACS_ACTOR too, which [Project.scriptEnv] sets.
 // [Project.scriptEnv] builds the environment of a probe, a check or a script
 // action by appending the task's own variables to this, rather than to
 // [os.Environ] directly, so a variable this process happens to
@@ -341,7 +345,7 @@ func callerEnviron() []string {
 	env := make([]string, 0, len(base))
 	for _, kv := range base {
 		name, _, _ := strings.Cut(kv, "=")
-		if name == checkwait.Env || name == "ACS_AFTER" || name == "ACS_AFTER_REMAINING" || name == "ACS_STATUS" || name == "ACS_STATUS_SINCE" || strings.HasPrefix(name, "ACS_STACKED_") ||
+		if name == checkwait.Env || name == "ACS_ACTOR" || name == "ACS_AFTER" || name == "ACS_AFTER_REMAINING" || name == "ACS_STATUS" || name == "ACS_STATUS_SINCE" || strings.HasPrefix(name, "ACS_STACKED_") ||
 			strings.HasPrefix(name, acsLinkPrefix) || strings.HasPrefix(name, acsLabelPrefix) || strings.HasPrefix(name, acsSettingPrefix) {
 			continue
 		}

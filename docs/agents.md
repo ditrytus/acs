@@ -476,6 +476,37 @@ does not say this; it is observed in versions 2.1.304 to 2.1.319. So
 not say whether the session received it: a prompt that the human takes back
 from the queue is recorded too.
 
+### The origin of a turn
+
+`session.turn-started` and `session.prompt-queued` carry `origin`: what
+gave the session the prompt.
+
+| `origin` | What it says |
+|---|---|
+| `human` | A human or another session gave the prompt. |
+| `background` | The harness made the prompt because the session's own background work reported back. |
+| `unknown` | The harness adapter cannot say. An event with no `origin` field, as an earlier version of acs wrote it, says the same. |
+
+The Claude Code adapter gives `background` or `unknown`, from the first
+bytes of the prompt. `background` is a task notification (a background
+command or a monitor) or the hand-back of a background subagent. Every
+other prompt is `unknown`: a typed prompt and a scheduled one look the
+same. Claude Code does not document these marks; they were measured in
+version 2.1.336. A mark that changes in a later version gives `unknown`.
+The `origin` adds no text of the prompt to the log.
+
+A session keeps the origin of its current turn, and after the turn ends,
+the origin of that turn. `acs show -o json` and the API give it as
+`turn_origin`.
+
+- A prompt queued during a turn does not change it.
+- A background subagent's tool calls after a stop make the session look
+  busy, so its hand-back, or any prompt in that time, is recorded as
+  queued. The first such prompt sets it, also after a wait.
+- A turn that shows only by a tool call, a wait or its stop, with no
+  recorded prompt, makes it `unknown`.
+- A `session-start` of a different harness process makes it `unknown`.
+
 ### Refused commands
 
 `acs hook tool-start` reads the text of a shell command before the session
@@ -538,7 +569,8 @@ A session keeps the work of its last stop, as `background` in
   of a different harness process.
 
 acs does not look whether the work still runs. It records only what the
-harness reports.
+harness reports. A task whose idle session has such work or a scheduled prompt is not reported
+as silent (see [Stale tasks](running-a-project.md#stale-tasks)).
 
 ### A turn with an error or an interrupt
 
@@ -573,11 +605,10 @@ If your `~/.claude/settings.json` calls a dispatcher, `StopFailure`
 needs its own entry under `hooks` there, as
 [`PermissionRequest`](#sessions-waiting-for-input) does.
 
-Some turns start with no prompt: a background task's notification, a
-message from another session, the continuation after a compaction. They
-record no `session.turn-started`. A `tool-use` hook, run after each tool
-call, covers them. It records no event, because a session makes
-hundreds of tool calls. It writes `last_activity` (the time) and
+Some turns start with no prompt hook, for example the continuation after a
+compaction. They record no `session.turn-started`. A `tool-use` hook, run
+after each tool call, covers them. It records no event, because a session
+makes hundreds of tool calls. It writes `last_activity` (the time) and
 `last_tool` (the tool's name) into the session's file under
 `prompts/sessions`, the same file as the session record. The file is
 replaced with a rename, so a reader never sees half of it, and the hook

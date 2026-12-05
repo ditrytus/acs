@@ -498,3 +498,86 @@ func TestRenderMarkdownOfManyTaskIDsDoesNotCopyTheRestEachTime(t *testing.T) {
 		t.Errorf("renderMarkdown of %d bytes allocated %d bytes", len(src), got)
 	}
 }
+
+func TestRenderMarkdownKeepsTheTextOfALongTableRow(t *testing.T) {
+	const head = "| a | b |\n| --- | :-: |\n"
+	row := func(first, second string) string {
+		return "<table>\n<thead>\n<tr>\n<th>a</th>\n" + `<th style="text-align:center">b</th>` + "\n</tr>\n</thead>\n" +
+			"<tbody>\n<tr>\n<td>" + first + "</td>\n" + `<td style="text-align:center">` + second + "</td>\n</tr>\n</tbody>\n</table>\n"
+	}
+	cases := []struct{ name, src, want string }{
+		{"one cell too many", head + "| 1 | 2 | 3 |", row("1", "2 | 3")},
+		{"two cells too many", head + "| 1 | 2 | 3 | **4** |", row("1", "2 | 3 | <strong>4</strong>")},
+		{"no outer bars", head + "1 | 2 | 3", row("1", "2 | 3")},
+		{"an empty extra cell between", head + "| 1 | 2 || 4 |", row("1", "2 || 4")},
+		{"code with a bar in the first cell", head + "| `ls | wc` | count |", row("<code>ls | wc</code>", "count")},
+		{"code after a first cell with 4 spaces", head + "|    `ls | wc` | count |", row("<code>ls | wc</code>", "count")},
+		{"code after a first cell with a tab", head + "|\t`ls | wc` | count |", row("<code>ls | wc</code>", "count")},
+		{"code after 4 spaces and no leading bar", head + "    |    `ls | wc` | count |", row("<code>ls | wc</code>", "count")},
+		{"a blank first cell of a long row", head + "|     | 2 | 3 |", row("", "2 | 3")},
+		{"code with a bar in the last cell", head + "| 1 | `ls|wc` |", row("1", "<code>ls|wc</code>")},
+		{"code with two backticks", head + "| ``a ` | b`` | 2 |", row("<code>a ` | b</code>", "2")},
+		{"code and then a cell too many", head + "| `x | y` | 2 | 3 |", row("<code>x | y</code>", "2 | 3")},
+		{"an escaped bar in code that moves", head + "| `a | b` | `c \\| d` |", row("<code>a | b</code>", "<code>c | d</code>")},
+		{"an escaped bar in code of an extra cell", head + "| 1 | 2 | `c \\| d` |", row("1", "2 | <code>c | d</code>")},
+		{"an escaped backtick opens no code", head + "| \\` | 2 | ` |", row("`", "2 | `")},
+		{"a backtick with no pair", head + "| ` | 2 | 3 |", row("`", "2 | 3")},
+		{"fewer cells than the header", head + "| 1 |", strings.Replace(row("1", ""), `<td style="text-align:center">`, "<td>", 1)},
+		{"two cells that hold one backtick each", head + "| ` | ` |", row("`", "`")},
+		{"a blank cell too many", head + "| 1 | 2 | |", row("1", "2")},
+		{"blank cells too many, with spaces", head + "| 1 | 2 |   |   |  ", row("1", "2")},
+		{"blank cells after a cell too many", head + "| 1 | 2 | 3 | |", row("1", "2 | 3")},
+		{"an escaped bar in a cell too many", head + "| 1 | 2 | \\|", row("1", "2 | |")},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := renderMarkdown(c.src, linker{}); got != c.want {
+				t.Errorf("renderMarkdown(%q) = %q, want %q", c.src, got, c.want)
+			}
+		})
+	}
+}
+
+// A backtick in a link target or in an autolink starts no code span.
+func TestRenderMarkdownCutsALongRowAsItReadsTheCode(t *testing.T) {
+	const head = "| a | b |\n| --- | --- |\n"
+	cases := []struct{ name, src, second string }{
+		{"a link target", head + "| [l](https://x/u`v) | b | c` |", "<td>b | c`</td>"},
+		{"an autolink", head + "| <https://x`y> | b | c` |", "<td>b | c`</td>"},
+		{"an image target", head + "| ![i](https://x/u`v) | b | c` |", "<td>b | c`</td>"},
+		{"code in a link label", head + "| [`x | y`](https://x) | b |", "<td>b</td>"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := renderMarkdown(c.src, linker{}); !strings.Contains(got, "</td>\n"+c.second+"\n</tr>") {
+				t.Errorf("renderMarkdown(%q) = %q, want a second cell %q", c.src, got, c.second)
+			}
+		})
+	}
+}
+
+func TestRenderMarkdownKeepsABlankCellOfOneColumnBlank(t *testing.T) {
+	const src = "| a |\n| --- |\n| | |"
+	if got := renderMarkdown(src, linker{}); !strings.Contains(got, "<td></td>") {
+		t.Errorf("renderMarkdown(%q) = %q, want a blank cell", src, got)
+	}
+}
+
+func TestRenderMarkdownKeepsTheTextOfALongRowInABlock(t *testing.T) {
+	cases := []struct{ name, src string }{
+		{"in a quote", "> | a |\n> | --- |\n> | 1 | 2 |\n> | 3 |"},
+		{"in a list", "- item\n\n  | a |\n  | --- |\n  | 1 | 2 |\n  | 3 |"},
+		{"after a line of text", "text\n| a |\n| --- |\n| 1 | 2 |\n| 3 |"},
+		{"with CRLF", "| a |\r\n| --- |\r\n| 1 | 2 |  \r\n| 3 |\r\n"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := renderMarkdown(c.src, linker{})
+			for _, want := range []string{"<td>1 | 2</td>\n</tr>", "<td>3</td>"} {
+				if !strings.Contains(got, want) {
+					t.Errorf("renderMarkdown(%q) = %q, want it to hold %q", c.src, got, want)
+				}
+			}
+		})
+	}
+}

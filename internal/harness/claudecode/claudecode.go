@@ -481,6 +481,32 @@ var dialogWaitKinds = map[string]harness.WaitKind{
 // their input in a shell.
 var shellTools = map[string]bool{"Bash": true, "Monitor": true}
 
+// The marks of a prompt that Claude Code makes when background work of the
+// session reports back. Claude Code does not document them: they were
+// measured in version 2.1.336. A background command and a monitor give a task
+// notification. A background subagent gives an agent message whose next line
+// starts with the hand-back mark. A message of another session is also an
+// agent message, and the adapter cannot tell it from a hand-back in another
+// form, so an agent message with no hand-back mark is not placed.
+const (
+	taskNotificationMark = "<task-notification>"
+	agentMessageMark     = `<agent-message from="`
+	handBackMark         = "[Subagent hand-back]"
+)
+
+// turnOrigin returns [harness.OriginBackground] for a prompt that starts with
+// a measured mark, and [harness.OriginUnknown] for every other one: a typed
+// prompt and a scheduled one look the same.
+func turnOrigin(prompt string) harness.TurnOrigin {
+	if strings.HasPrefix(prompt, taskNotificationMark) {
+		return harness.OriginBackground
+	}
+	if first, rest, _ := strings.Cut(prompt, "\n"); strings.HasPrefix(first, agentMessageMark) && strings.HasPrefix(rest, handBackMark) {
+		return harness.OriginBackground
+	}
+	return harness.OriginUnknown
+}
+
 // ParseHook decodes the JSON that Claude Code's SessionStart, UserPromptSubmit,
 // PreToolUse, PostToolUse, PostToolUseFailure, Stop, StopFailure, SessionEnd,
 // Notification or PermissionRequest hook gives on standard input.
@@ -494,7 +520,8 @@ var shellTools = map[string]bool{"Bash": true, "Monitor": true}
 // own prompt field, cut by [harness.FirstLine], and TurnID is its prompt_id
 // field. A prompt queued during a turn has the prompt_id of that turn, and a
 // prompt after an interrupt has a new one
-// (testdata/prompt-submit-*.json).
+// (testdata/prompt-submit-*.json). Origin comes from the first bytes of the
+// prompt, through [turnOrigin].
 //
 // For [harness.HookStopFailure], MessageTail is the hook input's own
 // last_assistant_message field, the error as the session shows it. With no
@@ -539,6 +566,7 @@ func (claudeCode) ParseHook(kind harness.HookKind, stdin []byte) (harness.HookDa
 	case harness.HookTurnStart:
 		data.Prompt = harness.FirstLine(in.Prompt)
 		data.TurnID = in.PromptID
+		data.Origin = turnOrigin(in.Prompt)
 	case harness.HookToolStart, harness.HookToolUse, harness.HookToolFailure:
 		data.ToolName, data.ToolUseID = in.ToolName, in.ToolUseID
 		if kind == harness.HookToolStart && shellTools[in.ToolName] {

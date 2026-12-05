@@ -54,6 +54,8 @@ export interface TaskOptions {
   blockedBy?: string[];
   after?: string[];
   stackedOn?: string;
+  /** The fixture's time of the events, an RFC 3339 time. */
+  at?: string;
 }
 
 // A FakeCmux is the state and the call log of the fake cmux that a scenario
@@ -141,9 +143,11 @@ export interface TaskShown {
     agent: string;
     state: string;
     session_id: string;
+    turn_origin?: string;
     background?: { known: boolean; before_turn?: boolean; work?: { kind: string; id?: string; text?: string; schedule?: string }[] };
   }[];
   links?: Record<string, string>;
+  labels?: Record<string, string>;
   transitions?: { name?: string; to: string; restrict?: string[]; on?: string }[];
 }
 
@@ -336,6 +340,15 @@ export class Project {
   // code instead of throwing on a failure.
   async acsAsOutcome(agent: string, task: string, ...args: string[]): Promise<CliOutcome> {
     return outcomeOf(this.acsAs(agent, task, ...args));
+  }
+
+  // setIdentity gives acs.yaml the project's name and emoji, or no emoji.
+  async setIdentity(name: string, emoji?: string): Promise<void> {
+    const file = join(this.dir, 'acs.yaml');
+    const config = await readFile(file, 'utf8');
+    const rest = config.split('\n').filter((line) => line && !line.startsWith('name:') && !line.startsWith('emoji:'));
+    const lines = [`name: ${name}`, ...rest, ...(emoji ? [`emoji: ${emoji}`] : [])];
+    await writeFile(file, `${lines.join('\n')}\n`);
   }
 
   // replaceInProfile replaces one text of the fixture's profile.yaml.
@@ -582,8 +595,8 @@ export class Project {
 
   // recordTurnStop sends the hook of the end of a turn of the session of
   // agent on a task.
-  recordTurnStop(agent: string, task: string, extra: object = {}): Promise<unknown> {
-    return this.recordHook('stop', 'Stop', agent, task, 0, extra);
+  recordTurnStop(agent: string, task: string, extra: object = {}, exported: Record<string, string> = {}): Promise<unknown> {
+    return this.recordHook('stop', 'Stop', agent, task, 0, extra, exported);
   }
 
   // recordTurnFailure sends the hook of a turn of the session of agent on a
@@ -916,20 +929,21 @@ export class Project {
     if (options.blockedBy?.length) args.push('--blocked-by', options.blockedBy.join(','));
     if (options.after?.length) args.push('--after', options.after.join(','));
     if (options.stackedOn) args.push('--stacked-on', options.stackedOn);
-    const { stdout } = await this.acs(...args);
+    const { stdout } = options.at ? await this.acsAt(options.at, ...args) : await this.acs(...args);
     return stdout.split(/\s+/)[0];
   }
 
   // moveToStatus moves a task of the delivery workflow along the shortest
   // path of moves from draft to the status. With force, the moves skip the
   // validators, so that a task can leave draft while its blockers are open.
-  async moveToStatus(id: string, status: string, options: { force?: boolean } = {}): Promise<void> {
+  async moveToStatus(id: string, status: string, options: { force?: boolean; at?: string } = {}): Promise<void> {
     const steps = pathTo[status];
     if (!steps) throw new Error(`no path to status ${status}`);
     let current = (await this.show(id)).status;
     for (const to of steps) {
       if (to === current) continue;
-      await this.acs('move', id, to, ...(options.force ? ['--force'] : []));
+      const args = ['move', id, to, ...(options.force ? ['--force'] : [])];
+      await (options.at ? this.acsAt(options.at, ...args) : this.acs(...args));
       current = to;
     }
   }
@@ -1111,6 +1125,12 @@ export class Project {
     return join(this.dir, 'BOARD.log');
   }
 
+  // signalDashboard sends the signal to the project's dashboard. Unlike
+  // stopDashboard, it does not wait for the process to end.
+  signalDashboard(signal: NodeJS.Signals): void {
+    this.dashboardProcess!.kill(signal);
+  }
+
   // stopDashboard sends the signal to the project's dashboard, and returns how
   // it ended.
   async stopDashboard(signal: NodeJS.Signals = 'SIGTERM'): Promise<{ code: number | null; signal: NodeJS.Signals | null }> {
@@ -1129,6 +1149,8 @@ export class Project {
   async dispose(): Promise<void> {
     const held = [this.receiver?.process, this.dashboardProcess, ...this.processes].filter((c) => c !== undefined);
     this.dashboardProcess?.removeAllListeners('exit');
+    // A dashboard that a step hung ends only after it runs again.
+    this.dashboardProcess?.kill('SIGCONT');
     const deadline = Date.now() + this.disposeLimit;
     let running: Running[];
     let left: string[];

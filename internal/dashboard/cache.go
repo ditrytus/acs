@@ -29,10 +29,11 @@ const settleDelay = 20 * time.Millisecond
 // what the dashboard notices without it.
 const noPollEnv = "ACS_FIXTURE_NO_POLL"
 
-// keepAliveInterval is how often an idle [Server.handleStream] connection
-// writes a comment line, to keep it open through a proxy or a load
-// balancer's own idle timeout.
-const keepAliveInterval = 20 * time.Second
+// signOfLifeInterval is how often a [Server.handleStream] connection sends the
+// frame "alive". The page takes a stream with no frame for three of these
+// intervals as a server that does not answer. The frame also keeps an idle
+// connection open through a proxy.
+const signOfLifeInterval = 5 * time.Second
 
 // subscriberBuffer is how many pending SSE frames a subscriber channel
 // holds before [hub.broadcast] drops a frame rather than block. A client

@@ -39,8 +39,8 @@ filters do not change the badge.
 - With no task that needs you, the page removes the badge.
 - While the server gives no answer, the badge keeps its last number.
 - The title of the window starts with the same number, for example
-  `(3) myproject`. A browser without badges shows the number there. With no
-  task that needs you, the title is the name of the project alone.
+  `(3) myproject dashboard`. A browser without badges shows the number there.
+  With no task that needs you, the title is `myproject dashboard`.
 
 Only an open page changes the badge.
 
