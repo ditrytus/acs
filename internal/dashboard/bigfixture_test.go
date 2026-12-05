@@ -18,8 +18,7 @@ import (
 // limit. It mirrors the shape of ACS's own project profile, generically.
 // "abandon" carries a check validator that always fails, with multi-line
 // output: it is the one live way to click a button in the dev server and
-// see the engine's own refusal in place (ACS-74's acceptance criterion 1),
-// since every other move this fixture leaves open for a human to click
+// see the engine's own refusal in place, since every other move this fixture leaves open for a human to click
 // passes. [bigFixture] itself also attempts it once, on [richTitle], so the
 // history of that task has a real check.ran event with an output tail, with
 // no click needed.
@@ -80,10 +79,10 @@ workflows:
 // bigFixture builds a board with at least 40 tasks, at least 12 of them
 // open (not done or dropped), spread across both workflows: enough to
 // check, by eye, that no row overlaps another and no title is cut without
-// an ellipsis (working rule of ACS-73). The project itself carries an
+// an ellipsis. The project itself carries an
 // emoji, and richTitle its own "emoji" label, so a look at the page
-// also covers both of a task's own emoji sources and the project's own
-// (ACS-126). It is used by TestDevServer, which only runs when asked; see
+// also covers both of a task's own emoji sources and the project's own. It
+// is used by TestDevServer, which only runs when asked; see
 // that test for how to open it in a browser.
 func bigFixture(t *testing.T) (*board.Project, string) {
 	t.Helper()
@@ -224,7 +223,7 @@ func bigFixture(t *testing.T) (*board.Project, string) {
 		move(human, task.ID, "dropped")
 	}
 
-	// Rich tasks: everything a chip's own badges can show.
+	// Rich tasks: everything the marks of a row can show.
 	blocker := create(human, board.NewTask{Title: "extract the layout algorithm", Type: "feature"})
 	move(coordinator, blocker.ID, "new")
 	move(coordinator, blocker.ID, "in-progress")
@@ -248,7 +247,7 @@ func bigFixture(t *testing.T) (*board.Project, string) {
 	assume(developer1, richTitle.ID, "assuming the profile never nests a workflow inside another, per https://example.com/acs-profile-schema")
 
 	// A cmux-backed session, so richTitle's own row and detail show the
-	// "jump to a window" button (D23, ACS-75): this pairs, by agent and
+	// "jump to a window" button: this pairs, by agent and
 	// position, with the hook session started above.
 	tick()
 	appendRawEvent(t, p, board.TypeSessionSpawned, richTitle.ID, "developer", board.SessionSpawned{
@@ -257,7 +256,7 @@ func bigFixture(t *testing.T) (*board.Project, string) {
 
 	// A second, plain-terminal session of a different agent, with no
 	// recorded backend: richTitle's own detail shows two session
-	// lines (ACS-125), only the first with a "jump to a window" button.
+	// lines, only the first with a "jump to a window" button.
 	hook(reviewer1, richTitle.ID, harness.HookSessionStart, harness.HookData{SessionID: "sess-3", Cwd: root})
 
 	waiting := create(human, board.NewTask{Title: "pick the layering algorithm: Sugiyama or longest-path", Type: "feature"})
@@ -317,8 +316,8 @@ func bigFixture(t *testing.T) (*board.Project, string) {
 	opsRollout := create(coordinator, board.NewTask{Title: "roll the profile change out to the live board", Type: "ops"})
 	move(coordinator, opsRollout.ID, "rollout")
 	// blockedByTask (delivery) blocks opsBlocked (operations): a
-	// cross-workflow dependency, so the relations have such a pair too, not
-	// only same-workflow ones.
+	// cross-workflow dependency, so the board has a relation between two
+	// workflows too.
 	opsBlocked := create(coordinator, board.NewTask{
 		Title:     "roll out the vendored layout library",
 		Type:      "ops",

@@ -296,8 +296,8 @@ func TestRenderMarkdownLinkifiesBody(t *testing.T) {
 	}
 }
 
-// TestHandleTaskDetailBodyHTMLNeverPassesRawHTML is the handler-level half
-// of ACS-74's acceptance criterion 3: a task's own body, exactly as a human
+// TestHandleTaskDetailBodyHTMLNeverPassesRawHTML checks at the handler
+// that a task's own body, exactly as a human
 // or an agent could write it with `acs edit --body` or in `acs create`,
 // must reach `GET /api/tasks/{id}` as safe HTML, with no live tag a browser
 // would run — not just [renderMarkdown] in isolation, but the whole path

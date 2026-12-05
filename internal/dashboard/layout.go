@@ -9,8 +9,8 @@ import (
 // layoutWorkflow computes the layered graph of w: layers, the
 // statuses on the path (todo, active and done categories), left to right,
 // each layer top to bottom in the profile's own declared order; and shelf,
-// the frozen, non-interrupt statuses that sit below the path instead
-// (D23, ACS-73). An interrupt status is neither: a task there belongs to
+// the frozen, non-interrupt statuses that sit below the path instead.
+// An interrupt status is neither: a task there belongs to
 // the status it returns to (see [taskListItem.Column]).
 //
 // A layer is one more than the longest chain of forward transitions from

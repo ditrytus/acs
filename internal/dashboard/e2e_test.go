@@ -11,8 +11,8 @@ import (
 	"github.com/ditrytus/acs/internal/board"
 )
 
-// e2eFixture builds one project with a fresh task for each of the seven
-// human actions ACS-74's acceptance criteria name: accept, send a review
+// e2eFixture builds one project with a fresh task for each of seven
+// human actions: accept, send a review
 // back with a note, answer a question, acknowledge an assumption, change a
 // priority, a refused move, and a forced move — set up through [board.Project]
 // directly (the same way a coordinator or an agent would have moved each
@@ -129,9 +129,9 @@ func lastActor(t *testing.T, p *board.Project, id string) string {
 	return task.Events[len(task.Events)-1].Actor
 }
 
-// TestActingEndToEnd is ACS-74's acceptance criterion 2: an end-to-end
+// TestActingEndToEnd is an end-to-end
 // proof, scripted through the JSON API of the dashboard,
-// of every action kind the brief lists — accept, send a review back with a
+// of every action kind of the human — accept, send a review back with a
 // note, answer a question, acknowledge an assumption, change a priority, a
 // refused move, and a forced move — checking after each one that the
 // fixture's own log shows it as the human's, whatever agent moved the task

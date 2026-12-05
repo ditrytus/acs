@@ -313,10 +313,9 @@ type taskListItem struct {
 	OpenQuestion     string `json:"open_question,omitempty"`
 	QuestionSequence int    `json:"question_sequence,omitempty"`
 
-	// Column is the status under which the graph of layers and shelf holds
-	// the task: Status itself, unless the task waits in an interrupt, when it is ReturnTo
-	// instead (see [layoutWorkflow]'s own doc comment on where an interrupt
-	// status goes).
+	// Column is the status in the workflow's Layers or Shelf that holds the
+	// task: Status itself, unless the task waits in an interrupt, when it is
+	// ReturnTo instead (see [layoutWorkflow]).
 	Column string `json:"column"`
 
 	// OpenableLinks is [openableLinks] of the task's links.
@@ -403,9 +402,9 @@ type taskChanges struct {
 // A taskDetailView is the response of `GET /api/tasks/{id}` and of every
 // write endpoint that returns a task: a [board.TaskView] plus its body
 // rendered as safe HTML for the detail, split at its own leading "For the
-// human" section, if it has one (see [humanHeaderAndRest], [renderMarkdown]
-// — ACS-74), and every other free-text field the detail shows, each beside
-// its own rendered "_html" twin (ACS-106): the last note and each history
+// human" section, if it has one (see [humanHeaderAndRest], [renderMarkdown]),
+// and every other free-text field the detail shows, each beside
+// its own rendered "_html" twin: the last note and each history
 // entry's own summary. History shadows [board.TaskView.History] with its
 // own rendered copy, [historyEntryView]. The page never renders Markdown,
 // or looks for a link in plain text, itself.

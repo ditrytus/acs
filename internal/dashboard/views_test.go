@@ -37,8 +37,7 @@ func TestNewTaskDetailViewRendersLastNoteAndHistory(t *testing.T) {
 // TestTaskColumnDrawsAnInterruptedTaskWhereItReturns checks the
 // column of a task (taskListItem.Column): its own status,
 // unless it waits in an interrupt, when it is the status it returns to
-// instead — the rule ACS-73 gives for "a frozen status with an interrupt
-// kind is not a box: its tasks are drawn in the status they return to".
+// instead.
 func TestTaskColumnDrawsAnInterruptedTaskWhereItReturns(t *testing.T) {
 	cases := []struct {
 		name, status, returnTo, want string

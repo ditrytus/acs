@@ -12,8 +12,8 @@ type WorkflowCounts struct {
 	NeedsYou int
 }
 
-// WorkflowCounts returns state s's own live counts, by workflow name
-// (ACS-112): [WorkflowCounts.Active] tallies each task whose current
+// WorkflowCounts returns state s's own live counts, by workflow name:
+// [WorkflowCounts.Active] tallies each task whose current
 // status category is [profile.CategoryActive]; [WorkflowCounts.NeedsYou]
 // tallies the task-bound entries of [Project.NeedsYouView] — Waiting,
 // Silent, Needs, Questions and Assumptions — by the workflow of the task each one
