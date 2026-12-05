@@ -236,6 +236,7 @@ var githubHost = ` + "`" + `
 // knowledge this guard keeps out of the rest of the engine; the workspace
 // group procedure cmux alone runs is.
 var cmuxAllowedFiles = map[string]bool{
+	"e2e/support/fake-cmux/main.go":    true,
 	"internal/board/spawn_cmux.go":     true,
 	"internal/board/spawn.go":          true,
 	"internal/board/spawn_none.go":     true,

@@ -2,7 +2,7 @@ import { expect } from '@playwright/test';
 import { existsSync, type Dirent } from 'node:fs';
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { appendFile, chmod, copyFile, cp, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, utimes, writeFile } from 'node:fs/promises';
+import { appendFile, chmod, copyFile, cp, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, symlink, utimes, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -10,7 +10,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { shellOutsideGit } from './clone.ts';
 import { fixturePath } from './fixture-path.ts';
-import { acsBinary, fakeOtlpBinary, nextAcsBinary, supportDir } from './paths.ts';
+import { acsBinary, fakeCmuxBinary, fakeOtlpBinary, nextAcsBinary, supportDir } from './paths.ts';
 import { endProcesses, projectVariable, type Running } from './processes.ts';
 
 const execFileAsync = promisify(execFile);
@@ -59,7 +59,7 @@ export interface TaskOptions {
 }
 
 // A FakeCmux is the state and the call log of the fake cmux that a scenario
-// puts first on PATH; see fake-cmux.mjs.
+// puts first on PATH; see fake-cmux/main.go.
 export interface FakeCmux {
   workspaces: FakeWorkspace[];
   groups: { ref: string; name: string; members: string[] }[];
@@ -411,11 +411,7 @@ export class Project {
   async useFakeCmux(): Promise<void> {
     const bin = join(this.dir, '.fake-cmux');
     await mkdir(bin);
-    const script = join(bin, 'cmux');
-    // node by its own path: its folder can hold a real cmux, so it can be
-    // missing from the PATH of the project.
-    await writeFile(script, `#!/bin/sh\nexec '${process.execPath}' '${join(supportDir, 'fake-cmux.mjs')}' "$@"\n`);
-    await chmod(script, 0o755);
+    await symlink(fakeCmuxBinary, join(bin, 'cmux'));
     const state = join(bin, 'state.json');
     const group = { ref: 'workspace_group:900', name: projectName, members: [] };
     await writeFile(state, JSON.stringify({ next: 1, workspaces: [], groups: [group], surfaces: {} }));

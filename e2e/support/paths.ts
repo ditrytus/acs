@@ -12,6 +12,7 @@ export const checkQueueBinary = join(repoRoot, 'bin', 'checkqueue');
 export const nextAcsBinary = join(repoRoot, 'bin', 'acs-next');
 export const nextAcsVersion = 'e2e-next-build';
 export const fakeOtlpBinary = join(repoRoot, 'bin', 'fake-otlp');
+export const fakeCmuxBinary = join(repoRoot, 'bin', 'fake-cmux');
 export const e2eDir = join(here, '..');
 // Stand-ins for go and golangci-lint that write each call to a file.
 export const recordedToolsDir = join(here, 'recorded-tools');
