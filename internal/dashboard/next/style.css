@@ -85,6 +85,11 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #banner { flex: none; padding: 7px 14px; border-bottom: 1px solid var(--line); background: var(--needs-bg); color: var(--needs); font-size: 12.5px; }
 
 [data-region] { overflow: auto; }
+/* The column and the list have fixed places, so that a detail over them moves
+   neither. --behind is hidden while a detail covers them. */
+#left { grid-area: 2 / 1; visibility: var(--behind, visible); }
+#main { grid-area: 2 / 2; visibility: var(--behind, visible); }
+.left-closed #main { grid-column: 1; }
 [data-region="views"] { padding: 8px 0 60px; border-right: 1px solid var(--line); }
 [data-region="detail"]:empty { display: none; }
 body.left-closed { grid-template-columns: minmax(0, 1fr); }

@@ -290,7 +290,7 @@ function installResize(region) {
     const [least, forList] = [size("--detail-min"), size("--list-min")];
     let width = 0;
     const move = (e) => {
-      width = Math.round(Math.max(Math.min(least, innerWidth - left), Math.min(from + down.clientX - e.clientX, innerWidth - left - forList)));
+      width = Math.round(Math.max(least, Math.min(from + down.clientX - e.clientX, innerWidth - left - forList)));
       apply(width);
     };
     const end = () => {

@@ -289,13 +289,16 @@ function select(row) {
   row?.scrollIntoView({ block: "nearest" });
 }
 
+// shows says whether row is drawn for the human. A filter can hide a row, and
+// an open detail that takes the whole window hides the list.
+const shows = (row) => row.checkVisibility({ visibilityProperty: true });
+
 // step selects the next row that shows after the selected one, or before it
 // when by is negative. A selected row that does not show keeps its place: with
 // no row that way, the nearest one on the other side takes the selection. With
 // no row that shows, the selection stays.
 function step(by) {
   const rows = [...list.querySelectorAll("[data-task]")];
-  const shows = (row) => row.checkVisibility();
   const current = selected();
   const at = rows.indexOf(current);
   if (at < 0) {
@@ -424,8 +427,8 @@ function keyed(e) {
     return;
   }
   const row = selected();
-  // A row that the filters hide stays selected, and no key acts on it.
-  const task = row?.checkVisibility() && taskOf(row.dataset.task);
+  // A row that does not show stays selected, and no key acts on it.
+  const task = row && shows(row) && taskOf(row.dataset.task);
   if (!task) return;
   // Enter on a button or a link is a press of that.
   if (e.key === "Enter" && !e.target.closest("button, a, summary")) {

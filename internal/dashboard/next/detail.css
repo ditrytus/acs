@@ -6,13 +6,14 @@
 }
 
 /* A width that the human chose on a wide window gives way on a narrow one: the
-   list keeps its least width, and the detail never goes past the right edge. */
+   list keeps its least width, and the detail never goes past the right edge.
+   Where the two cannot both have their least width, the rules at the end of this
+   file give the detail the whole window. */
 body {
   --detail-min: 340px;
   --list-min: 260px;
   --left: var(--column);
-  --floor: min(var(--detail-min), 100vw - var(--left));
-  --dwc: clamp(var(--floor), var(--dw, 46vw), max(var(--floor), 100vw - var(--left) - var(--list-min)));
+  --dwc: clamp(var(--detail-min), var(--dw, 46vw), 100vw - var(--left) - var(--list-min));
 }
 body.left-closed { --left: 0px; }
 body.detail-open { grid-template-columns: var(--column) minmax(0, 1fr) var(--dwc); }
@@ -55,7 +56,7 @@ body.detail-open .d-resize { display: block; }
   .d-links .nav:disabled { cursor: default; opacity: .5; }
   .d-dir { min-width: 0; overflow-wrap: anywhere; color: var(--muted); font: 11.5px var(--mono); }
 
-  .d-tabs { position: sticky; top: var(--d-head, 0px); z-index: 2; display: flex; gap: 2px; margin: 8px -20px 0; padding: 0 20px; background: var(--surface); border-bottom: 1px solid var(--line); }
+  .d-tabs { position: sticky; top: var(--d-head, 0px); z-index: 2; display: flex; flex-wrap: wrap; gap: 2px; margin: 8px -20px 0; padding: 0 20px; background: var(--surface); border-bottom: 1px solid var(--line); }
   .d-tabs button { margin-bottom: -1px; padding: 7px 12px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); font-weight: 550; }
   .d-tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--ink); }
 
@@ -128,4 +129,27 @@ body.detail-open .d-resize { display: block; }
   .hrow .hs { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .hrow .hs a { color: var(--active); }
   .hrow[data-type="session"], .hrow[data-type="check"], .hrow[data-type="action"] { color: var(--muted); }
+}
+
+/* A window with no room for the column, the list and the detail gives the open
+   detail the whole width under the header. --behind hides what the detail
+   covers. The column and the list keep the places that they have with no detail,
+   so a close finds the list at its scroll. A media query reads no variable: the
+   widths are --list-min plus --detail-min, and with the column open --column
+   too. */
+@media (width < 824px) {
+  body.detail-open:not(.left-closed) {
+    --behind: hidden;
+    grid-template-columns: var(--column) minmax(0, 1fr);
+    [data-region="detail"] { grid-area: 2 / 1 / 3 / -1; border-left: 0; }
+    .d-resize { display: none; }
+  }
+}
+@media (width < 600px) {
+  body.left-closed.detail-open {
+    --behind: hidden;
+    grid-template-columns: minmax(0, 1fr);
+    [data-region="detail"] { grid-area: 2 / 1; border-left: 0; }
+    .d-resize { display: none; }
+  }
 }
