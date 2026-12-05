@@ -147,6 +147,21 @@ of these commands brings it back, the command closes the workspace and
 opens the session again as a tab, in the new shape. `acs up` does not
 bring back [every dead session](command-reference.md#acs-up).
 
+### A start that fails part of the way
+
+Once cmux holds the new session's tab, the spawn succeeds. A tab that
+acs cannot list or name, and a workspace that it cannot place, give a
+warning. `acs spawn` and `acs start` print the warning on stderr, a move
+prints it, and the task's history keeps it. The session's reference then
+ends in `/unnamed` if the tab has no name, and acs finds that tab by the
+reference, not by its name.
+
+When cmux gives no answer to the command that makes the tab, acs looks
+once for what cmux made. If exactly one new tab or workspace shows, acs
+records it as the session, with a warning. If not, the spawn fails, and
+the error says that a session may be running and where to look. acs then
+closes nothing: look there before you start the session again.
+
 ## Spawning a session
 
 `acs spawn ID` finds, resumes or starts the session that owns task `ID`'s

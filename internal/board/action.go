@@ -930,7 +930,20 @@ func (p *Project) agentSpawnAction(a Actor, t *Task, tr profile.Transition) (Act
 	if res.Backend == NoneBackendName {
 		spawned = "not started (ACS_BACKEND=none)"
 	}
-	return ActionRan{Spawned: spawned, SpawnRef: res.Ref}, nil, nil
+	if res.Warning != "" && p.OnSpawnWarning != nil {
+		p.OnSpawnWarning(SpawnWarning{Task: t.ID, Agent: owner, Ref: res.Ref, Warning: res.Warning})
+	}
+	return ActionRan{Spawned: spawned, SpawnRef: res.Ref, Note: res.Warning}, nil, nil
+}
+
+// A SpawnWarning is a session that agent.spawn started although a later step
+// of the start failed: the session of Agent on Task, at the backend reference
+// Ref. Warning says what failed.
+type SpawnWarning struct {
+	Task    string
+	Agent   string
+	Ref     string
+	Warning string
 }
 
 // wakePointer is the fixed message agentSpawnAction delivers to a session it

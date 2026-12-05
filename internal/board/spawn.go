@@ -1001,7 +1001,7 @@ func (p *Project) recordSessionSpawned(a Actor, subject string, plan SpawnPlan, 
 		e, err := p.event(a, TypeSessionSpawned, subject, SessionSpawned{
 			Agent: plan.Agent, Name: plan.SessionName, Backend: res.Backend, Ref: res.Ref, Cwd: plan.Cwd, Group: res.Group,
 			PromptHash: plan.PromptHash, CompactAt: plan.CompactAt,
-			Resumed: res.Resumed, SessionID: res.SessionID,
+			Resumed: res.Resumed, SessionID: res.SessionID, Warning: res.Warning,
 		})
 		if err != nil {
 			return nil, err

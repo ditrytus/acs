@@ -460,6 +460,9 @@ func describe(e eventlog.Event, cut func(string) string) string {
 		if d.Cwd != "" {
 			s += ": " + cut(d.Cwd)
 		}
+		if d.Warning != "" {
+			s += ", warning: " + cut(cell(d.Warning))
+		}
 		return s
 	case TypeSessionClosed:
 		var d SessionClosed
