@@ -89,12 +89,12 @@ func asHuman(t *testing.T) {
 	}
 }
 
-// decodesOf runs the command args, which must succeed, and returns how many
-// times it decoded the whole log, its checkpoint included.
-func decodesOf(t *testing.T, root string, args ...string) int64 {
+// countOf runs the command args, which must succeed, and returns how much it
+// added to counter.
+func countOf(t *testing.T, root string, counter func() int64, args ...string) int64 {
 	t.Helper()
 	var code int
-	before := eventlog.Decodes()
+	before := counter()
 	stderr, _ := captureStderr(t, func() error {
 		captureStdout(t, func() error {
 			code = runCommand(root, args)
@@ -105,14 +105,14 @@ func decodesOf(t *testing.T, root string, args ...string) int64 {
 	if code != 0 {
 		t.Fatalf("acs %v: exit code = %d: %s", args, code, stderr)
 	}
-	return eventlog.Decodes() - before
+	return counter() - before
 }
 
 func TestAWriteWithNoCheckpointDecodesTheLogOnce(t *testing.T) {
 	root := logReadsProject(t)
 	check := func(args ...string) {
 		t.Helper()
-		if got := decodesOf(t, root, args...); got != 1 {
+		if got := countOf(t, root, eventlog.Decodes, args...); got != 1 {
 			t.Errorf("acs %s decoded the whole log %d times, want 1", args[0], got)
 		}
 	}
@@ -137,7 +137,7 @@ func TestAWriteWithACheckpointDecodesTheLogAFixedNumberOfTimes(t *testing.T) {
 	// is the total: the reads of the command and that one.
 	check := func(want int64, args ...string) {
 		t.Helper()
-		if got := decodesOf(t, root, args...); got != want {
+		if got := countOf(t, root, eventlog.Decodes, args...); got != want {
 			t.Errorf("acs %s decoded the whole log %d times, want %d", args[0], got, want)
 		}
 	}
