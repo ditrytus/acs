@@ -65,6 +65,13 @@ Feature: what the end-to-end suite runs
       | all of the secrets in one value |
 
   @slow
+  Scenario: the engine may import a library from a code host
+    Given the Go files of the engine
+    When the guard against naming a trigger source reads them
+    Then an import of a library is accepted
+    And a mention of that source in code or in a comment is refused
+
+  @slow
   Scenario: two worktrees lint at the same time
     Given two worktrees of the repository
     And one of them has a lint error
