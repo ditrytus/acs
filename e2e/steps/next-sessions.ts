@@ -1,0 +1,83 @@
+import { expect } from '@playwright/test';
+import { Given, When, Then } from '../support/fixtures.ts';
+import type { World } from '../support/fixtures.ts';
+import { developerInTurn, backgroundCommand, backgroundMonitor } from './turns.ts';
+
+const subagent = { id: 'a1', type: 'subagent', status: 'running', agent_type: 'general-purpose' };
+const cron = { id: 's1', schedule: '25 18 4 12 *', recurring: false, prompt: 'read the board' };
+
+const stop = (background_tasks: object[], session_crons: object[] = []) => ({ background_tasks, session_crons });
+
+// What the harness tells at the end of a turn, by the words of the scenarios.
+const left: Record<string, object> = {
+  'a background command running': stop([backgroundCommand]),
+  'a monitor running': stop([backgroundMonitor]),
+  'a background subagent running': stop([subagent]),
+  'a prompt scheduled': stop([], [cron]),
+  'nothing running': stop([]),
+  'nothing told by the harness': {},
+  'a command, a monitor and a prompt scheduled': stop([backgroundCommand, backgroundMonitor], [cron]),
+};
+
+async function endedTurn(world: World, title: string, input: object): Promise<void> {
+  await developerInTurn(world, title);
+  await world.project.recordTurnStop('developer', world.tasks.get(title)!, input);
+}
+
+Given(/^a task "([^"]*)" whose developer ended its turn with (a background command running|a monitor running|a background subagent running|a prompt scheduled|nothing running|nothing told by the harness|a command, a monitor and a prompt scheduled)$/, async ({ world }, title: string, work: string) => {
+  await endedTurn(world, title, left[work]);
+});
+
+Given('a task {string} whose developer ended its turn with a prompt scheduled in twelve minutes', async ({ world }, title: string) => {
+  const at = new Date(Date.now() + 12 * 60_000);
+  const schedule = `${at.getMinutes()} ${at.getHours()} ${at.getDate()} ${at.getMonth() + 1} *`;
+  await endedTurn(world, title, stop([], [{ ...cron, schedule }]));
+});
+
+Given('the subagent of {string} uses the tool {string} now', async ({ world }, title: string, tool: string) => {
+  await world.project.recordToolStart('developer', world.tasks.get(title)!, tool, {}, 'sub-call', subagent.id);
+});
+
+Given('a task {string} whose developer is in a turn that its background work started', async ({ world }, title: string) => {
+  await endedTurn(world, title, stop([backgroundCommand]));
+  const report = `<task-notification>\n<task-id>${backgroundCommand.id}</task-id>\n<status>completed</status>\n</task-notification>`;
+  await world.project.recordTurnStart('developer', world.tasks.get(title)!, report, {}, 'report-turn');
+});
+
+Given('a project with a coordinator session that ended its turn with a background command running', async ({ world }) => {
+  await world.project.recordSessionStart('coordinator', '', world.project.runProcess());
+  await world.project.recordTurnStart('coordinator', '', 'go', {}, 'turn-1');
+  await world.project.recordTurnStop('coordinator', '', stop([backgroundCommand]));
+});
+
+When('the human filters the sessions by background work', async ({ world }) => {
+  await world.next.chooseOnly('Sessions', 'background work');
+});
+
+const line = (text: string) => new RegExp(`^${text.replace(/[+]/g, '\\+')}( |$)`);
+
+Then(/^the session of "([^"]*)" reads (.*)$/, async ({ world }, title: string, text: string) => {
+  await world.next.expectSessionLine(world.tasks.get(title)!, line(text));
+});
+
+Then(/^the detail of "([^"]*)" says that its session reads (.*)$/, async ({ world }, title: string, text: string) => {
+  await world.nextDetail.open(world.tasks.get(title)!);
+  await world.nextDetail.expectSessionLines(line(text));
+});
+
+Then('the session of {string} says that it wakes itself in about twelve minutes', async ({ world }, title: string) => {
+  await world.next.expectSessionLine(world.tasks.get(title)!, /^wakes itself · next in 1[012]m$/);
+});
+
+Then('the tooltip of the session of {string} lists the command, the monitor and the scheduled prompt', async ({ world }, title: string) => {
+  const tooltip = await world.next.sessionTooltip(world.tasks.get(title)!);
+  expect(tooltip.split('\n')).toEqual([`command: ${backgroundCommand.command}`, `monitor: ${backgroundMonitor.command}`, `scheduled: ${cron.prompt}`]);
+});
+
+Then('the tooltip of the session of {string} says that its own background work started it', async ({ world }, title: string) => {
+  await expect.poll(() => world.next.sessionTooltip(world.tasks.get(title)!)).toBe('started by its own background work');
+});
+
+Then('the role coordinator says that it waits for a command', async ({ world }) => {
+  await world.next.expectRoleTooltip('coordinator', /\nwaits for a command · \d+s\n/);
+});
