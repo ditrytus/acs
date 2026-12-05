@@ -136,8 +136,9 @@ func (f *inFlight) reopen() {
 // holdRestart returns when the process can be replaced: when no write from the
 // page is in flight. A write that comes while it waits is served, and it waits
 // for that one too. A write that works longer than the time limit of a check
-// has its commands stopped. From its return no write starts, until release is
-// called.
+// has its commands stopped. It also returns when each write that still runs was
+// stopped [restartGrace] ago or more; the restart then cuts those writes. From
+// its return no write starts, until release is called.
 //
 // waited reports whether a write was in flight. ok is false when the server
 // ends; then the process must not be replaced.
