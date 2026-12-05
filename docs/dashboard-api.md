@@ -137,7 +137,7 @@ An open block that lists more than 8 values has a search box under its header. T
 - The text you type keeps the values whose name holds it, in any case, and marks the part that matches. With no such value, the block shows `no option has “<text>”`.
 - After `only`, a ticked value that the text does not match stays under `also ticked`. In a block with no filter, or with a filter that is a list of values to hide, a ticked value hides like the others.
 - `Esc` clears the text, and a second `Esc` leaves the box. The `×` also clears the text. While you type in a box, no key of the page acts.
-- Nothing keeps the text, and a saved view does not hold it. A reload, another view, `Reset` and a fold of the block empty the box.
+- Nothing keeps the text, and a saved view does not hold it. A reload, another view, `Reset` and a fold of the block empty the box. When a block no longer lists more than 8 values, its box goes, and so does its text.
 
 If you untick values and do not use `only`, the filter is a list of values to hide. A value that appears later then shows. After `only`, it is a list of values to keep, so a new value stays hidden. The browser keeps the filters, the folded blocks and the state of the column. If the browser refuses its storage, the page works and keeps your changes until you reload it.
 

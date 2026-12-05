@@ -1201,7 +1201,8 @@ export class NextPage extends LivePage {
   }
 
   // typeInBox types in the box of a move or a note, or in a search box. A
-  // search box gets the keys one by one, so that a key of the page can act.
+  // search box gets real key events one by one, so that a scenario sees a key
+  // of the page act if the box lets one through.
   async typeInBox(text: string): Promise<void> {
     if (await this.focusedFind.count()) await this.page.keyboard.type(text);
     else await this.textBox.fill(text);
