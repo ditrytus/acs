@@ -236,3 +236,144 @@ Then('the list shows the tasks of the initiative {string} only', async ({ world 
   expect(others).not.toEqual([]);
   await world.next.expectShownOnly(kept, others);
 });
+
+// The tasks of a scenario of the search boxes, one in new and one in
+// development.
+const findTasks = [unnamed.new, unnamed['in-development']];
+
+// openForFind opens the page on a board that has two tasks.
+async function openForFind(world: World): Promise<void> {
+  await createTaskIn(world, unnamed.new, 'new');
+  await createTaskIn(world, unnamed['in-development'], 'in-development');
+  await world.next.open(await world.dashboardUrl());
+  await world.next.waitForBoard();
+  await world.next.expectShownCount(findTasks.length);
+}
+
+Given('a project whose Status block lists more than eight options', async ({ world }) => {
+  const statuses = [...(await profileWorkflows(world)).values()].flat();
+  expect(new Set(statuses).size).toBeGreaterThan(8);
+});
+
+When('the human opens the filter column', async ({ world }) => {
+  await world.next.open(await world.dashboardUrl());
+  await world.next.expectColumnVisible();
+});
+
+Given('the filter column with the Status block open', async ({ world }) => {
+  await openForFind(world);
+});
+
+Given('the filter column with {string} unticked in the Status block', async ({ world }, value: string) => {
+  await openForFind(world);
+  await world.next.untick('Status', value);
+});
+
+Given('the Status block filtered to only {string}', async ({ world }, value: string) => {
+  await openForFind(world);
+  await world.next.chooseOnly('Status', value);
+});
+
+Given('a text in the box of the Status block', async ({ world }) => {
+  await openForFind(world);
+  await world.next.typeInFind('Status', 'review');
+});
+
+Given('a text in the box of the Status block of a changed view', async ({ world }) => {
+  await openForFind(world);
+  await world.next.untick('Status', 'draft');
+  await world.next.typeInFind('Status', 'review');
+});
+
+Given('the box of the Status block has the focus', async ({ world }) => {
+  await openForFind(world);
+  // The key "2" opens the second view, so another one has to be open.
+  await world.next.openView('Needs you');
+  await world.next.focusFind('Status');
+});
+
+When('the human types {string} in the box of the Status block', async ({ world }, text: string) => {
+  await world.next.typeInFind('Status', text);
+});
+
+When('the human folds and opens the Status block', async ({ world }) => {
+  await world.next.foldAndOpen('Status');
+});
+
+When('the human clears the box of the Status block with its cross', async ({ world }) => {
+  await world.next.clearFind('Status');
+});
+
+Then('the Status block has a search box', async ({ world }) => {
+  await world.next.expectFindBox('Status', true);
+});
+
+Then('a block with eight options or fewer has none', async ({ world }) => {
+  for (const block of ['Stage', 'Session']) await world.next.expectFindBox(block, false);
+});
+
+Then(
+  'the block shows only the options whose name holds {string}, with that part marked',
+  async ({ world }, text: string) => {
+    // The statuses of the fixture profile that hold "review".
+    await world.next.expectNarrowed('Status', ['review', 'in-review'], text);
+  },
+);
+
+Then('the list shows the same tasks as before', async ({ world }) => {
+  await world.next.expectShownOnly(findTasks.map((t) => world.tasks.get(t)!), []);
+  await world.next.expectViewChanged('All tasks', false);
+});
+
+Then('{string} shows under "also ticked"', async ({ world }, value: string) => {
+  await world.next.expectAlsoTicked('Status', [value]);
+});
+
+Then('nothing shows under "also ticked"', async ({ world }) => {
+  await world.next.expectAlsoTicked('Status', []);
+});
+
+Then('the block says that no option has {string}', async ({ world }, text: string) => {
+  await world.next.expectNoOption('Status', text);
+});
+
+Then('the box of the Status block is empty', async ({ world }) => {
+  await world.next.expectFindEmpty('Status');
+});
+
+Then('the box of the Status block is empty and has the focus', async ({ world }) => {
+  await world.next.expectFindEmpty('Status');
+  await world.next.expectFindFocused('Status');
+});
+
+Then('the box holds {string} and the view does not change', async ({ world }, text: string) => {
+  await world.next.expectBoxText(text);
+  await world.next.expectViewOpen('Needs you');
+});
+
+Given('a text in the box of the Status block, beside an open note box', async ({ world }) => {
+  await openForFind(world);
+  await world.next.selectRow(world.tasks.get(unnamed.new)!);
+  await world.next.press('n');
+  await world.next.expectNoteBoxOpen();
+  // The focus gets to the box with no press of the pointer, which would close
+  // the note box.
+  await world.next.focusFind('Status');
+  await world.next.typeInFind('Status', 'review');
+});
+
+When('an Escape ends an input composition in the box of the Status block', async ({ world }) => {
+  await world.next.endCompositionWithEscape('Status');
+});
+
+Then('the note box is still open', async ({ world }) => {
+  await world.next.expectNoteBoxOpen();
+});
+
+Then('the box of the Status block holds {string}', async ({ world }, text: string) => {
+  await world.next.expectFindText('Status', text);
+});
+
+Then('the line that says no option has it ends in an ellipsis', async ({ world }) => {
+  await world.next.expectNoOptionEllipsis('Status');
+});

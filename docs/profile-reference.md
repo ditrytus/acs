@@ -100,7 +100,7 @@ agents:
 | `cwd` | `task` or `root` | `task` | Where a session starts. See [Where a session works](#where-a-session-works). |
 | `watch` | boolean | `false` | The type's session must keep a live `acs wait` armed at all times. See [Watching](agents.md#watching). |
 | `compact_at` | whole number, 1 to 100 | none | The percent of its context at which the type's own sessions compact early. See [Early compaction](agents.md#early-compaction). |
-| `stale_after` | duration, above zero, for example `20m` | `20m` | How long a task in a status this type owns may have no event, while its session is idle or gone, before `acs wait` reports it stale. See [Stale tasks](running-a-project.md#stale-tasks). |
+| `stale_after` | duration, above zero, for example `20m` | `20m` | How long a task in a status this type owns may have no event, while its session is idle or gone, before `acs wait` reports it stale. A session that left background work or a scheduled prompt is not reported. See [Stale tasks](running-a-project.md#stale-tasks). |
 | `questions` | `board` or `window` | `board` | `board`: a session loses the harness's own in-window question tool at launch. `window`: it keeps the tool instead. See [In-window questions](#in-window-questions). |
 
 `coordinator` is mandatory: the built-in root profile declares it, and no

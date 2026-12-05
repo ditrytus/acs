@@ -21,6 +21,8 @@ declare global {
     badgeCalls?: (number | null)[];
     // framesHeard counts the events of the board that the page's stream gave.
     framesHeard?: number;
+    // signsHeard counts the signs of life that the page's stream gave.
+    signsHeard?: number;
   }
 }
 
@@ -51,6 +53,17 @@ export async function recordRedrawnButAges(target: Locator): Promise<void> {
 export const redrawnButAges = (target: Locator): Promise<string[]> =>
   target.evaluate((element) => (element as unknown as { redrawn: string[] }).redrawn);
 
+// expectInARow checks that parts stand from left to right, none over the next.
+async function expectInARow(parts: Locator[]): Promise<void> {
+  const boxes = await Promise.all(parts.map(async (part) => (await part.boundingBox())!));
+  for (let i = 1; i < boxes.length; i++) expect(boxes[i - 1].x + boxes[i - 1].width).toBeLessThanOrEqual(boxes[i].x);
+}
+
+// isCut says if the text of element is wider than its box.
+function isCut(element: Locator): Promise<boolean> {
+  return element.evaluate((e) => e.scrollWidth > e.clientWidth);
+}
+
 // NextPage holds every selector of the new dashboard; a step never names one.
 export class NextPage extends LivePage {
   private placeAtNote?: { x: number; y: number; width: number; height: number };
@@ -62,6 +75,7 @@ export class NextPage extends LivePage {
   private focusAsked: unknown[] = [];
   private notesSent = 0;
   private release: () => void = () => {};
+  private pointer?: { x: number; y: number; task: string };
   private popup?: Page;
   private listWidth?: number;
   private watching = false;
@@ -114,10 +128,12 @@ export class NextPage extends LivePage {
     this.page.on('request', (request) => this.asked?.push(new URL(request.url()).pathname));
     await this.page.addInitScript(() => {
       window.framesHeard = 0;
+      window.signsHeard = 0;
       window.EventSource = class extends EventSource {
         constructor(url: string | URL) {
           super(url);
           this.addEventListener('message', () => window.framesHeard!++);
+          this.addEventListener('alive', () => window.signsHeard!++);
         }
       };
     });
@@ -156,6 +172,90 @@ export class NextPage extends LivePage {
 
   async expectTitle(title: string): Promise<void> {
     await expect(this.page).toHaveTitle(title);
+  }
+
+  // expectProjectBeforeRoles checks the name and the emoji of the project,
+  // and that they stand in this order between the button of the left column
+  // and the roles.
+  async expectProjectBeforeRoles(emoji: string, name: string): Promise<void> {
+    await expect(this.projectEmoji).toHaveText(emoji);
+    await expect(this.projectName).toHaveText(name);
+    await expectInARow([this.leftToggle, this.projectEmoji, this.projectName, this.roles]);
+  }
+
+  // expectProjectNameAlone checks that an absent emoji leaves no space: the
+  // name is as far from the button as the other items of the header are from
+  // each other.
+  async expectProjectNameAlone(name: string): Promise<void> {
+    await expect(this.projectName).toHaveText(name);
+    await expect(this.projectEmoji).toBeHidden();
+    const button = (await this.leftToggle.boundingBox())!;
+    const named = (await this.projectName.boundingBox())!;
+    const gap = await this.leftToggle.evaluate((element) => parseFloat(getComputedStyle(element.parentElement!).columnGap));
+    expect(named.x - (button.x + button.width)).toBeCloseTo(gap, 0);
+  }
+
+  // expectLongNameCut checks that the header keeps its one line with nothing
+  // over anything else, that the name is cut while each shown role is whole,
+  // and that the cut name has its full text as a tooltip.
+  async expectLongNameCut(name: string): Promise<void> {
+    await expect(this.projectName).toHaveText(name);
+    await expect(this.projectName).toHaveAttribute('title', name);
+    await this.expectHeaderFits();
+    await expect(this.roles.locator('.more')).toBeVisible();
+    await expectInARow([this.leftToggle, this.project, this.roles, this.headerState]);
+    expect(await isCut(this.projectName)).toBe(true);
+    for (const role of await this.roles.locator('[data-role] .nm').filter({ visible: true }).all()) {
+      expect(await isCut(role), await role.innerText()).toBe(false);
+    }
+  }
+
+  async expectProjectNameWhole(name: string): Promise<void> {
+    await expect(this.projectName).toHaveText(name);
+    await this.expectHeaderFits();
+    expect(await isCut(this.projectName)).toBe(false);
+  }
+
+  // expectProjectEmojiWholeOrAbsent checks that the box of the project does
+  // not slice its emoji.
+  async expectProjectEmojiWholeOrAbsent(): Promise<void> {
+    await this.waitForBoard();
+    if (!(await this.projectEmoji.isVisible())) return;
+    await expect(this.projectEmoji).toBeInViewport({ ratio: 1 });
+  }
+
+  // expectProjectNameWholeOrAbsent checks that a name that is cut keeps room
+  // for a letter and its ellipsis.
+  async expectProjectNameWholeOrAbsent(): Promise<void> {
+    await this.waitForBoard();
+    if (!(await this.projectName.isVisible())) return;
+    const { cut, room } = await this.projectName.evaluate((e) => ({
+      cut: e.scrollWidth > e.clientWidth,
+      room: e.clientWidth / parseFloat(getComputedStyle(e).fontSize),
+    }));
+    if (cut) expect(room).toBeGreaterThanOrEqual(2);
+  }
+
+  // expectTitleNames checks the end of the title, which can start with the
+  // count of what needs the human.
+  async expectTitleNames(name: string): Promise<void> {
+    await expect(this.page).toHaveTitle(new RegExp(`${name} dashboard$`));
+  }
+
+  private get leftToggle(): Locator {
+    return this.page.locator('#lefttog');
+  }
+
+  private get project(): Locator {
+    return this.page.locator('#project');
+  }
+
+  private get projectName(): Locator {
+    return this.project.locator('.nm');
+  }
+
+  private get projectEmoji(): Locator {
+    return this.project.locator('.emo');
   }
 
   // expectNoError gives an error of the page one draw to arrive.
@@ -270,6 +370,91 @@ export class NextPage extends LivePage {
 
   async chooseAll(block: string): Promise<void> {
     await this.block(block).getByRole('button', { name: 'all', exact: true }).click();
+  }
+
+  private findBox(block: string): Locator {
+    return this.block(block).getByRole('textbox', { name: `Find an option of ${block}` });
+  }
+
+  async expectFindBox(block: string, present: boolean): Promise<void> {
+    await expect(this.block(block).getByRole('checkbox').first()).toBeVisible();
+    if (present) await expect(this.findBox(block)).toBeVisible();
+    else await expect(this.block(block).getByRole('textbox')).toHaveCount(0);
+  }
+
+  async focusFind(block: string): Promise<void> {
+    await this.findBox(block).focus();
+    await expect(this.findBox(block)).toBeFocused();
+  }
+
+  async typeInFind(block: string, text: string): Promise<void> {
+    await this.findBox(block).pressSequentially(text);
+    await expect(this.findBox(block)).toHaveValue(text);
+  }
+
+  // endCompositionWithEscape sends the Escape that a browser sends while it
+  // composes input, which Playwright cannot type.
+  async endCompositionWithEscape(block: string): Promise<void> {
+    await this.findBox(block).dispatchEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true });
+  }
+
+  async expectFindText(block: string, text: string): Promise<void> {
+    await expect(this.findBox(block)).toHaveValue(text);
+  }
+
+  async expectNoteBoxOpen(): Promise<void> {
+    await expect(this.box).toHaveCount(1);
+  }
+
+  async clearFind(block: string): Promise<void> {
+    await this.block(block).getByRole('button', { name: 'Clear the text' }).click();
+  }
+
+  async expectFindEmpty(block: string): Promise<void> {
+    await expect(this.findBox(block)).toHaveValue('');
+    await expect(this.block(block).locator('mark')).toHaveCount(0);
+  }
+
+  async expectFindFocused(block: string): Promise<void> {
+    await expect(this.findBox(block)).toBeFocused();
+  }
+
+  // expectNarrowed checks that the block lists these values and no other, each
+  // with text marked.
+  async expectNarrowed(block: string, values: string[], text: string): Promise<void> {
+    await this.expectValues(block, values);
+    await expect(this.block(block).locator('[data-value] mark')).toHaveText(values.map(() => text));
+  }
+
+  // expectAlsoTicked checks the values under the rule "also ticked", which the
+  // block has only when there are some.
+  async expectAlsoTicked(block: string, values: string[]): Promise<void> {
+    const rule = this.block(block).getByText('also ticked', { exact: true });
+    await expect(rule).toHaveCount(values.length ? 1 : 0);
+    const under = this.block(block).locator('.fkept ~ [data-value]');
+    await expect(under).toHaveCount(values.length);
+    for (const [at, value] of values.entries()) await expect(under.nth(at)).toHaveAttribute('data-value', value);
+  }
+
+  async expectNoOption(block: string, text: string): Promise<void> {
+    await expect(this.block(block).getByText(`no option has “${text}”`, { exact: true })).toBeVisible();
+    await expect(this.block(block).locator('[data-value]')).toHaveCount(0);
+  }
+
+  // expectNoOptionEllipsis checks that the line is wider than its box and that
+  // the browser can draw the ellipsis, which it does not for the text of a
+  // flex box.
+  async expectNoOptionEllipsis(block: string): Promise<void> {
+    const line = this.block(block).getByText(/^no option has/);
+    await expect(line).toHaveCSS('text-overflow', 'ellipsis');
+    await expect(line).toHaveCSS('display', 'block');
+    expect(await line.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeGreaterThan(0);
+  }
+
+  async foldAndOpen(block: string): Promise<void> {
+    await this.block(block).locator('button.fname').click();
+    await expect(this.block(block).getByRole('checkbox')).toHaveCount(0);
+    await this.openBlock(block);
   }
 
   async expectCount(block: string, value: string, count: number): Promise<void> {
@@ -581,9 +766,30 @@ export class NextPage extends LivePage {
     expect(this.streamRefusals).toBe(count);
   }
 
-  // expectHeaderState allows the browser the seconds that it waits before it
-  // connects again.
-  async expectHeaderState(text: string | RegExp, timeout = 10_000): Promise<void> {
+  // passQuietTime waits on an unchanged board for longer than the largest
+  // number of seconds that a scenario accepts at the start of "No answer for".
+  async passQuietTime(): Promise<void> {
+    await this.page.waitForTimeout(12_000);
+  }
+
+  async awaitSignOfLife(): Promise<void> {
+    const heard = await this.page.evaluate(() => window.signsHeard!);
+    await expect.poll(() => this.page.evaluate(() => window.signsHeard!), { timeout: 10_000 }).toBeGreaterThan(heard);
+  }
+
+  async expectFirstSecondsUnder(text: string, limit: number): Promise<void> {
+    await this.expectHeaderState(new RegExp(`^${text} \\d+s$`));
+    expect(await this.seconds()).toBeLessThan(limit);
+  }
+
+  async expectNoRowWritten(): Promise<void> {
+    await this.page.waitForTimeout(ONE_TICK_MS);
+    expect(await this.page.evaluate(() => window.before!.redrawn.rows)).toEqual([]);
+  }
+
+  // By default expectHeaderState waits long enough for the browser to connect
+  // again, and for the page to call a silent server lost.
+  async expectHeaderState(text: string | RegExp, timeout = 20_000): Promise<void> {
     await expect(this.headerState).toHaveText(text, { timeout });
   }
 
@@ -1115,8 +1321,22 @@ export class NextPage extends LivePage {
     await expect(this.notice).toHaveText(text);
   }
 
+  private get focusedFind(): Locator {
+    return this.page.locator('.find input:focus');
+  }
+
+  // The box that takes text: of a move or a note, or the search box of a
+  // block that has the focus.
+  private get textBox(): Locator {
+    return this.box.locator('textarea').or(this.focusedFind);
+  }
+
+  // typeInBox types in the box of a move or a note, or in a search box. A
+  // search box gets real key events one by one, so that a scenario sees a key
+  // of the page act if the box lets one through.
   async typeInBox(text: string): Promise<void> {
-    await this.box.locator('textarea').fill(text);
+    if (await this.focusedFind.count()) await this.page.keyboard.type(text);
+    else await this.textBox.fill(text);
   }
 
   async sendBox(): Promise<void> {
@@ -1201,7 +1421,7 @@ export class NextPage extends LivePage {
   }
 
   async expectBoxText(text: string): Promise<void> {
-    await expect(this.box.locator('textarea')).toHaveValue(text);
+    await expect(this.textBox).toHaveValue(text);
   }
 
   async expectRefusal(refusal: string): Promise<void> {
@@ -1704,6 +1924,30 @@ export class NextPage extends LivePage {
 
   async pointAtList(): Promise<void> {
     await this.listBox.hover();
+  }
+
+  async pointAtFirstRow(): Promise<void> {
+    const row = this.list.locator('[data-task]').first();
+    const { x, y, width, height } = (await row.boundingBox())!;
+    this.pointer = { x: x + width / 2, y: y + height / 2, task: (await row.getAttribute('data-task'))! };
+    await this.page.mouse.move(this.pointer.x, this.pointer.y);
+  }
+
+  async expectSameRowUnderPointer(): Promise<void> {
+    const under = await this.page.evaluate(
+      ({ x, y }) => document.elementFromPoint(x, y)?.closest('[data-task]')?.getAttribute('data-task') ?? null,
+      this.pointer!,
+    );
+    expect(under).toBe(this.pointer!.task);
+  }
+
+  async scrollListToEnd(): Promise<void> {
+    await this.scrollList(await this.list.evaluate((list) => list.scrollHeight));
+    expect((await this.listPlace()).scrollTop).toBeGreaterThan(0);
+  }
+
+  async expectPillInView(): Promise<void> {
+    await expect(this.pill).toBeInViewport({ ratio: 1 });
   }
 
   // pointAway puts the pointer on the header of the page, outside the list.

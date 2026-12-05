@@ -23,6 +23,7 @@
 <body>
 <header id="top">
   <button id="lefttog" type="button" title="Hide or show the filters ( [ )" aria-label="Hide or show the left column" aria-controls="left"><i></i></button>
+  <div id="project"></div>
   <div id="roles" role="group" aria-label="roles of the project"></div>
   <div id="live-status" data-state="connecting" role="status"></div>
 </header>
@@ -31,8 +32,8 @@
   <div id="banner" role="status"></div>
   <div id="toolbar"><span id="view-name"></span><span id="count"></span><div id="arrange"></div></div>
   <div id="listbox">
+    <div id="heldbar"><div id="held" hidden><span class="words" role="status"></span><button type="button">Show now</button></div></div>
     <main id="list" data-region="list" aria-label="tasks"></main>
-    <div id="held" hidden><span class="words" role="status"></span><button type="button">Show now</button></div>
   </div>
 </div>
 <section data-region="detail" aria-label="detail"></section>

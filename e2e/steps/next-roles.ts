@@ -19,7 +19,8 @@ async function start(world: World, role: string, ago = 0): Promise<void> {
   await world.project.recordTurnStart(role, '', 'go', clock, 'turn-1');
 }
 
-async function nineRoles(world: World): Promise<void> {
+// declareNineRoles gives the project nine roles with project scope.
+export async function declareNineRoles(world: World): Promise<void> {
   await declare(world, others);
 }
 
@@ -80,11 +81,11 @@ Given('a project with a coordinator session and a role librarian with no session
 });
 
 Given('a project with nine roles', async ({ world }) => {
-  await nineRoles(world);
+  await declareNineRoles(world);
 });
 
 Given('a project with nine roles, where the last one waits for a permission', async ({ world }) => {
-  await nineRoles(world);
+  await declareNineRoles(world);
   await start(world, 'watcher');
   await world.project.recordWaiting('watcher', '');
 });
@@ -102,6 +103,11 @@ Given('a project with a coordinator session, and the new dashboard is open', asy
 
 Given('the new dashboard is open in a narrow window', async ({ world }) => {
   await world.next.resizeTo(600);
+  await openAndWait(world);
+});
+
+Given('the new dashboard is open in a window {int} pixels wide', async ({ world }, width: number) => {
+  await world.next.resizeTo(width);
   await openAndWait(world);
 });
 

@@ -19,6 +19,11 @@ Given('the new dashboard is open and the dashboard has stopped answering', async
   await world.next.expectNoAnswer();
 });
 
+Given('the new dashboard is open on a board where nothing has changed for a long time', async ({ world }) => {
+  await openWithSession(world);
+  await world.next.passQuietTime();
+});
+
 Given("the new dashboard is open and the width of the header's state is noted", async ({ world }) => {
   await openWithSession(world);
   await world.next.noteStateWidth();
@@ -34,6 +39,38 @@ When('the dashboard answers again', async ({ world }) => {
 
 When('the task {string} moves to review in the meantime', async ({ world }, title: string) => {
   await world.project.acs('move', world.tasks.get(title)!, 'review', '--force');
+});
+
+When('the dashboard keeps its stream open and sends nothing', async ({ world }) => {
+  await world.hangDashboard();
+});
+
+When('the dashboard sends again', async ({ world }) => {
+  await world.resumeDashboard();
+});
+
+When('the stream sends a sign of life', async ({ world }) => {
+  await world.next.awaitSignOfLife();
+});
+
+Then('the header says {string} and a number of seconds under {int}', async ({ world }, text: string, limit: number) => {
+  await world.next.expectFirstSecondsUnder(text, limit);
+});
+
+Then('no row of the list is written', async ({ world }) => {
+  await world.next.expectNoRowWritten();
+});
+
+Then('the page has opened its stream again', async ({ world }) => {
+  await world.next.expectReads('/api/stream', 1);
+});
+
+Then('the page does not read the tasks', async ({ world }) => {
+  await world.next.expectNoMoreReads('/api/tasks', 0);
+});
+
+Then('the detail says neither that {string} has a session nor that it has none', async ({ world }, title: string) => {
+  await world.nextDetail.expectNoSessionClaim(world.tasks.get(title)!);
 });
 
 When('a few seconds pass', async ({ world }) => {

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -222,7 +223,7 @@ func runWait(dir string, args []string) error {
 	for _, e := range res.Events {
 		fmt.Println(describe(e))
 	}
-	for _, v := range res.Stale {
+	for _, v := range slices.Concat(res.Stale, res.Background) {
 		fmt.Println(v)
 	}
 	if err := p.WriteCursor(a.Name, res.Last); err != nil {
