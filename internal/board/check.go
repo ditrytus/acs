@@ -45,7 +45,7 @@ const (
 // least one check validator: a transition with none never needs the
 // task's own repository, so a task with an unresolvable repo label
 // ([Project.ResolveRepo]) is not refused by a move that never reads it.
-func (p *Project) runChecks(t *Task, tr profile.Transition, cut *Cut) (ran []CheckRan, failed *CheckRan, err error) {
+func (p *Project) runChecks(a Actor, t *Task, tr profile.Transition, cut *Cut) (ran []CheckRan, failed *CheckRan, err error) {
 	var dir string
 	for _, v := range tr.Validate {
 		command, resolveIn := v.Check, tr.Dir()
@@ -64,7 +64,7 @@ func (p *Project) runChecks(t *Task, tr profile.Transition, cut *Cut) (ran []Che
 				return nil, nil, err
 			}
 		}
-		r, err := p.runCheck(t, command, dir, resolveIn, cut)
+		r, err := p.runCheck(a, t, command, dir, resolveIn, cut)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -79,7 +79,7 @@ func (p *Project) runChecks(t *Task, tr profile.Transition, cut *Cut) (ran []Che
 // runCheck runs command through sh -c, in dir, with the environment of
 // [Project.scriptEnv]: the caller's own, plus ACS_TASK, ACS_BOARD,
 // ACS_STATUS, ACS_STATUS_SINCE, one ACS_LINK_<KIND> per link of t and one
-// ACS_LABEL_<NAME> per label of t, and the ACS_AGENT of a session's record
+// ACS_LABEL_<NAME> per label of t, ACS_ACTOR for a, and the ACS_AGENT of a session's record
 // when the variable is not set. If the first word of command
 // names a file beside profileDir — tr.Dir()
 // of the transition the validator belongs to — [profile.Profile.CheckCommand]
@@ -91,7 +91,7 @@ func (p *Project) runChecks(t *Task, tr profile.Transition, cut *Cut) (ran []Che
 //
 // A signal or cut that stops the check makes runCheck return [ErrInterrupted]
 // and no result.
-func (p *Project) runCheck(t *Task, command, dir, profileDir string, cut *Cut) (CheckRan, error) {
+func (p *Project) runCheck(a Actor, t *Task, command, dir, profileDir string, cut *Cut) (CheckRan, error) {
 	start := time.Now()
 	if _, err := os.Stat(dir); errors.Is(err, os.ErrNotExist) {
 		return CheckRan{
@@ -108,7 +108,7 @@ func (p *Project) runCheck(t *Task, command, dir, profileDir string, cut *Cut) (
 
 	cmd := exec.CommandContext(ctx, "sh", "-c", p.Profile.CheckCommand(profileDir, command))
 	cmd.Dir = dir
-	cmd.Env = p.scriptEnv(p.probeEnv(t))
+	cmd.Env = p.scriptEnv(a, p.probeEnv(t))
 	// With no folder for the file, the command gets no variable and the check
 	// has the time limit alone.
 	var waitFile string

@@ -188,10 +188,11 @@ commas). It also gets `ACS_AFTER` (the IDs the task finishes after, its base
 included, separated by commas) and `ACS_AFTER_REMAINING` (those not yet
 done). A trigger's probe and a declared action get the same variables.
 A check, a `repo-check`, a probe and a declared action also get
+[`ACS_ACTOR`](profile-reference.md#who-made-the-move), the actor of the move, and
 `ACS_AGENT`: the agent that the command acts as, from
 the environment, or from the session's record in a harness session where
 the variable is not set. A human's command gives none.
-Before it adds these, `acs` removes any `ACS_STATUS`, `ACS_STATUS_SINCE`,
+Before it adds these, `acs` removes any `ACS_ACTOR`, `ACS_STATUS`, `ACS_STATUS_SINCE`,
 `ACS_AFTER`, `ACS_AFTER_REMAINING`, `ACS_STACKED_*`, `ACS_LINK_<KIND>`, `ACS_LABEL_<NAME>` or `ACS_SETTING_<NAME>` variable that its own process already has. Thus a
 check with no link or label of its own never sees a stray value from a
 different task. Its exit code, and the tail of its output, are recorded
