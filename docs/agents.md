@@ -500,9 +500,10 @@ the origin of that turn. `acs show -o json` and the API give it as
 `turn_origin`.
 
 - A prompt queued during a turn does not change it.
-- A background subagent's tool calls after a stop make the session look
-  busy, so its hand-back, or any prompt in that time, is recorded as
-  queued. The first such prompt sets it, also after a wait.
+- A tool call of the session's own after a stop, with no prompt, makes
+  the session look busy, so a prompt in that time is recorded as queued.
+  The first such prompt sets it, also after a wait. A call that the
+  harness [labels as a subagent's](#hooks) does not do this.
 - A turn that shows only by a tool call, a wait or its stop, with no
   recorded prompt, makes it `unknown`.
 - A `session-start` of a different harness process makes it `unknown`.
@@ -612,9 +613,10 @@ makes hundreds of tool calls. It writes `last_activity` (the time) and
 `last_tool` (the tool's name) into the session's file under
 `prompts/sessions`, the same file as the session record. The file is
 replaced with a rename, so a reader never sees half of it, and the hook
-does not take the log's lock. A session whose file is newer than its last
-hook event has the state `started`, whatever the log says. A file that is
-older than a stop or an end changes nothing. `acs check` removes the
+does not take the log's lock. A session whose own last tool use is newer
+than its last hook event has the state `started`, whatever the log says. A
+tool use that is older than a stop or an end changes nothing. A
+subagent's tool use is kept apart (see below). `acs check` removes the
 file of a session that ended or closed and did not start again after that.
 
 A `tool-start` hook, run before each tool call, writes `running_tool` and
@@ -629,10 +631,9 @@ in its place for a tool that ends with an error. The rules:
   mark counts only while it is newer than the session's last hook event, so
   the next stop or turn ends it.
 - A tool that starts after a stop makes the session `started`, like a tool
-  use. This is not so for a subagent's call (see below).
+  use.
 - The file holds one mark for each running call, by the `tool_use_id` of the
-  hook input. When tools run in parallel, or a subagent calls one (it shares
-  the session ID), the end of a call ends only its own mark, and the session
+  hook input. When tools run in parallel, the end of a call ends only its own mark, and the session
   shows the call that has run longest. A hook input with no ID ends the oldest
   mark of the same tool. A file of an earlier version, with one mark, is read
   as one call.
@@ -652,26 +653,31 @@ of the entry in its settings, not of a drop-in script: on a dispatcher's
 entry it would stop every other `PreToolUse` drop-in from blocking a
 tool. So the drop-in has no `async`.
 
-A harness can mark a tool call that a subagent of the session makes, and
-not the session itself. Claude Code puts an `agent_id` in the hook input;
-the field is measured, not documented, and a call without it counts as the
-session's own. acs keeps a marked call and its last tool use apart, in
-`subagent_calls` and `subagent_activity` of the same file:
+A subagent shares the session ID of its session, so its tool calls run the
+session's hooks. A harness can label such a call as a subagent's. Claude
+Code puts an `agent_id` in the hook input; the field is measured in version
+2.1.336, not documented. A call with no label counts as the session's own,
+and the rules above apply to it. acs keeps the labelled calls and their last
+tool use apart, in `subagent_calls` and `subagent_activity` of the same
+file:
 
-- A marked call or tool use is no turn of the session. A stopped session
+- A labelled call or tool use is no turn of the session. A stopped session
   stays `stopped`, and the next prompt starts a turn and is not queued.
-- This is the same for a subagent that runs inside a turn. The session
+- A subagent that runs inside a turn is treated the same way. The session
   then shows its own call that runs the subagent.
 - `acs show` adds `a subagent in Bash for 40s` to the session line, and the
   API gives [`subagent`](command-reference.md#acs-show).
-- A new turn does not end the marks of a subagent. A tool end ends its own
-  mark, and a stop that reports background work ends the marks of each
-  subagent that it does not list.
+- A new turn does not end the running marks of a subagent. A tool end ends
+  the mark of its own call, and a stop that reports background work ends the
+  marks of each subagent that it does not list.
 - A tool use of a subagent ends a wait of the session, because no hook
   reports the answer to a dialog. A wait that began after the turn ended
   gives `stopped`, and any other wait `started`.
-- A stop that reports no background work leaves the task not stale while a
-  subagent uses tools after it.
+- When the last stop recorded no background work (the harness did not say,
+  or listed none), a labelled call or tool use after that stop makes the
+  task not [stale](running-a-project.md#stale-tasks). This has no time
+  limit: it holds until the next hook event of the session, also after the
+  subagent finished.
 
 For Claude Code with a dispatcher, `PreToolUse` and `PostToolUseFailure`
 need their entries under `hooks` in `~/.claude/settings.json`, like
