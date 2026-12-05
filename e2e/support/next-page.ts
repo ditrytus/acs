@@ -278,7 +278,8 @@ export class NextPage extends LivePage {
 
   async expectFindBox(block: string, present: boolean): Promise<void> {
     await expect(this.block(block).getByRole('checkbox').first()).toBeVisible();
-    await expect(this.findBox(block)).toHaveCount(present ? 1 : 0);
+    if (present) await expect(this.findBox(block)).toBeVisible();
+    else await expect(this.block(block).getByRole('textbox')).toHaveCount(0);
   }
 
   async focusFind(block: string): Promise<void> {

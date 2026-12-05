@@ -132,6 +132,13 @@ A block lists every value that can exist, also a value that no task has at this 
 - A click on the header of a block folds or opens it. Type and Workflow start folded. A folded block with a filter shows `filtered`.
 - The button in the header, or the key `[` typed outside a field without Ctrl, Cmd or Alt, hides and shows the column.
 
+An open block that lists more than 8 values has a search box under its header. The box finds values. It does not change the filters or the list of tasks.
+
+- A text keeps the values whose name holds it, in any case, and marks the part that matches. With no such value, the block shows `no option has “<text>”`.
+- After `only`, a ticked value that the text does not match stays under `also ticked`. In a block with any other state, a ticked value hides like the others.
+- `Esc` clears the text, and a second `Esc` leaves the box. The `×` also clears the text. While you type in a box, no key of the page acts.
+- Nothing keeps the text, and a saved view does not hold it. A reload, another view, `Reset` and a fold of the block empty the box.
+
 If you untick values and do not use `only`, the filter is a list of values to hide. A value that appears later then shows. After `only`, it is a list of values to keep, so a new value stays hidden. The browser keeps the filters, the folded blocks and the state of the column. If the browser refuses its storage, the page works and keeps your changes until you reload it.
 
 The statuses are in the order of their lowest position in the workflows. Needs you, Stage, Sessions and Waits for have a fixed order, as listed above. In Status and in these four blocks, a value with the count `0` stays where the order puts it. The other blocks put the values with tasks first, and in each part the largest count first, equal counts by name, and `—` last.

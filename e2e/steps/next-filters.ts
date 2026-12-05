@@ -309,7 +309,7 @@ Then('the Status block has a search box', async ({ world }) => {
 });
 
 Then('a block with eight options or fewer has none', async ({ world }) => {
-  for (const block of ['Stage', 'Sessions']) await world.next.expectFindBox(block, false);
+  for (const block of ['Stage', 'Session']) await world.next.expectFindBox(block, false);
 });
 
 Then(
