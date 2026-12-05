@@ -411,13 +411,35 @@ Then('the check fails and names the status new and the shortcut {string}', async
   expect(stdout + stderr).toContain(`workflows.delivery: statuses.new: shortcuts: "${name}"`);
 });
 
+const LONG_LIST = ['accept', 'human-sends-back', 'human-parks', 'human-checks-it-again-later', 'human-drops-the-review'];
+
 Given('a profile whose status human-review lists five long shortcuts', async ({ world }) => {
   await world.project.addReviewMoves();
   await world.project.addReviewMove('human-checks-it-again-later', 'draft');
   await world.project.addReviewMove('human-drops-the-review', 'dropped');
-  await world.project.listShortcuts('human-review', ['accept', 'human-sends-back', 'human-parks', 'human-checks-it-again-later', 'human-drops-the-review']);
+  await world.project.listShortcuts('human-review', LONG_LIST);
 });
 
-Then('every action of the row shows inside the row and can be pressed', async ({ world }) => {
-  await world.next.expectActionsInsideRow(world.current);
+Given('a task {string} in human-review with a developer window and a pull request', async ({ world }, title: string) => {
+  await createTaskIn(world, title, 'human-review');
+  await world.project.acs('link', world.current, 'pr', PR_URL);
+  await world.project.recordSessionStart('developer', world.current, world.project.runProcess());
+  await world.next.serveFocusableSessions();
+});
+
+Then('the row shows the first moves of the list that fit, each with its whole name', async ({ world }) => {
+  await world.next.expectFirstMovesThatFit(world.current, LONG_LIST);
+});
+
+Then('the row keeps its note, window, PR and menu actions', async ({ world }) => {
+  await world.next.expectOtherActionsInsideRow(world.current, ['note', 'window', 'pr', 'more']);
+});
+
+Then('the list does not scroll sideways', async ({ world }) => {
+  await world.next.expectNoSidewaysScroll();
+});
+
+Then('the menu of the row lists the five moves in the order of the list', async ({ world }) => {
+  await world.next.openMenu(world.current);
+  await world.next.expectMenuMoves(LONG_LIST);
 });

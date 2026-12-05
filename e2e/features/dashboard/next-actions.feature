@@ -241,9 +241,21 @@ Feature: the human acts on a task from its row in the new dashboard
     When the human puts the pointer on the row of "First" on the new dashboard
     Then the row offers "human-sends-back" only
 
-  Scenario: every shortcut of a long list shows inside its row
+  Scenario: a narrow row with a long list keeps its menu and its other actions
     Given a profile whose status human-review lists five long shortcuts
+    And a task "First" in human-review with a developer window and a pull request
     And a window 700 pixels wide
-    And a task "First" in human-review
     When the human puts the pointer on the row of "First" on the new dashboard
-    Then every action of the row shows inside the row and can be pressed
+    Then the row shows the first moves of the list that fit, each with its whole name
+    And the row keeps its note, window, PR and menu actions
+    And the list does not scroll sideways
+    And the menu of the row lists the five moves in the order of the list
+
+  Scenario: a row with no room for a move keeps its other actions
+    Given a profile whose status human-review lists five long shortcuts
+    And a task "First" in human-review with a developer window and a pull request
+    And a window 655 pixels wide
+    When the human puts the pointer on the row of "First" on the new dashboard
+    Then the row keeps its note, window, PR and menu actions
+    And the list does not scroll sideways
+    And the menu of the row lists the five moves in the order of the list

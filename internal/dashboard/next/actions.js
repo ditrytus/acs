@@ -31,10 +31,14 @@ const onRow = (task) => (task.moves || []).filter((m) => m.shortcut).sort((a, b)
 export function RowActions({ task }) {
   const [session] = windows(task);
   const pr = task.links?.pr;
+  const moves = onRow(task);
   return html`<div key="actions" class="s-act" data-cell="actions">
-    ${onRow(task).map(
-      (m) => html`<button key=${`move:${m.name}`} type="button" class="mv" data-act="move" data-move=${m.name} title=${`${m.name}: move to ${m.to}; you can add a note`}>→ ${m.name}</button>`,
-    )}
+    ${moves.length > 0 &&
+    html`<span key="moves" class="moves">
+      ${moves.map(
+        (m) => html`<button key=${`move:${m.name}`} type="button" class="mv" data-act="move" data-move=${m.name} title=${`Move to ${m.to}; you can add a note`}>→ ${m.name}</button>`,
+      )}
+    </span>`}
     <button key="note" type="button" class="mv ghost" data-act="note" title="Write a note on this task (n)">✎ note</button>
     <span key="sep" class="vsep" />
     ${session && html`<button key="window" type="button" class="nav" data-act="window" title=${`Go to the ${session.agent} session's window (f)`}>⧉ window</button>`}

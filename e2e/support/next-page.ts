@@ -1409,21 +1409,38 @@ export class NextPage extends LivePage {
       .toEqual(moves);
   }
 
-  // expectActionsInsideRow expects each action of the row to lie inside the row,
-  // and a press at its middle to reach it.
-  async expectActionsInsideRow(taskId: string): Promise<void> {
+  // reachable returns, of the actions of the row, those that lie inside the row
+  // with their whole text and that a press at their middle reaches. A move is
+  // named by its transition, another action by its kind.
+  private async reachable(taskId: string): Promise<string[]> {
     await this.expectActions(taskId);
-    const lost = await this.row(taskId).evaluate((row) => {
+    return this.row(taskId).evaluate((row) => {
       const edge = row.getBoundingClientRect();
       return [...row.querySelectorAll<HTMLElement>('.s-act [data-act]')]
         .filter((action) => {
           const box = action.getBoundingClientRect();
           const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
-          return box.width === 0 || box.left < edge.left || box.right > edge.right || !action.contains(hit);
+          return box.left >= edge.left && box.right <= edge.right && action.scrollWidth <= action.clientWidth && action.contains(hit);
         })
-        .map((action) => action.dataset.move ?? action.dataset.act);
+        .map((action) => action.dataset.move ?? action.dataset.act!);
     });
-    expect(lost).toEqual([]);
+  }
+
+  // expectFirstMovesThatFit expects the row to show some of the first moves of
+  // listed, not all of them, and no other move.
+  async expectFirstMovesThatFit(taskId: string, listed: string[]): Promise<void> {
+    const shown = (await this.reachable(taskId)).filter((name) => listed.includes(name));
+    expect(shown.length).toBeGreaterThan(0);
+    expect(shown.length).toBeLessThan(listed.length);
+    expect(shown).toEqual(listed.slice(0, shown.length));
+  }
+
+  async expectOtherActionsInsideRow(taskId: string, kinds: string[]): Promise<void> {
+    expect(await this.reachable(taskId)).toEqual(expect.arrayContaining(kinds));
+  }
+
+  async expectNoSidewaysScroll(): Promise<void> {
+    expect(await this.list.evaluate((list) => list.scrollWidth - list.clientWidth)).toBe(0);
   }
 
   async expectMenuMoves(moves: string[]): Promise<void> {
