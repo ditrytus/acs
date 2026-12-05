@@ -269,6 +269,49 @@ export class NextDetailPage {
     await expect(this.detail.getByText('The page could not read the task. It tries again.')).toBeVisible();
   }
 
+  async expectWholeWidth(): Promise<void> {
+    await expect
+      .poll(async () => {
+        const box = await this.detail.boundingBox();
+        return box && { left: Math.round(box.x), width: Math.round(box.width) };
+      })
+      .toEqual({ left: 0, width: this.page.viewportSize()!.width });
+  }
+
+  async expectHandleHidden(): Promise<void> {
+    await expect(this.page.locator('.d-resize')).toBeHidden();
+  }
+
+  // expectBesideList checks that the list has at least its least width and ends
+  // where the detail starts.
+  async expectBesideList(): Promise<void> {
+    const list = this.page.locator('[data-region="list"]');
+    await expect(list).toBeVisible();
+    await expect(this.detail).toBeVisible();
+    const [left, right] = [(await list.boundingBox())!, (await this.detail.boundingBox())!];
+    expect(left.width).toBeGreaterThanOrEqual(259);
+    expect(left.x + left.width).toBeLessThanOrEqual(right.x + 1);
+  }
+
+  private get tabs(): Locator {
+    return this.detail.getByRole('tab');
+  }
+
+  // expectTabsWhole checks that each tab shows all of its label inside the
+  // window and that nothing covers it.
+  async expectTabsWhole(): Promise<void> {
+    await expect(this.tabs).toHaveText(['Task', 'Notes', 'History', 'Map']);
+    for (const tab of await this.tabs.all()) {
+      await expect(tab).toBeInViewport({ ratio: 1 });
+      expect(await tab.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(0);
+      await tab.click({ trial: true });
+    }
+  }
+
+  async expectTabsOnMoreLines(): Promise<void> {
+    await expect.poll(async () => new Set(await this.tabs.evaluateAll((tabs) => tabs.map((tab) => tab.getBoundingClientRect().top))).size).toBeGreaterThan(1);
+  }
+
   async expectCloseInView(): Promise<void> {
     await expect(this.detail.getByRole('button', { name: 'Close' })).toBeInViewport({ ratio: 1 });
   }

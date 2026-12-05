@@ -1590,6 +1590,11 @@ export class NextPage extends LivePage {
     await this.expectNoBox();
   }
 
+  async expectListHidden(): Promise<void> {
+    await expect(this.list).toBeHidden();
+    await expect(this.page.locator('[data-region="views"]')).toBeHidden();
+  }
+
   async expectListShown(): Promise<void> {
     await expect(this.list).toBeVisible();
   }

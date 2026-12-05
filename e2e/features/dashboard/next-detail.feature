@@ -122,6 +122,60 @@ Feature: the new dashboard opens a task's detail beside the list
     When the human resizes the window to 400 pixels wide
     Then the close button of the detail is in view
 
+  Scenario: in a narrow window the detail takes the whole width
+    Given a task "First" in new
+    And the new dashboard is open in a window 500 pixels wide
+    When the human opens the detail of "First"
+    Then the detail is as wide as the window
+    And the list is not shown
+    And the handle of the detail's width is not shown
+
+  Scenario: closing the detail in a narrow window gives the list back
+    Given the new dashboard is open in a window 500 pixels wide with the detail of "First" open
+    When the human closes the detail
+    Then the list is shown and the row of "First" is selected
+
+  Scenario: Back in a narrow window gives the list back at its scroll place
+    Given many tasks in new and a task "Built" in development
+    And the new dashboard is open in a window 500 pixels wide
+    And the human scrolls the list and selects a row
+    When the human opens the detail of the selected task
+    And the human presses the key "j"
+    And the human goes back in the browser
+    Then the detail is closed
+    And the list has the same filter, the same place and the same selected row
+
+  Scenario: a wide window keeps the list beside the detail
+    Given a task "First" in new
+    And the new dashboard is open in a window 1280 pixels wide
+    When the human opens the detail of "First"
+    Then the list and the detail are side by side
+
+  Scenario: a window with room only without the left column
+    Given the new dashboard is open in a window 700 pixels wide with the detail of "First" open
+    And the detail is as wide as the window
+    When the human presses the key for the left column
+    Then the list and the detail are side by side
+
+  Scenario: a window that shrinks switches with the task open
+    Given the new dashboard is open in a window 1280 pixels wide with the detail of "First" open
+    When the human resizes the window to 500 pixels wide
+    Then the detail is as wide as the window and still shows "First"
+    When the human resizes the window to 1280 pixels wide
+    Then the list and the detail are side by side
+
+  Scenario: every tab of the detail is in reach in the narrowest window
+    Given the new dashboard is open in a window 430 pixels wide with the detail of "First" open
+    Then every tab of the detail is whole inside the window
+    When the human opens the tab "Map"
+    Then the detail shows the map of "First"
+
+  Scenario: the tabs of the detail go to a second line when one line has no room
+    Given the new dashboard is open in a window 1280 pixels wide with the detail of "First" open
+    When the human resizes the window to 240 pixels wide
+    Then the tabs of the detail are on more than one line
+    And every tab of the detail is whole inside the window
+
   Scenario: the head of the detail shows the type of the task
     Given a task "First" of the type design
     And the new dashboard is open
