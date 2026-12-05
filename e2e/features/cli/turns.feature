@@ -135,3 +135,20 @@ Feature: a prompt submitted during a turn is queued, not a turn
     Given a session of "First" whose background subagent used a tool after the turn ended
     When the harness gives the session the subagent's result as a prompt
     Then a turn of the session starts, and no prompt is queued
+
+  Scenario: a prompt queued after a stop and a wait marks the background record as old
+    Given a session of "First" whose turn ended with a background command running
+    And the session then waits for a permission
+    When a prompt is queued for the session
+    Then the background work of its session is marked as from before a turn
+
+  Scenario: a prompt queued after a stop marks the background record as old
+    Given a session of "First" whose turn ended with a background command running
+    When a prompt is queued for the session
+    Then the background work of its session is marked as from before a turn
+
+  Scenario: a prompt queued in a running turn leaves the record
+    Given a session of "First" whose turn ended with a background command running
+    And its next turn runs
+    When a prompt is queued for the session
+    Then the background work of its session is as the next turn left it
