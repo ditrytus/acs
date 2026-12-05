@@ -74,6 +74,18 @@ export class NotesHistoryPage {
     if (note) await expect(item.locator('.n-why')).toContainText(note);
   }
 
+  async expectMove(actor: string, move: string, note: string): Promise<void> {
+    const item = this.item('move', note);
+    await expect(item.locator('.nh b')).toHaveText(actor);
+    await expect(item.locator('.n-move')).toHaveText(move);
+  }
+
+  // expectNoMove first waits until the tab shows the task from the server.
+  async expectNoMove(): Promise<void> {
+    await expect(this.body).toContainText('No note yet.');
+    await expect(this.body.locator('.note[data-kind="move"]')).toHaveCount(0);
+  }
+
   private async hidden(): Promise<number> {
     return this.note.locator('.n-text').evaluate((text) => text.scrollHeight - text.clientHeight);
   }

@@ -85,12 +85,13 @@ function rowsOf(tasks, shown, { order, relationsAs }) {
 }
 
 // listItems returns what the list holds, top to bottom: an item of rowsOf for
-// each task, and { value, label, count, folded } for the header of each group.
-// view is what columnView returns for tasks. A group takes its place and its
+// each task, and { value, label, count, needs, folded } for the header of each
+// group. view is what columnView returns for tasks. A group takes its place and its
 // label from the block of its property. It counts the tasks that the filters
 // keep, and has no header when they keep none; its tasks keep their place,
-// hidden. A hidden task is one that the filters leave out or whose group is
-// folded. The block of the property lists the value of every task.
+// hidden. needs is how many of the counted tasks the block "Needs you" does not
+// count as "nothing". A hidden task is one that the filters leave out or whose
+// group is folded. The block of the property lists the value of every task.
 export function listItems(tasks, { shown, values, blocks }, arrangement) {
   const { group, order, folded } = arrangement;
   const rows = rowsOf(tasks, shown, arrangement);
@@ -103,9 +104,10 @@ export function listItems(tasks, { shown, values, blocks }, arrangement) {
   for (const task of sorted) groups.get(values.get(task.id).get(group)[0]).tasks.push(task);
   const items = [];
   for (const { value, label, tasks: members } of groups.values()) {
-    const count = members.filter((task) => shown.has(task.id)).length;
+    const counted = members.filter((task) => shown.has(task.id));
+    const count = counted.length;
     const closed = folded.includes(foldKey(group, value));
-    if (count) items.push({ value, label, count, folded: closed });
+    if (count) items.push({ value, label, count, needs: counted.filter((task) => values.get(task.id).get("needs")[0] !== "nothing").length, folded: closed });
     for (const item of rows(members)) items.push(closed ? { ...item, hidden: true } : item);
   }
   return items;

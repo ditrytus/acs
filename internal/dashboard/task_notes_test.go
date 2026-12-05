@@ -23,6 +23,10 @@ func detailOf(t *testing.T, s *Server, id string) (d struct {
 		} `json:"question"`
 		ReasonHTML string `json:"reason_html"`
 		ClosedBy   string `json:"closed_by"`
+		Move       *struct {
+			From string `json:"from"`
+			To   string `json:"to"`
+		} `json:"move"`
 	} `json:"notes"`
 	History []struct {
 		Type     string `json:"type"`
@@ -177,6 +181,29 @@ func TestTaskNoteViews(t *testing.T) {
 			[]string{"question Merge? not answered"},
 		},
 		{
+			"a move with a note is an item, with its formatted note",
+			[]event{
+				{board.TypeTaskMoved, "reviewer", board.TaskMoved{From: "in-progress", To: "review", Note: "Two things:\n\n- one\n- **two**"}},
+			},
+			[]string{"move Two things:onetwo in-progress → review"},
+		},
+		{
+			"a move with no words of an actor is not an item",
+			[]event{
+				{board.TypeTaskMoved, "system", board.TaskMoved{From: "in-progress", To: "done", On: "pr-merged", Evidence: "merged"}},
+				{board.TypeTaskMoved, "human", board.TaskMoved{From: "done", To: "review", Note: " \n "}},
+			},
+			nil,
+		},
+		{
+			"a move that leaves a question follows it",
+			[]event{
+				asked(decision("Merge?")),
+				{board.TypeTaskMoved, "human", board.TaskMoved{From: "awaiting-decision", To: "dropped", Note: "no need"}},
+			},
+			[]string{"question Merge? not answered", "move no need awaiting-decision → dropped"},
+		},
+		{
 			"a withdrawn assumption names who withdrew it",
 			[]event{
 				{board.TypeTaskAssumed, "developer", board.TaskAssumed{Text: "Port 80"}},
@@ -222,6 +249,9 @@ func TestTaskNoteViews(t *testing.T) {
 				item := n.Kind + " " + plain(n.HTML)
 				if n.State != "" {
 					item += " " + n.State
+				}
+				if n.Move != nil {
+					item += " " + n.Move.From + " → " + n.Move.To
 				}
 				if n.Question != nil {
 					item += " -> " + plain(n.Question.LineHTML)
