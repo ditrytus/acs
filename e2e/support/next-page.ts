@@ -585,8 +585,8 @@ export class NextPage extends LivePage {
     expect(this.streamRefusals).toBe(count);
   }
 
-  // passQuietTime waits on an unchanged board for longer than a count of the
-  // header can start at.
+  // passQuietTime waits on an unchanged board for longer than the largest
+  // number of seconds that a scenario accepts at the start of "No answer for".
   async passQuietTime(): Promise<void> {
     await this.page.waitForTimeout(12_000);
   }
@@ -606,9 +606,8 @@ export class NextPage extends LivePage {
     expect(await this.page.evaluate(() => window.before!.redrawn.rows)).toEqual([]);
   }
 
-  // expectHeaderState allows the browser the seconds that it waits before it
-  // connects again, and the page those after which it calls a silent server
-  // lost.
+  // By default expectHeaderState waits long enough for the browser to connect
+  // again, and for the page to call a silent server lost.
   async expectHeaderState(text: string | RegExp, timeout = 20_000): Promise<void> {
     await expect(this.headerState).toHaveText(text, { timeout });
   }
