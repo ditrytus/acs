@@ -255,9 +255,9 @@ func cmuxSays(err error, markers []string) bool {
 	return slices.ContainsFunc(markers, func(m string) bool { return strings.Contains(msg, m) })
 }
 
-// nameTab names the tab surface of workspace title and returns the reference
-// of the session. A tab that cmux does not name gets a marked reference
-// ([cmuxUnnamed]) and a warning.
+// nameTab gives the tab surface of workspace the name title, and returns the
+// reference of the session. A tab that cmux does not name gets a marked
+// reference ([cmuxUnnamed]) and a warning.
 func (c CmuxBackend) nameTab(ctx context.Context, workspace, surface, title string) (ref, warning string) {
 	if err := c.renameTab(ctx, workspace, surface, title); err != nil {
 		return cmuxRef(workspace, surface) + cmuxUnnamed, fmt.Sprintf("could not name the tab %q: %v", title, err)
@@ -386,9 +386,10 @@ func (c CmuxBackend) seats(ctx context.Context, place Place) ([]cmuxSeat, error)
 // [cmuxUnnamed] marks. For such a ref, the one seat is the tab that ref names,
 // if the workspace that ref names is still a workspace of place and still
 // holds that tab. A marked ref that names no tab matches the first tab of that
-// workspace: new-workspace made it, and later tabs follow it. A tab that
-// carries the name of a different session ([Place.Others]) never matches. When
-// nothing matches a marked ref, seatsFor returns the seats found by name.
+// workspace, because new-workspace made that tab and cmux adds every later tab
+// after it. A tab that carries the name of a different session
+// ([Place.Others]) never matches. When nothing matches a marked ref, seatsFor
+// returns the seats found by name.
 func (c CmuxBackend) seatsFor(ctx context.Context, ref string, place Place) ([]cmuxSeat, error) {
 	if !strings.HasSuffix(ref, cmuxUnnamed) {
 		return c.seats(ctx, place)

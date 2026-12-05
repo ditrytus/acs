@@ -150,8 +150,8 @@ bring back [every dead session](command-reference.md#acs-up).
 ### A start that fails part of the way
 
 Once cmux holds the new session's tab, the spawn succeeds. A tab that
-acs cannot list or name, and a workspace that it cannot place, give a
-warning. `acs spawn` and `acs start` print the warning on stderr, a move
+acs cannot list or name, and a workspace that it cannot move back to its old
+position, give a warning. `acs spawn` and `acs start` print the warning on stderr, a move
 prints it, and the task's history keeps it. The session's reference then
 ends in `/unnamed` if the tab has no name, and acs finds that tab by the
 reference, not by its name.
