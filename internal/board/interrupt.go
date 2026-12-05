@@ -173,8 +173,9 @@ func (s *stopper) leave() {
 // runStoppable runs cmd, which [exec.CommandContext] made with the time limit
 // of the command, in its own process group. At the time limit it kills the
 // group. On a signal it asks the group to terminate, kills what is left after
-// [checkKillDelay], and returns [ErrInterrupted] when the group is empty, or
-// after [groupKillLimit] with a warning that names what is left.
+// [checkKillDelay], and returns [ErrInterrupted] when the group is empty. If a
+// process is left [groupKillLimit] after the kill, it names what is left in a
+// warning and returns.
 func runStoppable(cmd *exec.Cmd) error { return commandStopper.runStoppable(cmd) }
 
 func (s *stopper) runStoppable(cmd *exec.Cmd) error { return s.runCut(cmd, nil) }

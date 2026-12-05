@@ -131,6 +131,6 @@ Feature: acs check reads what a profile names
 
   Scenario: an interrupted move leaves no process of its check behind
     Given a task "First" with a move whose check starts a helper that ignores a request to stop
-    When the human interrupts the move
+    When the human interrupts the move of "First"
     Then acs ends only after the check and its helper are gone
     And no process of the check is left

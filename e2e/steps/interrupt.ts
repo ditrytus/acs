@@ -44,31 +44,32 @@ async function running(world: World): Promise<string[]> {
   return table.split('\n').filter((line) => wanted.has(Number(line.trim().split(/\s+/)[0])));
 }
 
-async function writeSlowScript(world: World, path: string, ignoresStop: boolean): Promise<void> {
-  const ignore = ignoresStop ? "trap '' INT TERM HUP\n" : '';
-  await writeScript(world.project.dir, path, `#!/bin/sh\n${ignore}ps -o pgid= -p $$ >>"$ACS_BOARD/stoppable-groups"\nsleep 60\n`);
+// writeSlowScript writes a script that runs first, then writes its process
+// group to a file and takes a minute.
+async function writeSlowScript(world: World, path: string, first = ''): Promise<void> {
+  await writeScript(world.project.dir, path, `#!/bin/sh\n${first}ps -o pgid= -p $$ >>"$ACS_BOARD/stoppable-groups"\nsleep 60\n`);
 }
 
 async function developmentTask(world: World, title: string): Promise<void> {
   await createTaskIn(world, title, 'in-development');
 }
 
-async function slowCheck(world: World, title: string, ignoresStop: boolean): Promise<void> {
-  await writeSlowScript(world, 'checks/slow.sh', ignoresStop);
+async function slowCheck(world: World, title: string, first = ''): Promise<void> {
+  await writeSlowScript(world, 'checks/slow.sh', first);
   await world.project.validateHandOver('{check: checks/slow.sh}');
   await developmentTask(world, title);
 }
 
 Given('a task {string} whose hand-over runs a check that takes a minute', async ({ world }, title: string) => {
-  await slowCheck(world, title, false);
+  await slowCheck(world, title);
 });
 
 Given('a task {string} whose hand-over runs a check that ignores a request to stop', async ({ world }, title: string) => {
-  await slowCheck(world, title, true);
+  await slowCheck(world, title, "trap '' INT TERM HUP\n");
 });
 
 Given("a task {string} whose hand-over runs an action's script that takes a minute", async ({ world }, title: string) => {
-  await writeSlowScript(world, 'actions/slow.sh', false);
+  await writeSlowScript(world, 'actions/slow.sh');
   await world.project.replaceInProfile(
     'hand-over:  {from: in-development, to: review, restrict: [developer, human]}',
     'hand-over:  {from: in-development, to: review, restrict: [developer, human], actions: [slow]}',
@@ -79,18 +80,13 @@ Given("a task {string} whose hand-over runs an action's script that takes a minu
 
 Given('a task {string} with a move whose check starts a helper that ignores a request to stop', async ({ world }, title: string) => {
   const reaper = join(repoRoot, 'internal', 'board', 'testdata', 'interrupt', 'late-reaper.pl');
-  await writeScript(
-    world.project.dir,
-    'checks/slow.sh',
-    `#!/bin/sh
-perl '${reaper}' "$ACS_BOARD/helper-parent" 2 >/dev/null 2>&1 &
+  await slowCheck(
+    world,
+    title,
+    `perl '${reaper}' "$ACS_BOARD/helper-parent" 2 >/dev/null 2>&1 &
 while [ ! -s "$ACS_BOARD/helper-parent" ]; do sleep 0.05; done
-ps -o pgid= -p $$ >>"$ACS_BOARD/stoppable-groups"
-sleep 60
 `,
   );
-  await world.project.validateHandOver('{check: checks/slow.sh}');
-  await developmentTask(world, title);
 });
 
 async function handOverAndSignal(world: World, title: string, signal: NodeJS.Signals, agent: 'developer' | 'human' = 'developer'): Promise<void> {
@@ -138,8 +134,8 @@ When(/^the human hands "([^"]*)" over on the dashboard and the dashboard is (ter
   interrupted.set(world, { outcome: { code: code ?? 0, stdout: await move, stderr: '' }, endedBy: signal, tookMs, leftAtEnd: [], lastSequence });
 });
 
-When('the human interrupts the move', async ({ world }) => {
-  await handOverAndSignal(world, 'First', 'SIGINT', 'human');
+When('the human interrupts the move of {string}', async ({ world }, title: string) => {
+  await handOverAndSignal(world, title, 'SIGINT', 'human');
 });
 
 Then('acs ends only after the check and its helper are gone', async ({ world }) => {
