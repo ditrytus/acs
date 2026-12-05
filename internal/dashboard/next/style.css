@@ -48,15 +48,13 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .left-closed #lefttog i::before { background: transparent; border-right: 1.5px solid var(--ink2); width: 3px; }
 /* A long name of the project is cut before the roles give way: the factor is
    so large that the roles lose no part of a pixel until the name is at its least
-   width. That width holds a short name; a very narrow window has no room even
-   for that. */
+   width. That width holds a short name. */
 #project { display: flex; flex: 0 100000 auto; gap: 6px; min-width: 6em; max-width: 20em; overflow: hidden; white-space: nowrap; font-weight: 600; }
 #project:empty { display: none; }
 #project .nm { overflow: hidden; text-overflow: ellipsis; }
-@media (max-width: 430px) { #project { min-width: 0; } }
-/* A box with no width still takes the gap of the header, which would cut the
-   folded roles. */
-@media (max-width: 340px) { #project { display: none; } }
+/* A narrower window has no room for that least width beside the folded roles,
+   and a smaller box would slice the emoji or a letter. */
+@media (max-width: 430px) { #project { display: none; } }
 /* The words about a restart that waits are far wider than the other states of
    the board. */
 @media (max-width: 680px) { #top:has(.restart-waits) #project { display: none; } }
