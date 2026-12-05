@@ -21,6 +21,9 @@ type Follower struct {
 	p      *Project
 	state  *State
 	cursor eventlog.Cursor
+	// eventsOnly keeps the events and folds none of them, so that a log that
+	// does not agree with the profile is still followed.
+	eventsOnly bool
 }
 
 // Follow returns a Follower for p. Its first [Follower.Next] reads the whole
@@ -52,7 +55,7 @@ func (f *Follower) Next() (*State, error) {
 				f.cursor = next
 				return f.state, nil
 			}
-			s, err := f.p.advance(f.state, events)
+			s, err := f.stateAfter(events)
 			if err != nil {
 				return nil, err
 			}
@@ -64,12 +67,56 @@ func (f *Follower) Next() (*State, error) {
 	if err != nil {
 		return nil, f.p.explain(err)
 	}
-	s, err := f.p.fold(events)
+	s, err := f.stateOf(events)
 	if err != nil {
 		return nil, err
 	}
 	f.state, f.cursor = s, next
 	return s, nil
+}
+
+// A profileError is a failure to fold the events of a log with a profile, as
+// against a failure to read them.
+type profileError struct{ error }
+
+func (e profileError) Unwrap() error { return e.error }
+
+// stateOf returns the state of a whole log.
+func (f *Follower) stateOf(events []eventlog.Event) (*State, error) {
+	if f.eventsOnly {
+		return &State{Events: events}, nil
+	}
+	s, err := f.p.fold(events)
+	if err != nil {
+		return nil, profileError{err}
+	}
+	return s, nil
+}
+
+// stateAfter returns the state of f with the events added after it. It does
+// not change f.
+func (f *Follower) stateAfter(events []eventlog.Event) (*State, error) {
+	if f.eventsOnly {
+		return &State{Events: append(f.state.Events[:len(f.state.Events):len(f.state.Events)], events...)}, nil
+	}
+	s, err := f.p.advance(f.state, events)
+	if err != nil {
+		return nil, profileError{err}
+	}
+	return s, nil
+}
+
+// moveTo returns a Follower for p, a project loaded after the last read of f,
+// that starts from the events that f has read. It does not read the log again:
+// a new read could return events newer than the profile of p.
+func (f *Follower) moveTo(p *Project, eventsOnly bool) (*Follower, error) {
+	n := &Follower{p: p, cursor: f.cursor, eventsOnly: eventsOnly}
+	s, err := n.stateOf(f.state.Events)
+	if err != nil {
+		return nil, err
+	}
+	n.state = s
+	return n, nil
 }
 
 // advance applies added, the events after those of s, to a copy of s and

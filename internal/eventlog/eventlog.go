@@ -97,8 +97,9 @@ func New(t, subject string, data any) (Event, error) {
 type Log struct {
 	path string
 
-	// sinceRead counts the events that [Log.ReadSince] decoded.
-	sinceRead atomic.Int64
+	// eventsRead counts the events that [Log.ReadAll] and [Log.ReadSince]
+	// decoded.
+	eventsRead atomic.Int64
 
 	// Now returns the current time. Tests replace it.
 	Now func() time.Time
@@ -130,12 +131,15 @@ func (l *Log) ReadAll() ([]Event, error) {
 		return nil, fmt.Errorf("lock %s: %w", l.path, err)
 	}
 	defer func() { _ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN) }()
-	return decode(f)
+	events, err := decode(f)
+	l.eventsRead.Add(int64(len(events)))
+	return events, err
 }
 
-// EventsRead returns the number of events that [Log.ReadSince] decoded in
-// this Log. Tests use it to count how many events a read looks at.
-func (l *Log) EventsRead() int64 { return l.sinceRead.Load() }
+// EventsRead returns the number of events that [Log.ReadAll] and
+// [Log.ReadSince] decoded in this Log. Tests use it to count how many events
+// a read looks at.
+func (l *Log) EventsRead() int64 { return l.eventsRead.Load() }
 
 // A Cursor marks the end of the events that a reader has read: the byte
 // where the next event starts, the physical line and the number of events
@@ -210,7 +214,7 @@ func (l *Log) ReadSince(c Cursor) (events []Event, next Cursor, ok bool, err err
 	if err != nil {
 		return nil, Cursor{}, false, err
 	}
-	l.sinceRead.Add(int64(len(events)))
+	l.eventsRead.Add(int64(len(events)))
 	next = stamp
 	if len(events) > 0 {
 		next.offset, next.lines, next.count, next.last = c.offset+end, lines, c.count+len(events), last

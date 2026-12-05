@@ -89,3 +89,14 @@ Feature: what the end-to-end suite runs
     Given the suite runs where continuous integration says so
     When the suite starts
     Then it uses as many workers as the machine has cores
+
+  Scenario: a call to the fake cmux starts no node
+    Given a project of the suite with the fake cmux
+    When acs starts a session in the project
+    Then the fake cmux recorded the calls
+    And no call to cmux started a node process
+
+  Scenario: two calls at once lose no change
+    Given a project of the suite with the fake cmux
+    When two sessions start at the same time
+    Then the fake cmux holds both workspaces

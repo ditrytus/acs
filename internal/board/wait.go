@@ -129,6 +129,11 @@ type WaitResult struct {
 // clock to find the earliest moment a task can turn stale and does not
 // sleep past it. [WaitOptions.EveryEvent] does not report stale tasks.
 //
+// Wait follows the log ([Follower]): after its first read, it reads only the
+// new events. It reads the whole log again when the file was replaced or
+// edited, when a reloaded profile must fold events that the old one could not,
+// and at each pass of [WaitOptions.TriggerPoll].
+//
 // Wait reads the profile again when a file of it changes, after each read of
 // the log. A profile that does not load, or that does not agree with the log
 // that was read, does not end the wait: it keeps the last good profile and
@@ -178,6 +183,9 @@ func (p *Project) Wait(a Actor, opts WaitOptions) (result WaitResult, _ error) {
 	// The zero Reloader loads at the first pass, so that a change made since
 	// the caller loaded p is not lost.
 	reloader := Reloader{load: p.loadForReload}
+	// The first read folds nothing, so that the first turn folds the log once,
+	// with the profile that it loads after the read.
+	follower := &Follower{p: p, eventsOnly: true}
 	for {
 		if opts.TriggerPoll > 0 && !time.Now().Before(nextTriggerPoll) {
 			res, err := p.poll("acs wait --poll")
@@ -194,32 +202,55 @@ func (p *Project) Wait(a Actor, opts WaitOptions) (result WaitResult, _ error) {
 			}
 			nextTriggerPoll = time.Now().Add(opts.TriggerPoll)
 		}
-		events, err := p.Log.ReadAll()
-		if err != nil {
-			return WaitResult{}, p.explain(err)
+		_, readErr := follower.Next()
+		var unfit profileError
+		if readErr != nil && !errors.As(readErr, &unfit) {
+			return WaitResult{}, readErr
 		}
-		tail := eventsAfter(events, after)
-		var stale []StaleView
-		var nextStale time.Time
-		var st *State
 		// The profile is read after the events, so that it is at least as
 		// new as they are.
 		next, rerr := reloader.Reload(p)
 		if rerr != nil {
 			reportOnce(opts.Errors, seenErrors, "could not reload the project, keeping the last good one: "+rerr.Error())
 		}
-		if !opts.EveryEvent {
-			st, err = next.fold(events)
-			if err != nil && next != p {
-				reportOnce(opts.Errors, seenErrors, "the reloaded profile does not agree with the log, keeping the last good one: "+err.Error())
-				next = p
-				st, err = p.fold(events)
+		if next != p {
+			var moved *Follower
+			var err error
+			if readErr == nil {
+				moved, err = follower.moveTo(next, opts.EveryEvent)
+			} else {
+				// The old profile could not fold the new events: read the log
+				// again with the new one.
+				moved = &Follower{p: next, eventsOnly: opts.EveryEvent}
+				_, err = moved.Next()
 			}
-			if err != nil {
-				return WaitResult{}, p.explain(err)
+			switch {
+			case err == nil:
+				p, follower, readErr = next, moved, nil
+			case !errors.As(err, &unfit):
+				return WaitResult{}, err
+			default:
+				reportOnce(opts.Errors, seenErrors, "the reloaded profile does not agree with the log, keeping the last good one: "+err.Error())
 			}
 		}
-		p = next
+		if readErr != nil {
+			return WaitResult{}, readErr
+		}
+		// In the first turn, the events are not folded yet when no reloaded
+		// profile took them: fold them with p.
+		if follower.eventsOnly != opts.EveryEvent {
+			moved, err := follower.moveTo(p, opts.EveryEvent)
+			if err != nil {
+				return WaitResult{}, err
+			}
+			follower = moved
+		}
+		st := follower.state
+		p.traceWaitTurn()
+		events := st.Events
+		tail := eventsAfter(events, after)
+		var stale []StaleView
+		var nextStale time.Time
 		if !opts.EveryEvent {
 			var all []StaleView
 			all, nextStale = p.Stale(st, now())
@@ -231,11 +262,7 @@ func (p *Project) Wait(a Actor, opts WaitOptions) (result WaitResult, _ error) {
 					return WaitResult{}, err
 				}
 			}
-			var background []StaleView
-			if st != nil {
-				background = p.Background(st, now())
-			}
-			return WaitResult{Events: tail, Matched: true, Last: lastSeq(events), Stale: stale, Background: background}, nil
+			return WaitResult{Events: tail, Matched: true, Last: lastSeq(events), Stale: stale, Background: p.Background(st, now())}, nil
 		}
 
 		switch {

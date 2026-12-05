@@ -58,6 +58,9 @@ func (p *Project) read() (*State, error) {
 // workflow and the status of each task are in the profile, because a profile
 // edit can remove them.
 func (p *Project) fold(events []eventlog.Event) (*State, error) {
+	if p.onFold != nil {
+		p.onFold()
+	}
 	s, err := Fold(events)
 	if err != nil {
 		return nil, p.explainFold(err)
