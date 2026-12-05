@@ -2,6 +2,7 @@ package eventlog
 
 import (
 	"encoding/json"
+	"path/filepath"
 	"reflect"
 	"testing"
 )
@@ -23,6 +24,7 @@ func TestALineReadsAsAWholeJSONDocumentDoes(t *testing.T) {
 		"the key inside a string":   `{` + head + `,"subject":",\"data\":","data":{"name":",\"data\":"}}`,
 		"data before other members": `{` + head + `,"data":{"name":"a"},"actor":"human"}`,
 		"data twice":                `{` + head + `,"data":{"name":"a"},"data":{"count":3}}`,
+		"data with an escaped key":  `{` + head + `,"d\u0061ta":{"name":"a"},"data":{"count":3}}`,
 		"data in another case":      `{` + head + `,"Data":{"name":"a"},"data":{"count":3}}`,
 		"data first":                `{"data":{"name":"a"},` + head + `}`,
 		"a space before the colon":  `{` + head + `,"data" :{"name":"a"}}`,
@@ -69,5 +71,25 @@ func TestDecodeDataIntoAnotherTypeParsesTheData(t *testing.T) {
 	}
 	if err := e.DecodeData(&other); err != nil || other.Count != 2 {
 		t.Errorf("another type: %+v, %v", other, err)
+	}
+}
+
+func TestAnAddedEventKeepsNoValueOfItsOldData(t *testing.T) {
+	read, err := parseLine([]byte(`{"type":"` + TypePrefix + `test.thing","data":{"name":"old"}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	read.Data = json.RawMessage(`{"name":7}`)
+	log := Open(filepath.Join(t.TempDir(), "BOARD.log"))
+	if err := log.Create(); err != nil {
+		t.Fatal(err)
+	}
+	added, err := log.Transact(func([]Event) ([]Event, error) { return []Event{read}, nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	var d thing
+	if err := added[0].DecodeData(&d); err == nil || d.Name == "old" {
+		t.Errorf("data of the added event: %+v, %v, want the error of the new data", d, err)
 	}
 }

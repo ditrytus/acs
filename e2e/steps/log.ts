@@ -82,9 +82,9 @@ Then('it fails and the message says until must be after since', async ({ world }
   expect(out.stderr).toContain('--until must be after --since');
 });
 
-// appendEvents adds lines to the board's log as a writer with the shape of
-// events before this version does: the next sequence numbers, and the source of
-// the log's first event. It returns the lines.
+// appendEvents adds lines to the board's log as a writer of an earlier version
+// does: with the next sequence numbers, and the source of the first event. It
+// returns the lines.
 async function appendEvents(world: World, events: { type: string; subject: string; actor: string; session?: string; data: object }[]): Promise<string[]> {
   const written = (await world.project.boardLog()).trimEnd().split('\n');
   const { source } = JSON.parse(written[0]) as { source: string };
@@ -124,18 +124,16 @@ Given('a board whose log an earlier version of acs wrote', async ({ world }) => 
   ]);
 });
 
-const shown = new WeakMap<World, string>();
-
 When('the human lists the tasks and shows one of them', async ({ world }) => {
-  outcomes.set(world, await outcomeOf(world.project.acs('list')));
-  shown.set(world, (await world.project.acs('show', 'E-1')).stdout);
+  world.noted.set('list', (await world.project.acs('list')).stdout);
+  world.noted.set('show', (await world.project.acs('show', 'E-1')).stdout);
 });
 
 Then('the list and the task are what the earlier version showed', async ({ world }) => {
-  const list = lines(world);
+  const list = world.noted.get('list')!.split('\n');
   expect(list.find((line) => line.includes('E-1'))).toMatch(/in-development.*an old task/);
   expect(list.find((line) => line.includes('E-2'))).toMatch(/new.*a second old task/);
-  const task = shown.get(world)!;
+  const task = world.noted.get('show')!;
   for (const text of ['E-1  an old task', 'status in-development', 'priority 3', 'go on', 'the old tail', 'an old assumption']) {
     expect(task).toContain(text);
   }

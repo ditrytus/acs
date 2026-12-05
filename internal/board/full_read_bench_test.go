@@ -31,7 +31,8 @@ func BenchmarkFullRead(b *testing.B) {
 	}
 }
 
-// benchLog makes a log of one task with turns rounds of a turn and a note.
+// benchLog makes a log of one task with the given number of rounds, each a
+// turn, a stop and a note.
 func benchLog(b *testing.B, turns int) string {
 	path := filepath.Join(b.TempDir(), "BOARD.log")
 	log := eventlog.Open(path)

@@ -22,16 +22,18 @@ func RegisterData[T any](t string) {
 // dataParses counts the parses of event data in this process.
 var dataParses atomic.Int64
 
-// DataParses returns the number of times that this process parsed the data of
-// an event into a Go value. Tests use it.
+// DataParses returns the number of parses of event data into a Go value that
+// this process did. A parse by [Event.DecodeData] counts, and so does a parse
+// in a read or a write of a log. A copy of a kept value does not count.
 func DataParses() int64 { return dataParses.Load() }
 
 // DecodeData decodes the event data into v, which points to a zero value.
 //
 // A read of the log keeps the data of an event as a value of its registered
 // type. If v points to that type, DecodeData copies the value and does not
-// parse the data again. The copy is shallow: do not change the contents of its
-// slices, maps and pointers.
+// parse the data again. The copy is shallow, and all readers of the event share
+// the contents of its slices, maps and pointers. Do not change them. A caller
+// that keeps one of them in a state that changes must copy it first.
 func (e Event) DecodeData(v any) error {
 	if len(e.Data) == 0 {
 		return nil
@@ -63,8 +65,7 @@ func parseLine(line []byte) (Event, error) {
 var dataKey = []byte(`,"data":`)
 
 // parseTyped parses a line as two documents: the members before the data, and
-// the data. The parse of the data is thus the only one, into its registered
-// type.
+// the data. The data is parsed one time, into its registered type.
 //
 // ok is false for a line that has a different shape, and for data that does not
 // fit the type. [parseLine] then parses the whole line, and gives its error.
@@ -74,11 +75,13 @@ func parseTyped(line []byte) (e Event, ok bool) {
 	if i < 0 || body[len(body)-1] != '}' {
 		return Event{}, false
 	}
-	// The comma becomes the end of the first document for this parse only.
+	// The comma becomes the end of the first document for this parse only. A
+	// data member in that document, which only an escaped key or another case
+	// can write, loses to the one after it, as in a parse of the whole line.
 	line[i] = '}'
 	err := json.Unmarshal(line[:i+1], &e)
 	line[i] = ','
-	if err != nil || e.Data != nil {
+	if err != nil {
 		return Event{}, false
 	}
 	e.Data = bytes.TrimSpace(body[i+len(dataKey) : len(body)-1])
@@ -93,6 +96,7 @@ func parseTyped(line []byte) (e Event, ok bool) {
 // It reports whether e now has a value: not for a type that is not registered,
 // and not for data that does not fit the type.
 func (e *Event) keep() bool {
+	e.kept = nil
 	newData := dataTypes[e.Type]
 	if newData == nil || len(e.Data) == 0 {
 		return false

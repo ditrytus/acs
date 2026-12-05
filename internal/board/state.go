@@ -327,6 +327,20 @@ type SessionTurnStarted struct {
 // change the session's state.
 type SessionPromptQueued SessionTurnStarted
 
+// turnData returns the data of a session.turn-started or a
+// session.prompt-queued event. It decodes each into the type that a read of the
+// log keeps for it, so that the data is not parsed again.
+func turnData(e eventlog.Event) (SessionTurnStarted, error) {
+	if e.ShortType() == TypeSessionPromptQueued {
+		var queued SessionPromptQueued
+		err := e.DecodeData(&queued)
+		return SessionTurnStarted(queued), err
+	}
+	var started SessionTurnStarted
+	err := e.DecodeData(&started)
+	return started, err
+}
+
 // SessionStopped is the data of a session.stopped event: a harness's hook
 // reported the end of a turn of a session on the task. MessageTail is the
 // last 500 characters of the last assistant message, on however many lines
@@ -657,8 +671,7 @@ func isContentEvent(e eventlog.Event) bool {
 	return false
 }
 
-// clonePriority returns a copy of p. All readers of an event share its data, so
-// the state copies each slice, map and pointer that it takes from the data.
+// clonePriority returns a copy of p, or nil.
 func clonePriority(p *int) *int {
 	if p == nil {
 		return nil
@@ -1364,25 +1377,11 @@ func (s *State) apply(e eventlog.Event) error {
 			return err
 		}
 		t.Events = append(t.Events, e)
-	case TypeSessionTurnStarted:
+	case TypeSessionTurnStarted, TypeSessionPromptQueued:
 		if e.Subject == "" {
 			break
 		}
-		var d SessionTurnStarted
-		if err := e.DecodeData(&d); err != nil {
-			return err
-		}
-		t, err := s.Task(e.Subject)
-		if err != nil {
-			return err
-		}
-		t.Events = append(t.Events, e)
-	case TypeSessionPromptQueued:
-		if e.Subject == "" {
-			break
-		}
-		var d SessionPromptQueued
-		if err := e.DecodeData(&d); err != nil {
+		if _, err := turnData(e); err != nil {
 			return err
 		}
 		t, err := s.Task(e.Subject)

@@ -81,10 +81,9 @@ func TestAReadAndItsViewsParseEachEventsDataOnce(t *testing.T) {
 		t.Errorf("a read and a fold of %d events parsed data %d times", len(events), got)
 	}
 
+	historyViews(events)
 	for _, e := range events {
-		Describe(e)
 		DescribeFull(e)
-		EventBlock(e)
 	}
 	if got := eventlog.DataParses() - before; got != int64(len(events)) {
 		t.Errorf("a read, a fold and the descriptions of %d events parsed data %d times", len(events), got)
