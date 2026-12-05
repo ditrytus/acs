@@ -21,6 +21,8 @@ declare global {
     badgeCalls?: (number | null)[];
     // framesHeard counts the events of the board that the page's stream gave.
     framesHeard?: number;
+    // signsHeard counts the signs of life that the page's stream gave.
+    signsHeard?: number;
   }
 }
 
@@ -114,10 +116,12 @@ export class NextPage extends LivePage {
     this.page.on('request', (request) => this.asked?.push(new URL(request.url()).pathname));
     await this.page.addInitScript(() => {
       window.framesHeard = 0;
+      window.signsHeard = 0;
       window.EventSource = class extends EventSource {
         constructor(url: string | URL) {
           super(url);
           this.addEventListener('message', () => window.framesHeard!++);
+          this.addEventListener('alive', () => window.signsHeard!++);
         }
       };
     });
@@ -581,9 +585,31 @@ export class NextPage extends LivePage {
     expect(this.streamRefusals).toBe(count);
   }
 
+  // passQuietTime waits on an unchanged board for longer than a count of the
+  // header can start at.
+  async passQuietTime(): Promise<void> {
+    await this.page.waitForTimeout(12_000);
+  }
+
+  async awaitSignOfLife(): Promise<void> {
+    const heard = await this.page.evaluate(() => window.signsHeard!);
+    await expect.poll(() => this.page.evaluate(() => window.signsHeard!), { timeout: 10_000 }).toBeGreaterThan(heard);
+  }
+
+  async expectFirstSecondsUnder(text: string, limit: number): Promise<void> {
+    await this.expectHeaderState(new RegExp(`^${text} \\d+s$`));
+    expect(await this.seconds()).toBeLessThan(limit);
+  }
+
+  async expectNoRowWritten(): Promise<void> {
+    await this.page.waitForTimeout(ONE_TICK_MS);
+    expect(await this.page.evaluate(() => window.before!.redrawn.rows)).toEqual([]);
+  }
+
   // expectHeaderState allows the browser the seconds that it waits before it
-  // connects again.
-  async expectHeaderState(text: string | RegExp, timeout = 10_000): Promise<void> {
+  // connects again, and the page those after which it calls a silent server
+  // lost.
+  async expectHeaderState(text: string | RegExp, timeout = 20_000): Promise<void> {
     await expect(this.headerState).toHaveText(text, { timeout });
   }
 

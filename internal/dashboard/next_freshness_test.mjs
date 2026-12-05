@@ -72,3 +72,30 @@ f.load().ok(120);
 assert.equal(f.asOf(130), 130);
 f.load().fail(140);
 assert.equal(f.asOf(150), 140);
+
+// A stream that stays open and gives no frame for 15 seconds is no answer. The
+// count starts at the last frame, and the next frame and a read end the state.
+f = createFreshness(0);
+f.heard(0);
+f.load().ok(0);
+f.heard(5000);
+f.listen(19999);
+assert.equal(f.state(), "live");
+f.listen(20000);
+assert.deepEqual(says(f), ["lost", 5000, 0]);
+assert.equal(f.streaming, false);
+f.heard(60000);
+assert.equal(f.streaming, true);
+f.load().ok(60001);
+assert.deepEqual(says(f), ["live", 60001, 60001]);
+
+// A read that started before the silence does not end it.
+const held = f.load();
+f.listen(80000);
+held.ok(80001);
+assert.equal(f.state(), "lost");
+
+// A stream that has not opened is not silent.
+f = createFreshness(0);
+f.listen(100000);
+assert.equal(f.state(), "connecting");

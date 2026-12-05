@@ -69,3 +69,33 @@ Feature: the new dashboard says when the board stops answering
     When the human opens the new dashboard and the server refuses its stream once
     Then the header says "Up to date"
     And the server has refused the stream once
+
+  Scenario: the count starts low on a quiet board
+    Given the new dashboard is open on a board where nothing has changed for a long time
+    When the dashboard stops answering
+    Then the header says "No answer for" and a number of seconds under 10
+
+  Scenario: a server that hangs is found
+    Given a task "Fresh" in development with a session in a turn
+    And the new dashboard is open
+    When the dashboard keeps its stream open and sends nothing
+    Then the header says "No answer for" and a number of seconds
+    And a banner says from when the picture is
+    When the dashboard sends again
+    Then the header says "Up to date"
+    And the page has no banner
+
+  Scenario: a sign of life draws nothing
+    Given a task "Quiet" in new
+    And the new dashboard is open
+    When the stream sends a sign of life
+    Then no row of the list is written
+    And the page does not read the tasks
+
+  Scenario: the detail claims nothing about a task with no session while the board does not answer
+    Given a task "Quiet" in new
+    And the new dashboard is open
+    And the human opens the detail of "Quiet"
+    When the dashboard stops answering
+    Then the header says "No answer for" and a number of seconds
+    And the detail says neither that "Quiet" has a session nor that it has none

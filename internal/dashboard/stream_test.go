@@ -3,6 +3,7 @@ package dashboard
 import (
 	"bufio"
 	"context"
+	"io"
 	"net"
 	"net/http"
 	"strings"
@@ -79,5 +80,42 @@ func TestStreamDeliversWithinTwoSeconds(t *testing.T) {
 		case <-deadline:
 			t.Fatal("the stream did not deliver the event within 2 seconds")
 		}
+	}
+}
+
+// TestStreamSendsASignOfLife checks that a stream with no event to give sends,
+// within its pace of 5 seconds, a named frame that a page can see.
+func TestStreamSendsASignOfLife(t *testing.T) {
+	p, _, _ := fixture(t)
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := newServer(p, ln)
+	if err != nil {
+		t.Fatal(err)
+	}
+	go s.http.Serve(ln)
+	defer s.http.Close()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 7*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.URL()+"/api/stream", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+
+	const want = "event: alive\ndata: {}\n\n"
+	got := make([]byte, len(want))
+	if _, err := io.ReadFull(resp.Body, got); err != nil {
+		t.Fatalf("no sign of life: %v", err)
+	}
+	if string(got) != want {
+		t.Fatalf("frame = %q, want %q", got, want)
 	}
 }
