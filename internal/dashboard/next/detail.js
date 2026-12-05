@@ -202,6 +202,7 @@ export function createDetail({ region, again }) {
       asked++;
       delete region.dataset.sequence;
       region.scrollTop = 0;
+      if (id) needsYou.open(entry());
     }
     tab = name;
     if (!fromAddress) writeHistory(wasOpen, step);
