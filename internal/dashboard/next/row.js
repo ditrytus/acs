@@ -122,7 +122,7 @@ function backgroundLine(session, now) {
 // around its age. The kind of a session that is over is its state. A line can
 // also have title, the tooltip of the line, label, the tooltip of the mark when
 // that of its kind does not fit, more, which follows the tool, and words, the
-// start of before that can be cut where the line has no room. lost says that the
+// start of `before` that can be cut where the line has no room. lost says that the
 // board does not answer: the page then claims nothing about a session.
 export function sessionLine(session, now, lost) {
   if (lost) {

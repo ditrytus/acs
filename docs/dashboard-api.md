@@ -62,9 +62,9 @@ The words come from what the harness reports: the [`background`](#get-apitasks) 
 - With more than one piece of work, the line is that of the first one in the order of the table, and `+2` counts the other pieces.
 - The tooltip of the line lists each piece of work with its kind and its short text.
 - On a row with no room for the whole line, the words are cut. The count and the age stay whole.
-- `next in` is the time of the next scheduled prompt. The page reads it from a schedule in the five fields of cron, in the local time of the browser. For a schedule that it cannot read, or whose time after the end of the turn has passed, the line is `wakes itself · 5m`, the time since the end of the turn.
+- `next in` is the time of the next scheduled prompt. The page reads it from a schedule in the five fields of cron, in the local time of the browser. For a schedule that it cannot read, or whose first time after the end of the turn is already past, the line is `wakes itself · 5m`, the time since the end of the turn.
 - A session has no report when its harness said nothing about background work, or when a turn started after the report.
-- A session in a turn that its own background work started reads as any session in a turn. The tooltip of its line says `started by its own background work`.
+- A session in a turn that its own background work started reads as any session in a turn. The tooltip of its line says `started by its own background work`, unless the session waits in its window or its process is gone.
 
 ### The project in the header
 
