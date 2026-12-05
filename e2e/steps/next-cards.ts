@@ -5,10 +5,10 @@ import type { CardKind } from '../support/next-cards-page.ts';
 
 const assume = (world: World, id: string, text: string) => world.project.acsAs('developer', id, 'assume', id, text);
 
-// sequenceOf is the sequence number of the first event of the current task
-// whose history line has the text.
-async function sequenceOf(world: World, text: string): Promise<number> {
-  const history = (await world.project.show(world.current)).history ?? [];
+// sequenceOf is the sequence number of the first event of the task id whose
+// history line has the text.
+async function sequenceOf(world: World, id: string, text: string): Promise<number> {
+  const history = (await world.project.show(id)).history ?? [];
   return history.find((event) => event.summary.includes(text))!.sequence;
 }
 
@@ -26,52 +26,24 @@ Given('a task {string} in development with open assumptions {string} and {string
   await assume(world, id, second);
 });
 
-Given('a task {string} in development with the open assumption {string}', async ({ world }, title: string, text: string) => {
-  await assume(world, await developing(world, title), text);
-});
-
-Given('a task {string} in development with the open assumptions {string} and {string}', async ({ world }, title: string, first: string, second: string) => {
-  const id = await developing(world, title);
-  await assume(world, id, first);
-  await assume(world, id, second);
-});
-
-Given('a task {string} that waits for an answer of the human', async ({ world }, title: string) => {
-  const id = await developing(world, title);
-  await world.project.acsAs('developer', id, 'ask', id, 'Which port?');
-});
-
 Given('the human has opened and closed the detail of {string}', async ({ world }, title: string) => {
   await world.nextDetail.open(idOf(world, title));
   await world.nextCards.expectSomeCard();
   await world.nextDetail.close();
 });
 
-// The page must hear of a change before the detail opens again, so that the
-// scenario is about what the detail kept.
 When('the assumption {string} of {string} is acknowledged', async ({ world }, text: string, title: string) => {
   const id = idOf(world, title);
-  await world.project.acs('ack', id, String(await sequenceOf(world, text)));
-  await world.next.waitForBoard();
-});
-
-When('the question of {string} is answered', async ({ world }, title: string) => {
-  await world.project.acs('answer', idOf(world, title), '8080');
-  await world.next.waitForBoard();
+  await world.project.acs('ack', id, String(await sequenceOf(world, id, text)));
 });
 
 When('the human opens the detail of {string} while the answer about what waits is held back', async ({ world }, title: string) => {
+  // The page must have heard of each change, so that the scenario is about
+  // what the detail kept.
+  await world.next.waitForBoard();
   await world.next.holdReads(['/api/needs-you']);
   await world.nextDetail.open(idOf(world, title));
   await world.nextDetail.waitDrawn();
-});
-
-Then('the detail has no card for {string}', async ({ world }, text: string) => {
-  await expect(world.nextCards.card('assumption', text)).toHaveCount(0);
-});
-
-Then('the detail has the card for {string}', async ({ world }, text: string) => {
-  await expect(world.nextCards.card('assumption', text)).toBeVisible();
 });
 
 Given('the detail of {string} is open on the new dashboard', async ({ world }, title: string) => {
@@ -139,7 +111,7 @@ When('an agent writes a note on {string}', async ({ world }, title: string) => {
 });
 
 When('the developer withdraws the assumption {string}', async ({ world }, text: string) => {
-  await world.project.acsAs('developer', world.current, 'withdraw', world.current, String(await sequenceOf(world, text)), 'No longer.');
+  await world.project.acsAs('developer', world.current, 'withdraw', world.current, String(await sequenceOf(world, world.current, text)), 'No longer.');
 });
 
 When('the human types {string} in the box of the question and presses the key for send', async ({ world }, text: string) => {
@@ -191,11 +163,11 @@ Then("the task's history says that the human acknowledged the assumption", async
 });
 
 Then("the task's history says that the human rejected the assumption with the note {string}", async ({ world }, note: string) => {
-  await expectHistory(world, `human rejected assumption #${await sequenceOf(world, 'assumed on')} on **${world.current}**: ${note}`);
+  await expectHistory(world, `human rejected assumption #${await sequenceOf(world, world.current, 'assumed on')} on **${world.current}**: ${note}`);
 });
 
 Then("the task's history says that the human rejected {string} with the note {string}", async ({ world }, assumption: string, note: string) => {
-  await expectHistory(world, `human rejected assumption #${await sequenceOf(world, assumption)} on **${world.current}**: ${note}`);
+  await expectHistory(world, `human rejected assumption #${await sequenceOf(world, world.current, assumption)} on **${world.current}**: ${note}`);
 });
 
 Then('the detail still has the card of {string}', async ({ world }, assumption: string) => {
