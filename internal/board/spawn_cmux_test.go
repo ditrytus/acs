@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -15,24 +16,45 @@ import (
 	"time"
 )
 
-// A cmuxFake is a [CmuxBackend] that runs the fake cmux of the end-to-end
-// suite (e2e/support/fake-cmux.sh), with a state file and a call log of its
-// own.
+// A cmuxFake is a [CmuxBackend] that runs the fake cmux of the tests
+// (e2e/support/fake-cmux), with a state file and a call log of its own.
 type cmuxFake struct {
 	CmuxBackend
 	state, log string
 	activated  []string
 }
 
+// buildFakeCmux makes the fake cmux, once in a run of the package, and returns
+// its path. The Makefile rule builds it only when its sources changed.
+var buildFakeCmux = sync.OnceValues(func() (string, error) {
+	root, err := filepath.Abs("../..")
+	if err != nil {
+		return "", err
+	}
+	// The test cache sees the files that a test examines, and not those that
+	// make reads. Without this, a changed fake gives a cached result.
+	sources, err := filepath.Glob(filepath.Join(root, "e2e", "support", "fake-cmux", "*.go"))
+	if err != nil {
+		return "", err
+	}
+	for _, source := range sources {
+		if _, err := os.Stat(source); err != nil {
+			return "", err
+		}
+	}
+	build := exec.Command("make", "--silent", "--no-print-directory", "bin/fake-cmux")
+	build.Dir = root
+	if out, err := build.CombinedOutput(); err != nil {
+		return "", fmt.Errorf("make bin/fake-cmux: %w\n%s", err, out)
+	}
+	return filepath.Join(root, "bin", "fake-cmux"), nil
+})
+
 // newCmuxFake returns a [cmuxFake] with an empty cmux and one workspace
-// group named "acs". The test skips when node, which runs the fake, is not
-// installed.
+// group named "acs".
 func newCmuxFake(t *testing.T) *cmuxFake {
 	t.Helper()
-	if _, err := exec.LookPath("node"); err != nil {
-		t.Skip("node runs the fake cmux, and it is not installed")
-	}
-	script, err := filepath.Abs("../../e2e/support/fake-cmux.sh")
+	fake, err := buildFakeCmux()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +65,7 @@ func newCmuxFake(t *testing.T) *cmuxFake {
 	f.CmuxBackend = CmuxBackend{
 		settle: &noSettle,
 		run: func(ctx context.Context, args ...string) (string, error) {
-			cmd := exec.CommandContext(ctx, script, args...)
+			cmd := exec.CommandContext(ctx, fake, args...)
 			cmd.Env = append(os.Environ(), "CMUX_FAKE_STATE="+f.state, "CMUX_FAKE_LOG="+f.log)
 			out, err := cmd.Output()
 			if err != nil {
@@ -178,9 +200,9 @@ func planFor(place Place) SpawnPlan {
 	}
 }
 
-// The long names make the state grow fast, so that a call that reads while
-// another writes can meet a part of it.
-func TestFakeCmuxKeepsItsStateWholeUnderOverlappingCalls(t *testing.T) {
+// Calls that overlap and each add a workspace must leave all of them in the
+// state. The long names make each write slow enough for the calls to meet.
+func TestFakeCmuxLosesNoChangeUnderOverlappingCalls(t *testing.T) {
 	t.Parallel()
 	f := newCmuxFake(t)
 	name := strings.Repeat("x", 200)
@@ -200,12 +222,8 @@ func TestFakeCmuxKeepsItsStateWholeUnderOverlappingCalls(t *testing.T) {
 			return
 		}
 	}
-	state, err := os.ReadFile(f.state)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !json.Valid(state) {
-		t.Errorf("the state file is not JSON:\n%s", state)
+	if got := len(f.workspaces(t)); got != 100 {
+		t.Errorf("the fake holds %d workspaces, want the 100 that the calls made", got)
 	}
 }
 
