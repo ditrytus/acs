@@ -10,6 +10,7 @@ set -u
 
 if [ -n "$pr" ]; then
   gh_or_fail pr view "$pr" --json state,autoMergeRequest
+  require "($known_state) and has(\"autoMergeRequest\")"
   if [ "$(field .state)" = "OPEN" ] && [ "$(field '.autoMergeRequest != null')" = "true" ]; then
     gh_or_fail pr merge "$pr" --disable-auto
   fi

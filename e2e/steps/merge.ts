@@ -1,12 +1,11 @@
-import { chmod, cp, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { cp, readFile, rm, writeFile } from 'node:fs/promises';
 import { delimiter, dirname, join } from 'node:path';
 import { expect } from '@playwright/test';
 import { Given, When, Then, createTaskIn, idOf } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
+import { prLink, writeFakeGh } from '../support/fake-gh.ts';
 import { acsBinary, repoRoot } from '../support/paths.ts';
 import type { CliOutcome } from '../support/project.ts';
-
-const prLink = 'https://github.com/o/r/pull/7';
 
 const outcomes = new WeakMap<World, CliOutcome>();
 
@@ -18,8 +17,10 @@ echo "$*" >>"$dir/asked"
 holds() { cat "$dir/$1" 2>/dev/null || echo "$2"; }
 case "$1 $2" in
 "pr view")
-  printf '{"state":"%s","mergeable":"%s","isDraft":false,"baseRefName":"%s","headRefName":"work","url":"${prLink}","autoMergeRequest":%s,"mergeCommit":{"oid":"abc123"}}\\n' \\
-    "$(holds state OPEN)" "$(holds mergeable MERGEABLE)" "$(holds base main)" "$(holds auto null)" ;;
+  status=BLOCKED
+  [ "$(holds behind 0)" = 0 ] || status=BEHIND
+  printf '{"state":"%s","mergeable":"%s","mergeStateStatus":"%s","isDraft":false,"baseRefName":"%s","url":"${prLink}","autoMergeRequest":%s,"mergeCommit":{"oid":"abc123"}}\\n' \\
+    "$(holds state OPEN)" "$(holds mergeable MERGEABLE)" "$status" "$(holds base main)" "$(holds auto null)" ;;
 "repo view")
   case "$*" in
   *--jq*) echo main ;;
@@ -32,11 +33,7 @@ case "$1 $2" in
   *) echo '{}' >"$dir/auto" ;;
   esac ;;
 "pr checks") holds red "" ;;
-"api "*)
-  case "$*" in
-  *abc123*) echo identical ;;
-  *) holds behind 0 ;;
-  esac ;;
+"api repos/o/r/compare/main...abc123") echo identical ;;
 *) echo "unexpected gh call: $*" >&2; exit 1 ;;
 esac
 `;
@@ -66,7 +63,7 @@ const ghDir = (world: World): string => join(world.project.dir, 'fake-gh');
 
 const set = (world: World, name: string, value: string): Promise<void> => writeFile(join(ghDir(world), name), `${value}\n`);
 
-// asked are the calls of the fake gh that change the PR, oldest first.
+// changes returns the calls of the fake gh that change the PR, oldest first.
 async function changes(world: World): Promise<string[]> {
   const text = await readFile(join(ghDir(world), 'asked'), 'utf8').catch(() => '');
   return text.split('\n').filter((call) => /^pr (update-branch|merge|ready)/.test(call));
@@ -78,10 +75,7 @@ const updates = async (world: World): Promise<number> => (await changes(world)).
 // the scripts of the example profile and a fake gh.
 async function mergeProject(world: World): Promise<void> {
   const { project } = world;
-  const bin = ghDir(world);
-  await mkdir(bin);
-  await writeFile(join(bin, 'gh'), gh);
-  await chmod(join(bin, 'gh'), 0o755);
+  const bin = await writeFakeGh(project.dir, gh);
   project.suitePath = [bin, dirname(acsBinary), project.suitePath].join(delimiter);
 
   const example = join(repoRoot, 'examples', 'personal');
@@ -146,7 +140,8 @@ Given('a task {string} in human-review that the human asked to merge', async ({ 
 });
 
 Given('a gh that records what it is asked', async ({ world }) => {
-  expect(await changes(world)).toEqual([]);
+  // The record starts here.
+  await rm(join(ghDir(world), 'asked'), { force: true });
 });
 
 When('the human merges {string} on the board', async ({ world }, title: string) => {

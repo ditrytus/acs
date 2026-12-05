@@ -17,6 +17,20 @@ gh_or_fail() {
   out=$(gh_out "$@") || fail "$out"
 }
 
+# readable reports whether out is one JSON value that the jq condition accepts.
+# A script asks before it decides on a field, so that an answer that it cannot
+# read does not pass for a "no".
+readable() {
+  printf '%s' "$out" | jq -es "length == 1 and (.[0] | $1)" >/dev/null 2>&1
+}
+
+known_state='.state == "OPEN" or .state == "MERGED" or .state == "CLOSED"'
+
+# require ends the script unless out is readable.
+require() {
+  readable "$1" || fail "gh gave an answer that cannot be read: $out"
+}
+
 # field prints one field of the JSON in out.
 field() {
   printf '%s' "$out" | jq -r "$1"
@@ -26,6 +40,7 @@ field() {
 # when the repository allows it, else by a merge.
 update_branch() {
   gh_or_fail repo view "$slug" --json rebaseMergeAllowed
+  require '.rebaseMergeAllowed | type == "boolean"'
   if [ "$(field .rebaseMergeAllowed)" = "true" ]; then
     gh_or_fail pr update-branch "$pr" --rebase
   else

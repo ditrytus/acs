@@ -13,6 +13,7 @@ set -u
 [ -n "$slug" ] || fail "the pr link is not a pull request URL: $pr"
 
 gh_or_fail pr view "$pr" --json state,mergeable,isDraft,baseRefName
+require "($known_state) and (.mergeable | type == \"string\") and (.isDraft | type == \"boolean\") and (.baseRefName | type == \"string\")"
 state=$(field .state)
 base=$(field .baseRefName)
 draft=$(field .isDraft)
@@ -20,6 +21,7 @@ draft=$(field .isDraft)
 [ "$(field .mergeable)" != "CONFLICTING" ] || fail "the PR has a conflict with $base: $pr"
 
 gh_or_fail repo view "$slug" --json defaultBranchRef,viewerDefaultMergeMethod
+require '(.defaultBranchRef.name | type == "string") and (.viewerDefaultMergeMethod | type == "string")'
 default=$(field .defaultBranchRef.name)
 [ "$base" = "$default" ] || fail "the PR targets $base, not $default: merge the PR under it first: $pr"
 case "$(field .viewerDefaultMergeMethod)" in

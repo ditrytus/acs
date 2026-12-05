@@ -11,12 +11,13 @@ cat > "$tmp/bin/gh" <<'GH'
 #!/bin/sh
 echo "$*" >>"$CALLS"
 case "$1 $2" in
-"pr view") printf '{"state":"%s","mergeable":"MERGEABLE","isDraft":%s,"baseRefName":"main","headRefName":"work","autoMergeRequest":%s}\n' "${STATE:-OPEN}" "${DRAFT:-false}" "${AUTO:-null}" ;;
+"pr view")
+  [ -z "${UNREADABLE+x}" ] || { printf '%s' "$UNREADABLE"; exit 0; }
+  printf '{"state":"%s","mergeable":"MERGEABLE","mergeStateStatus":"%s","isDraft":%s,"baseRefName":"main","autoMergeRequest":%s}\n' "${STATE:-OPEN}" "${MERGE_STATE:-BLOCKED}" "${DRAFT:-false}" "${AUTO:-null}" ;;
 "repo view") printf '{"defaultBranchRef":{"name":"main"},"rebaseMergeAllowed":%s,"viewerDefaultMergeMethod":"%s"}\n' "${REBASE:-true}" "${METHOD:-SQUASH}" ;;
 "pr update-branch") [ -z "${FAIL_UPDATE:-}" ] || { echo "no update" >&2; exit 1; } ;;
 "pr merge") [ -z "${FAIL_MERGE:-}" ] || { echo "no auto-merge here" >&2; exit 1; } ;;
 "pr ready") ;;
-"api "*) echo "${BEHIND:-0}" ;;
 *) echo "unexpected gh call: $*" >&2; exit 1 ;;
 esac
 GH
@@ -38,7 +39,7 @@ run() { # script [VAR=value ...]
   : >"$CALLS"
   out=$(env "$@" sh "$here/$script" 2>&1); got=$?
   # the calls that change the PR or the board
-  did=$(grep -v -e '^pr view' -e '^repo view' -e '^api ' "$CALLS" | tr '\n' ';')
+  did=$(grep -v -e '^pr view' -e '^repo view' "$CALLS" | tr '\n' ';')
 }
 expect() { # name want-exit want-calls
   if [ "$got" != "$2" ]; then echo "FAIL $1: exit $got, want $2: $out"; fail=1
@@ -82,11 +83,21 @@ expect "cancel of a task with no PR passes" 0 ""
 run pr-merge-cancel.sh AUTO='{}' FAIL_MERGE=1
 expect "cancel that cannot turn auto-merge off refuses" 1 "pr merge $pr --disable-auto;"
 
-run ../triggers/github-merge-behind.sh BEHIND=2 ACS_LABEL_MERGE_UPDATES=1
+run ../triggers/github-merge-behind.sh MERGE_STATE=BEHIND ACS_LABEL_MERGE_UPDATES=1
 expect "the probe fires for a PR behind its base" 0 ""
-run ../triggers/github-merge-behind.sh BEHIND=2
+run ../triggers/github-merge-behind.sh MERGE_STATE=BEHIND
 expect "the probe ignores a task that nobody asked to merge" 1 ""
 run ../triggers/github-merge-behind.sh ACS_LABEL_MERGE_UPDATES=1
-expect "the probe ignores a PR that is up to date" 1 ""
+expect "the probe ignores a PR that GitHub does not report behind" 1 ""
+
+# An answer that a script cannot read is an error, never a "no".
+for answer in 'not JSON' '' '{}'; do
+  run pr-merge-when-green.sh UNREADABLE="$answer"
+  expect "merge refuses the answer '$answer'" 1 ""
+  run pr-merge-cancel.sh UNREADABLE="$answer" ACS_LABEL_MERGE_UPDATES=1
+  expect "cancel refuses the answer '$answer'" 1 ""
+  run ../triggers/github-merge-behind.sh UNREADABLE="$answer" ACS_LABEL_MERGE_UPDATES=1
+  expect "the probe fails on the answer '$answer'" 2 ""
+done
 
 exit $fail

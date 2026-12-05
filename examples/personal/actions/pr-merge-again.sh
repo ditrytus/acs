@@ -1,8 +1,8 @@
 #!/bin/sh
 # Action of the move that the merge-behind trigger fires: the base of a PR that
 # the human asked to merge has moved, so it updates the branch again. After
-# three updates it stops and puts the question to the human, so that two PRs do
-# not update each other without end.
+# three updates it stops and puts the question to the human, so that a PR whose
+# base keeps moving is not updated without end.
 #
 # An update counts before it runs, so that one that fails also counts.
 set -u
