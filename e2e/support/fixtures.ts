@@ -67,6 +67,8 @@ export interface World {
   workflow?: Workflow;
   makefile?: string;
   checkTargets?: string[];
+  // agentGuide is the text of the repository's guide for agents.
+  agentGuide?: string;
   // lint holds the worktrees of the lint scenario, and what each run of the
   // lint ended with.
   lint?: { root: string; worktrees: string[]; results: CliOutcome[] };
