@@ -156,7 +156,8 @@ prints it, and the task's history keeps it. The session's reference then
 ends in `/unnamed` if the tab has no name, and acs finds that tab by the
 reference, not by its name.
 
-When cmux gives no answer to the command that makes the tab, acs looks
+The command that makes the tab can give no answer: it times out, it is
+killed, or acs cannot read its output. Then acs looks
 once for what cmux made. If exactly one new tab or workspace shows, acs
 records it as the session, with a warning. If not, the spawn fails, and
 the error says that a session may be running and where to look. acs then

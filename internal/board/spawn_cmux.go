@@ -370,9 +370,13 @@ func (c CmuxBackend) seats(ctx context.Context, place Place) ([]cmuxSeat, error)
 	return out, nil
 }
 
-// seatsFor is [CmuxBackend.seats] for the session that ref names. For a ref
-// of a tab with no name, that tab is the only seat while its workspace of
-// place still holds it; with no tab in ref, while the workspace holds one tab.
+// seatsFor returns the seats where the session that ref names can sit. These
+// are the seats that [CmuxBackend.seats] finds by name, except for a ref that
+// [cmuxUnnamed] marks. For such a ref, the one seat is the tab that ref names,
+// if the workspace that ref names is still a workspace of place and still
+// holds that tab. A marked ref that names no tab matches the tab of that
+// workspace only while the workspace holds exactly one. When nothing matches a
+// marked ref, seatsFor also returns the seats found by name.
 func (c CmuxBackend) seatsFor(ctx context.Context, ref string, place Place) ([]cmuxSeat, error) {
 	if !strings.HasSuffix(ref, cmuxUnnamed) {
 		return c.seats(ctx, place)
