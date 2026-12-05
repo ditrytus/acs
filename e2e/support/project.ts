@@ -1072,6 +1072,12 @@ export class Project {
     return join(this.dir, 'BOARD.log');
   }
 
+  // signalDashboard sends the signal to the project's dashboard. Unlike
+  // stopDashboard, it does not wait for the process to end.
+  signalDashboard(signal: NodeJS.Signals): void {
+    this.dashboardProcess!.kill(signal);
+  }
+
   // stopDashboard sends the signal to the project's dashboard, and returns how
   // it ended.
   async stopDashboard(signal: NodeJS.Signals = 'SIGTERM'): Promise<{ code: number | null; signal: NodeJS.Signals | null }> {
@@ -1090,6 +1096,8 @@ export class Project {
   async dispose(): Promise<void> {
     const held = [this.receiver?.process, this.dashboardProcess, ...this.processes].filter((c) => c !== undefined);
     this.dashboardProcess?.removeAllListeners('exit');
+    // A dashboard that a step hung ends only after it runs again.
+    this.dashboardProcess?.kill('SIGCONT');
     const deadline = Date.now() + this.disposeLimit;
     let running: Running[];
     let left: string[];
