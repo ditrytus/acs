@@ -130,7 +130,9 @@ type WaitResult struct {
 // sleep past it. [WaitOptions.EveryEvent] does not report stale tasks.
 //
 // Wait follows the log ([Follower]): after its first read, it reads only the
-// new events, and the whole log again when the file was replaced or edited.
+// new events. It reads the whole log again when the file was replaced or
+// edited, when a reloaded profile must fold events that the old one could not,
+// and at each pass of [WaitOptions.TriggerPoll].
 //
 // Wait reads the profile again when a file of it changes, after each read of
 // the log. A profile that does not load, or that does not agree with the log
@@ -234,7 +236,8 @@ func (p *Project) Wait(a Actor, opts WaitOptions) (result WaitResult, _ error) {
 		if readErr != nil {
 			return WaitResult{}, readErr
 		}
-		// The first turn, when it has no reloaded profile that holds.
+		// In the first turn, the events are not folded yet when no reloaded
+		// profile took them: fold them with p.
 		if follower.eventsOnly != opts.EveryEvent {
 			moved, err := follower.moveTo(p, opts.EveryEvent)
 			if err != nil {
@@ -259,11 +262,7 @@ func (p *Project) Wait(a Actor, opts WaitOptions) (result WaitResult, _ error) {
 					return WaitResult{}, err
 				}
 			}
-			var background []StaleView
-			if st != nil {
-				background = p.Background(st, now())
-			}
-			return WaitResult{Events: tail, Matched: true, Last: lastSeq(events), Stale: stale, Background: background}, nil
+			return WaitResult{Events: tail, Matched: true, Last: lastSeq(events), Stale: stale, Background: p.Background(st, now())}, nil
 		}
 
 		switch {
