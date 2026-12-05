@@ -3,6 +3,7 @@ package board
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strconv"
@@ -656,6 +657,16 @@ func isContentEvent(e eventlog.Event) bool {
 	return false
 }
 
+// clonePriority returns a copy of p. All readers of an event share its data, so
+// the state copies each slice, map and pointer that it takes from the data.
+func clonePriority(p *int) *int {
+	if p == nil {
+		return nil
+	}
+	n := *p
+	return &n
+}
+
 // priorityNotePattern matches the "priority: N" note convention that stood
 // in for a priority field before the engine had one.
 var priorityNotePattern = regexp.MustCompile(`^priority: *([0-9]+)`)
@@ -1024,7 +1035,8 @@ func (s *State) apply(e eventlog.Event) error {
 		}
 		s.Tasks[d.ID] = &Task{
 			ID: d.ID, Title: d.Title, Type: d.Type, Workflow: d.Workflow, recordedWorkflow: d.Workflow,
-			Status: d.Status, BlockedBy: d.BlockedBy, After: d.After, StackedOn: d.StackedOn, Body: d.Body, Priority: d.Priority,
+			Status: d.Status, BlockedBy: slices.Clone(d.BlockedBy), After: slices.Clone(d.After), StackedOn: d.StackedOn,
+			Body: d.Body, Priority: clonePriority(d.Priority),
 			Created: e.Time, Since: e.Time, SinceSeq: e.Seq(), StayStatus: d.Status, StayCount: 1,
 			Links:     map[string]string{},
 			Labels:    map[string]string{},
@@ -1152,16 +1164,16 @@ func (s *State) apply(e eventlog.Event) error {
 			t.Body = d.Body.To
 		}
 		if d.BlockedBy != nil {
-			t.BlockedBy = d.BlockedBy.To
+			t.BlockedBy = slices.Clone(d.BlockedBy.To)
 		}
 		if d.After != nil {
-			t.After = d.After.To
+			t.After = slices.Clone(d.After.To)
 		}
 		if d.StackedOn != nil {
 			t.StackedOn = d.StackedOn.To
 		}
 		if d.Priority != nil {
-			t.Priority = d.Priority.To
+			t.Priority = clonePriority(d.Priority.To)
 			t.priorityTouched = true
 		}
 		t.Events = append(t.Events, e)
@@ -1272,7 +1284,7 @@ func (s *State) apply(e eventlog.Event) error {
 		if err != nil {
 			return err
 		}
-		t.Labels = d.Labels
+		t.Labels = maps.Clone(d.Labels)
 		if t.Labels == nil {
 			t.Labels = map[string]string{}
 		}
@@ -1352,11 +1364,24 @@ func (s *State) apply(e eventlog.Event) error {
 			return err
 		}
 		t.Events = append(t.Events, e)
-	case TypeSessionTurnStarted, TypeSessionPromptQueued:
+	case TypeSessionTurnStarted:
 		if e.Subject == "" {
 			break
 		}
 		var d SessionTurnStarted
+		if err := e.DecodeData(&d); err != nil {
+			return err
+		}
+		t, err := s.Task(e.Subject)
+		if err != nil {
+			return err
+		}
+		t.Events = append(t.Events, e)
+	case TypeSessionPromptQueued:
+		if e.Subject == "" {
+			break
+		}
+		var d SessionPromptQueued
 		if err := e.DecodeData(&d); err != nil {
 			return err
 		}
