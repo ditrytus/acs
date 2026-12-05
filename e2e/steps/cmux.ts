@@ -1,6 +1,9 @@
 import { expect } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { Given, When, Then } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
+import { repoRoot } from '../support/paths.ts';
 import { projectEmoji, projectName, type FakeWorkspace } from '../support/project.ts';
 
 // fill puts the task's id and emoji and the project's name into the text of
@@ -607,3 +610,56 @@ Then('acs asks cmux for the window', async ({ world }) => {
 Then('acs activates no application', async ({ world }) => {
   expect(await world.project.opened()).toEqual([]);
 });
+
+// cmuxPath is the program of cmux that the docs name.
+const cmuxPath = '/Applications/cmux.app/Contents/Resources/bin/cmux';
+
+// documentedLogin returns the command of the automation rule that the docs of
+// the dashboard give for a start at login, with the project's values in place
+// of the placeholders and without the wait for cmux to restore its sessions.
+async function documentedLogin(root: string): Promise<string> {
+  const docs = await readFile(join(repoRoot, 'docs', 'dashboard-app.md'), 'utf8');
+  const block = [...docs.matchAll(/^```json\n([\s\S]*?)^```/gm)].map((m) => m[1]).find((text) => text.includes('"rules"'));
+  expect(block, 'an automation rule of cmux in docs/dashboard-app.md').toBeDefined();
+  const command: string = JSON.parse(block!.replaceAll('PROJECT_ROOT', root)).rules[0].then[0].command;
+  return command.replace(/^sleep \d+; /, '');
+}
+
+Given('a project whose dashboard was started outside any cmux window, in the way the docs give', async ({ world }) => {
+  const name = await world.project.takeFreeDefaultPort();
+  await world.project.runAsCmux(await documentedLogin(world.project.dir), cmuxPath);
+
+  const up = (await world.project.fakeCmux()).workspaces.flatMap((w) => w.surfaces).at(-1)!;
+  let finished = false;
+  const before = await world.project.lastSequence();
+  const running = world.project.runTab(up.command).finally(() => (finished = true));
+  await Promise.all([running, world.project.confirmStart('coordinator', '', before, () => finished)]);
+
+  const workspaces = (await world.project.fakeCmux()).workspaces;
+  const tab = workspaces.find((w) => w.title.endsWith(name))?.surfaces.find((s) => s.title === 'dashboard');
+  expect(tab, 'the tab of the dashboard').toBeDefined();
+  world.noted.set('url', await world.project.serveTab(tab!.command));
+});
+
+Given('a task {string} that can start', async ({ world }, title: string) => {
+  const id = await world.project.createTask(title);
+  world.remember(title, id);
+  world.current = id;
+});
+
+When('the human starts the task from the dashboard', async ({ world }) => {
+  await world.next.open(world.noted.get('url')!);
+  await world.next.waitForBoard();
+  const before = await world.project.lastSequence();
+  let finished = false;
+  const confirmed = world.project.confirmStart('developer', world.current, before, () => finished);
+  await world.next.pressMove(world.current, 'start');
+  await confirmed;
+  finished = true;
+});
+
+Then("the task's session opens in cmux", async ({ world }) => {
+  await expect.poll(async () => (await world.project.show(world.current)).status).toBe('in-development');
+  expect((await taskWorkspaces(world)).flatMap(tabNames)).toEqual(['developer']);
+});
+

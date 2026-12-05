@@ -408,6 +408,40 @@ export class Project {
     await writeFile(this.cmux.log, '');
   }
 
+  // runAsCmux runs command as an automation rule of cmux does: by /bin/sh,
+  // from /, with a short PATH and in no tab. documented is the path of cmux
+  // that the command names; the fake takes its place.
+  async runAsCmux(command: string, documented: string): Promise<void> {
+    const { bin, state, log } = this.cmux!;
+    const env = { HOME: process.env.HOME, PATH: '/usr/bin:/bin:/usr/sbin:/sbin', CMUX_FAKE_STATE: state, CMUX_FAKE_LOG: log };
+    await execFileAsync('/bin/sh', ['-c', command.replaceAll(documented, `'${join(bin, 'cmux')}'`)], { cwd: '/', env });
+  }
+
+  // tabEnv is the environment of the shell of a cmux tab: the human's, with
+  // acs on its PATH.
+  private tabEnv(): NodeJS.ProcessEnv {
+    const env = this.env();
+    return { ...env, PATH: `${join(supportDir, 'fake-opener')}:${env.PATH}:${dirname(acsBinary)}`, FAKE_OPEN_LOG: this.openLog };
+  }
+
+  // runTab runs the command of a tab that ends by itself.
+  async runTab(command: string): Promise<CliResult> {
+    return execFileAsync('/bin/sh', ['-c', command], { env: this.tabEnv() });
+  }
+
+  // serveTab runs the command of the tab of a dashboard and returns the
+  // address that the dashboard prints. dispose ends it.
+  async serveTab(command: string): Promise<string> {
+    // exec leaves the dashboard as the one process, which dispose can end.
+    const child = spawn('/bin/sh', ['-c', command.replace(' && sh ', ' && exec sh ')], { env: this.tabEnv(), stdio: ['ignore', 'pipe', 'inherit'] });
+    this.processes.push(child);
+    return new Promise<string>((resolve, reject) => {
+      child.once('error', reject);
+      child.once('exit', (code) => reject(new Error(`the dashboard's tab ended with ${code}`)));
+      child.stdout!.once('data', (chunk: Buffer) => resolve(chunk.toString().trim()));
+    });
+  }
+
   // fakeCmux is what the fake cmux holds now.
   async fakeCmux(): Promise<FakeCmux> {
     return JSON.parse(await readFile(this.cmux!.state, 'utf8'));
