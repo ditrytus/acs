@@ -3,6 +3,7 @@
 // button and the key that hide it, and the count of the rows shown.
 import { h, render } from "preact";
 import htm from "htm";
+import { shows } from "./actions.js";
 import { all, columnView, filtersOf, isColumnKey, isFindKey, only, parseObject, toggle, toggled } from "./filters.js";
 import { blockFinds, hasBox, keptTexts, narrow, needleOf, parts } from "./find.js";
 
@@ -228,7 +229,13 @@ export function createColumn({ column, button, count, taskTypes, onChange, onTex
     if (isColumnKey(event)) closeOrOpen();
     if (!isFindKey(event)) return;
     event.preventDefault();
-    if (state.closed) closeOrOpen();
+    const wasClosed = state.closed;
+    if (wasClosed) closeOrOpen();
+    // An open detail that takes the whole window covers the column.
+    if (!shows(column)) {
+      if (wasClosed) closeOrOpen();
+      return;
+    }
     const box = column.querySelector(".find-over input");
     box?.focus();
     box?.select();

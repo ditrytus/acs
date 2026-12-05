@@ -33,6 +33,10 @@ export class NextMapPage {
     await expect(card).toContainText(title);
   }
 
+  async expectSelfCard(title: string): Promise<void> {
+    await expect(this.detail.detail.locator('.map .mc.self')).toContainText(title);
+  }
+
   async expectEmpty(column: string, words: string): Promise<void> {
     await expect(this.column(column)).toContainText(words);
     await expect(this.column(column).locator('[data-card]')).toHaveCount(0);

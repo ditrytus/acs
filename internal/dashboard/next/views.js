@@ -4,6 +4,7 @@
 // the keyboard, and the keys 1 to 9.
 import { h } from "preact";
 import htm from "htm";
+import { shows } from "./actions.js";
 import { createEmojiPicker } from "./emoji.js";
 import { browserStorage, createStore } from "./store.js";
 import { countOf, moved, moveStepOf, NEEDS, sameState, viewKeyOf, viewsOf } from "./views-state.js";
@@ -241,7 +242,9 @@ export function createViews({ title, current, apply, onChange }) {
   document.addEventListener("keydown", (event) => {
     const place = viewKeyOf(event);
     const view = place >= 0 && read()[place];
-    if (view) choose(view.id);
+    // title is in the list area, so an open detail that covers the list covers
+    // title too.
+    if (view && shows(title)) choose(view.id);
   });
   // The first press of a double click opens a view, and what is under the
   // pointer can then move. The second press does nothing, wherever it lands.
@@ -340,6 +343,8 @@ export function createViews({ title, current, apply, onChange }) {
   }
 
   return {
+    // closePicker closes the emoji picker of a view, if it is open.
+    closePicker: () => picker.close(),
     // block draws the title of the open view and returns the block of the
     // column. values is what columnView returns of the tasks.
     block(values) {

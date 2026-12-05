@@ -127,10 +127,10 @@ export function openFolder(task, way) {
 }
 
 // openBox opens the box of a move of task, or with no move that of a note, under
-// the rectangle of what the human pressed.
-export function openBox(task, move, anchor) {
+// the rectangle of what the human pressed. ofRow says that a row opened it.
+export function openBox(task, move, anchor, ofRow = false) {
   const key = draftKey(task.id, move?.name);
-  box = { key, task: task.id, move, from: task.status, text: drafts.get(key), error: "" };
+  box = { key, task: task.id, move, from: task.status, text: drafts.get(key), error: "", ofRow };
   menu = null;
   draw();
   const el = layer.querySelector(".act-box");
@@ -240,9 +240,9 @@ function Menu({ menu }) {
   return html`<div class="act-menu" role="menu">
     <div role="group">
       <div class="mh">Moves from ${task.status}</div>
-      ${moves.map((m) => item({ "data-move": m.name }, `→ ${m.name}`, m.to, () => openBox(task, m, anchor)))}
+      ${moves.map((m) => item({ "data-move": m.name }, `→ ${m.name}`, m.to, () => openBox(task, m, anchor, true)))}
       ${!moves.length && item({ disabled: true }, "No move is yours here")}
-      ${item({}, "✎ Note", "n", () => openBox(task, null, anchor))}
+      ${item({}, "✎ Note", "n", () => openBox(task, null, anchor, true))}
     </div>
     <div class="sep" />
     <div role="group">
@@ -289,13 +289,16 @@ function select(row) {
   row?.scrollIntoView({ block: "nearest" });
 }
 
+// shows says whether el is drawn for the human. A filter can hide a row, and an
+// open detail that takes the whole window hides the column and the list.
+export const shows = (el) => el.checkVisibility({ visibilityProperty: true });
+
 // step selects the next row that shows after the selected one, or before it
 // when by is negative. A selected row that does not show keeps its place: with
 // no row that way, the nearest one on the other side takes the selection. With
 // no row that shows, the selection stays.
 function step(by) {
   const rows = [...list.querySelectorAll("[data-task]")];
-  const shows = (row) => row.checkVisibility();
   const current = selected();
   const at = rows.indexOf(current);
   if (at < 0) {
@@ -315,11 +318,11 @@ function act(button, row) {
   switch (button.dataset.act) {
     case "move": {
       const move = task.moves?.find((m) => m.name === button.dataset.move);
-      if (move) openBox(task, move, rect);
+      if (move) openBox(task, move, rect, true);
       break;
     }
     case "note":
-      openBox(task, null, rect);
+      openBox(task, null, rect, true);
       break;
     case "window":
       focusWindow(task);
@@ -332,6 +335,14 @@ function act(button, row) {
       openMenu(task, rect.left, rect.bottom + 4);
       break;
   }
+}
+
+// closeRowOverlays closes the menu of a row, and a box that a row opened. The
+// text of the box stays in the drafts.
+export function closeRowOverlays() {
+  if (!menu && !box?.ofRow) return;
+  menu = null;
+  closeBox();
 }
 
 const inOverlay = (el) => el.closest(".act-box, .act-menu");
@@ -424,8 +435,8 @@ function keyed(e) {
     return;
   }
   const row = selected();
-  // A row that the filters hide stays selected, and no key acts on it.
-  const task = row?.checkVisibility() && taskOf(row.dataset.task);
+  // A row that does not show stays selected, and no key acts on it.
+  const task = row && shows(row) && taskOf(row.dataset.task);
   if (!task) return;
   // Enter on a button or a link is a press of that.
   if (e.key === "Enter" && !e.target.closest("button, a, summary")) {
@@ -437,10 +448,10 @@ function keyed(e) {
   // preventDefault keeps the key out of the box that it opens.
   if (e.key === "m" && task.moves?.length) {
     e.preventDefault();
-    openBox(task, task.moves[0], rect);
+    openBox(task, task.moves[0], rect, true);
   } else if (e.key === "n") {
     e.preventDefault();
-    openBox(task, null, rect);
+    openBox(task, null, rect, true);
   } else if (e.key === "f") {
     focusWindow(task);
   } else if (e.key === "p" && isWeb(task.links?.pr)) {

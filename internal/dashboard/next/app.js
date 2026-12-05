@@ -1,7 +1,7 @@
 import { h, render } from "preact";
 import htm from "htm";
 import { createLoadGate } from "./load_gate.js";
-import { installActions, RowActions } from "./actions.js";
+import { closeRowOverlays, installActions, RowActions, shows } from "./actions.js";
 import { createArrangement } from "./arrange.js";
 import { createBadge } from "./badge.js";
 import { createColumn } from "./column.js";
@@ -142,7 +142,8 @@ const badge = createBadge({ navigator, document, matchMedia: (query) => window.m
 // readMore asks for a round of reads. detail and column get it in place of
 // readRound, which is made after them.
 const readMore = () => readRound();
-const detail = createDetail({ region: document.querySelector('[data-region="detail"]'), again: readMore });
+const detailRegion = document.querySelector('[data-region="detail"]');
+const detail = createDetail({ region: detailRegion, again: readMore });
 const controls = document.getElementById("arrange");
 installActions(list, () => shown, { open: detail.open, escape: detail.close, shown: detail.shown }, controls);
 
@@ -219,6 +220,15 @@ const views = createViews({
   },
   onChange: () => draw(),
 });
+
+// When an open detail covers the list, the box and the menu of a row and the
+// emoji picker of a view close. The detail changes its size at each switch to
+// the whole window.
+new ResizeObserver(() => {
+  if (shows(list)) return;
+  closeRowOverlays();
+  views.closePicker();
+}).observe(detailRegion);
 
 function draw(tasks = shown) {
   shown = tasks;
