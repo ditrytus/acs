@@ -199,7 +199,7 @@ While you read the list, no change on the board moves a row. The list is held wh
 - A held list keeps its rows, its group headers, their order and the level of each row in the tree. A row still changes in place: its status, chips, marks and text, and the count of a header.
 - A row whose task is no longer shown stays, dimmed. That is so when a filter hides the task, when the task is gone, or when it moves into a folded group.
 - A new task and a new order wait.
-- A pill over the list says what is held, such as `2 new · 1 left · new order`. **Show now** applies it at once, and an open box stays open. With nothing held there is no pill.
+- A pill in a strip above the first row says what is held, such as `2 new · 1 left · new order`. **Show now** applies it at once, and an open box stays open. With nothing held there is no pill; the strip stays, so the pill covers no row and moves none. The pointer on the strip holds the list too.
 - The held changes also apply when the pointer leaves the list and no box holds it.
 - A change that you make to what the list shows applies at once: a filter, a fold, a view that you pick, `Group by`, the order or the way the relations show. What the list held applies with it.
 
