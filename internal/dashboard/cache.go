@@ -30,7 +30,7 @@ const settleDelay = 20 * time.Millisecond
 const noPollEnv = "ACS_FIXTURE_NO_POLL"
 
 // signOfLifeInterval is how often a [Server.handleStream] connection sends the
-// frame "alive". A page takes a stream with no frame for three of these
+// frame "alive". The page takes a stream with no frame for three of these
 // intervals as a server that does not answer. The frame also keeps an idle
 // connection open through a proxy.
 const signOfLifeInterval = 5 * time.Second

@@ -26,7 +26,8 @@ export class NextDetailPage {
     await expect(this.detail).not.toContainText(/permission|waits in|waits for you/);
   }
 
-  async expectNoSessionClaim(): Promise<void> {
+  async expectNoSessionClaim(taskId: string): Promise<void> {
+    await this.expectTask(taskId);
     await expect(this.detail.locator('.d-owner')).toContainText('not known');
     await expect(this.detail).not.toContainText(/no session/i);
   }

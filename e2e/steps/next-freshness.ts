@@ -61,12 +61,16 @@ Then('no row of the list is written', async ({ world }) => {
   await world.next.expectNoRowWritten();
 });
 
-Then('the page does not read the tasks', async ({ world }) => {
-  await world.next.expectReads('/api/tasks', 0);
+Then('the page has opened its stream again', async ({ world }) => {
+  await world.next.expectReads('/api/stream', 1);
 });
 
-Then('the detail says neither that {string} has a session nor that it has none', async ({ world }, _title: string) => {
-  await world.nextDetail.expectNoSessionClaim();
+Then('the page does not read the tasks', async ({ world }) => {
+  await world.next.expectNoMoreReads('/api/tasks', 0);
+});
+
+Then('the detail says neither that {string} has a session nor that it has none', async ({ world }, title: string) => {
+  await world.nextDetail.expectNoSessionClaim(world.tasks.get(title)!);
 });
 
 When('a few seconds pass', async ({ world }) => {

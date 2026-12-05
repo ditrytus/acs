@@ -247,8 +247,13 @@ const load = createLoader({
   },
 });
 
+// A silent stream can be a connection that is dead with no error, which gives
+// no frame again, so the page opens a new one.
 setInterval(() => {
-  freshness.listen(Date.now());
+  if (freshness.listen(Date.now())) {
+    stream.close();
+    connect();
+  }
   draw();
 }, TICK);
 
@@ -312,10 +317,12 @@ function alive() {
   if (silent) reload();
 }
 
+let stream;
+
 // connect opens the stream. The browser connects it again by itself after a
 // network error, but not after an answer that is no stream.
 function connect() {
-  const stream = new EventSource("/api/stream");
+  stream = new EventSource("/api/stream");
   stream.onopen = heardProject;
   stream.onerror = () => {
     freshness.broke(Date.now());

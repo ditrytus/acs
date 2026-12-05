@@ -87,7 +87,9 @@ run(f, 1000, 5000);
 f.heard(5000);
 run(f, 6000, 19000);
 assert.equal(f.state(), "live");
-f.listen(20000);
+// listen says so once, so that the page opens its stream again.
+assert.equal(f.listen(20000), true);
+assert.equal(f.listen(21000), false);
 assert.deepEqual(says(f), ["lost", 5000, 0]);
 assert.equal(f.streaming, false);
 f.heard(21000);

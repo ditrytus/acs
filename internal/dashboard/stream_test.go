@@ -3,9 +3,11 @@ package dashboard
 import (
 	"bufio"
 	"context"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -84,7 +86,7 @@ func TestStreamDeliversWithinTwoSeconds(t *testing.T) {
 }
 
 // TestStreamSendsASignOfLife checks that a stream with no event to give sends,
-// within its pace of 5 seconds, a named frame that a page can see.
+// at the server's pace, a named frame that a page can see.
 func TestStreamSendsASignOfLife(t *testing.T) {
 	p, _, _ := fixture(t)
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -95,10 +97,11 @@ func TestStreamSendsASignOfLife(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	s.signOfLife = 20 * time.Millisecond
 	go s.http.Serve(ln)
 	defer s.http.Close()
 
-	ctx, cancel := context.WithTimeout(context.Background(), 7*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.URL()+"/api/stream", nil)
 	if err != nil {
@@ -117,5 +120,32 @@ func TestStreamSendsASignOfLife(t *testing.T) {
 	}
 	if string(got) != want {
 		t.Fatalf("frame = %q, want %q", got, want)
+	}
+}
+
+// TestNewServerPacesTheSignOfLife checks the pace of the sign of life, and that
+// the page waits for three of them before it calls the stream silent.
+func TestNewServerPacesTheSignOfLife(t *testing.T) {
+	p, _, _ := fixture(t)
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	s, err := newServer(p, ln)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.signOfLife != 5*time.Second {
+		t.Errorf("pace = %s, want 5s", s.signOfLife)
+	}
+
+	page, err := os.ReadFile("next/freshness.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := fmt.Sprintf("const SILENT_AFTER = %d;", (3 * s.signOfLife).Milliseconds())
+	if !strings.Contains(string(page), want) {
+		t.Errorf("next/freshness.js does not have %q", want)
 	}
 }

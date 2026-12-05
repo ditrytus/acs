@@ -84,6 +84,7 @@ Feature: the new dashboard says when the board stops answering
     When the dashboard sends again
     Then the header says "Up to date"
     And the page has no banner
+    And the page has opened its stream again
 
   Scenario: a sign of life draws nothing
     Given a task "Quiet" in new

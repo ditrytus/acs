@@ -7,7 +7,7 @@ BOARD_DIR must be a copy of a board whose acs.yaml has "fixture: true", so a
 development build may write to it. The script starts the dashboard of the
 binary on a free port, connects to /api/stream, and for each run writes one
 note with `acs note`. It times the span from the return of that command to
-the arrival of the first frame, and prints the median and the maximum.
+the arrival of the first frame with the text of that note, and prints the median and the maximum.
 """
 import socket
 import statistics
@@ -45,7 +45,7 @@ def main():
             start = time.perf_counter()
             while True:
                 line = stream.readline()
-                if line.startswith(b"data:"):
+                if line.startswith(b"data:") and f"measure {i}".encode() in line:
                     spans.append((time.perf_counter() - start) * 1000)
                     break
             time.sleep(1.5)

@@ -5,7 +5,8 @@
 // milliseconds: three paces of the server's sign of life.
 const SILENT_AFTER = 15000;
 // A tick of the page's clock this long after the one before it shows that the
-// page did not run, so that time says nothing of the server.
+// page did not run, so that time says nothing of the server. It does not follow
+// from the server's pace.
 const LATE = 5000;
 
 // createFreshness keeps what the page knows from its stream and its reads of
@@ -67,11 +68,13 @@ export function createFreshness(now) {
     broke,
     // listen takes each tick of the page's clock: an open stream that gave no
     // frame for [SILENT_AFTER] of the page's own running counts as broken until
-    // its next frame.
+    // its next frame. It returns true when it finds such a silence.
     listen(at) {
       if (at - listenedAt > LATE) heardAt = at;
       listenedAt = at;
-      if (streaming && at - heardAt >= SILENT_AFTER) broke(at);
+      const silent = streaming && at - heardAt >= SILENT_AFTER;
+      if (silent) broke(at);
+      return silent;
     },
     // load takes the start of a read. The caller tells its end with ok or fail.
     load() {

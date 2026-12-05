@@ -1067,7 +1067,8 @@ export class Project {
     return join(this.dir, 'BOARD.log');
   }
 
-  // signalDashboard sends the signal to the project's dashboard, which stays.
+  // signalDashboard sends the signal to the project's dashboard. Unlike
+  // stopDashboard, it does not wait for the process to end.
   signalDashboard(signal: NodeJS.Signals): void {
     this.dashboardProcess!.kill(signal);
   }
