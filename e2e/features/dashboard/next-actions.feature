@@ -273,3 +273,41 @@ Feature: the human acts on a task from its row in the new dashboard
     And a window 600 pixels wide
     When the human puts the pointer on the row of "First" on the new dashboard
     Then the row shows only its menu
+
+  Scenario: a move that takes time shows that it is in progress
+    Given a task "First" with a move whose check is slow
+    When the human sends that move from its box
+    Then the button of the box says that the move is in progress
+    And the text of the box cannot be changed
+    And after a moment the box says how long the move has run
+
+  Scenario: an answer on a card shows that it is in progress
+    Given a task "First" with a question, and a server that answers slowly
+    When the human sends an answer from the card
+    Then the button of the card says that the answer is in progress
+
+  Scenario: a box closed during a move leaves a sign on the row
+    Given a task "First" with a move whose check is slow
+    When the human sends that move and closes the box
+    Then the row of "First" shows that an action is in progress until the move ends
+
+  Scenario: a refused move gives the box back
+    Given a task "First" with a move that its check refuses after a moment
+    When the human sends that move from its box
+    Then the box shows the refusal, keeps the text, and can be sent again
+
+  Scenario: an acknowledgement on a card shows that it is in progress
+    Given a task "First" with an assumption, and a server that answers slowly
+    When the human acknowledges the assumption on its card
+    Then the button of the card says that the acknowledgement is in progress
+
+  Scenario: a rejection on a card shows that it is in progress
+    Given a task "First" with an assumption, and a server that answers slowly
+    When the human objects to the assumption on its card
+    Then the button of the card says that the rejection is in progress
+
+  Scenario: the sign of a request stands still for a reader who wants less motion
+    Given a task "First" with a move whose check is slow
+    And the human asks the browser for less motion
+    When the human sends that move from its box
+    Then the sign on the button does not move

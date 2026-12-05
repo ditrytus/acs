@@ -47,6 +47,12 @@ export class NextCardsPage {
     await this.card('status').locator(`[data-act="move"][data-move="${move}"]`).click();
   }
 
+  async expectSign(kind: CardKind, word: string): Promise<void> {
+    const button = this.card(kind).getByRole('button', { name: word });
+    await expect(button).toBeDisabled();
+    await expect(button.locator('.spin')).toBeVisible();
+  }
+
   async pressWindow(): Promise<void> {
     await this.press('permission', '⧉ go to the window');
   }

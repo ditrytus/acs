@@ -1781,6 +1781,52 @@ export class NextPage extends LivePage {
     await this.page.keyboard.press('Control+Enter');
   }
 
+  // holdWrites keeps each write of the kind from the server for as long as the
+  // page is open.
+  async holdWrites(kind: string): Promise<void> {
+    await this.page.route(new RegExp(`/api/tasks/[^/]+/${kind}$`), () => {});
+  }
+
+  async preferLessMotion(): Promise<void> {
+    await this.page.emulateMedia({ reducedMotion: 'reduce' });
+  }
+
+  private get sendButton(): Locator {
+    return this.box.locator('[data-act="send"]');
+  }
+
+  async expectButtonSign(word: string): Promise<void> {
+    await expect(this.sendButton).toHaveText(word);
+    await expect(this.sendButton.locator('.spin')).toBeVisible();
+  }
+
+  async expectBoxReadOnly(): Promise<void> {
+    await expect(this.box.locator('textarea')).toHaveJSProperty('readOnly', true);
+  }
+
+  async expectElapsed(words: RegExp): Promise<void> {
+    await expect(this.box.locator('.hint')).toHaveText(words);
+  }
+
+  async expectBoxReady(text: string, label: string): Promise<void> {
+    await expect(this.box.locator('textarea')).toHaveValue(text);
+    await expect(this.box.locator('textarea')).toHaveJSProperty('readOnly', false);
+    await expect(this.sendButton).toHaveText(label);
+    await expect(this.sendButton).toBeEnabled();
+  }
+
+  async expectRowSign(taskId: string): Promise<void> {
+    await expect(this.row(taskId).locator('.spin')).toBeVisible();
+  }
+
+  async expectNoRowSign(taskId: string): Promise<void> {
+    await expect(this.row(taskId).locator('.spin')).toHaveCount(0);
+  }
+
+  async expectStillSign(): Promise<void> {
+    await expect(this.sendButton.locator('.spin')).toHaveCSS('animation-name', 'none');
+  }
+
   async expectNotesSent(count: number): Promise<void> {
     expect(this.notesSent).toBe(count);
   }
