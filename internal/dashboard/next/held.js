@@ -36,12 +36,12 @@ function wordsOf(held, fresh) {
 
 // keep returns the items of held, each as fresh has it. A row keeps its level
 // in a tree, and has left when fresh no longer shows it. A header with no row
-// in fresh counts none.
+// in fresh counts no row and no need.
 function keep(held, fresh) {
   const now = new Map(fresh.map((item) => [keyOf(item), item]));
   return held.map((item) => {
     const next = now.get(keyOf(item));
-    if (!item.task) return next ?? { ...item, count: 0 };
+    if (!item.task) return next ?? { ...item, count: 0, needs: 0 };
     const row = next ?? item;
     return { ...row, depth: item.depth, hidden: item.hidden, left: !item.hidden && (!next || next.hidden) };
   });

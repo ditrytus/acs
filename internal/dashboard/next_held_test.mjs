@@ -74,3 +74,9 @@ assert.equal(flat.items[1].waitsFor, undefined);
 tree.release();
 tree.show([row("T-1", { waiting: "1 waits for it" })], false);
 assert.equal(tree.show([], true).items[0].waiting, "1 waits for it");
+
+// A held header whose rows all went says nothing about needs.
+const needing = createHold();
+needing.show([{ ...header("new"), needs: 1 }, row("T-1")], false);
+const [emptied] = needing.show([], true).items;
+assert.deepEqual([emptied.count, emptied.needs], [0, 0]);
