@@ -1409,6 +1409,23 @@ export class NextPage extends LivePage {
       .toEqual(moves);
   }
 
+  // expectActionsInsideRow expects each action of the row to lie inside the row,
+  // and a press at its middle to reach it.
+  async expectActionsInsideRow(taskId: string): Promise<void> {
+    await this.expectActions(taskId);
+    const lost = await this.row(taskId).evaluate((row) => {
+      const edge = row.getBoundingClientRect();
+      return [...row.querySelectorAll<HTMLElement>('.s-act [data-act]')]
+        .filter((action) => {
+          const box = action.getBoundingClientRect();
+          const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+          return box.width === 0 || box.left < edge.left || box.right > edge.right || !action.contains(hit);
+        })
+        .map((action) => action.dataset.move ?? action.dataset.act);
+    });
+    expect(lost).toEqual([]);
+  }
+
   async expectMenuMoves(moves: string[]): Promise<void> {
     await expect
       .poll(() => this.page.locator('.act-menu [data-move]').evaluateAll((all) => all.map((m) => m.getAttribute('data-move'))))

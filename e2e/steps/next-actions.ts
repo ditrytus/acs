@@ -410,3 +410,14 @@ Then('the check fails and names the status new and the shortcut {string}', async
   expect(code).not.toBe(0);
   expect(stdout + stderr).toContain(`workflows.delivery: statuses.new: shortcuts: "${name}"`);
 });
+
+Given('a profile whose status human-review lists five long shortcuts', async ({ world }) => {
+  await world.project.addReviewMoves();
+  await world.project.addReviewMove('human-checks-it-again-later', 'draft');
+  await world.project.addReviewMove('human-drops-the-review', 'dropped');
+  await world.project.listShortcuts('human-review', ['accept', 'human-sends-back', 'human-parks', 'human-checks-it-again-later', 'human-drops-the-review']);
+});
+
+Then('every action of the row shows inside the row and can be pressed', async ({ world }) => {
+  await world.next.expectActionsInsideRow(world.current);
+});

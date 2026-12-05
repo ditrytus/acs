@@ -416,6 +416,13 @@ export class Project {
     );
   }
 
+  // addReviewMove gives human-review one more move of the human, after those of
+  // addReviewMoves.
+  async addReviewMove(name: string, to: string): Promise<void> {
+    const parks = 'human-parks: {from: human-review, to: parked, restrict: human}';
+    await this.replaceInProfile(parks, `${parks}\n      ${name}: {from: human-review, to: ${to}, restrict: human}`);
+  }
+
   // listShortcuts gives a status of the delivery workflow its shortcuts. The
   // delivery workflow comes first in the profile, so its status is the first of
   // that name.

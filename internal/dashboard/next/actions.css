@@ -14,6 +14,11 @@
 .row > .s-act { position: absolute; right: 0; top: 0; bottom: 0; display: none; align-items: center; gap: 5px; padding: 0 10px 0 36px; background: linear-gradient(90deg, transparent, var(--hover) 30px); }
 .row:hover > .s-act { display: flex; }
 .row[data-selected] > .s-act { background: linear-gradient(90deg, transparent, var(--sel) 30px); }
+/* A status may list more moves than a narrow row holds: the names of the moves
+   give way, and the id of the task stays in view. */
+.row > .s-act { max-width: calc(100% - 92px); }
+.row > .s-act > * { flex: none; }
+.row > .s-act > .mv[data-act="move"] { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* The chip that opens the Map tab is on line 2, so the actions of its row keep
    to line 1 and do not cover it. */
 .row:has([data-act="map"]) > .s-act { bottom: auto; height: 26px; }

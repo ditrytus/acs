@@ -240,3 +240,10 @@ Feature: the human acts on a task from its row in the new dashboard
     And a task "First" in human-review
     When the human puts the pointer on the row of "First" on the new dashboard
     Then the row offers "human-sends-back" only
+
+  Scenario: every shortcut of a long list shows inside its row
+    Given a profile whose status human-review lists five long shortcuts
+    And a window 700 pixels wide
+    And a task "First" in human-review
+    When the human puts the pointer on the row of "First" on the new dashboard
+    Then every action of the row shows inside the row and can be pressed
