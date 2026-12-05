@@ -146,6 +146,7 @@ export interface TaskShown {
     background?: { known: boolean; before_turn?: boolean; work?: { kind: string; id?: string; text?: string; schedule?: string }[] };
   }[];
   links?: Record<string, string>;
+  labels?: Record<string, string>;
   transitions?: { name?: string; to: string; restrict?: string[]; on?: string }[];
 }
 
