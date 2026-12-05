@@ -378,13 +378,9 @@ Then('the line that says no option has it ends in an ellipsis', async ({ world }
   await world.next.expectNoOptionEllipsis('Status');
 });
 
-// The values that the Owner block listed before the human typed in the box over
-// the blocks.
-let ownersBefore: string[] = [];
-
 Given('the filter column of a project', async ({ world }) => {
   await openForFind(world);
-  ownersBefore = await world.next.valuesOf('Owner');
+  world.noted.set('owners', JSON.stringify(await world.next.valuesOf('Owner')));
 });
 
 Given('the filter column with the Status block folded', async ({ world }) => {
@@ -424,7 +420,7 @@ When('the human presses the key of the box over the blocks', async ({ world }) =
 Then(
   'the column shows the Owner block whole, with {string} marked in its name',
   async ({ world }, text: string) => {
-    await world.next.expectValues('Owner', ownersBefore);
+    await world.next.expectValues('Owner', JSON.parse(world.noted.get('owners')!) as string[]);
     await world.next.expectMarkedName('Owner', text);
   },
 );
@@ -456,11 +452,16 @@ Then('the Status block has no search box', async ({ world }) => {
   await world.next.expectFindBox('Status', false);
 });
 
-Then('a click on the header of the Status block does not fold it', async ({ world }) => {
+When('the human clicks the header of the Status block', async ({ world }) => {
   await world.next.clickHeader('Status');
-  await world.next.expectOpenWith('Status', ['parked']);
+});
+
+When('the human clears the box over the blocks', async ({ world }) => {
   await world.next.clearOverBlocks();
-  await world.next.expectValues('Status', await statusesOf(world));
+});
+
+Then('the Status block is open with every option', async ({ world }) => {
+  await world.next.expectOpenWith('Status', await statusesOf(world));
 });
 
 Then('the column shows and its box has the focus', async ({ world }) => {

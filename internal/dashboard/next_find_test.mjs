@@ -1,7 +1,6 @@
 // next_find_test.mjs checks the search boxes of the filter column
 // (next/find.js): which blocks and options a text keeps and which part of a
-// label it marks. See TestNextFind,
-// which shells out to it.
+// label it marks. See TestNextFind, which shells out to it.
 import assert from "node:assert/strict";
 import { BOX_ABOVE, blockFinds, keptTexts, narrow, needleOf, parts } from "./next/find.js";
 

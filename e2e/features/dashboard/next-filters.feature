@@ -236,8 +236,11 @@ Feature: the filters of the new dashboard
   Scenario: a block found by an option has no box of its own
     Given the filter column of a project
     When the human types "parked" in the box over the blocks
+    And the human clicks the header of the Status block
     Then the Status block has no search box
-    And a click on the header of the Status block does not fold it
+    And the Status block shows open with only the option "parked"
+    When the human clears the box over the blocks
+    Then the Status block is open with every option
 
   Scenario: a key reaches the box over the blocks from a hidden column
     Given the new page with the filter column hidden

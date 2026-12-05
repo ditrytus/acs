@@ -409,6 +409,14 @@ export class NextPage extends LivePage {
     await this.block(block).getByRole('button', { name: 'all', exact: true }).click();
   }
 
+  private header(block: string): Locator {
+    return this.block(block).locator('button.fname');
+  }
+
+  async clickHeader(block: string): Promise<void> {
+    await this.header(block).click();
+  }
+
   private findBox(block: string): Locator {
     return this.block(block).getByRole('textbox', { name: `Find an option of ${block}` });
   }
@@ -489,7 +497,7 @@ export class NextPage extends LivePage {
   }
 
   async foldAndOpen(block: string): Promise<void> {
-    await this.block(block).locator('button.fname').click();
+    await this.clickHeader(block);
     await expect(this.block(block).getByRole('checkbox')).toHaveCount(0);
     await this.openBlock(block);
   }
@@ -510,7 +518,7 @@ export class NextPage extends LivePage {
   }
 
   async foldBlock(block: string): Promise<void> {
-    await this.block(block).locator('button.fname').click();
+    await this.clickHeader(block);
     await this.expectBlockFolded(block);
   }
 
@@ -548,13 +556,13 @@ export class NextPage extends LivePage {
   }
 
   async expectMarkedName(block: string, text: string): Promise<void> {
-    await expect(this.block(block).locator('button.fname mark')).toHaveText(text);
+    await expect(this.header(block).locator('mark')).toHaveText(text);
   }
 
   // expectOpenWith checks that the block is open and lists these values and no
   // other.
   async expectOpenWith(block: string, values: string[]): Promise<void> {
-    await expect(this.block(block).locator('button.fname')).toHaveAttribute('aria-expanded', 'true');
+    await expect(this.header(block)).toHaveAttribute('aria-expanded', 'true');
     await this.expectValues(block, values);
   }
 
@@ -573,10 +581,6 @@ export class NextPage extends LivePage {
   async showWhole(block: string): Promise<void> {
     await this.moreLine(block).click();
     await expect(this.moreLine(block)).toHaveCount(0);
-  }
-
-  async clickHeader(block: string): Promise<void> {
-    await this.block(block).locator('button.fname').click();
   }
 
   async expectNothingFound(text: string): Promise<void> {

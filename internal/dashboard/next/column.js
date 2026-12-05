@@ -121,11 +121,11 @@ const RETRY = 2000;
 
 // createColumn draws the column into column and the count of the rows shown
 // into count. button and the key "[" hide and show the column. The key "\"
-// focuses the search box over the blocks, and first shows a hidden column. onChange, onText
-// and onRead ask for a new drawing of the page, which calls show: onChange
-// after a change that the human makes to what the list shows, onText after a
-// change of the text of a search box, onRead after the column read the
-// workflows. taskTypes returns the task types of the project, empty
+// focuses the search box over the blocks, and first shows a hidden column.
+// onChange, onText and onRead ask for a new drawing of the page, which calls
+// show: onChange after a change that the human makes to what the list shows,
+// onText after a change of the text of a search box, onRead after the column
+// read the workflows. taskTypes returns the task types of the project, empty
 // until they are read. read reads the workflows at the start, after
 // profileChanged, and when a task of the last show has a status that they do
 // not have, with the signal that can stop the request. again asks for a later
