@@ -566,10 +566,16 @@ export class NextPage extends LivePage {
     });
   }
 
-  // facets returns the blocks that the column draws, in their order.
-  async facets(): Promise<string[]> {
-    await expect(this.blocks.first()).toBeVisible();
-    return this.blocks.evaluateAll((all) => all.map((b) => b.getAttribute('data-facet')!));
+  async focusOption(block: string, value: string): Promise<void> {
+    const tick = this.value(block, value).getByRole('checkbox');
+    await tick.focus();
+    await expect(tick).toBeFocused();
+  }
+
+  async focusAll(block: string): Promise<void> {
+    const all = this.block(block).getByRole('button', { name: 'all', exact: true });
+    await all.focus();
+    await expect(all).toBeFocused();
   }
 
   async focusOverBlocks(): Promise<void> {
@@ -596,8 +602,8 @@ export class NextPage extends LivePage {
     await expect(this.firstTick(block)).toBeFocused();
   }
 
-  // walkDown presses the down arrow until the focus stays where it is, and
-  // returns each line that it got to, with whether the line was whole in view.
+  // walkDown presses the down arrow until the focus no longer moves. It returns
+  // each line that got the focus, and whether the whole line was in view.
   async walkDown(): Promise<{ stop: string; inView: boolean }[]> {
     const walked: { stop: string; inView: boolean }[] = [];
     for (let last = await this.focusedStop(); walked.length < 200; ) {
@@ -616,8 +622,8 @@ export class NextPage extends LivePage {
     return walked;
   }
 
-  // noteArrows records, for each arrow that the page gets from now on, whether
-  // the page took it from the browser.
+  // noteArrows records, for each arrow key pressed from now on, whether the page
+  // cancelled the browser's own action for it.
   async noteArrows(): Promise<void> {
     await this.page.evaluate(() => {
       const taken: boolean[] = ((window as unknown as { taken: boolean[] }).taken = []);

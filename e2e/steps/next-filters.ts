@@ -555,38 +555,33 @@ When('the human walks the options of the Status block with the down arrow', asyn
 });
 
 When('the human walks down to the end of the column', async ({ world }) => {
-  // A text typed just before leaves the focus in its box, where the walk starts.
+  // The walk starts at the line with the focus, such as the box that the human
+  // typed in.
   world.noted.set('walk', JSON.stringify(await world.next.walkDown()));
 });
 
 Then('the focus is on the name of the first block, then on its box or its first option', async ({ world }) => {
-  const [first] = await world.next.facets();
-  expect(world.noted.get('first stop')).toBe(`name:${first}`);
-  expect(await world.next.focusedStop()).toMatch(new RegExp(`^(box:${first}$|tick:${first}:)`));
+  // "Needs you" is the first block, and it has no box.
+  expect(world.noted.get('first stop')).toBe('name:needs');
+  expect(await world.next.focusedStop()).toBe('tick:needs:question');
 });
 
 Then('the focus is on the box of the Status block', async ({ world }) => {
   await world.next.expectFindFocused('Status');
 });
 
-Then('the focus lands only on options whose name holds {string}', async ({ world }, text: string) => {
-  // The statuses of the fixture profile that hold "review".
-  const held = ['in-', ''].map((prefix) => `tick:status:${prefix}${text}`);
+Then('the focus lands only on options whose name holds "review"', async ({ world }) => {
   const walked = JSON.parse(world.noted.get('walk')!) as string[];
-  expect([...walked].sort()).toEqual(held.sort());
+  expect([...walked].sort()).toEqual(['tick:status:in-review', 'tick:status:review']);
 });
 
-Then(
-  'the walk went over the Status block, its option {string} and its line of the rest',
-  async ({ world }, value: string) => {
-    const walked = (JSON.parse(world.noted.get('walk')!) as { stop: string }[]).map((w) => w.stop);
-    expect(walked).toEqual(['name:status', `tick:status:${value}`, 'more:status']);
-  },
-);
+Then('the walk went over the Status block, its option "parked" and its line of the rest', async ({ world }) => {
+  const walked = (JSON.parse(world.noted.get('walk')!) as { stop: string }[]).map((w) => w.stop);
+  expect(walked).toEqual(['name:status', 'tick:status:parked', 'more:status']);
+});
 
 Then('the focus is on the name of the next block', async ({ world }) => {
-  const facets = await world.next.facets();
-  expect(await world.next.focusedStop()).toBe(`name:${facets[facets.indexOf('status') + 1]}`);
+  expect(await world.next.focusedStop()).toBe('name:owner');
 });
 
 Then('the first option of the Status block is unticked and has the focus', async ({ world }) => {
@@ -615,4 +610,21 @@ Then('the arrow is left to the browser, and the same row stays selected', async 
   await world.next.expectArrowLeftToBrowser();
   await world.next.expectNoFocusInColumn();
   await world.next.expectSelected(world.tasks.get(unnamed.new)!);
+});
+
+Given('the text {string} in the box of the Status block of that column', async ({ world }, text: string) => {
+  await world.next.typeInFind('Status', text);
+});
+
+Given('the focus is on {string} under "also ticked"', async ({ world }, value: string) => {
+  await world.next.expectAlsoTicked('Status', [value]);
+  await world.next.focusOption('Status', value);
+});
+
+Given('the focus is on the button "all" of the Status block', async ({ world }) => {
+  await world.next.focusAll('Status');
+});
+
+Then('the focus goes to the name of the block after the Status block', async ({ world }) => {
+  await expect.poll(() => world.next.focusedStop()).toBe('name:owner');
 });

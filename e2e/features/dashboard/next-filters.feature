@@ -332,3 +332,27 @@ Feature: the filters of the new dashboard
     Given the new page with the focus on the list of tasks
     When the human presses the down arrow
     Then the arrow is left to the browser, and the same row stays selected
+
+  Scenario: unticking an option that a text hides keeps the focus in the column
+    Given the Status block filtered to only "new"
+    And the text "review" in the box of the Status block of that column
+    And the focus is on "new" under "also ticked"
+    When the human presses Space
+    Then nothing shows under "also ticked"
+    And the focus goes to the name of the block after the Status block
+
+  Scenario: the button "all" of a block leaves the focus on its name
+    Given the Status block filtered to only "new"
+    And the focus is on the button "all" of the Status block
+    When the human presses Enter
+    Then the focus goes to the name of the Status block
+
+  Scenario: Escape on a line also closes an open list of hidden roles
+    Given a project with nine roles
+    And the filter column of a project
+    When the human presses the item "+5 roles" of the roles
+    And the human presses the key of the box over the blocks
+    And the human presses the down arrow
+    And the human presses Escape
+    Then the list of hidden roles shows 0 roles
+    And no element of the column has the focus
