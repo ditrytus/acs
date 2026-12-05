@@ -132,7 +132,7 @@ Feature: the new dashboard opens a task's detail beside the list
 
   Scenario: closing the detail in a narrow window gives the list back
     Given the new dashboard is open in a window 500 pixels wide with the detail of "First" open
-    When the human closes the detail
+    When the human closes the detail with its button
     Then the list is shown and the row of "First" is selected
 
   Scenario: Back in a narrow window gives the list back at its scroll place
@@ -175,6 +175,58 @@ Feature: the new dashboard opens a task's detail beside the list
     When the human resizes the window to 240 pixels wide
     Then the tabs of the detail are on more than one line
     And every tab of the detail is whole inside the window
+
+  Scenario: 824 pixels are the room for the column, the list and the detail
+    Given the new dashboard is open in a window 824 pixels wide with the detail of "First" open
+    Then the list and the detail are side by side
+    When the human resizes the window to 823 pixels wide
+    Then the detail is as wide as the window
+
+  Scenario: with the left column closed, 600 pixels are the room
+    Given the new dashboard is open in a window 1280 pixels wide with the detail of "First" open
+    And the human presses the key for the left column
+    When the human resizes the window to 600 pixels wide
+    Then the list and the detail are side by side
+    When the human resizes the window to 599 pixels wide
+    Then the detail is as wide as the window
+
+  Scenario: the find key does not open a column that the detail would cover the list for
+    Given the new dashboard is open in a window 700 pixels wide with the detail of "First" open
+    And the human presses the key for the left column
+    And the list and the detail are side by side
+    When the human presses the key of the box over the blocks
+    Then the list and the detail are side by side
+
+  Scenario: a number key opens no view while the detail covers the list
+    Given the new dashboard is open in a window 500 pixels wide with the detail of "First" open
+    When the human presses the key "1"
+    And the human closes the detail with its button
+    Then the list shows the row of "First"
+
+  Scenario: the banner stays in sight with a detail of the whole width
+    Given the new dashboard is open in a window 500 pixels wide with the detail of "First" open
+    When the dashboard stops answering
+    Then a banner says from when the picture is
+    And the banner is in sight above the detail
+
+  Scenario: a box of a row goes when the detail covers the list
+    Given the new dashboard is open in a window 1280 pixels wide with the detail of "First" open
+    And the human presses the key for a note
+    When the human resizes the window to 500 pixels wide
+    Then no box is open
+
+  Scenario: a box that the detail opened stays in a narrow window
+    Given the new dashboard is open in a window 1280 pixels wide with the detail of "First" open
+    And the human presses the note button of the detail
+    When the human resizes the window to 500 pixels wide
+    Then the box of a note is open
+
+  Scenario: the emoji picker of a view goes with the column
+    Given a task "First" in new
+    And the new dashboard is open with the emoji picker of a view open
+    And the human opens the address of the detail of "First"
+    When the human resizes the window to 500 pixels wide
+    Then the emoji picker is not shown
 
   Scenario: the head of the detail shows the type of the task
     Given a task "First" of the type design

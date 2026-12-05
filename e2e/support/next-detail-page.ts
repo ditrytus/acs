@@ -36,6 +36,10 @@ export class NextDetailPage {
     await expect(this.detail.locator('.d-owner .mk.waiting')).toBeVisible();
   }
 
+  private get handle(): Locator {
+    return this.page.locator('.d-resize');
+  }
+
   private get head(): Locator {
     return this.detail.locator('.d-head');
   }
@@ -128,7 +132,7 @@ export class NextDetailPage {
   // dragEdge drags the edge of the detail across the window, from its place to
   // the place that to gives for it.
   private async dragEdge(to: (from: number) => number): Promise<void> {
-    const edge = (await this.page.locator('.d-resize').boundingBox())!;
+    const edge = (await this.handle.boundingBox())!;
     const [x, y] = [edge.x + edge.width / 2, edge.y + edge.height / 2];
     await this.page.mouse.move(x, y);
     await this.page.mouse.down();
@@ -279,13 +283,13 @@ export class NextDetailPage {
   }
 
   async expectHandleHidden(): Promise<void> {
-    await expect(this.page.locator('.d-resize')).toBeHidden();
+    await expect(this.handle).toBeHidden();
   }
 
   // expectBesideList checks that the list has at least its least width and ends
   // where the detail starts.
   async expectBesideList(): Promise<void> {
-    const list = this.page.locator('[data-region="list"]');
+    const list = this.list.list;
     await expect(list).toBeVisible();
     await expect(this.detail).toBeVisible();
     const [left, right] = [(await list.boundingBox())!, (await this.detail.boundingBox())!];
@@ -310,6 +314,20 @@ export class NextDetailPage {
 
   async expectTabsOnMoreLines(): Promise<void> {
     await expect.poll(async () => new Set(await this.tabs.evaluateAll((tabs) => tabs.map((tab) => tab.getBoundingClientRect().top))).size).toBeGreaterThan(1);
+  }
+
+  // expectBannerAbove checks that the banner of the page ends where the detail
+  // starts, and that nothing covers it.
+  async expectBannerAbove(): Promise<void> {
+    const banner = this.page.locator('#banner');
+    await expect(banner).toBeVisible();
+    await banner.click({ trial: true });
+    const [top, below] = [(await banner.boundingBox())!, (await this.detail.boundingBox())!];
+    expect(top.y + top.height).toBeLessThanOrEqual(below.y + 1);
+  }
+
+  async pressNote(): Promise<void> {
+    await this.detail.locator('.d-moves [data-act="note"]').click();
   }
 
   async expectCloseInView(): Promise<void> {

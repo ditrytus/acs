@@ -314,7 +314,7 @@ export class NextPage extends LivePage {
     expect(width).toBeGreaterThan(0);
   }
 
-  private get list(): Locator {
+  get list(): Locator {
     return this.page.locator('[data-region="list"]');
   }
 
@@ -326,7 +326,7 @@ export class NextPage extends LivePage {
     return this.page.locator('#count');
   }
 
-  private get column(): Locator {
+  get column(): Locator {
     return this.page.locator('[data-region="views"]');
   }
 
@@ -1592,7 +1592,11 @@ export class NextPage extends LivePage {
 
   async expectListHidden(): Promise<void> {
     await expect(this.list).toBeHidden();
-    await expect(this.page.locator('[data-region="views"]')).toBeHidden();
+    await expect(this.column).toBeHidden();
+  }
+
+  async expectNoPicker(): Promise<void> {
+    await expect(this.emojiPicker).toBeHidden();
   }
 
   async expectListShown(): Promise<void> {
