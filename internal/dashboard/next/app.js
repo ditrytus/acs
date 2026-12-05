@@ -17,6 +17,8 @@ import { createRoles } from "./roles.js";
 import { formatAge, rowView } from "./row.js";
 import { TaskSign, onSending } from "./sending.js";
 import { createViews } from "./views.js";
+import { createSearch } from "./search-box.js";
+import { search } from "./search.js";
 
 const html = htm.bind(h);
 
@@ -66,15 +68,15 @@ function Row({ task, now, lost, hidden, depth, highlightIds, waitsFor, waiting, 
   </li>`;
 }
 
-function GroupHeader({ value, label, count, needs, folded, fold }) {
+function GroupHeader({ value, label, count, needs, folded, unfoldable, fold }) {
   // A press of the pointer leaves no focus behind, so that Enter then opens the
   // selected row. A press of a key (detail 0) keeps it.
   const pressed = (event) => {
     if (event.detail) document.activeElement?.blur();
     fold(value);
   };
-  return html`<li class="grp" data-group=${value} onClick=${pressed}>
-    <button type="button" aria-expanded=${String(!folded)}><span class="caret" aria-hidden="true">${folded ? "▶" : "▼"}</span><span class="gl" title=${label}>${label}</span><span class="gc">${count}</span>${needs ? html`<span class="gn">${needs} ${needs === 1 ? "needs" : "need"} you</span>` : null}</button>
+  return html`<li class="grp" data-group=${value} onClick=${unfoldable ? null : pressed}>
+    <button type="button" aria-expanded=${String(!folded)} disabled=${Boolean(unfoldable)}><span class="caret" aria-hidden="true">${folded ? "▶" : "▼"}</span><span class="gl" title=${label}>${label}</span><span class="gc">${count}</span>${needs ? html`<span class="gn">${needs} ${needs === 1 ? "needs" : "need"} you</span>` : null}</button>
   </li>`;
 }
 
@@ -126,10 +128,20 @@ function Banner({ freshness }) {
   </div>`;
 }
 
+// What a search shows under the rows. It says when nothing matches, and how
+// many tasks match outside what the filters keep. Its buttons put the filters
+// aside and back.
+function SearchLines({ query, found, everywhere, searchEverywhere }) {
+  return html`${found.shown.size ? null : html`<p key="empty" class="empty">No task ${found.outside ? "in this view " : ""}matches “${query}”.</p>`}
+    ${found.outside ? html`<p key="outside" class="tail">${found.outside} more outside this view. <button type="button" onClick=${() => searchEverywhere(true)}>Search every task</button></p>` : null}
+    ${everywhere ? html`<p key="everywhere" class="tail">Searching every task, not only this view. <button type="button" onClick=${() => searchEverywhere(false)}>Only this view</button></p>` : null}`;
+}
+
 const live = document.getElementById("live-status");
 const projectBox = document.getElementById("project");
 const banner = document.getElementById("banner");
 const freshness = createFreshness(Date.now());
+const count = document.getElementById("count");
 const list = document.getElementById("list");
 const roles = createRoles({ element: document.getElementById("roles"), fetch: (path, options) => fetch(path, options) });
 // The list and the strip of its pill: the pointer on either holds the list.
@@ -146,7 +158,7 @@ const readMore = () => readRound();
 const detailRegion = document.querySelector('[data-region="detail"]');
 const detail = createDetail({ region: detailRegion, again: readMore });
 const controls = document.getElementById("arrange");
-installActions(list, () => shown, { open: detail.open, escape: detail.close, shown: detail.shown }, controls);
+const select = installActions(list, () => shown, { open: detail.open, escape: detail.close, shown: detail.shown }, controls);
 
 const highlight = createHighlight(list);
 
@@ -156,7 +168,6 @@ let ordered = false;
 const column = createColumn({
   column: document.getElementById("left"),
   button: document.getElementById("lefttog"),
-  count: document.getElementById("count"),
   taskTypes: roles.taskTypes,
   onChange: apply,
   // The text of a search box changes no row, so what the list holds stays held.
@@ -169,6 +180,7 @@ const column = createColumn({
     else draw();
   },
   again: readMore,
+  onFilter: () => searchBox.searchEverywhere(false),
 });
 
 const arrangement = createArrangement({
@@ -230,14 +242,33 @@ new ResizeObserver(() => {
   closeRowOverlays();
   views.closePicker();
 }).observe(detailRegion);
+const searchBox = createSearch({
+  field: document.getElementById("search"),
+  onChange: () => {
+    apply();
+    list.scrollTop = 0;
+  },
+  openFirst: () => {
+    const row = list.querySelector("[data-task]:not([hidden])");
+    if (!row) return;
+    select(row);
+    detail.open(row.dataset.task);
+  },
+});
 
 function draw(tasks = shown) {
   shown = tasks;
   if (loaded && !tasks.length) ordered = true;
   const now = Date.now();
+  const { query, everywhere } = searchBox;
   // The filters keep what they had when the answers stopped, so that no row
   // leaves the list while there is no answer.
-  const fresh = arrangement.show(tasks, column.show(tasks, freshness.asOf(now), views.block));
+  const view = column.show(tasks, freshness.asOf(now), views.block, everywhere);
+  const found = search(tasks, view.shown, query);
+  const listed = found ? { ...view, shown: found.shown } : view;
+  const text = `${listed.shown.size} ${listed.shown.size === 1 ? "task" : "tasks"}`;
+  if (count.textContent !== text) count.textContent = text;
+  const fresh = arrangement.show(tasks, listed, found);
   // Until the board is read there is no list to keep.
   const { items, words: held } = loaded ? hold.show(fresh, isHeld()) : { items: fresh, words: "" };
   const state = freshness.state();
@@ -249,7 +280,11 @@ function draw(tasks = shown) {
   render(html`<${Banner} freshness=${freshness} />`, banner);
   render(html`<${ProjectName} name=${roles.name()} emoji=${roles.emoji()} />`, projectBox);
   roles.show(now, lost);
-  render(html`<${TaskList} items=${items} now=${now} lost=${lost} fold=${arrangement.fold} />`, list);
+  render(
+    html`<${TaskList} items=${items} now=${now} lost=${lost} fold=${arrangement.fold} />
+      ${found && loaded ? html`<${SearchLines} query=${query.trim()} found=${found} everywhere=${everywhere} searchEverywhere=${searchBox.searchEverywhere} />` : null}`,
+    list,
+  );
   highlight();
   showPill(held);
   detail.show(tasks, now, loaded, lost);

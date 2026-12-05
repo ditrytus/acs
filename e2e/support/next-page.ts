@@ -2490,4 +2490,58 @@ export class NextPage extends LivePage {
     await expect.poll(async () => (await this.flashes()).length).toBeGreaterThan(0);
     await this.page.evaluate(() => document.getAnimations().forEach((a) => (a as CSSAnimation).animationName === 'flash' && a.pause()));
   }
+
+  private get searchField(): Locator {
+    return this.page.getByRole('searchbox', { name: 'Find a task' });
+  }
+
+  // expectSearchRoom checks that the field shows a phrase of some words.
+  async expectSearchRoom(): Promise<void> {
+    await expect.poll(async () => (await this.searchField.boundingBox())!.width).toBeGreaterThanOrEqual(150);
+  }
+
+  async search(text: string): Promise<void> {
+    await this.searchField.fill(text);
+  }
+
+  async pressButton(label: string): Promise<void> {
+    await this.page.getByRole('button', { name: label, exact: true }).click();
+  }
+
+  async searchEveryTask(): Promise<void> {
+    await this.pressButton('Search every task');
+  }
+
+  async expectFirstRow(taskId: string): Promise<void> {
+    await expect(this.list.locator('[data-task]:visible').first()).toHaveAttribute('data-task', taskId);
+  }
+
+  async expectOutside(count: number): Promise<void> {
+    await expect(this.list.locator('.tail')).toContainText(`${count} more outside this view.`);
+  }
+
+  async expectFiltersAside(): Promise<void> {
+    await expect(this.column).toContainText('put aside by the search');
+  }
+
+  async expectFiltersNotAside(): Promise<void> {
+    await expect(this.column).not.toContainText('put aside by the search');
+  }
+
+  async expectCursorInSearch(): Promise<void> {
+    await expect(this.searchField).toBeFocused();
+  }
+
+  async expectSearchText(text: string): Promise<void> {
+    await expect(this.searchField).toHaveValue(text);
+  }
+
+  async expectNoMatch(text: string): Promise<void> {
+    await expect(this.list.locator('.empty')).toHaveText(`No task matches “${text}”.`);
+    await expect(this.list.locator('[data-task]:visible')).toHaveCount(0);
+  }
+
+  async expectOneSelected(): Promise<void> {
+    await expect(this.list.locator('[data-task][data-selected]')).toHaveCount(1);
+  }
 }

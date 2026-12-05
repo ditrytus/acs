@@ -47,15 +47,19 @@ export function createArrangement({ controls, onChange }) {
 
   return {
     // show draws the controls and returns the items of the list, as listItems
-    // does. view is what columnView returns for tasks.
-    show(tasks, view) {
+    // does. view is what columnView returns for tasks. found is what search
+    // returns. With found, each group is open, a header does not fold its
+    // group, and the task found.first comes first.
+    show(tasks, view, found) {
       render(
         html`<${Choice} name="Group by" choices=${GROUPS} value=${state.group} choose=${(group) => set({ group })} />
           <${Choice} name="Order by" choices=${ORDERS} value=${state.order} choose=${(order) => set({ order })} />
           ${state.order === "dependencies" ? html`<${Switch} value=${state.relationsAs} choose=${(relationsAs) => set({ relationsAs })} />` : null}`,
         controls,
       );
-      return listItems(tasks, view, state);
+      if (!found) return listItems(tasks, view, state);
+      const items = listItems(tasks, view, { ...state, folded: [] }, found.first);
+      return items.map((item) => (item.task ? item : { ...item, unfoldable: true }));
     },
     state: () => ({ group: state.group, order: state.order }),
     set,

@@ -17,7 +17,7 @@
 
 ## The page
 
-The page has a header, a column on its left and a list of tasks. The column holds the [saved views](#the-saved-views) and, under them, the [filters](#the-filters). The header holds the button that hides the column, [the emoji and the name of the project](#the-project-in-the-header), [the roles of the project](#the-roles-in-the-header) and [the state of the board](#when-the-board-stops-answering). The top of the list has the name of the open view, the number of rows that it shows and the controls that [group and order](#the-groups-and-the-order) them. Each task of `GET /api/tasks` is a row of two lines with a fixed height. A long text is cut with an ellipsis.
+The page has a header, a column on its left and a list of tasks. The column holds the [saved views](#the-saved-views) and, under them, the [filters](#the-filters). The header holds the button that hides the column, [the emoji and the name of the project](#the-project-in-the-header), the [search](#the-search), [the roles of the project](#the-roles-in-the-header) and [the state of the board](#when-the-board-stops-answering). The top of the list has the name of the open view, the number of rows that it shows and the controls that [group and order](#the-groups-and-the-order) them. Each task of `GET /api/tasks` is a row of two lines with a fixed height. A long text is cut with an ellipsis.
 
 - Line 1: the task's emoji, ID, title and status, and the mark of one session with its agent.
 - Line 2: the first line of the last note that is not empty, without its markdown marks, the owner of the status (`you` for the human, whose status also has its own colour until the task is done), and the age of that session's last sign of life. While the session runs a tool, the tool's name and its time take the place of that age.
@@ -53,7 +53,7 @@ Hover an item to see the name of the session, its state and the age of its last 
 
 With more than four roles, the header shows the first four and `+N roles`. That item has the mark of the most urgent role that it hides: one that waits in its window, then one whose process is gone, then one with no sign, then one that works, then one that starts, then an idle one, then one with no session. A click opens a list of the hidden roles, with the same items. `Escape` or a click outside closes it.
 
-The header keeps its height. In a narrow window, the names of the roles are cut. In a very narrow window, the roles themselves are cut, and `+N roles` stays whole. While the board does not answer, each mark is `not known`. A change of a project session shows with no reload by you.
+The header keeps its height. In a narrow window, the names of the roles are cut. In a very narrow window, the roles themselves are cut, and `+N roles` stays whole. In a window of 480 pixels or less, the roles step aside while the cursor is in [the search](#the-search). While the board does not answer, each mark is `not known`. A change of a project session shows with no reload by you.
 
 ### When the board stops answering
 
@@ -241,11 +241,24 @@ While you read the list, no change on the board moves a row. The list is held wh
 - A new task and a new order wait.
 - A pill in a strip above the first row says what is held, such as `2 new · 1 left · new order`. **Show now** applies it at once, and an open box stays open. With nothing held there is no pill; the strip stays, so the pill covers no row and moves none. The pointer on the strip holds the list too.
 - The held changes also apply when the pointer leaves the list and no box holds it.
-- A change that you make to what the list shows applies at once: a filter, a fold, a view that you pick, `Group by`, the order or the way the relations show. What the list held applies with it.
+- A change that you make to what the list shows applies at once: a search, a filter, a fold, a view that you pick, `Group by`, the order or the way the relations show. What the list held applies with it.
 
 The menu of a row is not a box: with the pointer on the menu, the list is not held. The detail is never held.
 
 A cell whose content changes flashes once, in a held list and in a free one. The first drawing of the page flashes nothing, and neither does a new row or an age that only the clock changes.
+
+### The search
+
+The header has a search field. The key `/`, typed outside a field without Ctrl, Cmd or Alt, puts the cursor in it. As you type, the list keeps only the rows that match, inside what the filters keep. The count at the top of the list is the count of these rows.
+
+- A task matches when each word of the phrase is in its ID, its title or the value of a label. Capital and small letters are equal. The search does not read bodies or notes.
+- A number, or a whole ID, names one task: `336` and `ACS-336` both find `ACS-336`. When the list shows that task, it is the first row, and its group is the first group. In the order by dependencies, it is then above the tasks that it waits for.
+- When tasks that the filters leave out match too, a line says how many (`3 more outside this view.`) and has the button **Search every task**. The button shows every match. The filters are then aside, and the column says so. **Only this view**, a change of a filter, a view that you open, or an empty field puts them back.
+- When nothing matches, the list says so in one line.
+- While the field has text, every group is open and a header does not fold it. The folds come back with an empty field.
+- `Enter` in the field opens the detail of the first row. `Escape` empties the field and gives the keys back to the list. In the field, the keys of the list do nothing.
+
+The page does not keep the search after a reload.
 
 ## Bind and start
 
