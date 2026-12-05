@@ -1787,6 +1787,35 @@ export class NextPage extends LivePage {
     await this.page.route(new RegExp(`/api/tasks/[^/]+/${kind}$`), () => {});
   }
 
+  private focusHeld = 0;
+
+  // holdFocus keeps each request to show a window from the server for as long
+  // as the page is open.
+  async holdFocus(): Promise<void> {
+    await this.page.route('**/api/sessions/focus', () => {
+      this.focusHeld++;
+    });
+  }
+
+  private detailWindow(agent: string): Locator {
+    return this.page.locator(`.d-links [data-window="${agent}"]`);
+  }
+
+  async pressDetailWindow(agent: string): Promise<void> {
+    await this.detailWindow(agent).press('Enter');
+  }
+
+  async expectDetailWindowBusy(agent: string): Promise<void> {
+    const button = this.detailWindow(agent);
+    await expect(button).toHaveText('Opening…');
+    await expect(button).toHaveCSS('opacity', '1');
+    await expect(button).toHaveCSS('cursor', 'progress');
+    await expect(button).toBeFocused();
+    await this.page.keyboard.press('Enter');
+    await expect(button).toBeFocused();
+    expect(this.focusHeld).toBe(1);
+  }
+
   async preferLessMotion(): Promise<void> {
     await this.page.emulateMedia({ reducedMotion: 'reduce' });
   }
@@ -1802,10 +1831,17 @@ export class NextPage extends LivePage {
 
   async expectBoxReadOnly(): Promise<void> {
     await expect(this.box.locator('textarea')).toHaveJSProperty('readOnly', true);
+    await expect(this.box.locator('textarea')).toHaveCSS('opacity', '0.6');
   }
 
+  // expectElapsed checks that the line of the box matches words, and that the
+  // time at its end then grows.
   async expectElapsed(words: RegExp): Promise<void> {
-    await expect(this.box.locator('.hint')).toHaveText(words);
+    const hint = this.box.locator('.hint');
+    await expect(hint).toHaveText(words);
+    const seconds = async () => Number(/(\d+)s$/.exec((await hint.innerText()).trim())?.[1]);
+    const first = await seconds();
+    await expect.poll(seconds).toBeGreaterThan(first);
   }
 
   async expectBoxReady(text: string, label: string): Promise<void> {

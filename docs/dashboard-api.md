@@ -85,9 +85,12 @@ On the selected row, `m` opens the box of the first of the task's `moves`, in th
 
 While a request of the page has no answer, the button that sent it shows a spinner and the word for what it does: `Moving…`, `Adding…`, `Answering…`, `Acknowledging…`, `Rejecting…` or `Opening…`. With the "reduce motion" setting of the system, the spinner is a still mark. The item of a role in the header keeps its name, and the spinner takes the place of its mark.
 
-The text field of the box or of the card is dimmed, and you cannot change it. `Cancel` of a box is `Close`: it closes the box and does not stop the request. After two seconds, the line under the text field says how long the request has run, and counts. When the server runs a check or a script for the move ([`GET /api/tasks/{id}/running`](#get-apitasksidrunning)), the line names it, for example `a check runs (make test), 40s`.
+The button takes no second press, and it keeps the focus. The text field of the box or of the card is dimmed, and you cannot change it. While the request runs, `Cancel` of a box reads `Close`: it closes the box and does not stop the request. After two seconds, the line under the text field says how long the request has run, and counts. When the server runs a check or a script for the move ([`GET /api/tasks/{id}/running`](#get-apitasksidrunning)), the line names it, for example `a check runs (make test), 40s`.
 
-When the button of a request is not on the page (you closed its box, or you left the detail of its card), the row of the task and the head of its detail show a small spinner until the answer comes. A request that opens a link, a folder or a window shows it too. A refusal then shows for 6 seconds.
+The row of a task and the head of its detail show a small spinner until the answer comes in these cases:
+
+- You closed the box of the request, or you left the detail of its card. A refusal of such a request shows for 6 seconds, as a notice.
+- The request opens a link, a folder or a window of the task. The spinner shows also while the button of the request is in view, because the buttons of a row hide and the menu closes.
 
 ### The detail of a task
 

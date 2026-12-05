@@ -2,8 +2,8 @@ import { expect } from '@playwright/test';
 import { Given, When, Then, createTaskIn, developing, idOf } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
 import { checkOutcome } from './check.ts';
-import { chmod, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { writeFile } from 'node:fs/promises';
+import { releaseFile, slowScript, writeAcceptCheck } from '../support/accept-check.ts';
 
 // The fixture's send-back goes from review back to in-development, and the
 // server makes a note mandatory for every move backward, so there is nothing
@@ -462,34 +462,23 @@ Then('the row shows only its menu', async ({ world }) => {
   await world.next.expectOnlyMenu(world.current);
 });
 
-// The check of the move "accept" of a task in review. It ends when a step
-// writes the release file, and by itself too, so that a scenario leaves no
-// process for long.
-async function writeAcceptCheck(world: World, script: string): Promise<void> {
-  const check = join(world.project.dir, 'checks/pass.sh');
-  await writeFile(check, `#!/bin/sh\n${script}\n`);
-  await chmod(check, 0o755);
-}
-
-const releaseFile = (world: World) => join(world.project.dir, 'release');
-
 Given('a task {string} with a move whose check is slow', async ({ world }, title: string) => {
   await createTaskIn(world, title, 'review');
-  await writeAcceptCheck(world, `i=0; while [ ! -e '${releaseFile(world)}' ] && [ $i -lt 150 ]; do sleep 0.1; i=$((i+1)); done`);
+  await writeAcceptCheck(world.project.dir, slowScript(world.project.dir));
 });
 
 Given('a task {string} with a move that its check refuses after a moment', async ({ world }, title: string) => {
   await createTaskIn(world, title, 'review');
-  await writeAcceptCheck(world, 'sleep 1; echo the check says no; exit 1');
+  await writeAcceptCheck(world.project.dir, 'sleep 1; echo the check says no; exit 1');
 });
 
-Given('a task {string} with a question, and a server that answers slowly', async ({ world }, title: string) => {
+Given('a task {string} with a question, and a server whose answer does not come yet', async ({ world }, title: string) => {
   const id = await developing(world, title);
   await world.project.acsAs('developer', id, 'ask', id, 'Which colour?');
   await world.next.holdWrites('answer');
 });
 
-Given('a task {string} with an assumption, and a server that answers slowly', async ({ world }, title: string) => {
+Given('a task {string} with an assumption, and a server whose answer does not come yet', async ({ world }, title: string) => {
   const id = await developing(world, title);
   await world.project.acsAs('developer', id, 'assume', id, 'Blue will do.');
   await world.next.holdWrites('ack');
@@ -567,7 +556,7 @@ Then('the button of the card says that the rejection is in progress', async ({ w
 Then('the row of {string} shows that an action is in progress until the move ends', async ({ world }, title: string) => {
   const id = idOf(world, title);
   await world.next.expectRowSign(id);
-  await writeFile(releaseFile(world), '');
+  await writeFile(releaseFile(world.project.dir), '');
   await expect.poll(async () => (await world.project.show(id)).status).toBe('done');
   await world.next.expectNoRowSign(id);
 });
@@ -579,4 +568,19 @@ Then('the box shows the refusal, keeps the text, and can be sent again', async (
 
 Then('the sign on the button does not move', async ({ world }) => {
   await world.next.expectStillSign();
+});
+
+Given('a task {string} with a window that the server does not show yet', async ({ world }, title: string) => {
+  await createWaitingTask(world, title);
+  await world.next.serveFocusableSessions();
+  await world.next.holdFocus();
+});
+
+When('the human presses the window button of the detail with the keyboard', async ({ world }) => {
+  await openDetail(world);
+  await world.next.pressDetailWindow('developer');
+});
+
+Then('the window button says that it opens, keeps its look and the focus, and sends once', async ({ world }) => {
+  await world.next.expectDetailWindowBusy('developer');
 });

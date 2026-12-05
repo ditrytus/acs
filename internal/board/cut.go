@@ -17,9 +17,9 @@ type Command struct {
 
 // A Cut lets the caller of one move stop the checks and the scripts of that
 // move alone. It also tells which of them runs, and how long the checks waited
-// for their turn. By
-// contrast, [StopCommands] stops the commands of every move, and no command can
-// start after it. A nil *Cut stops nothing, and its methods do nothing.
+// for their turn. By contrast, [StopCommands] stops the commands of every move,
+// and no command can start after it. A nil *Cut stops nothing, and its methods
+// do nothing.
 type Cut struct {
 	once sync.Once
 	stop chan struct{}

@@ -282,7 +282,7 @@ Feature: the human acts on a task from its row in the new dashboard
     And after a moment the box says how long the move has run
 
   Scenario: an answer on a card shows that it is in progress
-    Given a task "First" with a question, and a server that answers slowly
+    Given a task "First" with a question, and a server whose answer does not come yet
     When the human sends an answer from the card
     Then the button of the card says that the answer is in progress
 
@@ -297,12 +297,12 @@ Feature: the human acts on a task from its row in the new dashboard
     Then the box shows the refusal, keeps the text, and can be sent again
 
   Scenario: an acknowledgement on a card shows that it is in progress
-    Given a task "First" with an assumption, and a server that answers slowly
+    Given a task "First" with an assumption, and a server whose answer does not come yet
     When the human acknowledges the assumption on its card
     Then the button of the card says that the acknowledgement is in progress
 
   Scenario: a rejection on a card shows that it is in progress
-    Given a task "First" with an assumption, and a server that answers slowly
+    Given a task "First" with an assumption, and a server whose answer does not come yet
     When the human objects to the assumption on its card
     Then the button of the card says that the rejection is in progress
 
@@ -311,3 +311,8 @@ Feature: the human acts on a task from its row in the new dashboard
     And the human asks the browser for less motion
     When the human sends that move from its box
     Then the sign on the button does not move
+
+  Scenario: a button that sends a request keeps its look and the focus
+    Given a task "First" with a window that the server does not show yet
+    When the human presses the window button of the detail with the keyboard
+    Then the window button says that it opens, keeps its look and the focus, and sends once

@@ -1,6 +1,5 @@
-// The requests of the page that have no answer yet, and the sign of one: the
-// button that sent it, and the mark of a task whose button is not on the page.
-// Every button that sends a request is drawn here.
+// The requests of the page that have no answer yet, and the signs of one: the
+// button that sends a request, and the mark of its task.
 
 import { h } from "preact";
 import htm from "htm";
@@ -24,8 +23,8 @@ export const onSending = (draw) => listeners.add(draw);
 export const sendingOf = (key) => requests.get(key);
 
 // unseen says whether a request of the task with the given id runs whose button
-// is not on the page.
-export const unseen = (id) => [...requests.values()].some((r) => r.task === id && !r.seen());
+// the page cannot count on to be in view: see seen of [during].
+const unseen = (id) => [...requests.values()].some((r) => r.task === id && !r.seen());
 
 // readRunning asks which check or script the server runs for the move of
 // request. With no answer, the request keeps what it had.
@@ -49,8 +48,10 @@ function tick() {
 
 // during runs send, the request of key, and returns what it returns. facts has
 // the id of its task, its action (a key of [WORDS]), the name of its move if it
-// has one, and seen, which says whether its button is on the page; by default
-// it is not.
+// has one, and seen, which says whether its button stays in view. By default it
+// does not, as for the buttons that open something: those of a row hide when
+// the pointer leaves, and the menu closes. The task then has its mark, also
+// while such a button is in view.
 export async function during(key, { task = "", action, move, seen = () => false }, send) {
   requests.set(key, { task, action, move, seen, since: Date.now() });
   ticker ||= setInterval(tick, TICK);
@@ -71,9 +72,10 @@ export async function during(key, { task = "", action, move, seen = () => false 
 export const Spin = () => html`<span class="spin" aria-hidden="true" />`;
 
 // SendButton is a button that sends a request. While busy, it shows the mark and
-// the word of action, and takes no press.
-export function SendButton({ busy, action, disabled, class: name = "", children, ...props }) {
-  return html`<button type="button" ...${props} class=${busy ? `${name} busy` : name} aria-busy=${busy ? "true" : null} disabled=${busy || disabled}>
+// the word of action, and takes no press. It is then not disabled, so that it
+// keeps the focus.
+export function SendButton({ busy, action, disabled, onClick, class: name = "", children, ...props }) {
+  return html`<button type="button" ...${props} class=${busy ? `${name} busy` : name} aria-busy=${busy ? "true" : null} aria-disabled=${busy ? "true" : null} disabled=${!busy && disabled} onClick=${busy ? undefined : onClick}>
     ${busy ? html`<${Spin} />${WORDS[action]}` : children}
   </button>`;
 }

@@ -1,9 +1,10 @@
-import { chmod, readFile, writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { expect } from '@playwright/test';
 import { developing, Given, When, Then } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
+import { releaseFile, slowScript, writeAcceptCheck } from '../support/accept-check.ts';
 import { exists, nextAcsVersion } from '../support/paths.ts';
 
 // The watcher polls every ten seconds and then waits for the file to settle.
@@ -64,11 +65,6 @@ const checkLimit = 25_000;
 
 const checkFile = (world: World, name: string) => join(world.project.dir, name);
 
-// The check of a slow move ends when a step releases it, and by itself too,
-// so that a failed scenario leaves no process.
-const slowCheck = (world: World) =>
-  `i=0; while [ ! -e '${checkFile(world, 'release')}' ] && [ $i -lt 900 ]; do sleep 0.1; i=$((i+1)); done`;
-
 async function taskInReview(world: World, title: string): Promise<string> {
   const id = await developing(world, title);
   await world.project.acs('move', id, 'review');
@@ -83,9 +79,7 @@ const waitsFor = (ids: string[]) =>
 // process, so that a step can wait for it and ask for its end.
 async function moveFromPage(world: World, script: string): Promise<void> {
   await taskInReview(world, 'checked');
-  const check = checkFile(world, 'checks/pass.sh');
-  await writeFile(check, `#!/bin/sh\necho $$ >'${checkFile(world, 'check.pid')}'\n${script}\n`);
-  await chmod(check, 0o755);
+  await writeAcceptCheck(world.project.dir, `echo $$ >'${checkFile(world, 'check.pid')}'\n${script}`);
   const url = await world.project.startOwnDashboard();
   world.noted.set('dashboard url', url);
   world.noted.set('dashboard version', await world.project.dashboardVersion(url));
@@ -100,7 +94,7 @@ const served = (world: World) => world.project.dashboardVersion(world.noted.get(
 
 Given('a dashboard whose page started a move with a slow check', async ({ world, $test }) => {
   $test.setTimeout(4 * restartTimeout);
-  await moveFromPage(world, slowCheck(world));
+  await moveFromPage(world, slowScript(world.project.dir));
 });
 
 Given('a dashboard whose page started a move with a check that does not end', async ({ world, $test }) => {
@@ -131,7 +125,7 @@ Then('the dashboard still runs the old version while the check runs', async ({ w
 });
 
 Then('when the check ends, the move is recorded and the dashboard restarts', async ({ world }) => {
-  await writeFile(checkFile(world, 'release'), '');
+  await writeFile(releaseFile(world.project.dir), '');
   await expect.poll(async () => (await world.project.show(world.current)).status).toBe('done');
   await expect.poll(() => served(world), { timeout: restartTimeout }).toBe(nextAcsVersion);
   await world.next.expectNoBox();
@@ -182,7 +176,7 @@ Then('the page says that the restart waits for the moves of both tasks', async (
 
 Given('a dashboard that waits to restart for eight moves', async ({ world, $test }) => {
   $test.setTimeout(4 * restartTimeout);
-  await moveFromPage(world, slowCheck(world));
+  await moveFromPage(world, slowScript(world.project.dir));
   for (let i = 2; i <= 8; i++) postMove(world, await taskInReview(world, `checked ${i}`));
   await world.project.replaceOwnBinary();
   await world.next.expectHeaderState(/^A new version is installed\./, restartTimeout);
