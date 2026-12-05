@@ -244,6 +244,15 @@ type HistoryEntry struct {
 // a is the caller's actor, for [Project.Options]; a nil a leaves Transitions
 // empty, the same as `acs show` does in text when it cannot detect an actor.
 func (p *Project) TaskView(s *State, t *Task, a *Actor) TaskView {
+	v := p.TaskViewWithoutHistory(s, t, a)
+	v.History = historyViews(t.Events)
+	return v
+}
+
+// TaskViewWithoutHistory is [Project.TaskView] with History empty, for a
+// reader that does not show it: the history describes every event of the
+// task.
+func (p *Project) TaskViewWithoutHistory(s *State, t *Task, a *Actor) TaskView {
 	st := p.Status(t)
 	v := TaskView{
 		ID:             t.ID,
@@ -272,7 +281,6 @@ func (p *Project) TaskView(s *State, t *Task, a *Actor) TaskView {
 		Emoji:          TaskEmoji(t.ID, t.Labels),
 		Sessions:       p.SessionViews(t),
 		Body:           t.Body,
-		History:        historyViews(t.Events),
 	}
 	if base, ok := s.Tasks[t.StackedOn]; ok {
 		v.StackedOnBranch, v.StackedOnStatus = base.Branch, base.Status

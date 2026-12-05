@@ -441,7 +441,11 @@ func runList(dir string, args []string) error {
 		if _, ok := staleLines[id]; *onlyStale && !ok {
 			continue
 		}
-		v := p.TaskView(s, s.Tasks[id], actor)
+		view := p.TaskViewWithoutHistory
+		if *full {
+			view = p.TaskView
+		}
+		v := view(s, s.Tasks[id], actor)
 		ok, err := board.MatchesAllWhere(filters, v)
 		if err != nil {
 			return err
@@ -450,7 +454,7 @@ func runList(dir string, args []string) error {
 			continue
 		}
 		if !*full {
-			v.Body, v.History = "", nil
+			v.Body = ""
 		}
 		views = append(views, v)
 	}
