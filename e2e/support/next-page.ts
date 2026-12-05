@@ -587,6 +587,12 @@ export class NextPage extends LivePage {
     await recordRedrawnButAges(this.page.locator('body'));
   }
 
+  // recordRedrawsFromNow drops what was recorded since the page opened, such as
+  // what a text typed into a box drew.
+  async recordRedrawsFromNow(): Promise<void> {
+    await recordRedrawnButAges(this.page.locator('body'));
+  }
+
   async noteAge(taskId: string): Promise<void> {
     this.ageAtNote = await this.age(taskId).innerText();
     expect(this.ageAtNote).toMatch(/^\d+s$/);

@@ -91,6 +91,14 @@ Feature: the new dashboard page, beside the old one
     Then the age on the row of "First" is a minute older
     And nothing else on the page was redrawn
 
+  Scenario: the clock rewrites only the ages while a block's box holds a text
+    Given a task "First" whose developer session gave a sign of life just now
+    And the new dashboard is open
+    And the human typed "review" in the box of the Status block
+    When a minute passes with no event
+    Then the age on the row of "First" is a minute older
+    And nothing else on the page was redrawn
+
   Scenario: the page follows the dark theme
     Given a task "First" in new
     When the human opens the new dashboard in a browser set to dark
