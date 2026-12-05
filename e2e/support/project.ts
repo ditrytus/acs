@@ -54,6 +54,8 @@ export interface TaskOptions {
   blockedBy?: string[];
   after?: string[];
   stackedOn?: string;
+  /** The fixture's time of the events, an RFC 3339 time. */
+  at?: string;
 }
 
 // A FakeCmux is the state and the call log of the fake cmux that a scenario
@@ -548,8 +550,8 @@ export class Project {
 
   // recordTurnStop sends the hook of the end of a turn of the session of
   // agent on a task.
-  recordTurnStop(agent: string, task: string, extra: object = {}): Promise<unknown> {
-    return this.recordHook('stop', 'Stop', agent, task, 0, extra);
+  recordTurnStop(agent: string, task: string, extra: object = {}, exported: Record<string, string> = {}): Promise<unknown> {
+    return this.recordHook('stop', 'Stop', agent, task, 0, extra, exported);
   }
 
   // recordTurnFailure sends the hook of a turn of the session of agent on a
@@ -882,20 +884,21 @@ export class Project {
     if (options.blockedBy?.length) args.push('--blocked-by', options.blockedBy.join(','));
     if (options.after?.length) args.push('--after', options.after.join(','));
     if (options.stackedOn) args.push('--stacked-on', options.stackedOn);
-    const { stdout } = await this.acs(...args);
+    const { stdout } = options.at ? await this.acsAt(options.at, ...args) : await this.acs(...args);
     return stdout.split(/\s+/)[0];
   }
 
   // moveToStatus moves a task of the delivery workflow along the shortest
   // path of moves from draft to the status. With force, the moves skip the
   // validators, so that a task can leave draft while its blockers are open.
-  async moveToStatus(id: string, status: string, options: { force?: boolean } = {}): Promise<void> {
+  async moveToStatus(id: string, status: string, options: { force?: boolean; at?: string } = {}): Promise<void> {
     const steps = pathTo[status];
     if (!steps) throw new Error(`no path to status ${status}`);
     let current = (await this.show(id)).status;
     for (const to of steps) {
       if (to === current) continue;
-      await this.acs('move', id, to, ...(options.force ? ['--force'] : []));
+      const args = ['move', id, to, ...(options.force ? ['--force'] : [])];
+      await (options.at ? this.acsAt(options.at, ...args) : this.acs(...args));
       current = to;
     }
   }
