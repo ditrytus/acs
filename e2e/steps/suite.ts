@@ -11,6 +11,7 @@ import { Given, When, Then } from '../support/fixtures.ts';
 import { e2eDir, repoRoot } from '../support/paths.ts';
 import { outcomeOf } from '../support/project.ts';
 import { writeRecorder } from '../support/scripts.ts';
+import { startTask } from './cmux.ts';
 
 const execFileAsync = promisify(execFile);
 
@@ -219,4 +220,36 @@ When('the suite starts', async ({ world }) => {
 
 Then('it uses as many workers as the machine has cores', async ({ world }) => {
   expect(world.noted.get('suite workers')).toBe(String(cpus().length));
+});
+
+Given('a project of the suite with the fake cmux', async ({ world }) => {
+  await world.project.useFakeCmux();
+});
+
+When('acs starts a session in the project', async ({ world }) => {
+  await world.project.recordNodeStarts();
+  await startTask(world, 'One');
+});
+
+When('two sessions start at the same time', async ({ world }) => {
+  const ids: string[] = [];
+  for (const title of ['One', 'Two']) ids.push(await world.project.createTask(title, { type: 'session' }));
+  await Promise.all(ids.map((id) => world.project.acsAs('coordinator', id, 'move', id, 'in-development')));
+  world.noted.set('started tasks', ids.join(' '));
+});
+
+Then('the fake cmux recorded the calls', async ({ world }) => {
+  const commands = (await world.project.cmuxCalls()).map(([command]) => command);
+  expect(commands).toContain('new-workspace');
+});
+
+Then('no call to cmux started a node process', async ({ world }) => {
+  expect(await world.project.nodeStarts()).toEqual([]);
+});
+
+Then('the fake cmux holds both workspaces', async ({ world }) => {
+  const { workspaces } = await world.project.fakeCmux();
+  for (const id of world.noted.get('started tasks')!.split(' ')) {
+    expect(workspaces.filter((w) => w.title.split(' ').includes(id)), `workspaces of ${id}`).toHaveLength(1);
+  }
 });

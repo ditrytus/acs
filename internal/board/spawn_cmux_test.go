@@ -200,12 +200,8 @@ func TestFakeCmuxKeepsItsStateWholeUnderOverlappingCalls(t *testing.T) {
 			return
 		}
 	}
-	state, err := os.ReadFile(f.state)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !json.Valid(state) {
-		t.Errorf("the state file is not JSON:\n%s", state)
+	if got := len(f.workspaces(t)); got != 100 {
+		t.Errorf("the fake holds %d workspaces, want the 100 that the calls made", got)
 	}
 }
 

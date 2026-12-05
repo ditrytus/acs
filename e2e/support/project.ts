@@ -165,6 +165,7 @@ export class Project {
   private output = '';
   private cmux?: { bin: string; state: string; log: string };
   private otelEnv: Record<string, string | undefined> = {};
+  private nodeRecorder?: { script: string; log: string };
   private receiver?: { process: ChildProcess; url: string; out: string };
 
   private constructor(readonly dir: string) {}
@@ -194,6 +195,7 @@ export class Project {
     for (const name of Object.keys(env)) if (name.startsWith('OTEL_')) delete env[name];
     for (const [name, value] of Object.entries(this.otelEnv)) if (value !== undefined) env[name] = value;
     env.PATH = fixturePath(this.suitePath);
+    if (this.nodeRecorder) env.NODE_OPTIONS = `--require=${this.nodeRecorder.script}`;
     if (this.cmux) {
       env.ACS_BACKEND = 'cmux';
       env.PATH = `${this.cmux.bin}:${env.PATH}`;
@@ -454,6 +456,24 @@ export class Project {
     expect(command).toContain(last);
     // exec leaves the dashboard as the one process, which dispose can end.
     return this.spawnDashboard(['/bin/sh', '-c', command.replace(last, ' && exec sh ')], this.tabEnv());
+  }
+
+  // recordNodeStarts makes each node process that a later command of this
+  // project starts, directly or not, write its arguments to a file.
+  async recordNodeStarts(): Promise<void> {
+    const script = join(this.dir, '.node-starts.cjs');
+    const log = join(this.dir, '.node-starts.log');
+    const append = `require('node:fs').appendFileSync(${JSON.stringify(log)}, JSON.stringify(process.argv) + '\\n');\n`;
+    await writeFile(script, append);
+    await writeFile(log, '');
+    this.nodeRecorder = { script, log };
+  }
+
+  // nodeStarts are the arguments of each node process recorded since
+  // recordNodeStarts, one line for each.
+  async nodeStarts(): Promise<string[]> {
+    const text = await readFile(this.nodeRecorder!.log, 'utf8');
+    return text.split('\n').filter(Boolean);
   }
 
   // fakeCmux is what the fake cmux holds now.
