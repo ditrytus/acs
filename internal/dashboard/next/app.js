@@ -148,6 +148,8 @@ const column = createColumn({
   count: document.getElementById("count"),
   taskTypes: roles.taskTypes,
   onChange: apply,
+  // The text of a search box changes no row, so what the list holds stays held.
+  onText: () => draw(),
   // The list that was drawn without the order of the statuses is not kept.
   onRead: () => {
     const first = !ordered;

@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
+	"github.com/ditrytus/acs/internal/harness"
 	"github.com/ditrytus/acs/internal/profile"
 )
 
@@ -19,11 +21,12 @@ const (
 	staleNone  = "none"
 )
 
-// A StaleView is one task that has gone silent: it is in a status that an
-// agent type owns, its last event is older than that type's stale_after,
-// and its session for that type is idle, ended, gone or absent. Staleness
-// is an observation, derived from the log and the clock; the log records
-// nothing about it.
+// A StaleView is one task with no event for too long: it is in a status
+// that an agent type owns, its last event is older than that type's
+// stale_after, and its session for that type is idle, ended, gone or absent.
+// The task has gone silent, unless [StaleView.HasBackground]. Staleness is an
+// observation, derived from the log and the clock; the log records nothing
+// about it.
 type StaleView struct {
 	Task   string `json:"task" yaml:"task"`
 	Status string `json:"status" yaml:"status"`
@@ -43,9 +46,20 @@ type StaleView struct {
 	// zero for "none".
 	Session      string    `json:"session" yaml:"session"`
 	SessionSince time.Time `json:"session_since,omitempty" yaml:"session_since,omitempty"`
+
+	// Background is the work that the last stop of an idle session left
+	// running or scheduled.
+	Background []harness.BackgroundWork `json:"background,omitempty" yaml:"background,omitempty"`
 }
 
-// String is the line that `acs wait` and `acs list --stale` print for v.
+// HasBackground reports whether the session of v has background work or a
+// scheduled prompt. Such a task is not silent: [Project.Stale] leaves it out,
+// and [Project.Background] lists it.
+func (v StaleView) HasBackground() bool { return len(v.Background) > 0 }
+
+// String is the line that `acs wait` and `acs list --stale` print for v. It
+// starts with "stale:" for a silent task, and with "background:" and what
+// runs for a task with [StaleView.HasBackground].
 func (v StaleView) String() string {
 	var session string
 	switch v.Session {
@@ -54,7 +68,33 @@ func (v StaleView) String() string {
 	default:
 		session = fmt.Sprintf("%s %s since %s", v.Owner, v.Session, v.SessionSince.UTC().Format("15:04Z"))
 	}
+	if v.HasBackground() {
+		return fmt.Sprintf("background: %s in %s, no event for %s, %s, %s", v.Task, v.Status, formatSilent(v.Silent), session, describeWork(v.Background))
+	}
 	return fmt.Sprintf("stale: %s in %s, silent %s, %s", v.Task, v.Status, formatSilent(v.Silent), session)
+}
+
+// describeWork says in words what each piece of work is, with its text.
+func describeWork(work []harness.BackgroundWork) string {
+	parts := make([]string, len(work))
+	for i, w := range work {
+		switch w.Kind {
+		case harness.WorkCommand:
+			parts[i] = "a background command runs"
+		case harness.WorkMonitor:
+			parts[i] = "a monitor runs"
+		case harness.WorkSubagent:
+			parts[i] = "a background subagent runs"
+		case harness.WorkScheduled:
+			parts[i] = "a prompt is scheduled"
+		default:
+			parts[i] = "background work runs"
+		}
+		if w.Text != "" {
+			parts[i] += fmt.Sprintf(" (%q)", w.Text)
+		}
+	}
+	return strings.Join(parts, ", ")
 }
 
 // formatSilent writes d in whole minutes, as "25m" or "1h5m".
@@ -69,9 +109,9 @@ func formatSilent(d time.Duration) string {
 	return fmt.Sprintf("%dh%dm", m/60, m%60)
 }
 
-// Stale returns the tasks of s that are stale at time now, in board order,
-// and the earliest moment after now at which a task that is not stale yet
-// can turn stale on the clock alone (zero if there is none).
+// Stale returns the silent tasks of s at time now, in board order, and the
+// earliest moment after now at which a task that is not stale yet can turn
+// stale on the clock alone (zero if there is none).
 //
 // A task is stale when the agent type that owns its status is a task-scope
 // type, its last event is older than the type's stale_after
@@ -84,10 +124,14 @@ func formatSilent(d time.Duration) string {
 // event ([Project.RecordToolUse]) is activity: the session is at work, and
 // the task is not stale. So is a tool that started after a stop and still runs
 // ([Project.RecordToolStart]).
+//
+// A task whose idle session left background work or a scheduled prompt at
+// its last stop is not stale: see [Project.Background]. Work that is not
+// known, or that is from before a later turn, does not count.
 func (p *Project) Stale(s *State, now time.Time) (stale []StaleView, next time.Time) {
 	for _, id := range s.Order {
 		v, due, ok := p.staleOf(s.Tasks[id], now)
-		if ok {
+		if ok && !v.HasBackground() {
 			stale = append(stale, v)
 		} else if !due.IsZero() && (next.IsZero() || due.Before(next)) {
 			next = due
@@ -96,16 +140,30 @@ func (p *Project) Stale(s *State, now time.Time) (stale []StaleView, next time.T
 	return stale, next
 }
 
+// Background returns the tasks of s that would be stale at time now, but
+// whose idle session has background work or a scheduled prompt, in board
+// order.
+func (p *Project) Background(s *State, now time.Time) []StaleView {
+	var out []StaleView
+	for _, id := range s.Order {
+		if v, _, ok := p.staleOf(s.Tasks[id], now); ok && v.HasBackground() {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
 // staleView returns the [StaleView] of t at time now. ok is false when t is
 // not stale.
 func (p *Project) staleView(t *Task, now time.Time) (StaleView, bool) {
 	v, _, ok := p.staleOf(t, now)
-	return v, ok
+	return v, ok && !v.HasBackground()
 }
 
-// staleOf is the rule of [Project.Stale] for one task. When t is not stale
-// only because its silence is not long enough yet, due is the moment it can
-// turn stale on the clock alone; otherwise due is zero.
+// staleOf is the rule of [Project.Stale] and [Project.Background] for one
+// task. When t is not stale only because its silence is not long enough yet,
+// due is the moment it can turn stale on the clock alone; otherwise due is
+// zero.
 func (p *Project) staleOf(t *Task, now time.Time) (v StaleView, due time.Time, ok bool) {
 	if len(t.Events) == 0 {
 		return StaleView{}, time.Time{}, false
@@ -120,20 +178,21 @@ func (p *Project) staleOf(t *Task, now time.Time) (v StaleView, due time.Time, o
 	if now.Before(due) {
 		return StaleView{}, due, false
 	}
-	state, since, idle := p.staleSession(t, st.Owner)
+	state, since, work, idle := p.staleSession(t, st.Owner)
 	if !idle {
 		return StaleView{}, time.Time{}, false
 	}
 	return StaleView{
 		Task: t.ID, Status: t.Status, Owner: st.Owner,
 		Silent: now.Sub(last.Time), Since: last.Time, Seq: last.Seq(),
-		Session: state, SessionSince: since,
+		Session: state, SessionSince: since, Background: work,
 	}, time.Time{}, true
 }
 
 // staleSession returns the state that [StaleView.Session] reports for owner's
-// last session on t. ok is false when that session is at work.
-func (p *Project) staleSession(t *Task, owner string) (state string, since time.Time, ok bool) {
+// last session on t, and the work of [StaleView.Background]. ok is false
+// when that session is at work.
+func (p *Project) staleSession(t *Task, owner string) (state string, since time.Time, work []harness.BackgroundWork, ok bool) {
 	var hook *hookSession
 	for _, hs := range t.hooks.sessions() {
 		if hs.agent == owner {
@@ -142,19 +201,22 @@ func (p *Project) staleSession(t *Task, owner string) (state string, since time.
 	}
 	switch {
 	case hook == nil:
-		return staleNone, time.Time{}, true
+		return staleNone, time.Time{}, nil, true
 	case p.heartbeat(hook.id).LastActivity.After(hook.stateSince):
-		return "", time.Time{}, false
+		return "", time.Time{}, nil, false
 	case hook.state == "ended" && hook.message == reasonGone, p.harnessGone(hook):
-		return staleGone, hook.stateSince, true
+		return staleGone, hook.stateSince, nil, true
 	case hook.state == "ended":
-		return staleEnded, hook.stateSince, true
+		return staleEnded, hook.stateSince, nil, true
 	case hook.state == "stopped" && len(p.heartbeat(hook.id).callsAfter(hook.stateSince)) > 0:
-		return "", time.Time{}, false
+		return "", time.Time{}, nil, false
 	case hook.state == "stopped":
-		return staleIdle, hook.stateSince, true
+		if hook.background.Known && !hook.background.BeforeTurn {
+			work = hook.background.Work
+		}
+		return staleIdle, hook.stateSince, work, true
 	}
-	return "", time.Time{}, false
+	return "", time.Time{}, nil, false
 }
 
 // StaleDir is the directory, relative to [PromptDir], where the engine

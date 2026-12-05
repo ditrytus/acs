@@ -276,6 +276,91 @@ export class NextPage extends LivePage {
     await this.block(block).getByRole('button', { name: 'all', exact: true }).click();
   }
 
+  private findBox(block: string): Locator {
+    return this.block(block).getByRole('textbox', { name: `Find an option of ${block}` });
+  }
+
+  async expectFindBox(block: string, present: boolean): Promise<void> {
+    await expect(this.block(block).getByRole('checkbox').first()).toBeVisible();
+    if (present) await expect(this.findBox(block)).toBeVisible();
+    else await expect(this.block(block).getByRole('textbox')).toHaveCount(0);
+  }
+
+  async focusFind(block: string): Promise<void> {
+    await this.findBox(block).focus();
+    await expect(this.findBox(block)).toBeFocused();
+  }
+
+  async typeInFind(block: string, text: string): Promise<void> {
+    await this.findBox(block).pressSequentially(text);
+    await expect(this.findBox(block)).toHaveValue(text);
+  }
+
+  // endCompositionWithEscape sends the Escape that a browser sends while it
+  // composes input, which Playwright cannot type.
+  async endCompositionWithEscape(block: string): Promise<void> {
+    await this.findBox(block).dispatchEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true });
+  }
+
+  async expectFindText(block: string, text: string): Promise<void> {
+    await expect(this.findBox(block)).toHaveValue(text);
+  }
+
+  async expectNoteBoxOpen(): Promise<void> {
+    await expect(this.box).toHaveCount(1);
+  }
+
+  async clearFind(block: string): Promise<void> {
+    await this.block(block).getByRole('button', { name: 'Clear the text' }).click();
+  }
+
+  async expectFindEmpty(block: string): Promise<void> {
+    await expect(this.findBox(block)).toHaveValue('');
+    await expect(this.block(block).locator('mark')).toHaveCount(0);
+  }
+
+  async expectFindFocused(block: string): Promise<void> {
+    await expect(this.findBox(block)).toBeFocused();
+  }
+
+  // expectNarrowed checks that the block lists these values and no other, each
+  // with text marked.
+  async expectNarrowed(block: string, values: string[], text: string): Promise<void> {
+    await this.expectValues(block, values);
+    await expect(this.block(block).locator('[data-value] mark')).toHaveText(values.map(() => text));
+  }
+
+  // expectAlsoTicked checks the values under the rule "also ticked", which the
+  // block has only when there are some.
+  async expectAlsoTicked(block: string, values: string[]): Promise<void> {
+    const rule = this.block(block).getByText('also ticked', { exact: true });
+    await expect(rule).toHaveCount(values.length ? 1 : 0);
+    const under = this.block(block).locator('.fkept ~ [data-value]');
+    await expect(under).toHaveCount(values.length);
+    for (const [at, value] of values.entries()) await expect(under.nth(at)).toHaveAttribute('data-value', value);
+  }
+
+  async expectNoOption(block: string, text: string): Promise<void> {
+    await expect(this.block(block).getByText(`no option has “${text}”`, { exact: true })).toBeVisible();
+    await expect(this.block(block).locator('[data-value]')).toHaveCount(0);
+  }
+
+  // expectNoOptionEllipsis checks that the line is wider than its box and that
+  // the browser can draw the ellipsis, which it does not for the text of a
+  // flex box.
+  async expectNoOptionEllipsis(block: string): Promise<void> {
+    const line = this.block(block).getByText(/^no option has/);
+    await expect(line).toHaveCSS('text-overflow', 'ellipsis');
+    await expect(line).toHaveCSS('display', 'block');
+    expect(await line.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeGreaterThan(0);
+  }
+
+  async foldAndOpen(block: string): Promise<void> {
+    await this.block(block).locator('button.fname').click();
+    await expect(this.block(block).getByRole('checkbox')).toHaveCount(0);
+    await this.openBlock(block);
+  }
+
   async expectCount(block: string, value: string, count: number): Promise<void> {
     await expect(this.value(block, value).locator('.n')).toHaveText(String(count));
   }
@@ -1140,8 +1225,22 @@ export class NextPage extends LivePage {
     await expect(this.notice).toHaveText(text);
   }
 
+  private get focusedFind(): Locator {
+    return this.page.locator('.find input:focus');
+  }
+
+  // The box that takes text: of a move or a note, or the search box of a
+  // block that has the focus.
+  private get textBox(): Locator {
+    return this.box.locator('textarea').or(this.focusedFind);
+  }
+
+  // typeInBox types in the box of a move or a note, or in a search box. A
+  // search box gets real key events one by one, so that a scenario sees a key
+  // of the page act if the box lets one through.
   async typeInBox(text: string): Promise<void> {
-    await this.box.locator('textarea').fill(text);
+    if (await this.focusedFind.count()) await this.page.keyboard.type(text);
+    else await this.textBox.fill(text);
   }
 
   async sendBox(): Promise<void> {
@@ -1226,7 +1325,7 @@ export class NextPage extends LivePage {
   }
 
   async expectBoxText(text: string): Promise<void> {
-    await expect(this.box.locator('textarea')).toHaveValue(text);
+    await expect(this.textBox).toHaveValue(text);
   }
 
   async expectRefusal(refusal: string): Promise<void> {

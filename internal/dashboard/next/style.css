@@ -227,9 +227,10 @@ ul { list-style: none; margin: 0; padding: 0; }
 .s-sess .l1 { color: var(--ink2); font-size: 12px; }
 /* The words before and after an age keep their spaces beside it. */
 .sessline { gap: 0; white-space: pre; }
-/* A long name of a tool gives way, never its time. */
+/* A long name of a tool gives way, never its time: the time takes the width of
+   its text, which some fonts draw wider than the 2.2em of .age. */
 .sessline .tool { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.sessline .tool ~ .age { flex: none; text-align: left; }
+.sessline .tool ~ .age { flex: none; text-align: left; width: auto; min-width: 2.2em; }
 
 .pill { display: inline-block; border-radius: 10px; padding: 0 8px; font-size: 11.5px; height: 18px; line-height: 18px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .pill.active { background: var(--active-bg); color: var(--active); }
@@ -269,3 +270,19 @@ ul { list-style: none; margin: 0; padding: 0; }
   .row { grid-template-columns: 88px minmax(0, 1fr); }
   .row .s-status { display: none; }
 }
+
+/* The search box of a long block of the filter column. */
+.find { display: flex; align-items: center; gap: 4px; height: 22px; margin: 1px 12px 3px 14px; padding: 0 5px; border: 1px solid var(--line); border-radius: 5px; color: var(--muted); }
+.find:hover { border-color: var(--line2); }
+.find:focus-within { border-color: var(--active); background: var(--surface); }
+.find.has { border-color: var(--line2); background: var(--surface); }
+.find .glass { font-size: 13px; line-height: 1; flex: none; }
+.find input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; padding: 0; font: inherit; font-size: 12px; color: var(--ink); }
+.find input::placeholder { color: var(--muted); opacity: .8; }
+.find .clear { border: 0; background: none; padding: 0 2px; color: var(--muted); font-size: 14px; line-height: 1; border-radius: 3px; }
+.find .clear:hover { color: var(--ink); background: var(--sunken); }
+.fv mark { background: color-mix(in srgb, var(--flash) 70%, transparent); color: inherit; border-radius: 2px; }
+.fnone, .fkept { margin: 0 12px 0 14px; font-size: 11.5px; color: var(--muted); }
+.fnone { display: block; line-height: 24px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fkept { display: flex; align-items: center; gap: 6px; min-height: 20px; margin-top: 2px; font-size: 10.5px; letter-spacing: .04em; text-transform: uppercase; }
+.fkept::after { content: ""; flex: 1; border-top: 1px solid var(--line); }

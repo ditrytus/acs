@@ -324,6 +324,14 @@ export class NextDetailPage {
     await this.expectTable(this.detail.locator('.d-rest'), header, rows);
   }
 
+  async expectBodyRow(cells: string[]): Promise<void> {
+    await expect(this.detail.locator('.d-rest table tbody tr td')).toHaveText(cells);
+  }
+
+  async expectBodyCode(code: string): Promise<void> {
+    await expect(this.detail.locator('.d-rest table tbody td code')).toHaveText(code);
+  }
+
   async expectNoteTable(header: string[], rows: number): Promise<void> {
     await this.expectTable(this.detail.locator('.note .n-text'), header, rows);
   }
