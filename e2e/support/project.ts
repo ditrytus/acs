@@ -231,7 +231,12 @@ export class Project {
 
   /** Starts a command that stays open; `dispose` ends it if it still runs. */
   startAs(agent: string, task: string, ...args: string[]): Promise<CliResult> {
-    const running = execFileAsync(acsBinary, ['-C', this.dir, ...args], { env: this.env({ agent, task }) });
+    return this.startAsWithEnv({}, agent, task, ...args);
+  }
+
+  // startAsWithEnv is startAs with the given variables set.
+  startAsWithEnv(exported: Record<string, string>, agent: string, task: string, ...args: string[]): Promise<CliResult> {
+    const running = execFileAsync(acsBinary, ['-C', this.dir, ...args], { env: { ...this.env({ agent, task }), ...exported } });
     this.processes.push(running.child);
     return running;
   }
@@ -1014,6 +1019,29 @@ export class Project {
   // prints them.
   async summaries(id: string): Promise<string[]> {
     return ((await this.show(id)).history ?? []).map((entry) => entry.summary);
+  }
+
+  // lengthenLog adds count notes on the task id to the log, as one write to
+  // the file, so that a long log does not cost a process for each event.
+  async lengthenLog(id: string, count: number): Promise<void> {
+    await this.acs('note', id, 'a note of a long log');
+    const lines = (await readFile(this.logPath, 'utf8')).trimEnd().split('\n');
+    const note = JSON.parse(lines.at(-1)!) as EventRecord & { id: string };
+    const added = Array.from({ length: count }, (_, index) =>
+      JSON.stringify({ ...note, id: randomUUID(), sequence: String(Number(note.sequence) + index + 1).padStart(10, '0') }));
+    await appendFile(this.logPath, `${added.join('\n')}\n`);
+  }
+
+  // replaceLogWithLonger puts a different file in the place of the log: the
+  // log with the events that a command of agent adds in a copy of the project.
+  async replaceLogWithLonger(agent: string, ...args: string[]): Promise<void> {
+    const copy = await mkdtemp(join(tmpdir(), 'acs-e2e-copy-'));
+    await cp(this.dir, copy, { recursive: true });
+    await execFileAsync(acsBinary, ['-C', copy, ...args], { env: this.env({ agent, task: '' }) });
+    const next = join(this.dir, 'BOARD.log.next');
+    await copyFile(join(copy, 'BOARD.log'), next);
+    await rename(next, this.logPath);
+    await rm(copy, { recursive: true, force: true });
   }
 
   // lastSequence is the sequence number of the last event in the board's log.
