@@ -84,8 +84,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #banner:empty { display: none; }
 #banner { padding: 7px 14px; border-bottom: 1px solid var(--line); background: var(--needs-bg); color: var(--needs); font-size: 12.5px; }
 /* The search takes only the room that the other items leave, down to the box of
-   its key. That box and its gap take what the header saves with its narrow gaps,
-   so the name, the roles and the state of the board give way as with no search. */
+   its key. The gaps of the header are narrow (8px), and the room that this saves
+   holds that box, so the name, the roles and the state of the board give way as
+   they do with no search. */
 #searchbox { flex: 1 1 0; min-width: 22px; max-width: 460px; display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 8px; background: var(--sunken); border: 1px solid transparent; border-radius: 8px; cursor: text; }
 #searchbox:focus-within { border-color: var(--active); background: var(--surface); }
 #search { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--ink); font: inherit; }

@@ -251,7 +251,7 @@ A cell whose content changes flashes once, in a held list and in a free one. The
 
 The header has a search field. The key `/`, typed outside a field without Ctrl, Cmd or Alt, puts the cursor in it. As you type, the list keeps only the rows that match, inside what the filters keep. The count at the top of the list is the count of these rows.
 
-The field takes only the room that the other items of the header leave, so the name, the roles and the state of the board give way as with no field. With too little room for a phrase, the header shows the key `/` alone. The field then lies over the name and the roles while it has the cursor or a text.
+The field takes only the room that the other items of the header leave, so the name, the roles and the state of the board give way as with no field. With too little room for a phrase, the header shows the key `/` alone. The field then lies over the name and the roles while it has the cursor or a text. At 430 pixels or less, while a restart waits, the key does not show either; `/` still puts the cursor in the field.
 
 - A task matches when each word of the phrase is in its ID, its title or the value of a label. Capital and small letters are equal. The search does not read bodies or notes.
 - A number, or a whole ID, names one task: `336` and `ACS-336` both find `ACS-336`. When the list shows that task, it is the first row, and its group is the first group. In the order by dependencies, it is then above the tasks that it waits for.
