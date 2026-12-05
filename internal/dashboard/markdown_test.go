@@ -520,6 +520,10 @@ func TestRenderMarkdownKeepsTheTextOfALongTableRow(t *testing.T) {
 		{"a backtick with no pair", head + "| ` | 2 | 3 |", row("`", "2 | 3")},
 		{"fewer cells than the header", head + "| 1 |", strings.Replace(row("1", ""), `<td style="text-align:center">`, "<td>", 1)},
 		{"two cells that hold one backtick each", head + "| ` | ` |", row("`", "`")},
+		{"a blank cell too many", head + "| 1 | 2 | |", row("1", "2")},
+		{"blank cells too many, with spaces", head + "| 1 | 2 |   |   |  ", row("1", "2")},
+		{"blank cells after a cell too many", head + "| 1 | 2 | 3 | |", row("1", "2 | 3")},
+		{"an escaped bar in a cell too many", head + "| 1 | 2 | \\|", row("1", "2 | |")},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -527,6 +531,31 @@ func TestRenderMarkdownKeepsTheTextOfALongTableRow(t *testing.T) {
 				t.Errorf("renderMarkdown(%q) = %q, want %q", c.src, got, c.want)
 			}
 		})
+	}
+}
+
+// A backtick in a link target or in an autolink starts no code span.
+func TestRenderMarkdownCutsALongRowAsItReadsTheCode(t *testing.T) {
+	const head = "| a | b |\n| --- | --- |\n"
+	cases := []struct{ name, src, second string }{
+		{"a link target", head + "| [l](https://x/u`v) | b | c` |", "<td>b | c`</td>"},
+		{"an autolink", head + "| <https://x`y> | b | c` |", "<td>b | c`</td>"},
+		{"an image target", head + "| ![i](https://x/u`v) | b | c` |", "<td>b | c`</td>"},
+		{"code in a link label", head + "| [`x | y`](https://x) | b |", "<td>b</td>"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := renderMarkdown(c.src, linker{}); !strings.Contains(got, "</td>\n"+c.second+"\n</tr>") {
+				t.Errorf("renderMarkdown(%q) = %q, want a second cell %q", c.src, got, c.second)
+			}
+		})
+	}
+}
+
+func TestRenderMarkdownKeepsABlankCellOfOneColumnBlank(t *testing.T) {
+	const src = "| a |\n| --- |\n| | |"
+	if got := renderMarkdown(src, linker{}); !strings.Contains(got, "<td></td>") {
+		t.Errorf("renderMarkdown(%q) = %q, want a blank cell", src, got)
 	}
 }
 
