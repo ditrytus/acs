@@ -46,10 +46,11 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #lefttog i { width: 15px; height: 12px; border: 1.5px solid var(--ink2); border-radius: 3px; position: relative; display: block; }
 #lefttog i::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--ink2); }
 .left-closed #lefttog i::before { background: transparent; border-right: 1.5px solid var(--ink2); width: 3px; }
-/* A long name of the project is cut before the roles give way: the factor is
-   so large that the roles lose no part of a pixel until the name is at its least
-   width. That width holds a short name. */
-#project { display: flex; flex: 0 100000 auto; gap: 6px; min-width: 6em; max-width: 20em; overflow: hidden; white-space: nowrap; font-weight: 600; }
+/* A long name of the project is cut first, then the search shrinks, and then
+   the roles give way: each factor is so large that the next one loses no part of
+   a pixel until this one is at its least width. The least width of the name
+   holds a short name. */
+#project { display: flex; flex: 0 100000000 auto; gap: 6px; min-width: 6em; max-width: 20em; overflow: hidden; white-space: nowrap; font-weight: 600; }
 #project:empty { display: none; }
 #project .nm { overflow: hidden; text-overflow: ellipsis; }
 /* A narrower window has no room for that least width beside the folded roles,
@@ -60,7 +61,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 @media (max-width: 680px) { #top:has(.restart-waits) #project { display: none; } }
 /* The roles give way, never the state of the board: their names are cut, and
    then the roles themselves, before the item for the hidden ones. */
-#roles { display: grid; grid-auto-flow: column; grid-template-columns: minmax(0, auto); gap: 8px; flex-shrink: 1000; min-width: min-content; margin-left: auto; overflow: hidden; white-space: nowrap; color: var(--ink2); font-size: 12px; }
+#roles { display: grid; grid-auto-flow: column; grid-template-columns: minmax(0, auto); gap: 8px; min-width: min-content; margin-left: auto; overflow: hidden; white-space: nowrap; color: var(--ink2); font-size: 12px; }
 .roles-shown { display: flex; gap: 8px; min-width: 0; overflow: hidden; }
 .role { display: inline-flex; align-items: center; gap: 5px; min-width: 26px; padding: 3px 4px; border: 0; border-radius: 5px; background: none; cursor: default; }
 .role.can { cursor: pointer; }
@@ -83,8 +84,10 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #live-status .waits { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 #banner:empty { display: none; }
 #banner { padding: 7px 14px; border-bottom: 1px solid var(--line); background: var(--needs-bg); color: var(--needs); font-size: 12.5px; }
-#searchbox { flex: 1 1 140px; min-width: 48px; max-width: 460px; display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 8px; background: var(--sunken); border: 1px solid transparent; border-radius: 8px; }
-#searchbox:focus-within { border-color: var(--active); background: var(--surface); }
+#searchbox { flex: 1 10000 140px; min-width: 48px; max-width: 460px; display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 8px; background: var(--sunken); border: 1px solid transparent; border-radius: 8px; }
+#searchbox:focus-within { flex: 1 1 200px; border-color: var(--active); background: var(--surface); }
+/* While the cursor is in the search, the roles give way before it. */
+#top:has(#searchbox:focus-within) #roles { flex-shrink: 100000; }
 #search { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--ink); font: inherit; }
 #searchbox kbd { font: 11px var(--mono); color: var(--muted); border: 1px solid var(--line2); border-radius: 4px; padding: 0 5px; }
 /* A narrow window has room for the search or for the roles: the roles step

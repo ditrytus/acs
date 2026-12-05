@@ -96,3 +96,10 @@ Feature: the search of the new dashboard
     Then the search has room for a phrase
     When the human presses the key "Escape"
     Then the item "+5 roles" of the roles shows whole
+
+  Scenario: a window of middle width gives the search room while the cursor is in it
+    Given a project with nine roles
+    And the new dashboard is open in a window 700 pixels wide
+    When the human presses the key "/"
+    Then the search has room for a phrase
+    And the item "+5 roles" of the roles shows whole
