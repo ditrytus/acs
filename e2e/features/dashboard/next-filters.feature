@@ -159,6 +159,11 @@ Feature: the filters of the new dashboard
     When the human types "zzz" in the box of the Status block
     Then the block says that no option has "zzz"
 
+  Scenario: a long text that finds no option ends in an ellipsis
+    Given the filter column with the Status block open
+    When the human types "waiting for a review" in the box of the Status block
+    Then the line that says no option has it ends in an ellipsis
+
   Scenario: the text of a box is not kept
     Given a text in the box of the Status block
     When the human reloads the page

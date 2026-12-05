@@ -341,6 +341,16 @@ export class NextPage extends LivePage {
     await expect(this.block(block).locator('[data-value]')).toHaveCount(0);
   }
 
+  // expectNoOptionEllipsis checks that the line is wider than its box and that
+  // the browser can draw the ellipsis, which it does not for the text of a
+  // flex box.
+  async expectNoOptionEllipsis(block: string): Promise<void> {
+    const line = this.block(block).getByText(/^no option has/);
+    await expect(line).toHaveCSS('text-overflow', 'ellipsis');
+    await expect(line).toHaveCSS('display', 'block');
+    expect(await line.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeGreaterThan(0);
+  }
+
   async foldAndOpen(block: string): Promise<void> {
     await this.block(block).locator('button.fname').click();
     await expect(this.block(block).getByRole('checkbox')).toHaveCount(0);

@@ -282,6 +282,6 @@ ul { list-style: none; margin: 0; padding: 0; }
 .find .clear:hover { color: var(--ink); background: var(--sunken); }
 .fv mark { background: color-mix(in srgb, var(--flash) 70%, transparent); color: inherit; border-radius: 2px; }
 .fnone, .fkept { margin: 0 12px 0 14px; font-size: 11.5px; color: var(--muted); }
-.fnone { min-height: 24px; display: flex; align-items: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fnone { display: block; line-height: 24px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fkept { display: flex; align-items: center; gap: 6px; min-height: 20px; margin-top: 2px; font-size: 10.5px; letter-spacing: .04em; text-transform: uppercase; }
 .fkept::after { content: ""; flex: 1; border-top: 1px solid var(--line); }

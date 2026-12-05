@@ -373,3 +373,7 @@ Then('the note box is still open', async ({ world }) => {
 Then('the box of the Status block holds {string}', async ({ world }, text: string) => {
   await world.next.expectFindText('Status', text);
 });
+
+Then('the line that says no option has it ends in an ellipsis', async ({ world }) => {
+  await world.next.expectNoOptionEllipsis('Status');
+});
