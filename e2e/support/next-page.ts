@@ -608,7 +608,8 @@ export class NextPage extends LivePage {
       const inView = await this.page.evaluate(() => {
         const line = document.activeElement!.getBoundingClientRect();
         const column = document.activeElement!.closest('[data-region]')!.getBoundingClientRect();
-        return line.top >= column.top && line.bottom <= column.bottom;
+        // A browser scrolls by whole pixels, and a line can start between two.
+        return line.top >= column.top - 1 && line.bottom <= column.bottom + 1;
       });
       walked.push({ stop, inView });
     }

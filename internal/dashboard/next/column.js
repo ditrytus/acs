@@ -41,6 +41,32 @@ function restore() {
   };
 }
 
+// The lines that the arrows walk, in the order on the page.
+const STOPS = ".find input, .fname, .tick, .fmore";
+
+// walk moves the focus in column with the arrows down and up, and gives the
+// keys back to the list at an Escape on a line that is not a search box, which
+// has its own Escape. A control beside a line, such as "only", counts as that
+// line. A hidden option or block is not drawn, so the walk skips it.
+function walk(column, event) {
+  const { key, target, metaKey, ctrlKey, altKey, shiftKey, isComposing } = event;
+  if (metaKey || ctrlKey || altKey || shiftKey || isComposing) return;
+  const line = target.closest(".find, .fh, .fv, .fmore");
+  if (!line) return;
+  const step = key === "ArrowDown" ? 1 : key === "ArrowUp" ? -1 : 0;
+  if (key === "Escape" && !target.matches("input")) {
+    target.blur();
+  } else if (step) {
+    const stops = [...column.querySelectorAll(STOPS)];
+    const stop = line.matches(STOPS) ? line : line.querySelector(STOPS);
+    stops[stops.indexOf(stop) + step]?.focus();
+  } else {
+    return;
+  }
+  event.preventDefault();
+  event.stopPropagation();
+}
+
 // FindBox is a search box of the column. Escape clears its text, and leaves the
 // box when it has none. hint is the key that goes to the box, shown while it is
 // empty.
@@ -162,9 +188,12 @@ export function createColumn({ column, button, count, taskTypes, onChange, onTex
     whole.clear();
     onText();
   }
+  // The button that asks for the whole block goes, so the name of the block
+  // takes its focus.
   function showWhole(facet) {
     whole.add(facet);
     onText();
+    column.querySelector(`[data-facet="${CSS.escape(facet)}"] .fname`)?.focus();
   }
   const fold = (facet) => set({ folded: toggled(state.folded, facet) });
 
@@ -188,6 +217,8 @@ export function createColumn({ column, button, count, taskTypes, onChange, onTex
     box?.select();
   });
   drawClosed();
+  // At the capture, because a search box lets no key bubble.
+  column.addEventListener("keydown", (event) => walk(column, event), true);
 
   // readWorkflows reads the workflows at the first call, after profileChanged,
   // after a failed read, and when a task has a status that the last read did
