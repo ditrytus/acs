@@ -433,8 +433,8 @@ func runList(dir string, args []string) error {
 	if *onlyStale {
 		now := p.Log.Now()
 		stale, _ := p.Stale(s, now)
-		// A task with background work is not stale, so only the table lists
-		// it, on its own "background:" line.
+		// A task with background work or a scheduled prompt is not stale, so
+		// only the table lists it, on its own "background:" line.
 		if format == "table" {
 			stale = append(stale, p.Background(s, now)...)
 		}

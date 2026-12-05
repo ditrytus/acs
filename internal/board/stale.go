@@ -59,7 +59,7 @@ func (v StaleView) HasBackground() bool { return len(v.Background) > 0 }
 
 // String is the line that `acs wait` and `acs list --stale` print for v. It
 // starts with "stale:" for a silent task, and with "background:" and what
-// runs for a task with background work.
+// runs for a task with [StaleView.HasBackground].
 func (v StaleView) String() string {
 	var session string
 	switch v.Session {
@@ -141,7 +141,8 @@ func (p *Project) Stale(s *State, now time.Time) (stale []StaleView, next time.T
 }
 
 // Background returns the tasks of s that would be stale at time now, but
-// whose idle session has background work, in board order.
+// whose idle session has background work or a scheduled prompt, in board
+// order.
 func (p *Project) Background(s *State, now time.Time) []StaleView {
 	var out []StaleView
 	for _, id := range s.Order {

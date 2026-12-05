@@ -154,10 +154,11 @@ background: ACS-12 in in-progress, no event for 25m, developer idle since 12:03Z
 
 Such a task does not end a wait. `acs wait` prints the same line for it
 each time the wait ends on events or on a stale task, but not after
-`--timeout` or with `--every-event`. Such a task is also not in "Needs
-you", and has no `stale` or `silent` entry in the dashboard API. acs sets no
-time limit on the work or the prompt. A session whose work is
-not known, or is from before a later turn, counts as one with no work.
+`--timeout` or with `--every-event`. Such a task is also not listed as
+silent in "Needs you", and has no `stale` or `silent` entry in the
+dashboard API. acs sets no time limit on the work or the prompt. The record
+of a stop is old after a later turn starts. A session with an old record,
+or with work that is not known, counts as one with no work.
 `-o yaml`, `-o json`, `-o csv` and `-o mermaid` of `acs list --stale`
 hold only the stale tasks.
 
