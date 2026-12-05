@@ -35,6 +35,12 @@ Feature: what the end-to-end suite runs
     When its jobs are read
     Then no job reads a secret, and no job runs for a pull request with the rights of the target
 
+  Scenario: the workflow runs every job on Linux
+    Given the workflow file of the repository
+    When its jobs are read
+    Then every job runs on Linux
+    And no job runs on macOS
+
   Scenario Outline: a run that no merge waits for does not cover its target
     Given the workflow file of the repository and its Makefile
     And the unit tests run only <way>
