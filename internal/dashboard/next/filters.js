@@ -209,3 +209,7 @@ export function isPageKey({ target, metaKey, ctrlKey, altKey, repeat, isComposin
 
 // isColumnKey tells whether the key event hides or shows the column: "[".
 export const isColumnKey = (event) => event.key === "[" && isPageKey(event);
+
+// isFindKey tells whether the key event goes to the search box over the blocks
+// of the column: "\".
+export const isFindKey = (event) => event.key === "\\" && isPageKey(event);

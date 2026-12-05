@@ -285,7 +285,7 @@ ul { list-style: none; margin: 0; padding: 0; }
   .row .s-status { display: none; }
 }
 
-/* The search box of a long block of the filter column. */
+/* The search boxes of the filter column: over the blocks, and in a long one. */
 .find { display: flex; align-items: center; gap: 4px; height: 22px; margin: 1px 12px 3px 14px; padding: 0 5px; border: 1px solid var(--line); border-radius: 5px; color: var(--muted); }
 .find:hover { border-color: var(--line2); }
 .find:focus-within { border-color: var(--active); background: var(--surface); }
@@ -295,8 +295,15 @@ ul { list-style: none; margin: 0; padding: 0; }
 .find input::placeholder { color: var(--muted); opacity: .8; }
 .find .clear { border: 0; background: none; padding: 0 2px; color: var(--muted); font-size: 14px; line-height: 1; border-radius: 3px; }
 .find .clear:hover { color: var(--ink); background: var(--sunken); }
-.fv mark { background: color-mix(in srgb, var(--flash) 70%, transparent); color: inherit; border-radius: 2px; }
+.fv mark, .fh mark { background: color-mix(in srgb, var(--flash) 70%, transparent); color: inherit; border-radius: 2px; }
 .fnone, .fkept { margin: 0 12px 0 14px; font-size: 11.5px; color: var(--muted); }
 .fnone { display: block; line-height: 24px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fkept { display: flex; align-items: center; gap: 6px; min-height: 20px; margin-top: 2px; font-size: 10.5px; letter-spacing: .04em; text-transform: uppercase; }
 .fkept::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
+.find kbd { font: 10px var(--mono); color: var(--muted); border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; line-height: 14px; }
+.find:focus-within kbd { display: none; }
+.find-over .find { margin-top: 2px; margin-bottom: 0; }
+.fnone.over { margin-top: 12px; }
+.fmore { display: block; margin: 0 12px 0 14px; border: 0; background: none; padding: 0; min-height: 22px; text-align: left; font-size: 11.5px; color: var(--active); }
+.fmore:hover { text-decoration: underline; }
+.fh.held { cursor: default; }

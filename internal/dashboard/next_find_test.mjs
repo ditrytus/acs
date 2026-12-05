@@ -1,8 +1,8 @@
-// next_find_test.mjs checks the search box of a block (next/find.js): which
-// options a text keeps and which part of a label it marks. See TestNextFind,
-// which shells out to it.
+// next_find_test.mjs checks the search boxes of the filter column
+// (next/find.js): which blocks and options a text keeps and which part of a
+// label it marks. See TestNextFind, which shells out to it.
 import assert from "node:assert/strict";
-import { BOX_ABOVE, keptTexts, narrow, needleOf, parts } from "./next/find.js";
+import { BOX_ABOVE, blockFinds, keptTexts, narrow, needleOf, parts } from "./next/find.js";
 
 const option = (label, on = true) => ({ value: label, label, on });
 const options = [option("new"), option("In Review"), option("review"), option("done", false)];
@@ -24,6 +24,11 @@ assert.deepEqual(parts("In Review", "review"), ["In ", "Review", ""]);
 assert.deepEqual(parts("review review", "view"), ["re", "view", " review"], "the first match alone");
 assert.deepEqual(parts("new", "zzz"), ["new", "", ""]);
 assert.deepEqual(parts("new", ""), ["new", "", ""]);
+
+const named = { name: "Owner", values: [option("you"), option("owner-agent")] };
+assert.equal(blockFinds(named, "WNE"), "name", "the name wins over an option, in any case");
+assert.equal(blockFinds(named, "you"), "options");
+assert.equal(blockFinds(named, "zzz"), null);
 
 // A text goes with its box.
 const block = (facet, count, listed = true) => ({ facet, listed, values: Array(count).fill(options[0]) });

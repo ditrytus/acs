@@ -212,3 +212,65 @@ Feature: the filters of the new dashboard
     Given the box of the Status block has the focus
     When the human types "2"
     Then the box holds "2" and the view does not change
+
+  Scenario: the box over the blocks finds a block by its name
+    Given the filter column of a project
+    When the human types "owne" in the box over the blocks
+    Then the column shows the Owner block whole, with "Owne" marked in its name
+    And no other block shows
+    And the list shows the same tasks as before
+
+  Scenario: the box over the blocks finds a block by an option
+    Given the filter column with the Status block folded
+    When the human types "parked" in the box over the blocks
+    Then the Status block shows open with only the option "parked"
+    And a line says how many more options the Status block has
+    And the list shows the same tasks as before
+
+  Scenario: the line of how many more shows the whole block
+    Given the filter column with the Status block folded
+    When the human types "parked" in the box over the blocks
+    And the human asks for the rest of the Status block
+    Then the Status block shows every option, with "parked" marked
+
+  Scenario: a block found by an option has no box of its own
+    Given the filter column of a project
+    When the human types "parked" in the box over the blocks
+    And the human clicks the header of the Status block
+    Then the Status block has no search box
+    And the Status block shows open with only the option "parked"
+    When the human clears the box over the blocks
+    Then the Status block is open with every option
+
+  Scenario: a key reaches the box over the blocks from a hidden column
+    Given the new page with the filter column hidden
+    When the human presses the key of the box over the blocks
+    Then the column shows and its box has the focus
+
+  Scenario: a key reaches the box over the blocks from the list
+    Given the filter column of a project
+    When the human presses the key of the box over the blocks
+    Then the column shows and its box has the focus
+
+  Scenario: a text that finds nothing says so
+    Given the filter column of a project
+    When the human types "qqq" in the box over the blocks
+    Then the column says that no block and no option has "qqq"
+
+  Scenario: a folded block is folded again after the search
+    Given the filter column with the Status block folded
+    When the human types "parked" in the box over the blocks and then clears it
+    Then the Status block is folded
+
+  Scenario: Escape clears the box over the blocks, then leaves it
+    Given a text in the box over the blocks
+    When the human presses Escape
+    Then the box over the blocks is empty and has the focus
+    When the human presses Escape
+    And the human presses the key for the left column
+    Then the left column is hidden and the list is wider
+
+  Scenario: another view empties the box over the blocks
+    Given a text in the box over the blocks
+    When the human opens the view "Needs you"
+    Then the box over the blocks is empty

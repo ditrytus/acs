@@ -409,6 +409,14 @@ export class NextPage extends LivePage {
     await this.block(block).getByRole('button', { name: 'all', exact: true }).click();
   }
 
+  private header(block: string): Locator {
+    return this.block(block).locator('button.fname');
+  }
+
+  async clickHeader(block: string): Promise<void> {
+    await this.header(block).click();
+  }
+
   private findBox(block: string): Locator {
     return this.block(block).getByRole('textbox', { name: `Find an option of ${block}` });
   }
@@ -489,9 +497,95 @@ export class NextPage extends LivePage {
   }
 
   async foldAndOpen(block: string): Promise<void> {
-    await this.block(block).locator('button.fname').click();
+    await this.clickHeader(block);
     await expect(this.block(block).getByRole('checkbox')).toHaveCount(0);
     await this.openBlock(block);
+  }
+
+  private get boxOverBlocks(): Locator {
+    return this.column.getByRole('textbox', { name: 'Find a filter block or an option' });
+  }
+
+  private get blocks(): Locator {
+    return this.column.locator('section[data-facet]');
+  }
+
+  // valuesOf returns the values that the block lists now, in their order.
+  async valuesOf(block: string): Promise<string[]> {
+    const listed = this.block(block).locator('[data-value]');
+    await expect(listed.first()).toBeVisible();
+    return listed.evaluateAll((all) => all.map((v) => v.getAttribute('data-value')!));
+  }
+
+  async foldBlock(block: string): Promise<void> {
+    await this.clickHeader(block);
+    await this.expectBlockFolded(block);
+  }
+
+  async expectBlockFolded(block: string): Promise<void> {
+    await expect(this.block(block).getByRole('button', { expanded: false })).toBeVisible();
+    await expect(this.block(block).getByRole('checkbox')).toHaveCount(0);
+  }
+
+  async typeOverBlocks(text: string): Promise<void> {
+    await this.boxOverBlocks.pressSequentially(text);
+    await expect(this.boxOverBlocks).toHaveValue(text);
+  }
+
+  async clearOverBlocks(): Promise<void> {
+    await this.column.getByRole('button', { name: 'Clear the text' }).click();
+    await expect(this.boxOverBlocks).toHaveValue('');
+  }
+
+  async expectOverBlocksEmpty(): Promise<void> {
+    await expect(this.boxOverBlocks).toHaveValue('');
+    await expect(this.column.locator('mark')).toHaveCount(0);
+  }
+
+  async expectOverBlocksFocused(): Promise<void> {
+    await expect(this.boxOverBlocks).toBeFocused();
+  }
+
+  async pressFindKey(): Promise<void> {
+    await this.page.keyboard.press('\\');
+  }
+
+  async expectOnlyBlock(block: string): Promise<void> {
+    await expect(this.blocks).toHaveCount(1);
+    await expect(this.block(block)).toBeVisible();
+  }
+
+  async expectMarkedName(block: string, text: string): Promise<void> {
+    await expect(this.header(block).locator('mark')).toHaveText(text);
+  }
+
+  // expectOpenWith checks that the block is open and lists these values and no
+  // other.
+  async expectOpenWith(block: string, values: string[]): Promise<void> {
+    await expect(this.header(block)).toHaveAttribute('aria-expanded', 'true');
+    await this.expectValues(block, values);
+  }
+
+  async expectMarkedValue(block: string, value: string, text: string): Promise<void> {
+    await expect(this.value(block, value).locator('mark')).toHaveText(text);
+  }
+
+  private moreLine(block: string): Locator {
+    return this.block(block).getByRole('button', { name: new RegExp(`more in ${block}$`) });
+  }
+
+  async expectMore(block: string, count: number): Promise<void> {
+    await expect(this.moreLine(block)).toHaveText(`${count} more in ${block}`);
+  }
+
+  async showWhole(block: string): Promise<void> {
+    await this.moreLine(block).click();
+    await expect(this.moreLine(block)).toHaveCount(0);
+  }
+
+  async expectNothingFound(text: string): Promise<void> {
+    await expect(this.column.getByText(`no block and no option has “${text}”`, { exact: true })).toBeVisible();
+    await expect(this.blocks).toHaveCount(0);
   }
 
   async expectCount(block: string, value: string, count: number): Promise<void> {

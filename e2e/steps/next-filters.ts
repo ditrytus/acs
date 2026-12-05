@@ -377,3 +377,112 @@ Then('the box of the Status block holds {string}', async ({ world }, text: strin
 Then('the line that says no option has it ends in an ellipsis', async ({ world }) => {
   await world.next.expectNoOptionEllipsis('Status');
 });
+
+Given('the filter column of a project', async ({ world }) => {
+  await openForFind(world);
+  world.noted.set('owners', JSON.stringify(await world.next.valuesOf('Owner')));
+});
+
+Given('the filter column with the Status block folded', async ({ world }) => {
+  await openForFind(world);
+  await world.next.foldBlock('Status');
+});
+
+Given('the new page with the filter column hidden', async ({ world }) => {
+  await openForFind(world);
+  await world.next.pressColumnKey();
+  await world.next.expectColumnHidden();
+});
+
+Given('a text in the box over the blocks', async ({ world }) => {
+  await openForFind(world);
+  await world.next.typeOverBlocks('parked');
+});
+
+When('the human types {string} in the box over the blocks', async ({ world }, text: string) => {
+  await world.next.typeOverBlocks(text);
+});
+
+When('the human types {string} in the box over the blocks and then clears it', async ({ world }, text: string) => {
+  await world.next.typeOverBlocks(text);
+  await world.next.expectOpenWith('Status', [text]);
+  await world.next.clearOverBlocks();
+});
+
+When('the human asks for the rest of the Status block', async ({ world }) => {
+  await world.next.showWhole('Status');
+});
+
+When('the human presses the key of the box over the blocks', async ({ world }) => {
+  await world.next.pressFindKey();
+});
+
+Then(
+  'the column shows the Owner block whole, with {string} marked in its name',
+  async ({ world }, text: string) => {
+    await world.next.expectValues('Owner', JSON.parse(world.noted.get('owners')!) as string[]);
+    await world.next.expectMarkedName('Owner', text);
+  },
+);
+
+Then('no other block shows', async ({ world }) => {
+  await world.next.expectOnlyBlock('Owner');
+});
+
+Then('the Status block shows open with only the option {string}', async ({ world }, value: string) => {
+  await world.next.expectOpenWith('Status', [value]);
+});
+
+// The fixture project has no task with a status that no workflow names, so the
+// Status block lists the statuses of the workflows.
+async function statusesOf(world: World): Promise<string[]> {
+  return [...new Set([...(await profileWorkflows(world)).values()].flat())];
+}
+
+Then('a line says how many more options the Status block has', async ({ world }) => {
+  await world.next.expectMore('Status', (await statusesOf(world)).length - 1);
+});
+
+Then('the Status block shows every option, with {string} marked', async ({ world }, value: string) => {
+  await world.next.expectValues('Status', await statusesOf(world));
+  await world.next.expectMarkedValue('Status', value, value);
+});
+
+Then('the Status block has no search box', async ({ world }) => {
+  await world.next.expectFindBox('Status', false);
+});
+
+When('the human clicks the header of the Status block', async ({ world }) => {
+  await world.next.clickHeader('Status');
+});
+
+When('the human clears the box over the blocks', async ({ world }) => {
+  await world.next.clearOverBlocks();
+});
+
+Then('the Status block is open with every option', async ({ world }) => {
+  await world.next.expectOpenWith('Status', await statusesOf(world));
+});
+
+Then('the column shows and its box has the focus', async ({ world }) => {
+  await world.next.expectColumnVisible();
+  await world.next.expectOverBlocksFocused();
+  await world.next.expectOverBlocksEmpty();
+});
+
+Then('the column says that no block and no option has {string}', async ({ world }, text: string) => {
+  await world.next.expectNothingFound(text);
+});
+
+Then('the Status block is folded', async ({ world }) => {
+  await world.next.expectBlockFolded('Status');
+});
+
+Then('the box over the blocks is empty and has the focus', async ({ world }) => {
+  await world.next.expectOverBlocksEmpty();
+  await world.next.expectOverBlocksFocused();
+});
+
+Then('the box over the blocks is empty', async ({ world }) => {
+  await world.next.expectOverBlocksEmpty();
+});
