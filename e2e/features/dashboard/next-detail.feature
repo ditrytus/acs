@@ -279,3 +279,9 @@ Feature: the new dashboard opens a task's detail beside the list
     And the new dashboard is open
     When the human opens the detail of "First"
     Then the body shows a table with two columns and two rows
+
+  Scenario: a command with a bar reads whole in a padded table row
+    Given a task "First" whose body has a table row with a padded first cell and a command that has a bar
+    And the new dashboard is open
+    When the human opens the detail of "First"
+    Then the body shows the whole command

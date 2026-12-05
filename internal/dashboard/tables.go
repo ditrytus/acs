@@ -73,6 +73,10 @@ func recutRow(row ast.Node, columns int, source []byte, pc parser.Context) {
 	if start < stop && source[start] == '|' {
 		start++
 	}
+	// The parser of the inline text reads no line with an indent of 4 or more.
+	for start < stop && util.IsSpace(source[start]) {
+		start++
+	}
 	// Blank cells at the end of the row hold no text.
 	for stop > start && (util.IsSpace(source[stop-1]) || source[stop-1] == '|' && !(stop-1 > start && source[stop-2] == '\\')) {
 		stop--
