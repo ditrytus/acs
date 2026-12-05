@@ -455,8 +455,8 @@ refuses the move; the task's status does not change.
 
 A check, a `repo-check`, a probe and a declared action get `ACS_ACTOR`: the actor that the move's event records,
 which is an agent type, `human` or `system`. A probe gets `system`.
-It differs from `ACS_AGENT`, the agent of the process that runs the move, on a trigger's move: `ACS_ACTOR` is
-`system`, and `ACS_AGENT` is that of the poller, for example `coordinator`. On a human's move `ACS_ACTOR` is `human`, and `acs` sets no `ACS_AGENT`.
+On a trigger's move, `ACS_ACTOR` is `system` and `ACS_AGENT`, the agent of the process that runs the move, is that of the poller, for example `coordinator`.
+On a human's move, `ACS_ACTOR` is `human`, and `ACS_AGENT` is only what the process itself carries.
 
 ## Fields the engine parses but does not run
 

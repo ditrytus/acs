@@ -228,7 +228,8 @@ func (p *Project) actionRunner(name string, cut *Cut) (func(Actor, *Task, profil
 // transition's target status, and the same [defaultCheckTimeout] limit,
 // overridable the same way ([Project.checkTimeout]). Exit 0 succeeds; any
 // other exit code refuses the move, with the exit code and the tail of the
-// script's combined output as the error.
+// script's combined output as the error. The script gets ACS_ACTOR set to the
+// name of a.
 func (p *Project) runScriptAction(a Actor, t *Task, name, to string, cut *Cut) (ActionRan, error) {
 	path, err := p.Profile.ActionScriptPath(name)
 	if err != nil {

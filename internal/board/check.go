@@ -45,6 +45,7 @@ const (
 // least one check validator: a transition with none never needs the
 // task's own repository, so a task with an unresolvable repo label
 // ([Project.ResolveRepo]) is not refused by a move that never reads it.
+// Each check gets ACS_ACTOR set to the name of a ([Project.scriptEnv]).
 func (p *Project) runChecks(a Actor, t *Task, tr profile.Transition, cut *Cut) (ran []CheckRan, failed *CheckRan, err error) {
 	var dir string
 	for _, v := range tr.Validate {
@@ -78,10 +79,10 @@ func (p *Project) runChecks(a Actor, t *Task, tr profile.Transition, cut *Cut) (
 
 // runCheck runs command through sh -c, in dir, with the environment of
 // [Project.scriptEnv]: the caller's own, plus ACS_TASK, ACS_BOARD,
-// ACS_STATUS, ACS_STATUS_SINCE, one ACS_LINK_<KIND> per link of t and one
-// ACS_LABEL_<NAME> per label of t, ACS_ACTOR for a, and the ACS_AGENT of a session's record
-// when the variable is not set. If the first word of command
-// names a file beside profileDir — tr.Dir()
+// ACS_STATUS, ACS_STATUS_SINCE, one ACS_LINK_<KIND> per link of t, one
+// ACS_LABEL_<NAME> per label of t, ACS_ACTOR set to the name of a, and the
+// ACS_AGENT of a session's record when the variable is not set. If the first
+// word of command names a file beside profileDir — tr.Dir()
 // of the transition the validator belongs to — [profile.Profile.CheckCommand]
 // resolves it there, the same as a probe path. If the command does not
 // finish within the time limit, runCheck kills its whole process group, and

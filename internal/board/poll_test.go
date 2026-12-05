@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -552,5 +553,14 @@ func TestPollProbeSeesTheSystemAsActor(t *testing.T) {
 	}
 	if len(res.Moved) != 1 || res.Moved[0].Evidence != "ACTOR=system" {
 		t.Fatalf("Moved = %+v, want one move with the evidence ACTOR=system", res.Moved)
+	}
+}
+
+func TestCallerEnvironRemovesTheCallersActor(t *testing.T) {
+	// Not parallel: it sets an environment variable of the process.
+	t.Setenv("ACS_ACTOR", "developer")
+
+	if env := callerEnviron(); slices.Contains(env, "ACS_ACTOR=developer") {
+		t.Error("callerEnviron() keeps the ACS_ACTOR of the caller")
 	}
 }

@@ -242,7 +242,8 @@ func (p *Project) runProbes(jobs []pollJob) <-chan probeReport {
 // runProbe runs the probe of the trigger named on: `sh PATH`, in the project
 // root, with a time limit of [defaultProbeTimeout]. Its environment is
 // [Project.scriptEnv] of taskEnv, the environment of the task as the pass
-// read it ([Project.probeEnvIn]). Exit
+// read it ([Project.probeEnvIn]), with ACS_ACTOR set to
+// [profile.ActorSystem]. Exit
 // 0 means the trigger fired: the first line of stdout is the evidence.
 // Exit 1 means the event did not occur. Each other exit code, or the time
 // limit, is an error. It changes nothing.
@@ -311,8 +312,8 @@ func (b *syncBuffer) Bytes() []byte {
 }
 
 // scriptEnv returns the environment of a probe, a check or a script action:
-// [callerEnviron], then taskEnv ([Project.probeEnv]), then ACS_ACTOR, the
-// name that the events of actor a record. When ACS_AGENT is not
+// [callerEnviron], then taskEnv ([Project.probeEnv]), then ACS_ACTOR set to
+// the name of a, which is the actor that the move's event records. When ACS_AGENT is not
 // set and the process is a harness session with a [SessionRecord],
 // ACS_AGENT is the agent of that record, because the command itself acts as
 // that agent ([DetectIdentity]).

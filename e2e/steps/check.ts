@@ -5,7 +5,7 @@ import { createTaskIn, developing, Given, When, Then } from '../support/fixtures
 import type { World } from '../support/fixtures.ts';
 import { exists, supportDir } from '../support/paths.ts';
 import { outcomeOf, type CliOutcome } from '../support/project.ts';
-import { writeScript } from '../support/scripts.ts';
+import { seenByCheck, writeScript } from './settings.ts';
 
 export const outcomes = new WeakMap<World, CliOutcome>();
 
@@ -263,23 +263,21 @@ Then('the move is refused because the check waited too long for its turn', async
 const recordActorScript = '#!/bin/sh\nprintf %s "${ACS_ACTOR-}" > "$ACS_BOARD/check-actor.txt"\nprintf %s "${ACS_AGENT-}" > "$ACS_BOARD/check-agent.txt"\n';
 const mergedMove = 'merged:     {from: human-review, to: done, on: pr-merged';
 
-const seenByCheck = (world: World, name: string) => readFile(join(world.project.dir, `check-${name}.txt`), 'utf8');
-
 Given('the hand-over has a check that records the actor it sees', async ({ world }) => {
-  await writeScript(world.project.dir, 'checks/rec-actor.sh', recordActorScript);
+  await writeScript(world, 'checks/rec-actor.sh', recordActorScript);
   await world.project.validateHandOver('{check: checks/rec-actor.sh}');
 });
 
 Given('a task {string} in human-review with a move that fires when its PR is merged', async ({ world }, title: string) => {
   await createTaskIn(world, title, 'human-review');
-  await writeScript(world.project.dir, 'triggers/merged.sh', '#!/bin/sh\ntest -e "$ACS_BOARD/merged"\n');
+  await writeScript(world, 'triggers/merged.sh', '#!/bin/sh\ntest -e "$ACS_BOARD/merged"\n');
   await world.project.replaceInProfile('pr-merged: {probe: triggers/never.sh}', 'pr-merged: {probe: triggers/merged.sh}');
   const block = 'block:      {from: in-development, to: blocked, restrict: [coordinator, human]}';
   await world.project.replaceInProfile(block, `${block}\n      ${mergedMove}}`);
 });
 
 Given('that move has a check that records the actor and the agent it sees', async ({ world }) => {
-  await writeScript(world.project.dir, 'checks/rec-actor.sh', recordActorScript);
+  await writeScript(world, 'checks/rec-actor.sh', recordActorScript);
   await world.project.replaceInProfile(mergedMove, `${mergedMove}, validate: [{check: checks/rec-actor.sh}]`);
 });
 
