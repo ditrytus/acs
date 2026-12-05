@@ -1,0 +1,139 @@
+import { expect, type Locator, type Page } from '@playwright/test';
+import type { NextDetailPage } from './next-detail-page.ts';
+import type { NextPage } from './next-page.ts';
+
+// NextKeysPage drives the new dashboard with the keyboard only, and records
+// where each action leaves the focus.
+export class NextKeysPage {
+  private lost: string[] = [];
+  private actions = 0;
+
+  constructor(
+    private readonly page: Page,
+    private readonly detail: NextDetailPage,
+    private readonly list: NextPage,
+  ) {}
+
+  private get column(): Locator {
+    return this.page.locator('#left');
+  }
+
+  private get card(): Locator {
+    return this.detail.detail.locator('.ncard textarea');
+  }
+
+  private get noteButton(): Locator {
+    return this.detail.detail.locator('.d-moves [data-act="note"]');
+  }
+
+  private get box(): Locator {
+    return this.page.locator('.act-box textarea');
+  }
+
+  private tab(name: string): Locator {
+    return this.detail.detail.getByRole('tab', { name });
+  }
+
+  // after waits for the effect of an action and then notes a focus that fell to
+  // the body.
+  private async after(action: string, effect: () => Promise<unknown> = async () => {}): Promise<void> {
+    await effect();
+    this.actions++;
+    const onControl = () =>
+      this.page.evaluate(() => {
+        const at = document.activeElement;
+        return Boolean(at && at !== document.body && at.checkVisibility({ visibilityProperty: true }) && !at.matches(':disabled'));
+      });
+    try {
+      await expect.poll(onControl, { timeout: 1000 }).toBe(true);
+    } catch {
+      this.lost.push(action);
+    }
+  }
+
+  private async press(target: Locator, key: string, action: string, effect?: () => Promise<unknown>): Promise<void> {
+    await target.focus();
+    await this.page.keyboard.press(key);
+    await this.after(action, effect);
+  }
+
+  // key presses a key where the focus is.
+  private async key(key: string, action: string, effect?: () => Promise<unknown>): Promise<void> {
+    await this.page.keyboard.press(key);
+    await this.after(action, effect);
+  }
+
+  async selectRowAndOpen(): Promise<void> {
+    await this.key('j', 'select a row', () => expect(this.page.locator('#list [data-selected]')).toHaveCount(1));
+    await this.key('Enter', 'open the selected row', () => expect(this.detail.detail.locator('.d-head')).toBeVisible());
+  }
+
+  async openNoteBoxAndClose(): Promise<void> {
+    await this.press(this.noteButton, 'Enter', 'open the box of a note', () => expect(this.box).toBeFocused());
+    await this.key('Escape', 'close the box', () => expect(this.box).toHaveCount(0));
+  }
+
+  async expectOnNoteButton(): Promise<void> {
+    await expect(this.noteButton).toBeFocused();
+  }
+
+  async walk(taskId: string): Promise<void> {
+    await this.selectRowAndOpen();
+    for (const name of ['Notes', 'History', 'Map', 'Task']) {
+      await this.press(this.tab(name), 'Enter', `the tab ${name}`, () => expect(this.tab(name)).toHaveAttribute('aria-selected', 'true'));
+    }
+    await this.openNoteBoxAndClose();
+    await this.press(this.noteButton, 'Enter', 'open the box of a note', () => expect(this.box).toBeFocused());
+    await this.page.keyboard.type('A note by keyboard.');
+    await this.key('ControlOrMeta+Enter', 'send the note', () => expect(this.box).toHaveCount(0));
+    await this.card.first().focus();
+    await this.page.keyboard.type('Yes.');
+    await this.key('ControlOrMeta+Enter', 'answer the question', () => expect(this.detail.detail.locator('.ncard')).toHaveCount(0));
+    await this.press(this.detail.detail.getByRole('button', { name: 'Close' }), 'Enter', 'close the detail', () => expect(this.detail.detail.locator('.d-head')).toHaveCount(0));
+
+    const tick = this.column.getByRole('checkbox').first();
+    await this.press(tick, 'Space', 'set a filter');
+    await this.key('Escape', 'leave the filters');
+    const all = this.column.getByRole('button', { name: 'show everything' });
+    await this.press(all, 'Enter', 'show everything', () => expect(all).toHaveCount(0));
+    await this.press(tick, 'Space', 'set a filter again');
+
+    const saveAs = this.column.getByRole('button', { name: 'Save as new' });
+    const name = this.column.getByRole('textbox', { name: 'Name of the view' });
+    await this.press(saveAs, 'Enter', 'ask for a name of a view', () => expect(name).toBeFocused());
+    await this.page.keyboard.type('Mine');
+    await this.key('Enter', 'name the view', () => expect(name).toHaveCount(0));
+    const more = this.column.getByRole('button', { name: 'Menu of Mine' });
+    const menu = this.column.getByRole('menu');
+    await this.press(more, 'Enter', 'open the menu of a view', () => expect(menu).toBeVisible());
+    await this.key('Escape', 'close the menu of a view', () => expect(menu).toHaveCount(0));
+    await this.press(more, 'Enter', 'open the menu again', () => expect(menu).toBeVisible());
+    await this.press(menu.getByRole('menuitem', { name: 'Rename' }), 'Enter', 'rename the view', () => expect(name).toBeFocused());
+    await this.key('Escape', 'cancel the new name', () => expect(name).toHaveCount(0));
+    const emoji = this.column.getByRole('button', { name: 'Emoji of Mine' });
+    const picker = this.page.getByRole('dialog', { name: 'Emoji for Mine' });
+    await this.press(emoji, 'Enter', 'open the emoji picker', () => expect(picker).toBeVisible());
+    await this.key('Escape', 'close the emoji picker', () => expect(picker).toBeHidden());
+    await this.press(more, 'Enter', 'open the menu to remove', () => expect(menu).toBeVisible());
+    await this.press(menu.getByRole('menuitem', { name: 'Remove' }), 'Enter', 'remove the view', () => expect(more).toHaveCount(0));
+
+    const group = this.page.getByLabel('Group by');
+    await group.focus();
+    await group.selectOption('status');
+    await this.after('group the list', () => expect(this.page.locator('#list .grp').first()).toBeVisible());
+    const header = this.page.locator('#list .grp button').first();
+    await this.press(header, 'Enter', 'fold a group', () => expect(header).toHaveAttribute('aria-expanded', 'false'));
+    await this.key('Enter', 'open the group', () => expect(header).toHaveAttribute('aria-expanded', 'true'));
+
+    const row = this.list.row(taskId);
+    await this.key('j', 'walk to a row');
+    await this.key('n', 'open a box from the row', () => expect(this.box).toBeFocused());
+    await this.key('Escape', 'close the box of the row', () => expect(this.box).toHaveCount(0));
+    await expect(row).toBeVisible();
+  }
+
+  expectNeverLost(): void {
+    expect(this.actions).toBeGreaterThan(0);
+    expect(this.lost, 'actions after which the focus was on no control').toEqual([]);
+  }
+}
