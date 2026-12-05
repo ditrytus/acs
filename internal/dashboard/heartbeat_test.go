@@ -53,6 +53,45 @@ func TestHubPushesAFrameWhenASessionFileChanges(t *testing.T) {
 	}
 }
 
+// TestHubSeesASessionFileThatLeavesTheDirectoryAsItWas covers a write that
+// does not show on the session record directory: the directory has the size
+// and the modification time that the hub saw at its last look. A write has
+// this result when it lands during a look, or in the same step of the file
+// system's clock.
+func TestHubSeesASessionFileThatLeavesTheDirectoryAsItWas(t *testing.T) {
+	p, _, id := fixture(t)
+	actor := board.Actor{Name: "developer", Session: "sess-hb"}
+	if err := p.RecordToolUse(actor, id, "Read", ""); err != nil {
+		t.Fatal(err)
+	}
+	h, err := newHub(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.tick()
+	ch, unsubscribe := h.subscribe()
+	defer unsubscribe()
+
+	dir := board.SessionRecordsDir(p.Root)
+	before, err := os.Stat(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := p.RecordToolUse(actor, id, "Write", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(dir, before.ModTime(), before.ModTime()); err != nil {
+		t.Fatal(err)
+	}
+	h.tick()
+	if len(ch) != 1 {
+		t.Fatalf("frames = %d, want 1 for the session file", len(ch))
+	}
+	if frame := string(<-ch); frame != refreshFrame {
+		t.Errorf("frame = %q, want %q", frame, refreshFrame)
+	}
+}
+
 // TestHubIgnoresTheTemporaryFileOfAHeartbeatWrite covers a poll that lands
 // between the temporary write of a heartbeat and its rename: the temporary
 // file is not a session file, so only the rename gets a frame.

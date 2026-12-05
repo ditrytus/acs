@@ -149,3 +149,16 @@ When('the human opens the new dashboard and the server refuses its stream once',
 Then('the server has refused the stream once', async ({ world }) => {
   world.next.expectStreamRefusals(1);
 });
+
+// The session's own sign of life is old, so that the new one shows on the row.
+Given('a task {string} with a developer session', async ({ world }, title: string) => {
+  await developerSession(world, title, 10);
+});
+
+When('the session of {string} uses a tool right after the page opened', async ({ world }, title: string) => {
+  await world.project.recordToolUse('developer', world.tasks.get(title)!, 'Read');
+});
+
+Then('the row of {string} shows the new sign of life without a reload', async ({ world }, title: string) => {
+  await world.next.expectSessionLine(world.tasks.get(title)!, /^\d+s ago$/);
+});
