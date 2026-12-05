@@ -307,3 +307,45 @@ Then('the turn of the session was not started by its background work', async ({ 
   expect(await history(world)).toContain('read the board');
   expect(['human', 'unknown']).toContain(await developerTurnOrigin(world));
 });
+
+const subagent = { id: 'a1', type: 'subagent', status: 'running', agent_type: 'general-purpose' };
+
+const turnEndsWithSubagent = (world: World, title: string) =>
+  sessionEndsTurn(world, title, { background_tasks: [subagent], session_crons: [] });
+
+async function developerSession(world: World) {
+  return (await world.project.show(world.current)).sessions!.find((s) => s.agent === 'developer')!;
+}
+
+Given('a session of {string} whose turn ended with a background subagent running', async ({ world }, title: string) => {
+  await turnEndsWithSubagent(world, title);
+});
+
+When('the subagent uses a tool', async ({ world }) => {
+  await world.project.recordToolStart('developer', world.current, 'Bash', {}, 'sub-call', subagent.id);
+});
+
+Then('the turn of the session is still ended, and the session shows that a subagent uses a tool', async ({ world }) => {
+  const session = await developerSession(world);
+  expect(session).toMatchObject({ state: 'stopped', subagent: { in_tool: 'Bash', in_tool_since: expect.any(String) } });
+  expect(session.in_tool).toBeUndefined();
+  const { stdout } = await world.project.acs('show', world.current);
+  expect(stdout).toMatch(/session developer: .*, a subagent in Bash for \d+s/);
+});
+
+Given('a session of {string} whose background subagent used a tool after the turn ended', async ({ world }, title: string) => {
+  await turnEndsWithSubagent(world, title);
+  await world.project.recordToolStart('developer', world.current, 'Bash', {}, 'sub-call', subagent.id);
+  await world.project.recordToolUse('developer', world.current, 'Bash', {}, 'sub-call', subagent.id);
+});
+
+When("the harness gives the session the subagent's result as a prompt", async ({ world }) => {
+  const report = `<agent-message from="${subagent.id}">\n[Subagent hand-back] done\n</agent-message>`;
+  await world.project.recordTurnStart('developer', world.current, report, {}, 'hand-back-turn');
+});
+
+Then('a turn of the session starts, and no prompt is queued', async ({ world }) => {
+  const log = await history(world);
+  expect(log).toContain(`developer started a turn on **${world.current}**: <agent-message from="${subagent.id}">`);
+  expect(log).not.toContain('a prompt was queued');
+});
