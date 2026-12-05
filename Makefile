@@ -15,6 +15,14 @@ override QUEUE := bin/checkqueue
 $(QUEUE): $(wildcard scripts/checkqueue/*.go internal/checkwait/*.go)
 	go build -o $@ ./scripts/checkqueue
 
+# FAKE_CMUX is the stand-in for cmux that the tests start. Its sources are its
+# only inputs. The tests of internal/board and the setup of the end-to-end
+# suite make this target too.
+FAKE_CMUX := bin/fake-cmux
+
+$(FAKE_CMUX): $(wildcard e2e/support/fake-cmux/*.go)
+	go build -o $@ ./e2e/support/fake-cmux
+
 # check-queue shows who runs and who waits.
 check-queue: $(QUEUE)
 	@$(QUEUE) show
@@ -35,7 +43,7 @@ test: $(QUEUE)
 
 # test-unit gives each package two minutes: a package that hangs or runs
 # too long fails with its name and does not hold the queue for the default of ten minutes.
-test-unit: $(QUEUE)
+test-unit: $(QUEUE) $(FAKE_CMUX)
 	$(QUEUE) run test-unit -- go test -timeout 2m ./...
 
 E2E_STAMP := e2e/node_modules/.setup
@@ -52,14 +60,14 @@ e2e-setup: $(E2E_STAMP)
 
 # test-e2e runs the Gherkin scenarios under e2e/ with Playwright. The run
 # builds bin/acs itself.
-test-e2e: $(E2E_STAMP) $(QUEUE)
+test-e2e: $(E2E_STAMP) $(QUEUE) $(FAKE_CMUX)
 	$(QUEUE) run test-e2e -- sh -c 'cd e2e && npx tsc --noEmit -p . && npx bddgen && npx playwright test'
 
 # test-claude-code re-runs the suite as if it ran inside a real Claude Code
 # session. A test that does not isolate its own actor with t.Setenv, and
 # so depends on the shell it runs in, fails here, even when "test" above
 # passes.
-test-claude-code: $(QUEUE)
+test-claude-code: $(QUEUE) $(FAKE_CMUX)
 	$(QUEUE) run test-claude-code -- env CLAUDECODE=1 CLAUDE_CODE_SESSION_ID=test-claude-code-session CLAUDE_CODE_ENTRYPOINT=cli go test -timeout 2m ./...
 
 vet:
