@@ -95,6 +95,49 @@ func TestSessionBackgroundWorkEndsWithItsHarnessProcess(t *testing.T) {
 	}
 }
 
+func TestAPromptQueuedAfterAStopMarksTheBackgroundRecordAsOld(t *testing.T) {
+	t.Parallel()
+	p := personal(t)
+	developer := Actor{Name: "developer", Session: "s"}
+	work := []harness.BackgroundWork{{Kind: harness.WorkCommand}}
+	stopped := SessionStopped{SessionID: "s", Background: &work}
+	turn := SessionTurnStarted{SessionID: "s"}
+	waiting := SessionWaiting{SessionID: "s"}
+	old := SessionBackground{Known: true, Work: work, BeforeTurn: true}
+	type step struct {
+		typ  string
+		data any
+	}
+	for name, tc := range map[string]struct {
+		steps []step
+		want  SessionBackground
+	}{
+		"after a stop": {[]step{{TypeSessionStopped, stopped}}, old},
+		"after a stop and a wait": {
+			[]step{{TypeSessionStopped, stopped}, {TypeSessionWaiting, waiting}}, old,
+		},
+		"in a running turn": {
+			[]step{{TypeSessionStopped, stopped}, {TypeSessionTurnStarted, turn}}, old,
+		},
+		"after a stop that reports nothing": {
+			[]step{{TypeSessionStopped, SessionStopped{SessionID: "s"}}, {TypeSessionWaiting, waiting}},
+			SessionBackground{},
+		},
+	} {
+		var f hookFold
+		for _, s := range append(tc.steps, step{TypeSessionPromptQueued, SessionPromptQueued{SessionID: "s"}}) {
+			e, err := p.event(developer, s.typ, "", s.data)
+			if err != nil {
+				t.Fatal(err)
+			}
+			f.apply(e)
+		}
+		if got := f.session("developer", "s").background; !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("%s: %+v, want %+v", name, got, tc.want)
+		}
+	}
+}
+
 func TestAClosedOrGoneSessionHasNoKnownBackgroundWork(t *testing.T) {
 	t.Parallel()
 	known := SessionBackground{Known: true, Work: []harness.BackgroundWork{{Kind: harness.WorkCommand}}}
