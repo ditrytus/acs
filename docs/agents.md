@@ -582,7 +582,8 @@ A session keeps the work of its last stop, as `background` in
 
 - The next stop replaces it. A stop that reports nothing makes it not known.
 - A new turn keeps it and sets `before_turn`: the record can be old. A
-  prompt that is queued after a stop starts a turn too.
+  prompt that is queued after a stop starts a turn too, also when the
+  session waited for a permission or a question in between.
 - The end of an interrupted turn, which no hook reports, keeps it. So a
   record after an interrupt is that of the stop before.
 - The work ends with the harness process. So a session that ended, is
