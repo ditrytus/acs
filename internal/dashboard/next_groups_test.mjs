@@ -75,7 +75,7 @@ assert.equal(lines("stage", "number", folded), "active 2: T-11 T-9 to do 2: T-10
 // headers add up to what the view "Needs you" counts inside the same filters.
 const asking = [task(1, { open_question: "Which port?" }), task(2, { open_assumptions: 2 }), task(3), task(4, { type: "bug", open_assumptions: 1 })];
 const needs = (filters = {}, closed = []) =>
-  listItems(asking, columnView(asking, filters, workflows, now), { group: "type", order: "number", folded: closed })
+  listItems(asking, columnView(asking, filters, config, now), { group: "type", order: "number", folded: closed })
     .filter((i) => !i.task)
     .map((i) => `${i.label}=${i.needs}`)
     .join(" ");
