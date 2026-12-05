@@ -63,11 +63,10 @@ type hub struct {
 	proj     *board.Project
 	reloader *board.Reloader
 
-	// sessionsDir and sessionFiles are the signatures of the session record
-	// directory and of the files in it, where each session's heartbeat is.
+	// sessionFiles holds the signature of each session record file, where
+	// each session's heartbeat is.
 	// nextStale is the earliest moment a task can turn stale on the clock
 	// alone; staleKnown is false until it was computed.
-	sessionsDir  board.FileSig
 	sessionFiles map[string]board.FileSig
 	nextStale    time.Time
 	staleKnown   bool
@@ -114,7 +113,7 @@ func newHub(p *board.Project) (*hub, error) {
 		newWatch:    newFileWatch,
 		noPoll:      version.Build == version.Dev && p.Config.Fixture && os.Getenv(noPollEnv) == "1",
 	}
-	h.sessionsDir, h.sessionFiles = h.sessionSigs()
+	h.sessionFiles = h.sessionSigs()
 	state, _, err := h.refresh()
 	if err != nil {
 		return nil, err
@@ -125,10 +124,10 @@ func newHub(p *board.Project) (*hub, error) {
 	return h, nil
 }
 
-// sessionSigs returns the signature of the session record directory, and
-// of each session file in it ([board.SessionIDFromRecordName]). The caller holds
-// h.mu, or h is not shared yet.
-func (h *hub) sessionSigs() (board.FileSig, map[string]board.FileSig) {
+// sessionSigs returns the signature of each session file in the session
+// record directory ([board.SessionIDFromRecordName]). The caller holds h.mu,
+// or h is not shared yet.
+func (h *hub) sessionSigs() map[string]board.FileSig {
 	dir := board.SessionRecordsDir(h.proj.Root)
 	files := map[string]board.FileSig{}
 	entries, _ := os.ReadDir(dir)
@@ -137,21 +136,17 @@ func (h *hub) sessionSigs() (board.FileSig, map[string]board.FileSig) {
 			files[e.Name()] = board.StatSig(filepath.Join(dir, e.Name()))
 		}
 	}
-	return board.StatSig(dir), files
+	return files
 }
 
 // activityChanged reports whether a session file changed since the last
-// call. It reads the files' own signatures only when the directory's did
-// change: a heartbeat is written with a rename, which always changes it.
+// call. It reads each file's signature on each call, and does not trust the
+// directory's: a write that lands during a look, or in the same step of the
+// file system's clock, leaves the directory's signature as the hub saw it.
 func (h *hub) activityChanged() bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	dir := board.SessionRecordsDir(h.proj.Root)
-	if board.StatSig(dir) == h.sessionsDir {
-		return false
-	}
-	var files map[string]board.FileSig
-	h.sessionsDir, files = h.sessionSigs()
+	files := h.sessionSigs()
 	changed := !maps.Equal(files, h.sessionFiles)
 	h.sessionFiles = files
 	return changed
