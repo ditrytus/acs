@@ -20,8 +20,9 @@ CI runs on Linux only, so no job examines the code for macOS:
 - No job runs the macOS branches of the code and of the unit tests, for example
   to bring the window of cmux to the front, or to open a folder.
 
-The checks that you run on a Mac examine this code. The end-to-end suite runs
-only in the job `e2e`.
+`make check` on a Mac examines this code.
+
+In CI, only the job `e2e` runs the end-to-end suite.
 
 A merge is to require `fast` and `e2e`, and the protection of `main` is to
 name them. The workflow does not set this protection: the owner sets it in the
