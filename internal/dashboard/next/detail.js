@@ -212,7 +212,15 @@ export function createDetail({ region, again }) {
     if (another && id) again();
   }
 
-  const walk = (id) => show(id, mapTab.name, { step: true });
+  // walk shows the Map of the task id. After a key, the focus goes to the card
+  // of the task that the human came from, so that the walk goes on from there.
+  function walk(id, byKey) {
+    const from = open;
+    show(id, mapTab.name, { step: true });
+    if (!byKey) return;
+    const back = region.querySelector(`.map button[data-card="${CSS.escape(from)}"]`);
+    (back || region.querySelector(".map button[data-card]"))?.focus();
+  }
 
   // writeHistory puts the address of the open detail into the history. The
   // state of an entry that the page made says how far a close steps back, by

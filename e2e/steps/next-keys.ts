@@ -1,11 +1,12 @@
 import { expect } from '@playwright/test';
-import { Given, When, Then, developing, idOf } from '../support/fixtures.ts';
+import { Given, When, Then, developing } from '../support/fixtures.ts';
 
 Given('a project with tasks, a question and a note', async ({ world }) => {
   const asked = await developing(world, 'Asked');
   await world.project.acsAs('developer', asked, 'note', asked, 'A first note.');
   await world.project.acsAs('developer', asked, 'ask', asked, 'Which way?');
-  world.remember('Quiet', await world.project.createTask('Quiet'));
+  await world.project.acsAs('developer', asked, 'assume', asked, 'The left way.');
+  world.remember('Quiet', await world.project.createTask('Quiet', { blockedBy: [asked] }));
   await world.next.open(await world.dashboardUrl());
   await world.next.waitForBoard();
 });
@@ -13,7 +14,7 @@ Given('a project with tasks, a question and a note', async ({ world }) => {
 When(
   "the human goes through the detail's tabs, writes a note, answers the question, sets a filter and opens and closes a menu, all by keyboard",
   async ({ world }) => {
-    await world.nextKeys.walk(idOf(world, 'Asked'));
+    await world.nextKeys.walk();
   },
 );
 
