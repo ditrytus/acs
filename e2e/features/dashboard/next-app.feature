@@ -130,6 +130,11 @@ Feature: the new dashboard as an installed app
     And the window of the dashboard is 600 pixels wide
     Then the top bar shows the name "grove" whole
 
+  Scenario: the folded item stays whole beside the project in the narrowest window
+    Given a project "grove" with the emoji "🌳" and nine roles
+    And the new dashboard is open in a window 320 pixels wide
+    Then the item "+5 roles" of the roles shows whole
+
   Scenario: the top bar follows the project's configuration
     Given a project "orchard" with the emoji "🍎"
     And the new dashboard is open

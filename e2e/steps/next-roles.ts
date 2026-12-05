@@ -106,6 +106,11 @@ Given('the new dashboard is open in a narrow window', async ({ world }) => {
   await openAndWait(world);
 });
 
+Given('the new dashboard is open in a window {int} pixels wide', async ({ world }, width: number) => {
+  await world.next.resizeTo(width);
+  await openAndWait(world);
+});
+
 Given('the new dashboard is open in a very narrow window', async ({ world }) => {
   await world.next.resizeTo(360);
   await openAndWait(world);
