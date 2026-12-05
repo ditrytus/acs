@@ -61,3 +61,35 @@ assert.equal(again, 1);
 // A task that no longer waits keeps no text of its earlier question.
 await asked.read({ id: "A" });
 assert.deepEqual(asked.of({ id: "A" }), nothing);
+
+// A detail that opens again on the item that the answer was read for keeps it,
+// and does not read it again.
+const kept = asks("A");
+asked.open(kept);
+await asked.read(kept);
+const before = reads;
+asked.open(kept);
+assert.deepEqual(asked.of(kept), answer);
+await asked.read(kept);
+assert.equal(reads, before);
+
+// On a newer item it starts with nothing, and reads.
+const newer = asks("A");
+asked.open(newer);
+assert.deepEqual(asked.of(newer), nothing);
+await asked.read(newer);
+assert.equal(reads, before + 1);
+assert.deepEqual(asked.of(newer), answer);
+
+// A read that answers after the detail opened again draws nothing, and its item
+// does not count as answered: an opening on it reads again.
+const slow = asks("A");
+const pending = asked.read(slow);
+const draws = drawn;
+asked.open(asks("A"));
+await pending;
+assert.equal(drawn, draws);
+const unanswered = reads;
+asked.open(slow);
+await asked.read(slow);
+assert.equal(reads, unanswered + 1);

@@ -28,6 +28,10 @@ export class NextCardsPage {
     await expect(this.card(kind)).toHaveCount(count);
   }
 
+  async expectSomeCard(): Promise<void> {
+    await expect(this.detail.detail.locator('[data-card]').first()).toBeVisible();
+  }
+
   // expectNoCard looks after the detail has read its task, so that a card
   // that is late does not pass for no card.
   async expectNoCard(): Promise<void> {
