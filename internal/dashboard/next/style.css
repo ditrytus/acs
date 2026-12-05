@@ -103,7 +103,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #searchbox.compact #search:is(:focus, :not(:placeholder-shown)) { flex: 1; width: auto; height: 30px; padding: 0 8px; border: 1px solid var(--active); border-radius: 8px; background: var(--surface); opacity: 1; }
 #top:has(#searchbox.compact #search:is(:focus, :not(:placeholder-shown))) {
   :is(#project, #roles, #searchbox kbd) { display: none; }
-  #searchbox { min-width: 60px; margin: 0; overflow: visible; }
+  #searchbox { min-width: 60px; }
   #live-status { width: auto; margin-left: auto; }
 }
 

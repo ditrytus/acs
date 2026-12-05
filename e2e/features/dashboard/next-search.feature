@@ -79,7 +79,8 @@ Feature: the search of the new dashboard
     And the new dashboard is open in a window <width> pixels wide
     Then the item "+5 roles" of the roles shows all its words
     And nothing in the header covers another item
-    And the human can reach the search with the pointer
+    When the human presses the search with the pointer
+    Then the cursor is in the search
 
     Examples:
       | width |
@@ -125,7 +126,8 @@ Feature: the search of the new dashboard
     When the window of the dashboard is <width> pixels wide
     Then the item "+5 roles" of the roles shows all its words
     And nothing in the header covers another item
-    And the human can reach the search with the pointer
+    When the human presses the search with the pointer
+    Then the cursor is in the search
     And nothing in the header covers another item
 
     Examples:
@@ -139,7 +141,8 @@ Feature: the search of the new dashboard
     Given a project with a name of 60 letters and nine roles
     And the new dashboard is open in a window 430 pixels wide
     Then nothing in the header covers another item
-    And the human can reach the search with the pointer
+    When the human presses the search with the pointer
+    Then the cursor is in the search
     And nothing in the header covers another item
 
   Scenario: the narrowest window offers the search of every task

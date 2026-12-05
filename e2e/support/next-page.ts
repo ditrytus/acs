@@ -1447,11 +1447,10 @@ export class NextPage extends LivePage {
       .toEqual([]);
   }
 
-  // reachSearch presses the box of the search and checks that the cursor is in
+  // pressSearch presses the box of the search, which can be too narrow to show
   // the field.
-  async reachSearch(): Promise<void> {
+  async pressSearch(): Promise<void> {
     await this.page.locator('#searchbox').click();
-    await expect(this.searchField).toBeFocused();
   }
 
   // expectHeaderFits checks that the header keeps its height with the roles in

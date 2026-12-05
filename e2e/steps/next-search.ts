@@ -107,6 +107,6 @@ Then('nothing in the header covers another item', async ({ world }) => {
   await world.next.expectHeaderItemsApart();
 });
 
-Then('the human can reach the search with the pointer', async ({ world }) => {
-  await world.next.reachSearch();
+When('the human presses the search with the pointer', async ({ world }) => {
+  await world.next.pressSearch();
 });
