@@ -611,24 +611,28 @@ Then('acs activates no application', async ({ world }) => {
   expect(await world.project.opened()).toEqual([]);
 });
 
-// cmuxPath is the program of cmux that the docs name.
-const cmuxPath = '/Applications/cmux.app/Contents/Resources/bin/cmux';
-
 // documentedLogin returns the command of the automation rule that the docs of
-// the dashboard give for a start at login, with the project's values in place
-// of the placeholders and without the wait for cmux to restore its sessions.
-async function documentedLogin(root: string): Promise<string> {
+// the dashboard give for a start at login, with the project's root in place of
+// its placeholder and without the wait for cmux to restore its sessions. cmux
+// is the path of cmux that the command names.
+async function documentedLogin(root: string): Promise<{ command: string; cmux: string }> {
   const docs = await readFile(join(repoRoot, 'docs', 'dashboard-app.md'), 'utf8');
   // A block in a list is indented, and its end has the same indent.
   const block = [...docs.matchAll(/^( *)```json\n([\s\S]*?)^\1```/gm)].map((m) => m[2]).find((text) => text.includes('"rules"'));
   expect(block, 'an automation rule of cmux in docs/dashboard-app.md').toBeDefined();
-  const command: string = JSON.parse(block!.replaceAll('PROJECT_ROOT', root)).rules[0].then[0].command;
-  return command.replace(/^sleep \d+; /, '');
+  const documented: string = JSON.parse(block!).rules[0].then[0].command;
+  const wait = /^sleep \d+; /;
+  expect(documented).toMatch(wait);
+  expect(documented).toContain('PROJECT_ROOT');
+  const cmux = documented.match(/\S+\/cmux(?= new-workspace )/)?.[0];
+  expect(cmux, 'the path of cmux in the command of the rule').toBeDefined();
+  return { command: documented.replace(wait, '').replaceAll('PROJECT_ROOT', root), cmux: cmux! };
 }
 
 Given('a project whose dashboard was started outside any cmux window, in the way the docs give', async ({ world }) => {
   const name = await world.project.takeFreeDefaultPort();
-  await world.project.runAsCmux(await documentedLogin(world.project.dir), cmuxPath);
+  const rule = await documentedLogin(world.project.dir);
+  await world.project.runAsCmux(rule.command, rule.cmux);
 
   const up = (await world.project.fakeCmux()).workspaces.flatMap((w) => w.surfaces).at(-1)!;
   let finished = false;
@@ -642,12 +646,6 @@ Given('a project whose dashboard was started outside any cmux window, in the way
   world.noted.set('url', await world.project.serveTab(tab!.command));
 });
 
-Given('a task {string} that can start', async ({ world }, title: string) => {
-  const id = await world.project.createTask(title);
-  world.remember(title, id);
-  world.current = id;
-});
-
 When('the human starts the task from the dashboard', async ({ world }) => {
   await world.next.open(world.noted.get('url')!);
   await world.next.waitForBoard();
@@ -655,10 +653,13 @@ When('the human starts the task from the dashboard', async ({ world }) => {
   const before = await world.project.lastSequence();
   let finished = false;
   const confirmed = world.project.confirmStart('developer', world.current, before, () => finished);
-  await world.next.pressMove(world.current, 'start');
-  await world.next.sendBox();
-  await confirmed;
-  finished = true;
+  try {
+    await world.next.pressMove(world.current, 'start');
+    await world.next.sendBox();
+    await confirmed;
+  } finally {
+    finished = true;
+  }
   await world.next.expectNoBox();
 });
 
@@ -666,4 +667,3 @@ Then("the task's session opens in cmux", async ({ world }) => {
   await expect.poll(async () => (await world.project.show(world.current)).status).toBe('in-development');
   expect((await taskWorkspaces(world)).flatMap(tabNames)).toEqual(['developer']);
 });
-

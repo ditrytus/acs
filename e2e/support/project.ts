@@ -414,32 +414,33 @@ export class Project {
   async runAsCmux(command: string, documented: string): Promise<void> {
     const { bin, state, log } = this.cmux!;
     const env = { HOME: process.env.HOME, PATH: '/usr/bin:/bin:/usr/sbin:/sbin', CMUX_FAKE_STATE: state, CMUX_FAKE_LOG: log };
-    await execFileAsync('/bin/sh', ['-c', command.replaceAll(documented, `'${join(bin, 'cmux')}'`)], { cwd: '/', env });
+    expect(command).toContain(documented);
+    const running = execFileAsync('/bin/sh', ['-c', command.replaceAll(documented, `'${join(bin, 'cmux')}'`)], { cwd: '/', env });
+    this.processes.push(running.child);
+    await running;
   }
 
   // tabEnv is the environment of the shell of a cmux tab: the human's, with
   // acs on its PATH.
   private tabEnv(): NodeJS.ProcessEnv {
-    const env = this.env();
-    return { ...env, PATH: `${join(supportDir, 'fake-opener')}:${env.PATH}:${dirname(acsBinary)}`, FAKE_OPEN_LOG: this.openLog };
+    const env = this.withFakeOpener(this.env());
+    return { ...env, PATH: `${env.PATH}:${dirname(acsBinary)}` };
   }
 
   // runTab runs the command of a tab that ends by itself.
   async runTab(command: string): Promise<CliResult> {
-    return execFileAsync('/bin/sh', ['-c', command], { env: this.tabEnv() });
+    const running = execFileAsync('/bin/sh', ['-c', command], { env: this.tabEnv() });
+    this.processes.push(running.child);
+    return running;
   }
 
   // serveTab runs the command of the tab of a dashboard and returns the
-  // address that the dashboard prints. dispose ends it.
+  // address that the dashboard prints.
   async serveTab(command: string): Promise<string> {
+    const last = ' && sh ';
+    expect(command).toContain(last);
     // exec leaves the dashboard as the one process, which dispose can end.
-    const child = spawn('/bin/sh', ['-c', command.replace(' && sh ', ' && exec sh ')], { env: this.tabEnv(), stdio: ['ignore', 'pipe', 'inherit'] });
-    this.processes.push(child);
-    return new Promise<string>((resolve, reject) => {
-      child.once('error', reject);
-      child.once('exit', (code) => reject(new Error(`the dashboard's tab ended with ${code}`)));
-      child.stdout!.once('data', (chunk: Buffer) => resolve(chunk.toString().trim()));
-    });
+    return this.spawnDashboard(['/bin/sh', '-c', command.replace(last, ' && exec sh ')], this.tabEnv());
   }
 
   // fakeCmux is what the fake cmux holds now.
@@ -1027,7 +1028,7 @@ export class Project {
 
   // startDashboardOnDefaultPort serves the project with no port given.
   async startDashboardOnDefaultPort(): Promise<string> {
-    return this.spawnDashboard(acsBinary, '--no-reexec');
+    return this.spawnDashboard(this.dashboardCommand(acsBinary, '--no-reexec'));
   }
 
   private get openLog(): string {
@@ -1043,18 +1044,27 @@ export class Project {
 
   private async serve(binary: string, port: number | undefined, ...flags: string[]): Promise<string> {
     port ??= await freePort();
-    return this.spawnDashboard(binary, '--port', String(port), ...flags);
+    return this.spawnDashboard(this.dashboardCommand(binary, '--port', String(port), ...flags));
   }
 
-  // The dashboard finds a fake opener first on its PATH, so that no scenario
-  // opens a real window.
-  private async spawnDashboard(binary: string, ...flags: string[]): Promise<string> {
-    const env = { ...this.env(), ...this.dashboardEnv };
-    if (this.periodicLookOff) env.ACS_FIXTURE_NO_POLL = '1';
-    const child = spawn(binary, ['-C', this.dir, 'dashboard', ...flags], {
-      env: { ...env, PATH: `${join(supportDir, 'fake-opener')}:${env.PATH}`, FAKE_OPEN_LOG: this.openLog },
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
+  // withFakeOpener puts a fake opener first on the PATH of env, so that no
+  // scenario opens a real window.
+  private withFakeOpener(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+    return { ...env, PATH: `${join(supportDir, 'fake-opener')}:${env.PATH}`, FAKE_OPEN_LOG: this.openLog };
+  }
+
+  private dashboardCommand(binary: string, ...flags: string[]): string[] {
+    return [binary, '-C', this.dir, 'dashboard', ...flags];
+  }
+
+  // spawnDashboard starts the command of a dashboard and returns the address
+  // that it prints.
+  private async spawnDashboard([file, ...args]: string[], env?: NodeJS.ProcessEnv): Promise<string> {
+    if (!env) {
+      env = this.withFakeOpener({ ...this.env(), ...this.dashboardEnv });
+      if (this.periodicLookOff) env.ACS_FIXTURE_NO_POLL = '1';
+    }
+    const child = spawn(file, args, { env, stdio: ['ignore', 'pipe', 'pipe'] });
     this.dashboardProcess = child;
     for (const stream of [child.stdout!, child.stderr!]) {
       stream.setEncoding('utf8');
