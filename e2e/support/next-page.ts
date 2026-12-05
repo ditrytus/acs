@@ -64,14 +64,13 @@ function isCut(element: Locator): Promise<boolean> {
   return element.evaluate((e) => e.scrollWidth > e.clientWidth);
 }
 
-// NextPage holds every selector of the new dashboard; a step never names one.
-
 // Icon is the answer of the server for an icon.
 export interface Icon {
   type: string;
   body: Buffer;
 }
 
+// NextPage holds every selector of the new dashboard; a step never names one.
 export class NextPage extends LivePage {
   private placeAtNote?: { x: number; y: number; width: number; height: number };
   // answers holds the answer to each read of the tasks that the page started

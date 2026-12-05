@@ -30,7 +30,11 @@ dashboard.
 A new emoji shows after the next start of `acs dashboard` and a reload of
 the page. An app that you installed before keeps its old icon. To get the
 new icon, remove the app and install it again. Chrome can also show **App
-update available** in the window of the app.
+update available** in the window of the app. It is not known if this
+changes the icon.
+
+The icon of an installed app was tried with Chrome only. An app from
+Safari's **Add to Dock** can show the plain icon.
 
 ## What the badge counts
 
