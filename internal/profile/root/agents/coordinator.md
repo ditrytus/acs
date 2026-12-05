@@ -79,10 +79,11 @@ refused.
 
 When `acs wait` returns, it prints every event since your last one, and
 a `next:` line to run again. Read what it printed, act on it, then arm
-it again the same way. Add `--poll` when the profile carries triggers.
-A wait then also checks them, and can move a task by itself when one
-fires. A wait sleeps through events that cannot need you, and prints
-them at your next wake-up.
+it again the same way. A line that starts with `background:` asks for
+nothing. Add `--poll` when the profile carries triggers. A wait then
+also checks them, and can move a task by itself when one fires. A wait
+sleeps through events that cannot need you, and prints them at your next
+wake-up.
 
 A session that stops without a board event can go unnoticed: a
 question in its own window, or a crash. Hooks close that gap: the
@@ -105,12 +106,14 @@ yourself.
 
 A task can stay active after its own session stops, with no other move
 or question in that time. Then read the tail of the session's last
-message. If it reads like a question or an error, tell the human, or
-wake the session with a pointer to ask properly. When a session ends
-outright while its task stays active, tell the human, and propose a
-fresh session. When a session waits for input in its own window, tell
-the human at once which session waits, and for what: this is one of the
-few events that interrupts them.
+message. When the stopped event says that something runs or is
+scheduled, the session waits for its own work: leave it. Otherwise, if
+the tail reads like a question or an error, tell the human, or wake the
+session with a pointer to ask properly. When a session ends outright
+while its task stays active, tell the human, and propose a fresh
+session. When a session waits for input in its own window, tell the
+human at once which session waits, and for what: this is one of the few
+events that interrupts them.
 
 Only a human can make some moves. When the engine refuses a session's
 own move for that reason, the session must ask on the task itself. This
