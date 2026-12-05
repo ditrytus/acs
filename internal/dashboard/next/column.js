@@ -41,6 +41,49 @@ function restore() {
   };
 }
 
+// The lines that the arrows walk, in the order on the page.
+const STOPS = ".find input, .fname, .tick, .fmore";
+
+// stopOf returns the line of the walk that el is on, or null. A control beside a
+// line, such as "only" or "all", is on that line.
+function stopOf(el) {
+  const line = el.closest(".find, .fh, .fv, .fmore");
+  return line && (line.matches(STOPS) ? line : line.querySelector(STOPS));
+}
+
+// walk moves the focus in column with the arrows down and up. An Escape on a
+// line gives the keys back to the list; a search box has its own Escape. The
+// page does not draw a hidden option or block, so the walk skips it.
+function walk(column, event) {
+  const { key, target, metaKey, ctrlKey, altKey, shiftKey, isComposing } = event;
+  if (metaKey || ctrlKey || altKey || shiftKey || isComposing) return;
+  const stop = stopOf(target);
+  if (!stop) return;
+  if (key === "ArrowDown" || key === "ArrowUp") {
+    event.preventDefault();
+    const stops = [...column.querySelectorAll(STOPS)];
+    stops[stops.indexOf(stop) + (key === "ArrowDown" ? 1 : -1)]?.focus();
+  } else if (key === "Escape" && !target.matches("input")) {
+    // The browser still gets the key, and closes an open popover with it.
+    target.blur();
+  } else {
+    return;
+  }
+  event.stopPropagation();
+}
+
+// keepingFocus runs draw. When draw takes the focus from a line of the walk,
+// the focus goes back to the same control, or, if that control is gone, to the
+// line that now has its place.
+function keepingFocus(column, draw) {
+  const held = document.activeElement;
+  const at = column.contains(held) ? [...column.querySelectorAll(STOPS)].indexOf(stopOf(held)) : -1;
+  draw();
+  if (at < 0 || document.activeElement === held) return;
+  const stops = column.querySelectorAll(STOPS);
+  (held.isConnected ? held : stops[Math.min(at, stops.length - 1)])?.focus();
+}
+
 // FindBox is a search box of the column. Escape clears its text, and leaves the
 // box when it has none. hint is the key that goes to the box, shown while it is
 // empty.
@@ -162,9 +205,12 @@ export function createColumn({ column, button, count, taskTypes, onChange, onTex
     whole.clear();
     onText();
   }
+  // The "N more" button leaves the page, so the name of the block gets its
+  // focus.
   function showWhole(facet) {
     whole.add(facet);
     onText();
+    column.querySelector(`[data-facet="${CSS.escape(facet)}"] .fname`)?.focus();
   }
   const fold = (facet) => set({ folded: toggled(state.folded, facet) });
 
@@ -188,6 +234,9 @@ export function createColumn({ column, button, count, taskTypes, onChange, onTex
     box?.select();
   });
   drawClosed();
+  // The listener runs in the capture phase, because a search box stops the
+  // propagation of every key.
+  column.addEventListener("keydown", (event) => walk(column, event), true);
 
   // readWorkflows reads the workflows at the first call, after profileChanged,
   // after a failed read, and when a task has a status that the last read did
@@ -243,15 +292,17 @@ export function createColumn({ column, button, count, taskTypes, onChange, onTex
         .filter((b) => b.listed)
         .map((block) => ({ block, found: over ? blockFinds(block, over) : "name" }))
         .filter((d) => d.found);
-      render(
-        html`${above(view.values)}
-          <div class="lh filters"><span>Filters</span>${Object.keys(state.filters).length ? html`<button type="button" onClick=${() => set({ filters: {} })}>show everything</button>` : null}</div>
-          <div class="find-over"><${FindBox} placeholder="find a filter" label="Find a filter block or an option" hint="\\" text=${overText} setText=${setOverText} /></div>
-          ${drawn.map(({ block: b, found }) => html`<${Block} key=${b.facet} block=${b} folded=${state.folded.includes(b.facet)} fold=${fold} change=${change}
-            text=${texts.get(b.facet) ?? ""} setText=${setText} afterOnly=${Array.isArray(state.filters[b.facet])}
-            over=${over} found=${found} whole=${whole.has(b.facet)} showWhole=${showWhole} />`)}
-          ${drawn.length || !over ? null : html`<div class="fnone over">no block and no option has “${over}”</div>`}`,
-        column,
+      keepingFocus(column, () =>
+        render(
+          html`${above(view.values)}
+            <div class="lh filters"><span>Filters</span>${Object.keys(state.filters).length ? html`<button type="button" onClick=${() => set({ filters: {} })}>show everything</button>` : null}</div>
+            <div class="find-over"><${FindBox} placeholder="find a filter" label="Find a filter block or an option" hint="\\" text=${overText} setText=${setOverText} /></div>
+            ${drawn.map(({ block: b, found }) => html`<${Block} key=${b.facet} block=${b} folded=${state.folded.includes(b.facet)} fold=${fold} change=${change}
+              text=${texts.get(b.facet) ?? ""} setText=${setText} afterOnly=${Array.isArray(state.filters[b.facet])}
+              over=${over} found=${found} whole=${whole.has(b.facet)} showWhole=${showWhole} />`)}
+            ${drawn.length || !over ? null : html`<div class="fnone over">no block and no option has “${over}”</div>`}`,
+          column,
+        ),
       );
       const text = `${shown.size} ${shown.size === 1 ? "task" : "tasks"}`;
       if (count.textContent !== text) count.textContent = text;
