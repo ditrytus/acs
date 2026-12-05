@@ -35,3 +35,9 @@ Feature: the root prose on a newer acs points the architect
     When the human prints the coordinator's prompt for awaiting-decision five times
     Then the five texts are the same
     And the workflow sections come in the order of the workflow names
+
+  Scenario: the coordinator leaves a session whose stop names background work
+    When the coordinator's prompt is composed
+    Then it says "the session waits for its own work: leave it"
+    And it says "starts with `background:` asks for nothing"
+    And it says "If it reads like a question or an error"
