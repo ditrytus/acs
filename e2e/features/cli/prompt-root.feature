@@ -40,4 +40,4 @@ Feature: the root prose on a newer acs points the architect
     When the coordinator's prompt is composed
     Then it says "the session waits for its own work: leave it"
     And it says "starts with `background:` asks for nothing"
-    And it says "If it reads like a question or an error"
+    And it says "if the tail reads like a question or an error"
