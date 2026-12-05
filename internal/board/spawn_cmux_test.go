@@ -31,6 +31,17 @@ var buildFakeCmux = sync.OnceValues(func() (string, error) {
 	if err != nil {
 		return "", err
 	}
+	// The test cache sees the files that a test examines, and not those that
+	// make reads. Without this, a changed fake gives a cached result.
+	sources, err := filepath.Glob(filepath.Join(root, "e2e", "support", "fake-cmux", "*.go"))
+	if err != nil {
+		return "", err
+	}
+	for _, source := range sources {
+		if _, err := os.Stat(source); err != nil {
+			return "", err
+		}
+	}
 	build := exec.Command("make", "--silent", "--no-print-directory", "bin/fake-cmux")
 	build.Dir = root
 	if out, err := build.CombinedOutput(); err != nil {
@@ -189,9 +200,9 @@ func planFor(place Place) SpawnPlan {
 	}
 }
 
-// The long names make the state grow fast, so that a call that reads while
-// another writes can meet a part of it.
-func TestFakeCmuxKeepsItsStateWholeUnderOverlappingCalls(t *testing.T) {
+// Calls that overlap and each add a workspace must leave all of them in the
+// state. The long names make each write slow enough for the calls to meet.
+func TestFakeCmuxLosesNoChangeUnderOverlappingCalls(t *testing.T) {
 	t.Parallel()
 	f := newCmuxFake(t)
 	name := strings.Repeat("x", 200)

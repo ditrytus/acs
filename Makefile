@@ -22,7 +22,6 @@ FAKE_CMUX := bin/fake-cmux
 
 $(FAKE_CMUX): $(wildcard e2e/support/fake-cmux/*.go)
 	go build -o $@ ./e2e/support/fake-cmux
-	touch $@
 
 # check-queue shows who runs and who waits.
 check-queue: $(QUEUE)
