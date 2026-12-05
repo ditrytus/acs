@@ -1,10 +1,10 @@
 import { execFile } from 'node:child_process';
-import { chmod, mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { expect } from '@playwright/test';
 import { Given, When, Then } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
+import { prLink, writeFakeGh } from '../support/fake-gh.ts';
 import { repoRoot } from '../support/paths.ts';
 import { outcomeOf, type CliOutcome } from '../support/project.ts';
 
@@ -12,16 +12,12 @@ const execFileAsync = promisify(execFile);
 
 const outcomes = new WeakMap<World, CliOutcome>();
 
-const prLink = 'https://github.com/o/r/pull/7';
 const mergeCommit = 'abc123';
 
 // fakeGh writes a gh that runs the shell script body, in a directory that the
 // example scripts of this scenario get first on their PATH.
 async function fakeGh(world: World, body: string): Promise<void> {
-  const bin = join(world.project.dir, 'fake-gh');
-  await mkdir(bin);
-  await writeFile(join(bin, 'gh'), `#!/bin/sh\n${body}\n`);
-  await chmod(join(bin, 'gh'), 0o755);
+  const bin = await writeFakeGh(world.project.dir, `#!/bin/sh\n${body}\n`);
   world.noted.set('gh', bin);
 }
 
