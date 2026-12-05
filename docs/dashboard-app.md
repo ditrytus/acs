@@ -64,6 +64,11 @@ cmux starts that process, thus the dashboard can connect to cmux. The
 socket access of cmux stays at its default. These steps agree with cmux
 0.64.25.
 
+A trial used a cmux that was open, and `cmux automation reload` loaded the
+rule. The dashboard answered, and a move from it started a session. A start
+of cmux and a login are not tried. After your first start, make sure that
+the dashboard answers. If it does not, run `acs up` in a cmux tab.
+
 1. If you loaded the `launchd` file before,
    [remove it](#load-examine-and-remove).
 2. Save this text as `~/.cmuxterm/automations.json`. If the file exists,
