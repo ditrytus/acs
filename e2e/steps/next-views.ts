@@ -52,6 +52,12 @@ Given(
   },
 );
 
+Given('the new dashboard is open on a changed view, with a task {string} in the list', async ({ world }, title: string) => {
+  await createTaskIn(world, title, 'new');
+  await openOnView(world, 'All tasks');
+  await world.next.untick('Status', 'in-development');
+});
+
 Given('the new dashboard is open with a saved view {string}', async ({ world }, name: string) => {
   await openWithSavedView(world, name);
 });
@@ -95,6 +101,30 @@ When('the human hides the status development in the filters', async ({ world }) 
 
 When('the human saves the state as a new view {string}', async ({ world }, name: string) => {
   await world.next.saveAsNewView(name);
+});
+
+When('the human types {string} as a new view and does not press Enter', async ({ world }, name: string) => {
+  await world.next.typeNewViewName(name);
+});
+
+When('the human shows the status development in the filters', async ({ world }) => {
+  await world.next.tick('Status', 'in-development');
+});
+
+Then('{string} is selected', async ({ world }, title: string) => {
+  await world.next.expectSelected(world.tasks.get(title)!);
+});
+
+When('the human presses outside the box and the page does not get the release', async ({ world }) => {
+  await world.next.pressAndLoseRelease();
+});
+
+When('the human presses outside the box and leaves the window before the release', async ({ world }) => {
+  await world.next.pressAndLeaveWindow();
+});
+
+When('the human moves the pointer', async ({ world }) => {
+  await world.next.movePointer();
 });
 
 When('the human resets the view', async ({ world }) => {

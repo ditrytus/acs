@@ -65,7 +65,7 @@ function Row({ task, now, lost, hidden, depth, highlightIds, waitsFor, waiting, 
   </li>`;
 }
 
-function GroupHeader({ value, label, count, folded, fold }) {
+function GroupHeader({ value, label, count, needs, folded, fold }) {
   // A press of the pointer leaves no focus behind, so that Enter then opens the
   // selected row. A press of a key (detail 0) keeps it.
   const pressed = (event) => {
@@ -73,7 +73,7 @@ function GroupHeader({ value, label, count, folded, fold }) {
     fold(value);
   };
   return html`<li class="grp" data-group=${value} onClick=${pressed}>
-    <button type="button" aria-expanded=${String(!folded)}><span class="caret" aria-hidden="true">${folded ? "▶" : "▼"}</span>${label}<span class="gc">${count}</span></button>
+    <button type="button" aria-expanded=${String(!folded)}><span class="caret" aria-hidden="true">${folded ? "▶" : "▼"}</span><span class="gl" title=${label}>${label}</span><span class="gc">${count}</span>${needs ? html`<span class="gn">${needs} ${needs === 1 ? "needs" : "need"} you</span>` : null}</button>
   </li>`;
 }
 
@@ -143,7 +143,8 @@ const badge = createBadge({ navigator, document, matchMedia: (query) => window.m
 // readRound, which is made after them.
 const readMore = () => readRound();
 const detail = createDetail({ region: document.querySelector('[data-region="detail"]'), again: readMore });
-installActions(list, () => shown, { open: detail.open, escape: detail.close, shown: detail.shown });
+const controls = document.getElementById("arrange");
+installActions(list, () => shown, { open: detail.open, escape: detail.close, shown: detail.shown }, controls);
 
 const highlight = createHighlight(list);
 
@@ -169,7 +170,7 @@ const column = createColumn({
 });
 
 const arrangement = createArrangement({
-  controls: document.getElementById("arrange"),
+  controls,
   onChange: apply,
 });
 

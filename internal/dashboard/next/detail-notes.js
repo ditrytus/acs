@@ -1,5 +1,5 @@
 // The Notes tab of the detail: the notes, questions, answers and assumptions
-// of the task, newest first.
+// of the task and the notes of its moves, newest first.
 
 import { h } from "preact";
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
@@ -37,6 +37,7 @@ function Note({ note, now, opened }) {
   return html`<div class="note" data-seq=${note.sequence} data-kind=${note.kind}>
     <div class="nh">
       <span class="chip">${note.kind}</span>
+      ${note.move ? html`<span class="n-move">${note.move.from} → ${note.move.to}</span>` : null}
       <b>${note.actor}</b>
       ${note.state ? html`<span class="chip n-state ${note.state === "open" ? "need" : ""}">${note.state}</span>` : null}
       <span class="n-when" title=${new Date(note.time).toLocaleString()}><span class="age">${formatAge(now - Date.parse(note.time))}</span> ago · #${note.sequence}</span>

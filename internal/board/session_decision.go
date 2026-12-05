@@ -438,7 +438,7 @@ func (p *Project) startOrRevive(ctx context.Context, a Actor, b Backend, subject
 // launch starts plan on b and records the session.spawned event, or the
 // session.closed event of a start that failed.
 func (p *Project) launch(ctx context.Context, a Actor, b Backend, subject string, plan SpawnPlan, res SpawnResult) (SpawnResult, error) {
-	started, startErr := b.Start(ctx, plan)
+	started, startErr := p.startTab(ctx, b, subject, plan)
 	if startErr != nil {
 		if err := p.recordStartFailed(a, subject, res.Backend); err != nil {
 			return SpawnResult{}, errors.Join(startErr, err)
@@ -451,6 +451,22 @@ func (p *Project) launch(ctx context.Context, a Actor, b Backend, subject string
 		return SpawnResult{}, err
 	}
 	return res, nil
+}
+
+// startTab is [Backend.Start] under the lock of the workspace that subject
+// names, a task or "" for the project, so that only one new tab of a workspace
+// appears at a time: a backend that gets no answer to the command that makes
+// a tab relies on that.
+func (p *Project) startTab(ctx context.Context, b Backend, subject string, plan SpawnPlan) (started StartResult, err error) {
+	if subject == "" {
+		subject = "project"
+	}
+	err = withSpawnLock(p.Root, subject, "workspace", func() error {
+		var err error
+		started, err = b.Start(ctx, plan)
+		return err
+	})
+	return started, err
 }
 
 // closeFailedResume closes the window of a resume that did not come up and

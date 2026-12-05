@@ -274,3 +274,85 @@ Feature: the filters of the new dashboard
     Given a text in the box over the blocks
     When the human opens the view "Needs you"
     Then the box over the blocks is empty
+
+  Scenario: the down arrow walks from the box over the blocks into the first block
+    Given the box over the blocks has the focus
+    When the human presses the down arrow twice
+    Then the focus is on the name of the first block, then on its box or its first option
+
+  Scenario: the up arrow walks back
+    Given the focus is on the first option of the Status block
+    When the human presses the up arrow
+    Then the focus is on the box of the Status block
+
+  Scenario: the walk skips what a text hides
+    Given the text "review" in the box of the Status block
+    When the human walks the options of the Status block with the down arrow
+    Then the focus lands only on options whose name holds "review"
+
+  Scenario: the walk skips the blocks that the box over the blocks hides
+    Given the filter column of a project
+    When the human types "parked" in the box over the blocks
+    And the human walks down to the end of the column
+    Then the walk went over the Status block, its option "parked" and its line of the rest
+
+  Scenario: a folded block gives the walk only its name
+    Given the filter column with the Status block folded
+    And the focus is on the name of the Status block
+    When the human presses the down arrow
+    Then the focus is on the name of the next block
+
+  Scenario: the keys of a name and of an option still work after the walk
+    Given the focus is on the first option of the Status block
+    When the human presses Space
+    Then the first option of the Status block is unticked and has the focus
+    When the human presses the up arrow twice
+    And the human presses Enter
+    Then the Status block is folded
+
+  Scenario: the line of how many more leaves the focus in the block
+    Given the filter column of a project
+    When the human types "parked" in the box over the blocks
+    And the human walks down to the end of the column
+    And the human presses Enter
+    Then the focus goes to the name of the Status block
+
+  Scenario: the column scrolls to the focused line
+    Given the filter column in a low window
+    When the human walks down to the end of the column
+    Then every line that the walk reached was in view
+
+  Scenario: Escape on a name or an option gives the keys back to the list
+    Given a selected row, and the focus on the first option of the Status block
+    When the human presses Escape
+    Then no element of the column has the focus
+    And the row is still selected
+
+  Scenario: the arrows of the list still work
+    Given the new page with the focus on the list of tasks
+    When the human presses the down arrow
+    Then the arrow is left to the browser, and the same row stays selected
+
+  Scenario: unticking an option that a text hides keeps the focus in the column
+    Given the Status block filtered to only "new"
+    And the text "review" in the box of the Status block of that column
+    And the focus is on "new" under "also ticked"
+    When the human presses Space
+    Then nothing shows under "also ticked"
+    And the focus goes to the name of the block after the Status block
+
+  Scenario: the button "all" of a block leaves the focus on its name
+    Given the Status block filtered to only "new"
+    And the focus is on the button "all" of the Status block
+    When the human presses Enter
+    Then the focus goes to the name of the Status block
+
+  Scenario: Escape on a line also closes an open list of hidden roles
+    Given a project with nine roles
+    And the filter column of a project
+    When the human presses the item "+5 roles" of the roles
+    And the human presses the key of the box over the blocks
+    And the human presses the down arrow
+    And the human presses Escape
+    Then the list of hidden roles shows 0 roles
+    And no element of the column has the focus

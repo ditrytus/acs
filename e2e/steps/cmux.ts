@@ -667,3 +667,80 @@ Then("the task's session opens in cmux", async ({ world }) => {
   await expect.poll(async () => (await world.project.show(world.current)).status).toBe('in-development');
   expect((await taskWorkspaces(world)).flatMap(tabNames)).toEqual(['developer']);
 });
+
+async function breakCmux(world: World, faults: Record<string, { message: string; done?: boolean }>): Promise<void> {
+  await world.project.editFakeCmux((state) => {
+    state.faults = faults;
+  });
+}
+
+// developerTabs are the tabs of the task that run the developer's launcher,
+// whatever their names are.
+async function developerTabs(world: World, id: string) {
+  const { workspaces } = await world.project.fakeCmux();
+  return workspaces
+    .filter((w) => w.title.endsWith(` ${id}`))
+    .flatMap((w) => w.surfaces.map((surface) => ({ workspace: w.ref, ...surface })))
+    .filter((s) => /developer[^/]*'$/.test(s.command));
+}
+
+Given('a cmux that fails to rename a tab', async ({ world }) => {
+  await breakCmux(world, { 'rename-tab': { message: 'Command timed out' } });
+});
+
+Given('a cmux that fails to make a tab', async ({ world }) => {
+  const fault = { message: 'internal_error: cannot create' };
+  await breakCmux(world, { 'new-workspace': fault, 'new-surface': fault });
+});
+
+Given('a cmux that makes the tab but gives no answer in time', async ({ world }) => {
+  const fault = { message: 'Command timed out', done: true };
+  await breakCmux(world, { 'new-workspace': fault, 'new-surface': fault });
+});
+
+Given('the coordinator started {string}', async ({ world }, title: string) => {
+  world.current = world.tasks.get(title)!;
+  await world.project.acsAs('coordinator', world.current, 'move', world.current, 'in-development');
+});
+
+When("acs starts the developer's session of {string} again", async ({ world }, title: string) => {
+  const id = world.tasks.get(title)!;
+  await world.project.acsAs('coordinator', id, 'spawn', id);
+});
+
+When('the coordinator deploys {string}', async ({ world }, title: string) => {
+  const id = world.tasks.get(title)!;
+  await world.project.acsAs('coordinator', id, 'move', id, 'rollout');
+});
+
+Then("the developer's session is recorded with its tab", async ({ world }) => {
+  const session = (await world.project.show(world.current)).sessions?.find((s) => s.agent === 'developer');
+  const [tab] = await developerTabs(world, world.current);
+  const mark = tab.title === 'developer' ? '' : '/unnamed';
+  expect(session?.ref).toBe(`${tab.workspace}/${tab.ref}${mark}`);
+});
+
+Then('the move warns that the tab could not be named', async ({ world }) => {
+  const { code, stdout } = JSON.parse(world.noted.get('outcome')!);
+  expect(code).toBe(0);
+  expect(stdout).toContain('could not name the tab');
+});
+
+Then('the history of {string} warns that the tab could not be named', async ({ world }, title: string) => {
+  const lines = await world.project.summaries(world.tasks.get(title)!);
+  expect(lines.find((line) => line.includes('agent.spawn'))).toContain('could not name the tab');
+});
+
+Then('cmux holds one tab for the developer of {string}', async ({ world }, title: string) => {
+  expect(await developerTabs(world, world.tasks.get(title)!)).toHaveLength(1);
+});
+
+Then('cmux holds no tab for the developer of {string}', async ({ world }, title: string) => {
+  expect(await developerTabs(world, world.tasks.get(title)!)).toHaveLength(0);
+});
+
+Then('cmux holds no tab for {string}', async ({ world }, title: string) => {
+  world.current = world.tasks.get(title)!;
+  expect(await taskWorkspaces(world)).toHaveLength(0);
+});
+

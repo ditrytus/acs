@@ -189,8 +189,8 @@ func (f *cmuxFake) screen(t *testing.T, title, tab, text string) {
 }
 
 var (
-	taskDeveloper = Place{Workspace: "🕸️ T-1", Tab: "developer", Legacy: "T-1 developer", Key: "T-1"}
-	taskReviewer  = Place{Workspace: "🕸️ T-1", Tab: "reviewer", Legacy: "T-1 reviewer", Key: "T-1"}
+	taskDeveloper = Place{Workspace: "🕸️ T-1", Tab: "developer", Legacy: "T-1 developer", Key: "T-1", Others: "developer reviewer"}
+	taskReviewer  = Place{Workspace: "🕸️ T-1", Tab: "reviewer", Legacy: "T-1 reviewer", Key: "T-1", Others: "developer reviewer"}
 )
 
 func planFor(place Place) SpawnPlan {
@@ -296,9 +296,8 @@ func TestCmuxBackendStartOpensASecondSessionAsATab(t *testing.T) {
 	}
 }
 
-// failNext makes the next call of command fail with message, as cmux does for
-// a workspace that closed after a listing.
-func (f *cmuxFake) failNext(t *testing.T, command, message string) {
+// set puts value under key in the state of the fake.
+func (f *cmuxFake) set(t *testing.T, key string, value any) {
 	t.Helper()
 	data, err := os.ReadFile(f.state)
 	if err != nil {
@@ -308,12 +307,19 @@ func (f *cmuxFake) failNext(t *testing.T, command, message string) {
 	if err := json.Unmarshal(data, &state); err != nil {
 		t.Fatal(err)
 	}
-	state["failNext"] = map[string]string{"command": command, "message": message}
+	state[key] = value
 	out, err := json.Marshal(state)
 	if err != nil {
 		t.Fatal(err)
 	}
 	f.seed(t, string(out))
+}
+
+// failNext makes the next call of command fail with message, as cmux does for
+// a workspace that closed after a listing.
+func (f *cmuxFake) failNext(t *testing.T, command, message string) {
+	t.Helper()
+	f.set(t, "failNext", map[string]string{"command": command, "message": message})
 }
 
 func TestCmuxBackendStartReplacesAWorkspaceThatClosedAfterTheListing(t *testing.T) {
@@ -355,26 +361,165 @@ func TestCmuxBackendStartReplacesAWorkspaceThatClosedAfterTheListing(t *testing.
 
 func TestCmuxBackendStartReturnsAnErrorThatIsNotAGoneAnswer(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct{ name, command, message string }{
-		{"new-surface", "new-surface", "Workspace crashed"},
-		{"rename-tab", "rename-tab", "Surface not found"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			f := newCmuxFake(t)
-			if _, err := f.Start(context.Background(), planFor(taskDeveloper)); err != nil {
-				t.Fatal(err)
+	f := newCmuxFake(t)
+	if _, err := f.Start(context.Background(), planFor(taskDeveloper)); err != nil {
+		t.Fatal(err)
+	}
+	before := len(f.calls(t))
+	f.failNext(t, "new-surface", "Workspace crashed")
+	_, err := f.Start(context.Background(), planFor(taskReviewer))
+	if err == nil {
+		t.Fatal("Start = nil, want the error of new-surface")
+	}
+	if strings.Contains(err.Error(), "may be running") {
+		t.Errorf("err = %v, want no word of a running session: cmux answered", err)
+	}
+	for _, call := range f.calls(t)[before:] {
+		if strings.HasPrefix(call, "new-workspace") {
+			t.Errorf("Start made a workspace after an error it must return: %v", f.calls(t)[before:])
+		}
+	}
+}
+
+// fault makes every call of command fail with message; with done, cmux does
+// the command first.
+func (f *cmuxFake) fault(t *testing.T, command, message string, done bool) {
+	t.Helper()
+	f.set(t, "faults", map[string]any{command: map[string]any{"message": message, "done": done}})
+}
+
+// clearFaults makes every command work again.
+func (f *cmuxFake) clearFaults(t *testing.T) {
+	t.Helper()
+	f.set(t, "faults", map[string]any{})
+}
+
+// startPlaces names the two ways a start makes a tab: the first one of a new
+// workspace, and one more in a workspace that is there.
+var startPlaces = []struct {
+	name, create string
+	existing     bool
+}{
+	{"new workspace", "new-workspace", false},
+	{"existing workspace", "new-surface", true},
+}
+
+// fakeReadyForReviewer returns a fake that is ready for the start of the reviewer.
+func fakeReadyForReviewer(t *testing.T, existing bool) *cmuxFake {
+	t.Helper()
+	f := newCmuxFake(t)
+	if existing {
+		if _, err := f.Start(context.Background(), planFor(taskDeveloper)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return f
+}
+
+func TestCmuxBackendStartKeepsASessionThatItCannotName(t *testing.T) {
+	t.Parallel()
+	for _, tc := range startPlaces {
+		for _, step := range []string{"rename-tab", "list-pane-surfaces"} {
+			if step == "list-pane-surfaces" && tc.existing {
+				continue
 			}
-			before := len(f.calls(t))
-			f.failNext(t, tc.command, tc.message)
-			if _, err := f.Start(context.Background(), planFor(taskReviewer)); err == nil {
-				t.Fatalf("Start = nil, want the error of %s", tc.command)
-			}
-			for _, call := range f.calls(t)[before:] {
-				if strings.HasPrefix(call, "new-workspace") {
-					t.Errorf("Start made a workspace after an error it must return: %v", f.calls(t)[before:])
+			t.Run(tc.name+", "+step, func(t *testing.T) {
+				t.Parallel()
+				ctx := context.Background()
+				f := fakeReadyForReviewer(t, tc.existing)
+				f.fault(t, step, "Command timed out", false)
+
+				started, err := f.Start(ctx, planFor(taskReviewer))
+				if err != nil {
+					t.Fatalf("Start = %v, want a session with a warning", err)
 				}
+				if !strings.Contains(started.Warning, "could not name the tab") || !strings.Contains(started.Warning, step) {
+					t.Errorf("Warning = %q, want it to name the tab and %s", started.Warning, step)
+				}
+				if started.Ref == "" {
+					t.Fatal("Ref is empty")
+				}
+
+				f.clearFaults(t)
+				if err := f.Wake(ctx, started.Ref, taskReviewer, "go"); err != nil {
+					t.Fatalf("Wake = %v, want it to reach the tab with no name", err)
+				}
+				result, err := f.Close(ctx, started.Ref, taskReviewer)
+				if err != nil || result != CloseClosed {
+					t.Fatalf("Close = %q, %v, want %q", result, err, CloseClosed)
+				}
+				want := 0
+				if tc.existing {
+					want = 1
+				}
+				var left int
+				for _, w := range f.workspaces(t) {
+					left += len(w.Surfaces)
+				}
+				if left != want {
+					t.Errorf("tabs left = %d, want %d", left, want)
+				}
+			})
+		}
+	}
+}
+
+func TestCmuxBackendStartFindsATabThatCmuxMadeWithoutAnAnswer(t *testing.T) {
+	t.Parallel()
+	for _, tc := range startPlaces {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := fakeReadyForReviewer(t, tc.existing)
+			f.fault(t, tc.create, "Command timed out", true)
+
+			started, err := f.Start(context.Background(), planFor(taskReviewer))
+			if err != nil {
+				t.Fatalf("Start = %v, want the tab that cmux made", err)
+			}
+			if !strings.Contains(started.Warning, tc.create) {
+				t.Errorf("Warning = %q, want it to name %s", started.Warning, tc.create)
+			}
+			workspaces := f.workspaces(t)
+			if len(workspaces) != 1 {
+				t.Fatalf("workspaces = %v, want one", workspaces)
+			}
+			last := workspaces[0].Surfaces[len(workspaces[0].Surfaces)-1]
+			if want := workspaces[0].Ref + "/" + last.Ref; started.Ref != want || last.Title != "reviewer" {
+				t.Errorf("Ref = %q, tab %q, want %q named reviewer", started.Ref, last.Title, want)
 			}
 		})
+	}
+}
+
+func TestCmuxBackendStartSaysThatASessionMayBeRunning(t *testing.T) {
+	t.Parallel()
+	for _, tc := range startPlaces {
+		for _, made := range []int{0, 2} {
+			t.Run(fmt.Sprintf("%s, %d new", tc.name, made), func(t *testing.T) {
+				t.Parallel()
+				f := fakeReadyForReviewer(t, tc.existing)
+				run := f.run
+				f.run = func(ctx context.Context, args ...string) (string, error) {
+					if args[0] != tc.create {
+						return run(ctx, args...)
+					}
+					for range made {
+						if _, err := run(ctx, args...); err != nil {
+							return "", err
+						}
+					}
+					return "", errors.New("cmux " + args[0] + ": Command timed out")
+				}
+
+				_, err := f.Start(context.Background(), planFor(taskReviewer))
+				if err == nil || !strings.Contains(err.Error(), "a session may be running") || !strings.Contains(err.Error(), taskReviewer.Workspace) {
+					t.Fatalf("Start = %v, want an error that says a session may be running and where", err)
+				}
+				if f.ran(t, "close-") {
+					t.Errorf("Start closed something by guess: %v", f.calls(t))
+				}
+			})
+		}
 	}
 }
 
@@ -1022,5 +1167,65 @@ func TestCmuxBackendStartRenamesAWorkspaceWhoseEmojiChanged(t *testing.T) {
 	}
 	if !strings.HasPrefix(started.Ref, ws[0].Ref) {
 		t.Errorf("Ref = %q, want a tab of %s", started.Ref, ws[0].Ref)
+	}
+}
+
+func TestCmuxBackendReachesAnUnnamedTabBesideASecondTab(t *testing.T) {
+	t.Parallel()
+	for _, step := range []string{"rename-tab", "list-pane-surfaces"} {
+		t.Run(step, func(t *testing.T) {
+			t.Parallel()
+			ctx := context.Background()
+			f := newCmuxFake(t)
+			f.fault(t, step, "Command timed out", false)
+			developer, err := f.Start(ctx, planFor(taskDeveloper))
+			if err != nil {
+				t.Fatal(err)
+			}
+			f.clearFaults(t)
+			if _, err := f.Start(ctx, planFor(taskReviewer)); err != nil {
+				t.Fatal(err)
+			}
+			first := f.workspaces(t)[0].Surfaces[0].Ref
+
+			if err := f.Wake(ctx, developer.Ref, taskDeveloper, "go"); err != nil {
+				t.Fatalf("Wake = %v, want the developer's tab", err)
+			}
+			if got := f.workspaces(t)[0].Surfaces[0].Screen; !strings.Contains(got, "go") {
+				t.Errorf("screen of the developer's tab %s = %q, want the wake", first, got)
+			}
+			if result, err := f.Close(ctx, developer.Ref, taskDeveloper); err != nil || result != CloseClosed {
+				t.Fatalf("Close = %q, %v, want %q", result, err, CloseClosed)
+			}
+			if got := f.tabs(t, taskDeveloper.Workspace); !slices.Equal(got, []string{"reviewer"}) {
+				t.Errorf("tabs = %v, want only the reviewer", got)
+			}
+			if result, err := f.Close(ctx, developer.Ref, taskDeveloper); err != nil || result != CloseGone {
+				t.Errorf("second Close = %q, %v, want %q: the reviewer's tab is not the developer's", result, err, CloseGone)
+			}
+		})
+	}
+}
+
+func TestCmuxBackendStartListsTheTabsOnceMore(t *testing.T) {
+	t.Parallel()
+	f := newCmuxFake(t)
+	run, failed := f.run, false
+	f.run = func(ctx context.Context, args ...string) (string, error) {
+		if args[0] == "list-pane-surfaces" && !failed {
+			failed = true
+			return "", errors.New("cmux list-pane-surfaces: Command timed out")
+		}
+		return run(ctx, args...)
+	}
+	started, err := f.Start(context.Background(), planFor(taskDeveloper))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := f.tabs(t, taskDeveloper.Workspace); !slices.Equal(got, []string{"developer"}) {
+		t.Errorf("tabs = %v, want the developer named", got)
+	}
+	if strings.HasSuffix(started.Ref, cmuxUnnamed) || started.Warning != "" {
+		t.Errorf("started = %+v, want a named tab and no warning", started)
 	}
 }

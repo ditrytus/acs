@@ -807,7 +807,7 @@ func (p *Project) agentsClose(a Actor, t *Task) (ActionRan, []actionExtra, error
 		if err != nil {
 			return ActionRan{}, extra, err
 		}
-		result, err := b.Close(context.Background(), sess.Ref, taskPlace(t, sess.Agent))
+		result, err := b.Close(context.Background(), sess.Ref, p.taskPlace(t, sess.Agent))
 		if err != nil {
 			return ActionRan{}, extra, fmt.Errorf("closing %s's session (%s %s): %w", sess.Agent, sess.Backend, sess.Ref, err)
 		}
@@ -837,7 +837,7 @@ func (p *Project) requestHandoffs(a Actor, t *Task) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			_, _ = p.requestHandoff(context.Background(), b, sess.Ref, taskPlace(t, sess.Agent), sess.Agent, t.ID, p.HandoffTimeout)
+			_, _ = p.requestHandoff(context.Background(), b, sess.Ref, p.taskPlace(t, sess.Agent), sess.Agent, t.ID, p.HandoffTimeout)
 		}()
 	}
 	wg.Wait()
@@ -930,7 +930,20 @@ func (p *Project) agentSpawnAction(a Actor, t *Task, tr profile.Transition) (Act
 	if res.Backend == NoneBackendName {
 		spawned = "not started (ACS_BACKEND=none)"
 	}
-	return ActionRan{Spawned: spawned, SpawnRef: res.Ref}, nil, nil
+	if res.Warning != "" && p.OnSpawnWarning != nil {
+		p.OnSpawnWarning(SpawnWarning{Task: t.ID, Agent: owner, Ref: res.Ref, Warning: res.Warning})
+	}
+	return ActionRan{Spawned: spawned, SpawnRef: res.Ref, Note: res.Warning}, nil, nil
+}
+
+// A SpawnWarning reports a session that agent.spawn started although a later
+// step of the start failed: the session of Agent on Task, at the backend reference
+// Ref. Warning says what failed.
+type SpawnWarning struct {
+	Task    string
+	Agent   string
+	Ref     string
+	Warning string
 }
 
 // wakePointer is the fixed message agentSpawnAction delivers to a session it

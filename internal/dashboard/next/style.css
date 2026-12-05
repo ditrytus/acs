@@ -189,9 +189,12 @@ ul { list-style: none; margin: 0; padding: 0; }
 /* The keys never scroll a row behind the header that stays at the top. */
 .grp ~ .row { scroll-margin-top: var(--group-header); }
 .grp { position: sticky; top: 0; z-index: 2; height: var(--group-header); background: var(--bg); border-bottom: 1px solid var(--line); cursor: pointer; font-size: 12px; }
-.grp button { display: flex; align-items: center; gap: 8px; width: 100%; height: 100%; border: 0; background: none; padding: 0 12px; font-weight: 650; }
+.grp button { display: flex; align-items: center; gap: 8px; width: 100%; height: 100%; border: 0; background: none; padding: 0 12px; font-weight: 650; overflow: hidden; white-space: nowrap; }
+/* In a narrow list the name gives way, so that the header stays one line. */
+.grp .gl { min-width: 3ch; overflow: hidden; text-overflow: ellipsis; }
 .grp .caret { font-size: 9px; color: var(--muted); width: 10px; }
 .grp .gc { color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
+.grp .gn { flex: none; color: var(--needs); font-variant-numeric: tabular-nums; }
 
 .row { display: grid; grid-template-columns: 92px minmax(0, 1fr) 140px 150px; align-items: center; height: 52px; border-bottom: 1px solid var(--line); padding-left: 3px; border-left: 3px solid transparent; }
 .row:hover { background: var(--hover); }

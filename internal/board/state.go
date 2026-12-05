@@ -270,7 +270,8 @@ type CheckRan struct {
 // coordinator's own attention, exactly as it did before agent.spawn ever
 // tried to wake anything. Note is a short remark on a passing run:
 // worktree.remove sets it when it removes a branch that was never pushed and
-// has no commits of its own.
+// has no commits of its own, and agent.spawn sets it to the
+// [StartResult.Warning] of a session it started.
 type ActionRan struct {
 	Action       string `json:"action"`
 	Pass         bool   `json:"pass"`
@@ -437,6 +438,9 @@ type SessionCommandRefused struct {
 // Agent in place, rather than adding a second one; see [State.apply]'s own
 // TypeSessionSpawned case.
 //
+// Warning is [StartResult.Warning]: what failed in a start that made the
+// session.
+//
 // Resumed is true when acs started this session over the same harness session
 // as a dead or unreachable one, for a project role ([Project.decideAndStart])
 // or for a task ([Project.startOrRevive]), instead of a new conversation.
@@ -454,6 +458,7 @@ type SessionSpawned struct {
 	Reused     bool   `json:"reused,omitempty"`
 	Resumed    bool   `json:"resumed,omitempty"`
 	SessionID  string `json:"session_id,omitempty"`
+	Warning    string `json:"warning,omitempty"`
 }
 
 // SessionPromptAcked is the data of a session.prompt-acked event: `acs

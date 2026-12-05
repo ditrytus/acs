@@ -241,7 +241,9 @@ func describeHead(e eventlog.Event) string {
 
 // DescribeInTask returns [Describe] without what a list of the events of one
 // task shows elsewhere: the sequence number, the time, the actor and the first
-// mention of the ID of the task, with the "on" before it if there is one.
+// mention of the ID of the task, with the "on" before it if there is one. Free
+// text that names the task stays as written. The line of a deferred return says
+// "the task," in place of the ID, so that it still names what is returned.
 func DescribeInTask(e eventlog.Event) string {
 	s := Describe(e)
 	if rest, ok := strings.CutPrefix(s, describeHead(e)); ok {
@@ -256,13 +258,15 @@ func DescribeInTask(e eventlog.Event) string {
 	if e.Subject == "" {
 		return s
 	}
-	name := "**" + e.Subject + "**"
-	for _, said := range []string{" on " + name, " " + name} {
-		if cut := strings.Replace(s, said, "", 1); cut != s {
-			return cut
-		}
+	// The head of each summary names the task before any free text does.
+	before, after, found := strings.Cut(s, " **"+e.Subject+"**")
+	switch {
+	case !found:
+		return s
+	case e.ShortType() == TypeTaskReturnDeferred:
+		return before + " the task," + after
 	}
-	return s
+	return strings.TrimSuffix(before, " on") + after
 }
 
 // describe builds [Describe]'s summary, running each piece of free text
@@ -459,6 +463,9 @@ func describe(e eventlog.Event, cut func(string) string) string {
 		}
 		if d.Cwd != "" {
 			s += ": " + cut(d.Cwd)
+		}
+		if d.Warning != "" {
+			s += ", warning: " + cut(cell(d.Warning))
 		}
 		return s
 	case TypeSessionClosed:
