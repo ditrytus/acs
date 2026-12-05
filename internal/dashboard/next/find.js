@@ -2,28 +2,36 @@
 // Nothing here touches the page, and nothing here changes the filters.
 
 // A block has a box when it lists more options than this.
-export const BOX_FROM = 8;
+export const BOX_ABOVE = 8;
 
-const plain = (text) => text.trim().toLowerCase();
+// needleOf returns the part of the typed text that a search looks for: "" for
+// none. narrow and parts take it.
+export const needleOf = (text) => text.trim();
 
-const matches = (label, text) => label.toLowerCase().includes(plain(text));
+export const hasBox = (block, folded) => block.listed && !folded && block.values.length > BOX_ABOVE;
 
-// parts cuts label at the first place that holds text, in any case: before, the
-// match, and after. With no match the label is all before.
-export function parts(label, text) {
-  const needle = plain(text);
-  const at = needle ? label.toLowerCase().indexOf(needle) : -1;
+// keptTexts returns the texts, a Map by facet, of the blocks that have a box,
+// so that no box comes back with an old text.
+export const keptTexts = (texts, blocks, folded) =>
+  new Map(blocks.filter((b) => texts.has(b.facet) && hasBox(b, folded.includes(b.facet))).map((b) => [b.facet, texts.get(b.facet)]));
+
+const matches = (label, needle) => label.toLowerCase().includes(needle.toLowerCase());
+
+// parts cuts label at the first place that holds needle, in any case: before,
+// the match, and after. With no match the label is all before.
+export function parts(label, needle) {
+  const at = needle ? label.toLowerCase().indexOf(needle.toLowerCase()) : -1;
   if (at < 0) return [label, "", ""];
   return [label.slice(0, at), label.slice(at, at + needle.length), label.slice(at + needle.length)];
 }
 
-// narrow returns the options of a block that text keeps, and those that stay
-// although text hides them: the ticked ones of a block whose filter is a list
-// of values to keep. In a block with no such filter most options are ticked,
-// and they hide like the others.
-export function narrow(options, text, keepsList) {
+// narrow returns the options of a block that needle keeps, and those that stay
+// although it hides them: the ticked ones of a block whose filter is a list of
+// values to keep, as after "only". In a block with no such filter most options
+// are ticked, and they hide like the others.
+export function narrow(options, needle, afterOnly) {
   return {
-    found: options.filter((o) => matches(o.label, text)),
-    ticked: keepsList ? options.filter((o) => o.on && !matches(o.label, text)) : [],
+    found: options.filter((o) => matches(o.label, needle)),
+    alsoTicked: afterOnly ? options.filter((o) => o.on && !matches(o.label, needle)) : [],
   };
 }

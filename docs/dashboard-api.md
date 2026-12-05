@@ -134,8 +134,8 @@ A block lists every value that can exist, also a value that no task has at this 
 
 An open block that lists more than 8 values has a search box under its header. The box finds values. It does not change the filters or the list of tasks.
 
-- A text keeps the values whose name holds it, in any case, and marks the part that matches. With no such value, the block shows `no option has “<text>”`.
-- After `only`, a ticked value that the text does not match stays under `also ticked`. In a block with any other state, a ticked value hides like the others.
+- The text you type keeps the values whose name holds it, in any case, and marks the part that matches. With no such value, the block shows `no option has “<text>”`.
+- After `only`, a ticked value that the text does not match stays under `also ticked`. In a block with no filter, or with a filter that is a list of values to hide, a ticked value hides like the others.
 - `Esc` clears the text, and a second `Esc` leaves the box. The `×` also clears the text. While you type in a box, no key of the page acts.
 - Nothing keeps the text, and a saved view does not hold it. A reload, another view, `Reset` and a fold of the block empty the box.
 

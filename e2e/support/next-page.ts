@@ -292,6 +292,20 @@ export class NextPage extends LivePage {
     await expect(this.findBox(block)).toHaveValue(text);
   }
 
+  // endCompositionWithEscape sends the Escape that a browser sends while it
+  // composes input, which Playwright cannot type.
+  async endCompositionWithEscape(block: string): Promise<void> {
+    await this.findBox(block).dispatchEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true });
+  }
+
+  async expectFindText(block: string, text: string): Promise<void> {
+    await expect(this.findBox(block)).toHaveValue(text);
+  }
+
+  async expectNoteBoxOpen(): Promise<void> {
+    await expect(this.box).toHaveCount(1);
+  }
+
   async clearFind(block: string): Promise<void> {
     await this.block(block).getByRole('button', { name: 'Clear the text' }).click();
   }
@@ -1176,15 +1190,20 @@ export class NextPage extends LivePage {
     await expect(this.notice).toHaveText(text);
   }
 
+  private get focusedFind(): Locator {
+    return this.page.locator('.find input:focus');
+  }
+
   // The box that takes text: of a move or a note, or the search box of a
   // block that has the focus.
   private get textBox(): Locator {
-    return this.page.locator('.act-box textarea, .find input:focus');
+    return this.box.locator('textarea').or(this.focusedFind);
   }
 
-  // typeInBox types in a search box key by key, so that the page gets the keys.
+  // typeInBox types in the box of a move or a note, or in a search box. A
+  // search box gets the keys one by one, so that a key of the page can act.
   async typeInBox(text: string): Promise<void> {
-    if (await this.page.locator('.find input:focus').count()) await this.page.keyboard.type(text);
+    if (await this.focusedFind.count()) await this.page.keyboard.type(text);
     else await this.textBox.fill(text);
   }
 

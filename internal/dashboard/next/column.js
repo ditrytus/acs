@@ -4,7 +4,7 @@
 import { h, render } from "preact";
 import htm from "htm";
 import { all, columnView, filtersOf, isColumnKey, only, parseObject, toggle, toggled } from "./filters.js";
-import { BOX_FROM, narrow, parts } from "./find.js";
+import { hasBox, keptTexts, narrow, needleOf, parts } from "./find.js";
 
 const html = htm.bind(h);
 
@@ -44,10 +44,11 @@ function restore() {
 // FindBox is the search box of a block. Escape clears its text, and leaves the
 // box when it has none.
 function FindBox({ name, text, setText }) {
-  // No key typed here reaches a key of the page.
+  // No key typed here reaches a key of the page, such as the Escape that closes
+  // a move box.
   const keyed = (event) => {
     event.stopPropagation();
-    if (event.key !== "Escape") return;
+    if (event.key !== "Escape" || event.isComposing) return;
     if (text) setText("");
     else event.target.blur();
   };
@@ -63,12 +64,12 @@ function FindBox({ name, text, setText }) {
   </div>`;
 }
 
-function Value({ facet, value, label, count, on, change, text }) {
+function Value({ facet, value, label, count, on, change, needle }) {
   const keepOnly = (event) => {
     event.stopPropagation();
     change((filters) => only(filters, facet, value));
   };
-  const [before, match, after] = parts(label, text);
+  const [before, match, after] = parts(label, needle);
   return html`<div class="fv${on ? " on" : ""}${count ? "" : " zero"}" data-value=${value} onClick=${() => change((filters) => toggle(filters, facet, value))}>
     <button type="button" class="tick" role="checkbox" aria-checked=${String(on)}><span class="box" aria-hidden="true">✓</span><span class="lbl">${before}${match ? html`<mark>${match}</mark>` : null}${after}</span></button>
     <button type="button" class="only" title="Only this one: untick the others" onClick=${keepOnly}>only</button>
@@ -76,25 +77,25 @@ function Value({ facet, value, label, count, on, change, text }) {
   </div>`;
 }
 
-function Block({ block, folded, fold, change, text, setText, keepsList }) {
+function Block({ block, folded, fold, change, text, setText, afterOnly }) {
   const { facet, name, filtered, values } = block;
   const tickAll = (event) => {
     event.stopPropagation();
     change((filters) => all(filters, facet));
   };
-  const hasBox = !folded && values.length > BOX_FROM;
-  const needle = hasBox ? text.trim() : "";
-  const { found, ticked } = needle ? narrow(values, needle, keepsList) : { found: values, ticked: [] };
-  const option = (v) => html`<${Value} key=${v.value} facet=${facet} ...${v} change=${change} text=${needle} />`;
+  const boxed = hasBox(block, folded);
+  const needle = boxed ? needleOf(text) : "";
+  const { found, alsoTicked } = needle ? narrow(values, needle, afterOnly) : { found: values, alsoTicked: [] };
+  const option = (v) => html`<${Value} key=${v.value} facet=${facet} ...${v} change=${change} needle=${needle} />`;
   return html`<section data-facet=${facet}>
     <div class="fh" onClick=${() => fold(facet)}>
       <button type="button" class="fname" aria-expanded=${String(!folded)}><span class="caret" aria-hidden="true">${folded ? "▶" : "▼"}</span>${name}${folded && filtered ? html`<span class="fchip">filtered</span>` : null}</button>
       ${filtered ? html`<button type="button" class="all" title="Tick every value of ${name}" onClick=${tickAll}>all</button>` : null}
     </div>
-    ${hasBox ? html`<${FindBox} name=${name} text=${text} setText=${(typed) => setText(facet, typed)} />` : null}
+    ${boxed ? html`<${FindBox} name=${name} text=${text} setText=${(typed) => setText(facet, typed)} />` : null}
     ${folded ? null : found.map(option)}
     ${needle && !found.length ? html`<div class="fnone">no option has “${needle}”</div>` : null}
-    ${ticked.length ? html`<div class="fkept">also ticked</div>${ticked.map(option)}` : null}
+    ${alsoTicked.length ? html`<div class="fkept">also ticked</div>${alsoTicked.map(option)}` : null}
     ${folded || values.length ? null : html`<div class="fv zero">nothing to choose</div>`}
   </section>`;
 }
@@ -104,16 +105,16 @@ function Block({ block, folded, fold, change, text, setText, keepsList }) {
 const RETRY = 2000;
 
 // createColumn draws the column into column and the count of the rows shown
-// into count; button and the key "[" hide and show the column. onChange, onFind
+// into count; button and the key "[" hide and show the column. onChange, onText
 // and onRead ask for a new drawing of the page, which calls show: onChange
-// after a change that the human makes to what the list shows, onFind after a
+// after a change that the human makes to what the list shows, onText after a
 // change of the text of a search box, onRead after the column read the
 // workflows. taskTypes returns the task types of the project, empty
 // until they are read. read reads the workflows at the start, after
 // profileChanged, and when a task of the last show has a status that they do
 // not have, with the signal that can stop the request. again asks for a later
 // call of read, after one that failed.
-export function createColumn({ column, button, count, taskTypes, onChange, onFind, onRead, again }) {
+export function createColumn({ column, button, count, taskTypes, onChange, onText, onRead, again }) {
   const state = restore();
   let workflows = [];
   let stale = true;
@@ -135,12 +136,9 @@ export function createColumn({ column, button, count, taskTypes, onChange, onFin
   let texts = new Map();
   function setText(facet, text) {
     texts.set(facet, text);
-    onFind();
+    onText();
   }
-  function fold(facet) {
-    texts.delete(facet);
-    set({ folded: toggled(state.folded, facet) });
-  }
+  const fold = (facet) => set({ folded: toggled(state.folded, facet) });
 
   function closeOrOpen() {
     state.closed = !state.closed;
@@ -203,11 +201,12 @@ export function createColumn({ column, button, count, taskTypes, onChange, onFin
       statuses = tasks.map((t) => `${t.workflow}/${t.status}`);
       const view = columnView(tasks, state.filters, { workflows, taskTypes: taskTypes() }, now);
       const { shown, blocks } = view;
+      texts = keptTexts(texts, blocks, state.folded);
       render(
         html`${above(view.values)}
           <div class="lh filters"><span>Filters</span>${Object.keys(state.filters).length ? html`<button type="button" onClick=${() => set({ filters: {} })}>show everything</button>` : null}</div>
           ${blocks.filter((b) => b.listed).map((b) => html`<${Block} key=${b.facet} block=${b} folded=${state.folded.includes(b.facet)} fold=${fold} change=${change}
-            text=${texts.get(b.facet) ?? ""} setText=${setText} keepsList=${Array.isArray(state.filters[b.facet])} />`)}`,
+            text=${texts.get(b.facet) ?? ""} setText=${setText} afterOnly=${Array.isArray(state.filters[b.facet])} />`)}`,
         column,
       );
       const text = `${shown.size} ${shown.size === 1 ? "task" : "tasks"}`;

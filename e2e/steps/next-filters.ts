@@ -239,7 +239,7 @@ Then('the list shows the tasks of the initiative {string} only', async ({ world 
 
 // The tasks of a scenario of the search boxes, one in new and one in
 // development.
-const found = [unnamed.new, unnamed['in-development']];
+const findTasks = [unnamed.new, unnamed['in-development']];
 
 // openForFind opens the page on a board that has two tasks.
 async function openForFind(world: World): Promise<void> {
@@ -247,7 +247,7 @@ async function openForFind(world: World): Promise<void> {
   await createTaskIn(world, unnamed['in-development'], 'in-development');
   await world.next.open(await world.dashboardUrl());
   await world.next.waitForBoard();
-  await world.next.expectShownCount(found.length);
+  await world.next.expectShownCount(findTasks.length);
 }
 
 Given('a project whose Status block lists more than eight options', async ({ world }) => {
@@ -321,7 +321,7 @@ Then(
 );
 
 Then('the list shows the same tasks as before', async ({ world }) => {
-  await world.next.expectShownOnly(found.map((t) => world.tasks.get(t)!), []);
+  await world.next.expectShownOnly(findTasks.map((t) => world.tasks.get(t)!), []);
   await world.next.expectViewChanged('All tasks', false);
 });
 
@@ -349,4 +349,27 @@ Then('the box of the Status block is empty and has the focus', async ({ world })
 Then('the box holds {string} and the view does not change', async ({ world }, text: string) => {
   await world.next.expectBoxText(text);
   await world.next.expectViewOpen('Needs you');
+});
+
+Given('a text in the box of the Status block, beside an open note box', async ({ world }) => {
+  await openForFind(world);
+  await world.next.selectRow(world.tasks.get(unnamed.new)!);
+  await world.next.press('n');
+  await world.next.expectNoteBoxOpen();
+  // The focus gets to the box with no press of the pointer, which would close
+  // the note box.
+  await world.next.focusFind('Status');
+  await world.next.typeInFind('Status', 'review');
+});
+
+When('an Escape ends an input composition in the box of the Status block', async ({ world }) => {
+  await world.next.endCompositionWithEscape('Status');
+});
+
+Then('the note box is still open', async ({ world }) => {
+  await world.next.expectNoteBoxOpen();
+});
+
+Then('the box of the Status block holds {string}', async ({ world }, text: string) => {
+  await world.next.expectFindText('Status', text);
 });

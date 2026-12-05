@@ -192,6 +192,17 @@ Feature: the filters of the new dashboard
     When the human clears the box of the Status block with its cross
     Then the box of the Status block is empty and has the focus
 
+  Scenario: Escape in a box leaves an open note box alone
+    Given a text in the box of the Status block, beside an open note box
+    When the human presses Escape
+    Then the box of the Status block is empty and has the focus
+    And the note box is still open
+
+  Scenario: an Escape that ends an input composition keeps the text
+    Given a text in the box of the Status block
+    When an Escape ends an input composition in the box of the Status block
+    Then the box of the Status block holds "review"
+
   Scenario: a key typed in a box is not a key of the page
     Given the box of the Status block has the focus
     When the human types "2"
