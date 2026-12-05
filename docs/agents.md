@@ -478,7 +478,8 @@ from the queue is recorded too.
 
 ### The origin of a turn
 
-Both events carry `origin`: what gave the session the prompt.
+`session.turn-started` and `session.prompt-queued` carry `origin`: what
+gave the session the prompt.
 
 | `origin` | What it says |
 |---|---|
@@ -494,13 +495,16 @@ same. Claude Code does not document these marks; they were measured in
 version 2.1.336. A mark that changes in a later version gives `unknown`.
 The `origin` adds no text of the prompt to the log.
 
-A session keeps the origin of its current turn, and after the turn ends of
-that turn, as `turn_origin` in `acs show -o json` and in the API:
+A session keeps the origin of its current turn, and after the turn ends,
+the origin of that turn. `acs show -o json` and the API give it as
+`turn_origin`.
 
 - A prompt queued during a turn does not change it.
-- A prompt queued after a stop starts a turn, so it sets it.
-- A turn that shows only by a tool call or by its stop, with no recorded
-  prompt, makes it `unknown`.
+- A background subagent's tool calls after a stop make the session look
+  busy, so its hand-back, or any prompt in that time, is recorded as
+  queued. The first such prompt sets it, also after a wait.
+- A turn that shows only by a tool call, a wait or its stop, with no
+  recorded prompt, makes it `unknown`.
 - A `session-start` of a different harness process makes it `unknown`.
 
 ### Refused commands
@@ -601,9 +605,9 @@ needs its own entry under `hooks` there, as
 [`PermissionRequest`](#sessions-waiting-for-input) does.
 
 Some turns start with no prompt hook, for example the continuation after a
-compaction. They record no `session.turn-started`. A `tool-use` hook, run after each tool
-call, covers them. It records no event, because a session makes
-hundreds of tool calls. It writes `last_activity` (the time) and
+compaction. They record no `session.turn-started`. A `tool-use` hook, run
+after each tool call, covers them. It records no event, because a session
+makes hundreds of tool calls. It writes `last_activity` (the time) and
 `last_tool` (the tool's name) into the session's file under
 `prompts/sessions`, the same file as the session record. The file is
 replaced with a rename, so a reader never sees half of it, and the hook

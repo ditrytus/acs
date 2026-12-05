@@ -485,8 +485,9 @@ var shellTools = map[string]bool{"Bash": true, "Monitor": true}
 // session reports back. Claude Code does not document them: they were
 // measured in version 2.1.336. A background command and a monitor give a task
 // notification. A background subagent gives an agent message whose next line
-// starts with the hand-back mark; an agent message without it can come from
-// another session.
+// starts with the hand-back mark. A message of another session is also an
+// agent message, and the adapter cannot tell it from a hand-back in another
+// form, so an agent message with no hand-back mark is not placed.
 const (
 	taskNotificationMark = "<task-notification>"
 	agentMessageMark     = `<agent-message from="`

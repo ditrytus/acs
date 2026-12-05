@@ -163,8 +163,9 @@ type SessionView struct {
 	promptAgent string
 	promptAcked bool
 	spawnSeq    int
-	// queuedAfterStop is [hookSession.queuedAfterStop].
-	queuedAfterStop bool
+	// unprompted is true when no recorded prompt started what the session
+	// does after its latest stop.
+	unprompted bool
 }
 
 // SessionBackground is what the last stop of a session said about its
@@ -427,9 +428,10 @@ type hookSession struct {
 	waits      string // the [SessionWaiting.Waits] of a waiting state
 	background SessionBackground
 	origin     harness.TurnOrigin // the origin of the latest turn, empty if none is known
-	// queuedAfterStop is true when the latest stop was followed by a queued
-	// prompt: that prompt started the turn.
-	queuedAfterStop bool
+	// afterStop is true when a stop followed the latest session.turn-started
+	// event. queuedAfterStop is true when a queued prompt followed that stop:
+	// the first such prompt started the current turn.
+	afterStop, queuedAfterStop bool
 
 	// pid and pidStarted are the harness process that the session's
 	// session.started event recorded; both are zero when it recorded none.
@@ -523,10 +525,12 @@ func (f *hookFold) apply(e eventlog.Event) {
 		_ = e.DecodeData(&d)
 		if hs, ok := f.byKey[hookKey{e.Actor, d.SessionID}]; ok {
 			hs.turned = true
+			if hs.afterStop && !hs.queuedAfterStop {
+				hs.origin, hs.queuedAfterStop = d.Origin, true
+			}
 			// A prompt queued after a stop also starts a turn.
 			if hs.state == "stopped" {
 				hs.background.BeforeTurn = hs.background.Known
-				hs.origin, hs.queuedAfterStop = d.Origin, true
 			}
 		}
 		return
@@ -576,6 +580,7 @@ func (f *hookFold) apply(e eventlog.Event) {
 		// The background work of a harness process ends with it.
 		if pid > 0 && hs.pid > 0 && (pid != hs.pid || !pidStarted.Equal(hs.pidStarted)) {
 			hs.background, hs.origin = SessionBackground{}, ""
+			hs.afterStop, hs.queuedAfterStop = false, false
 		}
 		hs.turned = false
 		hs.process = sessionProcess(pid, pidStarted)
@@ -584,12 +589,16 @@ func (f *hookFold) apply(e eventlog.Event) {
 		hs.turned = true
 		hs.background.BeforeTurn = hs.background.Known
 		hs.origin = origin
+		hs.afterStop, hs.queuedAfterStop = false, false
 	}
-	// A stop right after a stop ends a turn that no prompt hook reported.
-	if stopped != nil && hs.state == "stopped" && !hs.queuedAfterStop {
-		hs.origin = ""
+	if stopped != nil {
+		// A second stop with no prompt between ends a turn that no prompt
+		// hook reported.
+		if hs.afterStop && !hs.queuedAfterStop {
+			hs.origin = ""
+		}
+		hs.afterStop, hs.queuedAfterStop = true, false
 	}
-	hs.queuedAfterStop = false
 	if e.ShortType() == TypeSessionEnded {
 		hs.background = SessionBackground{}
 	}
@@ -893,7 +902,10 @@ func sessionViewsOf(events []eventlog.Event) []SessionView {
 			v.State, v.StateSince, v.Message, v.Waits = hs.state, hs.stateSince, hs.message, hs.waits
 			v.Background = hs.background
 			v.TurnOrigin = cmp.Or(hs.origin, harness.OriginUnknown)
-			v.queuedAfterStop = hs.queuedAfterStop
+			v.unprompted = hs.afterStop && !hs.queuedAfterStop
+			if v.unprompted && v.State == "waiting" {
+				v.TurnOrigin = harness.OriginUnknown
+			}
 			// An empty list reads the same as a nil one in every output.
 			if len(v.Background.Work) == 0 {
 				v.Background.Work = nil

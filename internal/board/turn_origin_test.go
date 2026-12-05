@@ -72,4 +72,65 @@ func TestSessionTurnOriginFollowsTheCurrentTurn(t *testing.T) {
 	check("the stop of that turn", harness.OriginBackground)
 	stop()
 	check("the stop of a turn with no prompt", harness.OriginUnknown)
+
+	for _, order := range [][2]harness.TurnOrigin{
+		{harness.OriginHuman, harness.OriginBackground},
+		{harness.OriginBackground, harness.OriginHuman},
+	} {
+		tool()
+		prompt("6", order[0])
+		tool()
+		prompt("6", order[1])
+		check("two prompts queued after one stop", order[0])
+		stop()
+		check("the stop after two queued prompts", order[0])
+	}
+
+	wait := func() {
+		t.Helper()
+		record(harness.HookPermissionRequest, harness.HookData{ToolName: "Bash", WaitKind: harness.WaitPermission})
+	}
+	prompt("7", harness.OriginHuman)
+	stop()
+	wait()
+	check("a wait after a stop, with no prompt", harness.OriginUnknown)
+	tool()
+	check("a tool call after that wait", harness.OriginUnknown)
+	wait()
+	prompt("8", harness.OriginBackground)
+	check("a prompt queued after a stop and a wait", harness.OriginBackground)
+	stop()
+	prompt("9", harness.OriginHuman)
+	stop()
+	wait()
+	stop()
+	check("the stop of a turn that only a wait showed", harness.OriginUnknown)
+}
+
+func TestSessionTurnOriginOfALogWithNoOrigin(t *testing.T) {
+	t.Parallel()
+	p := personal(t)
+	task := mustCreate(t, p, "work")
+	id := sessionOf(t)
+	check := func(step string) {
+		t.Helper()
+		s, err := p.State()
+		if err != nil {
+			t.Fatal(err)
+		}
+		tt, err := s.Task(task.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		v := p.TaskView(s, tt, &coordinator)
+		if len(v.Sessions) != 1 || v.Sessions[0].TurnOrigin != harness.OriginUnknown {
+			t.Errorf("%s: sessions %+v, want one with origin unknown", step, v.Sessions)
+		}
+	}
+
+	injectEvent(t, p, "developer", TypeSessionTurnStarted, task.ID, SessionTurnStarted{SessionID: id})
+	check("a started turn")
+	injectEvent(t, p, "developer", TypeSessionStopped, task.ID, SessionStopped{SessionID: id})
+	injectEvent(t, p, "developer", TypeSessionPromptQueued, task.ID, SessionPromptQueued{SessionID: id})
+	check("a prompt queued after a stop")
 }

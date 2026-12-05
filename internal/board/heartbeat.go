@@ -105,10 +105,10 @@ func (p *Project) Waits(t *Task) bool {
 	return t.WaitingSession == "" || !p.heartbeat(t.WaitingSession).LastActivity.After(t.WaitingSince)
 }
 
-// startUnprompted sets the origin of a turn that a tool call shows after a
-// stop: unknown, unless a prompt queued after that stop started it.
-func (v *SessionView) startUnprompted() {
-	if !v.queuedAfterStop {
+// showTurn sets the origin of a turn that a tool call shows: unknown when no
+// recorded prompt started it.
+func (v *SessionView) showTurn() {
+	if v.unprompted {
 		v.TurnOrigin = harness.OriginUnknown
 	}
 }
@@ -141,9 +141,7 @@ func (p *Project) applyHeartbeats(views []SessionView) {
 		if !rec.LastActivity.IsZero() {
 			v.LastActivity, v.LastTool = rec.LastActivity, rec.LastTool
 			if v.State != "closed" && rec.LastActivity.After(v.StateSince) {
-				if v.State == "stopped" {
-					v.startUnprompted()
-				}
+				v.showTurn()
 				v.State, v.StateSince, v.Message = "started", rec.LastActivity, ""
 				v.Waits = ""
 			}
@@ -155,7 +153,7 @@ func (p *Project) applyHeartbeats(views []SessionView) {
 		longest := slices.MinFunc(calls, func(x, y RunningCall) int { return x.Since.Compare(y.Since) })
 		if v.State == "stopped" {
 			v.State, v.StateSince, v.Message = "started", longest.Since, ""
-			v.startUnprompted()
+			v.showTurn()
 		}
 		if v.State == "started" {
 			v.InTool, v.InToolSince = longest.Tool, longest.Since
