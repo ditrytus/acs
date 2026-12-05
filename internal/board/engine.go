@@ -398,7 +398,7 @@ func (p *Project) MoveTask(a Actor, m Move) (*Task, error) {
 		if err := p.checkTransition(s, t, tr, w.Statuses[tr.To], a); err != nil {
 			return nil, err
 		}
-		ran, failed, err = p.runChecks(t, tr, m.Cut)
+		ran, failed, err = p.runChecks(a, t, tr, m.Cut)
 		if err != nil {
 			return nil, err
 		}

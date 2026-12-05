@@ -12,7 +12,7 @@ LDFLAGS_INSTALL := -X github.com/ditrytus/acs/internal/version.Version=$(VERSION
 # a command line from taking the queue out.
 override QUEUE := bin/checkqueue
 
-$(QUEUE): $(wildcard scripts/checkqueue/*.go)
+$(QUEUE): $(wildcard scripts/checkqueue/*.go internal/checkwait/*.go)
 	go build -o $@ ./scripts/checkqueue
 
 # check-queue shows who runs and who waits.

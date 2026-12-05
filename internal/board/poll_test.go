@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -535,5 +536,31 @@ func TestHumanCannotNameATriggeredTransition(t *testing.T) {
 	_, err := p.MoveTask(human, Move{ID: task.ID, To: "back", Transition: "review-to-back-on-reviewed"})
 	if err == nil || !strings.Contains(err.Error(), "fires by trigger") {
 		t.Fatalf("err = %v, want the refusal of a triggered transition", err)
+	}
+}
+
+// TestPollProbeSeesTheSystemAsActor proves that a probe sees the actor that
+// the event of its result records, not an ACS_ACTOR of the caller.
+func TestPollProbeSeesTheSystemAsActor(t *testing.T) {
+	// Not parallel: it sets an environment variable of the process.
+	t.Setenv("ACS_ACTOR", "developer")
+	p := pollProject(t, `echo "ACTOR=$ACS_ACTOR"`, "exit 1")
+	mustCreate(t, p, "work")
+
+	res, err := p.Poll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Moved) != 1 || res.Moved[0].Evidence != "ACTOR=system" {
+		t.Fatalf("Moved = %+v, want one move with the evidence ACTOR=system", res.Moved)
+	}
+}
+
+func TestCallerEnvironRemovesTheCallersActor(t *testing.T) {
+	// Not parallel: it sets an environment variable of the process.
+	t.Setenv("ACS_ACTOR", "developer")
+
+	if env := callerEnviron(); slices.Contains(env, "ACS_ACTOR=developer") {
+		t.Error("callerEnviron() keeps the ACS_ACTOR of the caller")
 	}
 }

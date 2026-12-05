@@ -14,6 +14,7 @@ async function aTask({ world }: { world: World }, title: string): Promise<void> 
 Given('a task {string}', aTask);
 Given('a project with a task {string}', aTask);
 Given('a project with a task {string} that has no note', aTask);
+Given('a task {string} that can start', aTask);
 
 Given('a task {string} of type {word} with priority {int}', async ({ world }, title: string, type: string, priority: number) => {
   world.remember(title, await world.project.createTask(title, { type, priority }));

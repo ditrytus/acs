@@ -149,3 +149,17 @@ Then('a check of the worktree {string} is refused', async ({ checkQueue }, name:
   const check = await checkQueue.start(name);
   expect(await check.ended, check.output).not.toBe(0);
 });
+
+Given("the queue's program is built", async ({ checkQueue }) => {
+  await checkQueue.buildProgram('asking');
+  await checkQueue.show('asking');
+  expect(await checkQueue.builds()).toEqual([]);
+});
+
+When('a file of the wait-file package changes', async ({ checkQueue }) => {
+  await checkQueue.change('asking', 'internal/checkwait/checkwait.go');
+});
+
+Then("the queue's program was built again", async ({ checkQueue }) => {
+  expect(await checkQueue.builds()).toEqual(['asking']);
+});
