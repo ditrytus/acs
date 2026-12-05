@@ -8,7 +8,10 @@ import { oldDashboardRuns, readScenarios, type Scenario } from '../support/featu
 import { fixturePath } from '../support/fixture-path.ts';
 import { Given, When, Then } from '../support/fixtures.ts';
 import { e2eDir, repoRoot } from '../support/paths.ts';
+import { outcomeOf } from '../support/project.ts';
 import { writeRecorder } from '../support/scripts.ts';
+
+const execFileAsync = promisify(execFile);
 
 const newDashboardFeatures = [
   'features/dashboard/next.feature',
@@ -22,7 +25,7 @@ const opensOldPage = /\bdashboard\s*\.\s*open\(/g;
 // listRun returns "file › scenario" for each test that the suite runs.
 async function listRun(): Promise<string[]> {
   const playwright = join(e2eDir, 'node_modules', '.bin', 'playwright');
-  const { stdout } = await promisify(execFile)(playwright, ['test', '--list', '--reporter=json'], {
+  const { stdout } = await execFileAsync(playwright, ['test', '--list', '--reporter=json'], {
     cwd: e2eDir,
     maxBuffer: 64 * 1024 * 1024,
   });
@@ -160,7 +163,7 @@ Then('the fixture fails and says that it cannot keep the real cmux away', async 
 });
 
 // The Go files that the guard reads in place of the engine's own, by name. Line
-// 4 of each is the one that names the source.
+// 4 of each is the one that names GitHub.
 const importer = 'importer.go';
 const mentions = new Map([
   ['comment.go', '// The tables of GitHub.'],
@@ -178,11 +181,9 @@ Given('the Go files of the engine', async ({ world }) => {
 When('the guard against naming a trigger source reads them', async ({ world }) => {
   const env = { ...process.env, NAMING_GUARD_ROOT: world.noted.get('engine folder')! };
   const args = ['test', '-count=1', '-run', '^TestEngineNamesNoGitHub$', './cmd/acs'];
-  const output = await promisify(execFile)('go', args, { cwd: repoRoot, env }).then(
-    ({ stdout }) => stdout,
-    (error: { stdout: string; stderr: string }) => error.stdout + error.stderr,
-  );
-  world.noted.set('guard output', output);
+  const { code, stdout, stderr } = await outcomeOf(execFileAsync('go', args, { cwd: repoRoot, env }));
+  world.noted.set('guard code', String(code));
+  world.noted.set('guard output', stdout + stderr);
 });
 
 Then('an import of a library is accepted', async ({ world }) => {
@@ -191,5 +192,6 @@ Then('an import of a library is accepted', async ({ world }) => {
 });
 
 Then('a mention of that source in code or in a comment is refused', async ({ world }) => {
+  expect(world.noted.get('guard code')).not.toBe('0');
   for (const name of mentions.keys()) expect(world.noted.get('guard output')).toContain(`${name}:4:`);
 });

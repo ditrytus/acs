@@ -90,8 +90,9 @@ func TestNoFileOutsideClaudeCodeNamesTheHarness(t *testing.T) {
 // before it had any use for GitHub itself).
 var githubAllowed = regexp.MustCompile(`github\.com/ditrytus/acs|io\.github\.ditrytus\.acs`)
 
-// codeHostImport matches a line that holds one import of a module from the code
-// host and nothing else: its host says nothing about a trigger.
+// codeHostImport matches a line that holds one import of a module from
+// github.com and nothing else: the host of a library says nothing about a
+// trigger.
 var codeHostImport = regexp.MustCompile(`^\s*(import\s+)?([\w.]+\s+)?"github\.com/[^"]*"\s*$`)
 
 // importLines returns the numbers of the lines of src on which an import
@@ -164,12 +165,12 @@ func githubMentions(root string) ([]string, error) {
 // TestEngineNamesNoGitHub is the guard for the design behind triggers: the
 // engine knows nothing about GitHub, or any other trigger source. A trigger is a
 // probe that the profile names; GitHub support is two example scripts beside the
-// example profile, not Go code. No .go file outside a _test.go file, a testdata
-// directory, an import of a library from the code host, or a comment that points
-// at the example scripts may name GitHub. NAMING_GUARD_ROOT names a folder that
-// the guard reads in place of the module, so that the end-to-end suite can show
-// it files of its own. Its name does not start with ACS_, because the package's
-// TestMain unsets those.
+// example profile, not Go code. No line of a .go file may name GitHub, except in
+// a _test.go file, in a testdata directory, in an import of a github.com
+// library, or in a comment that points at the example scripts.
+// NAMING_GUARD_ROOT names a folder that the guard reads in place of the module,
+// so that the end-to-end suite can show it files of its own. Its name does not
+// start with ACS_, because the package's TestMain unsets those.
 func TestEngineNamesNoGitHub(t *testing.T) {
 	root := os.Getenv("NAMING_GUARD_ROOT")
 	if root == "" {
@@ -184,6 +185,9 @@ func TestEngineNamesNoGitHub(t *testing.T) {
 	}
 }
 
+// TestGitHubGuardAcceptsOnlyImportsOfACodeHost shows that [githubMentions]
+// accepts an import declaration of a github.com module, and refuses the same path
+// in a string, a raw string, a comment, and an import line with a comment.
 func TestGitHubGuardAcceptsOnlyImportsOfACodeHost(t *testing.T) {
 	const source = `package engine
 
