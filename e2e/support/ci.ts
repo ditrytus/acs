@@ -12,6 +12,7 @@ export interface Step {
 
 /** Job is the part of a workflow job that the scenarios read. */
 export interface Job {
+  'runs-on'?: string | string[];
   if?: string;
   'continue-on-error'?: boolean | string;
   permissions?: string | Record<string, string>;

@@ -13,6 +13,8 @@
 
 `GET /next/manifest.webmanifest` is the web app manifest of the page, with the name of the project. Chrome ("Install page as app") and Safari ("Add to Dock") can offer to install the page as an app; see [The dashboard as an installed app](dashboard-app.md).
 
+`GET /next/icon` is the icon of the page. For a project with an emoji, it is an SVG picture that holds the emoji, and the manifest names it. For a project with no emoji, it is the PNG file `icon-192.png`. The answer has an `ETag`, and the browser asks each time if the icon changed.
+
 ## The page
 
 The page has a header, a column on its left and a list of tasks. The column holds the [saved views](#the-saved-views) and, under them, the [filters](#the-filters). The header holds the button that hides the column, [the emoji and the name of the project](#the-project-in-the-header), [the roles of the project](#the-roles-in-the-header) and [the state of the board](#when-the-board-stops-answering). The top of the list has the name of the open view, the number of rows that it shows and the controls that [group and order](#the-groups-and-the-order) them. Each task of `GET /api/tasks` is a row of two lines with a fixed height. A long text is cut with an ellipsis.
