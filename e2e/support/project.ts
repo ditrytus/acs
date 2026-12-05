@@ -342,6 +342,15 @@ export class Project {
     return outcomeOf(this.acsAs(agent, task, ...args));
   }
 
+  // setIdentity gives acs.yaml the project's name and emoji, or no emoji.
+  async setIdentity(name: string, emoji?: string): Promise<void> {
+    const file = join(this.dir, 'acs.yaml');
+    const config = await readFile(file, 'utf8');
+    const rest = config.split('\n').filter((line) => line && !line.startsWith('name:') && !line.startsWith('emoji:'));
+    const lines = [`name: ${name}`, ...rest, ...(emoji ? [`emoji: ${emoji}`] : [])];
+    await writeFile(file, `${lines.join('\n')}\n`);
+  }
+
   // replaceInProfile replaces one text of the fixture's profile.yaml.
   async replaceInProfile(from: string, to: string): Promise<void> {
     const file = join(this.dir, 'profile.yaml');

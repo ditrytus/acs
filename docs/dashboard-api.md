@@ -15,7 +15,7 @@
 
 ## The page
 
-The page has a header, a column on its left and a list of tasks. The column holds the [saved views](#the-saved-views) and, under them, the [filters](#the-filters). The header holds the button that hides the column, [the roles of the project](#the-roles-in-the-header) and [the state of the board](#when-the-board-stops-answering). The top of the list has the name of the open view, the number of rows that it shows and the controls that [group and order](#the-groups-and-the-order) them. Each task of `GET /api/tasks` is a row of two lines with a fixed height. A long text is cut with an ellipsis.
+The page has a header, a column on its left and a list of tasks. The column holds the [saved views](#the-saved-views) and, under them, the [filters](#the-filters). The header holds the button that hides the column, [the emoji and the name of the project](#the-project-in-the-header), [the roles of the project](#the-roles-in-the-header) and [the state of the board](#when-the-board-stops-answering). The top of the list has the name of the open view, the number of rows that it shows and the controls that [group and order](#the-groups-and-the-order) them. Each task of `GET /api/tasks` is a row of two lines with a fixed height. A long text is cut with an ellipsis.
 
 - Line 1: the task's emoji, ID, title and status, and the mark of one session with its agent.
 - Line 2: the first line of the last note that is not empty, without its markdown marks, the owner of the status (`you` for the human, whose status also has its own colour until the task is done), and the age of that session's last sign of life. While the session runs a tool, the tool's name and its time take the place of that age.
@@ -37,7 +37,11 @@ The page reads the whole list once, and then asks `GET /api/tasks?since=N&epoch=
 
 The reads that follow the stream run in rounds, one round at a time: the events that arrive during a round share the next one, so a burst of events does not start a read for each of them. A task that you open while a round reads the list is read in that round; one that you open later in the round is read when the round ends. 30 seconds after a round starts, the page stops each request of the round that has no answer. A stopped read of the list or of the project counts as no answer from the board. A stopped read of the open task, of what waits for you or of the workflows does not, and the page asks for it again.
 
-The page counts the tasks that need you, by the rules of [the badge](dashboard-app.md#what-the-badge-counts). The filters do not change this count. The title is the number and the name of the project (`GET /api/project`), for example `(3) myproject`. With no task that needs you, the title is the name alone. It calls `navigator.setAppBadge` with the number, and `navigator.clearAppBadge` when the number is zero. A browser without these calls gets the title only.
+The page counts the tasks that need you, by the rules of [the badge](dashboard-app.md#what-the-badge-counts). The filters do not change this count. The title is the number, the name of the project (`GET /api/project`) and the word `dashboard`, for example `(3) myproject dashboard`. With no task that needs you, the title has no number. It calls `navigator.setAppBadge` with the number, and `navigator.clearAppBadge` when the number is zero. A browser without these calls gets the title only.
+
+### The project in the header
+
+After the button that hides the column, the header shows the `emoji` and the `name` of [`GET /api/project`](#get-apiproject). A project with no `emoji` shows its name alone. The name and the emoji take at most 20 times the font size; a longer name is cut with an ellipsis in any window. In a window with too little room, the name is cut first, down to a width of about six letters; only then do the roles give way. Its tooltip has the full name. In a window of 430 pixels or less, the name and the emoji do not show; while a restart waits, they do not show in a window of 680 pixels or less. A change of `name` or `emoji` in `acs.yaml` shows with no reload.
 
 ### The roles in the header
 

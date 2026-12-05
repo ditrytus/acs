@@ -53,6 +53,17 @@ export async function recordRedrawnButAges(target: Locator): Promise<void> {
 export const redrawnButAges = (target: Locator): Promise<string[]> =>
   target.evaluate((element) => (element as unknown as { redrawn: string[] }).redrawn);
 
+// expectInARow checks that parts stand from left to right, none over the next.
+async function expectInARow(parts: Locator[]): Promise<void> {
+  const boxes = await Promise.all(parts.map(async (part) => (await part.boundingBox())!));
+  for (let i = 1; i < boxes.length; i++) expect(boxes[i - 1].x + boxes[i - 1].width).toBeLessThanOrEqual(boxes[i].x);
+}
+
+// isCut says if the text of element is wider than its box.
+function isCut(element: Locator): Promise<boolean> {
+  return element.evaluate((e) => e.scrollWidth > e.clientWidth);
+}
+
 // NextPage holds every selector of the new dashboard; a step never names one.
 export class NextPage extends LivePage {
   private placeAtNote?: { x: number; y: number; width: number; height: number };
@@ -161,6 +172,90 @@ export class NextPage extends LivePage {
 
   async expectTitle(title: string): Promise<void> {
     await expect(this.page).toHaveTitle(title);
+  }
+
+  // expectProjectBeforeRoles checks the name and the emoji of the project,
+  // and that they stand in this order between the button of the left column
+  // and the roles.
+  async expectProjectBeforeRoles(emoji: string, name: string): Promise<void> {
+    await expect(this.projectEmoji).toHaveText(emoji);
+    await expect(this.projectName).toHaveText(name);
+    await expectInARow([this.leftToggle, this.projectEmoji, this.projectName, this.roles]);
+  }
+
+  // expectProjectNameAlone checks that an absent emoji leaves no space: the
+  // name is as far from the button as the other items of the header are from
+  // each other.
+  async expectProjectNameAlone(name: string): Promise<void> {
+    await expect(this.projectName).toHaveText(name);
+    await expect(this.projectEmoji).toBeHidden();
+    const button = (await this.leftToggle.boundingBox())!;
+    const named = (await this.projectName.boundingBox())!;
+    const gap = await this.leftToggle.evaluate((element) => parseFloat(getComputedStyle(element.parentElement!).columnGap));
+    expect(named.x - (button.x + button.width)).toBeCloseTo(gap, 0);
+  }
+
+  // expectLongNameCut checks that the header keeps its one line with nothing
+  // over anything else, that the name is cut while each shown role is whole,
+  // and that the cut name has its full text as a tooltip.
+  async expectLongNameCut(name: string): Promise<void> {
+    await expect(this.projectName).toHaveText(name);
+    await expect(this.projectName).toHaveAttribute('title', name);
+    await this.expectHeaderFits();
+    await expect(this.roles.locator('.more')).toBeVisible();
+    await expectInARow([this.leftToggle, this.project, this.roles, this.headerState]);
+    expect(await isCut(this.projectName)).toBe(true);
+    for (const role of await this.roles.locator('[data-role] .nm').filter({ visible: true }).all()) {
+      expect(await isCut(role), await role.innerText()).toBe(false);
+    }
+  }
+
+  async expectProjectNameWhole(name: string): Promise<void> {
+    await expect(this.projectName).toHaveText(name);
+    await this.expectHeaderFits();
+    expect(await isCut(this.projectName)).toBe(false);
+  }
+
+  // expectProjectEmojiWholeOrAbsent checks that the box of the project does
+  // not slice its emoji.
+  async expectProjectEmojiWholeOrAbsent(): Promise<void> {
+    await this.waitForBoard();
+    if (!(await this.projectEmoji.isVisible())) return;
+    await expect(this.projectEmoji).toBeInViewport({ ratio: 1 });
+  }
+
+  // expectProjectNameWholeOrAbsent checks that a name that is cut keeps room
+  // for a letter and its ellipsis.
+  async expectProjectNameWholeOrAbsent(): Promise<void> {
+    await this.waitForBoard();
+    if (!(await this.projectName.isVisible())) return;
+    const { cut, room } = await this.projectName.evaluate((e) => ({
+      cut: e.scrollWidth > e.clientWidth,
+      room: e.clientWidth / parseFloat(getComputedStyle(e).fontSize),
+    }));
+    if (cut) expect(room).toBeGreaterThanOrEqual(2);
+  }
+
+  // expectTitleNames checks the end of the title, which can start with the
+  // count of what needs the human.
+  async expectTitleNames(name: string): Promise<void> {
+    await expect(this.page).toHaveTitle(new RegExp(`${name} dashboard$`));
+  }
+
+  private get leftToggle(): Locator {
+    return this.page.locator('#lefttog');
+  }
+
+  private get project(): Locator {
+    return this.page.locator('#project');
+  }
+
+  private get projectName(): Locator {
+    return this.project.locator('.nm');
+  }
+
+  private get projectEmoji(): Locator {
+    return this.project.locator('.emo');
   }
 
   // expectNoError gives an error of the page one draw to arrive.

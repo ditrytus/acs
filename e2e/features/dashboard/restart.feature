@@ -43,3 +43,10 @@ Feature: the dashboard restarts itself when its binary changes
     Given a dashboard that waits to restart for eight moves
     Then the state dot of the header is round
     And the header's words are inside the header
+
+  @slow
+  Scenario: the folded roles stay whole beside the project while the restart waits
+    Given a project with nine roles
+    And a dashboard that waits to restart for eight moves
+    When the window of the dashboard is 620 pixels wide
+    Then the item "+5 roles" of the roles shows whole
