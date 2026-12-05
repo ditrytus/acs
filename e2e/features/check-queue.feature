@@ -67,3 +67,9 @@ Feature: one full check at a time
     When the developer pushes from the worktree "two"
     Then the push is accepted
     And a check of the worktree "two" is refused
+
+  Scenario: the queue's program follows the package it is built from
+    Given the queue's program is built
+    When a file of the wait-file package changes
+    And the developer asks for the queue
+    Then the queue's program was built again

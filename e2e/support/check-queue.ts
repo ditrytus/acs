@@ -1,5 +1,5 @@
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
-import { chmod, copyFile, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { chmod, copyFile, mkdir, mkdtemp, readdir, readFile, realpath, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -12,10 +12,11 @@ const execFileAsync = promisify(execFile);
 // that runs tests notes that it started, with the queue as it sees it, and
 // waits until the scenario lets the check of its worktree end; a unit test
 // fails when the worktree has a broken-test file. The linter and the formatter
-// report what the files finding and unformatted of the worktree hold. Every
-// other tool does nothing.
+// report what the files finding and unformatted of the worktree hold. A build
+// notes its worktree and renews its output. Every other tool does nothing.
 const standIn = `#!/bin/sh
 case "$(basename "$0") $1" in
+"go build") echo "$STAND_IN_NAME" >>"$STAND_IN_ROOT/builds"; touch "$3"; exit 0 ;;
 "go test") if [ -n "$CLAUDECODE" ]; then stage=claude-code; else stage=unit; fi ;;
 "npx playwright") stage=scenarios ;;
 "golangci-lint run") if [ -e finding ]; then cat finding; exit 1; fi; exit 0 ;;
@@ -143,6 +144,33 @@ export class CheckQueue {
   // seen returns the queue as the tests of a stage saw it when they started.
   async seen(name: string, stage: string): Promise<string> {
     return readFile(join(this.root, `${name}.${stage}`), 'utf8');
+  }
+
+  // buildProgram gives the worktree name the sources of the queue's program,
+  // and a program that is newer than each of them.
+  async buildProgram(name: string): Promise<void> {
+    const dir = await this.worktree(name);
+    const past = (seconds: number) => new Date(Date.now() - seconds * 1000);
+    for (const source of ['scripts/checkqueue', 'internal/checkwait']) {
+      await mkdir(join(dir, source), { recursive: true });
+      for (const file of await readdir(join(repoRoot, source))) {
+        await copyFile(join(repoRoot, source, file), join(dir, source, file));
+        await utimes(join(dir, source, file), past(60), past(60));
+      }
+    }
+    await utimes(join(dir, 'bin', 'checkqueue'), past(30), past(30));
+  }
+
+  // change makes file of the worktree name newer than every other file.
+  async change(name: string, file: string): Promise<void> {
+    const now = new Date();
+    await utimes(join(this.root, name, file), now, now);
+  }
+
+  // builds returns the worktree of each build until now, in order.
+  async builds(): Promise<string[]> {
+    const text = await readFile(join(this.root, 'builds'), 'utf8').catch(() => '');
+    return text.split('\n').filter(Boolean);
   }
 
   // release lets the tests of the worktree name end.
