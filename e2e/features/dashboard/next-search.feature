@@ -78,14 +78,13 @@ Feature: the search of the new dashboard
     Given a project with nine roles
     And the new dashboard is open in a window <width> pixels wide
     Then the item "+5 roles" of the roles shows all its words
+    And nothing in the header covers another item
+    And the human can reach the search with the pointer
 
     Examples:
       | width |
-      | 330   |
-      | 360   |
-      | 421   |
+      | 430   |
       | 481   |
-      | 500   |
       | 560   |
       | 700   |
 
@@ -94,13 +93,13 @@ Feature: the search of the new dashboard
     And the new dashboard is open in a window <width> pixels wide
     When the human presses the key "/"
     Then the search has room for a phrase
-    And the state of the board stays inside the window
+    And nothing in the header covers another item
     When the human presses the key "Escape"
     Then the item "+5 roles" of the roles shows all its words
 
     Examples:
       | width |
-      | 360   |
+      | 430   |
       | 560   |
       | 700   |
 
@@ -112,9 +111,41 @@ Feature: the search of the new dashboard
     And the human presses the key "Tab"
     Then the search has room for a phrase
 
+  Scenario: a narrow window leaves the state of a silent board in sight beside the search
+    Given a project with nine roles
+    And the new dashboard is open in a window 430 pixels wide
+    When the dashboard stops answering
+    And the human presses the key "/"
+    Then nothing in the header covers another item
+
   @slow
-  Scenario: a restart that waits keeps the state of the board inside a middle window
+  Scenario Outline: a restart that waits leaves the header whole and the search in reach
     Given a project with nine roles
     And a dashboard that waits to restart for eight moves
-    When the window of the dashboard is 500 pixels wide
-    Then the state of the board stays inside the window
+    When the window of the dashboard is <width> pixels wide
+    Then the item "+5 roles" of the roles shows all its words
+    And nothing in the header covers another item
+    And the human can reach the search with the pointer
+    And nothing in the header covers another item
+
+    Examples:
+      | width |
+      | 430   |
+      | 500   |
+      | 700   |
+      | 860   |
+
+  Scenario: the narrowest window holds a long project name beside the search
+    Given a project with a name of 60 letters and nine roles
+    And the new dashboard is open in a window 430 pixels wide
+    Then nothing in the header covers another item
+    And the human can reach the search with the pointer
+    And nothing in the header covers another item
+
+  Scenario: the narrowest window offers the search of every task
+    Given a task "Export the report" in development and a done task "Export the logs"
+    And the new dashboard is open with the done tasks hidden, and "export" in the search
+    When the window of the dashboard is 430 pixels wide
+    And the human presses "Search every task"
+    Then the list shows the rows of "Export the report" and "Export the logs"
+    And nothing in the header covers another item

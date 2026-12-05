@@ -40,7 +40,7 @@ body {
 
 button { font: inherit; color: inherit; cursor: pointer; }
 
-#top { grid-column: 1 / -1; position: relative; display: flex; align-items: center; gap: 8px; padding: 0 8px; border-bottom: 1px solid var(--line); background: var(--surface); }
+#top { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; padding: 0 8px; border-bottom: 1px solid var(--line); background: var(--surface); }
 #lefttog { border: 0; background: none; width: 26px; height: 26px; border-radius: 6px; display: grid; place-items: center; padding: 0; flex: none; }
 #lefttog:hover { background: var(--sunken); }
 #lefttog i { width: 15px; height: 12px; border: 1.5px solid var(--ink2); border-radius: 3px; position: relative; display: block; }
@@ -79,7 +79,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #live-status[data-state="lost"] { color: var(--needs); font-weight: 600; }
 #live-status[data-state="lost"]::before { background: transparent; border: 2px solid var(--needs); }
 #live-status .age { text-align: left; }
-#live-status.restart-waits { width: auto; max-width: 34em; white-space: normal; text-align: right; }
+/* The words about a restart that waits give way before the roles, down to a
+   width that holds two lines of them. */
+#live-status.restart-waits { flex: 0 100000 auto; width: auto; min-width: 18em; max-width: 34em; white-space: normal; text-align: right; }
 #live-status .waits { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 #banner:empty { display: none; }
 #banner { padding: 7px 14px; border-bottom: 1px solid var(--line); background: var(--needs-bg); color: var(--needs); font-size: 12.5px; }
@@ -93,15 +95,17 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #searchbox kbd { font: 11px var(--mono); color: var(--muted); border: 1px solid var(--line2); border-radius: 4px; padding: 0 5px; }
 /* Where the project does not show, the header has one gap less to save from. */
 @media (max-width: 430px) { #searchbox { min-width: 16px; } }
-/* The words about a restart that waits need even the room of the key; the key
-   "/" still opens the field. */
-@media (max-width: 430px) { #top:has(.restart-waits) #searchbox { min-width: 0; margin-left: -8px; overflow: hidden; } }
 /* A box too narrow for a phrase shows its key alone. The field in use, or with a
-   text, then lies over the name and the roles. */
+   text, then takes the place of the name and the roles. It stays in the line of
+   the header, so it never covers the state of the board. */
 #searchbox.compact { justify-content: center; gap: 0; padding: 0; border-color: transparent; background: none; }
 #searchbox.compact #search { flex: none; width: 0; padding: 0; opacity: 0; }
-#searchbox.compact #search:is(:focus, :not(:placeholder-shown)) { position: absolute; left: 42px; width: clamp(200px, 100% - 222px, 420px); height: 30px; padding: 0 8px; border: 1px solid var(--active); border-radius: 8px; background: var(--surface); opacity: 1; z-index: 1; }
-#top:has(#searchbox.compact #search:is(:focus, :not(:placeholder-shown))) :is(#project, #roles, #searchbox kbd) { visibility: hidden; }
+#searchbox.compact #search:is(:focus, :not(:placeholder-shown)) { flex: 1; width: auto; height: 30px; padding: 0 8px; border: 1px solid var(--active); border-radius: 8px; background: var(--surface); opacity: 1; }
+#top:has(#searchbox.compact #search:is(:focus, :not(:placeholder-shown))) {
+  :is(#project, #roles, #searchbox kbd) { display: none; }
+  #searchbox { min-width: 60px; margin: 0; overflow: visible; }
+  #live-status { width: auto; margin-left: auto; }
+}
 
 [data-region] { overflow: auto; }
 /* The column, the banner and the list have fixed places, so that a detail over

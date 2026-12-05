@@ -103,6 +103,10 @@ Then('the item {string} of the roles shows all its words', async ({ world }, lab
   await world.next.expectMoreWords(label);
 });
 
-Then('the state of the board stays inside the window', async ({ world }) => {
-  await world.next.expectStateInsideWindow();
+Then('nothing in the header covers another item', async ({ world }) => {
+  await world.next.expectHeaderItemsApart();
+});
+
+Then('the human can reach the search with the pointer', async ({ world }) => {
+  await world.next.reachSearch();
 });

@@ -1420,10 +1420,38 @@ export class NextPage extends LivePage {
     expect(await this.moreRoles(label).evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
   }
 
-  async expectStateInsideWindow(): Promise<void> {
+  // expectHeaderItemsApart checks that each item of the header is inside the
+  // window and that none lies over another. The state of the board counts by
+  // its words.
+  async expectHeaderItemsApart(): Promise<void> {
     await expect
-      .poll(() => this.page.evaluate(() => document.getElementById('live-status')!.getBoundingClientRect().right <= window.innerWidth && document.documentElement.scrollWidth <= window.innerWidth))
-      .toBe(true);
+      .poll(() =>
+        this.page.evaluate(() => {
+          const boxes = [...document.querySelectorAll('#lefttog, #project, #searchbox, #search, #roles, #live-status')].map((element) => {
+            if (element.id !== 'live-status') return [element.id, element.getBoundingClientRect()] as const;
+            const words = document.createRange();
+            words.selectNodeContents(element);
+            return [element.id, words.getBoundingClientRect()] as const;
+          });
+          const seen = boxes.filter(([id, box]) => box.width > 0 && !(id === 'search' && getComputedStyle(document.getElementById(id)!).opacity === '0'));
+          const wrong = seen.filter(([, box]) => box.left < -0.5 || box.right > window.innerWidth + 0.5).map(([id]) => `${id} leaves the window`);
+          for (const [i, [a, one]] of seen.entries()) {
+            for (const [b, other] of seen.slice(i + 1)) {
+              const nested = a === 'searchbox' && b === 'search';
+              if (!nested && Math.min(one.right, other.right) - Math.max(one.left, other.left) > 0.5) wrong.push(`${a} over ${b}`);
+            }
+          }
+          return wrong;
+        }),
+      )
+      .toEqual([]);
+  }
+
+  // reachSearch presses the box of the search and checks that the cursor is in
+  // the field.
+  async reachSearch(): Promise<void> {
+    await this.page.locator('#searchbox').click();
+    await expect(this.searchField).toBeFocused();
   }
 
   // expectHeaderFits checks that the header keeps its height with the roles in

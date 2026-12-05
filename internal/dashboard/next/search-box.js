@@ -20,7 +20,12 @@ export function createSearch({ field, onChange, openFirst }) {
     onChange();
   }
   const box = field.parentElement;
-  new ResizeObserver(([entry]) => box.classList.toggle("compact", entry.borderBoxSize[0].inlineSize < ROOM)).observe(box);
+  new ResizeObserver(([entry]) => {
+    // The open field has the room of other items, which says nothing about the
+    // room that they leave.
+    const open = box.classList.contains("compact") && (document.activeElement === field || field.value);
+    if (!open) box.classList.toggle("compact", entry.borderBoxSize[0].inlineSize < ROOM);
+  }).observe(box);
   // A browser can put the text of a field back after a reload.
   field.value = "";
   field.addEventListener("input", () => type(field.value));
