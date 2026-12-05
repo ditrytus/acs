@@ -210,7 +210,7 @@ Then('the pill of held changes shows', async ({ world }) => {
 });
 
 Then('the row is still what the pointer is on', async ({ world }) => {
-  await world.next.expectPointerOnFirstRow();
+  await world.next.expectSameRowUnderPointer();
 });
 
 // The pill is awaited first: before it comes, no row had a reason to move.
@@ -223,4 +223,3 @@ Then('the pill of held changes is in view', async ({ world }) => {
   await world.next.expectPill('1 new');
   await world.next.expectPillInView();
 });
-

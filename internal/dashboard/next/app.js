@@ -123,7 +123,7 @@ const banner = document.getElementById("banner");
 const freshness = createFreshness(Date.now());
 const list = document.getElementById("list");
 const roles = createRoles({ element: document.getElementById("roles"), fetch: (path, options) => fetch(path, options) });
-// The list and its pill: the pointer on either holds the list.
+// The list and the strip of its pill: the pointer on either holds the list.
 const listBox = document.getElementById("listbox");
 const pill = document.getElementById("held");
 const words = pill.querySelector(".words");

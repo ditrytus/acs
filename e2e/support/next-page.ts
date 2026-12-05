@@ -1714,7 +1714,7 @@ export class NextPage extends LivePage {
     await this.page.mouse.move(this.pointer.x, this.pointer.y);
   }
 
-  async expectPointerOnFirstRow(): Promise<void> {
+  async expectSameRowUnderPointer(): Promise<void> {
     const under = await this.page.evaluate(
       ({ x, y }) => document.elementFromPoint(x, y)?.closest('[data-task]')?.getAttribute('data-task') ?? null,
       this.pointer!,
@@ -1723,11 +1723,8 @@ export class NextPage extends LivePage {
   }
 
   async scrollListToEnd(): Promise<void> {
-    const top = await this.list.evaluate((list) => {
-      list.scrollTop = list.scrollHeight;
-      return list.scrollTop;
-    });
-    expect(top).toBeGreaterThan(0);
+    await this.scrollList(await this.list.evaluate((list) => list.scrollHeight));
+    expect((await this.listPlace()).scrollTop).toBeGreaterThan(0);
   }
 
   async expectPillInView(): Promise<void> {
