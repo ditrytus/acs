@@ -152,3 +152,17 @@ Feature: the search of the new dashboard
     And the human presses "Search every task"
     Then the list shows the rows of "Export the report" and "Export the logs"
     And nothing in the header covers another item
+
+  Scenario: a search over a detail of the whole width gives the list back
+    Given a task "Import the data"
+    And the new dashboard is open in a window 500 pixels wide with the detail of "Export the report" open
+    When the human presses the key "/"
+    And the human types "import" in the search
+    Then the list shows the row of "Import the data" and not the row of "Export the report"
+    And the cursor is in the search
+
+  Scenario: Escape in an empty search leaves a detail of the whole width open
+    Given the new dashboard is open in a window 500 pixels wide with the detail of "Export the report" open
+    When the human presses the key "/"
+    And the human presses the key "Escape"
+    Then the detail of "Export the report" is open

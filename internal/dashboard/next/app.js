@@ -245,6 +245,8 @@ new ResizeObserver(() => {
 const searchBox = createSearch({
   field: document.getElementById("search"),
   onChange: () => {
+    // A detail of the whole width covers the list that a text narrows.
+    if (searchBox.query.trim() && !shows(list)) detail.close();
     apply();
     list.scrollTop = 0;
   },
