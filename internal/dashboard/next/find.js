@@ -1,4 +1,4 @@
-// The search box of a block of the filter column: which options a text keeps.
+// The search boxes of the filter column: which blocks and options a text keeps.
 // Nothing here touches the page, and nothing here changes the filters.
 
 // A block has a box when it lists more options than this.
@@ -23,6 +23,14 @@ export function parts(label, needle) {
   const at = needle ? label.toLowerCase().indexOf(needle.toLowerCase()) : -1;
   if (at < 0) return [label, "", ""];
   return [label.slice(0, at), label.slice(at, at + needle.length), label.slice(at + needle.length)];
+}
+
+// blockFinds tells how needle, from the box over the blocks, finds a block:
+// "name" when the name of the block holds it, "options" when only options do,
+// else null.
+export function blockFinds({ name, values }, needle) {
+  if (matches(name, needle)) return "name";
+  return values.some((v) => matches(v.label, needle)) ? "options" : null;
 }
 
 // narrow returns the options of a block that needle keeps, and those that stay
