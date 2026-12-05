@@ -77,6 +77,16 @@ type TaskView struct {
 	History []HistoryEntry `json:"history,omitempty" yaml:"history,omitempty"`
 }
 
+// A SubagentView is the tool calls of the subagents of one session. InTool and
+// InToolSince are the tool call of a subagent that has run longest, empty and
+// zero when none runs. LastActivity is the time of the last tool use of a
+// subagent, zero when none ended yet.
+type SubagentView struct {
+	InTool       string    `json:"in_tool,omitempty" yaml:"in_tool,omitempty"`
+	InToolSince  time.Time `json:"in_tool_since,omitzero" yaml:"in_tool_since,omitempty"`
+	LastActivity time.Time `json:"last_activity,omitzero" yaml:"last_activity,omitempty"`
+}
+
 // A SessionView is one session on a task: the fold of a session.spawned/
 // session.closed pair ([Session]) and the matching session.started/
 // turn-started/stopped/ended/waiting hook events into one entry, matched by
@@ -133,6 +143,12 @@ type SessionView struct {
 	// its start ([Project.RecordToolStart]), empty and zero when it runs none.
 	InTool      string    `json:"in_tool,omitempty" yaml:"in_tool,omitempty"`
 	InToolSince time.Time `json:"in_tool_since,omitzero" yaml:"in_tool_since,omitempty"`
+
+	// Subagent is what the harness reported about the tool calls of the
+	// session's subagents. It is nil when it reported none, which means "not
+	// known": a harness that cannot mark such a call counts it as the
+	// session's own.
+	Subagent *SubagentView `json:"subagent,omitempty" yaml:"subagent,omitempty"`
 
 	// ProcessGone is true for a live session whose recorded process no
 	// longer runs, and ProcessGoneSince is when the dashboard first saw

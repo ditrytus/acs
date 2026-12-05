@@ -629,7 +629,7 @@ in its place for a tool that ends with an error. The rules:
   mark counts only while it is newer than the session's last hook event, so
   the next stop or turn ends it.
 - A tool that starts after a stop makes the session `started`, like a tool
-  use.
+  use. This is not so for a subagent's call (see below).
 - The file holds one mark for each running call, by the `tool_use_id` of the
   hook input. When tools run in parallel, or a subagent calls one (it shares
   the session ID), the end of a call ends only its own mark, and the session
@@ -651,6 +651,27 @@ Claude Code has an `async` option for a command hook, but it is a property
 of the entry in its settings, not of a drop-in script: on a dispatcher's
 entry it would stop every other `PreToolUse` drop-in from blocking a
 tool. So the drop-in has no `async`.
+
+A harness can mark a tool call that a subagent of the session makes, and
+not the session itself. Claude Code puts an `agent_id` in the hook input;
+the field is measured, not documented, and a call without it counts as the
+session's own. acs keeps a marked call and its last tool use apart, in
+`subagent_calls` and `subagent_activity` of the same file:
+
+- A marked call or tool use is no turn of the session. A stopped session
+  stays `stopped`, and the next prompt starts a turn and is not queued.
+- This is the same for a subagent that runs inside a turn. The session
+  then shows its own call that runs the subagent.
+- `acs show` adds `a subagent in Bash for 40s` to the session line, and the
+  API gives [`subagent`](command-reference.md#acs-show).
+- A new turn does not end the marks of a subagent. A tool end ends its own
+  mark, and a stop that reports background work ends the marks of each
+  subagent that it does not list.
+- A tool use of a subagent ends a wait of the session, because no hook
+  reports the answer to a dialog. A wait that began after the turn ended
+  gives `stopped`, and any other wait `started`.
+- A stop that reports no background work leaves the task not stale while a
+  subagent uses tools after it.
 
 For Claude Code with a dispatcher, `PreToolUse` and `PostToolUseFailure`
 need their entries under `hooks` in `~/.claude/settings.json`, like

@@ -142,9 +142,9 @@ func (p *Project) dispatchHook(h harness.Harness, getenv func(string) string, ki
 	case kind == harness.HookSessionEnd:
 		return nil, p.recordSessionEnd(a, task, data)
 	case kind == harness.HookToolStart:
-		return nil, p.RecordToolStart(a, task, data.ToolName, data.ToolUseID)
+		return nil, p.recordToolStart(a, task, data.ToolName, data.ToolUseID, data.SubagentID)
 	case kind == harness.HookToolUse, kind == harness.HookToolFailure:
-		return nil, p.RecordToolUse(a, task, data.ToolName, data.ToolUseID)
+		return nil, p.recordToolUse(a, task, data.ToolName, data.ToolUseID, data.SubagentID)
 	}
 	return nil, p.RecordHook(a, task, kind, data)
 }
@@ -331,7 +331,9 @@ func (p *Project) armWaitReason(waiting int) string {
 // session's open turn first records the end of the open turn, with
 // [StopInterrupted], and then session.turn-started. Each session.turn-started
 // ends every running call of the session ([Project.RecordToolStart]), because
-// the calls of an earlier turn are over. Any other
+// the calls of an earlier turn are over; the calls of its subagents stay. A stop
+// that reports background work ends the calls of each subagent that it does not
+// list. Any other
 // [harness.HookTurnStart] for a session whose turn is in flight records
 // session.prompt-queued, not session.turn-started. A wait of a session
 // that already waits writes nothing (see [Project.alreadyWaits]). It gives
@@ -381,6 +383,9 @@ func (p *Project) RecordHook(a Actor, task string, kind harness.HookKind, data h
 	if err == nil && newTurn {
 		err = p.endRunningCalls(a)
 	}
+	if err == nil && data.BackgroundReported && (kind == harness.HookStop || kind == harness.HookStopFailure) {
+		err = p.endSubagentCalls(a, data.Background)
+	}
 	return p.explain(err)
 }
 
@@ -413,7 +418,8 @@ func interruptedBy(s *State, task, agent string, turn SessionTurnStarted) bool {
 // turnInFlight reports whether the session id of agent on task ("" for a
 // project session) runs a turn: its latest hook event is a turn-started or a
 // waiting, or it used or started a tool after that event and the event is not
-// an end. The tool shows a turn that started with no prompt.
+// an end. The tool shows a turn that started with no prompt. A subagent's tool
+// shows no turn.
 func (p *Project) turnInFlight(s *State, task, agent, id string) bool {
 	if id == "" {
 		return false
@@ -423,12 +429,16 @@ func (p *Project) turnInFlight(s *State, task, agent, id string) bool {
 		return false
 	}
 	beat := p.heartbeat(id)
-	return hs.inTurn || (hs.state != "ended" &&
+	// A wait that began after the turn ended, and that a subagent's tool use
+	// shows as answered, leaves no turn open.
+	answered := hs.state == "waiting" && hs.afterStop && !hs.queuedAfterStop && beat.SubagentActivity.After(hs.stateSince)
+	return (hs.inTurn && !answered) || (hs.state != "ended" &&
 		(beat.LastActivity.After(hs.stateSince) || len(beat.callsAfter(hs.stateSince)) > 0))
 }
 
 // alreadyWaits reports whether the latest event of the session id of agent on
-// task ("" for a project session) is a waiting, with no tool use after it. One
+// task ("" for a project session) is a waiting, with no tool use of the session
+// or of a subagent after it. One
 // dialog is reported more than once, and no hook reports its answer: the next
 // event or tool use of the session is the first sign that it went on.
 func (p *Project) alreadyWaits(s *State, task, agent, id string) bool {
@@ -436,7 +446,7 @@ func (p *Project) alreadyWaits(s *State, task, agent, id string) bool {
 		return false
 	}
 	since := sessionHooks(s, task).tails[hookKey{agent, id}].waitingSince
-	return !since.IsZero() && !p.heartbeat(id).LastActivity.After(since)
+	return !since.IsZero() && !p.heartbeat(id).lastToolUse().After(since)
 }
 
 // RecordUnwatched appends a session.unwatched event for a: a's session's

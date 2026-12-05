@@ -21,7 +21,18 @@ import (
 // that already exists keeps its own fields; with none, RecordToolUse writes
 // one the way [Project.writeSessionRecord] does. a.Session empty does nothing.
 func (p *Project) RecordToolUse(a Actor, task, tool, callID string) error {
+	return p.recordToolUse(a, task, tool, callID, "")
+}
+
+// recordToolUse is [Project.RecordToolUse] for a call of subagent, or of the
+// session itself when subagent is empty.
+func (p *Project) recordToolUse(a Actor, task, tool, callID, subagent string) error {
 	return p.writeHeartbeat(a, task, func(rec *SessionRecord, now time.Time) {
+		if subagent != "" {
+			rec.SubagentActivity = now
+			rec.SubagentCalls = withoutCall(rec.SubagentCalls, subagent, callID, tool)
+			return
+		}
 		rec.LastActivity, rec.LastTool = now, tool
 		rec.endCall(callID, tool)
 	})
@@ -45,11 +56,38 @@ func (p *Project) endRunningCalls(a Actor) error {
 // that waits continues to wait. Like [Project.RecordToolUse], it never appends
 // to the log. An empty tool does nothing.
 func (p *Project) RecordToolStart(a Actor, task, tool, callID string) error {
+	return p.recordToolStart(a, task, tool, callID, "")
+}
+
+// recordToolStart is [Project.RecordToolStart] for a call of subagent, or of
+// the session itself when subagent is empty.
+func (p *Project) recordToolStart(a Actor, task, tool, callID, subagent string) error {
 	if tool == "" {
 		return nil
 	}
 	return p.writeHeartbeat(a, task, func(rec *SessionRecord, now time.Time) {
-		rec.setCalls(append(slices.Clone(rec.calls()), RunningCall{ID: callID, Tool: tool, Since: now}))
+		call := RunningCall{ID: callID, Tool: tool, Since: now, Subagent: subagent}
+		if subagent != "" {
+			rec.SubagentCalls = append(rec.SubagentCalls, call)
+			return
+		}
+		rec.setCalls(append(slices.Clone(rec.calls()), call))
+	})
+}
+
+// endSubagentCalls ends the marks of each subagent that work, the background
+// work that a stop reports, does not list as running: its calls are over, also
+// one that reported no end.
+func (p *Project) endSubagentCalls(a Actor, work []harness.BackgroundWork) error {
+	if a.Session == "" || len(p.heartbeat(a.Session).SubagentCalls) == 0 {
+		return nil
+	}
+	return p.writeHeartbeat(a, "", func(rec *SessionRecord, _ time.Time) {
+		rec.SubagentCalls = slices.DeleteFunc(rec.SubagentCalls, func(c RunningCall) bool {
+			return !slices.ContainsFunc(work, func(w harness.BackgroundWork) bool {
+				return w.Kind == harness.WorkSubagent && w.ID == c.Subagent
+			})
+		})
 	})
 }
 
@@ -96,13 +134,13 @@ func (p *Project) writeHeartbeat(a Actor, task string, set func(*SessionRecord, 
 const heartbeatLockSuffix = ".lock"
 
 // Waits reports whether the session that last reported a wait on t still
-// waits: t carries the mark ([Task.WaitingSince]), and the session used no
-// tool since.
+// waits: t carries the mark ([Task.WaitingSince]), and the session and its
+// subagents used no tool since.
 func (p *Project) Waits(t *Task) bool {
 	if t.WaitingSince.IsZero() {
 		return false
 	}
-	return t.WaitingSession == "" || !p.heartbeat(t.WaitingSession).LastActivity.After(t.WaitingSince)
+	return t.WaitingSession == "" || !p.heartbeat(t.WaitingSession).lastToolUse().After(t.WaitingSince)
 }
 
 // showTurn sets the origin of a turn that a tool call shows: unknown when no
@@ -127,6 +165,11 @@ func (v *SessionView) showTurn() {
 // end, and the next hook event ends its call. The view names the call that has
 // run longest. A call makes a stopped view "started", but it does not end a
 // wait.
+//
+// A subagent's call or tool use is no turn of the session. It only sets
+// [SessionView.Subagent], with one exception: a tool use of a subagent ends a
+// wait, as the sign that the dialog was answered. A wait that began after the
+// turn ended then gives "stopped", and any other wait "started".
 func (p *Project) applyHeartbeats(views []SessionView) {
 	for i := range views {
 		v := &views[i]
@@ -146,11 +189,18 @@ func (p *Project) applyHeartbeats(views []SessionView) {
 				v.Waits = ""
 			}
 		}
+		if v.State == "waiting" && rec.SubagentActivity.After(v.StateSince) {
+			v.State, v.StateSince, v.Message, v.Waits = "started", rec.SubagentActivity, "", ""
+			if v.unprompted {
+				v.State = "stopped"
+			}
+		}
+		v.Subagent = subagentView(rec, v.State)
 		calls := rec.callsAfter(loggedSince)
 		if len(calls) == 0 {
 			continue
 		}
-		longest := slices.MinFunc(calls, func(x, y RunningCall) int { return x.Since.Compare(y.Since) })
+		longest := longestCall(calls)
 		if v.State == "stopped" {
 			v.State, v.StateSince, v.Message = "started", longest.Since, ""
 			v.showTurn()
@@ -159,6 +209,26 @@ func (p *Project) applyHeartbeats(views []SessionView) {
 			v.InTool, v.InToolSince = longest.Tool, longest.Since
 		}
 	}
+}
+
+// longestCall returns the call of calls, which is not empty, that has run
+// longest.
+func longestCall(calls []RunningCall) RunningCall {
+	return slices.MinFunc(calls, func(x, y RunningCall) int { return x.Since.Compare(y.Since) })
+}
+
+// subagentView returns what rec holds about the subagents of a session in
+// state, nil when no call of a subagent was reported.
+func subagentView(rec SessionRecord, state string) *SubagentView {
+	if rec.SubagentActivity.IsZero() && len(rec.SubagentCalls) == 0 {
+		return nil
+	}
+	v := &SubagentView{LastActivity: rec.SubagentActivity}
+	if len(rec.SubagentCalls) > 0 && state != "closed" && state != "ended" {
+		longest := longestCall(rec.SubagentCalls)
+		v.InTool, v.InToolSince = longest.Tool, longest.Since
+	}
+	return v
 }
 
 // SessionViews returns the sessions of t, each with its heartbeat applied
