@@ -163,6 +163,10 @@ records it as the session, with a warning. If not, the spawn fails, and
 the error says that a session may be running and where to look. acs then
 closes nothing: look there before you start the session again.
 
+`acs up` shows the same warnings on the line of the session. The log holds
+no reference of the dashboard tab or the `otel` tab, so `acs up` does not
+find, or close, such a tab if it has no name: close it by hand.
+
 ## Spawning a session
 
 `acs spawn ID` finds, resumes or starts the session that owns task `ID`'s

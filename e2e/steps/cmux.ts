@@ -676,9 +676,12 @@ async function breakCmux(world: World, faults: Record<string, { message: string;
 
 // developerTabs are the tabs of the task that run the developer's launcher,
 // whatever their names are.
-async function developerTabs(world: World, title: string) {
-  world.current = world.tasks.get(title)!;
-  return (await taskWorkspaces(world)).flatMap((w) => w.surfaces).filter((s) => /developer[^/]*'$/.test(s.command));
+async function developerTabs(world: World, id: string) {
+  const { workspaces } = await world.project.fakeCmux();
+  return workspaces
+    .filter((w) => w.title.endsWith(` ${id}`))
+    .flatMap((w) => w.surfaces.map((surface) => ({ workspace: w.ref, ...surface })))
+    .filter((s) => /developer[^/]*'$/.test(s.command));
 }
 
 Given('a cmux that fails to rename a tab', async ({ world }) => {
@@ -712,8 +715,9 @@ When('the coordinator deploys {string}', async ({ world }, title: string) => {
 
 Then("the developer's session is recorded with its tab", async ({ world }) => {
   const session = (await world.project.show(world.current)).sessions?.find((s) => s.agent === 'developer');
-  const [tab] = await developerTabs(world, [...world.tasks].find(([, id]) => id === world.current)![0]);
-  expect(session?.ref.split('/')[1]).toBe(tab.ref);
+  const [tab] = await developerTabs(world, world.current);
+  const mark = tab.title === 'developer' ? '' : '/unnamed';
+  expect(session?.ref).toBe(`${tab.workspace}/${tab.ref}${mark}`);
 });
 
 Then('the move warns that the tab could not be named', async ({ world }) => {
@@ -728,11 +732,11 @@ Then('the history of {string} warns that the tab could not be named', async ({ w
 });
 
 Then('cmux holds one tab for the developer of {string}', async ({ world }, title: string) => {
-  expect(await developerTabs(world, title)).toHaveLength(1);
+  expect(await developerTabs(world, world.tasks.get(title)!)).toHaveLength(1);
 });
 
 Then('cmux holds no tab for the developer of {string}', async ({ world }, title: string) => {
-  expect(await developerTabs(world, title)).toHaveLength(0);
+  expect(await developerTabs(world, world.tasks.get(title)!)).toHaveLength(0);
 });
 
 Then('cmux holds no tab for {string}', async ({ world }, title: string) => {
