@@ -38,9 +38,9 @@ function Owner({ task, now, lost }) {
       ? html`<span class="sk-waiting">waits for you</span>`
       : html`<span class="quiet">${owner ? `${owner} has it · ` : ""}${lost ? MARKS.unknown.title : "no session"}</span>`;
   }
-  return html`<${Mark} kind=${session.kind} />
+  return html`<${Mark} kind=${session.kind} label=${session.label} />
     <span class="sk-${session.kind}">${session.agent}</span>
-    <span class="sline">${signOf(session)}</span>`;
+    <span class="sline" title=${session.title || null}>${signOf(session)}</span>`;
 }
 
 function Head({ task, now, lost, close }) {

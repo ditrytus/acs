@@ -42,6 +42,10 @@ export class NextMapPage {
     await expect(this.column(column).locator('[data-card]')).toHaveCount(0);
   }
 
+  async expectMarkRead(taskId: string, said: string): Promise<void> {
+    await expect(this.card(taskId).locator('.mk')).toHaveAttribute('title', said);
+  }
+
   async expectMore(taskId: string, words: string): Promise<void> {
     await expect(this.card(taskId).locator('.mx')).toHaveText(words);
   }

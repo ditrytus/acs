@@ -22,6 +22,12 @@ export class NextDetailPage {
     await this.list.expectMarksRead(this.detail.locator('.mk'), said);
   }
 
+  // expectSessionLines checks the line of the head and that of the Task tab.
+  async expectSessionLines(line: RegExp): Promise<void> {
+    await expect(this.detail.locator('.d-owner .sline')).toHaveText(line);
+    await expect(this.detail.locator('.srow .sline')).toHaveText(line);
+  }
+
   async expectNoWait(): Promise<void> {
     await expect(this.detail).not.toContainText(/permission|waits in|waits for you/);
   }

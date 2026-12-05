@@ -38,7 +38,7 @@ assert.deepEqual(lines("status"), ["+draft 1", "+new 2", "+in-development 1", "+
 // with no order of its own lists the largest count first and "—" last.
 assert.deepEqual(lines("owner"), ["+coordinator 2", "+developer 1", "+you 1", "+— 1"]);
 // A task counts once for each kind of its sessions that are not over.
-assert.deepEqual(lines("session"), ["+working now 1", "+waits in its window 1", "+not known 1", "+starting 0", "+idle 0", "+process gone 0", "+no session 3"]);
+assert.deepEqual(lines("session"), ["+working now 1", "+background work 0", "+waits in its window 1", "+not known 1", "+starting 0", "+idle 0", "+process gone 0", "+no session 3"]);
 // A task waits for a task that is not done; a task that is done waits for none.
 assert.deepEqual(lines("blockers"), ["+nothing 4", "+other tasks 1"]);
 assert.deepEqual(lines("initiative"), ["+redesign 1", "+— 4"]);
