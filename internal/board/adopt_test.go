@@ -4,8 +4,10 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ditrytus/acs/internal/eventlog"
+	"github.com/ditrytus/acs/internal/profile"
 	"github.com/ditrytus/acs/internal/version"
 )
 
@@ -398,5 +400,20 @@ func TestAdoptByHumanOutsideTheListRecordsAnOverride(t *testing.T) {
 	var d ProjectAdopted
 	if err := last.DecodeData(&d); err != nil || !d.Override {
 		t.Errorf("the override is not recorded: %+v, %v", d, err)
+	}
+}
+
+// TestVersionNoticeNamesTheOldChangelogForAnOlderAdoption proves that the
+// notice names docs/CHANGELOG.md only for an adoption before the entry files.
+func TestVersionNoticeNamesTheOldChangelogForAnOlderAdoption(t *testing.T) {
+	t.Parallel()
+	restrict := profile.Actors{"human"}
+	before := versionNoticeMessage("v2", "v1", changelogFolderStart.Add(-time.Second), restrict)
+	if !strings.Contains(before, "docs/changelog/ and docs/CHANGELOG.md since v1") {
+		t.Errorf("notice before the entry files = %q, want both changelogs", before)
+	}
+	after := versionNoticeMessage("v2", "v1", changelogFolderStart, restrict)
+	if strings.Contains(after, "CHANGELOG.md") || !strings.Contains(after, "docs/changelog/ since v1") {
+		t.Errorf("notice after the entry files = %q, want only the folder", after)
 	}
 }
