@@ -33,25 +33,26 @@ refuses to write to a project whose `acs.yaml` has no `fixture: true`: do
 not use it for a real project. Make sure `$GOBIN` (or `$GOPATH/bin`, if
 `$GOBIN` is not set) is on your `PATH`, so a plain `acs` finds the binary.
 
-`make check`, `make test`, `make test-unit`, `make test-e2e` and
-`make test-claude-code` run one at a time on a machine, over every clone and
+`make check`, `make test`, `make test-unit`, `make test-race`,
+`make test-e2e` and `make test-claude-code` run one at a time on a machine, over every clone and
 worktree. A run that has to wait says how many are ahead of it: let it wait,
 and do not start a second one. `make check-queue` shows who runs and who
 waits.
 
 ## Start a project
 
-A project is a directory with a profile, in a git repository.
-[Start a new project](start-a-project.md) makes one: `git init`,
-`acs init` and `acs start`, with the files each one writes. This chapter
-goes on from there, in the project's directory, with `/tmp/demo` as the
-example. Its `acs.yaml` has `checkpoint: local`, because the new
-repository has no `origin` remote yet.
+A project is a directory with a profile, in a git repository. [Start a new
+project](start-a-project.md) makes one: `git init`, `acs init` and `acs
+start`, with the files each one writes. This chapter goes on from there,
+in the project's directory, with `/tmp/demo` as the example. Its
+`acs.yaml` has `checkpoint: local`, because the new repository has no
+`origin` remote yet.
 
 `-C DIR` tells `acs` where the project root is. This chapter leaves it
 out, because every command runs from inside the project directory; the
-`ACS_BOARD` environment variable does the same job, and is the one an agent
-session normally uses. See [Environment variables](#environment-variables), below.
+`ACS_BOARD` environment variable does the same job, and is the one an
+agent session normally uses. See [Environment
+variables](#environment-variables), below.
 
 ## Create the first task
 
@@ -81,15 +82,15 @@ transitions for human:
   drop: -> dropped  (human)
 
 history:
-  #2 2026-12-06 13:23Z human created **DEMO-1** Write the parser
+  #3 2026-12-06 13:23Z human created **DEMO-1** Write the parser
 ```
 
-`acs show` names the transitions the caller can do from the task's
-current status. In a terminal with no `ACS_AGENT` set, the caller is the
-human. Inside a harness session, such as
-a Claude Code window, an empty `ACS_AGENT` is refused, since an agent that
-has not named its type must not be recorded as a human by accident; set
-`ACS_AGENT=human` there. See [Actors](concepts.md#actors).
+`acs show` names the transitions the caller can do from the task's current
+status. In a terminal with no `ACS_AGENT` set, the caller is the human.
+Inside a harness session, such as a Claude Code window, an empty
+`ACS_AGENT` is refused, since an agent that has not named its type must
+not be recorded as a human by accident; set `ACS_AGENT=human` there. See
+[Actors](concepts.md#actors).
 
 ## Move the task, and record its progress
 
@@ -142,8 +143,8 @@ question, `in-progress`.
 
 ## End the task
 
-`acs show DEMO-1` now lists the ways out of `in-progress` that the caller
-may use:
+`acs show DEMO-1` now lists the ways out of `in-progress`, with the agent
+types that each one is for:
 
 ```
 transitions for human:
@@ -156,12 +157,13 @@ transitions for human:
 ```
 
 The example profile has three: `hand-over`, to `review`, `block`, to
-`blocked`, and `abandon`, straight to `dropped`. `hand-over` and `block`
-belong to the agents, not to the human. From `review`, the only way to
-`done` is a transition that fires `on: pr-merged` — an outside event a
-trigger's probe detects, never a status a plain `acs move` can reach by
-itself. See [Running a project](running-a-project.md#triggers) for how
-that trigger works, with the pull request it watches.
+`blocked`, and `abandon`, straight to `dropped`. A human can make each of
+them; on one that names only agent types, such as `hand-over` and `block`,
+the move is recorded as an override. From `review`, the only way to `done`
+is a transition that fires `on: pr-merged` — an outside event a trigger's
+probe detects, never a status a plain `acs move` can reach by itself. See
+[Running a project](running-a-project.md#triggers) for how that trigger
+works, with the pull request it watches.
 
 This walkthrough has no real pull request to merge, so it ends the task
 the other way:
@@ -191,7 +193,7 @@ checkpoint locally:
 
 ```
 $ acs checkpoint --push=false
-refs/acs/boards/demo 7b4bd330a595dfc66f12151ccad09f5418823597: 11 events, unchanged, not pushed
+refs/acs/boards/demo b1676deeb7492c74167ca7ab97674b3a087fd504: 12 events, unchanged, not pushed
 ```
 
 The line names the full 40-character hash of the commit. See

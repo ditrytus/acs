@@ -103,11 +103,11 @@ own `agent.spawn` action starts, or wakes, that agent's session; so does
 coordinator acts only when the wake fails, or when a session is gone and
 needs `acs spawn`.
 
-A session that has nothing to do ends its turn; that costs nothing, because no session polls.
-The coordinator alone watches the log with one background command,
-`acs wait`, which returns the moment a new event lands. This is why ACS
-needs one, and only one, session that never stops watching: everyone else
-can safely go idle.
+A session that has nothing to do ends its turn; that costs nothing,
+because no session polls. The coordinator alone watches the log with one
+background command, `acs wait`, which returns the moment a new event
+lands. This is why ACS needs one, and only one, session that never stops
+watching: everyone else can safely go idle.
 
 ## Where to read next
 
