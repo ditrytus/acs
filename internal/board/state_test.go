@@ -82,9 +82,10 @@ var eventTypeSubjectRules = map[string]eventTypeSubjectRule{
 
 	// project.created, project.adopted and session.unwatched have no case
 	// in State.apply at all, so any subject folds.
-	TypeProjectCreated:   {data: ProjectCreated{Name: "test", Profile: "test"}},
-	TypeProjectAdopted:   {data: ProjectAdopted{Version: "v1"}},
-	TypeSessionUnwatched: {data: nil},
+	TypeProjectCreated:       {data: ProjectCreated{Name: "test", Profile: "test"}},
+	TypeProjectAdopted:       {data: ProjectAdopted{Version: "v1"}},
+	TypeProjectStateDiffered: {data: StateDiffered{Version: "v", Event: 1, Field: "Order"}},
+	TypeSessionUnwatched:     {data: nil},
 
 	// The remaining session.* events are a project-scope session's own
 	// hooks and lifecycle: each has its own `if e.Subject == "" { break }`
