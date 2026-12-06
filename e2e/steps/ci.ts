@@ -230,12 +230,10 @@ Then('the section of each command names each of its flags', async ({ world }) =>
 
 Given('the manual of the repository without its changelog', async ({ world }) => {
   world.binaryCommands = await readBinaryCommands();
-  world.manualPages = await readManualWithoutChangelog();
+  world.manual = { 'docs without changelog': await readManualWithoutChangelog() };
 });
 
-When('its pages are read', async () => {});
-
 Then('every command of the binary is named', async ({ world }) => {
-  const missing = world.binaryCommands!.filter((c) => !world.manualPages!.includes(`acs ${c.name}`)).map((c) => c.name);
+  const missing = world.binaryCommands!.filter((c) => !Object.values(world.manual!).join('\n').includes(`acs ${c.name}`)).map((c) => c.name);
   expect(missing).toEqual([]);
 });
