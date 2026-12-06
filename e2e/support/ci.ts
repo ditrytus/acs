@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parse } from 'yaml';
 import { repoRoot } from './paths.ts';
@@ -46,6 +46,16 @@ export function readMakefile(): Promise<string> {
 /** readModuleFile returns the module file of the repository. */
 export function readModuleFile(): Promise<string> {
   return readFile(join(repoRoot, 'go.mod'), 'utf8');
+}
+
+/** readManual returns the text of each page of the manual, by file name. */
+export async function readManual(): Promise<Record<string, string>> {
+  const dir = join(repoRoot, 'docs');
+  const pages: Record<string, string> = {};
+  for (const name of (await readdir(dir)).filter((n) => n.endsWith('.md'))) {
+    pages[name] = await readFile(join(dir, name), 'utf8');
+  }
+  return pages;
 }
 
 /** readAgentGuide returns the guide for agents of the repository. */

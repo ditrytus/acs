@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { readAgentGuide, readMakefile, readModuleFile, makeTargetsOf, publicOnly, readsSecret, readWorkflow, requiredTargets, targetsOf, targetsWithRecipe, type Step, type Workflow } from '../support/ci.ts';
+import { readAgentGuide, readMakefile, readManual, readModuleFile, makeTargetsOf, publicOnly, readsSecret, readWorkflow, requiredTargets, targetsOf, targetsWithRecipe, type Step, type Workflow } from '../support/ci.ts';
 import { Given, When, Then } from '../support/fixtures.ts';
 
 const unitStep = 'make test-unit';
@@ -155,4 +155,37 @@ Then('it says that continuous integration runs the whole check', async ({ world 
 Then('it does not require the whole check before a hand-over', async ({ world }) => {
   const sentences = world.agentGuide!.split(/(?<=[.;])\s+|\n/);
   expect(sentences.filter((s) => /make check|whole check/i.test(s) && /hand(s|ed|ing)?[- ]?(\w+ ){0,2}over/i.test(s))).toEqual([]);
+});
+
+Given('the manual of the repository', async ({ world }) => {
+  world.manual = await readManual();
+});
+
+When('the section of the stop guard is read', async ({ world }) => {
+  const page = world.manual!['agents.md'];
+  const start = page.indexOf('\n## Watching\n');
+  expect(start, 'the Watching section of agents.md').toBeGreaterThan(-1);
+  const end = page.indexOf('\n## ', start + 1);
+  world.manualSection = page.slice(start, end);
+});
+
+Then('it says that a second stop with no progress ends the session', async ({ world }) => {
+  const text = world.manualSection!.replace(/\s+/g, ' ');
+  expect(text).toContain('A second stop with no progress ends the session');
+  expect(text).not.toMatch(/past 10 refusals in a row with no progress/i);
+});
+
+When('its pages are read', async ({ world }) => {
+  expect(Object.keys(world.manual!).length).toBeGreaterThan(0);
+});
+
+Then('no page says that a session that recorded no process counts as alive', async ({ world }) => {
+  const found: string[] = [];
+  for (const [name, text] of Object.entries(world.manual!)) {
+    const flat = text.replace(/\s+/g, ' ');
+    for (const m of flat.matchAll(/[^.]*\b(?:no recorded process|recorded no process|no process on record)[^.]*\./gi)) {
+      if (/\b(?:stays|counts as|is) alive\b/i.test(m[0]) && !/found by name|looks? for|carries? the/i.test(m[0])) found.push(`${name}: ${m[0].trim()}`);
+    }
+  }
+  expect(found).toEqual([]);
 });

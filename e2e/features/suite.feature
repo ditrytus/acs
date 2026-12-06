@@ -126,3 +126,13 @@ Feature: what the end-to-end suite runs
     Given a project of the suite with the fake cmux
     When two sessions start at the same time
     Then the fake cmux holds both workspaces
+
+  Scenario: the manual says when the stop guard lets a session end
+    Given the manual of the repository
+    When the section of the stop guard is read
+    Then it says that a second stop with no progress ends the session
+
+  Scenario: no page of the manual calls a session with no recorded process alive
+    Given the manual of the repository
+    When its pages are read
+    Then no page says that a session that recorded no process counts as alive
