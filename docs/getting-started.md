@@ -86,12 +86,12 @@ history:
 ```
 
 The history starts at `#3` because `acs init` and `acs start` wrote the
-events `#1` and `#2` first. `acs show` names the transitions the caller can do from the task's current
-status. In a terminal with no `ACS_AGENT` set, the caller is the human.
-Inside a harness session, such as a Claude Code window, an empty
-`ACS_AGENT` is refused, since an agent that has not named its type must
-not be recorded as a human by accident; set `ACS_AGENT=human` there. See
-[Actors](concepts.md#actors).
+events `#1` and `#2` first. `acs show` names the transitions the caller
+can do from the task's current status. In a terminal with no `ACS_AGENT`
+set, the caller is the human. Inside a harness session, such as a Claude
+Code window, an empty `ACS_AGENT` is refused, since an agent that has not
+named its type must not be recorded as a human by accident; set
+`ACS_AGENT=human` there. See [Actors](concepts.md#actors).
 
 ## Move the task, and record its progress
 

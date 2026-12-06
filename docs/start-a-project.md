@@ -196,8 +196,9 @@ whole decision.
 After a restart of the machine or of cmux, run `acs up` instead of
 `acs start`: it brings back the coordinator, the dashboard and the
 sessions that should run now (a session of a task comes back only when
-an agent type owns the task's status), and leaves alone what runs. `--dry-run`
-changes nothing and says what each one would get:
+its agent type owns the task's status; `--all` brings back every one),
+and leaves alone what runs. `--dry-run` changes nothing and says what each
+one would get:
 
 ```
 $ acs up --dry-run
