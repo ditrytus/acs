@@ -76,7 +76,7 @@ func TestEveryFieldOfTheStateIsKnownToTheCopy(t *testing.T) {
 	}
 	for typ, n := range want {
 		if typ.NumField() != n {
-			t.Errorf("%s has %d fields, want %d: copy the new field in follow.go if apply changes it, then change this number", typ.Name(), typ.NumField(), n)
+			t.Errorf("%s has %d fields, want %d: copy the new field in follow.go if apply changes it, add it to the mirror types in saved.go, then change this number", typ.Name(), typ.NumField(), n)
 		}
 	}
 }

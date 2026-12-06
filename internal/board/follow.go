@@ -1,8 +1,6 @@
 package board
 
 import (
-	"errors"
-	"fmt"
 	"maps"
 	"slices"
 
@@ -144,18 +142,8 @@ func (p *Project) advance(s *State, added []eventlog.Event) (*State, error) {
 		}
 		n.Events = append(n.Events, e)
 	}
-	var errs []error
-	for _, id := range slices.Sorted(maps.Keys(copied)) {
-		t := n.Tasks[id]
-		if t == nil {
-			continue
-		}
-		if err := p.settle(t); err != nil {
-			errs = append(errs, err)
-		}
-	}
-	if len(errs) > 0 {
-		return nil, fmt.Errorf("the log does not agree with the profile: %w", errors.Join(errs...))
+	if err := p.settleTasks(n, slices.Sorted(maps.Keys(copied))); err != nil {
+		return nil, err
 	}
 	return n, nil
 }

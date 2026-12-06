@@ -1,3 +1,4 @@
+import { readdir } from 'node:fs/promises';
 import { expect } from '@playwright/test';
 import { Given, When, Then } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
@@ -152,4 +153,9 @@ Given('a board whose log holds an event of a type that this version does not kno
 Then('the list is printed, and the unknown event is in the log as it was', async ({ world }) => {
   expect(world.noted.get('list')!.split('\n').find((line) => line.includes('E-1'))).toContain('a task');
   expect((await world.project.boardLog()).split('\n')).toContain(unknownEvent.get(world));
+});
+
+Then('the project folder holds no saved state', async ({ world }) => {
+  const names = await readdir(world.project.dir);
+  expect(names.filter((name) => name.startsWith('BOARD.state'))).toEqual([]);
 });

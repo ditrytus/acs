@@ -15,6 +15,7 @@ import (
 	"bufio"
 	"bytes"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -219,6 +220,83 @@ func (l *Log) ReadSince(c Cursor) (events []Event, next Cursor, ok bool, err err
 		next.offset, next.lines, next.count, next.last = c.offset+end, lines, c.count+len(events), last
 	}
 	return events, next, true, nil
+}
+
+// A Cover says which part of a log a saved state holds: the byte where the
+// next event starts, the number of events and of physical lines before that
+// byte, and the length and the SHA-256 of the last line before it. The zero
+// Cover is the start of the log.
+type Cover struct {
+	Offset  int64
+	Count   int
+	Lines   int
+	LastLen int
+	LastSum [sha256.Size]byte
+}
+
+// ReadFrom returns the events that follow c, and the cover after them. It holds
+// a shared lock while it reads, and decodes only the bytes after c.
+//
+// ok is false when the log does not hold c: the file ends before c.Offset, or
+// the line that ends at c.Offset has another length or another hash. The
+// caller then reads the whole log. A change to an older line that keeps the
+// last covered line as it was is not seen.
+func (l *Log) ReadFrom(c Cover) (events []Event, next Cover, ok bool, err error) {
+	f, err := l.open()
+	if err != nil {
+		return nil, Cover{}, false, err
+	}
+	defer f.Close()
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_SH); err != nil {
+		return nil, Cover{}, false, fmt.Errorf("lock %s: %w", l.path, err)
+	}
+	defer func() { _ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN) }()
+	if c.Offset > 0 {
+		if holds, err := coverHeld(f, c); err != nil || !holds {
+			return nil, Cover{}, false, err
+		}
+		if _, err := f.Seek(c.Offset, io.SeekStart); err != nil {
+			return nil, Cover{}, false, err
+		}
+	} else {
+		c = Cover{}
+		decodes.Add(1)
+	}
+	events, end, lines, last, err := decodeFrom(f, c.Count, c.Lines)
+	if err != nil {
+		return nil, Cover{}, false, err
+	}
+	l.eventsRead.Add(int64(len(events)))
+	next = c
+	if len(events) > 0 {
+		next = Cover{Offset: c.Offset + end, Count: c.Count + len(events), Lines: lines, LastLen: len(last), LastSum: sha256.Sum256(last)}
+	}
+	return events, next, true, nil
+}
+
+// coverHeld reports whether the line of f that ends at c.Offset has the
+// length and the hash of c.
+func coverHeld(f *os.File, c Cover) (bool, error) {
+	if c.LastLen <= 0 || int64(c.LastLen) > c.Offset {
+		return false, nil
+	}
+	line := make([]byte, c.LastLen)
+	if _, err := f.ReadAt(line, c.Offset-int64(c.LastLen)); err != nil {
+		if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+			return false, nil
+		}
+		return false, err
+	}
+	if line[len(line)-1] != '\n' || sha256.Sum256(line) != c.LastSum {
+		return false, nil
+	}
+	if start := c.Offset - int64(c.LastLen); start > 0 {
+		before := make([]byte, 1)
+		if _, err := f.ReadAt(before, start-1); err != nil || before[0] != '\n' {
+			return false, nil
+		}
+	}
+	return true, nil
 }
 
 // WithSharedLock calls fn while it holds a shared lock on the log.
