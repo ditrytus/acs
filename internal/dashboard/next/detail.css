@@ -134,10 +134,9 @@ body.detail-open .d-resize { display: block; }
 /* A window with no room for the column, the list and the detail gives the open
    detail the whole width under the header. --behind hides what the detail
    covers. The column and the list keep the places that they have with no detail,
-   so a close finds the list at its scroll. A media query reads no variable: the
-   widths are --list-min plus --detail-min, and with the column open its width
-   too, which the human can change: the script of the column sets the class
-   "whole" on the body when the window has no room. */
+   so a close finds the list at its scroll. The script of the column sets the
+   class "whole" on the body when the window has no room for the column at its
+   width, a list of --list-min and a detail of --detail-min. */
 body.whole {
   &.detail-open:not(.left-closed) {
     --behind: hidden;

@@ -751,8 +751,8 @@ export class NextPage extends LivePage {
     return Math.round((await this.column.boundingBox())!.width);
   }
 
-  // dragColumnEdge drags the edge of the left column from its place to the place
-  // that to gives for it.
+  // dragColumnEdge drags the edge of the left column from its middle to the x
+  // that to returns for the start x.
   private async dragColumnEdge(to: (from: number) => number): Promise<void> {
     const edge = (await this.columnEdge.boundingBox())!;
     const [x, y] = [edge.x + edge.width / 2, edge.y + edge.height / 2];
@@ -767,12 +767,10 @@ export class NextPage extends LivePage {
     this.listBefore = (await this.list.boundingBox())!.width;
     await this.dragColumnEdge((x) => x + 80);
     this.chosenColumn = await this.columnWidth();
-    this.listWidth = (await this.list.boundingBox())!.width;
-    expect(this.chosenColumn).toBe(this.columnBefore + 80);
   }
 
   async expectColumnWiderListNarrower(): Promise<void> {
-    expect(await this.columnWidth()).toBeGreaterThan(this.columnBefore);
+    expect(await this.columnWidth()).toBe(this.columnBefore + 80);
     expect((await this.list.boundingBox())!.width).toBeLessThan(this.listBefore);
   }
 

@@ -123,7 +123,7 @@ body.left-closed { grid-template-columns: minmax(0, 1fr); }
 /* The handle on the right edge of the column drags its width. */
 .l-resize { position: fixed; top: var(--header); bottom: 0; left: calc(var(--column) - 4px); width: 8px; cursor: col-resize; z-index: 6; touch-action: none; }
 .l-resize::after { content: ""; position: absolute; left: 3px; top: 0; bottom: 0; width: 2px; background: transparent; }
-.l-resize:hover::after, body.resizing .l-resize::after { background: var(--active); }
+.l-resize:hover::after, .l-resize.dragging::after { background: var(--active); }
 body.left-closed .l-resize, body.whole.detail-open .l-resize { display: none; }
 
 #main { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; background: var(--surface); }

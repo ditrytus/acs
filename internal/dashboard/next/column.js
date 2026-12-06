@@ -31,7 +31,8 @@ function store(state) {
   }
 }
 
-// The least width of the column, in pixels. It has no greatest width.
+// The least width of the column, in pixels. It has no fixed greatest width: a
+// drag stops at the right edge of the window.
 const LEAST = 160;
 
 // restore returns the filters, the folded blocks, whether the column is closed
@@ -255,26 +256,32 @@ export function createColumn({ column, button, taskTypes, onChange, onText, onRe
     const handle = document.body.appendChild(document.createElement("div"));
     handle.className = "l-resize";
     handle.title = "Drag for the width; double click for the default";
-    const setWidth = (width) => {
+    const draw = (width) => {
       state.width = width;
-      store(state);
       drawWidth();
+    };
+    const keep = (width) => {
+      draw(width);
+      store(state);
     };
     handle.addEventListener("pointerdown", (down) => {
       if (down.button !== 0) return;
       down.preventDefault();
       handle.setPointerCapture(down.pointerId);
       const from = column.getBoundingClientRect().width;
-      const move = (e) => setWidth(Math.round(Math.max(LEAST, Math.min(from + e.clientX - down.clientX, innerWidth))));
+      const move = (e) => draw(Math.round(Math.max(LEAST, Math.min(from + e.clientX - down.clientX, innerWidth))));
       const end = () => {
         handle.removeEventListener("pointermove", move);
+        handle.classList.remove("dragging");
         document.body.classList.remove("resizing");
+        store(state);
       };
+      handle.classList.add("dragging");
       document.body.classList.add("resizing");
       handle.addEventListener("pointermove", move);
       handle.addEventListener("lostpointercapture", end, { once: true });
     });
-    handle.addEventListener("dblclick", () => setWidth(0));
+    handle.addEventListener("dblclick", () => keep(0));
   }
   installResize();
   document.addEventListener("keydown", (event) => {
