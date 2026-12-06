@@ -167,3 +167,9 @@ Feature: the new dashboard as an installed app
       | width |
       | 352   |
       | 374   |
+
+  Scenario: the page loads with every module's names resolved
+    Given a project with a task "First"
+    When the human opens the new dashboard
+    Then the list shows "First"
+    And the page reported no error of a name that is not defined
