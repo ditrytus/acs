@@ -46,10 +46,10 @@ func (s *State) adoption() (adopted string, at time.Time) {
 	return adopted, at
 }
 
-// changelogFolderStart is the time of the commit that added the entry files
-// of docs/changelog/. A version is a commit with no order the engine can
-// read, so the notice uses the time of the adoption: a binary that a project
-// adopted at an earlier time is older than the first entry file.
+// changelogFolderStart is the time of commit dfe62aed, the commit that added
+// the first file to docs/changelog/. A version is a commit with no order the
+// engine can read, so the notice uses the time of the adoption: a version
+// adopted before this time is older than that first file.
 var changelogFolderStart = time.Date(2026, time.December, 1, 12, 39, 56, 0, time.UTC)
 
 // Adopt records that this project now adopts ver as a project.adopted
