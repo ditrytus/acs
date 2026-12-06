@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { Given, When, Then, idOf } from '../support/fixtures.ts';
+import { Given, When, Then, idOf, createTaskIn } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
 
 // createChain makes a task for each title, each waiting for the one before it.
@@ -74,4 +74,64 @@ Then('the card of {string} is dimmed and says that it is {word}', async ({ world
 
 Then('the address names no task', async ({ world }) => {
   await world.nextMap.expectNoTaskInAddress();
+});
+
+Given(
+  'a chain of the tasks {string}, {string} and {string}, each waiting for the one before, the last with the best priority',
+  async ({ world }, first: string, second: string, third: string) => {
+    let before: string | undefined;
+    for (const [at, title] of [first, second, third].entries()) {
+      before = await world.project.createTask(title, { priority: 3 - at, ...(before ? { blockedBy: [before] } : {}) });
+      world.remember(title, before);
+    }
+  },
+);
+
+Given('a task {string} in development, a task {string} in new, a task {string} in done and a task {string} in draft', async ({ world }, active: string, fresh: string, finished: string, drafted: string) => {
+  await createTaskIn(world, active, 'in-development');
+  await createTaskIn(world, fresh, 'new');
+  await createTaskIn(world, finished, 'done');
+  await createTaskIn(world, drafted, 'draft');
+});
+
+Given('a task {string} and a task {string} that finishes after {string}', async ({ world }, early: string, later: string, named: string) => {
+  expect(named).toBe(early);
+  world.remember(early, await world.project.createTask(early));
+  world.remember(later, await world.project.createTask(later, { after: [idOf(world, early)] }));
+});
+
+Given('twenty tasks in draft and a task {string}, and the new dashboard is open', async ({ world }, picked: string) => {
+  for (let n = 1; n <= 20; n++) await world.project.createTask(`Task ${n}`);
+  world.remember(picked, await world.project.createTask(picked));
+  await world.next.open(await world.dashboardUrl());
+  await world.next.waitForBoard();
+});
+
+When('the human selects the row of {string} and scrolls the list down by 120 pixels', async ({ world }, title: string) => {
+  await world.next.selectRow(idOf(world, title));
+  await world.next.scrollList(120);
+  await world.next.expectListScrolledTo(120);
+});
+
+When('another task is created', async ({ world }) => {
+  world.remember('Fresh', await world.project.createTask('Fresh'));
+});
+
+Then('the row of {string} is still selected and the list is still scrolled by 120 pixels', async ({ world }, title: string) => {
+  await world.next.expectRow(idOf(world, 'Fresh'), 'Fresh');
+  await world.next.expectSelected(idOf(world, title));
+  await world.next.expectListScrolledTo(120);
+});
+
+Then('the row of {string} is above the rows of {string} and {string}', async ({ world }, first: string, second: string, third: string) => {
+  await world.next.expectAbove(idOf(world, first), idOf(world, second));
+  await world.next.expectAbove(idOf(world, second), idOf(world, third));
+});
+
+Then('the pill of {string} is of the category {word}', async ({ world }, title: string, category: string) => {
+  await world.next.expectRowPill(idOf(world, title), category);
+});
+
+Then('the detail says that the task finishes after {string}', async ({ world }, title: string) => {
+  await world.nextDetail.expectFactTasks('finishes after', idOf(world, title));
 });

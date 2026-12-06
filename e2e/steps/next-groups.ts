@@ -192,3 +192,27 @@ Given('a task {string} of the workflow delivery and a task {string} of the workf
   await createTaskIn(world, first, 'new', { type: 'feature' });
   await createTaskIn(world, second, 'new', { type: 'ops' });
 });
+
+Given('a task {string} in development, a bug {string} in development and a task {string} in review', async ({ world }, plain: string, bug: string, reviewed: string) => {
+  await createTaskIn(world, plain, 'in-development');
+  await createTaskIn(world, bug, 'in-development', { type: 'bug' });
+  await createTaskIn(world, reviewed, 'review');
+});
+
+Given('a task {string} in new and a task {string} in draft that waits for {string}', async ({ world }, blocker: string, waiting: string, named: string) => {
+  expect(named).toBe(blocker);
+  await createTaskIn(world, blocker, 'new', { priority: 5 });
+  await createTaskIn(world, waiting, 'draft', { priority: 1, blockedBy: [world.tasks.get(blocker)!] });
+});
+
+Then('the list has no header', async ({ world }) => {
+  await world.next.expectNoGroupHeader(null);
+});
+
+Then('the list has no header for {word}', async ({ world }, word: string) => {
+  await world.next.expectNoGroupHeader(statusOf(word));
+});
+
+Then('{string} offers {string}', async ({ world }, control: 'Group by' | 'Order by', choices: string) => {
+  await world.next.expectChoices(control, choices.split(', '));
+});

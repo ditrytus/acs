@@ -2649,4 +2649,44 @@ export class NextPage extends LivePage {
   async expectOneSelected(): Promise<void> {
     await expect(this.list.locator('[data-task][data-selected]')).toHaveCount(1);
   }
+
+  // expectOnlyOffered checks whether the button "only" of a value is on show.
+  // It is on the page all the time and is seen only when the pointer or the
+  // keyboard is on the value.
+  async expectOnlyOffered(block: string, value: string, offered: boolean): Promise<void> {
+    const only = this.value(block, value).getByRole('button', { name: 'only' });
+    await expect(only).toHaveCSS('opacity', offered ? '1' : '0');
+    await expect(only).toHaveCSS('pointer-events', offered ? 'auto' : 'none');
+  }
+
+  async pointAtValue(block: string, value: string): Promise<void> {
+    await this.value(block, value).hover();
+  }
+
+  async untickEvery(block: string): Promise<void> {
+    for (const value of await this.valuesOf(block)) await this.untick(block, value);
+  }
+
+  // expectBlocks checks the names of the blocks of the column, top to bottom.
+  async expectBlocks(names: string[]): Promise<void> {
+    await expect
+      .poll(async () => (await this.column.locator('section[data-facet] button.fname').allInnerTexts()).map((name) => name.replace(/^[▶▼]\s*/, '').replace(/filtered$/, '').trim()))
+      .toEqual(names);
+  }
+
+  async expectNoGroupHeader(value: string | null): Promise<void> {
+    await expect(value === null ? this.list.locator('[data-group]') : this.groupHeader(value)).toHaveCount(0);
+  }
+
+  async expectChoices(name: 'Group by' | 'Order by', choices: string[]): Promise<void> {
+    await expect(this.control(name).locator('option')).toHaveText(choices);
+  }
+
+  async expectRowPill(taskId: string, category: string): Promise<void> {
+    await expect(this.row(taskId).locator('.pill')).toHaveClass(new RegExp(`(^|\\s)${category}(\\s|$)`));
+  }
+
+  async expectListScrolledTo(top: number): Promise<void> {
+    await expect.poll(() => this.list.evaluate((list) => list.scrollTop)).toBe(top);
+  }
 }
