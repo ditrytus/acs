@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { commandsOf, readManual } from '../support/manual.ts';
+import { commandsOf } from '../support/manual.ts';
 import { Given, When, Then } from '../support/fixtures.ts';
 
 const walkThrough = 'start-a-project.md';
@@ -7,10 +7,6 @@ const walkThrough = 'start-a-project.md';
 const walkThroughPages = ['introduction.md', 'getting-started.md', 'start-a-project.md'];
 const isInit = (command: string) => /(^|\s)acs\b.*\binit\b/.test(command);
 const initOutput = /^\$ .*acs\b.*\binit\b.*\nwrote profile\.yaml/m;
-
-Given('the manual of the repository', async ({ world }) => {
-  world.manual = await readManual();
-});
 
 When('the walk-through for a new project is read', async ({ world }) => {
   expect(world.manual![walkThrough]).toBeTruthy();

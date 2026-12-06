@@ -1,5 +1,6 @@
 import { expect } from '@playwright/test';
 import { readAgentGuide, readCommandReference, sectionOf, readMakefile, readModuleFile, makeTargetsOf, publicOnly, readsSecret, readWorkflow, requiredTargets, targetsOf, targetsWithRecipe, type Step, type Workflow } from '../support/ci.ts';
+import { readManual } from '../support/manual.ts';
 import { Given, When, Then } from '../support/fixtures.ts';
 import { flat } from './prompt.ts';
 
@@ -160,6 +161,7 @@ Then('it does not require the whole check before a hand-over', async ({ world })
 
 Given('the manual of the repository', async ({ world }) => {
   world.manualPage = await readCommandReference();
+  world.manual = await readManual();
 });
 
 When('the section of the checkpoint command is read', async ({ world }) => {
