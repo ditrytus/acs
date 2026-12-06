@@ -71,6 +71,13 @@ Feature: the filters of the new dashboard
     And the human presses the key for the left column
     Then the left column is shown with the width the human set
 
+  Scenario: dragging the edge of the left column lights only that edge
+    Given a task "First" in new
+    And the new dashboard is open in a window 1000 pixels wide with the detail of "First" open
+    When the human presses on the edge of the left column and moves it
+    Then the edge of the left column is highlighted
+    And the edge of the detail is not highlighted
+
   Scenario: a double click on the edge gives the default width back
     Given the new dashboard is open
     And the human drags the edge of the left column to make it wider

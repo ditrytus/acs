@@ -273,11 +273,11 @@ export function createColumn({ column, button, taskTypes, onChange, onText, onRe
       const end = () => {
         handle.removeEventListener("pointermove", move);
         handle.classList.remove("dragging");
-        document.body.classList.remove("resizing");
+        document.body.classList.remove("resizing-left");
         store(state);
       };
       handle.classList.add("dragging");
-      document.body.classList.add("resizing");
+      document.body.classList.add("resizing-left");
       handle.addEventListener("pointermove", move);
       handle.addEventListener("lostpointercapture", end, { once: true });
     });

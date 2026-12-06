@@ -774,6 +774,29 @@ export class NextPage extends LivePage {
     expect((await this.list.boundingBox())!.width).toBeLessThan(this.listBefore);
   }
 
+  // holdColumnEdgeMoved presses on the edge of the left column and moves it, and
+  // keeps the button down.
+  async holdColumnEdgeMoved(): Promise<void> {
+    const edge = (await this.columnEdge.boundingBox())!;
+    const [x, y] = [edge.x + edge.width / 2, edge.y + edge.height / 2];
+    await this.page.mouse.move(x, y);
+    await this.page.mouse.down();
+    await this.page.mouse.move(x + 60, y, { steps: 4 });
+  }
+
+  private async edgeLit(handle: Locator): Promise<boolean> {
+    const colour = await handle.evaluate((el) => getComputedStyle(el, '::after').backgroundColor);
+    return colour !== 'rgba(0, 0, 0, 0)' && colour !== 'transparent';
+  }
+
+  async expectColumnEdgeLit(lit: boolean): Promise<void> {
+    await expect.poll(() => this.edgeLit(this.columnEdge)).toBe(lit);
+  }
+
+  async expectDetailEdgeLit(lit: boolean): Promise<void> {
+    await expect.poll(() => this.edgeLit(this.page.locator('.d-resize'))).toBe(lit);
+  }
+
   async dragColumnNarrowest(): Promise<void> {
     await this.dragColumnEdge(() => 0);
   }

@@ -134,6 +134,18 @@ When('the human drags the edge of the left column as far to the left as it goes'
   await world.next.dragColumnNarrowest();
 });
 
+When('the human presses on the edge of the left column and moves it', async ({ world }) => {
+  await world.next.holdColumnEdgeMoved();
+});
+
+Then('the edge of the left column is highlighted', async ({ world }) => {
+  await world.next.expectColumnEdgeLit(true);
+});
+
+Then('the edge of the detail is not highlighted', async ({ world }) => {
+  await world.next.expectDetailEdgeLit(false);
+});
+
 When('the human double-clicks the edge of the left column', async ({ world }) => {
   await world.next.doubleClickColumnEdge();
 });
