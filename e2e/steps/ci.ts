@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { readAgentGuide, namesWord, readBinaryCommands, readCommandReference, sectionOf, readMakefile, readModuleFile, makeTargetsOf, publicOnly, readsSecret, readWorkflow, requiredTargets, targetsOf, targetsWithRecipe, type Step, type Workflow } from '../support/ci.ts';
+import { readAgentGuide, namesWord, readBinaryCommands, readCommandReference, readManualPage, sectionOf, readMakefile, readModuleFile, makeTargetsOf, publicOnly, readsSecret, readWorkflow, requiredTargets, targetsOf, targetsWithRecipe, type Step, type Workflow } from '../support/ci.ts';
 import { readManual } from '../support/manual.ts';
 import { Given, When, Then } from '../support/fixtures.ts';
 import { flat } from './prompt.ts';
@@ -239,4 +239,28 @@ Then('every command of the binary is named', async ({ world }) => {
   const text = Object.values(world.manual!).join('\n');
   const missing = world.binaryCommands!.filter((c) => !namesWord(text, `acs ${c.name}`)).map((c) => c.name);
   expect(missing).toEqual([]);
+});
+
+When(/^the page on (durability|troubleshooting) is read$/, async ({ world }, name: string) => {
+  // A paragraph is wrapped across lines: join them so that a sentence is one string.
+  world.manualPage = (await readManualPage(name)).replace(/(?<!\n)\n(?!\n)/g, ' ');
+  expect(world.manualPage).toBeTruthy();
+});
+
+Then('it says that every read refuses the log until the repair command runs', async ({ world }) => {
+  expect(world.manualPage).toMatch(/every read[^.]*refuses the log until `acs repair` runs/i);
+});
+
+Then('it does not say that a read removes the partial line', async ({ world }) => {
+  const sentences = world.manualPage!.split(/(?<=[.;])\s+/);
+  expect(sentences.filter((s) => /partial/i.test(s) && /remov/i.test(s) && !/acs repair/.test(s) && !/No read removes/.test(s))).toEqual([]);
+  expect(world.manualPage).not.toMatch(/removes the partial event automatically/);
+});
+
+Then("its sections on a session's window describe a tab in the workspace of the task", async ({ world }) => {
+  const page = world.manualPage!;
+  expect(page).toContain('no tab "TAB" in a workspace titled "TITLE"');
+  for (const old of ['no workspace is titled', 'titles more than one workspace', 'its own title together', "windows that carry the session's title"]) {
+    expect(page, `the old text: ${old}`).not.toContain(old);
+  }
 });

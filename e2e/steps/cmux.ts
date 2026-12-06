@@ -1,9 +1,7 @@
 import { expect } from '@playwright/test';
-import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import { Given, When, Then } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
-import { repoRoot } from '../support/paths.ts';
+import { readManualPage } from '../support/ci.ts';
 import { projectEmoji, projectName, type FakeWorkspace } from '../support/project.ts';
 
 // fill puts the task's id and emoji and the project's name into the text of
@@ -570,7 +568,7 @@ Then('acs activates no application', async ({ world }) => {
 // its placeholder and without the wait for cmux to restore its sessions. cmux
 // is the path of cmux that the command names.
 async function documentedLogin(root: string): Promise<{ command: string; cmux: string }> {
-  const docs = await readFile(join(repoRoot, 'docs', 'dashboard-app.md'), 'utf8');
+  const docs = await readManualPage('dashboard-app');
   // A block in a list is indented, and its end has the same indent.
   const block = [...docs.matchAll(/^( *)```json\n([\s\S]*?)^\1```/gm)].map((m) => m[2]).find((text) => text.includes('"rules"'));
   expect(block, 'an automation rule of cmux in docs/dashboard-app.md').toBeDefined();

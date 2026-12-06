@@ -172,3 +172,14 @@ Feature: what the end-to-end suite runs
     Given the manual of the repository
     When its pages are read
     Then no page says that a session that recorded no process counts as alive
+
+  Scenario: the manual says what a torn last line of the log needs
+    Given the manual of the repository
+    When the page on durability is read
+    Then it says that every read refuses the log until the repair command runs
+    And it does not say that a read removes the partial line
+
+  Scenario: the manual describes sessions as tabs of the task's workspace
+    Given the manual of the repository
+    When the page on troubleshooting is read
+    Then its sections on a session's window describe a tab in the workspace of the task
