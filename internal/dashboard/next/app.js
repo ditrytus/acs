@@ -1,7 +1,7 @@
 import { h, render } from "preact";
 import htm from "htm";
 import { createLoadGate } from "./load_gate.js";
-import { installActions, RowActions } from "./actions.js";
+import { closeRowOverlays, installActions, RowActions, shows } from "./actions.js";
 import { createArrangement } from "./arrange.js";
 import { createBadge } from "./badge.js";
 import { createColumn } from "./column.js";
@@ -15,6 +15,7 @@ import { Mark, signOf } from "./marks.js";
 import { needsOf } from "./needs.js";
 import { createRoles } from "./roles.js";
 import { formatAge, rowView } from "./row.js";
+import { TaskSign, onSending } from "./sending.js";
 import { createViews } from "./views.js";
 
 const html = htm.bind(h);
@@ -36,9 +37,9 @@ function Row({ task, now, lost, hidden, depth, highlightIds, waitsFor, waiting, 
       <div class="l1"><span key="emoji" class="emo" data-cell="emoji">${task.emoji}</span><span key="id" class="task-id" data-cell="id">${task.id}</span></div>
     </div>
     <div key="main" class="s-main">
-      <div class="l1"><span key="title" class="ttl task-title" data-cell="title" title=${task.title}>${task.title}</span></div>
+      <div class="l1"><${TaskSign} key="sign" id=${task.id} /><span key="title" class="ttl task-title" data-cell="title" title=${task.title}>${task.title}</span></div>
       <div class="l2">
-        <span key="mark" class="ns" data-cell="mark">${session && html`<${Mark} kind=${session.kind} />`}</span>
+        <span key="mark" class="ns" data-cell="mark">${session && html`<${Mark} kind=${session.kind} label=${session.label} />`}</span>
         <span key="needs" class="chips" data-cell="needs">
           ${needs.length ? needs.map((n) => html`<span key=${n.kind} class=${`chip need ${n.kind}`} title=${n.title || null}>${n.label}</span>`) : null}
         </span>
@@ -55,9 +56,9 @@ function Row({ task, now, lost, hidden, depth, highlightIds, waitsFor, waiting, 
     </div>
     <div key="session" class="s-sess">
       <div key="agent" class="l1" data-cell="session">
-        ${session && html`<${Mark} kind=${session.kind} /><span class="sk-${session.kind}">${session.agent}</span>`}
+        ${session && html`<${Mark} kind=${session.kind} label=${session.label} /><span class="sk-${session.kind}">${session.agent}</span>`}
       </div>
-      <div key="sign" class="l2 sessline" data-cell="sign">
+      <div key="sign" class="l2 sessline" data-cell="sign" title=${session?.title || null}>
         ${session && signOf(session)}
       </div>
     </div>
@@ -142,7 +143,8 @@ const badge = createBadge({ navigator, document, matchMedia: (query) => window.m
 // readMore asks for a round of reads. detail and column get it in place of
 // readRound, which is made after them.
 const readMore = () => readRound();
-const detail = createDetail({ region: document.querySelector('[data-region="detail"]'), again: readMore });
+const detailRegion = document.querySelector('[data-region="detail"]');
+const detail = createDetail({ region: detailRegion, again: readMore });
 const controls = document.getElementById("arrange");
 installActions(list, () => shown, { open: detail.open, escape: detail.close, shown: detail.shown }, controls);
 
@@ -220,6 +222,15 @@ const views = createViews({
   onChange: () => draw(),
 });
 
+// When an open detail covers the list, the box and the menu of a row and the
+// emoji picker of a view close. The detail changes its size at each switch to
+// the whole window.
+new ResizeObserver(() => {
+  if (shows(list)) return;
+  closeRowOverlays();
+  views.closePicker();
+}).observe(detailRegion);
+
 function draw(tasks = shown) {
   shown = tasks;
   if (loaded && !tasks.length) ordered = true;
@@ -246,6 +257,8 @@ function draw(tasks = shown) {
   // answer, it keeps the count of the last one.
   if (loaded) badge(tasks, roles.name(), freshness.asOf(now));
 }
+
+onSending(() => draw());
 
 const load = createLoader({
   fetch,

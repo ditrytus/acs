@@ -5,19 +5,26 @@ import htm from "htm";
 import { post, say } from "./actions.js";
 import { Mark } from "./marks.js";
 import { foldRoles, rolesOf } from "./roles-state.js";
+import { Spin, during, sendingOf } from "./sending.js";
 
 const html = htm.bind(h);
 
 const LIST = "roles-more";
 
+const keyOf = (role) => `role:${role.agent}`;
+
 function press(role) {
   document.getElementById(LIST)?.hidePopover();
-  if (role.canFocus) post("/api/sessions/focus", { agent: role.agent }).catch((err) => say(err.message));
+  if (!role.canFocus || sendingOf(keyOf(role))) return;
+  during(keyOf(role), { action: "open" }, () => post("/api/sessions/focus", { agent: role.agent })).catch((err) => say(err.message));
 }
 
+// A role keeps its name while its request runs, so that the header does not
+// move: the mark of the request takes the place of that of the role.
 function Role({ role }) {
-  return html`<button type="button" class=${`role${role.canFocus ? " can" : ""}`} data-role=${role.agent} title=${role.title} onClick=${() => press(role)}>
-    <${Mark} kind=${role.kind} /><span class=${`nm sk-${role.kind}`}>${role.agent}</span>
+  const busy = Boolean(sendingOf(keyOf(role)));
+  return html`<button type="button" class=${`role${role.canFocus ? " can" : ""}`} data-role=${role.agent} aria-busy=${busy ? "true" : null} title=${busy ? "Opening…" : role.title} onClick=${() => press(role)}>
+    ${busy ? html`<${Spin} />` : html`<${Mark} kind=${role.kind} label=${role.label} />`}<span class=${`nm sk-${role.kind}`}>${role.agent}</span>
   </button>`;
 }
 
@@ -35,7 +42,7 @@ function Roles({ roles }) {
     <div key="shown" class="roles-shown">
       ${shown.map((role) => html`<${Role} key=${role.agent} role=${role} />`)}
     </div>
-    ${hidden.length ? html`<button key="more" type="button" class="role more can" popovertarget=${LIST}><${Mark} kind=${urgent} />+${hidden.length} roles</button>` : null}
+    ${hidden.length ? html`<button key="more" type="button" class="role more can" popovertarget=${LIST}><${Mark} kind=${urgent} label=${hidden.find((r) => r.kind === urgent)?.label} />+${hidden.length} roles</button>` : null}
     ${hidden.length ? html`<div key="list" id=${LIST} class="roles-list" popover="auto" onBeforeToggle=${place}>
       ${hidden.map((role) => html`<${Role} key=${role.agent} role=${role} />`)}
     </div>` : null}

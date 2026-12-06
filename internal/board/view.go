@@ -504,8 +504,7 @@ func (f *hookFold) applyTail(e eventlog.Event) {
 	tail.waitingSince = time.Time{}
 	switch e.ShortType() {
 	case TypeSessionTurnStarted, TypeSessionPromptQueued:
-		var d SessionTurnStarted
-		_ = e.DecodeData(&d)
+		d, _ := turnData(e)
 		tail.openTurn = d.TurnID
 	case TypeSessionStopped, TypeSessionEnded:
 		tail.openTurn = ""
@@ -541,11 +540,12 @@ func (f *hookFold) apply(e eventlog.Event) {
 		_ = e.DecodeData(&d)
 		if hs, ok := f.byKey[hookKey{e.Actor, d.SessionID}]; ok {
 			hs.turned = true
-			if hs.afterStop && !hs.queuedAfterStop {
-				hs.origin, hs.queuedAfterStop = d.Origin, true
-			}
-			// A prompt queued after a stop also starts a turn.
-			if hs.state == "stopped" {
+			if hs.afterStop {
+				if !hs.queuedAfterStop {
+					hs.origin, hs.queuedAfterStop = d.Origin, true
+				}
+				// A prompt queued after the last stop starts a turn,
+				// whatever came between the stop and the prompt.
 				hs.background.BeforeTurn = hs.background.Known
 			}
 		}

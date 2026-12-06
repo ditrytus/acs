@@ -208,14 +208,14 @@ func TestRestartWithNoWriteDoesNotWaitAndRefusesLaterWrites(t *testing.T) {
 // grace.
 func TestRestartDoesNotWaitForeverForAWriteThatNoStopReaches(t *testing.T) {
 	f := inFlight{grace: 0}
-	if _, _, ok := f.begin("the move of R-1"); !ok {
+	if _, _, ok := f.begin("the move of", "R-1"); !ok {
 		t.Fatal("the write did not begin")
 	}
 
 	if !f.look(time.Nanosecond) {
 		t.Error("a stopped write past its grace still holds the restart")
 	}
-	if _, _, ok := f.begin("a late write"); ok {
+	if _, _, ok := f.begin("a late write", ""); ok {
 		t.Error("a write began while the process was about to be replaced")
 	}
 }
@@ -223,10 +223,37 @@ func TestRestartDoesNotWaitForeverForAWriteThatNoStopReaches(t *testing.T) {
 func TestRestartIsNamedOnlyForAMoveThatItEndedOrOutlasted(t *testing.T) {
 	failed := errors.New(`check "false" failed: exit code 1`)
 	f := inFlight{grace: time.Minute}
-	w, _, _ := f.begin("the move of R-1")
+	w, _, _ := f.begin("the move of", "R-1")
 	f.look(time.Nanosecond)
 
 	if got := f.refusal(w, time.Nanosecond, failed); got != failed {
 		t.Errorf("a check that failed by itself = %v, want no mention of the restart", got)
+	}
+}
+
+func TestRunningNamesTheScriptOfAMoveFromThePage(t *testing.T) {
+	s, dir, id, answered := slowMove(t, "while [ ! -e release ]; do sleep 0.05; done")
+	running := func(task string) string {
+		w := httptest.NewRecorder()
+		s.http.Handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/tasks/"+task+"/running", nil))
+		if w.Code != http.StatusOK {
+			t.Fatalf("running of %s = %d %s", task, w.Code, w.Body)
+		}
+		return strings.Join(strings.Fields(w.Body.String()), "")
+	}
+
+	if got, want := running(id), `{"kind":"script","name":"slow"}`; got != want {
+		t.Errorf("running = %s, want %s", got, want)
+	}
+	if got := running("R-999"); got != "{}" {
+		t.Errorf("running of another task = %s, want {}", got)
+	}
+
+	if err := os.WriteFile(filepath.Join(dir, "release"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	<-answered
+	if got := running(id); got != "{}" {
+		t.Errorf("running after the move = %s, want {}", got)
 	}
 }

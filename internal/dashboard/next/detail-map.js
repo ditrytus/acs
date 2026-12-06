@@ -17,7 +17,7 @@ function Card({ task, now, lost, more, walk }) {
   const content = html`<span class="mc-head">
       <span class="emo">${task.emoji}</span>
       <span class="task-id">${task.id}</span>
-      ${session && html`<${Mark} kind=${session.kind} />`}
+      ${session && html`<${Mark} kind=${session.kind} label=${session.label} />`}
     </span>
     <span class="mt">${task.title}</span>
     <span class="pill ${pill}">${task.status}</span>

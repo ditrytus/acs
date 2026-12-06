@@ -215,9 +215,9 @@ Then("the developer's session does not show a turn as running", async ({ world }
 });
 
 export const backgroundCommand = { id: 'c1', type: 'shell', status: 'running', description: 'build', command: 'make build' };
-const backgroundMonitor = { id: 'm1', type: 'monitor', status: 'running', description: 'ticks', command: 'tail -f build.log' };
+export const backgroundMonitor = { id: 'm1', type: 'monitor', status: 'running', description: 'ticks', command: 'tail -f build.log' };
 
-async function sessionEndsTurn(world: World, title: string, input: object): Promise<void> {
+export async function sessionEndsTurn(world: World, title: string, input: object): Promise<void> {
   await developerInTurn(world, title);
   world.current = world.tasks.get(title)!;
   await world.project.recordTurnStop('developer', world.current, input);
@@ -348,4 +348,31 @@ Then('a turn of the session starts, and no prompt is queued', async ({ world }) 
   const log = await history(world);
   expect(log).toContain(`developer started a turn on **${world.current}**: <agent-message from="${subagent.id}">`);
   expect(log).not.toContain('a prompt was queued');
+});
+
+Given('the session then waits for a permission', async ({ world }) => {
+  await world.project.recordWaiting('developer', world.current);
+});
+
+Given('its next turn runs', async ({ world }) => {
+  await world.project.recordTurnStart('developer', world.current, 'next', {}, 'second-turn');
+  await show(world);
+  world.noted.set('background of the next turn', JSON.stringify(developerBackground(world)));
+});
+
+// The tool call is the sign of life after which the prompt of a stopped
+// session is recorded as queued, not as the start of a turn.
+When('a prompt is queued for the session', async ({ world }) => {
+  await world.project.recordToolUse('developer', world.current, 'Read');
+  await world.project.recordTurnStart('developer', world.current, 'one more thing');
+  expect(await history(world)).toContain(queuedLine(world, 'one more thing'));
+  await show(world);
+});
+
+Then('the background work of its session is marked as from before a turn', async ({ world }) => {
+  expect(developerBackground(world)).toEqual({ known: true, before_turn: true, work: [{ kind: 'command', id: 'c1', text: 'make build' }] });
+});
+
+Then('the background work of its session is as the next turn left it', async ({ world }) => {
+  expect(developerBackground(world)).toEqual(JSON.parse(world.noted.get('background of the next turn')!));
 });

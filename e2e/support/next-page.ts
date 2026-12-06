@@ -70,6 +70,13 @@ export interface Icon {
   body: Buffer;
 }
 
+// expectCheckLineFits checks that the line under a text field names a check
+// and is no wider than its place.
+export async function expectCheckLineFits(line: Locator): Promise<void> {
+  await expect(line).toContainText('a check runs (checks/verify');
+  expect(await line.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+}
+
 // NextPage holds every selector of the new dashboard; a step never names one.
 export class NextPage extends LivePage {
   private placeAtNote?: { x: number; y: number; width: number; height: number };
@@ -314,7 +321,7 @@ export class NextPage extends LivePage {
     expect(width).toBeGreaterThan(0);
   }
 
-  private get list(): Locator {
+  get list(): Locator {
     return this.page.locator('[data-region="list"]');
   }
 
@@ -326,7 +333,7 @@ export class NextPage extends LivePage {
     return this.page.locator('#count');
   }
 
-  private get column(): Locator {
+  get column(): Locator {
     return this.page.locator('[data-region="views"]');
   }
 
@@ -970,7 +977,7 @@ export class NextPage extends LivePage {
     return this.page.locator('#live-status');
   }
 
-  private get banner(): Locator {
+  get banner(): Locator {
     return this.page.locator('#banner');
   }
 
@@ -1236,6 +1243,10 @@ export class NextPage extends LivePage {
     await expect(this.row(taskId).locator('.s-sess .sessline')).toHaveText(line);
   }
 
+  async sessionTooltip(taskId: string): Promise<string> {
+    return (await this.row(taskId).locator('.s-sess .sessline').getAttribute('title')) ?? '';
+  }
+
   // expectToolRunning checks a line that names tool with a time in seconds.
   async expectToolRunning(taskId: string, tool: string): Promise<void> {
     const line = this.row(taskId).locator('.s-sess .sessline');
@@ -1359,6 +1370,10 @@ export class NextPage extends LivePage {
 
   private moreRoles(label: string): Locator {
     return this.roles.getByRole('button', { name: label });
+  }
+
+  async expectRoleTooltip(name: string, tooltip: RegExp): Promise<void> {
+    await expect(this.role(name)).toHaveAttribute('title', tooltip);
   }
 
   async expectRoleHasMark(name: string): Promise<void> {
@@ -1590,6 +1605,15 @@ export class NextPage extends LivePage {
     await this.expectNoBox();
   }
 
+  async expectListHidden(): Promise<void> {
+    await expect(this.list).toBeHidden();
+    await expect(this.column).toBeHidden();
+  }
+
+  async expectNoPicker(): Promise<void> {
+    await expect(this.emojiPicker).toBeHidden();
+  }
+
   async expectListShown(): Promise<void> {
     await expect(this.list).toBeVisible();
   }
@@ -1779,6 +1803,97 @@ export class NextPage extends LivePage {
 
   async sendByKeys(): Promise<void> {
     await this.page.keyboard.press('Control+Enter');
+  }
+
+  // holdWrites keeps each write of the kind from the server for as long as the
+  // page is open.
+  async holdWrites(kind: string): Promise<void> {
+    await this.page.route(new RegExp(`/api/tasks/[^/]+/${kind}$`), () => {});
+  }
+
+  private focusHeld = 0;
+
+  // holdFocus keeps each request to show a window from the server for as long
+  // as the page is open.
+  async holdFocus(): Promise<void> {
+    await this.page.route('**/api/sessions/focus', () => {
+      this.focusHeld++;
+    });
+  }
+
+  private detailWindow(agent: string): Locator {
+    return this.page.locator(`.d-links [data-window="${agent}"]`);
+  }
+
+  async pressDetailWindow(agent: string): Promise<void> {
+    await this.detailWindow(agent).press('Enter');
+  }
+
+  async expectDetailWindowBusy(agent: string): Promise<void> {
+    const button = this.detailWindow(agent);
+    await expect(button).toHaveText('Opening…');
+    await expect(button).toHaveCSS('opacity', '1');
+    await expect(button).toHaveCSS('cursor', 'progress');
+    await expect(button).toBeFocused();
+    await this.page.keyboard.press('Enter');
+    await expect(button).toBeFocused();
+    expect(this.focusHeld).toBe(1);
+  }
+
+  // nameRunningCheck makes the page hear that each move runs the check name.
+  async nameRunningCheck(name: string): Promise<void> {
+    await this.page.route('**/api/tasks/*/running', (route) => route.fulfill({ json: { kind: 'check', name } }));
+  }
+
+  async expectLongLineFits(): Promise<void> {
+    await expectCheckLineFits(this.box.locator('.hint'));
+  }
+
+  async preferLessMotion(): Promise<void> {
+    await this.page.emulateMedia({ reducedMotion: 'reduce' });
+  }
+
+  private get sendButton(): Locator {
+    return this.box.locator('[data-act="send"]');
+  }
+
+  async expectButtonSign(word: string): Promise<void> {
+    await expect(this.sendButton).toHaveText(word);
+    await expect(this.sendButton.locator('.spin')).toBeVisible();
+  }
+
+  async expectBoxReadOnly(): Promise<void> {
+    await expect(this.box.locator('textarea')).toHaveJSProperty('readOnly', true);
+    await expect(this.box.locator('textarea')).toHaveCSS('opacity', '0.6');
+  }
+
+  // expectElapsed checks that the line of the box matches words, and that the
+  // time at its end then grows.
+  async expectElapsed(words: RegExp): Promise<void> {
+    const hint = this.box.locator('.hint');
+    await expect(hint).toHaveText(words);
+    const seconds = async () => Number(/(\d+)s$/.exec((await hint.innerText()).trim())?.[1]);
+    const first = await seconds();
+    await expect.poll(seconds).toBeGreaterThan(first);
+  }
+
+  async expectBoxReady(text: string, label: string): Promise<void> {
+    await expect(this.box.locator('textarea')).toHaveValue(text);
+    await expect(this.box.locator('textarea')).toHaveJSProperty('readOnly', false);
+    await expect(this.sendButton).toHaveText(label);
+    await expect(this.sendButton).toBeEnabled();
+  }
+
+  async expectRowSign(taskId: string): Promise<void> {
+    await expect(this.row(taskId).locator('.spin')).toBeVisible();
+  }
+
+  async expectNoRowSign(taskId: string): Promise<void> {
+    await expect(this.row(taskId).locator('.spin')).toHaveCount(0);
+  }
+
+  async expectStillSign(): Promise<void> {
+    await expect(this.sendButton.locator('.spin')).toHaveCSS('animation-name', 'none');
   }
 
   async expectNotesSent(count: number): Promise<void> {

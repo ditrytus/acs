@@ -253,6 +253,8 @@ func (p *Project) runScriptAction(a Actor, t *Task, name, to string, cut *Cut) (
 	var out bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &out
 
+	cut.runs(Command{Kind: "script", Name: name})
+	defer cut.runs(Command{})
 	runErr := commandStopper.runCut(cmd, cut)
 	if errors.Is(runErr, ErrInterrupted) {
 		return ActionRan{}, fmt.Errorf("%w: the script was stopped, and the move is not made", runErr)
@@ -1089,8 +1091,7 @@ func (p *Project) awaitPrompt(agent, task, pointer string, after int, timeout ti
 			if e.Seq() <= after || (e.ShortType() != TypeSessionTurnStarted && e.ShortType() != TypeSessionPromptQueued) || e.Actor != agent || e.Subject != task {
 				continue
 			}
-			var d SessionTurnStarted
-			if err := e.DecodeData(&d); err == nil && (strings.Contains(d.Text, pointer) || d.Text == harness.FirstLine(pointer)) {
+			if d, err := turnData(e); err == nil && (strings.Contains(d.Text, pointer) || d.Text == harness.FirstLine(pointer)) {
 				return true, nil
 			}
 		}

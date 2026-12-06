@@ -1,7 +1,9 @@
 import { expect } from '@playwright/test';
-import { Given, When, Then, createTaskIn, idOf } from '../support/fixtures.ts';
+import { Given, When, Then, createTaskIn, developing, idOf } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
 import { checkOutcome } from './check.ts';
+import { writeFile } from 'node:fs/promises';
+import { releaseFile, slowScript, writeAcceptCheck } from '../support/accept-check.ts';
 
 // The fixture's send-back goes from review back to in-development, and the
 // server makes a note mandatory for every move backward, so there is nothing
@@ -458,4 +460,150 @@ Then('the row offers its first two moves, each with its whole name', async ({ wo
 
 Then('the row shows only its menu', async ({ world }) => {
   await world.next.expectOnlyMenu(world.current);
+});
+
+Given('a task {string} with a move whose check is slow', async ({ world }, title: string) => {
+  await createTaskIn(world, title, 'review');
+  await writeAcceptCheck(world.project.dir, slowScript(world.project.dir));
+});
+
+Given('a task {string} with a move that its check refuses after a moment', async ({ world }, title: string) => {
+  await createTaskIn(world, title, 'review');
+  await writeAcceptCheck(world.project.dir, 'sleep 1; echo the check says no; exit 1');
+});
+
+Given('a task {string} with a question, and a server whose answer does not come yet', async ({ world }, title: string) => {
+  const id = await developing(world, title);
+  await world.project.acsAs('developer', id, 'ask', id, 'Which colour?');
+  await world.next.holdWrites('answer');
+});
+
+Given('a task {string} with an assumption, and a server whose answer does not come yet', async ({ world }, title: string) => {
+  const id = await developing(world, title);
+  await world.project.acsAs('developer', id, 'assume', id, 'Blue will do.');
+  await world.next.holdWrites('ack');
+  await world.next.holdWrites('reject');
+});
+
+Given('the human asks the browser for less motion', async ({ world }) => {
+  await world.next.preferLessMotion();
+});
+
+async function sendAccept(world: World): Promise<void> {
+  await world.next.open(await world.dashboardUrl());
+  await world.next.waitForBoard();
+  await world.next.pressMove(world.current, 'accept');
+  await world.next.typeInBox('ship it');
+  await world.next.sendBox();
+}
+
+When('the human sends that move from its box', async ({ world }) => {
+  await sendAccept(world);
+});
+
+When('the human sends that move and closes the box', async ({ world }) => {
+  await sendAccept(world);
+  await world.next.expectButtonSign('Moving…');
+  await world.next.closeBox();
+});
+
+async function openDetail(world: World): Promise<void> {
+  await world.next.open(await world.dashboardUrl());
+  await world.nextDetail.open(world.current);
+}
+
+When('the human sends an answer from the card', async ({ world }) => {
+  await openDetail(world);
+  await world.nextCards.write('blue', 'question');
+  await world.nextCards.press('question', 'Answer');
+});
+
+When('the human acknowledges the assumption on its card', async ({ world }) => {
+  await openDetail(world);
+  await world.nextCards.press('assumption', 'Acknowledge');
+});
+
+When('the human objects to the assumption on its card', async ({ world }) => {
+  await openDetail(world);
+  await world.nextCards.write('use red', 'assumption');
+  await world.nextCards.press('assumption', 'Object with this text');
+});
+
+Then('the button of the box says that the move is in progress', async ({ world }) => {
+  await world.next.expectButtonSign('Moving…');
+});
+
+Then('the text of the box cannot be changed', async ({ world }) => {
+  await world.next.expectBoxReadOnly();
+});
+
+Then('after a moment the box says how long the move has run', async ({ world }) => {
+  await world.next.expectElapsed(/checks\/pass\.sh.*[2-9]s/);
+});
+
+Then('the button of the card says that the answer is in progress', async ({ world }) => {
+  await world.nextCards.expectSign('question', 'Answering…');
+});
+
+Then('the button of the card says that the acknowledgement is in progress', async ({ world }) => {
+  await world.nextCards.expectSign('assumption', 'Acknowledging…');
+});
+
+Then('the button of the card says that the rejection is in progress', async ({ world }) => {
+  await world.nextCards.expectSign('assumption', 'Rejecting…');
+});
+
+Then('the row of {string} shows that an action is in progress until the move ends', async ({ world }, title: string) => {
+  const id = idOf(world, title);
+  await world.next.expectRowSign(id);
+  await writeFile(releaseFile(world.project.dir), '');
+  await expect.poll(async () => (await world.project.show(id)).status).toBe('done');
+  await world.next.expectNoRowSign(id);
+});
+
+Then('the box shows the refusal, keeps the text, and can be sent again', async ({ world }) => {
+  await world.next.expectRefusal('the check says no');
+  await world.next.expectBoxReady('ship it', 'Move');
+});
+
+Then('the sign on the button does not move', async ({ world }) => {
+  await world.next.expectStillSign();
+});
+
+Given('a task {string} with a window that the server does not show yet', async ({ world }, title: string) => {
+  await createWaitingTask(world, title);
+  await world.next.serveFocusableSessions();
+  await world.next.holdFocus();
+});
+
+When('the human presses the window button of the detail with the keyboard', async ({ world }) => {
+  await openDetail(world);
+  await world.next.pressDetailWindow('developer');
+});
+
+Then('the window button says that it opens, keeps its look and the focus, and sends once', async ({ world }) => {
+  await world.next.expectDetailWindowBusy('developer');
+});
+
+// A path that a line can break only inside a part of it.
+const LONG_CHECK = 'checks/verify_the_pull_request_body_has_a_verification_section.sh';
+
+// The page is told the long name, so that the profile keeps its checks.
+Given('a task {string} with a move whose slow check has a long name with no break point', async ({ world }, title: string) => {
+  await createTaskIn(world, title, 'review');
+  await writeAcceptCheck(world.project.dir, slowScript(world.project.dir));
+  await world.next.nameRunningCheck(LONG_CHECK);
+});
+
+When('the human sends that move from its status card', async ({ world }) => {
+  await openDetail(world);
+  await world.nextCards.pressMove('accept');
+});
+
+Then('after a moment the line that names the check stays clear of the buttons of the box', async ({ world }) => {
+  await world.next.expectLongLineFits();
+});
+
+Then('after a moment the line that names the check stays clear of the buttons of the card', async ({ world }) => {
+  await world.nextCards.expectLongLineFits('status');
 });

@@ -6,10 +6,12 @@
 import { h } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import htm from "htm";
-import { focusWindow, needsText, post, say, taskPath, windows } from "./actions.js";
+import { focusKey, focusWindow, needsText, post, say, taskPath, windows } from "./actions.js";
 import { cardsOf, withHeld } from "./cards-state.js";
 import { createDrafts } from "./drafts.js";
 import { sessionLine } from "./row.js";
+import { SendButton, during, sendingOf } from "./sending.js";
+import { elapsedLine } from "./sending-state.js";
 import { browserStorage } from "./store.js";
 
 const html = htm.bind(h);
@@ -22,7 +24,7 @@ const drafts = createDrafts(browserStorage);
 const states = new Map();
 
 const stateOf = (key) => {
-  if (!states.has(key)) states.set(key, { sending: false, error: "", closed: false, sent: null, card: null });
+  if (!states.has(key)) states.set(key, { error: "", closed: false, sent: null, card: null });
   return states.get(key);
 };
 
@@ -51,17 +53,17 @@ function requestOf(card, action, text, move) {
 // list that the card is drawn from, and move the move of the action "move".
 async function send(card, task, action, text = "", move) {
   const state = stateOf(card.key);
-  if (state.sending) return;
+  if (sendingOf(card.key)) return;
   if (action !== "ack" && needsText({ move }) && !text.trim()) {
     state.error = MISSING[action];
     state.missing = true;
     redraw();
     return;
   }
-  Object.assign(state, { sending: true, error: "", missing: false, card });
-  redraw();
+  Object.assign(state, { error: "", missing: false, card });
+  const facts = { task: card.task, action, move: move?.name, seen: () => current === card.task };
   try {
-    await post(...requestOf(card, action, text, move));
+    await during(card.key, facts, () => post(...requestOf(card, action, text, move)));
     // An answered question or a closed assumption never opens again, so its
     // buttons stay disabled. A task can return to a status.
     state.sent = card.kind === "status" ? task : true;
@@ -71,8 +73,14 @@ async function send(card, task, action, text = "", move) {
     state.error = state.closed ? "This question is already closed. Your text stays here." : err.message;
     if (current !== card.task) say(`${card.task}: ${err.message}`);
   }
-  state.sending = false;
   redraw();
+}
+
+// The line under the text field of card: what it says when nothing is sent, or
+// while a request has run for a time, how long that is.
+function Hint({ card, children }) {
+  const request = sendingOf(card.key);
+  return html`<span class="hint">${(request && elapsedLine(request, Date.now())) || children}</span>`;
 }
 
 // Box is the text field of one card. It gets the kept text when it is made.
@@ -105,8 +113,8 @@ function Question({ card, task, box, off, busy }) {
   return html`<${Heading} card=${card} verb="asks" />
     <${Box} card=${card} box=${box} placeholder="Your answer" busy=${busy} onSend=${answer} />
     <div class="pf">
-      <span class="hint">Goes to this question only (#${card.sequence}) · ⌘↵</span>
-      <button type="button" class="mini pri" disabled=${off} onClick=${answer}>Answer</button>
+      <${Hint} card=${card}>Goes to this question only (#${card.sequence}) · ⌘↵<//>
+      <${SendButton} class="mini pri" busy=${busy} action="answer" disabled=${off} onClick=${answer}>Answer<//>
     </div>`;
 }
 
@@ -117,9 +125,9 @@ function Assumption({ card, task, box, off, busy }) {
   return html`<${Heading} card=${card} verb="assumed" />
     <${Box} card=${card} box=${box} short placeholder="Only when you object: say what to do in its place" busy=${busy} onSend=${keyed} />
     <div class="pf">
-      <span class="hint">⌘↵: “Acknowledge” if the box is empty, else “Object with this text”</span>
-      <button type="button" class="mini" disabled=${off} onClick=${object}>Object with this text</button>
-      <button type="button" class="mini pri" disabled=${off} onClick=${ack}>Acknowledge</button>
+      <${Hint} card=${card}>⌘↵: “Acknowledge” if the box is empty, else “Object with this text”<//>
+      <${SendButton} class="mini" busy=${sendingOf(card.key)?.action === "object"} action="object" disabled=${off} onClick=${object}>Object with this text<//>
+      <${SendButton} class="mini pri" busy=${sendingOf(card.key)?.action === "ack"} action="ack" disabled=${off} onClick=${ack}>Acknowledge<//>
     </div>`;
 }
 
@@ -130,9 +138,9 @@ function Status({ card, task, box, off, busy }) {
   return html`<div class="nh"><span class="chip need">${card.need}</span>This task waits for ${WAITS_FOR[card.need]}.</div>
     <${Box} card=${card} box=${box} short placeholder="A note for the move; a send-back needs one" busy=${busy} onSend=${() => move(card.moves[0])} />
     <div class="pf">
-      <span class="hint">The note goes with the move you press · ⌘↵ presses the first</span>
+      <${Hint} card=${card}>The note goes with the move you press · ⌘↵ presses the first<//>
       ${card.moves.map(
-        (m, i) => html`<button key=${m.name} type="button" class=${`mv${i ? "" : " pri"}`} data-act="move" data-move=${m.name} title=${`Move to ${m.to}`} disabled=${off} onClick=${() => move(m)}>→ ${m.name}</button>`,
+        (m, i) => html`<${SendButton} key=${m.name} class=${`mv${i ? "" : " pri"}`} data-act="move" data-move=${m.name} title=${`Move to ${m.to}`} busy=${sendingOf(card.key)?.move === m.name} action="move" disabled=${off} onClick=${() => move(m)}>→ ${m.name}<//>`,
       )}
     </div>`;
 }
@@ -145,7 +153,7 @@ function Permission({ card, task, now }) {
     </div>
     <div class="pf">
       <span class="hint">It can only be answered in the session's window</span>
-      ${session ? html`<button type="button" class="nav" onClick=${() => focusWindow(task, session)}>⧉ go to the window</button>` : null}
+      ${session ? html`<${SendButton} class="nav" busy=${Boolean(sendingOf(focusKey(task.id, session.agent)))} action="open" onClick=${() => focusWindow(task, session)}>⧉ go to the window<//>` : null}
     </div>`;
 }
 
@@ -154,7 +162,7 @@ const VIEWS = { question: Question, assumption: Assumption, status: Status, perm
 function Card({ card, task, now }) {
   const box = useRef(null);
   const state = states.get(card.key);
-  const busy = Boolean(state?.sending);
+  const busy = Boolean(sendingOf(card.key));
   // After a send that the board accepted, the buttons stay disabled until the
   // board drops the need of the card.
   const off = busy || Boolean(card.gone || state?.closed) || state?.sent === true || state?.sent === task;
@@ -178,11 +186,11 @@ export function Cards({ task, asked, now, lost }) {
       // The cards of the next task are drawn before this runs.
       if (current === task.id) current = "";
       for (const [key, state] of states) {
-        if (key.split(":")[1] === task.id && !state.sending) Object.assign(state, { error: "", closed: false, missing: false });
+        if (key.split(":")[1] === task.id && !sendingOf(key)) Object.assign(state, { error: "", closed: false, missing: false });
       }
     };
   }, []);
-  const held = [...states.values()].filter((s) => s.card?.task === task.id && (s.sending || (s.error && !s.missing))).map((s) => s.card);
+  const held = [...states.values()].filter((s) => s.card?.task === task.id && (sendingOf(s.card.key) || (s.error && !s.missing))).map((s) => s.card);
   const cards = withHeld(cardsOf(task, now, asked, lost), held);
   if (!cards.length) return null;
   return html`<div class="d-needs">

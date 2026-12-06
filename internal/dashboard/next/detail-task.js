@@ -14,9 +14,9 @@ function Session({ task, session, now, lost }) {
   const line = sessionLine(session, now, lost);
   const window = windows(task).includes(session);
   return html`<div class="srow" data-session=${line.agent}>
-    <${Mark} kind=${line.kind} />
+    <${Mark} kind=${line.kind} label=${line.label} />
     <span class="sk-${line.kind}">${line.agent}</span>
-    <span class="sline">${signOf(line)}</span>
+    <span class="sline" title=${line.title || null}>${signOf(line)}</span>
     ${window
       ? html`<button type="button" class="nav go" data-window=${line.agent} onClick=${() => focusWindow(task, session)}>⧉ window</button>`
       : html`<span class="go quiet">no window</span>`}

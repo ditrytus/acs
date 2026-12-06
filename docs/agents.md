@@ -575,14 +575,16 @@ earlier version of acs wrote. `stop-failure` records the field in the same
 way. Claude Code reports the work in the input of its stop hook, in version
 2.1.336 and later versions; earlier versions were not examined. A
 scheduled prompt, a background command, a monitor and a background
-subagent are all reported.
+subagent are all reported. The dashboard shows them, for a session whose
+turn is over, as in [After a turn ends](dashboard-api.md#after-a-turn-ends).
 
 A session keeps the work of its last stop, as `background` in
 [`acs show`](command-reference.md#acs-show):
 
 - The next stop replaces it. A stop that reports nothing makes it not known.
 - A new turn keeps it and sets `before_turn`: the record can be old. A
-  prompt that is queued after a stop starts a turn too.
+  prompt that is queued after the last stop starts a turn too, whatever came
+  between the stop and the prompt, for example a wait for a permission.
 - The end of an interrupted turn, which no hook reports, keeps it. So a
   record after an interrupt is that of the stop before.
 - The work ends with the harness process. So a session that ended, is
