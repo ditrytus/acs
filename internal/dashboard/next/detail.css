@@ -135,19 +135,18 @@ body.detail-open .d-resize { display: block; }
    detail the whole width under the header. --behind hides what the detail
    covers. The column and the list keep the places that they have with no detail,
    so a close finds the list at its scroll. A media query reads no variable: the
-   widths are --list-min plus --detail-min, and with the column open --column
-   too. */
-@media (width < 824px) {
-  body.detail-open:not(.left-closed) {
+   widths are --list-min plus --detail-min, and with the column open its width
+   too, which the human can change: the script of the column sets the class
+   "whole" on the body when the window has no room. */
+body.whole {
+  &.detail-open:not(.left-closed) {
     --behind: hidden;
     grid-template-columns: var(--column) minmax(0, 1fr);
     #banner { grid-column: 1 / -1; }
     [data-region="detail"] { grid-area: 3 / 1 / 4 / -1; border-left: 0; }
     .d-resize { display: none; }
   }
-}
-@media (width < 600px) {
-  body.left-closed.detail-open {
+  &.left-closed.detail-open {
     --behind: hidden;
     grid-template-columns: minmax(0, 1fr);
     [data-region="detail"] { grid-area: 3 / 1; border-left: 0; }

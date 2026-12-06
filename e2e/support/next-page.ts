@@ -741,6 +741,7 @@ export class NextPage extends LivePage {
 
   private chosenColumn = 0;
   private columnBefore = 0;
+  private listBefore = 0;
 
   private get columnEdge(): Locator {
     return this.page.locator('.l-resize');
@@ -763,15 +764,16 @@ export class NextPage extends LivePage {
 
   async dragColumnWider(): Promise<void> {
     this.columnBefore = await this.columnWidth();
-    this.listWidth = (await this.list.boundingBox())!.width;
+    this.listBefore = (await this.list.boundingBox())!.width;
     await this.dragColumnEdge((x) => x + 80);
     this.chosenColumn = await this.columnWidth();
+    this.listWidth = (await this.list.boundingBox())!.width;
     expect(this.chosenColumn).toBe(this.columnBefore + 80);
   }
 
   async expectColumnWiderListNarrower(): Promise<void> {
     expect(await this.columnWidth()).toBeGreaterThan(this.columnBefore);
-    expect((await this.list.boundingBox())!.width).toBeLessThan(this.listWidth!);
+    expect((await this.list.boundingBox())!.width).toBeLessThan(this.listBefore);
   }
 
   async dragColumnNarrowest(): Promise<void> {
