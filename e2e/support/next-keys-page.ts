@@ -154,7 +154,10 @@ export class NextKeysPage {
     await this.press(menu.getByRole('menuitem', { name: 'Remove' }), 'Enter', 'remove the view', () => expect(more).toHaveCount(0));
 
     // A letter chooses the option of a closed list that starts with it.
-    await this.press(this.list.control('Group by'), 's', 'group the list', () => expect(this.page.locator('#list .grp').first()).toBeVisible());
+    const group = this.list.control('Group by');
+    await this.press(group, 's', 'group the list', () => expect(this.page.locator('#list .grp').first()).toBeVisible());
+    // The control gives the keys back to the list.
+    await expect(group).not.toBeFocused();
     const header = this.page.locator('#list .grp button').first();
     await this.press(header, 'Enter', 'fold a group', () => expect(header).toHaveAttribute('aria-expanded', 'false'));
     await this.key('Enter', 'open the group', () => expect(header).toHaveAttribute('aria-expanded', 'true'));
