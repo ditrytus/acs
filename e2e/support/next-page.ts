@@ -325,6 +325,10 @@ export class NextPage extends LivePage {
     return this.page.locator('[data-region="list"]');
   }
 
+  async emojiOf(taskId: string): Promise<string> {
+    return (await this.row(taskId).locator('[data-cell="emoji"]').innerText()).trim();
+  }
+
   row(taskId: string): Locator {
     return this.list.locator(`[data-task="${taskId}"]`);
   }
