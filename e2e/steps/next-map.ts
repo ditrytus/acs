@@ -131,3 +131,26 @@ Then('no row is selected', async ({ world }) => {
 Then('the detail says that the task finishes after {string}', async ({ world }, title: string) => {
   await world.nextDetail.expectFactTasks('finishes after', idOf(world, title));
 });
+
+Given('a task {string} that waits for a task {string}', async ({ world }, waiting: string, blocker: string) => {
+  await createChain(world, [blocker, waiting]);
+});
+
+Given('the detail of {string} is open on its Map tab', async ({ world }, title: string) => {
+  await world.next.open(await world.dashboardUrl());
+  await world.nextDetail.open(idOf(world, title));
+  await world.notesHistory.openTab('Map');
+});
+
+When('the human presses Enter on the card of {string}', async ({ world }, title: string) => {
+  await world.nextMap.enterCard(idOf(world, title));
+});
+
+Then('the detail shows {string} on its Map tab', async ({ world }, title: string) => {
+  await world.nextDetail.expectTask(idOf(world, title));
+  await world.notesHistory.expectTabOpen('Map');
+});
+
+Then('the keyboard focus is on the card of {string}', async ({ world }, title: string) => {
+  await world.nextMap.expectFocusedCard(idOf(world, title));
+});

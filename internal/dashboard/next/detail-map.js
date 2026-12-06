@@ -24,7 +24,7 @@ function Card({ task, now, lost, more, walk }) {
     ${more ? html`<span class="mx">${more}</span>` : null}`;
   const name = `mc${task.category === "done" ? " done" : ""}`;
   return walk
-    ? html`<button type="button" class=${name} data-card=${task.id} title=${task.title} onClick=${() => walk(task.id)}>${content}</button>`
+    ? html`<button type="button" class=${name} data-card=${task.id} title=${task.title} onClick=${(event) => walk(task.id, event.detail === 0)}>${content}</button>`
     : html`<div class="${name} self" data-card=${task.id} title=${task.title}>${content}</div>`;
 }
 

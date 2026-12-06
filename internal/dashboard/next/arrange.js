@@ -4,6 +4,7 @@
 import { h, render } from "preact";
 import htm from "htm";
 import { toggled } from "./filters.js";
+import { leaveFocus } from "./focus.js";
 import { arrangementOf, foldKey, GROUPS, listItems, ORDERS, RELATIONS } from "./groups.js";
 import { browserStorage, createStore } from "./store.js";
 
@@ -14,7 +15,7 @@ const KEY = "acs.next.list";
 function Choice({ name, choices, value, choose }) {
   // The control gives up the focus, so that the keys of the list act again.
   const chosen = (event) => {
-    event.target.blur();
+    leaveFocus(event.target);
     choose(event.target.value);
   };
   return html`<label>${name}<select value=${value} onChange=${chosen}>
