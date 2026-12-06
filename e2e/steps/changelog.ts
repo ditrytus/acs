@@ -144,21 +144,14 @@ Then('the notice names the changelog folder and the adopted version', async ({ w
 
 async function adoptAt(world: World, time: string): Promise<void> {
   await world.project.acsAt(time, 'adopt', 'v-before');
-  world.noted.set('adopted', 'v-before');
 }
 
-Given('a project that adopted a version older than the first file of the changelog folder', async ({ world }) => {
+Given('a project whose adoption was recorded before the changelog folder started', async ({ world }) => {
   await adoptAt(world, '2026-11-30T10:00:00Z');
 });
 
-Given('a project that adopted a version newer than the first file of the changelog folder', async ({ world }) => {
+Given('a project whose adoption was recorded after the changelog folder started', async ({ world }) => {
   await adoptAt(world, '2026-12-05T10:00:00Z');
-});
-
-When('a newer binary runs a command on the project', async ({ world }) => {
-  const promptFile = join(world.project.dir, 'developer-prompt.md');
-  const { stderr } = await world.project.nextAcsInSession('developer', promptFile, 'list');
-  world.noted.set('notice', stderr);
 });
 
 Then('the notice names the changelog folder and the old changelog file', async ({ world }) => {
