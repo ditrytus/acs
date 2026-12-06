@@ -130,6 +130,14 @@ Feature: the new dashboard opens a task's detail beside the list
     And the list is not shown
     And the handle of the detail's width is not shown
 
+  Scenario: a wider left column leaves the detail no room, and the detail takes the whole width
+    Given a task "First" in new
+    And the new dashboard is open in a window 880 pixels wide
+    And the human opens the detail of "First"
+    When the human drags the edge of the left column to make it wider
+    Then the detail is as wide as the window
+    And the list is not shown
+
   Scenario: closing the detail in a narrow window gives the list back
     Given the new dashboard is open in a window 500 pixels wide with the detail of "First" open
     When the human closes the detail with its button

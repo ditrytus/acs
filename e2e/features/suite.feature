@@ -137,3 +137,18 @@ Feature: what the end-to-end suite runs
     Given a project of the suite with the fake cmux
     When two sessions start at the same time
     Then the fake cmux holds both workspaces
+
+  Scenario: the walk-through for a new project starts in a git repository
+    Given the manual of the repository
+    When the walk-through for a new project is read
+    Then its first command makes the folder a git repository
+
+  Scenario: the walk-through says what a second start does
+    Given the manual of the repository
+    When the walk-through for a new project is read
+    Then it says that a second start of the coordinator is refused while its session runs
+
+  Scenario: the manual has one walk-through for a new project
+    Given the manual of the repository
+    When its pages are read
+    Then the command that makes a folder a project is shown with its output on one page only
