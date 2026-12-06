@@ -40,8 +40,8 @@ workflows:
     initial: new
     statuses:
       new:     {category: todo,   owner: coordinator}
-      rollout: {category: active, owner: deployer, instance: new}
       settling: {category: active, owner: system}
+      rollout: {category: active, owner: deployer, instance: new}
       done:    {category: done,   final: true}
     transitions:
       start:  {from: new, to: rollout, restrict: [coordinator, human], actions: [agent.spawn]}
