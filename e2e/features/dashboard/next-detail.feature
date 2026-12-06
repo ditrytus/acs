@@ -391,3 +391,160 @@ Feature: the new dashboard opens a task's detail beside the list
     And the new dashboard is open
     When the human opens the detail of "First"
     Then the body shows the whole command
+
+  Scenario: the detail shows the head, the body and the history
+    Given a task "Shown" with an emoji whose body has a text for the human, a heading "Details", a list of two items, inline code, bold text and a fenced code block
+    And the new dashboard is open
+    When the human opens the detail of "Shown"
+    Then the head shows the emoji of "Shown" before its id, above the title "Shown"
+    And the text for the human is shown before the text for agents
+    And the body shows the heading "Details", the list, the inline code, the bold text and the code block
+    And the History tab lists the creation of the task by human
+
+  Scenario: a session name in a history line is not a task link
+    Given a task "Named" in in-development whose session acs spawned
+    And the new dashboard is open
+    When the human opens the detail of "Named" on its History tab with the sessions shown
+    Then the history line of the spawn shows the session name as one piece of text, with no link
+
+  Scenario: two task ids joined by a slash both link
+    Given tasks "First" and "Second" in new
+    And the human notes both ids joined by a slash on "First"
+    And the new dashboard is open
+    When the human opens the detail of "First" on its History tab
+    Then the history line of the note links "First" and "Second"
+
+  Scenario: a URL in a body is a link that opens in a new tab
+    Given a task "Linky" whose body names the URL "https://example.com/doc" and a link "the spec" to "https://example.com/spec"
+    And the new dashboard is open
+    When the human opens the detail of "Linky"
+    Then the text for the human has a link to "https://example.com/doc" that opens in a new tab
+    And the text for the human has a link named "the spec" to "https://example.com/spec" that opens in a new tab
+
+  Scenario: the moves show as buttons in the profile's order
+    Given a task "Movable" in draft
+    And the detail of "Movable" is open on the new dashboard
+    Then the detail offers the moves "release", "park" and "drop-draft" in that order
+    And the status card offers the moves "release", "park" and "drop-draft" in that order
+
+  Scenario: a move that freezes or drops a task needs a note too
+    Given tasks "Park me" and "Drop me" in draft
+    And the detail of "Park me" is open on the new dashboard
+    When the human presses the move "park" on the status card with an empty box
+    Then the card says that this move needs a note
+    And the task "Park me" is still in draft
+    When the human opens the detail of "Drop me"
+    And the human presses the move "drop-draft" on the status card with an empty box
+    Then the card says that this move needs a note
+    And the task "Drop me" is still in draft
+
+  Scenario: a move with an optional note sends on the click
+    Given a task "Quick" in draft
+    And the detail of "Quick" is open on the new dashboard
+    When the human presses the move "release" on the status card with an empty box
+    Then the task "Quick" is in new, and the card shows no refusal
+
+  Scenario: a move from the status card is recorded as the actor human
+    Given a task "Actor" in draft
+    And the detail of "Actor" is open on the new dashboard
+    When the human presses the move "release" on the status card with an empty box
+    Then acs show lists the move of "Actor" as done by human
+
+  Scenario: an answer typed for one question stays out of the other question's box
+    Given a task "First" in development with an open question "Which port?"
+    And a task "Second" in development with an open question "Which colour?"
+    And the detail of "First" is open on the new dashboard
+    And the human has written "blue" in the box of the question
+    When the human opens the detail of "Second"
+    Then the box of the question is empty
+    When the human opens the detail of "First"
+    Then the box of the question has "blue"
+
+  Scenario: an answer sent for one question does not reach the other
+    Given a task "First" in development with an open question "Which port?"
+    And a task "Second" in development with an open question "Which colour?"
+    And the detail of "First" is open on the new dashboard
+    When the human writes "blue" in the box of the question and presses "Answer"
+    Then the board holds the answer "blue" on "First"
+    And "Second" still waits for its answer
+
+  Scenario: a note typed for one task does not follow the selection
+    Given tasks "First" and "Second" in new
+    And the new dashboard is open
+    And the human typed "wait" in the note box of "First"
+    When the human opens the detail of "Second"
+    Then the note box of the open detail is empty
+    And the note box of "First" holds "wait" when its detail is opened again
+
+  Scenario: a sent move takes its own note and no other
+    Given tasks "First" and "Second" in proposed
+    And the detail of "First" is open on the new dashboard
+    And the human has written "wrong scope" in the box of the status card
+    When the human goes to the detail of "Second"
+    And the human writes "too large" in the box of the status card and presses the move "send-back-proposal"
+    Then the task "Second" is in draft, with the note "too large"
+    When the human goes to the detail of "First"
+    Then the box of the status card has "wrong scope"
+
+  Scenario: an unsent answer does not reach the next question of the same task
+    Given a task "First" in development with an open question "Which port?"
+    And the detail of "First" is open on the new dashboard
+    And the human has written "blue" in the box of the question
+    When the question of "First" is answered from the command line
+    And "First" asks the human a second question "Which colour?"
+    Then the detail shows the question "Which colour?" with an empty box
+
+  Scenario: the box of the next question is empty and has no focus after the human typed for a question answered elsewhere
+    Given a task "First" in development with an open question "Which port?"
+    And the detail of "First" is open on the new dashboard
+    And the human has written "blue" in the box of the question
+    When the question of "First" is answered from the command line
+    And "First" asks the human a second question "Which colour?"
+    Then the detail shows the question "Which colour?" with an empty box
+    And that box does not have the focus
+
+  Scenario: an answer that the board took is never shown as refused
+    Given a task "First" in development with an open question "Which port?"
+    And the detail of "First" is open on the new dashboard
+    And the reply to the next answer is held back after the board took the answer
+    When the human writes "blue" in the box of the question and presses "Answer"
+    And the board holds the answer "blue" on "First"
+    Then the detail shows no refusal
+    When the held reply arrives
+    Then the detail has no card for the question
+    And the detail shows no refusal
+
+  Scenario: a question asked during a slow read of the board gets its own answer box
+    Given tasks "First" and "Other" in in-development
+    And the detail of "First" is open on the new dashboard
+    And the replies to the list of tasks are held back after a note on "Other"
+    When "First" asks the human a question "Which port?" while the list is held back
+    And the held replies arrive
+    And the human has written "blue" in the box of the question
+    And one more note is written on "Other"
+    Then the box of the question has "blue"
+    And the detail shows no refusal
+
+  Scenario: a rejection needs a note before it sends
+    Given a task "Assumed" in development with an open assumption "Port 8080"
+    And the detail of "Assumed" is open on the new dashboard
+    When the human presses "Object with this text" on the card of the assumption
+    Then the card of the assumption says that an objection needs a text
+    And the task's history has no rejection
+    When the human writes "It is taken" in the box of the assumption and presses "Object with this text"
+    Then the task's history says that the human rejected the assumption with the note "It is taken"
+
+  Scenario: a withdrawn assumption leaves the cards and shows its reason in the Notes tab
+    Given a task "First" in development with an open assumption "Port 8080"
+    And the detail of "First" is open on the new dashboard
+    When the developer withdraws the assumption "Port 8080" with the note "the plan changed"
+    Then the detail has no card of "Port 8080"
+    And the Notes tab shows the assumption "Port 8080" as withdrawn, with "the plan changed", and no button to acknowledge or reject it
+
+  Scenario: the detail says in its history that the return waits
+    Given a limit that is full
+    And a task "First" whose question was answered and whose return waits
+    And the new dashboard is open
+    When the human opens the detail of "First" on its History tab
+    Then the detail has no card for the question
+    And the history has a line that says that the return waits, with the reason
