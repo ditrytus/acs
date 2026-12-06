@@ -277,6 +277,13 @@ export class NextPage extends LivePage {
     expect(this.errors).toEqual([]);
   }
 
+  // expectNoUndefinedName gives an error of the page one draw to arrive, then
+  // looks only for the error of a name that no module declared or imported.
+  async expectNoUndefinedName(): Promise<void> {
+    await this.page.waitForTimeout(ONE_TICK_MS);
+    expect(this.errors.filter((message) => /is not defined/.test(message))).toEqual([]);
+  }
+
   async expectInstallable(): Promise<void> {
     const href = await this.page.locator('link[rel="manifest"]').getAttribute('href');
     const manifest = await (await this.page.request.get(new URL(href!, this.page.url()).toString())).json();
