@@ -180,6 +180,10 @@ Then('the detail shows the question {string} with an empty box', async ({ world 
   await world.nextCards.expectBox('question', '');
 });
 
+Then('the box of the question is empty', async ({ world }) => {
+  await world.nextCards.expectBox('question', '');
+});
+
 Then('that box does not have the focus', async ({ world }) => {
   await world.nextCards.expectNoFocus('question');
 });
@@ -192,7 +196,7 @@ When('the held reply arrives', async ({ world }) => {
   await world.nextCards.releaseAnswer();
 });
 
-Then('the detail says nothing of a closed question', async ({ world }) => {
+Then('the detail shows no refusal', async ({ world }) => {
   await world.nextCards.expectNoRefusal();
 });
 
