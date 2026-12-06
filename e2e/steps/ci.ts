@@ -187,3 +187,27 @@ Then('it says that a session whose process runs refuses a second start', async (
 Then('it does not name the title of a workspace as what decides', async ({ world }) => {
   expect(flat(world.manualSection!)).not.toMatch(/finding its workspace by title|no such workspace/);
 });
+
+When('the section of the stop guard is read', async ({ world }) => {
+  const page = world.manual!['agents.md'];
+  const start = page.indexOf('\n## Watching\n');
+  expect(start, 'the Watching section of agents.md').toBeGreaterThan(-1);
+  const end = page.indexOf('\n## ', start + 1);
+  world.manualSection = page.slice(start, end);
+});
+
+Then('it says that a second stop with no progress ends the session', async ({ world }) => {
+  const text = flat(world.manualSection!);
+  expect(text).toContain('A second stop with no progress ends the session');
+  expect(text).not.toMatch(/past 10 refusals in a row with no progress/i);
+});
+
+Then('no page says that a session that recorded no process counts as alive', async ({ world }) => {
+  const found: string[] = [];
+  for (const [name, text] of Object.entries(world.manual!)) {
+    for (const m of flat(text).matchAll(/[^.]*\b(?:no recorded process|recorded no process|no process on record)[^.]*\./gi)) {
+      if (/\b(?:stays|counts as|is) alive\b/i.test(m[0]) && !/found by name|looks? for|carries? the|process table/i.test(m[0])) found.push(`${name}: ${m[0].trim()}`);
+    }
+  }
+  expect(found).toEqual([]);
+});

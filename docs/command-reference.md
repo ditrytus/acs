@@ -470,9 +470,10 @@ Each session that comes back goes through the decision of `acs start` and
   session's name (`--name NAME` for Claude Code). The line says which:
   `alive (process 1234)` or `alive (found by name)`. A session spawned less
   than 10 minutes ago that has sent no start event is `alive` with no
-  reason. A process table that
-  cannot be read keeps the older rule: a session with no recorded process
-  is alive, and the line says why.
+  reason. A process table that cannot be read treats a session with no
+  recorded process as alive, and the line says why. With a readable table,
+  such a session
+  is dead when no process carries its name.
 - A dead session with a harness session ID is resumed: its windows close
   and one opens at the same place.
 - A dead session with no ID is started fresh when it has work now, and
@@ -1397,8 +1398,11 @@ acs hooks uninstall [--dir DIR]
 
 Installs, inspects, or removes the harness's hook drop-ins in `DIR` (the
 harness's own drop-in directory, by default). With a project root, also
-links each executable in the project's own `hooks/` directory next to
-them. `install` says so when the harness cannot refuse a tool call, so that
+links each executable in the project's own `hooks/EVENT.d/` directories
+(for example `hooks/Stop.d/check.sh`) into the matching `EVENT.d/`
+directories next to them. An executable directly in `hooks/` is not linked,
+and `install` says nothing about it. When the harness cannot refuse a
+tool call, `install` says that, so that
 [`forbidden_commands`](profile-reference.md#forbidden-commands) has no
 effect. `status` reports `outdated` for a drop-in an earlier version of acs
 installed. `install` rewrites an `outdated` drop-in the same way it
