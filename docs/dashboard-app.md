@@ -168,7 +168,10 @@ the page cannot start or wake a session.
 
 If you need the `window` button or moves that start a session, run `acs up`
 in cmux, or use the first way. Remove the `launchd` file first: while its
-dashboard answers, `acs up` does not start its own.
+dashboard answers on the default port of the project, `acs up` does not
+start its own. `acs up` asks only that port. A `launchd` dashboard that
+runs on another port, with `--port`, does not show to `acs up`, and `acs up` starts a
+second dashboard on the default port.
 
 #### The file
 
@@ -221,7 +224,10 @@ commands, for example `git`. If a value contains `&` or `<`, write `&amp;` or
 `&lt;`.
 
 To use a port other than the default, add `--port` and the number as two
-more `<string>` lines after `dashboard`.
+more `<string>` lines after `dashboard`. Then `acs up` does not know that
+this dashboard runs (see [the limit with
+cmux](#before-you-start-the-limit-with-cmux)): remove the `launchd` file
+before you run `acs up`.
 
 #### Load, examine and remove
 

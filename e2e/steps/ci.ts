@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { readAgentGuide, readMakefile, readModuleFile, makeTargetsOf, publicOnly, readsSecret, readWorkflow, requiredTargets, targetsOf, targetsWithRecipe, type Step, type Workflow } from '../support/ci.ts';
+import { readAgentGuide, readManualPage, readMakefile, readModuleFile, makeTargetsOf, publicOnly, readsSecret, readWorkflow, requiredTargets, targetsOf, targetsWithRecipe, type Step, type Workflow } from '../support/ci.ts';
 import { Given, When, Then } from '../support/fixtures.ts';
 
 const unitStep = 'make test-unit';
@@ -155,4 +155,30 @@ Then('it says that continuous integration runs the whole check', async ({ world 
 Then('it does not require the whole check before a hand-over', async ({ world }) => {
   const sentences = world.agentGuide!.split(/(?<=[.;])\s+|\n/);
   expect(sentences.filter((s) => /make check|whole check/i.test(s) && /hand(s|ed|ing)?[- ]?(\w+ ){0,2}over/i.test(s))).toEqual([]);
+});
+
+Given('the manual of the repository', async () => {});
+
+When(/^the page on (durability|troubleshooting) is read$/, async ({ world }, name: string) => {
+  // A paragraph is wrapped across lines: join them so that a sentence is one string.
+  world.manualPage = (await readManualPage(name)).replace(/(?<!\n)\n(?!\n)/g, ' ');
+  expect(world.manualPage).toBeTruthy();
+});
+
+Then('it says that every read refuses the log until the repair command runs', async ({ world }) => {
+  expect(world.manualPage).toMatch(/every read[^.]*refuses the log until `acs repair` runs/i);
+});
+
+Then('it does not say that a read removes the partial line', async ({ world }) => {
+  const sentences = world.manualPage!.split(/(?<=[.;])\s+/);
+  expect(sentences.filter((s) => /partial/i.test(s) && /remov/i.test(s) && !/acs repair/.test(s) && !/No read removes/.test(s))).toEqual([]);
+  expect(world.manualPage).not.toMatch(/removes the partial event automatically/);
+});
+
+Then("its sections on a session's window describe a tab in the workspace of the task", async ({ world }) => {
+  const page = world.manualPage!;
+  expect(page).toContain('no tab "TAB" in a workspace titled "TITLE"');
+  for (const old of ['no workspace is titled', 'titles more than one workspace', 'its own title together', "windows that carry the session's title"]) {
+    expect(page, `the old text: ${old}`).not.toContain(old);
+  }
 });

@@ -33,8 +33,9 @@ session is dead later, the next `acs start` or `acs spawn` resumes it.
 A restart of cmux brings back every workspace as a shell, or resumes some
 sessions by itself. Open cmux, then run `acs up` in it. It resumes the
 project's own sessions and, for each task, the session of the agent type
-that owns the task now. Each gets one window, and acs first closes the
-shell windows that carry the session's title. The other sessions stay out
+that owns the task now. Each gets one tab, and acs first closes the
+shell tabs that carry the session's place (the workspace title and the tab
+name), and the shell workspaces of the old shape that carry its old title. The other sessions stay out
 until their task moves to them; `acs up --all` resumes them too. `acs up`
 starts the dashboard too. A session that cmux resumed itself is left
 alone, and a second `acs up` changes nothing. To bring back one session only, run `acs start TYPE` for
@@ -55,7 +56,7 @@ session's name (`--name NAME`). The line they print says what they found:
 The name must match whole: `acs-p-T-1-developer` does not match
 `acs-p-T-10-developer`. If acs cannot read the process table, a session with
 no recorded process stays alive, and the line gives the error. Check with
-`ps -x -o pid=,args= | grep -- '--name NAME'`.
+`ps -x -o pid=,args= | grep -- '--name NAME' | grep -v grep`. Without `grep -v grep`, the `grep` command itself matches, because its own arguments carry `--name NAME`, and so does the shell of `sh -c`. A live session shows one line, the harness process; no line means no process.
 
 A session resumed by hand does not go through `acs start` or a task's
 own spawn. It starts with no `ACS_AGENT` and no `ACS_BOARD` in its own
@@ -175,10 +176,13 @@ Run `acs poll --last`, and read the record of the last pass:
 | Message | Meaning | Do this |
 |---|---|---|
 | `TASK is done; a done task is not edited` | A `done` task is fixed in every field. | Nothing to do; create a follow-up task if more work is needed. |
-| `give at least one of the title, the body, the blockers, the after list, the base task, the priority or the labels to edit` | `acs edit` was called with no field flag. | Give at least one of `--title`, `--body`/`--body-file`, `--blocked-by`/`--add-blocker`/`--remove-blocker`, `--stacked-on`/`--unstack`, `--priority`, or `--label`/`--unlabel`. |
+| `give at least one of the title, the body, the blockers, the after list, the base task, the priority or the labels to edit` | `acs edit` was called with no field flag. | Give at least one of `--title`, `--body`/`--body-file`, `--blocked-by`/`--add-blocker`/`--remove-blocker`, `--after`/`--add-after`/`--remove-after`, `--stacked-on`/`--unstack`, `--priority`, or `--label`/`--unlabel`. |
 | `label name "NAME" must be a lower-case word matching ...` / `label "NAME" has no value` / `label "NAME": value "VALUE" must not contain whitespace` | A label's name or value did not match the label rules. | Use a lower-case name of letters, digits and hyphens, and a value with no whitespace. |
 | `label "NAME" is both set and unlabeled` | The same name was given to both `--label` and `--unlabel`. | Give the name to one flag, not both. |
-| `--blocked-by replaces the list; it cannot be combined with --add-blocker or --remove-blocker` | Two incompatible blocker flags were given together. | Use `--blocked-by` alone, or `--add-blocker`/`--remove-blocker` alone. |
+| `give --blocked-by, or --add-blocker or --remove-blocker, not both` | Two incompatible blocker flags were given together. | Use `--blocked-by` alone, or `--add-blocker`/`--remove-blocker` alone. |
+| `give --after, or --add-after or --remove-after, not both` | `--after` replaces the after list, and was given with a flag that changes it. | Use `--after` alone, or `--add-after`/`--remove-after` alone. |
+| `give --stacked-on or --unstack, not both` | One flag sets the base task, and the other removes it. | Give one of them. |
+| `give --body or --body-file, not both` | The text of the body was given twice. | Give one of them. |
 | `a task cannot block on itself` / `blocked by: a cycle: A -> B -> A` | The new blocker list is not correct. | Name a different task, or break the cycle. |
 | `the edit changes nothing` | Every field `acs edit` was given already has that value. | Nothing to do. |
 
@@ -212,7 +216,7 @@ it (see [`acs check`](command-reference.md#acs-check)).
 | `TASK is in 'STATUS', which OWNER owns; acs spawn starts only task agents (...)` | The status's owner is not a task-scope agent type. | Nothing to spawn; a human, the coordinator, or `system` does not get a session this way. See [Agent scope](profile-reference.md#agent-scope). |
 | `the directory "DIR" does not exist; create the task's worktree first` | The session's working directory is missing. | Run the transition's `worktree.create` action, or create the directory by hand. |
 | `a wait for agent type "NAME" already runs, in session S (pid P); only one wait per agent type runs at a time` | A second `acs wait` of the same agent type tried to start, while a live one already runs. | Use the session named in the message; do not run a second wait. |
-| `only a human can reset a wait cursor; you are ACTOR` | An agent tried `acs wait --reset-cursor`. | Ask a human to run it. |
+| `only a human can reset a wait cursor; you are ACTOR` | An agent tried `acs wait --reset-cursor`. | A human's reset clears only the record of the type `human`, so asking a human does not help an agent type. The wait of an agent type reports a stale task again only after the task gets a newer event and goes silent again. |
 | `--force-new is for a human only: it starts a session although the log shows one is live` | An agent tried `--force-new`. | Ask a human to run it, for a session that has hung. |
 | `acs start is for a human only; an agent's own shell must not start a project session` | An agent's own shell tried `acs start`. | Ask a human to run it. See [Starting the coordinator](agents.md#starting-the-coordinator). |
 | `NAME already has a live session (REF); pass --force-new to start another` | A second `acs start NAME` found that the harness process of the agent type's last session runs. | The session runs; use its window, or pass `--force-new` for one that has hung. |
@@ -221,27 +225,31 @@ it (see [`acs check`](command-reference.md#acs-check)).
 
 ## Closing sessions
 
-`agents.close` names both the session's own reference and its title, and
-the backend closes a workspace only when it still carries that title (see
-[Closing a session](agents.md#closing-a-session)). This copes with two
-different backend changes on its own, with no wait for the next `acs
-spawn` or `agent.spawn` to notice. A restarted backend renumbers every
-session it runs. cmux also gives a closed workspace's old reference to
-an unrelated session, a plain reused number. The case below is what is
-left once the title is nowhere in the backend's own list either.
+`agents.close` names the session's own reference and its place: the
+title of the task's workspace and the name of the session's tab (see
+[Closing a session](agents.md#closing-a-session) and [Workspaces and
+tabs in cmux](agents.md#workspaces-and-tabs-in-cmux)). The backend closes
+a tab only when the listing still shows that tab in a workspace with
+that title. It closes the whole workspace when the tab is the last one
+in it. This handles two different backend changes on its own, with no
+wait for the next `acs spawn` or `agent.spawn` to notice. A restarted
+backend renumbers every workspace and tab it runs. cmux also gives a
+closed workspace's old reference to an unrelated session, a plain reused
+number. The case below is what is left once the place is nowhere in the
+backend's own list either.
 
 | Message | Meaning | Do this |
 |---|---|---|
-| `closing AGENT's session (BACKEND REF): ERROR` | `agents.close` asked the backend to close the session, by its reference and its own title together. The answer was a genuine backend error, not a plain "gone" or "not this session" one. | Check the session by hand on that backend — a live workspace listing, for cmux. Close it by hand, or correct what makes the backend fail, then run the move again: a session that is already gone then passes. `--force` does not pass this failure, because the actions of a forced move run too. |
+| `closing AGENT's session (BACKEND REF): ERROR` | `agents.close` asked the backend to close the session, by its reference and its place together. The answer was a backend error, not a plain "gone" or "not this session" one. | Check the session by hand on that backend — a live listing of workspaces and tabs, for cmux. Close it by hand, or correct what makes the backend fail, then run the move again: a session that is already gone then passes. `--force` does not pass this failure, because the actions of a forced move run too. |
 
 ## Jump to a window
 
-The dashboard's button that shows the window of a session (see [Jump to a window](dashboard-api.md#jump-to-a-window)) checks the session's recorded reference against its own title the same way `agents.close` does, and falls back the same way once that reference has gone stale: cmux renumbered every session on a restart, or gave a closed workspace's old number to an unrelated session. Clicking the button still reaches the session's actual window either way. The page shows the messages below for 6 seconds. They are what is left once the title's own lookup in the backend's list cannot settle on one window to raise.
+The dashboard's button that shows the window of a session (see [Jump to a window](dashboard-api.md#jump-to-a-window)) checks the session's recorded reference against its own place, the workspace title and the tab name, the same way `agents.close` does, and falls back the same way once that reference has gone stale: cmux renumbered every workspace and tab on a restart, or gave a closed workspace's old number to an unrelated session. Clicking the button still reaches the session's actual tab either way. The page shows the messages below for 6 seconds. They are what is left once the lookup of the place in the backend's list cannot settle on one tab to raise. PLACE is the workspace title and the tab name, for example `🕸️ ACS-12 developer`.
 
 | Message | Meaning | Do this |
 |---|---|---|
-| `this reference no longer names the session's own workspace: no workspace is titled TITLE` | The recorded reference does not carry the session's title any more, and no workspace in the backend's own list does either. | The session is gone from the backend, or was never given this title — check it by hand (a live workspace listing, for cmux). There is no window left to jump to. |
-| `this reference no longer names the session's own workspace: TITLE titles more than one workspace (REF, REF, ...)` | The recorded reference does not carry the session's title, and more than one workspace in the backend's own list does; the button refuses rather than guess which one is the session's own. | Rename the extra workspace, or close it, on the backend by hand (cmux), so the title is unique again, then click the button again. |
+| `this reference no longer names the session's own workspace: no tab "TAB" in a workspace titled "TITLE"` | The recorded reference does not name the session's tab any more, and no workspace of the backend's own list holds a tab of that name under that title either. | The session is gone from the backend, or was never given this place — check it by hand (a live listing of workspaces and tabs, for cmux). There is no tab left to jump to. |
+| `this reference no longer names the session's own workspace: "PLACE" titles more than one tab (REF, REF, ...)` | The recorded reference does not name the session's tab, and more than one tab in the backend's own list carries that place; the button refuses rather than guess which one is the session's own. | Rename or close the extra tab, or the extra workspace, on the backend by hand (cmux), so the place is unique again, then click the button again. |
 
 ## Notes, links and assumptions
 
@@ -291,7 +299,7 @@ A profile error names the exact field. A few common ones:
 | `statuses.NAME: the status has no owner` | A status with no `owner:` must be `final` or an interrupt. |
 | `statuses.NAME: an interrupt status must have category frozen` | An `interrupt:` status's `category:` was not `frozen`. |
 | `transitions.NAME: the transition has no restrict and no on` | Every transition needs at least one of `restrict:` or `on:`. |
-| `transitions.NAME: action "agent.spawn" must be the last action of the list` | `agent.spawn` is only correct as the final entry of `actions:`. |
+| `transitions.NAME: action agent.spawn must be the last action of the list` | `agent.spawn` is only correct as the final entry of `actions:`. |
 
 `acs check FILE` validates a profile file on its own, with no project;
 run it after editing a profile, before trying it against a real project.
