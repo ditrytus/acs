@@ -296,12 +296,12 @@ func TestRenderMarkdownLinkifiesBody(t *testing.T) {
 	}
 }
 
-// TestHandleTaskDetailBodyHTMLNeverPassesRawHTML is the handler-level half
-// of ACS-74's acceptance criterion 3: a task's own body, exactly as a human
+// TestHandleTaskDetailBodyHTMLNeverPassesRawHTML checks at the handler
+// that a task's own body, exactly as a human
 // or an agent could write it with `acs edit --body` or in `acs create`,
 // must reach `GET /api/tasks/{id}` as safe HTML, with no live tag a browser
 // would run — not just [renderMarkdown] in isolation, but the whole path
-// from a task's stored body to the two fields the page's task tab actually
+// from a task's stored body to the two fields the page actually
 // injects as HTML. (The response's own "body" field still carries the raw
 // text, unescaped, exactly as `acs show -o json` always has — that is a
 // JSON string value, never rendered as markup, and is not this test's

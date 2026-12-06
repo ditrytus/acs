@@ -1,14 +1,14 @@
 Feature: what the end-to-end suite runs
 
-  @slow
-  Scenario: no scenario of the old dashboard is in the run
-    Given the list of the scenarios that the suite runs
-    Then no scenario of a feature marked as the old dashboard is in the list
-    And the scenarios of the new dashboard are in the list
+  Scenario: the suite drives one dashboard page
+    Given the feature files and the steps of the suite
+    When they are searched for the old page
+    Then no scenario and no step opens it
 
-  Scenario: every feature that opens the old dashboard is marked
-    Given the feature files of the suite
-    Then each feature that is not marked as the old dashboard has no step that opens the old dashboard
+  Scenario: the binary carries one dashboard page
+    Given a running dashboard
+    When the browser asks for each file that the old page loaded
+    Then none of them is served
 
   Scenario: a folder that cannot be removed fails the cleanup and names what is left
     Given two files of the project that cannot be removed

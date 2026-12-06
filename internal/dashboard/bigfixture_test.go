@@ -13,16 +13,15 @@ import (
 
 // bigFixtureProfileYAML is a two-workflow profile — "delivery", the main
 // path, and "operations", a second and smaller one — with everything the
-// picture must draw at least once: a shelf status, both interrupt kinds, a
+// page must draw at least once: a shelf status, both interrupt kinds, a
 // send-back (a back edge), a triggered transition, and a work-in-progress
 // limit. It mirrors the shape of ACS's own project profile, generically.
 // "abandon" carries a check validator that always fails, with multi-line
 // output: it is the one live way to click a button in the dev server and
-// see the engine's own refusal in place (ACS-74's acceptance criterion 1),
-// since every other move this fixture leaves open for a human to click
+// see the engine's own refusal in place, since every other move this fixture leaves open for a human to click
 // passes. [bigFixture] itself also attempts it once, on [richTitle], so the
-// event panel (ACS-75's acceptance criterion 1) has a real check.ran event
-// with an output tail to expand, with no click needed for a screenshot.
+// history of that task has a real check.ran event with an output tail, with
+// no click needed.
 const bigFixtureProfileYAML = `
 profile: bigfixture
 agents:
@@ -79,11 +78,11 @@ workflows:
 
 // bigFixture builds a board with at least 40 tasks, at least 12 of them
 // open (not done or dropped), spread across both workflows: enough to
-// check, by eye, that no chip overlaps another and no title is cut without
-// an ellipsis (working rule of ACS-73). The project itself carries an
-// emoji, and richTitle its own "emoji" label, so a look at the picture
-// also covers both of a task's own emoji sources and the project's own
-// (ACS-126). It is used by TestDevServer, which only runs when asked; see
+// check, by eye, that no row overlaps another and no title is cut without
+// an ellipsis. The project itself carries an
+// emoji, and richTitle its own "emoji" label, so a look at the page
+// also covers both of a task's own emoji sources and the project's own. It
+// is used by TestDevServer, which only runs when asked; see
 // that test for how to open it in a browser.
 func bigFixture(t *testing.T) (*board.Project, string) {
 	t.Helper()
@@ -199,7 +198,7 @@ func bigFixture(t *testing.T) (*board.Project, string) {
 	}
 
 	doneTitles := []string{
-		"ship the first cut of the picture", "wire the event stream to the badge",
+		"ship the first cut of the list", "wire the event stream to the badge",
 		"land the golden files for /api/workflows", "cut the release notes",
 		"fix the flaky guard test", "add the port hash test",
 		"write the getting-started walkthrough", "add acs wait --full",
@@ -224,14 +223,14 @@ func bigFixture(t *testing.T) (*board.Project, string) {
 		move(human, task.ID, "dropped")
 	}
 
-	// Rich tasks: everything a chip's own badges can show.
+	// Rich tasks: everything the marks of a row can show.
 	blocker := create(human, board.NewTask{Title: "extract the layout algorithm", Type: "feature"})
 	move(coordinator, blocker.ID, "new")
 	move(coordinator, blocker.ID, "in-progress")
 
 	priority := 1
 	richTitle := create(human, board.NewTask{
-		Title: `Draw the picture: layered graph, tinted status boxes, chips with every badge, and the "quote" in a title to prove escaping`,
+		Title: `Draw the list: sections, tinted status rows, marks with every badge, and the "quote" in a title to prove escaping`,
 		Type:  "feature",
 		Body: "The long title above must end in an ellipsis, not a hard cut. See the design " +
 			"notes at https://example.com/acs-73-design-notes, and " + blocker.ID + " for the layout algorithm it blocks on.",
@@ -242,13 +241,13 @@ func bigFixture(t *testing.T) (*board.Project, string) {
 	move(coordinator, richTitle.ID, "new")
 	move(coordinator, richTitle.ID, "in-progress")
 	hook(developer1, richTitle.ID, harness.HookSessionStart, harness.HookData{SessionID: "sess-1", Cwd: root})
-	note(developer1, richTitle.ID, "wiring the SVG overlay")
-	// A URL here also renders as a link in the event panel's own
-	// task.assumed summary, not only in the task tab's own assumption row.
+	note(developer1, richTitle.ID, "wiring the event stream")
+	// A URL here also renders as a link in the task.assumed summary of the
+	// history, not only on the card of the assumption.
 	assume(developer1, richTitle.ID, "assuming the profile never nests a workflow inside another, per https://example.com/acs-profile-schema")
 
-	// A cmux-backed session, so richTitle's own chip and task tab show the
-	// "jump to a window" button (D23, ACS-75): this pairs, by agent and
+	// A cmux-backed session, so richTitle's own row and detail show the
+	// "jump to a window" button: this pairs, by agent and
 	// position, with the hook session started above.
 	tick()
 	appendRawEvent(t, p, board.TypeSessionSpawned, richTitle.ID, "developer", board.SessionSpawned{
@@ -256,8 +255,8 @@ func bigFixture(t *testing.T) (*board.Project, string) {
 	})
 
 	// A second, plain-terminal session of a different agent, with no
-	// recorded backend: richTitle's own chip and task tab show two session
-	// lines (ACS-125), only the first with a "jump to a window" button.
+	// recorded backend: richTitle's own detail shows two session
+	// lines, only the first with a "jump to a window" button.
 	hook(reviewer1, richTitle.ID, harness.HookSessionStart, harness.HookData{SessionID: "sess-3", Cwd: root})
 
 	waiting := create(human, board.NewTask{Title: "pick the layering algorithm: Sugiyama or longest-path", Type: "feature"})
@@ -281,7 +280,7 @@ func bigFixture(t *testing.T) (*board.Project, string) {
 	hook(developer1, stopped.ID, harness.HookSessionStart, harness.HookData{SessionID: "sess-3", Cwd: root})
 	hook(developer1, stopped.ID, harness.HookStop, harness.HookData{SessionID: "sess-3", MessageTail: "took the 1600x1000 screenshot"})
 
-	stuckOnPermission := create(human, board.NewTask{Title: "add the force confirmation to the task tab", Type: "feature"})
+	stuckOnPermission := create(human, board.NewTask{Title: "add the move confirmation to the detail", Type: "feature"})
 	move(coordinator, stuckOnPermission.ID, "new")
 	move(coordinator, stuckOnPermission.ID, "in-progress")
 	hook(developer1, stuckOnPermission.ID, harness.HookSessionStart, harness.HookData{SessionID: "sess-4", Cwd: root})
@@ -317,8 +316,8 @@ func bigFixture(t *testing.T) (*board.Project, string) {
 	opsRollout := create(coordinator, board.NewTask{Title: "roll the profile change out to the live board", Type: "ops"})
 	move(coordinator, opsRollout.ID, "rollout")
 	// blockedByTask (delivery) blocks opsBlocked (operations): a
-	// cross-workflow dependency, so the overlay's own lines-across-workflows
-	// case (ACS-122) has a real pair to draw, not only same-workflow ones.
+	// cross-workflow dependency, so the board has a relation between two
+	// workflows too.
 	opsBlocked := create(coordinator, board.NewTask{
 		Title:     "roll out the vendored layout library",
 		Type:      "ops",
@@ -346,9 +345,8 @@ func bigFixture(t *testing.T) (*board.Project, string) {
 	}
 
 	// abandon always fails its own check, with multi-line output: attempting
-	// it here, last, on a task that stays in-progress either way, gives the
-	// event panel's own default (most recent) page a real check.ran event
-	// to expand, with no click needed for a screenshot.
+	// it here, last, on a task that stays in-progress either way, puts a real
+	// check.ran event among the most recent events.
 	tick()
 	if _, err := p.MoveTask(human, board.Move{ID: richTitle.ID, To: "dropped"}); err == nil {
 		t.Fatal("abandon must fail its own check")

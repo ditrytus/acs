@@ -10,7 +10,7 @@ import (
 )
 
 // TestDevServer serves [bigFixture] until interrupted, for looking at the
-// picture with a real browser. It is the only way to look at it: `acs
+// page with a real browser. It is the only way to look at it: `acs
 // dashboard` itself refuses to start in an agent's own shell (see
 // [RefuseAgentShell]), because it is for the human alone, so a developer
 // session cannot run the CLI command against its own work. This test calls

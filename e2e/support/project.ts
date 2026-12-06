@@ -709,12 +709,6 @@ export class Project {
     return this.recordHook('tool-start', 'PreToolUse', agent, task, 0, { tool_name: 'Bash', tool_input: { command } });
   }
 
-  // recordToolFailure sends the hook of a tool call of the session of agent on
-  // a task that ends with an error.
-  recordToolFailure(agent: string, task: string, tool: string): Promise<unknown> {
-    return this.recordHook('tool-failure', 'PostToolUseFailure', agent, task, 0, { tool_name: tool });
-  }
-
   // recordSessionEnd sends the hook of the end of the session of agent on a
   // task, for the reason.
   recordSessionEnd(agent: string, task: string, reason: string): Promise<unknown> {

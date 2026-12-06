@@ -6,7 +6,7 @@ import { When, Then } from '../support/fixtures.ts';
 const kept = (testInfo: TestInfo, name: string) => readFile(testInfo.outputPath(name), 'utf8');
 
 When('the suite keeps the evidence of this scenario', async ({ world, $testInfo }) => {
-  await keepDashboardEvidence($testInfo, world.dashboard, world.project);
+  await keepDashboardEvidence($testInfo, world.next, world.project);
 });
 
 Then('the evidence says that the server runs and the page follows its stream', async ({ world, $testInfo }) => {
