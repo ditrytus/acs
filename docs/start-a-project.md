@@ -57,10 +57,10 @@ project demo in /tmp/demo, profile personal
     level too, with no field of its own, so that `agents/coordinator.md`,
     below, joins the coordinator's own composed prompt. Everything else —
     the workflow, the coordinator's model, its prose — still comes from the
-    library profile, by the merge rule. A comment block at the top
-    says what belongs in this file: the project's own facts, its own rules,
-    and any change to the library's workflow. See
-    [Profile inheritance](profile-reference.md#profile-inheritance).
+    library profile, by the merge rule of
+    [profile inheritance](profile-reference.md#profile-inheritance). A
+    comment block at the top says what belongs in this file: the project's
+    own facts, its own rules, and any change to the library's workflow.
   - `agents/coordinator.md` holds the project's own facts: where the code
     is, from `--workdir`, and where its design notes and decisions live,
     from `--knowledge`. Neither flag was given here, so both are left as a
@@ -194,8 +194,9 @@ that says why, not in a refusal:
 whole decision.
 
 After a restart of the machine or of cmux, run `acs up` instead of
-`acs start`: it brings back the coordinator, the sessions that are
-necessary now and the dashboard, and leaves alone what runs. `--dry-run`
+`acs start`: it brings back the coordinator, the dashboard and the
+sessions that should run now (a session of a task comes back only when
+an agent type owns the task's status), and leaves alone what runs. `--dry-run`
 changes nothing and says what each one would get:
 
 ```

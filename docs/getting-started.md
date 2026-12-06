@@ -36,8 +36,8 @@ not use it for a real project. Make sure `$GOBIN` (or `$GOPATH/bin`, if
 `make check`, `make test`, `make test-unit`, `make test-race`,
 `make test-e2e` and `make test-claude-code` run one at a time on a
 machine, over every clone and worktree. A run that has to wait says how
-many are ahead of it: let it wait, and do not start a second one. `make check-queue` shows who runs and who
-waits.
+many are ahead of it: let it wait, and do not start a second one.
+`make check-queue` shows who runs and who waits.
 
 ## Start a project
 
@@ -85,7 +85,8 @@ history:
   #3 2026-12-06 13:23Z human created **DEMO-1** Write the parser
 ```
 
-`acs show` names the transitions the caller can do from the task's current
+The history starts at `#3` because `acs init` and `acs start` wrote the
+events `#1` and `#2` first. `acs show` names the transitions the caller can do from the task's current
 status. In a terminal with no `ACS_AGENT` set, the caller is the human.
 Inside a harness session, such as a Claude Code window, an empty
 `ACS_AGENT` is refused, since an agent that has not named its type must
