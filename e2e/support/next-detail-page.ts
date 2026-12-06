@@ -46,7 +46,7 @@ export class NextDetailPage {
     return this.page.locator('.d-resize');
   }
 
-  private get head(): Locator {
+  get head(): Locator {
     return this.detail.locator('.d-head');
   }
 
@@ -332,8 +332,12 @@ export class NextDetailPage {
     expect(top.y + top.height).toBeLessThanOrEqual(below.y + 1);
   }
 
+  get noteButton(): Locator {
+    return this.detail.locator('.d-moves [data-act="note"]');
+  }
+
   async pressNote(): Promise<void> {
-    await this.detail.locator('.d-moves [data-act="note"]').click();
+    await this.noteButton.click();
   }
 
   async expectCloseInView(): Promise<void> {

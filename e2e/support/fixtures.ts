@@ -90,14 +90,16 @@ export const test = base.extend<{ world: World; checkQueue: CheckQueue; clones: 
     let url: string | undefined;
     const next = new NextPage(page, () => project.lastSequence());
     const nextDetail = new NextDetailPage(page, () => project.lastSequence(), next);
+    const nextCards = new NextCardsPage(page, nextDetail);
+    const notesHistory = new NotesHistoryPage(nextDetail);
     const world: World = {
       project,
       next,
       nextDetail,
-      nextCards: new NextCardsPage(page, nextDetail),
-      notesHistory: new NotesHistoryPage(nextDetail),
+      nextCards,
+      notesHistory,
       nextMap: new NextMapPage(page, nextDetail, next),
-      nextKeys: new NextKeysPage(page, nextDetail, next),
+      nextKeys: new NextKeysPage(page, nextDetail, next, notesHistory, nextCards),
       dashboardUrl: async () => (url ??= await project.startDashboard()),
       stopDashboard: async () => {
         await world.dashboardUrl();

@@ -3,12 +3,15 @@
 // goes to what replaced it, to what opened its box or menu, or to the selected
 // row. A control needs no code of its own for this.
 
+import { shows } from "./actions.js";
+
 // A box or a menu, which gives the focus back to what opened it.
 const OVERLAYS = ".act-box, .act-menu, .vmenu, .vedit, .emoji-picker, .roles-list";
 
 const ROW = ".row[data-task]";
 
-// What can have the focus. A row and the list can only get it from here.
+// What can have the focus. Only this module gives the focus to a row or to the
+// list.
 const FOCUSABLE = "button, a[href], input, select, textarea, summary, [tabindex]";
 
 // The areas of the list, where no other row takes the place of a lost one.
@@ -17,10 +20,12 @@ const LIST_AREAS = "#list, #listbox, #main";
 // What marks the current one of a set of controls.
 const CURRENT = '[aria-current="true"], [aria-selected="true"]';
 
-// The keys that act, after which a focus on the body goes to the list.
+// The keys that act, after which a focus on the body goes to the selected row or
+// the list.
 const ACTING = /^(Enter| |Escape|[jk\[1-9])$/;
 
-// Whether the last input was a key. The pointer moves no focus here.
+// Whether the last input was a key that can act. The pointer moves no focus
+// here.
 let byKey = false;
 
 // Whether that key was Tab, which can take the focus out of the page.
@@ -28,8 +33,6 @@ let byTab = false;
 
 // What has the focus, or had it before it was lost.
 let held = null;
-
-const shows = (el) => el.checkVisibility({ visibilityProperty: true });
 
 const usable = (el) => el.isConnected && el.matches(`${FOCUSABLE}, ${ROW}, #list`) && !el.matches(":disabled") && shows(el);
 
@@ -72,22 +75,23 @@ function home() {
   return places.map((place) => document.querySelector(place)).find((el) => el && shows(el));
 }
 
-// land gives el the focus. A row and the list have a tabindex only while they
-// have the focus, so that the pointer and Tab do not find them.
-function land(el) {
+// land gives el the focus, with the options of the focus method. A row and the
+// list have a tabindex only while they have the focus, so that the pointer and
+// Tab do not find them.
+function land(el, options) {
   if (!el) return;
   if (!el.matches(FOCUSABLE)) {
     el.tabIndex = -1;
     const left = () =>
       setTimeout(() => {
-        // A window that loses the focus leaves it on its element.
+        // When the window loses the focus, el keeps it: keep the tabindex.
         if (document.activeElement === el) return;
         el.removeAttribute("tabindex");
         el.removeEventListener("focusout", left);
       });
     el.addEventListener("focusout", left);
   }
-  el.focus();
+  el.focus(options);
 }
 
 // leaveFocus takes the focus from el, a control that gives the keys back to the
@@ -100,28 +104,47 @@ export function leaveFocus(el) {
 // restore brings back a focus that a change of the page took.
 function restore() {
   const at = document.activeElement;
-  if (!byKey || !held || (at && at !== document.body && usable(at))) return;
+  // The focus is lost only on the body, or on what is hidden or turned off.
+  const lost = !at || at === document.body || !shows(at) || at.matches(":disabled");
+  if (!byKey || !held || !lost) return;
   if (byTab && usable(held.el)) return;
   const closed = held.overlay && !(held.overlay.isConnected && shows(held.overlay));
   const from = closed ? held.opener : held;
-  land((from && successor(from)) || home());
+  const to = (from && successor(from)) || home();
+  // A control that a redraw only moved takes the focus back with no scroll.
+  land(to, { preventScroll: to === held.el });
 }
 
 // settle follows a key: a focus on the body goes to the selected row or the
-// list, and the focus of a row goes with the selection.
+// list. When a row or the list has the focus and another row is selected, the
+// focus goes to that row.
 function settle(event) {
   if (!ACTING.test(event.key)) return;
   const at = document.activeElement;
-  if (!at || at === document.body) land(home());
+  if (!at || at === document.body) {
+    land(home());
+    return;
+  }
+  const selected = document.querySelector(`${ROW}[data-selected]`);
+  if (at.id === "list" && selected && shows(selected)) land(selected);
   else if (at.matches(ROW) && !at.hasAttribute("data-selected")) land(home());
 }
 
-// installFocus starts to keep the focus. It must be called before the page
-// installs its own key handlers.
+// canAct says whether the key of event can change the page: a modifier alone
+// cannot, and of the chords only those of Enter and of the arrows do.
+function canAct({ key, metaKey, ctrlKey, altKey }) {
+  if (/^(Shift|Control|Alt|Meta)$/.test(key)) return false;
+  return !(metaKey || ctrlKey || altKey) || /^(Enter|ArrowUp|ArrowDown)$/.test(key);
+}
+
+// installFocus starts to keep the focus. Call it before the page installs its
+// own key listeners: its capture listener must see a key before a listener of
+// the page, such as that of the emoji picker, stops it.
 export function installFocus() {
   window.addEventListener(
     "keydown",
     (event) => {
+      if (!canAct(event)) return;
       byKey = true;
       byTab = event.key === "Tab";
     },
