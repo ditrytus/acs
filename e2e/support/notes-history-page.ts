@@ -171,8 +171,8 @@ export class NotesHistoryPage {
     for (const [at, id] of ids.entries()) await expect(this.line(word).locator('a').nth(at)).toHaveAttribute('href', `#task=${id}`);
   }
 
-  // expectSpawnLineWithoutLink checks that no link of the line of the spawn
-  // has the name of the session in it.
+  // expectSpawnLineWithoutLink checks that the line that records a session
+  // spawn shows the session name as plain text, not as a task link.
   async expectSpawnLineWithoutLink(): Promise<void> {
     const line = this.line('spawned');
     await expect(line).toContainText(/-developer/);
