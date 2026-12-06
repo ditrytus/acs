@@ -356,3 +356,85 @@ Feature: the filters of the new dashboard
     And the human presses Escape
     Then the list of hidden roles shows 0 roles
     And no element of the column has the focus
+
+  Scenario: "only" is offered on the value under the pointer and on no other
+    Given tasks "First" in new and "Third" in development
+    And the new dashboard is open
+    Then no value of the Status block offers "only"
+    When the human puts the pointer on "new" in the Status block
+    Then "new" in the Status block offers "only"
+    And "in-development" in the Status block does not offer "only"
+
+  Scenario: "only" chosen while a text hides the other values unticks all of them
+    Given the filter column with the Status block open
+    When the human types "new" in the box of the Status block
+    And the human chooses "only" on "new" in the Status block
+    And the human clears the box of the Status block with its cross
+    Then only "new" is ticked in the Status block
+
+  Scenario: the stage "done" holds the done tasks of the profile
+    Given a task "Finished" in done
+    And a task "Parked" in parked
+    And the new dashboard is open
+    When the human chooses "only" on "done" in the Stage block
+    Then the list shows "Finished" and not "Parked"
+
+  Scenario: the list shows the done tasks until the human unticks "done"
+    Given a task "Open" in new
+    And a task "Finished" in done
+    And the new dashboard is open
+    Then the list shows the rows of "Open" and "Finished"
+    When the human unticks "done" in the Stage block
+    Then the list shows "Open" and not "Finished"
+    When the human chooses "all" in the Stage block
+    Then the list shows the rows of "Open" and "Finished"
+
+  Scenario: type and workflow filter alike
+    Given a task "Bug" of type bug
+    And a task "Ops" of type ops
+    And the new dashboard is open
+    When the human opens the Type block
+    And the human chooses "only" on "bug" in the Type block
+    Then the list shows "Bug" and not "Ops"
+    When the human chooses "all" in the Type block
+    And the human opens the Workflow block
+    And the human chooses "only" on "operations" in the Workflow block
+    Then the list shows "Ops" and not "Bug"
+
+  Scenario: the Needs you block follows the board
+    Given a task "Shape me" in draft
+    And a task "Fresh" in new
+    And the new dashboard is open
+    Then the Needs you block lists "review" with the count 1 and "nothing" with the count 1
+    When the human moves "Shape me" to new
+    Then the Needs you block lists "review" with the count 0 and "nothing" with the count 2
+
+  Scenario: the Needs you block counts the tasks that the other filters keep
+    Given a task "Shape me" in draft
+    And a task "Parked" in parked
+    And the new dashboard is open
+    Then the Needs you block lists "review" with the count 2 and "nothing" with the count 0
+    When the human unticks "parked" in the Status block
+    Then the Needs you block lists "review" with the count 1 and "nothing" with the count 0
+    And the list shows "Shape me" and not "Parked"
+
+  Scenario: properties combine as an AND
+    Given a task "Draft bug" of type bug in draft
+    And a task "Draft feature" of type feature in draft
+    And a task "New bug" of type bug in new
+    And a task "New feature" of type feature in new
+    And the new dashboard is open
+    When the human opens the Type block
+    And the human keeps only the type "bug" and only the status "new"
+    Then the list shows only "New bug"
+
+  Scenario: a block with every value unticked keeps no task
+    Given tasks "First" in new and "Third" in development
+    And the new dashboard is open
+    When the human unticks every value of the Status block
+    Then the list shows 0 rows
+
+  Scenario: the column lists its blocks in a fixed order around the labels
+    Given a task "First" in new with an initiative and the label team
+    When the human opens the new dashboard
+    Then the blocks of the column are "Needs you, Stage, Status, Owner, Sessions, Waits for, Initiative, team, Type, Workflow"

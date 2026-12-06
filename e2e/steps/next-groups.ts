@@ -192,3 +192,19 @@ Given('a task {string} of the workflow delivery and a task {string} of the workf
   await createTaskIn(world, first, 'new', { type: 'feature' });
   await createTaskIn(world, second, 'new', { type: 'ops' });
 });
+
+Then('the list has no header', async ({ world }) => {
+  await world.next.expectNoGroupHeader(null);
+});
+
+Then('the list has no header for {word}', async ({ world }, word: string) => {
+  await world.next.expectNoGroupHeader(statusOf(word));
+});
+
+Then('the header for {word} is titled {string}', async ({ world }, word: string, title: string) => {
+  await world.next.expectGroupTitle(statusOf(word), title);
+});
+
+Then('{string} offers {string}', async ({ world }, control: 'Group by' | 'Order by', choices: string) => {
+  await world.next.expectChoices(control, choices.split(', '));
+});

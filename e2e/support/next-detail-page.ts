@@ -496,4 +496,10 @@ export class NextDetailPage {
     await expect(this.detail.locator('.srow')).toHaveCount(lines.length);
     await expect(this.detail.locator('.srow')).toHaveText(lines);
   }
+
+  // expectFactTasks checks that the fact called name lists the task.
+  async expectFactTasks(name: string, taskId: string): Promise<void> {
+    const fact = this.detail.locator('dl.facts dt').filter({ hasText: new RegExp(`^${name}$`) });
+    await expect(fact.locator('xpath=following-sibling::dd[1]').getByRole('link', { name: taskId })).toBeVisible();
+  }
 }
