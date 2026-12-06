@@ -734,8 +734,9 @@ since the last refusal: a fresh `acs wait` run moves it, even one that returned 
 because events were already pending. A second stop with no progress ends
 the session at once: `acs hook stop` lets it end and records a
 `session.unwatched` event. The same happens when a session has made 10
-refusals in a row with progress between them, and with a harness that
-cannot refuse a stop at all.
+refusals in a row with progress between them (the session armed a wait
+each time, and still ended a turn with none armed), and with a harness
+that cannot refuse a stop at all.
 
 The board's "Needs you" section shows a line for this only while it is
 still true. The agent type's last turn must end with
