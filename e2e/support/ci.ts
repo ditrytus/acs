@@ -166,8 +166,8 @@ export function sectionOf(page: string, heading: string): string {
 
 /** readBinaryCommands returns each command of `acs help` with the long flags of its usage line. */
 export async function readBinaryCommands(): Promise<{ name: string; flags: string[] }[]> {
-  const { stdout } = await promisify(execFile)(acsBinary, ['help'], { cwd: repoRoot });
-  const lines = stdout.split('\n');
+  const { stdout, stderr } = await promisify(execFile)(acsBinary, ['help'], { cwd: repoRoot });
+  const lines = (stdout + stderr).split('\n');
   const found: { name: string; flags: string[] }[] = [];
   for (const line of lines.slice(lines.indexOf('Commands:') + 1)) {
     if (line === '' || !line.startsWith(' ')) break;
@@ -176,6 +176,7 @@ export async function readBinaryCommands(): Promise<{ name: string; flags: strin
     if (usage) found.find((c) => c.name === usage[1])?.flags.push(...(usage[2].match(/--[a-z][a-z-]*/g) ?? []));
     else if (head && !line.startsWith('   ')) found.push({ name: head[1], flags: [] });
   }
+  if (found.length === 0) throw new Error('no command in the output of acs help');
   return found;
 }
 
