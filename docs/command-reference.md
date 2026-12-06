@@ -1178,6 +1178,13 @@ project and no log. `acs check DIR...` validates each project directory
 in turn, and names every one that fails — the check to run across
 several projects before a change to a shared library profile lands.
 
+`acs check` compares the [saved state](durability.md#the-saved-state),
+`BOARD.state`, with a full read of the log. If they differ, it names the task
+and the field, renames the file to `BOARD.state.bad`, records the event
+`project.state-differed`, and exits with a non-zero code for as long as that
+file exists. It also removes the temporary files of a saved state that a crash
+left.
+
 `acs check` parses each prose file as a
 [template](prompt-composition.md#templates) and executes it with no task. It
 prints one line for each file that fails, with the file and the line, and
@@ -1321,7 +1328,8 @@ acs repair
 ```
 
 Removes a partial last line from the log, left behind by a write that
-stopped part way through, for example a crash.
+stopped part way through, for example a crash. It also removes the
+[saved state](durability.md#the-saved-state), `BOARD.state`.
 
 ```
 $ acs repair

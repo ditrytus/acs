@@ -538,7 +538,7 @@ func Init(root string, cfg Config, getenv func(string) string) (*Project, error)
 			return nil, err
 		}
 	}
-	if err := ensureIgnored(root, LogFile, BoardFile); err != nil {
+	if err := ensureIgnored(root, append([]string{LogFile, BoardFile}, savedStateIgnored...)...); err != nil {
 		return nil, err
 	}
 	p, err := Load(root)

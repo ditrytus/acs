@@ -44,6 +44,7 @@ const (
 	TypeSessionPromptAcked      = "session.prompt-acked"
 	TypeSessionCommandRefused   = "session.command-refused"
 	TypeProjectAdopted          = "project.adopted"
+	TypeProjectStateDiffered    = "project.state-differed"
 )
 
 // ProjectCreated is the data of a project.created event. Version is the

@@ -39,6 +39,31 @@ skip it, because a skipped event is a board that is silently wrong.
   actor that made the change (see [Actors](concepts.md#actors)), and the
   harness session ID, when the actor is a human working inside one.
 
+## The saved state
+
+`acs` can keep a cache of the folded log beside it, in the file
+`BOARD.state`. The log stays the only source of truth: no command answers
+from the saved state yet, so a wrong file changes no answer.
+
+- A command that appends to the log writes the file after it releases the
+  lock of the log. It writes to a temporary file, `BOARD.state.tmp-*`, and
+  renames it. It writes only when the file is missing, is of another
+  version of `acs`, or is more than 256 events behind.
+- Git ignores `BOARD.state`, `BOARD.state.bad` and the temporary files.
+  `acs` adds the lines to `.gitignore` when it writes the file.
+- A development build and a build of a changed working tree write no saved
+  state.
+- `acs check` compares the file with a full read of the log. For a
+  difference, it renames the file to `BOARD.state.bad` and records the event
+  `project.state-differed`, which names the version, the event, the task and
+  the field. While `BOARD.state.bad` of this version exists, `acs check`
+  fails and no command writes a saved state.
+- A binary of another version removes `BOARD.state.bad`. You can remove it by
+  hand.
+
+The event `project.state-differed` has no task, so it wakes a wait. It is in
+`BOARD.md` with the recent events.
+
 ## `acs check`, and the log against the profile
 
 `acs check`, with no argument, validates the current project's profile
@@ -118,7 +143,8 @@ on the second.
 
 If a write stops part way through — a crash, most often — `acs` removes
 the partial event automatically the next time anything reads the log.
-`acs repair` does the same by hand, and reports what it removed:
+`acs repair` does the same by hand, and reports what it removed. It also
+removes the [saved state](#the-saved-state):
 
 ```
 $ acs repair
