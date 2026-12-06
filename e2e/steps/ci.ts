@@ -108,13 +108,14 @@ Given('the module file of the repository', async ({ world }) => {
   world.moduleFile = await readModuleFile();
 });
 
-When('the file is read', async ({ world }) => {
+When('the module file is read', async ({ world }) => {
   expect(world.moduleFile).toBeTruthy();
 });
 
 Then('it names a toolchain of go 1.26.5 or later', async ({ world }) => {
-  const version = /^toolchain go(\d+)\.(\d+)\.(\d+)$/m.exec(world.moduleFile!);
-  expect(version, 'the toolchain line of the module file').not.toBeNull();
+  // `go mod tidy` removes a toolchain line that is not above the go line.
+  const version = /^toolchain go(\d+)\.(\d+)\.(\d+)$/m.exec(world.moduleFile!) ?? /^go (\d+)\.(\d+)\.(\d+)$/m.exec(world.moduleFile!);
+  expect(version, 'the Go version of the module file').not.toBeNull();
   const [major, minor, patch] = version!.slice(1).map(Number);
   expect(major * 1_000_000 + minor * 1_000 + patch).toBeGreaterThanOrEqual(1_026_005);
 });

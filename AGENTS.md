@@ -10,7 +10,7 @@ This repository is `acs`, the CLI of the Agent Coordination System. Read `README
 - One heavy target runs at a time on a machine: `check`, `test`, `test-unit`, `test-e2e` and `test-claude-code` wait for their turn in a queue (`scripts/checkqueue`). A command that waits says how many are ahead. Let it wait: do not stop it, do not start a second one, and do not examine the load of the machine first. The wait can be longer than the time limit of your shell tool, so run such a command, and an `acs move` that runs one, in the background. `make check-queue` shows the queue.
 - Run `make hooks` once in each clone. The pre-push hook then runs `make fmt vet lint` on every push, in every worktree of the clone, and refuses the push when one of them fails or `fmt` changes a file. It runs no test, so a push does not wait in the queue. Never push with `--no-verify`.
 - A test sets its own actor with `t.Setenv`; a package's `TestMain` clears the shell's, so no test's outcome depends on the shell it runs in.
-- For a change to locks, the log or checkpoints, also run `go test -race -count=1 ./...`. Run it with the toolchain of `go.mod`: Go 1.26.0 to 1.26.4 make this run fail by chance on macOS.
+- For a change to locks, the log or checkpoints, also run `go test -race -count=1 ./...`. Run it with the toolchain of `go.mod`: Go 1.26.0 to 1.26.4 make this run fail by chance on macOS arm64.
 - Each fix and each feature has a test. If you revert the change, the test must show a failure. Show this: revert the change, run the test, see the failure, then restore the change. Write the result in the PR.
 
 ## End-to-end tests

@@ -33,7 +33,7 @@ Feature: what the end-to-end suite runs
 
   Scenario: the repository names a Go toolchain that passes the race run on macOS
     Given the module file of the repository
-    When the file is read
+    When the module file is read
     Then it names a toolchain of go 1.26.5 or later
 
   Scenario: the guide for agents says which toolchain the race run needs
