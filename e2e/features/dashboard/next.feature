@@ -203,6 +203,7 @@ Feature: the new dashboard page
     When the human opens the detail of "Short"
     Then the detail and its handle run from the top bar to the bottom of the window
     When the human drags the handle of the detail 100 pixels to the left, starting near the bottom of the window
+    Then the detail is 100 pixels wider than before
 
   Scenario: a task without an emoji label shows the same emoji on every load
     Given a task "First" in new

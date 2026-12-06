@@ -283,6 +283,10 @@ When(
   },
 );
 
+Then('the detail is {int} pixels wider than before', async ({ world }, pixels: number) => {
+  await world.nextDetail.expectWiderBy(pixels);
+});
+
 Given('the human scrolls the list and selects a row', async ({ world }) => {
   world.current = idOf(world, `Task ${MANY / 2}`);
   await world.next.scrollList(400);

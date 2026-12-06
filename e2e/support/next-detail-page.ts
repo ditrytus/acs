@@ -469,18 +469,20 @@ export class NextDetailPage {
   }
 
   // dragWiderNearTheBottom drags the edge of the detail by pixels to the left,
-  // from a place near the bottom of the window, and checks that the detail is
-  // that much wider.
+  // from a place near the bottom of the window.
   async dragWiderNearTheBottom(pixels: number): Promise<void> {
-    const before = await this.width();
+    this.widthBefore = await this.width();
     await this.dragEdge((x) => x - pixels, (edge) => edge.y + edge.height - 10);
-    expect(await this.width()).toBe(before + pixels);
   }
 
-  // expectSessionRows checks the lines of the Task tab's sessions, in the order
-  // of the board: each pattern reads one line.
-  // expectEndedSessionRows checks that the Task tab has a line for each of
-  // ended sessions that are over and one for the session that runs.
+  private widthBefore = 0;
+
+  async expectWiderBy(pixels: number): Promise<void> {
+    expect(await this.width()).toBe(this.widthBefore + pixels);
+  }
+
+  // expectEndedSessionRows checks that the Task tab has a line for each of the
+  // ended sessions that are over, and one for the session that runs.
   async expectEndedSessionRows(ended: number): Promise<void> {
     const rows = this.detail.locator('.srow');
     await expect(rows).toHaveCount(ended + 1);
@@ -488,6 +490,8 @@ export class NextDetailPage {
     await expect(rows.filter({ hasNotText: /ended/ })).toHaveCount(1);
   }
 
+  // expectSessionRows checks the lines of the Task tab's sessions, in the order
+  // of the board: each pattern reads one line.
   async expectSessionRows(lines: RegExp[]): Promise<void> {
     await expect(this.detail.locator('.srow')).toHaveCount(lines.length);
     await expect(this.detail.locator('.srow')).toHaveText(lines);
