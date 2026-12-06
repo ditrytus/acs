@@ -739,6 +739,61 @@ export class NextPage extends LivePage {
     await this.page.keyboard.press('[');
   }
 
+  private chosenColumn = 0;
+  private columnBefore = 0;
+
+  private get columnEdge(): Locator {
+    return this.page.locator('.l-resize');
+  }
+
+  private async columnWidth(): Promise<number> {
+    return Math.round((await this.column.boundingBox())!.width);
+  }
+
+  // dragColumnEdge drags the edge of the left column from its place to the place
+  // that to gives for it.
+  private async dragColumnEdge(to: (from: number) => number): Promise<void> {
+    const edge = (await this.columnEdge.boundingBox())!;
+    const [x, y] = [edge.x + edge.width / 2, edge.y + edge.height / 2];
+    await this.page.mouse.move(x, y);
+    await this.page.mouse.down();
+    await this.page.mouse.move(to(x), y, { steps: 4 });
+    await this.page.mouse.up();
+  }
+
+  async dragColumnWider(): Promise<void> {
+    this.columnBefore = await this.columnWidth();
+    this.listWidth = (await this.list.boundingBox())!.width;
+    await this.dragColumnEdge((x) => x + 80);
+    this.chosenColumn = await this.columnWidth();
+    expect(this.chosenColumn).toBe(this.columnBefore + 80);
+  }
+
+  async expectColumnWiderListNarrower(): Promise<void> {
+    expect(await this.columnWidth()).toBeGreaterThan(this.columnBefore);
+    expect((await this.list.boundingBox())!.width).toBeLessThan(this.listWidth!);
+  }
+
+  async dragColumnNarrowest(): Promise<void> {
+    await this.dragColumnEdge(() => 0);
+  }
+
+  async expectColumnLeastWidth(): Promise<void> {
+    expect(await this.columnWidth()).toBe(160);
+  }
+
+  async doubleClickColumnEdge(): Promise<void> {
+    await this.columnEdge.dblclick();
+  }
+
+  async expectColumnChosenWidth(): Promise<void> {
+    await expect.poll(() => this.columnWidth()).toBe(this.chosenColumn);
+  }
+
+  async expectColumnDefaultWidth(): Promise<void> {
+    await expect.poll(() => this.columnWidth()).toBe(224);
+  }
+
   async expectColumnHidden(): Promise<void> {
     await expect(this.column).toBeHidden();
     expect((await this.list.boundingBox())!.width).toBeGreaterThan(this.listWidth!);

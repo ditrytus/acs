@@ -126,6 +126,39 @@ Then('the left column is hidden and the list is wider', async ({ world }) => {
   await world.next.expectColumnHidden();
 });
 
+When('the human drags the edge of the left column to make it wider', async ({ world }) => {
+  await world.next.dragColumnWider();
+});
+
+When('the human drags the edge of the left column as far to the left as it goes', async ({ world }) => {
+  await world.next.dragColumnNarrowest();
+});
+
+When('the human double-clicks the edge of the left column', async ({ world }) => {
+  await world.next.doubleClickColumnEdge();
+});
+
+Then('the left column is wider and the list is narrower', async ({ world }) => {
+  await world.next.expectColumnWiderListNarrower();
+});
+
+Then('the left column has the width the human set', async ({ world }) => {
+  await world.next.expectColumnChosenWidth();
+});
+
+Then('the left column is as wide as its least width', async ({ world }) => {
+  await world.next.expectColumnLeastWidth();
+});
+
+Then('the left column is shown with the width the human set', async ({ world }) => {
+  await world.next.expectColumnShown();
+  await world.next.expectColumnChosenWidth();
+});
+
+Then('the left column has its default width', async ({ world }) => {
+  await world.next.expectColumnDefaultWidth();
+});
+
 Then('the left column is shown', async ({ world }) => {
   await world.next.expectColumnShown();
 });
