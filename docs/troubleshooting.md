@@ -53,8 +53,9 @@ session's name (`--name NAME`). The line they print says what they found:
 - `resumed (no process ran for it)`: none does, so the session is resumed.
 
 The name must match whole: `acs-p-T-1-developer` does not match
-`acs-p-T-10-developer`. Only when acs cannot read the process table does a session with
-no recorded process stay alive, and the line gives the error. Check with
+`acs-p-T-10-developer`. A session with no recorded process stays alive, with no lookup,
+when acs cannot read the process table or the session has no name; the
+line says why. Check with
 `ps -x -o pid=,args= | grep -- '--name NAME'`.
 
 A session resumed by hand does not go through `acs start` or a task's

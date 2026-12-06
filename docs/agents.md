@@ -726,13 +726,14 @@ wait behind the session's stored cursor, the reason is `N events wait for
 you. Run: acs wait --poll 60s. It returns at once with them. Handle them,
 then run it again, and end your turn only when it keeps running.`
 
-Progress is a change of the session's stored cursor since the last
-refusal: a fresh `acs wait` run moves it, even one that returned at once
+Progress is a change of the session's wait cursor (the number of the
+last event it handled, see [`acs wait`](command-reference.md#acs-wait))
+since the last refusal: a fresh `acs wait` run moves it, even one that returned at once
 because events were already pending. A second stop with no progress ends
 the session at once: `acs hook stop` lets it end and records a
-`session.unwatched` event. The same happens when a session has made 10 refusals in a row with
-progress between them, and with a harness that cannot refuse a stop at
-all.
+`session.unwatched` event. The same happens when a session has made 10
+refusals in a row with progress between them, and with a harness that
+cannot refuse a stop at all.
 
 The board's "Needs you" section shows a line for this only while it is
 still true. The agent type's last turn must end with

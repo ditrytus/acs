@@ -63,15 +63,17 @@ A level's own file is optional. `acs prompt` skips it in silence if it is
 not there. Two levels are different. An explicit `prompt:` path is a
 deliberate claim that the file is there, so it must exist. The last level
 that declares the type must have a file too: the one `acs prompt ID`
-always needed, before composition existed. `acs check` does not report a
+always needed. `acs check` does not report a
 missing file of either kind: only `acs prompt`, a spawn or a move fails,
 with a message that names the file.
 
 An agent entry can set `prompt_mode: replace`. It drops everything a
 composed prompt built for that type up to that level, the root's own
-`agents/NAME.md` and the root's base prose for the kind of the type
-included. The sentence that processes are ended only by the id the session
-recorded goes with that base prose. Composition then
+`agents/NAME.md` and the root's base text for the kind of the type
+(`base/task-agent.md` for a task-scope type, `base/project-agent.md` for a
+project-scope type) included. The base text holds the sentence that tells
+the agent to end processes only by the id it recorded; with `replace`, the
+agent does not get that sentence. Composition then
 starts again from that level's own file, in place of appending to what
 came before.
 
