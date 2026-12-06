@@ -77,7 +77,12 @@ func TestWaitKeepsTheLastGoodProfileWhenTheProfileIsBroken(t *testing.T) {
 	var errs strings.Builder
 	w := startWait(t, p, coordinator, WaitOptions{Errors: &errs})
 
-	if err := os.WriteFile(path, []byte("profile: [broken"), 0o644); err != nil {
+	// A rename, so that no turn of the wait reads a half-written file, which
+	// is a second error.
+	if err := os.WriteFile(path+".new", []byte("profile: [broken"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(path+".new", path); err != nil {
 		t.Fatal(err)
 	}
 	w.pass(t)

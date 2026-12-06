@@ -83,8 +83,45 @@ Given('the coordinator waits and polls', async ({ world }) => {
   // A second task, for a different actor to write on.
   await createTaskIn(world, 'Other', 'human-review');
   const after = String(await world.project.lastSequence());
-  void outcomeOf(world.project.startAs('coordinator', '', 'wait', '--after', after, '--poll', `${interval / 1000}s`, '--timeout', '2m'));
-  await expect.poll(() => lastPass(world), { timeout: 20_000 }).toMatch(/, ended /);
+  // The probe of a task whose trigger fires is held, so that the first pass
+  // stays open until a later step.
+  const firing = [...world.tasks.values()].filter((task) => existsSync(file(world, `conflict-${task}`)));
+  for (const task of firing) await writeFile(file(world, `hold-${task}`), '');
+  void outcomeOf(world.project.startAsWithEnv({ ACS_FIXTURE_WAIT_TRACE: file(world, trace) },
+    'coordinator', '', 'wait', '--after', after, '--poll', `${interval / 1000}s`, '--timeout', '2m'));
+  for (const task of firing) await expect.poll(() => probeRuns(world, task), { timeout: 20_000 }).toBe(1);
+  if (firing.length === 0) await expect.poll(() => lastPass(world), { timeout: 20_000 }).toMatch(/, ended /);
+});
+
+// The file to which a wait adds, in each turn, the number of whole reads of
+// the log that its process has made.
+const trace = 'wait-trace';
+
+async function turns(world: World): Promise<number[]> {
+  const lines = await readFile(file(world, trace), 'utf8').catch(() => '');
+  return lines.split('\n').filter(Boolean).map(Number);
+}
+
+Given('a board with a long log and a task {string} in human-review whose trigger does not fire', async ({ world }, title: string) => {
+  await createTaskIn(world, title, 'human-review');
+  await world.project.lengthenLog(world.current, 2000);
+});
+
+When('a pass runs', async ({ world }) => {
+  await expect.poll(() => probeRuns(world, id(world, 'First')), { timeout: interval + 15_000 }).toBe(2);
+  await expect.poll(() => lastPass(world)).toMatch(/, ended /);
+  const seen = (await turns(world)).length;
+  await expect.poll(async () => (await turns(world)).length, { timeout: 15_000 }).toBeGreaterThan(seen);
+});
+
+Then('the pass read no event of the log again', async ({ world }) => {
+  // The one read is the first read of the wait.
+  expect([...new Set(await turns(world))]).toEqual([1]);
+});
+
+When('the human moves {string} just before the pass makes its move', async ({ world }, title: string) => {
+  await world.project.acs('move', id(world, title), 'done');
+  await rm(file(world, `hold-${id(world, title)}`));
 });
 
 When('the trigger of {string} starts to fire', async ({ world }, title: string) => {
@@ -163,10 +200,15 @@ Then('the poll reports no error', async ({ world }) => {
 });
 
 Then('the pass makes no move for {string}', async ({ world }, title: string) => {
-  const outcome = await pollOutcome(world);
-  expect(outcome.code, outcome.stderr).toBe(0);
-  expect(outcome.stderr).toBe('');
-  expect(outcome.stdout).toMatch(/^poll: 1 probe in [0-9.]+s, 0 moves, 0 errors, /m);
+  if (polls.has(world)) {
+    const outcome = await pollOutcome(world);
+    expect(outcome.code, outcome.stderr).toBe(0);
+    expect(outcome.stderr).toBe('');
+    expect(outcome.stdout).toMatch(/^poll: 1 probe in [0-9.]+s, 0 moves, 0 errors, /m);
+  } else {
+    // The pass of a wait, which also probes the second task of the wait.
+    await expect.poll(() => lastPass(world), { timeout: 20_000 }).toMatch(/^poll: 2 probes in [0-9.]+s, 0 moves, 0 errors, /m);
+  }
   expect((await world.project.show(id(world, title))).status).toBe('done');
   expect(await lastPass(world)).toMatch(new RegExp(`^${id(world, title)}: not moved: .*the task changed status after the pass read it$`, 'm'));
 });
