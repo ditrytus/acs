@@ -60,6 +60,9 @@ export interface World {
   manualSection?: string;
   // manual is the text of each page of the manual, by file name.
   manual?: Record<string, string>;
+  // binaryCommands are the commands of the binary with the flags of their usage lines, and manualPages the pages of the manual.
+  binaryCommands?: { name: string; flags: string[] }[];
+  manualPages?: string;
   // lint holds the worktrees of the lint scenario, and what each run of the
   // lint ended with.
   lint?: { root: string; worktrees: string[]; results: CliOutcome[] };

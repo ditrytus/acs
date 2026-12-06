@@ -1,7 +1,9 @@
-import { readFile } from 'node:fs/promises';
+import { execFile } from 'node:child_process';
+import { readdir, readFile } from 'node:fs/promises';
+import { promisify } from 'node:util';
 import { join } from 'node:path';
 import { parse } from 'yaml';
-import { repoRoot } from './paths.ts';
+import { acsBinary, repoRoot } from './paths.ts';
 
 /** Step is the part of a workflow step that the scenarios read. */
 export interface Step {
@@ -160,4 +162,27 @@ export function sectionOf(page: string, heading: string): string {
   const found = parts.find((part) => part.startsWith(heading + '\n'));
   if (!found) throw new Error(`no section ${heading}`);
   return found;
+}
+
+/** readBinaryCommands returns each command of `acs help` with the long flags of its usage line. */
+export async function readBinaryCommands(): Promise<{ name: string; flags: string[] }[]> {
+  const { stdout } = await promisify(execFile)(acsBinary, ['help'], { cwd: repoRoot });
+  const lines = stdout.split('\n');
+  const found: { name: string; flags: string[] }[] = [];
+  for (const line of lines.slice(lines.indexOf('Commands:') + 1)) {
+    if (line === '' || !line.startsWith(' ')) break;
+    const usage = line.match(/^ {15}acs (\S+)(.*)$/);
+    const head = line.match(/^ {2}(\S+) /);
+    if (usage) found.find((c) => c.name === usage[1])?.flags.push(...(usage[2].match(/--[a-z][a-z-]*/g) ?? []));
+    else if (head && !line.startsWith('   ')) found.push({ name: head[1], flags: [] });
+  }
+  return found;
+}
+
+/** readManualWithoutChangelog returns the text of every Markdown page under docs/ except the changelog. */
+export async function readManualWithoutChangelog(): Promise<string> {
+  const docs = join(repoRoot, 'docs');
+  const names = (await readdir(docs, { recursive: true })).filter((n) => n.endsWith('.md'));
+  const kept = names.filter((n) => n !== 'CHANGELOG.md' && !n.startsWith('changelog/'));
+  return (await Promise.all(kept.map((n) => readFile(join(docs, n), 'utf8')))).join('\n');
 }
