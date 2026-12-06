@@ -153,3 +153,20 @@ Feature: acs check reads what a profile names
     When the PR is merged and the coordinator polls
     Then the check saw the actor of the system
     And the check saw the agent "coordinator"
+
+  Scenario: the check finds a saved state that disagrees with the log
+    Given a board with a saved state
+    And one field of the task "First" is changed in the saved state
+    When the human runs acs check
+    Then it refuses
+    And the output names "First" and the field
+    And the saved state is put aside as switched off
+    And the history of the project says that the saved state differed
+    When an agent writes the note "after" on "First"
+    Then the project folder holds no saved state
+
+  Scenario: a board works the same with its saved state removed
+    Given a board with a saved state
+    When the saved state is removed
+    And the human lists the tasks and shows one of them
+    Then the list and the task are what they were with the saved state

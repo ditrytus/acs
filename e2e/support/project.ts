@@ -165,6 +165,9 @@ export class Project {
   // suitePath is the PATH of the suite, from which the PATH of each process of
   // the project is derived.
   suitePath = process.env.PATH ?? '';
+  // savedState lets the development build write a saved state, BOARD.state,
+  // in each command of the project that follows.
+  savedState = false;
   private processes: ChildProcess[] = [];
   private output = '';
   private cmux?: { bin: string; state: string; log: string };
@@ -199,6 +202,7 @@ export class Project {
     for (const name of Object.keys(env)) if (name.startsWith('OTEL_')) delete env[name];
     for (const [name, value] of Object.entries(this.otelEnv)) if (value !== undefined) env[name] = value;
     env.PATH = fixturePath(this.suitePath);
+    if (this.savedState) env.ACS_FIXTURE_SAVED_STATE = '1';
     if (this.nodeRecorder) env.NODE_OPTIONS = `--require=${this.nodeRecorder.script}`;
     if (this.cmux) {
       env.ACS_BACKEND = 'cmux';
