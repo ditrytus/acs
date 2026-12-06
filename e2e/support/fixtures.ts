@@ -67,6 +67,8 @@ export interface World {
   workflow?: Workflow;
   makefile?: string;
   checkTargets?: string[];
+  // moduleFile is the text of the repository's module file.
+  moduleFile?: string;
   // agentGuide is the text of the repository's guide for agents.
   agentGuide?: string;
   // lint holds the worktrees of the lint scenario, and what each run of the

@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { readAgentGuide, readMakefile, readsSecret, readWorkflow, requiredTargets, targetsOf, type Step, type Workflow } from '../support/ci.ts';
+import { readAgentGuide, readMakefile, readModuleFile, readsSecret, readWorkflow, requiredTargets, targetsOf, type Step, type Workflow } from '../support/ci.ts';
 import { Given, When, Then } from '../support/fixtures.ts';
 
 const unitStep = 'make test-unit';
@@ -102,6 +102,32 @@ Then('no job runs on macOS', async ({ world }) => {
 Given('the guide for agents of the repository and its workflow file', async ({ world }) => {
   world.agentGuide = await readAgentGuide();
   world.workflow = await readWorkflow();
+});
+
+Given('the module file of the repository', async ({ world }) => {
+  world.moduleFile = await readModuleFile();
+});
+
+When('the module file is read', async ({ world }) => {
+  expect(world.moduleFile).toBeTruthy();
+});
+
+Then('it names a toolchain of go 1.26.5 or later', async ({ world }) => {
+  // `go mod tidy` removes a toolchain line that is not above the go line.
+  const version = /^toolchain go(\d+)\.(\d+)\.(\d+)$/m.exec(world.moduleFile!) ?? /^go (\d+)\.(\d+)\.(\d+)$/m.exec(world.moduleFile!);
+  expect(version, 'the Go version of the module file').not.toBeNull();
+  const [major, minor, patch] = version!.slice(1).map(Number);
+  expect(major * 1_000_000 + minor * 1_000 + patch).toBeGreaterThanOrEqual(1_026_005);
+});
+
+Given('the guide for agents of the repository', async ({ world }) => {
+  world.agentGuide = await readAgentGuide();
+});
+
+Then('the rule on the race run names the toolchain of the module file', async ({ world }) => {
+  const rules = world.agentGuide!.split('\n').filter((line) => line.includes('go test -race'));
+  expect(rules).toHaveLength(1);
+  expect(rules[0]).toContain('the toolchain of `go.mod`');
 });
 
 When('the guide is read', async ({ world }) => {
