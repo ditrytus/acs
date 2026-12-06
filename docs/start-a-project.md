@@ -5,6 +5,9 @@ This chapter takes an empty folder to a running coordinator: `git init`,
 place that describes these steps. The folder is `/tmp/demo`, and `~/src/acs`
 is your clone of this repository. Use a release build (`make install`); a
 development build refuses a project whose `acs.yaml` has no `fixture: true`.
+Run the commands in a plain terminal, not in the shell of an agent session:
+there, `acs init` refuses until `ACS_AGENT=human` is set (see
+[Getting started](getting-started.md#environment-variables)).
 Your ids, dates, hashes and paths differ from the ones shown. See
 [Getting started](getting-started.md) for the install step and for a task
 from its creation to its end.
@@ -117,12 +120,11 @@ The code is in ~/src/demo.
 Design notes and decisions are in ~/wiki/demo.
 ```
 
-`acs check` now prints its summary line and no warning, and
-`acs prompt --role coordinator`
-composes the coordinator's full prompt: the rules that hold in every project, the library profile's
-prose for this workflow, then the project's own facts, then a generated entry for every
-status of every workflow. See
-[Prompt composition](prompt-composition.md).
+`acs check` now prints its summary line and no warning, and `acs prompt
+--role coordinator` composes the coordinator's full prompt: the rules that
+hold in every project, the library profile's prose for this workflow, then
+the project's own facts, then a generated entry for every status of every
+workflow. See [Prompt composition](prompt-composition.md).
 
 ```
 $ acs prompt --role coordinator | head -3
@@ -142,17 +144,17 @@ It is for a human only, in a real terminal: it refuses when the calling
 shell belongs to an agent. With no override, it opens a real `cmux`
 workspace or terminal window and hands it a real coding-agent session.
 (`cmux` is the terminal multiplexer that ACS opens sessions in.)
-`ACS_BACKEND=none` proves the command without opening one, the way
-[`acs spawn`](command-reference.md#acs-spawn) already does; this
-walkthrough uses it, so it never opens a window of its own:
+`ACS_BACKEND=none` proves the command without opening one, the way [`acs
+spawn`](command-reference.md#acs-spawn) already does; this walkthrough
+uses it, so it never opens a window of its own:
 
 ```
 $ ACS_BACKEND=none acs start coordinator
 acs-demo-coordinator: not started (ACS_BACKEND=none) none:1 on none (harness claude-code)
 ```
 
-The session's name is `acs-demo-coordinator`. `none:1` is its place: the
-workspace and the surface of the backend, here none and 1.
+The session's name is `acs-demo-coordinator`. `none:1` is where the backend put the
+session: its workspace and its tab, here `none` and `1`.
 
 ### A second start
 
@@ -167,12 +169,11 @@ acs start: coordinator already has a live session (none:1); pass --force-new to 
 
 `acs start` reads the log to decide whether the session is alive:
 
-- A session is alive while its harness process runs, or while its hook
-  session has not ended. The harness is the coding-agent program, and its
-  hooks send the `session.started` event.
-- A session that was spawned but has sent no `session.started` yet counts
-  as alive for ten minutes (`sessionLiveTimeout` in `internal/board/spawn.go`).
-- A window that the backend finds by title does not decide anything.
+- A session is alive while its harness process runs and the harness has
+  not reported that the session ended. The harness is the coding-agent
+  program, and its hooks send the `session.started` event. - A session
+  that was spawned but has sent no `session.started` yet counts as alive
+  for ten minutes.
 
 `ACS_BACKEND=none` starts no harness process, so no `session.started`
 comes, and the refusal above is what you see for ten minutes.
@@ -187,8 +188,7 @@ that says why, not in a refusal:
 
 - The log holds no harness session ID to resume.
 - The harness cannot resume the recorded ID, or the resumed session sends
-  no `session.started` within 30 seconds (`ResumeConfirmTimeout` in
-  `internal/board/session_decision.go`).
+  no `session.started` within 30 seconds.
 
 [Starting the coordinator](agents.md#starting-the-coordinator) lists the
 whole decision.
