@@ -119,7 +119,7 @@ The row of a task and the head of its detail show a small spinner until the answ
 
 ### The keyboard focus
 
-An action by keyboard keeps the keyboard focus on a control. When the control that had the focus leaves the page, hides or turns off, the focus goes to what replaced it. A box or a menu that closes gives the focus back to what opened it. With no such control, the focus goes to the selected row, or to the list when no row is selected. `j` and `k` move the focus of a row with the selection. `Escape` in the filters, and a choice in `Group by` or `Order by`, give the focus to the selected row or the list. The pointer does not move the focus in this way.
+An action by keyboard keeps the keyboard focus on a control. When the control that had the focus leaves the page, hides or turns off, the focus goes to what replaced it. A box or a menu that closes gives the focus back to what opened it. When no control takes its place, the focus goes to the selected row. When no row is selected, it goes to the list. When the selected row does not show, because an open detail covers the list, it goes to the open tab of the detail. When a row has the focus and `j` or `k` selects another row, the focus goes to that row. `Escape` in the filters, and a choice in `Group by` or `Order by`, give the focus to the selected row or the list. The pointer does not move the focus in this way.
 
 ### The detail of a task
 
