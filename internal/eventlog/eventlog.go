@@ -50,11 +50,14 @@ type Event struct {
 	// Workflow is an extension attribute. A task event carries it when the
 	// profile renamed the workflow of the task after the log recorded it:
 	// it holds the current name.
-	Workflow string          `json:"workflow,omitempty"`
-	Data     json.RawMessage `json:"data,omitempty"`
+	Workflow string `json:"workflow,omitempty"`
+	// Data is the data as JSON. Do not change it in an event from a read or a
+	// write of a log: [Event.DecodeData] can return the value of the old data.
+	Data json.RawMessage `json:"data,omitempty"`
 
-	// kept points to the value of Data in its registered type, or is nil. Data
-	// does not change after the parse.
+	// kept points to the value of Data in its registered type, or is nil. Do
+	// not change Data of an event that has a kept value: [Event.DecodeData]
+	// returns the kept value.
 	kept any
 }
 

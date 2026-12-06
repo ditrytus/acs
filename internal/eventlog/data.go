@@ -76,8 +76,8 @@ func parseTyped(line []byte) (e Event, ok bool) {
 		return Event{}, false
 	}
 	// The comma becomes the end of the first document for this parse only. A
-	// data member in that document, which only an escaped key or another case
-	// can write, loses to the one after it, as in a parse of the whole line.
+	// data member in that document loses to the one after it, as in a parse of
+	// the whole line.
 	line[i] = '}'
 	err := json.Unmarshal(line[:i+1], &e)
 	line[i] = ','
