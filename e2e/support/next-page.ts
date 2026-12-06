@@ -2659,10 +2659,12 @@ export class NextPage extends LivePage {
     await expect(only).toHaveCSS('pointer-events', offered ? 'auto' : 'none');
   }
 
+  // pointAtValue puts the pointer on a value of a block.
   async pointAtValue(block: string, value: string): Promise<void> {
     await this.value(block, value).hover();
   }
 
+  // untickEvery unticks each value that the block lists.
   async untickEvery(block: string): Promise<void> {
     for (const value of await this.valuesOf(block)) await this.untick(block, value);
   }
@@ -2674,14 +2676,17 @@ export class NextPage extends LivePage {
       .toEqual(names);
   }
 
+  // expectNoGroupHeader checks that the list has no header for value, or no header at all when value is null.
   async expectNoGroupHeader(value: string | null): Promise<void> {
     await expect(value === null ? this.list.locator('[data-group]') : this.groupHeader(value)).toHaveCount(0);
   }
 
+  // expectChoices checks the choices of the control, in order.
   async expectChoices(name: 'Group by' | 'Order by', choices: string[]): Promise<void> {
     await expect(this.control(name).locator('option')).toHaveText(choices);
   }
 
+  // expectRowPill checks that the pill of a row has the class category.
   async expectRowPill(taskId: string, category: string): Promise<void> {
     await expect(this.row(taskId).locator('.pill')).toHaveClass(new RegExp(`(^|\\s)${category}(\\s|$)`));
   }
