@@ -39,6 +39,37 @@ Then('every test target is run by a job', async ({ world }) => {
   expect(notRun(world.checkTargets!, requiredTargets(world.workflow!)), 'targets of make check that no required job runs').toEqual([]);
 });
 
+When('the workflow is read', async ({ world }) => {
+  expect(Object.keys(world.workflow!.jobs).length).toBeGreaterThan(0);
+});
+
+// raceTarget is the target of the Makefile whose recipe tests with the race detector.
+function raceTarget(makefile: string): string | undefined {
+  let target: string | undefined;
+  for (const line of makefile.split('\n')) {
+    const rule = /^([A-Za-z][\w-]*)\s*:(?![:=])/.exec(line);
+    if (rule) target = rule[1];
+    else if (line.startsWith('\t') && /go test\b.*-race\b/.test(line)) return target;
+  }
+  return undefined;
+}
+
+const raceJobs = (workflow: Workflow, target: string) =>
+  Object.entries(workflow.jobs).filter(([, job]) => (job.steps ?? []).some((step) => new RegExp(`^make\\s+${target}\\s*$`).test(step.run ?? '')));
+
+Then('a job runs the target of the Makefile that tests with the race detector', async ({ world }) => {
+  const target = raceTarget(world.makefile!);
+  expect(target, 'a Makefile target that runs go test with -race').toBeDefined();
+  expect(raceJobs(world.workflow!, target!).map(([name]) => name)).toEqual(['race']);
+});
+
+Then('the job with the race detector has the same condition as the other jobs', async ({ world }) => {
+  const { race, fast, e2e } = world.workflow!.jobs;
+  expect(race, 'a job named race').toBeDefined();
+  expect(race.if).toBe(fast.if);
+  expect(race.if).toBe(e2e.if);
+});
+
 Then('the unit tests count as not run', async ({ world }) => {
   expect(notRun(world.checkTargets!, requiredTargets(world.workflow!))).toContain('test-unit');
 });

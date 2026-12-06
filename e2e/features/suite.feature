@@ -46,6 +46,16 @@ Feature: what the end-to-end suite runs
     When the test targets of the full check are compared with the jobs of the workflow
     Then every test target is run by a job
 
+  Scenario: the workflow runs the unit tests with the race detector
+    Given the workflow file of the repository and its Makefile
+    When the workflow is read
+    Then a job runs the target of the Makefile that tests with the race detector
+
+  Scenario: the race job runs only while the repository is public
+    Given the workflow file of the repository
+    When the workflow is read
+    Then the job with the race detector has the same condition as the other jobs
+
   Scenario: the workflow asks for no secret
     Given the workflow file of the repository
     When its jobs are read
