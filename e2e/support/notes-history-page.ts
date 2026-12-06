@@ -155,4 +155,31 @@ export class NotesHistoryPage {
     await expect(this.body.locator('.hrow').first()).toBeVisible();
     await expect(this.body.locator('.hrow').filter({ hasText: 'started a session' })).toHaveCount(shown ? 1 : 0);
   }
+
+  private line(word: string): Locator {
+    return this.body.locator('.hrow .hs').filter({ hasText: word });
+  }
+
+  async expectHistoryLine(actor: string, word: string): Promise<void> {
+    await expect(this.body.locator('.hrow').filter({ hasText: word }).locator('.ha', { hasText: actor })).toHaveCount(1);
+  }
+
+  // expectLineLinks checks that the line with word links the tasks of ids, and
+  // nothing else.
+  async expectLineLinks(word: string, ids: string[]): Promise<void> {
+    await expect(this.line(word).locator('a')).toHaveCount(ids.length);
+    for (const [at, id] of ids.entries()) await expect(this.line(word).locator('a').nth(at)).toHaveAttribute('href', `#task=${id}`);
+  }
+
+  // expectSpawnLineWithoutLink checks that no link of the line of the spawn
+  // has the name of the session in it.
+  async expectSpawnLineWithoutLink(): Promise<void> {
+    const line = this.line('spawned');
+    await expect(line).toContainText(/-developer/);
+    await expect(line.locator('a', { hasText: 'developer' })).toHaveCount(0);
+  }
+
+  async expectLineWith(text: string): Promise<void> {
+    await expect(this.line(text)).toHaveCount(1);
+  }
 }

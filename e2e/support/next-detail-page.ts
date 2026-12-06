@@ -502,4 +502,42 @@ export class NextDetailPage {
     const fact = this.detail.locator('dl.facts dt').filter({ hasText: new RegExp(`^${name}$`) });
     await expect(fact.locator('xpath=following-sibling::dd[1]').getByRole('link', { name: taskId })).toBeVisible();
   }
+
+  // expectHeadOrder checks that the head shows the emoji before the id, and the
+  // title under both.
+  async expectHeadOrder(emoji: string, id: string, title: string): Promise<void> {
+    await expect(this.head.locator('.emo')).toHaveText(emoji);
+    await this.expectTask(id);
+    const [emo, task, name] = await Promise.all(['.emo', '.task-id', 'h2'].map(async (selector) => (await this.head.locator(selector).boundingBox())!));
+    expect(emo.x).toBeLessThan(task.x);
+    expect(name.y).toBeGreaterThan(emo.y + emo.height - 1);
+    await this.expectTitle(title);
+  }
+
+  async expectHumanBeforeAgents(text: string): Promise<void> {
+    await this.expectHumanText(text);
+    const [human, agents] = await Promise.all(['.d-human', '.d-agents'].map(async (selector) => (await this.detail.locator(selector).boundingBox())!));
+    expect(human.y).toBeLessThan(agents.y);
+  }
+
+  // expectBodyMarkup checks the text for agents, which is open: its heading, the
+  // items of its list, its inline code, its bold text and its block of code.
+  async expectBodyMarkup(shown: { heading: string; items: string[]; code: string; bold: string; block: string }): Promise<void> {
+    const body = this.detail.locator('.d-rest');
+    await expect(body.getByRole('heading', { name: shown.heading })).toBeVisible();
+    await expect(body.locator('li')).toHaveText(shown.items);
+    await expect(body.locator(':not(pre) > code')).toHaveText(shown.code);
+    await expect(body.locator('strong')).toHaveText(shown.bold);
+    await expect(body.locator('pre code')).toContainText(shown.block);
+  }
+
+  async expectHumanLink(url: string, name: string): Promise<void> {
+    const link = this.detail.locator('.d-human').getByRole('link', { name, exact: true });
+    await expect(link).toHaveAttribute('href', url);
+    await expect(link).toHaveAttribute('target', '_blank');
+  }
+
+  async expectMoves(moves: string[]): Promise<void> {
+    await expect(this.detail.locator('.d-moves [data-move]')).toHaveText(moves.map((move) => `→ ${move}`));
+  }
 }
