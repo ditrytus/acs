@@ -34,7 +34,7 @@ Then('the page has had no error', async ({ world }) => {
 });
 
 Then('the page reported no error of a name that is not defined', async ({ world }) => {
-  await world.next.expectNoUndefinedName();
+  await world.next.expectNoError();
 });
 
 Then("the page's manifest has a name, a start address, a window of its own and icons", async ({ world }) => {

@@ -9,7 +9,7 @@ import (
 )
 
 // TestNextModulesHaveNoFreeCalls checks that no module of the new page calls
-// a name it neither imports nor declares. Such a call stops the page at
+// a name it neither imports nor declares. Such a call fails at
 // load or at the first render that reaches it. The check tokenizes each
 // module with a small JS lexer ([tokenizeJS]), collects the names the
 // module imports or declares, and flags a call-position identifier that is
@@ -43,23 +43,40 @@ func TestNextModulesHaveNoFreeCalls(t *testing.T) {
 	}
 }
 
-// TestFreeCallsRefusesAnUndeclaredName shows that the check works: a module
-// that calls a name it never imported is refused, and one that imports or
-// declares every name it calls is not.
-func TestFreeCallsRefusesAnUndeclaredName(t *testing.T) {
-	bad := "import { a } from './a.js';\nexport function draw(x) {\n  return a(x) + sessionIsLive(x);\n}\n"
-	if got := freeCalls(bad); len(got) != 1 || got[0] != "sessionIsLive" {
-		t.Errorf("freeCalls(bad) = %v, want [sessionIsLive]", got)
+// TestFreeCalls runs freeCalls on small modules: each row is a call it must
+// refuse or a style of the page it must accept.
+func TestFreeCalls(t *testing.T) {
+	tests := []struct {
+		name string
+		src  string
+		want []string
+	}{
+		{"plain", "import { a } from './a.js';\nexport function draw(x) { return a(x) + sessionIsLive(x); }\n", []string{"sessionIsLive"}},
+		{"every name declared", "import { a } from './a.js';\nconst b = (x) => x;\nexport function draw(x) { return a(b(x)) + Math.max(1, 2); }\n", nil},
+		{"call in a template next to an object part", "import { html } from './h.js';\nconst v = html`<a ${x, missingFmt(x)}${{ color: x }} />`;\n", []string{"missingFmt"}},
+		{"bare call of a method name", "const o = { refresh() { return 1; } };\nrefresh();\n", []string{"refresh"}},
+		{"method parameter", "const o = { show(above) { return above(1); } };\n", nil},
+		{"call in a catch block", "try { await g(); } catch (err) { reportMissing(err); }\n", []string{"g", "reportMissing"}},
+		{"call in a .catch callback", "const p = Promise.resolve();\np.catch((err) => sayMissing(err.message));\n", []string{"sayMissing"}},
+		{"catch parameter", "try { x.y(); } catch (err) { err.report(); }\n", nil},
+		{"call in a class body", "class A { m() { return missing(1); } }\n", []string{"missing"}},
+		{"spread call", "const f = (x) => x;\nf([...missing(1)]);\nf(...missing(2));\n", []string{"missing"}},
+		{"comma declaration", "const a = 1, b = () => 0;\nb();\n", nil},
+		{"call after a comment before a method", "const o = {\n  // note\n  show(a) { return a(1); },\n};\n", nil},
 	}
-	good := "import { a } from './a.js';\nconst b = (x) => x;\nexport function draw(x) {\n  return a(b(x)) + Math.max(1, 2);\n}\n"
-	if got := freeCalls(good); len(got) != 0 {
-		t.Errorf("freeCalls(good) = %v, want none", got)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := freeCalls(tt.src)
+			sort.Strings(got)
+			if strings.Join(got, ",") != strings.Join(tt.want, ",") {
+				t.Errorf("freeCalls = %v, want %v", got, tt.want)
+			}
+		})
 	}
 }
 
-// jsGlobals lists the browser and JS builtins the modules of the page call
-// without importing: any name here is assumed to come from the runtime,
-// not from a missing import.
+// jsGlobals lists the globals of the browser and of the language that a
+// module can call with no import. The test treats them as declared.
 var jsGlobals = map[string]bool{
 	"document": true, "window": true, "console": true, "fetch": true,
 	"URL": true, "URLSearchParams": true, "Math": true, "JSON": true,
@@ -73,16 +90,18 @@ var jsGlobals = map[string]bool{
 	"ResizeObserver": true, "CustomEvent": true, "Event": true, "history": true,
 	"location": true, "navigator": true, "localStorage": true, "sessionStorage": true,
 	"Notification": true, "AbortController": true, "EventSource": true, "Node": true,
-	"Element": true, "getSelection": true, "addEventListener": true, "getComputedStyle": true, "HTMLElement": true, "SVGElement": true, "DOMParser": true,
+	"Element": true, "getSelection": true, "addEventListener": true,
+	"getComputedStyle": true, "HTMLElement": true, "SVGElement": true,
+	"DOMParser":      true,
 	"XMLHttpRequest": true, "alert": true, "confirm": true, "prompt": true,
 	"queueMicrotask": true, "globalThis": true, "self": true, "Infinity": true,
 	"NaN": true, "Intl": true, "Reflect": true, "Proxy": true, "Function": true,
 	"BigInt": true,
 }
 
-// jsKeywords are identifiers that can precede "(" syntactically without
-// being a call: control-flow and declaration keywords, plus reserved
-// words that are never a name to import or declare.
+// jsKeywords are identifiers that can come before "(" without the code
+// calling them: control-flow and declaration keywords, literals, and the
+// modifiers of a method.
 var jsKeywords = map[string]bool{
 	"if": true, "for": true, "while": true, "switch": true, "catch": true,
 	"function": true, "return": true, "typeof": true, "new": true, "in": true,
@@ -96,12 +115,21 @@ var jsKeywords = map[string]bool{
 }
 
 // keywordsBeforeRegex are the tokens after which a leading "/" starts a
-// regular expression literal rather than division, in a module this small.
+// regular expression literal rather than division.
 var keywordsBeforeRegex = map[string]bool{
 	"return": true, "typeof": true, "instanceof": true, "in": true, "of": true,
 	"new": true, "delete": true, "void": true, "throw": true, "case": true,
 	"do": true, "else": true, "yield": true, "await": true,
 }
+
+// partStart and partEnd are the tokens around the tokens of a ${...} part of
+// a template. They keep two parts in a row apart, so that a call in one
+// part is not read as the head of a method that the next part begins, and
+// they count as brackets, so that a "," inside a part ends no declaration.
+const (
+	partStart = "${"
+	partEnd   = "${}"
+)
 
 type jsTokKind int
 
@@ -135,9 +163,8 @@ func isDigit(b byte) bool {
 // tokenizeJS turns JS source into a token stream good enough to tell a
 // call-position identifier from a member access, a keyword or a literal.
 // It handles strings, block/line comments, template literals (recursing
-// into each ${...} for the real tokens inside it) and the two regex
-// literals this package's static modules actually use, but it is not a
-// JS parser: scope is not tracked, so declarations are gathered per file,
+// into each ${...} for the real tokens inside it) and regex literals, but
+// it is not a JS parser: scope is not tracked, so declarations are gathered per file,
 // not per block.
 func tokenizeJS(src string) []jsTok {
 	var toks []jsTok
@@ -223,7 +250,9 @@ func tokenizeJS(src string) []jsTok {
 						k++
 					}
 					inner := tokenizeJS(src[start:k])
+					toks = append(toks, jsTok{kind: tokPunct, text: partStart})
 					toks = append(toks, inner...)
+					toks = append(toks, jsTok{kind: tokPunct, text: partEnd})
 					if len(inner) > 0 {
 						last, haveLast = inner[len(inner)-1], true
 					}
@@ -299,18 +328,23 @@ func tokenizeJS(src string) []jsTok {
 			i += 2
 			continue
 		}
+		if c == '.' && strings.HasPrefix(src[i:], "...") {
+			push(tokPunct, "...")
+			i += 3
+			continue
+		}
 		push(tokPunct, string(c))
 		i++
 	}
 	return toks
 }
 
-// declKeywords introduce a name binding for this heuristic: "function"
-// takes its name (and its parameters, handled separately); the rest take
-// every identifier up to the first "=" or terminator at bracket depth 0,
-// which also covers destructuring.
+// declKeywords introduce a list of names that this heuristic collects:
+// every identifier up to the first "=" at bracket depth 0, then, after
+// each "," at depth 0, the next list, up to ";". This also covers
+// destructuring. "function", "catch" and "class" are handled apart.
 var declKeywords = map[string]bool{
-	"function": true, "const": true, "let": true, "var": true, "catch": true, "class": true,
+	"const": true, "let": true, "var": true,
 }
 
 // declaredNames returns every name that tokens import, declare, or bind as
@@ -371,26 +405,47 @@ func declaredNames(toks []jsTok) map[string]bool {
 				}
 			}
 
-		case declKeywords[t.text] && t.text != "function":
+		case t.text == "catch" && !afterDot(toks, idx):
+			// catch (NAME) or catch ({ A, B })
+			if idx+1 < len(toks) && toks[idx+1].kind == tokPunct && toks[idx+1].text == "(" {
+				for _, name := range parenNames(toks, idx+1) {
+					declared[name] = true
+				}
+			}
+
+		case t.text == "class" && !afterDot(toks, idx):
+			if idx+1 < len(toks) && toks[idx+1].kind == tokIdent && toks[idx+1].text != "extends" {
+				declared[toks[idx+1].text] = true
+			}
+
+		case declKeywords[t.text] && !afterDot(toks, idx):
 			depth := 0
+			inInit := false
 			j := idx + 1
 		decl:
 			for j < len(toks) {
 				tk := toks[j]
+				if inInit && tk.kind == tokIdent && (declKeywords[tk.text] || tk.text == "function" || tk.text == "return") {
+					break decl
+				}
 				if tk.kind == tokPunct {
 					switch {
-					case tk.text == "{" || tk.text == "[" || tk.text == "(":
+					case tk.text == "{" || tk.text == "[" || tk.text == "(" || tk.text == partStart:
 						depth++
-					case tk.text == "}" || tk.text == "]" || tk.text == ")":
+					case tk.text == "}" || tk.text == "]" || tk.text == ")" || tk.text == partEnd:
 						if depth == 0 {
 							break decl
 						}
 						depth--
-					case (tk.text == "=" || tk.text == ";") && depth == 0:
+					case tk.text == ";" && depth == 0:
 						break decl
+					case tk.text == "=" && depth == 0:
+						inInit = true
+					case tk.text == "," && depth == 0:
+						inInit = false
 					}
 				}
-				if tk.kind == tokIdent && !skip[tk.text] {
+				if !inInit && tk.kind == tokIdent && !skip[tk.text] {
 					declared[tk.text] = true
 				}
 				j++
@@ -398,37 +453,10 @@ func declaredNames(toks []jsTok) map[string]bool {
 		}
 	}
 
-	// Method shorthand: NAME "(" params ")" "{" declares NAME and its
-	// parameters. A call is never followed by "{", so this cannot hide one.
-	for idx, t := range toks {
-		if t.kind != tokIdent || jsKeywords[t.text] || idx+1 >= len(toks) {
-			continue
-		}
-		if !(toks[idx+1].kind == tokPunct && toks[idx+1].text == "(") {
-			continue
-		}
-		depth := 0
-		k := idx + 1
-		var params []string
-		for ; k < len(toks); k++ {
-			tk := toks[k]
-			if tk.kind == tokPunct && tk.text == "(" {
-				depth++
-			} else if tk.kind == tokPunct && tk.text == ")" {
-				depth--
-				if depth == 0 {
-					break
-				}
-			} else if tk.kind == tokIdent {
-				params = append(params, tk.text)
-			}
-		}
-		if k+1 < len(toks) && toks[k+1].kind == tokPunct && toks[k+1].text == "{" {
-			declared[t.text] = true
-			for _, p := range params {
-				declared[p] = true
-			}
-		}
+	// The parameters of a method written as NAME(params) { ... }.
+	_, params := methodDefs(toks)
+	for _, name := range params {
+		declared[name] = true
 	}
 
 	// Arrow function parameters: "(" ... ")" "=>" or IDENT "=>".
@@ -464,13 +492,89 @@ func declaredNames(toks []jsTok) map[string]bool {
 	return declared
 }
 
+// afterDot reports whether the token at idx is a member of an object, as
+// in ".catch(", and not a keyword.
+func afterDot(toks []jsTok, idx int) bool {
+	return idx > 0 && toks[idx-1].kind == tokPunct && toks[idx-1].text == "."
+}
+
+// parenNames returns the identifiers between the "(" at open and its
+// matching ")".
+func parenNames(toks []jsTok, open int) []string {
+	var names []string
+	depth := 0
+	for k := open; k < len(toks); k++ {
+		tk := toks[k]
+		switch {
+		case tk.kind == tokPunct && tk.text == "(":
+			depth++
+		case tk.kind == tokPunct && tk.text == ")":
+			depth--
+			if depth == 0 {
+				return names
+			}
+		case tk.kind == tokIdent:
+			names = append(names, tk.text)
+		}
+	}
+	return names
+}
+
+// methodDefs finds each method written as NAME(params) { ... } in an
+// object literal or a class body. It returns the index of each NAME, which
+// is a definition and not a call, and the names of the parameters. NAME
+// itself is not declared: a bare call of it stays a free call.
+func methodDefs(toks []jsTok) (map[int]bool, []string) {
+	defs := map[int]bool{}
+	var params []string
+	opens := map[string]bool{"{": true, ",": true, "}": true, ";": true}
+	for idx, t := range toks {
+		if t.kind != tokIdent || jsKeywords[t.text] || idx == 0 || idx+1 >= len(toks) {
+			continue
+		}
+		if !(toks[idx+1].kind == tokPunct && toks[idx+1].text == "(") {
+			continue
+		}
+		prev := idx - 1
+		for prev > 0 && toks[prev].kind == tokIdent && jsKeywords[toks[prev].text] {
+			prev--
+		}
+		if !(toks[prev].kind == tokPunct && opens[toks[prev].text]) {
+			continue
+		}
+		names := parenNames(toks, idx+1)
+		end := idx + 1
+		for depth := 0; end < len(toks); end++ {
+			if toks[end].kind == tokPunct && toks[end].text == "(" {
+				depth++
+			} else if toks[end].kind == tokPunct && toks[end].text == ")" {
+				depth--
+				if depth == 0 {
+					break
+				}
+			}
+		}
+		if end+1 < len(toks) && toks[end+1].kind == tokPunct && toks[end+1].text == "{" {
+			defs[idx] = true
+			params = append(params, names...)
+		}
+	}
+	return defs, params
+}
+
 // freeCalls returns, in call position (NAME immediately followed by "("
 // and not preceded by "."), every identifier that src's own tokens never
 // import or declare and that is not a known global — see [jsGlobals] and
 // [declaredNames].
 func freeCalls(src string) []string {
-	toks := tokenizeJS(src)
+	var toks []jsTok
+	for _, t := range tokenizeJS(src) {
+		if t.kind != tokComment {
+			toks = append(toks, t)
+		}
+	}
 	declared := declaredNames(toks)
+	defs, _ := methodDefs(toks)
 
 	seen := map[string]bool{}
 	var free []string
@@ -481,7 +585,7 @@ func freeCalls(src string) []string {
 		if idx+1 >= len(toks) || !(toks[idx+1].kind == tokPunct && toks[idx+1].text == "(") {
 			continue
 		}
-		if idx > 0 && toks[idx-1].kind == tokPunct && toks[idx-1].text == "." {
+		if afterDot(toks, idx) || defs[idx] {
 			continue
 		}
 		if declared[t.text] || jsGlobals[t.text] {
