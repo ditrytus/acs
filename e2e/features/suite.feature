@@ -31,6 +31,17 @@ Feature: what the end-to-end suite runs
     Then it says that continuous integration runs the whole check
     And it does not require the whole check before a hand-over
 
+  Scenario: the command reference says what decides a push of a checkpoint
+    Given the manual of the repository
+    When the section of the checkpoint command is read
+    Then it says that the push flag alone decides whether the checkpoint is pushed
+
+  Scenario: the command reference says how a second start is decided
+    Given the manual of the repository
+    When the section of the start command is read
+    Then it says that a session whose process runs refuses a second start
+    And it does not name the title of a workspace as what decides
+
   Scenario: the repository names a Go toolchain that passes the race run on macOS
     Given the module file of the repository
     When the module file is read
