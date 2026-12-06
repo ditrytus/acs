@@ -5,6 +5,7 @@
 import { h, render } from "preact";
 import htm from "htm";
 import { createDrafts, draftKey } from "./drafts.js";
+import { leaveFocus } from "./focus.js";
 import { OVER } from "./row.js";
 import { SendButton, during, onSending, sendingOf } from "./sending.js";
 import { elapsedLine } from "./sending-state.js";
@@ -427,7 +428,7 @@ function keyed(e) {
   const left = e.target.tagName === "SELECT" && controls.contains(e.target) && !modified && (e.key === "Escape" || ROW_KEYS.has(e.key));
   if (left) {
     e.preventDefault();
-    e.target.blur();
+    leaveFocus(e.target);
   }
   if (e.key === "Escape") {
     // The browser closes an open popover itself.
