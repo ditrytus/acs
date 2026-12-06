@@ -133,4 +133,41 @@ export class NextCardsPage {
     await expect(this.card(kind).getByRole('alert')).toBeVisible();
     await release();
   }
+
+  async expectMoves(moves: string[]): Promise<void> {
+    await expect(this.card('status').locator('[data-act="move"]')).toHaveText(moves.map((move) => `→ ${move}`));
+  }
+
+  // expectNoRefusal checks that no card says that its send was refused.
+  async expectNoRefusal(): Promise<void> {
+    await expect(this.detail.detail.getByRole('alert')).toHaveCount(0);
+  }
+
+  async expectQuestion(text: string): Promise<void> {
+    await expect(this.card('question', text)).toHaveCount(1);
+  }
+
+  async expectNoFocus(kind: CardKind): Promise<void> {
+    await expect(this.box(kind)).not.toBeFocused();
+  }
+
+  async expectNoButton(name: RegExp): Promise<void> {
+    await expect(this.detail.detail.getByRole('button', { name })).toHaveCount(0);
+  }
+
+  private releaseHeldAnswer?: () => Promise<void>;
+
+  // holdAnswer lets the next answer of the page reach the board, and keeps its
+  // reply from the page until releaseAnswer.
+  async holdAnswer(): Promise<void> {
+    this.releaseHeldAnswer = await holdRoute(this.page, /\/api\/tasks\/[^/]+\/answer$/, async (route, released) => {
+      const response = await route.fetch();
+      await released;
+      await route.fulfill({ response });
+    });
+  }
+
+  async releaseAnswer(): Promise<void> {
+    await this.releaseHeldAnswer!();
+  }
 }
