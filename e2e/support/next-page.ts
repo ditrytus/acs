@@ -1201,6 +1201,11 @@ export class NextPage extends LivePage {
     await expect.poll(() => this.reads(path), { message: `reads of ${path}` }).toBe(times);
   }
 
+  // expectReadAsked waits until the page has asked for path since countReads.
+  async expectReadAsked(path: string): Promise<void> {
+    await expect.poll(() => this.reads(path), { message: `reads of ${path}` }).toBeGreaterThanOrEqual(1);
+  }
+
   // expectNoMoreReads waits long enough for the page to start another read of
   // path, and then checks that it did not.
   async expectNoMoreReads(path: string, times: number): Promise<void> {

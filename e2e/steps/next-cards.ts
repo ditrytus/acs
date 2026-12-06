@@ -7,12 +7,12 @@ const assume = (world: World, id: string, text: string) => world.project.acsAs('
 
 // sequenceOf is the sequence number of the first event of the task id whose
 // history line has the text.
-async function sequenceOf(world: World, id: string, text: string): Promise<number> {
+export async function sequenceOf(world: World, id: string, text: string): Promise<number> {
   const history = (await world.project.show(id)).history ?? [];
   return history.find((event) => event.summary.includes(text))!.sequence;
 }
 
-async function expectHistory(world: World, line: string): Promise<void> {
+export async function expectHistory(world: World, line: string): Promise<void> {
   await expect.poll(() => world.project.summaries(world.current)).toContainEqual(expect.stringContaining(line));
 }
 
@@ -110,8 +110,12 @@ When('an agent writes a note on {string}', async ({ world }, title: string) => {
   await world.nextDetail.waitDrawn();
 });
 
+export async function withdrawAssumption(world: World, text: string, note: string): Promise<void> {
+  await world.project.acsAs('developer', world.current, 'withdraw', world.current, String(await sequenceOf(world, world.current, text)), note);
+}
+
 When('the developer withdraws the assumption {string}', async ({ world }, text: string) => {
-  await world.project.acsAs('developer', world.current, 'withdraw', world.current, String(await sequenceOf(world, world.current, text)), 'No longer.');
+  await withdrawAssumption(world, text, 'No longer.');
 });
 
 When('the human types {string} in the box of the question', async ({ world }, text: string) => {
@@ -158,8 +162,10 @@ Then('the card says that an answer needs a text', async ({ world }) => {
   await world.nextCards.expectSaid('question', 'An answer needs a text');
 });
 
-Then("the task's history has no answer", async ({ world }) => {
-  expect((await world.project.summaries(world.current)).filter((line) => line.includes(' answered '))).toEqual([]);
+const EVENT_WORDS: Record<string, string> = { answer: ' answered ', rejection: ' rejected ' };
+
+Then("the task's history has no {word}", async ({ world }, event: string) => {
+  expect((await world.project.summaries(world.current)).filter((line) => line.includes(EVENT_WORDS[event]))).toEqual([]);
 });
 
 Then("the task's history says that the human acknowledged the assumption", async ({ world }) => {
@@ -193,8 +199,8 @@ Then('the card says that this move needs a note', async ({ world }) => {
   await world.nextCards.expectSaid('status', 'needs a note');
 });
 
-Then('the task {string} is still in review', async ({ world }, title: string) => {
-  expect((await world.project.show(idOf(world, title))).status).toBe('review');
+Then('the task {string} is still in {word}', async ({ world }, title: string, status: string) => {
+  expect((await world.project.show(idOf(world, title))).status).toBe(status);
 });
 
 Then(
