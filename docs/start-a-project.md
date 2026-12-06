@@ -153,8 +153,8 @@ $ ACS_BACKEND=none acs start coordinator
 acs-demo-coordinator: not started (ACS_BACKEND=none) none:1 on none (harness claude-code)
 ```
 
-The session's name is `acs-demo-coordinator`. `none:1` is where the backend put the
-session: its workspace and its tab, here `none` and `1`.
+The session's name is `acs-demo-coordinator`. `none:1` is where the
+backend put the session: its workspace and its tab, here `none` and `1`.
 
 ### A second start
 
@@ -171,9 +171,9 @@ acs start: coordinator already has a live session (none:1); pass --force-new to 
 
 - A session is alive while its harness process runs and the harness has
   not reported that the session ended. The harness is the coding-agent
-  program, and its hooks send the `session.started` event. - A session
-  that was spawned but has sent no `session.started` yet counts as alive
-  for ten minutes.
+  program, and its hooks send the `session.started` event.
+- A session that was spawned but has sent no `session.started` yet counts
+  as alive for ten minutes.
 
 `ACS_BACKEND=none` starts no harness process, so no `session.started`
 comes, and the refusal above is what you see for ten minutes.
