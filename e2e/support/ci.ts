@@ -148,3 +148,16 @@ export function makeTargetsOf(job: Job): Set<string> {
 export function readsSecret(workflow: Workflow): boolean {
   return /\bsecrets\b/.test(JSON.stringify(workflow));
 }
+
+/** readCommandReference returns the command reference of the manual. */
+export function readCommandReference(): Promise<string> {
+  return readFile(join(repoRoot, 'docs', 'command-reference.md'), 'utf8');
+}
+
+/** sectionOf returns the text of the `## ` section of a page whose heading is `heading`. */
+export function sectionOf(page: string, heading: string): string {
+  const parts = page.split(/^## /m);
+  const found = parts.find((part) => part.startsWith(heading + '\n'));
+  if (!found) throw new Error(`no section ${heading}`);
+  return found;
+}
