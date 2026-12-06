@@ -147,11 +147,11 @@ async function adoptAt(world: World, time: string): Promise<void> {
   world.noted.set('adopted', 'v-before');
 }
 
-Given('a project that adopted a version older than the first changelog entry file', async ({ world }) => {
+Given('a project that adopted a version older than the first file of the changelog folder', async ({ world }) => {
   await adoptAt(world, '2026-11-30T10:00:00Z');
 });
 
-Given('a project that adopted a version newer than the first changelog entry file', async ({ world }) => {
+Given('a project that adopted a version newer than the first file of the changelog folder', async ({ world }) => {
   await adoptAt(world, '2026-12-05T10:00:00Z');
 });
 
