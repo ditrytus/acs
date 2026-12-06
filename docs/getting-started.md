@@ -34,9 +34,9 @@ not use it for a real project. Make sure `$GOBIN` (or `$GOPATH/bin`, if
 `$GOBIN` is not set) is on your `PATH`, so a plain `acs` finds the binary.
 
 `make check`, `make test`, `make test-unit`, `make test-race`,
-`make test-e2e` and `make test-claude-code` run one at a time on a machine, over every clone and
-worktree. A run that has to wait says how many are ahead of it: let it wait,
-and do not start a second one. `make check-queue` shows who runs and who
+`make test-e2e` and `make test-claude-code` run one at a time on a
+machine, over every clone and worktree. A run that has to wait says how
+many are ahead of it: let it wait, and do not start a second one. `make check-queue` shows who runs and who
 waits.
 
 ## Start a project
@@ -212,8 +212,8 @@ sets these instead of passing `-C` on every command.
 | `ACS_AGENT` | The caller's agent type from the profile, `coordinator`, or `human`. Empty means a human — but a human is refused in a shell a registered harness recognizes as its own, unless `ACS_AGENT` is set, because Claude Code sets `CLAUDECODE` in every session it starts. |
 | `ACS_TASK` | The task a session works on. `acs` itself never reads this one; a profile's prose, and a project's own scripts, use it. |
 
-`acs start`, `acs spawn` and the `agent.spawn` action set two more, so a session can
-tell when its own prompt goes stale — see
+`acs start`, `acs spawn` and the `agent.spawn` action set two more, so a
+session can tell when its own prompt goes stale — see
 [Stale prompts](prompt-composition.md#stale-prompts):
 
 | Variable | Names |
