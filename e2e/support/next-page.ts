@@ -1484,7 +1484,7 @@ export class NextPage extends LivePage {
     return this.page.locator('.act-notice');
   }
 
-  private get box(): Locator {
+  get box(): Locator {
     return this.page.locator('.act-box');
   }
 
@@ -1962,7 +1962,7 @@ export class NextPage extends LivePage {
     await expect.poll(() => this.focusAsked).toEqual([request]);
   }
 
-  private control(name: 'Group by' | 'Order by'): Locator {
+  control(name: 'Group by' | 'Order by'): Locator {
     return this.page.getByRole('combobox', { name });
   }
 
@@ -2075,7 +2075,7 @@ export class NextPage extends LivePage {
     expect(row.y).toBeGreaterThanOrEqual(header.y + header.height - 1);
   }
 
-  private view(name: string): Locator {
+  view(name: string): Locator {
     return this.column.locator('[data-view]').filter({ has: this.page.locator('.vname').getByText(name, { exact: true }) });
   }
 
@@ -2083,11 +2083,11 @@ export class NextPage extends LivePage {
     return this.view(name).locator('.vopen');
   }
 
-  private get nameBox(): Locator {
+  get nameBox(): Locator {
     return this.column.getByRole('textbox', { name: 'Name of the view' });
   }
 
-  private viewAction(action: string): Locator {
+  viewAction(action: string): Locator {
     return this.column.locator('.viewmod').getByRole('button', { name: action, exact: true });
   }
 
@@ -2157,8 +2157,12 @@ export class NextPage extends LivePage {
     await this.viewAction('Save').click();
   }
 
+  menuButton(name: string): Locator {
+    return this.view(name).getByRole('button', { name: `Menu of ${name}` });
+  }
+
   async openViewMenu(name: string): Promise<void> {
-    await this.view(name).getByRole('button', { name: `Menu of ${name}` }).click();
+    await this.menuButton(name).click();
     await expect(this.column.getByRole('menu')).toBeVisible();
   }
 
@@ -2200,7 +2204,7 @@ export class NextPage extends LivePage {
     return this.page.getByRole('dialog', { name: /^Emoji for/ });
   }
 
-  private emojiButton(view: string): Locator {
+  emojiButton(view: string): Locator {
     return this.view(view).getByRole('button', { name: `Emoji of ${view}` });
   }
 

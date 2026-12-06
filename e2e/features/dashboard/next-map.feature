@@ -105,4 +105,3 @@ Feature: the detail of the new dashboard has a Map tab with what the task waits 
     When the human presses Enter on the card of "Second"
     Then the detail shows "Second" on its Map tab
     And the keyboard focus is on the card of "First"
-
