@@ -173,3 +173,101 @@ Feature: the new dashboard page
     And a task "Second" whose developer session waits in its window
     When the human opens the detail of "First" on its Notes tab
     Then no rule of the detail's stylesheets applies to a row or to the filter column
+
+  Scenario: the page does not scroll
+    Given many tasks in new
+    And the new dashboard is open
+    Then the list is taller than its region
+    And the page has no scroll of its own
+
+  Scenario: scrolling the list leaves the detail where it is
+    Given many tasks in new
+    And a task "Long" in new with a long body
+    And the new dashboard is open with the detail of "Long" and the list at its top
+    When the human scrolls the list down by 300 pixels
+    Then the rows moved up
+    And the text of the detail did not move
+    And the top bar did not move
+
+  Scenario: scrolling the detail leaves the list where it is
+    Given many tasks in new
+    And a task "Long" in new with a long body
+    And the new dashboard is open with the detail of "Long" and the list at its top
+    When the human scrolls the detail down by 300 pixels
+    Then the text of the detail moved up
+    And the rows did not move
+
+  Scenario: the detail and its handle run the whole height of the window below the top bar
+    Given a task "Short" in new
+    And the new dashboard is open
+    When the human opens the detail of "Short"
+    Then the detail and its handle run from the top bar to the bottom of the window
+    When the human drags the handle of the detail 100 pixels to the left, starting near the bottom of the window
+    Then the detail is 100 pixels wider than before
+
+  Scenario: a task without an emoji label shows the same emoji on every load
+    Given a task "First" in new
+    When the human opens the new dashboard twice, reading the emoji of "First" each time
+    Then the emoji of "First" was the same both times
+
+  Scenario: Escape in a text box does not clear the selection
+    Given a task "First" in new
+    And the new dashboard is open
+    When the human selects the row of "First"
+    And the human presses the key for a note
+    And the human types "hello" in it
+    And the human presses Escape
+    Then the row of "First" is still selected
+
+  Scenario: Escape in the answer box of a question keeps the detail and the selection
+    Given a task "First" in development with an open question "Which one?"
+    And the new dashboard is open
+    And the human opens the detail of "First"
+    When the human types "hello" in the box of the question
+    And the human presses Escape
+    Then the detail shows "First"
+    And the row of "First" is still selected
+
+  Scenario: the Needs you block stays beside the detail of a task
+    Given a task "First" in development with an open question "Which one?"
+    And the new dashboard is open
+    When the human opens the detail of "First"
+    Then the detail shows "First"
+    And the Needs you block is the first block of the left column
+
+  Scenario: the list groups its rows by workflow, with a header and a count for each
+    Given a task "Built" of the workflow delivery and a task "Chore" of the workflow operations
+    And the new dashboard is open
+    When the human groups the list by workflow
+    Then the list has a header for delivery with the count 1
+    And the list has a header for operations with the count 1
+
+  Scenario: the detail lists each session of a task on its own line
+    Given a task "Once" with a developer session that ended and a deployer session that runs
+    And the new dashboard is open
+    When the human opens the detail of "Once"
+    Then the detail lists the session of the developer that ended and the session of the deployer that runs, in the order of the board
+
+  Scenario: the detail lists each session of one agent on its own line
+    Given a task "Rounds" with 3 developer sessions that ended and one that runs
+    And the new dashboard is open
+    When the human opens the detail of "Rounds"
+    Then the detail lists 3 sessions of the developer that ended and one that runs
+
+  Scenario: a session that waited when its process died is not shown as waiting
+    Given a task "Busy" whose developer session waits in its window and whose process is gone
+    When the human opens the new dashboard
+    Then the row of "Busy" marks its session as gone
+    And the row of "Busy" has no orange edge and no chip of a need
+
+  Scenario: a tool's start does not end a wait
+    Given a task "First" whose developer session waits in its window
+    When the developer session of "First" starts the tool "Bash"
+    And the human opens the new dashboard
+    Then the row of "First" marks its session as waiting
+
+  Scenario: the row goes back to the age when the tool fails
+    Given a task "First" whose developer session runs the tool "Bash"
+    When the tool "Bash" of the developer session of "First" fails
+    And the human opens the new dashboard
+    Then the row of "First" shows the age of the session's last sign of life

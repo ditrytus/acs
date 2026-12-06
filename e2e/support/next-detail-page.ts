@@ -136,10 +136,10 @@ export class NextDetailPage {
   }
 
   // dragEdge drags the edge of the detail across the window, from its place to
-  // the place that to gives for it.
-  private async dragEdge(to: (from: number) => number): Promise<void> {
+  // the place that to gives for it. at gives the height to hold the edge at.
+  private async dragEdge(to: (from: number) => number, at = (edge: { y: number; height: number }) => edge.y + edge.height / 2): Promise<void> {
     const edge = (await this.handle.boundingBox())!;
-    const [x, y] = [edge.x + edge.width / 2, edge.y + edge.height / 2];
+    const [x, y] = [edge.x + edge.width / 2, at(edge)];
     await this.page.mouse.move(x, y);
     await this.page.mouse.down();
     await this.page.mouse.move(to(x), y, { steps: 4 });
@@ -428,5 +428,72 @@ export class NextDetailPage {
 
   async expectBodyTaskLink(text: string, target: string): Promise<void> {
     await expect(this.detail.locator('.d-rest a.task-link', { hasText: text })).toHaveAttribute('href', `#task=${target}`);
+  }
+
+  private textPlace = 0;
+
+  private textTop(): Promise<number> {
+    return this.detail.locator('.d-human').evaluate((e) => e.getBoundingClientRect().top);
+  }
+
+  async noteTextPlace(): Promise<void> {
+    await expect(this.detail.locator('.d-human')).toBeVisible();
+    this.textPlace = await this.textTop();
+  }
+
+  async scrollDetailBy(pixels: number): Promise<void> {
+    await this.detail.hover();
+    await this.page.mouse.wheel(0, pixels);
+    await expect.poll(() => this.detail.evaluate((e) => e.scrollTop)).toBeGreaterThan(0);
+  }
+
+  async expectTextMoved(): Promise<void> {
+    await expect.poll(() => this.textTop()).toBeLessThan(this.textPlace);
+  }
+
+  async expectTextStill(): Promise<void> {
+    await expect.poll(() => this.textTop()).toBe(this.textPlace);
+  }
+
+  // expectDetailFillsTheHeight checks that the detail and its handle run from
+  // the bottom of the top bar to the bottom of the window.
+  async expectDetailFillsTheHeight(): Promise<void> {
+    const edges = async (box: Locator) => {
+      const { y, height } = (await box.boundingBox())!;
+      return [Math.round(y), Math.round(y + height)];
+    };
+    const bottom = (await edges(this.list.topBar))[1];
+    const window = this.page.viewportSize()!.height;
+    expect(await edges(this.detail)).toEqual([bottom, window]);
+    expect(await edges(this.handle)).toEqual([bottom, window]);
+  }
+
+  // dragWiderNearTheBottom drags the edge of the detail by pixels to the left,
+  // from a place near the bottom of the window.
+  async dragWiderNearTheBottom(pixels: number): Promise<void> {
+    this.widthBefore = await this.width();
+    await this.dragEdge((x) => x - pixels, (edge) => edge.y + edge.height - 10);
+  }
+
+  private widthBefore = 0;
+
+  async expectWiderBy(pixels: number): Promise<void> {
+    expect(await this.width()).toBe(this.widthBefore + pixels);
+  }
+
+  // expectEndedSessionRows checks that the Task tab has a line for each of the
+  // ended sessions that are over, and one for the session that runs.
+  async expectEndedSessionRows(ended: number): Promise<void> {
+    const rows = this.detail.locator('.srow');
+    await expect(rows).toHaveCount(ended + 1);
+    await expect(rows.filter({ hasText: /ended/ })).toHaveCount(ended);
+    await expect(rows.filter({ hasNotText: /ended/ })).toHaveCount(1);
+  }
+
+  // expectSessionRows checks the lines of the Task tab's sessions, in the order
+  // of the board: each pattern reads one line.
+  async expectSessionRows(lines: RegExp[]): Promise<void> {
+    await expect(this.detail.locator('.srow')).toHaveCount(lines.length);
+    await expect(this.detail.locator('.srow')).toHaveText(lines);
   }
 }

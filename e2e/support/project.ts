@@ -703,6 +703,12 @@ export class Project {
     return this.recordHook('tool-start', 'PreToolUse', agent, task, 0, { tool_name: tool, tool_use_id: toolUseId, agent_id: subagent }, exported);
   }
 
+  // recordToolFailure sends the hook of a tool call of the session of agent on
+  // a task that ends with an error.
+  recordToolFailure(agent: string, task: string, tool: string): Promise<unknown> {
+    return this.recordHook('tool-failure', 'PostToolUseFailure', agent, task, 0, { tool_name: tool });
+  }
+
   // refusalOfShellCommand sends the hook of a shell command that the session
   // of agent on a task is about to run, and returns what the hook answers.
   refusalOfShellCommand(agent: string, task: string, command: string): Promise<string> {

@@ -1,3 +1,4 @@
+import { expect } from '@playwright/test';
 import { Given, When, Then } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
 import { openDetail } from './next-notes-history.ts';
@@ -293,4 +294,35 @@ Then('the note {string} has a frame', async ({ world }, note: string) => {
 
 Then("no rule of the detail's stylesheets applies to a row or to the filter column", async ({ world }) => {
   await world.next.expectNoDetailRuleOutsideDetail();
+});
+
+When('the human opens the new dashboard twice, reading the emoji of {string} each time', async ({ world }, title: string) => {
+  const emojis: string[] = [];
+  for (let load = 0; load < 2; load++) {
+    await world.next.open(await world.dashboardUrl());
+    await world.next.waitForBoard();
+    emojis.push(await world.next.emojiOf(world.tasks.get(title)!));
+  }
+  world.noted.set(`emojis of ${title}`, JSON.stringify(emojis));
+});
+
+Then('the emoji of {string} was the same both times', async ({ world }, title: string) => {
+  const [first, second] = JSON.parse(world.noted.get(`emojis of ${title}`)!);
+  expect(first).not.toBe('');
+  expect(second).toBe(first);
+});
+
+Given('a task {string} whose developer session waits in its window and whose process is gone', async ({ world }, title: string) => {
+  const pid = world.project.runProcess();
+  await developerSession(world, title, 0, pid);
+  await world.project.recordWaiting('developer', world.current);
+  await world.project.killProcess(pid);
+});
+
+When('the developer session of {string} starts the tool {string}', async ({ world }, title: string, tool: string) => {
+  await world.project.recordToolStart('developer', world.tasks.get(title)!, tool);
+});
+
+When('the tool {string} of the developer session of {string} fails', async ({ world }, tool: string, title: string) => {
+  await world.project.recordToolFailure('developer', world.tasks.get(title)!, tool);
 });

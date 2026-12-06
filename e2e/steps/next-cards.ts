@@ -114,6 +114,10 @@ When('the developer withdraws the assumption {string}', async ({ world }, text: 
   await world.project.acsAs('developer', world.current, 'withdraw', world.current, String(await sequenceOf(world, world.current, text)), 'No longer.');
 });
 
+When('the human types {string} in the box of the question', async ({ world }, text: string) => {
+  await world.nextCards.write(text, 'question');
+});
+
 When('the human types {string} in the box of the question and presses the key for send', async ({ world }, text: string) => {
   await world.nextCards.write(text, 'question');
   await world.nextCards.pressSendKey();

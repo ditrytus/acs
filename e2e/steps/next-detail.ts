@@ -214,9 +214,77 @@ Then('the page says that the task is not on the board', async ({ world }) => {
 // More tasks than the list shows at once.
 const MANY = 40;
 
-Given('many tasks in new and a task {string} in development', async ({ world }, title: string) => {
+async function createMany(world: World): Promise<void> {
   for (let n = 1; n <= MANY; n++) await createTaskIn(world, `Task ${n}`, 'new');
+}
+
+Given('many tasks in new and a task {string} in development', async ({ world }, title: string) => {
+  await createMany(world);
   await createTaskIn(world, title, 'in-development');
+});
+
+Given('many tasks in new', async ({ world }) => {
+  await createMany(world);
+});
+
+Given('the new dashboard is open with the detail of {string} and the list at its top', async ({ world }, title: string) => {
+  await world.next.open(await world.dashboardUrl());
+  await world.next.waitForBoard();
+  await world.nextDetail.open(idOf(world, title));
+  await world.next.scrollList(0);
+  await world.next.noteRowsPlace();
+  await world.nextDetail.noteTextPlace();
+});
+
+Then('the list is taller than its region', async ({ world }) => {
+  await world.next.expectListScrolls();
+});
+
+Then('the page has no scroll of its own', async ({ world }) => {
+  await world.next.expectPageDoesNotScroll();
+});
+
+When('the human scrolls the list down by {int} pixels', async ({ world }, pixels: number) => {
+  await world.next.scrollListBy(pixels);
+});
+
+When('the human scrolls the detail down by {int} pixels', async ({ world }, pixels: number) => {
+  await world.nextDetail.scrollDetailBy(pixels);
+});
+
+Then('the rows moved up', async ({ world }) => {
+  await world.next.expectRowsMoved();
+});
+
+Then('the rows did not move', async ({ world }) => {
+  await world.next.expectRowsStill();
+});
+
+Then('the text of the detail moved up', async ({ world }) => {
+  await world.nextDetail.expectTextMoved();
+});
+
+Then('the text of the detail did not move', async ({ world }) => {
+  await world.nextDetail.expectTextStill();
+});
+
+Then('the top bar did not move', async ({ world }) => {
+  await world.next.expectTopBarStill();
+});
+
+Then('the detail and its handle run from the top bar to the bottom of the window', async ({ world }) => {
+  await world.nextDetail.expectDetailFillsTheHeight();
+});
+
+When(
+  'the human drags the handle of the detail {int} pixels to the left, starting near the bottom of the window',
+  async ({ world }, pixels: number) => {
+    await world.nextDetail.dragWiderNearTheBottom(pixels);
+  },
+);
+
+Then('the detail is {int} pixels wider than before', async ({ world }, pixels: number) => {
+  await world.nextDetail.expectWiderBy(pixels);
 });
 
 Given('the human scrolls the list and selects a row', async ({ world }) => {

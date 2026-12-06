@@ -187,3 +187,8 @@ Then('the same row is still selected', async ({ world }) => {
 Then('the header for {word} is one line high', async ({ world }, word: string) => {
   await world.next.expectGroupOneLine(statusOf(word));
 });
+
+Given('a task {string} of the workflow delivery and a task {string} of the workflow operations', async ({ world }, first: string, second: string) => {
+  await createTaskIn(world, first, 'new', { type: 'feature' });
+  await createTaskIn(world, second, 'new', { type: 'ops' });
+});
