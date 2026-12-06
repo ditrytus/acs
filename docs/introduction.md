@@ -27,8 +27,9 @@ ACS is a command-line program, `acs`. It has three parts:
   as a template — conditions on the task's type, labels and repository, and
   the project's and the profile's own values — and composes a session's
   prompt from it (see [Prompt composition](prompt-composition.md)). It
-  refuses a prompt that still holds a `<<FILL: ...>>` placeholder, and
-  `acs check` refuses an `acs move` in the prose that the role cannot run.
+  refuses a prompt that still holds a `<<FILL: ...>>` placeholder. `acs check`
+  also reads each `acs move` that the prose tells an agent to run, and
+  refuses one that the agent's type may not run.
 
 The rule that separates the three: structure decides *whether* something
 can happen, and *who* does it. That is the engine and the profile. Prose
@@ -45,18 +46,21 @@ to that harness through hooks and a launcher script. See
 ACS does not have a database. A project is a directory; its state is a
 file that a human, or a script, can read. `acs dashboard` does serve
 that same state as a web page and a JSON API, for a human to watch it
-live — see [The dashboard API](dashboard-api.md) — and what it shows
-comes from the log, with two additions that are no event of the log: the
-heartbeat of each session, read from its session record (the last tool it
-used, how long it has run, a dialog it waits on), and whether the session's
-process is gone, read from the process table.
+live — see [The dashboard API](dashboard-api.md). What it shows comes from
+the log, with two additions that are no event of the log:
+
+- the heartbeat of each session, read from its session record: the last
+  tool it used, how long it has run, a dialog it waits on;
+- whether the session's process is gone, read from the process table.
 
 ## The log is the truth
 
 Every change to a task, and to the project's own configuration, is one line
 in `BOARD.log`, the project's **event log**. A heartbeat of a session is
-not a change: the hooks that report one write no event. `acs` renders that log into `BOARD.md`, a board a human can
-read at a glance. A human never edits `BOARD.md` by hand: the next render
+not a change: the hooks that report one write no event.
+
+`acs` renders that log into `BOARD.md`, a board a human can read at a
+glance. A human never edits `BOARD.md` by hand: the next render
 overwrites it.
 
 Because the log is the truth, a task's state is never stored on its own.

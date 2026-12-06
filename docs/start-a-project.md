@@ -2,10 +2,10 @@
 
 This chapter takes an empty folder to a running coordinator: `git init`,
 `acs init`, a fill-in of the placeholders, and `acs start`. It is the one
-place that describes these steps. Every command below was run, in order,
-with a release build (`make install`), in an empty folder, and its output
-is copied below, with `/tmp/demo` for the folder and `~/src/acs` for the
-clone of this repository. See [Getting started](getting-started.md) for
+place that describes these steps. The folder is `/tmp/demo`, and `~/src/acs`
+is your clone of this repository. Use a release build (`make install`); a
+development build refuses a project that is not a test fixture. Your ids,
+dates, hashes and paths differ from the ones shown. See [Getting started](getting-started.md) for
 the install step and for a task from its creation to its end.
 
 ## Make the folder a git repository
@@ -22,12 +22,9 @@ $ cd /tmp/demo
 ```
 
 The rest of this chapter, and [Getting started](getting-started.md),
-run from inside `/tmp/demo`, with no `-C`. A new repository has no
-`origin` remote, so a push of a checkpoint fails and prints a warning.
-Set `checkpoint: local` in `acs.yaml`, as shown after `acs init`, until
-the project has a remote.
+run from inside `/tmp/demo`, with no `-C`.
 
-## Write the project's own profile
+## Run `acs init`: the project's own profile
 
 `acs init` needs a library profile to build on: a workflow, its agent
 types, and its own prose. This repository ships one small example,
@@ -56,7 +53,7 @@ project demo in /tmp/demo, profile personal
     level too, with no field of its own, so that `agents/coordinator.md`,
     below, joins the coordinator's own composed prompt. Everything else —
     the workflow, the coordinator's model, its prose — still comes from the
-    library profile, through the one merge rule. A comment block at the top
+    library profile, by the merge rule of [profile inheritance](profile-reference.md#profile-inheritance). A comment block at the top
     says what belongs in this file: the project's own facts, its own rules,
     and any change to the library's workflow. See
     [Profile inheritance](profile-reference.md#profile-inheritance).
@@ -76,15 +73,16 @@ Design notes and decisions are in <<FILL: where the knowledge (design notes, dec
 `acs init` never overwrites a `profile.yaml` that is already there, so
 running it again over the same directory is safe.
 
-The new repository has no `origin` remote. Until it has one, add this
-line to `acs.yaml`:
+A new repository has no `origin` remote, so the push of each checkpoint
+fails and prints a warning. Until the project has a remote, add this line
+to `acs.yaml`; the field is described in [Durability](durability.md):
 
 ```
 checkpoint: local
 ```
 
-Without it, the `acs start` below makes a checkpoint, fails to push it, and
-prints `acs: warning: the checkpoint ... is local, but the push failed`.
+The warning reads `acs: warning: the checkpoint ... is local, but the push
+failed`.
 
 ## Find, and fill in, a placeholder
 
@@ -118,10 +116,10 @@ The code is in ~/src/demo.
 Design notes and decisions are in ~/wiki/demo.
 ```
 
-`acs check` now prints its summary line and no warning, and `acs prompt --role coordinator`
-composes the coordinator's full prompt: the root's own prose (what is
-true of the tooling in any project), the library's own prose for this
-workflow, then the project's own facts, then a generated entry for every
+`acs check` now prints its summary line and no warning, and
+`acs prompt --role coordinator`
+composes the coordinator's full prompt: the rules that hold in every project, the library profile's
+prose for this workflow, then the project's own facts, then a generated entry for every
 status of every workflow. See
 [Prompt composition](prompt-composition.md).
 
@@ -134,11 +132,12 @@ project root. You never act as the human: only a human uses `--force`.
 
 ## Start the coordinator
 
-`acs start TYPE` starts the session for a project-scope agent type: the
-coordinator, always, or a different one the profile declares, such as an
-architect. It is for a human only, in a real terminal — it refuses when
+`acs start TYPE` starts the session for a project-scope agent type: one
+that serves the whole project, not one task. That is the coordinator,
+always, or a different type the profile declares, such as an architect
+(see [Agent scope](profile-reference.md#agent-scope)). It is for a human only, in a real terminal — it refuses when
 the calling shell belongs to an agent. With no override, it opens a real
-`cmux` workspace or terminal window and hands it a real coding-agent
+`cmux` workspace (the terminal multiplexer that ACS opens sessions in) or terminal window and hands it a real coding-agent
 session; `ACS_BACKEND=none` proves the command without opening one, the
 way [`acs spawn`](command-reference.md#acs-spawn) already does — this
 walkthrough uses it, so it never opens a window of its own:
@@ -147,6 +146,9 @@ walkthrough uses it, so it never opens a window of its own:
 $ ACS_BACKEND=none acs start coordinator
 acs-demo-coordinator: not started (ACS_BACKEND=none) none:1 on none (harness claude-code)
 ```
+
+The session's name is `acs-demo-coordinator`. `none:1` is its place: the
+workspace and the surface of the backend, here none and 1.
 
 ### A second start
 
@@ -161,13 +163,13 @@ acs start: coordinator already has a live session (none:1); pass --force-new to 
 ```
 
 A session that has sent no start event counts as alive for ten minutes
-after it was spawned, so with `ACS_BACKEND=none`, which starts no process
-to send one, the refusal above is what you see. A window that the backend
-finds by title does not change it. `--force-new` skips the decision and
+after it was spawned. `ACS_BACKEND=none` starts no process, so no event
+ever comes, and the refusal above is what you see. A window that the
+backend finds by title does not change the decision. `--force-new` skips the decision and
 starts a session regardless, for one that hangs.
 
-When the harness process is gone, or the hook session has ended — a
-restart of cmux, or a closed terminal — `acs start` resumes the session
+When the harness process of the recorded session is gone, or the session
+has ended — a restart of cmux, or a closed terminal — `acs start` resumes the session
 in a new window, in the same environment and directory a fresh start
 uses. The decision has two fall-backs, and each ends in a fresh session
 and a note on stderr that says why, not in a refusal:

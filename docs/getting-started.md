@@ -1,8 +1,8 @@
 # Getting started
 
-This chapter installs `acs` and takes one task from creation to its end.
-Every command in it was run, in the project that [Start a new
-project](start-a-project.md) makes, and its output is copied below.
+This chapter installs `acs` and takes one task from creation to its end,
+in the project that [Start a new project](start-a-project.md) makes. The
+commands print the output shown, with the ids, dates and hashes of your run.
 
 ## Install
 
@@ -49,9 +49,9 @@ example. Its `acs.yaml` has `checkpoint: local`, because the new
 repository has no `origin` remote yet.
 
 `-C DIR` tells `acs` where the project root is. This chapter leaves it
-out and works from inside the project directory instead; the `ACS_BOARD`
-environment variable does the same job, and is the one an agent session
-normally uses. See [Environment variables](#environment-variables), below.
+out, because every command runs from inside the project directory; the
+`ACS_BOARD` environment variable does the same job, and is the one an agent
+session normally uses. See [Environment variables](#environment-variables), below.
 
 ## Create the first task
 
@@ -200,9 +200,9 @@ full.
 
 ## Environment variables
 
-Three environment variables carry a session's identity. `acs init` and
-the examples above use `-C DIR` instead, so that they work with no setup;
-an agent session sets these instead of passing `-C` on every command.
+Three environment variables carry a session's identity. The examples above
+run from inside the project directory, with no `-C DIR`; an agent session
+sets these instead of passing `-C` on every command.
 
 | Variable | Names |
 |---|---|
