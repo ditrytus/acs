@@ -48,6 +48,42 @@ Feature: the filters of the new dashboard
     When the human presses the key for the left column
     Then the left column is shown
 
+  Scenario: the human drags the edge of the left column to make it wider
+    Given the new dashboard is open
+    When the human drags the edge of the left column to make it wider
+    Then the left column is wider and the list is narrower
+
+  Scenario: the width of the left column is the human's, and a reload keeps it
+    Given the new dashboard is open
+    And the human drags the edge of the left column to make it wider
+    When the human reloads the page
+    Then the left column has the width the human set
+
+  Scenario: the left column does not get narrower than its least width
+    Given the new dashboard is open
+    When the human drags the edge of the left column as far to the left as it goes
+    Then the left column is as wide as its least width
+
+  Scenario: a folded left column comes back at the human's width
+    Given the new dashboard is open
+    And the human drags the edge of the left column to make it wider
+    When the human presses the key for the left column
+    And the human presses the key for the left column
+    Then the left column is shown with the width the human set
+
+  Scenario: dragging the edge of the left column lights only that edge
+    Given a task "First" in new
+    And the new dashboard is open in a window 1000 pixels wide with the detail of "First" open
+    When the human presses on the edge of the left column and moves it
+    Then the edge of the left column is highlighted
+    And the edge of the detail is not highlighted
+
+  Scenario: a double click on the edge gives the default width back
+    Given the new dashboard is open
+    And the human drags the edge of the left column to make it wider
+    When the human double-clicks the edge of the left column
+    Then the left column has its default width
+
   Scenario: a row that comes back is the same row, and no other row is redrawn
     Given a task "First" in new
     And a task "Second" in draft
