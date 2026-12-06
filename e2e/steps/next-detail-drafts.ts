@@ -162,11 +162,10 @@ Given('the human typed {string} in the note box of {string}', async ({ world }, 
   await world.next.closeBox();
 });
 
-Then('the note box of {string} is empty', async ({ world }, title: string) => {
+Then('the note box of the open detail is empty', async ({ world }) => {
   await world.nextDetail.pressNote();
   await world.next.expectBoxText('');
   await world.next.closeBox();
-  void title;
 });
 
 Then('the note box of {string} holds {string} when its detail is opened again', async ({ world }, title: string, text: string) => {

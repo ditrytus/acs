@@ -474,7 +474,7 @@ Feature: the new dashboard opens a task's detail beside the list
     And the new dashboard is open
     And the human typed "wait" in the note box of "First"
     When the human opens the detail of "Second"
-    Then the note box of "Second" is empty
+    Then the note box of the open detail is empty
     And the note box of "First" holds "wait" when its detail is opened again
 
   Scenario: a sent move takes its own note and no other
@@ -495,7 +495,7 @@ Feature: the new dashboard opens a task's detail beside the list
     And "First" asks the human a second question "Which colour?"
     Then the detail shows the question "Which colour?" with an empty box
 
-  Scenario: a question answered elsewhere while the human types keeps the typed text out of the next question
+  Scenario: text typed in the box of a question that was answered elsewhere does not keep the focus for the next question
     Given a task "First" in development with an open question "Which port?"
     And the detail of "First" is open on the new dashboard
     And the human has written "blue" in the box of the question
