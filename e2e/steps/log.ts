@@ -155,10 +155,6 @@ Then('the list is printed, and the unknown event is in the log as it was', async
   expect((await world.project.boardLog()).split('\n')).toContain(unknownEvent.get(world));
 });
 
-Given('a task {string} in new', async ({ world }, title: string) => {
-  world.remember(title, await world.project.createTask(title));
-});
-
 Then('the project folder holds no saved state', async ({ world }) => {
   const names = await readdir(world.project.dir);
   expect(names.filter((name) => name.startsWith('BOARD.state'))).toEqual([]);
