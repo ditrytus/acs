@@ -313,9 +313,9 @@ type taskListItem struct {
 	OpenQuestion     string `json:"open_question,omitempty"`
 	QuestionSequence int    `json:"question_sequence,omitempty"`
 
-	// Column is the status in the workflow's Layers or Shelf that holds the
-	// task: Status itself, unless the task waits in an interrupt, when it is
-	// ReturnTo instead (see [layoutWorkflow]).
+	// Column is the status under which the task stands in the Layers or the
+	// Shelf of its workflow: Status, or ReturnTo for a task that waits in an
+	// interrupt, because neither list names an interrupt status.
 	Column string `json:"column"`
 
 	// OpenableLinks is [openableLinks] of the task's links.
