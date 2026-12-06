@@ -189,11 +189,7 @@ Then('it does not name the title of a workspace as what decides', async ({ world
 });
 
 When('the section of the stop guard is read', async ({ world }) => {
-  const page = world.manual!['agents.md'];
-  const start = page.indexOf('\n## Watching\n');
-  expect(start, 'the Watching section of agents.md').toBeGreaterThan(-1);
-  const end = page.indexOf('\n## ', start + 1);
-  world.manualSection = page.slice(start, end);
+  world.manualSection = sectionOf(world.manual!['agents.md'], 'Watching');
 });
 
 Then('it says that a second stop with no progress ends the session', async ({ world }) => {
@@ -203,10 +199,14 @@ Then('it says that a second stop with no progress ends the session', async ({ wo
 });
 
 Then('no page says that a session that recorded no process counts as alive', async ({ world }) => {
+  // The three conditions under which acs does not look for the process and is right to call the session alive.
+  const knownCause = /cannot read the process table|has no name|is not known/i;
   const found: string[] = [];
   for (const [name, text] of Object.entries(world.manual!)) {
-    for (const m of flat(text).matchAll(/[^.]*\b(?:no recorded process|recorded no process|no process on record)[^.]*\./gi)) {
-      if (/\b(?:stays|counts as|is) alive\b/i.test(m[0]) && !/found by name|looks? for|carries? the|process table/i.test(m[0])) found.push(`${name}: ${m[0].trim()}`);
+    if (name === 'CHANGELOG.md') continue;
+    for (const sentence of text.split(/\n\s*\n/).flatMap((paragraph) => flat(paragraph).split(/(?<=[.!?])\s+(?=[A-Z`])/))) {
+      const about = /\b(?:no recorded process|recorded no process|no process on record)\b/i.test(sentence);
+      if (about && /\balive\b/i.test(sentence) && !knownCause.test(sentence)) found.push(`${name}: ${sentence}`);
     }
   }
   expect(found).toEqual([]);

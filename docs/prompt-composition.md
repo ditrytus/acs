@@ -59,23 +59,23 @@ that defers to the profile: a task-scope role reports found work the way
 the profile's prose says. When the profile has no such rule, the role
 creates the task.
 
-A level's own file is optional. `acs prompt` skips it in silence if it is
-not there. Two levels are different. An explicit `prompt:` path is a
-deliberate claim that the file is there, so it must exist. The last level
-that declares the type must have a file too: the one `acs prompt ID`
-always needed. `acs check` does not report a
-missing file of either kind: only `acs prompt`, a spawn or a move fails,
-with a message that names the file.
+A level's own file is optional. `acs prompt` skips it in silence if it
+is not there. Two levels are different. An explicit `prompt:` path is a
+deliberate claim that the file is there, so it must exist. The last
+level that declares the type must have a file too: the one that `acs
+prompt ID` always needed. `acs check` does not report a missing file of
+either kind. Only `acs prompt`, a spawn or a move fails, with a message
+that names the file.
 
-An agent entry can set `prompt_mode: replace`. It drops everything a
-composed prompt built for that type up to that level, the root's own
-`agents/NAME.md` and the root's base text for the kind of the type
-(`base/task-agent.md` for a task-scope type, `base/project-agent.md` for a
-project-scope type) included. The base text holds the sentence that tells
-the agent to end processes only by the id it recorded; with `replace`, the
-agent does not get that sentence. Composition then
-starts again from that level's own file, in place of appending to what
-came before.
+An agent entry can set `prompt_mode: replace`. It drops everything that
+the composed prompt built for that type up to that level. This includes
+the `agents/NAME.md` of the root, and the base text of the root for the
+kind of the type: `base/task-agent.md` for a task-scope type,
+`base/project-agent.md` for a project-scope type. The base text holds
+the sentence that tells the agent to end processes only by the id that
+it recorded. With `replace`, the agent does not get that sentence.
+Composition then starts again from the own file of that level, in place
+of adding to what came before.
 
 ### 2. The harness section
 
@@ -89,10 +89,10 @@ variants of its own text, for each kind. See
 
 ### 3. The root rules
 
-For the coordinator only, from the root: the sentence that processes are ended
-only by the id the session recorded (each other agent type has it in part (1),
-unless it sets `prompt_mode: replace`),
-and one paragraph, the three ownership rules:
+For the coordinator only, from the root: the sentence that processes are
+ended only by the id that the session recorded (each other agent type
+has it in part (1), unless it sets `prompt_mode: replace`), and one
+paragraph, the three ownership rules:
 
 - A status passes to a human: tell the human.
 - A status passes to an agent: the move's own action starts or wakes the
@@ -109,11 +109,12 @@ One entry for each status the role's prompt covers:
 - The coordinator's prompt, and a different project-scope role's, covers
   each status of each workflow. A project-scope role works on the whole
   project, not one task.
-- A task-scope role's prompt, as `acs prompt --role` prints it, covers only
-  the statuses its own type owns, plus each workflow's interrupt statuses.
-  The prompt that a task session gets covers one status: the task's current
-  status in its own workflow, or the status that the session was spawned
-  into when another role owns the task now.
+- A task-scope role's prompt, as `acs prompt --role` prints it, covers
+  only the statuses that its own type owns, plus the interrupt statuses
+  of each workflow. The prompt that a task session gets covers one
+  status: the current status of the task in its own workflow. When
+  another role owns the task now, it covers the status that the session
+  was spawned into.
 
 Each workflow's own entries come in the order of a walk: from the
 workflow's initial status, along its transitions, one step at a time. The
@@ -265,18 +266,21 @@ the `in-progress` entry.
 
 ## Stale prompts
 
-A binary install, a profile change, a prose edit or a change of a fact of
-the task can leave a running session's own composed prompt out of date. A session started through
-`acs spawn`, `acs start` or the `agent.spawn` action learns this by itself, from the
-composed prompt's own SHA-256 hash.
+A binary install, a profile change, a prose edit or a change of a fact
+of the task can leave the composed prompt of a running session out of
+date. A session started through `acs spawn`, `acs start` or the
+`agent.spawn` action learns this by itself, from the SHA-256 hash of the
+composed prompt.
 
-- **At spawn or start time**, the session's environment carries `ACS_PROMPT_HASH`
-  (the hash) and `ACS_PROMPT_FILE` (the prompt file's own path), and its
-  `session.spawned` event records the hash too, as `prompt_hash`.
-- **Every `acs` command that loads a board and runs with `ACS_PROMPT_HASH`
-  set** (so not `acs init`, `acs version` or `acs check FILE`) recomposes
-  the prompt that a spawn would hand the session's role on its task now,
-  and compares the hash. When the role owns the task's current status,
+- **At spawn or start time**, the environment of the session carries
+  `ACS_PROMPT_HASH` (the hash) and `ACS_PROMPT_FILE` (the path of the
+  prompt file), and its `session.spawned` event records the hash too, as
+  `prompt_hash`.
+- **Every `acs` command that loads a board and runs with
+  `ACS_PROMPT_HASH` set** (for example not `acs init`, `acs version` or
+  `acs check FILE`, which load none) recomposes the prompt that a spawn
+  would hand the role of the session on its task now, and compares the
+  hash. When the role owns the task's current status,
   that prompt holds the status of the task's own workflow only, so a
   status that two workflows share does not make a session stale. When
   the role does not own it, such as after a hand-over or while the task
