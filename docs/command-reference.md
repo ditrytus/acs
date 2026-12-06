@@ -40,23 +40,20 @@ acs init --name N --prefix P --profile REF [--workdir D] [--knowledge D] [--work
 ```
 
 Makes `DIR` (or the current directory) a project root: writes `acs.yaml`
-and starts an empty `BOARD.log`. `--name` and `--prefix` are always
-required. See
-[The project file, acs.yaml](profile-reference.md#the-project-file-acsyaml)
-for each flag's field.
-
-`acs init` checks `acs.yaml`'s fields, the profile, the actor and the
-guard of a development build before its first write. A refusal for one of
-these leaves the directory as it was. A failure after that point, such as
-a file that cannot be written, removes nothing.
+and starts an empty `BOARD.log`. `--name` and `--prefix` are required
+for a new project. See [The project file,
+acs.yaml](profile-reference.md#the-project-file-acsyaml) for each flag's
+field. `acs init` checks `acs.yaml`'s fields, the profile, the actor and
+the guard of a development build before its first write. A refusal for
+one of these leaves the directory as it was. A failure after that point,
+such as a file that cannot be written, removes nothing.
 
 In a folder that already has an `acs.yaml`, `acs init` keeps that file
-and the log, and does not check `--name` or `--prefix`. It reads no
-field from the flags: it ignores `--name`, `--prefix` and `--live`
-without a message. `--profile REF` still writes a missing `profile.yaml`
-and `agents/coordinator.md`. A development build still refuses an
-`acs.yaml` that has no `fixture: true`. To change a project's fields,
-edit `acs.yaml`.
+and the log. It reads no field from the flags: it ignores `--name`,
+`--prefix` and `--live` without a message. `--profile REF` still writes
+a missing `profile.yaml` and `agents/coordinator.md`. A development
+build still refuses an `acs.yaml` that has no `fixture: true`. To change
+a project's fields, edit `acs.yaml`.
 
 A development build (`acs version`'s second line is `dev`) writes
 `fixture: true` into a fresh `acs.yaml`, unless `--live` is given: see
@@ -112,17 +109,19 @@ DEMO-1 Write the parser (new)
 acs edit ID [--title T] [--body B | --body-file F] [--blocked-by IDS | --add-blocker ID | --remove-blocker ID] [--after IDS | --add-after ID | --remove-after ID] [--stacked-on ID | --unstack] [--priority N] [--label NAME=VALUE] [--unlabel NAME]
 ```
 
-Changes the title, the body, the blockers, the after list, the base task, the priority or the labels of
-a task. Give at least one flag. `--body-file` reads the new body from a
-file. `--blocked-by` replaces the full blocker list (empty clears it);
-`--add-blocker` and `--remove-blocker` are repeatable and change the list
-instead — do not combine either with `--blocked-by`. `--after` replaces the after list (empty clears it); `--add-after` and
-`--remove-after` are repeatable and change it instead — do not combine
-either with `--after`. `--stacked-on ID` makes ID the base task, and `--unstack`
-removes it; give one or the other. `--priority none` clears the priority. `--label NAME=VALUE` and `--unlabel NAME` are each
-repeatable, and can be combined, but not on the same name. See
-[Tasks](concepts.md#tasks) for when an edit is, and is not, allowed.
-A `--body` that is only `-` is refused.
+Changes the title, the body, the blockers, the after list, the base
+task, the priority or the labels of a task. Give at least one flag.
+`--body-file` reads the new body from a file. `--blocked-by` replaces
+the full blocker list (empty clears it); `--add-blocker` and
+`--remove-blocker` are repeatable and change the list instead — do not
+combine either with `--blocked-by`. `--after` replaces the after list
+(empty clears it); `--add-after` and `--remove-after` are repeatable and
+change it instead — do not combine either with `--after`. `--stacked-on
+ID` makes ID the base task, and `--unstack` removes it; give one or the
+other. `--priority none` clears the priority. `--label NAME=VALUE` and
+`--unlabel NAME` are each repeatable, and can be combined, but not on
+the same name. See [Tasks](concepts.md#tasks) for when an edit is, and
+is not, allowed. A `--body` that is only `-` is refused.
 
 ```
 $ acs edit DEMO-1 --title "a new title"
@@ -407,9 +406,9 @@ $ ACS_BACKEND=none acs start coordinator
 acs-demo-coordinator: not started (ACS_BACKEND=none) none:1 on none (harness claude-code)
 ```
 
-A later `acs start coordinator` that the live rule counts as live refuses.
-Under `ACS_BACKEND=none` no process exists, so this is a session spawned
-less than 10 minutes ago that has sent no start event:
+A later `acs start coordinator` while that session is live refuses.
+Under `ACS_BACKEND=none` no process exists, so here it is live because
+it was spawned less than 10 minutes ago and has sent no start event:
 
 ```
 $ ACS_BACKEND=none acs start coordinator
@@ -1012,16 +1011,17 @@ once a waking event does end the wait, in its own place in the order.
 See [`acs wait`](running-a-project.md#acs-wait) for the full list of
 waking and quiet kinds.
 
-The start point is `SEQ`, or the caller's own stored cursor if
-`--after` is not given. With no stored cursor, it is the last event of the
-log: the wait does not print an event that came before it, and the same
-holds after `--reset-cursor` with no value. `--timeout` gives up after `DURATION` with no
-match, and exits 3. `--poll DURATION` (30 seconds minimum) also runs
-an `acs poll` pass at that interval while it waits, so a trigger's own
-move can end the wait too. When such a wait ends, it prints the
-summary line of its last pass (see [`acs poll`](#acs-poll)). `--cursor` prints the caller's stored
-cursor, how many events follow it, and how many of those are waking,
-then exits; `--reset-cursor` (human only) sets or clears it.
+The start point is `SEQ`, or the caller's own stored cursor if `--after`
+is not given. With no stored cursor, it is the last event of the log:
+the wait does not print an event that came before it, and the same holds
+after `--reset-cursor` with no value. `--timeout` gives up after
+`DURATION` with no match, and exits 3. `--poll DURATION` (30 seconds
+minimum) also runs an `acs poll` pass at that interval while it waits,
+so a trigger's own move can end the wait too. When such a wait ends, it
+prints the summary line of its last pass (see [`acs poll`](#acs-poll)).
+`--cursor` prints the caller's stored cursor, how many events follow it,
+and how many of those are waking, then exits; `--reset-cursor` (human
+only) sets or clears it.
 
 ```
 $ acs wait --cursor
