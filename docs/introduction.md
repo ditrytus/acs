@@ -1,7 +1,8 @@
 # Introduction
 
 This chapter says what ACS is, and what it is not. Later chapters give the
-detail: [Getting started](getting-started.md) sets up a first project, and
+detail: [Start a new project](start-a-project.md) sets up a first project,
+[Getting started](getting-started.md) takes a task through it, and
 [Concepts](concepts.md) names every idea this chapter only points at.
 
 ## What ACS is
@@ -22,8 +23,12 @@ ACS is a command-line program, `acs`. It has three parts:
   types, the statuses, the transitions between them, the agent types, and
   the shared resources, if any. One profile can serve many projects.
 - **Prose.** Markdown files that tell an agent what to do: an agent type's
-  own description, and the activity for one status. The engine loads this
-  prose; it does not read it.
+  own description, and the activity for one status. The engine renders it
+  as a template — conditions on the task's type, labels and repository, and
+  the project's and the profile's own values — and composes a session's
+  prompt from it (see [Prompt composition](prompt-composition.md)). It
+  refuses a prompt that still holds a `<<FILL: ...>>` placeholder, and
+  `acs check` refuses an `acs move` in the prose that the role cannot run.
 
 The rule that separates the three: structure decides *whether* something
 can happen, and *who* does it. That is the engine and the profile. Prose
@@ -40,13 +45,17 @@ to that harness through hooks and a launcher script. See
 ACS does not have a database. A project is a directory; its state is a
 file that a human, or a script, can read. `acs dashboard` does serve
 that same state as a web page and a JSON API, for a human to watch it
-live — see [The dashboard API](dashboard-api.md) — but nothing it shows
-comes from anywhere but the log.
+live — see [The dashboard API](dashboard-api.md) — and what it shows
+comes from the log, with two additions that are no event of the log: the
+heartbeat of each session, read from its session record (the last tool it
+used, how long it has run, a dialog it waits on), and whether the session's
+process is gone, read from the process table.
 
 ## The log is the truth
 
-Every change to a project is one line in `BOARD.log`, the project's
-**event log**. `acs` renders that log into `BOARD.md`, a board a human can
+Every change to a task, and to the project's own configuration, is one line
+in `BOARD.log`, the project's **event log**. A heartbeat of a session is
+not a change: the hooks that report one write no event. `acs` renders that log into `BOARD.md`, a board a human can
 read at a glance. A human never edits `BOARD.md` by hand: the next render
 overwrites it.
 
@@ -70,9 +79,11 @@ parts, after the pattern that issue trackers use:
 
 - **restrict**, who may do it: a human, an agent type, or the system;
 - **validate**, what must be true first: a human approval, a finished set
-  of blockers, or a shell command that exits 0;
-- **actions**, what happens after: make a git worktree, start the next
-  agent's session.
+  of blockers, the tasks that it is after, a shell command that exits 0
+  (a project's own, or the check of the task's repository), and a limit on
+  the tasks in a set of statuses;
+- **actions**, what happens after: make a git worktree, start or wake the
+  next agent's session.
 
 A transition can also fire on an outside event instead of a person or an
 agent choosing to do it — a pull request that merges, for example. See
@@ -82,8 +93,10 @@ agent choosing to do it — a pull request that merges, for example. See
 ## How coordination works, in one paragraph
 
 An agent session works its task, then hands it to the next status with
-`acs move`. If that status belongs to a different agent type, the
-coordinator starts, or wakes, that agent's session. A session that has
+`acs move`. If that status belongs to a different agent type, the move's
+own `agent.spawn` action starts, or wakes, that agent's session; so does
+`acs answer`, and so does a return from a wait. The coordinator acts only
+when the wake fails, or when a session is gone and needs `acs spawn`. A session that has
 nothing to do ends its turn; that costs nothing, because no session polls.
 The coordinator alone watches the log with one background command,
 `acs wait`, which returns the moment a new event lands. This is why ACS
@@ -92,8 +105,10 @@ can safely go idle.
 
 ## Where to read next
 
-- [Getting started](getting-started.md): install `acs`, start a project,
-  and take one task from creation to its end.
+- [Getting started](getting-started.md): install `acs` and take one task
+  from creation to its end.
+- [Start a new project](start-a-project.md): `git init`, `acs init` and
+  `acs start`, from an empty folder.
 - [Concepts](concepts.md): every idea this chapter named, in full.
 - [The profile reference](profile-reference.md) and
   [The command reference](command-reference.md): the two chapters you come

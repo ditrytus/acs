@@ -1,10 +1,31 @@
 # Start a new project
 
-This chapter takes a bare directory to a running coordinator, in two
-commands: `acs init` and `acs start`. Every command below was run for
-real, against a temporary directory, and its output is copied below. See
-[Getting started](getting-started.md) for the install step and the rest
-of a task's own lifecycle.
+This chapter takes an empty folder to a running coordinator: `git init`,
+`acs init`, a fill-in of the placeholders, and `acs start`. It is the one
+place that describes these steps. Every command below was run, in order,
+with a release build (`make install`), in an empty folder, and its output
+is copied below, with `/tmp/demo` for the folder and `~/src/acs` for the
+clone of this repository. See [Getting started](getting-started.md) for
+the install step and for a task from its creation to its end.
+
+## Make the folder a git repository
+
+A project keeps a checkpoint of its log in a git ref of the project
+root's own repository (see [Durability](durability.md)), and most writes
+make one. Without a git repository, each of those writes prints a warning.
+So the first command makes the folder a repository:
+
+```
+$ git init /tmp/demo
+Initialized empty Git repository in /tmp/demo/.git/
+$ cd /tmp/demo
+```
+
+The rest of this chapter, and [Getting started](getting-started.md),
+run from inside `/tmp/demo`, with no `-C`. A new repository has no
+`origin` remote, so a push of a checkpoint fails and prints a warning.
+Set `checkpoint: local` in `acs.yaml`, as shown after `acs init`, until
+the project has a remote.
 
 ## Write the project's own profile
 
@@ -15,29 +36,34 @@ name the profile search path resolves — see
 [Finding a profile](profile-reference.md#finding-a-profile)):
 
 ```
-$ acs -C /tmp/demo init --name demo --prefix DEMO --profile ~/src/acs/examples/personal/profile.yaml
+$ acs init --name demo --prefix DEMO --profile ~/src/acs/examples/personal/profile.yaml
 wrote profile.yaml (extends ~/src/acs/examples/personal/profile.yaml) and agents/coordinator.md
 project demo in /tmp/demo, profile personal
 2 placeholder(s) left to fill in; run `acs check` to see them
 ```
 
-Four files now exist in `/tmp/demo`: `acs.yaml`, the project's own small
-configuration, and `BOARD.log`, an empty event log — both from every
-`acs init` — plus the two this run wrote because `--profile` was given:
+`acs init` wrote these files in `/tmp/demo`:
 
-- `profile.yaml`, the project's own profile. `extends:` names the library
-  profile; `agents: {coordinator: {}}` declares the coordinator at this
-  level too, with no field of its own, so that `agents/coordinator.md`,
-  below, joins the coordinator's own composed prompt. Everything else —
-  the workflow, the coordinator's model, its prose — still comes from the
-  library profile, through the one merge rule. A comment block at the top
-  says what belongs in this file: the project's own facts, its own rules,
-  and any change to the library's workflow. See
-  [Profile inheritance](profile-reference.md#profile-inheritance).
-- `agents/coordinator.md`, with the project's own facts: where the code
-  is, from `--workdir`, and where its design notes and decisions live,
-  from `--knowledge`. Neither flag was given here, so both are left as a
-  placeholder, in the exact form `acs check` looks for:
+- `acs.yaml`, the project's own small configuration.
+- `BOARD.log`, the event log. It holds one event, `project.created`.
+- `BOARD.md`, the board, rendered from the log.
+- `.gitignore`, with the two lines `/BOARD.log` and `/BOARD.md`. The log
+  and the board file stay out of your commits; the log goes to the
+  checkpoint ref instead. `acs.yaml` is not ignored: commit it.
+- `profile.yaml` and `agents/coordinator.md`, because `--profile` was given:
+  - `profile.yaml` is the project's own profile. `extends:` names the library
+    profile; `agents: {coordinator: {}}` declares the coordinator at this
+    level too, with no field of its own, so that `agents/coordinator.md`,
+    below, joins the coordinator's own composed prompt. Everything else —
+    the workflow, the coordinator's model, its prose — still comes from the
+    library profile, through the one merge rule. A comment block at the top
+    says what belongs in this file: the project's own facts, its own rules,
+    and any change to the library's workflow. See
+    [Profile inheritance](profile-reference.md#profile-inheritance).
+  - `agents/coordinator.md` holds the project's own facts: where the code
+    is, from `--workdir`, and where its design notes and decisions live,
+    from `--knowledge`. Neither flag was given here, so both are left as a
+    placeholder, in the exact form `acs check` looks for:
 
 ```
 ## Project facts
@@ -50,13 +76,23 @@ Design notes and decisions are in <<FILL: where the knowledge (design notes, dec
 `acs init` never overwrites a `profile.yaml` that is already there, so
 running it again over the same directory is safe.
 
+The new repository has no `origin` remote. Until it has one, add this
+line to `acs.yaml`:
+
+```
+checkpoint: local
+```
+
+Without it, the `acs start` below makes a checkpoint, fails to push it, and
+prints `acs: warning: the checkpoint ... is local, but the push failed`.
+
 ## Find, and fill in, a placeholder
 
 `acs check` reports every `<<FILL: ...>>` marker under the project root,
 by file and line, as a warning — it does not fail the command:
 
 ```
-$ acs -C /tmp/demo check
+$ acs check
 project demo, profile personal (/tmp/demo/profile.yaml): valid, 0 tasks agree with it
 acs check: warning: agents/coordinator.md:3: unfilled placeholder <<FILL: where the code is>>
 acs check: warning: agents/coordinator.md:5: unfilled placeholder <<FILL: where the knowledge (design notes, decisions) lives>>
@@ -67,7 +103,7 @@ session prose that still says what to fill in instead of the fact
 itself.
 
 ```
-$ acs -C /tmp/demo prompt --role coordinator
+$ acs prompt --role coordinator
 acs prompt: /tmp/demo/agents/coordinator.md still has a placeholder left: <<FILL: where the code is>> (fill it in, or see what acs check reports)
 ```
 
@@ -82,7 +118,7 @@ The code is in ~/src/demo.
 Design notes and decisions are in ~/wiki/demo.
 ```
 
-`acs check` now reports nothing, and `acs prompt --role coordinator`
+`acs check` now prints its summary line and no warning, and `acs prompt --role coordinator`
 composes the coordinator's full prompt: the root's own prose (what is
 true of the tooling in any project), the library's own prose for this
 workflow, then the project's own facts, then a generated entry for every
@@ -90,7 +126,7 @@ status of every workflow. See
 [Prompt composition](prompt-composition.md).
 
 ```
-$ acs -C /tmp/demo prompt --role coordinator | head -3
+$ acs prompt --role coordinator | head -3
 You are the coordinator of demo, a project that ACS
 coordinates. `ACS_AGENT` names your agent type; `ACS_BOARD` names the
 project root. You never act as the human: only a human uses `--force`.
@@ -108,59 +144,73 @@ way [`acs spawn`](command-reference.md#acs-spawn) already does — this
 walkthrough uses it, so it never opens a window of its own:
 
 ```
-$ ACS_BACKEND=none acs -C /tmp/demo start coordinator
+$ ACS_BACKEND=none acs start coordinator
 acs-demo-coordinator: not started (ACS_BACKEND=none) none:1 on none (harness claude-code)
 ```
 
-Unlike `acs spawn`, `acs start` never finds and reuses a live session
-silently while its window is still open: a second `acs start coordinator`
-then refuses outright, naming the session it already recorded —
-`coordinator already has a live session (REF); pass --force-new to start
-another` — so a human never starts a second coordinator by mistake.
+### A second start
 
-A window can go without the session ending cleanly, though — a restart of
-the backend, a closed terminal — leaving the log still calling the
-session live with no window there to refuse over. `acs start` checks the
-backend for that session's own workspace, by title (ACS-107), before it
-refuses: finding none, it resumes the session instead, continuing the
-harness session it already had on record (from an earlier
-`session.started` hook event), in the same environment and cwd a fresh
-start would use:
+`acs start` decides from the harness process of the session in the log,
+not from a window. While that session runs, a second start refuses and
+names the session, so that a human never starts a second coordinator by
+mistake:
 
 ```
-$ ACS_BACKEND=none acs -C /tmp/demo start coordinator
-acs-demo-coordinator: not resumed (ACS_BACKEND=none) none:1 on none (harness claude-code)
-acs start: resumed harness session 3f1a2b9c-...
+$ ACS_BACKEND=none acs start coordinator
+acs start: coordinator already has a live session (none:1); pass --force-new to start another
 ```
 
-`ACS_BACKEND=none` never opens a real workspace, so a real backend never
-finds one either — every `acs start` past the first behaves this way
-under it. With no harness session ID on record yet for the agent type —
-the first session never got as far as its own first hook — `acs start`
-starts a wholly new session in the gone one's place instead, and says why
-on stderr rather than resuming nothing or refusing over a session it
-cannot back up:
+A session that has sent no start event counts as alive for ten minutes
+after it was spawned, so with `ACS_BACKEND=none`, which starts no process
+to send one, the refusal above is what you see. A window that the backend
+finds by title does not change it. `--force-new` skips the decision and
+starts a session regardless, for one that hangs.
+
+When the harness process is gone, or the hook session has ended — a
+restart of cmux, or a closed terminal — `acs start` resumes the session
+in a new window, in the same environment and directory a fresh start
+uses. The decision has two fall-backs, and each ends in a fresh session
+and a note on stderr that says why, not in a refusal:
+
+- The log holds no harness session ID to resume.
+- The harness cannot resume the recorded ID, or the resumed session sends
+  no start event within 30 seconds.
+
+[Starting the coordinator](agents.md#starting-the-coordinator) lists the
+whole decision.
+
+After a restart of the machine or of cmux, run `acs up` instead of
+`acs start`: it brings back the coordinator, the sessions that are
+necessary now and the dashboard, and leaves alone what runs. `--dry-run`
+changes nothing and says what each one would get:
 
 ```
-acs start: note: coordinator's live session (none:1) has no harness session ID on record to resume; starting a new one instead
+$ acs up --dry-run
+coordinator: alive
+dashboard: started fresh: it does not answer on port 7714
+otel: skipped: not configured
+acs up: dry run, nothing changed
 ```
 
-If the harness itself has no way to resume the recorded session ID, `acs
-start` refuses that instead of silently starting a fresh session in its
-place, and names `--force-new` as the way past it.
+See [`acs up`](command-reference.md#acs-up).
 
-`--force-new` skips all of this — the live check, the workspace check,
-the resume — and starts a session regardless, for one that hangs. `acs
-start` also refuses a task-scope agent type — there is no task to own:
+### A task-scope type
+
+`acs start` also refuses a task-scope agent type — there is no task to
+own:
 
 ```
-$ acs -C /tmp/demo start developer
+$ acs start developer
 acs start: "developer" is not a project-scope agent type (known: coordinator)
 ```
+
+### What the session gets
 
 The session starts in the project root, named `acs-<project>-<type>`,
 with `ACS_AGENT` and `ACS_BOARD` in its environment — no `ACS_TASK`,
 since a project session works on no one task. Its first message is
-always the same, `Start: read the board.`: the composed prompt already
-says, in its own "At the start of a session" section, what to do from
-there. See [Starting the coordinator](agents.md#starting-the-coordinator).
+`Start: read the board.`; the composed prompt already says, in its own
+"At the start of a session" section, what to do from there. A resumed
+session gets `This session was restored after an interruption. Read the
+board and continue.` instead. See
+[Starting the coordinator](agents.md#starting-the-coordinator).
