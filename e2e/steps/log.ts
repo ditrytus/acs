@@ -81,3 +81,75 @@ Then('it fails and the message says until must be after since', async ({ world }
   expect(out.code).not.toBe(0);
   expect(out.stderr).toContain('--until must be after --since');
 });
+
+// appendEvents adds lines to the board's log as a writer of an earlier version
+// does: with the next sequence numbers, and the source of the first event. It
+// returns the lines.
+async function appendEvents(world: World, events: { type: string; subject: string; actor: string; session?: string; data: object }[]): Promise<string[]> {
+  const written = (await world.project.boardLog()).trimEnd().split('\n');
+  const { source } = JSON.parse(written[0]) as { source: string };
+  const lines = events.map((event, index) => {
+    const sequence = String(written.length + index + 1).padStart(10, '0');
+    return JSON.stringify({
+      specversion: '1.0',
+      id: sequence.padStart(32, '0'),
+      source,
+      type: `io.github.ditrytus.acs.${event.type}`,
+      subject: event.subject,
+      time: `2020-01-02T09:00:${String(index).padStart(2, '0')}Z`,
+      datacontenttype: 'application/json',
+      sequence,
+      actor: event.actor,
+      actorsession: event.session,
+      data: event.data,
+    });
+  });
+  await world.project.appendToLog(`${lines.join('\n')}\n`);
+  return lines;
+}
+
+function created(id: string, title: string) {
+  return { type: 'task.created', subject: id, actor: 'human', data: { id, title, type: 'feature', workflow: 'delivery', status: 'new' } };
+}
+
+Given('a board whose log an earlier version of acs wrote', async ({ world }) => {
+  await appendEvents(world, [
+    created('E-1', 'an old task'),
+    created('E-2', 'a second old task'),
+    { type: 'task.noted', subject: 'E-1', actor: 'human', data: { text: 'priority: 3' } },
+    { type: 'task.moved', subject: 'E-1', actor: 'human', data: { from: 'new', to: 'in-development', transition: 'start', note: 'go on' } },
+    { type: 'session.started', subject: 'E-1', actor: 'developer', session: 's1', data: { session_id: 's1' } },
+    { type: 'session.stopped', subject: 'E-1', actor: 'developer', session: 's1', data: { session_id: 's1', message_tail: 'the old tail' } },
+    { type: 'task.assumed', subject: 'E-1', actor: 'developer', data: { text: 'an old assumption' } },
+  ]);
+});
+
+When('the human lists the tasks and shows one of them', async ({ world }) => {
+  world.noted.set('list', (await world.project.acs('list')).stdout);
+  world.noted.set('show', (await world.project.acs('show', 'E-1')).stdout);
+});
+
+Then('the list and the task are what the earlier version showed', async ({ world }) => {
+  const list = world.noted.get('list')!.split('\n');
+  expect(list.find((line) => line.includes('E-1'))).toMatch(/in-development.*an old task/);
+  expect(list.find((line) => line.includes('E-2'))).toMatch(/new.*a second old task/);
+  const task = world.noted.get('show')!;
+  for (const text of ['E-1  an old task', 'status in-development', 'priority 3', 'go on', 'the old tail', 'an old assumption']) {
+    expect(task).toContain(text);
+  }
+});
+
+const unknownEvent = new WeakMap<World, string>();
+
+Given('a board whose log holds an event of a type that this version does not know', async ({ world }) => {
+  const [, line] = await appendEvents(world, [
+    created('E-1', 'a task'),
+    { type: 'task.teleported', subject: 'E-1', actor: 'human', data: { to: 'elsewhere', hops: [1, 2] } },
+  ]);
+  unknownEvent.set(world, line);
+});
+
+Then('the list is printed, and the unknown event is in the log as it was', async ({ world }) => {
+  expect(world.noted.get('list')!.split('\n').find((line) => line.includes('E-1'))).toContain('a task');
+  expect((await world.project.boardLog()).split('\n')).toContain(unknownEvent.get(world));
+});

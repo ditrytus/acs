@@ -1091,8 +1091,7 @@ func (p *Project) awaitPrompt(agent, task, pointer string, after int, timeout ti
 			if e.Seq() <= after || (e.ShortType() != TypeSessionTurnStarted && e.ShortType() != TypeSessionPromptQueued) || e.Actor != agent || e.Subject != task {
 				continue
 			}
-			var d SessionTurnStarted
-			if err := e.DecodeData(&d); err == nil && (strings.Contains(d.Text, pointer) || d.Text == harness.FirstLine(pointer)) {
+			if d, err := turnData(e); err == nil && (strings.Contains(d.Text, pointer) || d.Text == harness.FirstLine(pointer)) {
 				return true, nil
 			}
 		}
