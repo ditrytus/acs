@@ -31,6 +31,16 @@ Feature: what the end-to-end suite runs
     Then it says that continuous integration runs the whole check
     And it does not require the whole check before a hand-over
 
+  Scenario: the repository names a Go toolchain that passes the race run on macOS
+    Given the module file of the repository
+    When the module file is read
+    Then it names a toolchain of go 1.26.5 or later
+
+  Scenario: the guide for agents says which toolchain the race run needs
+    Given the guide for agents of the repository
+    When the guide is read
+    Then the rule on the race run names the toolchain of the module file
+
   Scenario: the workflow runs everything that the full check runs
     Given the workflow file of the repository and its Makefile
     When the test targets of the full check are compared with the jobs of the workflow

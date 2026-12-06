@@ -62,3 +62,16 @@ Feature: a polling pass
     Then no probe is left
     And the wait left no record
     And the last pass says that it did not end
+
+  @slow
+  Scenario: a pass inside a wait reads no event again
+    Given a board with a long log and a task "First" in human-review whose trigger does not fire
+    And the coordinator waits and polls
+    When a pass runs
+    Then the pass read no event of the log again
+
+  Scenario: a pass does not move a task that moved a moment before
+    Given a task "First" in human-review whose trigger for a conflict fires
+    And the coordinator waits and polls
+    When the human moves "First" just before the pass makes its move
+    Then the pass makes no move for "First"
