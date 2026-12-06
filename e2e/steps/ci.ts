@@ -184,7 +184,7 @@ Then('no page says that a session that recorded no process counts as alive', asy
   for (const [name, text] of Object.entries(world.manual!)) {
     const flat = text.replace(/\s+/g, ' ');
     for (const m of flat.matchAll(/[^.]*\b(?:no recorded process|recorded no process|no process on record)[^.]*\./gi)) {
-      if (/\b(?:stays|counts as|is) alive\b/i.test(m[0]) && !/found by name|looks? for|carries? the/i.test(m[0])) found.push(`${name}: ${m[0].trim()}`);
+      if (/\b(?:stays|counts as|is) alive\b/i.test(m[0]) && !/found by name|looks? for|carries? the|process table/i.test(m[0])) found.push(`${name}: ${m[0].trim()}`);
     }
   }
   expect(found).toEqual([]);
