@@ -3,6 +3,7 @@ package board
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strconv"
@@ -325,6 +326,20 @@ type SessionTurnStarted struct {
 // [SessionTurnStarted]. The event is quiet for [Project.Wait] and does not
 // change the session's state.
 type SessionPromptQueued SessionTurnStarted
+
+// turnData returns the data of a session.turn-started or a
+// session.prompt-queued event. It decodes each into the type that a read of the
+// log keeps for it, so that the data is not parsed again.
+func turnData(e eventlog.Event) (SessionTurnStarted, error) {
+	if e.ShortType() == TypeSessionPromptQueued {
+		var queued SessionPromptQueued
+		err := e.DecodeData(&queued)
+		return SessionTurnStarted(queued), err
+	}
+	var started SessionTurnStarted
+	err := e.DecodeData(&started)
+	return started, err
+}
 
 // SessionStopped is the data of a session.stopped event: a harness's hook
 // reported the end of a turn of a session on the task. MessageTail is the
@@ -654,6 +669,15 @@ func isContentEvent(e eventlog.Event) bool {
 		return d.Title != nil || d.Body != nil || d.BlockedBy != nil
 	}
 	return false
+}
+
+// clonePriority returns a copy of p, or nil.
+func clonePriority(p *int) *int {
+	if p == nil {
+		return nil
+	}
+	n := *p
+	return &n
 }
 
 // priorityNotePattern matches the "priority: N" note convention that stood
@@ -1024,7 +1048,8 @@ func (s *State) apply(e eventlog.Event) error {
 		}
 		s.Tasks[d.ID] = &Task{
 			ID: d.ID, Title: d.Title, Type: d.Type, Workflow: d.Workflow, recordedWorkflow: d.Workflow,
-			Status: d.Status, BlockedBy: d.BlockedBy, After: d.After, StackedOn: d.StackedOn, Body: d.Body, Priority: d.Priority,
+			Status: d.Status, BlockedBy: slices.Clone(d.BlockedBy), After: slices.Clone(d.After), StackedOn: d.StackedOn,
+			Body: d.Body, Priority: clonePriority(d.Priority),
 			Created: e.Time, Since: e.Time, SinceSeq: e.Seq(), StayStatus: d.Status, StayCount: 1,
 			Links:     map[string]string{},
 			Labels:    map[string]string{},
@@ -1152,16 +1177,16 @@ func (s *State) apply(e eventlog.Event) error {
 			t.Body = d.Body.To
 		}
 		if d.BlockedBy != nil {
-			t.BlockedBy = d.BlockedBy.To
+			t.BlockedBy = slices.Clone(d.BlockedBy.To)
 		}
 		if d.After != nil {
-			t.After = d.After.To
+			t.After = slices.Clone(d.After.To)
 		}
 		if d.StackedOn != nil {
 			t.StackedOn = d.StackedOn.To
 		}
 		if d.Priority != nil {
-			t.Priority = d.Priority.To
+			t.Priority = clonePriority(d.Priority.To)
 			t.priorityTouched = true
 		}
 		t.Events = append(t.Events, e)
@@ -1272,7 +1297,7 @@ func (s *State) apply(e eventlog.Event) error {
 		if err != nil {
 			return err
 		}
-		t.Labels = d.Labels
+		t.Labels = maps.Clone(d.Labels)
 		if t.Labels == nil {
 			t.Labels = map[string]string{}
 		}
@@ -1356,8 +1381,7 @@ func (s *State) apply(e eventlog.Event) error {
 		if e.Subject == "" {
 			break
 		}
-		var d SessionTurnStarted
-		if err := e.DecodeData(&d); err != nil {
+		if _, err := turnData(e); err != nil {
 			return err
 		}
 		t, err := s.Task(e.Subject)

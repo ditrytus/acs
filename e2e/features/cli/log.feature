@@ -35,3 +35,13 @@ Feature: acs log reads a time window
     Given a board whose log holds 30 events on 2026-11-15 and 25 events on 2026-11-16
     When the human runs acs log
     Then it prints 20 lines
+
+  Scenario: a board written by an earlier version reads the same
+    Given a board whose log an earlier version of acs wrote
+    When the human lists the tasks and shows one of them
+    Then the list and the task are what the earlier version showed
+
+  Scenario: a log with an event that this version does not know still reads
+    Given a board whose log holds an event of a type that this version does not know
+    When the human lists the tasks
+    Then the list is printed, and the unknown event is in the log as it was

@@ -504,8 +504,7 @@ func (f *hookFold) applyTail(e eventlog.Event) {
 	tail.waitingSince = time.Time{}
 	switch e.ShortType() {
 	case TypeSessionTurnStarted, TypeSessionPromptQueued:
-		var d SessionTurnStarted
-		_ = e.DecodeData(&d)
+		d, _ := turnData(e)
 		tail.openTurn = d.TurnID
 	case TypeSessionStopped, TypeSessionEnded:
 		tail.openTurn = ""
