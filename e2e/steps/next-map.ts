@@ -1,12 +1,14 @@
 import { expect } from '@playwright/test';
-import { Given, When, Then, idOf, createTaskIn } from '../support/fixtures.ts';
+import { Given, When, Then, idOf } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
+import type { TaskOptions } from '../support/project.ts';
 
 // createChain makes a task for each title, each waiting for the one before it.
-async function createChain(world: World, titles: string[]): Promise<void> {
+// options gives the options of the task at a place of the chain.
+async function createChain(world: World, titles: string[], options: (at: number) => TaskOptions = () => ({})): Promise<void> {
   let before: string | undefined;
-  for (const title of titles) {
-    before = await world.project.createTask(title, before ? { blockedBy: [before] } : {});
+  for (const [at, title] of titles.entries()) {
+    before = await world.project.createTask(title, { ...options(at), ...(before ? { blockedBy: [before] } : {}) });
     world.remember(title, before);
   }
 }
@@ -79,57 +81,51 @@ Then('the address names no task', async ({ world }) => {
 Given(
   'a chain of the tasks {string}, {string} and {string}, each waiting for the one before, the last with the best priority',
   async ({ world }, first: string, second: string, third: string) => {
-    let before: string | undefined;
-    for (const [at, title] of [first, second, third].entries()) {
-      before = await world.project.createTask(title, { priority: 3 - at, ...(before ? { blockedBy: [before] } : {}) });
-      world.remember(title, before);
-    }
+    await createChain(world, [first, second, third], (at) => ({ priority: 3 - at }));
   },
 );
 
-Given('a task {string} in development, a task {string} in new, a task {string} in done and a task {string} in draft', async ({ world }, active: string, fresh: string, finished: string, drafted: string) => {
-  await createTaskIn(world, active, 'in-development');
-  await createTaskIn(world, fresh, 'new');
-  await createTaskIn(world, finished, 'done');
-  await createTaskIn(world, drafted, 'draft');
-});
-
-Given('a task {string} and a task {string} that finishes after {string}', async ({ world }, early: string, later: string, named: string) => {
-  expect(named).toBe(early);
-  world.remember(early, await world.project.createTask(early));
+Given('a task {string} that finishes after {string}', async ({ world }, later: string, early: string) => {
   world.remember(later, await world.project.createTask(later, { after: [idOf(world, early)] }));
 });
 
-Given('twenty tasks in draft and a task {string}, and the new dashboard is open', async ({ world }, picked: string) => {
+Given('twenty tasks in draft', async ({ world }) => {
   for (let n = 1; n <= 20; n++) await world.project.createTask(`Task ${n}`);
-  world.remember(picked, await world.project.createTask(picked));
-  await world.next.open(await world.dashboardUrl());
-  await world.next.waitForBoard();
 });
 
-When('the human selects the row of {string} and scrolls the list down by 120 pixels', async ({ world }, title: string) => {
-  await world.next.selectRow(idOf(world, title));
-  await world.next.scrollList(120);
-  await world.next.expectListScrolledTo(120);
+When('the human creates a task {string} with priority {int}', async ({ world }, title: string, priority: number) => {
+  world.remember(title, await world.project.createTask(title, { priority }));
 });
 
-When('another task is created', async ({ world }) => {
-  world.remember('Fresh', await world.project.createTask('Fresh'));
+When('the human scrolls the list to {int} pixels', async ({ world }, top: number) => {
+  await world.next.scrollList(top);
+  await world.next.expectListScrolledTo(top);
 });
 
-Then('the row of {string} is still selected and the list is still scrolled by 120 pixels', async ({ world }, title: string) => {
-  await world.next.expectRow(idOf(world, 'Fresh'), 'Fresh');
-  await world.next.expectSelected(idOf(world, title));
-  await world.next.expectListScrolledTo(120);
+When('the human notes the place of the row of {string} on the screen', async ({ world }, title: string) => {
+  await world.next.notePlace(idOf(world, title));
 });
 
-Then('the row of {string} is above the rows of {string} and {string}', async ({ world }, first: string, second: string, third: string) => {
+Then('the row of {string} is where it was on the screen, and the list is not scrolled', async ({ world }, title: string) => {
+  await world.next.expectRow(idOf(world, title), title);
+  await world.next.expectSamePlace(idOf(world, title));
+});
+
+Then('the rows of {string}, {string} and {string} are in that order', async ({ world }, first: string, second: string, third: string) => {
   await world.next.expectAbove(idOf(world, first), idOf(world, second));
   await world.next.expectAbove(idOf(world, second), idOf(world, third));
 });
 
 Then('the pill of {string} is of the category {word}', async ({ world }, title: string, category: string) => {
   await world.next.expectRowPill(idOf(world, title), category);
+});
+
+Then('the row of {string} is muted', async ({ world }, title: string) => {
+  await world.next.expectRowMuted(idOf(world, title));
+});
+
+Then('no row is selected', async ({ world }) => {
+  await world.next.expectNoneSelected();
 });
 
 Then('the detail says that the task finishes after {string}', async ({ world }, title: string) => {

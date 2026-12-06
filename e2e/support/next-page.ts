@@ -2691,7 +2691,22 @@ export class NextPage extends LivePage {
     await expect(this.row(taskId).locator('.pill')).toHaveClass(new RegExp(`(^|\\s)${category}(\\s|$)`));
   }
 
+  // expectListScrolledTo checks the scroll place of the list.
   async expectListScrolledTo(top: number): Promise<void> {
     await expect.poll(() => this.list.evaluate((list) => list.scrollTop)).toBe(top);
+  }
+
+  // expectGroupTitle checks the title that the header of a group shows.
+  async expectGroupTitle(value: string, title: string): Promise<void> {
+    await expect(this.groupHeader(value).locator('.gl')).toHaveText(title);
+  }
+
+  // expectRowMuted checks that the row is drawn as a row of a finished task.
+  async expectRowMuted(taskId: string): Promise<void> {
+    await expect(this.row(taskId)).toHaveClass(/(^|\s)isdone(\s|$)/);
+  }
+
+  async expectNoneSelected(): Promise<void> {
+    await expect(this.list.locator('[data-task][data-selected]')).toHaveCount(0);
   }
 }

@@ -159,7 +159,9 @@ Feature: the groups and the order of the list of the new dashboard
     And the header for development says "1 needs you"
 
   Scenario: with no group the list has no header
-    Given a task "One" in development, a task "Two" in development and a task "Three" in review
+    Given a task "One" in in-development
+    And a task "Two" in in-development
+    And a task "Three" in review
     And the new dashboard is open
     Then the list has no header
     When the human groups the list by status
@@ -168,9 +170,12 @@ Feature: the groups and the order of the list of the new dashboard
     Then the list has no header
 
   Scenario: the filters are applied before the groups are built
-    Given a task "One" in development, a bug "Two" in development and a task "Three" in review
-    And the new dashboard is open and the list is grouped by status
-    When the human opens the Type block
+    Given a task "One" in in-development
+    And a task "Two" of type bug in in-development
+    And a task "Three" in review
+    And the new dashboard is open
+    When the human groups the list by status
+    And the human opens the Type block
     And the human chooses "only" on "bug" in the Type block
     Then the header for development has the count 1
     And the list has no header for review
@@ -194,15 +199,17 @@ Feature: the groups and the order of the list of the new dashboard
     Then "Group by" offers "none, stage, status, owner, type, workflow, initiative"
 
   Scenario: grouping by stage has a header for the done tasks
-    Given a task "Built" in development and a done task "Old"
+    Given a task "Built" in in-development
+    And a task "Old" in done
     And the new dashboard is open
     When the human groups the list by stage
     Then the list has a header for done with the count 1
+    And the header for done is titled "done"
     And the row of "Old" is under the header for done
     And the row of "Built" is under the header for active
 
   Scenario: a task that waits for a task of another group says so
-    Given a task "Base" in new and a task "Next" in draft that waits for "Base"
+    Given a task "Base" in new and a task "Next" that waits for "Base"
     And the new dashboard is open, ordered by dependencies, with the marks
     When the human groups the list by status
     Then the row of "Base" is under the header for new

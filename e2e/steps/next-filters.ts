@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { Given, When, Then, createTaskIn } from '../support/fixtures.ts';
+import { Given, When, Then, createTaskIn, statusOf } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
 
 // The titles of the tasks of a scenario that does not name them, by status.
@@ -629,51 +629,21 @@ Then('the focus goes to the name of the block after the Status block', async ({ 
   await expect.poll(() => world.next.focusedStop()).toBe('name:owner');
 });
 
-Given('a task {string} in done and a task {string} in parked', async ({ world }, finished: string, parked: string) => {
-  await createTaskIn(world, finished, 'done');
-  await createTaskIn(world, parked, 'parked');
-});
-
-Given('a task {string} in new and a done task {string}', async ({ world }, open: string, finished: string) => {
-  await createTaskIn(world, open, 'new');
-  await createTaskIn(world, finished, 'done');
-});
-
-Given('a task {string} of type bug and a task {string} of type ops', async ({ world }, bug: string, ops: string) => {
-  world.remember(bug, await world.project.createTask(bug, { type: 'bug' }));
-  world.remember(ops, await world.project.createTask(ops, { type: 'ops' }));
-});
-
-Given('a task {string} in draft and a task {string} in new', async ({ world }, drafted: string, fresh: string) => {
-  await createTaskIn(world, drafted, 'draft');
-  await createTaskIn(world, fresh, 'new');
-});
-
-Given('a task {string} in draft and a task {string} in parked', async ({ world }, drafted: string, parked: string) => {
-  await createTaskIn(world, drafted, 'draft');
-  await createTaskIn(world, parked, 'parked');
-});
-
-Given('tasks of two types in two statuses', async ({ world }) => {
-  await createTaskIn(world, 'Draft bug', 'draft', { type: 'bug' });
-  await createTaskIn(world, 'Draft feature', 'draft', { type: 'feature' });
-  await createTaskIn(world, 'New bug', 'new', { type: 'bug' });
-  await createTaskIn(world, 'New feature', 'new', { type: 'feature' });
+Given('a task {string} of type {word} in {word}', async ({ world }, title: string, type: string, status: string) => {
+  await createTaskIn(world, title, statusOf(status), { type });
 });
 
 Given('a task {string} in new with an initiative and the label team', async ({ world }, title: string) => {
   await createTaskIn(world, title, 'new', { labels: ['initiative=redesign', 'team=red'] });
 });
 
-Given(
-  'a task {string} with the label team set to {string} and a task {string} with the label team set to {string} that waits for {string}',
-  async ({ world }, kept: string, keptValue: string, hidden: string, hiddenValue: string, named: string) => {
-    expect(named).toBe(kept);
-    const id = await world.project.createTask(kept, { labels: [`team=${keptValue}`] });
-    world.remember(kept, id);
-    world.remember(hidden, await world.project.createTask(hidden, { labels: [`team=${hiddenValue}`], blockedBy: [id] }));
-  },
-);
+Given('a task {string} with the label team set to {string}', async ({ world }, title: string, value: string) => {
+  world.remember(title, await world.project.createTask(title, { labels: [`team=${value}`] }));
+});
+
+Given('a task {string} with the label team set to {string} that waits for {string}', async ({ world }, title: string, value: string, blocker: string) => {
+  world.remember(title, await world.project.createTask(title, { labels: [`team=${value}`], blockedBy: [world.tasks.get(blocker)!] }));
+});
 
 When('the human puts the pointer on {string} in the {word} block', async ({ world }, value: string, block: string) => {
   await world.next.pointAtValue(block, value);
@@ -704,8 +674,8 @@ Then('{string} in the {word} block does not offer "only"', async ({ world }, val
   await world.next.expectOnlyOffered(block, value, false);
 });
 
-Then('the list shows {string} and {string}', async ({ world }, first: string, second: string) => {
-  await world.next.expectShownOnly([world.tasks.get(first)!, world.tasks.get(second)!], []);
+Then('only {string} is ticked in the Status block', async ({ world }, ticked: string) => {
+  for (const value of await world.next.valuesOf('Status')) await world.next.expectTicked('Status', value, value === ticked);
 });
 
 Then('the list shows only {string}', async ({ world }, title: string) => {
