@@ -130,6 +130,7 @@ Then('no row is selected', async ({ world }) => {
 
 Then('the detail says that the task finishes after {string}', async ({ world }, title: string) => {
   await world.nextDetail.expectFactTasks('finishes after', idOf(world, title));
+});
 
 Given('a task {string} that waits for a task {string}', async ({ world }, waiting: string, blocker: string) => {
   await createChain(world, [blocker, waiting]);
