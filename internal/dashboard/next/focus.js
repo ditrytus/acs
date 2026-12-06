@@ -39,7 +39,8 @@ function signature(el) {
   return `${el.tagName} ${names.length ? names.sort().join(" ") : el.textContent.trim()}`;
 }
 
-// record keeps of el what finds its place again once it is gone.
+// record returns what the page needs to find a successor of el after el is
+// gone: its ancestors, its signature and, in a box or a menu, what opened it.
 function record(el) {
   const ancestors = [];
   for (let at = el.parentElement; at && at !== document.body; at = at.parentElement) ancestors.push(at);
@@ -71,8 +72,8 @@ function home() {
   return places.map((place) => document.querySelector(place)).find((el) => el && shows(el));
 }
 
-// land gives el the focus. A row and the list take it only for as long as they
-// have it, so that the pointer and Tab do not find them.
+// land gives el the focus. A row and the list have a tabindex only while they
+// have the focus, so that the pointer and Tab do not find them.
 function land(el) {
   if (!el) return;
   if (!el.matches(FOCUSABLE)) {
