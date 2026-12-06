@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { readAgentGuide, readBinaryCommands, readCommandReference, readManualWithoutChangelog, sectionOf, readMakefile, readModuleFile, makeTargetsOf, publicOnly, readsSecret, readWorkflow, requiredTargets, targetsOf, targetsWithRecipe, type Step, type Workflow } from '../support/ci.ts';
+import { readAgentGuide, namesWord, readBinaryCommands, readCommandReference, sectionOf, readMakefile, readModuleFile, makeTargetsOf, publicOnly, readsSecret, readWorkflow, requiredTargets, targetsOf, targetsWithRecipe, type Step, type Workflow } from '../support/ci.ts';
 import { readManual } from '../support/manual.ts';
 import { Given, When, Then } from '../support/fixtures.ts';
 import { flat } from './prompt.ts';
@@ -223,17 +223,19 @@ Then('the section of each command names each of its flags', async ({ world }) =>
   const missing: string[] = [];
   for (const { name, flags } of world.binaryCommands!) {
     const section = sectionOf(world.manualPage!, `\`acs ${name}\``);
-    for (const flag of flags) if (!section.includes(flag)) missing.push(`acs ${name} ${flag}`);
+    for (const flag of flags) if (!namesWord(section, flag)) missing.push(`acs ${name} ${flag}`);
   }
   expect(missing).toEqual([]);
 });
 
 Given('the manual of the repository without its changelog', async ({ world }) => {
   world.binaryCommands = await readBinaryCommands();
-  world.manual = { 'docs without changelog': await readManualWithoutChangelog() };
+  world.manual = await readManual();
+  delete world.manual['CHANGELOG.md'];
 });
 
 Then('every command of the binary is named', async ({ world }) => {
-  const missing = world.binaryCommands!.filter((c) => !Object.values(world.manual!).join('\n').includes(`acs ${c.name}`)).map((c) => c.name);
+  const text = Object.values(world.manual!).join('\n');
+  const missing = world.binaryCommands!.filter((c) => !namesWord(text, `acs ${c.name}`)).map((c) => c.name);
   expect(missing).toEqual([]);
 });

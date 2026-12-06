@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { readdir, readFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import { join } from 'node:path';
 import { parse } from 'yaml';
@@ -164,26 +164,27 @@ export function sectionOf(page: string, heading: string): string {
   return found;
 }
 
-/** readBinaryCommands returns each command of `acs help` with the long flags of its usage line. */
+/** namesWord reports whether text holds name as a whole word: no character of a flag or command name touches it. */
+export function namesWord(text: string, name: string): boolean {
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(^|[^A-Za-z0-9-])${escaped}($|[^A-Za-z0-9-])`).test(text);
+}
+
+/** readBinaryCommands returns each command of `acs help` with the flags of its usage line. */
 export async function readBinaryCommands(): Promise<{ name: string; flags: string[] }[]> {
   const { stdout, stderr } = await promisify(execFile)(acsBinary, ['help'], { cwd: repoRoot });
   const lines = (stdout + stderr).split('\n');
   const found: { name: string; flags: string[] }[] = [];
   for (const line of lines.slice(lines.indexOf('Commands:') + 1)) {
     if (line === '' || !line.startsWith(' ')) break;
-    const usage = line.match(/^ {15}acs (\S+)(.*)$/);
-    const head = line.match(/^ {2}(\S+) /);
-    if (usage) found.find((c) => c.name === usage[1])?.flags.push(...(usage[2].match(/--[a-z][a-z-]*/g) ?? []));
-    else if (head && !line.startsWith('   ')) found.push({ name: head[1], flags: [] });
+    const usage = line.match(/^\s+acs (\S+)(.*)$/);
+    const head = line.match(/^ {2}(\S+)\s/);
+    if (usage) {
+      const flags = [...usage[2].matchAll(/(?:^|[\s[(|])(--?[A-Za-z][A-Za-z-]*)/g)].map((m) => m[1]);
+      found.find((c) => c.name === usage[1])?.flags.push(...flags);
+    } else if (head) found.push({ name: head[1], flags: [] });
   }
   if (found.length === 0) throw new Error('no command in the output of acs help');
+  if (!found.some((c) => c.flags.length > 0)) throw new Error('no flag in the usage lines of acs help');
   return found;
-}
-
-/** readManualWithoutChangelog returns the text of every Markdown page under docs/ except the changelog. */
-export async function readManualWithoutChangelog(): Promise<string> {
-  const docs = join(repoRoot, 'docs');
-  const names = (await readdir(docs, { recursive: true })).filter((n) => n.endsWith('.md'));
-  const kept = names.filter((n) => n !== 'CHANGELOG.md' && !n.startsWith('changelog/'));
-  return (await Promise.all(kept.map((n) => readFile(join(docs, n), 'utf8')))).join('\n');
 }
