@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -138,5 +138,42 @@ When('a session of that project runs a command', async ({ world }) => {
 
 Then('the notice names the changelog folder and the adopted version', async ({ world }) => {
   const adopted = world.noted.get('adopted')!;
-  expect(world.noted.get('notice')).toContain(`Read the entries added to docs/changelog/ since ${adopted}.`);
+  expect(world.noted.get('notice')).toContain(`since ${adopted}.`);
+  expect(world.noted.get('notice')).toContain('Read the entries added to docs/changelog/');
+});
+
+async function adoptAt(world: World, time: string): Promise<void> {
+  await world.project.acsAt(time, 'adopt', 'v-before');
+}
+
+Given('a project whose adoption was recorded before the changelog folder started', async ({ world }) => {
+  await adoptAt(world, '2026-11-30T10:00:00Z');
+});
+
+Given('a project whose adoption was recorded after the changelog folder started', async ({ world }) => {
+  await adoptAt(world, '2026-12-05T10:00:00Z');
+});
+
+Then('the notice names the changelog folder and the old changelog file', async ({ world }) => {
+  const notice = world.noted.get('notice')!;
+  expect(notice).toContain('docs/changelog/');
+  expect(notice).toContain('docs/CHANGELOG.md');
+});
+
+Then('the notice names the changelog folder and not the old changelog file', async ({ world }) => {
+  const notice = world.noted.get('notice')!;
+  expect(notice).toContain('docs/changelog/');
+  expect(notice).not.toContain('docs/CHANGELOG.md');
+});
+
+Given('the manual of the repository', async () => {});
+
+When('its index is read', async ({ world }) => {
+  world.noted.set('index', await readFile(join(repoDocs, 'README.md'), 'utf8'));
+});
+
+Then('it links the page that says how to list the changes since a version', async ({ world }) => {
+  const index = world.noted.get('index')!;
+  expect(index).toContain('(changelog/README.md)');
+  expect(index).toContain('CHANGELOG.md');
 });
