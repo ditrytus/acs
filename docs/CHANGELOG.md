@@ -1,6 +1,6 @@
 # Changelog
 
-This file ends on 2026-12-01. The entries go on in
+This file ends on 2026-12-01 14:56 UTC. The entries go on in the folder
 [`changelog/`](changelog/README.md), one file for each task. Do not add an
 entry here: a new entry is a file in `docs/changelog/`.
 

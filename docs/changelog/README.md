@@ -1,6 +1,7 @@
 # Changelog entries
 
-The entries up to 2026-12-01 are in [`../CHANGELOG.md`](../CHANGELOG.md).
+The entries up to 2026-12-01 14:56 UTC are in the file
+[`../CHANGELOG.md`](../CHANGELOG.md).
 They go on here, one file for each task.
 
 Each change writes its entry as a file of its own in this folder. As a
