@@ -432,9 +432,10 @@ never writes the field, and ignores `--live`.
 but its checkpoint ref already exists on the configured remote: a
 fixture is not meant to be pushed, but the flag does not stop a push:
 `acs checkpoint`, and the automatic checkpoint after a change, push the
-checkpoint of a fixture to `origin` as they do for any project. So the
+checkpoint of a fixture to its remote (`origin`, or the `remote` of
+`acs.yaml`) as they do for any project. So the
 warning means either a real project was marked by mistake, or a fixture
-kept the flag after it was pushed. Remove the line before it lingers. A
+kept the flag after it was pushed. Remove the line. A
 fixture that has an `origin` and must stay local sets `checkpoint: local`
 or `checkpoint: off` in its `acs.yaml`.
 

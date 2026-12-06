@@ -29,9 +29,11 @@ skip it, because a skipped event is a board that is silently wrong.
 - `type` is `io.github.ditrytus.acs.` plus a short name, for example
   `task.created`, `task.moved`, `task.noted`, `session.spawned`,
   `check.ran`, `action.ran`. `acs log` and `acs show`'s history print a
-  one-line summary of each type. `acs show -o yaml|json` gives the same
-  summary for each history entry, with `sequence`, `time`, `actor` and
-  `type`, and no `data` object, even with `--history-full`. To read one
+  one-line summary of each type. `acs show -o yaml|json` gives each
+  history entry as `sequence`, `time`, `actor`, `type` and that summary,
+  and no `data` object (a `check.ran` entry also has its `output`);
+  `--history-full` makes the summary the long
+  description of the event. To read one
   event's whole `data`, run `acs check --event SEQ` (see below).
 - `subject` is the task ID, when the event is about one task.
 - `sequence` is a zero-padded whole number that increases by exactly one
@@ -127,8 +129,8 @@ $ acs list
 acs list: line 8: the log ends in a partial line
 ```
 
-`acs repair` removes the partial line and reports what it removed. On a
-log with no partial line it changes nothing:
+`acs repair` removes the partial line and reports what it removed. The
+second run, on a log with no partial line, changes nothing:
 
 ```
 $ acs repair

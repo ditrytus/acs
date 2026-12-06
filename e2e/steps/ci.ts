@@ -157,15 +157,11 @@ Then('it does not require the whole check before a hand-over', async ({ world })
   expect(sentences.filter((s) => /make check|whole check/i.test(s) && /hand(s|ed|ing)?[- ]?(\w+ ){0,2}over/i.test(s))).toEqual([]);
 });
 
-Given('the manual of the repository', async ({ world }) => {
-  world.manualPages = {
-    durability: await readManualPage('durability'),
-    troubleshooting: await readManualPage('troubleshooting'),
-  };
-});
+Given('the manual of the repository', async () => {});
 
 When(/^the page on (durability|troubleshooting) is read$/, async ({ world }, name: string) => {
-  world.manualPage = world.manualPages![name];
+  // A paragraph is wrapped across lines: join them so that a sentence is one string.
+  world.manualPage = (await readManualPage(name)).replace(/(?<!\n)\n(?!\n)/g, ' ');
   expect(world.manualPage).toBeTruthy();
 });
 
@@ -174,13 +170,15 @@ Then('it says that every read refuses the log until the repair command runs', as
 });
 
 Then('it does not say that a read removes the partial line', async ({ world }) => {
-  const sentences = world.manualPage!.split(/(?<=[.;])\s+|\n/);
-  expect(sentences.filter((s) => /partial/i.test(s) && /removes?|removed/i.test(s) && /next (time|read)|automatically|read/i.test(s) && !/acs repair/.test(s))).toEqual([]);
+  const sentences = world.manualPage!.split(/(?<=[.;])\s+/);
+  expect(sentences.filter((s) => /partial/i.test(s) && /remov/i.test(s) && !/acs repair/.test(s) && !/No read removes/.test(s))).toEqual([]);
+  expect(world.manualPage).not.toMatch(/removes the partial event automatically/);
 });
 
 Then("its sections on a session's window describe a tab in the workspace of the task", async ({ world }) => {
   const page = world.manualPage!;
   expect(page).toContain('no tab "TAB" in a workspace titled "TITLE"');
-  expect(page).not.toContain('no workspace is titled');
-  expect(page).not.toContain('titles more than one workspace');
+  for (const old of ['no workspace is titled', 'titles more than one workspace', 'its own title together', "windows that carry the session's title"]) {
+    expect(page, `the old text: ${old}`).not.toContain(old);
+  }
 });

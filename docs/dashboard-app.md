@@ -170,7 +170,7 @@ If you need the `window` button or moves that start a session, run `acs up`
 in cmux, or use the first way. Remove the `launchd` file first: while its
 dashboard answers on the default port of the project, `acs up` does not
 start its own. `acs up` asks only that port. A `launchd` dashboard that
-runs on another port, with `--port`, is not seen, and `acs up` starts a
+runs on another port, with `--port`, does not show to `acs up`, and `acs up` starts a
 second dashboard on the default port.
 
 #### The file

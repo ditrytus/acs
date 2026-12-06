@@ -33,8 +33,9 @@ session is dead later, the next `acs start` or `acs spawn` resumes it.
 A restart of cmux brings back every workspace as a shell, or resumes some
 sessions by itself. Open cmux, then run `acs up` in it. It resumes the
 project's own sessions and, for each task, the session of the agent type
-that owns the task now. Each gets one window, and acs first closes the
-shell windows that carry the session's title. The other sessions stay out
+that owns the task now. Each gets one tab, and acs first closes the
+shell tabs that carry the session's place (the workspace title and the tab
+name), and the shell workspaces of the old shape that carry its old title. The other sessions stay out
 until their task moves to them; `acs up --all` resumes them too. `acs up`
 starts the dashboard too. A session that cmux resumed itself is left
 alone, and a second `acs up` changes nothing. To bring back one session only, run `acs start TYPE` for
@@ -215,7 +216,7 @@ it (see [`acs check`](command-reference.md#acs-check)).
 | `TASK is in 'STATUS', which OWNER owns; acs spawn starts only task agents (...)` | The status's owner is not a task-scope agent type. | Nothing to spawn; a human, the coordinator, or `system` does not get a session this way. See [Agent scope](profile-reference.md#agent-scope). |
 | `the directory "DIR" does not exist; create the task's worktree first` | The session's working directory is missing. | Run the transition's `worktree.create` action, or create the directory by hand. |
 | `a wait for agent type "NAME" already runs, in session S (pid P); only one wait per agent type runs at a time` | A second `acs wait` of the same agent type tried to start, while a live one already runs. | Use the session named in the message; do not run a second wait. |
-| `only a human can reset a wait cursor; you are ACTOR` | An agent tried `acs wait --reset-cursor`. | Ask a human to run it. |
+| `only a human can reset a wait cursor; you are ACTOR` | An agent tried `acs wait --reset-cursor`. | A human's reset clears only the record of the type `human`, so asking a human does not help an agent type. The wait of an agent type reports a stale task again only after the task gets a newer event and goes silent again. |
 | `--force-new is for a human only: it starts a session although the log shows one is live` | An agent tried `--force-new`. | Ask a human to run it, for a session that has hung. |
 | `acs start is for a human only; an agent's own shell must not start a project session` | An agent's own shell tried `acs start`. | Ask a human to run it. See [Starting the coordinator](agents.md#starting-the-coordinator). |
 | `NAME already has a live session (REF); pass --force-new to start another` | A second `acs start NAME` found that the harness process of the agent type's last session runs. | The session runs; use its window, or pass `--force-new` for one that has hung. |
@@ -230,7 +231,7 @@ title of the task's workspace and the name of the session's tab (see
 tabs in cmux](agents.md#workspaces-and-tabs-in-cmux)). The backend closes
 a tab only when the listing still shows that tab in a workspace with
 that title. It closes the whole workspace when the tab is the last one
-in it. This copes with two different backend changes on its own, with no
+in it. This handles two different backend changes on its own, with no
 wait for the next `acs spawn` or `agent.spawn` to notice. A restarted
 backend renumbers every workspace and tab it runs. cmux also gives a
 closed workspace's old reference to an unrelated session, a plain reused
@@ -239,7 +240,7 @@ backend's own list either.
 
 | Message | Meaning | Do this |
 |---|---|---|
-| `closing AGENT's session (BACKEND REF): ERROR` | `agents.close` asked the backend to close the session, by its reference and its own title together. The answer was a genuine backend error, not a plain "gone" or "not this session" one. | Check the session by hand on that backend — a live listing of workspaces and tabs, for cmux. Close it by hand, or correct what makes the backend fail, then run the move again: a session that is already gone then passes. `--force` does not pass this failure, because the actions of a forced move run too. |
+| `closing AGENT's session (BACKEND REF): ERROR` | `agents.close` asked the backend to close the session, by its reference and its place together. The answer was a backend error, not a plain "gone" or "not this session" one. | Check the session by hand on that backend — a live listing of workspaces and tabs, for cmux. Close it by hand, or correct what makes the backend fail, then run the move again: a session that is already gone then passes. `--force` does not pass this failure, because the actions of a forced move run too. |
 
 ## Jump to a window
 

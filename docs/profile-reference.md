@@ -371,7 +371,7 @@ transitions:
 
 | Field | Type | Meaning |
 |---|---|---|
-| `from`, `to` | status names, required | The move this transition permits. The two can be the same status. A move that keeps the task in its status still opens a new stay: the time `since` starts again, and an earlier approval is stale. |
+| `from`, `to` | status names, required | The move this transition permits. The two can be the same status. A move that keeps the task in its status still opens a new stay: the time `since` starts again, and an earlier approval no longer counts. |
 | `restrict` | one actor name, or a list | Who may do this transition through `acs move`. See [Transitions](concepts.md#transitions). |
 | `validate` | list of [Validator](#validators) | Conditions that must all pass first. |
 | `actions` | list of action names | Effects that run after validation, before the move is written. See [Actions](#actions). |
@@ -608,7 +608,7 @@ backends:
 | `fixture` | no | `true` marks the project as a fixture, one a development build of `acs` may write to. Default: `false`. See [Fixtures and a development build](running-a-project.md#fixtures-and-a-development-build). |
 | `emoji` | no | One emoji for the project. It is before the project's name in the title of the project's cmux workspace, and `GET /api/project` of the dashboard gives it. The dashboard page shows it before the project's name in the top bar, and uses it as the icon of the tab and of the installed app. `acs check` refuses a value that is not exactly one emoji. |
 | `repos` | no | A map of repository name to its own `workdir` and `worktrees`, for a project whose work spans more than one repository. See [Multiple repositories](#multiple-repositories) below. |
-| `otel` | no | The trace exporter, `acs otel`. Its keys are `endpoint`, the base URL of an OTLP/HTTP receiver, used when `OTEL_EXPORTER_OTLP_ENDPOINT` and `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` are not set, and `logs`, which when `true` also sends every event as an OTLP log record, as `acs otel --logs` does (default `false`). It holds no header. See [Sending traces to a backend](running-a-project.md#sending-traces-to-a-backend). |
+| `otel` | no | The trace exporter, `acs otel`. Its keys are `endpoint`, the base URL of an OTLP/HTTP receiver, used when `OTEL_EXPORTER_OTLP_ENDPOINT` and `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` are not set, and `logs`, which when `true` also sends every event of a task as an OTLP log record, as `acs otel --logs` does (default `false`). It holds no header. See [Sending traces to a backend](running-a-project.md#sending-traces-to-a-backend). |
 | `check` | no | The command that the `repo-check` validator runs for a task on the project's own repository. A string. Default: `make check`. |
 | `settings` | no | The values that the profile chain declares under its own `settings:` key, by name. Each value is a string, a number or a boolean. See [Settings](#settings). |
 | `backends` | no | Each backend's own options, by backend name — see [Workspace groups](agents.md#workspace-groups) for the one option a backend defines today, `group`. |

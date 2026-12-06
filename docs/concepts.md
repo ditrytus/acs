@@ -132,8 +132,9 @@ that the board should say so: `acs show` then prints
 A **transition** is one correct move from one status to another. The two
 can be the same status: a transition with `from` equal to `to` is a move
 that keeps the task where it is. The task enters the status again, so the
-time `since` starts again, and an approval recorded before it is stale (see
-[Approvals and staleness](#approvals-and-staleness)). A profile uses one for
+time `since` starts again, and an approval recorded before it no longer
+counts: the move that needs one is refused until `acs approve` runs again
+(see [Approvals and staleness](#approvals-and-staleness)). A profile uses one for
 a move that runs actions and leaves the task where it is, such as a
 `merge` move that runs a script (see [Merging a pull
 request](running-a-project.md#merging-a-pull-request)). A transition has:
@@ -229,7 +230,9 @@ Only a human can pass `--force` to `acs move`. Force skips the conditions
 and the checks of the move, which are its validators. The actions of the
 transition run, and an action that fails refuses the move, as in a move
 without `--force`. No flag skips an action that fails: correct the cause,
-then run the move again.
+then run the move again. The one exception is an action that is not built
+yet, such as `pr.create`: a forced move does not run it, and runs the other
+actions (see [Fields the engine parses but does not run](profile-reference.md#fields-the-engine-parses-but-does-not-run)).
 
 ## Interrupts
 
