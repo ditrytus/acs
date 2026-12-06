@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { readAgentGuide, namesWord, readBinaryCommands, readCommandReference, readManualPage, sectionOf, readMakefile, readModuleFile, makeTargetsOf, publicOnly, readsSecret, readWorkflow, requiredTargets, targetsOf, targetsWithRecipe, type Step, type Workflow } from '../support/ci.ts';
+import { readAgentGuide, namesWord, readBinaryCommands, readManualPage, sectionOf, readMakefile, readModuleFile, makeTargetsOf, publicOnly, readsSecret, readWorkflow, requiredTargets, targetsOf, targetsWithRecipe, type Step, type Workflow } from '../support/ci.ts';
 import { readManual } from '../support/manual.ts';
 import { Given, When, Then } from '../support/fixtures.ts';
 import { flat } from './prompt.ts';
@@ -160,7 +160,7 @@ Then('it does not require the whole check before a hand-over', async ({ world })
 });
 
 Given('the manual of the repository', async ({ world }) => {
-  world.manualPage = await readCommandReference();
+  world.manualPage = await readManualPage('command-reference');
   world.manual = await readManual();
 });
 
@@ -217,7 +217,7 @@ Given('the commands of the binary with their flags', async ({ world }) => {
 });
 
 When('the command reference of the manual is read', async ({ world }) => {
-  world.manualPage = await readCommandReference();
+  world.manualPage = await readManualPage('command-reference');
 });
 
 Then('the section of each command names each of its flags', async ({ world }) => {
