@@ -65,16 +65,30 @@ func (p *Project) fold(events []eventlog.Event) (*State, error) {
 	if err != nil {
 		return nil, p.explainFold(err)
 	}
+	if err := p.settleTasks(s, s.Order); err != nil {
+		return nil, err
+	}
+	return s, nil
+}
+
+// settleTasks runs [Project.settle] on the tasks of s that ids name, and
+// returns one error for all that the profile does not agree with. An ID that
+// names no task is passed over.
+func (p *Project) settleTasks(s *State, ids []string) error {
 	var errs []error
-	for _, id := range s.Order {
-		if err := p.settle(s.Tasks[id]); err != nil {
+	for _, id := range ids {
+		t := s.Tasks[id]
+		if t == nil {
+			continue
+		}
+		if err := p.settle(t); err != nil {
 			errs = append(errs, err)
 		}
 	}
 	if len(errs) > 0 {
-		return nil, fmt.Errorf("the log does not agree with the profile: %w", errors.Join(errs...))
+		return fmt.Errorf("the log does not agree with the profile: %w", errors.Join(errs...))
 	}
-	return s, nil
+	return nil
 }
 
 // settle gives t the current name of its workflow and the spawn statuses that
@@ -96,7 +110,9 @@ func (p *Project) settle(t *Task) error {
 }
 
 // ownSpawnStatuses makes the SpawnStatus of each session of t a status that
-// its agent owns in w, or "". [Project.Up] resumes or replaces a session
+// its agent owns in w, or "", from the status that the log recorded. It does
+// not read the SpawnStatus that an earlier call set, so a change of w gives
+// the same result as a fold under w. [Project.Up] resumes or replaces a session
 // while another role has the task, and the log then records that role's
 // status. Such a session takes the SpawnStatus of the session of its agent
 // before it.
@@ -104,6 +120,7 @@ func ownSpawnStatuses(t *Task, w *profile.Workflow) {
 	latest := map[string]string{}
 	for i := range t.Sessions {
 		s := &t.Sessions[i]
+		s.SpawnStatus = s.recordedSpawnStatus
 		if w.Statuses[s.SpawnStatus].Owner != s.Agent {
 			s.SpawnStatus = latest[s.Agent]
 		}

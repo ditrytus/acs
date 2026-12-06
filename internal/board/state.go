@@ -535,6 +535,10 @@ type Session struct {
 
 	SpawnStatus string
 
+	// recordedSpawnStatus is the spawn status that the log records, before
+	// [ownSpawnStatuses] replaces it with a status that the agent owns.
+	recordedSpawnStatus string
+
 	// actionAt is the time of the latest agent.spawn event of the session,
 	// which the status change of the same append shares. The log records a
 	// session.spawned event before that change.
@@ -558,7 +562,7 @@ func (t *Task) spawnActionRan(d ActionRan, at time.Time) {
 func (t *Task) settleSpawnStatus(to string, at time.Time) {
 	for i := range t.Sessions {
 		if s := &t.Sessions[i]; s.actionAt.Equal(at) {
-			s.SpawnStatus, s.actionAt = to, time.Time{}
+			s.SpawnStatus, s.recordedSpawnStatus, s.actionAt = to, to, time.Time{}
 		}
 	}
 }
@@ -1327,7 +1331,7 @@ func (s *State) apply(e eventlog.Event) error {
 		if !updated {
 			t.Sessions = append(t.Sessions, Session{
 				Agent: d.Agent, Name: d.Name, Backend: d.Backend, Ref: d.Ref, PromptHash: d.PromptHash,
-				ResumedFrom: resumedFrom(d), SpawnStatus: t.Status,
+				ResumedFrom: resumedFrom(d), SpawnStatus: t.Status, recordedSpawnStatus: t.Status,
 			})
 			t.spawnSeqs = append(t.spawnSeqs, e.Seq())
 		}

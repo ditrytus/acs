@@ -31,14 +31,20 @@ function store(state) {
   }
 }
 
-// restore returns the filters, the folded blocks and whether the column is
-// closed, as the browser kept them.
+// The least width of the column, in pixels. It has no fixed greatest width: a
+// drag stops at the right edge of the window.
+const LEAST = 160;
+
+// restore returns the filters, the folded blocks, whether the column is closed
+// and the width that the human chose (0 for the default), as the browser kept
+// them.
 function restore() {
-  const { filters, folded, closed } = parseObject(stored());
+  const { filters, folded, closed, width } = parseObject(stored());
   return {
     filters: filtersOf(filters),
     folded: Array.isArray(folded) ? folded : FOLDED,
     closed: closed === true,
+    width: Number.isFinite(width) && width >= LEAST ? Math.round(width) : 0,
   };
 }
 
@@ -226,9 +232,58 @@ export function createColumn({ column, button, taskTypes, onChange, onText, onRe
   }
   function drawClosed() {
     document.body.classList.toggle("left-closed", state.closed);
+    drawWidth();
     button.setAttribute("aria-expanded", String(!state.closed));
   }
   button.addEventListener("click", closeOrOpen);
+
+  // drawWidth gives the page the width of the column. The window that has no
+  // room for the column, a list and a detail, each at its least width, gives an
+  // open detail the whole width: the body gets the class "whole".
+  function drawWidth() {
+    const root = document.documentElement;
+    if (state.width) root.style.setProperty("--lw", `${state.width}px`);
+    else root.style.removeProperty("--lw");
+    const size = (name) => parseFloat(getComputedStyle(document.body).getPropertyValue(name));
+    const left = state.closed ? 0 : column.getBoundingClientRect().width;
+    document.body.classList.toggle("whole", innerWidth < left + size("--list-min") + size("--detail-min"));
+  }
+  addEventListener("resize", drawWidth);
+
+  // installResize puts a handle on the right edge of the column, which drags its
+  // width. A double click puts the default back.
+  function installResize() {
+    const handle = document.body.appendChild(document.createElement("div"));
+    handle.className = "l-resize";
+    handle.title = "Drag for the width; double click for the default";
+    const draw = (width) => {
+      state.width = width;
+      drawWidth();
+    };
+    const keep = (width) => {
+      draw(width);
+      store(state);
+    };
+    handle.addEventListener("pointerdown", (down) => {
+      if (down.button !== 0) return;
+      down.preventDefault();
+      handle.setPointerCapture(down.pointerId);
+      const from = column.getBoundingClientRect().width;
+      const move = (e) => draw(Math.round(Math.max(LEAST, Math.min(from + e.clientX - down.clientX, innerWidth))));
+      const end = () => {
+        handle.removeEventListener("pointermove", move);
+        handle.classList.remove("dragging");
+        document.body.classList.remove("resizing-left");
+        store(state);
+      };
+      handle.classList.add("dragging");
+      document.body.classList.add("resizing-left");
+      handle.addEventListener("pointermove", move);
+      handle.addEventListener("lostpointercapture", end, { once: true });
+    });
+    handle.addEventListener("dblclick", () => keep(0));
+  }
+  installResize();
   document.addEventListener("keydown", (event) => {
     if (isColumnKey(event)) closeOrOpen();
     if (!isFindKey(event)) return;

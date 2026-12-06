@@ -45,3 +45,8 @@ Feature: acs log reads a time window
     Given a board whose log holds an event of a type that this version does not know
     When the human lists the tasks
     Then the list is printed, and the unknown event is in the log as it was
+
+  Scenario: no command leaves a saved state in a project yet
+    Given a task "First" in new
+    When an agent writes the note "one" on "First"
+    Then the project folder holds no saved state

@@ -739,6 +739,84 @@ export class NextPage extends LivePage {
     await this.page.keyboard.press('[');
   }
 
+  private chosenColumn = 0;
+  private columnBefore = 0;
+  private listBefore = 0;
+
+  private get columnEdge(): Locator {
+    return this.page.locator('.l-resize');
+  }
+
+  private async columnWidth(): Promise<number> {
+    return Math.round((await this.column.boundingBox())!.width);
+  }
+
+  // dragColumnEdge drags the edge of the left column from its middle. The
+  // function to gets the x of the start and returns the x where the drag ends.
+  private async dragColumnEdge(to: (from: number) => number): Promise<void> {
+    const edge = (await this.columnEdge.boundingBox())!;
+    const [x, y] = [edge.x + edge.width / 2, edge.y + edge.height / 2];
+    await this.page.mouse.move(x, y);
+    await this.page.mouse.down();
+    await this.page.mouse.move(to(x), y, { steps: 4 });
+    await this.page.mouse.up();
+  }
+
+  async dragColumnWider(): Promise<void> {
+    this.columnBefore = await this.columnWidth();
+    this.listBefore = (await this.list.boundingBox())!.width;
+    await this.dragColumnEdge((x) => x + 80);
+    this.chosenColumn = await this.columnWidth();
+  }
+
+  async expectColumnWiderListNarrower(): Promise<void> {
+    expect(await this.columnWidth()).toBe(this.columnBefore + 80);
+    expect((await this.list.boundingBox())!.width).toBeLessThan(this.listBefore);
+  }
+
+  // holdColumnEdgeMoved presses on the edge of the left column and moves it, and
+  // keeps the button down.
+  async holdColumnEdgeMoved(): Promise<void> {
+    const edge = (await this.columnEdge.boundingBox())!;
+    const [x, y] = [edge.x + edge.width / 2, edge.y + edge.height / 2];
+    await this.page.mouse.move(x, y);
+    await this.page.mouse.down();
+    await this.page.mouse.move(x + 60, y, { steps: 4 });
+  }
+
+  private async edgeLit(handle: Locator): Promise<boolean> {
+    const colour = await handle.evaluate((el) => getComputedStyle(el, '::after').backgroundColor);
+    return colour !== 'rgba(0, 0, 0, 0)' && colour !== 'transparent';
+  }
+
+  async expectColumnEdgeLit(lit: boolean): Promise<void> {
+    await expect.poll(() => this.edgeLit(this.columnEdge)).toBe(lit);
+  }
+
+  async expectDetailEdgeLit(lit: boolean): Promise<void> {
+    await expect.poll(() => this.edgeLit(this.page.locator('.d-resize'))).toBe(lit);
+  }
+
+  async dragColumnNarrowest(): Promise<void> {
+    await this.dragColumnEdge(() => 0);
+  }
+
+  async expectColumnLeastWidth(): Promise<void> {
+    expect(await this.columnWidth()).toBe(160);
+  }
+
+  async doubleClickColumnEdge(): Promise<void> {
+    await this.columnEdge.dblclick();
+  }
+
+  async expectColumnChosenWidth(): Promise<void> {
+    await expect.poll(() => this.columnWidth()).toBe(this.chosenColumn);
+  }
+
+  async expectColumnDefaultWidth(): Promise<void> {
+    await expect.poll(() => this.columnWidth()).toBe(224);
+  }
+
   async expectColumnHidden(): Promise<void> {
     await expect(this.column).toBeHidden();
     expect((await this.list.boundingBox())!.width).toBeGreaterThan(this.listWidth!);
@@ -1121,6 +1199,11 @@ export class NextPage extends LivePage {
 
   async expectReads(path: string, times: number): Promise<void> {
     await expect.poll(() => this.reads(path), { message: `reads of ${path}` }).toBe(times);
+  }
+
+  // expectReadAsked waits until the page has asked for path since countReads.
+  async expectReadAsked(path: string): Promise<void> {
+    await expect.poll(() => this.reads(path), { message: `reads of ${path}` }).toBeGreaterThanOrEqual(1);
   }
 
   // expectNoMoreReads waits long enough for the page to start another read of
