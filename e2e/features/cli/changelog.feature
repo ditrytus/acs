@@ -31,14 +31,14 @@ Feature: every entry of the changelog says what a project adopts
     When a session of that project runs a command
     Then the notice names the changelog folder and the adopted version
 
-  Scenario: a project that adopted a version from before the changelog folder is pointed at both changelogs
-    Given a project that adopted a version older than the first file of the changelog folder
-    When a newer binary runs a command on the project
+  Scenario: a project whose adoption was recorded before the changelog folder is pointed at both changelogs
+    Given a project whose adoption was recorded before the changelog folder started
+    When a session of that project runs a command
     Then the notice names the changelog folder and the old changelog file
 
-  Scenario: a project that adopted a later version is pointed at the changelog folder only
-    Given a project that adopted a version newer than the first file of the changelog folder
-    When a newer binary runs a command on the project
+  Scenario: a project whose adoption was recorded after the changelog folder is pointed at the changelog folder only
+    Given a project whose adoption was recorded after the changelog folder started
+    When a session of that project runs a command
     Then the notice names the changelog folder and not the old changelog file
 
   Scenario: the index of the manual links the changelog
