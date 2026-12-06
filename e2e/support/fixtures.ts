@@ -52,8 +52,9 @@ export interface World {
   moduleFile?: string;
   // agentGuide is the text of the repository's guide for agents.
   agentGuide?: string;
-  // manualPage is the text of the manual page a scenario reads, and manualSection is one section of it.
+  // manualPage is the text of the manual page a scenario reads.
   manualPage?: string;
+  // manualSection is the section of that page a scenario reads.
   manualSection?: string;
   // lint holds the worktrees of the lint scenario, and what each run of the
   // lint ended with.

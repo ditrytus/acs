@@ -88,12 +88,13 @@ $ acs checkpoint --push=false
 refs/acs/boards/demo 0264a8a23c01b16ed936d46c7e7eb8b8538c6d24: 8 events, unchanged, not pushed
 ```
 
-The command `acs checkpoint` ignores `checkpoint:`: it pushes unless `--push=false` is given, and exits 1 when the push fails.
+The command `acs checkpoint` ignores `checkpoint:`: it pushes unless
+`--push=false` is given, and exits 1 when the push fails.
 
-If a push after a write fails, `acs` prints a warning and keeps the change — the local
-checkpoint already exists; only the push did not reach the remote. The
-push does not run the repository's own git hooks, and stops after 30
-seconds.
+If a push after a write fails, `acs` prints a warning and keeps the
+change — the local checkpoint already exists; only the push did not
+reach the remote. The push does not run the repository's own git hooks,
+and stops after 30 seconds.
 
 ## Restore
 

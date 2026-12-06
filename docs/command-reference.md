@@ -50,10 +50,13 @@ guard of a development build before its first write. A refusal for one of
 these leaves the directory as it was. A failure after that point, such as
 a file that cannot be written, removes nothing.
 
-In a folder that already has an `acs.yaml`, `acs init` keeps that file and
-the log, exits 0 and prints the project line. It ignores `--name`,
-`--prefix`, `--live` and the other flags without a message. To change a
-project's fields, edit `acs.yaml`.
+In a folder that already has an `acs.yaml`, `acs init` keeps that file
+and the log, and does not check `--name` or `--prefix`. It reads no
+field from the flags: it ignores `--name`, `--prefix` and `--live`
+without a message. `--profile REF` still writes a missing `profile.yaml`
+and `agents/coordinator.md`. A development build still refuses an
+`acs.yaml` that has no `fixture: true`. To change a project's fields,
+edit `acs.yaml`.
 
 A development build (`acs version`'s second line is `dev`) writes
 `fixture: true` into a fresh `acs.yaml`, unless `--live` is given: see
@@ -248,7 +251,7 @@ fields, in `lower_snake_case`, whether the task comes from `show` or
 |---|---|
 | `id`, `title`, `type`, `workflow`, `status` | The task's own values. |
 | `category`, `owner` | From the task's current status, in the profile. |
-| `emoji` | The task's emoji: its `emoji` label when that is valid, and a choice made from its ID otherwise. Always set. |
+| `emoji` | The task's emoji: its `emoji` label when that is valid, and otherwise one emoji of a fixed list, picked by a hash of the ID, so the same ID always gets the same emoji. Always set. |
 | `priority` | A number where 1 is first; left out if the task has none. |
 | `since` | When the current status began, in RFC 3339. |
 | `workdir`, `branch` | Set by the `worktree.create` and `branch.create` actions, when the task has them. `worktree.create` also sets them from a `branch` link that names an existing branch of `origin`. |
@@ -263,7 +266,7 @@ fields, in `lower_snake_case`, whether the task comes from `show` or
 | `links` | The task's outside references, by kind, from `acs link`. |
 | `labels` | The task's labels, by name, from `acs create`/`acs edit --label`. |
 | `sessions` | One entry per session on the task. Each has `agent`, `session_id`, `name`, `backend`, `ref`, `started`, `state` (`spawned`, `started`, `waiting`, `stopped`, `ended` or `closed`), `state_since`, `message`, `background` (see [Background work](agents.md#background-work-at-the-end-of-a-turn): `known`, `work` with the `kind`, `id`, `text` and `schedule` of each piece, and `before_turn` when a turn started after the stop that reported it; `known` true with no `work` means none. `acs show` prints it on a line under the line of each session that is not closed: `background: command "make build"`, `background: none` or `background: not known`, with `(from before this turn)` when `before_turn` is set), `waits` (in state `waiting`, what the session waits for, for example `waits for a permission to use Bash`, when the report gave a kind; `message` then holds the same words), `last_activity`, `last_tool` and `can_focus` (true when `backend` can bring its window to the front, for the dashboard's own button that shows the window). `session_id`, `started` and `message` stay empty until a hook fires. A new turn (`session.turn-started`) sets `state` to `started`, and a later stop, wait or end replaces it. A queued prompt (`session.prompt-queued`) does not change `state`. `turn_origin` is `human`, `background` or `unknown`: what gave the session the prompt of its current or last turn (see [The origin of a turn](agents.md#the-origin-of-a-turn)). `last_activity` and `last_tool` are the time and the tool name of the session's last tool use, empty when it has none. A tool use that is newer than the session's last hook event sets `state` to `started`, as a tool call proves a turn; a closed session stays closed. `acs show` prints it on the session line as `last activity 12s ago (Read)`. `in_tool` and `in_tool_since` are the tool that a `started` session runs now and its start, empty when it runs none; `acs show` then prints `in Bash for 40s` in place of the last activity. See [Hooks](agents.md#hooks). `subagent` is what the harness reported about the tool calls of the session's subagents: `in_tool` and `in_tool_since` for the call that has run longest, missing when none runs and for a session that ended or closed, and `last_activity`, the time of the last tool use of a subagent. With no `subagent`, it is not known if a subagent runs; it never means that none does. A subagent's call changes none of `state`, `last_activity`, `last_tool`, `in_tool` and `in_tool_since` of the session, except that a subagent's tool use ends a `waiting` state. `process_gone` is true for a live session (any `state` but `ended` and `closed`) whose recorded harness process no longer runs; a session whose latest start recorded no process never has it. `acs show` adds `its process is gone` to the session line, also for a session that acs recorded as ended with the reason `gone`; `acs list` does not look. The dashboard also sets `process_gone_since`, the time it first saw the process gone. Neither `process_gone` nor `process_gone_since` is in the log. `prompt` is `current`, `acked` or `stale`, empty for a session with no recorded prompt hash; `prompt_hash` and `prompt_since` go with it. See [Stale prompts](prompt-composition.md#stale-prompts). |
-| `return_deferred` | Set only when a limit defers the return of a task from an interrupt (see `acs answer`): `returns to STATUS when a ROLE slot frees`; left out otherwise. |
+| `return_deferred` | Set only when a limit defers the return of a task from an interrupt (see `acs answer`): when the return will run, for example `returns to in-progress when a developer slot frees`, `returns to in-progress when the limit in-flight frees` or `returns to in-progress at the next acs poll`; left out otherwise. |
 | `stale` | Set only when the task is stale now (see [Stale tasks](running-a-project.md#stale-tasks)): `since`, the time of the task's last event, and `session`, the state of the owner's session (`idle`, `ended`, `gone` or `none`). |
 | `transitions` | The transitions open from the task's current status, for the caller. Each has `name` (empty for the synthetic `ask`/`answer` options), `verb`, `to`, `restrict`, `on`, `blocked` (why the caller cannot do it now) and `info` (a check or an action that runs at the time of the move). |
 | `body` | The task's own text. |
@@ -377,28 +380,26 @@ Human only, and only from a real terminal — refuses when the calling
 shell belongs to an agent session. Refuses a task-scope agent type too,
 since there is no task for it to own. Unlike `acs spawn`, it never finds
 and reuses a session silently while it runs: with a live session on
-record, a second `acs start TYPE` refuses outright, naming the session it
-already recorded. The session's process decides whether it is live, by the
-rule of [`acs up`](#acs-up): the process that the log recorded for it
-runs, a process of its harness carries its name, or it was spawned less
-than 10 minutes ago and has sent no start event. The backend and the title
-of a workspace do not decide. `--handoff-timeout` is accepted as on `acs spawn`; a
-project session has no task to hold a handoff note, so `acs start` sends
-no request.
+record, a second `acs start TYPE` refuses outright, naming the session
+it already recorded. The session's process decides whether it is live,
+by the rule of [`acs up`](#acs-up). The backend and the title of a
+workspace do not decide. `--handoff-timeout` is accepted as on `acs
+spawn`; a project session has no task to hold a handoff note, so `acs
+start` sends no request.
 
-With a session that is no longer live instead — its process is gone, or
-its session ended — `acs start` resumes it: with a harness session
-ID on record for it, it asks the harness to continue that session, in
-the same environment and cwd a fresh start would use, and reports
-`resumed`; with no such ID, it starts a wholly new session in its place,
-and reports a note on stderr saying why. A harness that cannot resume the
-recorded ID is a refusal instead, naming `--force-new` as the way past
-it. `--permission-mode` picks the session's permission mode; the default
-depends on the harness. `--force-new` skips the live check and the
-resume, and starts a session regardless, for one
-that hangs. `ACS_BACKEND=cmux|terminal|none` overrides the backend `acs
-start` would otherwise pick by machine, the way it does for `acs spawn`.
-See [Start a new project](start-a-project.md#start-the-coordinator) and
+With a session that is not live instead — by the same rule — `acs start`
+resumes it: with a harness session ID on record for it, it asks the
+harness to continue that session, in the same environment and cwd a
+fresh start would use, and reports `resumed`; with no such ID, it starts
+a wholly new session in its place, and reports a note on stderr saying
+why. A harness that cannot resume the recorded ID is a refusal instead,
+naming `--force-new` as the way past it. `--permission-mode` picks the
+session's permission mode; the default depends on the harness.
+`--force-new` skips the live check and the resume, and starts a session
+regardless, for one that hangs. `ACS_BACKEND=cmux|terminal|none`
+overrides the backend `acs start` would otherwise pick by machine, the
+way it does for `acs spawn`. See [Start a new
+project](start-a-project.md#start-the-coordinator) and
 [Agents](agents.md#starting-the-coordinator).
 
 ```
@@ -406,16 +407,18 @@ $ ACS_BACKEND=none acs start coordinator
 acs-demo-coordinator: not started (ACS_BACKEND=none) none:1 on none (harness claude-code)
 ```
 
-A later `acs start coordinator`, while that first session's process runs,
-refuses:
+A later `acs start coordinator` that the live rule counts as live refuses.
+Under `ACS_BACKEND=none` no process exists, so this is a session spawned
+less than 10 minutes ago that has sent no start event:
 
 ```
 $ ACS_BACKEND=none acs start coordinator
 acs start: coordinator already has a live session (none:1); pass --force-new to start another
 ```
 
-Once the session has ended (its `session.ended` hook event is on record),
-the same command resumes it instead of starting a new one:
+Once the session's own `session.started` hook event, with its harness
+session ID, and then its `session.ended` event are on record, the same
+command resumes it instead of starting a new one:
 
 ```
 $ ACS_BACKEND=none acs start coordinator
