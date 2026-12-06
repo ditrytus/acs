@@ -168,11 +168,27 @@ The dashboard page does not mark a stale task. The API of the dashboard
 gives the same tasks: `stale` in `GET /api/tasks`, and `silent` in `GET
 /api/needs-you` (see [The dashboard API](dashboard-api.md#get-apineeds-you)).
 
+`acs wait` also loads the profile again after each read of the log, when
+a file of it has changed. A profile that does not load, or whose statuses
+the log does not agree with, does not end the wait. The wait keeps the last
+good profile and prints the reason once on stderr, with one of these
+messages:
+
+```
+could not reload the project, keeping the last good one: PATH: yaml: unmarshal errors: ...
+the reloaded profile does not agree with the log, keeping the last good one: the log does not agree with the profile: task T-1 is in status "review", which workflow w does not have
+```
+
 `acs wait` computes the moment that the first task can turn stale and
 wakes then. It reports a task once for each silence: a task is reported
 again only after it gets a newer event and goes silent again.
-`acs wait --reset-cursor` (human only) makes the next wait report every
-stale task again. `acs wait --every-event` does not report stale tasks.
+The record of the stale tasks that a wait reported, like the cursor,
+belongs to one agent type, the one that runs the wait. Only a human can run
+`acs wait --reset-cursor`, and it resets the record of the caller's own type,
+which is `human`. So it makes the next wait of a human report every stale
+task again. It does not reset the wait of the coordinator, and no command
+does: the coordinator's wait reports a stale task again only after the task
+gets a newer event and goes silent again. `acs wait --every-event` does not report stale tasks.
 Staleness is an observation: the log records nothing about it. Look at
 the session (its last turn, its window) before you wake it again or
 report the task. `acs list --stale` lists the tasks that are stale now,
@@ -202,8 +218,12 @@ send-back-on-review: {from: review, to: in-progress, restrict: human, on: review
 
 `triggers/github-pr-merged.sh` reads the task's `ACS_LINK_PR` variable,
 asks `gh pr view` for the pull request's state, and prints the merge
-commit and exits 0 once GitHub reports it merged; with no `pr` link, it
-exits 1. `triggers/github-review-submitted.sh` reads the same link, and
+commit and exits 0 once GitHub reports it merged and the default branch
+of the repository contains that commit; with no `pr` link, it exits 1. A
+pull request that merged onto a branch that is not in the default branch,
+a stacked pull request whose base has not merged yet, exits 2: `acs poll`
+reports an error on each pass and moves nothing, until the default branch
+contains the commit. `triggers/github-review-submitted.sh` reads the same link, and
 exits 0 once a review or a top-level comment lands after
 `ACS_STATUS_SINCE` while the pull request is still open, with the pull
 request's own URL as its evidence. `acs poll` runs both transitions'
@@ -224,6 +244,60 @@ than the interval of the wait means that no wait polls now. See
 The engine knows no forge. A trigger on a CI run, a file appearing, or a
 different forge entirely is a different script and one line in
 `triggers:` — no change to the engine.
+
+## Merging a pull request
+
+`examples/personal/` has the scripts of a `merge` move for a workflow whose
+status `human-review` is where the human reviews a pull request. The
+example profile does not declare the move, because its `delivery` workflow
+has no such status. A profile that has one copies these files beside its
+profile, and then adds the YAML below:
+
+- `actions/pr-merge-when-green.sh`, `actions/pr-merge-again.sh` and
+  `actions/pr-merge-cancel.sh`;
+- `triggers/github-merge-behind.sh`, the probe of the trigger
+  `merge-behind`;
+- `lib/pr-merge.sh`, and `lib/gh-out.sh` that the scripts need, with
+  `gh` and `jq` on the path;
+- `actions/pr-merge.test.sh`, the test of the scripts; run it with
+  `sh actions/pr-merge.test.sh`.
+
+```yaml
+actions:
+  pr-merge-when-green: {run: actions/pr-merge-when-green.sh}
+  pr-merge-again: {run: actions/pr-merge-again.sh}
+  pr-merge-cancel: {run: actions/pr-merge-cancel.sh}
+triggers:
+  merge-behind: {probe: triggers/github-merge-behind.sh}
+
+# in the transitions of the status human-review:
+merge: {from: human-review, to: human-review, restrict: human, actions: [pr-merge-when-green]}
+merge-again: {from: human-review, to: human-review, on: merge-behind, order: 7, actions: [pr-merge-again]}
+```
+
+The `merge` move keeps the task in `human-review` (a transition can leave
+the status as it is: see [Transitions](concepts.md#transitions)). Its action
+updates the branch of the task's pull request from its base, by rebase when
+the repository allows it, marks a draft pull request ready, and turns on the
+auto-merge of GitHub, so GitHub merges the pull request when its required
+checks pass. It refuses a pull request that has a conflict, a pull request
+whose base is not the default branch, and a repository that allows no
+auto-merge. The task leaves `human-review` when the trigger `pr-merged`
+fires.
+
+Where the base asks for an up-to-date branch, the base can move before the
+merge. The probe `github-merge-behind.sh` then fires, and `merge-again`
+updates the branch once more. The `merge` move counts as the first update.
+After the third, the board stops, records an assumption on the task that asks
+the human, and leaves auto-merge on. The label `merge-updates` names the
+pull request and its number of updates.
+
+`pr-merge-cancel.sh` turns auto-merge off. Put it first in the `actions` of
+each other transition from `human-review` that does not go to `done`, so that
+GitHub does not merge a commit pushed after the task left the human. The
+profile also needs the triggers `pr-merged` (its probe is
+`triggers/github-pr-merged.sh`), and, for a task that returns when a check
+fails, a trigger such as `checks-red`; this repository has no probe for it.
 
 ## A merged base
 
@@ -357,9 +431,13 @@ never writes the field, and ignores `--live`.
 
 `acs check` warns when a project's own `acs.yaml` carries `fixture: true`
 but its checkpoint ref already exists on the configured remote: a
-fixture is never pushed, so this means either a real project was marked
-by mistake, or a fixture kept the flag after it started being pushed for
-real — either way, remove the line before it lingers.
+fixture is not meant to be pushed, but the flag does not stop a push:
+`acs checkpoint`, and the automatic checkpoint after a change, push the
+checkpoint of a fixture to `origin` as they do for any project. So the
+warning means either a real project was marked by mistake, or a fixture
+kept the flag after it was pushed. Remove the line before it lingers. A
+fixture that has an `origin` and must stay local sets `checkpoint: local`
+or `checkpoint: off` in its `acs.yaml`.
 
 ## The daily flow of a human
 

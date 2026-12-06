@@ -29,12 +29,15 @@ skip it, because a skipped event is a board that is silently wrong.
 - `type` is `io.github.ditrytus.acs.` plus a short name, for example
   `task.created`, `task.moved`, `task.noted`, `session.spawned`,
   `check.ran`, `action.ran`. `acs log` and `acs show`'s history print a
-  one-line summary of each type; `acs show -o yaml|json` gives the full
-  `data` object instead.
+  one-line summary of each type. `acs show -o yaml|json` gives the same
+  summary for each history entry, with `sequence`, `time`, `actor` and
+  `type`, and no `data` object, even with `--history-full`. To read one
+  event's whole `data`, run `acs check --event SEQ` (see below).
 - `subject` is the task ID, when the event is about one task.
 - `sequence` is a zero-padded whole number that increases by exactly one
   each time, with no gaps. A gap, or a torn last line, is an error on
-  read.
+  read: every read refuses the log until you fix it (a torn last line:
+  see [Repair](#repair)).
 - `actor` and `actorsession` are CloudEvents extension attributes: the
   actor that made the change (see [Actors](concepts.md#actors)), and the
   harness session ID, when the actor is a human working inside one.
@@ -76,9 +79,11 @@ the ref only grows; a log that is shorter, or a different history,
 refuses the checkpoint.
 
 By default, `acs` makes a checkpoint, and pushes it, after `acs start`,
-`create`, `edit`, `spawn`, `move`, `ask` and `answer`, and after `poll`
-when it moves a task; `note`, `assume`, `ack`, `reject`, `withdraw`,
-`link` and `approve` do not checkpoint. `acs.yaml`'s `checkpoint:` field changes
+`create`, `edit`, `spawn`, `move`, `ask`, `answer` and `up`, and after
+`poll` when it moves a task. The dashboard checkpoints the same way after
+a move, an answer and a priority change. `note`, `assume`, `ack`,
+`reject`, `withdraw`, `link`, `approve` and `adopt` do not checkpoint, and
+neither do the dashboard's note, acknowledge and reject. `acs.yaml`'s `checkpoint:` field changes
 this: `push` (the default), `local` (checkpoint, but do not push), or
 `off`. `acs checkpoint --push=false` does one checkpoint locally, for
 example when there is no remote yet:
@@ -113,11 +118,21 @@ on the second.
 
 ## Repair
 
-If a write stops part way through — a crash, most often — `acs` removes
-the partial event automatically the next time anything reads the log.
-`acs repair` does the same by hand, and reports what it removed:
+If a write stops part way through — a crash, most often — the log ends
+in a partial line. No read removes it. Every read and every write, in
+every command, refuses the log until `acs repair` runs:
 
 ```
+$ acs list
+acs list: line 8: the log ends in a partial line
+```
+
+`acs repair` removes the partial line and reports what it removed. On a
+log with no partial line it changes nothing:
+
+```
+$ acs repair
+removed a partial last line of 28 bytes: "{\"specversion\":\"1.0\",\"id\":\"x"
 $ acs repair
 the log has no partial line
 ```

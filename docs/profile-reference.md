@@ -10,9 +10,10 @@ but does not run yet (below).
 
 A reference that is a path resolves the same way everywhere it appears —
 `acs.yaml`'s own `profile:` field, a profile's own `extends: NAME`, and
-the `REF` of `acs init --profile REF` (which only ever writes `REF`
-into the new profile's own `extends:` line; `acs init` does not resolve
-it itself):
+the `REF` of `acs init --profile REF` (which writes `REF` as it is
+into the new profile's own `extends:` line, and also resolves it: when
+`REF` does not resolve, or the profile it names does not validate,
+`acs init` refuses and writes nothing):
 
 | Form of the reference | Resolves to |
 |---|---|
@@ -357,7 +358,7 @@ human-review: {category: active, owner: human, shortcuts: [accept, human-sends-b
 - `shortcuts: []` offers no move.
 - A status with no `shortcuts` key offers the first two moves of the human, in the profile's order.
 - The menu of a row lists every move: the shortcuts first, in their order.
-- A row too narrow for a list shows the first moves of the list that fit. The menu has the others. A row of a status with no `shortcuts` key shows its two moves whatever the width, except at 430 pixels or less, where every row shows only `⋯`.
+- A row too narrow for a list shows the first moves of the list that fit. The menu has the others. A row of a status with no `shortcuts` key shows its two moves whatever the width, except when the list is 430 pixels wide or less, where every row shows only `⋯`.
 - The list changes only the row. The detail of a task, its card under What waits for you and the key `m` use the profile's order.
 - A child profile that sets `shortcuts` replaces the inherited list, as for any list; `shortcuts: null` removes it. `acs profile show --merged --origin` names the file that a list comes from.
 
@@ -370,7 +371,7 @@ transitions:
 
 | Field | Type | Meaning |
 |---|---|---|
-| `from`, `to` | status names, required | The move this transition permits. |
+| `from`, `to` | status names, required | The move this transition permits. The two can be the same status. A move that keeps the task in its status still opens a new stay: the time `since` starts again, and an earlier approval is stale. |
 | `restrict` | one actor name, or a list | Who may do this transition through `acs move`. See [Transitions](concepts.md#transitions). |
 | `validate` | list of [Validator](#validators) | Conditions that must all pass first. |
 | `actions` | list of action names | Effects that run after validation, before the move is written. See [Actions](#actions). |
@@ -436,7 +437,7 @@ list, in order, after every validator passes:
 | `branch.create` | Fetches `origin`, then prunes the remote-tracking branches that `origin` deleted, except the branch of a task that is not in a final status: that ref, with its reflog, is the evidence of the third test of `worktree.remove`, and stays until `worktree.remove` has run on the task. The `action.ran` note names each ref it kept, for example `kept origin/acs-7-x (ACS-7 is in in-review)`. It then makes the branch `<prefix in lower case>-<number>-<slug>` (the slug: the task's title, lower case, `a-z0-9-` only, cut to 30 characters at a word boundary) in the workdir of the task's own resolved repository ([Multiple repositories](#multiple-repositories)). The start is `origin/<default branch>`. A stacked task starts from the branch of the nearest base up the stack that exists on `origin` or locally, else from the default branch. The `action.ran` note names the start and each base that it skipped, for example `from main: the branch of ACS-205 is gone`. Reuses a matching branch if one already exists. |
 | `worktree.create` | Adds a git worktree for the task's branch at `<worktrees>/<TASK-ID>`, in the task's own resolved repository (`worktrees` there; default the repository's own workdir with `-worktrees` appended, next to it). Needs a branch from `branch.create`, earlier in the list, or from elsewhere. The other source is a `branch` link (`acs link ID branch <name>`) that names an existing branch of `origin`: when the task has no branch of its own, the action fetches it and checks it out on a local branch of the same name that tracks `origin/<name>`, and records `workdir` and `branch`. A task that has both uses its own branch, and the `action.ran` says so. A link whose branch is not on `origin` refuses the move with git's message. |
 | `worktree.remove` | Removes the task's worktree and deletes its branch with `-D`. Refuses, and removes nothing, if the worktree has uncommitted or untracked files, or if the local branch has commits that are not on `origin`. It passes at the first of three tests: the commits of the branch that are not on `origin/<branch>` (else `origin`'s default branch) number 0, so a branch that was never pushed, or one that `origin` merged and deleted, is removed, and its `action.ran` says "branch X removed (on origin/main; origin/X is gone)"; the tip is an ancestor of `origin`'s default branch ("tip on origin/main"); or the tip is, or is an ancestor of, a value that the reflog of `origin/<branch>` holds, which is a branch the remote has since rewritten or merged ("tip HASH was on origin/X at @{N}"); `branch.create` keeps that ref while the task is not final. It never prunes, because that deletes the reflog. Passes with no error if the task has no worktree. It finds the worktree by its own recorded path, not by the task's current `repo` label, so a label change since `worktree.create` never stops it. |
-| `agents.close` | Closes every session this task has spawned, except the one running the current move. Each session gets a `session.closed` event with `closed`, `gone`, or `cannot-close` — none of the three is an error. The backend closes a session by its reference and its own title together, and closes a workspace only when it still carries that title (cmux). A different title, or none at all, sends it back to its own workspace list to look the title up again, for a session that survived a backend restart, or a plain reused reference number, with no `acs spawn` in between to notice. Found under a new reference, that is the one it closes. Found nowhere, the result is `gone`. |
+| `agents.close` | Closes every session this task has spawned, except the one running the current move. Each session gets a `session.closed` event with `closed`, `gone`, or `cannot-close` — none of the three is an error. The backend closes a session by its reference and its own place together: the title of the task's workspace and the name of the session's tab. It closes the tab, or the whole workspace when that is the last tab, only when the listing still shows the place there (cmux). A different place, or none at all, sends it back to its own list of workspaces and tabs to look the place up again, for a session that survived a backend restart, or a plain reused reference number, with no `acs spawn` in between to notice. Found under a new reference, that is the one it closes. Found nowhere, the result is `gone`. |
 | `agent.spawn` | Starts, or finds, the session that owns the status the transition moves the task *into*. Does nothing for an owner that is not a task-scope agent type. A session it finds is sent a wake — a fixed pointer naming the task and its new status — on a backend that can deliver one (cmux); a backend that cannot, or a delivery that fails, is recorded on the event but does not fail the move. Must be the last action in the list — profile validation refuses a list where it is not. |
 
 `pr.create` and `pr.merge` are also known action names, but not built
@@ -605,9 +606,9 @@ backends:
 | `checkpoint` | no | `push` (default), `local`, or `off`. See [Durability](durability.md#checkpoints). |
 | `remote` | no | The git remote checkpoints push to. Default: `origin`. |
 | `fixture` | no | `true` marks the project as a fixture, one a development build of `acs` may write to. Default: `false`. See [Fixtures and a development build](running-a-project.md#fixtures-and-a-development-build). |
-| `emoji` | no | One emoji for the project. It is before the project's name in the title of the project's cmux workspace, and `GET /api/project` of the dashboard gives it. The dashboard page does not show it. `acs check` refuses a value that is not exactly one emoji. |
+| `emoji` | no | One emoji for the project. It is before the project's name in the title of the project's cmux workspace, and `GET /api/project` of the dashboard gives it. The dashboard page shows it before the project's name in the top bar, and uses it as the icon of the tab and of the installed app. `acs check` refuses a value that is not exactly one emoji. |
 | `repos` | no | A map of repository name to its own `workdir` and `worktrees`, for a project whose work spans more than one repository. See [Multiple repositories](#multiple-repositories) below. |
-| `otel` | no | The trace exporter, `acs otel`. Its one key is `endpoint`, the base URL of an OTLP/HTTP receiver, used when `OTEL_EXPORTER_OTLP_ENDPOINT` and `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` are not set. It holds no header. See [Sending traces to a backend](running-a-project.md#sending-traces-to-a-backend). |
+| `otel` | no | The trace exporter, `acs otel`. Its keys are `endpoint`, the base URL of an OTLP/HTTP receiver, used when `OTEL_EXPORTER_OTLP_ENDPOINT` and `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` are not set, and `logs`, which when `true` also sends every event as an OTLP log record, as `acs otel --logs` does (default `false`). It holds no header. See [Sending traces to a backend](running-a-project.md#sending-traces-to-a-backend). |
 | `check` | no | The command that the `repo-check` validator runs for a task on the project's own repository. A string. Default: `make check`. |
 | `settings` | no | The values that the profile chain declares under its own `settings:` key, by name. Each value is a string, a number or a boolean. See [Settings](#settings). |
 | `backends` | no | Each backend's own options, by backend name — see [Workspace groups](agents.md#workspace-groups) for the one option a backend defines today, `group`. |
