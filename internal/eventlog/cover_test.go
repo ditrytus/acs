@@ -112,3 +112,29 @@ func TestReadFromTheZeroCoverReadsTheWholeLog(t *testing.T) {
 		t.Fatalf("events=%d next=%+v ok=%v err=%v", len(events), next, ok, err)
 	}
 }
+
+func TestACoverCountsPhysicalLinesAndEventsApart(t *testing.T) {
+	l := logOf(t, 3)
+	data, err := os.ReadFile(l.Path())
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.SplitAfter(string(data), "\n")[:3]
+	spaced := lines[0] + "\n" + lines[1] + "\n\n" + lines[2] + "\n"
+	if err := os.WriteFile(l.Path(), []byte(spaced), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	all, next, ok, err := l.ReadFrom(Cover{})
+	if err != nil || !ok || len(all) != 3 {
+		t.Fatalf("events=%d ok=%v err=%v", len(all), ok, err)
+	}
+	if next.Count != 3 || next.Lines != 6 || next.Offset != int64(len(lines[0])+1+len(lines[1])+2+len(lines[2])) {
+		t.Fatalf("next = %+v, want 3 events on 6 lines that end at the last event", next)
+	}
+	// A cover after the first event: one event and one line.
+	first := Cover{Offset: int64(len(lines[0])), Count: 1, Lines: 1, LastLen: len(lines[0]), LastSum: sha256.Sum256([]byte(lines[0]))}
+	tail, next2, ok, err := l.ReadFrom(first)
+	if err != nil || !ok || len(tail) != 2 || tail[0].Sequence != FormatSeq(2) || next2 != next {
+		t.Fatalf("tail=%d next=%+v want %+v ok=%v err=%v", len(tail), next2, next, ok, err)
+	}
+}

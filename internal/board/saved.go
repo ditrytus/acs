@@ -2,6 +2,7 @@ package board
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/sha256"
 	"encoding/gob"
 	"errors"
@@ -17,7 +18,7 @@ import (
 // The errors of [DecodeState]. Each means that the caller must read the whole
 // log.
 var (
-	// ErrSavedCut is the error for a file that is too short to hold a header
+	// ErrSavedCut is the error for a file that is too short to hold the magic
 	// and a checksum.
 	ErrSavedCut = errors.New("the saved state is cut")
 	// ErrSavedChecksum is the error for a file whose last 32 bytes are not
@@ -48,8 +49,8 @@ type SavedHeader struct {
 // bytes. s must be a state of the log that h.Cover covers.
 //
 // A saved state keeps the workflow name and the spawn statuses that the log
-// recorded, not the ones that [Project.settle] gave. [DecodeState] and
-// [Project.RestoreState] give the state a profile again.
+// recorded, not the ones that the profile step gave. [Project.RestoreState]
+// gives the state a profile again.
 func EncodeState(s *State, h SavedHeader) ([]byte, error) {
 	body, err := mirrorState(s)
 	if err != nil {
@@ -105,24 +106,14 @@ func DecodeState(data []byte, version string) (*State, SavedHeader, error) {
 
 // RestoreState returns the state of the log that s and tail make: s is the
 // result of [DecodeState], and tail the events that follow what s covers. It
-// applies the tail and then gives each task the current workflow and spawn
-// statuses of the profile, as a full read does. The result holds only the raw
+// gives each task the current workflow and spawn statuses of the profile, as a
+// full read does, and then applies the tail. The result holds only the raw
 // events of tail.
 func (p *Project) RestoreState(s *State, tail []eventlog.Event) (*State, error) {
-	n, err := p.advance(s, tail)
-	if err != nil {
+	if err := p.settleTasks(s, s.Order); err != nil {
 		return nil, err
 	}
-	var errs []error
-	for _, id := range n.Order {
-		if err := p.settle(n.Tasks[id]); err != nil {
-			errs = append(errs, err)
-		}
-	}
-	if len(errs) > 0 {
-		return nil, fmt.Errorf("the log does not agree with the profile: %w", errors.Join(errs...))
-	}
-	return n, nil
+	return p.advance(s, tail)
 }
 
 // savedState mirrors [State] with exported fields, for gob.
@@ -278,26 +269,13 @@ func mirrorHooks(f *hookFold) savedHooks {
 		out.Sessions = append(out.Sessions, m)
 	}
 	keys := slices.SortedFunc(maps.Keys(f.tails), func(a, b hookKey) int {
-		if c := cmpString(a.agent, b.agent); c != 0 {
-			return c
-		}
-		return cmpString(a.id, b.id)
+		return cmp.Or(cmp.Compare(a.agent, b.agent), cmp.Compare(a.id, b.id))
 	})
 	for _, k := range keys {
 		tail := f.tails[k]
 		out.Tails = append(out.Tails, savedTail{Agent: k.agent, ID: k.id, OpenTurn: tail.openTurn, WaitingSince: tail.waitingSince})
 	}
 	return out
-}
-
-func cmpString(a, b string) int {
-	switch {
-	case a < b:
-		return -1
-	case a > b:
-		return 1
-	}
-	return 0
 }
 
 // state returns the [State] that m mirrors, with no profile applied.

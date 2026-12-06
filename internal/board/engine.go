@@ -65,16 +65,30 @@ func (p *Project) fold(events []eventlog.Event) (*State, error) {
 	if err != nil {
 		return nil, p.explainFold(err)
 	}
+	if err := p.settleTasks(s, s.Order); err != nil {
+		return nil, err
+	}
+	return s, nil
+}
+
+// settleTasks runs [Project.settle] on the tasks of s that ids name, and
+// returns one error for all that the profile does not agree with. An ID that
+// names no task is passed over.
+func (p *Project) settleTasks(s *State, ids []string) error {
 	var errs []error
-	for _, id := range s.Order {
-		if err := p.settle(s.Tasks[id]); err != nil {
+	for _, id := range ids {
+		t := s.Tasks[id]
+		if t == nil {
+			continue
+		}
+		if err := p.settle(t); err != nil {
 			errs = append(errs, err)
 		}
 	}
 	if len(errs) > 0 {
-		return nil, fmt.Errorf("the log does not agree with the profile: %w", errors.Join(errs...))
+		return fmt.Errorf("the log does not agree with the profile: %w", errors.Join(errs...))
 	}
-	return s, nil
+	return nil
 }
 
 // settle gives t the current name of its workflow and the spawn statuses that

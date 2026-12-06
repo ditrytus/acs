@@ -4,13 +4,13 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"errors"
+	"fmt"
 	"os"
 	"reflect"
 	"sort"
 	"strings"
 	"testing"
 	"time"
-	"unsafe"
 
 	"github.com/ditrytus/acs/internal/eventlog"
 	"github.com/ditrytus/acs/internal/harness"
@@ -185,7 +185,10 @@ func TestTheFoldKeepsTheSpawnStatusThatTheLogRecorded(t *testing.T) {
 func TestASavedStateHoldsNothingFromTheProfile(t *testing.T) {
 	t.Parallel()
 	p, events := savedFixture(t)
-	data := savedAt(t, p, events, len(events)/2)
+	var saved [][]byte
+	for n := 0; n <= len(events); n++ {
+		saved = append(saved, savedAt(t, p, events, n))
+	}
 
 	// The profile now names the workflow "shipping" and the developer owns
 	// the status "review".
@@ -200,12 +203,44 @@ func TestASavedStateHoldsNothingFromTheProfile(t *testing.T) {
 	if got := want.Tasks["T-1"].Sessions[1].SpawnStatus; got != "review" {
 		t.Fatalf("a full read gives SpawnStatus %q, want review under the new owner", got)
 	}
-	got := restored(t, p, data)
-	if err := DiffStates(got, want); err != nil {
-		t.Fatalf("a state saved under the old profile differs from a full read under the new one: %v", err)
+	var withSession int
+	for n, data := range saved {
+		s, _, err := DecodeState(data, savedVersion)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if task := s.Tasks["T-1"]; task != nil && len(task.Sessions) == 2 && task.Sessions[1].recordedSpawnStatus == "review" {
+			withSession++
+		}
+		got := restored(t, p, data)
+		if err := DiffStates(got, want); err != nil {
+			t.Fatalf("a state saved after %d events under the old profile differs from a full read under the new one: %v", n, err)
+		}
 	}
-	if got.Tasks["T-1"].Workflow != "shipping" {
-		t.Errorf("Workflow = %q, want shipping", got.Tasks["T-1"].Workflow)
+	if withSession == 0 {
+		t.Fatal("no saved state holds the session that the new owner changes: the test proves nothing")
+	}
+}
+
+func TestSettlingATaskAgainTakesTheSpawnStatusFromTheLogNotFromTheLastSettle(t *testing.T) {
+	t.Parallel()
+	p, events := savedFixture(t)
+	s, err := p.fold(events)
+	if err != nil {
+		t.Fatal(err)
+	}
+	task := s.Tasks["T-1"]
+	if got := task.Sessions[1].SpawnStatus; got != "in-progress" {
+		t.Fatalf("SpawnStatus = %q, want in-progress before the owner changes", got)
+	}
+	review := p.Profile.Workflows["delivery"].Statuses["review"]
+	review.Owner = "developer"
+	p.Profile.Workflows["delivery"].Statuses["review"] = review
+	if err := p.settle(task); err != nil {
+		t.Fatal(err)
+	}
+	if got := task.Sessions[1].SpawnStatus; got != "review" {
+		t.Fatalf("SpawnStatus = %q, want review: the log recorded it and the developer now owns it", got)
 	}
 }
 
@@ -245,20 +280,26 @@ func TestEveryFieldOfTheStateIsKnownToTheEncoder(t *testing.T) {
 	}
 }
 
-// filledState returns a state with two tasks in which every field that the
-// saved state holds has a value that is not the zero value.
+// filledState returns a state with two tasks in which every field has a value
+// of its own that is not the zero value, but for the raw events.
 func filledState(t *testing.T) *State {
 	t.Helper()
+	f := &filler{t: t}
 	s := &State{Tasks: map[string]*Task{}, Order: []string{"A-2", "A-1"}}
-	fillValue(reflect.ValueOf(&s.projectHooks).Elem(), 1)
-	for i, id := range s.Order {
+	f.fill(reflect.ValueOf(&s.projectHooks).Elem(), "projectHooks")
+	fixHooks(&s.projectHooks)
+	for _, id := range s.Order {
 		task := &Task{}
-		fillValue(reflect.ValueOf(task).Elem(), i+1)
+		f.fill(reflect.ValueOf(task).Elem(), id)
 		task.ID = id
+		// A saved state has no profile: it holds what the log recorded.
+		task.Workflow = task.recordedWorkflow
+		for i := range task.Sessions {
+			task.Sessions[i].SpawnStatus = task.Sessions[i].recordedSpawnStatus
+		}
 		s.Tasks[id] = task
 		fixHooks(&task.hooks)
 	}
-	fixHooks(&s.projectHooks)
 	return s
 }
 
@@ -272,56 +313,63 @@ func fixHooks(f *hookFold) {
 	sort.Slice(f.order, func(i, j int) bool { return f.order[i].id < f.order[j].id })
 }
 
-var (
-	typeOfTime  = reflect.TypeOf(time.Time{})
-	typeOfEvent = reflect.TypeOf(eventlog.Event{})
-)
+// A filler gives each leaf of a value a number of its own. It fails the test on
+// a kind that it cannot fill, so a field of a new kind is not left at zero.
+type filler struct {
+	t *testing.T
+	n int
+}
 
-// fillValue sets v, and everything below it, to values that are not zero.
-// seed makes the values of two calls differ. It skips the raw events.
-func fillValue(v reflect.Value, seed int) {
-	if !v.CanSet() {
-		v = reflect.NewAt(v.Type(), unsafe.Pointer(v.UnsafeAddr())).Elem()
-	}
+func (f *filler) fill(v reflect.Value, path string) {
+	f.n++
+	v = open(v)
 	switch {
-	case v.Type() == typeOfTime:
-		v.Set(reflect.ValueOf(time.Date(2026, 1, seed, 3, 4, 5, 6, time.UTC)))
+	case v.Type() == timeType:
+		v.Set(reflect.ValueOf(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC).Add(time.Duration(f.n) * time.Hour)))
 		return
-	case v.Type() == typeOfEvent:
-		e, _ := eventlog.New("task.noted", "A-1", map[string]string{"k": "v"})
-		e.Sequence, e.Actor = "000000000007", "someone"
+	case v.Type() == eventType:
+		e, _ := eventlog.New("task.noted", "A-1", map[string]int{"n": f.n})
+		e.Sequence, e.Actor = fmt.Sprintf("%012d", f.n), path
 		v.Set(reflect.ValueOf(e))
 		return
 	}
 	switch v.Kind() {
 	case reflect.String:
-		v.SetString("text")
+		v.SetString(fmt.Sprintf("%s#%d", path, f.n))
 	case reflect.Bool:
 		v.SetBool(true)
-	case reflect.Int, reflect.Int64:
-		v.SetInt(int64(seed + 3))
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		v.SetInt(int64(f.n))
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+		v.SetUint(uint64(f.n))
+	case reflect.Float32, reflect.Float64:
+		v.SetFloat(float64(f.n) + 0.5)
 	case reflect.Struct:
 		for i := 0; i < v.NumField(); i++ {
-			if name := v.Type().Field(i).Name; name == "Events" {
-				continue
+			if name := v.Type().Field(i).Name; name != "Events" {
+				f.fill(v.Field(i), path+"."+name)
 			}
-			fillValue(v.Field(i), seed)
+		}
+	case reflect.Array:
+		for i := 0; i < v.Len(); i++ {
+			f.fill(v.Index(i), fmt.Sprintf("%s[%d]", path, i))
 		}
 	case reflect.Slice:
 		v.Set(reflect.MakeSlice(v.Type(), 2, 2))
 		for i := 0; i < 2; i++ {
-			fillValue(v.Index(i), seed+i)
+			f.fill(v.Index(i), fmt.Sprintf("%s[%d]", path, i))
 		}
 	case reflect.Map:
 		v.Set(reflect.MakeMap(v.Type()))
-		k := reflect.New(v.Type().Key()).Elem()
-		fillValue(k, seed)
-		e := reflect.New(v.Type().Elem()).Elem()
-		fillValue(e, seed)
+		k, e := reflect.New(v.Type().Key()).Elem(), reflect.New(v.Type().Elem()).Elem()
+		f.fill(k, path+".key")
+		f.fill(e, path+".value")
 		v.SetMapIndex(k, e)
 	case reflect.Pointer:
 		v.Set(reflect.New(v.Type().Elem()))
-		fillValue(v.Elem(), seed)
+		f.fill(v.Elem(), path)
+	default:
+		f.t.Fatalf("%s has the kind %s, which the test cannot fill: teach it, so that the encoder is tested for the field", path, v.Kind())
 	}
 }
 

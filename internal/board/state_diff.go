@@ -66,7 +66,10 @@ func DiffStates(a, b *State) error {
 // of a task.
 func skipRaw(path string) bool { return path == ".Events" }
 
-var timeType = reflect.TypeFor[time.Time]()
+var (
+	timeType  = reflect.TypeFor[time.Time]()
+	eventType = reflect.TypeFor[eventlog.Event]()
+)
 
 // diffValue compares a and b, two values of one type, and returns the path of
 // the first difference, the two values as text, and false. A path that skip
@@ -84,7 +87,8 @@ func diffValue(a, b reflect.Value, path string, skip func(string) bool) (string,
 	case reflect.Struct:
 		for i := 0; i < a.NumField(); i++ {
 			name := a.Type().Field(i).Name
-			if a.Type() == reflect.TypeFor[eventlog.Event]() && name == "kept" {
+			// kept caches the decoded data of an event, which Data holds.
+			if a.Type() == eventType && name == "kept" {
 				continue
 			}
 			fp := path + "." + name
