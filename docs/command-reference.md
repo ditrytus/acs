@@ -1182,8 +1182,8 @@ several projects before a change to a shared library profile lands.
 `BOARD.state`, with a full read of the log. If they differ, it names the task
 and the field, renames the file to `BOARD.state.bad`, records the event
 `project.state-differed`, and exits with a non-zero code for as long as that
-file exists. It also removes the temporary files of a saved state that a crash
-left.
+file exists. It removes a saved state that is damaged or does not fit the
+log, and the temporary files of a saved state that a crash left.
 
 `acs check` parses each prose file as a
 [template](prompt-composition.md#templates) and executes it with no task. It

@@ -21,9 +21,10 @@ import (
 const (
 	// SavedStateFile holds the saved state: the fold of the log up to a byte.
 	SavedStateFile = "BOARD.state"
-	// SavedStateBadFile is what [SavedStateFile] becomes when `acs check`
-	// finds that it differs from the log. While a file of this name from
-	// this version exists, nothing writes a saved state.
+	// SavedStateBadFile is the switch-off file: what [SavedStateFile] becomes
+	// when `acs check` finds that it differs from the log. While this file
+	// exists and the acs version that made it is the running one, no acs
+	// command writes a saved state.
 	SavedStateBadFile = "BOARD.state.bad"
 	// savedStateTempPrefix starts the name of the file that a writer fills
 	// before it renames the file to [SavedStateFile].
@@ -42,7 +43,8 @@ const savedStateLag = 256
 const savedStateTempAge = time.Minute
 
 // savedStateEnv is the environment variable that lets a development build
-// write a saved state to a fixture project: "1". A test uses it.
+// write a saved state to a fixture project when its value is "1". A test sets
+// it.
 const savedStateEnv = "ACS_FIXTURE_SAVED_STATE"
 
 // savedHeaderRead is how many bytes of a saved state hold its header.
@@ -85,8 +87,8 @@ func readSavedHeader(path string) (h SavedHeader, ok bool) {
 	return h, true
 }
 
-// switchedOff reports whether a switch-off file of this version exists, and
-// removes one of another version. A switch-off file with no readable header
+// switchedOff reports whether the switch-off file ([SavedStateBadFile]) of the
+// running acs version exists, and removes one of another acs version. A switch-off file with no readable header
 // switches the saved state off too: only a human removes it.
 func (p *Project) switchedOff() bool {
 	path := p.savedStatePath(SavedStateBadFile)

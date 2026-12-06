@@ -41,9 +41,11 @@ skip it, because a skipped event is a board that is silently wrong.
 
 ## The saved state
 
-`acs` can keep a cache of the folded log beside it, in the file
-`BOARD.state`. The log stays the only source of truth: no command answers
-from the saved state yet, so a wrong file changes no answer.
+`acs` can keep a cache of the folded log, which is the state that the events
+make, beside it in the file `BOARD.state`. The log stays the only source of
+truth. No command answers from the saved state, so a wrong file changes no
+answer. "Of another version" means a file that another version of the `acs`
+binary wrote.
 
 - A command that appends to the log writes the file after it releases the
   lock of the log. It writes to a temporary file, `BOARD.state.tmp-*`, and
@@ -58,8 +60,10 @@ from the saved state yet, so a wrong file changes no answer.
   `project.state-differed`, which names the version, the event, the task and
   the field. While `BOARD.state.bad` of this version exists, `acs check`
   fails and no command writes a saved state.
-- A binary of another version removes `BOARD.state.bad`. You can remove it by
-  hand.
+- `BOARD.state.bad` is the switch-off file. A binary of another version
+  removes it. You can remove it by hand.
+- `acs check` removes a saved state that is damaged or does not fit the log,
+  and says so.
 
 The event `project.state-differed` has no task, so it wakes a wait. It is in
 `BOARD.md` with the recent events.

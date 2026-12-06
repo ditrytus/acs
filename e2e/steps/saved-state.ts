@@ -19,9 +19,9 @@ Given('a board with a saved state', async ({ world }) => {
   world.noted.set('show with', (await world.project.acs('show', id)).stdout);
 });
 
-// A saved state is the gob form of the state, then the SHA-256 of that. A
-// string is a length and its bytes, so a title of the same length is a valid
-// file again once the checksum is made again.
+// The last 32 bytes of a saved state are the SHA-256 of the bytes before them.
+// A gob string is its length and its bytes. A title of the same length
+// changes one field and keeps the file valid, when the checksum is made again.
 Given('one field of the task {string} is changed in the saved state', async ({ world }, title: string) => {
   const data = await readFile(savedState(world));
   const needle = Buffer.concat([Buffer.from([title.length]), Buffer.from(title)]);
