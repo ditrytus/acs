@@ -2,6 +2,7 @@ package board
 
 import (
 	"cmp"
+	"slices"
 	"sort"
 	"time"
 
@@ -620,7 +621,7 @@ func (f *hookFold) apply(e eventlog.Event) {
 	if stopped != nil && stopped.Reason != StopInterrupted {
 		hs.background = SessionBackground{}
 		if stopped.Background != nil {
-			hs.background = SessionBackground{Known: true, Work: *stopped.Background}
+			hs.background = SessionBackground{Known: true, Work: slices.Clone(*stopped.Background)}
 		}
 	}
 	if pid > 0 {

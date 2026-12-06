@@ -1,5 +1,9 @@
 # Changelog entries
 
+The entries up to 2026-12-01 14:56 UTC are in the file
+[`../CHANGELOG.md`](../CHANGELOG.md).
+They go on here, one file for each task.
+
 Each change writes its entry as a file of its own in this folder. As a
 result, two open pull requests do not edit the same line.
 
@@ -31,9 +35,8 @@ This command lists the entry files that were added between the two:
 git diff --name-only --diff-filter=A ADOPTED INSTALLED -- docs/changelog/ ':!docs/changelog/README.md'
 ```
 
-[`../CHANGELOG.md`](../CHANGELOG.md) holds the entries from the time before
-this folder. This command shows the entries that were added to that file
-between the two versions:
+This command shows the entries that were added to `../CHANGELOG.md` between
+the two versions:
 
 ```sh
 git diff ADOPTED INSTALLED -- docs/CHANGELOG.md
