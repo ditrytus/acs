@@ -184,9 +184,12 @@ answers:
   gone, or its hook session ended with any reason (`other` and
   `prompt_input_exit` count, like the rest). The session is resumed.
 
-A session that recorded no process counts as alive, as does a spawn with
-no hook event yet, for 10 minutes. After that, such a spawn counts as
-dead, with no harness session ID to resume.
+A session that recorded no process is looked up by its name: it is alive
+when a process of the harness carries the session's name, and dead when
+none does. It counts as alive with no lookup only when it has no name, or
+when acs cannot read the process table. A spawn with no hook event yet
+counts as alive for 10 minutes. After that, such a spawn counts as dead,
+with no harness session ID to resume.
 
 A hook session pairs with its spawn record by time, never by position:
 a spawn precedes the session that it starts. "Alive" means that the
@@ -428,8 +431,11 @@ resume or a clear](#after-a-compaction-a-resume-or-a-clear)).
 
 `acs hooks install [--dir DIR]` writes the harness's drop-in scripts into
 `DIR`, the harness's own dispatcher directory by default. With a project
-root, it also links each executable under that project's own `hooks/`
-directory next to them, so a project can add its own hook behavior.
+root, it also links each executable under that project's own
+`hooks/EVENT.d/` directory (for example `hooks/Stop.d/check.sh`) into the
+matching `EVENT.d/` directory next to them, so a project can add its own
+hook behavior. An executable placed directly in `hooks/` is not linked,
+and `install` says nothing about it.
 `acs hooks status` shows what is installed, and reports `outdated` for a
 drop-in an earlier version of acs installed. `acs hooks uninstall`
 removes only what `install` put there.
@@ -714,13 +720,19 @@ on its own, so a watching session that stops with no wait armed goes
 deaf to the board until a human notices. For such a session, `acs hook
 stop` refuses the stop when it finds no live wait recorded, and asks
 the harness to make the session continue instead, with the reason
-`Arm your wait before you end the turn: acs wait`.
+`Arm your wait before you end the turn: acs wait`. When the profile has
+triggers, the reason adds `--poll 60s` to the command. When events already
+wait behind the session's stored cursor, the reason is `N events wait for
+you. Run: acs wait --poll 60s. It returns at once with them. Handle them,
+then run it again, and end your turn only when it keeps running.`
 
-The count resets once real progress happens since the last refusal — a
-fresh `acs wait` run, even one that returned at once because events
-were already pending. Past 10 refusals in a row with no progress, or a
-harness that cannot refuse a stop at all, `acs hook stop` lets the
-session end instead, and records a `session.unwatched` event.
+Progress is a change of the session's stored cursor since the last
+refusal: a fresh `acs wait` run moves it, even one that returned at once
+because events were already pending. A second stop with no progress ends
+the session at once: `acs hook stop` lets it end and records a
+`session.unwatched` event. The same happens when a session has made 10 refusals in a row with
+progress between them, and with a harness that cannot refuse a stop at
+all.
 
 The board's "Needs you" section shows a line for this only while it is
 still true. The agent type's last turn must end with
@@ -752,7 +764,11 @@ three prints, to the session's own standard output:
    2026-09-20 18:50Z.` (a resume or a clear get their own first line the
    same way).
 2. What changed in its prompt since then — the same text `acs prompt
-   --diff` gives, or `Your prompt is current.` A diff longer than 200
+   --diff` gives, or `Your prompt is current.` A session with no prompt
+   reference (no `ACS_PROMPT_FILE`, for example one that a human started
+   by hand) gets `No prompt reference is recorded for this session;
+   skipping the diff.`, and its first line says `Your system prompt is the
+   one from an earlier start.` A diff longer than 200
    lines is replaced by the names of the parts that changed, and the
    command that still shows it in full.
 3. For an agent type with `watch: true`, whether a wait is currently

@@ -2,8 +2,13 @@
 
 `acs prompt` builds the text a session reads at the start of its turn: a
 **composed prompt**. This page names each part, and each file path that
-feeds it. See the README for the command line, and `internal/profile/root`
-for the built-in root profile's own files.
+feeds it. See [`acs prompt`](command-reference.md#acs-prompt) for the
+command line, and `internal/profile/root` for the built-in root profile's
+own files.
+
+`acs prompt --role NAME` prints the whole prompt of an agent type. A task
+session's own prompt, which `acs spawn` writes and `acs prompt ID` prints,
+holds only one generated entry (see [part 4](#4-the-generated-entries)).
 
 ## The chain
 
@@ -58,11 +63,15 @@ A level's own file is optional. `acs prompt` skips it in silence if it is
 not there. Two levels are different. An explicit `prompt:` path is a
 deliberate claim that the file is there, so it must exist. The last level
 that declares the type must have a file too: the one `acs prompt ID`
-always needed, before composition existed.
+always needed, before composition existed. `acs check` does not report a
+missing file of either kind: only `acs prompt`, a spawn or a move fails,
+with a message that names the file.
 
 An agent entry can set `prompt_mode: replace`. It drops everything a
 composed prompt built for that type up to that level, the root's own
-`agents/NAME.md` included. Composition then
+`agents/NAME.md` and the root's base prose for the kind of the type
+included. The sentence that processes are ended only by the id the session
+recorded goes with that base prose. Composition then
 starts again from that level's own file, in place of appending to what
 came before.
 
@@ -79,7 +88,8 @@ variants of its own text, for each kind. See
 ### 3. The root rules
 
 For the coordinator only, from the root: the sentence that processes are ended
-only by the id the session recorded (each other agent type has it in part (1)),
+only by the id the session recorded (each other agent type has it in part (1),
+unless it sets `prompt_mode: replace`),
 and one paragraph, the three ownership rules:
 
 - A status passes to a human: tell the human.
@@ -97,8 +107,11 @@ One entry for each status the role's prompt covers:
 - The coordinator's prompt, and a different project-scope role's, covers
   each status of each workflow. A project-scope role works on the whole
   project, not one task.
-- A task-scope role's prompt covers only the statuses its own type owns,
-  plus each workflow's interrupt statuses.
+- A task-scope role's prompt, as `acs prompt --role` prints it, covers only
+  the statuses its own type owns, plus each workflow's interrupt statuses.
+  The prompt that a task session gets covers one status: the task's current
+  status in its own workflow, or the status that the session was spawned
+  into when another role owns the task now.
 
 Each workflow's own entries come in the order of a walk: from the
 workflow's initial status, along its transitions, one step at a time. The
@@ -252,13 +265,14 @@ the `in-progress` entry.
 
 A binary install, a profile change, a prose edit or a change of a fact of
 the task can leave a running session's own composed prompt out of date. A session started through
-`acs spawn` or the `agent.spawn` action learns this by itself, from the
+`acs spawn`, `acs start` or the `agent.spawn` action learns this by itself, from the
 composed prompt's own SHA-256 hash.
 
-- **At spawn time**, the session's environment carries `ACS_PROMPT_HASH`
+- **At spawn or start time**, the session's environment carries `ACS_PROMPT_HASH`
   (the hash) and `ACS_PROMPT_FILE` (the prompt file's own path), and its
   `session.spawned` event records the hash too, as `prompt_hash`.
-- **Every `acs` command that runs with `ACS_PROMPT_HASH` set** recomposes
+- **Every `acs` command that loads a board and runs with `ACS_PROMPT_HASH`
+  set** (so not `acs init`, `acs version` or `acs check FILE`) recomposes
   the prompt that a spawn would hand the session's role on its task now,
   and compares the hash. When the role owns the task's current status,
   that prompt holds the status of the task's own workflow only, so a
@@ -304,9 +318,10 @@ composed prompt's own SHA-256 hash.
   against.
 - **`acs prompt --diff` and `acs prompt --ack` work for a project session
   too** (the coordinator, or another project-scope agent type), the same
-  as for a task session, once its environment carries `ACS_PROMPT_FILE`:
-  today only a task session's spawn writes one, so a project session
-  started by hand still has no reference, exactly like the point above.
+  as for a task session, once its environment carries `ACS_PROMPT_FILE`.
+  `acs start` writes the reference of a project session, as `acs spawn`
+  does for a task session. A project session started by hand has no
+  reference, exactly like the point above.
 
 Recomposing is cheap — the same files and merged profile every `acs`
 command already loads — so this check adds no daemon and no separate
