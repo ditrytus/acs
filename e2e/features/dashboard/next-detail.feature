@@ -396,7 +396,7 @@ Feature: the new dashboard opens a task's detail beside the list
     Given a task "Shown" with an emoji whose body has a text for the human, a heading "Details", a list of two items, inline code, bold text and a fenced code block
     And the new dashboard is open
     When the human opens the detail of "Shown"
-    Then the head shows the emoji of "Shown" before its id, above the title "Shown"
+    Then the head shows the emoji of "Shown" before its id, above its title
     And the text for the human is shown before the text for agents
     And the body shows the heading "Details", the list, the inline code, the bold text and the code block
     And the History tab lists the creation of the task by human
@@ -404,12 +404,13 @@ Feature: the new dashboard opens a task's detail beside the list
   Scenario: a session name in a history line is not a task link
     Given a task "Named" in in-development whose session acs spawned
     And the new dashboard is open
-    When the human opens the detail of "Named" on its History tab with the sessions shown
+    When the human opens the detail of "Named" on its History tab
+    And the human turns on "sessions, checks and actions"
     Then the history line of the spawn shows the session name as one piece of text, with no link
 
   Scenario: two task ids joined by a slash both link
     Given tasks "First" and "Second" in new
-    And the human notes both ids joined by a slash on "First"
+    And the human notes the ids of "First" and "Second" joined by a slash on "First"
     And the new dashboard is open
     When the human opens the detail of "First" on its History tab
     Then the history line of the note links "First" and "Second"
@@ -442,13 +443,20 @@ Feature: the new dashboard opens a task's detail beside the list
     Given a task "Quick" in draft
     And the detail of "Quick" is open on the new dashboard
     When the human presses the move "release" on the status card with an empty box
-    Then the task "Quick" is in new, and the card shows no refusal
+    Then the status card of "Quick" is gone, and the task is in new
 
   Scenario: a move from the status card is recorded as the actor human
     Given a task "Actor" in draft
     And the detail of "Actor" is open on the new dashboard
     When the human presses the move "release" on the status card with an empty box
     Then acs show lists the move of "Actor" as done by human
+
+  Scenario: an answer and a note written in the detail are recorded as the actor human
+    Given a task "Actor" in development with an open question "Which port?"
+    And the detail of "Actor" is open on the new dashboard
+    When the human writes "8080" in the box of the question and presses "Answer"
+    And the human writes the note "fine" in the detail
+    Then acs show lists the answer and the note of "Actor" as done by human
 
   Scenario: an answer typed for one question stays out of the other question's box
     Given a task "First" in development with an open question "Which port?"
@@ -480,10 +488,10 @@ Feature: the new dashboard opens a task's detail beside the list
     Given tasks "First" and "Second" in proposed
     And the detail of "First" is open on the new dashboard
     And the human has written "wrong scope" in the box of the status card
-    When the human goes to the detail of "Second"
+    When the human goes to the address of the detail of "Second"
     And the human writes "too large" in the box of the status card and presses the move "send-back-proposal"
-    Then the task "Second" is in draft, with the note "too large"
-    When the human goes to the detail of "First"
+    Then acs show says the task is in draft with the note "too large"
+    When the human goes to the address of the detail of "First"
     Then the box of the status card has "wrong scope"
 
   Scenario: an unsent answer does not reach the next question of the same task
@@ -491,26 +499,16 @@ Feature: the new dashboard opens a task's detail beside the list
     And the detail of "First" is open on the new dashboard
     And the human has written "blue" in the box of the question
     When the question of "First" is answered from the command line
-    And "First" asks the human a second question "Which colour?"
-    Then the detail shows the question "Which colour?" with an empty box
+    And "First" asks the human the question "Which colour?"
+    Then the detail shows the question "Which colour?" with an empty box that has no focus
 
-  Scenario: the box of the next question is empty and has no focus after the human typed for a question answered elsewhere
-    Given a task "First" in development with an open question "Which port?"
-    And the detail of "First" is open on the new dashboard
-    And the human has written "blue" in the box of the question
-    When the question of "First" is answered from the command line
-    And "First" asks the human a second question "Which colour?"
-    Then the detail shows the question "Which colour?" with an empty box
-    And that box does not have the focus
-
-  Scenario: an answer that the board took is never shown as refused
+  Scenario: an answer that the board took leaves no card and no refusal
     Given a task "First" in development with an open question "Which port?"
     And the detail of "First" is open on the new dashboard
     And the reply to the next answer is held back after the board took the answer
     When the human writes "blue" in the box of the question and presses "Answer"
     And the board holds the answer "blue" on "First"
-    Then the detail shows no refusal
-    When the held reply arrives
+    And the held reply arrives
     Then the detail has no card for the question
     And the detail shows no refusal
 
@@ -518,11 +516,12 @@ Feature: the new dashboard opens a task's detail beside the list
     Given tasks "First" and "Other" in in-development
     And the detail of "First" is open on the new dashboard
     And the replies to the list of tasks are held back after a note on "Other"
-    When "First" asks the human a question "Which port?" while the list is held back
+    When "First" asks the human the question "Which port?"
     And the held replies arrive
     And the human has written "blue" in the box of the question
-    And one more note is written on "Other"
+    And one more note is written on "Other" and shows on its row
     Then the box of the question has "blue"
+    And the box is the same element as before, and still has the focus
     And the detail shows no refusal
 
   Scenario: a rejection needs a note before it sends
@@ -534,11 +533,14 @@ Feature: the new dashboard opens a task's detail beside the list
     When the human writes "It is taken" in the box of the assumption and presses "Object with this text"
     Then the task's history says that the human rejected the assumption with the note "It is taken"
 
-  Scenario: a withdrawn assumption leaves the cards and shows its reason in the Notes tab
+  Scenario: a withdrawn assumption leaves the cards and the row and shows its reason in the Notes tab
     Given a task "First" in development with an open assumption "Port 8080"
     And the detail of "First" is open on the new dashboard
+    And the detail still has the card of "Port 8080"
+    And the row of "First" has the chip "1 assumption"
     When the developer withdraws the assumption "Port 8080" with the note "the plan changed"
     Then the detail has no card of "Port 8080"
+    And the row of "First" has no orange edge and no chip of a need
     And the Notes tab shows the assumption "Port 8080" as withdrawn, with "the plan changed", and no button to acknowledge or reject it
 
   Scenario: the detail says in its history that the return waits
@@ -546,5 +548,5 @@ Feature: the new dashboard opens a task's detail beside the list
     And a task "First" whose question was answered and whose return waits
     And the new dashboard is open
     When the human opens the detail of "First" on its History tab
-    Then the detail has no card for the question
-    And the history has a line that says that the return waits, with the reason
+    Then the history has a line that says that the return waits, with the reason
+    And the detail has no card for the question

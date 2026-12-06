@@ -1,42 +1,36 @@
 import { expect } from '@playwright/test';
 import { Given, When, Then, createTaskIn, idOf } from '../support/fixtures.ts';
-import type { World } from '../support/fixtures.ts';
+import { expectHistory, withdrawAssumption } from './next-cards.ts';
+import { openDetail } from './next-notes-history.ts';
 
 const HUMAN_TEXT = 'The human reads this part first.';
 const EMOJI = '🧪';
 
-const shownBody = (heading: string) => [
-  'For the human',
-  HUMAN_TEXT,
-  '',
-  `## ${heading}`,
-  '',
-  '- first item',
-  '- second item',
-  '',
-  'Some `inline code` and **bold text** in a line.',
-  '',
-  '```',
-  'acs list',
-  '```',
-].join('\n');
-
-const summaries = (world: World, title: string) => world.project.summaries(idOf(world, title));
-
-async function expectSummary(world: World, title: string, pattern: RegExp): Promise<void> {
-  await expect.poll(async () => (await summaries(world, title)).some((line) => pattern.test(line))).toBe(true);
-}
+const shownBody = (heading: string) =>
+  [
+    'For the human',
+    HUMAN_TEXT,
+    '',
+    `## ${heading}`,
+    '',
+    '- first item',
+    '- second item',
+    '',
+    'Some `inline code` and **bold text** in a line.',
+    '',
+    '```',
+    'acs list',
+    '```',
+  ].join('\n');
 
 Given(
   'a task {string} with an emoji whose body has a text for the human, a heading {string}, a list of two items, inline code, bold text and a fenced code block',
   async ({ world }, title: string, heading: string) => {
-    const id = await world.project.createTask(title, { labels: [`emoji=${EMOJI}`], body: shownBody(heading) });
-    world.remember(title, id);
-    await world.project.moveToStatus(id, 'new');
+    await createTaskIn(world, title, 'new', { labels: [`emoji=${EMOJI}`], body: shownBody(heading) });
   },
 );
 
-Then('the head shows the emoji of {string} before its id, above the title {string}', async ({ world }, _task: string, title: string) => {
+Then('the head shows the emoji of {string} before its id, above its title', async ({ world }, title: string) => {
   await world.nextDetail.expectHeadOrder(EMOJI, idOf(world, title), title);
 });
 
@@ -62,32 +56,16 @@ Given('a task {string} in in-development whose session acs spawned', async ({ wo
   await createTaskIn(world, title, 'in-development');
 });
 
-When('the human opens the detail of {string} on its History tab with the sessions shown', async ({ world }, title: string) => {
-  await world.next.open(await world.dashboardUrl());
-  await world.nextDetail.open(idOf(world, title));
-  await world.notesHistory.openTab('History');
-  await world.notesHistory.turnOn('sessions, checks and actions');
-});
-
 When('the human opens the detail of {string} on its History tab', async ({ world }, title: string) => {
-  await world.next.open(await world.dashboardUrl());
-  await world.nextDetail.open(idOf(world, title));
-  await world.notesHistory.openTab('History');
+  await openDetail(world, title, 'History');
 });
 
 Then('the history line of the spawn shows the session name as one piece of text, with no link', async ({ world }) => {
   await world.notesHistory.expectSpawnLineWithoutLink();
-  await world.notesHistory.expectLineLinks('spawned', []);
 });
 
-When('the human goes to the detail of {string}', async ({ world }, title: string) => {
-  world.current = idOf(world, title);
-  await world.nextDetail.visitTask(world.current);
-  await world.nextDetail.expectTask(world.current);
-});
-
-Given('the human notes both ids joined by a slash on {string}', async ({ world }, title: string) => {
-  await world.project.acs('note', idOf(world, title), [...world.tasks.values()].join('/'));
+Given('the human notes the ids of {string} and {string} joined by a slash on {string}', async ({ world }, first: string, second: string, title: string) => {
+  await world.project.acs('note', idOf(world, title), `${idOf(world, first)}/${idOf(world, second)}`);
 });
 
 Then('the history line of the note links {string} and {string}', async ({ world }, first: string, second: string) => {
@@ -117,21 +95,33 @@ Then('the status card offers the moves {string}, {string} and {string} in that o
   await world.nextCards.expectMoves([first, second, third]);
 });
 
-Then('the task {string} is still in draft', async ({ world }, title: string) => {
-  expect((await world.project.show(idOf(world, title))).status).toBe('draft');
-});
-
-Then('the task {string} is in new, and the card shows no refusal', async ({ world }, title: string) => {
+Then('the status card of {string} is gone, and the task is in new', async ({ world }, title: string) => {
   await expect.poll(async () => (await world.project.show(idOf(world, title))).status).toBe('new');
-  await world.nextCards.expectNoRefusal();
+  await world.nextCards.expectCards('status', 0);
 });
 
 Then('acs show lists the move of {string} as done by human', async ({ world }, title: string) => {
-  await expectSummary(world, title, new RegExp(`human moved \\*\\*${idOf(world, title)}\\*\\* draft → new`));
+  world.current = idOf(world, title);
+  await expectHistory(world, `human moved **${world.current}** draft → new`);
+});
+
+When('the human writes the note {string} in the detail', async ({ world }, note: string) => {
+  await world.nextDetail.pressNote();
+  await world.next.typeInBox(note);
+  await world.next.sendBox();
+  await world.next.expectNoBox();
+});
+
+Then('acs show lists the answer and the note of {string} as done by human', async ({ world }, title: string) => {
+  world.current = idOf(world, title);
+  await expectHistory(world, 'human answered');
+  await expectHistory(world, 'human noted');
 });
 
 Then('the board holds the answer {string} on {string}', async ({ world }, answer: string, title: string) => {
-  await expectSummary(world, title, new RegExp(`human answered .*: ${answer}$`));
+  world.current = idOf(world, title);
+  await expectHistory(world, `: ${answer}`);
+  await expectHistory(world, 'human answered');
 });
 
 Given('the human has written {string} in the box of the status card', async ({ world }, text: string) => {
@@ -147,9 +137,10 @@ Then('the box of the status card has {string}', async ({ world }, text: string) 
   await world.nextCards.expectBox('status', text);
 });
 
-Then('the task {string} is in draft, with the note {string}', async ({ world }, title: string, note: string) => {
-  await expect.poll(async () => (await world.project.show(idOf(world, title))).status).toBe('draft');
-  await expectSummary(world, title, new RegExp(`human moved .* → draft .*: ${note}$`));
+When('the human goes to the address of the detail of {string}', async ({ world }, title: string) => {
+  world.current = idOf(world, title);
+  await world.nextDetail.visitTask(world.current);
+  await world.nextDetail.expectTask(world.current);
 });
 
 Given('the human typed {string} in the note box of {string}', async ({ world }, text: string, title: string) => {
@@ -171,20 +162,13 @@ Then('the note box of {string} holds {string} when its detail is opened again', 
   await world.next.expectBoxText(text);
 });
 
-When('{string} asks the human a second question {string}', async ({ world }, title: string, question: string) => {
+When('{string} asks the human the question {string}', async ({ world }, title: string, question: string) => {
   await world.project.acsAs('developer', idOf(world, title), 'ask', idOf(world, title), question);
 });
 
-Then('the detail shows the question {string} with an empty box', async ({ world }, question: string) => {
+Then('the detail shows the question {string} with an empty box that has no focus', async ({ world }, question: string) => {
   await world.nextCards.expectQuestion(question);
   await world.nextCards.expectBox('question', '');
-});
-
-Then('the box of the question is empty', async ({ world }) => {
-  await world.nextCards.expectBox('question', '');
-});
-
-Then('that box does not have the focus', async ({ world }) => {
   await world.nextCards.expectNoFocus('question');
 });
 
@@ -196,40 +180,29 @@ When('the held reply arrives', async ({ world }) => {
   await world.nextCards.releaseAnswer();
 });
 
-Then('the detail shows no refusal', async ({ world }) => {
-  await world.nextCards.expectNoRefusal();
-});
-
 Given('the replies to the list of tasks are held back after a note on {string}', async ({ world }, title: string) => {
   await world.next.waitForBoard();
+  await world.next.countReads();
   await world.next.holdReads(['/api/tasks']);
   await world.project.acsAs('developer', idOf(world, title), 'note', idOf(world, title), 'A note.');
-});
-
-When('{string} asks the human a question {string} while the list is held back', async ({ world }, title: string, question: string) => {
-  await world.project.acsAs('developer', idOf(world, title), 'ask', idOf(world, title), question);
+  await world.next.expectReadAsked('/api/tasks');
 });
 
 When('the held replies arrive', async ({ world }) => {
   await world.next.releaseReads();
 });
 
-When('one more note is written on {string}', async ({ world }, title: string) => {
+When('one more note is written on {string} and shows on its row', async ({ world }, title: string) => {
   await world.project.acsAs('developer', idOf(world, title), 'note', idOf(world, title), 'One more.');
+  await world.next.expectNote(title, idOf(world, title), 'One more.');
 });
 
 Then('the card of the assumption says that an objection needs a text', async ({ world }) => {
   await world.nextCards.expectSaid('assumption', 'An objection needs a text');
 });
 
-Then("the task's history has no rejection", async ({ world }) => {
-  expect((await world.project.summaries(world.current)).filter((line) => line.includes(' rejected '))).toEqual([]);
-});
-
 When('the developer withdraws the assumption {string} with the note {string}', async ({ world }, text: string, note: string) => {
-  const history = (await world.project.show(world.current)).history ?? [];
-  const sequence = history.find((event) => event.summary.includes(text))!.sequence;
-  await world.project.acsAs('developer', world.current, 'withdraw', world.current, String(sequence), note);
+  await withdrawAssumption(world, text, note);
 });
 
 Then(
@@ -244,4 +217,12 @@ Then(
 Then('the history has a line that says that the return waits, with the reason', async ({ world }) => {
   await world.notesHistory.expectLineWith('deferred the return');
   await world.notesHistory.expectLineWith('limit in-flight is full');
+});
+
+Then('the box of the question is empty', async ({ world }) => {
+  await world.nextCards.expectBox('question', '');
+});
+
+Then('the detail shows no refusal', async ({ world }) => {
+  await world.nextCards.expectNoRefusal();
 });

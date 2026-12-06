@@ -520,7 +520,7 @@ export class NextDetailPage {
     expect(human.y).toBeLessThan(agents.y);
   }
 
-  // expectBodyMarkup checks the text for agents, which is open: its heading, the
+  // expectBodyMarkup checks the open block of text for agents: its heading, the
   // items of its list, its inline code, its bold text and its block of code.
   async expectBodyMarkup(shown: { heading: string; items: string[]; code: string; bold: string; block: string }): Promise<void> {
     const body = this.detail.locator('.d-rest');

@@ -176,7 +176,7 @@ export class NotesHistoryPage {
   async expectSpawnLineWithoutLink(): Promise<void> {
     const line = this.line('spawned');
     await expect(line).toContainText(/-developer/);
-    await expect(line.locator('a', { hasText: 'developer' })).toHaveCount(0);
+    await expect(line.locator('a')).toHaveCount(0);
   }
 
   async expectLineWith(text: string): Promise<void> {
