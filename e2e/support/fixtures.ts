@@ -52,6 +52,8 @@ export interface World {
   moduleFile?: string;
   // agentGuide is the text of the repository's guide for agents.
   agentGuide?: string;
+  // manual is the text of each page of the manual, by file name.
+  manual?: Record<string, string>;
   // lint holds the worktrees of the lint scenario, and what each run of the
   // lint ended with.
   lint?: { root: string; worktrees: string[]; results: CliOutcome[] };

@@ -1,8 +1,8 @@
 # Getting started
 
-This chapter installs `acs`, starts a project, and takes one task from
-creation to its end. Every command in it was run, against a temporary
-project, and its output is copied below.
+This chapter installs `acs` and takes one task from creation to its end,
+in the project that [Start a new project](start-a-project.md) makes. The
+commands print the output shown, with the ids, dates and hashes of your run.
 
 ## Install
 
@@ -26,48 +26,33 @@ in this repository, CI runs the whole check ([CI](ci.md)). Never push with
 `--no-verify`. A project that adopts the conventions of this repository
 does the same: a versioned hook directory, and `make hooks` once per clone.
 
-`make install` runs `go install ./cmd/acs`. Make sure `$GOBIN` (or
-`$GOPATH/bin`, if `$GOBIN` is not set) is on your `PATH`, so a plain `acs`
-finds the binary.
+`make install` builds a release build and installs it:
+`go install -ldflags "..." ./cmd/acs`, with `Build=release` among the
+flags. A plain `go install ./cmd/acs` gives a development build, which
+refuses to write to a project whose `acs.yaml` has no `fixture: true`: do
+not use it for a real project. Make sure `$GOBIN` (or `$GOPATH/bin`, if
+`$GOBIN` is not set) is on your `PATH`, so a plain `acs` finds the binary.
+
+`make check`, `make test`, `make test-unit`, `make test-race`,
+`make test-e2e` and `make test-claude-code` run one at a time on a
+machine, over every clone and worktree. A run that has to wait says how
+many are ahead of it: let it wait, and do not start a second one. `make check-queue` shows who runs and who
+waits.
 
 ## Start a project
 
-A project is a directory with a profile. This repository ships one small
-example profile, `examples/personal/profile.yaml`, for one human who works
-with agents. Point `acs init` at it to start a new project:
+A project is a directory with a profile, in a git repository. [Start a new
+project](start-a-project.md) makes one: `git init`, `acs init` and `acs
+start`, with the files each one writes. This chapter goes on from there,
+in the project's directory, with `/tmp/demo` as the example. Its
+`acs.yaml` has `checkpoint: local`, because the new repository has no
+`origin` remote yet.
 
-```
-$ acs -C /tmp/demo init --name demo --prefix DEMO --profile ~/src/acs/examples/personal/profile.yaml
-wrote profile.yaml (extends ~/src/acs/examples/personal/profile.yaml) and agents/coordinator.md
-project demo in /tmp/demo, profile personal
-2 placeholder(s) left to fill in; run `acs check` to see them
-```
-
-- `--name` is the project's name. It becomes part of the checkpoint ref
-  (see [Durability](durability.md)), so it follows git ref naming: lower
-  case, digits, hyphens and underscores.
-- `--prefix` is the prefix of every task ID this project creates, for
-  example `DEMO-1`.
-- `--profile` names a library profile — a path, or a name the profile
-  search path resolves. See
-  [The profile reference](profile-reference.md#finding-a-profile).
-
-`acs init` makes `acs.yaml`, the project's own small configuration, and
-starts an empty `BOARD.log`, adding both to `.gitignore`. With
-`--profile`, it also writes the project's own `profile.yaml`, which
-extends it, and `agents/coordinator.md`, with the project's own facts
-filled in or left as a placeholder for `acs check` to find. See
-[The project file, acs.yaml](profile-reference.md#the-project-file-acsyaml)
-for what `acs.yaml` holds, and
-[Start a new project](start-a-project.md) for the rest of this
-walkthrough: filling in the placeholders and starting the coordinator
-with `acs start`.
-
-`-C DIR` tells `acs` where the project root is. The rest of this chapter
-leaves it out and works from inside the project directory instead; the
+`-C DIR` tells `acs` where the project root is. This chapter leaves it
+out, because every command runs from inside the project directory; the
 `ACS_BOARD` environment variable does the same job, and is the one an
-agent session normally uses. See
-[Environment variables](#environment-variables), below.
+agent session normally uses. See [Environment
+variables](#environment-variables), below.
 
 ## Create the first task
 
@@ -89,24 +74,23 @@ DEMO-1  none  new  Write the parser
 $ acs show DEMO-1
 DEMO-1  Write the parser
 type feature, workflow delivery
-status new (todo, owner coordinator) since 2026-09-20 17:07Z
+status new (todo, owner coordinator) since 2026-12-06 13:23Z
 priority none
 
-transitions for human (from session 77982911):
+transitions for human:
   start: -> in-progress  (coordinator, human)
   drop: -> dropped  (human)
 
 history:
-  #2 2026-09-20 17:07Z human (session 77982911) created **DEMO-1** Write the parser
+  #3 2026-12-06 13:23Z human created **DEMO-1** Write the parser
 ```
 
-`acs show` names the transitions the caller can do from the task's
-current status. This session ran inside a Claude Code window, with
-`ACS_AGENT=human` set by hand — a harness session refuses an empty
-`ACS_AGENT`, since an agent that has not named its type must not be
-recorded as a human by accident — but a human working inside a
-coding-agent's own session is unusual, so the board names the session
-anyway. See [Actors](concepts.md#actors).
+`acs show` names the transitions the caller can do from the task's current
+status. In a terminal with no `ACS_AGENT` set, the caller is the human.
+Inside a harness session, such as a Claude Code window, an empty
+`ACS_AGENT` is refused, since an agent that has not named its type must
+not be recorded as a human by accident; set `ACS_AGENT=human` there. See
+[Actors](concepts.md#actors).
 
 ## Move the task, and record its progress
 
@@ -132,7 +116,7 @@ A human reviews an assumption later, with `acs ack`:
 
 ```
 $ acs ack DEMO-1
-DEMO-1: acknowledged by human (from session 77982911)
+DEMO-1: acknowledged by human
 ```
 
 ## Ask a question, and answer it
@@ -159,18 +143,34 @@ question, `in-progress`.
 
 ## End the task
 
-The example profile has two ways out of `in-progress`: `hand-over`, to
-`review`, and `abandon`, straight to `dropped`. From `review`, the only
-way to `done` is a transition that fires `on: pr-merged` — an outside
-event a trigger's probe detects, never a status a plain `acs move` can
-reach by itself. See [Running a project](running-a-project.md#triggers)
-for how that trigger works, with the pull request it watches.
+`acs show DEMO-1` now lists the ways out of `in-progress`, with the agent
+types that each one is for:
+
+```
+transitions for human:
+  hand-over: -> review  (developer)
+       actions: tracker-push run at the time of the move
+  block: -> blocked  (developer, coordinator)
+  abandon: -> dropped  (human)
+  ask -> awaiting-decision  (developer)
+  ask --blocked-by -> awaiting-task  (developer)
+```
+
+The example profile has three: `hand-over`, to `review`, `block`, to
+`blocked`, and `abandon`, straight to `dropped`. A human can make each of
+them; on one that names only agent types, such as `hand-over` and `block`,
+the move is recorded as an override. From `review`, the only way to `done`
+is a transition that fires `on: pr-merged` — an outside event a trigger's
+probe detects, never a status a plain `acs move` can reach by itself. See
+[Running a project](running-a-project.md#triggers) for how that trigger
+works, with the pull request it watches.
 
 This walkthrough has no real pull request to merge, so it ends the task
 the other way:
 
 ```
 $ acs move DEMO-1 dropped
+DEMO-1: in-progress -> dropped
 ```
 
 A task also refuses an edit once it is done:
@@ -186,31 +186,34 @@ refusal, in one place.
 ## Keep a backup
 
 `acs checkpoint` commits the log into a git ref, so that it has a backup
-and can move to a different machine. A project with no `origin` remote
-yet can still checkpoint locally:
+and can move to a different machine. The project root must be in a git
+repository, as [Start a new project](start-a-project.md) makes it; outside
+one, the command fails. A project with no `origin` remote yet can still
+checkpoint locally:
 
 ```
 $ acs checkpoint --push=false
-refs/acs/boards/demo c25a625d01a9: 8 events, unchanged, not pushed
+refs/acs/boards/demo b1676deeb7492c74167ca7ab97674b3a087fd504: 12 events, unchanged, not pushed
 ```
 
-See [Durability](durability.md) for checkpoints, restore, and repair in
+The line names the full 40-character hash of the commit. See
+[Durability](durability.md) for checkpoints, restore, and repair in
 full.
 
 ## Environment variables
 
-Three environment variables carry a session's identity. `acs init` and
-the examples above use `-C DIR` instead, so that they work with no setup;
-an agent session sets these instead of passing `-C` on every command.
+Three environment variables carry a session's identity. The examples above
+run from inside the project directory, with no `-C DIR`; an agent session
+sets these instead of passing `-C` on every command.
 
 | Variable | Names |
 |---|---|
 | `ACS_BOARD` | The project root, in place of `-C`. |
-| `ACS_AGENT` | The caller's agent type from the profile, or `coordinator`. Empty means a human — but a human is refused in a shell a registered harness recognizes as its own, unless `ACS_AGENT` is set, because Claude Code sets `CLAUDECODE` in every session it starts. |
+| `ACS_AGENT` | The caller's agent type from the profile, `coordinator`, or `human`. Empty means a human — but a human is refused in a shell a registered harness recognizes as its own, unless `ACS_AGENT` is set, because Claude Code sets `CLAUDECODE` in every session it starts. |
 | `ACS_TASK` | The task a session works on. `acs` itself never reads this one; a profile's prose, and a project's own scripts, use it. |
 
-`acs spawn` and the `agent.spawn` action set two more, so a session can
-tell when its own prompt goes stale — see
+`acs start`, `acs spawn` and the `agent.spawn` action set two more, so a
+session can tell when its own prompt goes stale — see
 [Stale prompts](prompt-composition.md#stale-prompts):
 
 | Variable | Names |
