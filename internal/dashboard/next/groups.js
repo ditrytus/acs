@@ -14,7 +14,8 @@ export const ORDERS = [
 // The two ways to show the relations in the order by dependencies.
 export const RELATIONS = ["tree", "marks"];
 
-const numberOf = (task) => Number(/\d+$/.exec(task.id)?.[0] ?? 0);
+// numberOf returns the number at the end of the ID of task, else 0.
+export const numberOf = (task) => Number(/\d+$/.exec(task.id)?.[0] ?? 0);
 // byNumber orders two tasks by the numbers of their IDs.
 export const byNumber = (a, b) => numberOf(a) - numberOf(b);
 
@@ -91,11 +92,17 @@ function rowsOf(tasks, shown, { order, relationsAs }) {
 // keep, and has no header when they keep none; its tasks keep their place,
 // hidden. needs is how many of the counted tasks the block "Needs you" does not
 // count as "nothing". A hidden task is one that the filters leave out or whose
-// group is folded. The block of the property lists the value of every task.
-export function listItems(tasks, { shown, values, blocks }, arrangement) {
+// group is folded. The block of the property lists the value of every task. When
+// first is given, the task with that ID comes before every other task, and its
+// group before every other group.
+export function listItems(tasks, { shown, values, blocks }, arrangement, first) {
   const { group, order, folded } = arrangement;
-  const rows = rowsOf(tasks, shown, arrangement);
-  const sorted = [...tasks].sort((a, b) => COMPARE[order](a, b) || byNumber(a, b));
+  const arranged = rowsOf(tasks, shown, arrangement);
+  const isFirst = (task) => task.id === first;
+  // The first task is arranged alone, so that no order by dependencies puts a
+  // task that it waits for above it.
+  const rows = (list) => (list.length && isFirst(list[0]) ? [...arranged([list[0]]), ...arranged(list.slice(1))] : arranged(list));
+  const sorted = [...tasks].sort((a, b) => isFirst(b) - isFirst(a) || COMPARE[order](a, b) || byNumber(a, b));
   const block = blocks.find((b) => b.facet === group);
   if (!block) return rows(sorted);
 
@@ -103,7 +110,8 @@ export function listItems(tasks, { shown, values, blocks }, arrangement) {
   // A task that the filters leave out stays in its group, so it keeps its place.
   for (const task of sorted) groups.get(values.get(task.id).get(group)[0]).tasks.push(task);
   const items = [];
-  for (const { value, label, tasks: members } of groups.values()) {
+  const placed = [...groups.values()].sort((a, b) => b.tasks.some(isFirst) - a.tasks.some(isFirst));
+  for (const { value, label, tasks: members } of placed) {
     const counted = members.filter((task) => shown.has(task.id));
     const count = counted.length;
     const closed = folded.includes(foldKey(group, value));

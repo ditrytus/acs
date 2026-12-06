@@ -1,6 +1,6 @@
 // The left column: what stands above the filters, a search box over the blocks,
-// a block of filters for each property, with a search box in a long one, the
-// button and the key that hide it, and the count of the rows shown.
+// a block of filters for each property, with a search box in a long one, and the
+// button and the key that hide it.
 import { h, render } from "preact";
 import htm from "htm";
 import { shows } from "./actions.js";
@@ -163,18 +163,18 @@ function Block({ block, folded, fold, change, text, setText, afterOnly, over, fo
 // that failed, in milliseconds.
 const RETRY = 2000;
 
-// createColumn draws the column into column and the count of the rows shown
-// into count. button and the key "[" hide and show the column. The key "\"
-// focuses the search box over the blocks, and first shows a hidden column.
-// onChange, onText and onRead ask for a new drawing of the page, which calls
-// show: onChange after a change that the human makes to what the list shows,
-// onText after a change of the text of a search box, onRead after the column
-// read the workflows. taskTypes returns the task types of the project, empty
-// until they are read. read reads the workflows at the start, after
-// profileChanged, and when a task of the last show has a status that they do
-// not have, with the signal that can stop the request. again asks for a later
+// createColumn draws the column into column. button and the key "[" hide and
+// show the column. The key "\" focuses the search box over the blocks, and first
+// shows a hidden column. onChange, onText and onRead ask for a new drawing of
+// the page, which calls show: onChange after a change that the human makes to
+// what the list shows, onText after a change of the text of a search box, onRead
+// after the column read the workflows. onFilter is called before onChange when
+// the human changes the filters. taskTypes returns the task types of the
+// project, empty until they are read. read reads the workflows at the start,
+// after profileChanged, and when a task of the last show has a status that they
+// do not have, with the signal that can stop the request. again asks for a later
 // call of read, after one that failed.
-export function createColumn({ column, button, count, taskTypes, onChange, onText, onRead, again }) {
+export function createColumn({ column, button, taskTypes, onChange, onText, onRead, again, onFilter }) {
   const state = restore();
   let workflows = [];
   let stale = true;
@@ -189,7 +189,11 @@ export function createColumn({ column, button, count, taskTypes, onChange, onTex
     store(state);
     onChange();
   }
-  const change = (edit) => set({ filters: edit(state.filters) });
+  const filter = (filters) => {
+    onFilter();
+    set({ filters });
+  };
+  const change = (edit) => filter(edit(state.filters));
 
   // The text of each search box of a block, by facet, that of the box over the
   // blocks, and the facets that it found and that the human asked to see whole.
@@ -279,7 +283,7 @@ export function createColumn({ column, button, count, taskTypes, onChange, onTex
       texts = new Map();
       overText = "";
       whole.clear();
-      set({ filters });
+      filter(filters);
     },
     // profileChanged says that the project can now have another profile, whose
     // workflows the next read gets.
@@ -288,12 +292,15 @@ export function createColumn({ column, button, count, taskTypes, onChange, onTex
     },
     // show draws the column for tasks at the time now and returns what
     // columnView returns for them. above gets the values of that result and
-    // returns what stands over the filters.
-    show(tasks, now, above) {
+    // returns what stands over the filters. everywhere is true for a search of
+    // every task. The column then says that its filters are aside, and show
+    // returns the view of no filter.
+    show(tasks, now, above, everywhere) {
       statuses = tasks.map((t) => `${t.workflow}/${t.status}`);
       const view = columnView(tasks, state.filters, { workflows, taskTypes: taskTypes() }, now);
-      const { shown, blocks } = view;
+      const { blocks } = view;
       texts = keptTexts(texts, blocks, state.folded);
+      column.classList.toggle("everywhere", everywhere);
       const over = needleOf(overText);
       const drawn = blocks
         .filter((b) => b.listed)
@@ -302,7 +309,7 @@ export function createColumn({ column, button, count, taskTypes, onChange, onTex
       keepingFocus(column, () =>
         render(
           html`${above(view.values)}
-            <div class="lh filters"><span>Filters</span>${Object.keys(state.filters).length ? html`<button type="button" onClick=${() => set({ filters: {} })}>show everything</button>` : null}</div>
+            <div class="lh filters"><span>Filters</span>${everywhere ? html`<span key="everywhere" class="everywherenote">put aside by the search</span>` : null}${!everywhere && Object.keys(state.filters).length ? html`<button key="all" type="button" onClick=${() => filter({})}>show everything</button>` : null}</div>
             <div class="find-over"><${FindBox} placeholder="find a filter" label="Find a filter block or an option" hint="\\" text=${overText} setText=${setOverText} /></div>
             ${drawn.map(({ block: b, found }) => html`<${Block} key=${b.facet} block=${b} folded=${state.folded.includes(b.facet)} fold=${fold} change=${change}
               text=${texts.get(b.facet) ?? ""} setText=${setText} afterOnly=${Array.isArray(state.filters[b.facet])}
@@ -311,9 +318,7 @@ export function createColumn({ column, button, count, taskTypes, onChange, onTex
           column,
         ),
       );
-      const text = `${shown.size} ${shown.size === 1 ? "task" : "tasks"}`;
-      if (count.textContent !== text) count.textContent = text;
-      return view;
+      return everywhere ? columnView(tasks, {}, { workflows, taskTypes: taskTypes() }, now) : view;
     },
   };
 }

@@ -1421,6 +1421,46 @@ export class NextPage extends LivePage {
     await expect(this.moreRoles(label)).toBeInViewport({ ratio: 1 });
   }
 
+  // expectMoreWords checks that the item of the hidden roles is whole and that
+  // its box holds all its words.
+  async expectMoreWords(label: string): Promise<void> {
+    await this.expectMoreWhole(label);
+    expect(await this.moreRoles(label).evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+  }
+
+  // expectHeaderItemsApart checks that each item of the header is inside the
+  // window and that none lies over another. The state of the board counts by
+  // its words.
+  async expectHeaderItemsApart(): Promise<void> {
+    await expect
+      .poll(() =>
+        this.page.evaluate(() => {
+          const boxes = [...document.querySelectorAll('#lefttog, #project, #searchbox, #search, #roles, #live-status')].map((element) => {
+            if (element.id !== 'live-status') return [element.id, element.getBoundingClientRect()] as const;
+            const words = document.createRange();
+            words.selectNodeContents(element);
+            return [element.id, words.getBoundingClientRect()] as const;
+          });
+          const seen = boxes.filter(([id, box]) => box.width > 0 && !(id === 'search' && getComputedStyle(document.getElementById(id)!).opacity === '0'));
+          const wrong = seen.filter(([, box]) => box.left < -0.5 || box.right > window.innerWidth + 0.5).map(([id]) => `${id} leaves the window`);
+          for (const [i, [a, one]] of seen.entries()) {
+            for (const [b, other] of seen.slice(i + 1)) {
+              const nested = a === 'searchbox' && b === 'search';
+              if (!nested && Math.min(one.right, other.right) - Math.max(one.left, other.left) > 0.5) wrong.push(`${a} over ${b}`);
+            }
+          }
+          return wrong;
+        }),
+      )
+      .toEqual([]);
+  }
+
+  // pressSearch presses the box of the search, which can be too narrow to show
+  // the field.
+  async pressSearch(): Promise<void> {
+    await this.page.locator('#searchbox').click();
+  }
+
   // expectHeaderFits checks that the header keeps its height with the roles in
   // it, and that the state of the board stays inside the window.
   async expectHeaderFits(): Promise<void> {
@@ -2497,5 +2537,59 @@ export class NextPage extends LivePage {
   async pauseFlash(): Promise<void> {
     await expect.poll(async () => (await this.flashes()).length).toBeGreaterThan(0);
     await this.page.evaluate(() => document.getAnimations().forEach((a) => (a as CSSAnimation).animationName === 'flash' && a.pause()));
+  }
+
+  private get searchField(): Locator {
+    return this.page.getByRole('searchbox', { name: 'Find a task' });
+  }
+
+  // expectSearchRoom checks that the field shows a phrase of some words.
+  async expectSearchRoom(): Promise<void> {
+    await expect.poll(async () => (await this.searchField.boundingBox())!.width).toBeGreaterThanOrEqual(150);
+  }
+
+  async search(text: string): Promise<void> {
+    await this.searchField.fill(text);
+  }
+
+  async pressButton(label: string): Promise<void> {
+    await this.page.getByRole('button', { name: label, exact: true }).click();
+  }
+
+  async searchEveryTask(): Promise<void> {
+    await this.pressButton('Search every task');
+  }
+
+  async expectFirstRow(taskId: string): Promise<void> {
+    await expect(this.list.locator('[data-task]:visible').first()).toHaveAttribute('data-task', taskId);
+  }
+
+  async expectOutside(count: number): Promise<void> {
+    await expect(this.list.locator('.tail')).toContainText(`${count} more outside this view.`);
+  }
+
+  async expectFiltersAside(): Promise<void> {
+    await expect(this.column).toContainText('put aside by the search');
+  }
+
+  async expectFiltersNotAside(): Promise<void> {
+    await expect(this.column).not.toContainText('put aside by the search');
+  }
+
+  async expectCursorInSearch(): Promise<void> {
+    await expect(this.searchField).toBeFocused();
+  }
+
+  async expectSearchText(text: string): Promise<void> {
+    await expect(this.searchField).toHaveValue(text);
+  }
+
+  async expectNoMatch(text: string): Promise<void> {
+    await expect(this.list.locator('.empty')).toHaveText(`No task matches “${text}”.`);
+    await expect(this.list.locator('[data-task]:visible')).toHaveCount(0);
+  }
+
+  async expectOneSelected(): Promise<void> {
+    await expect(this.list.locator('[data-task][data-selected]')).toHaveCount(1);
   }
 }

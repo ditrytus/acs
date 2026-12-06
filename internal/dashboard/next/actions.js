@@ -477,7 +477,8 @@ function keyed(e) {
 // detailOfRows.escape, which Escape calls, closes the detail and says whether
 // one was open. detailOfRows.shown returns the id of the task whose detail is
 // open, or "". controlsElement holds the controls of the list; a row key
-// pressed on a select there acts on the list.
+// pressed on a select there acts on the list. installActions returns the
+// function that selects a row.
 export function installActions(listElement, shown, detailOfRows, controlsElement) {
   list = listElement;
   tasks = shown;
@@ -489,4 +490,5 @@ export function installActions(listElement, shown, detailOfRows, controlsElement
   document.addEventListener("click", clicked);
   document.addEventListener("keydown", keyed);
   list.addEventListener("contextmenu", rightClicked);
+  return select;
 }
