@@ -179,7 +179,7 @@ func TestASubagentAtWorkWithNoReportedBackgroundIsNotStale(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if stale, _ := f.p.Stale(s, f.now.Add(24*time.Hour)); len(stale) != 0 {
+	if stale, _ := mustStale(t, f.p, s, f.now.Add(24*time.Hour)); len(stale) != 0 {
 		t.Errorf("stale = %+v, want none", stale)
 	}
 }

@@ -111,11 +111,15 @@ type projectView struct {
 // ([board.Project.ProjectSessions]), this [Server]'s own start time, and the
 // running binary's own version beside the version this project adopted
 // ([board.State.AdoptedVersion]).
-func (s *Server) projectView(st *board.State) projectView {
+func (s *Server) projectView(st *board.State) (projectView, error) {
 	p := s.hub.project()
+	adopted, err := st.AdoptedVersion()
+	if err != nil {
+		return projectView{}, err
+	}
 	v := projectView{
 		Name: p.Config.Name, Emoji: p.Config.Emoji, Prefix: p.Config.Prefix, Root: p.Root, Started: s.started,
-		Version: version.Version, AdoptedVersion: st.AdoptedVersion(), RestartWaits: s.writes.waitsFor(),
+		Version: version.Version, AdoptedVersion: adopted, RestartWaits: s.writes.waitsFor(),
 	}
 	if chain := p.Profile.Chain(); len(chain) > 1 {
 		v.ProfileChain = chain
@@ -138,12 +142,15 @@ func (s *Server) projectView(st *board.State) projectView {
 	for _, typ := range p.Profile.TaskTypeNames() {
 		v.TaskTypes = append(v.TaskTypes, taskTypeView{Type: typ, Workflow: p.Profile.TaskTypes[typ]})
 	}
-	sessions := p.ProjectSessions(st)
+	sessions, err := p.ProjectSessions(st)
+	if err != nil {
+		return projectView{}, err
+	}
 	s.hub.markGone(sessions)
 	for _, sess := range sessions {
 		v.Sessions = append(v.Sessions, newProjectSessionView(sess))
 	}
-	return v
+	return v, nil
 }
 
 // A statusView is one status of a [workflowView].
@@ -211,14 +218,17 @@ type workflowView struct {
 // of the merged profile, sorted by name, with its statuses in the profile's
 // own declared order, its transitions in the profile's own order, and its
 // live counts from state st ([board.Project.WorkflowCounts]).
-func workflowsView(p *board.Project, st *board.State) []workflowView {
+func workflowsView(p *board.Project, st *board.State) ([]workflowView, error) {
 	names := make([]string, 0, len(p.Profile.Workflows))
 	for name := range p.Profile.Workflows {
 		names = append(names, name)
 	}
 	sort.Strings(names)
 
-	counts := p.WorkflowCounts(st)
+	counts, err := p.WorkflowCounts(st)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]workflowView, 0, len(names))
 	for _, name := range names {
 		w := p.Profile.Workflows[name]
@@ -254,7 +264,7 @@ func workflowsView(p *board.Project, st *board.State) []workflowView {
 		wv.Layers, wv.Shelf = layoutWorkflow(w)
 		out = append(out, wv)
 	}
-	return out
+	return out, nil
 }
 
 // ownerKind classifies a status's owner, for [statusView.OwnerKind]: "none"
@@ -447,16 +457,24 @@ type historyEntryView struct {
 
 // newTaskDetailView wraps v as the response body of a task endpoint, its
 // own free-text fields rendered through l (see [linkify], [renderMarkdown]).
-func newTaskDetailView(v board.TaskView, t *board.Task, l linker) taskDetailView {
+func newTaskDetailView(v board.TaskView, t *board.Task, l linker) (taskDetailView, error) {
 	header, rest := humanHeaderAndRest(v.Body)
+	question, err := t.AskSequence()
+	if err != nil {
+		return taskDetailView{}, err
+	}
+	notes, err := taskNoteViews(t, l)
+	if err != nil {
+		return taskDetailView{}, err
+	}
 	d := taskDetailView{
 		TaskView:         v,
-		QuestionSequence: t.AskSequence(),
+		QuestionSequence: question,
 		OpenableLinks:    openableLinks(t.Links),
 		BodyHTML:         renderMarkdown(rest, l),
 		LastNoteHTML:     renderMarkdown(v.LastNote, l),
 		History:          historyEntryViews(v.History, l),
-		Notes:            taskNoteViews(t, l),
+		Notes:            notes,
 	}
 	if header != "" {
 		d.BodyHumanHTML = renderMarkdown(header, l)
@@ -472,7 +490,7 @@ func newTaskDetailView(v board.TaskView, t *board.Task, l linker) taskDetailView
 			})
 		}
 	}
-	return d
+	return d, nil
 }
 
 // historyEntryViews renders each of entries' own summary through l.
@@ -529,25 +547,29 @@ func taskColumn(status, returnTo string) string {
 // there now, or if the question has its answer and the return of t is
 // deferred ([board.Task.Deferred]). It reads t's own folded events directly,
 // since a task's question is not otherwise part of [board.TaskView].
-func openQuestion(t *board.Task) string {
+func openQuestion(t *board.Task) (string, error) {
 	if t.ReturnTo == "" || t.Deferred != nil {
-		return ""
+		return "", nil
 	}
-	for i := len(t.Events) - 1; i >= 0; i-- {
-		e := t.Events[i]
+	events, err := t.Events()
+	if err != nil {
+		return "", err
+	}
+	for i := len(events) - 1; i >= 0; i-- {
+		e := events[i]
 		if e.ShortType() != board.TypeTaskAsked {
 			continue
 		}
 		var d board.TaskAsked
 		if err := e.DecodeData(&d); err != nil {
-			return ""
+			return "", nil
 		}
 		if d.Kind != profile.InterruptDecision {
-			return ""
+			return "", nil
 		}
-		return d.Question
+		return d.Question, nil
 	}
-	return ""
+	return "", nil
 }
 
 // An eventView is one event of `GET /api/events` and one frame of `GET
@@ -583,13 +605,17 @@ type eventView struct {
 // from onward, in log order. Reading through the index, rather than taking
 // a slice of events as a parameter, keeps this package from ever having to
 // name the log's own event type.
-func eventViews(p *board.Project, st *board.State, from int) []eventView {
-	if from >= len(st.Events) {
-		return nil
+func eventViews(p *board.Project, st *board.State, from int) ([]eventView, error) {
+	events, err := st.Events()
+	if err != nil {
+		return nil, err
+	}
+	if from >= len(events) {
+		return nil, nil
 	}
 	l := newLinker(p, st)
-	out := make([]eventView, 0, len(st.Events)-from)
-	for _, e := range st.Events[from:] {
+	out := make([]eventView, 0, len(events)-from)
+	for _, e := range events[from:] {
 		summary := board.Describe(e)
 		lead, blockHTML := summaryHTML(summary, board.EventBlock(e), l)
 		v := eventView{
@@ -606,7 +632,7 @@ func eventViews(p *board.Project, st *board.State, from int) []eventView {
 		v.Notify, v.NotifyTitle, v.NotifyText = eventNotify(p, st, e.ShortType(), e.Subject, e.Actor, e.DecodeData)
 		out = append(out, v)
 	}
-	return out
+	return out, nil
 }
 
 // eventOutput returns a check.ran event's own command output, or a failed

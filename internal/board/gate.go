@@ -1,0 +1,161 @@
+package board
+
+import (
+	"errors"
+	"fmt"
+	"slices"
+	"sync"
+	"sync/atomic"
+
+	"github.com/ditrytus/acs/internal/eventlog"
+)
+
+// ErrNoEventSource is the error of [State.Events] and [Task.Events] for a
+// state that holds no raw events and has no log to read them from.
+var ErrNoEventSource = errors.New("the state holds no raw events and has no log to read them from")
+
+var (
+	gateAsks  atomic.Int64
+	gateLoads atomic.Int64
+)
+
+// EventAsks returns how many times code in this process asked [State.Events]
+// or [Task.Events]. A command that asks pays for it when its state came from a
+// saved state.
+func EventAsks() int64 { return gateAsks.Load() }
+
+// EventLoads returns how many times the events gate read the log to give the
+// raw events of a state that was decoded with none.
+func EventLoads() int64 { return gateLoads.Load() }
+
+// taskEventTypes are the types of the events that [State.apply] keeps among
+// the events of the task that the event names. An event of another type with
+// a subject changes the hook state of the task and nothing else.
+var taskEventTypes = map[string]bool{
+	TypeTaskCreated:             true,
+	TypeTaskMoved:               true,
+	TypeTaskNoted:               true,
+	TypeTaskAsked:               true,
+	TypeTaskAnswered:            true,
+	TypeTaskReturnDeferred:      true,
+	TypeTaskEdited:              true,
+	TypeTaskAssumed:             true,
+	TypeTaskAssumptionAcked:     true,
+	TypeTaskAssumptionRejected:  true,
+	TypeTaskAssumptionWithdrawn: true,
+	TypeApprovalGiven:           true,
+	TypeCheckRan:                true,
+	TypeActionRan:               true,
+	TypeTaskLinked:              true,
+	TypeTaskLabeled:             true,
+	TypeSessionSpawned:          true,
+	TypeSessionPromptAcked:      true,
+	TypeSessionClosed:           true,
+	TypeSessionStarted:          true,
+	TypeSessionTurnStarted:      true,
+	TypeSessionPromptQueued:     true,
+	TypeSessionStopped:          true,
+	TypeSessionEnded:            true,
+	TypeSessionWaiting:          true,
+	TypeSessionCommandRefused:   true,
+}
+
+// eventSource gives the raw events that a state decoded from a saved state does
+// not hold: the first cover.Count events of the log. The state, its copies
+// and its tasks share one eventSource, so one command decodes the log once.
+type eventSource struct {
+	cover eventlog.Cover
+
+	mu     sync.Mutex
+	log    *eventlog.Log
+	loaded bool
+	byTask map[string][]eventlog.Event
+	all    []eventlog.Event
+	loads  int
+}
+
+// load reads the covered part of the log, unless an earlier call did.
+func (g *eventSource) load() error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.loaded {
+		return nil
+	}
+	if g.log == nil {
+		return ErrNoEventSource
+	}
+	events, err := g.log.ReadCovered(g.cover)
+	if err != nil {
+		return fmt.Errorf("read the events of the state: %w", err)
+	}
+	g.loads++
+	gateLoads.Add(1)
+	g.all = events
+	g.byTask = map[string][]eventlog.Event{}
+	for _, e := range events {
+		if e.Subject != "" && taskEventTypes[e.ShortType()] {
+			g.byTask[e.Subject] = append(g.byTask[e.Subject], e)
+		}
+	}
+	g.loaded = true
+	return nil
+}
+
+// Events returns every raw event of the state, in log order. It is the one
+// way to read them. A state from a full read answers from memory. A state
+// decoded with no raw events reads the log once, checks that the log still
+// holds the part that the state covers, and keeps the events. The error wraps
+// [eventlog.ErrCoverLost] when the log was cut; it is never an empty list for
+// events that the log held. The caller must not change the result.
+func (s *State) Events() ([]eventlog.Event, error) {
+	gateAsks.Add(1)
+	if s.src == nil {
+		return s.events, nil
+	}
+	if err := s.src.load(); err != nil {
+		return nil, err
+	}
+	if len(s.events) == 0 {
+		return s.src.all, nil
+	}
+	return slices.Concat(s.src.all, s.events), nil
+}
+
+// EventCount returns how many raw events the state has. It never reads the
+// log: a state decoded with no raw events knows its count.
+func (s *State) EventCount() int {
+	if s.src == nil {
+		return len(s.events)
+	}
+	return s.src.cover.Count + len(s.events)
+}
+
+// Events returns the raw events of the task, in log order, as [State.Events]
+// does for the state. The caller must not change the result.
+func (t *Task) Events() ([]eventlog.Event, error) {
+	gateAsks.Add(1)
+	if t.src == nil {
+		return t.events, nil
+	}
+	if err := t.src.load(); err != nil {
+		return nil, err
+	}
+	before := t.src.byTask[t.ID]
+	switch {
+	case len(t.events) == 0:
+		return before, nil
+	case len(before) == 0:
+		return t.events, nil
+	}
+	return slices.Concat(before, t.events), nil
+}
+
+// attachEventSource makes s answer from a source that reads the first
+// cover.Count events of a log.
+func attachEventSource(s *State, cover eventlog.Cover) {
+	g := &eventSource{cover: cover}
+	s.src = g
+	for _, t := range s.Tasks {
+		t.src = g
+	}
+}

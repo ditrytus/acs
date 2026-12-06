@@ -275,7 +275,10 @@ func (p *Project) PruneSessionRecords(s *State) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	ended := finishedSessionIDs(s)
+	ended, err := finishedSessionIDs(s)
+	if err != nil {
+		return nil, err
+	}
 	keep := p.KeepsStaleRecords()
 	var stale []string
 	for _, entry := range entries {
@@ -310,10 +313,14 @@ func (p *Project) indexKeptRecord(session string) {
 // finishedSessionIDs returns the ID of every session of s that did not start
 // again after it finished: its last session.started or session.ended event is
 // an end, or the backend session of its latest start closed.
-func finishedSessionIDs(s *State) map[string]bool {
+func finishedSessionIDs(s *State) (map[string]bool, error) {
 	ended := map[string]bool{}
 	lastStart := map[string]time.Time{}
-	for _, e := range s.Events {
+	events, err := s.Events()
+	if err != nil {
+		return nil, err
+	}
+	for _, e := range events {
 		switch e.ShortType() {
 		case TypeSessionStarted:
 			var d SessionStarted
@@ -338,7 +345,11 @@ func finishedSessionIDs(s *State) map[string]bool {
 			hooks[h.agent] = append(hooks[h.agent], h)
 		}
 		spawns := map[string][]*spawnRecord{}
-		for _, sp := range spawnRecords(s.Tasks[id].Events) {
+		taskEvents, err := s.Tasks[id].Events()
+		if err != nil {
+			return nil, err
+		}
+		for _, sp := range spawnRecords(taskEvents) {
 			spawns[sp.Agent] = append(spawns[sp.Agent], sp)
 		}
 		for agent, own := range hooks {
@@ -350,5 +361,5 @@ func finishedSessionIDs(s *State) map[string]bool {
 			}
 		}
 	}
-	return ended
+	return ended, nil
 }

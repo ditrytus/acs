@@ -93,7 +93,7 @@ func TestLiveSessionProcessesTakesTheProjectSessionsThatTheViewShows(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := p.LiveSessionProcesses(s)
+	got := mustLiveSessionProcesses(t, p, s)
 	if len(got) != 1 || got[0].PID != 100 {
 		t.Errorf("live processes = %+v, want the coordinator's alone", got)
 	}
@@ -113,7 +113,7 @@ func TestResumeWithNoRecordedProcessHasNone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := p.LiveSessionProcesses(s); len(got) != 0 {
+	if got := mustLiveSessionProcesses(t, p, s); len(got) != 0 {
 		t.Errorf("live processes = %+v, want none", got)
 	}
 }

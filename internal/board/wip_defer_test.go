@@ -47,7 +47,7 @@ func deferProject(t *testing.T) *Project {
 
 func eventTypes(task *Task) []string {
 	var out []string
-	for _, e := range task.Events {
+	for _, e := range task.events {
 		out = append(out, e.ShortType())
 	}
 	return out
@@ -89,11 +89,11 @@ func TestWaitingTaskHoldsNoSlotAndItsAutomaticReturnIsDeferredThenRuns(t *testin
 		t.Fatalf("a's events = %v, want task.return-deferred, then action.ran, then task.answered", types)
 	}
 	var def TaskReturnDeferred
-	if err := got.Events[di].DecodeData(&def); err != nil || !def.Auto || !strings.Contains(def.Reason, "developer is at its limit (1 of 1): "+b.ID) {
+	if err := got.events[di].DecodeData(&def); err != nil || !def.Auto || !strings.Contains(def.Reason, "developer is at its limit (1 of 1): "+b.ID) {
 		t.Errorf("deferral = %+v (%v)", def, err)
 	}
 	var ans TaskAnswered
-	if err := got.Events[n-1].DecodeData(&ans); err != nil || !ans.Auto || !strings.Contains(ans.Note, "deferral") {
+	if err := got.events[n-1].DecodeData(&ans); err != nil || !ans.Auto || !strings.Contains(ans.Note, "deferral") {
 		t.Errorf("return = %+v (%v), want an automatic return whose note names the deferral", ans, err)
 	}
 }
@@ -181,7 +181,7 @@ func TestCoordinatorAnswerIsDeferredAndAHumanAnswerReturnsAtOnce(t *testing.T) {
 		t.Fatalf("a = %s, deferred %v, want the return deferred", got.Status, got.Deferred)
 	}
 	var def TaskReturnDeferred
-	if err := got.Events[len(got.Events)-1].DecodeData(&def); err != nil || def.Answer != "left" || !strings.Contains(def.Reason, "developer is at its limit (1 of 1): "+b.ID) {
+	if err := got.events[len(got.events)-1].DecodeData(&def); err != nil || def.Answer != "left" || !strings.Contains(def.Reason, "developer is at its limit (1 of 1): "+b.ID) {
 		t.Errorf("deferral = %+v (%v)", def, err)
 	}
 	if strings.Contains(def.Reason, a.ID) {
@@ -199,7 +199,7 @@ func TestCoordinatorAnswerIsDeferredAndAHumanAnswerReturnsAtOnce(t *testing.T) {
 
 func countType(t *Task, typ string) int {
 	n := 0
-	for _, e := range t.Events {
+	for _, e := range t.events {
 		if e.ShortType() == typ {
 			n++
 		}
@@ -219,11 +219,11 @@ func TestDeferredReturnIsInTheTaskView(t *testing.T) {
 	}
 
 	s := mustState(t, p)
-	v := p.TaskView(s, s.Tasks[a.ID], nil)
+	v := mustTaskView(t, p, s, s.Tasks[a.ID], nil)
 	if want := "returns to in-progress when a developer slot frees"; v.ReturnDeferred != want {
 		t.Errorf("ReturnDeferred = %q, want %q", v.ReturnDeferred, want)
 	}
-	if got := p.TaskView(s, s.Tasks[b.ID], nil).ReturnDeferred; got != "" {
+	if got := mustTaskView(t, p, s, s.Tasks[b.ID], nil).ReturnDeferred; got != "" {
 		t.Errorf("ReturnDeferred of a task with no deferral = %q", got)
 	}
 }
@@ -238,13 +238,13 @@ func TestAnAnsweredQuestionWhoseReturnIsDeferredDoesNotNeedYou(t *testing.T) {
 	check := func(when string, want int) {
 		t.Helper()
 		s := mustState(t, p)
-		if got := len(p.NeedsYouView(s).Questions); got != want {
+		if got := len(mustNeedsYouView(t, p, s).Questions); got != want {
 			t.Errorf("%s: questions of NeedsYouView = %d, want %d", when, got, want)
 		}
-		if got := p.WorkflowCounts(s)[s.Tasks[a.ID].Workflow].NeedsYou; got != want {
+		if got := mustWorkflowCounts(t, p, s)[s.Tasks[a.ID].Workflow].NeedsYou; got != want {
 			t.Errorf("%s: NeedsYou count = %d, want %d", when, got, want)
 		}
-		if got := strings.Count(p.needsYou(s), "acs answer "+a.ID); got != want {
+		if got := strings.Count(mustNeedsYou(t, p, s), "acs answer "+a.ID); got != want {
 			t.Errorf("%s: answer commands in the Needs you text = %d, want %d", when, got, want)
 		}
 	}

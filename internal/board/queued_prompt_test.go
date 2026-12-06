@@ -58,7 +58,7 @@ func TestPromptIsQueuedOnlyWhileATurnIsInFlight(t *testing.T) {
 			p := personal(t)
 			task := mustCreate(t, p, "work")
 			tt := promptSession(t, p, task.ID, tc.before...)
-			if got := tt.Events[len(tt.Events)-1].ShortType(); got != tc.want {
+			if got := tt.events[len(tt.events)-1].ShortType(); got != tc.want {
 				t.Errorf("a prompt after %v recorded %q, want %q", tc.before, got, tc.want)
 			}
 		})
@@ -90,7 +90,7 @@ func TestAQueuedPromptKeepsTheWaitingSession(t *testing.T) {
 	if tt.WaitingAgent != developer.Name || tt.WaitingMessage != "needs your permission" {
 		t.Errorf("waiting = %q %q, want the developer's permission wait", tt.WaitingAgent, tt.WaitingMessage)
 	}
-	views := sessionViews(tt)
+	views := mustSessionViewsOf(t, tt)
 	if len(views) != 1 || views[0].State != "waiting" || views[0].Message != "needs your permission" {
 		t.Errorf("sessions = %+v, want one that waits", views)
 	}
@@ -128,7 +128,7 @@ func TestAQueuedPromptCountsAsWorkForARestore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	hooks := hookSessions(tt.Events)
+	hooks := hookSessions(tt.events)
 	if len(hooks) != 1 || !hooks[0].turned || hooks[0].state != "started" || hooks[0].message != "" {
 		t.Errorf("session = %+v, want turned with its state unchanged", hooks[0])
 	}

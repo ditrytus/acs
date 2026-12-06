@@ -346,7 +346,7 @@ func (f *filler) fill(v reflect.Value, path string) {
 		v.SetFloat(float64(f.n) + 0.5)
 	case reflect.Struct:
 		for i := 0; i < v.NumField(); i++ {
-			if name := v.Type().Field(i).Name; name != "Events" {
+			if name := v.Type().Field(i).Name; name != "events" && name != "src" {
 				f.fill(v.Field(i), path+"."+name)
 			}
 		}
@@ -463,7 +463,7 @@ func TestDiffStatesNamesTheFirstTaskAndFieldThatDiffer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	same.Events, same.Tasks["T-1"].Events = nil, nil
+	same.events, same.Tasks["T-1"].events = nil, nil
 	if err := DiffStates(a, same); err != nil {
 		t.Errorf("the raw events are compared: %v", err)
 	}

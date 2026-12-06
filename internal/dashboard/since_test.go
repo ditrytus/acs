@@ -395,9 +395,16 @@ func TestChangeLogKeepsItsEpochWhenAnOlderAnswerIsRecordedLate(t *testing.T) {
 	other := newer.Order[len(newer.Order)-1]
 	var c changeLog
 
-	first, _, _ := c.observe(p, newer, map[string]string{other: "before"}, nil)
-	second, _, _ := c.observe(p, older, map[string]string{other: "after"}, nil)
-	_, changed, ok := c.observe(p, newer, map[string]string{other: "after"}, &sinceQuery{since: lastSequence(newer)})
+	first, _, _, _ := c.observe(p, newer, map[string]string{other: "before"}, nil)
+	second, _, _, _ := c.observe(p, older, map[string]string{other: "after"}, nil)
+	last, err := lastSequence(newer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, changed, ok, err := c.observe(p, newer, map[string]string{other: "after"}, &sinceQuery{since: last})
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	if first != second {
 		t.Errorf("the older answer began a new epoch")

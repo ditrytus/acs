@@ -111,14 +111,14 @@ func TestWithdrawRefuses(t *testing.T) {
 			if c.seq != 0 {
 				seq = c.seq
 			}
-			before := len(taskState(t, p, id).Events)
+			before := len(taskState(t, p, id).events)
 
 			err := p.WithdrawAssumption(c.actor, c.session, id, seq, c.note)
 
 			if err == nil || !strings.Contains(err.Error(), c.want) {
 				t.Errorf("err = %v, want one with %q", err, c.want)
 			}
-			if after := len(taskState(t, p, id).Events); after != before {
+			if after := len(taskState(t, p, id).events); after != before {
 				t.Errorf("a refusal recorded %d events", after-before)
 			}
 		})
@@ -183,10 +183,10 @@ func TestAWithdrawnAssumptionLeavesTheBoard(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out := p.RenderState(s); strings.Contains(out, "### Assumptions") {
+	if out := mustRenderState(t, p, s); strings.Contains(out, "### Assumptions") {
 		t.Errorf("a withdrawn assumption is still on the board:\n%s", out)
 	}
-	last := s.Tasks[id].Events[len(s.Tasks[id].Events)-1]
+	last := s.Tasks[id].events[len(s.Tasks[id].events)-1]
 	if got := Describe(last); !strings.Contains(got, "developer withdrew assumption #") || !strings.HasSuffix(got, "out of date") {
 		t.Errorf("Describe = %q", got)
 	}
@@ -248,8 +248,8 @@ func TestAWithdrawalDoesNotEndTheCoordinatorsWait(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	events := s.Tasks[id].Events
-	if last := events[len(events)-1]; p.classifyEvent(s, last, profile.ActorCoordinator) {
+	events := s.Tasks[id].events
+	if last := events[len(events)-1]; mustClassify(t, p, s, last, profile.ActorCoordinator) {
 		t.Errorf("%s wakes the coordinator", last.ShortType())
 	}
 }

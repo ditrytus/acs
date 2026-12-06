@@ -40,7 +40,7 @@ func TestSessionTurnOriginFollowsTheCurrentTurn(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		v := p.TaskView(s, tt, &developer)
+		v := mustTaskView(t, p, s, tt, &developer)
 		if len(v.Sessions) != 1 || v.Sessions[0].TurnOrigin != want {
 			t.Errorf("%s: sessions %+v, want one with origin %q", step, v.Sessions, want)
 		}
@@ -122,7 +122,7 @@ func TestSessionTurnOriginOfALogWithNoOrigin(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		v := p.TaskView(s, tt, &coordinator)
+		v := mustTaskView(t, p, s, tt, &coordinator)
 		if len(v.Sessions) != 1 || v.Sessions[0].TurnOrigin != harness.OriginUnknown {
 			t.Errorf("%s: sessions %+v, want one with origin unknown", step, v.Sessions)
 		}

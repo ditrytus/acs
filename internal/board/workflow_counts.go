@@ -20,7 +20,7 @@ type WorkflowCounts struct {
 // names. [NeedsYouView.Unwatched] names an agent type, not a task, so it
 // never enters either count. A workflow with neither is absent from the
 // map; the dashboard reads a missing entry as zero.
-func (p *Project) WorkflowCounts(s *State) map[string]WorkflowCounts {
+func (p *Project) WorkflowCounts(s *State) (map[string]WorkflowCounts, error) {
 	counts := map[string]WorkflowCounts{}
 
 	for _, id := range s.Order {
@@ -41,7 +41,10 @@ func (p *Project) WorkflowCounts(s *State) map[string]WorkflowCounts {
 		c.NeedsYou++
 		counts[t.Workflow] = c
 	}
-	v := p.NeedsYouView(s)
+	v, err := p.NeedsYouView(s)
+	if err != nil {
+		return nil, err
+	}
 	for _, w := range v.Waiting {
 		addNeedsYou(w.ID)
 	}
@@ -58,5 +61,5 @@ func (p *Project) WorkflowCounts(s *State) map[string]WorkflowCounts {
 		addNeedsYou(a.ID)
 	}
 
-	return counts
+	return counts, nil
 }

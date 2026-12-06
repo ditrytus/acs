@@ -101,6 +101,7 @@ func DecodeState(data []byte, version string) (*State, SavedHeader, error) {
 	if err != nil {
 		return nil, SavedHeader{}, fmt.Errorf("%w: %v", ErrSavedFormat, err)
 	}
+	attachEventSource(s, h.Cover)
 	return s, h, nil
 }
 
@@ -108,8 +109,11 @@ func DecodeState(data []byte, version string) (*State, SavedHeader, error) {
 // result of [DecodeState], and tail the events that follow what s covers. It
 // gives each task the current workflow and spawn statuses of the profile, as a
 // full read does, and then applies the tail. The result holds only the raw
-// events of tail.
+// events of tail; [State.Events] reads the rest from the log when code asks.
 func (p *Project) RestoreState(s *State, tail []eventlog.Event) (*State, error) {
+	if s.src != nil {
+		s.src.log = p.Log
+	}
 	if err := p.settleTasks(s, s.Order); err != nil {
 		return nil, err
 	}

@@ -553,7 +553,11 @@ func Init(root string, cfg Config, getenv func(string) string) (*Project, error)
 		return nil, err
 	}
 	_, err = p.transact(func(s *State) ([]eventlog.Event, error) {
-		if len(s.Events) > 0 {
+		events, err := s.Events()
+		if err != nil {
+			return nil, err
+		}
+		if len(events) > 0 {
 			return nil, nil
 		}
 		e, err := eventlog.New(TypeProjectCreated, "", ProjectCreated{Name: p.Config.Name, Profile: p.Profile.Name, Version: version.Version})

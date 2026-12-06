@@ -66,7 +66,7 @@ func TestRunWaitPrintsEventsAndNextLineOnMatch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	after := s.Events[len(s.Events)-1].Seq()
+	after := mustEvents(t, s)[len(mustEvents(t, s))-1].Seq()
 	if err := p.NoteTask(board.Actor{Name: "coordinator"}, task.ID, "go ahead"); err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +97,7 @@ func TestRunWaitIgnoresTheCallersOwnEvent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	after := s.Events[len(s.Events)-1].Seq()
+	after := mustEvents(t, s)[len(mustEvents(t, s))-1].Seq()
 	if err := p.NoteTask(board.Actor{Name: "developer"}, task.ID, "own note"); err != nil {
 		t.Fatal(err)
 	}
@@ -235,7 +235,7 @@ func TestRunWaitWithNoCursorAndNoAfterUsesTheLogsEnd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	logEnd := s.Events[len(s.Events)-1].Seq()
+	logEnd := mustEvents(t, s)[len(mustEvents(t, s))-1].Seq()
 
 	if _, ok, err := p.ReadCursor("coordinator"); err != nil || ok {
 		t.Fatalf("no cursor must be stored yet: ok=%v err=%v", ok, err)
@@ -320,7 +320,7 @@ func TestRunWaitAfterOverridesTheStoredCursor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pastEvent := s.Events[len(s.Events)-1].Seq()
+	pastEvent := mustEvents(t, s)[len(mustEvents(t, s))-1].Seq()
 
 	t.Setenv("ACS_AGENT", "coordinator")
 	// A stored cursor that is already past the note above, so a plain wait
@@ -375,7 +375,7 @@ func TestRunWaitCursorPrintsTheStoredCursorAndWaitingCount(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cursor := s.Events[len(s.Events)-1].Seq()
+	cursor := mustEvents(t, s)[len(mustEvents(t, s))-1].Seq()
 	if err := p.WriteCursor("coordinator", cursor); err != nil {
 		t.Fatal(err)
 	}

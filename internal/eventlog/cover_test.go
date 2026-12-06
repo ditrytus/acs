@@ -2,6 +2,7 @@ package eventlog
 
 import (
 	"crypto/sha256"
+	"errors"
 	"os"
 	"reflect"
 	"strings"
@@ -190,5 +191,51 @@ func TestATransactionReportsNoCoverWhenTheFileEndsWithABlankLine(t *testing.T) {
 	}
 	if called {
 		t.Error("the log reported a cover for a file that holds a blank line after its last event")
+	}
+}
+
+func TestReadCoveredReturnsTheCoveredEventsAndNoOthers(t *testing.T) {
+	l := logOf(t, 5)
+	data, err := os.ReadFile(l.Path())
+	if err != nil {
+		t.Fatal(err)
+	}
+	all, err := l.ReadAll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := Decodes()
+	got, err := l.ReadCovered(coverAfter(data, 3))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got, all[:3]) {
+		t.Errorf("events = %v, want the first 3 of the log", got)
+	}
+	if n := Decodes() - before; n < 1 {
+		t.Errorf("decodes = %d, want the read counted", n)
+	}
+	if got, err := l.ReadCovered(Cover{}); err != nil || got != nil {
+		t.Errorf("zero cover = %v, %v; want nothing and no error", got, err)
+	}
+}
+
+func TestReadCoveredRefusesALogThatDoesNotHoldTheCover(t *testing.T) {
+	l := logOf(t, 4)
+	data, err := os.ReadFile(l.Path())
+	if err != nil {
+		t.Fatal(err)
+	}
+	cover := coverAfter(data, 4)
+	cases := map[string]func(Cover) Cover{
+		"a byte past the end": func(c Cover) Cover { c.Offset += 10; return c },
+		"a changed hash":      func(c Cover) Cover { c.LastSum[0]++; return c },
+		"a changed count":     func(c Cover) Cover { c.Count++; return c },
+	}
+	for name, change := range cases {
+		got, err := l.ReadCovered(change(cover))
+		if !errors.Is(err, ErrCoverLost) || got != nil {
+			t.Errorf("%s: events=%v err=%v, want no events and ErrCoverLost", name, got, err)
+		}
 	}
 }

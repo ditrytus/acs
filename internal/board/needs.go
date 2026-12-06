@@ -36,13 +36,21 @@ func (p *Project) needsAndAsked(s *State) (needs, asked []*Task) {
 // task whose current status a human owns, and the questions that wait for an
 // answer. The blocks are by priority, none last, then by ID: priority can
 // matter for a review or a rollout, not only a proposal.
-func (p *Project) needsYou(s *State) string {
+func (p *Project) needsYou(s *State) (string, error) {
 	var b strings.Builder
 	b.WriteString("## Needs you\n\n")
 	fmt.Fprintf(&b, "Commands run in `%s`, or with `ACS_BOARD=%s`.\n\n", p.Root, p.Root)
 
-	b.WriteString(p.unwatchedLines(s))
-	b.WriteString(p.stalePromptLines(s))
+	unwatched, err := p.unwatchedLines(s)
+	if err != nil {
+		return "", err
+	}
+	b.WriteString(unwatched)
+	prompts, err := p.stalePromptLines(s)
+	if err != nil {
+		return "", err
+	}
+	b.WriteString(prompts)
 
 	needs, asked := p.needsAndAsked(s)
 
@@ -50,13 +58,17 @@ func (p *Project) needsYou(s *State) string {
 		b.WriteString("Nothing.\n\n")
 	}
 	for _, t := range needs {
-		p.writeNeedsBlock(&b, s, t)
+		if err := p.writeNeedsBlock(&b, s, t); err != nil {
+			return "", err
+		}
 	}
 
 	if len(asked) > 0 {
 		b.WriteString("### Questions\n\n")
 		for _, t := range asked {
-			writeQuestion(&b, t)
+			if err := writeQuestion(&b, t); err != nil {
+				return "", err
+			}
 		}
 		b.WriteString("\n")
 	}
@@ -69,7 +81,7 @@ func (p *Project) needsYou(s *State) string {
 		b.WriteString("\n")
 	}
 
-	return b.String()
+	return b.String(), nil
 }
 
 // unwatchedLines returns the "Unwatched" subsection of "Needs you": one line
@@ -79,10 +91,13 @@ func (p *Project) needsYou(s *State) string {
 // append-only log — so this checks [Project.LiveWaitForAgent] fresh at
 // render time instead of folding the answer into [State]: a line goes away
 // the moment a wait is live again, with no new event needed.
-func (p *Project) unwatchedLines(s *State) string {
-	since := p.unwatchedSince(s)
+func (p *Project) unwatchedLines(s *State) (string, error) {
+	since, err := p.unwatchedSince(s)
+	if err != nil {
+		return "", err
+	}
 	if len(since) == 0 {
-		return ""
+		return "", nil
 	}
 	agents := make([]string, 0, len(since))
 	for agent := range since {
@@ -99,9 +114,9 @@ func (p *Project) unwatchedLines(s *State) string {
 			agent, stamp(since[agent]))
 	}
 	if b.Len() == 0 {
-		return ""
+		return "", nil
 	}
-	return "### Unwatched\n\n" + b.String() + "\n"
+	return "### Unwatched\n\n" + b.String() + "\n", nil
 }
 
 // unwatchedSince maps each watching agent type ([profile.Agent.Watch]) whose
@@ -116,9 +131,13 @@ func (p *Project) unwatchedLines(s *State) string {
 // also clears it: a new session starts with no history. [unwatchedLines] and
 // [Project.NeedsYouView] both filter this further by [Project.LiveWaitForAgent]
 // at render time, since a live wait is not folded into [State].
-func (p *Project) unwatchedSince(s *State) map[string]time.Time {
+func (p *Project) unwatchedSince(s *State) (map[string]time.Time, error) {
 	since := map[string]time.Time{}
-	for _, e := range s.Events {
+	events, err := s.Events()
+	if err != nil {
+		return nil, err
+	}
+	for _, e := range events {
 		switch e.ShortType() {
 		case TypeSessionStarted, TypeSessionStopped, TypeSessionEnded, TypeSessionUnwatched:
 		default:
@@ -136,7 +155,7 @@ func (p *Project) unwatchedSince(s *State) map[string]time.Time {
 			delete(since, e.Actor)
 		}
 	}
-	return since
+	return since, nil
 }
 
 // An openTaskAssumption pairs an open [Assumption] with the task it belongs
@@ -173,14 +192,18 @@ func writeAssumption(b *strings.Builder, oa openTaskAssumption) {
 // can do from t's status, with the reason beside it if a validator refuses
 // the move now. A triggered transition names no command here: a poll of
 // its trigger makes that move, not a human.
-func (p *Project) writeNeedsBlock(b *strings.Builder, s *State, t *Task) {
+func (p *Project) writeNeedsBlock(b *strings.Builder, s *State, t *Task) error {
 	st := p.Status(t)
 	fmt.Fprintf(b, "### %s %s%s\n", t.ID, cell(t.Title), labelsSuffix(t.Labels))
 	fmt.Fprintf(b, "`%s` since %s\n\n", t.Status, stamp(t.Since))
 	if st.Needs != "" {
 		fmt.Fprintf(b, "%s\n\n", st.Needs)
 	}
-	if text := p.excerpt(t, st); text != "" {
+	text, err := p.excerpt(t, st)
+	if err != nil {
+		return err
+	}
+	if text != "" {
 		for line := range strings.SplitSeq(text, "\n") {
 			fmt.Fprintf(b, "> %s\n", line)
 		}
@@ -209,31 +232,40 @@ func (p *Project) writeNeedsBlock(b *strings.Builder, s *State, t *Task) {
 		b.WriteString("\n")
 	}
 	b.WriteString("\n")
+	return nil
 }
 
 // writeQuestion writes one line of the "Questions" list for task t, which
 // is in a decision interrupt: its question, who asked it, and the command
 // that answers it.
-func writeQuestion(b *strings.Builder, t *Task) {
-	_, actor, question := lastAsk(t)
+func writeQuestion(b *strings.Builder, t *Task) error {
+	_, actor, question, err := lastAsk(t)
+	if err != nil {
+		return err
+	}
 	fmt.Fprintf(b, "- **%s** %s — asked by %s — `acs answer %s \"...\"`\n", t.ID, cell(question), actor, t.ID)
+	return nil
 }
 
 // AskSequence returns the sequence number of the [TaskAsked] event that moved
 // t to the interrupt it waits in, or 0 if t waits in none.
-func (t *Task) AskSequence() int {
+func (t *Task) AskSequence() (int, error) {
 	if t.ReturnTo == "" {
-		return 0
+		return 0, nil
 	}
-	sequence, _, _ := lastAsk(t)
-	return sequence
+	sequence, _, _, err := lastAsk(t)
+	return sequence, err
 }
 
 // lastAsk returns the sequence number, the actor and the question of the
 // last [TaskAsked] event of t.
-func lastAsk(t *Task) (sequence int, actor, question string) {
-	for i := len(t.Events) - 1; i >= 0; i-- {
-		e := t.Events[i]
+func lastAsk(t *Task) (sequence int, actor, question string, err error) {
+	events, err := t.Events()
+	if err != nil {
+		return 0, "", "", err
+	}
+	for i := len(events) - 1; i >= 0; i-- {
+		e := events[i]
 		if e.ShortType() != TypeTaskAsked {
 			continue
 		}
@@ -241,9 +273,9 @@ func lastAsk(t *Task) (sequence int, actor, question string) {
 		if err := e.DecodeData(&d); err != nil {
 			continue
 		}
-		return e.Seq(), e.Actor, d.Question
+		return e.Seq(), e.Actor, d.Question, nil
 	}
-	return 0, "", ""
+	return 0, "", "", nil
 }
 
 // IsBackward reports whether to comes at or before from in the declared
@@ -259,13 +291,13 @@ func IsBackward(w *profile.Workflow, from, to string) bool {
 // excerpt returns the text that "Needs you" shows for t, chosen by
 // st.Excerpt: the first paragraph of the current body, or the last note.
 // With no excerpt field, it shows the last note, like excerpt: note.
-func (p *Project) excerpt(t *Task, st profile.Status) string {
+func (p *Project) excerpt(t *Task, st profile.Status) (string, error) {
 	if st.Excerpt == profile.ExcerptBody {
 		text, cut := firstParagraph(t.Body, excerptMaxLines)
 		if cut {
 			text += "\n…"
 		}
-		return text
+		return text, nil
 	}
 	return lastVisibleNote(t)
 }
@@ -288,13 +320,17 @@ func firstParagraph(s string, n int) (text string, cut bool) {
 // lastVisibleNote returns the note-like text of the most recent event on t
 // that carries one, skipping a priority: note: the prefix that stands in
 // for a priority field until acs has one.
-func lastVisibleNote(t *Task) string {
-	for i := len(t.Events) - 1; i >= 0; i-- {
-		if text, ok := noteText(t.Events[i]); ok {
-			return text
+func lastVisibleNote(t *Task) (string, error) {
+	events, err := t.Events()
+	if err != nil {
+		return "", err
+	}
+	for i := len(events) - 1; i >= 0; i-- {
+		if text, ok := noteText(events[i]); ok {
+			return text, nil
 		}
 	}
-	return ""
+	return "", nil
 }
 
 // noteText returns the note-like text of event e, and whether it has one: a

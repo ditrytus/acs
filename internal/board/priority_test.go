@@ -44,7 +44,7 @@ func TestEditSetsAndClearsPriority(t *testing.T) {
 		t.Fatalf("priority = %v, want 2", edited.Priority)
 	}
 
-	last := edited.Events[len(edited.Events)-1]
+	last := edited.events[len(edited.events)-1]
 	var d TaskEdited
 	if err := last.DecodeData(&d); err != nil {
 		t.Fatal(err)
@@ -288,7 +288,7 @@ func TestSortTaskViewsForListGroupsByCategoryThenPriorityThenID(t *testing.T) {
 	}
 	var views []TaskView
 	for _, id := range s.Order {
-		views = append(views, p.TaskView(s, s.Tasks[id], nil))
+		views = append(views, mustTaskView(t, p, s, s.Tasks[id], nil))
 	}
 	SortTaskViewsForList(views)
 	var got []string
@@ -322,7 +322,7 @@ func TestBoardToDoTableHasThePriorityColumnAndSortsByIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out := p.RenderState(s)
+	out := mustRenderState(t, p, s)
 	todo := out[strings.Index(out, "## To do"):]
 	if !strings.Contains(todo, "| Task | Priority | Title |") {
 		t.Errorf("the To do table has no Priority column:\n%s", todo)

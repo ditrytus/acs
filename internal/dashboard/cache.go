@@ -118,8 +118,10 @@ func newHub(p *board.Project) (*hub, error) {
 	if err != nil {
 		return nil, err
 	}
-	h.sent = len(state.Events)
-	h.listProcesses(state)
+	h.sent = state.EventCount()
+	if err := h.listProcesses(state); err != nil {
+		return nil, err
+	}
 	h.checkProcesses()
 	return h, nil
 }
@@ -157,6 +159,7 @@ func (h *hub) activityChanged() bool {
 // that the log or a heartbeat changed, so that moment is not known any more;
 // it is computed again, and nothing is reported.
 func (h *hub) staleDue(state *board.State, reset bool) bool {
+	var err error
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if reset {
@@ -167,7 +170,9 @@ func (h *hub) staleDue(state *board.State, reset bool) bool {
 		return false
 	}
 	fire := h.staleKnown
-	_, h.nextStale = h.proj.Stale(state, now)
+	if _, h.nextStale, err = h.proj.Stale(state, now); err != nil {
+		log.Printf("acs dashboard: warning: could not read the stale tasks: %v", err)
+	}
 	h.staleKnown = true
 	return fire
 }
@@ -210,7 +215,7 @@ func (h *hub) refresh() (state *board.State, from int, err error) {
 	reloaded := h.state != nil && h.reloadProject()
 	info, statErr := os.Stat(h.proj.Log.Path())
 	if !reloaded && statErr == nil && h.state != nil && info.Size() == h.size && info.ModTime().Equal(h.modTime) {
-		return h.state, len(h.state.Events), nil
+		return h.state, h.state.EventCount(), nil
 	}
 
 	if reloaded || h.follower == nil {
@@ -222,14 +227,14 @@ func (h *hub) refresh() (state *board.State, from int, err error) {
 			// Keep serving the last good state: a transient read error (for
 			// example a write in flight) must not turn every request into a
 			// failure.
-			return h.state, len(h.state.Events), nil
+			return h.state, h.state.EventCount(), nil
 		}
 		return nil, 0, err
 	}
 
 	from = 0
 	if h.state != nil {
-		from = len(h.state.Events)
+		from = h.state.EventCount()
 	}
 	h.state = newState
 	if statErr == nil {
@@ -336,16 +341,18 @@ func (h *hub) tick() {
 	}
 	h.mu.Lock()
 	from := h.sent
-	h.sent = len(state.Events)
+	h.sent = state.EventCount()
 	h.mu.Unlock()
 
-	newEvents := from < len(state.Events)
+	newEvents := from < state.EventCount()
 	beat := h.activityChanged()
 	// A replaced log can have as many events as the one before it, or fewer,
 	// so newEvents does not show it. A new fold gives a new state, also when
 	// a read handler did the fold.
 	if state != h.liveState || beat {
-		h.listProcesses(state)
+		if err := h.listProcesses(state); err != nil {
+			log.Printf("acs dashboard: warning: could not list the session processes: %v", err)
+		}
 	}
 	died := h.checkProcesses()
 	if h.staleDue(state, newEvents || beat) || beat || died {
@@ -354,18 +361,27 @@ func (h *hub) tick() {
 	if !newEvents {
 		return
 	}
-	for _, v := range eventViews(h.project(), state, from) {
+	views, err := eventViews(h.project(), state, from)
+	if err != nil {
+		log.Printf("acs dashboard: warning: could not read the new events: %v", err)
+		return
+	}
+	for _, v := range views {
 		h.broadcast(sseFrame(v))
 	}
 }
 
 // listProcesses builds the list of processes that [hub.checkProcesses]
 // looks up. Only [hub.tick] and [newHub] call it, never both at once.
-func (h *hub) listProcesses(state *board.State) {
-	live := h.project().LiveSessionProcesses(state)
+func (h *hub) listProcesses(state *board.State) error {
+	live, err := h.project().LiveSessionProcesses(state)
+	if err != nil {
+		return err
+	}
 	h.mu.Lock()
 	h.live, h.liveState = live, state
 	h.mu.Unlock()
+	return nil
 }
 
 // checkProcesses asks whether the process of each live session runs, and
@@ -428,16 +444,22 @@ func (h *hub) markGoneWaiting(waiting []board.WaitingView) {
 
 // taskView is [board.Project.TaskView] with the sessions marked whose
 // process the hub did not find.
-func (s *Server) taskView(st *board.State, t *board.Task, a *board.Actor) board.TaskView {
-	v := s.hub.project().TaskView(st, t, a)
+func (s *Server) taskView(st *board.State, t *board.Task, a *board.Actor) (board.TaskView, error) {
+	v, err := s.hub.project().TaskView(st, t, a)
+	if err != nil {
+		return board.TaskView{}, err
+	}
 	s.hub.markGone(v.Sessions)
-	return v
+	return v, nil
 }
 
 // taskListView is [Server.taskView] for a list: with no actor, and made by
 // [board.Project.TaskViewWithoutHistory].
-func (s *Server) taskListView(st *board.State, t *board.Task) board.TaskView {
-	v := s.hub.project().TaskViewWithoutHistory(st, t, nil)
+func (s *Server) taskListView(st *board.State, t *board.Task) (board.TaskView, error) {
+	v, err := s.hub.project().TaskViewWithoutHistory(st, t, nil)
+	if err != nil {
+		return board.TaskView{}, err
+	}
 	s.hub.markGone(v.Sessions)
-	return v
+	return v, nil
 }

@@ -44,8 +44,8 @@ func TestNeedsYouViewMatchesTheMarkdown(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	md := p.needsYou(s)
-	v := p.NeedsYouView(s)
+	md := mustNeedsYou(t, p, s)
+	v := mustNeedsYouView(t, p, s)
 
 	if len(v.Needs) != 2 {
 		t.Fatalf("Needs = %d entries, want 2 (proposed and review): %+v", len(v.Needs), v.Needs)
@@ -99,7 +99,7 @@ func TestNeedsYouViewWaiting(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	v := p.NeedsYouView(s)
+	v := mustNeedsYouView(t, p, s)
 	if len(v.Waiting) != 1 || v.Waiting[0].ID != task.ID {
 		t.Fatalf("Waiting = %+v, want one entry for %s", v.Waiting, task.ID)
 	}
@@ -114,7 +114,7 @@ func TestNeedsYouViewWaiting(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	v = p.NeedsYouView(s)
+	v = mustNeedsYouView(t, p, s)
 	if len(v.Waiting) != 0 {
 		t.Errorf("Waiting = %+v, want none once a later event clears the wait", v.Waiting)
 	}
@@ -138,7 +138,7 @@ func TestNeedsYouViewUnwatched(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	v := p.NeedsYouView(s)
+	v := mustNeedsYouView(t, p, s)
 	if len(v.Unwatched) != 1 || v.Unwatched[0].Agent != "coordinator" {
 		t.Fatalf("Unwatched = %+v, want one entry for coordinator", v.Unwatched)
 	}
@@ -153,7 +153,7 @@ func TestNeedsYouViewUnwatched(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	v = p.NeedsYouView(s)
+	v = mustNeedsYouView(t, p, s)
 	if len(v.Unwatched) != 0 {
 		t.Errorf("Unwatched = %+v, want none once a wait is live again", v.Unwatched)
 	}

@@ -197,7 +197,11 @@ func (p *Project) Wait(a Actor, opts WaitOptions) (result WaitResult, _ error) {
 		if err != nil || !follower.eventsOnly {
 			return s, err
 		}
-		return p.fold(s.Events)
+		events, err := s.Events()
+		if err != nil {
+			return nil, err
+		}
+		return p.fold(events)
 	}
 	passed := false
 	for {
@@ -265,13 +269,19 @@ func (p *Project) Wait(a Actor, opts WaitOptions) (result WaitResult, _ error) {
 		passed = false
 		st := follower.state
 		p.traceWaitTurn()
-		events := st.Events
+		events, err := st.Events()
+		if err != nil {
+			return WaitResult{}, err
+		}
 		tail := eventsAfter(events, after)
 		var stale []StaleView
 		var nextStale time.Time
 		if !opts.EveryEvent {
 			var all []StaleView
-			all, nextStale = p.Stale(st, now())
+			all, nextStale, err = p.Stale(st, now())
+			if err != nil {
+				return WaitResult{}, err
+			}
 			stale = unreportedStale(all, reported)
 		}
 		done := func() (WaitResult, error) {
@@ -280,7 +290,11 @@ func (p *Project) Wait(a Actor, opts WaitOptions) (result WaitResult, _ error) {
 					return WaitResult{}, err
 				}
 			}
-			return WaitResult{Events: tail, Matched: true, Last: lastSeq(events), Stale: stale, Background: p.Background(st, now())}, nil
+			background, err := p.Background(st, now())
+			if err != nil {
+				return WaitResult{}, err
+			}
+			return WaitResult{Events: tail, Matched: true, Last: lastSeq(events), Stale: stale, Background: background}, nil
 		}
 
 		switch {
@@ -294,7 +308,11 @@ func (p *Project) Wait(a Actor, opts WaitOptions) (result WaitResult, _ error) {
 			if backlogSince.IsZero() {
 				backlogSince = now()
 			}
-			waking := p.countWakingIn(st, tail, a.Name) > 0
+			wakingCount, err := p.countWakingIn(st, tail, a.Name)
+			if err != nil {
+				return WaitResult{}, err
+			}
+			waking := wakingCount > 0
 			switch {
 			case waking && settleDeadline.IsZero() && opts.Settle <= 0:
 				return done()
@@ -381,19 +399,23 @@ func (p *Project) countWaking(events, tail []eventlog.Event, caller string) (int
 	if err != nil {
 		return 0, err
 	}
-	return p.countWakingIn(s, tail, caller), nil
+	return p.countWakingIn(s, tail, caller)
 }
 
 // countWakingIn is [Project.countWaking] over a state s that the caller
 // already folded.
-func (p *Project) countWakingIn(s *State, tail []eventlog.Event, caller string) int {
+func (p *Project) countWakingIn(s *State, tail []eventlog.Event, caller string) (int, error) {
 	n := 0
 	for _, e := range tail {
-		if p.classifyEvent(s, e, caller) {
+		waking, err := p.classifyEvent(s, e, caller)
+		if err != nil {
+			return 0, err
+		}
+		if waking {
 			n++
 		}
 	}
-	return n
+	return n, nil
 }
 
 // classifyEvent reports whether e is a waking event: the kind of event that
@@ -425,51 +447,51 @@ func (p *Project) countWakingIn(s *State, tail []eventlog.Event, caller string) 
 // acknowledgement, approval.given, a task.edited that changes only the
 // priority or that names a task in a todo status, and a note on a task in a
 // todo, a done, or a frozen non-interrupt status.
-func (p *Project) classifyEvent(s *State, e eventlog.Event, caller string) bool {
+func (p *Project) classifyEvent(s *State, e eventlog.Event, caller string) (bool, error) {
 	if e.Actor == caller {
-		return false
+		return false, nil
 	}
 	switch e.ShortType() {
 	case TypeSessionTurnStarted, TypeSessionPromptQueued:
-		return false
+		return false, nil
 	case TypeTaskMoved, TypeTaskAsked, TypeTaskAnswered, TypeTaskCreated,
 		TypeTaskAssumptionRejected, TypeSessionWaiting, TypeSessionUnwatched:
-		return true
+		return true, nil
 	case TypeSessionEnded:
-		return e.Subject == "" || p.taskCategoryIs(s, e.Subject, profile.CategoryActive)
+		return e.Subject == "" || p.taskCategoryIs(s, e.Subject, profile.CategoryActive), nil
 	case TypeCheckRan:
 		var d CheckRan
 		if err := e.DecodeData(&d); err != nil {
-			return false
+			return false, nil
 		}
-		return !d.Pass
+		return !d.Pass, nil
 	case TypeActionRan:
 		var d ActionRan
 		if err := e.DecodeData(&d); err != nil {
-			return false
+			return false, nil
 		}
-		return !d.Pass || (d.Action == "agent.spawn" && d.Spawned == "found")
+		return !d.Pass || (d.Action == "agent.spawn" && d.Spawned == "found"), nil
 	case TypeTaskNoted:
 		t, ok := s.Tasks[e.Subject]
 		if !ok {
-			return false
+			return false, nil
 		}
 		st := p.Status(t)
-		return st.Category == profile.CategoryActive || st.Interrupt != ""
+		return st.Category == profile.CategoryActive || st.Interrupt != "", nil
 	case TypeSessionStopped:
 		return p.stoppedIsWaking(s, e)
 	case TypeTaskEdited:
 		t, ok := s.Tasks[e.Subject]
 		if !ok || p.Status(t).Category == profile.CategoryTodo {
-			return false
+			return false, nil
 		}
 		var d TaskEdited
 		if err := e.DecodeData(&d); err != nil {
-			return false
+			return false, nil
 		}
-		return d.Title != nil || d.Body != nil || d.BlockedBy != nil
+		return d.Title != nil || d.Body != nil || d.BlockedBy != nil, nil
 	default:
-		return e.Subject == "" // every other event with no task: a project fact.
+		return e.Subject == "", nil // every other event with no task: a project fact.
 	}
 }
 
@@ -502,26 +524,30 @@ func (p *Project) taskCategoryIs(s *State, subject, category string) bool {
 // change between one read and the next: [Project.Wait] keeps collecting
 // during its settle window, and a hand-over landing inside it reclassifies
 // an e that first looked waking.
-func (p *Project) stoppedIsWaking(s *State, e eventlog.Event) bool {
+func (p *Project) stoppedIsWaking(s *State, e eventlog.Event) (bool, error) {
 	if stopReason(e) == StopInterrupted {
-		return false
+		return false, nil
 	}
 	if e.Subject == "" {
-		return true
+		return true, nil
 	}
 	t, ok := s.Tasks[e.Subject]
 	if !ok || p.Status(t).Owner != e.Actor {
-		return false
+		return false, nil
 	}
-	for _, later := range t.Events {
+	events, err := t.Events()
+	if err != nil {
+		return false, err
+	}
+	for _, later := range events {
 		if later.Seq() <= e.Seq() || later.Actor != e.Actor {
 			continue
 		}
 		if typ := later.ShortType(); typ == TypeTaskMoved || typ == TypeTaskAsked {
-			return false
+			return false, nil
 		}
 	}
-	return true
+	return true, nil
 }
 
 // stopReason returns the [SessionStopped.Reason] of a session.stopped event.

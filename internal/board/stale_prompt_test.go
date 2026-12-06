@@ -302,7 +302,7 @@ func TestPromptAckStopsTheNoticeAndWritesTheEvent(t *testing.T) {
 		t.Fatal(err)
 	}
 	var sawAck bool
-	for _, e := range task.Events {
+	for _, e := range task.events {
 		if e.ShortType() == TypeSessionPromptAcked {
 			var d SessionPromptAcked
 			if err := e.DecodeData(&d); err != nil {
@@ -386,7 +386,7 @@ func TestTaskViewMarksAStaleSession(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		v := p.TaskView(s, task, nil)
+		v := mustTaskView(t, p, s, task, nil)
 		if len(v.Sessions) != 1 {
 			t.Fatalf("Sessions = %+v, want exactly one", v.Sessions)
 		}
@@ -492,7 +492,7 @@ func TestTaskViewMarksASessionInASharedStatusCurrent(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	v := p.TaskView(s, task, nil)
+	v := mustTaskView(t, p, s, task, nil)
 	if len(v.Sessions) != 1 || v.Sessions[0].Prompt != PromptCurrent {
 		t.Errorf("Sessions = %+v, want one with Prompt %q", v.Sessions, PromptCurrent)
 	}
@@ -613,7 +613,7 @@ func wantCurrent(t *testing.T, p *Project, id string, getenv func(string) string
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, v := range p.TaskView(s, task, nil).Sessions {
+	for _, v := range mustTaskView(t, p, s, task, nil).Sessions {
 		if v.Agent == "developer" && v.Prompt != PromptCurrent {
 			t.Errorf("developer session Prompt = %q, want %q", v.Prompt, PromptCurrent)
 		}
@@ -716,7 +716,7 @@ func sessionPrompt(t *testing.T, p *Project, id, agent string) []string {
 		t.Fatal(err)
 	}
 	var out []string
-	for _, v := range p.TaskView(s, task, nil).Sessions {
+	for _, v := range mustTaskView(t, p, s, task, nil).Sessions {
 		if v.Agent == agent {
 			out = append(out, v.Prompt)
 		}

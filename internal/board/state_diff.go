@@ -63,8 +63,8 @@ func DiffStates(a, b *State) error {
 }
 
 // skipRaw reports whether the field at path holds the raw events of a state or
-// of a task.
-func skipRaw(path string) bool { return path == ".Events" }
+// of a task, or the source that gives them.
+func skipRaw(path string) bool { return path == ".events" || path == ".src" }
 
 var (
 	timeType  = reflect.TypeFor[time.Time]()

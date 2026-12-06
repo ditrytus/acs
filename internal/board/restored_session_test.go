@@ -113,7 +113,7 @@ func TestPromptCommandsOfARestoredSessionUseItsRecord(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			events := s.Tasks[res.Plan.Env["ACS_TASK"]].Events
+			events := s.Tasks[res.Plan.Env["ACS_TASK"]].events
 			if last := events[len(events)-1]; last.ShortType() != TypeSessionPromptAcked {
 				t.Errorf("last event of the task = %s, want %s", last.ShortType(), TypeSessionPromptAcked)
 			}

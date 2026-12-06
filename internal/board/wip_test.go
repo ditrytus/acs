@@ -138,7 +138,7 @@ func TestWIPLimitNeverRefusesAHuman(t *testing.T) {
 		t.Fatalf("a human's move must skip the work-in-progress limit, no --force needed: %v", err)
 	}
 	var d TaskMoved
-	moved.Events[len(moved.Events)-1].DecodeData(&d)
+	moved.events[len(moved.events)-1].DecodeData(&d)
 	if d.Override {
 		t.Error("skipping the limit is not an override: the rule is for agents, not for the human")
 	}

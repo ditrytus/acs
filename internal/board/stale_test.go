@@ -102,7 +102,7 @@ func TestStaleSkipsASessionMidTurnAndAHumanOwner(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if stale, _ := p.Stale(s, *now); len(stale) != 0 {
+	if stale, _ := mustStale(t, p, s, *now); len(stale) != 0 {
 		t.Fatalf("a mid-turn session and a human owner are never stale: %+v (review task %s)", stale, reviewID)
 	}
 }
@@ -121,7 +121,7 @@ func TestStaleAfterOverridesTheDefault(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	stale, next := p.Stale(s, *now)
+	stale, next := mustStale(t, p, s, *now)
 	if len(stale) != 0 || !next.Equal(now.Add(30*time.Minute)) {
 		t.Fatalf("stale = %+v, next = %v; want none, due in 30m", stale, next)
 	}

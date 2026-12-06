@@ -70,7 +70,7 @@ func TestTaskViewComposesEachRoleOnceAcrossTasks(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, id := range ids {
-		v := p.TaskView(s, s.Tasks[id], nil)
+		v := mustTaskView(t, p, s, s.Tasks[id], nil)
 		if len(v.Sessions) != 2 {
 			t.Fatalf("%s: Sessions = %+v, want two", id, v.Sessions)
 		}

@@ -61,7 +61,7 @@ func TestInstanceNewClosesTheLiveSessionAfterAHandoffAndStartsFresh(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, e := range s.Tasks[task.ID].Events {
+	for _, e := range s.Tasks[task.ID].events {
 		if e.ShortType() == TypeSessionEnded {
 			t.Errorf("event %s recorded a session end for a live session", e.Type)
 		}

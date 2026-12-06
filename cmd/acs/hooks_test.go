@@ -94,7 +94,7 @@ func TestDoHookRecordsAnEventEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	last := tt.Events[len(tt.Events)-1]
+	last := mustEvents(t, tt)[len(mustEvents(t, tt))-1]
 	if last.ShortType() != board.TypeSessionStarted || last.Actor != "developer" || last.ActorSession != "s-cli-1" {
 		t.Fatalf("last event = %+v", last)
 	}

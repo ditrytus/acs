@@ -343,7 +343,7 @@ func TestAResumeThatNeverStartsFallsBackToAFreshSession(t *testing.T) {
 				t.Fatal(err)
 			}
 			var noted bool
-			for _, e := range s.Tasks[subject].Events {
+			for _, e := range s.Tasks[subject].events {
 				if e.ShortType() == TypeTaskNoted && strings.Contains(string(e.Data), "could not be resumed; started fresh") {
 					noted = true
 				}

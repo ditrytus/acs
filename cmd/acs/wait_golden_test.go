@@ -46,7 +46,7 @@ func waitGoldenFixture(t *testing.T) (root string, after int) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	after = s.Events[len(s.Events)-1].Seq()
+	after = mustEvents(t, s)[len(mustEvents(t, s))-1].Seq()
 
 	at("2026-01-01T09:05:00Z")
 	longBody := strings.Repeat("B", 1000)

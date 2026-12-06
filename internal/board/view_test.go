@@ -61,7 +61,7 @@ func TestHistoryViewsCarriesCheckOutput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	views := historyViews(tt.Events)
+	views := historyViews(tt.events)
 	var found bool
 	for _, v := range views {
 		if v.Type != TypeCheckRan {
@@ -91,7 +91,7 @@ func TestTaskViewIncludesLinks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	v := p.TaskView(s, s.Tasks[task.ID], nil)
+	v := mustTaskView(t, p, s, s.Tasks[task.ID], nil)
 	if got := v.Links["pr"]; got != "https://example.com/pr/1" {
 		t.Errorf("Links[pr] = %q", got)
 	}
@@ -105,7 +105,7 @@ func TestTaskViewLeavesLinksEmptyWithNone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	v := p.TaskView(s, s.Tasks[task.ID], nil)
+	v := mustTaskView(t, p, s, s.Tasks[task.ID], nil)
 	if len(v.Links) != 0 {
 		t.Errorf("Links = %v, want none", v.Links)
 	}
@@ -114,7 +114,7 @@ func TestTaskViewLeavesLinksEmptyWithNone(t *testing.T) {
 func TestSessionViewsHookOnlyHasNoSpawnFields(t *testing.T) {
 	t.Parallel()
 	tt := mustHookOnly(t)
-	views := sessionViews(tt)
+	views := mustSessionViewsOf(t, tt)
 	if len(views) != 1 {
 		t.Fatalf("len(views) = %d, want 1", len(views))
 	}
@@ -142,7 +142,7 @@ func TestSessionViewsSpawnOnlyIsSpawned(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	views := sessionViews(tt)
+	views := mustSessionViewsOf(t, tt)
 	if len(views) != 1 {
 		t.Fatalf("len(views) = %d, want 1", len(views))
 	}
@@ -181,7 +181,7 @@ func TestSessionViewsMergeSpawnAndHookByAgent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	views := sessionViews(tt)
+	views := mustSessionViewsOf(t, tt)
 	if len(views) != 1 {
 		t.Fatalf("len(views) = %d, want 1 merged entry, got %+v", len(views), views)
 	}
@@ -220,7 +220,7 @@ func TestSessionViewsCloseOverridesHookState(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	views := sessionViews(tt)
+	views := mustSessionViewsOf(t, tt)
 	if len(views) != 1 {
 		t.Fatalf("len(views) = %d, want 1", len(views))
 	}
@@ -256,7 +256,7 @@ func TestSessionViewsPairSequentialSessionsByOrder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	views := sessionViews(tt)
+	views := mustSessionViewsOf(t, tt)
 	if len(views) != 2 {
 		t.Fatalf("len(views) = %d, want 2, got %+v", len(views), views)
 	}
@@ -290,7 +290,7 @@ func TestSessionViewsSpawnWithNoLaterHookStandsAlone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	views := sessionViews(tt)
+	views := mustSessionViewsOf(t, tt)
 	if len(views) != 2 {
 		t.Fatalf("len(views) = %d, want 2, got %+v", len(views), views)
 	}
@@ -324,7 +324,7 @@ func TestProjectSessionViewsPairsByTimeNotPosition(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	views := ProjectSessionViews(s.Events)
+	views := ProjectSessionViews(s.events)
 	if len(views) != 1 {
 		t.Fatalf("len(views) = %d, want 1, got %+v", len(views), views)
 	}

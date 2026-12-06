@@ -75,7 +75,7 @@ func TestPollUsesTheTriggeredTransitionWhenAManualOneSharesThePair(t *testing.T)
 	if tt.Status != "accepted" {
 		t.Fatalf("status = %s, want accepted", tt.Status)
 	}
-	last := tt.Events[len(tt.Events)-1]
+	last := tt.events[len(tt.events)-1]
 	if last.Actor != "system" {
 		t.Errorf("actor = %q, want system", last.Actor)
 	}

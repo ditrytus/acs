@@ -69,8 +69,8 @@ func TestHookDoesNothingWithoutBoardOrAgent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(s.Events) != 2 { // project.created, task.created
-		t.Fatalf("got %d events, want no hook events recorded: %v", len(s.Events), s.Events)
+	if len(s.events) != 2 { // project.created, task.created
+		t.Fatalf("got %d events, want no hook events recorded: %v", len(s.events), s.events)
 	}
 }
 
@@ -89,7 +89,7 @@ func TestHookRecordsAProjectSessionWithNoTask(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	last := s.Events[len(s.Events)-1]
+	last := s.events[len(s.events)-1]
 	if last.ShortType() != TypeSessionStarted || last.Subject != "" || last.Actor != "coordinator" || last.ActorSession != sessionOf(t) {
 		t.Fatalf("last event = %+v", last)
 	}
@@ -106,8 +106,8 @@ func TestHookDoesNothingForATaskThatDoesNotExist(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(s.Events) != 1 { // project.created only
-		t.Fatalf("got %d events, want no hook event for a missing task", len(s.Events))
+	if len(s.events) != 1 { // project.created only
+		t.Fatalf("got %d events, want no hook event for a missing task", len(s.events))
 	}
 }
 
@@ -151,7 +151,7 @@ func TestHookRecordsSessionStarted(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	last := tt.Events[len(tt.Events)-1]
+	last := tt.events[len(tt.events)-1]
 	if last.ShortType() != TypeSessionStarted || last.Actor != "developer" || last.ActorSession != sessionOf(t) {
 		t.Fatalf("last event = %+v", last)
 	}
@@ -186,7 +186,7 @@ func TestHookRecordsSessionStartedWithTheRunningVersion(t *testing.T) {
 		t.Fatal(err)
 	}
 	var d SessionStarted
-	if err := tt.Events[len(tt.Events)-1].DecodeData(&d); err != nil {
+	if err := tt.events[len(tt.events)-1].DecodeData(&d); err != nil {
 		t.Fatal(err)
 	}
 	if d.Version != "v7.7.7" {
@@ -211,7 +211,7 @@ func TestHookRecordsSessionEndedWithReason(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt, _ := s.Task(task.ID)
-	last := tt.Events[len(tt.Events)-1]
+	last := tt.events[len(tt.events)-1]
 	if last.ShortType() != TypeSessionEnded {
 		t.Fatalf("last event type = %q", last.ShortType())
 	}
@@ -242,7 +242,7 @@ func TestHookRecordsTurnStartedWithTheFirstLineOfThePrompt(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt, _ := s.Task(task.ID)
-	last := tt.Events[len(tt.Events)-1]
+	last := tt.events[len(tt.events)-1]
 	if last.ShortType() != TypeSessionTurnStarted {
 		t.Fatalf("last event type = %q", last.ShortType())
 	}
@@ -270,7 +270,7 @@ func TestHookRecordsSessionStoppedAndTruncatesTheMessageTail(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt, _ := s.Task(task.ID)
-	last := tt.Events[len(tt.Events)-1]
+	last := tt.events[len(tt.events)-1]
 	if last.ShortType() != TypeSessionStopped {
 		t.Fatalf("last event type = %q", last.ShortType())
 	}
@@ -312,7 +312,7 @@ func TestHookRecordsSessionWaitingForAPermissionPrompt(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt, _ := s.Task(task.ID)
-	last := tt.Events[len(tt.Events)-1]
+	last := tt.events[len(tt.events)-1]
 	if last.ShortType() != TypeSessionWaiting || last.Actor != "developer" || last.ActorSession != sessionOf(t) {
 		t.Fatalf("last event = %+v", last)
 	}
@@ -344,7 +344,7 @@ func TestHookFiltersAnIdlePromptEndToEnd(t *testing.T) {
 	if !tt.WaitingSince.IsZero() {
 		t.Errorf("an idle_prompt must not be recorded as waiting: %+v", tt)
 	}
-	for _, e := range tt.Events {
+	for _, e := range tt.events {
 		if e.ShortType() == TypeSessionWaiting {
 			t.Errorf("an idle_prompt appended a session.waiting event: %+v", e)
 		}
@@ -369,7 +369,7 @@ func TestRecordHookSkipsAFilteredWaitingNotification(t *testing.T) {
 	if !tt.WaitingSince.IsZero() {
 		t.Errorf("an empty WaitMessage must not be recorded: %+v", tt)
 	}
-	for _, e := range tt.Events {
+	for _, e := range tt.events {
 		if e.ShortType() == TypeSessionWaiting {
 			t.Errorf("a filtered notification appended a session.waiting event: %+v", e)
 		}
@@ -535,7 +535,7 @@ func TestHookActsFromARecordWithNoEnvironment(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	last := tt.Events[len(tt.Events)-1]
+	last := tt.events[len(tt.events)-1]
 	if last.ShortType() != TypeSessionStopped || last.Actor != "developer" || last.ActorSession != sessionOf(t) {
 		t.Fatalf("last event = %+v, want a session.stopped for developer with its own session", last)
 	}
@@ -564,7 +564,7 @@ func TestHookProjectSessionActsFromARecordWithNoEnvironment(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	last := s.Events[len(s.Events)-1]
+	last := s.events[len(s.events)-1]
 	if last.ShortType() != TypeSessionEnded || last.Subject != "" || last.Actor != "coordinator" || last.ActorSession != sessionOf(t) {
 		t.Fatalf("last event = %+v, want a session.ended for the project", last)
 	}
@@ -584,8 +584,8 @@ func TestHookWithNoEnvironmentAndNoRecordWritesNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(s.Events) != 1 { // project.created only
-		t.Fatalf("got %d events, want no hook event with no record and no environment: %v", len(s.Events), s.Events)
+	if len(s.events) != 1 { // project.created only
+		t.Fatalf("got %d events, want no hook event with no record and no environment: %v", len(s.events), s.events)
 	}
 }
 

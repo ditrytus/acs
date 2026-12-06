@@ -55,12 +55,20 @@ func (p *Project) processExists(pid int) bool {
 // LiveSessionProcesses returns the recorded process of each session of s
 // that [Project.TaskView] or [Project.ProjectSessions] shows as live, each
 // process once. A session with no recorded process has none in the result.
-func (p *Project) LiveSessionProcesses(s *State) []SessionProcess {
+func (p *Project) LiveSessionProcesses(s *State) ([]SessionProcess, error) {
 	var views []SessionView
 	for _, id := range s.Order {
-		views = append(views, sessionViews(s.Tasks[id])...)
+		own, err := sessionViews(s.Tasks[id])
+		if err != nil {
+			return nil, err
+		}
+		views = append(views, own...)
 	}
-	views = append(views, p.shownProjectSessions(s)...)
+	project, err := p.shownProjectSessions(s)
+	if err != nil {
+		return nil, err
+	}
+	views = append(views, project...)
 
 	open := views[:0]
 	for _, v := range views {
@@ -78,7 +86,7 @@ func (p *Project) LiveSessionProcesses(s *State) []SessionProcess {
 			out = append(out, v.Process)
 		}
 	}
-	return out
+	return out, nil
 }
 
 // MarkGoneProcesses sets [SessionView.ProcessGone] on each live session of

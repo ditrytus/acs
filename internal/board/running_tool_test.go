@@ -105,14 +105,14 @@ func TestAToolStartAfterAStopIsATurn(t *testing.T) {
 		t.Errorf("state %q in %q, want started in Bash", v.State, v.InTool)
 	}
 	*now = now.Add(24 * time.Hour)
-	if stale, _ := p.Stale(mustState(t, p), *now); len(stale) != 0 {
+	if stale, _ := mustStale(t, p, mustState(t, p), *now); len(stale) != 0 {
 		t.Errorf("a task whose session runs a tool is stale: %+v", stale)
 	}
 	err := p.RecordHook(Actor{Name: "developer", Session: sessionOf(t)}, id, harness.HookTurnStart, harness.HookData{SessionID: sessionOf(t), Prompt: "later"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	events := mustState(t, p).Events
+	events := mustState(t, p).events
 	if got := events[len(events)-1].ShortType(); got != TypeSessionPromptQueued {
 		t.Errorf("a prompt during the tool records %s, want %s", got, TypeSessionPromptQueued)
 	}
@@ -294,14 +294,14 @@ func TestACallOfAnEarlierTurnDoesNotMakeALaterCallLookOld(t *testing.T) {
 	toolHook(t, p, id, harness.HookToolStart, "Read", "c2")
 
 	*now = now.Add(24 * time.Hour)
-	if stale, _ := p.Stale(mustState(t, p), *now); len(stale) != 0 {
+	if stale, _ := mustStale(t, p, mustState(t, p), *now); len(stale) != 0 {
 		t.Errorf("a session that runs a call is stale: %+v", stale)
 	}
 	a := Actor{Name: "developer", Session: sessionOf(t)}
 	if err := p.RecordHook(a, id, harness.HookTurnStart, harness.HookData{SessionID: sessionOf(t), Prompt: "later"}); err != nil {
 		t.Fatal(err)
 	}
-	events := mustState(t, p).Events
+	events := mustState(t, p).events
 	if got := events[len(events)-1].ShortType(); got != TypeSessionPromptQueued {
 		t.Errorf("a prompt during the call records %s, want %s", got, TypeSessionPromptQueued)
 	}
