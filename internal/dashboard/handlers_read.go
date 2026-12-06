@@ -173,14 +173,12 @@ func (s *Server) handleTaskDetail(w http.ResponseWriter, r *http.Request) {
 // oldest first. task, actor and type each take one or more comma-separated
 // exact values, an OR — the same convention `GET /api/tasks`'s own query
 // filters use ([queryWhereFilters]) — and q matches a case-insensitive
-// substring of the event's own summary: together, the event panel's own
-// filters and text search. limit cuts the result: with no before, it keeps
+// substring of the event's own summary. limit cuts the result: with no before, it keeps
 // the first limit (the same order and shape [handleStream] streams, so a
 // client can back-fill with this endpoint and then follow the stream from
-// where it left off); with before, it keeps the last limit instead, so the
-// event panel's own "load older events on scroll" gets the events
-// immediately before what it already has, not the project's very first
-// ones.
+// where it left off); with before, it keeps the last limit instead, so a
+// client gets the events immediately before those it already has, not the
+// project's very first ones.
 func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 	st, err := s.state()
 	if err != nil {

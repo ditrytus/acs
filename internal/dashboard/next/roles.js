@@ -24,7 +24,7 @@ function press(role) {
 function Role({ role }) {
   const busy = Boolean(sendingOf(keyOf(role)));
   return html`<button type="button" class=${`role${role.canFocus ? " can" : ""}`} data-role=${role.agent} aria-busy=${busy ? "true" : null} title=${busy ? "Opening…" : role.title} onClick=${() => press(role)}>
-    ${busy ? html`<${Spin} />` : html`<${Mark} kind=${role.kind} />`}<span class=${`nm sk-${role.kind}`}>${role.agent}</span>
+    ${busy ? html`<${Spin} />` : html`<${Mark} kind=${role.kind} label=${role.label} />`}<span class=${`nm sk-${role.kind}`}>${role.agent}</span>
   </button>`;
 }
 
@@ -42,7 +42,7 @@ function Roles({ roles }) {
     <div key="shown" class="roles-shown">
       ${shown.map((role) => html`<${Role} key=${role.agent} role=${role} />`)}
     </div>
-    ${hidden.length ? html`<button key="more" type="button" class="role more can" popovertarget=${LIST}><${Mark} kind=${urgent} />+${hidden.length} roles</button>` : null}
+    ${hidden.length ? html`<button key="more" type="button" class="role more can" popovertarget=${LIST}><${Mark} kind=${urgent} label=${hidden.find((r) => r.kind === urgent)?.label} />+${hidden.length} roles</button>` : null}
     ${hidden.length ? html`<div key="list" id=${LIST} class="roles-list" popover="auto" onBeforeToggle=${place}>
       ${hidden.map((role) => html`<${Role} key=${role.agent} role=${role} />`)}
     </div>` : null}

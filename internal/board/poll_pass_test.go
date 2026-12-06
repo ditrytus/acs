@@ -115,12 +115,8 @@ func TestPollKeepsARecordOfAPassThatMovedNothing(t *testing.T) {
 	}
 }
 
-func TestPollRecordsAMoveThatALimitHolds(t *testing.T) {
-	t.Parallel()
-	dir := t.TempDir()
-	pollScript(t, dir, "fire.sh", "exit 0")
-	path := filepath.Join(dir, "profile.yaml")
-	const yaml = `
+// heldPollProfileYAML has a trigger whose move a limit of 1 task holds.
+const heldPollProfileYAML = `
 profile: held
 task_types: {feature: delivery}
 triggers:
@@ -138,7 +134,13 @@ workflows:
     transitions:
       - {from: review, to: back, on: fire}
 `
-	if err := os.WriteFile(path, []byte(yaml), 0o644); err != nil {
+
+func TestPollRecordsAMoveThatALimitHolds(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	pollScript(t, dir, "fire.sh", "exit 0")
+	path := filepath.Join(dir, "profile.yaml")
+	if err := os.WriteFile(path, []byte(heldPollProfileYAML), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	p := newProject(t, path)

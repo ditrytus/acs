@@ -3,9 +3,7 @@ import { readFile, readdir, symlink, writeFile } from 'node:fs/promises';
 import { cpus } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { CucumberExpression, ParameterTypeRegistry } from '@cucumber/cucumber-expressions';
 import { expect } from '@playwright/test';
-import { oldDashboardRuns, readScenarios, type Scenario } from '../support/features.ts';
 import { fixturePath } from '../support/fixture-path.ts';
 import { Given, When, Then } from '../support/fixtures.ts';
 import { e2eDir, repoRoot } from '../support/paths.ts';
@@ -14,15 +12,6 @@ import { writeRecorder } from '../support/scripts.ts';
 import { startTask } from './cmux.ts';
 
 const execFileAsync = promisify(execFile);
-
-const newDashboardFeatures = [
-  'features/dashboard/next.feature',
-  'features/dashboard/next-actions.feature',
-  'features/dashboard/next-catch-up.feature',
-];
-
-// The call by which a step opens the old page.
-const opensOldPage = /\bdashboard\s*\.\s*open\(/g;
 
 // listReport returns the JSON report of the list of the suite, made in an
 // environment with env. It runs no scenario.
@@ -33,100 +22,80 @@ async function listReport(env: NodeJS.ProcessEnv) {
     env,
     maxBuffer: 64 * 1024 * 1024,
   });
-  return JSON.parse(stdout) as { config: { workers: number }; suites: Suite[] };
+  return JSON.parse(stdout) as { config: { workers: number } };
 }
 
-interface Suite {
-  title: string;
-  file: string;
-  specs?: { title: string }[];
-  suites?: Suite[];
-}
+// The call by which a step opens the old page.
+const opensOldPage = /\bdashboard\s*\.\s*open\(/;
 
-// listRun returns "file › scenario" for each test that the suite runs.
-async function listRun(): Promise<string[]> {
+// The files that the old page loaded, at the addresses that served them.
+const oldPageFiles = [
+  'index.html',
+  'style.css',
+  'app.js',
+  'assumption_actions.js',
+  'chip_sessions.js',
+  'copy_button.js',
+  'dependency_overlay.js',
+  'dependency_view.js',
+  'done_list.js',
+  'emoji_prefix.js',
+  'focus_keeper.js',
+  'grouping.js',
+  'label_filter.js',
+  'move_groups.js',
+  'notify_toggle.js',
+  'panel_resize.js',
+  'selection.js',
+  'tab_title.js',
+  'workflow_collapse.js',
+  'vendor/elk-api.js',
+  'vendor/elk-worker.min.js',
+];
+
+// filesThatOpenTheOldPage returns each feature file that marks a scenario as one
+// of the old page, and each step or support file that opens that page.
+async function filesThatOpenTheOldPage(): Promise<string[]> {
   const found: string[] = [];
-  const walk = (suite: Suite, file: string) => {
-    for (const spec of suite.specs ?? []) {
-      // An outline with no placeholder in its name has tests named by example.
-      const name = /^Example #\d+$/.test(spec.title) ? suite.title : spec.title;
-      found.push(`${file} › ${name}`);
+  for (const folder of ['features', 'steps', 'support']) {
+    const names = await readdir(join(e2eDir, folder), { recursive: true });
+    for (const name of names.filter((n) => /\.(feature|ts)$/.test(n)).sort()) {
+      const source = await readFile(join(e2eDir, folder, name), 'utf8');
+      const opens = name.endsWith('.feature') ? /^\s*@old-dashboard\b/m.test(source) : opensOldPage.test(source);
+      if (opens) found.push(`${folder}/${name}`);
     }
-    for (const child of suite.suites ?? []) walk(child, file);
-  };
-  const report = await listReport(process.env);
-  for (const suite of report.suites) walk(suite, suite.file.replace(/\.spec\.js$/, ''));
+  }
   return found;
 }
 
-const id = (s: Scenario) => `${s.file} › ${s.name}`;
+Given('the feature files and the steps of the suite', async () => {
+  expect((await readdir(join(e2eDir, 'features'), { recursive: true })).length).toBeGreaterThan(0);
+});
 
-// oldPageSteps returns the patterns of the step definitions that call
-// `dashboard.open(`. It fails on such a call in support/, or outside a step
-// definition with a string pattern. It does not see a call through another name
-// for the page object.
-async function oldPageSteps(): Promise<CucumberExpression[]> {
-  const registry = new ParameterTypeRegistry();
-  const dir = join(e2eDir, 'steps');
-  const patterns: CucumberExpression[] = [];
-  const support = join(e2eDir, 'support');
-  for (const name of (await readdir(support)).filter((n) => n.endsWith('.ts'))) {
-    const source = await readFile(join(support, name), 'utf8');
-    expect(source.match(opensOldPage), `support/${name} opens the old page outside a step`).toBeNull();
-  }
-  for (const name of (await readdir(dir)).filter((n) => n.endsWith('.ts') && n !== 'suite.ts')) {
-    const source = await readFile(join(dir, name), 'utf8');
-    // Each part after the first starts with one step definition.
-    const [head, ...definitions] = source.split(/^(?=(?:Given|When|Then)\()/m);
-    expect(head.match(opensOldPage), `${name} opens the old page outside a step`).toBeNull();
-    for (const definition of definitions) {
-      const end = definition.search(/^\}?\);$/m);
-      const body = definition.slice(0, end);
-      expect(definition.slice(end).match(opensOldPage), `${name} opens the old page outside a step`).toBeNull();
-      if (!body.match(opensOldPage)) continue;
-      const pattern = /^\w+\(\s*(?:'((?:\\.|[^'\\])*)'|"((?:\\.|[^"\\])*)")/.exec(body);
-      expect(pattern, `${name}: a step that opens the old page has a string pattern`).not.toBeNull();
-      const text = (pattern![1] ?? pattern![2]).replace(/\\(['"\\])/g, '$1');
-      patterns.push(new CucumberExpression(text, registry));
+When('they are searched for the old page', async ({ world }) => {
+  world.noted.set('old page files', (await filesThatOpenTheOldPage()).join('\n'));
+});
+
+Then('no scenario and no step opens it', async ({ world }) => {
+  expect(world.noted.get('old page files')).toBe('');
+});
+
+When('the browser asks for each file that the old page loaded', async ({ world }) => {
+  const url = await world.dashboardUrl();
+  const answers: string[] = [];
+  for (const file of oldPageFiles) {
+    for (const path of [`/${file}`, `/static/${file}`]) {
+      const { status } = await world.next.request(new URL(path, url).toString());
+      answers.push(`${path} ${status}`);
     }
   }
-  expect(patterns.length, 'steps that open the old page').toBeGreaterThan(0);
-  return patterns;
-}
-
-Given('the list of the scenarios that the suite runs', async ({ world }) => {
-  world.suiteList = await listRun();
-  world.scenarios = await readScenarios();
+  world.noted.set('old page answers', answers.join('\n'));
 });
 
-Then('no scenario of a feature marked as the old dashboard is in the list', async ({ world }) => {
-  const known = world.scenarios!.map(id);
-  expect(world.suiteList!.filter((test) => !known.includes(test)), 'tests with no scenario').toEqual([]);
-  const marked = world.scenarios!.filter((s) => s.oldDashboard).map(id);
-  expect(marked.length, 'marked scenarios').toBeGreaterThan(0);
-  const run = marked.filter((test) => world.suiteList!.includes(test));
-  expect(run).toEqual(oldDashboardRuns ? marked : []);
-});
-
-Then('the scenarios of the new dashboard are in the list', async ({ world }) => {
-  for (const file of newDashboardFeatures) {
-    const wanted = world.scenarios!.filter((s) => s.file === file && !s.oldDashboard).map(id);
-    expect(wanted.length, file).toBeGreaterThan(0);
-    expect(wanted.filter((test) => !world.suiteList!.includes(test))).toEqual([]);
-  }
-});
-
-Given('the feature files of the suite', async ({ world }) => {
-  world.scenarios = await readScenarios();
-});
-
-Then('each feature that is not marked as the old dashboard has no step that opens the old dashboard', async ({ world }) => {
-  const patterns = await oldPageSteps();
-  const opening = world.scenarios!
-    .filter((s) => !s.oldDashboard)
-    .filter((s) => s.steps.some((step) => patterns.some((p) => p.match(step))))
-    .map(id);
-  expect(opening).toEqual([]);
+Then('none of them is served', async ({ world }) => {
+  const answers = world.noted.get('old page answers')!.split('\n');
+  expect(answers).toHaveLength(2 * oldPageFiles.length);
+  expect(answers.filter((answer) => !answer.endsWith(' 404'))).toEqual([]);
 });
 
 Given('two files of the project that cannot be removed', async ({ world }) => {

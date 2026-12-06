@@ -44,8 +44,7 @@ func eventSequences(t *testing.T, body string) []int {
 
 // TestHandlerEventsCommaIsOR checks that task, actor and type each accept
 // several comma-separated values, an OR, the same convention GET
-// /api/tasks's own filters use: the event panel's own multi-value filters
-// map straight onto this.
+// /api/tasks's own filters use.
 func TestHandlerEventsCommaIsOR(t *testing.T) {
 	s, _ := newFixtureServer(t)
 
@@ -76,7 +75,7 @@ func TestHandlerEventsCommaIsOR(t *testing.T) {
 }
 
 // TestHandlerEventsTextSearch checks that q matches a case-insensitive
-// substring of the summary, for the event panel's own search box.
+// substring of the summary.
 func TestHandlerEventsTextSearch(t *testing.T) {
 	s, _ := newFixtureServer(t)
 
@@ -92,8 +91,8 @@ func TestHandlerEventsTextSearch(t *testing.T) {
 	}
 }
 
-// TestHandlerEventsBeforeLoadsOlderEvents checks the event panel's own
-// "loads older events on scroll": before, with limit, keeps the last limit
+// TestHandlerEventsBeforeLoadsOlderEvents checks that before, with limit,
+// keeps the last limit
 // matching events strictly before that sequence, so paging with before set
 // to the smallest sequence already on screen walks backward through
 // history without repeating a row.

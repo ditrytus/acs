@@ -162,9 +162,8 @@ func TestEventViewsNotifyOnUnwatched(t *testing.T) {
 }
 
 // TestEventOutputCarriesTails checks that a check.ran event's own output,
-// and a failed action.ran event's own error tail, reach the event panel's
-// "output" field, which the summary line never carries in full — the
-// facts an expanded check or action event in the panel shows.
+// and a failed action.ran event's own error tail, reach the
+// "output" field of the event, which the summary line never carries in full.
 func TestEventOutputCarriesTails(t *testing.T) {
 	p, _, id := fixture(t)
 	appendRawEvent(t, p, board.TypeCheckRan, id, "human", board.CheckRan{

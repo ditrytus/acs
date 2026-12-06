@@ -46,33 +46,9 @@ async function expectReturnHeld(world: World, title: string): Promise<void> {
   expect(stdout).toContain(heldReason);
 }
 
-Given('a task {string} that asked {string} from a status inside the limit', async ({ world }, title: string, question: string) => {
-  await askInsideLimit(world, title, question);
-});
-
 Given('a task {string} whose question was answered and whose return waits', async ({ world }, title: string) => {
   await askInsideLimit(world, title, 'Which colour?');
   await answerAsCoordinator(world, title, 'Blue');
-});
-
-When('the coordinator answers {string} with {string}', async ({ world }, title: string, text: string) => {
-  await answerAsCoordinator(world, title, text);
-});
-
-Then('{string} still waits for its return', async ({ world }, title: string) => {
-  await expectReturnHeld(world, title);
-});
-
-Then('Needs you does not list the question of {string}', async ({ world }, title: string) => {
-  await world.dashboard.expectNoNeedsYouQuestion(id(world, title));
-});
-
-Then('the tab shows no answer box', async ({ world }) => {
-  await world.taskTab.expectNoAnswerBox(world.current);
-});
-
-Then('the tab says that the return waits, with the reason', async ({ world }) => {
-  await world.taskTab.expectReturnWaits(heldReason);
 });
 
 Given('a task {string} that asked a question from in-development', async ({ world }, title: string) => {
@@ -177,22 +153,6 @@ Then('the limit holds {int} of {int} tasks and names {string}', async ({ world }
 
 Then('the limit holds {int} of {int} tasks', async ({ world }, count: number, max: number) => {
   expectLimit(world, count, max, []);
-});
-
-Then('the header says that the limit holds {int} of {int}', async ({ world }, count: number, max: number) => {
-  await world.dashboard.expectLimit('in-flight', count, max, false);
-});
-
-Then('the header says that the limit holds {int} of {int}, and marks it as full', async ({ world }, count: number, max: number) => {
-  await world.dashboard.expectLimit('in-flight', count, max, true);
-});
-
-Then('the header\'s limit lists {string}', async ({ world }, title: string) => {
-  await world.dashboard.expectLimitTasks('in-flight', [id(world, title)]);
-});
-
-Then('the header\'s limit lists {string} and {string}', async ({ world }, first: string, second: string) => {
-  await world.dashboard.expectLimitTasks('in-flight', [id(world, first), id(world, second)]);
 });
 
 Given('a profile with a limit', async ({ world }) => {

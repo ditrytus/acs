@@ -8,8 +8,12 @@ import { MARKS, sessionKinds } from "./row.js";
 
 const NONE = "—";
 const STAGES = { active: "active", todo: "to do", frozen: "frozen", done: "done" };
-const SESSIONS = { ...Object.fromEntries(Object.entries(MARKS).map(([kind, mark]) => [kind, mark.title])), none: "no session" };
-const SESSION_ORDER = ["working", "waiting", "unknown", "spawned", "idle", "gone", "none"];
+const SESSION_ORDER = ["working", "background", "waiting", "unknown", "spawned", "idle", "gone", "none"];
+const SESSIONS = {
+  ...Object.fromEntries(SESSION_ORDER.map((kind) => [kind, MARKS[kind]?.title])),
+  background: "background work",
+  none: "no session",
+};
 
 // The facet of a label is "label:" and its name, except for initiative, whose
 // facet is its name, which saved views hold.

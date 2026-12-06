@@ -575,7 +575,8 @@ earlier version of acs wrote. `stop-failure` records the field in the same
 way. Claude Code reports the work in the input of its stop hook, in version
 2.1.336 and later versions; earlier versions were not examined. A
 scheduled prompt, a background command, a monitor and a background
-subagent are all reported.
+subagent are all reported. The dashboard shows them, for a session whose
+turn is over, as in [After a turn ends](dashboard-api.md#after-a-turn-ends).
 
 A session keeps the work of its last stop, as `background` in
 [`acs show`](command-reference.md#acs-show):

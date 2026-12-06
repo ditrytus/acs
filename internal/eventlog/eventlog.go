@@ -50,8 +50,15 @@ type Event struct {
 	// Workflow is an extension attribute. A task event carries it when the
 	// profile renamed the workflow of the task after the log recorded it:
 	// it holds the current name.
-	Workflow string          `json:"workflow,omitempty"`
-	Data     json.RawMessage `json:"data,omitempty"`
+	Workflow string `json:"workflow,omitempty"`
+	// Data is the data as JSON. Do not change it in an event from a read or a
+	// write of a log: [Event.DecodeData] can return the value of the old data.
+	Data json.RawMessage `json:"data,omitempty"`
+
+	// kept points to the value of Data in its registered type, or is nil. Do
+	// not change Data of an event that has a kept value: [Event.DecodeData]
+	// returns the kept value.
+	kept any
 }
 
 // ShortType returns the event type without [TypePrefix].
@@ -66,14 +73,6 @@ func (e Event) ShortType() string {
 func (e Event) Seq() int {
 	n, _ := strconv.Atoi(e.Sequence)
 	return n
-}
-
-// DecodeData decodes the event data into v.
-func (e Event) DecodeData(v any) error {
-	if len(e.Data) == 0 {
-		return nil
-	}
-	return json.Unmarshal(e.Data, v)
 }
 
 // New returns an event of the short type t, with data encoded as JSON.
@@ -369,6 +368,8 @@ func (l *Log) transact(timeout time.Duration, fn func(events []Event) ([]Event, 
 		}
 		buf.Write(line)
 		buf.WriteByte('\n')
+		// The caller gets the same event as a read of this line gives.
+		e.keep()
 	}
 	if o.Stamped != nil {
 		if err := o.Stamped(added); err != nil {
@@ -587,8 +588,8 @@ func decodeFrom(r io.Reader, have, lines int) (events []Event, end int64, endLin
 		}
 		read += int64(len(line))
 		if len(bytes.TrimSpace(line)) > 0 {
-			var e Event
-			if uerr := json.Unmarshal(line, &e); uerr != nil {
+			e, uerr := parseLine(line)
+			if uerr != nil {
 				return nil, 0, 0, nil, fmt.Errorf("line %d: %w", n, uerr)
 			}
 			if e.Sequence != FormatSeq(have+len(events)+1) {

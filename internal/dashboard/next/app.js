@@ -41,7 +41,7 @@ function Row({ task, now, lost, hidden, depth, highlightIds, waitsFor, waiting, 
     <div key="main" class="s-main">
       <div class="l1"><${TaskSign} key="sign" id=${task.id} /><span key="title" class="ttl task-title" data-cell="title" title=${task.title}>${task.title}</span></div>
       <div class="l2">
-        <span key="mark" class="ns" data-cell="mark">${session && html`<${Mark} kind=${session.kind} />`}</span>
+        <span key="mark" class="ns" data-cell="mark">${session && html`<${Mark} kind=${session.kind} label=${session.label} />`}</span>
         <span key="needs" class="chips" data-cell="needs">
           ${needs.length ? needs.map((n) => html`<span key=${n.kind} class=${`chip need ${n.kind}`} title=${n.title || null}>${n.label}</span>`) : null}
         </span>
@@ -58,9 +58,9 @@ function Row({ task, now, lost, hidden, depth, highlightIds, waitsFor, waiting, 
     </div>
     <div key="session" class="s-sess">
       <div key="agent" class="l1" data-cell="session">
-        ${session && html`<${Mark} kind=${session.kind} /><span class="sk-${session.kind}">${session.agent}</span>`}
+        ${session && html`<${Mark} kind=${session.kind} label=${session.label} /><span class="sk-${session.kind}">${session.agent}</span>`}
       </div>
-      <div key="sign" class="l2 sessline" data-cell="sign">
+      <div key="sign" class="l2 sessline" data-cell="sign" title=${session?.title || null}>
         ${session && signOf(session)}
       </div>
     </div>

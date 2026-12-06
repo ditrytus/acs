@@ -1243,6 +1243,10 @@ export class NextPage extends LivePage {
     await expect(this.row(taskId).locator('.s-sess .sessline')).toHaveText(line);
   }
 
+  async sessionTooltip(taskId: string): Promise<string> {
+    return (await this.row(taskId).locator('.s-sess .sessline').getAttribute('title')) ?? '';
+  }
+
   // expectToolRunning checks a line that names tool with a time in seconds.
   async expectToolRunning(taskId: string, tool: string): Promise<void> {
     const line = this.row(taskId).locator('.s-sess .sessline');
@@ -1366,6 +1370,10 @@ export class NextPage extends LivePage {
 
   private moreRoles(label: string): Locator {
     return this.roles.getByRole('button', { name: label });
+  }
+
+  async expectRoleTooltip(name: string, tooltip: RegExp): Promise<void> {
+    await expect(this.role(name)).toHaveAttribute('title', tooltip);
   }
 
   async expectRoleHasMark(name: string): Promise<void> {

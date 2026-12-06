@@ -65,6 +65,9 @@ type PollResult struct {
 	Pass PollPass
 }
 
+// A stateReader returns the state of the board as it is now.
+type stateReader func() (*State, error)
+
 // A pollJob is the probes of one task, with the facts of the task as the pass
 // read them.
 type pollJob struct {
@@ -109,11 +112,17 @@ type probeReport struct {
 // makes no more moves, keeps the record with no end, and returns what it did
 // with [ErrInterrupted].
 func (p *Project) Poll() (PollResult, error) {
-	return p.poll("acs poll")
+	return p.poll("acs poll", nil)
 }
 
-// poll is [Project.Poll] for the command by.
-func (p *Project) poll(by string) (PollResult, error) {
+// poll is [Project.Poll] for the command by. With waitRead set, the pass and
+// its moves take their states from it, as [Move] says; with nil, they read the
+// board as [Project.State] does. Each write still reads the log under its lock.
+func (p *Project) poll(by string, waitRead stateReader) (PollResult, error) {
+	read := waitRead
+	if read == nil {
+		read = p.State
+	}
 	p.ResetPromptCache()
 	now := p.now
 	if now == nil {
@@ -123,7 +132,7 @@ func (p *Project) poll(by string) (PollResult, error) {
 	if started, ok, err := p.processStartTime(pass.PID); err == nil && ok {
 		pass.ProcessStarted = started
 	}
-	s, err := p.State()
+	s, err := read()
 	if err != nil {
 		return PollResult{}, p.explain(err)
 	}
@@ -169,7 +178,7 @@ func (p *Project) poll(by string) (PollResult, error) {
 				continue
 			}
 			job, tr, evidence := jobs[next], final[next].transition, final[next].evidence
-			_, merr := p.MoveTask(Actor{Name: profile.ActorSystem}, Move{ID: job.id, To: tr.To, Transition: tr.Name, On: tr.On, Evidence: evidence, IfSince: job.sinceSeq})
+			_, merr := p.MoveTask(Actor{Name: profile.ActorSystem}, Move{ID: job.id, To: tr.To, Transition: tr.Name, On: tr.On, Evidence: evidence, IfSince: job.sinceSeq, read: waitRead})
 			var waits waitError
 			switch {
 			case errors.Is(merr, ErrInterrupted):
@@ -192,7 +201,7 @@ func (p *Project) poll(by string) (PollResult, error) {
 		res.Moved, res.Pass = pass.Moves, pass
 		return res, fmt.Errorf("%w: the pass was cut short", ErrInterrupted)
 	}
-	p.runDeferredReturns()
+	p.runDeferredReturns(read)
 	pass.Ended = now().UTC()
 	record()
 	res.Moved, res.Pass = pass.Moves, pass

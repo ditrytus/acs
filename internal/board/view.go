@@ -245,9 +245,7 @@ type TransitionView struct {
 
 // A HistoryEntry is one event of a task's history. Summary is the same text
 // that the text format and the board show for the event. Output is a
-// check.ran event's own command output, which Summary never carries (D23,
-// ACS-74): the dashboard's task tab is the first place that shows it once the
-// event is logged, past the refusal message the move itself already got.
+// check.ran event's own command output, which Summary never carries.
 type HistoryEntry struct {
 	Sequence int       `json:"sequence" yaml:"sequence"`
 	Time     time.Time `json:"time" yaml:"time"`
@@ -504,8 +502,7 @@ func (f *hookFold) applyTail(e eventlog.Event) {
 	tail.waitingSince = time.Time{}
 	switch e.ShortType() {
 	case TypeSessionTurnStarted, TypeSessionPromptQueued:
-		var d SessionTurnStarted
-		_ = e.DecodeData(&d)
+		d, _ := turnData(e)
 		tail.openTurn = d.TurnID
 	case TypeSessionStopped, TypeSessionEnded:
 		tail.openTurn = ""

@@ -55,12 +55,11 @@ type Config struct {
 	// [Project.checkLiveBoard].
 	Fixture bool `yaml:"fixture,omitempty"`
 
-	// Emoji is the one emoji the dashboard shows before the project's own
-	// name in its header, and on its favicon — a fact about the project,
+	// Emoji is the one emoji of the project, a fact about the project and
 	// not about a workflow, so it lives here rather than in a profile.
-	// The tab title never repeats it: the favicon already carries it
-	// (ACS-133). Empty leaves the dashboard exactly as it was before this
-	// field existed: no emoji in the header, and the favicon unchanged.
+	// The dashboard shows it before the name of the project, and the workspace
+	// of the project's own sessions starts with it. Empty means that the
+	// project has none.
 	Emoji string `yaml:"emoji,omitempty"`
 
 	// Otel configures `acs otel`. The standard OTEL_EXPORTER_OTLP_*
