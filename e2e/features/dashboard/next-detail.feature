@@ -444,7 +444,7 @@ Feature: the new dashboard opens a task's detail beside the list
     When the human presses the move "release" on the status card with an empty box
     Then the task "Quick" is in new, and the card shows no refusal
 
-  Scenario: every write is recorded as the actor human
+  Scenario: a move from the status card is recorded as the actor human
     Given a task "Actor" in draft
     And the detail of "Actor" is open on the new dashboard
     When the human presses the move "release" on the status card with an empty box
@@ -456,7 +456,7 @@ Feature: the new dashboard opens a task's detail beside the list
     And the detail of "First" is open on the new dashboard
     And the human has written "blue" in the box of the question
     When the human opens the detail of "Second"
-    Then the box of the question has ""
+    Then the box of the question is empty
     When the human opens the detail of "First"
     Then the box of the question has "blue"
 
@@ -494,7 +494,7 @@ Feature: the new dashboard opens a task's detail beside the list
     And "First" asks the human a second question "Which colour?"
     Then the detail shows the question "Which colour?" with an empty box
 
-  Scenario: text typed in the box of a question that was answered elsewhere does not keep the focus for the next question
+  Scenario: the box of the next question is empty and has no focus after the human typed for a question answered elsewhere
     Given a task "First" in development with an open question "Which port?"
     And the detail of "First" is open on the new dashboard
     And the human has written "blue" in the box of the question
@@ -503,16 +503,16 @@ Feature: the new dashboard opens a task's detail beside the list
     Then the detail shows the question "Which colour?" with an empty box
     And that box does not have the focus
 
-  Scenario: an answer sent from the page is never marked as closed
+  Scenario: an answer that the board took is never shown as refused
     Given a task "First" in development with an open question "Which port?"
     And the detail of "First" is open on the new dashboard
     And the reply to the next answer is held back after the board took the answer
     When the human writes "blue" in the box of the question and presses "Answer"
     And the board holds the answer "blue" on "First"
-    Then the detail says nothing of a closed question
+    Then the detail shows no refusal
     When the held reply arrives
     Then the detail has no card for the question
-    And the detail says nothing of a closed question
+    And the detail shows no refusal
 
   Scenario: a question asked during a slow read of the board gets its own answer box
     Given tasks "First" and "Other" in in-development
@@ -523,7 +523,7 @@ Feature: the new dashboard opens a task's detail beside the list
     And the human has written "blue" in the box of the question
     And one more note is written on "Other"
     Then the box of the question has "blue"
-    And the detail says nothing of a closed question
+    And the detail shows no refusal
 
   Scenario: a rejection needs a note before it sends
     Given a task "Assumed" in development with an open assumption "Port 8080"

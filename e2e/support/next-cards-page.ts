@@ -138,7 +138,8 @@ export class NextCardsPage {
     await expect(this.card('status').locator('[data-act="move"]')).toHaveText(moves.map((move) => `→ ${move}`));
   }
 
-  // expectNoRefusal checks that no card says that its send was refused.
+  // expectNoRefusal checks that the detail shows no alert, which is where a
+  // card says that its send was refused.
   async expectNoRefusal(): Promise<void> {
     await expect(this.detail.detail.getByRole('alert')).toHaveCount(0);
   }
