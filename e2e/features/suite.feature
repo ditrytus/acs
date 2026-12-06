@@ -31,6 +31,17 @@ Feature: what the end-to-end suite runs
     Then it says that continuous integration runs the whole check
     And it does not require the whole check before a hand-over
 
+  Scenario: the command reference says what decides a push of a checkpoint
+    Given the manual of the repository
+    When the section of the checkpoint command is read
+    Then it says that the push flag alone decides whether the checkpoint is pushed
+
+  Scenario: the command reference says how a second start is decided
+    Given the manual of the repository
+    When the section of the start command is read
+    Then it says that a session whose process runs refuses a second start
+    And it does not name the title of a workspace as what decides
+
   Scenario: the repository names a Go toolchain that passes the race run on macOS
     Given the module file of the repository
     When the module file is read
@@ -126,3 +137,18 @@ Feature: what the end-to-end suite runs
     Given a project of the suite with the fake cmux
     When two sessions start at the same time
     Then the fake cmux holds both workspaces
+
+  Scenario: the walk-through for a new project starts in a git repository
+    Given the manual of the repository
+    When the walk-through for a new project is read
+    Then its first command makes the folder a git repository
+
+  Scenario: the walk-through says what a second start does
+    Given the manual of the repository
+    When the walk-through for a new project is read
+    Then it says that a second start of the coordinator is refused while its session runs
+
+  Scenario: the manual has one walk-through for a new project
+    Given the manual of the repository
+    When its pages are read
+    Then the command that makes a folder a project is shown with its output on one page only

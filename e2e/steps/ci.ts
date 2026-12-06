@@ -1,6 +1,8 @@
 import { expect } from '@playwright/test';
-import { readAgentGuide, readMakefile, readModuleFile, makeTargetsOf, publicOnly, readsSecret, readWorkflow, requiredTargets, targetsOf, targetsWithRecipe, type Step, type Workflow } from '../support/ci.ts';
+import { readAgentGuide, readCommandReference, sectionOf, readMakefile, readModuleFile, makeTargetsOf, publicOnly, readsSecret, readWorkflow, requiredTargets, targetsOf, targetsWithRecipe, type Step, type Workflow } from '../support/ci.ts';
+import { readManual } from '../support/manual.ts';
 import { Given, When, Then } from '../support/fixtures.ts';
+import { flat } from './prompt.ts';
 
 const unitStep = 'make test-unit';
 
@@ -155,4 +157,33 @@ Then('it says that continuous integration runs the whole check', async ({ world 
 Then('it does not require the whole check before a hand-over', async ({ world }) => {
   const sentences = world.agentGuide!.split(/(?<=[.;])\s+|\n/);
   expect(sentences.filter((s) => /make check|whole check/i.test(s) && /hand(s|ed|ing)?[- ]?(\w+ ){0,2}over/i.test(s))).toEqual([]);
+});
+
+Given('the manual of the repository', async ({ world }) => {
+  world.manualPage = await readCommandReference();
+  world.manual = await readManual();
+});
+
+When('the section of the checkpoint command is read', async ({ world }) => {
+  world.manualSection = sectionOf(world.manualPage!, '`acs checkpoint`');
+});
+
+When('the section of the start command is read', async ({ world }) => {
+  world.manualSection = sectionOf(world.manualPage!, '`acs start`');
+});
+
+Then('it says that the push flag alone decides whether the checkpoint is pushed', async ({ world }) => {
+  const text = flat(world.manualSection!);
+  expect(text).toContain('Only `--push` decides');
+  expect(text).not.toMatch(/checkpoint: (local|off)/);
+});
+
+Then('it says that a session whose process runs refuses a second start', async ({ world }) => {
+  const text = flat(world.manualSection!);
+  expect(text).toContain('a second `acs start TYPE` refuses outright');
+  expect(text).toContain("The session's process decides whether it is live");
+});
+
+Then('it does not name the title of a workspace as what decides', async ({ world }) => {
+  expect(flat(world.manualSection!)).not.toMatch(/finding its workspace by title|no such workspace/);
 });

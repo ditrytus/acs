@@ -98,3 +98,60 @@ Feature: the detail of the new dashboard has a Map tab with what the task waits 
     Then the column "Waits for it" has a card of "Late"
     When the task "Late" is dropped
     Then the card of "Late" is dimmed and says that it is dropped
+
+  Scenario: the rows of a chain of three are in the order of the chain
+    Given a chain of the tasks "One", "Two" and "Three", each waiting for the one before, the last with the best priority
+    And the new dashboard is open
+    When the human orders the list by dependencies
+    Then the rows of "One", "Two" and "Three" are in that order
+
+  Scenario: the pill of a row follows the category of its status
+    Given a task "Active" in in-development
+    And a task "Fresh" in new
+    And a task "Frozen" in development with an open question "Which port?"
+    And a task "Finished" in done
+    And a task "Drafted" in draft
+    When the human opens the new dashboard
+    Then the pill of "Active" is of the category active
+    And the pill of "Fresh" is of the category todo
+    And the pill of "Frozen" is of the category frozen
+    And the pill of "Finished" is of the category done
+    And the row of "Finished" is muted
+    And the pill of "Drafted" is of the category human
+
+  Scenario: the filter of a label narrows the list and the relations follow
+    Given a task "Kept" with the label team set to "a"
+    And a task "Hidden" with the label team set to "b" that waits for "Kept"
+    And the new dashboard is open, ordered by dependencies, with the marks
+    When the human puts the pointer on the row of "Kept"
+    Then the row of "Hidden" is highlighted as waiting
+    When the human takes the pointer off the list
+    And the human chooses "only" on "a" in the block of the label team
+    Then the list shows "Kept" and not "Hidden"
+    When the human puts the pointer on the row of "Kept"
+    Then no row is highlighted
+
+  Scenario: a row that appears above the visible part leaves the selection and the scroll place alone
+    Given twenty tasks in draft
+    And a task "Picked" in draft
+    And the new dashboard is open
+    When the human selects the row of "Picked"
+    And the human scrolls the list to 120 pixels
+    And the human notes the place of the row of "Picked" on the screen
+    And the human creates a task "Fresh" with priority 1
+    Then the row of "Fresh" is above the row of "Picked"
+    And the row of "Picked" is still selected
+    And the row of "Picked" is where it was on the screen, and the list is not scrolled
+
+  Scenario: Escape clears the selection when no detail is open
+    Given a task "Alone" in draft
+    And the new dashboard is open
+    When the human selects the row of "Alone"
+    And the human presses the key "Escape"
+    Then no row is selected
+
+  Scenario: a task that finishes after another says so in its detail
+    Given a task "Early" in draft
+    And a task "Later" that finishes after "Early"
+    And the detail of "Later" is open on the new dashboard
+    Then the detail says that the task finishes after "Early"

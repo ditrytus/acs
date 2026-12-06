@@ -157,3 +157,62 @@ Feature: the groups and the order of the list of the new dashboard
     When the human resizes the window to 400 pixels wide
     Then the header for development is one line high
     And the header for development says "1 needs you"
+
+  Scenario: with no group the list has no header
+    Given a task "One" in in-development
+    And a task "Two" in in-development
+    And a task "Three" in review
+    And the new dashboard is open
+    Then the list has no header
+    When the human groups the list by status
+    Then the list has a header for development with the count 2
+    When the human groups the list by none
+    Then the list has no header
+
+  Scenario: the filters are applied before the groups are built
+    Given a task "One" in in-development
+    And a task "Two" of type bug in in-development
+    And a task "Three" in review
+    And the new dashboard is open
+    When the human groups the list by status
+    And the human opens the Type block
+    And the human chooses "only" on "bug" in the Type block
+    Then the header for development has the count 1
+    And the list has no header for review
+
+  Scenario: a new task joins its group without a reload
+    Given the new dashboard is open and the list is grouped by status
+    When the human creates a task "Late" in draft
+    Then the list has a header for draft with the count 1
+    And the row of "Late" is under the header for draft
+    And the row of "One" is the same element as before
+
+  Scenario: a task moves between groups without a reload
+    Given the new dashboard is open and the list is grouped by status
+    When the human moves "Three" to in-development
+    Then the row of "Three" is under the header for development
+    And the list has no header for review
+    And the row of "One" is the same element as before
+
+  Scenario: the group control offers the properties of a task and not its id
+    Given the new dashboard is open with a task "One" in new
+    Then "Group by" offers "none, stage, status, owner, type, workflow, initiative"
+
+  Scenario: grouping by stage has a header for the done tasks
+    Given a task "Built" in in-development
+    And a task "Old" in done
+    And the new dashboard is open
+    When the human groups the list by stage
+    Then the list has a header for done with the count 1
+    And the header for done is titled "done"
+    And the row of "Old" is under the header for done
+    And the row of "Built" is under the header for active
+
+  Scenario: a task that waits for a task of another group says so
+    Given a task "Base" in new and a task "Next" that waits for "Base"
+    And the new dashboard is open, ordered by dependencies, with the marks
+    When the human groups the list by status
+    Then the row of "Base" is under the header for new
+    And the row of "Next" is under the header for draft
+    And the row of "Next" has a chip that says it waits for "Base"
+    And the row of "Base" has the chip "1 waits for it"

@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { Given, When, Then, createTaskIn } from '../support/fixtures.ts';
+import { Given, When, Then, createTaskIn, statusOf } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
 
 // The titles of the tasks of a scenario that does not name them, by status.
@@ -672,4 +672,70 @@ Given('the focus is on the button "all" of the Status block', async ({ world }) 
 
 Then('the focus goes to the name of the block after the Status block', async ({ world }) => {
   await expect.poll(() => world.next.focusedStop()).toBe('name:owner');
+});
+
+Given('a task {string} of type {word} in {word}', async ({ world }, title: string, type: string, status: string) => {
+  await createTaskIn(world, title, statusOf(status), { type });
+});
+
+Given('a task {string} in new with an initiative and the label team', async ({ world }, title: string) => {
+  await createTaskIn(world, title, 'new', { labels: ['initiative=redesign', 'team=red'] });
+});
+
+Given('a task {string} with the label team set to {string}', async ({ world }, title: string, value: string) => {
+  world.remember(title, await world.project.createTask(title, { labels: [`team=${value}`] }));
+});
+
+Given('a task {string} with the label team set to {string} that waits for {string}', async ({ world }, title: string, value: string, blocker: string) => {
+  world.remember(title, await world.project.createTask(title, { labels: [`team=${value}`], blockedBy: [world.tasks.get(blocker)!] }));
+});
+
+When('the human puts the pointer on {string} in the {word} block', async ({ world }, value: string, block: string) => {
+  await world.next.pointAtValue(block, value);
+});
+
+When('the human unticks every value of the {word} block', async ({ world }, block: string) => {
+  await world.next.untickEvery(block);
+});
+
+When('the human keeps only the type {string} and only the status {string}', async ({ world }, type: string, status: string) => {
+  await world.next.chooseOnly('Type', type);
+  await world.next.chooseOnly('Status', status);
+});
+
+When('the human chooses "only" on {string} in the block of the label {word}', async ({ world }, value: string, label: string) => {
+  await world.next.chooseOnly(`label:${label}`, value);
+});
+
+Then('no value of the Status block offers "only"', async ({ world }) => {
+  for (const value of await world.next.valuesOf('Status')) await world.next.expectOnlyOffered('Status', value, false);
+});
+
+Then('{string} in the {word} block offers "only"', async ({ world }, value: string, block: string) => {
+  await world.next.expectOnlyOffered(block, value, true);
+});
+
+Then('{string} in the {word} block does not offer "only"', async ({ world }, value: string, block: string) => {
+  await world.next.expectOnlyOffered(block, value, false);
+});
+
+Then('only {string} is ticked in the Status block', async ({ world }, ticked: string) => {
+  for (const value of await world.next.valuesOf('Status')) await world.next.expectTicked('Status', value, value === ticked);
+});
+
+Then('the list shows only {string}', async ({ world }, title: string) => {
+  const shown = world.tasks.get(title)!;
+  await world.next.expectShownOnly([shown], [...new Set(world.tasks.values())].filter((id) => id !== shown));
+});
+
+Then(
+  'the Needs you block lists "review" with the count {int} and "nothing" with the count {int}',
+  async ({ world }, review: number, nothing: number) => {
+    await world.next.expectCount('needs', 'review', review);
+    await world.next.expectCount('needs', 'nothing', nothing);
+  },
+);
+
+Then('the blocks of the column are {string}', async ({ world }, names: string) => {
+  await world.next.expectBlocks(names.split(', '));
 });
