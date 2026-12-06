@@ -1568,10 +1568,10 @@ func checkProject(dir string) error {
 }
 
 // checkSavedState compares the saved state of p with the log
-// ([board.Project.CheckSavedState]), prints what it found, and returns the
-// error of the check for a difference or a switch-off file apart from err,
-// which is a failure to check.
-func checkSavedState(p *board.Project) (found, err error) {
+// ([board.Project.CheckSavedState]) and prints what it found. It returns the
+// error of the check for a difference or a switch-off file, and failed for a
+// failure to check.
+func checkSavedState(p *board.Project) (checkErr, failed error) {
 	rep, err := p.CheckSavedState()
 	for _, n := range rep.Notes {
 		fmt.Fprintf(os.Stderr, "acs check: %s\n", n)

@@ -87,17 +87,20 @@ func readSavedHeader(path string) (h SavedHeader, ok bool) {
 	return h, true
 }
 
-// switchedOff reports whether the switch-off file ([SavedStateBadFile]) of the
-// running acs version exists, and removes one of another acs version. A switch-off file with no readable header
-// switches the saved state off too: only a human removes it.
-func (p *Project) switchedOff() bool {
+// switchedOff reports whether a switch-off file, [SavedStateBadFile], of the
+// running acs version exists. With remove, it removes a switch-off file of
+// another acs version. A switch-off file whose header cannot be read also
+// switches the saved state off, until a human removes it.
+func (p *Project) switchedOff(remove bool) bool {
 	path := p.savedStatePath(SavedStateBadFile)
 	if _, err := os.Stat(path); err != nil {
 		return false
 	}
 	h, ok := readSavedHeader(path)
 	if ok && h.Version != version.Version {
-		_ = os.Remove(path)
+		if remove {
+			_ = os.Remove(path)
+		}
 		return false
 	}
 	return true
@@ -109,15 +112,13 @@ func (p *Project) switchedOff() bool {
 // has released the log's lock. A failure leaves the old file and is not
 // reported: a saved state is a cache that a later command writes again.
 func (p *Project) saveState(s *State, c eventlog.Cover) {
-	if !p.writesSavedState() || p.switchedOff() {
+	if !p.writesSavedState() || p.switchedOff(true) {
 		return
 	}
 	if h, ok := readSavedHeader(p.savedStatePath(SavedStateFile)); ok && h.Version == version.Version && c.Count-h.Cover.Count <= savedStateLag {
 		return
 	}
-	if err := p.writeSavedState(s, c); err != nil {
-		return
-	}
+	_ = p.writeSavedState(s, c)
 }
 
 // writeSavedState writes the file to a temporary file in the project root
@@ -172,10 +173,13 @@ type SavedStateReport struct {
 }
 
 // CheckSavedState compares the saved state with the full read of the log.
+//
 // For a difference it renames the saved state to [SavedStateBadFile], records
-// project.state-differed with the system as its actor, and returns it as the error of
-// the report. While a switch-off file of this version exists, the error says
-// so. It also removes a switch-off file of another version, a saved state
+// project.state-differed with the system as its actor, and returns the
+// difference as the error of the report. While a switch-off file of the
+// running acs version exists, the error says so.
+//
+// It also removes a switch-off file of another acs version, a saved state
 // that is damaged or does not fit the log, and the temporary files that a
 // crash left. A project that a development build may not write to keeps all
 // its files, and the check only reads.
@@ -186,7 +190,7 @@ func (p *Project) CheckSavedState() (SavedStateReport, error) {
 		p.removeOldTempFiles()
 	}
 	if _, err := os.Stat(p.savedStatePath(SavedStateBadFile)); err == nil {
-		if p.switchedOff() {
+		if p.switchedOff(writable) {
 			rep.Err = fmt.Errorf("the saved state is switched off: %s exists; find the cause in the event project.state-differed, then remove the file", SavedStateBadFile)
 			return rep, nil
 		}
@@ -291,8 +295,9 @@ type StateDiffered struct {
 	Field   string `json:"field"`
 }
 
-// recordStateDiffered records a project.state-differed event. The system is
-// its actor, so that a wait of any agent wakes for it.
+// recordStateDiffered records a project.state-differed event. The event has no
+// task, so each wait wakes for it unless the actor is the waiter. The system
+// is the actor, so no waiter is.
 func (p *Project) recordStateDiffered(d StateDiffered) error {
 	_, err := p.transact(func(s *State) ([]eventlog.Event, error) {
 		e, err := p.event(Actor{Name: profile.ActorSystem}, TypeProjectStateDiffered, "", d)

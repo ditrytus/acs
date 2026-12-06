@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -29,18 +30,14 @@ func savingProject(t *testing.T) *Project {
 
 func note(t *testing.T, p *Project, id, text string) {
 	t.Helper()
-	if err := p.NoteTask(Actor{Name: "human"}, id, text); err != nil {
+	if err := p.NoteTask(human, id, text); err != nil {
 		t.Fatal(err)
 	}
 }
 
 func newTask(t *testing.T, p *Project, title string) string {
 	t.Helper()
-	task, err := p.CreateTask(Actor{Name: "human"}, NewTask{Title: title, Type: "feature"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return task.ID
+	return mustCreate(t, p, title).ID
 }
 
 func savedHeaderOf(t *testing.T, p *Project) SavedHeader {
@@ -110,6 +107,7 @@ func TestACommandLeavesASavedStateThatIsTheStateOfTheLog(t *testing.T) {
 }
 
 func TestADevelopmentBuildWritesNoSavedStateUnlessAskedTo(t *testing.T) {
+	t.Setenv(savedStateEnv, "")
 	p := keptStateProject(t)
 	id := newTask(t, p, "First")
 	note(t, p, id, "a note")
@@ -251,7 +249,7 @@ func TestGitIgnoresTheSavedStateInANewProjectAndInOneThatLacksTheNames(t *testin
 		return strings.Split(string(data), "\n")
 	}
 	for _, name := range want {
-		if !containsLine(read(), name) {
+		if !slices.Contains(read(), name) {
 			t.Errorf("a new project does not ignore %s", name)
 		}
 	}
@@ -261,24 +259,15 @@ func TestGitIgnoresTheSavedStateInANewProjectAndInOneThatLacksTheNames(t *testin
 	t.Setenv(savedStateEnv, "1")
 	note(t, p, newTask(t, p, "First"), "a note")
 	for _, name := range want {
-		if !containsLine(read(), name) {
+		if !slices.Contains(read(), name) {
 			t.Errorf("a project that had no such lines does not ignore %s after the first write", name)
 		}
 	}
 }
 
-func containsLine(lines []string, line string) bool {
-	for _, l := range lines {
-		if l == line {
-			return true
-		}
-	}
-	return false
-}
-
 func TestTwoWritersAtOnceLeaveOneWholeFileThatADecodeAccepts(t *testing.T) {
 	p := savingProject(t)
-	id := newTask(t, p, "First")
+	newTask(t, p, "First")
 	s, err := p.read()
 	if err != nil {
 		t.Fatal(err)
@@ -306,7 +295,6 @@ func TestTwoWritersAtOnceLeaveOneWholeFileThatADecodeAccepts(t *testing.T) {
 	if len(left) > 0 {
 		t.Errorf("temporary files are left: %v", left)
 	}
-	_ = id
 }
 
 // changeTitle rewrites the saved state of p with the title of the task id
@@ -403,7 +391,7 @@ func TestTheCheckOfAProjectThatIsNotAFixtureOnlyReads(t *testing.T) {
 
 func TestTheCheckRemovesASavedStateThatIsDamagedOrDoesNotFitTheLog(t *testing.T) {
 	p := savingProject(t)
-	id := newTask(t, p, "First")
+	newTask(t, p, "First")
 	good, err := os.ReadFile(p.savedStatePath(SavedStateFile))
 	if err != nil {
 		t.Fatal(err)
@@ -432,7 +420,6 @@ func TestTheCheckRemovesASavedStateThatIsDamagedOrDoesNotFitTheLog(t *testing.T)
 			t.Errorf("%s: the file stands, or it is put aside as a difference", name)
 		}
 	}
-	_ = id
 }
 
 func TestTheCheckLeavesASavedStateOfAnotherVersion(t *testing.T) {
@@ -523,5 +510,31 @@ func TestTheEventThatTheCheckRecordsWakesAWaitAndIsInTheBoardFile(t *testing.T) 
 	}
 	if !strings.Contains(string(md), "the saved state differs from the log at "+id+" Title") {
 		t.Errorf("BOARD.md does not describe the event:\n%s", md)
+	}
+}
+
+func TestACheckThatMayNotWriteKeepsASwitchOffFileOfAnotherVersion(t *testing.T) {
+	p, _ := taskInSavedState(t)
+	data, err := os.ReadFile(p.savedStatePath(SavedStateFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, h, err := DecodeState(data, version.Version)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.Version = "another"
+	if data, err = EncodeState(s, h); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p.savedStatePath(SavedStateBadFile), data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	p.Config.Fixture = false
+	if _, err := p.CheckSavedState(); err != nil {
+		t.Fatal(err)
+	}
+	if !has(p, SavedStateBadFile) {
+		t.Error("a check of a project that is not a fixture removed the switch-off file")
 	}
 }

@@ -56,3 +56,8 @@ Then('the list and the task are what they were with the saved state', async ({ w
   expect(world.noted.get('list')).toBe(world.noted.get('list with'));
   expect(world.noted.get('show')).toBe(world.noted.get('show with'));
 });
+
+When('the human lists the tasks and shows the task {string}', async ({ world }, title: string) => {
+  world.noted.set('list', (await world.project.acs('list')).stdout);
+  world.noted.set('show', (await world.project.acs('show', world.tasks.get(title)!)).stdout);
+});

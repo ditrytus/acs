@@ -168,5 +168,5 @@ Feature: acs check reads what a profile names
   Scenario: a board works the same with its saved state removed
     Given a board with a saved state
     When the saved state is removed
-    And the human lists the tasks and shows one of them
+    And the human lists the tasks and shows the task "First"
     Then the list and the task are what they were with the saved state
