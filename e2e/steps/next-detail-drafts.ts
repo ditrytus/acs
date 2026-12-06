@@ -5,11 +5,11 @@ import type { World } from '../support/fixtures.ts';
 const HUMAN_TEXT = 'The human reads this part first.';
 const EMOJI = '🧪';
 
-const SHOWN_BODY = [
+const shownBody = (heading: string) => [
   'For the human',
   HUMAN_TEXT,
   '',
-  '## Details',
+  `## ${heading}`,
   '',
   '- first item',
   '- second item',
@@ -29,8 +29,8 @@ async function expectSummary(world: World, title: string, pattern: RegExp): Prom
 
 Given(
   'a task {string} with an emoji whose body has a text for the human, a heading {string}, a list of two items, inline code, bold text and a fenced code block',
-  async ({ world }, title: string, _heading: string) => {
-    const id = await world.project.createTask(title, { labels: [`emoji=${EMOJI}`], body: SHOWN_BODY });
+  async ({ world }, title: string, heading: string) => {
+    const id = await world.project.createTask(title, { labels: [`emoji=${EMOJI}`], body: shownBody(heading) });
     world.remember(title, id);
     await world.project.moveToStatus(id, 'new');
   },
@@ -77,9 +77,6 @@ When('the human opens the detail of {string} on its History tab', async ({ world
 
 Then('the history line of the spawn shows the session name as one piece of text, with no link', async ({ world }) => {
   await world.notesHistory.expectSpawnLineWithoutLink();
-});
-
-Then('the same line has no link', async ({ world }) => {
   await world.notesHistory.expectLineLinks('spawned', []);
 });
 
@@ -187,11 +184,11 @@ Then('that box does not have the focus', async ({ world }) => {
   await world.nextCards.expectNoFocus('question');
 });
 
-Given('the answer to the next answer is held back after it reached the board', async ({ world }) => {
+Given('the reply to the next answer is held back after the board took the answer', async ({ world }) => {
   await world.nextCards.holdAnswer();
 });
 
-When('the held answer arrives', async ({ world }) => {
+When('the held reply arrives', async ({ world }) => {
   await world.nextCards.releaseAnswer();
 });
 
@@ -199,7 +196,7 @@ Then('the detail says nothing of a closed question', async ({ world }) => {
   await world.nextCards.expectNoRefusal();
 });
 
-Given('the answers to the list of tasks are held back after a note on {string}', async ({ world }, title: string) => {
+Given('the replies to the list of tasks are held back after a note on {string}', async ({ world }, title: string) => {
   await world.next.waitForBoard();
   await world.next.holdReads(['/api/tasks']);
   await world.project.acsAs('developer', idOf(world, title), 'note', idOf(world, title), 'A note.');
@@ -209,7 +206,7 @@ When('{string} asks the human a question {string} while the list is held back', 
   await world.project.acsAs('developer', idOf(world, title), 'ask', idOf(world, title), question);
 });
 
-When('the held answers arrive', async ({ world }) => {
+When('the held replies arrive', async ({ world }) => {
   await world.next.releaseReads();
 });
 

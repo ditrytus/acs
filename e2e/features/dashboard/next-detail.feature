@@ -406,7 +406,6 @@ Feature: the new dashboard opens a task's detail beside the list
     And the new dashboard is open
     When the human opens the detail of "Named" on its History tab with the sessions shown
     Then the history line of the spawn shows the session name as one piece of text, with no link
-    And the same line has no link
 
   Scenario: two task ids joined by a slash both link
     Given tasks "First" and "Second" in new
@@ -507,20 +506,20 @@ Feature: the new dashboard opens a task's detail beside the list
   Scenario: an answer sent from the page is never marked as closed
     Given a task "First" in development with an open question "Which port?"
     And the detail of "First" is open on the new dashboard
-    And the answer to the next answer is held back after it reached the board
+    And the reply to the next answer is held back after the board took the answer
     When the human writes "blue" in the box of the question and presses "Answer"
     And the board holds the answer "blue" on "First"
     Then the detail says nothing of a closed question
-    When the held answer arrives
+    When the held reply arrives
     Then the detail has no card for the question
     And the detail says nothing of a closed question
 
   Scenario: a question asked during a slow read of the board gets its own answer box
     Given tasks "First" and "Other" in in-development
     And the detail of "First" is open on the new dashboard
-    And the answers to the list of tasks are held back after a note on "Other"
+    And the replies to the list of tasks are held back after a note on "Other"
     When "First" asks the human a question "Which port?" while the list is held back
-    And the held answers arrive
+    And the held replies arrive
     And the human has written "blue" in the box of the question
     And one more note is written on "Other"
     Then the box of the question has "blue"
