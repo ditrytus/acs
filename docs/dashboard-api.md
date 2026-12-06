@@ -20,9 +20,9 @@
 The page has a header, a column on its left and a list of tasks. The column holds the [saved views](#the-saved-views) and, under them, the [filters](#the-filters). The header holds the button that hides the column, [the emoji and the name of the project](#the-project-in-the-header), the [search](#the-search), [the roles of the project](#the-roles-in-the-header) and [the state of the board](#when-the-board-stops-answering). The top of the list has the name of the open view, the number of rows that it shows and the controls that [group and order](#the-groups-and-the-order) them. Each task of `GET /api/tasks` is a row of two lines with a fixed height. A long text is cut with an ellipsis.
 
 - Line 1: the task's emoji, ID, title and status, and the mark of one session with its agent.
-- Line 2: the first line of the last note that is not empty, without its markdown marks, the owner of the status (`you` for the human, whose status also has its own colour until the task is done), and the age of that session's last sign of life. While the session runs a tool, the tool's name and its time take the place of that age. For a session whose turn is over, the age is that of [After a turn ends](#after-a-turn-ends).
+- Line 2: the first line of the last note that is not empty, without its markdown marks, the type of the task (`feature`, `bug`, `ops`, and so on), and the age of that session's last sign of life. While the session runs a tool, the tool's name and its time take the place of that age. For a session whose turn is over, the age is that of [After a turn ends](#after-a-turn-ends).
 
-The row shows the session of the status's owner. With none, it shows the session with the youngest sign of life. A session that is `closed` or `ended` does not count, and a task with no session has no mark. The sign of life is the latest of the session's start, its last change of state, its last tool use and the start of the tool that it runs now.
+The session cell shows the owner of the task's status. When an agent type owns the status and has a live session on the task, the cell shows that session; with several, it shows the one with the youngest sign of life. A live session of another agent type is not on the row, but the detail lists it. With no live session of the owner, the cell shows the name of the owner alone: the agent type, `you` for the human, or `system`. A task with no owner (done, dropped, or in an interrupt) has an empty cell. The status of a task of the human also has its own colour until the task is done. A session that is `closed` or `ended` does not count, and a task with no session has no mark. The head of the detail shows what the cell shows. The sign of life is the latest of the session's start, its last change of state, its last tool use and the start of the tool that it runs now.
 
 - Moving bars, `12s ago`: the session is in a turn, it runs no tool and its sign is younger than 90 seconds.
 - A dashed `?`, `no sign for 10m`: the session is in a turn, it runs no tool and its sign is older.
@@ -34,7 +34,7 @@ The row shows the session of the status's owner. With none, it shows the session
 
 An age, and the time of a tool, is in the largest whole unit: `s`, `m`, `h` or `d`. So that an age of up to 99 years stays in its box, one of 100 days or more is in weeks (`14w`), and one of 100 weeks or more is in years of 365 days (`1y`).
 
-The colours follow the light or dark setting of the browser. When the list is 640 pixels wide or less, the session column gives way: the mark moves to line 2, and the agent, the tool and the age do not show. At 430 pixels or less, the status column gives way too, and with it the status and the owner.
+The colours follow the light or dark setting of the browser. When the list is 640 pixels wide or less, the session column gives way: the mark moves to line 2, and the agent, the tool and the age do not show. At 430 pixels or less, the status column gives way too, and with it the status and the type.
 
 The page reads the whole list once, and then asks `GET /api/tasks?since=N&epoch=E` for what changed. It writes only the part of a row that differs. Between two events, it counts the ages itself. `GET /api/stream` keeps the list current. After each read of the list that it draws, the `data-sequence` attribute of the `#live-status` element holds the `X-Acs-Sequence` of that read, so a script can tell how far the page is.
 
@@ -88,7 +88,7 @@ While there is no answer:
 
 - A banner above the list says the time of the last read that worked: the page shows the board as it was then. When no read has worked, the banner has no time, and the count in the header starts when the page opened.
 - Each session mark, in the header, the rows and the detail, is the dashed `?` with `not known`, and its line says `not known · last 3m`. This is also true for a session that is `closed` or `ended`. No row has a permission chip, and the detail has no permission card.
-- The detail of a task with no live session says `not known` too. It does not say that the task has no session.
+- The head of the detail of a task with no live session of its owner shows the name of the owner alone, as the row does. It does not say that the task has no session.
 - The status, the title and the text of each task stay. The filters keep the values that they had when the answers stopped, so no row leaves the list while there is no answer. The counts of `need you` on the group headers keep them too.
 - You can still use the buttons and the boxes that write. A send that fails keeps its text.
 

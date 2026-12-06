@@ -34,7 +34,8 @@ export class NextDetailPage {
 
   async expectNoSessionClaim(taskId: string): Promise<void> {
     await this.expectTask(taskId);
-    await expect(this.detail.locator('.d-owner')).toContainText('not known');
+    await expect(this.detail.locator('.d-owner')).toHaveText('coordinator');
+    await expect(this.detail.locator('.d-owner .mk')).toHaveCount(0);
     await expect(this.detail).not.toContainText(/no session/i);
   }
 
@@ -248,6 +249,14 @@ export class NextDetailPage {
 
   async expectOwnerSession(agent: string): Promise<void> {
     await expect(this.head.locator('.d-owner')).toContainText(agent);
+  }
+
+  async expectOwnerEmpty(): Promise<void> {
+    await expect(this.head.locator('.d-owner')).toHaveText('');
+  }
+
+  async expectOwnerSays(words: string): Promise<void> {
+    await expect(this.head.locator('.d-owner')).toHaveText(words);
   }
 
   // expectOwnerWaits checks that the line of the owner's session in the head

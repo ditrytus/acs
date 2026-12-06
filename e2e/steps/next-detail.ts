@@ -85,8 +85,12 @@ Given('the server cannot answer for one task', async ({ world }) => {
   await world.nextDetail.failReads();
 });
 
-Then("the head of the detail shows the developer's session", async ({ world }) => {
-  await world.nextDetail.expectOwnerSession('developer');
+Then('the head of the detail shows no owner', async ({ world }) => {
+  await world.nextDetail.expectOwnerEmpty();
+});
+
+Then('the head of the detail says {string} where the row\'s cell says it', async ({ world }, words: string) => {
+  await world.nextDetail.expectOwnerSays(words);
 });
 
 Then('the move {string} looks the same in the detail and on the row of {string}', async ({ world }, move: string, title: string) => {

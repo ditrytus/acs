@@ -15,7 +15,7 @@ import { holdPlace } from "./detail-place.js";
 import { createMemory, readAddress, stepsOf, writeAddress } from "./detail-state.js";
 import { taskTab } from "./detail-task.js";
 import { Mark, signOf } from "./marks.js";
-import { MARKS, formatAge, rowView } from "./row.js";
+import { formatAge, rowView } from "./row.js";
 import { SendButton, TaskSign, sendingOf } from "./sending.js";
 import { browserStorage } from "./store.js";
 
@@ -32,12 +32,7 @@ const memory = createMemory(browserStorage);
 
 function Owner({ task, now, lost }) {
   const { owner, session } = rowView(task, now, lost);
-  if (!session) {
-    if (task.category === "done") return html`<span class="quiet">finished</span>`;
-    return task.owner === "human"
-      ? html`<span class="sk-waiting">waits for you</span>`
-      : html`<span class="quiet">${owner ? `${owner} has it · ` : ""}${lost ? MARKS.unknown.title : "no session"}</span>`;
-  }
+  if (!session) return owner ? html`<span class="quiet">${owner}</span>` : null;
   return html`<${Mark} kind=${session.kind} label=${session.label} />
     <span class="sk-${session.kind}">${session.agent}</span>
     <span class="sline" title=${session.title || null}>${signOf(session)}</span>`;

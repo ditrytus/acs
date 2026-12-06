@@ -96,11 +96,18 @@ Feature: the new dashboard opens a task's detail beside the list
     Then the page says that the task is not on the board
     And no detail is open
 
-  Scenario: the head of a done task shows the session that its row shows
+  Scenario: the head of a done task says what its row says
     Given a task "First" that is done while its developer session still waits in its window
     And the new dashboard is open
     When the human opens the detail of "First"
-    Then the head of the detail shows the developer's session
+    Then the session cell of "First" is empty
+    And the head of the detail shows no owner
+
+  Scenario: the head of the detail says what the row's cell says
+    Given a task "First" in review with a live session of the developer
+    And the new dashboard is open
+    When the human opens the detail of "First"
+    Then the head of the detail says "you" where the row's cell says it
 
   Scenario: a move looks the same in the detail and on the row
     Given a task "First" in proposed
