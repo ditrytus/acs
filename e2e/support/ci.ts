@@ -53,6 +53,11 @@ export function readAgentGuide(): Promise<string> {
   return readFile(join(repoRoot, 'AGENTS.md'), 'utf8');
 }
 
+/** readManualPage returns the text of one page of the manual, such as `durability`. */
+export function readManualPage(name: string): Promise<string> {
+  return readFile(join(repoRoot, 'docs', `${name}.md`), 'utf8');
+}
+
 /**
  * targetsOf returns the targets that `make name` runs and that have work of
  * their own: a recipe line that does not call `$(MAKE)`, or nothing else to
