@@ -34,7 +34,6 @@ export class NextDetailPage {
 
   async expectNoSessionClaim(taskId: string): Promise<void> {
     await this.expectTask(taskId);
-    await expect(this.detail.locator('.d-owner')).toHaveText('coordinator');
     await expect(this.detail.locator('.d-owner .mk')).toHaveCount(0);
     await expect(this.detail).not.toContainText(/no session/i);
   }

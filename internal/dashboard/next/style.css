@@ -285,6 +285,7 @@ ul { list-style: none; margin: 0; padding: 0; }
 .s-id .l1 { font: 12px var(--mono); color: var(--ink2); gap: 5px; }
 .s-id .emo { font: 14px var(--sans); width: 18px; text-align: center; flex: none; }
 .ttl { font-weight: 500; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; }
+.who { color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .l2 .txt, .type { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .s-sess .l1 { color: var(--ink2); font-size: 12px; }
 /* The words before and after an age keep their spaces beside it. */

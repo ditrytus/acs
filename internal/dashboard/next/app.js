@@ -59,7 +59,7 @@ function Row({ task, now, lost, hidden, depth, highlightIds, waitsFor, waiting, 
     </div>
     <div key="session" class="s-sess">
       <div key="agent" class="l1" data-cell="session">
-        ${session ? html`<${Mark} kind=${session.kind} label=${session.label} /><span class="sk-${session.kind}">${session.agent}</span>` : owner ? html`<span class="who">${owner}</span>` : null}
+        ${session ? html`<${Mark} kind=${session.kind} label=${session.label} /><span class="sk-${session.kind}">${session.agent}</span>` : owner ? html`<span class="who" title=${owner}>${owner}</span>` : null}
       </div>
       <div key="sign" class="l2 sessline" data-cell="sign" title=${session?.title || null}>
         ${session && signOf(session)}

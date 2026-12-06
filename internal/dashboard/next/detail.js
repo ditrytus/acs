@@ -32,7 +32,7 @@ const memory = createMemory(browserStorage);
 
 function Owner({ task, now, lost }) {
   const { owner, session } = rowView(task, now, lost);
-  if (!session) return owner ? html`<span class="quiet">${owner}</span>` : null;
+  if (!session) return owner ? html`<span class="who" title=${owner}>${owner}</span>` : null;
   return html`<${Mark} kind=${session.kind} label=${session.label} />
     <span class="sk-${session.kind}">${session.agent}</span>
     <span class="sline" title=${session.title || null}>${signOf(session)}</span>`;

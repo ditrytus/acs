@@ -91,6 +91,11 @@ Then('the head of the detail shows no owner', async ({ world }) => {
 
 Then('the head of the detail says {string} where the row\'s cell says it', async ({ world }, words: string) => {
   await world.nextDetail.expectOwnerSays(words);
+  await world.next.expectSessionCell(world.current, words);
+});
+
+Then('the head of the detail says {string}', async ({ world }, words: string) => {
+  await world.nextDetail.expectOwnerSays(words);
 });
 
 Then('the move {string} looks the same in the detail and on the row of {string}', async ({ world }, move: string, title: string) => {
