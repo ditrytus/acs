@@ -96,7 +96,9 @@ func (p *Project) settle(t *Task) error {
 }
 
 // ownSpawnStatuses makes the SpawnStatus of each session of t a status that
-// its agent owns in w, or "". [Project.Up] resumes or replaces a session
+// its agent owns in w, or "", from the status that the log recorded. It does
+// not read the SpawnStatus that an earlier call set, so a change of w gives
+// the same result as a fold under w. [Project.Up] resumes or replaces a session
 // while another role has the task, and the log then records that role's
 // status. Such a session takes the SpawnStatus of the session of its agent
 // before it.
@@ -104,6 +106,7 @@ func ownSpawnStatuses(t *Task, w *profile.Workflow) {
 	latest := map[string]string{}
 	for i := range t.Sessions {
 		s := &t.Sessions[i]
+		s.SpawnStatus = s.recordedSpawnStatus
 		if w.Statuses[s.SpawnStatus].Owner != s.Agent {
 			s.SpawnStatus = latest[s.Agent]
 		}
