@@ -166,8 +166,6 @@ Then('the notice names the changelog folder and not the old changelog file', asy
   expect(notice).not.toContain('docs/CHANGELOG.md');
 });
 
-Given('the manual of the repository', async () => {});
-
 When('its index is read', async ({ world }) => {
   world.noted.set('index', await readFile(join(repoDocs, 'README.md'), 'utf8'));
 });
