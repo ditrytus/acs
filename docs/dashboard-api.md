@@ -17,7 +17,7 @@
 
 ## The page
 
-The page has a header, a column on its left and a list of tasks. The column holds the [saved views](#the-saved-views) and, under them, the [filters](#the-filters). The header holds the button that hides the column, [the emoji and the name of the project](#the-project-in-the-header), [the roles of the project](#the-roles-in-the-header) and [the state of the board](#when-the-board-stops-answering). The top of the list has the name of the open view, the number of rows that it shows and the controls that [group and order](#the-groups-and-the-order) them. Each task of `GET /api/tasks` is a row of two lines with a fixed height. A long text is cut with an ellipsis.
+The page has a header, a column on its left and a list of tasks. The column holds the [saved views](#the-saved-views) and, under them, the [filters](#the-filters). The header holds the button that hides the column, [the emoji and the name of the project](#the-project-in-the-header), the [search](#the-search), [the roles of the project](#the-roles-in-the-header) and [the state of the board](#when-the-board-stops-answering). The top of the list has the name of the open view, the number of rows that it shows and the controls that [group and order](#the-groups-and-the-order) them. Each task of `GET /api/tasks` is a row of two lines with a fixed height. A long text is cut with an ellipsis.
 
 - Line 1: the task's emoji, ID, title and status, and the mark of one session with its agent.
 - Line 2: the first line of the last note that is not empty, without its markdown marks, the owner of the status (`you` for the human, whose status also has its own colour until the task is done), and the age of that session's last sign of life. While the session runs a tool, the tool's name and its time take the place of that age. For a session whose turn is over, the age is that of [After a turn ends](#after-a-turn-ends).
@@ -121,7 +121,7 @@ The row of a task and the head of its detail show a small spinner until the answ
 
 A click anywhere on a row, or `Enter` on the selected row, opens the detail of that task beside the list. A click on a button or a link of the row does only what that control does. A drag that selects text in a row opens and closes nothing. A click on a row that closes a box or a menu only selects the row. A click on the row whose detail is open closes the detail and clears the selection. The ✕ or `Escape` also closes the detail. Back closes a detail that you opened from the list. When the detail changes from one task to another, the page adds no history entry, except for a click on a card of the Map tab. Drag the left edge of the detail for the width; a double click on the edge puts the default width back. The browser keeps the width, and the address keeps the open task (`/next/#task=T-1&tab=task`), so a reload opens it again. For an address with a task that is not on the board, the page shows one line that says so, and no detail.
 
-A window needs room for the left column (if open), a list of 260 px and a detail of 340 px: 824 px, or 600 px with the column closed. In a narrower window, the open detail takes the whole width under the header. The column and the list are not shown, and the edge for the width is not there. The row keys (`j`, `k`, `Enter`, `m`, `n`, `f`, `p`) and the number keys of the views do nothing. The find key `\` does not open the column when the detail would then cover the list. The banner stays in sight above the detail. A box or a menu of a row, and the emoji picker of a view, close; a box that the detail opened stays. A close of the detail gives the list back with its selection and its scroll place. A change of the window's width switches at once, with the task still open. The tabs go to a second line when one line has no room.
+A window needs room for the left column (if open), a list of 260 px and a detail of 340 px: 824 px, or 600 px with the column closed. In a narrower window, the open detail takes the whole width under the header. The column and the list are not shown, and the edge for the width is not there. The row keys (`j`, `k`, `Enter`, `m`, `n`, `f`, `p`) and the number keys of the views do nothing. The find key `\` does not open the column when the detail would then cover the list. The banner stays in sight above the detail. A box or a menu of a row, and the emoji picker of a view, close; a box that the detail opened stays. A text in [the search](#the-search) closes the detail, so that the list that the text narrows is in sight. A close of the detail gives the list back with its selection and its scroll place. A change of the window's width switches at once, with the task still open. The tabs go to a second line when one line has no room.
 
 The detail shows the status, the session, the moves with the boxes of the row, the links, the working folder and the session windows. Beside the working folder it has two actions, "Open in Finder" ("Open folder" on a system that is not macOS) and "Open in terminal"; the row's menu has the same two. A refusal shows as the other refusals of the page do. `openable_workdir` in the task answer lists `files` and `terminal`, the ways that the server can open the folder; an action is off when its way is not in the list. It has four tabs, and the address keeps the open one (`tab=task`, `tab=notes`, `tab=history` or `tab=map`). If the page cannot read the task, the tab says so, and the page tries again.
 
@@ -266,11 +266,26 @@ While you read the list, no change on the board moves a row. The list is held wh
 - A new task and a new order wait.
 - A pill in a strip above the first row says what is held, such as `2 new · 1 left · new order`. **Show now** applies it at once, and an open box stays open. With nothing held there is no pill; the strip stays, so the pill covers no row and moves none. The pointer on the strip holds the list too.
 - The held changes also apply when the pointer leaves the list and no box holds it.
-- A change that you make to what the list shows applies at once: a filter, a fold, a view that you pick, `Group by`, the order or the way the relations show. What the list held applies with it.
+- A change that you make to what the list shows applies at once: a search, a filter, a fold, a view that you pick, `Group by`, the order or the way the relations show. What the list held applies with it.
 
 The menu of a row is not a box: with the pointer on the menu, the list is not held. The detail is never held.
 
 A cell whose content changes flashes once, in a held list and in a free one. The first drawing of the page flashes nothing, and neither does a new row or an age that only the clock changes.
+
+### The search
+
+The header has a search field. The key `/`, typed outside a field without Ctrl, Cmd or Alt, puts the cursor in it. As you type, the list keeps only the rows that match, inside what the filters keep. The count at the top of the list is the count of these rows.
+
+The field takes only the room that the other items of the header leave, so the name, the roles and the state of the board give way as with no field. With too little room for a phrase, the header shows the key `/` alone. While the field has the cursor or a text, it then takes the place of the name and the roles; it never covers the state of the board. While a restart waits, its words give way to the roles, down to a width of two short lines.
+
+- A task matches when each word of the phrase is in its ID, its title or the value of a label. Capital and small letters are equal. The search does not read bodies or notes.
+- A number, or a whole ID, names one task: `336` and `ACS-336` both find `ACS-336`. When the list shows that task, it is the first row, and its group is the first group. In the order by dependencies, it is then above the tasks that it waits for.
+- When tasks that the filters leave out match too, a line says how many (`3 more outside this view.`) and has the button **Search every task**. The button shows every match. The filters are then aside, and the column says so. **Only this view**, a change of a filter, a view that you open, or an empty field puts them back.
+- When nothing matches, the list says so in one line.
+- While the field has text, every group is open and a header does not fold it. The folds come back with an empty field.
+- `Enter` in the field opens the detail of the first row. `Escape` empties the field and gives the keys back to the list. In the field, the keys of the list do nothing.
+
+The page does not keep the search after a reload.
 
 ## Bind and start
 
