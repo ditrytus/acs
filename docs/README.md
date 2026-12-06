@@ -5,11 +5,11 @@ sessions and a human that work on one project. This manual describes what
 the installed `acs` command does, chapter by chapter:
 
 1. [Introduction](introduction.md) — what ACS is, and is not.
-2. [Getting started](getting-started.md) — install `acs`, start a
-   project, and take one task from creation to its end.
-3. [Start a new project](start-a-project.md) — `acs init` and
-   `acs start`, from a bare directory to a running coordinator, in two
-   commands.
+2. [Getting started](getting-started.md) — install `acs`, and take
+   the first task from creation to its end.
+3. [Start a new project](start-a-project.md) — the one walk-through for
+   a new project: `acs init` and `acs start`, from a bare directory to a
+   running coordinator, in two commands.
 4. [Concepts](concepts.md) — tasks, statuses, workflows, transitions,
    interrupts, approvals, assumptions, limits and actors.
 5. [The profile reference](profile-reference.md) — every field of a

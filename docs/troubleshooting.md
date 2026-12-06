@@ -55,7 +55,7 @@ session's name (`--name NAME`). The line they print says what they found:
 The name must match whole: `acs-p-T-1-developer` does not match
 `acs-p-T-10-developer`. If acs cannot read the process table, a session with
 no recorded process stays alive, and the line gives the error. Check with
-`ps -x -o pid=,args= | grep -- '--name NAME' | grep -v grep`. The `grep` line alone does not count: the command line of `grep` carries `--name NAME` too, and so does the shell that runs the pipe when you start it with `sh -c`. A live session is one more line, the one of the harness process.
+`ps -x -o pid=,args= | grep -- '--name NAME' | grep -v grep`. Without `grep -v grep`, the `grep` command itself matches, because its own arguments carry `--name NAME`, and so does the shell of `sh -c`. A live session shows one line, the harness process; no line means no process.
 
 A session resumed by hand does not go through `acs start` or a task's
 own spawn. It starts with no `ACS_AGENT` and no `ACS_BOARD` in its own

@@ -182,11 +182,10 @@ the reloaded profile does not agree with the log, keeping the last good one: the
 `acs wait` computes the moment that the first task can turn stale and
 wakes then. It reports a task once for each silence: a task is reported
 again only after it gets a newer event and goes silent again.
-The record of the stale tasks that a wait reported, like the cursor,
-belongs to one agent type, the one that runs the wait. Only a human can run
-`acs wait --reset-cursor`, and it resets the record of the caller's own type,
-which is `human`. So it makes the next wait of a human report every stale
-task again. It does not reset the wait of the coordinator, and no command
+Each agent type keeps its own record of the stale tasks that its waits
+reported. Only a human can run `acs wait --reset-cursor`, and it clears the
+record of the type `human`, so the next wait of a human reports every stale
+task again. It does not clear the record of the coordinator, and no command
 does: the coordinator's wait reports a stale task again only after the task
 gets a newer event and goes silent again. `acs wait --every-event` does not report stale tasks.
 Staleness is an observation: the log records nothing about it. Look at

@@ -131,7 +131,7 @@ that the board should say so: `acs show` then prints
 
 A **transition** is one correct move from one status to another. The two
 can be the same status: a transition with `from` equal to `to` is a move
-that keeps the task where it is. It is a new stay in that status, so the
+that keeps the task where it is. The task enters the status again, so the
 time `since` starts again, and an approval recorded before it is stale (see
 [Approvals and staleness](#approvals-and-staleness)). A profile uses one for
 a move that runs actions and leaves the task where it is, such as a
