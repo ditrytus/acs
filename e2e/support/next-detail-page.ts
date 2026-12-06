@@ -136,10 +136,10 @@ export class NextDetailPage {
   }
 
   // dragEdge drags the edge of the detail across the window, from its place to
-  // the place that to gives for it.
-  private async dragEdge(to: (from: number) => number): Promise<void> {
+  // the place that to gives for it. at gives the height to hold the edge at.
+  private async dragEdge(to: (from: number) => number, at = (edge: { y: number; height: number }) => edge.y + edge.height / 2): Promise<void> {
     const edge = (await this.handle.boundingBox())!;
-    const [x, y] = [edge.x + edge.width / 2, edge.y + edge.height / 2];
+    const [x, y] = [edge.x + edge.width / 2, at(edge)];
     await this.page.mouse.move(x, y);
     await this.page.mouse.down();
     await this.page.mouse.move(to(x), y, { steps: 4 });
@@ -430,70 +430,29 @@ export class NextDetailPage {
     await expect(this.detail.locator('.d-rest a.task-link', { hasText: text })).toHaveAttribute('href', `#task=${target}`);
   }
 
-  // placeOf returns where the first row, the text of the detail and the top bar
-  // are, in pixels from the top of the window.
-  private async placeOf(): Promise<{ row: number; text: number; bar: number }> {
-    return this.page.evaluate(() => {
-      const top = (selector: string) => document.querySelector(selector)!.getBoundingClientRect().top;
-      return { row: top('[data-region="list"] [data-task]'), text: top('[data-region="detail"] .d-human'), bar: top('#top') };
-    });
+  private textPlace = 0;
+
+  private textTop(): Promise<number> {
+    return this.detail.locator('.d-human').evaluate((e) => e.getBoundingClientRect().top);
   }
 
-  private placed = { row: 0, text: 0, bar: 0 };
-
-  async notePlaces(): Promise<void> {
+  async noteTextPlace(): Promise<void> {
     await expect(this.detail.locator('.d-human')).toBeVisible();
-    this.placed = await this.placeOf();
-  }
-
-  // scrollOver turns the wheel by pixels over region, and waits until it has
-  // scrolled.
-  private async scrollOver(region: Locator, pixels: number): Promise<void> {
-    await region.hover();
-    await this.page.mouse.wheel(0, pixels);
-    await expect.poll(() => region.evaluate((e) => e.scrollTop)).toBeGreaterThan(0);
-  }
-
-  async scrollListBy(pixels: number): Promise<void> {
-    await this.scrollOver(this.list.list, pixels);
+    this.textPlace = await this.textTop();
   }
 
   async scrollDetailBy(pixels: number): Promise<void> {
-    await this.scrollOver(this.detail, pixels);
+    await this.detail.hover();
+    await this.page.mouse.wheel(0, pixels);
+    await expect.poll(() => this.detail.evaluate((e) => e.scrollTop)).toBeGreaterThan(0);
   }
 
-  async expectRowsMoved(): Promise<void> {
-    expect((await this.placeOf()).row).toBeLessThan(this.placed.row);
+  async expectTextMoved(): Promise<void> {
+    await expect.poll(() => this.textTop()).toBeLessThan(this.textPlace);
   }
 
-  async expectRowsStill(): Promise<void> {
-    expect((await this.placeOf()).row).toBe(this.placed.row);
-  }
-
-  async expectDetailTextMoved(): Promise<void> {
-    expect((await this.placeOf()).text).toBeLessThan(this.placed.text);
-  }
-
-  async expectDetailTextStill(): Promise<void> {
-    expect((await this.placeOf()).text).toBe(this.placed.text);
-  }
-
-  async expectTopBarStill(): Promise<void> {
-    expect((await this.placeOf()).bar).toBe(this.placed.bar);
-  }
-
-  async expectListScrolls(): Promise<void> {
-    const list = this.list.list;
-    await expect.poll(() => list.evaluate((e) => e.scrollHeight - e.clientHeight)).toBeGreaterThan(0);
-  }
-
-  async expectPageDoesNotScroll(): Promise<void> {
-    const scrolled = await this.page.evaluate(() => {
-      window.scrollTo(0, 300);
-      const root = document.scrollingElement!;
-      return { y: window.scrollY, overflow: root.scrollHeight - root.clientHeight };
-    });
-    expect(scrolled).toEqual({ y: 0, overflow: 0 });
+  async expectTextStill(): Promise<void> {
+    await expect.poll(() => this.textTop()).toBe(this.textPlace);
   }
 
   // expectDetailFillsTheHeight checks that the detail and its handle run from
@@ -503,28 +462,34 @@ export class NextDetailPage {
       const { y, height } = (await box.boundingBox())!;
       return [Math.round(y), Math.round(y + height)];
     };
-    const bar = await edges(this.page.locator('#top'));
+    const bottom = (await edges(this.list.topBar))[1];
     const window = this.page.viewportSize()!.height;
-    expect(await edges(this.detail)).toEqual([bar[1], window]);
-    expect(await edges(this.handle)).toEqual([bar[1], window]);
+    expect(await edges(this.detail)).toEqual([bottom, window]);
+    expect(await edges(this.handle)).toEqual([bottom, window]);
   }
 
   // dragWiderNearTheBottom drags the edge of the detail by pixels to the left,
-  // from a place near the bottom of the window, and returns how much wider
-  // the detail is.
-  async dragWiderNearTheBottom(pixels: number): Promise<number> {
+  // from a place near the bottom of the window, and checks that the detail is
+  // that much wider.
+  async dragWiderNearTheBottom(pixels: number): Promise<void> {
     const before = await this.width();
-    const edge = (await this.handle.boundingBox())!;
-    const [x, y] = [edge.x + edge.width / 2, edge.y + edge.height - 10];
-    await this.page.mouse.move(x, y);
-    await this.page.mouse.down();
-    await this.page.mouse.move(x - pixels, y, { steps: 4 });
-    await this.page.mouse.up();
-    return (await this.width()) - before;
+    await this.dragEdge((x) => x - pixels, (edge) => edge.y + edge.height - 10);
+    expect(await this.width()).toBe(before + pixels);
   }
 
-  async expectSessionRows(lines: string[]): Promise<void> {
+  // expectSessionRows checks the lines of the Task tab's sessions, in the order
+  // of the board: each pattern reads one line.
+  // expectEndedSessionRows checks that the Task tab has a line for each of
+  // ended sessions that are over and one for the session that runs.
+  async expectEndedSessionRows(ended: number): Promise<void> {
+    const rows = this.detail.locator('.srow');
+    await expect(rows).toHaveCount(ended + 1);
+    await expect(rows.filter({ hasText: /ended/ })).toHaveCount(ended);
+    await expect(rows.filter({ hasNotText: /ended/ })).toHaveCount(1);
+  }
+
+  async expectSessionRows(lines: RegExp[]): Promise<void> {
     await expect(this.detail.locator('.srow')).toHaveCount(lines.length);
-    await expect(this.detail.locator('.srow')).toHaveText(lines.map((line) => new RegExp(line)));
+    await expect(this.detail.locator('.srow')).toHaveText(lines);
   }
 }

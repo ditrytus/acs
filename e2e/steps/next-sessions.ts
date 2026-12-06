@@ -1,6 +1,7 @@
 import { expect } from '@playwright/test';
 import { Given, When, Then } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
+import { developerSession } from './next.ts';
 import { backgroundCommand, backgroundMonitor, sessionEndsTurn } from './turns.ts';
 
 const subagent = { id: 'a1', type: 'subagent', status: 'running', agent_type: 'general-purpose' };
@@ -86,4 +87,30 @@ Then('the card of {string} on its map has the mark {string}', async ({ world }, 
   await world.nextDetail.open(id);
   await world.notesHistory.openTab('Map');
   await world.nextMap.expectMarkRead(id, said);
+});
+
+Given('a task {string} with a developer session that ended and a deployer session that runs', async ({ world }, title: string) => {
+  await developerSession(world, title);
+  await world.project.recordSessionEnd('developer', world.current, 'other');
+  await world.project.recordSessionStart('deployer', world.current, world.project.runProcess());
+  await world.project.recordTurnStart('deployer', world.current, 'go');
+});
+
+Then('the detail lists the session of the developer that ended and the session of the deployer that runs, in the order of the board', async ({ world }) => {
+  await world.nextDetail.expectSessionRows([/^developer.*ended/, /^deployer/]);
+});
+
+Given('a task {string} with {int} developer sessions that ended and one that runs', async ({ world }, title: string, count: number) => {
+  await developerSession(world, title);
+  await world.project.recordSessionEnd('developer', world.current, 'other');
+  for (let round = 1; round < count; round++) {
+    await world.project.recordSessionStart('developer', world.current, world.project.runProcess());
+    await world.project.recordSessionEnd('developer', world.current, 'other');
+  }
+  await world.project.recordSessionStart('developer', world.current, world.project.runProcess());
+  await world.project.recordTurnStart('developer', world.current, 'again');
+});
+
+Then('the detail lists {int} sessions of the developer that ended and one that runs', async ({ world }, ended: number) => {
+  await world.nextDetail.expectEndedSessionRows(ended);
 });

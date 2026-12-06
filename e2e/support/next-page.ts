@@ -326,7 +326,7 @@ export class NextPage extends LivePage {
   }
 
   async emojiOf(taskId: string): Promise<string> {
-    return (await this.row(taskId).locator('[data-cell="emoji"]').innerText()).trim();
+    return (await this.row(taskId).locator('.emo').innerText()).trim();
   }
 
   row(taskId: string): Locator {
@@ -1674,6 +1674,59 @@ export class NextPage extends LivePage {
 
   async scrollList(top: number): Promise<void> {
     await this.list.evaluate((list, to) => (list.scrollTop = to), top);
+  }
+
+  get topBar(): Locator {
+    return this.page.locator('#top');
+  }
+
+  private rowsPlace = 0;
+
+  private barPlace = 0;
+
+  private firstRowTop(): Promise<number> {
+    return this.list.locator('[data-task]').first().evaluate((e) => e.getBoundingClientRect().top);
+  }
+
+  private barTop(): Promise<number> {
+    return this.topBar.evaluate((e) => e.getBoundingClientRect().top);
+  }
+
+  async noteRowsPlace(): Promise<void> {
+    this.rowsPlace = await this.firstRowTop();
+    this.barPlace = await this.barTop();
+  }
+
+  async scrollListBy(pixels: number): Promise<void> {
+    const before = await this.list.evaluate((list) => list.scrollTop);
+    await this.list.hover();
+    await this.page.mouse.wheel(0, pixels);
+    await expect.poll(() => this.list.evaluate((list) => list.scrollTop)).toBeGreaterThan(before);
+  }
+
+  async expectRowsMoved(): Promise<void> {
+    await expect.poll(() => this.firstRowTop()).toBeLessThan(this.rowsPlace);
+  }
+
+  async expectRowsStill(): Promise<void> {
+    await expect.poll(() => this.firstRowTop()).toBe(this.rowsPlace);
+  }
+
+  async expectTopBarStill(): Promise<void> {
+    await expect.poll(() => this.barTop()).toBe(this.barPlace);
+  }
+
+  async expectListScrolls(): Promise<void> {
+    await expect.poll(() => this.list.evaluate((e) => e.scrollHeight - e.clientHeight)).toBeGreaterThan(0);
+  }
+
+  async expectPageDoesNotScroll(): Promise<void> {
+    const scrolled = await this.page.evaluate(() => {
+      window.scrollTo(0, 300);
+      const root = document.scrollingElement!;
+      return { y: window.scrollY, overflow: root.scrollHeight - root.clientHeight };
+    });
+    expect(scrolled).toEqual({ y: 0, overflow: 0 });
   }
 
   async expectSelected(taskId: string): Promise<void> {
