@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { readAgentGuide, readMakefile, readModuleFile, readsSecret, readWorkflow, requiredTargets, targetsOf, type Step, type Workflow } from '../support/ci.ts';
+import { readAgentGuide, readMakefile, readModuleFile, makeTargetsOf, publicOnly, readsSecret, readWorkflow, requiredTargets, targetsOf, targetsWithRecipe, type Step, type Workflow } from '../support/ci.ts';
 import { Given, When, Then } from '../support/fixtures.ts';
 
 const unitStep = 'make test-unit';
@@ -39,35 +39,21 @@ Then('every test target is run by a job', async ({ world }) => {
   expect(notRun(world.checkTargets!, requiredTargets(world.workflow!)), 'targets of make check that no required job runs').toEqual([]);
 });
 
-When('the workflow is read', async ({ world }) => {
+When(/^the workflow is read$|^its jobs are read$/, async ({ world }) => {
   expect(Object.keys(world.workflow!.jobs).length).toBeGreaterThan(0);
 });
 
-// raceTarget is the target of the Makefile whose recipe tests with the race detector.
-function raceTarget(makefile: string): string | undefined {
-  let target: string | undefined;
-  for (const line of makefile.split('\n')) {
-    const rule = /^([A-Za-z][\w-]*)\s*:(?![:=])/.exec(line);
-    if (rule) target = rule[1];
-    else if (line.startsWith('\t') && /go test\b.*-race\b/.test(line)) return target;
-  }
-  return undefined;
-}
-
-const raceJobs = (workflow: Workflow, target: string) =>
-  Object.entries(workflow.jobs).filter(([, job]) => (job.steps ?? []).some((step) => new RegExp(`^make\\s+${target}\\s*$`).test(step.run ?? '')));
-
 Then('a job runs the target of the Makefile that tests with the race detector', async ({ world }) => {
-  const target = raceTarget(world.makefile!);
-  expect(target, 'a Makefile target that runs go test with -race').toBeDefined();
-  expect(raceJobs(world.workflow!, target!).map(([name]) => name)).toEqual(['race']);
+  const targets = targetsWithRecipe(world.makefile!, /\bgo test\b.*-race\b/);
+  expect(targets, 'targets of the Makefile that run go test with -race').toHaveLength(1);
+  const jobs = Object.entries(world.workflow!.jobs).filter(([, job]) => makeTargetsOf(job).has(targets[0]));
+  expect(jobs.map(([name]) => name)).toEqual(['race']);
 });
 
 Then('the job with the race detector has the same condition as the other jobs', async ({ world }) => {
-  const { race, fast, e2e } = world.workflow!.jobs;
+  const { race } = world.workflow!.jobs;
   expect(race, 'a job named race').toBeDefined();
-  expect(race.if).toBe(fast.if);
-  expect(race.if).toBe(e2e.if);
+  expect(race.if).toBe(publicOnly);
 });
 
 Then('the unit tests count as not run', async ({ world }) => {
@@ -104,10 +90,6 @@ Given(/^the workflow reads (a secret for all of its jobs|all of the secrets in o
 
 Then('the workflow counts as reading a secret', async ({ world }) => {
   expect(readsSecret(world.workflow!)).toBe(true);
-});
-
-When('its jobs are read', async ({ world }) => {
-  expect(Object.keys(world.workflow!.jobs).length).toBeGreaterThan(0);
 });
 
 Then('no job reads a secret, and no job runs for a pull request with the rights of the target', async ({ world }) => {

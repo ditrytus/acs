@@ -1,7 +1,7 @@
 # The jobs run only while the repository is public: hosted runners cost
 # nothing there. The protection of main must require the jobs by the names
 # `fast` and `e2e`, see docs/ci.md.
-# The job `race` is not required at first.
+# The job `race` is not required: a red `race` does not block a merge.
 name: ci
 
 on:
