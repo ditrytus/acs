@@ -751,8 +751,8 @@ export class NextPage extends LivePage {
     return Math.round((await this.column.boundingBox())!.width);
   }
 
-  // dragColumnEdge drags the edge of the left column from its middle to the x
-  // that to returns for the start x.
+  // dragColumnEdge drags the edge of the left column from its middle. The
+  // function to gets the x of the start and returns the x where the drag ends.
   private async dragColumnEdge(to: (from: number) => number): Promise<void> {
     const edge = (await this.columnEdge.boundingBox())!;
     const [x, y] = [edge.x + edge.width / 2, edge.y + edge.height / 2];
