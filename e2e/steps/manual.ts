@@ -6,6 +6,7 @@ const walkThrough = 'start-a-project.md';
 // The pages that walk a reader through a project; the command reference shows the command once, as reference.
 const walkThroughPages = ['introduction.md', 'getting-started.md', 'start-a-project.md'];
 const isInit = (command: string) => /(^|\s)acs\b.*\binit\b/.test(command);
+const initOutput = /^\$ .*acs\b.*\binit\b.*\nwrote profile\.yaml/m;
 
 Given('the manual of the repository', async ({ world }) => {
   world.manual = await readManual();
@@ -32,7 +33,7 @@ Then('it says that a second start of the coordinator is refused while its sessio
 Then('the command that makes a folder a project is shown with its output on one page only', async ({ world }) => {
   const pages = Object.entries(world.manual!)
     .filter(([name]) => walkThroughPages.includes(name))
-    .filter(([, text]) => commandsOf(text).some(isInit))
+    .filter(([, text]) => commandsOf(text).some(isInit) && initOutput.test(text))
     .map(([name]) => name);
   expect(pages).toEqual([walkThrough]);
 });

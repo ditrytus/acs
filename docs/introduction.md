@@ -99,9 +99,11 @@ agent choosing to do it — a pull request that merges, for example. See
 An agent session works its task, then hands it to the next status with
 `acs move`. If that status belongs to a different agent type, the move's
 own `agent.spawn` action starts, or wakes, that agent's session; so does
-`acs answer`, and so does a return from a wait. The coordinator acts only
-when the wake fails, or when a session is gone and needs `acs spawn`. A session that has
-nothing to do ends its turn; that costs nothing, because no session polls.
+`acs answer`, which returns a task from `awaiting-decision`. The
+coordinator acts only when the wake fails, or when a session is gone and
+needs `acs spawn`.
+
+A session that has nothing to do ends its turn; that costs nothing, because no session polls.
 The coordinator alone watches the log with one background command,
 `acs wait`, which returns the moment a new event lands. This is why ACS
 needs one, and only one, session that never stops watching: everyone else

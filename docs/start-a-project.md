@@ -4,9 +4,10 @@ This chapter takes an empty folder to a running coordinator: `git init`,
 `acs init`, a fill-in of the placeholders, and `acs start`. It is the one
 place that describes these steps. The folder is `/tmp/demo`, and `~/src/acs`
 is your clone of this repository. Use a release build (`make install`); a
-development build refuses a project that is not a test fixture. Your ids,
-dates, hashes and paths differ from the ones shown. See [Getting started](getting-started.md) for
-the install step and for a task from its creation to its end.
+development build refuses a project whose `acs.yaml` has no `fixture: true`.
+Your ids, dates, hashes and paths differ from the ones shown. See
+[Getting started](getting-started.md) for the install step and for a task
+from its creation to its end.
 
 ## Make the folder a git repository
 
@@ -53,7 +54,7 @@ project demo in /tmp/demo, profile personal
     level too, with no field of its own, so that `agents/coordinator.md`,
     below, joins the coordinator's own composed prompt. Everything else —
     the workflow, the coordinator's model, its prose — still comes from the
-    library profile, by the merge rule of [profile inheritance](profile-reference.md#profile-inheritance). A comment block at the top
+    library profile, by the merge rule. A comment block at the top
     says what belongs in this file: the project's own facts, its own rules,
     and any change to the library's workflow. See
     [Profile inheritance](profile-reference.md#profile-inheritance).
@@ -135,11 +136,14 @@ project root. You never act as the human: only a human uses `--force`.
 `acs start TYPE` starts the session for a project-scope agent type: one
 that serves the whole project, not one task. That is the coordinator,
 always, or a different type the profile declares, such as an architect
-(see [Agent scope](profile-reference.md#agent-scope)). It is for a human only, in a real terminal — it refuses when
-the calling shell belongs to an agent. With no override, it opens a real
-`cmux` workspace (the terminal multiplexer that ACS opens sessions in) or terminal window and hands it a real coding-agent
-session; `ACS_BACKEND=none` proves the command without opening one, the
-way [`acs spawn`](command-reference.md#acs-spawn) already does — this
+(see [Agent scope](profile-reference.md#agent-scope)).
+
+It is for a human only, in a real terminal: it refuses when the calling
+shell belongs to an agent. With no override, it opens a real `cmux`
+workspace or terminal window and hands it a real coding-agent session.
+(`cmux` is the terminal multiplexer that ACS opens sessions in.)
+`ACS_BACKEND=none` proves the command without opening one, the way
+[`acs spawn`](command-reference.md#acs-spawn) already does; this
 walkthrough uses it, so it never opens a window of its own:
 
 ```
@@ -152,9 +156,8 @@ workspace and the surface of the backend, here none and 1.
 
 ### A second start
 
-`acs start` decides from the harness process of the session in the log,
-not from a window. While that session runs, a second start refuses and
-names the session, so that a human never starts a second coordinator by
+While the coordinator's session is alive, a second `acs start` refuses and
+names that session, so that a human never starts a second coordinator by
 mistake:
 
 ```
@@ -162,21 +165,30 @@ $ ACS_BACKEND=none acs start coordinator
 acs start: coordinator already has a live session (none:1); pass --force-new to start another
 ```
 
-A session that has sent no start event counts as alive for ten minutes
-after it was spawned. `ACS_BACKEND=none` starts no process, so no event
-ever comes, and the refusal above is what you see. A window that the
-backend finds by title does not change the decision. `--force-new` skips the decision and
-starts a session regardless, for one that hangs.
+`acs start` reads the log to decide whether the session is alive:
 
-When the harness process of the recorded session is gone, or the session
-has ended — a restart of cmux, or a closed terminal — `acs start` resumes the session
-in a new window, in the same environment and directory a fresh start
-uses. The decision has two fall-backs, and each ends in a fresh session
-and a note on stderr that says why, not in a refusal:
+- A session is alive while its harness process runs, or while its hook
+  session has not ended. The harness is the coding-agent program, and its
+  hooks send the `session.started` event.
+- A session that was spawned but has sent no `session.started` yet counts
+  as alive for ten minutes (`sessionLiveTimeout` in `internal/board/spawn.go`).
+- A window that the backend finds by title does not decide anything.
+
+`ACS_BACKEND=none` starts no harness process, so no `session.started`
+comes, and the refusal above is what you see for ten minutes.
+`--force-new` skips the decision and starts a session regardless, for one
+that hangs.
+
+When the session is not alive — its harness process is gone, or it has
+ended, as after a restart of cmux or a closed terminal — `acs start`
+resumes it in a new window, with the same environment and directory as a
+fresh start. Two fall-backs end in a fresh session and a note on stderr
+that says why, not in a refusal:
 
 - The log holds no harness session ID to resume.
 - The harness cannot resume the recorded ID, or the resumed session sends
-  no start event within 30 seconds.
+  no `session.started` within 30 seconds (`ResumeConfirmTimeout` in
+  `internal/board/session_decision.go`).
 
 [Starting the coordinator](agents.md#starting-the-coordinator) lists the
 whole decision.
