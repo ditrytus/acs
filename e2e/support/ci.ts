@@ -30,8 +30,8 @@ export interface Workflow {
 /** requiredJobs are the jobs that a merge is to require, see docs/ci.md. */
 export const requiredJobs = ['fast', 'e2e'];
 
-// The one condition that a required job can have.
-const publicOnly = 'github.event.repository.private == false';
+/** publicOnly is the one condition that a job can have: it runs only while the repository is public. */
+export const publicOnly = 'github.event.repository.private == false';
 
 /** readWorkflow returns the CI workflow of the repository. */
 export async function readWorkflow(): Promise<Workflow> {
@@ -60,24 +60,7 @@ export function readAgentGuide(): Promise<string> {
  * is a variable is a file that the build needs, not a target.
  */
 export function targetsOf(makefile: string, name: string): string[] {
-  const rules = new Map<string, { children: string[]; works: boolean }>();
-  let current: { children: string[]; works: boolean } | undefined;
-  for (const line of makefile.replace(/\\\n/g, ' ').split('\n')) {
-    if (line.startsWith('\t')) {
-      const call = /\$\(MAKE\)(.*)$/.exec(line);
-      if (call) current?.children.push(...targetNames(call[1]));
-      else if (current) current.works = true;
-      continue;
-    }
-    const rule = /^([A-Za-z][\w-]*)\s*:(?![:=])(.*)$/.exec(line);
-    if (rule) {
-      current = rules.get(rule[1]) ?? { children: [], works: false };
-      current.children.push(...targetNames(rule[2]));
-      rules.set(rule[1], current);
-    } else if (line.trim() !== '' && !line.startsWith('#')) {
-      current = undefined;
-    }
-  }
+  const rules = parseRules(makefile);
   const found = new Set<string>();
   const walk = (target: string) => {
     const rule = rules.get(target);
@@ -87,6 +70,40 @@ export function targetsOf(makefile: string, name: string): string[] {
   };
   walk(name);
   return [...found].sort();
+}
+
+interface Rule {
+  children: string[];
+  works: boolean;
+  recipe: string[];
+}
+
+function parseRules(makefile: string): Map<string, Rule> {
+  const rules = new Map<string, Rule>();
+  let current: Rule | undefined;
+  for (const line of makefile.replace(/\\\n/g, ' ').split('\n')) {
+    if (line.startsWith('\t')) {
+      const call = /\$\(MAKE\)(.*)$/.exec(line);
+      if (call) current?.children.push(...targetNames(call[1]));
+      else if (current) current.works = true;
+      current?.recipe.push(line);
+      continue;
+    }
+    const rule = /^([A-Za-z][\w-]*)\s*:(?![:=])(.*)$/.exec(line);
+    if (rule) {
+      current = rules.get(rule[1]) ?? { children: [], works: false, recipe: [] };
+      current.children.push(...targetNames(rule[2]));
+      rules.set(rule[1], current);
+    } else if (line.trim() !== '' && !line.startsWith('#')) {
+      current = undefined;
+    }
+  }
+  return rules;
+}
+
+/** targetsWithRecipe returns the targets of the Makefile that have a recipe line which matches the pattern. */
+export function targetsWithRecipe(makefile: string, pattern: RegExp): string[] {
+  return [...parseRules(makefile)].filter(([, rule]) => rule.recipe.some((line) => pattern.test(line))).map(([name]) => name);
 }
 
 function targetNames(words: string): string[] {
@@ -104,12 +121,23 @@ export function requiredTargets(workflow: Workflow): Set<string> {
   for (const name of requiredJobs) {
     const job = workflow.jobs[name];
     if (!job || job['continue-on-error'] || (job.if ?? publicOnly) !== publicOnly) continue;
-    for (const step of job.steps ?? []) {
-      if (step['continue-on-error'] || step.if !== undefined) continue;
-      for (const line of (step.run ?? '').split('\n').filter((l) => !l.includes('|'))) {
-        for (const call of line.matchAll(/(?:^|&&|;)[ \t]*make[ \t]+([^;&]*)/g)) {
-          targetNames(call[1]).forEach((target) => run.add(target));
-        }
+    makeTargetsOf(job).forEach((target) => run.add(target));
+  }
+  return run;
+}
+
+/**
+ * makeTargetsOf returns the make targets that the steps of a job run on every
+ * event: it leaves out a step with `continue-on-error`, a step with a
+ * condition of its own, and a line with `|`.
+ */
+export function makeTargetsOf(job: Job): Set<string> {
+  const run = new Set<string>();
+  for (const step of job.steps ?? []) {
+    if (step['continue-on-error'] || step.if !== undefined) continue;
+    for (const line of (step.run ?? '').split('\n').filter((l) => !l.includes('|'))) {
+      for (const call of line.matchAll(/(?:^|&&|;)[ \t]*make[ \t]+([^;&]*)/g)) {
+        targetNames(call[1]).forEach((target) => run.add(target));
       }
     }
   }
