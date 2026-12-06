@@ -5,7 +5,7 @@ VERSION := $(shell git describe --tags --always --dirty)
 LDFLAGS_BUILD := -X github.com/ditrytus/acs/internal/version.Version=$(VERSION) -X github.com/ditrytus/acs/internal/version.Build=dev
 LDFLAGS_INSTALL := -X github.com/ditrytus/acs/internal/version.Version=$(VERSION) -X github.com/ditrytus/acs/internal/version.Build=release
 
-.PHONY: build install test test-unit test-e2e e2e-setup test-claude-code check-queue vet fmt lint hooks check clean
+.PHONY: build install test test-unit test-race test-e2e e2e-setup test-claude-code check-queue vet fmt lint hooks check clean
 
 # The heavy targets run through the queue: one holder runs at a time on the
 # machine, over every worktree and clone, and the others wait. override keeps
@@ -45,6 +45,11 @@ test: $(QUEUE)
 # too long fails with its name and does not hold the queue for the default of ten minutes.
 test-unit: $(QUEUE) $(FAKE_CMUX)
 	$(QUEUE) run test-unit -- go test -timeout 2m ./...
+
+# test-race runs the unit tests with the race detector. CI runs it on Linux;
+# on macOS arm64 it needs the toolchain of go.mod.
+test-race: $(QUEUE) $(FAKE_CMUX)
+	$(QUEUE) run test-race -- go test -race -count=1 -timeout 5m ./...
 
 E2E_STAMP := e2e/node_modules/.setup
 
