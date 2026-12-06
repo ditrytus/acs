@@ -50,6 +50,11 @@ guard of a development build before its first write. A refusal for one of
 these leaves the directory as it was. A failure after that point, such as
 a file that cannot be written, removes nothing.
 
+In a folder that already has an `acs.yaml`, `acs init` keeps that file and
+the log, exits 0 and prints the project line. It ignores `--name`,
+`--prefix`, `--live` and the other flags without a message. To change a
+project's fields, edit `acs.yaml`.
+
 A development build (`acs version`'s second line is `dev`) writes
 `fixture: true` into a fresh `acs.yaml`, unless `--live` is given: see
 [Fixtures and a development
@@ -108,12 +113,10 @@ Changes the title, the body, the blockers, the after list, the base task, the pr
 a task. Give at least one flag. `--body-file` reads the new body from a
 file. `--blocked-by` replaces the full blocker list (empty clears it);
 `--add-blocker` and `--remove-blocker` are repeatable and change the list
-instead — do not combine either with `--blocked-by`. `--stacked-on ID`
-`--after` replaces the after list (empty clears it); `--add-after` and
+instead — do not combine either with `--blocked-by`. `--after` replaces the after list (empty clears it); `--add-after` and
 `--remove-after` are repeatable and change it instead — do not combine
-either with `--after`. `--stacked-on ID` makes ID the base task, and `--unstack` removes it; give one or the other.
-`--priority none`
-clears the priority. `--label NAME=VALUE` and `--unlabel NAME` are each
+either with `--after`. `--stacked-on ID` makes ID the base task, and `--unstack`
+removes it; give one or the other. `--priority none` clears the priority. `--label NAME=VALUE` and `--unlabel NAME` are each
 repeatable, and can be combined, but not on the same name. See
 [Tasks](concepts.md#tasks) for when an edit is, and is not, allowed.
 A `--body` that is only `-` is refused.
@@ -245,6 +248,7 @@ fields, in `lower_snake_case`, whether the task comes from `show` or
 |---|---|
 | `id`, `title`, `type`, `workflow`, `status` | The task's own values. |
 | `category`, `owner` | From the task's current status, in the profile. |
+| `emoji` | The task's emoji: its `emoji` label when that is valid, and a choice made from its ID otherwise. Always set. |
 | `priority` | A number where 1 is first; left out if the task has none. |
 | `since` | When the current status began, in RFC 3339. |
 | `workdir`, `branch` | Set by the `worktree.create` and `branch.create` actions, when the task has them. `worktree.create` also sets them from a `branch` link that names an existing branch of `origin`. |
@@ -259,10 +263,11 @@ fields, in `lower_snake_case`, whether the task comes from `show` or
 | `links` | The task's outside references, by kind, from `acs link`. |
 | `labels` | The task's labels, by name, from `acs create`/`acs edit --label`. |
 | `sessions` | One entry per session on the task. Each has `agent`, `session_id`, `name`, `backend`, `ref`, `started`, `state` (`spawned`, `started`, `waiting`, `stopped`, `ended` or `closed`), `state_since`, `message`, `background` (see [Background work](agents.md#background-work-at-the-end-of-a-turn): `known`, `work` with the `kind`, `id`, `text` and `schedule` of each piece, and `before_turn` when a turn started after the stop that reported it; `known` true with no `work` means none. `acs show` prints it on a line under the line of each session that is not closed: `background: command "make build"`, `background: none` or `background: not known`, with `(from before this turn)` when `before_turn` is set), `waits` (in state `waiting`, what the session waits for, for example `waits for a permission to use Bash`, when the report gave a kind; `message` then holds the same words), `last_activity`, `last_tool` and `can_focus` (true when `backend` can bring its window to the front, for the dashboard's own button that shows the window). `session_id`, `started` and `message` stay empty until a hook fires. A new turn (`session.turn-started`) sets `state` to `started`, and a later stop, wait or end replaces it. A queued prompt (`session.prompt-queued`) does not change `state`. `turn_origin` is `human`, `background` or `unknown`: what gave the session the prompt of its current or last turn (see [The origin of a turn](agents.md#the-origin-of-a-turn)). `last_activity` and `last_tool` are the time and the tool name of the session's last tool use, empty when it has none. A tool use that is newer than the session's last hook event sets `state` to `started`, as a tool call proves a turn; a closed session stays closed. `acs show` prints it on the session line as `last activity 12s ago (Read)`. `in_tool` and `in_tool_since` are the tool that a `started` session runs now and its start, empty when it runs none; `acs show` then prints `in Bash for 40s` in place of the last activity. See [Hooks](agents.md#hooks). `subagent` is what the harness reported about the tool calls of the session's subagents: `in_tool` and `in_tool_since` for the call that has run longest, missing when none runs and for a session that ended or closed, and `last_activity`, the time of the last tool use of a subagent. With no `subagent`, it is not known if a subagent runs; it never means that none does. A subagent's call changes none of `state`, `last_activity`, `last_tool`, `in_tool` and `in_tool_since` of the session, except that a subagent's tool use ends a `waiting` state. `process_gone` is true for a live session (any `state` but `ended` and `closed`) whose recorded harness process no longer runs; a session whose latest start recorded no process never has it. `acs show` adds `its process is gone` to the session line, also for a session that acs recorded as ended with the reason `gone`; `acs list` does not look. The dashboard also sets `process_gone_since`, the time it first saw the process gone. Neither `process_gone` nor `process_gone_since` is in the log. `prompt` is `current`, `acked` or `stale`, empty for a session with no recorded prompt hash; `prompt_hash` and `prompt_since` go with it. See [Stale prompts](prompt-composition.md#stale-prompts). |
+| `return_deferred` | Set only when a limit defers the return of a task from an interrupt (see `acs answer`): `returns to STATUS when a ROLE slot frees`; left out otherwise. |
 | `stale` | Set only when the task is stale now (see [Stale tasks](running-a-project.md#stale-tasks)): `since`, the time of the task's last event, and `session`, the state of the owner's session (`idle`, `ended`, `gone` or `none`). |
 | `transitions` | The transitions open from the task's current status, for the caller. Each has `name` (empty for the synthetic `ask`/`answer` options), `verb`, `to`, `restrict`, `on`, `blocked` (why the caller cannot do it now) and `info` (a check or an action that runs at the time of the move). |
 | `body` | The task's own text. |
-| `history` | One entry per event on the task: `sequence`, `time`, `actor`, `type` and `summary` — the same line `acs log` prints. |
+| `history` | One entry per event on the task: `sequence`, `time`, `actor`, `type` and `summary` — the same line `acs log` prints. A `check.ran` entry also has `output`, the output of the command; the field is left out when empty. |
 
 `acs list -o yaml|json` leaves `body` and `history` out, unless
 `--full` is given. `acs show --history-full` expands each `history`
@@ -289,16 +294,17 @@ facts; without it, the prompt is the one for no task. See
 
 ```
 $ acs prompt --role coordinator | head -3
-You are the coordinator of a project that ACS runs. `ACS_AGENT` names your
-agent type; `ACS_BOARD` names the project root. You never act as the human:
-only a human uses `--force`.
+You are the coordinator of demo, a project that ACS
+coordinates. `ACS_AGENT` names your agent type; `ACS_BOARD` names the
+project root. You never act as the human: only a human uses `--force`.
 ```
 
 `acs prompt --diff` and `acs prompt --ack` act on the calling session's own
-prompt, from its `ACS_AGENT`, `ACS_TASK`, `ACS_PROMPT_HASH` and
-`ACS_PROMPT_FILE` environment — the ones `acs spawn` and `agent.spawn` set.
-A variable that is not set comes from the session's record, by the rule at
-the top of this page. The file and the hash have no record. Neither takes
+prompt, from its `ACS_AGENT`, `ACS_TASK` and `ACS_PROMPT_FILE`
+environment — the ones `acs spawn` and `agent.spawn` set. They do not read
+`ACS_PROMPT_HASH`: only the notice of a stale prompt does. A variable that
+is not set comes from the session's record, by the rule at the top of this
+page. The file has no record. Neither takes
 `--role`, `--status` or `--task`, or any argument. `--diff` prints a unified
 diff, grouped by the composition's own named parts, between the session's
 own reference and the prompt composed now; empty, it says so instead.
@@ -370,23 +376,26 @@ always, or a different one the profile declares, such as an architect.
 Human only, and only from a real terminal — refuses when the calling
 shell belongs to an agent session. Refuses a task-scope agent type too,
 since there is no task for it to own. Unlike `acs spawn`, it never finds
-and reuses a session silently while its window is still open: with a
-live session on record, and the backend still finding its workspace by
-title, a second `acs start TYPE` refuses outright, naming the session it
-already recorded. `--handoff-timeout` is accepted as on `acs spawn`; a
+and reuses a session silently while it runs: with a live session on
+record, a second `acs start TYPE` refuses outright, naming the session it
+already recorded. The session's process decides whether it is live, by the
+rule of [`acs up`](#acs-up): the process that the log recorded for it
+runs, a process of its harness carries its name, or it was spawned less
+than 10 minutes ago and has sent no start event. The backend and the title
+of a workspace do not decide. `--handoff-timeout` is accepted as on `acs spawn`; a
 project session has no task to hold a handoff note, so `acs start` sends
 no request.
 
-With no such workspace instead — its window is gone, but the log still
-calls the session live — `acs start` resumes it: with a harness session
+With a session that is no longer live instead — its process is gone, or
+its session ended — `acs start` resumes it: with a harness session
 ID on record for it, it asks the harness to continue that session, in
 the same environment and cwd a fresh start would use, and reports
 `resumed`; with no such ID, it starts a wholly new session in its place,
 and reports a note on stderr saying why. A harness that cannot resume the
 recorded ID is a refusal instead, naming `--force-new` as the way past
 it. `--permission-mode` picks the session's permission mode; the default
-depends on the harness. `--force-new` skips the live check, the
-workspace check and the resume, and starts a session regardless, for one
+depends on the harness. `--force-new` skips the live check and the
+resume, and starts a session regardless, for one
 that hangs. `ACS_BACKEND=cmux|terminal|none` overrides the backend `acs
 start` would otherwise pick by machine, the way it does for `acs spawn`.
 See [Start a new project](start-a-project.md#start-the-coordinator) and
@@ -397,10 +406,16 @@ $ ACS_BACKEND=none acs start coordinator
 acs-demo-coordinator: not started (ACS_BACKEND=none) none:1 on none (harness claude-code)
 ```
 
-A later `acs start coordinator`, once that first session's own
-`session.started` hook event is on record, resumes it instead of
-starting a new one, since `ACS_BACKEND=none` never opens a real
-workspace for the backend to find:
+A later `acs start coordinator`, while that first session's process runs,
+refuses:
+
+```
+$ ACS_BACKEND=none acs start coordinator
+acs start: coordinator already has a live session (none:1); pass --force-new to start another
+```
+
+Once the session has ended (its `session.ended` hook event is on record),
+the same command resumes it instead of starting a new one:
 
 ```
 $ ACS_BACKEND=none acs start coordinator
@@ -451,7 +466,9 @@ Each session that comes back goes through the decision of `acs start` and
   log recorded for it runs, or, with no process on record or a recorded
   process that is gone, when a process of its harness carries the
   session's name (`--name NAME` for Claude Code). The line says which:
-  `alive (process 1234)` or `alive (found by name)`. A process table that
+  `alive (process 1234)` or `alive (found by name)`. A session spawned less
+  than 10 minutes ago that has sent no start event is `alive` with no
+  reason. A process table that
   cannot be read keeps the older rule: a session with no recorded process
   is alive, and the line says why.
 - A dead session with a harness session ID is resumed: its windows close
@@ -892,7 +909,7 @@ A `--note` that is only `-` is refused.
 
 ```
 $ acs approve DEMO-7 --note "looks correct"
-DEMO-7: approved by human
+DEMO-7: approved by human (from session 982f9e1d)
 ```
 
 ## `acs render`
@@ -917,13 +934,15 @@ acs checkpoint [--push=false]
 ```
 
 Commits the log to `refs/acs/boards/<name>` in the project's git
-repository, and pushes it, unless `--push=false` or `acs.yaml` sets
-`checkpoint: local` or `checkpoint: off`. See
+repository, and pushes it, unless `--push=false` is given. Only `--push`
+decides: the `checkpoint:` field of `acs.yaml` sets the checkpoint that
+follows a write, and this command ignores it. When the push fails, the
+command exits 1 and says that the checkpoint is local. See
 [Durability](durability.md#checkpoints).
 
 ```
 $ acs checkpoint --push=false
-refs/acs/boards/demo c25a625d01a9: 8 events, unchanged, not pushed
+refs/acs/boards/demo 0264a8a23c01b16ed936d46c7e7eb8b8538c6d24: 8 events, unchanged, not pushed
 ```
 
 ## `acs restore`
@@ -991,7 +1010,9 @@ See [`acs wait`](running-a-project.md#acs-wait) for the full list of
 waking and quiet kinds.
 
 The start point is `SEQ`, or the caller's own stored cursor if
-`--after` is not given. `--timeout` gives up after `DURATION` with no
+`--after` is not given. With no stored cursor, it is the last event of the
+log: the wait does not print an event that came before it, and the same
+holds after `--reset-cursor` with no value. `--timeout` gives up after `DURATION` with no
 match, and exits 3. `--poll DURATION` (30 seconds minimum) also runs
 an `acs poll` pass at that interval while it waits, so a trigger's own
 move can end the wait too. When such a wait ends, it prints the
@@ -1259,7 +1280,10 @@ past it:
 $ acs check --event 42
 BOARD.log line 42:
 #42 2026-09-20 22:02Z human moved **DEMO-7** new → done
-{"specversion":"1.0", ...}
+{
+  "specversion": "1.0",
+  ...
+}
 ```
 
 ## `acs profile`
@@ -1403,8 +1427,9 @@ Prints the version of the running `acs` binary on its first line, so a
 script can still capture it alone, then its build kind on a second line
 — `dev` or `release` — and nothing else. `make install` sets the version
 from `git describe --tags --always --dirty` and the build kind to
-`release`; `make build`, and a binary built any other way (`go build`,
-`go run`), print `dev` for both. See
+`release`; `make build` sets the version the same way and the build kind
+to `dev`, and a binary built with no flags (`go build`, `go run`) prints
+`dev` for both. See
 [Adoption](running-a-project.md#adoption) and
 [Fixtures and a development build](running-a-project.md#fixtures-and-a-development-build).
 

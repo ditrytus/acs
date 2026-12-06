@@ -171,13 +171,14 @@ When('the section of the start command is read', async ({ world }) => {
 
 Then('it says that the push flag alone decides whether the checkpoint is pushed', async ({ world }) => {
   const text = world.manualSection!.replace(/\s+/g, ' ');
-  expect(text).toContain('only `--push` decides');
+  expect(text).toContain('Only `--push` decides');
   expect(text).not.toMatch(/checkpoint: (local|off)/);
 });
 
 Then('it says that a session whose process runs refuses a second start', async ({ world }) => {
   const text = world.manualSection!.replace(/\s+/g, ' ');
-  expect(text).toMatch(/process[^.]*runs[^.]*a second `acs start TYPE` refuses/);
+  expect(text).toContain('a second `acs start TYPE` refuses outright');
+  expect(text).toContain("The session's process decides whether it is live");
 });
 
 Then('it does not name the title of a workspace as what decides', async ({ world }) => {
