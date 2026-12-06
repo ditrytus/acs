@@ -316,7 +316,7 @@ Then('the command is refused', async ({ world }) => {
   expect(JSON.parse(world.noted.get('outcome')!).code).not.toBe(0);
 });
 
-const versionNotice = /Read the entries added to docs\/changelog\/ since /;
+const versionNotice = /Read the entries added to docs\/changelog\/( and docs\/CHANGELOG\.md)? since /;
 
 Given('the binary is newer than the one the session started with', async ({ world }) => {
   // The newer binary, run with ACS_AGENT and ACS_PROMPT_FILE, gives the notice

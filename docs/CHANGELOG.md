@@ -1,5 +1,7 @@
 # Changelog
 
+This file ends on 2026-12-01. The entries go on in [`changelog/`](changelog/README.md), one file for each task.
+
 The entries below are the history up to the introduction of
 [`changelog/`](changelog/README.md). Do not add an entry here: a new entry is
 a file in `docs/changelog/`.
