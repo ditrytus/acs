@@ -199,6 +199,16 @@ func TestPushFilesAreIgnoredByGit(t *testing.T) {
 	}
 }
 
+func TestPushEnvDropsTheAgentSession(t *testing.T) {
+	t.Parallel()
+	got := pushEnv([]string{"PATH=/bin", "ACS_AGENT=developer", "ACS_TASK=T-1", "ACS_PROMPT_FILE=f", "ACS_PROMPT_HASH=h", "ACS_BACKEND=none", "HOME=/h"})
+	want := []string{"PATH=/bin", "ACS_BACKEND=none", "HOME=/h"}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("pushEnv = %v, want %v", got, want)
+	}
+}
+
+// This test replaces PushStarter, a package variable, so it is not parallel.
 func TestStartPushWritesTheRecordAndStartsTheProcess(t *testing.T) {
 	p, _ := gitProject(t)
 	ctx := context.Background()

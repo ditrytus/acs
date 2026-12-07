@@ -945,9 +945,8 @@ push has ended, prints the result, and records it in `BOARD.push`. When
 the push fails, the command exits 1 and says that the checkpoint is local.
 
 `--push-only` makes no checkpoint: it pushes the ref that exists. It cannot be
-used with `--push=false`. A command
-that changes a task starts the push of its checkpoint in this way, as a process
-of its own, and does not wait for it. See
+used with `--push=false`. A command that changes a task starts the push of its
+checkpoint in this way, as a process of its own, and does not wait for it. See
 [Durability](durability.md#checkpoints).
 
 ```

@@ -222,11 +222,27 @@ func (p *Project) RemoteBehind(ctx context.Context) (bool, error) {
 	return remote != local && p.isAncestor(ctx, remote, local), nil
 }
 
+// pushEnv returns environ without the variables that name the agent session
+// that ran the command: ACS_AGENT, ACS_TASK, ACS_PROMPT_FILE and
+// ACS_PROMPT_HASH.
+func pushEnv(environ []string) []string {
+	var env []string
+	for _, kv := range environ {
+		switch name, _, _ := strings.Cut(kv, "="); name {
+		case "ACS_AGENT", "ACS_TASK", "ACS_PROMPT_FILE", "ACS_PROMPT_HASH":
+		default:
+			env = append(env, kv)
+		}
+	}
+	return env
+}
+
 // PushStarter starts the process of a push of the checkpoint of p, and
 // returns without waiting for it. The default runs `acs checkpoint
-// --push-only` as an acs binary of its own, with no session of an agent in its
-// environment, so that the process takes none of the notices that a session
-// is due. A test replaces it.
+// --push-only` as an acs binary of its own. It removes the variables of
+// [pushEnv] from the environment of the process, so that the process does not
+// take the stale-prompt and version notices of the agent that ran the
+// command. A test replaces it.
 var PushStarter = func(p *Project) error {
 	exe, err := os.Executable()
 	if err != nil {
@@ -234,13 +250,7 @@ var PushStarter = func(p *Project) error {
 	}
 	cmd := exec.Command(exe, "-C", p.Root, "checkpoint", "--push-only")
 	cmd.Dir = p.Root
-	for _, kv := range os.Environ() {
-		switch name, _, _ := strings.Cut(kv, "="); name {
-		case "ACS_AGENT", "ACS_TASK", "ACS_PROMPT_FILE", "ACS_PROMPT_HASH":
-		default:
-			cmd.Env = append(cmd.Env, kv)
-		}
-	}
+	cmd.Env = pushEnv(os.Environ())
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := cmd.Start(); err != nil {
 		return err

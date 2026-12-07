@@ -3,10 +3,8 @@ import { join } from 'node:path';
 import { expect } from '@playwright/test';
 import { Given, When, Then } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
-import { gitText } from '../support/clone.ts';
+import { gitText as git } from '../support/clone.ts';
 import { exists } from '../support/paths.ts';
-
-const git = gitText;
 
 // makeOrigin makes a remote with a main branch, and returns its path.
 async function makeOrigin(world: World): Promise<string> {
