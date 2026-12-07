@@ -33,7 +33,7 @@ refuses to write to a project whose `acs.yaml` has no `fixture: true`: do
 not use it for a real project. Make sure `$GOBIN` (or `$GOPATH/bin`, if
 `$GOBIN` is not set) is on your `PATH`, so a plain `acs` finds the binary.
 
-`make check`, `make test`, `make test-unit`,
+`make check`, `make test`, `make test-unit`, `make test-race`,
 `make test-e2e` and `make test-claude-code` run one at a time on a
 machine, over every clone and worktree. A run that has to wait says how
 many are ahead of it: let it wait, and do not start a second one.

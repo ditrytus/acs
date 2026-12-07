@@ -7,6 +7,8 @@ import { Given, When, Then } from '../support/fixtures.ts';
 import { cloneRepository, gitIn, shellOutsideGit } from '../support/clone.ts';
 import { e2eDir, recordedToolsDir, repoRoot } from '../support/paths.ts';
 import { outcomeOf } from '../support/project.ts';
+import { readAgentGuide, readCIPage, requiredJobs } from '../support/ci.ts';
+import { flat } from './prompt.ts';
 
 const execFileAsync = promisify(execFile);
 
@@ -125,7 +127,7 @@ Then('none of them raises its own time limit', async ({ world }) => {
 });
 
 Given('the rules of the repository for agents', async ({ world }) => {
-  world.noted.set('rules', await readFile(join(repoRoot, 'AGENTS.md'), 'utf8'));
+  world.noted.set('rules', flat(await readAgentGuide()));
 });
 
 Then("they say that the race detector runs in CI and not on the developer's machine", async ({ world }) => {
@@ -140,13 +142,14 @@ Then('they allow a race run of one failing package or test', async ({ world }) =
 });
 
 Given('the page on CI of the manual', async ({ world }) => {
-  world.noted.set('ci page', await readFile(join(repoRoot, 'docs', 'ci.md'), 'utf8'));
+  world.noted.set('ci page', await readCIPage());
 });
 
 Then('it lists the jobs fast, e2e and race as required for a merge', async ({ world }) => {
   const page = world.noted.get('ci page') ?? '';
-  for (const job of ['fast', 'e2e', 'race']) {
+  expect(requiredJobs).toEqual(['fast', 'e2e', 'race']);
+  for (const job of requiredJobs) {
     expect(page, job).toMatch(new RegExp(`^\\| \`${job}\` \\|.*\\| yes \\|$`, 'm'));
   }
-  expect(page).toContain('A red `race` blocks a merge');
+  expect(flat(page)).toContain('A red `race` blocks a merge');
 });
