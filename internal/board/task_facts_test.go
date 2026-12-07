@@ -33,6 +33,11 @@ func askFromEvents(events []eventlog.Event) (int, string, string, string) {
 	return 0, "", "", ""
 }
 
+func kindOfAsk(t *Task) string {
+	_, _, _, kind := t.LastAsk()
+	return kind
+}
+
 func sameValue(t *testing.T, where string, got, want any) {
 	t.Helper()
 	if path, a, b, same := diffValue(reflect.ValueOf(got), reflect.ValueOf(want), "", func(string) bool { return false }); !same {
@@ -49,21 +54,14 @@ func checkReaders(t *testing.T, p *Project, where string, s *State, raw map[stri
 		task, events := s.Tasks[id], raw[id]
 		at := where + " " + id
 
-		views, err := sessionViews(task)
-		if err != nil {
-			t.Fatalf("%s: the sessions: %v", at, err)
-		}
-		sameValue(t, at+": the sessions", views, sessionViewsOf(events))
+		sameValue(t, at+": the sessions", sessionViews(task), sessionViewsOf(events))
 
-		seq, actor, question, err := lastAsk(task)
-		if err != nil {
-			t.Fatalf("%s: the last ask: %v", at, err)
-		}
+		seq, actor, question := lastAsk(task)
 		wseq, wactor, wquestion, wkind := askFromEvents(events)
 		if seq != wseq || actor != wactor || question != wquestion {
 			t.Fatalf("%s: the last ask is %d %q %q, want %d %q %q", at, seq, actor, question, wseq, wactor, wquestion)
 		}
-		if got := task.lastAskKind(); got != wkind {
+		if got := kindOfAsk(task); got != wkind {
 			t.Fatalf("%s: the kind of the last ask is %q, want %q", at, got, wkind)
 		}
 
@@ -75,10 +73,7 @@ func checkReaders(t *testing.T, p *Project, where string, s *State, raw map[stri
 			t.Fatalf("%s: the last note is %q, want %q", at, note, want)
 		}
 
-		sv, _, ok, err := p.staleOf(task, far)
-		if err != nil {
-			t.Fatalf("%s: the stale mark: %v", at, err)
-		}
+		sv, _, ok := p.staleOf(task, far)
 		if ok && len(events) == 0 {
 			t.Fatalf("%s: a task with no event is stale", at)
 		}

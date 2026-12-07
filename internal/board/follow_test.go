@@ -72,7 +72,7 @@ func TestEveryFieldOfTheStateIsKnownToTheCopy(t *testing.T) {
 	want := map[reflect.Type]int{
 		reflect.TypeOf(State{}):    5,
 		reflect.TypeOf(hookFold{}): 3,
-		reflect.TypeOf(Task{}):     38,
+		reflect.TypeOf(Task{}):     39,
 	}
 	for typ, n := range want {
 		if typ.NumField() != n {

@@ -125,7 +125,7 @@ func TestADecodedStateWithNoLogToReadFromAsksInVain(t *testing.T) {
 // gate, the fold and the follower.
 func TestNoCodeOutsideTheGateReadsTheRawEventFields(t *testing.T) {
 	t.Parallel()
-	allowed := map[string]bool{"gate.go": true, "state.go": true, "follow.go": true, "saved.go": true}
+	allowed := map[string]bool{"gate.go": true, "state.go": true, "follow.go": true, "saved.go": true, "task_facts.go": true}
 	files, err := filepath.Glob("*.go")
 	if err != nil {
 		t.Fatal(err)
@@ -174,7 +174,7 @@ func TestTheEventTypesOfTheGateAreTheOnesTheFoldKeeps(t *testing.T) {
 				ast.Inspect(stmt, func(n ast.Node) bool {
 					switch n := n.(type) {
 					case *ast.SelectorExpr:
-						keeps = keeps || n.Sel.Name == "events"
+						keeps = keeps || n.Sel.Name == "events" || n.Sel.Name == "record"
 					case *ast.KeyValueExpr:
 						if id, ok := n.Key.(*ast.Ident); ok && id.Name == "events" {
 							keeps = true

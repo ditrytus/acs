@@ -549,31 +549,17 @@ func taskColumn(status, returnTo string) string {
 // openQuestion returns the question of the [board.TaskAsked] event that
 // last moved t into a decision interrupt. It returns "" if t does not wait
 // there now, or if the question has its answer and the return of t is
-// deferred ([board.Task.Deferred]). It reads t's own folded events directly,
-// since a task's question is not otherwise part of [board.TaskView].
-func openQuestion(t *board.Task) (string, error) {
+// deferred ([board.Task.Deferred]). It reads the question that the fold kept
+// of t, since a task's question is not otherwise part of [board.TaskView].
+func openQuestion(t *board.Task) string {
 	if t.ReturnTo == "" || t.Deferred != nil {
-		return "", nil
+		return ""
 	}
-	events, err := t.Events()
-	if err != nil {
-		return "", err
+	_, _, question, kind := t.LastAsk()
+	if kind != profile.InterruptDecision {
+		return ""
 	}
-	for i := len(events) - 1; i >= 0; i-- {
-		e := events[i]
-		if e.ShortType() != board.TypeTaskAsked {
-			continue
-		}
-		var d board.TaskAsked
-		if err := e.DecodeData(&d); err != nil {
-			return "", nil
-		}
-		if d.Kind != profile.InterruptDecision {
-			return "", nil
-		}
-		return d.Question, nil
-	}
-	return "", nil
+	return question
 }
 
 // An eventView is one event of `GET /api/events` and one frame of `GET

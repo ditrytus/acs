@@ -283,8 +283,8 @@ func (p *Project) TaskView(s *State, t *Task, a *Actor) (TaskView, error) {
 }
 
 // TaskViewWithoutHistory is [Project.TaskView] without History. It leaves
-// out the history of t. The error is the error of [Task.Events]. A caller that
-// does not show the history uses it.
+// out the history of t, so it asks for no raw event. A caller that does not
+// show the history uses it.
 func (p *Project) TaskViewWithoutHistory(s *State, t *Task, a *Actor) (TaskView, error) {
 	st := p.Status(t)
 	sessions, err := p.SessionViews(t)
@@ -322,10 +322,7 @@ func (p *Project) TaskViewWithoutHistory(s *State, t *Task, a *Actor) (TaskView,
 	if base, ok := s.Tasks[t.StackedOn]; ok {
 		v.StackedOnBranch, v.StackedOnStatus = base.Branch, base.Status
 	}
-	sv, stale, err := p.staleView(t, p.Log.Now())
-	if err != nil {
-		return TaskView{}, err
-	}
+	sv, stale := p.staleView(t, p.Log.Now())
 	if stale {
 		v.Stale = &TaskStale{Since: sv.Since, Session: sv.Session}
 	}
@@ -728,50 +725,20 @@ type spawnRecord struct {
 // one has closed since: an ack of a session that has already ended still
 // belongs to the record of the session it acked.
 func spawnRecords(events []eventlog.Event) []*spawnRecord {
-	var out []*spawnRecord
+	var f eventFacts
 	for _, e := range events {
-		switch e.ShortType() {
-		case TypeSessionSpawned:
-			var d SessionSpawned
-			_ = e.DecodeData(&d)
-			out = append(out, &spawnRecord{
-				Session:   Session{Agent: d.Agent, Name: d.Name, Backend: d.Backend, Ref: d.Ref, PromptHash: d.PromptHash, ResumedFrom: resumedFrom(d)},
-				seq:       e.Seq(),
-				spawnedAt: e.Time,
-			})
-		case TypeSessionPromptAcked:
-			var d SessionPromptAcked
-			_ = e.DecodeData(&d)
-			for i := len(out) - 1; i >= 0; i-- {
-				if out[i].Agent == d.Agent {
-					out[i].AckedHash, out[i].AckedAt = d.NewHash, e.Time
-					break
-				}
-			}
-		case TypeSessionClosed:
-			var d SessionClosed
-			_ = e.DecodeData(&d)
-			for _, sp := range out {
-				if !sp.Closed && sp.Backend == d.Backend && sp.Ref == d.Ref {
-					sp.Closed, sp.Result, sp.closedAt = true, d.Result, e.Time
-					break
-				}
-			}
-		}
+		f.applySpawn(e)
 	}
-	return out
+	return f.spawnRecords()
 }
 
 // sessionViews returns one [SessionView] per session on t, folding
 // [hookSessions] (the session.* hook events) and [spawnRecords] (acs spawn's
 // own session.spawned/session.closed events) into a single list: no second
-// list of sessions. It is [sessionViewsOf] of t's own events.
-func sessionViews(t *Task) ([]SessionView, error) {
-	events, err := t.Events()
-	if err != nil {
-		return nil, err
-	}
-	return sessionViewsOf(events), nil
+// list of sessions. It reads the facts that the fold kept of t, and the raw
+// events of t not at all.
+func sessionViews(t *Task) []SessionView {
+	return sessionViewsFrom(t.hooks.sessions(), t.facts.spawnRecords())
 }
 
 // ProjectSessionViews returns the latest [SessionView] for each
@@ -910,12 +877,18 @@ func applySpawn(v *SessionView, sp *spawnRecord, agent string) {
 // or a hook session with no spawn) becomes its own entry. It is
 // pure derivation from events that already exist: no new state.
 func sessionViewsOf(events []eventlog.Event) []SessionView {
+	return sessionViewsFrom(hookSessions(events), spawnRecords(events))
+}
+
+// sessionViewsFrom is [sessionViewsOf] over the hook sessions and the spawn
+// records that the events gave, which the fold of a task keeps.
+func sessionViewsFrom(hooks []*hookSession, spawns []*spawnRecord) []SessionView {
 	hooksByAgent := map[string][]*hookSession{}
-	for _, hs := range hookSessions(events) {
+	for _, hs := range hooks {
 		hooksByAgent[hs.agent] = append(hooksByAgent[hs.agent], hs)
 	}
 	spawnsByAgent := map[string][]*spawnRecord{}
-	for _, sp := range spawnRecords(events) {
+	for _, sp := range spawns {
 		spawnsByAgent[sp.Agent] = append(spawnsByAgent[sp.Agent], sp)
 	}
 	agents := make([]string, 0, len(hooksByAgent))

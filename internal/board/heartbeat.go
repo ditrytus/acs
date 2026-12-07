@@ -225,12 +225,10 @@ func subagentView(rec SessionRecord, state string) *SubagentView {
 // ([Project.applyHeartbeats]) and its prompt marked
 // ([Project.fillPromptStates]).
 //
-// The error is the error of [Task.Events].
+// It reads the facts that the fold kept, not the raw events; the error is
+// always nil.
 func (p *Project) SessionViews(t *Task) ([]SessionView, error) {
-	views, err := sessionViews(t)
-	if err != nil {
-		return nil, err
-	}
+	views := sessionViews(t)
 	p.applyHeartbeats(views)
 	p.fillPromptStates(views, t)
 	return views, nil

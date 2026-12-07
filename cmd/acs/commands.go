@@ -420,6 +420,7 @@ func runList(dir string, args []string) error {
 	if err != nil {
 		return err
 	}
+	defer p.TraceEventAsks()
 	s, err := p.State()
 	if err != nil {
 		return err

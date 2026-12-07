@@ -60,11 +60,7 @@ func (p *Project) processExists(pid int) bool {
 func (p *Project) LiveSessionProcesses(s *State) ([]SessionProcess, error) {
 	var views []SessionView
 	for _, id := range s.Order {
-		own, err := sessionViews(s.Tasks[id])
-		if err != nil {
-			return nil, err
-		}
-		views = append(views, own...)
+		views = append(views, sessionViews(s.Tasks[id])...)
 	}
 	project, err := p.shownProjectSessions(s)
 	if err != nil {

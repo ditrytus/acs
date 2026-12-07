@@ -151,10 +151,7 @@ func (s *Server) newTaskListItem(p *board.Project, st *board.State, t *board.Tas
 	if err != nil {
 		return taskListItem{}, false, err
 	}
-	openQ, err := openQuestion(t)
-	if err != nil {
-		return taskListItem{}, false, err
-	}
+	openQ := openQuestion(t)
 	return taskListItem{
 		TaskView:         v,
 		ReturnTo:         t.ReturnTo,

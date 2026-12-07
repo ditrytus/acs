@@ -167,6 +167,7 @@ func (t *Task) clone() *Task {
 	c.Sessions = slices.Clone(t.Sessions)
 	c.events = t.events[:len(t.events):len(t.events)]
 	c.hooks = t.hooks.clone()
+	c.facts = t.facts.clone()
 	if t.Assumptions != nil {
 		c.Assumptions = make([]*Assumption, len(t.Assumptions))
 		for i, a := range t.Assumptions {

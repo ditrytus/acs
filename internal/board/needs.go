@@ -47,11 +47,7 @@ func (p *Project) needsYou(s *State) (string, error) {
 		return "", err
 	}
 	b.WriteString(unwatched)
-	prompts, err := p.stalePromptLines(s)
-	if err != nil {
-		return "", err
-	}
-	b.WriteString(prompts)
+	b.WriteString(p.stalePromptLines(s))
 
 	needs, asked := p.needsAndAsked(s)
 
@@ -67,9 +63,7 @@ func (p *Project) needsYou(s *State) (string, error) {
 	if len(asked) > 0 {
 		b.WriteString("### Questions\n\n")
 		for _, t := range asked {
-			if err := writeQuestion(&b, t); err != nil {
-				return "", err
-			}
+			writeQuestion(&b, t)
 		}
 		b.WriteString("\n")
 	}
@@ -259,46 +253,37 @@ func (p *Project) writeNeedsBlock(b *strings.Builder, s *State, t *Task) error {
 // writeQuestion writes one line of the "Questions" list for task t, which
 // is in a decision interrupt: its question, who asked it, and the command
 // that answers it.
-func writeQuestion(b *strings.Builder, t *Task) error {
-	_, actor, question, err := lastAsk(t)
-	if err != nil {
-		return err
-	}
+func writeQuestion(b *strings.Builder, t *Task) {
+	_, actor, question := lastAsk(t)
 	fmt.Fprintf(b, "- **%s** %s — asked by %s — `acs answer %s \"...\"`\n", t.ID, cell(question), actor, t.ID)
-	return nil
 }
 
 // AskSequence returns the sequence number of the [TaskAsked] event that moved
 // t to the interrupt it waits in, or 0 if t waits in none.
 //
-// The error is the error of [Task.Events].
+// It reads the facts that the fold kept, not the raw events; the error is
+// always nil.
 func (t *Task) AskSequence() (int, error) {
 	if t.ReturnTo == "" {
 		return 0, nil
 	}
-	sequence, _, _, err := lastAsk(t)
-	return sequence, err
+	sequence, _, _ := lastAsk(t)
+	return sequence, nil
 }
 
 // lastAsk returns the sequence number, the actor and the question of the
 // last [TaskAsked] event of t.
-func lastAsk(t *Task) (sequence int, actor, question string, err error) {
-	events, err := t.Events()
-	if err != nil {
-		return 0, "", "", err
-	}
-	for i := len(events) - 1; i >= 0; i-- {
-		e := events[i]
-		if e.ShortType() != TypeTaskAsked {
-			continue
-		}
-		var d TaskAsked
-		if err := e.DecodeData(&d); err != nil {
-			continue
-		}
-		return e.Seq(), e.Actor, d.Question, nil
-	}
-	return 0, "", "", nil
+func lastAsk(t *Task) (sequence int, actor, question string) {
+	sequence, actor, question, _ = t.LastAsk()
+	return sequence, actor, question
+}
+
+// LastAsk returns the sequence number, the actor, the question and the kind
+// of the last [TaskAsked] event of t that decodes, and zero values if t has
+// none. It reads the fold's own facts, not the raw events.
+func (t *Task) LastAsk() (sequence int, actor, question, kind string) {
+	a := t.facts.ask
+	return a.seq, a.actor, a.question, a.kind
 }
 
 // IsBackward reports whether to comes at or before from in the declared
@@ -344,16 +329,7 @@ func firstParagraph(s string, n int) (text string, cut bool) {
 // that carries one, skipping a priority: note: the prefix that stands in
 // for a priority field until acs has one.
 func lastVisibleNote(t *Task) (string, error) {
-	events, err := t.Events()
-	if err != nil {
-		return "", err
-	}
-	for i := len(events) - 1; i >= 0; i-- {
-		if text, ok := noteText(events[i]); ok {
-			return text, nil
-		}
-	}
-	return "", nil
+	return t.facts.note, nil
 }
 
 // noteText returns the note-like text of event e, and whether it has one: a

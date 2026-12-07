@@ -114,7 +114,7 @@ func TestTaskViewLeavesLinksEmptyWithNone(t *testing.T) {
 func TestSessionViewsHookOnlyHasNoSpawnFields(t *testing.T) {
 	t.Parallel()
 	tt := mustHookOnly(t)
-	views := unwrap(sessionViews(tt))
+	views := sessionViews(tt)
 	if len(views) != 1 {
 		t.Fatalf("len(views) = %d, want 1", len(views))
 	}
@@ -142,7 +142,7 @@ func TestSessionViewsSpawnOnlyIsSpawned(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	views := unwrap(sessionViews(tt))
+	views := sessionViews(tt)
 	if len(views) != 1 {
 		t.Fatalf("len(views) = %d, want 1", len(views))
 	}
@@ -181,7 +181,7 @@ func TestSessionViewsMergeSpawnAndHookByAgent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	views := unwrap(sessionViews(tt))
+	views := sessionViews(tt)
 	if len(views) != 1 {
 		t.Fatalf("len(views) = %d, want 1 merged entry, got %+v", len(views), views)
 	}
@@ -220,7 +220,7 @@ func TestSessionViewsCloseOverridesHookState(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	views := unwrap(sessionViews(tt))
+	views := sessionViews(tt)
 	if len(views) != 1 {
 		t.Fatalf("len(views) = %d, want 1", len(views))
 	}
@@ -256,7 +256,7 @@ func TestSessionViewsPairSequentialSessionsByOrder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	views := unwrap(sessionViews(tt))
+	views := sessionViews(tt)
 	if len(views) != 2 {
 		t.Fatalf("len(views) = %d, want 2, got %+v", len(views), views)
 	}
@@ -290,7 +290,7 @@ func TestSessionViewsSpawnWithNoLaterHookStandsAlone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	views := unwrap(sessionViews(tt))
+	views := sessionViews(tt)
 	if len(views) != 2 {
 		t.Fatalf("len(views) = %d, want 2, got %+v", len(views), views)
 	}

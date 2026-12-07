@@ -511,10 +511,7 @@ var ErrNotThisSession = errors.New("this reference no longer names the session's
 // window to the front is a convenience for the human at the keyboard, not
 // a fact about the task.
 func (p *Project) Focus(ctx context.Context, t *Task, agent string) error {
-	sess, ok, err := liveSessionView(t, agent)
-	if err != nil {
-		return err
-	}
+	sess, ok := liveSessionView(t, agent)
 	if !ok {
 		return ErrNoLiveSession
 	}
@@ -571,17 +568,13 @@ func (p *Project) CanFocus(backend string) bool {
 
 // liveSessionView returns t's own live session of agent type agent — one
 // whose [SessionView.State] is not "ended" or "closed" — for [Project.Focus].
-func liveSessionView(t *Task, agent string) (SessionView, bool, error) {
-	views, err := sessionViews(t)
-	if err != nil {
-		return SessionView{}, false, err
-	}
-	for _, sess := range views {
+func liveSessionView(t *Task, agent string) (SessionView, bool) {
+	for _, sess := range sessionViews(t) {
 		if sess.Agent == agent && SessionIsLive(sess.State) {
-			return sess, true, nil
+			return sess, true
 		}
 	}
-	return SessionView{}, false, nil
+	return SessionView{}, false
 }
 
 // liveProjectSessionView returns s's own live project session of agent type

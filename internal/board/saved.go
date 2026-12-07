@@ -156,6 +156,38 @@ type savedTask struct {
 	Sessions                    []savedSession
 	Assumptions                 []Assumption
 	Hooks                       savedHooks
+	Facts                       savedFacts
+}
+
+// savedFacts mirrors [eventFacts].
+type savedFacts struct {
+	Spawns []savedSpawn
+
+	HasLast  bool
+	LastSeq  int
+	LastTime time.Time
+
+	HasAsk bool
+	Ask    savedAsk
+
+	HasNote bool
+	Note    string
+}
+
+// savedSpawn mirrors [spawnFact].
+type savedSpawn struct {
+	Agent, Name, Backend, Ref, PromptHash, ResumedFrom string
+	AckedHash                                          string
+	AckedAt                                            time.Time
+	Closed                                             bool
+	Result                                             string
+	Seq                                                int
+	SpawnedAt, ClosedAt                                time.Time
+}
+
+type savedAsk struct {
+	Seq                   int
+	Actor, Question, Kind string
 }
 
 type savedApproval struct {
@@ -233,6 +265,7 @@ func mirrorTask(t *Task) savedTask {
 		Workdir: t.Workdir, Branch: t.Branch, BranchFrom: t.BranchFrom,
 		Links: t.Links, Labels: t.Labels,
 		Hooks: mirrorHooks(&t.hooks),
+		Facts: mirrorFacts(&t.facts),
 	}
 	if t.Priority != nil {
 		m.HasPriority, m.Priority = true, *t.Priority
@@ -253,6 +286,38 @@ func mirrorTask(t *Task) savedTask {
 		m.Assumptions = append(m.Assumptions, *a)
 	}
 	return m
+}
+
+func mirrorFacts(f *eventFacts) savedFacts {
+	m := savedFacts{
+		HasLast: f.hasLast, LastSeq: f.lastSeq, LastTime: f.lastTime,
+		HasAsk: f.hasAsk, Ask: savedAsk{Seq: f.ask.seq, Actor: f.ask.actor, Question: f.ask.question, Kind: f.ask.kind},
+		HasNote: f.hasNote, Note: f.note,
+	}
+	for _, sp := range f.spawns {
+		m.Spawns = append(m.Spawns, savedSpawn{
+			Agent: sp.agent, Name: sp.name, Backend: sp.backend, Ref: sp.ref, PromptHash: sp.promptHash, ResumedFrom: sp.resumedFrom,
+			AckedHash: sp.ackedHash, AckedAt: sp.ackedAt, Closed: sp.closed, Result: sp.result,
+			Seq: sp.seq, SpawnedAt: sp.spawnedAt, ClosedAt: sp.closedAt,
+		})
+	}
+	return m
+}
+
+func (m savedFacts) facts() eventFacts {
+	f := eventFacts{
+		hasLast: m.HasLast, lastSeq: m.LastSeq, lastTime: m.LastTime,
+		hasAsk: m.HasAsk, ask: askFact{seq: m.Ask.Seq, actor: m.Ask.Actor, question: m.Ask.Question, kind: m.Ask.Kind},
+		hasNote: m.HasNote, note: m.Note,
+	}
+	for _, ms := range m.Spawns {
+		f.spawns = append(f.spawns, spawnFact{
+			agent: ms.Agent, name: ms.Name, backend: ms.Backend, ref: ms.Ref, promptHash: ms.PromptHash, resumedFrom: ms.ResumedFrom,
+			ackedHash: ms.AckedHash, ackedAt: ms.AckedAt, closed: ms.Closed, result: ms.Result,
+			seq: ms.Seq, spawnedAt: ms.SpawnedAt, closedAt: ms.ClosedAt,
+		})
+	}
+	return f
 }
 
 func mirrorHooks(f *hookFold) savedHooks {
@@ -311,6 +376,7 @@ func (m savedTask) task() *Task {
 		Links: nonNil(m.Links), Labels: nonNil(m.Labels),
 		Approvals: make(map[string]*taskApproval, len(m.Approvals)),
 		hooks:     m.Hooks.fold(),
+		facts:     m.Facts.facts(),
 	}
 	if m.HasPriority {
 		p := m.Priority
