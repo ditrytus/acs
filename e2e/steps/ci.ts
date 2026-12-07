@@ -210,6 +210,7 @@ Then('no page says that a session that recorded no process counts as alive', asy
     }
   }
   expect(found).toEqual([]);
+});
 
 Given('the commands of the binary with their flags', async ({ world }) => {
   world.binaryCommands = await readBinaryCommands();
