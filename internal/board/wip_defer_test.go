@@ -238,13 +238,13 @@ func TestAnAnsweredQuestionWhoseReturnIsDeferredDoesNotNeedYou(t *testing.T) {
 	check := func(when string, want int) {
 		t.Helper()
 		s := mustState(t, p)
-		if got := len(unwrap(p.NeedsYouView(s)).Questions); got != want {
+		if got := len(p.NeedsYouView(s).Questions); got != want {
 			t.Errorf("%s: questions of NeedsYouView = %d, want %d", when, got, want)
 		}
 		if got := unwrap(p.WorkflowCounts(s))[s.Tasks[a.ID].Workflow].NeedsYou; got != want {
 			t.Errorf("%s: NeedsYou count = %d, want %d", when, got, want)
 		}
-		if got := strings.Count(unwrap(p.needsYou(s)), "acs answer "+a.ID); got != want {
+		if got := strings.Count(p.needsYou(s), "acs answer "+a.ID); got != want {
 			t.Errorf("%s: answer commands in the Needs you text = %d, want %d", when, got, want)
 		}
 	}

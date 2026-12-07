@@ -125,6 +125,16 @@ type savedState struct {
 	Tasks   []savedTask
 	Hooks   savedHooks
 	LastSeq int
+
+	Adopted   string
+	AdoptedAt time.Time
+	Unwatched []savedUnwatched
+}
+
+// savedUnwatched is one entry of [State]'s unwatched map.
+type savedUnwatched struct {
+	Actor string
+	Since time.Time
 }
 
 // savedTask mirrors [Task] but for its raw events. Workflow is the name that
@@ -238,7 +248,11 @@ func mirrorState(s *State) (savedState, error) {
 	if len(s.Order) != len(s.Tasks) {
 		return savedState{}, fmt.Errorf("the state has %d tasks and an order of %d", len(s.Tasks), len(s.Order))
 	}
-	out := savedState{Tasks: make([]savedTask, 0, len(s.Order)), Hooks: mirrorHooks(&s.projectHooks), LastSeq: s.LastSeq()}
+	out := savedState{Tasks: make([]savedTask, 0, len(s.Order)), Hooks: mirrorHooks(&s.projectHooks), LastSeq: s.LastSeq(),
+		Adopted: s.adopted, AdoptedAt: s.adoptedAt}
+	for _, actor := range slices.Sorted(maps.Keys(s.unwatched)) {
+		out.Unwatched = append(out.Unwatched, savedUnwatched{Actor: actor, Since: s.unwatched[actor]})
+	}
 	for _, id := range s.Order {
 		t := s.Tasks[id]
 		if t == nil {
@@ -347,7 +361,13 @@ func mirrorHooks(f *hookFold) savedHooks {
 
 // state returns the [State] that m mirrors, with no profile applied.
 func (m savedState) state() (*State, error) {
-	s := &State{Tasks: make(map[string]*Task, len(m.Tasks)), Order: make([]string, 0, len(m.Tasks)), projectHooks: m.Hooks.fold(), lastSeq: m.LastSeq}
+	s := &State{Tasks: make(map[string]*Task, len(m.Tasks)), Order: make([]string, 0, len(m.Tasks)), projectHooks: m.Hooks.fold(), lastSeq: m.LastSeq, adopted: m.Adopted, adoptedAt: m.AdoptedAt}
+	for _, u := range m.Unwatched {
+		if s.unwatched == nil {
+			s.unwatched = map[string]time.Time{}
+		}
+		s.unwatched[u.Actor] = u.Since
+	}
 	for _, mt := range m.Tasks {
 		if _, dup := s.Tasks[mt.ID]; dup {
 			return nil, fmt.Errorf("task %s is twice in the state", mt.ID)

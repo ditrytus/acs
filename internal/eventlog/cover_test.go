@@ -239,3 +239,39 @@ func TestReadCoveredRefusesALogThatDoesNotHoldTheCover(t *testing.T) {
 		}
 	}
 }
+
+func TestReadTailReturnsTheLastEventsBeforeTheCoverAndDecodesOnlyThem(t *testing.T) {
+	l := logOf(t, 40)
+	data, err := os.ReadFile(l.Path())
+	if err != nil {
+		t.Fatal(err)
+	}
+	all, err := l.ReadAll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cover := coverAfter(data, 30)
+	before := l.EventsRead()
+	got, err := l.ReadTail(cover, 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got, all[25:30]) {
+		t.Errorf("events = %v, want events 26 to 30", got)
+	}
+	if n := l.EventsRead() - before; n != 5 {
+		t.Errorf("decoded %d events, want 5", n)
+	}
+	got, err = l.ReadTail(cover, 100)
+	if err != nil || !reflect.DeepEqual(got, all[:30]) {
+		t.Errorf("more than the cover holds = %d events, %v; want the first 30", len(got), err)
+	}
+	if got, err := l.ReadTail(Cover{}, 5); err != nil || got != nil {
+		t.Errorf("zero cover = %v, %v; want nothing and no error", got, err)
+	}
+	bad := cover
+	bad.LastSum[0]++
+	if got, err := l.ReadTail(bad, 5); !errors.Is(err, ErrCoverLost) || got != nil {
+		t.Errorf("a changed hash: events=%v err=%v, want no events and ErrCoverLost", got, err)
+	}
+}

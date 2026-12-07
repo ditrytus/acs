@@ -169,6 +169,49 @@ func (t *Task) Events() ([]eventlog.Event, error) {
 	return slices.Concat(before, t.events), nil
 }
 
+// RecentEvents returns the last n raw events of the state, in log order, fewer
+// when the state has fewer. It is not an ask of [State.Events]: a state decoded
+// with no raw events reads only the end of the log that the state covers, and
+// decodes no other event. The error wraps [eventlog.ErrCoverLost] when the log
+// was cut. The caller must not change the result.
+func (s *State) RecentEvents(n int) ([]eventlog.Event, error) {
+	if n <= 0 {
+		return nil, nil
+	}
+	own := s.events
+	if len(own) > n {
+		own = own[len(own)-n:]
+	}
+	if s.src == nil || len(own) == n {
+		return own, nil
+	}
+	before, err := s.src.tail(n - len(own))
+	if err != nil {
+		return nil, err
+	}
+	return slices.Concat(before, own), nil
+}
+
+// tail returns the last n events of the covered part of the log. It uses the
+// events of the source when a reader loaded them, and reads no more than n
+// events from the log otherwise.
+func (g *eventSource) tail(n int) ([]eventlog.Event, error) {
+	g.mu.Lock()
+	log, loaded, all := g.log, g.loaded, g.all
+	g.mu.Unlock()
+	if loaded {
+		return all[max(0, len(all)-n):], nil
+	}
+	if log == nil {
+		return nil, ErrNoEventSource
+	}
+	events, err := log.ReadTail(g.cover, n)
+	if err != nil {
+		return nil, fmt.Errorf("read the recent events of the state: %w", err)
+	}
+	return events, nil
+}
+
 // attachEventSource makes s answer from a source that reads the first
 // cover.Count events of a log.
 func attachEventSource(s *State, cover eventlog.Cover) {

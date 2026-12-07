@@ -288,6 +288,10 @@ func filledState(t *testing.T) *State {
 	s := &State{Tasks: map[string]*Task{}, Order: []string{"A-2", "A-1"}}
 	f.fill(reflect.ValueOf(&s.projectHooks).Elem(), "projectHooks")
 	fixHooks(&s.projectHooks)
+	f.fill(reflect.ValueOf(&s.adopted).Elem(), "adopted")
+	f.fill(reflect.ValueOf(&s.adoptedAt).Elem(), "adoptedAt")
+	f.fill(reflect.ValueOf(&s.unwatched).Elem(), "unwatched")
+	s.unwatched["another"] = s.adoptedAt.Add(time.Hour)
 	for _, id := range s.Order {
 		task := &Task{}
 		f.fill(reflect.ValueOf(task).Elem(), id)

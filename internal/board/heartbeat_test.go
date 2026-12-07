@@ -206,7 +206,7 @@ func TestHeartbeatKeepsATaskFromGoingStale(t *testing.T) {
 	if got := unwrap(p.TaskView(s, s.Tasks[id], nil)).Stale; got != nil {
 		t.Errorf("task view carries Stale %+v for a task that runs tools", got)
 	}
-	if got := unwrap(p.NeedsYouView(s)).Silent; len(got) != 0 {
+	if got := p.NeedsYouView(s).Silent; len(got) != 0 {
 		t.Errorf("needs view lists %+v as silent", got)
 	}
 }
@@ -229,7 +229,7 @@ func TestStaleTaskIsInTheViewAndUnderSilent(t *testing.T) {
 	if v.Stale == nil || v.Stale.Session != "idle" || !v.Stale.Since.Equal(last) {
 		t.Errorf("task view Stale = %+v, want idle since %s", v.Stale, last)
 	}
-	silent := unwrap(p.NeedsYouView(s)).Silent
+	silent := p.NeedsYouView(s).Silent
 	if len(silent) != 1 || silent[0].ID != id || silent[0].Agent != "developer" || silent[0].State != "idle" {
 		t.Errorf("Silent = %+v, want the task, developer, idle", silent)
 	}

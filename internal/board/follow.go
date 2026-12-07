@@ -133,6 +133,9 @@ func (p *Project) advance(s *State, added []eventlog.Event) (*State, error) {
 		src:          s.src,
 		lastSeq:      s.lastSeq,
 		projectHooks: s.projectHooks.clone(),
+		adopted:      s.adopted,
+		adoptedAt:    s.adoptedAt,
+		unwatched:    maps.Clone(s.unwatched),
 	}
 	copied := map[string]bool{}
 	for _, e := range added {

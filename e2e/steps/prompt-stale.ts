@@ -1,9 +1,10 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect } from '@playwright/test';
 import { Given, When, Then } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
 import { launcherExports } from './otel.ts';
+import { liveSession, startTask } from './cmux.ts';
 
 interface ShownSession {
   agent: string;
@@ -108,4 +109,36 @@ Then('the answer says that nothing changed', async ({ world }) => {
   const outcome = JSON.parse(world.noted.get('outcome')!);
   expect(outcome.code, outcome.stderr).toBe(0);
   expect(outcome.stdout).toBe('your prompt has not changed.\n');
+});
+
+Given('a session whose prompt changed since it started', async ({ world }) => {
+  await startTask(world, 'Stale');
+  await liveSession(world, 'developer');
+  const dir = join(world.project.dir, 'notes', 'in-development');
+  await mkdir(dir, { recursive: true });
+  await writeFile(join(dir, 'developer.md'), 'Check the version after the install.\n');
+});
+
+When('the session writes the note {string} on its task', async ({ world }, text: string) => {
+  await rm(world.project.readerAsksFile, { force: true });
+  const exported = await launcherExports(world, 'developer');
+  const { stderr } = await world.project.acsWithEnv(Object.fromEntries(exported), 'note', world.current, text);
+  world.noted.set('session stderr', stderr);
+  world.noted.set('note text', text);
+});
+
+Then('the command tells the session that its prompt changed', async ({ world }) => {
+  expect(world.noted.get('session stderr')).toContain('your prompt changed since this session started');
+});
+
+Then('the board file lists the note among the recent events', async ({ world }) => {
+  const board = await readFile(join(world.project.dir, 'BOARD.md'), 'utf8');
+  const recent = board.slice(board.indexOf('## Recent events'));
+  expect(recent).toContain(world.noted.get('note text')!);
+});
+
+Then('the command read no raw event from the state', async ({ world }) => {
+  const lines = (await readFile(world.project.readerAsksFile, 'utf8')).trim().split('\n');
+  expect(lines.length, 'a render and the notices each traced their asks').toBeGreaterThanOrEqual(2);
+  expect(lines, 'the raw events that the render and the notices asked for').toEqual(lines.map(() => '0'));
 });

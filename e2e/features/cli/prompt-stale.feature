@@ -68,3 +68,11 @@ Feature: a session's prompt is stale only when its own prompt changed
     And the session is restored with only its prompt file known
     When the session asks what changed in its prompt
     Then the answer says that nothing changed
+
+  Scenario: the board file and the notices are the same with a saved state
+    Given a board with a saved state
+    And a session whose prompt changed since it started
+    When the session writes the note "one" on its task
+    Then the command tells the session that its prompt changed
+    And the board file lists the note among the recent events
+    And the command read no raw event from the state
