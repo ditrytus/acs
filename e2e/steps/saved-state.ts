@@ -5,6 +5,7 @@ import { expect } from '@playwright/test';
 import { Given, When, Then } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
 import { exists } from '../support/paths.ts';
+import { outcomeOf } from '../support/project.ts';
 import { checkOutcome } from './check.ts';
 
 const savedState = (world: World) => join(world.project.dir, 'BOARD.state');
@@ -23,6 +24,10 @@ Given('a board with a saved state', async ({ world }) => {
 // A gob string is its length and its bytes. A title of the same length
 // changes one field and keeps the file valid, when the checksum is made again.
 Given('one field of the task {string} is changed in the saved state', async ({ world }, title: string) => {
+  await changeField(world, title);
+});
+
+async function changeField(world: World, title: string): Promise<void> {
   const data = await readFile(savedState(world));
   const needle = Buffer.concat([Buffer.from([title.length]), Buffer.from(title)]);
   const at = data.indexOf(needle);
@@ -30,7 +35,7 @@ Given('one field of the task {string} is changed in the saved state', async ({ w
   const body = Buffer.from(data.subarray(0, data.length - 32));
   body[at + 2] = 'o'.charCodeAt(0);
   await writeFile(savedState(world), Buffer.concat([body, createHash('sha256').update(body).digest()]));
-});
+}
 
 Then('the output names {string} and the field', async ({ world }, title: string) => {
   const outcome = checkOutcome(world);
@@ -60,4 +65,24 @@ Then('the list and the task are what they were with the saved state', async ({ w
 When('the human lists the tasks and shows the task {string}', async ({ world }, title: string) => {
   world.noted.set('list', (await world.project.acs('list')).stdout);
   world.noted.set('show', (await world.project.acs('show', world.tasks.get(title)!)).stdout);
+});
+
+Given('a board whose saved state is switched off', async ({ world }) => {
+  world.project.savedState = true;
+  const id = await world.project.createTask('First');
+  world.remember('First', id);
+  await world.project.acsAs('developer', id, 'note', id, 'First is written down');
+  await changeField(world, 'First');
+  await outcomeOf(world.project.acs('check'));
+  expect(await exists(join(world.project.dir, 'BOARD.state.bad'))).toBe(true);
+});
+
+Then('{string} has a line that says the saved state is switched off', async ({ world }, block: string) => {
+  expect(block).toBe('Needs you');
+  await world.next.expectNeedsLine('The saved state is switched off');
+});
+
+Then('{string} has no line about the saved state', async ({ world }, block: string) => {
+  expect(block).toBe('Needs you');
+  await world.next.expectNoNeedsLine();
 });

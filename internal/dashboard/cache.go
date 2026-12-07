@@ -47,8 +47,9 @@ const subscriberBuffer = 32
 const projectFrame = "event: project\ndata: {}\n\n"
 
 // refreshFrame is the SSE frame [hub.loop] broadcasts when something a page
-// shows changed with no event in the log: a session's heartbeat, or a task
-// that turned stale on the clock alone. The page loads its views again.
+// shows changed with no event in the log: a session's heartbeat, a task
+// that turned stale on the clock alone, or the switch-off file of the saved
+// state that appeared or went. The page loads its views again.
 const refreshFrame = "event: refresh\ndata: {}\n\n"
 
 // A hub holds the one cached, folded [board.State] of a project, refreshed
@@ -72,12 +73,20 @@ type hub struct {
 	staleKnown   bool
 
 	state *board.State
+	// folded is the project that state was folded with.
+	folded *board.Project
 	// follower reads the log from where its last read stopped. It belongs to
 	// proj, so a reload of the project replaces it.
 	follower *board.Follower
 	size     int64
 	modTime  time.Time
 	subs     map[chan []byte]struct{}
+
+	// witness compares the saved state with the state about once a minute. Only
+	// [hub.tick] uses it. switchedOff is what the last tick saw of the
+	// switch-off file.
+	witness     board.SavedStateWitness
+	switchedOff bool
 
 	// sent is the number of events of state that [hub.loop] has broadcast,
 	// or that were in the log when the hub started. A read handler can fold
@@ -238,7 +247,7 @@ func (h *hub) refresh() (state *board.State, from int, err error) {
 	if h.state != nil {
 		from = h.state.EventCount()
 	}
-	h.state = newState
+	h.state, h.folded = newState, h.proj
 	if statErr == nil {
 		h.size, h.modTime = info.Size(), info.ModTime()
 	}
@@ -347,6 +356,7 @@ func (h *hub) tick() {
 	h.mu.Unlock()
 
 	newEvents := from < state.EventCount()
+	h.witnessSavedState()
 	beat := h.activityChanged()
 	// A replaced log can have as many events as the one before it, or fewer,
 	// so newEvents does not show it. A new fold gives a new state, also when
@@ -374,6 +384,35 @@ func (h *hub) tick() {
 	for _, v := range views {
 		h.broadcast(sseFrame(v))
 	}
+}
+
+// witnessSavedState compares the saved state with the state of the hub, and
+// tells the pages to read again when the switch-off file appears or goes. It
+// uses the project that the state was folded with, so that a reload of the
+// project in between cannot make two profiles meet. A difference appends an
+// event, which the next tick finds.
+func (h *hub) witnessSavedState() {
+	h.mu.Lock()
+	state, p := h.state, h.folded
+	h.mu.Unlock()
+	if state == nil || p == nil {
+		return
+	}
+	if _, err := h.witness.Check(p, state, time.Now()); err != nil {
+		log.Printf("acs dashboard: warning: could not compare the saved state: %v", err)
+	}
+	off := p.SavedStateSwitchedOff()
+	h.mu.Lock()
+	changed := off != h.switchedOff
+	h.switchedOff = off
+	h.mu.Unlock()
+	if !changed {
+		return
+	}
+	if err := p.RenderAfterSavedStateChange(); err != nil {
+		log.Printf("acs dashboard: warning: render: %v", err)
+	}
+	h.broadcast([]byte(refreshFrame))
 }
 
 // listProcesses builds the list of processes that [hub.checkProcesses]

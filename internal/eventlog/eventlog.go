@@ -313,6 +313,25 @@ func (l *Log) ReadCovered(c Cover) ([]Event, error) {
 	return events, nil
 }
 
+// HoldsCover reports whether the log still holds c: the line that ends at
+// c.Offset has the length and the hash of c. It decodes no event. A zero cover
+// is always held.
+func (l *Log) HoldsCover(c Cover) (bool, error) {
+	if c.Count == 0 && c.Offset == 0 {
+		return true, nil
+	}
+	f, err := l.open()
+	if err != nil {
+		return false, err
+	}
+	defer f.Close()
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_SH); err != nil {
+		return false, fmt.Errorf("lock %s: %w", l.path, err)
+	}
+	defer func() { _ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN) }()
+	return coverHeld(f, c)
+}
+
 // coverHeld reports whether the line of f that ends at c.Offset has the
 // length and the hash of c.
 func coverHeld(f *os.File, c Cover) (bool, error) {

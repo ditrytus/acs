@@ -139,7 +139,7 @@ function Value({ facet, value, label, count, on, change, needle }) {
 // the box over the blocks, "" for none, and found says how it found the block.
 // A block found by its options is open and, until whole, narrowed to those that
 // over keeps; it has no box of its own and does not fold.
-function Block({ block, folded, fold, change, text, setText, afterOnly, over, found, whole, showWhole }) {
+function Block({ block, folded, fold, change, text, setText, afterOnly, over, found, whole, showWhole, line }) {
   const { facet, name, filtered, values } = block;
   const tickAll = (event) => {
     event.stopPropagation();
@@ -158,6 +158,7 @@ function Block({ block, folded, fold, change, text, setText, afterOnly, over, fo
       ${filtered ? html`<button type="button" class="all" title="Tick every value of ${name}" onClick=${tickAll}>all</button>` : null}
     </div>
     ${boxed ? html`<${FindBox} placeholder="find in ${name}" label="Find an option of ${name}" text=${text} setText=${(typed) => setText(facet, typed)} />` : null}
+    ${facet === "needs" && line ? html`<div class="fline" data-line="saved-state">${line}</div>` : null}
     ${open ? narrowed.found.map(option) : null}
     ${needle && !narrowed.found.length ? html`<div class="fnone">no option has “${needle}”</div>` : null}
     ${narrowed.alsoTicked.length ? html`<div class="fkept">also ticked</div>${narrowed.alsoTicked.map(option)}` : null}
@@ -176,12 +177,13 @@ const RETRY = 2000;
 // the page, which calls show: onChange after a change that the human makes to
 // what the list shows, onText after a change of the text of a search box, onRead
 // after the column read the workflows. onFilter is called before onChange when
-// the human changes the filters. taskTypes returns the task types of the
+// the human changes the filters. needsLine returns the line that the block
+// "Needs you" shows about the project, "" for none. taskTypes returns the task types of the
 // project, empty until they are read. read reads the workflows at the start,
 // after profileChanged, and when a task of the last show has a status that they
 // do not have, with the signal that can stop the request. again asks for a later
 // call of read, after one that failed.
-export function createColumn({ column, button, taskTypes, onChange, onText, onRead, again, onFilter }) {
+export function createColumn({ column, button, taskTypes, needsLine = () => "", onChange, onText, onRead, again, onFilter }) {
   const state = restore();
   let workflows = [];
   let stale = true;
@@ -369,7 +371,7 @@ export function createColumn({ column, button, taskTypes, onChange, onText, onRe
             <div class="find-over"><${FindBox} placeholder="find a filter" label="Find a filter block or an option" hint="\\" text=${overText} setText=${setOverText} /></div>
             ${drawn.map(({ block: b, found }) => html`<${Block} key=${b.facet} block=${b} folded=${state.folded.includes(b.facet)} fold=${fold} change=${change}
               text=${texts.get(b.facet) ?? ""} setText=${setText} afterOnly=${Array.isArray(state.filters[b.facet])}
-              over=${over} found=${found} whole=${whole.has(b.facet)} showWhole=${showWhole} />`)}
+              over=${over} found=${found} whole=${whole.has(b.facet)} showWhole=${showWhole} line=${needsLine()} />`)}
             ${drawn.length || !over ? null : html`<div class="fnone over">no block and no option has “${over}”</div>`}`,
           column,
         ),

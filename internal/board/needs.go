@@ -41,6 +41,7 @@ func (p *Project) needsYou(s *State) (string, error) {
 	b.WriteString("## Needs you\n\n")
 	fmt.Fprintf(&b, "Commands run in `%s`, or with `ACS_BOARD=%s`.\n\n", p.Root, p.Root)
 
+	b.WriteString(p.savedStateOffLines())
 	unwatched, err := p.unwatchedLines(s)
 	if err != nil {
 		return "", err
@@ -82,6 +83,26 @@ func (p *Project) needsYou(s *State) (string, error) {
 	}
 
 	return b.String(), nil
+}
+
+// SavedStateOffLine returns the line of "Needs you" for a saved state that is
+// switched off, and "" while it is not.
+func (p *Project) SavedStateOffLine() string {
+	if !p.SavedStateSwitchedOff() {
+		return ""
+	}
+	return "The saved state is switched off: it differed from the log, so every command reads the whole log and is slow. " +
+		"Find the cause in the event project.state-differed, then remove " + SavedStateBadFile + " in the project root."
+}
+
+// savedStateOffLines returns the "Saved state" subsection of "Needs you": the
+// line of [Project.SavedStateOffLine] while the saved state is switched off.
+func (p *Project) savedStateOffLines() string {
+	line := p.SavedStateOffLine()
+	if line == "" {
+		return ""
+	}
+	return "### Saved state\n\n- " + line + "\n\n"
 }
 
 // unwatchedLines returns the "Unwatched" subsection of "Needs you": one line
