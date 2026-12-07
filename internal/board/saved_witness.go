@@ -34,8 +34,9 @@ func (p *Project) savedWitnessEvery() time.Duration {
 	return savedWitnessEvery
 }
 
-// SavedStateSwitchedOff reports whether a switch-off file of the running acs
-// version exists in p.
+// SavedStateSwitchedOff reports whether [SavedStateBadFile] exists in p and the
+// running acs version made it. It removes nothing: a file of another version
+// is removed by the commands that write a saved state and by `acs check`.
 func (p *Project) SavedStateSwitchedOff() bool { return p.switchedOff(false) }
 
 // Check compares the saved state of p with s, the state that the caller holds
