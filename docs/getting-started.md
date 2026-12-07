@@ -37,6 +37,8 @@ not use it for a real project. Make sure `$GOBIN` (or `$GOPATH/bin`, if
 `make test-e2e` and `make test-claude-code` run one at a time on a
 machine, over every clone and worktree. A run that has to wait says how
 many are ahead of it: let it wait, and do not start a second one.
+`make test-race` is what CI runs for the job `race`; it is not part of the local
+routine.
 `make check-queue` shows who runs and who waits.
 
 ## Start a project

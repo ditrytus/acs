@@ -28,7 +28,7 @@ export interface Workflow {
 }
 
 /** requiredJobs are the jobs that a merge is to require, see docs/ci.md. */
-export const requiredJobs = ['fast', 'e2e'];
+export const requiredJobs = ['fast', 'e2e', 'race'];
 
 /** publicOnly is the one condition that a job can have: it runs only while the repository is public. */
 export const publicOnly = 'github.event.repository.private == false';
@@ -51,6 +51,11 @@ export function readModuleFile(): Promise<string> {
 /** readAgentGuide returns the guide for agents of the repository. */
 export function readAgentGuide(): Promise<string> {
   return readFile(join(repoRoot, 'AGENTS.md'), 'utf8');
+}
+
+/** readCIPage returns the page on CI of the manual. */
+export function readCIPage(): Promise<string> {
+  return readFile(join(repoRoot, 'docs', 'ci.md'), 'utf8');
 }
 
 /**

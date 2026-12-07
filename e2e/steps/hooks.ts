@@ -7,6 +7,8 @@ import { Given, When, Then } from '../support/fixtures.ts';
 import { cloneRepository, gitIn, shellOutsideGit } from '../support/clone.ts';
 import { e2eDir, recordedToolsDir, repoRoot } from '../support/paths.ts';
 import { outcomeOf } from '../support/project.ts';
+import { readAgentGuide, readCIPage, requiredJobs } from '../support/ci.ts';
+import { flat } from './prompt.ts';
 
 const execFileAsync = promisify(execFile);
 
@@ -122,4 +124,32 @@ Given('the steps of the hook scenarios', async ({ world }) => {
 Then('none of them raises its own time limit', async ({ world }) => {
   expect(world.noted.get('hook steps')).not.toMatch(/\.(setTimeout|slow)\(/);
   expect(world.noted.get('hook feature')).not.toMatch(/^\s*@.*(slow|timeout)/m);
+});
+
+Given('the rules of the repository for agents', async ({ world }) => {
+  world.noted.set('rules', flat(await readAgentGuide()));
+});
+
+Then("they say that the race detector runs in CI and not on the developer's machine", async ({ world }) => {
+  const rules = world.noted.get('rules') ?? '';
+  expect(rules).toContain('The race detector runs in CI');
+  expect(rules).toContain('Do not run `make test-race` or `go test -race ./...` on this machine');
+  expect(rules).not.toContain('you can also run `go test -race -count=1 ./...`');
+});
+
+Then('they allow a race run of one failing package or test', async ({ world }) => {
+  expect(world.noted.get('rules') ?? '').toContain('run the race detector on the one package or test that failed');
+});
+
+Given('the page on CI of the manual', async ({ world }) => {
+  world.noted.set('ci page', await readCIPage());
+});
+
+Then('it lists the jobs fast, e2e and race as required for a merge', async ({ world }) => {
+  const page = world.noted.get('ci page') ?? '';
+  expect(requiredJobs).toEqual(['fast', 'e2e', 'race']);
+  for (const job of requiredJobs) {
+    expect(page, job).toMatch(new RegExp(`^\\| \`${job}\` \\|.*\\| yes \\|$`, 'm'));
+  }
+  expect(flat(page)).toContain('A red `race` blocks a merge');
 });
