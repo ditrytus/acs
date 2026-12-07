@@ -14,8 +14,10 @@ import (
 	"github.com/ditrytus/acs/internal/profile"
 )
 
-// docsText concatenates every Markdown file under docs/, so the coverage
-// tests below can search it as one document. See [repoRoot] in
+// docsText concatenates every Markdown file under docs/ except the changelog
+// (docs/CHANGELOG.md and docs/changelog/), so the coverage tests below can
+// search it as one document. A name that only a changelog entry mentions is
+// not in the manual. See [repoRoot] in
 // guard_test.go for how the repository root is found.
 func docsText(t *testing.T) string {
 	t.Helper()
@@ -25,7 +27,17 @@ func docsText(t *testing.T) string {
 		if err != nil {
 			return err
 		}
-		if d.IsDir() || filepath.Ext(path) != ".md" {
+		rel, err := filepath.Rel(dir, path)
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			if rel == "changelog" {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if filepath.Ext(path) != ".md" || rel == "CHANGELOG.md" {
 			return nil
 		}
 		data, err := os.ReadFile(path)
@@ -49,8 +61,68 @@ func TestDocsMentionEveryCommand(t *testing.T) {
 	text := docsText(t)
 	for _, c := range commands {
 		t.Run(c.name, func(t *testing.T) {
-			if !strings.Contains(text, "acs "+c.name) {
+			if !namesWord(text, "acs "+c.name) {
 				t.Errorf("docs/ does not mention %q (looked for \"acs %s\")", c.name, c.name)
+			}
+		})
+	}
+}
+
+// usageFlag matches a flag, long or short, in a usage line.
+var usageFlag = regexp.MustCompile(`(?:^|[\s\[(|])(--?[A-Za-z][A-Za-z-]*)`)
+
+// namesWord reports whether text holds name as a whole word: the character
+// before and the character after must not be one that can be part of a
+// flag or a command name, so "--body" is not found in "--body-file" and
+// "acs hook" is not found in "acs hooks".
+func namesWord(text, name string) bool {
+	return regexp.MustCompile(`(^|[^A-Za-z0-9-])` + regexp.QuoteMeta(name) + `($|[^A-Za-z0-9-])`).MatchString(text)
+}
+
+func TestNamesWord(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		text, name string
+		want       bool
+	}{
+		{"use --body-file", "--body", false},
+		{"use --body or --body-file", "--body", true},
+		{"use `-o` here", "-o", true},
+		{"use --o here", "-o", false},
+		{"run acs hooks", "acs hook", false},
+		{"run acs hook.", "acs hook", true},
+		{"acs checkpoint", "acs check", false},
+	} {
+		if got := namesWord(c.text, c.name); got != c.want {
+			t.Errorf("namesWord(%q, %q) = %v, want %v", c.text, c.name, got, c.want)
+		}
+	}
+}
+
+// TestCommandReferenceNamesEveryFlag fails if the section of a command in
+// docs/command-reference.md does not name each flag, long or short, of the usage line
+// that the command table declares for it.
+func TestCommandReferenceNamesEveryFlag(t *testing.T) {
+	page, err := os.ReadFile(filepath.Join(repoRoot(t), "docs", "command-reference.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sections := map[string]string{}
+	for _, part := range strings.Split("\n"+string(page), "\n## ")[1:] {
+		heading, body, _ := strings.Cut(part, "\n")
+		sections[strings.Trim(heading, "`")] = body
+	}
+	for _, c := range commands {
+		t.Run(c.name, func(t *testing.T) {
+			section, ok := sections["acs "+c.name]
+			if !ok {
+				t.Fatalf("command-reference.md has no section \"acs %s\"", c.name)
+			}
+			for _, m := range usageFlag.FindAllStringSubmatch(c.args, -1) {
+				flag := m[1]
+				if !namesWord(section, flag) {
+					t.Errorf("the section of \"acs %s\" does not name the flag %s", c.name, flag)
+				}
 			}
 		})
 	}

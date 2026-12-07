@@ -42,6 +42,16 @@ Feature: what the end-to-end suite runs
     Then it says that a session whose process runs refuses a second start
     And it does not name the title of a workspace as what decides
 
+  Scenario: every flag of a command is in that command's section of the manual
+    Given the commands of the binary with their flags
+    When the command reference of the manual is read
+    Then the section of each command names each of its flags
+
+  Scenario: a changelog entry does not stand in for the manual
+    Given the manual of the repository without its changelog
+    When its pages are read
+    Then every command of the binary is named
+
   Scenario: the repository names a Go toolchain that passes the race run on macOS
     Given the module file of the repository
     When the module file is read

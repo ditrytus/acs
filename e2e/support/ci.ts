@@ -1,7 +1,9 @@
+import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
+import { promisify } from 'node:util';
 import { join } from 'node:path';
 import { parse } from 'yaml';
-import { repoRoot } from './paths.ts';
+import { acsBinary, repoRoot } from './paths.ts';
 
 /** Step is the part of a workflow step that the scenarios read. */
 export interface Step {
@@ -164,5 +166,30 @@ export function sectionOf(page: string, heading: string): string {
   const parts = page.split(/^## /m);
   const found = parts.find((part) => part.startsWith(heading + '\n'));
   if (!found) throw new Error(`no section ${heading}`);
+  return found;
+}
+
+/** namesWord reports whether text holds name as a whole word: no character of a flag or command name touches it. */
+export function namesWord(text: string, name: string): boolean {
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(^|[^A-Za-z0-9-])${escaped}($|[^A-Za-z0-9-])`).test(text);
+}
+
+/** readBinaryCommands returns each command of `acs help` with the flags of its usage line. */
+export async function readBinaryCommands(): Promise<{ name: string; flags: string[] }[]> {
+  const { stdout, stderr } = await promisify(execFile)(acsBinary, ['help'], { cwd: repoRoot });
+  const lines = (stdout + stderr).split('\n');
+  const found: { name: string; flags: string[] }[] = [];
+  for (const line of lines.slice(lines.indexOf('Commands:') + 1)) {
+    if (line === '' || !line.startsWith(' ')) break;
+    const usage = line.match(/^\s+acs (\S+)(.*)$/);
+    const head = line.match(/^ {2}(\S+)\s/);
+    if (usage) {
+      const flags = [...usage[2].matchAll(/(?:^|[\s[(|])(--?[A-Za-z][A-Za-z-]*)/g)].map((m) => m[1]);
+      found.find((c) => c.name === usage[1])?.flags.push(...flags);
+    } else if (head) found.push({ name: head[1], flags: [] });
+  }
+  if (found.length === 0) throw new Error('no command in the output of acs help');
+  if (!found.some((c) => c.flags.length > 0)) throw new Error('no flag in the usage lines of acs help');
   return found;
 }
