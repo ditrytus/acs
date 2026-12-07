@@ -152,3 +152,13 @@ Feature: what the end-to-end suite runs
     Given the manual of the repository
     When its pages are read
     Then the command that makes a folder a project is shown with its output on one page only
+
+  Scenario: the manual says when the stop guard lets a session end
+    Given the manual of the repository
+    When the section of the stop guard is read
+    Then it says that a second stop with no progress ends the session
+
+  Scenario: no page of the manual calls a session with no recorded process alive
+    Given the manual of the repository
+    When its pages are read
+    Then no page says that a session that recorded no process counts as alive
