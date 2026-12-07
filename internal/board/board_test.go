@@ -147,7 +147,7 @@ func TestInitWritesConfigIgnoreAndFirstEvent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(ignore) != "/BOARD.log\n/BOARD.md\n" {
+	if string(ignore) != "/BOARD.log\n/BOARD.md\n/BOARD.state\n/BOARD.state.bad\n/BOARD.state.tmp-*\n" {
 		t.Errorf(".gitignore = %q", ignore)
 	}
 	events, err := p.Log.ReadAll()

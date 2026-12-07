@@ -48,7 +48,8 @@ project demo in /tmp/demo, profile personal
 - `acs.yaml`, the project's own small configuration.
 - `BOARD.log`, the event log. It holds one event, `project.created`.
 - `BOARD.md`, the board, rendered from the log.
-- `.gitignore`, with the two lines `/BOARD.log` and `/BOARD.md`. The log
+- `.gitignore`, with the lines `/BOARD.log` and `/BOARD.md`, and the lines
+  for the [saved state](durability.md#the-saved-state). The log
   and the board file stay out of your commits; the log goes to the
   checkpoint ref instead. `acs.yaml` is not ignored: commit it.
 - `profile.yaml` and `agents/coordinator.md`, because `--profile` was given:

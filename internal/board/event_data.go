@@ -7,6 +7,7 @@ import "github.com/ditrytus/acs/internal/eventlog"
 func init() {
 	eventlog.RegisterData[ProjectCreated](TypeProjectCreated)
 	eventlog.RegisterData[ProjectAdopted](TypeProjectAdopted)
+	eventlog.RegisterData[StateDiffered](TypeProjectStateDiffered)
 	eventlog.RegisterData[TaskCreated](TypeTaskCreated)
 	eventlog.RegisterData[TaskMoved](TypeTaskMoved)
 	eventlog.RegisterData[TaskNoted](TypeTaskNoted)
