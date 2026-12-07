@@ -131,7 +131,7 @@ func TestRunWaitPollEndsTheWaitOnATriggerMove(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	after := s.Events[len(s.Events)-1].Seq()
+	after := mustEvents(t, s)[len(mustEvents(t, s))-1].Seq()
 
 	t.Setenv("ACS_AGENT", "coordinator")
 	type result struct {

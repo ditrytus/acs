@@ -285,7 +285,8 @@ ul { list-style: none; margin: 0; padding: 0; }
 .s-id .l1 { font: 12px var(--mono); color: var(--ink2); gap: 5px; }
 .s-id .emo { font: 14px var(--sans); width: 18px; text-align: center; flex: none; }
 .ttl { font-weight: 500; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; }
-.l2 .txt, .owner { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.who { color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.l2 .txt, .type { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .s-sess .l1 { color: var(--ink2); font-size: 12px; }
 /* The words before and after an age keep their spaces beside it. */
 .sessline { gap: 0; white-space: pre; }
@@ -348,6 +349,7 @@ ul { list-style: none; margin: 0; padding: 0; }
 .find .clear:hover { color: var(--ink); background: var(--sunken); }
 .fv mark, .fh mark { background: color-mix(in srgb, var(--flash) 70%, transparent); color: inherit; border-radius: 2px; }
 .fnone, .fkept { margin: 0 12px 0 14px; font-size: 11.5px; color: var(--muted); }
+.fline { margin: 2px 12px 4px 14px; padding: 5px 8px; border-left: 3px solid var(--needs); background: var(--needs-bg); color: var(--needs); font-size: 11.5px; line-height: 1.35; }
 .fnone { display: block; line-height: 24px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fkept { display: flex; align-items: center; gap: 6px; min-height: 20px; margin-top: 2px; font-size: 10.5px; letter-spacing: .04em; text-transform: uppercase; }
 .fkept::after { content: ""; flex: 1; border-top: 1px solid var(--line); }

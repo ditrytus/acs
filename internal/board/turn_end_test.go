@@ -43,7 +43,7 @@ func turnEvents(t *testing.T, p *Project, task string) []string {
 		t.Fatal(err)
 	}
 	var out []string
-	for _, e := range tt.Events {
+	for _, e := range tt.events {
 		switch typ := e.ShortType(); typ {
 		case TypeSessionTurnStarted, TypeSessionPromptQueued:
 			out = append(out, typ)
@@ -149,7 +149,7 @@ func TestAStopFailureOfAWatchingSessionIsNotRefused(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if last := s.Events[len(s.Events)-1]; last.ShortType() != TypeSessionStopped {
+	if last := s.events[len(s.events)-1]; last.ShortType() != TypeSessionStopped {
 		t.Errorf("last event type = %q, want %q", last.ShortType(), TypeSessionStopped)
 	}
 }
@@ -163,7 +163,7 @@ func TestAStopFailureDoesNotClearTheUnwatchedMark(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := p.unwatchedSince(s)["coordinator"]; !ok {
+	if _, ok := unwrap(p.unwatchedSince(s))["coordinator"]; !ok {
 		t.Error("an end with a reason cleared the unwatched mark")
 	}
 }
@@ -178,8 +178,8 @@ func TestAnInterruptedEndDoesNotWake(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt, _ := s.Task(task)
-	for _, e := range tt.Events {
-		if e.ShortType() == TypeSessionStopped && p.stoppedIsWaking(s, e) {
+	for _, e := range tt.events {
+		if e.ShortType() == TypeSessionStopped && unwrap(p.stoppedIsWaking(s, e)) {
 			t.Error("the end of an interrupted turn wakes, although the session runs a new turn")
 		}
 	}

@@ -123,10 +123,10 @@ func lastActor(t *testing.T, p *board.Project, id string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(task.Events) == 0 {
+	if len(mustEvents(t, task)) == 0 {
 		t.Fatalf("%s has no events", id)
 	}
-	return task.Events[len(task.Events)-1].Actor
+	return mustEvents(t, task)[len(mustEvents(t, task))-1].Actor
 }
 
 // TestActingEndToEnd is an end-to-end
@@ -251,7 +251,7 @@ func TestActingEndToEnd(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		last := task.Events[len(task.Events)-1]
+		last := mustEvents(t, task)[len(mustEvents(t, task))-1]
 		var d board.TaskMoved
 		if err := last.DecodeData(&d); err != nil {
 			t.Fatal(err)

@@ -137,7 +137,11 @@ func (p *Project) decideAndStart(ctx context.Context, a Actor, b Backend, plan S
 
 	var d sessionDecision
 	if !forceNew {
-		d = p.decide(projectEvents(s.Events), plan.Agent)
+		events, err := s.Events()
+		if err != nil {
+			return SpawnResult{}, err
+		}
+		d = p.decide(projectEvents(events), plan.Agent)
 		if d.Kind == sessionAlive {
 			return SpawnResult{}, fmt.Errorf("%s already has a live session (%s); pass --force-new to start another", plan.Agent, d.Ref)
 		}

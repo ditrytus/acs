@@ -70,9 +70,9 @@ func scenarioLog(t *testing.T, p *Project) {
 func TestEveryFieldOfTheStateIsKnownToTheCopy(t *testing.T) {
 	t.Parallel()
 	want := map[reflect.Type]int{
-		reflect.TypeOf(State{}):    4,
+		reflect.TypeOf(State{}):    6,
 		reflect.TypeOf(hookFold{}): 3,
-		reflect.TypeOf(Task{}):     37,
+		reflect.TypeOf(Task{}):     39,
 	}
 	for typ, n := range want {
 		if typ.NumField() != n {
@@ -255,8 +255,8 @@ func TestFollowerReadsTheWholeLogWhenTheLogGotShorter(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("the followed state differs from a fold from the start (err %v)", err)
 	}
-	if len(got.Events) != kept || len(read.Events) != len(lines) {
-		t.Errorf("events = %d (was %d), want %d", len(got.Events), len(read.Events), kept)
+	if len(got.events) != kept || len(read.events) != len(lines) {
+		t.Errorf("events = %d (was %d), want %d", len(got.events), len(read.events), kept)
 	}
 }
 
@@ -274,7 +274,7 @@ func TestFollowerKeepsItsStateOnAnError(t *testing.T) {
 		if _, err := f.Next(); err == nil {
 			t.Fatalf("read %d of a note on a task that does not exist did not fail", i+1)
 		}
-		if f.state != good || f.cursor.Count() != len(good.Events) {
+		if f.state != good || f.cursor.Count() != len(good.events) {
 			t.Fatalf("after the failed read %d the follower did not keep its state and cursor", i+1)
 		}
 	}

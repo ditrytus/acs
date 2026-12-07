@@ -37,7 +37,7 @@ func TestSessionBackgroundWorkFollowsTheLastStop(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		v := p.TaskView(s, tt, &developer)
+		v := unwrap(p.TaskView(s, tt, &developer))
 		if len(v.Sessions) != 1 || !reflect.DeepEqual(v.Sessions[0].Background, want) {
 			t.Errorf("%s: sessions %+v, want one with %+v", step, v.Sessions, want)
 		}

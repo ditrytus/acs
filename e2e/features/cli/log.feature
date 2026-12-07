@@ -50,3 +50,9 @@ Feature: acs log reads a time window
     Given a task "First" in new
     When an agent writes the note "one" on "First"
     Then the project folder holds no saved state
+
+  Scenario: the history of a task is whole after many commands
+    Given a task "First" in new
+    When an agent writes 300 notes on "First"
+    And the human shows "First"
+    Then the history of "First" has the 300 notes in order

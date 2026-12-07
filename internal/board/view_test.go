@@ -61,7 +61,7 @@ func TestHistoryViewsCarriesCheckOutput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	views := historyViews(tt.Events)
+	views := historyViews(tt.events)
 	var found bool
 	for _, v := range views {
 		if v.Type != TypeCheckRan {
@@ -91,7 +91,7 @@ func TestTaskViewIncludesLinks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	v := p.TaskView(s, s.Tasks[task.ID], nil)
+	v := unwrap(p.TaskView(s, s.Tasks[task.ID], nil))
 	if got := v.Links["pr"]; got != "https://example.com/pr/1" {
 		t.Errorf("Links[pr] = %q", got)
 	}
@@ -105,7 +105,7 @@ func TestTaskViewLeavesLinksEmptyWithNone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	v := p.TaskView(s, s.Tasks[task.ID], nil)
+	v := unwrap(p.TaskView(s, s.Tasks[task.ID], nil))
 	if len(v.Links) != 0 {
 		t.Errorf("Links = %v, want none", v.Links)
 	}
@@ -324,7 +324,7 @@ func TestProjectSessionViewsPairsByTimeNotPosition(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	views := ProjectSessionViews(s.Events)
+	views := ProjectSessionViews(s.events)
 	if len(views) != 1 {
 		t.Fatalf("len(views) = %d, want 1, got %+v", len(views), views)
 	}

@@ -113,7 +113,7 @@ func TestProjectSessionViewsPairsAResumeWithItsConversation(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			views := ProjectSessionViews(s.Events)
+			views := ProjectSessionViews(s.events)
 			if len(views) != 1 {
 				t.Fatalf("views = %+v, want one", views)
 			}

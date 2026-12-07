@@ -1042,6 +1042,15 @@ that gets no waking event at all still cannot wait forever: 50 events,
 or 30 minutes since the first of them, also ends the wait and prints
 what came in.
 
+`acs wait` also compares the [saved state](durability.md#the-saved-state) with
+the state that it holds, about once a minute, and decodes no event of the log
+to do it; it reads one line of the log. `--every-event` turns the compare off.
+A difference ends the wait: the wait puts the saved state aside as
+`BOARD.state.bad`, as `acs check` does, and prints the event
+`project.state-differed` as the reason. The compare does nothing in some
+cases, for example for a saved state that is ahead of the wait; see
+[the saved state](durability.md#the-saved-state).
+
 `acs wait` also ends when a task is stale, and then prints one
 `stale: TASK in STATUS, silent DURATION, AGENT idle since TIME` line for
 it after the events. A task is reported once for each silence. See
@@ -1179,6 +1188,13 @@ log against it. `acs check FILE` validates a profile file alone, with no
 project and no log. `acs check DIR...` validates each project directory
 in turn, and names every one that fails — the check to run across
 several projects before a change to a shared library profile lands.
+
+`acs check` compares the [saved state](durability.md#the-saved-state),
+`BOARD.state`, with a full read of the log. If they differ, it names the task
+and the field, renames the file to `BOARD.state.bad`, records the event
+`project.state-differed`, and exits with a non-zero code for as long as that
+file exists. It removes a saved state that is damaged or does not fit the
+log, and the temporary files of a saved state that a crash left.
 
 `acs check` parses each prose file as a
 [template](prompt-composition.md#templates) and executes it with no task. It
@@ -1323,7 +1339,8 @@ acs repair
 ```
 
 Removes a partial last line from the log, left behind by a write that
-stopped part way through, for example a crash.
+stopped part way through, for example a crash. It also removes the
+[saved state](durability.md#the-saved-state), `BOARD.state`.
 
 ```
 $ acs repair

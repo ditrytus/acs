@@ -165,6 +165,9 @@ export class Project {
   // suitePath is the PATH of the suite, from which the PATH of each process of
   // the project is derived.
   suitePath = process.env.PATH ?? '';
+  // savedState lets the development build write a saved state, BOARD.state,
+  // in each command of the project that follows.
+  savedState = false;
   private processes: ChildProcess[] = [];
   private output = '';
   private cmux?: { bin: string; state: string; log: string };
@@ -186,6 +189,12 @@ export class Project {
     return project;
   }
 
+  // eventAsksFile is where a command appends how many times its code asked for
+  // the raw events of the board.
+  get eventAsksFile(): string {
+    return join(this.dir, '.state', 'event-asks');
+  }
+
   // env is the shell of a human: no agent, no task, no harness session.
   // An agent is the human's shell plus the actor and the task it works on.
   private env(actor?: { agent: string; task: string }): NodeJS.ProcessEnv {
@@ -199,6 +208,11 @@ export class Project {
     for (const name of Object.keys(env)) if (name.startsWith('OTEL_')) delete env[name];
     for (const [name, value] of Object.entries(this.otelEnv)) if (value !== undefined) env[name] = value;
     env.PATH = fixturePath(this.suitePath);
+    if (this.savedState) {
+      env.ACS_FIXTURE_SAVED_STATE = '1';
+      env.ACS_FIXTURE_WITNESS_EVERY = '1s';
+    }
+    env.ACS_FIXTURE_EVENT_ASKS = this.eventAsksFile;
     if (this.nodeRecorder) env.NODE_OPTIONS = `--require=${this.nodeRecorder.script}`;
     if (this.cmux) {
       env.ACS_BACKEND = 'cmux';
@@ -1041,6 +1055,22 @@ export class Project {
     const note = JSON.parse(lines.at(-1)!) as EventRecord & { id: string };
     const added = Array.from({ length: count }, (_, index) =>
       JSON.stringify({ ...note, id: randomUUID(), sequence: String(Number(note.sequence) + index + 1).padStart(10, '0') }));
+    await appendFile(this.logPath, `${added.join('\n')}\n`);
+  }
+
+  // writeNotes adds count notes on the task id to the log, in order, as one
+  // write to the file. The text of note n is `note n`, from 1.
+  async writeNotes(id: string, count: number): Promise<void> {
+    await this.acs('note', id, 'note 1');
+    const lines = (await readFile(this.logPath, 'utf8')).trimEnd().split('\n');
+    const note = JSON.parse(lines.at(-1)!) as EventRecord & { id: string };
+    const added = Array.from({ length: count - 1 }, (_, index) =>
+      JSON.stringify({
+        ...note,
+        id: randomUUID(),
+        sequence: String(Number(note.sequence) + index + 1).padStart(10, '0'),
+        data: { ...note.data, text: `note ${index + 2}` },
+      }));
     await appendFile(this.logPath, `${added.join('\n')}\n`);
   }
 

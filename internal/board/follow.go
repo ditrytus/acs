@@ -82,7 +82,7 @@ func (e profileError) Unwrap() error { return e.error }
 // stateOf returns the state of a whole log.
 func (f *Follower) stateOf(events []eventlog.Event) (*State, error) {
 	if f.eventsOnly {
-		return &State{Events: events}, nil
+		return &State{events: events}, nil
 	}
 	s, err := f.p.fold(events)
 	if err != nil {
@@ -95,7 +95,7 @@ func (f *Follower) stateOf(events []eventlog.Event) (*State, error) {
 // not change f.
 func (f *Follower) stateAfter(events []eventlog.Event) (*State, error) {
 	if f.eventsOnly {
-		return &State{Events: append(f.state.Events[:len(f.state.Events):len(f.state.Events)], events...)}, nil
+		return &State{events: append(f.state.events[:len(f.state.events):len(f.state.events)], events...), src: f.state.src, lastSeq: f.state.lastSeq}, nil
 	}
 	s, err := f.p.advance(f.state, events)
 	if err != nil {
@@ -109,7 +109,11 @@ func (f *Follower) stateAfter(events []eventlog.Event) (*State, error) {
 // a new read could return events newer than the profile of p.
 func (f *Follower) moveTo(p *Project, eventsOnly bool) (*Follower, error) {
 	n := &Follower{p: p, cursor: f.cursor, eventsOnly: eventsOnly}
-	s, err := n.stateOf(f.state.Events)
+	events, err := f.state.Events()
+	if err != nil {
+		return nil, err
+	}
+	s, err := n.stateOf(events)
 	if err != nil {
 		return nil, err
 	}
@@ -125,7 +129,9 @@ func (p *Project) advance(s *State, added []eventlog.Event) (*State, error) {
 	n := &State{
 		Tasks:        maps.Clone(s.Tasks),
 		Order:        slices.Clone(s.Order),
-		Events:       s.Events[:len(s.Events):len(s.Events)],
+		events:       s.events[:len(s.events):len(s.events)],
+		src:          s.src,
+		lastSeq:      s.lastSeq,
 		projectHooks: s.projectHooks.clone(),
 	}
 	copied := map[string]bool{}
@@ -140,7 +146,7 @@ func (p *Project) advance(s *State, added []eventlog.Event) (*State, error) {
 		if t := n.Tasks[e.Subject]; t != nil {
 			copied[e.Subject] = true
 		}
-		n.Events = append(n.Events, e)
+		n.events = append(n.events, e)
 	}
 	if err := p.settleTasks(n, slices.Sorted(maps.Keys(copied))); err != nil {
 		return nil, err
@@ -150,7 +156,7 @@ func (p *Project) advance(s *State, added []eventlog.Event) (*State, error) {
 
 // clone returns a copy of t that [State.apply] can change without a change to
 // t. The events of t are shared up to their length: an append to the copy
-// writes after the end of t.Events, where no reader of t looks.
+// writes after the end of t.events, where no reader of t looks.
 func (t *Task) clone() *Task {
 	c := *t
 	c.spawnSeqs = slices.Clone(t.spawnSeqs)
@@ -160,8 +166,9 @@ func (t *Task) clone() *Task {
 	c.Labels = maps.Clone(t.Labels)
 	c.Approvals = maps.Clone(t.Approvals)
 	c.Sessions = slices.Clone(t.Sessions)
-	c.Events = t.Events[:len(t.Events):len(t.Events)]
+	c.events = t.events[:len(t.events):len(t.events)]
 	c.hooks = t.hooks.clone()
+	c.facts = t.facts.clone()
 	if t.Assumptions != nil {
 		c.Assumptions = make([]*Assumption, len(t.Assumptions))
 		for i, a := range t.Assumptions {

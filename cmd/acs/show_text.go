@@ -36,7 +36,11 @@ func renderShowText(w io.Writer, p *board.Project, s *board.State, t *board.Task
 		case "transitions":
 			out.WriteString(showTransitionsSection(p, s, t, a, aerr, paint))
 		case "history":
-			out.WriteString(showHistorySection(t, describe, paint))
+			section, err := showHistorySection(t, describe, paint)
+			if err != nil {
+				return err
+			}
+			out.WriteString(section)
 		}
 	}
 	_, err := io.WriteString(w, strings.TrimPrefix(out.String(), "\n"))
@@ -375,10 +379,14 @@ func showTransitionsSection(p *board.Project, s *board.State, t *board.Task, a b
 
 // showHistorySection is one dimmed line for each event of the task, in
 // the format [board.Describe] or [board.DescribeFull] gives it.
-func showHistorySection(t *board.Task, describe func(eventlog.Event) string, paint painter) string {
+func showHistorySection(t *board.Task, describe func(eventlog.Event) string, paint painter) (string, error) {
+	events, err := t.Events()
+	if err != nil {
+		return "", err
+	}
 	var b strings.Builder
 	b.WriteString("\nhistory:\n")
-	for _, e := range t.Events {
+	for _, e := range events {
 		line := describe(e)
 		if e.ShortType() == board.TypeTaskAssumed {
 			line += " (" + assumptionState(t.Assumption(e.Seq())) + ")"
@@ -394,5 +402,5 @@ func showHistorySection(t *board.Task, describe func(eventlog.Event) string, pai
 			}
 		}
 	}
-	return b.String()
+	return b.String(), nil
 }

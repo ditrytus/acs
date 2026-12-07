@@ -40,8 +40,34 @@ Feature: the new dashboard page
   Scenario: a row shows the basics of its task
     Given a task "First" in development with an emoji and a note "the first line"
     When the human opens the new dashboard
-    Then the row of "First" shows its emoji, its id, its title, its status and its owner
+    Then the row of "First" shows its emoji, its id, its title, its status and its type
     And the row of "First" shows "the first line"
+
+  Scenario: the session cell shows the session of the status's owner
+    Given a task "First" in development with a live session of the developer
+    When the human opens the new dashboard
+    Then the session cell of "First" shows the developer's session
+
+  Scenario: the session cell of a task that waits for the human says you
+    Given a task "First" in review with a live session of the developer
+    When the human opens the new dashboard
+    Then the session cell of "First" says "you"
+    And the session cell of "First" shows no session of the developer
+
+  Scenario: the session cell of a task that the system owns says system
+    Given a task "First" in a status that the system owns
+    When the human opens the new dashboard
+    Then the session cell of "First" says "system"
+
+  Scenario: an owner with no session on the task is shown by its name
+    Given a task "First" in a status that the coordinator owns
+    When the human opens the new dashboard
+    Then the session cell of "First" says "coordinator"
+
+  Scenario: a task with no owner has an empty session cell
+    Given a task "First" that is done, with an ended session of the developer
+    When the human opens the new dashboard
+    Then the session cell of "First" is empty
 
   Scenario: a row shows a session that works
     Given a task "First" whose developer session is in a turn and gave a sign of life just now

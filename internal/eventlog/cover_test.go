@@ -2,6 +2,7 @@ package eventlog
 
 import (
 	"crypto/sha256"
+	"errors"
 	"os"
 	"reflect"
 	"strings"
@@ -136,5 +137,105 @@ func TestACoverCountsPhysicalLinesAndEventsApart(t *testing.T) {
 	tail, next2, ok, err := l.ReadFrom(first)
 	if err != nil || !ok || len(tail) != 2 || tail[0].Sequence != FormatSeq(2) || next2 != next {
 		t.Fatalf("tail=%d next=%+v want %+v ok=%v err=%v", len(tail), next2, next, ok, err)
+	}
+}
+
+func TestATransactionReportsTheCoverOfTheLogItLeaves(t *testing.T) {
+	t.Parallel()
+	l := newLog(t)
+	var got []Cover
+	observe := Observer{Covered: func(c Cover) { got = append(got, c) }}
+	for _, add := range []int{2, 0, 3} {
+		if _, err := l.TransactObserved(0, func([]Event) ([]Event, error) {
+			var added []Event
+			for range add {
+				added = append(added, mustNew(t, "task.noted", "T-1"))
+			}
+			return added, nil
+		}, observe); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(got) != 3 {
+		t.Fatalf("got %d covers, want 3", len(got))
+	}
+	_, want, ok, err := l.ReadFrom(Cover{})
+	if err != nil || !ok {
+		t.Fatalf("read: ok=%v err=%v", ok, err)
+	}
+	if got[2] != want {
+		t.Errorf("the cover after the last transaction is %+v, a full read says %+v", got[2], want)
+	}
+	if got[1].Count != 2 || got[0].Count != 2 {
+		t.Errorf("the covers hold %d and %d events, want 2 and 2", got[0].Count, got[1].Count)
+	}
+}
+
+func TestATransactionReportsNoCoverWhenTheFileEndsWithABlankLine(t *testing.T) {
+	t.Parallel()
+	l := newLog(t)
+	if _, err := l.Transact(func([]Event) ([]Event, error) { return []Event{mustNew(t, "task.noted", "T-1")}, nil }); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.OpenFile(l.Path(), os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.WriteString("\n"); err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+	called := false
+	if _, err := l.TransactObserved(0, func([]Event) ([]Event, error) { return []Event{mustNew(t, "task.noted", "T-1")}, nil }, Observer{Covered: func(Cover) { called = true }}); err != nil {
+		t.Fatal(err)
+	}
+	if called {
+		t.Error("the log reported a cover for a file that holds a blank line after its last event")
+	}
+}
+
+func TestReadCoveredReturnsTheCoveredEventsAndNoOthers(t *testing.T) {
+	l := logOf(t, 5)
+	data, err := os.ReadFile(l.Path())
+	if err != nil {
+		t.Fatal(err)
+	}
+	all, err := l.ReadAll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := Decodes()
+	got, err := l.ReadCovered(coverAfter(data, 3))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got, all[:3]) {
+		t.Errorf("events = %v, want the first 3 of the log", got)
+	}
+	if n := Decodes() - before; n < 1 {
+		t.Errorf("decodes = %d, want the read counted", n)
+	}
+	if got, err := l.ReadCovered(Cover{}); err != nil || got != nil {
+		t.Errorf("zero cover = %v, %v; want nothing and no error", got, err)
+	}
+}
+
+func TestReadCoveredRefusesALogThatDoesNotHoldTheCover(t *testing.T) {
+	l := logOf(t, 4)
+	data, err := os.ReadFile(l.Path())
+	if err != nil {
+		t.Fatal(err)
+	}
+	cover := coverAfter(data, 4)
+	cases := map[string]func(Cover) Cover{
+		"a byte past the end": func(c Cover) Cover { c.Offset += 10; return c },
+		"a changed hash":      func(c Cover) Cover { c.LastSum[0]++; return c },
+		"a changed count":     func(c Cover) Cover { c.Count++; return c },
+	}
+	for name, change := range cases {
+		got, err := l.ReadCovered(change(cover))
+		if !errors.Is(err, ErrCoverLost) || got != nil {
+			t.Errorf("%s: events=%v err=%v, want no events and ErrCoverLost", name, got, err)
+		}
 	}
 }

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/ditrytus/acs/internal/board"
+	"github.com/ditrytus/acs/internal/version"
 )
 
 func TestNewHubDefaultsToAOneSecondInterval(t *testing.T) {
@@ -43,8 +44,8 @@ func TestHubRefreshServesTheCacheUntilTheLogChanges(t *testing.T) {
 	if st1 != st2 {
 		t.Error("refresh must return the same cached *State when the log has not changed")
 	}
-	if from2 != len(st2.Events) {
-		t.Errorf("from = %d, want the event count (%d) when nothing is new", from2, len(st2.Events))
+	if from2 != len(mustEvents(t, st2)) {
+		t.Errorf("from = %d, want the event count (%d) when nothing is new", from2, len(mustEvents(t, st2)))
 	}
 	_ = from1
 
@@ -58,11 +59,11 @@ func TestHubRefreshServesTheCacheUntilTheLogChanges(t *testing.T) {
 	if st3 == st2 {
 		t.Error("refresh must reload after the log file changes")
 	}
-	if from3 != len(st2.Events) {
-		t.Errorf("from = %d, want the previous event count (%d)", from3, len(st2.Events))
+	if from3 != len(mustEvents(t, st2)) {
+		t.Errorf("from = %d, want the previous event count (%d)", from3, len(mustEvents(t, st2)))
 	}
-	if len(st3.Events) != from3+1 {
-		t.Errorf("the new state must have exactly one more event, got %d more", len(st3.Events)-from3)
+	if len(mustEvents(t, st3)) != from3+1 {
+		t.Errorf("the new state must have exactly one more event, got %d more", len(mustEvents(t, st3))-from3)
 	}
 }
 
@@ -143,8 +144,8 @@ func TestHubReadsTheWholeLogAfterAReload(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := h.project().Log.EventsRead(); got < int64(len(state.Events)) {
-		t.Errorf("after a reload the refresh read %d events (log of the old project: %d more), want the whole log of %d", got, p.Log.EventsRead()-before, len(state.Events))
+	if got := h.project().Log.EventsRead(); got < int64(len(mustEvents(t, state))) {
+		t.Errorf("after a reload the refresh read %d events (log of the old project: %d more), want the whole log of %d", got, p.Log.EventsRead()-before, len(mustEvents(t, state)))
 	}
 }
 
@@ -284,6 +285,84 @@ func TestHubTickBroadcastsAnEventAReadHandlerFoldedFirst(t *testing.T) {
 			}
 		default:
 			t.Fatal("tick did not broadcast the event that a refresh had folded")
+		}
+	}
+}
+
+// TestHubWitnessSwitchesOffAWrongSavedStateAndTellsThePages checks that a tick
+// compares the saved state, that a difference puts the file aside, renders the
+// board file with the line and sends one refresh frame, and that the removal
+// of the switch-off file sends one more and renders the board file again.
+func TestHubWitnessSwitchesOffAWrongSavedStateAndTellsThePages(t *testing.T) {
+	t.Setenv("ACS_FIXTURE_SAVED_STATE", "1")
+	p, root, id := fixture(t)
+	path := filepath.Join(root, board.SavedStateFile)
+	// A command keeps a saved state that is less than 256 events behind, so
+	// the file of the first command, which holds no task, goes first.
+	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	if err := p.NoteTask(human, id, "a note"); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("no saved state: %v", err)
+	}
+	s, header, err := board.DecodeState(data, version.Version)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(s.Order) == 0 {
+		t.Fatal("the saved state holds no task")
+	}
+	s.Tasks[s.Order[0]].Title = "changed"
+	if data, err = board.EncodeState(s, header); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	h, err := newHub(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ch, cancel := h.subscribe()
+	defer cancel()
+	h.tick()
+	bad := filepath.Join(root, board.SavedStateBadFile)
+	if _, err := os.Stat(bad); err != nil {
+		t.Fatalf("the saved state was not put aside: %v", err)
+	}
+	if n := framesOf(ch, refreshFrame); n != 1 {
+		t.Errorf("%d refresh frames after the switch-off, want 1", n)
+	}
+	if board, err := os.ReadFile(p.BoardPath()); err != nil || !strings.Contains(string(board), "saved state is switched off") {
+		t.Errorf("the board file has no line about the saved state: %v", err)
+	}
+
+	if err := os.Remove(bad); err != nil {
+		t.Fatal(err)
+	}
+	h.tick()
+	if n := framesOf(ch, refreshFrame); n != 1 {
+		t.Errorf("%d refresh frames after the removal, want 1", n)
+	}
+	if board, _ := os.ReadFile(p.BoardPath()); strings.Contains(string(board), "saved state is switched off") {
+		t.Error("the board file keeps the line after the removal")
+	}
+}
+
+func framesOf(ch chan []byte, frame string) (n int) {
+	for {
+		select {
+		case f := <-ch:
+			if string(f) == frame {
+				n++
+			}
+		default:
+			return n
 		}
 	}
 }

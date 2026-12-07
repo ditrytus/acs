@@ -37,7 +37,7 @@ func TestProjectSessionViewsFoldsAStartAStopAndAnEnd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	views := ProjectSessionViews(s.Events)
+	views := ProjectSessionViews(s.events)
 	if len(views) != 1 {
 		t.Fatalf("len(views) = %d, want 1, got %+v", len(views), views)
 	}
@@ -69,7 +69,7 @@ func TestProjectSessionViewsSecondStartReplacesTheFirst(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	views := ProjectSessionViews(s.Events)
+	views := ProjectSessionViews(s.events)
 	if len(views) != 1 {
 		t.Fatalf("len(views) = %d, want 1, got %+v", len(views), views)
 	}
@@ -92,7 +92,7 @@ func TestProjectSessionViewsExcludesATasksSession(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if views := ProjectSessionViews(s.Events); len(views) != 0 {
+	if views := ProjectSessionViews(s.events); len(views) != 0 {
 		t.Errorf("views = %+v, want none: a task's own session must not fold as a project session", views)
 	}
 }
@@ -198,7 +198,7 @@ func TestProjectSessionsOrdersCoordinatorFirstAndFillsCanFocus(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	views := p.ProjectSessions(s)
+	views := unwrap(p.ProjectSessions(s))
 	if len(views) != 2 {
 		t.Fatalf("len(views) = %d, want 2, got %+v", len(views), views)
 	}
@@ -220,7 +220,7 @@ func TestProjectSessionsOmitsAgentTypesWithNoRecordedSession(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if views := p.ProjectSessions(s); len(views) != 0 {
+	if views := unwrap(p.ProjectSessions(s)); len(views) != 0 {
 		t.Errorf("views = %+v, want none: no project session was ever recorded", views)
 	}
 }

@@ -274,6 +274,64 @@ func (l *Log) ReadFrom(c Cover) (events []Event, next Cover, ok bool, err error)
 	return events, next, true, nil
 }
 
+// ErrCoverLost is the error of [Log.ReadCovered] for a log that does not hold
+// the cover: the log was cut, or the last covered line is another line.
+var ErrCoverLost = errors.New("the log does not hold the part that the saved state covers")
+
+// ReadCovered returns the events that c covers, the first c.Count events of the
+// log, after it checks under a shared lock that the log still holds c. It
+// decodes the log from its start, and counts one decode of a whole log. The
+// error wraps [ErrCoverLost] when the log does not hold c.
+func (l *Log) ReadCovered(c Cover) ([]Event, error) {
+	if c.Count == 0 && c.Offset == 0 {
+		return nil, nil
+	}
+	f, err := l.open()
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_SH); err != nil {
+		return nil, fmt.Errorf("lock %s: %w", l.path, err)
+	}
+	defer func() { _ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN) }()
+	holds, err := coverHeld(f, c)
+	if err != nil {
+		return nil, err
+	}
+	if !holds {
+		return nil, fmt.Errorf("%w: %s", ErrCoverLost, l.path)
+	}
+	events, err := decode(io.NewSectionReader(f, 0, c.Offset))
+	if err != nil {
+		return nil, err
+	}
+	l.eventsRead.Add(int64(len(events)))
+	if len(events) != c.Count {
+		return nil, fmt.Errorf("%w: %s holds %d events before byte %d, the state counts %d", ErrCoverLost, l.path, len(events), c.Offset, c.Count)
+	}
+	return events, nil
+}
+
+// HoldsCover reports whether the log still holds c: the line that ends at
+// c.Offset has the length and the hash of c. It decodes no event. A zero cover
+// is always held.
+func (l *Log) HoldsCover(c Cover) (bool, error) {
+	if c.Count == 0 && c.Offset == 0 {
+		return true, nil
+	}
+	f, err := l.open()
+	if err != nil {
+		return false, err
+	}
+	defer f.Close()
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_SH); err != nil {
+		return false, fmt.Errorf("lock %s: %w", l.path, err)
+	}
+	defer func() { _ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN) }()
+	return coverHeld(f, c)
+}
+
 // coverHeld reports whether the line of f that ends at c.Offset has the
 // length and the hash of c.
 func coverHeld(f *os.File, c Cover) (bool, error) {
@@ -364,6 +422,12 @@ type Observer struct {
 	// Done gets the version of the file after a successful transaction,
 	// also one that appended nothing.
 	Done func(v Version)
+	// Covered gets the [Cover] of all the events that the log holds after a
+	// successful transaction, also one that appended nothing. It is not
+	// called when the file holds anything after its last event, such as a
+	// blank line, because a cover that ends there would not name the end of
+	// the file.
+	Covered func(c Cover)
 }
 
 // TransactObserved behaves like [Log.Transact], and tells o about the write.
@@ -417,7 +481,8 @@ func (l *Log) transact(timeout time.Duration, fn func(events []Event) ([]Event, 
 	if _, err := f.Seek(0, io.SeekStart); err != nil {
 		return nil, err
 	}
-	events, err := decode(f)
+	decodes.Add(1)
+	events, end, lines, last, err := decodeFrom(f, 0, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -427,10 +492,12 @@ func (l *Log) transact(timeout time.Duration, fn func(events []Event) ([]Event, 
 	}
 	if len(added) == 0 {
 		done(f, o)
+		covered(f, o, Cover{Offset: end, Count: len(events), Lines: lines, LastLen: len(last), LastSum: sha256.Sum256(last)})
 		return nil, nil
 	}
 
 	var buf bytes.Buffer
+	var lastLine []byte
 	// Round(0) drops the monotonic clock reading, so that the time of an
 	// event here equals the time that a later read decodes.
 	now := l.Now().UTC().Round(0)
@@ -444,8 +511,9 @@ func (l *Log) transact(timeout time.Duration, fn func(events []Event) ([]Event, 
 		if err != nil {
 			return nil, err
 		}
+		line = append(line, '\n')
 		buf.Write(line)
-		buf.WriteByte('\n')
+		lastLine = line
 		// The caller gets the same event as a read of this line gives.
 		e.keep()
 	}
@@ -470,7 +538,21 @@ func (l *Log) transact(timeout time.Duration, fn func(events []Event) ([]Event, 
 		return nil, err
 	}
 	done(f, o)
+	if info.Size() == end {
+		covered(f, o, Cover{Offset: end + int64(buf.Len()), Count: len(events) + len(added), Lines: lines + len(added), LastLen: len(lastLine), LastSum: sha256.Sum256(lastLine)})
+	}
 	return added, nil
+}
+
+// covered gives o the cover that a transaction left, when the file ends where
+// the cover does.
+func covered(f *os.File, o Observer, c Cover) {
+	if o.Covered == nil {
+		return
+	}
+	if info, err := f.Stat(); err == nil && info.Size() == c.Offset {
+		o.Covered(c)
+	}
 }
 
 // done gives o the version of f. With no version, o learns nothing, and the

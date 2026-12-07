@@ -35,7 +35,7 @@ func TestRunNoteReadsTheTextFromAFileAndFromStandardInput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, e := range events.Events {
+	for _, e := range mustEvents(t, events) {
 		if b := board.EventBlock(e); b != "" && e.ShortType() == board.TypeTaskNoted {
 			notes = append(notes, b)
 		}

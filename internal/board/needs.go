@@ -36,12 +36,17 @@ func (p *Project) needsAndAsked(s *State) (needs, asked []*Task) {
 // task whose current status a human owns, and the questions that wait for an
 // answer. The blocks are by priority, none last, then by ID: priority can
 // matter for a review or a rollout, not only a proposal.
-func (p *Project) needsYou(s *State) string {
+func (p *Project) needsYou(s *State) (string, error) {
 	var b strings.Builder
 	b.WriteString("## Needs you\n\n")
 	fmt.Fprintf(&b, "Commands run in `%s`, or with `ACS_BOARD=%s`.\n\n", p.Root, p.Root)
 
-	b.WriteString(p.unwatchedLines(s))
+	b.WriteString(p.savedStateOffLines())
+	unwatched, err := p.unwatchedLines(s)
+	if err != nil {
+		return "", err
+	}
+	b.WriteString(unwatched)
 	b.WriteString(p.stalePromptLines(s))
 
 	needs, asked := p.needsAndAsked(s)
@@ -69,7 +74,27 @@ func (p *Project) needsYou(s *State) string {
 		b.WriteString("\n")
 	}
 
-	return b.String()
+	return b.String(), nil
+}
+
+// SavedStateOffLine returns the line of "Needs you" for a saved state that is
+// switched off, and "" while it is not.
+func (p *Project) SavedStateOffLine() string {
+	if !p.SavedStateSwitchedOff() {
+		return ""
+	}
+	return "The saved state is switched off: it differed from the log, so every command reads the whole log and is slow. " +
+		"Find the cause in the event project.state-differed, then remove " + SavedStateBadFile + " in the project root."
+}
+
+// savedStateOffLines returns the "Saved state" subsection of "Needs you": the
+// line of [Project.SavedStateOffLine] while the saved state is switched off.
+func (p *Project) savedStateOffLines() string {
+	line := p.SavedStateOffLine()
+	if line == "" {
+		return ""
+	}
+	return "### Saved state\n\n- " + line + "\n\n"
 }
 
 // unwatchedLines returns the "Unwatched" subsection of "Needs you": one line
@@ -79,10 +104,13 @@ func (p *Project) needsYou(s *State) string {
 // append-only log — so this checks [Project.LiveWaitForAgent] fresh at
 // render time instead of folding the answer into [State]: a line goes away
 // the moment a wait is live again, with no new event needed.
-func (p *Project) unwatchedLines(s *State) string {
-	since := p.unwatchedSince(s)
+func (p *Project) unwatchedLines(s *State) (string, error) {
+	since, err := p.unwatchedSince(s)
+	if err != nil {
+		return "", err
+	}
 	if len(since) == 0 {
-		return ""
+		return "", nil
 	}
 	agents := make([]string, 0, len(since))
 	for agent := range since {
@@ -99,9 +127,9 @@ func (p *Project) unwatchedLines(s *State) string {
 			agent, stamp(since[agent]))
 	}
 	if b.Len() == 0 {
-		return ""
+		return "", nil
 	}
-	return "### Unwatched\n\n" + b.String() + "\n"
+	return "### Unwatched\n\n" + b.String() + "\n", nil
 }
 
 // unwatchedSince maps each watching agent type ([profile.Agent.Watch]) whose
@@ -116,9 +144,13 @@ func (p *Project) unwatchedLines(s *State) string {
 // also clears it: a new session starts with no history. [unwatchedLines] and
 // [Project.NeedsYouView] both filter this further by [Project.LiveWaitForAgent]
 // at render time, since a live wait is not folded into [State].
-func (p *Project) unwatchedSince(s *State) map[string]time.Time {
+func (p *Project) unwatchedSince(s *State) (map[string]time.Time, error) {
 	since := map[string]time.Time{}
-	for _, e := range s.Events {
+	events, err := s.Events()
+	if err != nil {
+		return nil, err
+	}
+	for _, e := range events {
 		switch e.ShortType() {
 		case TypeSessionStarted, TypeSessionStopped, TypeSessionEnded, TypeSessionUnwatched:
 		default:
@@ -136,7 +168,7 @@ func (p *Project) unwatchedSince(s *State) map[string]time.Time {
 			delete(since, e.Actor)
 		}
 	}
-	return since
+	return since, nil
 }
 
 // An openTaskAssumption pairs an open [Assumption] with the task it belongs
@@ -180,7 +212,8 @@ func (p *Project) writeNeedsBlock(b *strings.Builder, s *State, t *Task) {
 	if st.Needs != "" {
 		fmt.Fprintf(b, "%s\n\n", st.Needs)
 	}
-	if text := p.excerpt(t, st); text != "" {
+	text := p.excerpt(t, st)
+	if text != "" {
 		for line := range strings.SplitSeq(text, "\n") {
 			fmt.Fprintf(b, "> %s\n", line)
 		}
@@ -215,7 +248,7 @@ func (p *Project) writeNeedsBlock(b *strings.Builder, s *State, t *Task) {
 // is in a decision interrupt: its question, who asked it, and the command
 // that answers it.
 func writeQuestion(b *strings.Builder, t *Task) {
-	_, actor, question := lastAsk(t)
+	_, actor, question, _ := t.LastAsk()
 	fmt.Fprintf(b, "- **%s** %s — asked by %s — `acs answer %s \"...\"`\n", t.ID, cell(question), actor, t.ID)
 }
 
@@ -225,25 +258,16 @@ func (t *Task) AskSequence() int {
 	if t.ReturnTo == "" {
 		return 0
 	}
-	sequence, _, _ := lastAsk(t)
+	sequence, _, _, _ := t.LastAsk()
 	return sequence
 }
 
-// lastAsk returns the sequence number, the actor and the question of the
-// last [TaskAsked] event of t.
-func lastAsk(t *Task) (sequence int, actor, question string) {
-	for i := len(t.Events) - 1; i >= 0; i-- {
-		e := t.Events[i]
-		if e.ShortType() != TypeTaskAsked {
-			continue
-		}
-		var d TaskAsked
-		if err := e.DecodeData(&d); err != nil {
-			continue
-		}
-		return e.Seq(), e.Actor, d.Question
-	}
-	return 0, "", ""
+// LastAsk returns the sequence number, the actor, the question and the kind
+// of the last [TaskAsked] event of t that decodes, and zero values if t has
+// none. It reads the fold's own facts, not the raw events.
+func (t *Task) LastAsk() (sequence int, actor, question, kind string) {
+	a := t.facts.ask
+	return a.seq, a.actor, a.question, a.kind
 }
 
 // IsBackward reports whether to comes at or before from in the declared
@@ -289,12 +313,7 @@ func firstParagraph(s string, n int) (text string, cut bool) {
 // that carries one, skipping a priority: note: the prefix that stands in
 // for a priority field until acs has one.
 func lastVisibleNote(t *Task) string {
-	for i := len(t.Events) - 1; i >= 0; i-- {
-		if text, ok := noteText(t.Events[i]); ok {
-			return text
-		}
-	}
-	return ""
+	return t.facts.note
 }
 
 // noteText returns the note-like text of event e, and whether it has one: a

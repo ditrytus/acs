@@ -381,7 +381,10 @@ func (p *Project) startOrRevive(ctx context.Context, a Actor, b Backend, subject
 			res.Note = fmt.Sprintf("%s's session is dead (%s) and the log holds no harness session ID to resume; started a new one", plan.Agent, d.Reason)
 		}
 	}
-	plan.Group, plan.Anchor, plan.GroupMembers = p.groupPlan(b, s)
+	var err error
+	if plan.Group, plan.Anchor, plan.GroupMembers, err = p.groupPlan(b, s); err != nil {
+		return SpawnResult{}, err
+	}
 
 	if err := writeSpawnFiles(p.Root, plan); err != nil {
 		if plan.ResumeSessionID == "" || !errors.Is(err, harness.ErrResumeNotSupported) {

@@ -129,7 +129,7 @@ func TestWaitWithAfterReturnsImmediatelyWhenAMatchAlreadyExists(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	before := s.Events[len(s.Events)-1].Seq() - 1 // the sequence just before the coordinator's note
+	before := s.events[len(s.events)-1].Seq() - 1 // the sequence just before the coordinator's note
 
 	// The longest poll that Wait accepts. A wait that sleeps one poll before
 	// its first read takes longer than half a poll. A loaded machine reads the
@@ -168,7 +168,7 @@ func TestWaitWithTimeoutEndsWithNoMatch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := s.Events[len(s.Events)-1].Seq(); res.Last != want {
+	if want := s.events[len(s.events)-1].Seq(); res.Last != want {
 		t.Errorf("last = %d, want %d (the log's last sequence)", res.Last, want)
 	}
 }

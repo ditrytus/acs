@@ -66,7 +66,11 @@ func TestRunAdoptRecordsTheRunningVersionByDefault(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if adopted := s.AdoptedVersion(); adopted != "v5.0.0" {
+	adopted, err := s.AdoptedVersion()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if adopted != "v5.0.0" {
 		t.Errorf("AdoptedVersion() after acs adopt = %q, want %q", adopted, "v5.0.0")
 	}
 }

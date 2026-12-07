@@ -187,10 +187,13 @@ const sequenceHeader = "X-Acs-Sequence"
 // also names the state's last event in [sequenceHeader].
 func (s *Server) readState(w http.ResponseWriter) (*board.State, error) {
 	st, err := s.state()
-	if err == nil && len(st.Events) > 0 {
-		w.Header().Set(sequenceHeader, strconv.Itoa(st.Events[len(st.Events)-1].Seq()))
+	if err != nil {
+		return st, err
 	}
-	return st, err
+	if seq := st.LastSeq(); seq > 0 {
+		w.Header().Set(sequenceHeader, strconv.Itoa(seq))
+	}
+	return st, nil
 }
 
 // state returns the cached, folded state of the project, refreshed if the

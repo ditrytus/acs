@@ -16,6 +16,9 @@ type NeedsYouView struct {
 	Needs       []NeedsTaskView  `json:"needs,omitempty"`
 	Questions   []QuestionView   `json:"questions,omitempty"`
 	Assumptions []AssumptionView `json:"assumptions,omitempty"`
+	// SavedStateOff is the line that says that the saved state is switched off
+	// and what to do. It is empty while no switch-off file exists.
+	SavedStateOff string `json:"saved_state_off,omitempty"`
 }
 
 // A WaitingView is one active task whose most recent session reported that
@@ -108,16 +111,20 @@ type AssumptionView struct {
 // Moves] entries are the [Project.Options] a human can do from the task's
 // status (excluding the ask/answer verbs and a triggered transition, which
 // a human does not do by hand); [Unwatched] is sorted by agent name.
-func (p *Project) NeedsYouView(s *State) NeedsYouView {
+//
+// The error is the error of [State.Events].
+func (p *Project) NeedsYouView(s *State) (NeedsYouView, error) {
 	var v NeedsYouView
+	v.SavedStateOff = p.SavedStateOffLine()
 
 	for _, id := range s.Order {
 		t := s.Tasks[id]
 		if p.Status(t).Category == profile.CategoryActive && p.Waits(t) {
+			process := processOfSession(t, t.WaitingSession)
 			v.Waiting = append(v.Waiting, WaitingView{
 				ID: t.ID, Title: t.Title, Emoji: TaskEmoji(t.ID, t.Labels), Agent: t.WaitingAgent,
 				Since: t.WaitingSince, Message: t.WaitingMessage, Waits: t.WaitingWords,
-				Process: processOfSession(t, t.WaitingSession),
+				Process: process,
 			})
 		}
 	}
@@ -130,7 +137,10 @@ func (p *Project) NeedsYouView(s *State) NeedsYouView {
 		})
 	}
 
-	since := p.unwatchedSince(s)
+	since, err := p.unwatchedSince(s)
+	if err != nil {
+		return NeedsYouView{}, err
+	}
 	agents := make([]string, 0, len(since))
 	for agent := range since {
 		agents = append(agents, agent)
@@ -146,6 +156,7 @@ func (p *Project) NeedsYouView(s *State) NeedsYouView {
 	needs, asked := p.needsAndAsked(s)
 	for _, t := range needs {
 		st := p.Status(t)
+		excerpt := p.excerpt(t, st)
 		v.Needs = append(v.Needs, NeedsTaskView{
 			ID:      t.ID,
 			Title:   t.Title,
@@ -153,13 +164,13 @@ func (p *Project) NeedsYouView(s *State) NeedsYouView {
 			Status:  t.Status,
 			Since:   t.Since,
 			Needs:   st.Needs,
-			Excerpt: p.excerpt(t, st),
+			Excerpt: excerpt,
 			Moves:   humanMoves(p.Options(s, t, Actor{Name: profile.ActorHuman})),
 		})
 	}
 
 	for _, t := range asked {
-		sequence, actor, question := lastAsk(t)
+		sequence, actor, question, _ := t.LastAsk()
 		v.Questions = append(v.Questions, QuestionView{ID: t.ID, Sequence: sequence, Emoji: TaskEmoji(t.ID, t.Labels), Actor: actor, Question: question})
 	}
 
@@ -169,7 +180,7 @@ func (p *Project) NeedsYouView(s *State) NeedsYouView {
 		})
 	}
 
-	return v
+	return v, nil
 }
 
 // processOfSession returns the recorded process of the session of t with

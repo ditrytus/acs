@@ -147,7 +147,8 @@ func (p *Project) Stale(s *State, now time.Time) (stale []StaleView, next time.T
 func (p *Project) Background(s *State, now time.Time) []StaleView {
 	var out []StaleView
 	for _, id := range s.Order {
-		if v, _, ok := p.staleOf(s.Tasks[id], now); ok && v.HasBackground() {
+		v, _, ok := p.staleOf(s.Tasks[id], now)
+		if ok && v.HasBackground() {
 			out = append(out, v)
 		}
 	}
@@ -166,7 +167,7 @@ func (p *Project) staleView(t *Task, now time.Time) (StaleView, bool) {
 // due is the moment it can turn stale on the clock alone; otherwise due is
 // zero.
 func (p *Project) staleOf(t *Task, now time.Time) (v StaleView, due time.Time, ok bool) {
-	if len(t.Events) == 0 {
+	if !t.facts.hasLast {
 		return StaleView{}, time.Time{}, false
 	}
 	st := p.Status(t)
@@ -174,8 +175,8 @@ func (p *Project) staleOf(t *Task, now time.Time) (v StaleView, due time.Time, o
 	if st.Owner == "" || !known || agent.Scope == profile.ScopeProject {
 		return StaleView{}, time.Time{}, false
 	}
-	last := t.Events[len(t.Events)-1]
-	due = last.Time.Add(agent.StaleAfterOrDefault())
+	lastTime, lastSeq := t.facts.lastTime, t.facts.lastSeq
+	due = lastTime.Add(agent.StaleAfterOrDefault())
 	if now.Before(due) {
 		return StaleView{}, due, false
 	}
@@ -185,7 +186,7 @@ func (p *Project) staleOf(t *Task, now time.Time) (v StaleView, due time.Time, o
 	}
 	return StaleView{
 		Task: t.ID, Status: t.Status, Owner: st.Owner,
-		Silent: now.Sub(last.Time), Since: last.Time, Seq: last.Seq(),
+		Silent: now.Sub(lastTime), Since: lastTime, Seq: lastSeq,
 		Session: state, SessionSince: since, Background: work,
 	}, time.Time{}, true
 }

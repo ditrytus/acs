@@ -44,7 +44,7 @@ func waitingLines(t *testing.T, p *Project, id string) []string {
 		t.Fatal(err)
 	}
 	var lines []string
-	for _, e := range task.Events {
+	for _, e := range task.events {
 		if e.ShortType() == TypeSessionWaiting {
 			lines = append(lines, Describe(e))
 		}
@@ -68,7 +68,7 @@ func TestAPermissionRequestIsAWaitWithItsKindAndTool(t *testing.T) {
 				t.Fatal(err)
 			}
 			task, _ := s.Task(id)
-			last := task.Events[len(task.Events)-1]
+			last := task.events[len(task.events)-1]
 			var d SessionWaiting
 			if err := last.DecodeData(&d); err != nil {
 				t.Fatal(err)
@@ -155,7 +155,7 @@ func TestAToolUseAfterAWaitEndsTheTasksWaitingMark(t *testing.T) {
 			t.Fatal(err)
 		}
 		task, _ := s.Task(id)
-		return len(p.NeedsYouView(s).Waiting), strings.Join(p.waitsFor(s, task, profile.CategoryActive), ", ")
+		return len(unwrap(p.NeedsYouView(s)).Waiting), strings.Join(p.waitsFor(s, task, profile.CategoryActive), ", ")
 	}
 	if needs, cell := marked(); needs != 1 || !strings.Contains(cell, "waits for input") {
 		t.Fatalf("before the tool use: %d waiting, cell %q", needs, cell)
@@ -183,7 +183,7 @@ func TestTheSessionAndTheNeedsYouViewsNameWhatTheSessionWaitsFor(t *testing.T) {
 	if len(views) != 1 || views[0].State != "waiting" || views[0].Message != words || views[0].Waits != words {
 		t.Errorf("session views = %+v, want one that %s", views, words)
 	}
-	if w := p.NeedsYouView(s).Waiting; len(w) != 1 || w[0].Message != words || w[0].Waits != words {
+	if w := unwrap(p.NeedsYouView(s)).Waiting; len(w) != 1 || w[0].Message != words || w[0].Waits != words {
 		t.Errorf("needs-you waiting = %+v, want one that %s", w, words)
 	}
 }

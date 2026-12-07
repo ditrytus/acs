@@ -69,12 +69,12 @@ type FactsReader struct {
 const promptRecheck = 10 * time.Second
 
 type cachedSessions struct {
-	events, last int
-	views        []SessionView
+	last  int
+	views []SessionView
 }
 
 // Read returns [TaskView.OutsideFacts] of each task of s, by task ID.
-func (r *FactsReader) Read(p *Project, s *State) map[string]string {
+func (r *FactsReader) Read(p *Project, s *State) (map[string]string, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	now := p.Log.Now()
@@ -96,19 +96,21 @@ func (r *FactsReader) Read(p *Project, s *State) map[string]string {
 	out := make(map[string]string, len(s.Order))
 	for _, id := range s.Order {
 		t := s.Tasks[id]
+		sessions := r.sessionViews(p, t, records)
 		f := outsideFacts{
 			Blocks: blocks[id], WaitsFor: p.openBlockers(s, t), StackedBy: stackedBy[id], AwaitedBy: awaitedBy[id],
-			Sessions: r.sessionViews(p, t, records),
+			Sessions: sessions,
 		}
 		if base, ok := s.Tasks[t.StackedOn]; ok {
 			f.StackedOnBranch, f.StackedOnStatus = base.Branch, base.Status
 		}
-		if sv, ok := p.staleView(t, now); ok {
+		sv, stale := p.staleView(t, now)
+		if stale {
 			f.Stale = &TaskStale{Since: sv.Since, Session: sv.Session}
 		}
 		out[id] = f.text()
 	}
-	return out
+	return out, nil
 }
 
 // addOnce appends id to the list of each of keys that does not end with it.
@@ -124,12 +126,12 @@ func addOnce(lists map[string][]string, keys []string, id string) {
 // cache when t has no new event. It opens a session file only for a session
 // whose ID is in records, since most sessions of a long board have none.
 func (r *FactsReader) sessionViews(p *Project, t *Task, records map[string]bool) []SessionView {
-	if len(t.Events) == 0 {
+	if !t.facts.hasLast {
 		return nil
 	}
-	c, last := r.sessions[t.ID], t.Events[len(t.Events)-1].Seq()
-	if c.events != len(t.Events) || c.last != last {
-		c = cachedSessions{events: len(t.Events), last: last, views: sessionViews(t)}
+	c, cached := r.sessions[t.ID]
+	if last := t.facts.lastSeq; !cached || c.last != last {
+		c = cachedSessions{last: last, views: sessionViews(t)}
 		r.sessions[t.ID] = c
 	}
 	views := slices.Clone(c.views)

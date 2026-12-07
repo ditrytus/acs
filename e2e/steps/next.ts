@@ -115,6 +115,49 @@ Given('a task {string} that is done while its developer session still waits in i
   for (const status of ['review', 'done']) await world.project.acs('move', world.current, status, '--force');
 });
 
+Given('a task {string} in development with a live session of the developer', async ({ world }, title: string) => {
+  await developerSession(world, title);
+});
+
+Given('a task {string} in review with a live session of the developer', async ({ world }, title: string) => {
+  await developerSession(world, title);
+  await world.project.acs('move', world.current, 'review', '--force');
+});
+
+Given('a task {string} in a status that the system owns', async ({ world }, title: string) => {
+  const id = await world.project.createTask(title, { type: 'ops' });
+  world.remember(title, id);
+  await world.project.acs('move', id, 'settling');
+});
+
+Given('a task {string} in a status that the coordinator owns', async ({ world }, title: string) => {
+  const id = await world.project.createTask(title);
+  world.remember(title, id);
+  await world.project.moveToStatus(id, 'new');
+});
+
+Given('a task {string} that is done, with an ended session of the developer', async ({ world }, title: string) => {
+  await developerSession(world, title);
+  await world.project.recordSessionEnd('developer', world.current, 'other');
+  for (const status of ['review', 'done']) await world.project.acs('move', world.current, status, '--force');
+});
+
+Then("the session cell of {string} shows the developer's session", async ({ world }, title: string) => {
+  await world.next.expectSessionCellHas(world.tasks.get(title)!, 'developer', true);
+});
+
+Then('the session cell of {string} says {string}', async ({ world }, title: string, words: string) => {
+  await world.next.expectSessionCell(world.tasks.get(title)!, words);
+});
+
+Then('the session cell of {string} shows no session of the developer', async ({ world }, title: string) => {
+  await world.next.expectSessionCellHas(world.tasks.get(title)!, 'developer', false);
+});
+
+Then('the session cell of {string} is empty', async ({ world }, title: string) => {
+  await world.next.expectSessionCellEmpty(world.tasks.get(title)!);
+});
+
 // runningTool makes the task of developerSession, whose session then starts
 // tool, both ago minutes back.
 async function runningTool(world: World, title: string, tool: string, ago = 0, callId?: string): Promise<void> {
@@ -214,8 +257,8 @@ When('the human opens the new dashboard in a browser set to dark', async ({ worl
   await world.next.openDark(await world.dashboardUrl());
 });
 
-Then('the row of {string} shows its emoji, its id, its title, its status and its owner', async ({ world }, title: string) => {
-  await world.next.expectBasics(world.tasks.get(title)!, '🧪', title, 'in-development', 'developer');
+Then('the row of {string} shows its emoji, its id, its title, its status and its type', async ({ world }, title: string) => {
+  await world.next.expectBasics(world.tasks.get(title)!, '🧪', title, 'in-development', 'feature');
 });
 
 Then('the row of {string} shows {string}', async ({ world }, title: string, note: string) => {

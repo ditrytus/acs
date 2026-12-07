@@ -51,6 +51,10 @@ A task with two or more needs counts as one task. To see these tasks,
 untick `nothing` in the **Needs you** block and use no other filter. The
 filters do not change the badge.
 
+While the [saved state](durability.md#the-saved-state) is switched off, the
+**Needs you** block also shows a line that says so and what to do. The line
+is not a task, so it is not in the badge.
+
 - The badge changes when the board changes. You do not reload the page.
 - With no task that needs you, the page removes the badge.
 - While the server gives no answer, the badge keeps its last number.

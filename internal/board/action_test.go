@@ -103,7 +103,7 @@ func TestActionsMakeTheBranchAndTheWorktree(t *testing.T) {
 	// Events are check.ran-shaped: action.ran before the move, with pass and
 	// the data the task folds onto itself.
 	var sawBranch, sawWorktree, sawMove bool
-	for i, e := range moved.Events {
+	for i, e := range moved.events {
 		switch e.ShortType() {
 		case TypeActionRan:
 			var d ActionRan
@@ -121,7 +121,7 @@ func TestActionsMakeTheBranchAndTheWorktree(t *testing.T) {
 			}
 		case TypeTaskMoved:
 			sawMove = true
-			if sawMove && i != len(moved.Events)-1 {
+			if sawMove && i != len(moved.events)-1 {
 				t.Error("task.moved must be the last event")
 			}
 		}
@@ -187,7 +187,7 @@ func TestActionFailureRefusesTheMoveAndRecordsTheError(t *testing.T) {
 		t.Errorf("status = %s, want new (unchanged)", tt.Status)
 	}
 	var found bool
-	for _, e := range tt.Events {
+	for _, e := range tt.events {
 		if e.ShortType() == TypeTaskMoved {
 			t.Error("no move event must be written when an action fails")
 		}
@@ -263,7 +263,7 @@ func TestActionsRefuseIfTheStatusChangesWhileTheyRun(t *testing.T) {
 	if tt.Status != "elsewhere" {
 		t.Errorf("status = %s, want elsewhere", tt.Status)
 	}
-	for _, e := range tt.Events {
+	for _, e := range tt.events {
 		if e.ShortType() != TypeTaskMoved {
 			continue
 		}
@@ -626,7 +626,7 @@ func TestAgentsCloseClosesEachSessionExceptTheCallers(t *testing.T) {
 	}
 
 	var closedEvents []SessionClosed
-	for _, e := range moved.Events {
+	for _, e := range moved.events {
 		if e.ShortType() != TypeSessionClosed {
 			continue
 		}
@@ -679,7 +679,7 @@ func TestAgentsCloseRecordsGoneAndCannotClose(t *testing.T) {
 	}
 
 	results := map[string]string{}
-	for _, e := range moved.Events {
+	for _, e := range moved.events {
 		if e.ShortType() != TypeSessionClosed {
 			continue
 		}
@@ -697,7 +697,7 @@ func TestAgentsCloseRecordsGoneAndCannotClose(t *testing.T) {
 	}
 
 	var sawAction bool
-	for _, e := range moved.Events {
+	for _, e := range moved.events {
 		if e.ShortType() != TypeActionRan {
 			continue
 		}
@@ -926,7 +926,7 @@ func TestAForcedMoveRecordsItsActionBeforeTheMove(t *testing.T) {
 		t.Fatal(err)
 	}
 	var got []string
-	for _, e := range moved.Events {
+	for _, e := range moved.events {
 		switch e.ShortType() {
 		case TypeActionRan:
 			var d ActionRan

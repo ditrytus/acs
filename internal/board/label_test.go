@@ -18,8 +18,8 @@ func TestCreateTaskWithLabelsRecordsATaskLabeledEvent(t *testing.T) {
 	if got := task.Labels["initiative"]; got != "acs-96" {
 		t.Errorf("Labels[initiative] = %q, want acs-96", got)
 	}
-	if len(task.Events) != 2 || task.Events[1].ShortType() != TypeTaskLabeled {
-		t.Fatalf("Events = %v, want [task.created, task.labeled]", task.Events)
+	if len(task.events) != 2 || task.events[1].ShortType() != TypeTaskLabeled {
+		t.Fatalf("Events = %v, want [task.created, task.labeled]", task.events)
 	}
 }
 
@@ -27,8 +27,8 @@ func TestCreateTaskWithNoLabelsRecordsNoTaskLabeledEvent(t *testing.T) {
 	t.Parallel()
 	p := personal(t)
 	task := mustCreate(t, p, "work")
-	if len(task.Events) != 1 {
-		t.Fatalf("Events = %v, want only task.created", task.Events)
+	if len(task.events) != 1 {
+		t.Fatalf("Events = %v, want only task.created", task.events)
 	}
 	if task.Labels == nil {
 		t.Error("Labels must not be nil, even with none")
@@ -195,7 +195,7 @@ func TestRenderShowsLabelsBesideTheTitle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out := p.RenderState(s)
+	out := unwrap(p.RenderState(s))
 	if !strings.Contains(out, "work `initiative=acs-96`") {
 		t.Errorf("the board table has no label beside the title:\n%s", out)
 	}

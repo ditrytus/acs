@@ -14,9 +14,10 @@ const shown = (sessions, more) => {
   return s && `${s.agent} ${s.kind} ${s.before}${s.age}${s.after}`;
 };
 
-// The session of the status's owner, else the one with the youngest sign.
+// The session of the status's owner, and no other: a live session of another
+// agent type is not the row's.
 assert.equal(shown([session("reviewer", "started", 1), session("developer", "stopped", 600)]), "developer idle turn ended 10m ago");
-assert.equal(shown([session("reviewer", "started", 30), session("deployer", "started", 5)]), "deployer working 5s ago");
+assert.equal(shown([session("reviewer", "started", 30), session("deployer", "started", 5)]), null);
 assert.equal(shown([session("developer", "started", 700), session("developer", "started", 20)]), "developer working 20s ago");
 
 // A session that has closed or ended is no session of the row.
@@ -37,6 +38,10 @@ assert.equal(shown([session("developer", "started", 4, { process_gone: true })])
 // A human owner reads as "you", and the note is its first line that is not
 // empty, without its markdown marks.
 assert.equal(rowView(task([], { owner: "human" }), now).owner, "you");
+assert.equal(rowView(task([], { owner: "system" }), now).owner, "system");
+assert.equal(rowView(task([], { owner: "coordinator" }), now).owner, "coordinator");
+assert.equal(rowView(task([], { owner: undefined }), now).owner, "");
+assert.equal(rowView(task([], { type: "feature" }), now).type, "feature");
 assert.equal(rowView(task([], { owner: "human" }), now).pill, "human");
 assert.equal(rowView(task([], { category: "done", owner: undefined }), now).pill, "done");
 assert.equal(rowView(task([], { last_note: "\n## **Done**: `make`\nmore" }), now).note, "Done: make");

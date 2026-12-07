@@ -147,7 +147,7 @@ func TestInitWritesConfigIgnoreAndFirstEvent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(ignore) != "/BOARD.log\n/BOARD.md\n" {
+	if string(ignore) != "/BOARD.log\n/BOARD.md\n/BOARD.state\n/BOARD.state.bad\n/BOARD.state.tmp-*\n" {
 		t.Errorf(".gitignore = %q", ignore)
 	}
 	events, err := p.Log.ReadAll()
@@ -201,7 +201,7 @@ func TestRestrict(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	last := moved.Events[len(moved.Events)-1]
+	last := moved.events[len(moved.events)-1]
 	var d TaskMoved
 	if err := last.DecodeData(&d); err != nil || !d.Override {
 		t.Errorf("the override is not recorded: %+v, %v", d, err)
@@ -222,7 +222,7 @@ func TestMoveTaskRecordsTheTransitionName(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	last := moved.Events[len(moved.Events)-1]
+	last := moved.events[len(moved.events)-1]
 	var d TaskMoved
 	if err := last.DecodeData(&d); err != nil {
 		t.Fatal(err)
@@ -270,7 +270,7 @@ func TestForce(t *testing.T) {
 		t.Fatal(err)
 	}
 	var d TaskMoved
-	moved.Events[len(moved.Events)-1].DecodeData(&d)
+	moved.events[len(moved.events)-1].DecodeData(&d)
 	if !d.Forced {
 		t.Error("the event does not record the force")
 	}
@@ -550,7 +550,7 @@ func TestAskDecisionAndAnswerReturnToHistory(t *testing.T) {
 
 	// ACS-140: the answer runs in-progress's own agent.spawn, exactly as a
 	// transition into it would, before the final task.answered.
-	events := answered.Events
+	events := answered.events
 	if len(events) < 2 || events[len(events)-1].ShortType() != TypeTaskAnswered {
 		t.Fatalf("last event = %+v, want task.answered", events[len(events)-1])
 	}
@@ -590,7 +590,7 @@ func TestAskAndAnswerRecordOverrideForAHuman(t *testing.T) {
 		t.Fatal(err)
 	}
 	var askedData TaskAsked
-	if err := asked.Events[len(asked.Events)-1].DecodeData(&askedData); err != nil || !askedData.Override {
+	if err := asked.events[len(asked.events)-1].DecodeData(&askedData); err != nil || !askedData.Override {
 		t.Errorf("ask override not recorded: %+v, %v", askedData, err)
 	}
 
@@ -599,7 +599,7 @@ func TestAskAndAnswerRecordOverrideForAHuman(t *testing.T) {
 		t.Fatal(err)
 	}
 	var answeredData TaskAnswered
-	if err := answered.Events[len(answered.Events)-1].DecodeData(&answeredData); err != nil || !answeredData.Override {
+	if err := answered.events[len(answered.events)-1].DecodeData(&answeredData); err != nil || !answeredData.Override {
 		t.Errorf("answer override not recorded: %+v, %v", answeredData, err)
 	}
 }
@@ -663,7 +663,7 @@ func TestAskBlockedByTaskAutoReturnsWhenTheBlockerIsDone(t *testing.T) {
 	if returned.Status != "in-progress" || returned.WaitingOn != "" || returned.ReturnTo != "" {
 		t.Fatalf("returned task = %+v", returned)
 	}
-	last := returned.Events[len(returned.Events)-1]
+	last := returned.events[len(returned.events)-1]
 	var d TaskAnswered
 	if err := last.DecodeData(&d); err != nil || !d.Auto {
 		t.Errorf("the automatic return is not recorded: %+v, %v", d, err)
@@ -678,7 +678,7 @@ func TestAskBlockedByTaskAutoReturnsWhenTheBlockerIsDone(t *testing.T) {
 		t.Error("the automatic return did not run agent.spawn")
 	}
 	var action ActionRan
-	prev := returned.Events[len(returned.Events)-2]
+	prev := returned.events[len(returned.events)-2]
 	if err := prev.DecodeData(&action); err != nil || action.Action != "agent.spawn" || !action.Pass || action.Spawned != "started" {
 		t.Errorf("second-to-last event = %+v (%+v), want a passing, started agent.spawn", prev, action)
 	}
@@ -767,7 +767,7 @@ func TestAssumeThenAckRemovesTheOpenAssumption(t *testing.T) {
 	if oa.Actor != "developer" || oa.Text != "the timeout is fixed at 10 minutes, because the task names none" {
 		t.Fatalf("assumption = %+v", oa)
 	}
-	if out := p.RenderState(s); !strings.Contains(out, fmt.Sprintf("assumed by developer — `acs ack %s %d`", task.ID, oa.Seq)) {
+	if out := unwrap(p.RenderState(s)); !strings.Contains(out, fmt.Sprintf("assumed by developer — `acs ack %s %d`", task.ID, oa.Seq)) {
 		t.Errorf("the board must list the open assumption:\n%s", out)
 	}
 
@@ -782,7 +782,7 @@ func TestAssumeThenAckRemovesTheOpenAssumption(t *testing.T) {
 	if len(got.OpenAssumptions()) != 0 {
 		t.Fatalf("open assumptions after ack = %+v, want none", got.OpenAssumptions())
 	}
-	if out := p.RenderState(s); strings.Contains(out, "### Assumptions") {
+	if out := unwrap(p.RenderState(s)); strings.Contains(out, "### Assumptions") {
 		t.Errorf("an acknowledged assumption must not stay on the board:\n%s", out)
 	}
 }
@@ -889,7 +889,7 @@ func TestOpenAssumptionsOfADoneTaskStayOnTheBoard(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out := p.RenderState(s); !strings.Contains(out, "### Assumptions") || !strings.Contains(out, "rollout: the binary needs no profile change") {
+	if out := unwrap(p.RenderState(s)); !strings.Contains(out, "### Assumptions") || !strings.Contains(out, "rollout: the binary needs no profile change") {
 		t.Errorf("an open assumption of a done task must stay on the board until acked:\n%s", out)
 	}
 }
@@ -999,8 +999,8 @@ func TestRenderIsDeterministicAndGroupsByCategory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out := p.RenderState(s)
-	if out != p.RenderState(s) {
+	out := unwrap(p.RenderState(s))
+	if out != unwrap(p.RenderState(s)) {
 		t.Error("two renders of one state differ")
 	}
 	for _, want := range []string{
@@ -1040,7 +1040,7 @@ func TestRenderMarksATaskWaitingForInputInTheActiveTable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out := p.RenderState(s)
+	out := unwrap(p.RenderState(s))
 	if !strings.Contains(out, "waits for input in its window, since 2026-09-18 12:00Z") {
 		t.Errorf("the board has no waiting mark for %s:\n%s", task.ID, out)
 	}
@@ -1058,7 +1058,7 @@ func TestRenderDoesNotMarkADoneTaskWaitingForInput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out := p.RenderState(s)
+	out := unwrap(p.RenderState(s))
 	if strings.Contains(out, "waits for input in its window") {
 		t.Errorf("a done task must not show a waiting mark:\n%s", out)
 	}

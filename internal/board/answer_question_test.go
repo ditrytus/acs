@@ -39,14 +39,14 @@ func stateTask(t *testing.T, p *Project, id string) *Task {
 func TestAnswerRefusesAClosedQuestionAndWritesNothing(t *testing.T) {
 	t.Parallel()
 	p, b, id, first := askedTwice(t)
-	before := len(stateTask(t, p, id).Events)
+	before := len(stateTask(t, p, id).events)
 	b.startCalled = false
 
 	_, err := p.AnswerTask(human, Answer{ID: id, Text: "blue", Question: first})
 	if !errors.Is(err, ErrQuestionClosed) || err.Error() != "that question was already answered; the task now asks another" {
 		t.Errorf("err = %v", err)
 	}
-	if after := len(stateTask(t, p, id).Events); after != before || b.startCalled {
+	if after := len(stateTask(t, p, id).events); after != before || b.startCalled {
 		t.Errorf("events %d -> %d, spawned = %v; want nothing done", before, after, b.startCalled)
 	}
 }
@@ -117,13 +117,13 @@ func TestADeferredAnswerRefusesAQuestionThatClosedBeforeTheLock(t *testing.T) {
 		t.Fatal(err)
 	}
 	mustAsk(t, p, developer, task.ID, "which size?")
-	before := len(stateTask(t, p, task.ID).Events)
+	before := len(stateTask(t, p, task.ID).events)
 
 	_, err := p.deferReturn(coordinator, read, "blue", read.AskSequence(), errors.New("at its limit"))
 	if !errors.Is(err, ErrQuestionClosed) {
 		t.Errorf("err = %v, want ErrQuestionClosed", err)
 	}
-	if after := len(stateTask(t, p, task.ID).Events); after != before {
+	if after := len(stateTask(t, p, task.ID).events); after != before {
 		t.Errorf("events %d -> %d, want nothing written", before, after)
 	}
 }

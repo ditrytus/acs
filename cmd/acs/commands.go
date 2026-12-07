@@ -420,6 +420,7 @@ func runList(dir string, args []string) error {
 	if err != nil {
 		return err
 	}
+	defer p.TraceEventAsks()
 	s, err := p.State()
 	if err != nil {
 		return err
@@ -451,7 +452,10 @@ func runList(dir string, args []string) error {
 		if _, ok := staleLines[id]; *onlyStale && !ok {
 			continue
 		}
-		v := view(s, s.Tasks[id], actor)
+		v, err := view(s, s.Tasks[id], actor)
+		if err != nil {
+			return err
+		}
 		ok, err := board.MatchesAllWhere(filters, v)
 		if err != nil {
 			return err
@@ -576,10 +580,17 @@ func runShow(dir string, args []string) error {
 		if aerr == nil {
 			actor = &a
 		}
-		v := p.TaskView(s, t, actor)
+		v, err := p.TaskView(s, t, actor)
+		if err != nil {
+			return err
+		}
 		p.MarkGoneProcesses(v.Sessions)
+		events, err := t.Events()
+		if err != nil {
+			return err
+		}
 		for i := range v.History {
-			v.History[i].Summary = describe(t.Events[i])
+			v.History[i].Summary = describe(events[i])
 		}
 		if sectionsFlag == "" {
 			return writeStructured(os.Stdout, format, v)
@@ -1537,8 +1548,14 @@ func checkProject(dir string) error {
 	warnLegacyTransitions(p.Profile, p.Profile.Path)
 	warnUnsupportedCompactAt(p.Profile)
 	warnUnsupportedQuestionsWindow(p.Profile)
-	warnVersionAdoption(p, s)
+	if err := warnVersionAdoption(p, s); err != nil {
+		return err
+	}
 	warnFixtureOnRealProject(p)
+	savedErr, err := checkSavedState(p)
+	if err != nil {
+		return err
+	}
 	if err := warnPlaceholders(p.Root); err != nil {
 		return err
 	}
@@ -1558,9 +1575,21 @@ func checkProject(dir string) error {
 		fmt.Println(m)
 	}
 	if len(missing) > 0 {
-		return errors.Join(fmt.Errorf("%d setting(s) declared with no value", len(missing)), templates, scripts)
+		return errors.Join(fmt.Errorf("%d setting(s) declared with no value", len(missing)), savedErr, templates, scripts)
 	}
-	return errors.Join(templates, scripts, checkProseMoves(p.Profile))
+	return errors.Join(savedErr, templates, scripts, checkProseMoves(p.Profile))
+}
+
+// checkSavedState compares the saved state of p with the log
+// ([board.Project.CheckSavedState]) and prints what it found. It returns the
+// error of the check for a difference or a switch-off file, and failed for a
+// failure to check.
+func checkSavedState(p *board.Project) (checkErr, failed error) {
+	rep, err := p.CheckSavedState()
+	for _, n := range rep.Notes {
+		fmt.Fprintf(os.Stderr, "acs check: %s\n", n)
+	}
+	return rep.Err, err
 }
 
 // reportMissingScripts prints one line for each of scripts, and returns an
@@ -1631,10 +1660,12 @@ func warnFixtureOnRealProject(p *board.Project) {
 // to stderr, the same fact [board.Project.CheckVersion] gives an agent's
 // session once, but here every time `acs check` runs, since a human
 // running it by hand has no session marker to throttle it against.
-func warnVersionAdoption(p *board.Project, s *board.State) {
-	if message, ok := p.VersionAdoptionWarning(s); ok {
+func warnVersionAdoption(p *board.Project, s *board.State) error {
+	message, ok, err := p.VersionAdoptionWarning(s)
+	if ok {
 		fmt.Fprintf(os.Stderr, "acs check: warning: %s\n", message)
 	}
+	return err
 }
 
 // checkProjects checks every one of dirs, even after one fails, so that one
@@ -1842,6 +1873,9 @@ func runRepair(dir string, args []string) error {
 	}
 	cut, err := p.Log.Repair()
 	if err != nil {
+		return err
+	}
+	if err := p.RemoveSavedState(); err != nil {
 		return err
 	}
 	if len(cut) == 0 {

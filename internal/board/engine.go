@@ -183,7 +183,9 @@ func (p *Project) transactTimeout(timeout time.Duration, fn func(s *State) ([]ev
 		return nil, err
 	}
 	var s *State
-	return p.Log.TransactObserved(timeout, func(events []eventlog.Event) ([]eventlog.Event, error) {
+	var cover eventlog.Cover
+	var covered bool
+	added, err := p.Log.TransactObserved(timeout, func(events []eventlog.Event) ([]eventlog.Event, error) {
 		var err error
 		if s, err = p.fold(events); err != nil {
 			return nil, err
@@ -201,7 +203,12 @@ func (p *Project) transactTimeout(timeout time.Duration, fn func(s *State) ([]ev
 				p.kept.set(s, v)
 			}
 		},
+		Covered: func(c eventlog.Cover) { cover, covered = c, true },
 	})
+	if err == nil && covered {
+		p.saveState(s, cover)
+	}
+	return added, err
 }
 
 // stampWorkflow sets the current workflow name on the first event that a
@@ -1257,7 +1264,8 @@ type Answer struct {
 }
 
 func checkQuestion(t *Task, question int) error {
-	switch open := t.AskSequence(); {
+	open := t.AskSequence()
+	switch {
 	case question == 0 || question == open:
 		return nil
 	case open == 0:

@@ -13,9 +13,9 @@ func checkFacts(t *testing.T, p *Project, r *FactsReader, step string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := r.Read(p, s)
+	got := unwrap(r.Read(p, s))
 	for _, id := range s.Order {
-		if want := p.TaskView(s, s.Tasks[id], nil).OutsideFacts(); got[id] != want {
+		if want := unwrap(p.TaskView(s, s.Tasks[id], nil)).OutsideFacts(); got[id] != want {
 			t.Errorf("%s: %s\ngot  %s\nwant %s", step, id, got[id], want)
 		}
 	}

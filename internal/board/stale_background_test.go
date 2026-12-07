@@ -49,8 +49,8 @@ func staleAndBackground(t *testing.T, p *Project, now time.Time) (silent, backgr
 	if err != nil {
 		t.Fatal(err)
 	}
-	silent, _ = p.Stale(s, now)
-	return silent, p.Background(s, now), p.NeedsYouView(s).Silent
+	silent, _ = mustStale(t, p, s, now)
+	return silent, p.Background(s, now), unwrap(p.NeedsYouView(s)).Silent
 }
 
 func TestASessionWithBackgroundWorkIsListedApartFromTheSilent(t *testing.T) {

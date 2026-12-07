@@ -58,7 +58,7 @@ func TestPromptIsQueuedOnlyWhileATurnIsInFlight(t *testing.T) {
 			p := personal(t)
 			task := mustCreate(t, p, "work")
 			tt := promptSession(t, p, task.ID, tc.before...)
-			if got := tt.Events[len(tt.Events)-1].ShortType(); got != tc.want {
+			if got := tt.events[len(tt.events)-1].ShortType(); got != tc.want {
 				t.Errorf("a prompt after %v recorded %q, want %q", tc.before, got, tc.want)
 			}
 		})
@@ -128,7 +128,7 @@ func TestAQueuedPromptCountsAsWorkForARestore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	hooks := hookSessions(tt.Events)
+	hooks := hookSessions(tt.events)
 	if len(hooks) != 1 || !hooks[0].turned || hooks[0].state != "started" || hooks[0].message != "" {
 		t.Errorf("session = %+v, want turned with its state unchanged", hooks[0])
 	}

@@ -45,7 +45,7 @@ func TestSessionStartPrintsNothingForANewSession(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	last := task.Events[len(task.Events)-1]
+	last := task.events[len(task.events)-1]
 	if last.ShortType() != TypeSessionStarted {
 		t.Errorf("last event = %s, want session.started recorded regardless", last.ShortType())
 	}

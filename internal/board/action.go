@@ -126,10 +126,7 @@ func (p *Project) runActions(a Actor, t *Task, tr profile.Transition, cut *Cut) 
 // withOwnHistory returns a copy of t whose fields, sessions and events can
 // change without a change to t.
 func (t *Task) withOwnHistory() *Task {
-	c := *t
-	c.Sessions = slices.Clone(t.Sessions)
-	c.Events = slices.Clone(t.Events)
-	return &c
+	return t.clone()
 }
 
 // applyActionResult folds r onto t exactly as the fold of an action.ran
@@ -1068,10 +1065,14 @@ func (p *Project) lastSeq() (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	if len(s.Events) == 0 {
+	events, err := s.Events()
+	if err != nil {
+		return 0, err
+	}
+	if len(events) == 0 {
 		return 0, nil
 	}
-	return s.Events[len(s.Events)-1].Seq(), nil
+	return events[len(events)-1].Seq(), nil
 }
 
 // awaitPrompt polls the log for up to timeout for a session.turn-started or

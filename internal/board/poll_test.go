@@ -83,7 +83,7 @@ func TestPollMovesOnAnExit0Probe(t *testing.T) {
 	if tt.Status != "done" {
 		t.Fatalf("status = %s, want done", tt.Status)
 	}
-	last := tt.Events[len(tt.Events)-1]
+	last := tt.events[len(tt.events)-1]
 	if last.Actor != "system" {
 		t.Errorf("actor = %q, want system", last.Actor)
 	}
@@ -412,7 +412,7 @@ func TestPollRefusesWhenTheStatusChangesWhileTheProbeRuns(t *testing.T) {
 	if tt.Status != "review" {
 		t.Fatalf("status = %s, want review (back from the round trip)", tt.Status)
 	}
-	for _, e := range tt.Events {
+	for _, e := range tt.events {
 		if e.ShortType() != TypeTaskMoved {
 			continue
 		}

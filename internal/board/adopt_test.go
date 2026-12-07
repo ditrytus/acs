@@ -82,7 +82,7 @@ func TestInitRecordsTheRunningVersion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := s.AdoptedVersion(); got != "v1.2.3" {
+	if got := unwrap(s.AdoptedVersion()); got != "v1.2.3" {
 		t.Errorf("AdoptedVersion() = %q, want %q", got, "v1.2.3")
 	}
 }
@@ -108,12 +108,12 @@ func TestAdoptRecordsAProjectAdoptedEvent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if adopted := s.AdoptedVersion(); adopted != "v2.0.0" {
+	if adopted := unwrap(s.AdoptedVersion()); adopted != "v2.0.0" {
 		t.Errorf("AdoptedVersion() = %q, want %q", adopted, "v2.0.0")
 	}
 
 	var last eventlog.Event
-	for _, e := range s.Events {
+	for _, e := range s.events {
 		if e.ShortType() == TypeProjectAdopted {
 			last = e
 		}
@@ -173,7 +173,7 @@ func TestCheckVersionNoNoticeWithNoAdoptionRecord(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if adopted := s.AdoptedVersion(); adopted != "" {
+	if adopted := unwrap(s.AdoptedVersion()); adopted != "" {
 		t.Fatalf("AdoptedVersion() = %q, want empty for a legacy project", adopted)
 	}
 
@@ -250,7 +250,7 @@ func TestAdoptedVersionKeepsReportingTheDrift(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if adopted := s.AdoptedVersion(); adopted != "v1.0.0" {
+		if adopted := unwrap(s.AdoptedVersion()); adopted != "v1.0.0" {
 			t.Errorf("round %d: AdoptedVersion() = %q, want %q every time", i, adopted, "v1.0.0")
 		}
 	}
@@ -299,10 +299,10 @@ func TestAdoptByANonHumanActorRefusesUnderTheDefaultList(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(after.Events) != len(before.Events) {
-		t.Errorf("event count = %d, want %d: the refused adopt must write nothing", len(after.Events), len(before.Events))
+	if len(after.events) != len(before.events) {
+		t.Errorf("event count = %d, want %d: the refused adopt must write nothing", len(after.events), len(before.events))
 	}
-	if got := after.AdoptedVersion(); got != "v1.0.0" {
+	if got := unwrap(after.AdoptedVersion()); got != "v1.0.0" {
 		t.Errorf("AdoptedVersion() = %q, want %q unchanged", got, "v1.0.0")
 	}
 }
@@ -323,11 +323,11 @@ func TestAdoptByAListedActorWritesTheEvent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := s.AdoptedVersion(); got != "v2.0.0" {
+	if got := unwrap(s.AdoptedVersion()); got != "v2.0.0" {
 		t.Errorf("AdoptedVersion() = %q, want %q", got, "v2.0.0")
 	}
 	var last eventlog.Event
-	for _, e := range s.Events {
+	for _, e := range s.events {
 		if e.ShortType() == TypeProjectAdopted {
 			last = e
 		}
@@ -362,8 +362,8 @@ func TestAdoptByAnActorNotOnTheListRefusesAndWritesNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(after.Events) != len(before.Events) {
-		t.Errorf("event count = %d, want %d: the refused adopt must write nothing", len(after.Events), len(before.Events))
+	if len(after.events) != len(before.events) {
+		t.Errorf("event count = %d, want %d: the refused adopt must write nothing", len(after.events), len(before.events))
 	}
 }
 
@@ -392,7 +392,7 @@ func TestAdoptByHumanOutsideTheListRecordsAnOverride(t *testing.T) {
 		t.Fatal(err)
 	}
 	var last eventlog.Event
-	for _, e := range s.Events {
+	for _, e := range s.events {
 		if e.ShortType() == TypeProjectAdopted {
 			last = e
 		}
