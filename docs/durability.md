@@ -131,7 +131,7 @@ commit. Each checkpoint carries the previous checkpoint as its parent, so
 the ref only grows; a log that is shorter, or a different history,
 refuses the checkpoint.
 
-By default, `acs` makes a checkpoint, and pushes it, after `acs start`,
+By default, `acs` makes a checkpoint, and starts its push, after `acs start`,
 `create`, `edit`, `spawn`, `move`, `ask` and `answer`, and after `poll`
 when it moves a task; `note`, `assume`, `ack`, `reject`, `withdraw`,
 `link` and `approve` do not checkpoint. `acs.yaml`'s `checkpoint:` field changes
@@ -147,10 +147,22 @@ refs/acs/boards/demo 0264a8a23c01b16ed936d46c7e7eb8b8538c6d24: 8 events, unchang
 The command `acs checkpoint` ignores `checkpoint:`: it pushes unless
 `--push=false` is given, and exits 1 when the push fails.
 
-If a push after a write fails, `acs` prints a warning and keeps the
-change — the local checkpoint already exists; only the push did not
-reach the remote. The push does not run the repository's own git hooks,
-and stops after 30 seconds.
+The command does not wait for the push. The push runs as a process of its
+own after the command returns (`acs checkpoint --push-only`), so the remote
+has the checkpoint some seconds later. The pushes of a project run one at a
+time, and each sends the newest checkpoint, so the remote ends at the newest
+one. The push does not run the repository's own git hooks. It stops after 30
+seconds, and it waits at most 30 seconds for the push before it. It writes
+its result to `BOARD.push`, a file that git ignores.
+
+A push that fails is not seen at the command: the local checkpoint already
+exists; only the push did not reach the remote. `acs check` reports a failed
+last push, and a remote ref that is behind the local one; `acs checkpoint`
+pushes again and shows the result. A later successful push replaces a failed
+record, so the line of `acs check` ends. The first push adds `/BOARD.push`,
+`/BOARD.push.lock` and `/BOARD.push.tmp-*` to the `.gitignore` of the project
+root. If git still does not ignore them, for example because the `.gitignore`
+cannot be written, `acs check` prints a warning that names the entries.
 
 ## Restore
 

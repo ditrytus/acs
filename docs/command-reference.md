@@ -934,14 +934,19 @@ $ acs render
 ## `acs checkpoint`
 
 ```
-acs checkpoint [--push=false]
+acs checkpoint [--push=false] [--push-only]
 ```
 
 Commits the log to `refs/acs/boards/<name>` in the project's git
 repository, and pushes it, unless `--push=false` is given. Only `--push`
 decides: the `checkpoint:` field of `acs.yaml` sets the checkpoint that
-follows a write, and this command ignores it. When the push fails, the
-command exits 1 and says that the checkpoint is local. See
+follows a write, and this command ignores it. The command returns when its
+push has ended, prints the result, and records it in `BOARD.push`. When
+the push fails, the command exits 1 and says that the checkpoint is local.
+
+`--push-only` makes no checkpoint: it pushes the ref that exists. It cannot be
+used with `--push=false`. A command that changes a task starts the push of its
+checkpoint in this way, as a process of its own, and does not wait for it. See
 [Durability](durability.md#checkpoints).
 
 ```
@@ -1195,6 +1200,12 @@ and the field, renames the file to `BOARD.state.bad`, records the event
 `project.state-differed`, and exits with a non-zero code for as long as that
 file exists. It removes a saved state that is damaged or does not fit the
 log, and the temporary files of a saved state that a crash left.
+
+In a project whose `checkpoint:` is `push`, `acs check` also reads the result
+of the last push of a checkpoint, `BOARD.push`, and the checkpoint ref of the
+remote. It prints a line and exits non-zero when the last push failed, or when the
+remote ref is behind the local one. A push that still runs is not a fault. A
+remote that `acs check` cannot read adds no line.
 
 `acs check` parses each prose file as a
 [template](prompt-composition.md#templates) and executes it with no task. It

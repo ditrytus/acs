@@ -52,7 +52,7 @@ func gitFixtureProject(t *testing.T) (p *board.Project, root string) {
 	if err := os.MkdirAll(root, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	cfg := board.Config{Name: "proj", Prefix: "P", Profile: abs, Fixture: true}
+	cfg := board.Config{Name: "proj", Prefix: "P", Profile: abs, Fixture: true, Checkpoint: board.CheckpointLocal}
 	p, err = board.Init(root, cfg, func(string) string { return "" })
 	if err != nil {
 		t.Fatal(err)

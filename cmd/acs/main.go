@@ -68,7 +68,7 @@ func init() {
 		{"link", "ID KIND URL", "Record an outside reference of a task, for example its pull request", runLink},
 		{"approve", "ID [--note TEXT]", "Record an approval on a task", runApprove},
 		{"render", "", "Write BOARD.md from the log", runRender},
-		{"checkpoint", "[--push=false]", "Commit the log to its git ref and push the ref", runCheckpoint},
+		{"checkpoint", "[--push=false] [--push-only]", "Commit the log to its git ref and push the ref", runCheckpoint},
 		{"restore", "", "Get the log from the remote checkpoint ref", runRestore},
 		{"log", "[-n N] [--since TIME] [--until TIME]", "Show the most recent events, or a time window", runLog},
 		{"wait", "[--after SEQ] [--timeout DURATION] [--poll DURATION]", "Block until a different actor's event, then print it", runWait},

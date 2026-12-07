@@ -23,6 +23,7 @@ func TestMain(m *testing.M) {
 	testenv.ClearACS()
 	testenv.Clear(claudecode.SessionEnvVars)
 	isolateGit()
+	PushStarter = func(*Project) error { return nil }
 	os.Exit(testenv.RunWithStateHome(m.Run))
 }
 

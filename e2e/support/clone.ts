@@ -27,6 +27,12 @@ export function isolatedGitEnv(base: NodeJS.ProcessEnv = process.env): NodeJS.Pr
   };
 }
 
+// gitText runs git in dir, with the isolated environment, and returns its
+// trimmed output.
+export async function gitText(dir: string, ...args: string[]): Promise<string> {
+  return (await execFileAsync('git', ['-C', dir, ...args], { env: isolatedGitEnv() })).stdout.trim();
+}
+
 // gitIn runs git in dir, with an author of its own.
 export async function gitIn(dir: string, ...args: string[]): Promise<string> {
   const author = ['-c', 'user.name=e2e', '-c', 'user.email=e2e@example.invalid', '-c', 'commit.gpgsign=false'];

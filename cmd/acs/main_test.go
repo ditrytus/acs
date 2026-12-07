@@ -81,6 +81,7 @@ func TestMain(m *testing.M) {
 	}
 	testenv.ClearACS()
 	testenv.Clear(claudecode.SessionEnvVars)
+	board.PushStarter = func(*board.Project) error { return nil }
 	os.Exit(testenv.RunWithStateHome(m.Run))
 }
 
