@@ -22,34 +22,45 @@ import (
 // to compare against, which [Project.CheckVersion] and `acs check` both
 // read as nothing to warn about.
 //
-// The error is the error of [State.Events].
-func (s *State) AdoptedVersion() (string, error) {
-	adopted, _, err := s.adoption()
-	return adopted, err
+// It never reads the log.
+func (s *State) AdoptedVersion() string {
+	adopted, _ := s.adoption()
+	return adopted
 }
 
 // adoption returns the adopted version of [State.AdoptedVersion] and the
-// time of the event that recorded it.
-func (s *State) adoption() (adopted string, at time.Time, err error) {
-	events, err := s.Events()
-	if err != nil {
-		return "", time.Time{}, err
-	}
-	for _, e := range events {
-		switch e.ShortType() {
-		case TypeProjectCreated:
-			var d ProjectCreated
-			if err := e.DecodeData(&d); err == nil {
-				adopted, at = d.Version, e.Time
-			}
-		case TypeProjectAdopted:
-			var d ProjectAdopted
-			if err := e.DecodeData(&d); err == nil {
-				adopted, at = d.Version, e.Time
-			}
+// time of the event that recorded it. It never reads the log.
+func (s *State) adoption() (adopted string, at time.Time) {
+	return s.adopted, s.adoptedAt
+}
+
+// applyProjectFacts folds the facts of e that no task holds: the adopted
+// version, and for each actor the turn end that left no wait armed.
+func (s *State) applyProjectFacts(e eventlog.Event) {
+	switch e.ShortType() {
+	case TypeProjectCreated:
+		var d ProjectCreated
+		if err := e.DecodeData(&d); err == nil {
+			s.adopted, s.adoptedAt = d.Version, e.Time
 		}
+	case TypeProjectAdopted:
+		var d ProjectAdopted
+		if err := e.DecodeData(&d); err == nil {
+			s.adopted, s.adoptedAt = d.Version, e.Time
+		}
+	case TypeSessionStopped:
+		if stopReason(e) != "" {
+			return
+		}
+		delete(s.unwatched, e.Actor)
+	case TypeSessionUnwatched:
+		if s.unwatched == nil {
+			s.unwatched = map[string]time.Time{}
+		}
+		s.unwatched[e.Actor] = e.Time
+	case TypeSessionStarted, TypeSessionEnded:
+		delete(s.unwatched, e.Actor)
 	}
-	return adopted, at, nil
 }
 
 // changelogFolderStart is the time at which main first held a file of
@@ -173,8 +184,8 @@ func (p *Project) CheckVersion(getenv func(string) string) VersionNotice {
 	if err != nil {
 		return VersionNotice{}
 	}
-	adopted, adoptedAt, err := s.adoption()
-	if err != nil || adopted == "" || adopted == version.Version {
+	adopted, adoptedAt := s.adoption()
+	if adopted == "" || adopted == version.Version {
 		return VersionNotice{}
 	}
 
@@ -199,10 +210,10 @@ func (p *Project) CheckVersion(getenv func(string) string) VersionNotice {
 // itself whether to print it, every time it runs. ok is false when there
 // is nothing to warn about: s's own [State.AdoptedVersion] already
 // matches the running binary, or names no version at all.
-func (p *Project) VersionAdoptionWarning(s *State) (message string, ok bool, err error) {
-	adopted, adoptedAt, err := s.adoption()
-	if err != nil || adopted == "" || adopted == version.Version {
-		return "", false, err
+func (p *Project) VersionAdoptionWarning(s *State) (message string, ok bool) {
+	adopted, adoptedAt := s.adoption()
+	if adopted == "" || adopted == version.Version {
+		return "", false
 	}
-	return versionNoticeMessage(version.Version, adopted, adoptedAt, p.Profile.AdoptRestrict()), true, nil
+	return versionNoticeMessage(version.Version, adopted, adoptedAt, p.Profile.AdoptRestrict()), true
 }

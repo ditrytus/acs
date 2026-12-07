@@ -1548,9 +1548,7 @@ func checkProject(dir string) error {
 	warnLegacyTransitions(p.Profile, p.Profile.Path)
 	warnUnsupportedCompactAt(p.Profile)
 	warnUnsupportedQuestionsWindow(p.Profile)
-	if err := warnVersionAdoption(p, s); err != nil {
-		return err
-	}
+	warnVersionAdoption(p, s)
 	warnFixtureOnRealProject(p)
 	savedErr, err := checkSavedState(p)
 	if err != nil {
@@ -1660,12 +1658,10 @@ func warnFixtureOnRealProject(p *board.Project) {
 // to stderr, the same fact [board.Project.CheckVersion] gives an agent's
 // session once, but here every time `acs check` runs, since a human
 // running it by hand has no session marker to throttle it against.
-func warnVersionAdoption(p *board.Project, s *board.State) error {
-	message, ok, err := p.VersionAdoptionWarning(s)
-	if ok {
+func warnVersionAdoption(p *board.Project, s *board.State) {
+	if message, ok := p.VersionAdoptionWarning(s); ok {
 		fmt.Fprintf(os.Stderr, "acs check: warning: %s\n", message)
 	}
-	return err
 }
 
 // checkProjects checks every one of dirs, even after one fails, so that one

@@ -116,10 +116,7 @@ type projectView struct {
 // ([board.State.AdoptedVersion]).
 func (s *Server) projectView(st *board.State) (projectView, error) {
 	p := s.hub.project()
-	adopted, err := st.AdoptedVersion()
-	if err != nil {
-		return projectView{}, err
-	}
+	adopted := st.AdoptedVersion()
 	v := projectView{
 		Name: p.Config.Name, Emoji: p.Config.Emoji, Prefix: p.Config.Prefix, Root: p.Root, Started: s.started,
 		Version: version.Version, AdoptedVersion: adopted, RestartWaits: s.writes.waitsFor(),

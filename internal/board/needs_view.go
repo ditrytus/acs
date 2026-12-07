@@ -111,9 +111,7 @@ type AssumptionView struct {
 // Moves] entries are the [Project.Options] a human can do from the task's
 // status (excluding the ask/answer verbs and a triggered transition, which
 // a human does not do by hand); [Unwatched] is sorted by agent name.
-//
-// The error is the error of [State.Events].
-func (p *Project) NeedsYouView(s *State) (NeedsYouView, error) {
+func (p *Project) NeedsYouView(s *State) NeedsYouView {
 	var v NeedsYouView
 	v.SavedStateOff = p.SavedStateOffLine()
 
@@ -137,10 +135,7 @@ func (p *Project) NeedsYouView(s *State) (NeedsYouView, error) {
 		})
 	}
 
-	since, err := p.unwatchedSince(s)
-	if err != nil {
-		return NeedsYouView{}, err
-	}
+	since := p.unwatchedSince(s)
 	agents := make([]string, 0, len(since))
 	for agent := range since {
 		agents = append(agents, agent)
@@ -180,7 +175,7 @@ func (p *Project) NeedsYouView(s *State) (NeedsYouView, error) {
 		})
 	}
 
-	return v, nil
+	return v
 }
 
 // processOfSession returns the recorded process of the session of t with

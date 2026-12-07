@@ -110,7 +110,7 @@ func TestWorkflowCountsPerWorkflow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	v := unwrap(p.NeedsYouView(s))
+	v := p.NeedsYouView(s)
 	if len(v.Unwatched) != 1 {
 		t.Fatalf("Unwatched = %+v, want one entry for coordinator", v.Unwatched)
 	}

@@ -163,7 +163,7 @@ func TestAStopFailureDoesNotClearTheUnwatchedMark(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := unwrap(p.unwatchedSince(s))["coordinator"]; !ok {
+	if _, ok := p.unwatchedSince(s)["coordinator"]; !ok {
 		t.Error("an end with a reason cleared the unwatched mark")
 	}
 }

@@ -295,11 +295,7 @@ func (s *Server) handleNeedsYou(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
-	v, err := s.hub.project().NeedsYouView(st)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, err)
-		return
-	}
+	v := s.hub.project().NeedsYouView(st)
 	s.hub.markGoneWaiting(v.Waiting)
 	writeJSON(w, http.StatusOK, newNeedsYouView(v, newLinker(s.hub.project(), st)))
 }

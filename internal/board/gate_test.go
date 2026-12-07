@@ -241,7 +241,7 @@ func TestEveryReaderOfAStateDecodedWithNoRawEventsAnswersAsAfterAFullRead(t *tes
 		if want, have := unwrap(p.RenderState(full)), unwrap(p.RenderState(got)); want != have {
 			t.Fatalf("saved after %d events: the board differs:\n%s\nwant:\n%s", n, have, want)
 		}
-		if want, have := unwrap(p.NeedsYouView(full)), unwrap(p.NeedsYouView(got)); !reflect.DeepEqual(want, have) {
+		if want, have := p.NeedsYouView(full), p.NeedsYouView(got); !reflect.DeepEqual(want, have) {
 			t.Fatalf("saved after %d events: the needs-you view = %+v, want %+v", n, have, want)
 		}
 		wantStale, wantNext := mustStale(t, p, full, now)
@@ -249,18 +249,19 @@ func TestEveryReaderOfAStateDecodedWithNoRawEventsAnswersAsAfterAFullRead(t *tes
 		if !reflect.DeepEqual(wantStale, haveStale) || !wantNext.Equal(haveNext) {
 			t.Fatalf("saved after %d events: stale = %+v, want %+v", n, haveStale, wantStale)
 		}
+		if want, have := full.AdoptedVersion(), got.AdoptedVersion(); want != have {
+			t.Fatalf("saved after %d events: adopted version = %q, want %q", n, have, want)
+		}
+		if got.src.loads != 0 {
+			t.Fatalf("saved after %d events: the log was decoded %d times, want none", n, got.src.loads)
+		}
+		// The history of a task is the one reader that still decodes the log.
 		for _, id := range full.Order {
 			want := unwrap(p.TaskView(full, full.Tasks[id], nil))
 			have := unwrap(p.TaskView(got, got.Tasks[id], nil))
 			if !reflect.DeepEqual(want, have) {
 				t.Fatalf("saved after %d events: the view of %s = %+v, want %+v", n, id, have, want)
 			}
-		}
-		if want, have := unwrap(full.AdoptedVersion()), unwrap(got.AdoptedVersion()); want != have {
-			t.Fatalf("saved after %d events: adopted version = %q, want %q", n, have, want)
-		}
-		if got.src.loads != 1 {
-			t.Fatalf("saved after %d events: the log was decoded %d times, want once", n, got.src.loads)
 		}
 	}
 }
@@ -276,5 +277,65 @@ func TestTheFirstAskOnADecodedStateCountsOneLoadOfTheLog(t *testing.T) {
 	}
 	if got.src.loads != 1 {
 		t.Errorf("loads = %d, want 1", got.src.loads)
+	}
+}
+
+func TestRecentEventsOfADecodedStateAreTheLastOnesAndDecodeOnlyThem(t *testing.T) {
+	t.Parallel()
+	p, events := savedFixture(t)
+	for n := 1; n <= len(events); n++ {
+		got := restored(t, p, savedAt(t, p, events, n))
+		wantAll := events
+		before := p.Log.EventsRead()
+		recent, err := got.RecentEvents(recentEvents)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := wantAll[max(0, len(wantAll)-recentEvents):]
+		if !reflect.DeepEqual(recent, want) {
+			t.Fatalf("saved after %d events: recent events end at %v, want %v", n, recent[len(recent)-1].Sequence, want[len(want)-1].Sequence)
+		}
+		if read := p.Log.EventsRead() - before; read > recentEvents {
+			t.Fatalf("saved after %d events: the read decoded %d events, want at most %d", n, read, recentEvents)
+		}
+		if got.src.loads != 0 {
+			t.Fatalf("saved after %d events: the log was decoded whole", n)
+		}
+	}
+}
+
+func TestTheAdoptedVersionAndTheUnwatchedActorsComeFromTheFold(t *testing.T) {
+	t.Parallel()
+	p, events := savedFixture(t)
+	full, err := p.fold(events)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := full.AdoptedVersion(); got != "v1" {
+		t.Errorf("adopted version = %q, want v1", got)
+	}
+	if _, at := full.adoption(); at.IsZero() {
+		t.Error("the time of the adoption is not folded")
+	}
+	seen := false
+	for n := 1; n <= len(events); n++ {
+		prefix, err := p.fold(events[:n])
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, _, err := DecodeState(savedAt(t, p, events, n), savedVersion)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want, have := prefix.AdoptedVersion(), got.AdoptedVersion(); want != have {
+			t.Fatalf("saved after %d events: adopted version = %q, want %q", n, have, want)
+		}
+		if want, have := p.unwatchedSince(prefix), p.unwatchedSince(got); !reflect.DeepEqual(want, have) {
+			t.Fatalf("saved after %d events: unwatched = %v, want %v", n, have, want)
+		}
+		seen = seen || len(prefix.unwatched) > 0
+	}
+	if !seen {
+		t.Fatal("the fixture has a session.unwatched event, and no prefix of it folds an unwatched actor")
 	}
 }

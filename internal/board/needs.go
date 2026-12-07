@@ -36,17 +36,13 @@ func (p *Project) needsAndAsked(s *State) (needs, asked []*Task) {
 // task whose current status a human owns, and the questions that wait for an
 // answer. The blocks are by priority, none last, then by ID: priority can
 // matter for a review or a rollout, not only a proposal.
-func (p *Project) needsYou(s *State) (string, error) {
+func (p *Project) needsYou(s *State) string {
 	var b strings.Builder
 	b.WriteString("## Needs you\n\n")
 	fmt.Fprintf(&b, "Commands run in `%s`, or with `ACS_BOARD=%s`.\n\n", p.Root, p.Root)
 
 	b.WriteString(p.savedStateOffLines())
-	unwatched, err := p.unwatchedLines(s)
-	if err != nil {
-		return "", err
-	}
-	b.WriteString(unwatched)
+	b.WriteString(p.unwatchedLines(s))
 	b.WriteString(p.stalePromptLines(s))
 
 	needs, asked := p.needsAndAsked(s)
@@ -74,7 +70,7 @@ func (p *Project) needsYou(s *State) (string, error) {
 		b.WriteString("\n")
 	}
 
-	return b.String(), nil
+	return b.String()
 }
 
 // SavedStateOffLine returns the line of "Needs you" for a saved state that is
@@ -104,13 +100,10 @@ func (p *Project) savedStateOffLines() string {
 // append-only log — so this checks [Project.LiveWaitForAgent] fresh at
 // render time instead of folding the answer into [State]: a line goes away
 // the moment a wait is live again, with no new event needed.
-func (p *Project) unwatchedLines(s *State) (string, error) {
-	since, err := p.unwatchedSince(s)
-	if err != nil {
-		return "", err
-	}
+func (p *Project) unwatchedLines(s *State) string {
+	since := p.unwatchedSince(s)
 	if len(since) == 0 {
-		return "", nil
+		return ""
 	}
 	agents := make([]string, 0, len(since))
 	for agent := range since {
@@ -127,9 +120,9 @@ func (p *Project) unwatchedLines(s *State) (string, error) {
 			agent, stamp(since[agent]))
 	}
 	if b.Len() == 0 {
-		return "", nil
+		return ""
 	}
-	return "### Unwatched\n\n" + b.String() + "\n", nil
+	return "### Unwatched\n\n" + b.String() + "\n"
 }
 
 // unwatchedSince maps each watching agent type ([profile.Agent.Watch]) whose
@@ -144,31 +137,14 @@ func (p *Project) unwatchedLines(s *State) (string, error) {
 // also clears it: a new session starts with no history. [unwatchedLines] and
 // [Project.NeedsYouView] both filter this further by [Project.LiveWaitForAgent]
 // at render time, since a live wait is not folded into [State].
-func (p *Project) unwatchedSince(s *State) (map[string]time.Time, error) {
+func (p *Project) unwatchedSince(s *State) map[string]time.Time {
 	since := map[string]time.Time{}
-	events, err := s.Events()
-	if err != nil {
-		return nil, err
-	}
-	for _, e := range events {
-		switch e.ShortType() {
-		case TypeSessionStarted, TypeSessionStopped, TypeSessionEnded, TypeSessionUnwatched:
-		default:
-			continue
-		}
-		if !p.Profile.Agents[e.Actor].Watch {
-			continue
-		}
-		if e.ShortType() == TypeSessionStopped && stopReason(e) != "" {
-			continue
-		}
-		if e.ShortType() == TypeSessionUnwatched {
-			since[e.Actor] = e.Time
-		} else {
-			delete(since, e.Actor)
+	for actor, at := range s.unwatched {
+		if p.Profile.Agents[actor].Watch {
+			since[actor] = at
 		}
 	}
-	return since, nil
+	return since
 }
 
 // An openTaskAssumption pairs an open [Assumption] with the task it belongs
