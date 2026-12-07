@@ -65,7 +65,15 @@ type answeredQuestionView struct {
 // answer names a question only when it ends, or defers the end of, the wait of
 // that question. An answer that a limit deferred is there once, with the actor
 // who gave it; a later answer of the same deferral takes its place.
-func taskNoteViews(t *board.Task, l linker) []taskNoteView {
+func taskNoteViews(t *board.Task, l linker) ([]taskNoteView, error) {
+	events, err := t.Events()
+	if err != nil {
+		return nil, err
+	}
+	askSeq, err := t.AskSequence()
+	if err != nil {
+		return nil, err
+	}
 	var out []taskNoteView
 	// asked is the index in out of the question of the current wait, and
 	// deferred the index of the deferred answer of that wait. Each is -1 with
@@ -76,7 +84,7 @@ func taskNoteViews(t *board.Task, l linker) []taskNoteView {
 	// repeats.
 	given := ""
 	endWait := func() { asked, deferred, question, given = -1, -1, nil, "" }
-	for _, e := range t.Events {
+	for _, e := range events {
 		v := taskNoteView{Sequence: e.Seq(), Time: e.Time, Actor: e.Actor}
 		text := ""
 		switch e.ShortType() {
@@ -97,7 +105,7 @@ func taskNoteViews(t *board.Task, l linker) []taskNoteView {
 			}
 			v.Kind, text, v.State = noteKindQuestion, d.Question, questionUnanswered
 			// A forced move leaves the wait with no answer.
-			if e.Seq() == t.AskSequence() && t.Status == d.To {
+			if e.Seq() == askSeq && t.Status == d.To {
 				v.State = questionOpen
 			}
 			asked = len(out)
@@ -138,7 +146,7 @@ func taskNoteViews(t *board.Task, l linker) []taskNoteView {
 			endWait()
 		}
 	}
-	return out
+	return out, nil
 }
 
 // firstLine returns the first line of s that is not blank, without the marks

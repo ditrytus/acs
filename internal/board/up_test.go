@@ -251,11 +251,11 @@ func TestUpLeavesOutTheSessionOfARoleThatDoesNotOwnTheTask(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	views := p.SessionViews(task)
+	views := unwrap(p.SessionViews(task))
 	if len(views) != 1 || views[0].State != "ended" || !views[0].Gone() {
 		t.Errorf("views = %+v, want one session that ended as gone", views)
 	}
-	if d := p.decide(task.Events, "developer"); d.Kind != sessionDead || d.SessionID != "s-developerT-2" {
+	if d := p.decide(task.events, "developer"); d.Kind != sessionDead || d.SessionID != "s-developerT-2" {
 		t.Errorf("decision = %+v, want a dead session that the next move resumes", d)
 	}
 }

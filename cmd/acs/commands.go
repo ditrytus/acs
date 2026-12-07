@@ -432,11 +432,18 @@ func runList(dir string, args []string) error {
 	staleLines := map[string]board.StaleView{}
 	if *onlyStale {
 		now := p.Log.Now()
-		stale, _ := p.Stale(s, now)
+		stale, _, err := p.Stale(s, now)
+		if err != nil {
+			return err
+		}
 		// A task with background work or a scheduled prompt is not stale, so
 		// only the table lists it, on its own "background:" line.
 		if format == "table" {
-			stale = append(stale, p.Background(s, now)...)
+			background, err := p.Background(s, now)
+			if err != nil {
+				return err
+			}
+			stale = append(stale, background...)
 		}
 		for _, sv := range stale {
 			staleLines[sv.Task] = sv
@@ -451,7 +458,10 @@ func runList(dir string, args []string) error {
 		if _, ok := staleLines[id]; *onlyStale && !ok {
 			continue
 		}
-		v := view(s, s.Tasks[id], actor)
+		v, err := view(s, s.Tasks[id], actor)
+		if err != nil {
+			return err
+		}
 		ok, err := board.MatchesAllWhere(filters, v)
 		if err != nil {
 			return err
@@ -576,10 +586,17 @@ func runShow(dir string, args []string) error {
 		if aerr == nil {
 			actor = &a
 		}
-		v := p.TaskView(s, t, actor)
+		v, err := p.TaskView(s, t, actor)
+		if err != nil {
+			return err
+		}
 		p.MarkGoneProcesses(v.Sessions)
+		events, err := t.Events()
+		if err != nil {
+			return err
+		}
 		for i := range v.History {
-			v.History[i].Summary = describe(t.Events[i])
+			v.History[i].Summary = describe(events[i])
 		}
 		if sectionsFlag == "" {
 			return writeStructured(os.Stdout, format, v)
@@ -1537,7 +1554,9 @@ func checkProject(dir string) error {
 	warnLegacyTransitions(p.Profile, p.Profile.Path)
 	warnUnsupportedCompactAt(p.Profile)
 	warnUnsupportedQuestionsWindow(p.Profile)
-	warnVersionAdoption(p, s)
+	if err := warnVersionAdoption(p, s); err != nil {
+		return err
+	}
 	warnFixtureOnRealProject(p)
 	savedErr, err := checkSavedState(p)
 	if err != nil {
@@ -1647,10 +1666,12 @@ func warnFixtureOnRealProject(p *board.Project) {
 // to stderr, the same fact [board.Project.CheckVersion] gives an agent's
 // session once, but here every time `acs check` runs, since a human
 // running it by hand has no session marker to throttle it against.
-func warnVersionAdoption(p *board.Project, s *board.State) {
-	if message, ok := p.VersionAdoptionWarning(s); ok {
+func warnVersionAdoption(p *board.Project, s *board.State) error {
+	message, ok, err := p.VersionAdoptionWarning(s)
+	if ok {
 		fmt.Fprintf(os.Stderr, "acs check: warning: %s\n", message)
 	}
+	return err
 }
 
 // checkProjects checks every one of dirs, even after one fails, so that one

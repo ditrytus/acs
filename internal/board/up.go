@@ -11,6 +11,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/ditrytus/acs/internal/eventlog"
 	"github.com/ditrytus/acs/internal/profile"
 )
 
@@ -174,7 +175,11 @@ func (p *Project) Up(ctx context.Context, a Actor, b Backend, opts UpOptions, em
 			emit(l)
 		}
 	}
-	for _, m := range p.upMembers(s) {
+	members, err := p.upMembers(s)
+	if err != nil {
+		return nil, err
+	}
+	for _, m := range members {
 		add(p.upMember(ctx, a, b, m, opts))
 	}
 	if opts.Dashboard != nil {
@@ -188,7 +193,7 @@ func (p *Project) Up(ctx context.Context, a Actor, b Backend, opts UpOptions, em
 
 // upMembers lists the sessions that [Project.Up] decides on, in the order it
 // decides them.
-func (p *Project) upMembers(s *State) []upMember {
+func (p *Project) upMembers(s *State) ([]upMember, error) {
 	var members []upMember
 
 	tasks := make([]*Task, 0, len(s.Order))
@@ -201,14 +206,22 @@ func (p *Project) upMembers(s *State) []upMember {
 	}
 	slices.SortStableFunc(tasks, comparePriority)
 	for _, t := range tasks {
-		for _, agent := range p.taskSessionAgents(t) {
-			if p.decide(t.Events, agent).Kind != sessionNone {
+		agents, events, err := p.taskSessionAgents(t)
+		if err != nil {
+			return nil, err
+		}
+		for _, agent := range agents {
+			if p.decide(events, agent).Kind != sessionNone {
 				members = append(members, upMember{agent: agent, task: t.ID})
 			}
 		}
 	}
 
-	events := projectEvents(s.Events)
+	all, err := s.Events()
+	if err != nil {
+		return nil, err
+	}
+	events := projectEvents(all)
 	for _, agent := range p.Profile.ProjectScopeAgentOrder() {
 		if agent == profile.ActorCoordinator {
 			continue
@@ -217,14 +230,18 @@ func (p *Project) upMembers(s *State) []upMember {
 			members = append(members, upMember{agent: agent})
 		}
 	}
-	return append(members, upMember{agent: profile.ActorCoordinator})
+	return append(members, upMember{agent: profile.ActorCoordinator}), nil
 }
 
 // taskSessionAgents returns, sorted, the task-scope agent types that have a
-// session on t in the log.
-func (p *Project) taskSessionAgents(t *Task) []string {
+// session on t in the log, and the events of t.
+func (p *Project) taskSessionAgents(t *Task) ([]string, []eventlog.Event, error) {
+	events, err := t.Events()
+	if err != nil {
+		return nil, nil, err
+	}
 	seen := map[string]bool{}
-	for _, sp := range spawnRecords(t.Events) {
+	for _, sp := range spawnRecords(events) {
 		seen[sp.Agent] = true
 	}
 	for _, hs := range t.hooks.sessions() {
@@ -237,7 +254,7 @@ func (p *Project) taskSessionAgents(t *Task) []string {
 		}
 	}
 	slices.Sort(agents)
-	return agents
+	return agents, events, nil
 }
 
 // upOwner returns the agent type whose session on t [Project.Up] brings back,
@@ -287,15 +304,21 @@ func (p *Project) upSession(ctx context.Context, a Actor, b Backend, m upMember,
 		return "", err
 	}
 	var (
-		plan   SpawnPlan
-		events = projectEvents(s.Events)
-		t      *Task
+		plan SpawnPlan
+		t    *Task
 	)
+	events, err := s.Events()
+	if err != nil {
+		return "", err
+	}
+	events = projectEvents(events)
 	if m.task != "" {
 		if t, err = s.Task(m.task); err != nil {
 			return "", err
 		}
-		events = t.Events
+		if events, err = t.Events(); err != nil {
+			return "", err
+		}
 	}
 	d := p.decide(events, m.agent)
 	if !opts.All && t != nil && d.Kind == sessionDead && p.upOwner(t) != m.agent {
@@ -479,7 +502,9 @@ func (p *Project) startProjectTab(ctx context.Context, b Backend, agent, name, b
 		return "", err
 	}
 	plan := SpawnPlan{Place: place, SessionName: name, Agent: agent, Cwd: p.Root, ScriptFile: script}
-	plan.Group, plan.Anchor, plan.GroupMembers = p.groupPlan(b, s)
+	if plan.Group, plan.Anchor, plan.GroupMembers, err = p.groupPlan(b, s); err != nil {
+		return "", err
+	}
 	started, err := p.startTab(ctx, b, "", plan)
 	return started.Warning, err
 }

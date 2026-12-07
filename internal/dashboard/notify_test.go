@@ -26,7 +26,10 @@ func TestEventViewsNotifyDecision(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	views := eventViews(p, st, 0)
+	views, err := eventViews(p, st, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
 	bySeq := map[int]eventView{}
 	for _, v := range views {
 		bySeq[v.Sequence] = v
@@ -136,7 +139,10 @@ func TestEventViewsNotifyOnUnwatched(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	views := eventViews(p, st, 0)
+	views, err := eventViews(p, st, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	var coordinatorNotified, developerNotified bool
 	for _, v := range views {
@@ -178,7 +184,10 @@ func TestEventOutputCarriesTails(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	views := eventViews(p, st, len(st.Events)-2)
+	views, err := eventViews(p, st, len(mustEvents(t, st))-2)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(views) != 2 {
 		t.Fatalf("got %d events, want 2", len(views))
 	}
@@ -199,7 +208,10 @@ func TestEventViewsNotifyNamesWhatTheSessionWaitsFor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	views := eventViews(p, st, 0)
+	views, err := eventViews(p, st, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
 	last := views[len(views)-1]
 	if want := "developer waits for a permission to use Bash"; !last.Notify || last.NotifyText != want {
 		t.Errorf("notify = %v, text = %q, want %q", last.Notify, last.NotifyText, want)

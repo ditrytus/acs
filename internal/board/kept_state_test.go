@@ -84,7 +84,7 @@ func TestTheStateAWriteKeepsIsTheFoldOfTheLog(t *testing.T) {
 		must(p.Render())
 		got, err := os.ReadFile(p.BoardPath())
 		must(err)
-		if string(got) != p.RenderState(fresh) {
+		if string(got) != unwrap(p.RenderState(fresh)) {
 			t.Fatalf("after %s, the board file differs from a render of the log", write)
 		}
 	}

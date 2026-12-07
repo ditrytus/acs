@@ -17,7 +17,7 @@ func TestReadEndpointsNameTheirLastSequence(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := strconv.Itoa(st.Events[len(st.Events)-1].Seq())
+	want := strconv.Itoa(mustEvents(t, st)[len(mustEvents(t, st))-1].Seq())
 	for _, path := range []string{"/api/project", "/api/workflows", "/api/tasks", "/api/tasks/" + id, "/api/needs-you"} {
 		rec := httptest.NewRecorder()
 		s.routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))

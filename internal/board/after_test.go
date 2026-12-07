@@ -105,7 +105,7 @@ func TestAfterDoneHoldsTheMoveAcrossWorkflows(t *testing.T) {
 
 			mustMove(t, p, coordinator, a.ID, "done")
 			notes := 0
-			for _, e := range stackTask(t, p, b.ID).Events {
+			for _, e := range stackTask(t, p, b.ID).events {
 				var d TaskNoted
 				if e.ShortType() == TypeTaskNoted && e.DecodeData(&d) == nil && e.Actor == "system" &&
 					d.Text == "T-1 reached done; this task's after list: 1 done, 0 remaining" {
@@ -158,7 +158,7 @@ func TestADroppedAwaitedTaskCountsAsDone(t *testing.T) {
 	}
 	mustMove(t, p, coordinator, b.ID, "done")
 	found := false
-	for _, e := range stackTask(t, p, b.ID).Events {
+	for _, e := range stackTask(t, p, b.ID).events {
 		var d TaskNoted
 		if e.ShortType() == TypeTaskNoted && e.DecodeData(&d) == nil && strings.HasPrefix(d.Text, "T-1 reached dropped") {
 			found = true

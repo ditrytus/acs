@@ -159,3 +159,13 @@ Then('the project folder holds no saved state', async ({ world }) => {
   const names = await readdir(world.project.dir);
   expect(names.filter((name) => name === 'BOARD.state' || name.includes('BOARD.state.tmp-'))).toEqual([]);
 });
+
+When('an agent writes {int} notes on {string}', async ({ world }, count: number, title: string) => {
+  await world.project.writeNotes(world.tasks.get(title)!, count);
+});
+
+Then('the history of {string} has the {int} notes in order', async ({ world }, title: string, count: number) => {
+  const history = await world.project.summaries(world.tasks.get(title)!);
+  const notes = history.filter((line) => /note \d+/.test(line)).map((line) => /note (\d+)/.exec(line)![1]);
+  expect(notes).toEqual(Array.from({ length: count }, (_, index) => String(index + 1)));
+});

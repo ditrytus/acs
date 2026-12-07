@@ -24,7 +24,11 @@ func renderShowText(w io.Writer, p *board.Project, s *board.State, t *board.Task
 		case "header":
 			out.WriteString(showHeaderSection(p, s, t, st, paint))
 		case "sessions":
-			out.WriteString(showSessionsSection(p, s, t, paint))
+			section, err := showSessionsSection(p, s, t, paint)
+			if err != nil {
+				return err
+			}
+			out.WriteString(section)
 		case "body":
 			out.WriteString(showBodySection(t))
 		case "notes":
@@ -36,7 +40,11 @@ func renderShowText(w io.Writer, p *board.Project, s *board.State, t *board.Task
 		case "transitions":
 			out.WriteString(showTransitionsSection(p, s, t, a, aerr, paint))
 		case "history":
-			out.WriteString(showHistorySection(t, describe, paint))
+			section, err := showHistorySection(t, describe, paint)
+			if err != nil {
+				return err
+			}
+			out.WriteString(section)
 		}
 	}
 	_, err := io.WriteString(w, strings.TrimPrefix(out.String(), "\n"))
@@ -146,9 +154,12 @@ func showRepoLine(p *board.Project, t *board.Task) string {
 // lines, in the text `acs show` always printed. [showLinksSection] follows
 // it the same way, with no blank line, since a link printed right after
 // blocked-by too.
-func showSessionsSection(p *board.Project, s *board.State, t *board.Task, paint painter) string {
+func showSessionsSection(p *board.Project, s *board.State, t *board.Task, paint painter) (string, error) {
 	var b strings.Builder
-	views := p.SessionViews(t)
+	views, err := p.SessionViews(t)
+	if err != nil {
+		return "", err
+	}
 	p.MarkGoneProcesses(views)
 	for _, sess := range t.Sessions {
 		state := "open"
@@ -179,7 +190,7 @@ func showSessionsSection(p *board.Project, s *board.State, t *board.Task, paint 
 		}
 		fmt.Fprintf(&b, "blocked by %s\n", strings.Join(ids, ", "))
 	}
-	return b.String()
+	return b.String(), nil
 }
 
 // sessionActivitySuffix returns ", in Bash for 40s" for the session that sess
@@ -375,10 +386,14 @@ func showTransitionsSection(p *board.Project, s *board.State, t *board.Task, a b
 
 // showHistorySection is one dimmed line for each event of the task, in
 // the format [board.Describe] or [board.DescribeFull] gives it.
-func showHistorySection(t *board.Task, describe func(eventlog.Event) string, paint painter) string {
+func showHistorySection(t *board.Task, describe func(eventlog.Event) string, paint painter) (string, error) {
+	events, err := t.Events()
+	if err != nil {
+		return "", err
+	}
 	var b strings.Builder
 	b.WriteString("\nhistory:\n")
-	for _, e := range t.Events {
+	for _, e := range events {
 		line := describe(e)
 		if e.ShortType() == board.TypeTaskAssumed {
 			line += " (" + assumptionState(t.Assumption(e.Seq())) + ")"
@@ -394,5 +409,5 @@ func showHistorySection(t *board.Task, describe func(eventlog.Event) string, pai
 			}
 		}
 	}
-	return b.String()
+	return b.String(), nil
 }

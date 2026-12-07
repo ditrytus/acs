@@ -274,6 +274,45 @@ func (l *Log) ReadFrom(c Cover) (events []Event, next Cover, ok bool, err error)
 	return events, next, true, nil
 }
 
+// ErrCoverLost is the error of [Log.ReadCovered] for a log that does not hold
+// the cover: the log was cut, or the last covered line is another line.
+var ErrCoverLost = errors.New("the log does not hold the part that the saved state covers")
+
+// ReadCovered returns the events that c covers, the first c.Count events of the
+// log, after it checks under a shared lock that the log still holds c. It
+// decodes the log from its start, and counts one decode of a whole log. The
+// error wraps [ErrCoverLost] when the log does not hold c.
+func (l *Log) ReadCovered(c Cover) ([]Event, error) {
+	if c.Count == 0 && c.Offset == 0 {
+		return nil, nil
+	}
+	f, err := l.open()
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_SH); err != nil {
+		return nil, fmt.Errorf("lock %s: %w", l.path, err)
+	}
+	defer func() { _ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN) }()
+	holds, err := coverHeld(f, c)
+	if err != nil {
+		return nil, err
+	}
+	if !holds {
+		return nil, fmt.Errorf("%w: %s", ErrCoverLost, l.path)
+	}
+	events, err := decode(io.NewSectionReader(f, 0, c.Offset))
+	if err != nil {
+		return nil, err
+	}
+	l.eventsRead.Add(int64(len(events)))
+	if len(events) != c.Count {
+		return nil, fmt.Errorf("%w: %s holds %d events before byte %d, the state counts %d", ErrCoverLost, l.path, len(events), c.Offset, c.Count)
+	}
+	return events, nil
+}
+
 // coverHeld reports whether the line of f that ends at c.Offset has the
 // length and the hash of c.
 func coverHeld(f *os.File, c Cover) (bool, error) {

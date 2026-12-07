@@ -21,7 +21,10 @@ func TestProjectViewCarriesBothVersions(t *testing.T) {
 		return st
 	}
 
-	v := s.projectView(state())
+	v, err := s.projectView(state())
+	if err != nil {
+		t.Fatal(err)
+	}
 	if v.Version == "" {
 		t.Error("projectView.Version is empty, want the running binary's own version")
 	}
@@ -32,7 +35,10 @@ func TestProjectViewCarriesBothVersions(t *testing.T) {
 	if _, err := s.hub.project().Adopt(board.Actor{Name: "human"}, "v9.9.9"); err != nil {
 		t.Fatal(err)
 	}
-	v = s.projectView(state())
+	v, err = s.projectView(state())
+	if err != nil {
+		t.Fatal(err)
+	}
 	if v.AdoptedVersion != "v9.9.9" {
 		t.Errorf("AdoptedVersion after Adopt = %q, want %q", v.AdoptedVersion, "v9.9.9")
 	}

@@ -39,12 +39,15 @@ func SessionIsLive(state string) bool {
 // uses for "Unwatched": nothing folds "stale" into the log, so a line goes
 // away the moment the session's own reference catches up — an ack, or a
 // fresh session.spawned — with no new event needed.
-func (p *Project) stalePromptLines(s *State) string {
+func (p *Project) stalePromptLines(s *State) (string, error) {
 	now := p.Log.Now()
 	var b strings.Builder
 	for _, id := range s.Order {
 		t := s.Tasks[id]
-		sessions := sessionViews(t)
+		sessions, err := sessionViews(t)
+		if err != nil {
+			return "", err
+		}
 		p.fillPromptStates(sessions, t)
 		for _, sess := range sessions {
 			if sess.Prompt != PromptStale || !SessionIsLive(sess.State) {
@@ -58,9 +61,9 @@ func (p *Project) stalePromptLines(s *State) string {
 		}
 	}
 	if b.Len() == 0 {
-		return ""
+		return "", nil
 	}
-	return "### Stale prompts\n\n" + b.String() + "\n"
+	return "### Stale prompts\n\n" + b.String() + "\n", nil
 }
 
 // hashText returns the SHA-256 of text, hex-encoded: a composed prompt's

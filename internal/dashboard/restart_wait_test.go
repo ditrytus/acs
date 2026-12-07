@@ -116,7 +116,11 @@ func TestRestartWaitsForAMoveFromThePage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := s.projectView(st).RestartWaits, []string{"the move of " + id}; !slices.Equal(got, want) {
+	pv, err := s.projectView(st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := pv.RestartWaits, []string{"the move of " + id}; !slices.Equal(got, want) {
 		t.Errorf("restart_waits = %q, want %q", got, want)
 	}
 

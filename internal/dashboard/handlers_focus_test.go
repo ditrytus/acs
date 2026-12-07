@@ -162,7 +162,15 @@ func TestFocusUnimplementedBackendsRefuseThroughTheRealEngine(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.Actor = "developer"
-	task := &board.Task{ID: "T-1", Events: []eventlog.Event{e}}
+	created, err := eventlog.New(board.TypeTaskCreated, "T-1", board.TaskCreated{ID: "T-1", Title: "t", Type: "feature", Workflow: "delivery", Status: "new"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	folded, err := board.Fold([]eventlog.Event{created, e})
+	if err != nil {
+		t.Fatal(err)
+	}
+	task := folded.Tasks["T-1"]
 
 	if err := s.hub.project().Focus(context.Background(), task, "developer"); !errors.Is(err, board.ErrCannotFocus) {
 		t.Errorf("err = %v, want ErrCannotFocus", err)

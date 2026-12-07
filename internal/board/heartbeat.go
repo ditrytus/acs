@@ -224,11 +224,16 @@ func subagentView(rec SessionRecord, state string) *SubagentView {
 // SessionViews returns the sessions of t, each with its heartbeat applied
 // ([Project.applyHeartbeats]) and its prompt marked
 // ([Project.fillPromptStates]).
-func (p *Project) SessionViews(t *Task) []SessionView {
-	views := sessionViews(t)
+//
+// The error is the error of [Task.Events].
+func (p *Project) SessionViews(t *Task) ([]SessionView, error) {
+	views, err := sessionViews(t)
+	if err != nil {
+		return nil, err
+	}
 	p.applyHeartbeats(views)
 	p.fillPromptStates(views, t)
-	return views
+	return views, nil
 }
 
 // FormatAge writes d in whole seconds below a minute, then as [formatSilent]

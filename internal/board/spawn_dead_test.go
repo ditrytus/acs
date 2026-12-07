@@ -72,7 +72,7 @@ func TestSpawnRestartsASessionWhoseHarnessIsGone(t *testing.T) {
 				t.Fatal(err)
 			}
 			var ended bool
-			for _, e := range s.Tasks[task.ID].Events {
+			for _, e := range s.Tasks[task.ID].events {
 				if e.ShortType() == TypeSessionEnded {
 					var d SessionEnded
 					_ = e.DecodeData(&d)
@@ -86,7 +86,7 @@ func TestSpawnRestartsASessionWhoseHarnessIsGone(t *testing.T) {
 			if len(sessions) != 2 || !sessions[0].Closed || sessions[1].Ref != "workspace:30" || sessions[1].Closed {
 				t.Errorf("Sessions = %+v", sessions)
 			}
-			if ref, live := liveSession(s.Tasks[task.ID].Events, "developer", p.Log.Now()); !live || ref != "workspace:30" {
+			if ref, live := liveSession(s.Tasks[task.ID].events, "developer", p.Log.Now()); !live || ref != "workspace:30" {
 				t.Errorf("liveSession = %q, %v, want the new session", ref, live)
 			}
 		})
@@ -166,7 +166,7 @@ func TestRecordHookRecordsTheHarnessProcess(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	evs := s.Tasks[task.ID].Events
+	evs := s.Tasks[task.ID].events
 	var d SessionStarted
 	if err := evs[len(evs)-1].DecodeData(&d); err != nil {
 		t.Fatal(err)

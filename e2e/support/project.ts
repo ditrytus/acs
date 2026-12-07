@@ -1048,6 +1048,22 @@ export class Project {
     await appendFile(this.logPath, `${added.join('\n')}\n`);
   }
 
+  // writeNotes adds count notes on the task id to the log, in order, as one
+  // write to the file. The text of note n is `note n`, from 1.
+  async writeNotes(id: string, count: number): Promise<void> {
+    await this.acs('note', id, 'note 1');
+    const lines = (await readFile(this.logPath, 'utf8')).trimEnd().split('\n');
+    const note = JSON.parse(lines.at(-1)!) as EventRecord & { id: string };
+    const added = Array.from({ length: count - 1 }, (_, index) =>
+      JSON.stringify({
+        ...note,
+        id: randomUUID(),
+        sequence: String(Number(note.sequence) + index + 1).padStart(10, '0'),
+        data: { ...note.data, text: `note ${index + 2}` },
+      }));
+    await appendFile(this.logPath, `${added.join('\n')}\n`);
+  }
+
   // replaceLogWithLonger puts a different file in the place of the log: the
   // log with the events that a command of agent adds in a copy of the project.
   async replaceLogWithLonger(agent: string, ...args: string[]): Promise<void> {

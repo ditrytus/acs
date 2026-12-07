@@ -57,7 +57,7 @@ func TestDeclaredActionPassMovesAndRecordsActionRan(t *testing.T) {
 	}
 
 	var found bool
-	for _, e := range moved.Events {
+	for _, e := range moved.events {
 		if e.ShortType() != TypeActionRan {
 			continue
 		}
@@ -97,7 +97,7 @@ func TestDeclaredActionFailRefusesMoveAndRecordsOutputTail(t *testing.T) {
 		t.Errorf("status = %s, want new (unchanged)", tt.Status)
 	}
 	var found bool
-	for _, e := range tt.Events {
+	for _, e := range tt.events {
 		if e.ShortType() == TypeTaskMoved {
 			t.Error("no move event must be written when a declared action fails")
 		}

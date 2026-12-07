@@ -181,7 +181,7 @@ func TestSpawnFailedStartRecordsSessionClosedFailed(t *testing.T) {
 		t.Errorf("Sessions = %+v, want none: a failed start records no session.spawned", tt.Sessions)
 	}
 	var sawFailed bool
-	for _, e := range tt.Events {
+	for _, e := range tt.events {
 		if e.ShortType() != TypeSessionClosed {
 			continue
 		}
@@ -276,7 +276,7 @@ func TestLiveSessionRefsFiltersByBackendAndLiveness(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := liveSessionRefs(s, "cmux", p.Log.Now())
+	got := unwrap(liveSessionRefs(s, "cmux", p.Log.Now()))
 	if len(got) != 1 || got[0] != "workspace:1" {
 		t.Errorf("liveSessionRefs = %v, want exactly [workspace:1]", got)
 	}

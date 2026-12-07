@@ -20,7 +20,12 @@ func (s *Server) handleProject(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, s.projectView(st))
+	v, err := s.projectView(st)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, v)
 }
 
 // handleWorkflows serves `GET /api/workflows`: the workflows of the
@@ -31,7 +36,12 @@ func (s *Server) handleWorkflows(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, workflowsView(s.hub.project(), st))
+	v, err := workflowsView(s.hub.project(), st)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, v)
 }
 
 // handleTaskList serves `GET /api/tasks`: the list view of every task that
@@ -69,8 +79,19 @@ func (s *Server) taskListAnswer(w http.ResponseWriter, r *http.Request) (any, in
 	}
 	p := s.hub.project()
 	q := querySince(r.URL.Query())
-	if s.changes.serves(p, lastSequence(st), q) {
-		epoch, changed, ok := s.changes.observe(p, st, s.changes.reader.Read(p, st), q)
+	seq, err := lastSequence(st)
+	if err != nil {
+		return nil, http.StatusInternalServerError, err
+	}
+	if s.changes.serves(p, seq, q) {
+		facts, err := s.changes.reader.Read(p, st)
+		if err != nil {
+			return nil, http.StatusInternalServerError, err
+		}
+		epoch, changed, ok, err := s.changes.observe(p, st, facts, q)
+		if err != nil {
+			return nil, http.StatusInternalServerError, err
+		}
 		if ok {
 			answer := taskChanges{Tasks: []taskListItem{}, Gone: []string{}}
 			sent := make(map[string]string, len(changed))
@@ -103,7 +124,10 @@ func (s *Server) taskListAnswer(w http.ResponseWriter, r *http.Request) (any, in
 			items = append(items, item)
 		}
 	}
-	epoch, _, _ := s.changes.observe(p, st, facts, nil)
+	epoch, _, _, err := s.changes.observe(p, st, facts, nil)
+	if err != nil {
+		return nil, http.StatusInternalServerError, err
+	}
 	w.Header().Set(epochHeader, epoch)
 	if q != nil {
 		return taskChanges{Full: true, Tasks: items, Gone: []string{}}, http.StatusOK, nil
@@ -114,15 +138,29 @@ func (s *Server) taskListAnswer(w http.ResponseWriter, r *http.Request) (any, in
 // newTaskListItem returns the list entry of t, and whether it matches filters.
 // The moves are those of p's profile.
 func (s *Server) newTaskListItem(p *board.Project, st *board.State, t *board.Task, filters []board.WhereFilter) (taskListItem, bool, error) {
-	v := s.taskListView(st, t)
+	v, err := s.taskListView(st, t)
+	if err != nil {
+		return taskListItem{}, false, err
+	}
 	v.Body = ""
 	shown, err := board.MatchesAllWhere(filters, v)
+	if err != nil {
+		return taskListItem{}, false, err
+	}
+	question, err := t.AskSequence()
+	if err != nil {
+		return taskListItem{}, false, err
+	}
+	openQ, err := openQuestion(t)
+	if err != nil {
+		return taskListItem{}, false, err
+	}
 	return taskListItem{
 		TaskView:         v,
 		ReturnTo:         t.ReturnTo,
 		OpenAssumptions:  len(t.OpenAssumptions()),
-		OpenQuestion:     openQuestion(t),
-		QuestionSequence: t.AskSequence(),
+		OpenQuestion:     openQ,
+		QuestionSequence: question,
 		Column:           taskColumn(v.Status, t.ReturnTo),
 		OpenableLinks:    openableLinks(t.Links),
 		OpenableWorkdir:  s.openableWorkdir(t),
@@ -164,7 +202,12 @@ func (s *Server) handleTaskDetail(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, s.taskDetail(st, t))
+	d, err := s.taskDetail(st, t)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, d)
 }
 
 // handleEvents serves `GET
@@ -205,7 +248,12 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 	search := strings.ToLower(q.Get("q"))
 
 	out := make([]eventView, 0)
-	for _, v := range eventViews(s.hub.project(), st, 0) {
+	views, err := eventViews(s.hub.project(), st, 0)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	for _, v := range views {
 		switch {
 		case v.Sequence <= after:
 			continue
@@ -262,7 +310,11 @@ func (s *Server) handleNeedsYou(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
-	v := s.hub.project().NeedsYouView(st)
+	v, err := s.hub.project().NeedsYouView(st)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
 	s.hub.markGoneWaiting(v.Waiting)
 	writeJSON(w, http.StatusOK, newNeedsYouView(v, newLinker(s.hub.project(), st)))
 }
@@ -312,8 +364,15 @@ func (s *Server) handleStream(w http.ResponseWriter, r *http.Request) {
 }
 
 // taskDetail returns the answer of a task endpoint for t.
-func (s *Server) taskDetail(st *board.State, t *board.Task) taskDetailView {
-	d := newTaskDetailView(s.taskView(st, t, &board.Actor{Name: profile.ActorHuman}), t, newLinker(s.hub.project(), st))
+func (s *Server) taskDetail(st *board.State, t *board.Task) (taskDetailView, error) {
+	v, err := s.taskView(st, t, &board.Actor{Name: profile.ActorHuman})
+	if err != nil {
+		return taskDetailView{}, err
+	}
+	d, err := newTaskDetailView(v, t, newLinker(s.hub.project(), st))
+	if err != nil {
+		return taskDetailView{}, err
+	}
 	d.OpenableWorkdir = s.openableWorkdir(t)
-	return d
+	return d, nil
 }

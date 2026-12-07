@@ -192,7 +192,12 @@ func (s *Server) respondTask(w http.ResponseWriter, id string) {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, s.taskDetail(st, t))
+	d, err := s.taskDetail(st, t)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, d)
 }
 
 // afterWrite renders the board and, if checkpoint is true, checkpoints it,

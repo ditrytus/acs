@@ -140,7 +140,7 @@ func TestStackedOnIsValidatedOnCreateAndEdit(t *testing.T) {
 		t.Errorf("StackedOn after unstack = %q", got)
 	}
 	var edits []TaskEditText
-	for _, e := range stackTask(t, p, d.ID).Events {
+	for _, e := range stackTask(t, p, d.ID).events {
 		var ed TaskEdited
 		if e.ShortType() == TypeTaskEdited && e.DecodeData(&ed) == nil && ed.StackedOn != nil {
 			edits = append(edits, *ed.StackedOn)
@@ -180,7 +180,7 @@ func TestStackedOnBranchedHoldsTheStartAndBranchStartsFromTheBase(t *testing.T) 
 		t.Errorf("b's branch is at %s, want the tip of a's branch %s", got, aTip)
 	}
 	var note string
-	for _, e := range bt.Events {
+	for _, e := range bt.events {
 		var d ActionRan
 		if e.ShortType() == TypeActionRan && e.DecodeData(&d) == nil && d.Action == "branch.create" {
 			note = d.Note
@@ -225,7 +225,7 @@ func TestStackedOnDoneHoldsTheMoveIntoDoneAndTheBaseEndsWithANote(t *testing.T) 
 
 	mustMove(t, p, coordinator, a.ID, "done")
 	notes := 0
-	for _, e := range stackTask(t, p, b.ID).Events {
+	for _, e := range stackTask(t, p, b.ID).events {
 		var d TaskNoted
 		if e.ShortType() == TypeTaskNoted && e.DecodeData(&d) == nil && d.Text == "base T-1 reached done" && e.Actor == "system" {
 			notes++
@@ -299,7 +299,7 @@ func TestStackVariablesReachACheck(t *testing.T) {
 
 func branchCreateNote(t *testing.T, p *Project, id string) string {
 	t.Helper()
-	for _, e := range stackTask(t, p, id).Events {
+	for _, e := range stackTask(t, p, id).events {
 		var d ActionRan
 		if e.ShortType() == TypeActionRan && e.DecodeData(&d) == nil && d.Action == "branch.create" {
 			return d.Note

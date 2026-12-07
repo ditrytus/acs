@@ -227,7 +227,7 @@ func TestWithdrawInARestoredSessionTakesTheTaskOfTheRecord(t *testing.T) {
 		t.Fatal(err)
 	}
 	var seq string
-	for _, e := range state.Events {
+	for _, e := range mustEvents(t, state) {
 		if e.ShortType() == board.TypeTaskAssumed {
 			seq = e.Sequence
 		}

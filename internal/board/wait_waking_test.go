@@ -56,10 +56,10 @@ func lastSeqNow(t *testing.T, p *Project) int {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(s.Events) == 0 {
+	if len(s.events) == 0 {
 		return 0
 	}
-	return s.Events[len(s.Events)-1].Seq()
+	return s.events[len(s.events)-1].Seq()
 }
 
 // wakingCase is one row of [TestClassifyEventTable]: an event of typ, with

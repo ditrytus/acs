@@ -267,16 +267,30 @@ type HistoryEntry struct {
 // TaskView returns the complete, structured view of task t within state s.
 // a is the caller's actor, for [Project.Options]; a nil a leaves Transitions
 // empty, the same as `acs show` does in text when it cannot detect an actor.
-func (p *Project) TaskView(s *State, t *Task, a *Actor) TaskView {
-	v := p.TaskViewWithoutHistory(s, t, a)
-	v.History = historyViews(t.Events)
-	return v
+//
+// The error is the error of [Task.Events].
+func (p *Project) TaskView(s *State, t *Task, a *Actor) (TaskView, error) {
+	v, err := p.TaskViewWithoutHistory(s, t, a)
+	if err != nil {
+		return TaskView{}, err
+	}
+	events, err := t.Events()
+	if err != nil {
+		return TaskView{}, err
+	}
+	v.History = historyViews(events)
+	return v, nil
 }
 
-// TaskViewWithoutHistory is [Project.TaskView] without History. It describes
-// no event of t. A caller that does not show the history uses it.
-func (p *Project) TaskViewWithoutHistory(s *State, t *Task, a *Actor) TaskView {
+// TaskViewWithoutHistory is [Project.TaskView] without History. It leaves
+// out the history of t. The error is the error of [Task.Events]. A caller that
+// does not show the history uses it.
+func (p *Project) TaskViewWithoutHistory(s *State, t *Task, a *Actor) (TaskView, error) {
 	st := p.Status(t)
+	sessions, err := p.SessionViews(t)
+	if err != nil {
+		return TaskView{}, err
+	}
 	v := TaskView{
 		ID:             t.ID,
 		Title:          t.Title,
@@ -302,13 +316,17 @@ func (p *Project) TaskViewWithoutHistory(s *State, t *Task, a *Actor) TaskView {
 		Links:          t.Links,
 		Labels:         t.Labels,
 		Emoji:          TaskEmoji(t.ID, t.Labels),
-		Sessions:       p.SessionViews(t),
+		Sessions:       sessions,
 		Body:           t.Body,
 	}
 	if base, ok := s.Tasks[t.StackedOn]; ok {
 		v.StackedOnBranch, v.StackedOnStatus = base.Branch, base.Status
 	}
-	if sv, ok := p.staleView(t, p.Log.Now()); ok {
+	sv, stale, err := p.staleView(t, p.Log.Now())
+	if err != nil {
+		return TaskView{}, err
+	}
+	if stale {
 		v.Stale = &TaskStale{Since: sv.Since, Session: sv.Session}
 	}
 	for i := range v.Sessions {
@@ -317,7 +335,7 @@ func (p *Project) TaskViewWithoutHistory(s *State, t *Task, a *Actor) TaskView {
 	if a != nil {
 		v.Transitions = transitionViews(p.Options(s, t, *a))
 	}
-	return v
+	return v, nil
 }
 
 // ProjectSessions returns s's project-scope sessions (ACS-124): one
@@ -327,20 +345,29 @@ func (p *Project) TaskViewWithoutHistory(s *State, t *Task, a *Actor) TaskView {
 // each one's own CanFocus filled the same way [Project.TaskView] fills a
 // task's. An agent type the log never recorded a project session for is
 // left out entirely, not given an empty entry.
-func (p *Project) ProjectSessions(s *State) []SessionView {
-	views := p.shownProjectSessions(s)
+//
+// The error is the error of [State.Events].
+func (p *Project) ProjectSessions(s *State) ([]SessionView, error) {
+	views, err := p.shownProjectSessions(s)
+	if err != nil {
+		return nil, err
+	}
 	p.applyHeartbeats(views)
 	for i := range views {
 		views[i].CanFocus = p.CanFocus(views[i].Backend)
 	}
-	return views
+	return views, nil
 }
 
 // shownProjectSessions returns the entries of [ProjectSessionViews] for the
 // project-scope agent types of the profile, in their order.
-func (p *Project) shownProjectSessions(s *State) []SessionView {
+func (p *Project) shownProjectSessions(s *State) ([]SessionView, error) {
+	events, err := s.Events()
+	if err != nil {
+		return nil, err
+	}
 	byAgent := map[string]SessionView{}
-	for _, v := range ProjectSessionViews(s.Events) {
+	for _, v := range ProjectSessionViews(events) {
 		byAgent[v.Agent] = v
 	}
 	var out []SessionView
@@ -349,7 +376,7 @@ func (p *Project) shownProjectSessions(s *State) []SessionView {
 			out = append(out, v)
 		}
 	}
-	return out
+	return out, nil
 }
 
 // fillPromptStates sets each session's own [SessionView.Prompt], by
@@ -739,8 +766,12 @@ func spawnRecords(events []eventlog.Event) []*spawnRecord {
 // [hookSessions] (the session.* hook events) and [spawnRecords] (acs spawn's
 // own session.spawned/session.closed events) into a single list: no second
 // list of sessions. It is [sessionViewsOf] of t's own events.
-func sessionViews(t *Task) []SessionView {
-	return sessionViewsOf(t.Events)
+func sessionViews(t *Task) ([]SessionView, error) {
+	events, err := t.Events()
+	if err != nil {
+		return nil, err
+	}
+	return sessionViewsOf(events), nil
 }
 
 // ProjectSessionViews returns the latest [SessionView] for each

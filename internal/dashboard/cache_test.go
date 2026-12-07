@@ -43,8 +43,8 @@ func TestHubRefreshServesTheCacheUntilTheLogChanges(t *testing.T) {
 	if st1 != st2 {
 		t.Error("refresh must return the same cached *State when the log has not changed")
 	}
-	if from2 != len(st2.Events) {
-		t.Errorf("from = %d, want the event count (%d) when nothing is new", from2, len(st2.Events))
+	if from2 != len(mustEvents(t, st2)) {
+		t.Errorf("from = %d, want the event count (%d) when nothing is new", from2, len(mustEvents(t, st2)))
 	}
 	_ = from1
 
@@ -58,11 +58,11 @@ func TestHubRefreshServesTheCacheUntilTheLogChanges(t *testing.T) {
 	if st3 == st2 {
 		t.Error("refresh must reload after the log file changes")
 	}
-	if from3 != len(st2.Events) {
-		t.Errorf("from = %d, want the previous event count (%d)", from3, len(st2.Events))
+	if from3 != len(mustEvents(t, st2)) {
+		t.Errorf("from = %d, want the previous event count (%d)", from3, len(mustEvents(t, st2)))
 	}
-	if len(st3.Events) != from3+1 {
-		t.Errorf("the new state must have exactly one more event, got %d more", len(st3.Events)-from3)
+	if len(mustEvents(t, st3)) != from3+1 {
+		t.Errorf("the new state must have exactly one more event, got %d more", len(mustEvents(t, st3))-from3)
 	}
 }
 
@@ -143,8 +143,8 @@ func TestHubReadsTheWholeLogAfterAReload(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := h.project().Log.EventsRead(); got < int64(len(state.Events)) {
-		t.Errorf("after a reload the refresh read %d events (log of the old project: %d more), want the whole log of %d", got, p.Log.EventsRead()-before, len(state.Events))
+	if got := h.project().Log.EventsRead(); got < int64(len(mustEvents(t, state))) {
+		t.Errorf("after a reload the refresh read %d events (log of the old project: %d more), want the whole log of %d", got, p.Log.EventsRead()-before, len(mustEvents(t, state)))
 	}
 }
 

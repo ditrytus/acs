@@ -511,7 +511,10 @@ var ErrNotThisSession = errors.New("this reference no longer names the session's
 // window to the front is a convenience for the human at the keyboard, not
 // a fact about the task.
 func (p *Project) Focus(ctx context.Context, t *Task, agent string) error {
-	sess, ok := liveSessionView(t, agent)
+	sess, ok, err := liveSessionView(t, agent)
+	if err != nil {
+		return err
+	}
 	if !ok {
 		return ErrNoLiveSession
 	}
@@ -531,7 +534,10 @@ func (p *Project) Focus(ctx context.Context, t *Task, agent string) error {
 // agent type, which has no task (ACS-124). It changes nothing on the board,
 // the same reason [Project.Focus] does not.
 func (p *Project) FocusProject(ctx context.Context, s *State, agent string) error {
-	sess, ok := liveProjectSessionView(s, agent)
+	sess, ok, err := liveProjectSessionView(s, agent)
+	if err != nil {
+		return err
+	}
 	if !ok {
 		return ErrNoLiveSession
 	}
@@ -565,26 +571,34 @@ func (p *Project) CanFocus(backend string) bool {
 
 // liveSessionView returns t's own live session of agent type agent — one
 // whose [SessionView.State] is not "ended" or "closed" — for [Project.Focus].
-func liveSessionView(t *Task, agent string) (SessionView, bool) {
-	for _, sess := range sessionViews(t) {
+func liveSessionView(t *Task, agent string) (SessionView, bool, error) {
+	views, err := sessionViews(t)
+	if err != nil {
+		return SessionView{}, false, err
+	}
+	for _, sess := range views {
 		if sess.Agent == agent && SessionIsLive(sess.State) {
-			return sess, true
+			return sess, true, nil
 		}
 	}
-	return SessionView{}, false
+	return SessionView{}, false, nil
 }
 
 // liveProjectSessionView returns s's own live project session of agent type
 // agent — one whose [SessionView.State] is not "ended" or "closed" — for
 // [Project.FocusProject]. [ProjectSessionViews] already keeps only the
 // latest session per agent, so there is at most one to find.
-func liveProjectSessionView(s *State, agent string) (SessionView, bool) {
-	for _, sess := range ProjectSessionViews(s.Events) {
+func liveProjectSessionView(s *State, agent string) (SessionView, bool, error) {
+	events, err := s.Events()
+	if err != nil {
+		return SessionView{}, false, err
+	}
+	for _, sess := range ProjectSessionViews(events) {
 		if sess.Agent == agent {
-			return sess, SessionIsLive(sess.State)
+			return sess, SessionIsLive(sess.State), nil
 		}
 	}
-	return SessionView{}, false
+	return SessionView{}, false, nil
 }
 
 // A StartResult is what [Backend.Start] returns for a session it started.
@@ -702,13 +716,17 @@ func projectEvents(events []eventlog.Event) []eventlog.Event {
 // alongside the caller's own anchor. See [liveSession] for what "live"
 // means. The result is ordered by task, then by agent type, so it is the
 // same from one call to the next.
-func liveSessionRefs(s *State, backend string, now time.Time) []string {
+func liveSessionRefs(s *State, backend string, now time.Time) ([]string, error) {
 	var refs []string
 	for _, id := range s.Order {
 		t := s.Tasks[id]
 		lastByAgent := map[string]*spawnRecord{}
 		var agents []string
-		for _, sp := range spawnRecords(t.Events) {
+		events, err := t.Events()
+		if err != nil {
+			return nil, err
+		}
+		for _, sp := range spawnRecords(events) {
 			if _, ok := lastByAgent[sp.Agent]; !ok {
 				agents = append(agents, sp.Agent)
 			}
@@ -719,12 +737,12 @@ func liveSessionRefs(s *State, backend string, now time.Time) []string {
 			if lastByAgent[agent].Backend != backend {
 				continue
 			}
-			if ref, live := liveSession(t.Events, agent, now); live {
+			if ref, live := liveSession(events, agent, now); live {
 				refs = append(refs, ref)
 			}
 		}
 	}
-	return refs
+	return refs, nil
 }
 
 // groupPlan resolves the [SpawnPlan.Group], [SpawnPlan.Anchor] and
@@ -740,10 +758,10 @@ func liveSessionRefs(s *State, backend string, now time.Time) []string {
 // that fired it): acs wait --poll runs [Project.Poll] in the same process,
 // never a subprocess, so ACS_AGENT in the environment still names the real
 // caller even then.
-func (p *Project) groupPlan(b Backend, s *State) (group, anchor string, members []string) {
+func (p *Project) groupPlan(b Backend, s *State) (group, anchor string, members []string, err error) {
 	group = p.Config.GroupName(b.Name())
 	if group == "" {
-		return "", "", nil
+		return "", "", nil, nil
 	}
 	getenv := p.getenv
 	if getenv == nil {
@@ -754,7 +772,8 @@ func (p *Project) groupPlan(b Backend, s *State) (group, anchor string, members 
 			anchor = ref
 		}
 	}
-	return group, anchor, liveSessionRefs(s, b.Name(), p.Log.Now())
+	members, err = liveSessionRefs(s, b.Name(), p.Log.Now())
+	return group, anchor, members, err
 }
 
 // spawnLockPath returns the path of the advisory lock file that serializes
@@ -876,7 +895,9 @@ func (p *Project) decideAndSpawn(ctx context.Context, a Actor, b Backend, t *Tas
 	if !forceNew {
 		var events []eventlog.Event
 		if task, err := s.Task(t.ID); err == nil {
-			events = append(slices.Clone(task.Events), pendingEvents(t)...)
+			if events, err = decisionEvents(task, t); err != nil {
+				return SpawnResult{}, err
+			}
 			d = p.decide(events, plan.Agent)
 		}
 		w := p.Profile.Workflows[t.Workflow]
@@ -940,7 +961,11 @@ func (p *Project) handoffBeforeReplace(ctx context.Context, b Backend, s *State,
 	if err != nil {
 		return "", nil
 	}
-	d := p.decide(append(slices.Clone(task.Events), pendingEvents(t)...), plan.Agent)
+	events, err := decisionEvents(task, t)
+	if err != nil {
+		return "", err
+	}
+	d := p.decide(events, plan.Agent)
 	if d.Kind != sessionAlive {
 		return "", nil
 	}
@@ -963,14 +988,32 @@ func (p *Project) handoffBeforeReplace(ctx context.Context, b Backend, s *State,
 
 // pendingEvents returns the events that an earlier action of the move
 // folded onto t and that the log does not hold yet: they have no sequence.
-func pendingEvents(t *Task) []eventlog.Event {
+func pendingEvents(t *Task) ([]eventlog.Event, error) {
+	events, err := t.Events()
+	if err != nil {
+		return nil, err
+	}
 	var out []eventlog.Event
-	for _, e := range t.Events {
+	for _, e := range events {
 		if e.Sequence == "" {
 			out = append(out, e)
 		}
 	}
-	return out
+	return out, nil
+}
+
+// decisionEvents returns the events of task, the task as the log holds it,
+// followed by the pending events of t, the task as the move changed it.
+func decisionEvents(task, t *Task) ([]eventlog.Event, error) {
+	logged, err := task.Events()
+	if err != nil {
+		return nil, err
+	}
+	pending, err := pendingEvents(t)
+	if err != nil {
+		return nil, err
+	}
+	return append(slices.Clone(logged), pending...), nil
 }
 
 // harnessGone reports whether hook recorded a harness process that no

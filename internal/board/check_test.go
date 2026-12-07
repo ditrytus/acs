@@ -68,7 +68,7 @@ func checkRanEvent(t *testing.T, p *Project, id string) CheckRan {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, e := range s.Tasks[id].Events {
+	for _, e := range s.Tasks[id].events {
 		if e.ShortType() == TypeCheckRan {
 			var d CheckRan
 			if err := e.DecodeData(&d); err != nil {
@@ -99,7 +99,7 @@ func TestCheckValidatorPassPermitsMoveAndOrdersEvents(t *testing.T) {
 	if moved.Status != "done" {
 		t.Errorf("status = %s, want done", moved.Status)
 	}
-	events := moved.Events
+	events := moved.events
 	if len(events) != 3 {
 		t.Fatalf("events = %d, want 3 (created, check.ran, moved): %+v", len(events), events)
 	}
@@ -134,7 +134,7 @@ func TestCheckValidatorFailRefusesMoveAndRecordsTheRun(t *testing.T) {
 		t.Errorf("status = %s, want new (unchanged)", tt.Status)
 	}
 	var found bool
-	for _, e := range tt.Events {
+	for _, e := range tt.events {
 		if e.ShortType() == TypeTaskMoved {
 			t.Error("no move event must be written when a check fails")
 		}
@@ -285,7 +285,7 @@ func TestForceSkipsTheCheckCommand(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, e := range s.Tasks[task.ID].Events {
+	for _, e := range s.Tasks[task.ID].events {
 		if e.ShortType() == TypeCheckRan {
 			t.Error("no check.ran event must be written when a human forces the move")
 		}
@@ -343,7 +343,7 @@ func TestCheckRefusesIfTheStatusChangesWhileItRuns(t *testing.T) {
 	if tt.Status != "other" {
 		t.Errorf("status = %s, want other", tt.Status)
 	}
-	for _, e := range tt.Events {
+	for _, e := range tt.events {
 		if e.ShortType() != TypeTaskMoved {
 			continue
 		}
@@ -384,7 +384,7 @@ func TestCheckTimeLimitKillsTheProcessGroup(t *testing.T) {
 		t.Fatal(err)
 	}
 	var found bool
-	for _, e := range s.Tasks[task.ID].Events {
+	for _, e := range s.Tasks[task.ID].events {
 		if e.ShortType() != TypeCheckRan {
 			continue
 		}
@@ -508,7 +508,7 @@ func TestCheckOnAMissingWorkdirGivesAClearMessage(t *testing.T) {
 		t.Fatal(err)
 	}
 	var found bool
-	for _, e := range s.Tasks[task.ID].Events {
+	for _, e := range s.Tasks[task.ID].events {
 		if e.ShortType() != TypeCheckRan {
 			continue
 		}
@@ -658,7 +658,7 @@ func lastCheck(t *testing.T, p *Project, id string) CheckRan {
 		t.Fatal(err)
 	}
 	var d CheckRan
-	for _, e := range s.Tasks[id].Events {
+	for _, e := range s.Tasks[id].events {
 		if e.ShortType() != TypeCheckRan {
 			continue
 		}

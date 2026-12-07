@@ -67,8 +67,11 @@ func (c *changeLog) serves(p *board.Project, seq int, q *sinceQuery) bool {
 // observe records the facts that an answer from state st of p shows, and
 // returns the epoch of that answer. When the log can serve q, ok is true and
 // changed holds, in board order, the tasks that changed since q.
-func (c *changeLog) observe(p *board.Project, st *board.State, facts map[string]string, q *sinceQuery) (epoch string, changed []string, ok bool) {
-	seq := lastSequence(st)
+func (c *changeLog) observe(p *board.Project, st *board.State, facts map[string]string, q *sinceQuery) (epoch string, changed []string, ok bool, err error) {
+	seq, err := lastSequence(st)
+	if err != nil {
+		return "", nil, false, err
+	}
 	ok = c.serves(p, seq, q)
 	if c.project != p {
 		c.project, c.first, c.latest = p, seq, seq
@@ -78,16 +81,19 @@ func (c *changeLog) observe(p *board.Project, st *board.State, facts map[string]
 	c.record(facts)
 	c.latest = max(c.latest, seq)
 	if !ok {
-		return c.epoch, nil, false
+		return c.epoch, nil, false, nil
 	}
 	for _, id := range st.Order {
-		events := st.Tasks[id].Events
+		events, err := st.Tasks[id].Events()
+		if err != nil {
+			return "", nil, false, err
+		}
 		mark, marked := c.marks[id]
 		if events[len(events)-1].Seq() > q.since || marked && mark >= q.since {
 			changed = append(changed, id)
 		}
 	}
-	return c.epoch, changed, true
+	return c.epoch, changed, true, nil
 }
 
 // record keeps facts as what the answers show now, and marks each task whose
@@ -102,9 +108,10 @@ func (c *changeLog) record(facts map[string]string) {
 }
 
 // lastSequence returns the sequence of the last event of st, 0 with none.
-func lastSequence(st *board.State) int {
-	if len(st.Events) == 0 {
-		return 0
+func lastSequence(st *board.State) (int, error) {
+	events, err := st.Events()
+	if err != nil || len(events) == 0 {
+		return 0, err
 	}
-	return st.Events[len(st.Events)-1].Seq()
+	return events[len(events)-1].Seq(), nil
 }

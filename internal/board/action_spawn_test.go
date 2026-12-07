@@ -54,7 +54,7 @@ func TestAgentSpawnActionStartsASessionAndRecordsIt(t *testing.T) {
 	}
 
 	var sawAction, sawSpawned bool
-	for _, e := range moved.Events {
+	for _, e := range moved.events {
 		switch e.ShortType() {
 		case TypeActionRan:
 			var d ActionRan
@@ -102,7 +102,7 @@ func TestAgentSpawnActionWithNoneBackendRecordsNotStarted(t *testing.T) {
 	}
 
 	var sawAction, sawSpawned bool
-	for _, e := range moved.Events {
+	for _, e := range moved.events {
 		switch e.ShortType() {
 		case TypeActionRan:
 			var d ActionRan
@@ -165,7 +165,7 @@ func TestAgentSpawnActionFindsAnExistingSessionAndStartsNothing(t *testing.T) {
 	// move's own "started" action.ran; the last agent.spawn event is this
 	// move's.
 	var last *ActionRan
-	for _, e := range moved.Events {
+	for _, e := range moved.events {
 		if e.ShortType() != TypeActionRan {
 			continue
 		}
@@ -246,7 +246,7 @@ func spawnedResult(t *testing.T, p *Project, b interface{ setFound() }, task *Ta
 		t.Fatal(err)
 	}
 	var last *ActionRan
-	for _, e := range moved.Events {
+	for _, e := range moved.events {
 		var d ActionRan
 		if e.ShortType() == TypeActionRan && e.DecodeData(&d) == nil && d.Action == "agent.spawn" {
 			last = &d
@@ -365,7 +365,7 @@ func TestAgentSpawnActionWakesAFoundSession(t *testing.T) {
 	}
 
 	var last *ActionRan
-	for _, e := range moved.Events {
+	for _, e := range moved.events {
 		if e.ShortType() != TypeActionRan {
 			continue
 		}
@@ -408,7 +408,7 @@ func TestAgentSpawnActionRecordsAFailedWake(t *testing.T) {
 	}
 
 	var last *ActionRan
-	for _, e := range moved.Events {
+	for _, e := range moved.events {
 		if e.ShortType() != TypeActionRan {
 			continue
 		}
@@ -454,7 +454,7 @@ func TestAgentSpawnActionWithNoneBackendReusedRecordsNotWoken(t *testing.T) {
 	}
 
 	var last *ActionRan
-	for _, e := range moved.Events {
+	for _, e := range moved.events {
 		if e.ShortType() != TypeActionRan {
 			continue
 		}
@@ -493,7 +493,7 @@ func TestAgentSpawnActionDoesNothingForAHumanOwnedStatus(t *testing.T) {
 	}
 
 	var found bool
-	for _, e := range moved.Events {
+	for _, e := range moved.events {
 		if e.ShortType() == TypeSessionSpawned {
 			t.Error("no session.spawned event must be recorded")
 		}
@@ -542,7 +542,7 @@ func TestAgentSpawnActionDoesNothingForAProjectScopeOwnedStatus(t *testing.T) {
 	}
 
 	var found bool
-	for _, e := range moved.Events {
+	for _, e := range moved.events {
 		if e.ShortType() == TypeSessionSpawned {
 			t.Error("no session.spawned event must be recorded")
 		}
@@ -763,7 +763,7 @@ func closeThenSpawnTask(t *testing.T) (*Project, *fakeBackend, *Task) {
 // order, and the action.ran of agent.spawn.
 func spawnMoveEvents(t *testing.T, moved *Task, since int) (types []string, spawn ActionRan) {
 	t.Helper()
-	for _, e := range moved.Events[since:] {
+	for _, e := range moved.events[since:] {
 		switch e.ShortType() {
 		case TypeSessionClosed, TypeSessionSpawned:
 			types = append(types, e.ShortType())
@@ -783,7 +783,7 @@ func spawnMoveEvents(t *testing.T, moved *Task, since int) (types []string, spaw
 func TestAgentSpawnAfterAgentsCloseStartsANewSession(t *testing.T) {
 	t.Parallel()
 	p, fb, task := closeThenSpawnTask(t)
-	before := len(task.Events)
+	before := len(task.events)
 
 	moved, err := p.MoveTask(Actor{Name: "reviewer", Session: "sess-rev"}, Move{ID: task.ID, To: "in-progress"})
 	if err != nil {
@@ -816,7 +816,7 @@ func TestAgentSpawnAfterAgentsCloseStartsANewSession(t *testing.T) {
 func TestAgentSpawnAfterAgentsCloseStillFindsTheCallersOwnSession(t *testing.T) {
 	t.Parallel()
 	p, fb, task := closeThenSpawnTask(t)
-	before := len(task.Events)
+	before := len(task.events)
 
 	moved, err := p.MoveTask(Actor{Name: "developer", Session: "sess-dev"}, Move{ID: task.ID, To: "in-progress"})
 	if err != nil {

@@ -63,17 +63,17 @@ func TestFoldedHookStateEqualsTheHookSessionsOfTheRawEvents(t *testing.T) {
 			t.Fatalf("%v: got %+v, want open turn %s and a wait at %s", c.key, got, c.turn, when)
 		}
 	}
-	for n := 1; n <= len(full.Events); n++ {
-		s, err := Fold(full.Events[:n])
+	for n := 1; n <= len(full.events); n++ {
+		s, err := Fold(full.events[:n])
 		if err != nil {
 			t.Fatalf("prefix %d: %v", n, err)
 		}
 		for _, id := range s.Order {
-			assertSameHooks(t, n, id, s.Tasks[id].hooks.sessions(), hookSessions(s.Tasks[id].Events))
+			assertSameHooks(t, n, id, s.Tasks[id].hooks.sessions(), hookSessions(s.Tasks[id].events))
 		}
-		assertSameHooks(t, n, "project", s.projectHooks.sessions(), hookSessions(projectEvents(s.Events)))
+		assertSameHooks(t, n, "project", s.projectHooks.sessions(), hookSessions(projectEvents(s.events)))
 
-		for _, e := range full.Events[n:] {
+		for _, e := range full.events[n:] {
 			if err := s.apply(e); err != nil {
 				t.Fatalf("prefix %d, apply %s: %v", n, e.ShortType(), err)
 			}

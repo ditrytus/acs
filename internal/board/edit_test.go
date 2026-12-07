@@ -26,7 +26,7 @@ func TestEditChangesTitleBodyAndBlockers(t *testing.T) {
 		t.Fatalf("task = %+v", edited)
 	}
 
-	last := edited.Events[len(edited.Events)-1]
+	last := edited.events[len(edited.events)-1]
 	if last.ShortType() != TypeTaskEdited {
 		t.Fatalf("last event = %s", last.ShortType())
 	}
@@ -76,9 +76,9 @@ func TestEditAddAndRemoveBlocker(t *testing.T) {
 func lastEdit(t *testing.T, task *Task) TaskEdited {
 	t.Helper()
 	var d TaskEdited
-	for i := len(task.Events) - 1; i >= 0; i-- {
-		if task.Events[i].ShortType() == TypeTaskEdited {
-			if err := task.Events[i].DecodeData(&d); err != nil {
+	for i := len(task.events) - 1; i >= 0; i-- {
+		if task.events[i].ShortType() == TypeTaskEdited {
+			if err := task.events[i].DecodeData(&d); err != nil {
 				t.Fatal(err)
 			}
 			return d
@@ -151,7 +151,7 @@ func TestEditAnyActorInAnyStatusRecordsOverrideWhenNotOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 	var lv TaskLabeled
-	if err := got.Events[len(got.Events)-1].DecodeData(&lv); err != nil {
+	if err := got.events[len(got.events)-1].DecodeData(&lv); err != nil {
 		t.Fatal(err)
 	}
 	if !lv.Override || lv.Labels["env"] != "dev" {

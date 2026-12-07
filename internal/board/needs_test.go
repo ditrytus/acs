@@ -126,7 +126,7 @@ func TestNeedsYouGoldenFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out := p.RenderState(s)
+	out := unwrap(p.RenderState(s))
 	got := strings.ReplaceAll(needsYouSection(t, out), p.Root, "<root>")
 
 	golden := filepath.Join("testdata", "needs_you.golden.md")
@@ -167,7 +167,7 @@ workflows:
 	if err != nil {
 		t.Fatal(err)
 	}
-	out := p.RenderState(s)
+	out := unwrap(p.RenderState(s))
 	want := fmt.Sprintf("- new-to-done: `acs move %s done` — not now: blocker %s is not done", task.ID, blocker.ID)
 	if !strings.Contains(out, want) {
 		t.Errorf("the board has no %q:\n%s", want, out)
@@ -201,7 +201,7 @@ workflows:
 	if err != nil {
 		t.Fatal(err)
 	}
-	out := p.RenderState(s)
+	out := unwrap(p.RenderState(s))
 	_ = task
 	for i := 1; i <= excerptMaxLines; i++ {
 		want := fmt.Sprintf("> line %d", i)

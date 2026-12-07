@@ -96,11 +96,11 @@ func TestStopWithALiveWaitRecordsNormally(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	last := s.Events[len(s.Events)-1]
+	last := s.events[len(s.events)-1]
 	if last.ShortType() != TypeSessionStopped {
 		t.Fatalf("last event type = %q, want %q", last.ShortType(), TypeSessionStopped)
 	}
-	for _, e := range s.Events {
+	for _, e := range s.events {
 		if e.ShortType() == TypeSessionUnwatched {
 			t.Error("a live wait must never record session.unwatched")
 		}
@@ -134,7 +134,7 @@ func TestStopWithNoLiveWaitRefusesWithTheArmCommand(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if lastSeq(s.Events) != lastBefore {
+	if lastSeq(s.events) != lastBefore {
 		t.Error("a refused stop must not record anything: the turn does not really end")
 	}
 }
@@ -219,7 +219,7 @@ func TestStopContinuationAfterProgressIsRefusedAgain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, e := range s.Events {
+	for _, e := range s.events {
 		if e.ShortType() == TypeSessionUnwatched {
 			t.Error("progress since the last refusal must not record session.unwatched")
 		}
@@ -256,7 +256,7 @@ func TestStopContinuationWithNoProgressGivesUpAndRecordsUnwatched(t *testing.T) 
 		t.Fatal(err)
 	}
 	var sawStopped, sawUnwatched bool
-	for _, e := range s.Events {
+	for _, e := range s.events {
 		switch e.ShortType() {
 		case TypeSessionStopped:
 			sawStopped = true
@@ -308,7 +308,7 @@ func TestStopRefusalCeilingGivesUpAfterTooManyInARow(t *testing.T) {
 		t.Fatal(err)
 	}
 	var sawUnwatched bool
-	for _, e := range s.Events {
+	for _, e := range s.events {
 		if e.ShortType() == TypeSessionUnwatched {
 			sawUnwatched = true
 		}
@@ -338,7 +338,7 @@ func TestAHarnessThatCannotRefuseGoesStraightToUnwatched(t *testing.T) {
 		t.Fatal(err)
 	}
 	var sawUnwatched bool
-	for _, e := range s.Events {
+	for _, e := range s.events {
 		if e.ShortType() == TypeSessionUnwatched {
 			sawUnwatched = true
 		}
@@ -370,7 +370,7 @@ func TestStopForAnAgentTypeThatDoesNotWatchIsUnaffected(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	last := tt.Events[len(tt.Events)-1]
+	last := tt.events[len(tt.events)-1]
 	if last.ShortType() != TypeSessionStopped {
 		t.Fatalf("last task event = %+v, want a plain session.stopped", last)
 	}
@@ -392,7 +392,7 @@ func TestNeedsYouShowsAnUnwatchedLineUntilALaterWaitClearsIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	needs := p.needsYou(s)
+	needs := unwrap(p.needsYou(s))
 	if !strings.Contains(needs, "### Unwatched") || !strings.Contains(needs, "The coordinator runs with no wait armed since") {
 		t.Errorf("Needs you has no unwatched line:\n%s", needs)
 	}
@@ -407,7 +407,7 @@ func TestNeedsYouShowsAnUnwatchedLineUntilALaterWaitClearsIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	needs = p.needsYou(s)
+	needs = unwrap(p.needsYou(s))
 	if strings.Contains(needs, "### Unwatched") {
 		t.Errorf("a live wait for the same agent type must clear the line, even from a different session:\n%s", needs)
 	}

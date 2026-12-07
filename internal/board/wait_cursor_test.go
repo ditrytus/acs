@@ -94,7 +94,7 @@ func TestCursorStatusCountsEventsAfterTheCursor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cursor := s.Events[len(s.Events)-1].Seq()
+	cursor := s.events[len(s.events)-1].Seq()
 	if err := p.WriteCursor("coordinator", cursor); err != nil {
 		t.Fatal(err)
 	}
@@ -126,7 +126,7 @@ func TestCursorStatusReportsHowManyOfTheWaitingEventsAreWaking(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cursor := s.Events[len(s.Events)-1].Seq()
+	cursor := s.events[len(s.events)-1].Seq()
 	if err := p.WriteCursor("coordinator", cursor); err != nil {
 		t.Fatal(err)
 	}
