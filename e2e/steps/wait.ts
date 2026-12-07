@@ -224,3 +224,10 @@ Then('the wait reads the log whole once and goes on', async ({ world }) => {
   expect(after.at(-1)! - readsBeforeReplace.get(world)!).toBe(1);
   expect(waits.get(world)!.ended, 'the wait ended').toBe(false);
 });
+
+Then('the wait ends and gives the differing saved state as its reason', async ({ world }) => {
+  const { code, stdout, stderr } = await waits.get(world)!.outcome;
+  expect(code, stderr).toBe(0);
+  expect(stdout).toContain('found that the saved state differs from the log');
+  expect(stdout).toContain(world.tasks.get('First')!);
+});

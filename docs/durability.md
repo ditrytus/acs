@@ -64,6 +64,33 @@ binary wrote.
   removes it. You can remove it by hand.
 - `acs check` removes a saved state that is damaged or does not fit the log,
   and says so.
+- `acs wait` and the dashboard compare the file too: at their start, then
+  about once a minute (`acs wait --every-event` does not compare). Both read
+  the whole log when they start and apply each new event after that, so their
+  own state does not come from the file. Each one applies the events that
+  follow the file's last event to the file's state, and compares the result
+  with its own state. It decodes no event of the log. It reads one line of the
+  log, the last line that the file covers, to see that the log still has it.
+  On a difference it does what `acs check` does. It does nothing, and the next
+  compare tries again, in these cases:
+  - The file holds more events than the process has read.
+  - The log no longer has the last line that the file covers. `acs check`
+    removes such a file.
+  - There is no file, it is of another version of `acs`, or it is damaged.
+  - A switch-off file exists. `BOARD.state.bad` of another version is
+    removed.
+
+  A project with no `acs wait` and no dashboard running has only `acs check`
+  to compare.
+- While `BOARD.state.bad` exists and the running version of `acs` made it,
+  "Needs you" has a line, in `BOARD.md` and on the dashboard: "The saved state
+  is switched off: it differed from the log, so every command reads the whole
+  log and is slow. Find the cause in the event project.state-differed, then
+  remove BOARD.state.bad in the project root." A file of another version is
+  removed, because a new version may have fixed the cause. The wait and the
+  dashboard render `BOARD.md` when they switch the file off. The dashboard
+  renders it again when it sees the file go; a command renders it at its next
+  write.
 
 The event `project.state-differed` has no task, so it wakes a wait. It is in
 `BOARD.md` with the recent events.

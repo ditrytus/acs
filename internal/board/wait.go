@@ -137,6 +137,10 @@ type WaitResult struct {
 // edited, and when a reloaded profile must fold events that the old one could
 // not.
 //
+// Wait also compares the saved state ([SavedStateWitness]) about once a minute:
+// the state that Wait folded from the first event is the witness. A difference
+// switches the saved state off, and the event that says so ends the wait.
+//
 // Wait reads the profile again when a file of it changes, after each read of
 // the log. A profile that does not load, or that does not agree with the log
 // that was read, does not end the wait: it keeps the last good profile and
@@ -204,6 +208,7 @@ func (p *Project) Wait(a Actor, opts WaitOptions) (result WaitResult, _ error) {
 		return p.fold(events)
 	}
 	passed := false
+	var witness SavedStateWitness
 	for {
 		_, readErr := follower.Next()
 		var unfit profileError
@@ -268,6 +273,16 @@ func (p *Project) Wait(a Actor, opts WaitOptions) (result WaitResult, _ error) {
 		}
 		passed = false
 		st := follower.state
+		if !opts.EveryEvent {
+			differed, err := witness.Check(p, st, time.Now())
+			if err != nil {
+				reportOnce(opts.Errors, seenErrors, "could not compare the saved state: "+err.Error())
+			}
+			if differed {
+				// Read the event that the switch-off recorded.
+				continue
+			}
+		}
 		p.traceWaitTurn()
 		events, err := st.Events()
 		if err != nil {

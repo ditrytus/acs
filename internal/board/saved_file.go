@@ -242,19 +242,33 @@ func (p *Project) CheckSavedState() (SavedStateReport, error) {
 	if !writable {
 		return rep, nil
 	}
-	if err := os.Rename(p.savedStatePath(SavedStateFile), p.savedStatePath(SavedStateBadFile)); err != nil {
+	if err := p.switchOffSavedState(h.Cover.Count+len(tail), diff); err != nil {
 		return rep, err
 	}
 	rep.Err = fmt.Errorf("%w; it is put aside as %s and no command writes a saved state while that file exists", rep.Err, SavedStateBadFile)
-	d := StateDiffered{Version: version.Version, Event: h.Cover.Count + len(tail)}
+	return rep, nil
+}
+
+// errSavedStateGone is the error of [Project.switchOffSavedState] when another
+// process removed or put aside the saved state first.
+var errSavedStateGone = errors.New("the saved state is gone")
+
+// switchOffSavedState puts the saved state aside as [SavedStateBadFile] and
+// records project.state-differed for the difference diff, found at the event
+// number event.
+func (p *Project) switchOffSavedState(event int, diff error) error {
+	if err := os.Rename(p.savedStatePath(SavedStateFile), p.savedStatePath(SavedStateBadFile)); err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("%w: %w", errSavedStateGone, err)
+		}
+		return err
+	}
+	d := StateDiffered{Version: version.Version, Event: event}
 	var sd *StateDifference
 	if errors.As(diff, &sd) {
 		d.Task, d.Field = sd.Task, sd.Field
 	}
-	if err := p.recordStateDiffered(d); err != nil {
-		return rep, err
-	}
-	return rep, nil
+	return p.recordStateDiffered(d)
 }
 
 // dropSavedState removes a saved state that cannot be compared and says why.
