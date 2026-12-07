@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify } from 'node:util';
-import { shellOutsideGit } from './clone.ts';
+import { gitIn, shellOutsideGit } from './clone.ts';
 import { fixturePath } from './fixture-path.ts';
 import { acsBinary, fakeCmuxBinary, fakeOtlpBinary, nextAcsBinary, supportDir } from './paths.ts';
 import { endProcesses, projectVariable, type Running } from './processes.ts';
@@ -201,6 +201,21 @@ export class Project {
     return join(this.dir, '.state', 'reader-asks');
   }
 
+  // checkpointValidatedFile is where a checkpoint appends how many events it
+  // validated.
+  get checkpointValidatedFile(): string {
+    return join(this.dir, '.state', 'checkpoint-validated');
+  }
+
+  // initRepository makes the project folder a git repository, with an author
+  // that needs no configuration of the machine.
+  async initRepository(): Promise<void> {
+    await gitIn(this.dir, 'init', '--quiet');
+    await gitIn(this.dir, 'config', 'user.name', 'acs e2e');
+    await gitIn(this.dir, 'config', 'user.email', 'acs@e2e.invalid');
+    await gitIn(this.dir, 'config', 'commit.gpgsign', 'false');
+  }
+
   // env is the shell of a human: no agent, no task, no harness session.
   // An agent is the human's shell plus the actor and the task it works on.
   private env(actor?: { agent: string; task: string }): NodeJS.ProcessEnv {
@@ -220,6 +235,7 @@ export class Project {
     }
     env.ACS_FIXTURE_EVENT_ASKS = this.eventAsksFile;
     env.ACS_FIXTURE_READER_ASKS = this.readerAsksFile;
+    env.ACS_FIXTURE_CHECKPOINT_VALIDATED = this.checkpointValidatedFile;
     if (this.nodeRecorder) env.NODE_OPTIONS = `--require=${this.nodeRecorder.script}`;
     if (this.cmux) {
       env.ACS_BACKEND = 'cmux';

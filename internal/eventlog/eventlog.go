@@ -768,6 +768,41 @@ func Validate(data []byte) (int, error) {
 	return len(events), err
 }
 
+// ValidateTail validates data, the lines of a log after its first part, and
+// returns the number of events in data. It checks each line of data as
+// [Validate] does, and that the sequence goes on from the events of the first
+// part. have is the number of events, and lines the number of physical lines,
+// of the first part; the two differ when it has blank lines, which
+// [CountLines] counts. With
+// have and lines both zero, data is the whole log, and the call counts as one
+// read of it in [Decodes].
+func ValidateTail(data []byte, have, lines int) (int, error) {
+	if have == 0 && lines == 0 {
+		decodes.Add(1)
+	}
+	events, _, _, _, err := decodeFrom(bytes.NewReader(data), have, lines)
+	return len(events), err
+}
+
+// CountLines returns the number of physical lines of data and the number of
+// them that are not blank, without parsing them.
+func CountLines(data []byte) (lines, events int) {
+	for len(data) > 0 {
+		i := bytes.IndexByte(data, '\n')
+		line := data
+		if i >= 0 {
+			line, data = data[:i+1], data[i+1:]
+		} else {
+			data = nil
+		}
+		lines++
+		if len(bytes.TrimSpace(line)) > 0 {
+			events++
+		}
+	}
+	return lines, events
+}
+
 // LineNumber returns the 1-based physical line, in the log file, that holds
 // the seq-th event in log order (1-based, the same number [Event.Seq] gives
 // once [Log.ReadAll] returns the event). A blank line, which a hand edit

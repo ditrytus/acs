@@ -133,8 +133,9 @@ func TestAWriteWithNoCheckpointDecodesTheLogOnce(t *testing.T) {
 
 func TestAWriteWithACheckpointDecodesTheLogAFixedNumberOfTimes(t *testing.T) {
 	root := logReadsProject(t)
-	// Each command makes one checkpoint, which decodes the log once. want
-	// is the total: the reads of the command and that one.
+	// The first checkpoint of a project has no previous one, so it validates
+	// the whole log, which counts as one read. Each later checkpoint validates
+	// only the lines after the last one, so want is the reads of the command.
 	check := func(want int64, args ...string) {
 		t.Helper()
 		if got := countOf(t, root, eventlog.Decodes, args...); got != want {
@@ -144,12 +145,12 @@ func TestAWriteWithACheckpointDecodesTheLogAFixedNumberOfTimes(t *testing.T) {
 
 	asSession(t, "developer")
 	check(2, "create", "another")
-	check(2, "edit", "T-1", "--title", "better work")
-	check(2, "ask", "T-1", "which one?")
+	check(1, "edit", "T-1", "--title", "better work")
+	check(1, "ask", "T-1", "which one?")
 	asSession(t, "coordinator")
-	check(3, "answer", "T-1", "that one")
+	check(2, "answer", "T-1", "that one")
 	asSession(t, "developer")
-	check(3, "move", "T-1", "done")
+	check(2, "move", "T-1", "done")
 }
 
 // stateOf returns the state of the board at root.

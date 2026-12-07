@@ -1,7 +1,9 @@
-Feature: the push of a checkpoint does not hold up the command
+Feature: the checkpoint of the log
   A command that changes a task makes a checkpoint of the log, and the push of
   that checkpoint runs after the command returns. acs check reports a push that
-  failed, and a remote that is behind.
+  failed, and a remote that is behind. A checkpoint proves that the log still
+  starts with the log of the last checkpoint, and validates only the lines
+  after it. A checkpoint of a new version of acs validates the whole log once.
 
   Background:
     Given a fixture project with the e2e profile
@@ -47,3 +49,25 @@ Feature: the push of a checkpoint does not hold up the command
     And a task "First" in new
     When the human edits the title of "First" twice
     Then the remote has the checkpoint of that edit after the push ends
+
+  Scenario: a checkpoint refuses a log that was edited inside the part the last checkpoint holds
+    Given a board with a checkpoint
+    And a line of the log that the checkpoint holds is edited by hand
+    When the human makes a checkpoint
+    Then it refuses and says that the log does not continue the last checkpoint
+    And the checkpoint of the board is the one from before
+
+  Scenario: a checkpoint after new events validates only those events
+    Given a board with a checkpoint
+    When an agent writes the note "one" on "First"
+    And the human makes a checkpoint
+    Then the checkpoint holds the whole log
+    And it validated only the lines after the last checkpoint
+
+  Scenario: the first checkpoint of a new version validates the whole log once
+    Given a board whose last checkpoint an earlier version of acs made
+    When the human makes a checkpoint
+    Then it validated the whole log
+    When an agent writes the note "two" on "First"
+    And the human makes a checkpoint
+    Then it validated only the lines after the last checkpoint
