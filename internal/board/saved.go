@@ -160,7 +160,7 @@ type savedTask struct {
 	Facts                       savedFacts
 }
 
-// savedFacts mirrors [eventFacts].
+// savedFacts is the gob form of [eventFacts], with exported fields.
 type savedFacts struct {
 	Spawns []savedSpawn
 
@@ -172,7 +172,7 @@ type savedFacts struct {
 	Note string
 }
 
-// savedSpawn mirrors [spawnFact].
+// savedSpawn is the gob form of [spawnFact], with exported fields.
 type savedSpawn struct {
 	Agent, Name, Backend, Ref, PromptHash, ResumedFrom string
 	AckedHash                                          string

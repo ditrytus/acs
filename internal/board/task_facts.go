@@ -21,8 +21,8 @@ type eventFacts struct {
 	note string
 }
 
-// spawnFact is what [spawnRecord] holds, with no field that the fold of a spawn
-// event leaves unset.
+// spawnFact holds the fields of a [spawnRecord] that the fold of the spawn,
+// prompt-acked and closed events sets.
 type spawnFact struct {
 	agent, name, backend, ref, promptHash, resumedFrom string
 	ackedHash                                          string
