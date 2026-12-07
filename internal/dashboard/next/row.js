@@ -84,14 +84,13 @@ const liveSessions = (task) => (task.sessions || []).filter((s) => !OVER.has(s.s
 // the time now, as [sessionKind] gives it.
 export const sessionKinds = (task, now) => liveSessions(task).map((s) => sessionKind(s, now));
 
-// The session that matters most: one of the status's owner, else any, and of
-// those the one with the youngest sign of life.
+// The live session of the status's owner with the youngest sign of life. A
+// live session of another agent type is not the row's.
 function sessionOf(task, now, lost) {
-  const live = liveSessions(task);
-  const owners = live.filter((s) => s.agent === task.owner);
-  const [best] = (owners.length ? owners : live).sort((a, b) => lastSign(b) - lastSign(a));
-  if (!best) return null;
-  return sessionLine(best, now, lost);
+  const [best] = liveSessions(task)
+    .filter((s) => s.agent === task.owner)
+    .sort((a, b) => lastSign(b) - lastSign(a));
+  return best ? sessionLine(best, now, lost) : null;
 }
 
 // backgroundLine returns the line of a session whose turn ended and left work.
@@ -175,10 +174,13 @@ const firstLine = (markdown) =>
     .find(Boolean) || "";
 
 // rowView returns what the row of task shows at the time now. lost says that
-// the board does not answer.
+// the board does not answer. The session cell shows session, the live session of
+// the status's owner, and with none, owner, the name of the owner alone ("you"
+// for the human). A task with no owner has neither.
 export function rowView(task, now, lost) {
   return {
     note: firstLine(task.open_question || task.last_note),
+    type: task.type || "",
     owner: task.owner === "human" ? "you" : task.owner || "",
     pill: task.owner === "human" && task.category !== "done" ? "human" : task.category,
     session: sessionOf(task, now, lost),

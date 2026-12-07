@@ -100,6 +100,7 @@ Feature: the new dashboard says when the board stops answering
     When the dashboard stops answering
     Then the header says "No answer for" and a number of seconds
     And the detail says neither that "Quiet" has a session nor that it has none
+    And the head of the detail says "coordinator"
 
   Scenario: a session's tool use reaches the open page with no event on the board
     Given a task "First" with a developer session
