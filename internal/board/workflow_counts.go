@@ -43,10 +43,7 @@ func (p *Project) WorkflowCounts(s *State) (map[string]WorkflowCounts, error) {
 		c.NeedsYou++
 		counts[t.Workflow] = c
 	}
-	v, err := p.NeedsYouView(s)
-	if err != nil {
-		return nil, err
-	}
+	v := p.NeedsYouView(s)
 	for _, w := range v.Waiting {
 		addNeedsYou(w.ID)
 	}

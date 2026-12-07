@@ -164,9 +164,13 @@ func runCommand(dir string, args []string) int {
 				fmt.Fprintf(os.Stderr, "acs %s: %v\n", c.name, err)
 			}
 			if c.name != "hook" {
+				before := board.EventAsks()
 				printStalePromptNotice()
 				if !versionNoticeExcluded[c.name] {
 					printVersionNotice()
+				}
+				if p := commandProject.loaded; p != nil {
+					p.TraceReaderAsks(before)
 				}
 			}
 			return code

@@ -951,6 +951,15 @@ type State struct {
 
 	// projectHooks is the hook state of the sessions that have no task.
 	projectHooks hookFold
+
+	// adopted and adoptedAt are the version that the project last adopted and
+	// the time of the event that recorded it; see [State.AdoptedVersion].
+	adopted   string
+	adoptedAt time.Time
+
+	// unwatched maps an actor to the time of its last turn end that left no
+	// wait armed; see [Project.unwatchedSince].
+	unwatched map[string]time.Time
 }
 
 // Task returns the task id, or an error if there is no such task.
@@ -1056,6 +1065,7 @@ func (p *Project) checkAppend(s *State, added []eventlog.Event) error {
 
 func (s *State) apply(e eventlog.Event) error {
 	s.lastSeq = e.Seq()
+	s.applyProjectFacts(e)
 	if t := s.Tasks[e.Subject]; t != nil && e.Workflow != "" {
 		t.Workflow = e.Workflow
 		t.recordedWorkflow = e.Workflow

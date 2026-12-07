@@ -109,3 +109,15 @@ const eventAsksEnv = "ACS_FIXTURE_EVENT_ASKS"
 // [eventAsksEnv] names. It does nothing in a release build, on a project that
 // is not a fixture, or with the variable unset.
 func (p *Project) TraceEventAsks() { p.traceLine(eventAsksEnv, EventAsks()) }
+
+// readerAsksEnv is the environment variable that names a file to which a
+// development build on a fixture project appends one line for each render of
+// the board file and one for the notices of a command: how many times the
+// render, or the notices, asked for raw events ([TraceReaderAsks]).
+const readerAsksEnv = "ACS_FIXTURE_READER_ASKS"
+
+// TraceReaderAsks appends the number of times code asked for raw events since
+// before, a value of [EventAsks], to the file that [readerAsksEnv] names. It
+// does nothing in a release build, on a project that is not a fixture, or with
+// the variable unset.
+func (p *Project) TraceReaderAsks(before int64) { p.traceLine(readerAsksEnv, EventAsks()-before) }

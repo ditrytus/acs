@@ -155,7 +155,7 @@ func TestAToolUseAfterAWaitEndsTheTasksWaitingMark(t *testing.T) {
 			t.Fatal(err)
 		}
 		task, _ := s.Task(id)
-		return len(unwrap(p.NeedsYouView(s)).Waiting), strings.Join(p.waitsFor(s, task, profile.CategoryActive), ", ")
+		return len(p.NeedsYouView(s).Waiting), strings.Join(p.waitsFor(s, task, profile.CategoryActive), ", ")
 	}
 	if needs, cell := marked(); needs != 1 || !strings.Contains(cell, "waits for input") {
 		t.Fatalf("before the tool use: %d waiting, cell %q", needs, cell)
@@ -183,7 +183,7 @@ func TestTheSessionAndTheNeedsYouViewsNameWhatTheSessionWaitsFor(t *testing.T) {
 	if len(views) != 1 || views[0].State != "waiting" || views[0].Message != words || views[0].Waits != words {
 		t.Errorf("session views = %+v, want one that %s", views, words)
 	}
-	if w := unwrap(p.NeedsYouView(s)).Waiting; len(w) != 1 || w[0].Message != words || w[0].Waits != words {
+	if w := p.NeedsYouView(s).Waiting; len(w) != 1 || w[0].Message != words || w[0].Waits != words {
 		t.Errorf("needs-you waiting = %+v, want one that %s", w, words)
 	}
 }

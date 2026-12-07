@@ -313,6 +313,101 @@ func (l *Log) ReadCovered(c Cover) ([]Event, error) {
 	return events, nil
 }
 
+// ReadTail returns the last n events that c covers, in log order, after it
+// checks under a shared lock that the log still holds c. It reads backward
+// from c.Offset and decodes only those events, fewer than n when c covers
+// fewer. The error wraps [ErrCoverLost] when the log does not hold c, or when
+// the last line that c covers is not the event that c counts last.
+func (l *Log) ReadTail(c Cover, n int) ([]Event, error) {
+	if n <= 0 || c.Count == 0 && c.Offset == 0 {
+		return nil, nil
+	}
+	f, err := l.open()
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_SH); err != nil {
+		return nil, fmt.Errorf("lock %s: %w", l.path, err)
+	}
+	defer func() { _ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN) }()
+	holds, err := coverHeld(f, c)
+	if err != nil {
+		return nil, err
+	}
+	if !holds {
+		return nil, fmt.Errorf("%w: %s", ErrCoverLost, l.path)
+	}
+	lines, err := lastLines(f, c.Offset, n)
+	if err != nil {
+		return nil, err
+	}
+	events := make([]Event, 0, len(lines))
+	for _, line := range lines {
+		e, err := parseLine(line)
+		if err != nil {
+			return nil, err
+		}
+		events = append(events, e)
+	}
+	l.eventsRead.Add(int64(len(events)))
+	if last := events[len(events)-1]; last.Sequence != FormatSeq(c.Count) {
+		return nil, fmt.Errorf("%w: %s holds the event %q before byte %d, the state counts %d", ErrCoverLost, l.path, last.Sequence, c.Offset, c.Count)
+	}
+	return events, nil
+}
+
+// lastLines returns the last n lines of f that hold text, among its first end
+// bytes, in file order. It reads backward in blocks.
+func lastLines(f *os.File, end int64, n int) ([][]byte, error) {
+	const block = 64 << 10
+	var tail []byte
+	pos := end
+	var lines [][]byte
+	for pos > 0 {
+		size := min(int64(block), pos)
+		pos -= size
+		buf := make([]byte, size, size+int64(len(tail)))
+		if _, err := f.ReadAt(buf, pos); err != nil {
+			return nil, err
+		}
+		tail = append(buf, tail...)
+		lines = splitLines(tail, pos == 0)
+		if len(lines) > n || pos == 0 {
+			break
+		}
+	}
+	if len(lines) > n {
+		lines = lines[len(lines)-n:]
+	}
+	return lines, nil
+}
+
+// splitLines returns the lines of data that hold text, each with its newline.
+// Unless whole is true, data may start inside a line: the bytes before the
+// first newline are left out.
+func splitLines(data []byte, whole bool) [][]byte {
+	if !whole {
+		i := bytes.IndexByte(data, '\n')
+		if i < 0 {
+			return nil
+		}
+		data = data[i+1:]
+	}
+	var out [][]byte
+	for len(data) > 0 {
+		i := bytes.IndexByte(data, '\n')
+		if i < 0 {
+			break
+		}
+		if line := data[:i+1]; len(bytes.TrimSpace(line)) > 0 {
+			out = append(out, line)
+		}
+		data = data[i+1:]
+	}
+	return out
+}
+
 // HoldsCover reports whether the log still holds c: the line that ends at
 // c.Offset has the length and the hash of c. It decodes no event. A zero cover
 // is always held.

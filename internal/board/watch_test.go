@@ -392,7 +392,7 @@ func TestNeedsYouShowsAnUnwatchedLineUntilALaterWaitClearsIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	needs := unwrap(p.needsYou(s))
+	needs := p.needsYou(s)
 	if !strings.Contains(needs, "### Unwatched") || !strings.Contains(needs, "The coordinator runs with no wait armed since") {
 		t.Errorf("Needs you has no unwatched line:\n%s", needs)
 	}
@@ -407,7 +407,7 @@ func TestNeedsYouShowsAnUnwatchedLineUntilALaterWaitClearsIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	needs = unwrap(p.needsYou(s))
+	needs = p.needsYou(s)
 	if strings.Contains(needs, "### Unwatched") {
 		t.Errorf("a live wait for the same agent type must clear the line, even from a different session:\n%s", needs)
 	}

@@ -151,14 +151,11 @@ func TestTheSwitchOffIsAFactForTheNeedsYouSection(t *testing.T) {
 	if !p.SavedStateSwitchedOff() {
 		t.Error("the switch-off file does not show")
 	}
-	view, err := p.NeedsYouView(followed(t, p))
-	if err != nil {
-		t.Fatal(err)
-	}
+	view := p.NeedsYouView(followed(t, p))
 	if view.SavedStateOff == "" {
 		t.Error("the view of Needs you has no line about the saved state")
 	}
-	if md, err := p.needsYou(followed(t, p)); err != nil || !strings.Contains(md, "saved state is switched off") {
+	if md := p.needsYou(followed(t, p)); !strings.Contains(md, "saved state is switched off") {
 		t.Errorf("the markdown of Needs you has no line about the saved state:\n%s", md)
 	}
 }

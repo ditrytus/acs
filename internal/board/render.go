@@ -37,7 +37,9 @@ func (p *Project) Render() error {
 		if err != nil {
 			return err
 		}
+		before := EventAsks()
 		board, err := p.RenderState(s)
+		p.TraceReaderAsks(before)
 		if err != nil {
 			return err
 		}
@@ -49,9 +51,9 @@ func (p *Project) Render() error {
 // The output changes only if s changes, so the same log always gives the
 // same board.
 //
-// The error is the error of [State.Events].
+// The error is the error of [State.RecentEvents].
 func (p *Project) RenderState(s *State) (string, error) {
-	events, err := s.Events()
+	events, err := s.RecentEvents(recentEvents)
 	if err != nil {
 		return "", err
 	}
@@ -65,11 +67,7 @@ func (p *Project) RenderState(s *State) (string, error) {
 	}
 	b.WriteString("\n\n")
 
-	needs, err := p.needsYou(s)
-	if err != nil {
-		return "", err
-	}
-	b.WriteString(needs)
+	b.WriteString(p.needsYou(s))
 
 	titles := map[string]string{
 		profile.CategoryActive: "Active",
@@ -119,7 +117,7 @@ func (p *Project) RenderState(s *State) (string, error) {
 	}
 
 	fmt.Fprintf(&b, "## Recent events\n\n")
-	for i := len(events) - 1; i >= 0 && i >= len(events)-recentEvents; i-- {
+	for i := len(events) - 1; i >= 0; i-- {
 		fmt.Fprintf(&b, "- %s\n", Describe(events[i]))
 	}
 	return b.String(), nil
