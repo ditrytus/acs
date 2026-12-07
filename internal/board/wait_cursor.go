@@ -65,7 +65,13 @@ func (p *Project) WriteCursor(agent string, seq int) error {
 // writeFileAtomic writes data to a temporary file in dir and renames it to
 // path, so a concurrent reader never sees a partial file.
 func writeFileAtomic(dir, path string, data []byte) error {
-	tmp, err := os.CreateTemp(dir, ".tmp-*")
+	return writeFileAtomicPrefix(dir, ".tmp-", path, data)
+}
+
+// writeFileAtomicPrefix is [writeFileAtomic] with a name for the temporary
+// file that starts with prefix.
+func writeFileAtomicPrefix(dir, prefix, path string, data []byte) error {
+	tmp, err := os.CreateTemp(dir, prefix+"*")
 	if err != nil {
 		return err
 	}

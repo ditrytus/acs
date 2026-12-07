@@ -5,11 +5,38 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
 
-func TestPushCheckpointRecordsSuccessAndFailure(t *testing.T) {
+// refuseRemote makes the remote refuse every push.
+func refuseRemote(t *testing.T, remote string) {
+	t.Helper()
+	hook := filepath.Join(remote, "hooks", "pre-receive")
+	if err := os.WriteFile(hook, []byte("#!/bin/sh\necho refused >&2\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// slowRemote makes the remote take delay to answer each push.
+func slowRemote(t *testing.T, remote, delay string) {
+	t.Helper()
+	hook := filepath.Join(remote, "hooks", "pre-receive")
+	if err := os.WriteFile(hook, []byte("#!/bin/sh\nsleep "+delay+"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// grow adds an event to the log, so that the next checkpoint is a new commit.
+func grow(t *testing.T, p *Project, title string) {
+	t.Helper()
+	if _, err := p.CreateTask(human, NewTask{Title: title, Type: "feature"}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestPushCheckpointRecordsASuccessfulPush(t *testing.T) {
 	t.Parallel()
 	p, _ := gitProject(t)
 	ctx := context.Background()
@@ -20,7 +47,6 @@ func TestPushCheckpointRecordsSuccessAndFailure(t *testing.T) {
 	if behind, err := p.RemoteBehind(ctx); err != nil || !behind {
 		t.Fatalf("RemoteBehind before any push = %v, %v; want true, nil", behind, err)
 	}
-
 	if _, err := p.PushCheckpoint(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -34,17 +60,13 @@ func TestPushCheckpointRecordsSuccessAndFailure(t *testing.T) {
 	if behind, _ := p.RemoteBehind(ctx); behind {
 		t.Error("RemoteBehind after the push = true, want false")
 	}
-
 }
 
-func TestPushCheckpointRecordsAFailedPush(t *testing.T) {
+func TestPushCheckpointRecordsAFailedPushOnOneLine(t *testing.T) {
 	t.Parallel()
 	p, remote := gitProject(t)
 	ctx := context.Background()
-	hook := filepath.Join(remote, "hooks", "pre-receive")
-	if err := os.WriteFile(hook, []byte("#!/bin/sh\necho refused >&2\nexit 1\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	refuseRemote(t, remote)
 	if _, err := p.Checkpoint(ctx, false); err != nil {
 		t.Fatal(err)
 	}
@@ -60,20 +82,139 @@ func TestPushCheckpointRecordsAFailedPush(t *testing.T) {
 	}
 }
 
-func TestPushRecordRunningWindow(t *testing.T) {
+func TestPushCheckpointLeavesTheRecordOfANewerCheckpoint(t *testing.T) {
 	t.Parallel()
 	p, _ := gitProject(t)
-	if err := p.writePushRecord(PushRecord{Commit: "abc", Started: time.Now().UTC()}); err != nil {
+	ctx := context.Background()
+	first, err := p.Checkpoint(ctx, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	grow(t, p, "later")
+	second, err := p.Checkpoint(ctx, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A command announced the second checkpoint while a push that holds the
+	// first still runs: the record names the second, with no end.
+	if err := p.writePushRecord(PushRecord{Commit: second.Commit, Started: time.Now().UTC()}); err != nil {
+		t.Fatal(err)
+	}
+	git(t, p.Root, "update-ref", p.CheckpointRef(), first.Commit)
+	if _, err := p.PushCheckpoint(ctx); err != nil {
 		t.Fatal(err)
 	}
 	rec, _, _ := p.ReadPushRecord()
-	if !rec.Running(time.Now().UTC()) {
+	if rec.Commit != second.Commit || !rec.Ended.IsZero() {
+		t.Errorf("record = %+v, want the second checkpoint still open: an older push changes nothing", rec)
+	}
+}
+
+func TestPushCheckpointClosesAnOlderRecordThatNoPushWillClose(t *testing.T) {
+	t.Parallel()
+	p, remote := gitProject(t)
+	ctx := context.Background()
+	older, err := p.Checkpoint(ctx, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	grow(t, p, "newer")
+	if _, err := p.Checkpoint(ctx, false); err != nil {
+		t.Fatal(err)
+	}
+	refuseRemote(t, remote)
+	// The record names the older checkpoint with no end, as after a command
+	// whose process was replaced by a push of the newer one.
+	if err := p.writePushRecord(PushRecord{Commit: older.Commit, Started: time.Now().UTC()}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.PushCheckpoint(ctx); err == nil {
+		t.Fatal("PushCheckpoint to a remote that refuses = nil error")
+	}
+	rec, _, _ := p.ReadPushRecord()
+	if rec.Ended.IsZero() || rec.Error == "" {
+		t.Errorf("record = %+v, want it closed with the error of the push", rec)
+	}
+}
+
+func TestPushesAtOnceLeaveTheRemoteAtTheNewestCheckpoint(t *testing.T) {
+	t.Parallel()
+	p, remote := gitProject(t)
+	ctx := context.Background()
+	slowRemote(t, remote, "1")
+	if _, err := p.Checkpoint(ctx, false); err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	start := func() {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if _, err := p.PushCheckpoint(ctx); err != nil {
+				t.Errorf("PushCheckpoint = %v", err)
+			}
+		}()
+	}
+	start()
+	time.Sleep(300 * time.Millisecond)
+	grow(t, p, "newer")
+	newest, err := p.Checkpoint(ctx, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	start()
+	wg.Wait()
+	if got := git(t, remote, "rev-parse", p.CheckpointRef()); got != newest.Commit {
+		t.Errorf("remote ref = %s, want the newest checkpoint %s", got, newest.Commit)
+	}
+}
+
+func TestPushRecordRunsForADeadlineOnly(t *testing.T) {
+	t.Parallel()
+	now := time.Now().UTC()
+	rec := PushRecord{Commit: "abc", Started: now}
+	if !rec.Running(now) {
 		t.Error("a record with no end that started now is not running")
 	}
-	if rec.Running(time.Now().UTC().Add(pushTimeout + pushRunningSlack + 1)) {
-		t.Error("a record with no end that started long ago is still running")
+	if rec.Running(now.Add(pushDeadline)) {
+		t.Error("a record with no end that started a whole deadline ago is still running")
 	}
-	if ignored, _ := p.PushFilesIgnored(context.Background()); !ignored {
-		t.Error("PushFilesIgnored = false after a record was written, want the files ignored")
+	rec.Ended = now
+	if rec.Running(now) {
+		t.Error("a record with an end is running")
+	}
+}
+
+func TestPushFilesAreIgnoredByGit(t *testing.T) {
+	t.Parallel()
+	p, _ := gitProject(t)
+	if ignored, names := p.PushFilesIgnored(context.Background()); !ignored {
+		t.Errorf("PushFilesIgnored = false, want the entries %v written by init", names)
+	}
+	if err := os.WriteFile(filepath.Join(p.Root, ".gitignore"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if ignored, _ := p.PushFilesIgnored(context.Background()); ignored {
+		t.Error("PushFilesIgnored = true with an empty .gitignore")
+	}
+}
+
+func TestStartPushWritesTheRecordAndStartsTheProcess(t *testing.T) {
+	p, _ := gitProject(t)
+	ctx := context.Background()
+	res, err := p.Checkpoint(ctx, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	started := 0
+	old := PushStarter
+	PushStarter = func(*Project) error { started++; return nil }
+	t.Cleanup(func() { PushStarter = old })
+	if err := p.StartPush(ctx); err != nil {
+		t.Fatal(err)
+	}
+	rec, ok, _ := p.ReadPushRecord()
+	if started != 1 || !ok || rec.Commit != res.Commit || !rec.Ended.IsZero() {
+		t.Errorf("started = %d, record = %+v (%v), want one start and an open record for %s", started, rec, ok, res.Commit)
 	}
 }

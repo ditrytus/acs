@@ -1,20 +1,12 @@
-import { execFile } from 'node:child_process';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { promisify } from 'node:util';
 import { expect } from '@playwright/test';
 import { Given, When, Then } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
-import { isolatedGitEnv } from '../support/clone.ts';
+import { gitText } from '../support/clone.ts';
 import { exists } from '../support/paths.ts';
 
-const execFileAsync = promisify(execFile);
-
-const gitEnv = isolatedGitEnv();
-
-async function git(dir: string, ...args: string[]): Promise<string> {
-  return (await execFileAsync('git', ['-C', dir, ...args], { env: gitEnv })).stdout.trim();
-}
+const git = gitText;
 
 // makeOrigin makes a remote with a main branch, and returns its path.
 async function makeOrigin(world: World): Promise<string> {

@@ -944,7 +944,8 @@ follows a write, and this command ignores it. The command returns when its
 push has ended, prints the result, and records it in `BOARD.push`. When
 the push fails, the command exits 1 and says that the checkpoint is local.
 
-`--push-only` makes no checkpoint: it pushes the ref that exists. A command
+`--push-only` makes no checkpoint: it pushes the ref that exists. It cannot be
+used with `--push=false`. A command
 that changes a task starts the push of its checkpoint in this way, as a process
 of its own, and does not wait for it. See
 [Durability](durability.md#checkpoints).
@@ -1203,9 +1204,9 @@ log, and the temporary files of a saved state that a crash left.
 
 In a project whose `checkpoint:` is `push`, `acs check` also reads the result
 of the last push of a checkpoint, `BOARD.push`, and the checkpoint ref of the
-remote. It prints a line, and exits with a non-zero code, when the last push failed,
-and when the remote ref is behind the local one. A push that still runs is not
-a fault. A remote that `acs check` cannot read adds no line.
+remote. It prints a line and exits non-zero when the last push failed, or when the
+remote ref is behind the local one. A push that still runs is not a fault. A
+remote that `acs check` cannot read adds no line.
 
 `acs check` parses each prose file as a
 [template](prompt-composition.md#templates) and executes it with no task. It

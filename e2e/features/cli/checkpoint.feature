@@ -33,9 +33,12 @@ Feature: the push of a checkpoint does not hold up the command
     When the human runs acs check
     Then it passes
 
-  Scenario: acs checkpoint returns when its push has ended and prints the result
-    Given a board whose remote has an older checkpoint than the project
-    When the human runs acs checkpoint
+  Scenario: acs checkpoint returns only when its push has ended
+    Given a board whose remote answers a push slowly
+    And a task "First" in new
+    When the human starts acs checkpoint
+    Then it has not returned
+    When the remote answers
     Then the command ended after the push and says that the ref is pushed
     And the remote has the last checkpoint
 

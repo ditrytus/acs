@@ -23,9 +23,14 @@ const (
 	// pushLockFile is the file whose lock lets one push of a checkpoint run at a
 	// time on a project.
 	pushLockFile = "BOARD.push.lock"
-	// pushRunningSlack is how long after [pushTimeout] a push that has no end
-	// time can still be at work.
-	pushRunningSlack = 10 * time.Second
+
+	// pushLockWait is how long a push waits for the push that runs before it.
+	pushLockWait = pushTimeout
+	// remoteProbeTimeout bounds each read of the remote's checkpoint ref.
+	remoteProbeTimeout = 10 * time.Second
+	// pushDeadline bounds a whole push: the wait for the lock, the push, and
+	// the read of the remote ref after a failure.
+	pushDeadline = pushLockWait + pushTimeout + remoteProbeTimeout
 )
 
 // pushIgnored lists what git must ignore for the result of a push.
@@ -43,9 +48,10 @@ type PushRecord struct {
 	Error string `json:"error,omitempty"`
 }
 
-// Running reports whether the push has no end and can still be at work.
+// Running reports whether the push has no end and started less than
+// [pushDeadline] before now: a push that started earlier has ended or died.
 func (r PushRecord) Running(now time.Time) bool {
-	return r.Ended.IsZero() && now.Sub(r.Started) < pushTimeout+pushRunningSlack
+	return r.Ended.IsZero() && now.Sub(r.Started) < pushDeadline
 }
 
 // ReadPushRecord returns the record of the last push. ok is false when the
@@ -65,35 +71,19 @@ func (p *Project) ReadPushRecord() (rec PushRecord, ok bool, err error) {
 }
 
 func (p *Project) writePushRecord(rec PushRecord) error {
-	if err := ensureIgnored(p.Root, pushIgnored...); err != nil {
-		return err
-	}
+	// A .gitignore that cannot be written must not stop the push: acs check
+	// warns when git does not ignore the files.
+	_ = ensureIgnored(p.Root, pushIgnored...)
 	data, err := json.Marshal(rec)
 	if err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(p.Root, pushTempPrefix+"*")
-	if err != nil {
-		return err
-	}
-	_, err = tmp.Write(append(data, '\n'))
-	if cerr := tmp.Close(); err == nil {
-		err = cerr
-	}
-	if err == nil {
-		err = os.Chmod(tmp.Name(), 0o644)
-	}
-	if err == nil {
-		err = os.Rename(tmp.Name(), filepath.Join(p.Root, PushFile))
-	}
-	if err != nil {
-		_ = os.Remove(tmp.Name())
-	}
-	return err
+	return writeFileAtomicPrefix(p.Root, pushTempPrefix, filepath.Join(p.Root, PushFile), append(data, '\n'))
 }
 
 // PushCheckpoint pushes [Project.CheckpointRef] to the configured remote and
-// records the result in [PushFile]. It returns the commit that it pushed.
+// records the result in [PushFile]. It returns the commit that it pushed. The
+// whole call ends within [pushDeadline].
 //
 // Pushes of one project run one at a time: a push that waits for another
 // pushes the ref as it is when its turn comes, so the remote ends at the newest
@@ -101,31 +91,41 @@ func (p *Project) writePushRecord(rec PushRecord) error {
 // once to the same ref would let the later one fail on the lock of the remote
 // ref.
 //
-// The record names the newest commit that a command announced. A push writes
-// its end to the record only if the record still names the commit that the
-// push sent and has no end. An older push that ends later changes nothing.
+// [Project.StartPush] writes the record before its process starts. The record
+// then names the commit that the last [Project.StartPush] sent. A push writes
+// its end to the record when the record has no end and names the commit that
+// the push sent, or an older commit of the same history. An older push that
+// ends later finds a newer commit in the record and changes nothing.
 func (p *Project) PushCheckpoint(ctx context.Context) (string, error) {
-	unlock, err := p.lockPush()
-	if err != nil {
-		return "", err
-	}
-	defer unlock()
+	ctx, cancel := context.WithTimeout(ctx, pushDeadline)
+	defer cancel()
 	ref := p.CheckpointRef()
+	unlock, lerr := p.lockPush(ctx)
 	commit := p.LocalCheckpoint(ctx)
 	if commit == "" {
+		if lerr == nil {
+			unlock()
+		}
 		return "", fmt.Errorf("there is no checkpoint %s to push", ref)
 	}
-	rec := PushRecord{Commit: commit, Started: time.Now().UTC()}
-	if cur, ok, _ := p.ReadPushRecord(); !ok || !cur.Running(rec.Started) {
-		if err := p.writePushRecord(rec); err != nil {
-			return commit, err
+	started := time.Now().UTC()
+	rec := PushRecord{Commit: commit, Started: started}
+	if lerr == nil {
+		defer unlock()
+		if cur, ok, _ := p.ReadPushRecord(); !ok || !cur.Running(started) || cur.Commit != commit && !p.isAncestor(ctx, commit, cur.Commit) {
+			if err := p.writePushRecord(rec); err != nil {
+				return commit, err
+			}
 		}
 	}
-	pctx, cancel := context.WithTimeout(ctx, pushTimeout)
-	defer cancel()
-	// The push is for a side ref, not for code, so the hooks of the
-	// repository do not apply to it.
-	_, perr := p.git(pctx, nil, "push", "--quiet", "--no-verify", p.Config.RemoteName(), ref+":"+ref)
+	perr := lerr
+	if lerr == nil {
+		pctx, pcancel := context.WithTimeout(ctx, pushTimeout)
+		defer pcancel()
+		// The push is for a side ref, not for code, so the hooks of the
+		// repository do not apply to it.
+		_, perr = p.git(pctx, nil, "push", "--quiet", "--no-verify", p.Config.RemoteName(), ref+":"+ref)
+	}
 	if perr != nil && p.remoteHas(ctx, commit) {
 		perr = nil
 	}
@@ -133,7 +133,9 @@ func (p *Project) PushCheckpoint(ctx context.Context) (string, error) {
 	if perr != nil {
 		rec.Error = strings.Join(strings.Fields(perr.Error()), " ")
 	}
-	if cur, ok, err := p.ReadPushRecord(); err == nil && ok && cur.Commit == commit && cur.Ended.IsZero() {
+	if cur, ok, err := p.ReadPushRecord(); err == nil && ok && cur.Ended.IsZero() && (cur.Commit == commit || p.isAncestor(ctx, cur.Commit, commit)) {
+		rec.Started = cur.Started
+		rec.Commit = commit
 		if err := p.writePushRecord(rec); err != nil && perr == nil {
 			return commit, err
 		}
@@ -144,18 +146,29 @@ func (p *Project) PushCheckpoint(ctx context.Context) (string, error) {
 	return commit, nil
 }
 
-// lockPush waits for the lock of the pushes of the project, and returns the
-// function that releases it.
-func (p *Project) lockPush() (func(), error) {
+// lockPush waits for the lock of the pushes of the project, for at most
+// [pushLockWait] and until ctx ends. It returns the function that releases the
+// lock.
+func (p *Project) lockPush(ctx context.Context) (func(), error) {
 	f, err := os.OpenFile(filepath.Join(p.Root, pushLockFile), os.O_CREATE|os.O_RDWR, 0o644)
 	if err != nil {
 		return nil, err
 	}
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
-		_ = f.Close()
-		return nil, err
+	deadline := time.Now().Add(pushLockWait)
+	for {
+		err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+		if err == nil {
+			return func() { _ = f.Close() }, nil
+		}
+		if !errors.Is(err, syscall.EWOULDBLOCK) || time.Now().After(deadline) || ctx.Err() != nil {
+			_ = f.Close()
+			if errors.Is(err, syscall.EWOULDBLOCK) {
+				err = fmt.Errorf("waited %s for another push of a checkpoint", pushLockWait)
+			}
+			return nil, err
+		}
+		time.Sleep(50 * time.Millisecond)
 	}
-	return func() { _ = f.Close() }, nil
 }
 
 // remoteHas reports whether the remote's checkpoint ref is commit or a
@@ -170,8 +183,11 @@ func (p *Project) remoteHas(ctx context.Context, commit string) bool {
 }
 
 // RemoteCheckpoint returns the commit that the remote's checkpoint ref has,
-// or "" when the remote has no such ref.
+// or "" when the remote has no such ref. The read ends within
+// [remoteProbeTimeout].
 func (p *Project) RemoteCheckpoint(ctx context.Context) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, remoteProbeTimeout)
+	defer cancel()
 	out, err := p.git(ctx, nil, "ls-remote", p.Config.RemoteName(), p.CheckpointRef())
 	if err != nil {
 		return "", err
@@ -206,33 +222,47 @@ func (p *Project) RemoteBehind(ctx context.Context) (bool, error) {
 	return remote != local && p.isAncestor(ctx, remote, local), nil
 }
 
-// StartPush starts the push of the local checkpoint as a process of its own
-// and returns without waiting for it. The process is `acs checkpoint
-// --push-only`; it writes its result to [PushFile]. A process that is not an
-// acs binary, such as a test, starts nothing.
-func (p *Project) StartPush(ctx context.Context) error {
+// PushStarter starts the process of a push of the checkpoint of p, and
+// returns without waiting for it. The default runs `acs checkpoint
+// --push-only` as an acs binary of its own, with no session of an agent in its
+// environment, so that the process takes none of the notices that a session
+// is due. A test replaces it.
+var PushStarter = func(p *Project) error {
 	exe, err := os.Executable()
 	if err != nil {
 		return err
 	}
-	if strings.HasSuffix(exe, ".test") {
-		return nil
-	}
-	commit := p.LocalCheckpoint(ctx)
-	if commit == "" {
-		return nil
-	}
-	if err := p.writePushRecord(PushRecord{Commit: commit, Started: time.Now().UTC()}); err != nil {
-		return err
-	}
 	cmd := exec.Command(exe, "-C", p.Root, "checkpoint", "--push-only")
 	cmd.Dir = p.Root
+	for _, kv := range os.Environ() {
+		switch name, _, _ := strings.Cut(kv, "="); name {
+		case "ACS_AGENT", "ACS_TASK", "ACS_PROMPT_FILE", "ACS_PROMPT_HASH":
+		default:
+			cmd.Env = append(cmd.Env, kv)
+		}
+	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := cmd.Start(); err != nil {
 		return err
 	}
 	go func() { _ = cmd.Wait() }()
 	return nil
+}
+
+// StartPush writes the record of a push of the local checkpoint, and starts
+// the process of the push with [PushStarter]. It does not wait for the push.
+func (p *Project) StartPush(ctx context.Context) error {
+	commit := p.LocalCheckpoint(ctx)
+	if commit == "" {
+		return nil
+	}
+	now := time.Now().UTC()
+	if cur, ok, _ := p.ReadPushRecord(); !ok || !cur.Running(now) || cur.Commit == commit || !p.isAncestor(ctx, commit, cur.Commit) {
+		if err := p.writePushRecord(PushRecord{Commit: commit, Started: now}); err != nil {
+			return err
+		}
+	}
+	return PushStarter(p)
 }
 
 // PushFilesIgnored reports whether git ignores the files of the pushes, and

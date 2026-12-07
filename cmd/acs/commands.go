@@ -1253,6 +1253,9 @@ func runCheckpoint(dir string, args []string) error {
 	if err != nil {
 		return err
 	}
+	if *pushOnly && !*push {
+		return errors.New("usage: --push-only pushes; it cannot be used with --push=false")
+	}
 	if *pushOnly {
 		commit, err := p.PushCheckpoint(context.Background())
 		if err != nil {
@@ -1619,13 +1622,11 @@ func checkCheckpointPush(p *board.Project) error {
 		fmt.Println(msg)
 		errs = append(errs, errors.New("the last push of a checkpoint failed"))
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), fixtureCheckTimeout)
-	defer cancel()
-	behind, err := p.RemoteBehind(ctx)
+	behind, err := p.RemoteBehind(context.Background())
 	switch {
 	case err != nil || !behind:
 	case running:
-		fmt.Fprintf(os.Stderr, "acs check: a push of the checkpoint %s is still running\n", rec.Commit)
+		fmt.Fprintf(os.Stderr, "acs check: warning: a push of the checkpoint %s is still running\n", rec.Commit)
 	default:
 		fmt.Printf("the remote is behind: %s has an older checkpoint than the project; run `acs checkpoint` to push it\n", p.Config.RemoteName())
 		errs = append(errs, errors.New("the remote is behind the local checkpoint"))

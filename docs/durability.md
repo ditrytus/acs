@@ -151,8 +151,8 @@ The command does not wait for the push. The push runs as a process of its
 own after the command returns (`acs checkpoint --push-only`), so the remote
 has the checkpoint some seconds later. The pushes of a project run one at a
 time, and each sends the newest checkpoint, so the remote ends at the newest
-one. The push does not run the repository's own git hooks, and stops after 30
-seconds. It writes its result to `BOARD.push`, a file that git ignores.
+one. The push does not run the repository's own git hooks. It stops after 30
+seconds, and it waits at most 30 seconds for the push before it. It writes its result to `BOARD.push`, a file that git ignores.
 
 A push that fails is not seen at the command: the local checkpoint already
 exists; only the push did not reach the remote. `acs check` reports a failed
