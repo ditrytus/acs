@@ -99,8 +99,11 @@ func (p *Project) writePushRecord(rec PushRecord) error {
 // pushes the ref as it is when its turn comes, so the remote ends at the newest
 // checkpoint, and a push that has nothing new to send is quick. Two pushes at
 // once to the same ref would let the later one fail on the lock of the remote
-// ref. A push writes its result only if its commit is the one that the record
-// names, so the record is the one of the newest push.
+// ref.
+//
+// The record names the newest commit that a command announced. A push writes
+// its end to the record only if the record still names the commit that the
+// push sent and has no end. An older push that ends later changes nothing.
 func (p *Project) PushCheckpoint(ctx context.Context) (string, error) {
 	unlock, err := p.lockPush()
 	if err != nil {

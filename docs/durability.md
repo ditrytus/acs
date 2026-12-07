@@ -157,9 +157,11 @@ seconds. It writes its result to `BOARD.push`, a file that git ignores.
 A push that fails is not seen at the command: the local checkpoint already
 exists; only the push did not reach the remote. `acs check` reports a failed
 last push, and a remote ref that is behind the local one; `acs checkpoint`
-pushes again and shows the result. A project made before `BOARD.push` existed
-needs `/BOARD.push`, `/BOARD.push.lock` and `/BOARD.push.tmp-*` in its
-`.gitignore`; `acs check` says so.
+pushes again and shows the result. A later successful push replaces a failed
+record, so the line of `acs check` ends. The first push adds `/BOARD.push`,
+`/BOARD.push.lock` and `/BOARD.push.tmp-*` to the `.gitignore` of the project
+root. If git still does not ignore them, for example because the `.gitignore`
+cannot be written, `acs check` prints a warning that names the entries.
 
 ## Restore
 

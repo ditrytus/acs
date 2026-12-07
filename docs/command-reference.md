@@ -1203,7 +1203,7 @@ log, and the temporary files of a saved state that a crash left.
 
 In a project whose `checkpoint:` is `push`, `acs check` also reads the result
 of the last push of a checkpoint, `BOARD.push`, and the checkpoint ref of the
-remote. It refuses the project, and prints a line, when the last push failed,
+remote. It prints a line, and exits with a non-zero code, when the last push failed,
 and when the remote ref is behind the local one. A push that still runs is not
 a fault. A remote that `acs check` cannot read adds no line.
 

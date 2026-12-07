@@ -66,9 +66,8 @@ func loadWithIdentity(dir string) (*board.Project, board.Identity, error) {
 
 // afterWrite renders the board. For a change of state, it also makes a
 // checkpoint, and, in the mode push, starts the push of it as a process that
-// afterWrite does not wait for. If the checkpoint is not successful,
-// afterWrite shows a warning, because the log contains the change before the
-// checkpoint starts.
+// afterWrite does not wait for. If the checkpoint fails, afterWrite prints a
+// warning and starts no push; the change is already in the log.
 func afterWrite(p *board.Project, checkpoint bool) error {
 	if err := p.Render(); err != nil {
 		return err
