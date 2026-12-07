@@ -51,8 +51,9 @@ func (p *Project) RenderAfterSavedStateChange() error {
 // Check compares the saved state of p with s, the state that the caller holds
 // for the events of the log from the first. It compares at its first call, and
 // then at most once in each interval (a minute). It brings the saved state to
-// the event that s ends at with the events that s holds, and reads no event
-// from the log.
+// the event that s ends at with the events that s holds. It decodes no event of
+// the log: it reads one line, to see that the log still holds the last line
+// that the saved state covers ([eventlog.Cover]).
 //
 // A difference does what `acs check` does: the file is put aside as
 // [SavedStateBadFile], project.state-differed is recorded, the board file is
