@@ -121,7 +121,9 @@ const readerAsksEnv = "ACS_FIXTURE_READER_ASKS"
 // before, a value of [EventAsks], to the file that [readerAsksEnv] names. It
 // does nothing in a release build, on a project that is not a fixture, or with
 // the variable unset.
-func (p *Project) TraceReaderAsks(before int64) { p.traceLine(readerAsksEnv, EventAsks()-before) }
+func (p *Project) TraceReaderAsks(before int64) {
+	p.traceLine(readerAsksEnv, strconv.FormatInt(EventAsks()-before, 10))
+}
 
 // checkpointValidatedEnv is the environment variable that names a file to which a
 // development build on a fixture project appends one line in each checkpoint:
