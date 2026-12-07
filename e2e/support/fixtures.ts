@@ -6,6 +6,7 @@ import type { Workflow } from './ci.ts';
 import { NextCardsPage } from './next-cards-page.ts';
 import { NextDetailPage } from './next-detail-page.ts';
 import { NextMapPage } from './next-map-page.ts';
+import { NextKeysPage } from './next-keys-page.ts';
 import { NextPage } from './next-page.ts';
 import type { Icon } from './next-page.ts';
 import { NotesHistoryPage } from './notes-history-page.ts';
@@ -21,6 +22,7 @@ export interface World {
   nextCards: NextCardsPage;
   notesHistory: NotesHistoryPage;
   nextMap: NextMapPage;
+  nextKeys: NextKeysPage;
   dashboardUrl: () => Promise<string>;
   // stopDashboard stops the dashboard and leaves its open pages with no
   // server; startDashboardAgain serves the project at the same address.
@@ -90,13 +92,16 @@ export const test = base.extend<{ world: World; checkQueue: CheckQueue; clones: 
     let url: string | undefined;
     const next = new NextPage(page, () => project.lastSequence());
     const nextDetail = new NextDetailPage(page, () => project.lastSequence(), next);
+    const nextCards = new NextCardsPage(page, nextDetail);
+    const notesHistory = new NotesHistoryPage(nextDetail);
     const world: World = {
       project,
       next,
       nextDetail,
-      nextCards: new NextCardsPage(page, nextDetail),
-      notesHistory: new NotesHistoryPage(nextDetail),
+      nextCards,
+      notesHistory,
       nextMap: new NextMapPage(page, nextDetail, next),
+      nextKeys: new NextKeysPage(page, nextDetail, next, notesHistory, nextCards),
       dashboardUrl: async () => (url ??= await project.startDashboard()),
       stopDashboard: async () => {
         await world.dashboardUrl();

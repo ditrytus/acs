@@ -6,6 +6,7 @@ import htm from "htm";
 import { shows } from "./actions.js";
 import { all, columnView, filtersOf, isColumnKey, isFindKey, only, parseObject, toggle, toggled } from "./filters.js";
 import { blockFinds, hasBox, keptTexts, narrow, needleOf, parts } from "./find.js";
+import { leaveFocus } from "./focus.js";
 
 const html = htm.bind(h);
 
@@ -72,7 +73,7 @@ function walk(column, event) {
     stops[stops.indexOf(stop) + (key === "ArrowDown" ? 1 : -1)]?.focus();
   } else if (key === "Escape" && !target.matches("input")) {
     // The browser still gets the key, and closes an open popover with it.
-    target.blur();
+    leaveFocus(target);
   } else {
     return;
   }
@@ -101,7 +102,7 @@ function FindBox({ placeholder, label, hint, text, setText }) {
     event.stopPropagation();
     if (event.key !== "Escape" || event.isComposing) return;
     if (text) setText("");
-    else event.target.blur();
+    else leaveFocus(event.target);
   };
   const clear = (event) => {
     event.currentTarget.parentElement.querySelector("input").focus();

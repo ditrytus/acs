@@ -30,3 +30,18 @@ Feature: every entry of the changelog says what a project adopts
     Given a project that adopted an older version than the binary that runs
     When a session of that project runs a command
     Then the notice names the changelog folder and the adopted version
+
+  Scenario: a project whose adoption was recorded before the changelog folder is pointed at both changelogs
+    Given a project whose adoption was recorded before the changelog folder started
+    When a session of that project runs a command
+    Then the notice names the changelog folder and the old changelog file
+
+  Scenario: a project whose adoption was recorded after the changelog folder is pointed at the changelog folder only
+    Given a project whose adoption was recorded after the changelog folder started
+    When a session of that project runs a command
+    Then the notice names the changelog folder and not the old changelog file
+
+  Scenario: the index of the manual links the changelog
+    Given the manual of the repository
+    When its index is read
+    Then it links the page that says how to list the changes since a version

@@ -33,7 +33,7 @@ export class NotesHistoryPage {
     await expect(note).toHaveCSS('padding', '10px 12px');
   }
 
-  private tab(name: string): Locator {
+  tab(name: string): Locator {
     return this.detail.detail.getByRole('tab', { name });
   }
 

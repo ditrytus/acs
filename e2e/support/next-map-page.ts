@@ -58,4 +58,13 @@ export class NextMapPage {
   async expectNoTaskInAddress(): Promise<void> {
     await expect.poll(() => new URL(this.page.url()).hash).toBe('');
   }
+
+  async enterCard(taskId: string): Promise<void> {
+    await this.card(taskId).focus();
+    await this.page.keyboard.press('Enter');
+  }
+
+  async expectFocusedCard(taskId: string): Promise<void> {
+    await expect(this.card(taskId)).toBeFocused();
+  }
 }

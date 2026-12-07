@@ -6,6 +6,7 @@ import { createArrangement } from "./arrange.js";
 import { createBadge } from "./badge.js";
 import { createColumn } from "./column.js";
 import { createDetail } from "./detail.js";
+import { installFocus } from "./focus.js";
 import { createFreshness } from "./freshness.js";
 import { flashChanges } from "./flash.js";
 import { createHold } from "./held.js";
@@ -136,6 +137,8 @@ function SearchLines({ query, found, everywhere, searchEverywhere }) {
     ${found.outside ? html`<p key="outside" class="tail">${found.outside} more outside this view. <button type="button" onClick=${() => searchEverywhere(true)}>Search every task</button></p>` : null}
     ${everywhere ? html`<p key="everywhere" class="tail">Searching every task, not only this view. <button type="button" onClick=${() => searchEverywhere(false)}>Only this view</button></p>` : null}`;
 }
+
+installFocus();
 
 const live = document.getElementById("live-status");
 const projectBox = document.getElementById("project");

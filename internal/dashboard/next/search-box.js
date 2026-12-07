@@ -2,6 +2,7 @@
 // the filters aside, and its keys. The page does not keep the text or this
 // choice after a reload.
 import { isPageKey } from "./filters.js";
+import { leaveFocus } from "./focus.js";
 
 // A box narrower than this, in pixels, cannot show a phrase.
 const ROOM = 160;
@@ -34,11 +35,11 @@ export function createSearch({ field, onChange, openFirst }) {
     if (event.key === "Escape") {
       event.preventDefault();
       field.value = "";
-      field.blur();
+      leaveFocus(field);
       type("");
     } else if (event.key === "Enter" && !event.repeat) {
       event.preventDefault();
-      field.blur();
+      leaveFocus(field);
       openFirst();
     }
   });

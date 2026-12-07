@@ -316,6 +316,13 @@ standard error, ending with who adopts, from that same restrict list:
 acs is v0.5.0; this project adopted v0.4.1. Read the entries added to docs/changelog/ since v0.4.1. Only human adopts; if that is not you, do nothing.
 ```
 
+If the adoption of a project was recorded before the changelog folder
+started (2026-12-01 14:56 UTC), the line names `docs/changelog/` and
+`docs/CHANGELOG.md`, because the older entries are in `docs/CHANGELOG.md`.
+The notice reads the time of the adoption, not the date of the version: if
+a project adopts an old version after that time, the line names only
+`docs/changelog/`.
+
 It prints this line once for that session, never again, and never for
 `acs version`, `acs adopt` or `acs hook`. `acs check` prints the same
 warning every time it runs, since a human at a terminal has no session of

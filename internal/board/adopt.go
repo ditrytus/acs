@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/ditrytus/acs/internal/eventlog"
 	"github.com/ditrytus/acs/internal/profile"
@@ -21,23 +22,35 @@ import (
 // to compare against, which [Project.CheckVersion] and `acs check` both
 // read as nothing to warn about.
 func (s *State) AdoptedVersion() string {
-	adopted := ""
+	adopted, _ := s.adoption()
+	return adopted
+}
+
+// adoption returns the adopted version of [State.AdoptedVersion] and the
+// time of the event that recorded it.
+func (s *State) adoption() (adopted string, at time.Time) {
 	for _, e := range s.Events {
 		switch e.ShortType() {
 		case TypeProjectCreated:
 			var d ProjectCreated
 			if err := e.DecodeData(&d); err == nil {
-				adopted = d.Version
+				adopted, at = d.Version, e.Time
 			}
 		case TypeProjectAdopted:
 			var d ProjectAdopted
 			if err := e.DecodeData(&d); err == nil {
-				adopted = d.Version
+				adopted, at = d.Version, e.Time
 			}
 		}
 	}
-	return adopted
+	return adopted, at
 }
+
+// changelogFolderStart is the time at which main first held a file of
+// docs/changelog/. A version is a commit with no order the engine can read,
+// so the notice uses the time of the adoption: a version adopted before this
+// time is older than the changelog folder.
+var changelogFolderStart = time.Date(2026, time.December, 1, 14, 56, 31, 0, time.UTC)
 
 // Adopt records that this project now adopts ver as a project.adopted
 // event with no task subject, a as its actor, and returns ver. With ver
@@ -80,11 +93,16 @@ type VersionNotice struct {
 }
 
 // versionNoticeMessage is [VersionNotice.Message]'s own text, running the
-// binary's own version and adopted the project's own [State.AdoptedVersion],
-// and ending with [adoptNoticeClause]'s own words on who adopts.
-func versionNoticeMessage(running, adopted string, restrict profile.Actors) string {
-	return fmt.Sprintf("acs is %s; this project adopted %s. Read the entries added to docs/changelog/ since %s. %s",
-		running, adopted, adopted, adoptNoticeClause(restrict))
+// binary's own version and adopted the project's own [State.AdoptedVersion].
+// It names docs/CHANGELOG.md as well when adoptedAt is before
+// [changelogFolderStart]. It ends with [adoptNoticeClause]'s own words on who adopts.
+func versionNoticeMessage(running, adopted string, adoptedAt time.Time, restrict profile.Actors) string {
+	where := "docs/changelog/"
+	if adoptedAt.Before(changelogFolderStart) {
+		where = "docs/changelog/ and docs/CHANGELOG.md"
+	}
+	return fmt.Sprintf("acs is %s; this project adopted %s. Read the entries added to %s since %s. %s",
+		running, adopted, where, adopted, adoptNoticeClause(restrict))
 }
 
 // adoptNoticeClause gives the closing sentence of the version notice: who
@@ -149,7 +167,7 @@ func (p *Project) CheckVersion(getenv func(string) string) VersionNotice {
 	if err != nil {
 		return VersionNotice{}
 	}
-	adopted := s.AdoptedVersion()
+	adopted, adoptedAt := s.adoption()
 	if adopted == "" || adopted == version.Version {
 		return VersionNotice{}
 	}
@@ -166,7 +184,7 @@ func (p *Project) CheckVersion(getenv func(string) string) VersionNotice {
 	if err := recordVersionNoticeShown(marker); err != nil {
 		return VersionNotice{Stale: true}
 	}
-	return VersionNotice{Stale: true, Message: versionNoticeMessage(version.Version, adopted, p.Profile.AdoptRestrict())}
+	return VersionNotice{Stale: true, Message: versionNoticeMessage(version.Version, adopted, adoptedAt, p.Profile.AdoptRestrict())}
 }
 
 // VersionAdoptionWarning gives the same fact [Project.CheckVersion] warns
@@ -176,9 +194,9 @@ func (p *Project) CheckVersion(getenv func(string) string) VersionNotice {
 // is nothing to warn about: s's own [State.AdoptedVersion] already
 // matches the running binary, or names no version at all.
 func (p *Project) VersionAdoptionWarning(s *State) (message string, ok bool) {
-	adopted := s.AdoptedVersion()
+	adopted, adoptedAt := s.adoption()
 	if adopted == "" || adopted == version.Version {
 		return "", false
 	}
-	return versionNoticeMessage(version.Version, adopted, p.Profile.AdoptRestrict()), true
+	return versionNoticeMessage(version.Version, adopted, adoptedAt, p.Profile.AdoptRestrict()), true
 }
