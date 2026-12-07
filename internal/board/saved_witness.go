@@ -35,22 +35,38 @@ func (p *Project) savedWitnessEvery() time.Duration {
 }
 
 // SavedStateSwitchedOff reports whether [SavedStateBadFile] exists in p and the
-// running acs version made it. It removes nothing: a file of another version
-// is removed by the commands that write a saved state and by `acs check`.
+// running acs version made it. It removes nothing.
 func (p *Project) SavedStateSwitchedOff() bool { return p.switchedOff(false) }
 
+// RenderAfterSavedStateChange renders the board file, for a caller that saw the
+// switch-off file appear or go, so that "Needs you" in the file follows it. It
+// writes nothing in a project that a development build may not write to.
+func (p *Project) RenderAfterSavedStateChange() error {
+	if p.checkLiveBoard() != nil {
+		return nil
+	}
+	return p.Render()
+}
+
 // Check compares the saved state of p with s, the state that the caller holds
-// for the events of the log from the first, if the last compare was at least a
-// minute before now. It brings the saved state to the event that s ends at with
-// the events that s holds, and reads no event from the log.
+// for the events of the log from the first. It compares at its first call, and
+// then at most once in each interval (a minute). It brings the saved state to
+// the event that s ends at with the events that s holds, and reads no event
+// from the log.
 //
 // A difference does what `acs check` does: the file is put aside as
-// [SavedStateBadFile] and project.state-differed is recorded, and differed is
-// true. Check leaves a saved state that is ahead of s for the next compare, one
-// of another version, one that does not decode, a state that holds no raw
-// events (it would need a read of the log), and any file while a switch-off
-// file exists. It reads only, as the check does, in a project that a
-// development build may not write to.
+// [SavedStateBadFile], project.state-differed is recorded, the board file is
+// rendered, and differed is true. Check does nothing, and returns false, in
+// these cases:
+//   - p is a project that a development build may not write to.
+//   - A switch-off file of the running version exists. A switch-off file of
+//     another version is removed.
+//   - There is no saved state, or it is of another version, or it does not
+//     decode.
+//   - The saved state is ahead of s: it is left for the next compare.
+//   - s holds no raw events ([State.HoldsEvents]), or the log no longer holds
+//     the last line that the saved state covers. `acs check` drops such a file.
+//   - Another process put the saved state aside first.
 func (w *SavedStateWitness) Check(p *Project, s *State, now time.Time) (differed bool, err error) {
 	if now.Before(w.next) {
 		return false, nil
@@ -67,6 +83,13 @@ func (w *SavedStateWitness) Check(p *Project, s *State, now time.Time) (differed
 	if err != nil || !s.HoldsEvents() || h.Cover.Count > s.EventCount() {
 		return false, nil
 	}
+	held, err := p.Log.HoldsCover(h.Cover)
+	if err != nil {
+		return false, p.explain(err)
+	}
+	if !held {
+		return false, nil
+	}
 	events, err := s.Events()
 	if err != nil {
 		return false, err
@@ -79,8 +102,14 @@ func (w *SavedStateWitness) Check(p *Project, s *State, now time.Time) (differed
 	if diff == nil {
 		return false, nil
 	}
-	if err := p.switchOffSavedState(len(events), diff); err != nil && !errors.Is(err, os.ErrNotExist) {
+	switch err := p.switchOffSavedState(len(events), diff); {
+	case errors.Is(err, errSavedStateGone):
+		return false, nil
+	case err != nil:
 		return false, err
+	}
+	if err := p.Render(); err != nil {
+		return true, err
 	}
 	return true, nil
 }

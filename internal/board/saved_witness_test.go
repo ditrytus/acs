@@ -10,6 +10,9 @@ import (
 	"github.com/ditrytus/acs/internal/profile"
 )
 
+// The tests of the witness set the environment, so none of them runs in
+// parallel.
+
 // followed returns the state that a long-lived process holds for p.
 func followed(t *testing.T, p *Project) *State {
 	t.Helper()
@@ -157,5 +160,69 @@ func TestTheSwitchOffIsAFactForTheNeedsYouSection(t *testing.T) {
 	}
 	if md, err := p.needsYou(followed(t, p)); err != nil || !strings.Contains(md, "saved state is switched off") {
 		t.Errorf("the markdown of Needs you has no line about the saved state:\n%s", md)
+	}
+}
+
+func TestTheWitnessLeavesAFileWhoseCoveredLineTheLogNoLongerHolds(t *testing.T) {
+	p, id := taskInSavedState(t)
+	changeTitle(t, p, id)
+	log, err := os.ReadFile(p.Log.Path())
+	if err != nil {
+		t.Fatal(err)
+	}
+	edited := strings.Replace(string(log), "a note", "b note", 1)
+	if edited == string(log) {
+		t.Fatal("the log holds no note to edit")
+	}
+	if err := os.WriteFile(p.Log.Path(), []byte(edited), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	before := logCount(t, p)
+	var w SavedStateWitness
+	differed, err := w.Check(p, followed(t, p), time.Now())
+	if err != nil || differed || has(p, SavedStateBadFile) || logCount(t, p) != before {
+		t.Fatalf("differed %v, error %v, switch-off file %v; want the file left alone", differed, err, has(p, SavedStateBadFile))
+	}
+}
+
+func TestTheWitnessLeavesAStateThatHoldsNoRawEvents(t *testing.T) {
+	p, id := taskInSavedState(t)
+	changeTitle(t, p, id)
+	st := followed(t, p)
+	attachEventSource(st, savedHeaderOf(t, p).Cover)
+	var w SavedStateWitness
+	differed, err := w.Check(p, st, time.Now())
+	if err != nil || differed || has(p, SavedStateBadFile) {
+		t.Fatalf("differed %v, error %v; want the file left alone", differed, err)
+	}
+}
+
+func TestTheWitnessDoesNothingWhileASwitchOffFileOfThisVersionExists(t *testing.T) {
+	p, id := taskInSavedState(t)
+	changeTitle(t, p, id)
+	if _, err := p.CheckSavedState(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Link(p.savedStatePath(SavedStateBadFile), p.savedStatePath(SavedStateFile)); err != nil {
+		t.Fatal(err)
+	}
+	before := logCount(t, p)
+	var w SavedStateWitness
+	differed, err := w.Check(p, followed(t, p), time.Now())
+	if err != nil || differed || logCount(t, p) != before {
+		t.Fatalf("differed %v, error %v; want nothing while the switch-off file exists", differed, err)
+	}
+}
+
+func TestTheWitnessRendersTheBoardFileWithTheLine(t *testing.T) {
+	p, id := taskInSavedState(t)
+	changeTitle(t, p, id)
+	var w SavedStateWitness
+	if differed, err := w.Check(p, followed(t, p), time.Now()); err != nil || !differed {
+		t.Fatalf("differed %v, error %v", differed, err)
+	}
+	board, err := os.ReadFile(p.BoardPath())
+	if err != nil || !strings.Contains(string(board), "saved state is switched off") {
+		t.Errorf("the board file has no line about the saved state: %v", err)
 	}
 }

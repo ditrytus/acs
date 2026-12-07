@@ -249,11 +249,18 @@ func (p *Project) CheckSavedState() (SavedStateReport, error) {
 	return rep, nil
 }
 
+// errSavedStateGone is the error of [Project.switchOffSavedState] when another
+// process removed or put aside the saved state first.
+var errSavedStateGone = errors.New("the saved state is gone")
+
 // switchOffSavedState puts the saved state aside as [SavedStateBadFile] and
 // records project.state-differed for the difference diff, found at the event
 // number event.
 func (p *Project) switchOffSavedState(event int, diff error) error {
 	if err := os.Rename(p.savedStatePath(SavedStateFile), p.savedStatePath(SavedStateBadFile)); err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("%w: %w", errSavedStateGone, err)
+		}
 		return err
 	}
 	d := StateDiffered{Version: version.Version, Event: event}

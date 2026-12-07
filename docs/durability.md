@@ -78,7 +78,9 @@ binary wrote.
   "Needs you" has a line, in `BOARD.md` and on the dashboard: "The saved state
   is switched off: it differed from the log, so every command reads the whole
   log and is slow. Find the cause in the event project.state-differed, then
-  remove BOARD.state.bad in the project root."
+  remove BOARD.state.bad in the project root." The wait and the dashboard
+  render `BOARD.md` when they switch the file off. The dashboard renders it
+  again when it sees the file go; a command renders it at its next write.
 
 The event `project.state-differed` has no task, so it wakes a wait. It is in
 `BOARD.md` with the recent events.

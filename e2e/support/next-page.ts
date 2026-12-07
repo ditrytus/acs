@@ -698,8 +698,8 @@ export class NextPage extends LivePage {
     await expect(this.value(block, value).locator('.n')).toHaveText(String(count));
   }
 
-  // expectNeedsLine checks that the block "Needs you" has the line about the
-  // project, with text in it.
+  // expectNeedsLine checks that the block "Needs you" has the saved-state line,
+  // with text in it.
   async expectNeedsLine(text: string): Promise<void> {
     await expect(this.column.locator('[data-facet="needs"] [data-line="saved-state"]')).toContainText(text);
   }
