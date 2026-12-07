@@ -498,7 +498,7 @@ func TestTheEventThatTheCheckRecordsWakesAWaitAndIsInTheBoardFile(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !p.classifyEvent(s, e, "coordinator") {
+	if !unwrap(p.classifyEvent(s, e, "coordinator")) {
 		t.Error("the event does not wake a wait")
 	}
 	if err := p.Render(); err != nil {
