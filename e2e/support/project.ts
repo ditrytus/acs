@@ -202,7 +202,10 @@ export class Project {
     for (const name of Object.keys(env)) if (name.startsWith('OTEL_')) delete env[name];
     for (const [name, value] of Object.entries(this.otelEnv)) if (value !== undefined) env[name] = value;
     env.PATH = fixturePath(this.suitePath);
-    if (this.savedState) env.ACS_FIXTURE_SAVED_STATE = '1';
+    if (this.savedState) {
+      env.ACS_FIXTURE_SAVED_STATE = '1';
+      env.ACS_FIXTURE_WITNESS_EVERY = '1s';
+    }
     if (this.nodeRecorder) env.NODE_OPTIONS = `--require=${this.nodeRecorder.script}`;
     if (this.cmux) {
       env.ACS_BACKEND = 'cmux';

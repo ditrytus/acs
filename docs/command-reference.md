@@ -1042,6 +1042,13 @@ that gets no waking event at all still cannot wait forever: 50 events,
 or 30 minutes since the first of them, also ends the wait and prints
 what came in.
 
+`acs wait` also compares the [saved state](durability.md#the-saved-state) with
+the state that it holds, about once a minute, and reads no event from the log
+to do it. A difference ends the wait: the wait puts the saved state aside as
+`BOARD.state.bad`, as `acs check` does, and prints the event
+`project.state-differed` as the reason. A saved state that is ahead of the
+wait is left for the next minute.
+
 `acs wait` also ends when a task is stale, and then prints one
 `stale: TASK in STATUS, silent DURATION, AGENT idle since TIME` line for
 it after the events. A task is reported once for each silence. See

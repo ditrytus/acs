@@ -698,6 +698,17 @@ export class NextPage extends LivePage {
     await expect(this.value(block, value).locator('.n')).toHaveText(String(count));
   }
 
+  // expectNeedsLine checks that the block "Needs you" has the line about the
+  // project, with text in it.
+  async expectNeedsLine(text: string): Promise<void> {
+    await expect(this.column.locator('[data-facet="needs"] [data-line="saved-state"]')).toContainText(text);
+  }
+
+  async expectNoNeedsLine(): Promise<void> {
+    await this.waitForBoard();
+    await expect(this.column.locator('[data-facet="needs"] [data-line]')).toHaveCount(0);
+  }
+
   async expectTicked(block: string, value: string, ticked: boolean): Promise<void> {
     await expect(this.value(block, value).getByRole('checkbox')).toBeChecked({ checked: ticked });
   }

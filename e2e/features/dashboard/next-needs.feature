@@ -57,3 +57,13 @@ Feature: what needs the human on the new dashboard
     Then the row of "Asked" has no orange edge and no chip of a need
     And the row of "Asked" is the same element as before
     And the row of "Quiet" is the same element as before
+
+  Scenario: Needs you says that the saved state is switched off
+    Given a board whose saved state is switched off
+    When the human opens the new dashboard
+    Then "Needs you" has a line that says the saved state is switched off
+
+  Scenario: Needs you has no such line while the saved state is on
+    Given a board with a saved state
+    When the human opens the new dashboard
+    Then "Needs you" has no line about the saved state

@@ -79,6 +79,12 @@ type hub struct {
 	modTime  time.Time
 	subs     map[chan []byte]struct{}
 
+	// witness compares the saved state with state about once a minute. Only
+	// [hub.tick] uses it. switchedOff is what the last tick saw of the
+	// switch-off file.
+	witness     board.SavedStateWitness
+	switchedOff bool
+
 	// sent is the number of events of state that [hub.loop] has broadcast,
 	// or that were in the log when the hub started. A read handler can fold
 	// a new event before the loop does; counting here, not in refresh, is
@@ -347,6 +353,7 @@ func (h *hub) tick() {
 	h.mu.Unlock()
 
 	newEvents := from < state.EventCount()
+	h.witnessSavedState(state)
 	beat := h.activityChanged()
 	// A replaced log can have as many events as the one before it, or fewer,
 	// so newEvents does not show it. A new fold gives a new state, also when
@@ -373,6 +380,24 @@ func (h *hub) tick() {
 	}
 	for _, v := range views {
 		h.broadcast(sseFrame(v))
+	}
+}
+
+// witnessSavedState compares the saved state with state, and tells the pages
+// to read the project again when the switch-off file appears or goes. A
+// difference appends an event, which the next tick finds.
+func (h *hub) witnessSavedState(state *board.State) {
+	p := h.project()
+	if _, err := h.witness.Check(p, state, time.Now()); err != nil {
+		log.Printf("acs dashboard: warning: could not compare the saved state: %v", err)
+	}
+	off := p.SavedStateSwitchedOff()
+	h.mu.Lock()
+	changed := off != h.switchedOff
+	h.switchedOff = off
+	h.mu.Unlock()
+	if changed {
+		h.broadcast([]byte(projectFrame))
 	}
 }
 

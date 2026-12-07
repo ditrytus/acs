@@ -20,6 +20,13 @@ Feature: a wait gathers what lands while it settles
     When the human unblocks "First"
     Then the wait ends on the unblock, after its own settle time
 
+  Scenario: a wait finds a saved state that disagrees with the log
+    Given a board with a saved state
+    And the coordinator waits on the board
+    When one field of the task "First" is changed in the saved state
+    Then the wait ends and gives the differing saved state as its reason
+    And the saved state is put aside as switched off
+
   Scenario: a wait goes on when a task is created in a workflow added after it started
     Given the coordinator waits on the board
     When a workflow is added to the profile

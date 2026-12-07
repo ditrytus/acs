@@ -51,7 +51,8 @@ function Roles({ roles }) {
 
 // createRoles draws the roles in element. load reads the project, with the
 // signal that can stop the request; the answer to an older read never replaces
-// that of a newer one. restartWaits returns what a restart on a new version
+// that of a newer one. savedStateOff returns the line for "Needs you" about
+// the saved state. restartWaits returns what a restart on a new version
 // waits for, empty while none waits. name returns the name of the project, emoji
 // its emoji and taskTypes its task types, each empty until a read gives it. show
 // draws the roles at the time now; lost says that the board does not answer.
@@ -71,6 +72,9 @@ export function createRoles({ element, fetch }) {
     },
     name: () => project?.name || "",
     restartWaits: () => project?.restart_waits || [],
+    // savedStateOff returns the line that says that the saved state is switched
+    // off, "" while it is not.
+    savedStateOff: () => project?.saved_state_off || "",
     emoji: () => project?.emoji || "",
     taskTypes: () => (project?.task_types || []).map((t) => t.type),
     show(now, lost) {

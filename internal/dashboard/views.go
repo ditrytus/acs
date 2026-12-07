@@ -99,6 +99,9 @@ type projectView struct {
 	Version        string               `json:"version"`
 	AdoptedVersion string               `json:"adopted_version"`
 	RestartWaits   []string             `json:"restart_waits,omitempty"`
+	// SavedStateOff is the line of "Needs you" about a saved state that is
+	// switched off, empty while it is not.
+	SavedStateOff string `json:"saved_state_off,omitempty"`
 }
 
 // projectView builds the response of `GET /api/project` from the current
@@ -120,6 +123,7 @@ func (s *Server) projectView(st *board.State) (projectView, error) {
 	v := projectView{
 		Name: p.Config.Name, Emoji: p.Config.Emoji, Prefix: p.Config.Prefix, Root: p.Root, Started: s.started,
 		Version: version.Version, AdoptedVersion: adopted, RestartWaits: s.writes.waitsFor(),
+		SavedStateOff: p.SavedStateOffLine(),
 	}
 	if chain := p.Profile.Chain(); len(chain) > 1 {
 		v.ProfileChain = chain
@@ -738,6 +742,8 @@ type needsYouView struct {
 	Needs       []needsTaskView       `json:"needs,omitempty"`
 	Questions   []questionItemView    `json:"questions,omitempty"`
 	Assumptions []assumptionItemView  `json:"assumptions,omitempty"`
+	// SavedStateOff is [board.NeedsYouView.SavedStateOff].
+	SavedStateOff string `json:"saved_state_off,omitempty"`
 }
 
 // A waitingView is one [board.WaitingView], with its own wait message
@@ -772,7 +778,7 @@ type assumptionItemView struct {
 // newNeedsYouView wraps v as the response body of `GET /api/needs-you`, its
 // own free-text fields rendered through l (see [renderMarkdown]).
 func newNeedsYouView(v board.NeedsYouView, l linker) needsYouView {
-	out := needsYouView{Unwatched: v.Unwatched, Silent: v.Silent}
+	out := needsYouView{Unwatched: v.Unwatched, Silent: v.Silent, SavedStateOff: v.SavedStateOff}
 	for _, w := range v.Waiting {
 		out.Waiting = append(out.Waiting, waitingView{WaitingView: w, MessageHTML: renderMarkdown(w.Message, l)})
 	}

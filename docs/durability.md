@@ -65,6 +65,16 @@ binary wrote.
 - `acs check` removes a saved state that is damaged or does not fit the log,
   and says so.
 
+- A long-lived process compares the file too: `acs wait` at its polling
+  passes and the dashboard, each about once a minute. It folded the log from
+  the first event, so it does not depend on the file. It brings the file to
+  its own event with the events that it holds, reads no event from the log,
+  and on a difference does what `acs check` does. A file that is ahead of the
+  process is left for the next minute. A project with no wait and no
+  dashboard has no such witness.
+- While `BOARD.state.bad` of this version exists, "Needs you" has a line that
+  says the saved state is switched off, in `BOARD.md` and on the dashboard.
+
 The event `project.state-differed` has no task, so it wakes a wait. It is in
 `BOARD.md` with the recent events.
 

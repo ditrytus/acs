@@ -172,6 +172,7 @@ const column = createColumn({
   column: document.getElementById("left"),
   button: document.getElementById("lefttog"),
   taskTypes: roles.taskTypes,
+  needsLine: roles.savedStateOff,
   onChange: apply,
   // The text of a search box changes no row, so what the list holds stays held.
   onText: () => draw(),

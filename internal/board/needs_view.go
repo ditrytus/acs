@@ -16,6 +16,9 @@ type NeedsYouView struct {
 	Needs       []NeedsTaskView  `json:"needs,omitempty"`
 	Questions   []QuestionView   `json:"questions,omitempty"`
 	Assumptions []AssumptionView `json:"assumptions,omitempty"`
+	// SavedStateOff is the line that says that the saved state is switched off
+	// and what to do. It is empty while no switch-off file exists.
+	SavedStateOff string `json:"saved_state_off,omitempty"`
 }
 
 // A WaitingView is one active task whose most recent session reported that
@@ -112,6 +115,7 @@ type AssumptionView struct {
 // The error is the error of [State.Events].
 func (p *Project) NeedsYouView(s *State) (NeedsYouView, error) {
 	var v NeedsYouView
+	v.SavedStateOff = p.SavedStateOffLine()
 
 	for _, id := range s.Order {
 		t := s.Tasks[id]
