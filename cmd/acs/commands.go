@@ -65,8 +65,10 @@ func loadWithIdentity(dir string) (*board.Project, board.Identity, error) {
 }
 
 // afterWrite renders the board. For a change of state, it also makes a
-// checkpoint. If the checkpoint is not successful, afterWrite shows a
-// warning, because the log contains the change before the checkpoint starts.
+// checkpoint, and, in the mode push, starts the push of it as a process that
+// afterWrite does not wait for. If the checkpoint is not successful,
+// afterWrite shows a warning, because the log contains the change before the
+// checkpoint starts.
 func afterWrite(p *board.Project, checkpoint bool) error {
 	if err := p.Render(); err != nil {
 		return err
@@ -75,8 +77,14 @@ func afterWrite(p *board.Project, checkpoint bool) error {
 	if !checkpoint || mode == board.CheckpointOff {
 		return nil
 	}
-	if _, err := p.Checkpoint(context.Background(), mode == board.CheckpointPush); err != nil {
+	if _, err := p.Checkpoint(context.Background(), false); err != nil {
 		fmt.Fprintf(os.Stderr, "acs: warning: %v\n", err)
+		return nil
+	}
+	if mode == board.CheckpointPush {
+		if err := p.StartPush(context.Background()); err != nil {
+			fmt.Fprintf(os.Stderr, "acs: warning: the push of the checkpoint did not start: %v\n", err)
+		}
 	}
 	return nil
 }
@@ -1238,12 +1246,21 @@ func runRender(dir string, args []string) error {
 func runCheckpoint(dir string, args []string) error {
 	fs := newFlags("checkpoint")
 	push := fs.Bool("push", true, "push the ref to the remote; use --push=false to keep it local")
+	pushOnly := fs.Bool("push-only", false, "do not make a checkpoint: push the ref that exists, and record the result")
 	if err := parseNone(fs, args); err != nil {
 		return err
 	}
 	p, err := load(dir)
 	if err != nil {
 		return err
+	}
+	if *pushOnly {
+		commit, err := p.PushCheckpoint(context.Background())
+		if err != nil {
+			return err
+		}
+		fmt.Printf("%s %s: pushed to %s\n", p.CheckpointRef(), commit, p.Config.RemoteName())
+		return nil
 	}
 	res, err := p.Checkpoint(context.Background(), *push)
 	if err != nil {
@@ -1552,6 +1569,7 @@ func checkProject(dir string) error {
 		return err
 	}
 	warnFixtureOnRealProject(p)
+	pushErr := checkCheckpointPush(p)
 	savedErr, err := checkSavedState(p)
 	if err != nil {
 		return err
@@ -1575,9 +1593,45 @@ func checkProject(dir string) error {
 		fmt.Println(m)
 	}
 	if len(missing) > 0 {
-		return errors.Join(fmt.Errorf("%d setting(s) declared with no value", len(missing)), savedErr, templates, scripts)
+		return errors.Join(fmt.Errorf("%d setting(s) declared with no value", len(missing)), pushErr, savedErr, templates, scripts)
 	}
-	return errors.Join(savedErr, templates, scripts, checkProseMoves(p.Profile))
+	return errors.Join(pushErr, savedErr, templates, scripts, checkProseMoves(p.Profile))
+}
+
+// checkCheckpointPush reports the failed last push of a checkpoint, and a
+// remote whose checkpoint ref is behind the local one. It checks nothing for a
+// project that does not push its checkpoints, and it says nothing about a
+// remote that it cannot read. A push that still runs is not a fault.
+func checkCheckpointPush(p *board.Project) error {
+	if p.Config.CheckpointMode() != board.CheckpointPush {
+		return nil
+	}
+	var errs []error
+	if ignored, names := p.PushFilesIgnored(context.Background()); !ignored {
+		fmt.Fprintf(os.Stderr, "acs check: warning: git does not ignore the files of the pushes of a checkpoint; add %s to .gitignore\n", strings.Join(names, ", "))
+	}
+	rec, ok, err := p.ReadPushRecord()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "acs check: warning: %v\n", err)
+	}
+	running := ok && rec.Running(time.Now())
+	if ok && rec.Error != "" {
+		msg := fmt.Sprintf("the last push of a checkpoint failed at %s: %s; run `acs checkpoint` to push it again", rec.Ended.Format(time.RFC3339), rec.Error)
+		fmt.Println(msg)
+		errs = append(errs, errors.New("the last push of a checkpoint failed"))
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), fixtureCheckTimeout)
+	defer cancel()
+	behind, err := p.RemoteBehind(ctx)
+	switch {
+	case err != nil || !behind:
+	case running:
+		fmt.Fprintf(os.Stderr, "acs check: a push of the checkpoint %s is still running\n", rec.Commit)
+	default:
+		fmt.Printf("the remote is behind: %s has an older checkpoint than the project; run `acs checkpoint` to push it\n", p.Config.RemoteName())
+		errs = append(errs, errors.New("the remote is behind the local checkpoint"))
+	}
+	return errors.Join(errs...)
 }
 
 // checkSavedState compares the saved state of p with the log

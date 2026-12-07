@@ -215,7 +215,14 @@ func (s *Server) afterWrite(checkpoint bool) {
 	if mode == board.CheckpointOff {
 		return
 	}
-	if _, err := s.hub.project().Checkpoint(context.Background(), mode == board.CheckpointPush); err != nil {
+	p := s.hub.project()
+	if _, err := p.Checkpoint(context.Background(), false); err != nil {
 		log.Printf("acs dashboard: warning: checkpoint: %v", err)
+		return
+	}
+	if mode == board.CheckpointPush {
+		if err := p.StartPush(context.Background()); err != nil {
+			log.Printf("acs dashboard: warning: push of the checkpoint: %v", err)
+		}
 	}
 }

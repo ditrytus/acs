@@ -105,12 +105,8 @@ func (p *Project) Checkpoint(ctx context.Context, push bool) (CheckpointResult, 
 		res.Commit = commit
 	}
 	if push {
-		pctx, cancel := context.WithTimeout(ctx, pushTimeout)
-		defer cancel()
-		// The push is for a side ref, not for code, so the hooks of the
-		// repository do not apply to it.
-		if _, err := p.git(pctx, nil, "push", "--quiet", "--no-verify", p.Config.RemoteName(), ref+":"+ref); err != nil {
-			return res, fmt.Errorf("the checkpoint %s is local, but the push failed: %w", short(res.Commit), err)
+		if _, err := p.PushCheckpoint(ctx); err != nil {
+			return res, err
 		}
 		res.Pushed = true
 	}
