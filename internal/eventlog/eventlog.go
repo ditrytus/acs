@@ -365,10 +365,7 @@ func lastLines(f *os.File, end int64, n int) ([][]byte, error) {
 	pos := end
 	var lines [][]byte
 	for pos > 0 {
-		size := int64(block)
-		if size > pos {
-			size = pos
-		}
+		size := min(int64(block), pos)
 		pos -= size
 		buf := make([]byte, size, size+int64(len(tail)))
 		if _, err := f.ReadAt(buf, pos); err != nil {

@@ -24,14 +24,7 @@ import (
 //
 // It never reads the log.
 func (s *State) AdoptedVersion() string {
-	adopted, _ := s.adoption()
-	return adopted
-}
-
-// adoption returns the adopted version of [State.AdoptedVersion] and the
-// time of the event that recorded it. It never reads the log.
-func (s *State) adoption() (adopted string, at time.Time) {
-	return s.adopted, s.adoptedAt
+	return s.adopted
 }
 
 // applyProjectFacts folds the facts of e that no task holds: the adopted
@@ -184,7 +177,7 @@ func (p *Project) CheckVersion(getenv func(string) string) VersionNotice {
 	if err != nil {
 		return VersionNotice{}
 	}
-	adopted, adoptedAt := s.adoption()
+	adopted, adoptedAt := s.adopted, s.adoptedAt
 	if adopted == "" || adopted == version.Version {
 		return VersionNotice{}
 	}
@@ -211,7 +204,7 @@ func (p *Project) CheckVersion(getenv func(string) string) VersionNotice {
 // is nothing to warn about: s's own [State.AdoptedVersion] already
 // matches the running binary, or names no version at all.
 func (p *Project) VersionAdoptionWarning(s *State) (message string, ok bool) {
-	adopted, adoptedAt := s.adoption()
+	adopted, adoptedAt := s.adopted, s.adoptedAt
 	if adopted == "" || adopted == version.Version {
 		return "", false
 	}

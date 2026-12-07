@@ -314,7 +314,7 @@ func TestTheAdoptedVersionAndTheUnwatchedActorsComeFromTheFold(t *testing.T) {
 	if got := full.AdoptedVersion(); got != "v1" {
 		t.Errorf("adopted version = %q, want v1", got)
 	}
-	if _, at := full.adoption(); at.IsZero() {
+	if full.adoptedAt.IsZero() {
 		t.Error("the time of the adoption is not folded")
 	}
 	seen := false
