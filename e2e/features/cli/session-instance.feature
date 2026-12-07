@@ -138,3 +138,11 @@ Feature: A status with instance new gets a fresh session on every entry
     And the session is restored with only the agent set
     When the session shows its task with no id
     Then the answer is the task "Busy"
+
+  Scenario: the list shows the sessions of a task as before, with a saved state
+    Given a board with a saved state
+    And a task "First" in in-development with a developer session
+    When the developer session stops its turn
+    And the human lists the tasks as JSON
+    Then "First" has one developer session whose turn ended
+    And the list read no raw event

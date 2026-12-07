@@ -1264,10 +1264,7 @@ type Answer struct {
 }
 
 func checkQuestion(t *Task, question int) error {
-	open, err := t.AskSequence()
-	if err != nil {
-		return err
-	}
+	open := t.AskSequence()
 	switch {
 	case question == 0 || question == open:
 		return nil

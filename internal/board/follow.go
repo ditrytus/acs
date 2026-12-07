@@ -95,7 +95,7 @@ func (f *Follower) stateOf(events []eventlog.Event) (*State, error) {
 // not change f.
 func (f *Follower) stateAfter(events []eventlog.Event) (*State, error) {
 	if f.eventsOnly {
-		return &State{events: append(f.state.events[:len(f.state.events):len(f.state.events)], events...), src: f.state.src}, nil
+		return &State{events: append(f.state.events[:len(f.state.events):len(f.state.events)], events...), src: f.state.src, lastSeq: f.state.lastSeq}, nil
 	}
 	s, err := f.p.advance(f.state, events)
 	if err != nil {
@@ -131,6 +131,7 @@ func (p *Project) advance(s *State, added []eventlog.Event) (*State, error) {
 		Order:        slices.Clone(s.Order),
 		events:       s.events[:len(s.events):len(s.events)],
 		src:          s.src,
+		lastSeq:      s.lastSeq,
 		projectHooks: s.projectHooks.clone(),
 	}
 	copied := map[string]bool{}
@@ -167,6 +168,7 @@ func (t *Task) clone() *Task {
 	c.Sessions = slices.Clone(t.Sessions)
 	c.events = t.events[:len(t.events):len(t.events)]
 	c.hooks = t.hooks.clone()
+	c.facts = t.facts.clone()
 	if t.Assumptions != nil {
 		c.Assumptions = make([]*Assumption, len(t.Assumptions))
 		for i, a := range t.Assumptions {

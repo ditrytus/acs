@@ -57,7 +57,7 @@ func TestFactsReaderAgreesWithTheViews(t *testing.T) {
 		t.Fatal(err)
 	}
 	for task, want := range map[string]string{id: PromptCurrent, base: PromptStale} {
-		if v := unwrap(p.SessionViews(s.Tasks[task]))[0]; v.Prompt != want || !p.CanFocus(v.Backend) {
+		if v := p.SessionViews(s.Tasks[task])[0]; v.Prompt != want || !p.CanFocus(v.Backend) {
 			t.Fatalf("%s: prompt %q, can focus %v; want %q and true", task, v.Prompt, p.CanFocus(v.Backend), want)
 		}
 	}

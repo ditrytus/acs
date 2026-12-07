@@ -546,10 +546,7 @@ func TestShowSaysWhatTheSessionWaitsForOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	task, _ := s.Task(parserID)
-	got, err := showSessionsSection(p, s, task, painter(false))
-	if err != nil {
-		t.Fatal(err)
-	}
+	got := showSessionsSection(p, s, task, painter(false))
 	if want := "waits for a permission to use Bash in its window, since 2026-01-03 09:00Z\n"; !strings.Contains(got, want) {
 		t.Errorf("show =\n%s\nwant the line %q", got, want)
 	}

@@ -129,80 +129,66 @@ func formatSilent(d time.Duration) string {
 // A task whose idle session left background work or a scheduled prompt at
 // its last stop is not stale: see [Project.Background]. Work that is not
 // known, or that is from before a later turn, does not count.
-//
-// The error is the error of [State.Events].
-func (p *Project) Stale(s *State, now time.Time) (stale []StaleView, next time.Time, err error) {
+func (p *Project) Stale(s *State, now time.Time) (stale []StaleView, next time.Time) {
 	for _, id := range s.Order {
-		v, due, ok, err := p.staleOf(s.Tasks[id], now)
-		if err != nil {
-			return nil, time.Time{}, err
-		}
+		v, due, ok := p.staleOf(s.Tasks[id], now)
 		if ok && !v.HasBackground() {
 			stale = append(stale, v)
 		} else if !due.IsZero() && (next.IsZero() || due.Before(next)) {
 			next = due
 		}
 	}
-	return stale, next, nil
+	return stale, next
 }
 
 // Background returns the tasks of s that would be stale at time now, but
 // whose idle session has background work or a scheduled prompt, in board
 // order.
-//
-// The error is the error of [State.Events].
-func (p *Project) Background(s *State, now time.Time) ([]StaleView, error) {
+func (p *Project) Background(s *State, now time.Time) []StaleView {
 	var out []StaleView
 	for _, id := range s.Order {
-		v, _, ok, err := p.staleOf(s.Tasks[id], now)
-		if err != nil {
-			return nil, err
-		}
+		v, _, ok := p.staleOf(s.Tasks[id], now)
 		if ok && v.HasBackground() {
 			out = append(out, v)
 		}
 	}
-	return out, nil
+	return out
 }
 
 // staleView returns the [StaleView] of t at time now. ok is false when t is
 // not stale.
-func (p *Project) staleView(t *Task, now time.Time) (StaleView, bool, error) {
-	v, _, ok, err := p.staleOf(t, now)
-	return v, ok && !v.HasBackground(), err
+func (p *Project) staleView(t *Task, now time.Time) (StaleView, bool) {
+	v, _, ok := p.staleOf(t, now)
+	return v, ok && !v.HasBackground()
 }
 
 // staleOf is the rule of [Project.Stale] and [Project.Background] for one
 // task. When t is not stale only because its silence is not long enough yet,
 // due is the moment it can turn stale on the clock alone; otherwise due is
 // zero.
-func (p *Project) staleOf(t *Task, now time.Time) (v StaleView, due time.Time, ok bool, err error) {
-	events, err := t.Events()
-	if err != nil {
-		return StaleView{}, time.Time{}, false, err
-	}
-	if len(events) == 0 {
-		return StaleView{}, time.Time{}, false, nil
+func (p *Project) staleOf(t *Task, now time.Time) (v StaleView, due time.Time, ok bool) {
+	if !t.facts.hasLast {
+		return StaleView{}, time.Time{}, false
 	}
 	st := p.Status(t)
 	agent, known := p.Profile.Agents[st.Owner]
 	if st.Owner == "" || !known || agent.Scope == profile.ScopeProject {
-		return StaleView{}, time.Time{}, false, nil
+		return StaleView{}, time.Time{}, false
 	}
-	last := events[len(events)-1]
-	due = last.Time.Add(agent.StaleAfterOrDefault())
+	lastTime, lastSeq := t.facts.lastTime, t.facts.lastSeq
+	due = lastTime.Add(agent.StaleAfterOrDefault())
 	if now.Before(due) {
-		return StaleView{}, due, false, nil
+		return StaleView{}, due, false
 	}
 	state, since, work, idle := p.staleSession(t, st.Owner)
 	if !idle {
-		return StaleView{}, time.Time{}, false, nil
+		return StaleView{}, time.Time{}, false
 	}
 	return StaleView{
 		Task: t.ID, Status: t.Status, Owner: st.Owner,
-		Silent: now.Sub(last.Time), Since: last.Time, Seq: last.Seq(),
+		Silent: now.Sub(lastTime), Since: lastTime, Seq: lastSeq,
 		Session: state, SessionSince: since, Background: work,
-	}, time.Time{}, true, nil
+	}, time.Time{}, true
 }
 
 // staleSession returns the state that [StaleView.Session] reports for owner's

@@ -24,11 +24,7 @@ func renderShowText(w io.Writer, p *board.Project, s *board.State, t *board.Task
 		case "header":
 			out.WriteString(showHeaderSection(p, s, t, st, paint))
 		case "sessions":
-			section, err := showSessionsSection(p, s, t, paint)
-			if err != nil {
-				return err
-			}
-			out.WriteString(section)
+			out.WriteString(showSessionsSection(p, s, t, paint))
 		case "body":
 			out.WriteString(showBodySection(t))
 		case "notes":
@@ -154,12 +150,9 @@ func showRepoLine(p *board.Project, t *board.Task) string {
 // lines, in the text `acs show` always printed. [showLinksSection] follows
 // it the same way, with no blank line, since a link printed right after
 // blocked-by too.
-func showSessionsSection(p *board.Project, s *board.State, t *board.Task, paint painter) (string, error) {
+func showSessionsSection(p *board.Project, s *board.State, t *board.Task, paint painter) string {
 	var b strings.Builder
-	views, err := p.SessionViews(t)
-	if err != nil {
-		return "", err
-	}
+	views := p.SessionViews(t)
 	p.MarkGoneProcesses(views)
 	for _, sess := range t.Sessions {
 		state := "open"
@@ -190,7 +183,7 @@ func showSessionsSection(p *board.Project, s *board.State, t *board.Task, paint 
 		}
 		fmt.Fprintf(&b, "blocked by %s\n", strings.Join(ids, ", "))
 	}
-	return b.String(), nil
+	return b.String()
 }
 
 // sessionActivitySuffix returns ", in Bash for 40s" for the session that sess

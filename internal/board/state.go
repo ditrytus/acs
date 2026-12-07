@@ -780,6 +780,11 @@ type Task struct {
 
 	// hooks is the hook state of the task's sessions.
 	hooks hookFold
+
+	// facts are what the fold keeps of the events, so that the readers of the
+	// sessions, the stale mark, the open question and the last note need no raw
+	// event.
+	facts eventFacts
 }
 
 // An Assumption is one default that an actor took on a task instead of
@@ -940,6 +945,10 @@ type State struct {
 	events []eventlog.Event
 	src    *eventSource
 
+	// lastSeq is the sequence of the last event that the state applied or that
+	// a saved state covers.
+	lastSeq int
+
 	// projectHooks is the hook state of the sessions that have no task.
 	projectHooks hookFold
 }
@@ -1046,6 +1055,7 @@ func (p *Project) checkAppend(s *State, added []eventlog.Event) error {
 }
 
 func (s *State) apply(e eventlog.Event) error {
+	s.lastSeq = e.Seq()
 	if t := s.Tasks[e.Subject]; t != nil && e.Workflow != "" {
 		t.Workflow = e.Workflow
 		t.recordedWorkflow = e.Workflow
@@ -1064,11 +1074,12 @@ func (s *State) apply(e eventlog.Event) error {
 			Status: d.Status, BlockedBy: slices.Clone(d.BlockedBy), After: slices.Clone(d.After), StackedOn: d.StackedOn,
 			Body: d.Body, Priority: clonePriority(d.Priority),
 			Created: e.Time, Since: e.Time, SinceSeq: e.Seq(), StayStatus: d.Status, StayCount: 1,
-			Links:     map[string]string{},
-			Labels:    map[string]string{},
-			Approvals: map[string]*taskApproval{}, events: []eventlog.Event{e},
+			Links:           map[string]string{},
+			Labels:          map[string]string{},
+			Approvals:       map[string]*taskApproval{},
 			priorityTouched: d.Priority != nil,
 		}
+		s.Tasks[d.ID].record(e)
 		s.Order = append(s.Order, d.ID)
 	case TypeTaskMoved:
 		var d TaskMoved
@@ -1090,7 +1101,7 @@ func (s *State) apply(e eventlog.Event) error {
 		t.Deferred = nil
 		t.Approvals = map[string]*taskApproval{}
 		t.clearWaiting()
-		t.events = append(t.events, e)
+		t.record(e)
 	case TypeTaskNoted:
 		var d TaskNoted
 		if err := e.DecodeData(&d); err != nil {
@@ -1106,7 +1117,7 @@ func (s *State) apply(e eventlog.Event) error {
 				t.Priority = &n
 			}
 		}
-		t.events = append(t.events, e)
+		t.record(e)
 	case TypeTaskAsked:
 		var d TaskAsked
 		if err := e.DecodeData(&d); err != nil {
@@ -1128,7 +1139,7 @@ func (s *State) apply(e eventlog.Event) error {
 		if d.Question != "" {
 			t.LastNote = d.Question
 		}
-		t.events = append(t.events, e)
+		t.record(e)
 	case TypeTaskAnswered:
 		var d TaskAnswered
 		if err := e.DecodeData(&d); err != nil {
@@ -1150,7 +1161,7 @@ func (s *State) apply(e eventlog.Event) error {
 		if d.Answer != "" {
 			t.LastNote = d.Answer
 		}
-		t.events = append(t.events, e)
+		t.record(e)
 	case TypeTaskReturnDeferred:
 		var d TaskReturnDeferred
 		if err := e.DecodeData(&d); err != nil {
@@ -1173,7 +1184,7 @@ func (s *State) apply(e eventlog.Event) error {
 		if d.Answer != "" {
 			t.LastNote = d.Answer
 		}
-		t.events = append(t.events, e)
+		t.record(e)
 	case TypeTaskEdited:
 		var d TaskEdited
 		if err := e.DecodeData(&d); err != nil {
@@ -1202,7 +1213,7 @@ func (s *State) apply(e eventlog.Event) error {
 			t.Priority = clonePriority(d.Priority.To)
 			t.priorityTouched = true
 		}
-		t.events = append(t.events, e)
+		t.record(e)
 	case TypeTaskAssumed:
 		var d TaskAssumed
 		if err := e.DecodeData(&d); err != nil {
@@ -1213,7 +1224,7 @@ func (s *State) apply(e eventlog.Event) error {
 			return err
 		}
 		t.Assumptions = append(t.Assumptions, &Assumption{Seq: e.Seq(), Actor: e.Actor, Text: d.Text})
-		t.events = append(t.events, e)
+		t.record(e)
 	case TypeTaskAssumptionAcked:
 		var d TaskAssumptionAcked
 		if err := e.DecodeData(&d); err != nil {
@@ -1228,7 +1239,7 @@ func (s *State) apply(e eventlog.Event) error {
 				a.Acked = true
 			}
 		}
-		t.events = append(t.events, e)
+		t.record(e)
 	case TypeTaskAssumptionRejected:
 		var d TaskAssumptionRejected
 		if err := e.DecodeData(&d); err != nil {
@@ -1241,7 +1252,7 @@ func (s *State) apply(e eventlog.Event) error {
 		if a := t.openAssumption(d.Sequence); a != nil {
 			a.Rejected, a.Note = true, d.Note
 		}
-		t.events = append(t.events, e)
+		t.record(e)
 	case TypeTaskAssumptionWithdrawn:
 		var d TaskAssumptionWithdrawn
 		if err := e.DecodeData(&d); err != nil {
@@ -1254,7 +1265,7 @@ func (s *State) apply(e eventlog.Event) error {
 		if a := t.openAssumption(d.Sequence); a != nil {
 			a.Withdrawn, a.WithdrawnBy, a.Note = true, e.Actor, d.Note
 		}
-		t.events = append(t.events, e)
+		t.record(e)
 	case TypeApprovalGiven:
 		var d ApprovalGiven
 		if err := e.DecodeData(&d); err != nil {
@@ -1265,7 +1276,7 @@ func (s *State) apply(e eventlog.Event) error {
 			return err
 		}
 		t.Approvals[e.Actor] = &taskApproval{Given: e}
-		t.events = append(t.events, e)
+		t.record(e)
 	case TypeCheckRan:
 		var d CheckRan
 		if err := e.DecodeData(&d); err != nil {
@@ -1275,7 +1286,7 @@ func (s *State) apply(e eventlog.Event) error {
 		if err != nil {
 			return err
 		}
-		t.events = append(t.events, e)
+		t.record(e)
 	case TypeActionRan:
 		var d ActionRan
 		if err := e.DecodeData(&d); err != nil {
@@ -1289,7 +1300,7 @@ func (s *State) apply(e eventlog.Event) error {
 		if d.Action == "agent.spawn" && d.SpawnRef != "" {
 			t.spawnActionRan(d, e.Time)
 		}
-		t.events = append(t.events, e)
+		t.record(e)
 	case TypeTaskLinked:
 		var d TaskLinked
 		if err := e.DecodeData(&d); err != nil {
@@ -1300,7 +1311,7 @@ func (s *State) apply(e eventlog.Event) error {
 			return err
 		}
 		t.Links[d.Kind] = d.URL
-		t.events = append(t.events, e)
+		t.record(e)
 	case TypeTaskLabeled:
 		var d TaskLabeled
 		if err := e.DecodeData(&d); err != nil {
@@ -1314,7 +1325,7 @@ func (s *State) apply(e eventlog.Event) error {
 		if t.Labels == nil {
 			t.Labels = map[string]string{}
 		}
-		t.events = append(t.events, e)
+		t.record(e)
 	case TypeSessionSpawned:
 		if e.Subject == "" {
 			break // a project session's own spawn: nothing to fold onto a task
@@ -1344,7 +1355,7 @@ func (s *State) apply(e eventlog.Event) error {
 			})
 			t.spawnSeqs = append(t.spawnSeqs, e.Seq())
 		}
-		t.events = append(t.events, e)
+		t.record(e)
 	case TypeSessionPromptAcked:
 		if e.Subject == "" {
 			break // a project session's own ack: nothing to fold onto a task
@@ -1363,7 +1374,7 @@ func (s *State) apply(e eventlog.Event) error {
 				break
 			}
 		}
-		t.events = append(t.events, e)
+		t.record(e)
 	case TypeSessionClosed:
 		if e.Subject == "" {
 			break // a project session's own close: nothing to fold onto a task
@@ -1389,7 +1400,7 @@ func (s *State) apply(e eventlog.Event) error {
 		if err != nil {
 			return err
 		}
-		t.events = append(t.events, e)
+		t.record(e)
 	case TypeSessionTurnStarted, TypeSessionPromptQueued:
 		if e.Subject == "" {
 			break
@@ -1401,7 +1412,7 @@ func (s *State) apply(e eventlog.Event) error {
 		if err != nil {
 			return err
 		}
-		t.events = append(t.events, e)
+		t.record(e)
 	case TypeSessionStopped:
 		if e.Subject == "" {
 			break
@@ -1414,7 +1425,7 @@ func (s *State) apply(e eventlog.Event) error {
 		if err != nil {
 			return err
 		}
-		t.events = append(t.events, e)
+		t.record(e)
 	case TypeSessionEnded:
 		if e.Subject == "" {
 			break
@@ -1427,7 +1438,7 @@ func (s *State) apply(e eventlog.Event) error {
 		if err != nil {
 			return err
 		}
-		t.events = append(t.events, e)
+		t.record(e)
 	case TypeSessionWaiting:
 		if e.Subject == "" {
 			break
@@ -1442,7 +1453,7 @@ func (s *State) apply(e eventlog.Event) error {
 		}
 		t.WaitingSince, t.WaitingAgent, t.WaitingMessage = e.Time, e.Actor, d.Text()
 		t.WaitingWords, t.WaitingSession = d.Waits(), e.ActorSession
-		t.events = append(t.events, e)
+		t.record(e)
 	case TypeSessionCommandRefused:
 		if e.Subject == "" {
 			break
@@ -1455,7 +1466,7 @@ func (s *State) apply(e eventlog.Event) error {
 		if err != nil {
 			return err
 		}
-		t.events = append(t.events, e)
+		t.record(e)
 	}
 	// Every event goes to hookFold.apply: an event of a session ends that
 	// session's wait in its tail.
@@ -1491,5 +1502,5 @@ func foldSessionClosed(t *Task, e eventlog.Event, d SessionClosed) {
 			break
 		}
 	}
-	t.events = append(t.events, e)
+	t.record(e)
 }

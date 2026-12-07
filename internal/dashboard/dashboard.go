@@ -190,11 +190,7 @@ func (s *Server) readState(w http.ResponseWriter) (*board.State, error) {
 	if err != nil {
 		return st, err
 	}
-	seq, err := lastSequence(st)
-	if err != nil {
-		return nil, err
-	}
-	if seq > 0 {
+	if seq := st.LastSeq(); seq > 0 {
 		w.Header().Set(sequenceHeader, strconv.Itoa(seq))
 	}
 	return st, nil

@@ -420,6 +420,7 @@ func runList(dir string, args []string) error {
 	if err != nil {
 		return err
 	}
+	defer p.TraceEventAsks()
 	s, err := p.State()
 	if err != nil {
 		return err
@@ -432,18 +433,11 @@ func runList(dir string, args []string) error {
 	staleLines := map[string]board.StaleView{}
 	if *onlyStale {
 		now := p.Log.Now()
-		stale, _, err := p.Stale(s, now)
-		if err != nil {
-			return err
-		}
+		stale, _ := p.Stale(s, now)
 		// A task with background work or a scheduled prompt is not stale, so
 		// only the table lists it, on its own "background:" line.
 		if format == "table" {
-			background, err := p.Background(s, now)
-			if err != nil {
-				return err
-			}
-			stale = append(stale, background...)
+			stale = append(stale, p.Background(s, now)...)
 		}
 		for _, sv := range stale {
 			staleLines[sv.Task] = sv

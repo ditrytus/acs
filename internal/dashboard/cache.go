@@ -168,7 +168,6 @@ func (h *hub) activityChanged() bool {
 // that the log or a heartbeat changed, so that moment is not known any more;
 // it is computed again, and nothing is reported.
 func (h *hub) staleDue(state *board.State, reset bool) bool {
-	var err error
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if reset {
@@ -180,10 +179,7 @@ func (h *hub) staleDue(state *board.State, reset bool) bool {
 	}
 	fire := h.staleKnown
 	var next time.Time
-	if _, next, err = h.proj.Stale(state, now); err != nil {
-		log.Printf("acs dashboard: warning: could not read the stale tasks: %v", err)
-		return false
-	}
+	_, next = h.proj.Stale(state, now)
 	h.nextStale, h.staleKnown = next, true
 	return fire
 }

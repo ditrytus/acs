@@ -79,19 +79,13 @@ func (s *Server) taskListAnswer(w http.ResponseWriter, r *http.Request) (any, in
 	}
 	p := s.hub.project()
 	q := querySince(r.URL.Query())
-	seq, err := lastSequence(st)
-	if err != nil {
-		return nil, http.StatusInternalServerError, err
-	}
+	seq := st.LastSeq()
 	if s.changes.serves(p, seq, q) {
 		facts, err := s.changes.reader.Read(p, st)
 		if err != nil {
 			return nil, http.StatusInternalServerError, err
 		}
-		epoch, changed, ok, err := s.changes.observe(p, st, facts, q)
-		if err != nil {
-			return nil, http.StatusInternalServerError, err
-		}
+		epoch, changed, ok := s.changes.observe(p, st, facts, q)
 		if ok {
 			answer := taskChanges{Tasks: []taskListItem{}, Gone: []string{}}
 			sent := make(map[string]string, len(changed))
@@ -124,10 +118,7 @@ func (s *Server) taskListAnswer(w http.ResponseWriter, r *http.Request) (any, in
 			items = append(items, item)
 		}
 	}
-	epoch, _, _, err := s.changes.observe(p, st, facts, nil)
-	if err != nil {
-		return nil, http.StatusInternalServerError, err
-	}
+	epoch, _, _ := s.changes.observe(p, st, facts, nil)
 	w.Header().Set(epochHeader, epoch)
 	if q != nil {
 		return taskChanges{Full: true, Tasks: items, Gone: []string{}}, http.StatusOK, nil
@@ -147,14 +138,8 @@ func (s *Server) newTaskListItem(p *board.Project, st *board.State, t *board.Tas
 	if err != nil {
 		return taskListItem{}, false, err
 	}
-	question, err := t.AskSequence()
-	if err != nil {
-		return taskListItem{}, false, err
-	}
-	openQ, err := openQuestion(t)
-	if err != nil {
-		return taskListItem{}, false, err
-	}
+	question := t.AskSequence()
+	openQ := openQuestion(t)
 	return taskListItem{
 		TaskView:         v,
 		ReturnTo:         t.ReturnTo,

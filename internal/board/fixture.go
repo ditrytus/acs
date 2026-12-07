@@ -76,8 +76,18 @@ func fixtureClock(cfg Config) func() time.Time {
 const waitTraceEnv = "ACS_FIXTURE_WAIT_TRACE"
 
 func (p *Project) traceWaitTurn() {
-	path := os.Getenv(waitTraceEnv)
+	p.traceLine(waitTraceEnv, eventlog.Decodes())
+}
+
+// traceLine appends n as one line to the file that the variable env names. It
+// does nothing in a release build, on a project that is not a fixture, or with
+// the variable unset.
+func (p *Project) traceLine(env string, n int64) {
+	path := os.Getenv(env)
 	if path == "" || version.Build == version.Release || !p.Config.Fixture {
+		return
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return
 	}
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o644)
@@ -85,5 +95,17 @@ func (p *Project) traceWaitTurn() {
 		return
 	}
 	defer f.Close()
-	_, _ = fmt.Fprintln(f, eventlog.Decodes())
+	_, _ = fmt.Fprintln(f, n)
 }
+
+// eventAsksEnv is the environment variable that names a file to which a
+// development build on a fixture project appends one line when
+// [Project.TraceEventAsks] runs: how many times code in the process asked for
+// the raw events of a state or a task ([EventAsks]). A scenario uses it to see
+// from outside whether a command needed the raw events.
+const eventAsksEnv = "ACS_FIXTURE_EVENT_ASKS"
+
+// TraceEventAsks appends the count of [EventAsks] to the file that
+// [eventAsksEnv] names. It does nothing in a release build, on a project that
+// is not a fixture, or with the variable unset.
+func (p *Project) TraceEventAsks() { p.traceLine(eventAsksEnv, EventAsks()) }

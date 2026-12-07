@@ -120,10 +120,7 @@ func (p *Project) NeedsYouView(s *State) (NeedsYouView, error) {
 	for _, id := range s.Order {
 		t := s.Tasks[id]
 		if p.Status(t).Category == profile.CategoryActive && p.Waits(t) {
-			process, err := processOfSession(t, t.WaitingSession)
-			if err != nil {
-				return NeedsYouView{}, err
-			}
+			process := processOfSession(t, t.WaitingSession)
 			v.Waiting = append(v.Waiting, WaitingView{
 				ID: t.ID, Title: t.Title, Emoji: TaskEmoji(t.ID, t.Labels), Agent: t.WaitingAgent,
 				Since: t.WaitingSince, Message: t.WaitingMessage, Waits: t.WaitingWords,
@@ -132,10 +129,7 @@ func (p *Project) NeedsYouView(s *State) (NeedsYouView, error) {
 		}
 	}
 
-	stale, _, err := p.Stale(s, p.Log.Now())
-	if err != nil {
-		return NeedsYouView{}, err
-	}
+	stale, _ := p.Stale(s, p.Log.Now())
 	for _, sv := range stale {
 		t := s.Tasks[sv.Task]
 		v.Silent = append(v.Silent, SilentView{
@@ -162,10 +156,7 @@ func (p *Project) NeedsYouView(s *State) (NeedsYouView, error) {
 	needs, asked := p.needsAndAsked(s)
 	for _, t := range needs {
 		st := p.Status(t)
-		excerpt, err := p.excerpt(t, st)
-		if err != nil {
-			return NeedsYouView{}, err
-		}
+		excerpt := p.excerpt(t, st)
 		v.Needs = append(v.Needs, NeedsTaskView{
 			ID:      t.ID,
 			Title:   t.Title,
@@ -179,10 +170,7 @@ func (p *Project) NeedsYouView(s *State) (NeedsYouView, error) {
 	}
 
 	for _, t := range asked {
-		sequence, actor, question, err := lastAsk(t)
-		if err != nil {
-			return NeedsYouView{}, err
-		}
+		sequence, actor, question, _ := t.LastAsk()
 		v.Questions = append(v.Questions, QuestionView{ID: t.ID, Sequence: sequence, Emoji: TaskEmoji(t.ID, t.Labels), Actor: actor, Question: question})
 	}
 
@@ -197,20 +185,16 @@ func (p *Project) NeedsYouView(s *State) (NeedsYouView, error) {
 
 // processOfSession returns the recorded process of the session of t with
 // the ID session, and the zero [SessionProcess] when t has none.
-func processOfSession(t *Task, session string) (SessionProcess, error) {
+func processOfSession(t *Task, session string) SessionProcess {
 	if session == "" {
-		return SessionProcess{}, nil
+		return SessionProcess{}
 	}
-	views, err := sessionViews(t)
-	if err != nil {
-		return SessionProcess{}, err
-	}
-	for _, v := range views {
+	for _, v := range sessionViews(t) {
 		if v.SessionID == session {
-			return v.Process, nil
+			return v.Process
 		}
 	}
-	return SessionProcess{}, nil
+	return SessionProcess{}
 }
 
 // humanMoves returns the [TransitionView]s of the moves a human can make by

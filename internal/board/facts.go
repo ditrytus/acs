@@ -69,8 +69,8 @@ type FactsReader struct {
 const promptRecheck = 10 * time.Second
 
 type cachedSessions struct {
-	count, last int
-	views       []SessionView
+	last  int
+	views []SessionView
 }
 
 // Read returns [TaskView.OutsideFacts] of each task of s, by task ID.
@@ -96,10 +96,7 @@ func (r *FactsReader) Read(p *Project, s *State) (map[string]string, error) {
 	out := make(map[string]string, len(s.Order))
 	for _, id := range s.Order {
 		t := s.Tasks[id]
-		sessions, err := r.sessionViews(p, t, records)
-		if err != nil {
-			return nil, err
-		}
+		sessions := r.sessionViews(p, t, records)
 		f := outsideFacts{
 			Blocks: blocks[id], WaitsFor: p.openBlockers(s, t), StackedBy: stackedBy[id], AwaitedBy: awaitedBy[id],
 			Sessions: sessions,
@@ -107,10 +104,7 @@ func (r *FactsReader) Read(p *Project, s *State) (map[string]string, error) {
 		if base, ok := s.Tasks[t.StackedOn]; ok {
 			f.StackedOnBranch, f.StackedOnStatus = base.Branch, base.Status
 		}
-		sv, stale, err := p.staleView(t, now)
-		if err != nil {
-			return nil, err
-		}
+		sv, stale := p.staleView(t, now)
 		if stale {
 			f.Stale = &TaskStale{Since: sv.Since, Session: sv.Session}
 		}
@@ -131,17 +125,13 @@ func addOnce(lists map[string][]string, keys []string, id string) {
 // sessionViews is [Project.SessionViews] of t with CanFocus set, from the
 // cache when t has no new event. It opens a session file only for a session
 // whose ID is in records, since most sessions of a long board have none.
-func (r *FactsReader) sessionViews(p *Project, t *Task, records map[string]bool) ([]SessionView, error) {
-	events, err := t.Events()
-	if err != nil {
-		return nil, err
+func (r *FactsReader) sessionViews(p *Project, t *Task, records map[string]bool) []SessionView {
+	if !t.facts.hasLast {
+		return nil
 	}
-	if len(events) == 0 {
-		return nil, nil
-	}
-	c, last := r.sessions[t.ID], events[len(events)-1].Seq()
-	if c.count != len(events) || c.last != last {
-		c = cachedSessions{count: len(events), last: last, views: sessionViewsOf(events)}
+	c, cached := r.sessions[t.ID]
+	if last := t.facts.lastSeq; !cached || c.last != last {
+		c = cachedSessions{last: last, views: sessionViews(t)}
 		r.sessions[t.ID] = c
 	}
 	views := slices.Clone(c.views)
@@ -157,7 +147,7 @@ func (r *FactsReader) sessionViews(p *Project, t *Task, records map[string]bool)
 	if r.Mark != nil {
 		r.Mark(views)
 	}
-	return views, nil
+	return views
 }
 
 // composed is [Project.composed] of the reader's project, kept for
