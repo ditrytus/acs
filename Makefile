@@ -46,8 +46,9 @@ test: $(QUEUE)
 test-unit: $(QUEUE) $(FAKE_CMUX)
 	$(QUEUE) run test-unit -- go test -timeout 2m ./...
 
-# test-race runs the unit tests with the race detector. CI runs it on Linux;
-# on macOS arm64 it needs the toolchain of go.mod. The race detector makes the
+# test-race runs the unit tests with the race detector. It is what the job
+# `race` of CI runs; it is not part of the local routine. On macOS arm64 it
+# needs the toolchain of go.mod. The race detector makes the
 # tests slower, so each package gets five minutes, not the two of test-unit.
 # -count=1 keeps a cached pass from hiding a race.
 test-race: $(QUEUE) $(FAKE_CMUX)

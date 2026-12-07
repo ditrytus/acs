@@ -13,7 +13,7 @@ pull request cancels the run that it replaces.
 |---|---|---|---|
 | `fast` | Linux | build, format (fails if a file changes), vet, lint, the unit tests, and the unit tests again as inside Claude Code | yes |
 | `e2e` | Linux | the end-to-end suite; on a failure, the report and the traces are the artifact `e2e-report` | yes |
-| `race` | Linux | the unit tests with the race detector (`make test-race`) | no |
+| `race` | Linux | the unit tests with the race detector (`make test-race`) | yes |
 
 CI runs on Linux only, so no job examines the code for macOS:
 
@@ -26,11 +26,12 @@ CI runs on Linux only, so no job examines the code for macOS:
 In CI, only the job `e2e` runs the end-to-end suite.
 
 The job `race` runs on every push too. A data race that it finds shows on the
-pull request. A developer can run `go test -race -count=1 ./...` by hand to get an answer
-before the push, without the wait for CI. A red `race` does not block a merge:
-the protection of `main` does not name it.
+pull request. A red `race` blocks a merge. The race detector runs in CI only:
+a developer does not run the whole suite with it on a local machine, but pushes
+and reads the job `race`. To reproduce a red `race`, run the detector on the one
+package or test that failed, with the toolchain of `go.mod`.
 
-A merge is to require `fast` and `e2e`, and the protection of `main` is to
+A merge is to require `fast`, `e2e` and `race`, and the protection of `main` is to
 name them. The workflow does not set this protection: the owner sets it in the
 settings of the repository. If you rename one of the jobs, change the
 protection too.
