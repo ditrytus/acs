@@ -915,11 +915,11 @@ export class NextPage extends LivePage {
     expect(await redrawnButAges(this.page.locator('body'))).toEqual([]);
   }
 
-  async expectBasics(taskId: string, emoji: string, title: string, status: string, owner: string): Promise<void> {
+  async expectBasics(taskId: string, emoji: string, title: string, status: string, type: string): Promise<void> {
     await this.expectRow(taskId, title);
     await expect(this.row(taskId).locator('.emo')).toHaveText(emoji);
     await expect(this.row(taskId).locator('.s-status .pill')).toHaveText(status);
-    await expect(this.row(taskId).locator('.owner')).toHaveText(owner);
+    await expect(this.row(taskId).locator('.type')).toHaveText(type);
   }
 
   private noteCell(taskId: string): Locator {
@@ -1315,6 +1315,20 @@ export class NextPage extends LivePage {
     const first = this.column.locator('[data-facet]').first();
     await expect(first).toHaveAttribute('data-facet', facet);
     await expect(first.getByRole('button', { name })).toBeVisible();
+  }
+
+  // expectSessionCell checks the text of the session cell of a row.
+  async expectSessionCell(taskId: string, text: string): Promise<void> {
+    await expect(this.row(taskId).locator('.s-sess [data-cell="session"]')).toHaveText(text);
+  }
+
+  async expectSessionCellEmpty(taskId: string): Promise<void> {
+    await expect(this.row(taskId).locator('.s-sess')).toHaveText('');
+  }
+
+  async expectSessionCellHas(taskId: string, agent: string, shown: boolean): Promise<void> {
+    const cell = expect(this.row(taskId).locator('.s-sess'));
+    await (shown ? cell.toContainText(agent) : cell.not.toContainText(agent));
   }
 
   async expectSession(taskId: string, kind: string, line: string | RegExp): Promise<void> {

@@ -33,7 +33,7 @@ const RETRY = 2000;
 // A value that can be empty is drawn as null: Preact writes an empty text node
 // again on every draw.
 function Row({ task, now, lost, hidden, depth, highlightIds, waitsFor, waiting, left }) {
-  const { note, owner, pill, session } = rowView(task, now, lost);
+  const { note, type, owner, pill, session } = rowView(task, now, lost);
   const needs = needsOf(task, now, lost);
   return html`<li class=${`row${needs.length ? " needs" : ""}${task.category === "done" ? " isdone" : ""}${left ? " left" : ""}`} data-task=${task.id} data-depth=${depth || null} data-waits=${highlightIds || null} style=${depth ? `--depth:${depth}` : null} hidden=${hidden}>
     <div key="id" class="s-id">
@@ -55,11 +55,11 @@ function Row({ task, now, lost, hidden, depth, highlightIds, waitsFor, waiting, 
     </div>
     <div key="status" class="s-status">
       <div class="l1"><span key="status" class="pill ${pill}" data-cell="status">${task.status}</span></div>
-      <div class="l2"><span key="owner" class="owner" data-cell="owner">${owner || null}</span></div>
+      <div class="l2"><span key="type" class="type" data-cell="type">${type || null}</span></div>
     </div>
     <div key="session" class="s-sess">
       <div key="agent" class="l1" data-cell="session">
-        ${session && html`<${Mark} kind=${session.kind} label=${session.label} /><span class="sk-${session.kind}">${session.agent}</span>`}
+        ${session ? html`<${Mark} kind=${session.kind} label=${session.label} /><span class="sk-${session.kind}">${session.agent}</span>` : owner ? html`<span class="who" title=${owner}>${owner}</span>` : null}
       </div>
       <div key="sign" class="l2 sessline" data-cell="sign" title=${session?.title || null}>
         ${session && signOf(session)}
