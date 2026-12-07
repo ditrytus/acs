@@ -70,10 +70,7 @@ func taskNoteViews(t *board.Task, l linker) ([]taskNoteView, error) {
 	if err != nil {
 		return nil, err
 	}
-	askSeq, err := t.AskSequence()
-	if err != nil {
-		return nil, err
-	}
+	askSeq := t.AskSequence()
 	var out []taskNoteView
 	// asked is the index in out of the question of the current wait, and
 	// deferred the index of the deferred answer of that wait. Each is -1 with

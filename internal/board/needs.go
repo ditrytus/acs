@@ -55,9 +55,7 @@ func (p *Project) needsYou(s *State) (string, error) {
 		b.WriteString("Nothing.\n\n")
 	}
 	for _, t := range needs {
-		if err := p.writeNeedsBlock(&b, s, t); err != nil {
-			return "", err
-		}
+		p.writeNeedsBlock(&b, s, t)
 	}
 
 	if len(asked) > 0 {
@@ -207,17 +205,14 @@ func writeAssumption(b *strings.Builder, oa openTaskAssumption) {
 // can do from t's status, with the reason beside it if a validator refuses
 // the move now. A triggered transition names no command here: a poll of
 // its trigger makes that move, not a human.
-func (p *Project) writeNeedsBlock(b *strings.Builder, s *State, t *Task) error {
+func (p *Project) writeNeedsBlock(b *strings.Builder, s *State, t *Task) {
 	st := p.Status(t)
 	fmt.Fprintf(b, "### %s %s%s\n", t.ID, cell(t.Title), labelsSuffix(t.Labels))
 	fmt.Fprintf(b, "`%s` since %s\n\n", t.Status, stamp(t.Since))
 	if st.Needs != "" {
 		fmt.Fprintf(b, "%s\n\n", st.Needs)
 	}
-	text, err := p.excerpt(t, st)
-	if err != nil {
-		return err
-	}
+	text := p.excerpt(t, st)
 	if text != "" {
 		for line := range strings.SplitSeq(text, "\n") {
 			fmt.Fprintf(b, "> %s\n", line)
@@ -247,35 +242,24 @@ func (p *Project) writeNeedsBlock(b *strings.Builder, s *State, t *Task) error {
 		b.WriteString("\n")
 	}
 	b.WriteString("\n")
-	return nil
 }
 
 // writeQuestion writes one line of the "Questions" list for task t, which
 // is in a decision interrupt: its question, who asked it, and the command
 // that answers it.
 func writeQuestion(b *strings.Builder, t *Task) {
-	_, actor, question := lastAsk(t)
+	_, actor, question, _ := t.LastAsk()
 	fmt.Fprintf(b, "- **%s** %s — asked by %s — `acs answer %s \"...\"`\n", t.ID, cell(question), actor, t.ID)
 }
 
 // AskSequence returns the sequence number of the [TaskAsked] event that moved
 // t to the interrupt it waits in, or 0 if t waits in none.
-//
-// It reads the facts that the fold kept, not the raw events; the error is
-// always nil.
-func (t *Task) AskSequence() (int, error) {
+func (t *Task) AskSequence() int {
 	if t.ReturnTo == "" {
-		return 0, nil
+		return 0
 	}
-	sequence, _, _ := lastAsk(t)
-	return sequence, nil
-}
-
-// lastAsk returns the sequence number, the actor and the question of the
-// last [TaskAsked] event of t.
-func lastAsk(t *Task) (sequence int, actor, question string) {
-	sequence, actor, question, _ = t.LastAsk()
-	return sequence, actor, question
+	sequence, _, _, _ := t.LastAsk()
+	return sequence
 }
 
 // LastAsk returns the sequence number, the actor, the question and the kind
@@ -299,13 +283,13 @@ func IsBackward(w *profile.Workflow, from, to string) bool {
 // excerpt returns the text that "Needs you" shows for t, chosen by
 // st.Excerpt: the first paragraph of the current body, or the last note.
 // With no excerpt field, it shows the last note, like excerpt: note.
-func (p *Project) excerpt(t *Task, st profile.Status) (string, error) {
+func (p *Project) excerpt(t *Task, st profile.Status) string {
 	if st.Excerpt == profile.ExcerptBody {
 		text, cut := firstParagraph(t.Body, excerptMaxLines)
 		if cut {
 			text += "\n…"
 		}
-		return text, nil
+		return text
 	}
 	return lastVisibleNote(t)
 }
@@ -328,8 +312,8 @@ func firstParagraph(s string, n int) (text string, cut bool) {
 // lastVisibleNote returns the note-like text of the most recent event on t
 // that carries one, skipping a priority: note: the prefix that stands in
 // for a priority field until acs has one.
-func lastVisibleNote(t *Task) (string, error) {
-	return t.facts.note, nil
+func lastVisibleNote(t *Task) string {
+	return t.facts.note
 }
 
 // noteText returns the note-like text of event e, and whether it has one: a

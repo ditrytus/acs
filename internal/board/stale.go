@@ -129,10 +129,7 @@ func formatSilent(d time.Duration) string {
 // A task whose idle session left background work or a scheduled prompt at
 // its last stop is not stale: see [Project.Background]. Work that is not
 // known, or that is from before a later turn, does not count.
-//
-// It reads the facts that the fold kept, not the raw events; the error is
-// always nil.
-func (p *Project) Stale(s *State, now time.Time) (stale []StaleView, next time.Time, err error) {
+func (p *Project) Stale(s *State, now time.Time) (stale []StaleView, next time.Time) {
 	for _, id := range s.Order {
 		v, due, ok := p.staleOf(s.Tasks[id], now)
 		if ok && !v.HasBackground() {
@@ -141,16 +138,13 @@ func (p *Project) Stale(s *State, now time.Time) (stale []StaleView, next time.T
 			next = due
 		}
 	}
-	return stale, next, nil
+	return stale, next
 }
 
 // Background returns the tasks of s that would be stale at time now, but
 // whose idle session has background work or a scheduled prompt, in board
 // order.
-//
-// It reads the facts that the fold kept, not the raw events; the error is
-// always nil.
-func (p *Project) Background(s *State, now time.Time) ([]StaleView, error) {
+func (p *Project) Background(s *State, now time.Time) []StaleView {
 	var out []StaleView
 	for _, id := range s.Order {
 		v, _, ok := p.staleOf(s.Tasks[id], now)
@@ -158,7 +152,7 @@ func (p *Project) Background(s *State, now time.Time) ([]StaleView, error) {
 			out = append(out, v)
 		}
 	}
-	return out, nil
+	return out
 }
 
 // staleView returns the [StaleView] of t at time now. ok is false when t is

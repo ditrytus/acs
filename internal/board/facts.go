@@ -129,8 +129,8 @@ func (r *FactsReader) sessionViews(p *Project, t *Task, records map[string]bool)
 	if !t.facts.hasLast {
 		return nil
 	}
-	c, last := r.sessions[t.ID], t.facts.lastSeq
-	if c.last != last {
+	c, cached := r.sessions[t.ID]
+	if last := t.facts.lastSeq; !cached || c.last != last {
 		c = cachedSessions{last: last, views: sessionViews(t)}
 		r.sessions[t.ID] = c
 	}

@@ -463,10 +463,7 @@ type historyEntryView struct {
 // own free-text fields rendered through l (see [linkify], [renderMarkdown]).
 func newTaskDetailView(v board.TaskView, t *board.Task, l linker) (taskDetailView, error) {
 	header, rest := humanHeaderAndRest(v.Body)
-	question, err := t.AskSequence()
-	if err != nil {
-		return taskDetailView{}, err
-	}
+	question := t.AskSequence()
 	notes, err := taskNoteViews(t, l)
 	if err != nil {
 		return taskDetailView{}, err

@@ -293,10 +293,7 @@ func (p *Project) Wait(a Actor, opts WaitOptions) (result WaitResult, _ error) {
 		var nextStale time.Time
 		if !opts.EveryEvent {
 			var all []StaleView
-			all, nextStale, err = p.Stale(st, now())
-			if err != nil {
-				return WaitResult{}, err
-			}
+			all, nextStale = p.Stale(st, now())
 			stale = unreportedStale(all, reported)
 		}
 		done := func() (WaitResult, error) {
@@ -305,11 +302,7 @@ func (p *Project) Wait(a Actor, opts WaitOptions) (result WaitResult, _ error) {
 					return WaitResult{}, err
 				}
 			}
-			background, err := p.Background(st, now())
-			if err != nil {
-				return WaitResult{}, err
-			}
-			return WaitResult{Events: tail, Matched: true, Last: lastSeq(events), Stale: stale, Background: background}, nil
+			return WaitResult{Events: tail, Matched: true, Last: lastSeq(events), Stale: stale, Background: p.Background(st, now())}, nil
 		}
 
 		switch {

@@ -179,7 +179,7 @@ func TestTheSessionAndTheNeedsYouViewsNameWhatTheSessionWaitsFor(t *testing.T) {
 	}
 	task, _ := s.Task(id)
 	const words = "waits for a permission to use Bash"
-	views := unwrap(p.SessionViews(task))
+	views := p.SessionViews(task)
 	if len(views) != 1 || views[0].State != "waiting" || views[0].Message != words || views[0].Waits != words {
 		t.Errorf("session views = %+v, want one that %s", views, words)
 	}

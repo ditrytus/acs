@@ -287,10 +287,6 @@ func (p *Project) TaskView(s *State, t *Task, a *Actor) (TaskView, error) {
 // show the history uses it.
 func (p *Project) TaskViewWithoutHistory(s *State, t *Task, a *Actor) (TaskView, error) {
 	st := p.Status(t)
-	sessions, err := p.SessionViews(t)
-	if err != nil {
-		return TaskView{}, err
-	}
 	v := TaskView{
 		ID:             t.ID,
 		Title:          t.Title,
@@ -316,7 +312,7 @@ func (p *Project) TaskViewWithoutHistory(s *State, t *Task, a *Actor) (TaskView,
 		Links:          t.Links,
 		Labels:         t.Labels,
 		Emoji:          TaskEmoji(t.ID, t.Labels),
-		Sessions:       sessions,
+		Sessions:       p.SessionViews(t),
 		Body:           t.Body,
 	}
 	if base, ok := s.Tasks[t.StackedOn]; ok {
@@ -735,8 +731,8 @@ func spawnRecords(events []eventlog.Event) []*spawnRecord {
 // sessionViews returns one [SessionView] per session on t, folding
 // [hookSessions] (the session.* hook events) and [spawnRecords] (acs spawn's
 // own session.spawned/session.closed events) into a single list: no second
-// list of sessions. It reads the facts that the fold kept of t, and the raw
-// events of t not at all.
+// list of sessions. It reads the facts that the fold kept of t, not its raw
+// events.
 func sessionViews(t *Task) []SessionView {
 	return sessionViewsFrom(t.hooks.sessions(), t.facts.spawnRecords())
 }

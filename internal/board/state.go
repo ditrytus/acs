@@ -945,6 +945,10 @@ type State struct {
 	events []eventlog.Event
 	src    *eventSource
 
+	// lastSeq is the sequence of the last event that the state applied or that
+	// a saved state covers.
+	lastSeq int
+
 	// projectHooks is the hook state of the sessions that have no task.
 	projectHooks hookFold
 }
@@ -1051,6 +1055,7 @@ func (p *Project) checkAppend(s *State, added []eventlog.Event) error {
 }
 
 func (s *State) apply(e eventlog.Event) error {
+	s.lastSeq = e.Seq()
 	if t := s.Tasks[e.Subject]; t != nil && e.Workflow != "" {
 		t.Workflow = e.Workflow
 		t.recordedWorkflow = e.Workflow

@@ -7,10 +7,9 @@ import (
 	"github.com/ditrytus/acs/internal/eventlog"
 )
 
-// eventFacts are what the fold keeps of the events of one task for the
-// readers that once scanned them: the sessions of the task, its stale mark, its
-// open question and its last visible note. A reader of these facts asks
-// [Task.Events] no more, so it needs no read of the log.
+// eventFacts are what the fold keeps of the events of one task for the readers
+// of its sessions, of whether it is stale, of its open question and of its last
+// visible note, so that they need no raw event.
 type eventFacts struct {
 	spawns []spawnFact
 
@@ -18,11 +17,8 @@ type eventFacts struct {
 	lastSeq  int
 	lastTime time.Time
 
-	hasAsk bool
-	ask    askFact
-
-	hasNote bool
-	note    string
+	ask  askFact
+	note string
 }
 
 // spawnFact is what [spawnRecord] holds, with no field that the fold of a spawn
@@ -59,11 +55,11 @@ func (f *eventFacts) apply(e eventlog.Event) {
 	if e.ShortType() == TypeTaskAsked {
 		var d TaskAsked
 		if e.DecodeData(&d) == nil {
-			f.hasAsk, f.ask = true, askFact{seq: e.Seq(), actor: e.Actor, question: d.Question, kind: d.Kind}
+			f.ask = askFact{seq: e.Seq(), actor: e.Actor, question: d.Question, kind: d.Kind}
 		}
 	}
 	if text, ok := noteText(e); ok {
-		f.hasNote, f.note = true, text
+		f.note = text
 	}
 }
 

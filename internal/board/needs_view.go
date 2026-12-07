@@ -129,10 +129,7 @@ func (p *Project) NeedsYouView(s *State) (NeedsYouView, error) {
 		}
 	}
 
-	stale, _, err := p.Stale(s, p.Log.Now())
-	if err != nil {
-		return NeedsYouView{}, err
-	}
+	stale, _ := p.Stale(s, p.Log.Now())
 	for _, sv := range stale {
 		t := s.Tasks[sv.Task]
 		v.Silent = append(v.Silent, SilentView{
@@ -159,10 +156,7 @@ func (p *Project) NeedsYouView(s *State) (NeedsYouView, error) {
 	needs, asked := p.needsAndAsked(s)
 	for _, t := range needs {
 		st := p.Status(t)
-		excerpt, err := p.excerpt(t, st)
-		if err != nil {
-			return NeedsYouView{}, err
-		}
+		excerpt := p.excerpt(t, st)
 		v.Needs = append(v.Needs, NeedsTaskView{
 			ID:      t.ID,
 			Title:   t.Title,
@@ -176,7 +170,7 @@ func (p *Project) NeedsYouView(s *State) (NeedsYouView, error) {
 	}
 
 	for _, t := range asked {
-		sequence, actor, question := lastAsk(t)
+		sequence, actor, question, _ := t.LastAsk()
 		v.Questions = append(v.Questions, QuestionView{ID: t.ID, Sequence: sequence, Emoji: TaskEmoji(t.ID, t.Labels), Actor: actor, Question: question})
 	}
 

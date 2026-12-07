@@ -18,11 +18,7 @@ func unwrap[T any](v T, err error) T {
 // mustStale returns the two results of [Project.Stale] that tests use.
 func mustStale(t testing.TB, p *Project, s *State, now time.Time) ([]StaleView, time.Time) {
 	t.Helper()
-	stale, next, err := p.Stale(s, now)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return stale, next
+	return p.Stale(s, now)
 }
 
 func mustGroupPlan(t testing.TB, p *Project, b Backend, s *State) (group, anchor string, members []string) {

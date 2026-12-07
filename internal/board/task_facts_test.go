@@ -33,11 +33,6 @@ func askFromEvents(events []eventlog.Event) (int, string, string, string) {
 	return 0, "", "", ""
 }
 
-func kindOfAsk(t *Task) string {
-	_, _, _, kind := t.LastAsk()
-	return kind
-}
-
 func sameValue(t *testing.T, where string, got, want any) {
 	t.Helper()
 	if path, a, b, same := diffValue(reflect.ValueOf(got), reflect.ValueOf(want), "", func(string) bool { return false }); !same {
@@ -56,32 +51,28 @@ func checkReaders(t *testing.T, p *Project, where string, s *State, raw map[stri
 
 		sameValue(t, at+": the sessions", sessionViews(task), sessionViewsOf(events))
 
-		seq, actor, question := lastAsk(task)
+		seq, actor, question, kind := task.LastAsk()
 		wseq, wactor, wquestion, wkind := askFromEvents(events)
-		if seq != wseq || actor != wactor || question != wquestion {
-			t.Fatalf("%s: the last ask is %d %q %q, want %d %q %q", at, seq, actor, question, wseq, wactor, wquestion)
-		}
-		if got := kindOfAsk(task); got != wkind {
-			t.Fatalf("%s: the kind of the last ask is %q, want %q", at, got, wkind)
+		if seq != wseq || actor != wactor || question != wquestion || kind != wkind {
+			t.Fatalf("%s: the last ask is %d %q %q %q, want %d %q %q %q", at, seq, actor, question, kind, wseq, wactor, wquestion, wkind)
 		}
 
-		note, err := lastVisibleNote(task)
-		if err != nil {
-			t.Fatalf("%s: the last note: %v", at, err)
-		}
-		if want := noteFromEvents(events); note != want {
+		if note, want := lastVisibleNote(task), noteFromEvents(events); note != want {
 			t.Fatalf("%s: the last note is %q, want %q", at, note, want)
 		}
 
-		sv, _, ok := p.staleOf(task, far)
-		if ok && len(events) == 0 {
-			t.Fatalf("%s: a task with no event is stale", at)
-		}
-		if ok {
-			last := events[len(events)-1]
-			if sv.Seq != last.Seq() || !sv.Since.Equal(last.Time) {
-				t.Fatalf("%s: the stale mark is of event %d at %s, want %d at %s", at, sv.Seq, sv.Since, last.Seq(), last.Time)
+		if len(events) == 0 {
+			if task.LastSeq() != 0 || task.facts.hasLast {
+				t.Fatalf("%s: a task with no event has a last event", at)
 			}
+			continue
+		}
+		last := events[len(events)-1]
+		if !task.facts.hasLast || task.LastSeq() != last.Seq() || !task.facts.lastTime.Equal(last.Time) {
+			t.Fatalf("%s: the last event is %d at %s, want %d at %s", at, task.LastSeq(), task.facts.lastTime, last.Seq(), last.Time)
+		}
+		if sv, _, ok := p.staleOf(task, far); ok && (sv.Seq != last.Seq() || !sv.Since.Equal(last.Time)) {
+			t.Fatalf("%s: the stale mark is of event %d at %s, want %d at %s", at, sv.Seq, sv.Since, last.Seq(), last.Time)
 		}
 	}
 }

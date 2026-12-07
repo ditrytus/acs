@@ -102,6 +102,19 @@ func (g *eventSource) load() error {
 	return nil
 }
 
+// LastSeq returns the sequence of the last event of the state, 0 with none. It
+// never reads the log: a state decoded with no raw events knows it.
+func (s *State) LastSeq() int {
+	if len(s.events) > 0 {
+		return s.events[len(s.events)-1].Seq()
+	}
+	return s.lastSeq
+}
+
+// LastSeq returns the sequence of the last event of the task, 0 with none. It
+// never reads the log.
+func (t *Task) LastSeq() int { return t.facts.lastSeq }
+
 // Events returns every raw event of the state, in log order. It is the one
 // way to read them. A state from a full read answers from memory. A state
 // decoded with no raw events reads the log once, checks that the log still

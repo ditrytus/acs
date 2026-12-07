@@ -70,7 +70,7 @@ func scenarioLog(t *testing.T, p *Project) {
 func TestEveryFieldOfTheStateIsKnownToTheCopy(t *testing.T) {
 	t.Parallel()
 	want := map[reflect.Type]int{
-		reflect.TypeOf(State{}):    5,
+		reflect.TypeOf(State{}):    6,
 		reflect.TypeOf(hookFold{}): 3,
 		reflect.TypeOf(Task{}):     39,
 	}

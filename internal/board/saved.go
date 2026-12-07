@@ -122,8 +122,9 @@ func (p *Project) RestoreState(s *State, tail []eventlog.Event) (*State, error) 
 
 // savedState mirrors [State] with exported fields, for gob.
 type savedState struct {
-	Tasks []savedTask
-	Hooks savedHooks
+	Tasks   []savedTask
+	Hooks   savedHooks
+	LastSeq int
 }
 
 // savedTask mirrors [Task] but for its raw events. Workflow is the name that
@@ -167,11 +168,8 @@ type savedFacts struct {
 	LastSeq  int
 	LastTime time.Time
 
-	HasAsk bool
-	Ask    savedAsk
-
-	HasNote bool
-	Note    string
+	Ask  savedAsk
+	Note string
 }
 
 // savedSpawn mirrors [spawnFact].
@@ -240,7 +238,7 @@ func mirrorState(s *State) (savedState, error) {
 	if len(s.Order) != len(s.Tasks) {
 		return savedState{}, fmt.Errorf("the state has %d tasks and an order of %d", len(s.Tasks), len(s.Order))
 	}
-	out := savedState{Tasks: make([]savedTask, 0, len(s.Order)), Hooks: mirrorHooks(&s.projectHooks)}
+	out := savedState{Tasks: make([]savedTask, 0, len(s.Order)), Hooks: mirrorHooks(&s.projectHooks), LastSeq: s.LastSeq()}
 	for _, id := range s.Order {
 		t := s.Tasks[id]
 		if t == nil {
@@ -291,8 +289,8 @@ func mirrorTask(t *Task) savedTask {
 func mirrorFacts(f *eventFacts) savedFacts {
 	m := savedFacts{
 		HasLast: f.hasLast, LastSeq: f.lastSeq, LastTime: f.lastTime,
-		HasAsk: f.hasAsk, Ask: savedAsk{Seq: f.ask.seq, Actor: f.ask.actor, Question: f.ask.question, Kind: f.ask.kind},
-		HasNote: f.hasNote, Note: f.note,
+		Ask:  savedAsk{Seq: f.ask.seq, Actor: f.ask.actor, Question: f.ask.question, Kind: f.ask.kind},
+		Note: f.note,
 	}
 	for _, sp := range f.spawns {
 		m.Spawns = append(m.Spawns, savedSpawn{
@@ -307,8 +305,8 @@ func mirrorFacts(f *eventFacts) savedFacts {
 func (m savedFacts) facts() eventFacts {
 	f := eventFacts{
 		hasLast: m.HasLast, lastSeq: m.LastSeq, lastTime: m.LastTime,
-		hasAsk: m.HasAsk, ask: askFact{seq: m.Ask.Seq, actor: m.Ask.Actor, question: m.Ask.Question, kind: m.Ask.Kind},
-		hasNote: m.HasNote, note: m.Note,
+		ask:  askFact{seq: m.Ask.Seq, actor: m.Ask.Actor, question: m.Ask.Question, kind: m.Ask.Kind},
+		note: m.Note,
 	}
 	for _, ms := range m.Spawns {
 		f.spawns = append(f.spawns, spawnFact{
@@ -349,7 +347,7 @@ func mirrorHooks(f *hookFold) savedHooks {
 
 // state returns the [State] that m mirrors, with no profile applied.
 func (m savedState) state() (*State, error) {
-	s := &State{Tasks: make(map[string]*Task, len(m.Tasks)), Order: make([]string, 0, len(m.Tasks)), projectHooks: m.Hooks.fold()}
+	s := &State{Tasks: make(map[string]*Task, len(m.Tasks)), Order: make([]string, 0, len(m.Tasks)), projectHooks: m.Hooks.fold(), lastSeq: m.LastSeq}
 	for _, mt := range m.Tasks {
 		if _, dup := s.Tasks[mt.ID]; dup {
 			return nil, fmt.Errorf("task %s is twice in the state", mt.ID)
