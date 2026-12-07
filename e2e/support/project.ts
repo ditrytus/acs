@@ -232,6 +232,7 @@ export class Project {
     if (this.savedState) {
       env.ACS_FIXTURE_SAVED_STATE = '1';
       env.ACS_FIXTURE_WITNESS_EVERY = '1s';
+      env.ACS_FIXTURE_HOOK_TRACE = join(this.dir, 'hook-trace');
     }
     env.ACS_FIXTURE_EVENT_ASKS = this.eventAsksFile;
     env.ACS_FIXTURE_READER_ASKS = this.readerAsksFile;
@@ -1270,7 +1271,7 @@ export class Project {
     await appendFile(this.logPath, text);
   }
 
-  private get logPath(): string {
+  get logPath(): string {
     return join(this.dir, 'BOARD.log');
   }
 
