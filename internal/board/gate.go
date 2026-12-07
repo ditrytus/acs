@@ -20,8 +20,8 @@ var (
 )
 
 // EventAsks returns how many times code in this process asked [State.Events]
-// or [Task.Events]. A command that asks pays for it when its state came from a
-// saved state.
+// or [Task.Events]. Each first ask on a state that [DecodeState] returned costs
+// one read of the log; see [EventLoads].
 func EventAsks() int64 { return gateAsks.Load() }
 
 // EventLoads returns how many times the events gate read the log to give the
@@ -30,7 +30,8 @@ func EventLoads() int64 { return gateLoads.Load() }
 
 // taskEventTypes are the types of the events that [State.apply] keeps among
 // the events of the task that the event names. An event of another type with
-// a subject changes the hook state of the task and nothing else.
+// a subject changes only the session records of the task, which the fold
+// keeps apart from its events.
 var taskEventTypes = map[string]bool{
 	TypeTaskCreated:             true,
 	TypeTaskMoved:               true,
