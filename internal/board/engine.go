@@ -202,7 +202,7 @@ var errSavedUnfit = errors.New("the saved state does not make the state of the l
 
 // transactFrom is one try of [Project.transactTimeout]. With a saved state
 // and the cover of it, the log gives only the events after the cover, when it
-// holds the cover; no other command than a hook gives a saved state.
+// holds the cover. Only a project that [Hook] loaded gives a saved state.
 func (p *Project) transactFrom(timeout time.Duration, saved *State, from eventlog.Cover, fn func(s *State) ([]eventlog.Event, error)) ([]eventlog.Event, error) {
 	var s *State
 	var cover eventlog.Cover

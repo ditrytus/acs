@@ -44,9 +44,9 @@ skip it, because a skipped event is a board that is silently wrong.
 `acs` can keep a cache of the folded log, which is the state that the events
 make, beside it in the file `BOARD.state`. The log stays the only source of
 truth. Only `acs hook` answers from the saved state; every other command reads
-the whole log, so a wrong file changes the answer of a hook alone, and
-`acs check` finds it. "Of another version" means a file that another version of the `acs`
-binary wrote.
+the whole log. So a wrong file can change the answer of a hook alone, and
+`acs check` finds a wrong file. "Of another version" means a file that another
+version of the `acs` binary wrote.
 
 - A command that appends to the log writes the file after it releases the
   lock of the log. It writes to a temporary file, `BOARD.state.tmp-*`, and
