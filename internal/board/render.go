@@ -48,6 +48,8 @@ func (p *Project) Render() error {
 // RenderState returns the board for state s as markdown.
 // The output changes only if s changes, so the same log always gives the
 // same board.
+//
+// The error is the error of [State.Events].
 func (p *Project) RenderState(s *State) (string, error) {
 	events, err := s.Events()
 	if err != nil {

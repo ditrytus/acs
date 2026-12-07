@@ -219,11 +219,11 @@ func TestDeferredReturnIsInTheTaskView(t *testing.T) {
 	}
 
 	s := mustState(t, p)
-	v := mustTaskView(t, p, s, s.Tasks[a.ID], nil)
+	v := unwrap(p.TaskView(s, s.Tasks[a.ID], nil))
 	if want := "returns to in-progress when a developer slot frees"; v.ReturnDeferred != want {
 		t.Errorf("ReturnDeferred = %q, want %q", v.ReturnDeferred, want)
 	}
-	if got := mustTaskView(t, p, s, s.Tasks[b.ID], nil).ReturnDeferred; got != "" {
+	if got := unwrap(p.TaskView(s, s.Tasks[b.ID], nil)).ReturnDeferred; got != "" {
 		t.Errorf("ReturnDeferred of a task with no deferral = %q", got)
 	}
 }
@@ -238,13 +238,13 @@ func TestAnAnsweredQuestionWhoseReturnIsDeferredDoesNotNeedYou(t *testing.T) {
 	check := func(when string, want int) {
 		t.Helper()
 		s := mustState(t, p)
-		if got := len(mustNeedsYouView(t, p, s).Questions); got != want {
+		if got := len(unwrap(p.NeedsYouView(s)).Questions); got != want {
 			t.Errorf("%s: questions of NeedsYouView = %d, want %d", when, got, want)
 		}
-		if got := mustWorkflowCounts(t, p, s)[s.Tasks[a.ID].Workflow].NeedsYou; got != want {
+		if got := unwrap(p.WorkflowCounts(s))[s.Tasks[a.ID].Workflow].NeedsYou; got != want {
 			t.Errorf("%s: NeedsYou count = %d, want %d", when, got, want)
 		}
-		if got := strings.Count(mustNeedsYou(t, p, s), "acs answer "+a.ID); got != want {
+		if got := strings.Count(unwrap(p.needsYou(s)), "acs answer "+a.ID); got != want {
 			t.Errorf("%s: answer commands in the Needs you text = %d, want %d", when, got, want)
 		}
 	}

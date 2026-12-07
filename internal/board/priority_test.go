@@ -288,7 +288,7 @@ func TestSortTaskViewsForListGroupsByCategoryThenPriorityThenID(t *testing.T) {
 	}
 	var views []TaskView
 	for _, id := range s.Order {
-		views = append(views, mustTaskView(t, p, s, s.Tasks[id], nil))
+		views = append(views, unwrap(p.TaskView(s, s.Tasks[id], nil)))
 	}
 	SortTaskViewsForList(views)
 	var got []string
@@ -322,7 +322,7 @@ func TestBoardToDoTableHasThePriorityColumnAndSortsByIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out := mustRenderState(t, p, s)
+	out := unwrap(p.RenderState(s))
 	todo := out[strings.Index(out, "## To do"):]
 	if !strings.Contains(todo, "| Task | Priority | Title |") {
 		t.Errorf("the To do table has no Priority column:\n%s", todo)

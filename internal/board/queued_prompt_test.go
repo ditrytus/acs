@@ -90,7 +90,7 @@ func TestAQueuedPromptKeepsTheWaitingSession(t *testing.T) {
 	if tt.WaitingAgent != developer.Name || tt.WaitingMessage != "needs your permission" {
 		t.Errorf("waiting = %q %q, want the developer's permission wait", tt.WaitingAgent, tt.WaitingMessage)
 	}
-	views := mustSessionViewsOf(t, tt)
+	views := unwrap(sessionViews(tt))
 	if len(views) != 1 || views[0].State != "waiting" || views[0].Message != "needs your permission" {
 		t.Errorf("sessions = %+v, want one that waits", views)
 	}

@@ -249,6 +249,8 @@ func writeQuestion(b *strings.Builder, t *Task) error {
 
 // AskSequence returns the sequence number of the [TaskAsked] event that moved
 // t to the interrupt it waits in, or 0 if t waits in none.
+//
+// The error is the error of [Task.Events].
 func (t *Task) AskSequence() (int, error) {
 	if t.ReturnTo == "" {
 		return 0, nil

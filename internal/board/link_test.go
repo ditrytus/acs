@@ -91,7 +91,7 @@ func TestRenderShowsLinksInTheTable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out := mustRenderState(t, p, s)
+	out := unwrap(p.RenderState(s))
 	if !strings.Contains(out, "pr: https://example.com/pr/1") {
 		t.Errorf("the board table has no link:\n%s", out)
 	}

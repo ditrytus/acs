@@ -159,7 +159,7 @@ func TestTaskViewSetsSessionCanFocus(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	v := mustTaskView(t, p, s, s.Tasks[task.ID], nil)
+	v := unwrap(p.TaskView(s, s.Tasks[task.ID], nil))
 	if len(v.Sessions) != 1 || v.Sessions[0].CanFocus {
 		t.Errorf("Sessions = %+v, want one session with CanFocus false", v.Sessions)
 	}
@@ -169,7 +169,7 @@ func TestTaskViewSetsSessionCanFocus(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	v = mustTaskView(t, p, s, s.Tasks[task.ID], nil)
+	v = unwrap(p.TaskView(s, s.Tasks[task.ID], nil))
 	if len(v.Sessions) != 1 || !v.Sessions[0].CanFocus {
 		t.Errorf("Sessions = %+v, want one session with CanFocus true", v.Sessions)
 	}

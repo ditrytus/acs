@@ -55,6 +55,8 @@ func (p *Project) processExists(pid int) bool {
 // LiveSessionProcesses returns the recorded process of each session of s
 // that [Project.TaskView] or [Project.ProjectSessions] shows as live, each
 // process once. A session with no recorded process has none in the result.
+//
+// The error is the error of [State.Events].
 func (p *Project) LiveSessionProcesses(s *State) ([]SessionProcess, error) {
 	var views []SessionView
 	for _, id := range s.Order {

@@ -198,7 +198,7 @@ func TestProjectSessionsOrdersCoordinatorFirstAndFillsCanFocus(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	views := mustProjectSessions(t, p, s)
+	views := unwrap(p.ProjectSessions(s))
 	if len(views) != 2 {
 		t.Fatalf("len(views) = %d, want 2, got %+v", len(views), views)
 	}
@@ -220,7 +220,7 @@ func TestProjectSessionsOmitsAgentTypesWithNoRecordedSession(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if views := mustProjectSessions(t, p, s); len(views) != 0 {
+	if views := unwrap(p.ProjectSessions(s)); len(views) != 0 {
 		t.Errorf("views = %+v, want none: no project session was ever recorded", views)
 	}
 }

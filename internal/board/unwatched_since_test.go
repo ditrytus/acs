@@ -89,7 +89,7 @@ func TestUnwatchedSince(t *testing.T) {
 				defer stop()
 			}
 
-			since := mustUnwatchedSince(t, p, s)
+			since := unwrap(p.unwatchedSince(s))
 			gotSince, has := since["coordinator"]
 			live, err := p.LiveWaitForAgent("coordinator")
 			if err != nil {
@@ -139,8 +139,8 @@ func TestUnwatchedAgreesBetweenBoardMdAndNeedsYouView(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			board := mustNeedsYou(t, p, s)
-			view := mustNeedsYouView(t, p, s)
+			board := unwrap(p.needsYou(s))
+			view := unwrap(p.NeedsYouView(s))
 
 			boardShows := strings.Contains(board, "### Unwatched")
 			viewShows := len(view.Unwatched) == 1

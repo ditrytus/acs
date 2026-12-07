@@ -20,6 +20,8 @@ type WorkflowCounts struct {
 // names. [NeedsYouView.Unwatched] names an agent type, not a task, so it
 // never enters either count. A workflow with neither is absent from the
 // map; the dashboard reads a missing entry as zero.
+//
+// The error is the error of [State.Events].
 func (p *Project) WorkflowCounts(s *State) (map[string]WorkflowCounts, error) {
 	counts := map[string]WorkflowCounts{}
 

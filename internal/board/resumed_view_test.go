@@ -154,7 +154,7 @@ func TestSessionViewsGivesAResumedTaskSessionOneEntry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	views := mustSessionViews(t, p, task)
+	views := unwrap(p.SessionViews(task))
 
 	if len(views) != 1 {
 		t.Fatalf("views = %+v, want one", views)

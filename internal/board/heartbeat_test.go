@@ -21,7 +21,7 @@ func sessionState(t *testing.T, p *Project, id string) SessionView {
 	if err != nil {
 		t.Fatal(err)
 	}
-	v := mustTaskView(t, p, s, task, nil)
+	v := unwrap(p.TaskView(s, task, nil))
 	if len(v.Sessions) == 0 {
 		t.Fatal("the task has no session")
 	}
@@ -203,10 +203,10 @@ func TestHeartbeatKeepsATaskFromGoingStale(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := mustTaskView(t, p, s, s.Tasks[id], nil).Stale; got != nil {
+	if got := unwrap(p.TaskView(s, s.Tasks[id], nil)).Stale; got != nil {
 		t.Errorf("task view carries Stale %+v for a task that runs tools", got)
 	}
-	if got := mustNeedsYouView(t, p, s).Silent; len(got) != 0 {
+	if got := unwrap(p.NeedsYouView(s)).Silent; len(got) != 0 {
 		t.Errorf("needs view lists %+v as silent", got)
 	}
 }
@@ -225,15 +225,15 @@ func TestStaleTaskIsInTheViewAndUnderSilent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	v := mustTaskView(t, p, s, s.Tasks[id], nil)
+	v := unwrap(p.TaskView(s, s.Tasks[id], nil))
 	if v.Stale == nil || v.Stale.Session != "idle" || !v.Stale.Since.Equal(last) {
 		t.Errorf("task view Stale = %+v, want idle since %s", v.Stale, last)
 	}
-	silent := mustNeedsYouView(t, p, s).Silent
+	silent := unwrap(p.NeedsYouView(s)).Silent
 	if len(silent) != 1 || silent[0].ID != id || silent[0].Agent != "developer" || silent[0].State != "idle" {
 		t.Errorf("Silent = %+v, want the task, developer, idle", silent)
 	}
-	if got := mustWorkflowCounts(t, p, s)[s.Tasks[id].Workflow].NeedsYou; got != 1 {
+	if got := unwrap(p.WorkflowCounts(s))[s.Tasks[id].Workflow].NeedsYou; got != 1 {
 		t.Errorf("the workflow's need-you count = %d, want 1", got)
 	}
 }

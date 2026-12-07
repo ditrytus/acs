@@ -767,7 +767,7 @@ func TestAssumeThenAckRemovesTheOpenAssumption(t *testing.T) {
 	if oa.Actor != "developer" || oa.Text != "the timeout is fixed at 10 minutes, because the task names none" {
 		t.Fatalf("assumption = %+v", oa)
 	}
-	if out := mustRenderState(t, p, s); !strings.Contains(out, fmt.Sprintf("assumed by developer — `acs ack %s %d`", task.ID, oa.Seq)) {
+	if out := unwrap(p.RenderState(s)); !strings.Contains(out, fmt.Sprintf("assumed by developer — `acs ack %s %d`", task.ID, oa.Seq)) {
 		t.Errorf("the board must list the open assumption:\n%s", out)
 	}
 
@@ -782,7 +782,7 @@ func TestAssumeThenAckRemovesTheOpenAssumption(t *testing.T) {
 	if len(got.OpenAssumptions()) != 0 {
 		t.Fatalf("open assumptions after ack = %+v, want none", got.OpenAssumptions())
 	}
-	if out := mustRenderState(t, p, s); strings.Contains(out, "### Assumptions") {
+	if out := unwrap(p.RenderState(s)); strings.Contains(out, "### Assumptions") {
 		t.Errorf("an acknowledged assumption must not stay on the board:\n%s", out)
 	}
 }
@@ -889,7 +889,7 @@ func TestOpenAssumptionsOfADoneTaskStayOnTheBoard(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out := mustRenderState(t, p, s); !strings.Contains(out, "### Assumptions") || !strings.Contains(out, "rollout: the binary needs no profile change") {
+	if out := unwrap(p.RenderState(s)); !strings.Contains(out, "### Assumptions") || !strings.Contains(out, "rollout: the binary needs no profile change") {
 		t.Errorf("an open assumption of a done task must stay on the board until acked:\n%s", out)
 	}
 }
@@ -999,8 +999,8 @@ func TestRenderIsDeterministicAndGroupsByCategory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out := mustRenderState(t, p, s)
-	if out != mustRenderState(t, p, s) {
+	out := unwrap(p.RenderState(s))
+	if out != unwrap(p.RenderState(s)) {
 		t.Error("two renders of one state differ")
 	}
 	for _, want := range []string{
@@ -1040,7 +1040,7 @@ func TestRenderMarksATaskWaitingForInputInTheActiveTable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out := mustRenderState(t, p, s)
+	out := unwrap(p.RenderState(s))
 	if !strings.Contains(out, "waits for input in its window, since 2026-09-18 12:00Z") {
 		t.Errorf("the board has no waiting mark for %s:\n%s", task.ID, out)
 	}
@@ -1058,7 +1058,7 @@ func TestRenderDoesNotMarkADoneTaskWaitingForInput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out := mustRenderState(t, p, s)
+	out := unwrap(p.RenderState(s))
 	if strings.Contains(out, "waits for input in its window") {
 		t.Errorf("a done task must not show a waiting mark:\n%s", out)
 	}

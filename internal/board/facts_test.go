@@ -13,9 +13,9 @@ func checkFacts(t *testing.T, p *Project, r *FactsReader, step string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := mustFactsRead(t, r, p, s)
+	got := unwrap(r.Read(p, s))
 	for _, id := range s.Order {
-		if want := mustTaskView(t, p, s, s.Tasks[id], nil).OutsideFacts(); got[id] != want {
+		if want := unwrap(p.TaskView(s, s.Tasks[id], nil)).OutsideFacts(); got[id] != want {
 			t.Errorf("%s: %s\ngot  %s\nwant %s", step, id, got[id], want)
 		}
 	}
@@ -57,7 +57,7 @@ func TestFactsReaderAgreesWithTheViews(t *testing.T) {
 		t.Fatal(err)
 	}
 	for task, want := range map[string]string{id: PromptCurrent, base: PromptStale} {
-		if v := mustSessionViews(t, p, s.Tasks[task])[0]; v.Prompt != want || !p.CanFocus(v.Backend) {
+		if v := unwrap(p.SessionViews(s.Tasks[task]))[0]; v.Prompt != want || !p.CanFocus(v.Backend) {
 			t.Fatalf("%s: prompt %q, can focus %v; want %q and true", task, v.Prompt, p.CanFocus(v.Backend), want)
 		}
 	}

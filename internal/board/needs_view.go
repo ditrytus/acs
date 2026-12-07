@@ -108,6 +108,8 @@ type AssumptionView struct {
 // Moves] entries are the [Project.Options] a human can do from the task's
 // status (excluding the ask/answer verbs and a triggered transition, which
 // a human does not do by hand); [Unwatched] is sorted by agent name.
+//
+// The error is the error of [State.Events].
 func (p *Project) NeedsYouView(s *State) (NeedsYouView, error) {
 	var v NeedsYouView
 

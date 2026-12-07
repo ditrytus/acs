@@ -195,7 +195,7 @@ func TestRenderShowsLabelsBesideTheTitle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out := mustRenderState(t, p, s)
+	out := unwrap(p.RenderState(s))
 	if !strings.Contains(out, "work `initiative=acs-96`") {
 		t.Errorf("the board table has no label beside the title:\n%s", out)
 	}

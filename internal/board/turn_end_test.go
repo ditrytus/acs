@@ -163,7 +163,7 @@ func TestAStopFailureDoesNotClearTheUnwatchedMark(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := mustUnwatchedSince(t, p, s)["coordinator"]; !ok {
+	if _, ok := unwrap(p.unwatchedSince(s))["coordinator"]; !ok {
 		t.Error("an end with a reason cleared the unwatched mark")
 	}
 }
@@ -179,7 +179,7 @@ func TestAnInterruptedEndDoesNotWake(t *testing.T) {
 	}
 	tt, _ := s.Task(task)
 	for _, e := range tt.events {
-		if e.ShortType() == TypeSessionStopped && mustStoppedIsWaking(t, p, s, e) {
+		if e.ShortType() == TypeSessionStopped && unwrap(p.stoppedIsWaking(s, e)) {
 			t.Error("the end of an interrupted turn wakes, although the session runs a new turn")
 		}
 	}

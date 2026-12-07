@@ -224,6 +224,8 @@ func subagentView(rec SessionRecord, state string) *SubagentView {
 // SessionViews returns the sessions of t, each with its heartbeat applied
 // ([Project.applyHeartbeats]) and its prompt marked
 // ([Project.fillPromptStates]).
+//
+// The error is the error of [Task.Events].
 func (p *Project) SessionViews(t *Task) ([]SessionView, error) {
 	views, err := sessionViews(t)
 	if err != nil {

@@ -183,7 +183,7 @@ func TestAWithdrawnAssumptionLeavesTheBoard(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out := mustRenderState(t, p, s); strings.Contains(out, "### Assumptions") {
+	if out := unwrap(p.RenderState(s)); strings.Contains(out, "### Assumptions") {
 		t.Errorf("a withdrawn assumption is still on the board:\n%s", out)
 	}
 	last := s.Tasks[id].events[len(s.Tasks[id].events)-1]
@@ -249,7 +249,7 @@ func TestAWithdrawalDoesNotEndTheCoordinatorsWait(t *testing.T) {
 		t.Fatal(err)
 	}
 	events := s.Tasks[id].events
-	if last := events[len(events)-1]; mustClassify(t, p, s, last, profile.ActorCoordinator) {
+	if last := events[len(events)-1]; unwrap(p.classifyEvent(s, last, profile.ActorCoordinator)) {
 		t.Errorf("%s wakes the coordinator", last.ShortType())
 	}
 }

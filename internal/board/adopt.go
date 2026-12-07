@@ -21,6 +21,8 @@ import (
 // replaces it. It is "" for a project that predates both fields: nothing
 // to compare against, which [Project.CheckVersion] and `acs check` both
 // read as nothing to warn about.
+//
+// The error is the error of [State.Events].
 func (s *State) AdoptedVersion() (string, error) {
 	adopted, _, err := s.adoption()
 	return adopted, err

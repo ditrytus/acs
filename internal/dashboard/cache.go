@@ -170,10 +170,12 @@ func (h *hub) staleDue(state *board.State, reset bool) bool {
 		return false
 	}
 	fire := h.staleKnown
-	if _, h.nextStale, err = h.proj.Stale(state, now); err != nil {
+	var next time.Time
+	if _, next, err = h.proj.Stale(state, now); err != nil {
 		log.Printf("acs dashboard: warning: could not read the stale tasks: %v", err)
+		return false
 	}
-	h.staleKnown = true
+	h.nextStale, h.staleKnown = next, true
 	return fire
 }
 
@@ -364,6 +366,9 @@ func (h *hub) tick() {
 	views, err := eventViews(h.project(), state, from)
 	if err != nil {
 		log.Printf("acs dashboard: warning: could not read the new events: %v", err)
+		h.mu.Lock()
+		h.sent = from
+		h.mu.Unlock()
 		return
 	}
 	for _, v := range views {

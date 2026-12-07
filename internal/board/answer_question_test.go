@@ -15,7 +15,7 @@ func askedTwice(t *testing.T) (p *Project, b *fakeBackend, id string, first int)
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress")
 	mustAsk(t, p, developer, task.ID, "which colour?")
-	first = mustAskSequence(t, stateTask(t, p, task.ID))
+	first = unwrap(stateTask(t, p, task.ID).AskSequence())
 	if _, err := p.AnswerTask(human, Answer{ID: task.ID, Text: "green"}); err != nil {
 		t.Fatal(err)
 	}
@@ -67,7 +67,7 @@ func TestAnswerRefusesAClosedQuestionOfATaskThatWaitsNoMore(t *testing.T) {
 func TestAnswerAcceptsTheOpenQuestion(t *testing.T) {
 	t.Parallel()
 	p, _, id, _ := askedTwice(t)
-	answered, err := p.AnswerTask(human, Answer{ID: id, Text: "large", Question: mustAskSequence(t, stateTask(t, p, id))})
+	answered, err := p.AnswerTask(human, Answer{ID: id, Text: "large", Question: unwrap(stateTask(t, p, id).AskSequence())})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,7 +84,7 @@ func TestAnswerRefusesAQuestionThatClosesWhileItsSpawnRuns(t *testing.T) {
 	task := mustCreate(t, p, "work")
 	mustMove(t, p, coordinator, task.ID, "in-progress")
 	mustAsk(t, p, developer, task.ID, "which colour?")
-	first := mustAskSequence(t, stateTask(t, p, task.ID))
+	first := unwrap(stateTask(t, p, task.ID).AskSequence())
 	b.onStart = func(SpawnPlan) {
 		b.onStart = nil
 		// AnswerTask here would wait for the lock that this spawn holds.
@@ -119,7 +119,7 @@ func TestADeferredAnswerRefusesAQuestionThatClosedBeforeTheLock(t *testing.T) {
 	mustAsk(t, p, developer, task.ID, "which size?")
 	before := len(stateTask(t, p, task.ID).events)
 
-	_, err := p.deferReturn(coordinator, read, "blue", mustAskSequence(t, read), errors.New("at its limit"))
+	_, err := p.deferReturn(coordinator, read, "blue", unwrap(read.AskSequence()), errors.New("at its limit"))
 	if !errors.Is(err, ErrQuestionClosed) {
 		t.Errorf("err = %v, want ErrQuestionClosed", err)
 	}

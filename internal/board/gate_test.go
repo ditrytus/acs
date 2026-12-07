@@ -23,17 +23,6 @@ func sequences(events []eventlog.Event) []int {
 	return out
 }
 
-func mustGateEvents(t *testing.T, g interface {
-	Events() ([]eventlog.Event, error)
-}) []eventlog.Event {
-	t.Helper()
-	events, err := g.Events()
-	if err != nil {
-		t.Fatal(err)
-	}
-	return events
-}
-
 func TestAStateDecodedWithNoRawEventsGivesTheEventsOfAFullReadWithOneDecode(t *testing.T) {
 	t.Parallel()
 	p, events := savedFixture(t)
@@ -43,11 +32,11 @@ func TestAStateDecodedWithNoRawEventsGivesTheEventsOfAFullReadWithOneDecode(t *t
 	}
 	for n := 1; n <= len(events); n++ {
 		got := restored(t, p, savedAt(t, p, events, n))
-		if want, have := sequences(mustGateEvents(t, full)), sequences(mustGateEvents(t, got)); !slices.Equal(want, have) {
+		if want, have := sequences(mustEvents(t, full)), sequences(mustEvents(t, got)); !slices.Equal(want, have) {
 			t.Fatalf("saved after %d events: state events = %v, want %v", n, have, want)
 		}
 		for _, id := range full.Order {
-			want, have := sequences(mustGateEvents(t, full.Tasks[id])), sequences(mustGateEvents(t, got.Tasks[id]))
+			want, have := sequences(mustEvents(t, full.Tasks[id])), sequences(mustEvents(t, got.Tasks[id]))
 			if !slices.Equal(want, have) {
 				t.Fatalf("saved after %d events: events of %s = %v, want %v", n, id, have, want)
 			}
@@ -69,7 +58,7 @@ func TestAStateFromAFullReadAnswersFromMemory(t *testing.T) {
 		t.Fatal("a full read has an event source, want none")
 	}
 	before := EventAsks()
-	if got := len(mustGateEvents(t, s)); got != len(events) {
+	if got := len(mustEvents(t, s)); got != len(events) {
 		t.Fatalf("events = %d, want %d", got, len(events))
 	}
 	if EventAsks() <= before {
@@ -97,7 +86,7 @@ func TestAnAskAfterTheLogWasCutIsAnErrorNotAnEmptyList(t *testing.T) {
 	}
 }
 
-func TestAnAskAfterAnOlderLineChangedIsAnError(t *testing.T) {
+func TestAnAskAfterTheLastCoveredLineChangedIsAnError(t *testing.T) {
 	t.Parallel()
 	p, events := savedFixture(t)
 	n := len(events) - 2
@@ -249,10 +238,10 @@ func TestEveryReaderOfAStateDecodedWithNoRawEventsAnswersAsAfterAFullRead(t *tes
 	now := p.Log.Now()
 	for n := 1; n <= len(events); n += 3 {
 		got := restored(t, p, savedAt(t, p, events, n))
-		if want, have := mustRenderState(t, p, full), mustRenderState(t, p, got); want != have {
+		if want, have := unwrap(p.RenderState(full)), unwrap(p.RenderState(got)); want != have {
 			t.Fatalf("saved after %d events: the board differs:\n%s\nwant:\n%s", n, have, want)
 		}
-		if want, have := mustNeedsYouView(t, p, full), mustNeedsYouView(t, p, got); !reflect.DeepEqual(want, have) {
+		if want, have := unwrap(p.NeedsYouView(full)), unwrap(p.NeedsYouView(got)); !reflect.DeepEqual(want, have) {
 			t.Fatalf("saved after %d events: the needs-you view = %+v, want %+v", n, have, want)
 		}
 		wantStale, wantNext := mustStale(t, p, full, now)
@@ -261,17 +250,31 @@ func TestEveryReaderOfAStateDecodedWithNoRawEventsAnswersAsAfterAFullRead(t *tes
 			t.Fatalf("saved after %d events: stale = %+v, want %+v", n, haveStale, wantStale)
 		}
 		for _, id := range full.Order {
-			want := mustTaskView(t, p, full, full.Tasks[id], nil)
-			have := mustTaskView(t, p, got, got.Tasks[id], nil)
+			want := unwrap(p.TaskView(full, full.Tasks[id], nil))
+			have := unwrap(p.TaskView(got, got.Tasks[id], nil))
 			if !reflect.DeepEqual(want, have) {
 				t.Fatalf("saved after %d events: the view of %s = %+v, want %+v", n, id, have, want)
 			}
 		}
-		if want, have := mustAdoptedVersion(t, full), mustAdoptedVersion(t, got); want != have {
+		if want, have := unwrap(full.AdoptedVersion()), unwrap(got.AdoptedVersion()); want != have {
 			t.Fatalf("saved after %d events: adopted version = %q, want %q", n, have, want)
 		}
 		if got.src.loads != 1 {
 			t.Fatalf("saved after %d events: the log was decoded %d times, want once", n, got.src.loads)
 		}
+	}
+}
+
+func TestTheFirstAskOnADecodedStateCountsOneLoadOfTheLog(t *testing.T) {
+	t.Parallel()
+	p, events := savedFixture(t)
+	got := restored(t, p, savedAt(t, p, events, len(events)-2))
+	before := EventLoads()
+	mustEvents(t, got)
+	if EventLoads() <= before {
+		t.Error("the load of the log was not counted")
+	}
+	if got.src.loads != 1 {
+		t.Errorf("loads = %d, want 1", got.src.loads)
 	}
 }

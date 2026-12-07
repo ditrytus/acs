@@ -129,6 +129,8 @@ func formatSilent(d time.Duration) string {
 // A task whose idle session left background work or a scheduled prompt at
 // its last stop is not stale: see [Project.Background]. Work that is not
 // known, or that is from before a later turn, does not count.
+//
+// The error is the error of [State.Events].
 func (p *Project) Stale(s *State, now time.Time) (stale []StaleView, next time.Time, err error) {
 	for _, id := range s.Order {
 		v, due, ok, err := p.staleOf(s.Tasks[id], now)
@@ -147,6 +149,8 @@ func (p *Project) Stale(s *State, now time.Time) (stale []StaleView, next time.T
 // Background returns the tasks of s that would be stale at time now, but
 // whose idle session has background work or a scheduled prompt, in board
 // order.
+//
+// The error is the error of [State.Events].
 func (p *Project) Background(s *State, now time.Time) ([]StaleView, error) {
 	var out []StaleView
 	for _, id := range s.Order {

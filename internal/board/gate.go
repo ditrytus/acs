@@ -105,7 +105,8 @@ func (g *eventSource) load() error {
 // Events returns every raw event of the state, in log order. It is the one
 // way to read them. A state from a full read answers from memory. A state
 // decoded with no raw events reads the log once, checks that the log still
-// holds the part that the state covers, and keeps the events. The error wraps
+// holds the last line that the state covers and the count of events before
+// it, and keeps the events. The error wraps
 // [eventlog.ErrCoverLost] when the log was cut; it is never an empty list for
 // events that the log held. The caller must not change the result.
 func (s *State) Events() ([]eventlog.Event, error) {

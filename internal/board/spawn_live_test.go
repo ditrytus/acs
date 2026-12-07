@@ -276,7 +276,7 @@ func TestLiveSessionRefsFiltersByBackendAndLiveness(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := mustLiveSessionRefs(t, s, "cmux", p.Log.Now())
+	got := unwrap(liveSessionRefs(s, "cmux", p.Log.Now()))
 	if len(got) != 1 || got[0] != "workspace:1" {
 		t.Errorf("liveSessionRefs = %v, want exactly [workspace:1]", got)
 	}

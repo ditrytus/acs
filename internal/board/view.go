@@ -267,6 +267,8 @@ type HistoryEntry struct {
 // TaskView returns the complete, structured view of task t within state s.
 // a is the caller's actor, for [Project.Options]; a nil a leaves Transitions
 // empty, the same as `acs show` does in text when it cannot detect an actor.
+//
+// The error is the error of [Task.Events].
 func (p *Project) TaskView(s *State, t *Task, a *Actor) (TaskView, error) {
 	v, err := p.TaskViewWithoutHistory(s, t, a)
 	if err != nil {
@@ -280,8 +282,9 @@ func (p *Project) TaskView(s *State, t *Task, a *Actor) (TaskView, error) {
 	return v, nil
 }
 
-// TaskViewWithoutHistory is [Project.TaskView] without History. It describes
-// no event of t. A caller that does not show the history uses it.
+// TaskViewWithoutHistory is [Project.TaskView] without History. It leaves
+// out the history of t. The error is the error of [Task.Events]. A caller that
+// does not show the history uses it.
 func (p *Project) TaskViewWithoutHistory(s *State, t *Task, a *Actor) (TaskView, error) {
 	st := p.Status(t)
 	sessions, err := p.SessionViews(t)
@@ -342,6 +345,8 @@ func (p *Project) TaskViewWithoutHistory(s *State, t *Task, a *Actor) (TaskView,
 // each one's own CanFocus filled the same way [Project.TaskView] fills a
 // task's. An agent type the log never recorded a project session for is
 // left out entirely, not given an empty entry.
+//
+// The error is the error of [State.Events].
 func (p *Project) ProjectSessions(s *State) ([]SessionView, error) {
 	views, err := p.shownProjectSessions(s)
 	if err != nil {
