@@ -1408,6 +1408,11 @@ refusal and, in a session's own run, records `session.command-refused` (see
 [Refused commands](agents.md#refused-commands)). `acs hook` prints no
 stale-prompt notice and no version notice.
 
+`acs hook` is the one command that starts from the
+[saved state](durability.md#the-saved-state): it reads the file and only the
+events after it, so it no longer takes longer as the log grows. When the file
+does not fit the log, it reads the whole log, as every other command does.
+
 Meant to run from a hook dispatcher's drop-in, never by hand: it always
 exits 0, so that a hook never stops or slows the session that calls it,
 and prints nothing in almost every case. The three exceptions: a watching

@@ -97,7 +97,7 @@ func New(t, subject string, data any) (Event, error) {
 type Log struct {
 	path string
 
-	// eventsRead counts the events that [Log.ReadAll] and [Log.ReadSince]
+	// eventsRead counts the events that a read or a transaction of this Log
 	// decoded.
 	eventsRead atomic.Int64
 
@@ -132,14 +132,28 @@ func (l *Log) ReadAll() ([]Event, error) {
 	}
 	defer func() { _ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN) }()
 	events, err := decode(f)
-	l.eventsRead.Add(int64(len(events)))
+	l.countRead(len(events))
 	return events, err
 }
 
-// EventsRead returns the number of events that [Log.ReadAll] and
-// [Log.ReadSince] decoded in this Log. Tests use it to count how many events
+// EventsRead returns the number of events that the reads and the transactions
+// of this Log decoded. Tests use it to count how many events
 // a read looks at.
 func (l *Log) EventsRead() int64 { return l.eventsRead.Load() }
+
+// eventsDecoded counts the events that every Log of this process decoded.
+var eventsDecoded atomic.Int64
+
+// EventsDecoded returns the number of events that all the logs of this process
+// decoded, so that a test or a trace sees the reads of a command that opens
+// the log more than once.
+func EventsDecoded() int64 { return eventsDecoded.Load() }
+
+// countRead adds n to the events that l, and the process, decoded.
+func (l *Log) countRead(n int) {
+	l.eventsRead.Add(int64(n))
+	eventsDecoded.Add(int64(n))
+}
 
 // A Cursor marks the end of the events that a reader has read: the byte
 // where the next event starts, the physical line and the number of events
@@ -214,7 +228,7 @@ func (l *Log) ReadSince(c Cursor) (events []Event, next Cursor, ok bool, err err
 	if err != nil {
 		return nil, Cursor{}, false, err
 	}
-	l.eventsRead.Add(int64(len(events)))
+	l.countRead(len(events))
 	next = stamp
 	if len(events) > 0 {
 		next.offset, next.lines, next.count, next.last = c.offset+end, lines, c.count+len(events), last
@@ -266,7 +280,7 @@ func (l *Log) ReadFrom(c Cover) (events []Event, next Cover, ok bool, err error)
 	if err != nil {
 		return nil, Cover{}, false, err
 	}
-	l.eventsRead.Add(int64(len(events)))
+	l.countRead(len(events))
 	next = c
 	if len(events) > 0 {
 		next = Cover{Offset: c.Offset + end, Count: c.Count + len(events), Lines: lines, LastLen: len(last), LastSum: sha256.Sum256(last)}
@@ -306,7 +320,7 @@ func (l *Log) ReadCovered(c Cover) ([]Event, error) {
 	if err != nil {
 		return nil, err
 	}
-	l.eventsRead.Add(int64(len(events)))
+	l.countRead(len(events))
 	if len(events) != c.Count {
 		return nil, fmt.Errorf("%w: %s holds %d events before byte %d, the state counts %d", ErrCoverLost, l.path, len(events), c.Offset, c.Count)
 	}
@@ -500,7 +514,7 @@ func (l *Log) Create() error {
 // Transact waits as long as it takes to get the exclusive lock. A caller
 // that must not wait forever, such as a hook, uses [Log.TransactObserved].
 func (l *Log) Transact(fn func(events []Event) ([]Event, error)) ([]Event, error) {
-	return l.transact(0, fn, Observer{})
+	return l.transact(0, Cover{}, func(events []Event, _ bool) ([]Event, error) { return fn(events) }, Observer{})
 }
 
 // ErrLockTimeout means that a writer could not get the log's exclusive lock
@@ -531,7 +545,21 @@ type Observer struct {
 // hangs the session that runs it. A timeout of zero or less waits with no
 // limit.
 func (l *Log) TransactObserved(timeout time.Duration, fn func(events []Event) ([]Event, error), o Observer) ([]Event, error) {
-	return l.transact(timeout, fn, o)
+	return l.transact(timeout, Cover{}, func(events []Event, _ bool) ([]Event, error) { return fn(events) }, o)
+}
+
+// TransactFrom behaves like [Log.TransactObserved], but it decodes only the
+// events after c when the log holds c. Then fn gets those events and true. The
+// new events get the sequence numbers that follow the whole log, and o gets
+// the cover of the whole log.
+//
+// When the log does not hold c, or the bytes after c are not whole lines of
+// events that continue the count of c, TransactFrom reads the whole log, and fn
+// gets all the events and false. The zero cover is never held. The checks run
+// under the exclusive lock, so no writer changes the log between them and the
+// append.
+func (l *Log) TransactFrom(timeout time.Duration, c Cover, fn func(events []Event, fromCover bool) ([]Event, error), o Observer) ([]Event, error) {
+	return l.transact(timeout, c, fn, o)
 }
 
 // A Version identifies the content of a log file. Two equal versions of one
@@ -558,8 +586,9 @@ func versionOf(info fs.FileInfo) Version {
 }
 
 // transact implements each exported transaction. A timeout of zero or less
-// waits with no limit.
-func (l *Log) transact(timeout time.Duration, fn func(events []Event) ([]Event, error), o Observer) ([]Event, error) {
+// waits with no limit. It reads only the events after from when the log holds
+// from, and the whole log otherwise.
+func (l *Log) transact(timeout time.Duration, from Cover, fn func(events []Event, fromCover bool) ([]Event, error), o Observer) ([]Event, error) {
 	f, err := os.OpenFile(l.path, os.O_RDWR|os.O_APPEND, 0)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, fmt.Errorf("%s: %w", l.path, ErrNoLog)
@@ -573,21 +602,17 @@ func (l *Log) transact(timeout time.Duration, fn func(events []Event) ([]Event, 
 	}
 	defer func() { _ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN) }()
 
-	if _, err := f.Seek(0, io.SeekStart); err != nil {
-		return nil, err
-	}
-	decodes.Add(1)
-	events, end, lines, last, err := decodeFrom(f, 0, 0)
+	events, now, fromCover, err := l.readUnderLock(f, from)
 	if err != nil {
 		return nil, err
 	}
-	added, err := fn(events)
+	added, err := fn(events, fromCover)
 	if err != nil {
 		return nil, err
 	}
 	if len(added) == 0 {
 		done(f, o)
-		covered(f, o, Cover{Offset: end, Count: len(events), Lines: lines, LastLen: len(last), LastSum: sha256.Sum256(last)})
+		covered(f, o, now)
 		return nil, nil
 	}
 
@@ -595,13 +620,13 @@ func (l *Log) transact(timeout time.Duration, fn func(events []Event) ([]Event, 
 	var lastLine []byte
 	// Round(0) drops the monotonic clock reading, so that the time of an
 	// event here equals the time that a later read decodes.
-	now := l.Now().UTC().Round(0)
+	stamp := l.Now().UTC().Round(0)
 	for i := range added {
 		e := &added[i]
 		e.SpecVersion = SpecVersion
 		e.ID = newID()
-		e.Time = now
-		e.Sequence = FormatSeq(len(events) + i + 1)
+		e.Time = stamp
+		e.Sequence = FormatSeq(now.Count + i + 1)
 		line, err := json.Marshal(e)
 		if err != nil {
 			return nil, err
@@ -633,10 +658,43 @@ func (l *Log) transact(timeout time.Duration, fn func(events []Event) ([]Event, 
 		return nil, err
 	}
 	done(f, o)
-	if info.Size() == end {
-		covered(f, o, Cover{Offset: end + int64(buf.Len()), Count: len(events) + len(added), Lines: lines + len(added), LastLen: len(lastLine), LastSum: sha256.Sum256(lastLine)})
+	if info.Size() == now.Offset {
+		covered(f, o, Cover{Offset: now.Offset + int64(buf.Len()), Count: now.Count + len(added), Lines: now.Lines + len(added), LastLen: len(lastLine), LastSum: sha256.Sum256(lastLine)})
 	}
 	return added, nil
+}
+
+// readUnderLock reads the events that a transaction of f shows to its caller,
+// and returns them with the cover of the log up to the end of the last of them.
+// With a cover that f holds, those are the events after the cover and fromCover
+// is true; if reading them fails, or they do not continue the count of the
+// cover, it reads the whole log. The caller holds the exclusive lock.
+func (l *Log) readUnderLock(f *os.File, from Cover) (events []Event, now Cover, fromCover bool, err error) {
+	if from.Offset > 0 {
+		if held, herr := coverHeld(f, from); herr == nil && held {
+			if _, serr := f.Seek(from.Offset, io.SeekStart); serr == nil {
+				tail, end, lines, last, derr := decodeFrom(f, from.Count, from.Lines)
+				if derr == nil {
+					l.countRead(len(tail))
+					now = from
+					if len(tail) > 0 {
+						now = Cover{Offset: from.Offset + end, Count: from.Count + len(tail), Lines: lines, LastLen: len(last), LastSum: sha256.Sum256(last)}
+					}
+					return tail, now, true, nil
+				}
+			}
+		}
+	}
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
+		return nil, Cover{}, false, err
+	}
+	decodes.Add(1)
+	events, end, lines, last, err := decodeFrom(f, 0, 0)
+	if err != nil {
+		return nil, Cover{}, false, err
+	}
+	l.countRead(len(events))
+	return events, Cover{Offset: end, Count: len(events), Lines: lines, LastLen: len(last), LastSum: sha256.Sum256(last)}, false, nil
 }
 
 // covered gives o the cover that a transaction left, when the file ends where

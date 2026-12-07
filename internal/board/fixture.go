@@ -128,3 +128,23 @@ func (p *Project) TraceReaderAsks(before int64) { p.traceLine(readerAsksEnv, Eve
 // A scenario uses it to see from outside whether a checkpoint read the whole
 // log.
 const checkpointValidatedEnv = "ACS_FIXTURE_CHECKPOINT_VALIDATED"
+
+// hookTraceEnv is the environment variable that names a file to which a
+// development build on a fixture project appends one line at the end of each
+// [Hook] that reached the log: the events that the process decoded, the reads
+// of a whole log and the asks for the raw events of a state. A scenario uses it
+// to see from outside what a hook read.
+const hookTraceEnv = "ACS_FIXTURE_HOOK_TRACE"
+
+func (p *Project) traceHook(getenv func(string) string) {
+	path := getenv(hookTraceEnv)
+	if path == "" || version.Build == version.Release || !p.Config.Fixture {
+		return
+	}
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o644)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	_, _ = fmt.Fprintf(f, "read=%d decodes=%d asks=%d\n", eventlog.EventsDecoded(), eventlog.Decodes(), EventAsks())
+}

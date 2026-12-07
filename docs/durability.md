@@ -43,8 +43,9 @@ skip it, because a skipped event is a board that is silently wrong.
 
 `acs` can keep a cache of the folded log, which is the state that the events
 make, beside it in the file `BOARD.state`. The log stays the only source of
-truth. No command answers from the saved state, so a wrong file changes no
-answer. "Of another version" means a file that another version of the `acs`
+truth. Only `acs hook` answers from the saved state; every other command reads
+the whole log, so a wrong file changes the answer of a hook alone, and
+`acs check` finds it. "Of another version" means a file that another version of the `acs`
 binary wrote.
 
 - A command that appends to the log writes the file after it releases the
@@ -82,6 +83,14 @@ binary wrote.
 
   A project with no `acs wait` and no dashboard running has only `acs check`
   to compare.
+- `acs hook` reads the saved state and only the events after it, under the
+  lock of the log, when all of this holds: the checksum of the file is right,
+  the file is of this version of `acs`, no switch-off file of this version
+  exists, the log still has the last line that the file covers, and the events
+  after that line continue the count of the file. When one fails, `acs hook`
+  reads the whole log, and it writes the file again as a command does. The
+  event that a hook writes is the same with the file present, absent and
+  behind.
 - While `BOARD.state.bad` exists and the running version of `acs` made it,
   "Needs you" has a line, in `BOARD.md` and on the dashboard: "The saved state
   is switched off: it differed from the log, so every command reads the whole

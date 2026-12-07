@@ -121,6 +121,27 @@ func (p *Project) saveState(s *State, c eventlog.Cover) {
 	_ = p.writeSavedState(s, c)
 }
 
+// savedForTransaction returns the saved state that a transaction of p may
+// start from, and its header: the zero header and nil when p does not read the
+// saved state ([Project.fromSaved]), when this build neither reads nor writes
+// one, or when the file fails the first three conditions of the design: it is
+// whole, it is of this version, and no switch-off file of this version exists.
+// The log's own conditions are checked under its lock, by the transaction.
+func (p *Project) savedForTransaction() (*State, SavedHeader) {
+	if !p.fromSaved || !p.writesSavedState() || p.switchedOff(false) {
+		return nil, SavedHeader{}
+	}
+	data, err := os.ReadFile(p.savedStatePath(SavedStateFile))
+	if err != nil {
+		return nil, SavedHeader{}
+	}
+	s, h, err := DecodeState(data, version.Version)
+	if err != nil {
+		return nil, SavedHeader{}
+	}
+	return s, h
+}
+
 // writeSavedState writes the file to a temporary file in the project root
 // and renames it to [SavedStateFile]. Two writers at once each fill a file of
 // their own, and the last rename wins.

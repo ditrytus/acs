@@ -178,16 +178,42 @@ func (p *Project) transact(fn func(s *State) ([]eventlog.Event, error)) ([]event
 //
 // After [Project.KeepState], the state with the appended events is the state
 // that the project keeps.
+//
+// A project that [Hook] loaded starts from the saved state when it fits the
+// log, and the log gives only the events after it, under the same lock; on any
+// failure of the proof the transaction reads the whole log, as every other
+// command does.
 func (p *Project) transactTimeout(timeout time.Duration, fn func(s *State) ([]eventlog.Event, error)) ([]eventlog.Event, error) {
 	if err := p.checkLiveBoard(); err != nil {
 		return nil, err
 	}
+	saved, header := p.savedForTransaction()
+	added, err := p.transactFrom(timeout, saved, header.Cover, fn)
+	if errors.Is(err, errSavedUnfit) {
+		return p.transactFrom(timeout, nil, eventlog.Cover{}, fn)
+	}
+	return added, err
+}
+
+// errSavedUnfit is the error of a transaction that could not make a state
+// from the saved state and the events after it. The caller reads the whole
+// log in its place.
+var errSavedUnfit = errors.New("the saved state does not make the state of the log")
+
+// transactFrom is one try of [Project.transactTimeout]. With a saved state
+// and the cover of it, the log gives only the events after the cover, when it
+// holds the cover; no other command than a hook gives a saved state.
+func (p *Project) transactFrom(timeout time.Duration, saved *State, from eventlog.Cover, fn func(s *State) ([]eventlog.Event, error)) ([]eventlog.Event, error) {
 	var s *State
 	var cover eventlog.Cover
 	var covered bool
-	added, err := p.Log.TransactObserved(timeout, func(events []eventlog.Event) ([]eventlog.Event, error) {
+	added, err := p.Log.TransactFrom(timeout, from, func(events []eventlog.Event, fromCover bool) ([]eventlog.Event, error) {
 		var err error
-		if s, err = p.fold(events); err != nil {
+		if fromCover && saved != nil {
+			if s, err = p.RestoreState(saved, events); err != nil {
+				return nil, fmt.Errorf("%w: %v", errSavedUnfit, err)
+			}
+		} else if s, err = p.fold(events); err != nil {
 			return nil, err
 		}
 		added, err := fn(s)
