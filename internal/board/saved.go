@@ -111,13 +111,20 @@ func DecodeState(data []byte, version string) (*State, SavedHeader, error) {
 // full read does, and then applies the tail. The result holds only the raw
 // events of tail; [State.Events] reads the rest from the log when code asks.
 func (p *Project) RestoreState(s *State, tail []eventlog.Event) (*State, error) {
-	if s.src != nil {
-		s.src.log = p.Log
-	}
-	if err := p.settleTasks(s, s.Order); err != nil {
+	if err := p.settleSaved(s); err != nil {
 		return nil, err
 	}
 	return p.advance(s, tail)
+}
+
+// settleSaved gives s, the result of [DecodeState], the log it reads raw events
+// from and the profile step of each task. [Project.RestoreState] does this
+// first; a transaction does it before it takes the lock of the log.
+func (p *Project) settleSaved(s *State) error {
+	if s.src != nil {
+		s.src.log = p.Log
+	}
+	return p.settleTasks(s, s.Order)
 }
 
 // savedState mirrors [State] with exported fields, for gob.

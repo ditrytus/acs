@@ -86,9 +86,11 @@ version of the `acs` binary wrote.
 - `acs hook` reads the saved state and only the events after it, under the
   lock of the log, when all of this holds: the checksum of the file is right,
   the file is of this version of `acs`, no switch-off file of this version
-  exists, the log still has the last line that the file covers, and the events
-  after that line continue the count of the file. When one fails, `acs hook`
-  reads the whole log, and it writes the file again as a command does. The
+  exists, the log still has the last line that the file covers and that line
+  has the sequence number of the file's event count, and the events after it
+  continue that count. When one fails, `acs hook` reads the whole log, and it
+  writes the file again, also when the old file is less than 256 events behind.
+  The profile step of the file's tasks runs before the lock. The
   event that a hook writes is the same with the file present, absent and
   behind.
 - While `BOARD.state.bad` exists and the running version of `acs` made it,

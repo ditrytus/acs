@@ -137,8 +137,7 @@ func (l *Log) ReadAll() ([]Event, error) {
 }
 
 // EventsRead returns the number of events that the reads and the transactions
-// of this Log decoded. Tests use it to count how many events
-// a read looks at.
+// of this Log decoded. Tests use it to count how many events a read looks at.
 func (l *Log) EventsRead() int64 { return l.eventsRead.Load() }
 
 // eventsDecoded counts the events that every Log of this process decoded.
@@ -423,7 +422,7 @@ func splitLines(data []byte, whole bool) [][]byte {
 }
 
 // HoldsCover reports whether the log still holds c: the line that ends at
-// c.Offset has the length and the hash of c. It decodes no event. A zero cover
+// c.Offset has the length and the hash of c, and the sequence number of c.Count. It decodes no event. A zero cover
 // is always held.
 func (l *Log) HoldsCover(c Cover) (bool, error) {
 	if c.Count == 0 && c.Offset == 0 {
@@ -442,7 +441,7 @@ func (l *Log) HoldsCover(c Cover) (bool, error) {
 }
 
 // coverHeld reports whether the line of f that ends at c.Offset has the
-// length and the hash of c.
+// length and the hash of c, and is the event whose sequence number is c.Count.
 func coverHeld(f *os.File, c Cover) (bool, error) {
 	if c.LastLen <= 0 || int64(c.LastLen) > c.Offset {
 		return false, nil
@@ -455,6 +454,9 @@ func coverHeld(f *os.File, c Cover) (bool, error) {
 		return false, err
 	}
 	if line[len(line)-1] != '\n' || sha256.Sum256(line) != c.LastSum {
+		return false, nil
+	}
+	if last, err := parseLine(line); err != nil || last.Sequence != FormatSeq(c.Count) {
 		return false, nil
 	}
 	if start := c.Offset - int64(c.LastLen); start > 0 {
@@ -548,6 +550,11 @@ func (l *Log) TransactObserved(timeout time.Duration, fn func(events []Event) ([
 	return l.transact(timeout, Cover{}, func(events []Event, _ bool) ([]Event, error) { return fn(events) }, o)
 }
 
+// ErrReadWhole is the error that fn of [Log.TransactFrom] returns when the
+// events after the cover do not give it a state. TransactFrom then reads the
+// whole log under the same lock, and calls fn again with all the events.
+var ErrReadWhole = errors.New("read the whole log")
+
 // TransactFrom behaves like [Log.TransactObserved], but it decodes only the
 // events after c when the log holds c. Then fn gets those events and true. The
 // new events get the sequence numbers that follow the whole log, and o gets
@@ -557,7 +564,9 @@ func (l *Log) TransactObserved(timeout time.Duration, fn func(events []Event) ([
 // events that continue the count of c, TransactFrom reads the whole log, and fn
 // gets all the events and false. The zero cover is never held. The checks run
 // under the exclusive lock, so no writer changes the log between them and the
-// append.
+// append. When fn returns [ErrReadWhole] for the events after c, the whole log
+// is read in the same transaction and fn is called again. fn holds the lock: it
+// must not read the log through another descriptor.
 func (l *Log) TransactFrom(timeout time.Duration, c Cover, fn func(events []Event, fromCover bool) ([]Event, error), o Observer) ([]Event, error) {
 	return l.transact(timeout, c, fn, o)
 }
@@ -607,6 +616,12 @@ func (l *Log) transact(timeout time.Duration, from Cover, fn func(events []Event
 		return nil, err
 	}
 	added, err := fn(events, fromCover)
+	if errors.Is(err, ErrReadWhole) && fromCover {
+		if events, now, err = l.readWhole(f); err != nil {
+			return nil, err
+		}
+		added, err = fn(events, false)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -685,16 +700,23 @@ func (l *Log) readUnderLock(f *os.File, from Cover) (events []Event, now Cover, 
 			}
 		}
 	}
+	events, now, err = l.readWhole(f)
+	return events, now, false, err
+}
+
+// readWhole decodes the whole log in f, and returns the events with the cover
+// of the log up to the end of the last of them.
+func (l *Log) readWhole(f *os.File) ([]Event, Cover, error) {
 	if _, err := f.Seek(0, io.SeekStart); err != nil {
-		return nil, Cover{}, false, err
+		return nil, Cover{}, err
 	}
 	decodes.Add(1)
 	events, end, lines, last, err := decodeFrom(f, 0, 0)
 	if err != nil {
-		return nil, Cover{}, false, err
+		return nil, Cover{}, err
 	}
 	l.countRead(len(events))
-	return events, Cover{Offset: end, Count: len(events), Lines: lines, LastLen: len(last), LastSum: sha256.Sum256(last)}, false, nil
+	return events, Cover{Offset: end, Count: len(events), Lines: lines, LastLen: len(last), LastSum: sha256.Sum256(last)}, nil
 }
 
 // covered gives o the cover that a transaction left, when the file ends where

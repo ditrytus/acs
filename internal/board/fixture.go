@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"time"
 
 	"github.com/ditrytus/acs/internal/eventlog"
@@ -76,13 +77,13 @@ func fixtureClock(cfg Config) func() time.Time {
 const waitTraceEnv = "ACS_FIXTURE_WAIT_TRACE"
 
 func (p *Project) traceWaitTurn() {
-	p.traceLine(waitTraceEnv, eventlog.Decodes())
+	p.traceLine(waitTraceEnv, strconv.FormatInt(eventlog.Decodes(), 10))
 }
 
-// traceLine appends n as one line to the file that the variable env names. It
+// traceLine appends line as one line to the file that the variable env names. It
 // does nothing in a release build, on a project that is not a fixture, or with
 // the variable unset.
-func (p *Project) traceLine(env string, n int64) {
+func (p *Project) traceLine(env, line string) {
 	path := os.Getenv(env)
 	if path == "" || version.Build == version.Release || !p.Config.Fixture {
 		return
@@ -95,7 +96,7 @@ func (p *Project) traceLine(env string, n int64) {
 		return
 	}
 	defer f.Close()
-	_, _ = fmt.Fprintln(f, n)
+	_, _ = fmt.Fprintln(f, line)
 }
 
 // eventAsksEnv is the environment variable that names a file to which a
@@ -108,7 +109,7 @@ const eventAsksEnv = "ACS_FIXTURE_EVENT_ASKS"
 // TraceEventAsks appends the count of [EventAsks] to the file that
 // [eventAsksEnv] names. It does nothing in a release build, on a project that
 // is not a fixture, or with the variable unset.
-func (p *Project) TraceEventAsks() { p.traceLine(eventAsksEnv, EventAsks()) }
+func (p *Project) TraceEventAsks() { p.traceLine(eventAsksEnv, strconv.FormatInt(EventAsks(), 10)) }
 
 // readerAsksEnv is the environment variable that names a file to which a
 // development build on a fixture project appends one line for each render of
@@ -136,15 +137,6 @@ const checkpointValidatedEnv = "ACS_FIXTURE_CHECKPOINT_VALIDATED"
 // to see from outside what a hook read.
 const hookTraceEnv = "ACS_FIXTURE_HOOK_TRACE"
 
-func (p *Project) traceHook(getenv func(string) string) {
-	path := getenv(hookTraceEnv)
-	if path == "" || version.Build == version.Release || !p.Config.Fixture {
-		return
-	}
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o644)
-	if err != nil {
-		return
-	}
-	defer f.Close()
-	_, _ = fmt.Fprintf(f, "read=%d decodes=%d asks=%d\n", eventlog.EventsDecoded(), eventlog.Decodes(), EventAsks())
+func (p *Project) traceHook() {
+	p.traceLine(hookTraceEnv, fmt.Sprintf("read=%d decodes=%d asks=%d", eventlog.EventsDecoded(), eventlog.Decodes(), EventAsks()))
 }

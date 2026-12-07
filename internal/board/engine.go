@@ -159,17 +159,25 @@ func (p *Project) transact(fn func(s *State) ([]eventlog.Event, error)) ([]event
 	return p.transactTimeout(0, fn)
 }
 
-// transactTimeout wraps [eventlog.Log.TransactObserved]: it folds the log
-// itself with [Project.fold] and calls fn with the resulting state, so fn
-// does not fold the same events again. Once fn returns the events to append,
-// it applies each of them, in order, to that same state — the same check
-// [Fold] would make once BOARD.log held the line, run before the line exists
-// — and refuses to write anything that does not agree with it. This is the
-// one place that guarantee lives: every write in this package goes through
-// transactTimeout or [Project.transact], so no acs command can put a line
-// into the log that the same binary's fold would refuse. It is also the one
-// place [Project.checkLiveBoard] runs, ahead of the fold, so a development
-// build refuses the write before it even reads the log.
+// transactTimeout wraps [eventlog.Log.TransactFrom]: it makes the state of the
+// log, with [Project.fold] or, in a hook, from the saved state and the events
+// after it ([Project.advance]), and calls fn with that state, so fn does not
+// fold the same events again. Once fn returns the events to append, it applies
+// each of them, in order, to that same state — the same check [Fold] would make
+// once BOARD.log held the line, run before the line exists — and refuses to
+// write anything that does not agree with it. This is the one place that
+// guarantee lives: every write in this package goes through transactTimeout or
+// [Project.transact], so no acs command can put a line into the log that the
+// same binary's fold would refuse. For a hook the guarantee holds as far as the
+// saved state is the fold of the log, which `acs check` and the compare of the
+// wait and the dashboard test. It is also the one place [Project.checkLiveBoard]
+// runs, ahead of the fold, so a development build refuses the write before it
+// even reads the log.
+//
+// A hook, a project that [Hook] loaded, starts from the saved state when the
+// file and the log agree. The log gives only the events after the file, under
+// the same lock. When they do not agree, the transaction reads the whole log,
+// as every other command does, and writes a new saved state.
 //
 // A positive timeout gives up with [eventlog.ErrLockTimeout] instead of
 // waiting forever for the log's exclusive lock: [Project.RecordHook] and
@@ -178,43 +186,29 @@ func (p *Project) transact(fn func(s *State) ([]eventlog.Event, error)) ([]event
 //
 // After [Project.KeepState], the state with the appended events is the state
 // that the project keeps.
-//
-// A project that [Hook] loaded starts from the saved state when it fits the
-// log, and the log gives only the events after it, under the same lock; on any
-// failure of the proof the transaction reads the whole log, as every other
-// command does.
 func (p *Project) transactTimeout(timeout time.Duration, fn func(s *State) ([]eventlog.Event, error)) ([]eventlog.Event, error) {
 	if err := p.checkLiveBoard(); err != nil {
 		return nil, err
 	}
-	saved, header := p.savedForTransaction()
-	added, err := p.transactFrom(timeout, saved, header.Cover, fn)
-	if errors.Is(err, errSavedUnfit) {
-		return p.transactFrom(timeout, nil, eventlog.Cover{}, fn)
-	}
-	return added, err
-}
-
-// errSavedUnfit is the error of a transaction that could not make a state
-// from the saved state and the events after it. The caller reads the whole
-// log in its place.
-var errSavedUnfit = errors.New("the saved state does not make the state of the log")
-
-// transactFrom is one try of [Project.transactTimeout]. With a saved state
-// and the cover of it, the log gives only the events after the cover, when it
-// holds the cover. Only a project that [Hook] loaded gives a saved state.
-func (p *Project) transactFrom(timeout time.Duration, saved *State, from eventlog.Cover, fn func(s *State) ([]eventlog.Event, error)) ([]eventlog.Event, error) {
+	saved := p.savedForTransaction()
 	var s *State
 	var cover eventlog.Cover
-	var covered bool
-	added, err := p.Log.TransactFrom(timeout, from, func(events []eventlog.Event, fromCover bool) ([]eventlog.Event, error) {
+	var covered, usedSaved bool
+	added, err := p.Log.TransactFrom(timeout, saved.cover, func(events []eventlog.Event, fromCover bool) ([]eventlog.Event, error) {
 		var err error
-		if fromCover && saved != nil {
-			if s, err = p.RestoreState(saved, events); err != nil {
-				return nil, fmt.Errorf("%w: %v", errSavedUnfit, err)
+		usedSaved = false
+		switch {
+		case fromCover && saved.state == nil:
+			return nil, eventlog.ErrReadWhole
+		case fromCover:
+			if s, err = p.advance(saved.state, events); err != nil {
+				return nil, fmt.Errorf("%w: %v", eventlog.ErrReadWhole, err)
 			}
-		} else if s, err = p.fold(events); err != nil {
-			return nil, err
+			usedSaved = true
+		default:
+			if s, err = p.fold(events); err != nil {
+				return nil, err
+			}
 		}
 		added, err := fn(s)
 		if err != nil || len(added) == 0 {
@@ -232,7 +226,7 @@ func (p *Project) transactFrom(timeout time.Duration, saved *State, from eventlo
 		Covered: func(c eventlog.Cover) { cover, covered = c, true },
 	})
 	if err == nil && covered {
-		p.saveState(s, cover)
+		p.saveState(s, cover, saved.unusable || (saved.state != nil && !usedSaved))
 	}
 	return added, err
 }

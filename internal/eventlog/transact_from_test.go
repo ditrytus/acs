@@ -2,12 +2,9 @@ package eventlog
 
 import (
 	"os"
+	"strings"
 	"testing"
 )
-
-func noteOnce(t *testing.T) func([]Event) ([]Event, error) {
-	return func([]Event) ([]Event, error) { return []Event{mustNew(t, "task.noted", "T-1")}, nil }
-}
 
 func TestTransactFromAHeldCoverGivesTheTailAndAppendsAfterIt(t *testing.T) {
 	t.Parallel()
@@ -27,7 +24,7 @@ func TestTransactFromAHeldCoverGivesTheTailAndAppendsAfterIt(t *testing.T) {
 	var left Cover
 	added, err := l.TransactFrom(0, coverAfter(data, 4), func(events []Event, fromCover bool) ([]Event, error) {
 		got, from = events, fromCover
-		return noteOnce(t)(nil)
+		return []Event{mustNew(t, "task.noted", "T-1")}, nil
 	}, Observer{Covered: func(c Cover) { left = c }})
 	if err != nil {
 		t.Fatal(err)
@@ -96,5 +93,64 @@ func TestTransactFromACoverAtTheEndOfTheLogGivesNoEvents(t *testing.T) {
 	}
 	if !from || len(got) != 0 {
 		t.Errorf("fromCover=%v with %d events, want true with none", from, len(got))
+	}
+}
+
+func TestTransactFromACountThatIsNotTheCoveredLinesSequenceReadsTheWholeLog(t *testing.T) {
+	t.Parallel()
+	l := logOf(t, 4)
+	data, err := os.ReadFile(l.Path())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, count := range map[string]int{"one too small": 3, "one too large": 5} {
+		cover := coverAfter(data, 4)
+		cover.Count = count
+		var got []Event
+		from := true
+		added, err := l.TransactFrom(0, cover, func(events []Event, fromCover bool) ([]Event, error) {
+			got, from = events, fromCover
+			return []Event{mustNew(t, "task.noted", "T-1")}, nil
+		}, Observer{})
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if from || len(got) != 4 || added[0].Sequence != FormatSeq(5) {
+			t.Errorf("%s: fromCover=%v with %d events, new event %s; want false, 4 and %s", name, from, len(got), added[0].Sequence, FormatSeq(5))
+		}
+		data, err = os.ReadFile(l.Path())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(l.Path(), []byte(strings.Join(strings.SplitAfter(string(data), "\n")[:4], "")), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestTransactFromReadsTheWholeLogInTheSameTransactionWhenFnAsksForIt(t *testing.T) {
+	t.Parallel()
+	l := logOf(t, 5)
+	data, err := os.ReadFile(l.Path())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var calls []bool
+	var sizes []int
+	added, err := l.TransactFrom(0, coverAfter(data, 3), func(events []Event, fromCover bool) ([]Event, error) {
+		calls, sizes = append(calls, fromCover), append(sizes, len(events))
+		if fromCover {
+			return nil, ErrReadWhole
+		}
+		return []Event{mustNew(t, "task.noted", "T-1")}, nil
+	}, Observer{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(calls) != 2 || !calls[0] || calls[1] || sizes[0] != 2 || sizes[1] != 5 {
+		t.Errorf("fn got fromCover %v with %v events, want [true false] with [2 5]", calls, sizes)
+	}
+	if added[0].Sequence != FormatSeq(6) {
+		t.Errorf("the new event is %s, want %s", added[0].Sequence, FormatSeq(6))
 	}
 }

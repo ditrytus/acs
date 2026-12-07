@@ -297,9 +297,9 @@ func TestTwoWritersAtOnceLeaveOneWholeFileThatADecodeAccepts(t *testing.T) {
 	}
 }
 
-// changeTitle rewrites the saved state of p with the title of the task id
-// changed in it.
-func changeTitle(t *testing.T, p *Project, id string) {
+// editSaved rewrites the saved state of p with the state and the header that
+// edit changed.
+func editSaved(t *testing.T, p *Project, edit func(s *State, h *SavedHeader)) {
 	t.Helper()
 	data, err := os.ReadFile(p.savedStatePath(SavedStateFile))
 	if err != nil {
@@ -309,7 +309,7 @@ func changeTitle(t *testing.T, p *Project, id string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.Tasks[id].Title = "changed"
+	edit(s, &h)
 	data, err = EncodeState(s, h)
 	if err != nil {
 		t.Fatal(err)
@@ -317,6 +317,13 @@ func changeTitle(t *testing.T, p *Project, id string) {
 	if err := os.WriteFile(p.savedStatePath(SavedStateFile), data, 0o644); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// changeTitle rewrites the saved state of p with the title of the task id
+// changed in it.
+func changeTitle(t *testing.T, p *Project, id string) {
+	t.Helper()
+	editSaved(t, p, func(s *State, _ *SavedHeader) { s.Tasks[id].Title = "changed" })
 }
 
 func TestTheCheckAcceptsASavedStateThatIsTheStateOfTheLog(t *testing.T) {

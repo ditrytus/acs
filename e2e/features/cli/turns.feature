@@ -162,8 +162,8 @@ Feature: a prompt submitted during a turn is queued, not a turn
 
   Scenario: a hook with a saved state that does not fit reads the whole log
     Given a board with a saved state
-    And the log is changed inside the part that the saved state covers
     And a session of "First"
+    And the log is changed inside the part that the saved state covers
     When the session starts a turn
     Then the history of "First" says that a turn started
     And the hook read the whole log
