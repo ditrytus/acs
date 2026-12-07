@@ -123,6 +123,10 @@ func (s *State) Events() ([]eventlog.Event, error) {
 	return slices.Concat(s.src.all, s.events), nil
 }
 
+// HoldsEvents reports whether the state has every raw event in memory, as a
+// state from a full read has: [State.Events] then never reads the log.
+func (s *State) HoldsEvents() bool { return s.src == nil }
+
 // EventCount returns how many raw events the state has. It never reads the
 // log: a state decoded with no raw events knows its count.
 func (s *State) EventCount() int {

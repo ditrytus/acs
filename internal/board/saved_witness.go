@@ -47,7 +47,8 @@ func (p *Project) SavedStateSwitchedOff() bool { return p.switchedOff(false) }
 // A difference does what `acs check` does: the file is put aside as
 // [SavedStateBadFile] and project.state-differed is recorded, and differed is
 // true. Check leaves a saved state that is ahead of s for the next compare, one
-// of another version, one that does not decode, and any file while a switch-off
+// of another version, one that does not decode, a state that holds no raw
+// events (it would need a read of the log), and any file while a switch-off
 // file exists. It reads only, as the check does, in a project that a
 // development build may not write to.
 func (w *SavedStateWitness) Check(p *Project, s *State, now time.Time) (differed bool, err error) {
@@ -63,10 +64,14 @@ func (w *SavedStateWitness) Check(p *Project, s *State, now time.Time) (differed
 		return false, nil
 	}
 	saved, h, err := DecodeState(data, version.Version)
-	if err != nil || h.Cover.Count > len(s.Events) {
+	if err != nil || !s.HoldsEvents() || h.Cover.Count > s.EventCount() {
 		return false, nil
 	}
-	restored, err := p.RestoreState(saved, s.Events[h.Cover.Count:])
+	events, err := s.Events()
+	if err != nil {
+		return false, err
+	}
+	restored, err := p.RestoreState(saved, events[h.Cover.Count:])
 	if err != nil {
 		return false, err
 	}
@@ -74,7 +79,7 @@ func (w *SavedStateWitness) Check(p *Project, s *State, now time.Time) (differed
 	if diff == nil {
 		return false, nil
 	}
-	if err := p.switchOffSavedState(len(s.Events), diff); err != nil && !errors.Is(err, os.ErrNotExist) {
+	if err := p.switchOffSavedState(len(events), diff); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return false, err
 	}
 	return true, nil

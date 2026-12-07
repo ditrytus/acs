@@ -79,7 +79,7 @@ type hub struct {
 	modTime  time.Time
 	subs     map[chan []byte]struct{}
 
-	// witness compares the saved state with state about once a minute. Only
+	// witness compares the saved state with the state about once a minute. Only
 	// [hub.tick] uses it. switchedOff is what the last tick saw of the
 	// switch-off file.
 	witness     board.SavedStateWitness
