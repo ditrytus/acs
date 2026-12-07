@@ -123,3 +123,30 @@ Then('none of them raises its own time limit', async ({ world }) => {
   expect(world.noted.get('hook steps')).not.toMatch(/\.(setTimeout|slow)\(/);
   expect(world.noted.get('hook feature')).not.toMatch(/^\s*@.*(slow|timeout)/m);
 });
+
+Given('the rules of the repository for agents', async ({ world }) => {
+  world.noted.set('rules', await readFile(join(repoRoot, 'AGENTS.md'), 'utf8'));
+});
+
+Then("they say that the race detector runs in CI and not on the developer's machine", async ({ world }) => {
+  const rules = world.noted.get('rules') ?? '';
+  expect(rules).toContain('The race detector runs in CI');
+  expect(rules).toContain('do not run `make test-race` or `go test -race ./...` on this machine');
+  expect(rules).not.toContain('you can also run `go test -race -count=1 ./...`');
+});
+
+Then('they allow a race run of one failing package or test', async ({ world }) => {
+  expect(world.noted.get('rules') ?? '').toContain('run the race detector on the one package or test that failed');
+});
+
+Given('the page on CI of the manual', async ({ world }) => {
+  world.noted.set('ci page', await readFile(join(repoRoot, 'docs', 'ci.md'), 'utf8'));
+});
+
+Then('it lists the jobs fast, e2e and race as required for a merge', async ({ world }) => {
+  const page = world.noted.get('ci page') ?? '';
+  for (const job of ['fast', 'e2e', 'race']) {
+    expect(page, job).toMatch(new RegExp(`^\\| \`${job}\` \\|.*\\| yes \\|$`, 'm'));
+  }
+  expect(page).toContain('A red `race` blocks a merge');
+});

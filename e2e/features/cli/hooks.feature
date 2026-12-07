@@ -11,6 +11,15 @@ Feature: what the pre-push hook runs
     Then the hook succeeds
     And the unit tests of the changelog fail and name that file
 
+  Scenario: the rules of the repository send the race detector to CI
+    Given the rules of the repository for agents
+    Then they say that the race detector runs in CI and not on the developer's machine
+    And they allow a race run of one failing package or test
+
+  Scenario: the page on CI names race as a required job
+    Given the page on CI of the manual
+    Then it lists the jobs fast, e2e and race as required for a merge
+
   Scenario: a unit test package that runs too long fails by its own limit
     Given the make targets of the unit tests
     Then they give each package a time limit of two minutes
