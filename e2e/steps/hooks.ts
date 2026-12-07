@@ -131,7 +131,7 @@ Given('the rules of the repository for agents', async ({ world }) => {
 Then("they say that the race detector runs in CI and not on the developer's machine", async ({ world }) => {
   const rules = world.noted.get('rules') ?? '';
   expect(rules).toContain('The race detector runs in CI');
-  expect(rules).toContain('do not run `make test-race` or `go test -race ./...` on this machine');
+  expect(rules).toContain('Do not run `make test-race` or `go test -race ./...` on this machine');
   expect(rules).not.toContain('you can also run `go test -race -count=1 ./...`');
 });
 
