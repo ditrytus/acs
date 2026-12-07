@@ -538,7 +538,7 @@ func Init(root string, cfg Config, getenv func(string) string) (*Project, error)
 			return nil, err
 		}
 	}
-	if err := ensureIgnored(root, LogFile, BoardFile); err != nil {
+	if err := ensureIgnored(root, append([]string{LogFile, BoardFile}, savedStateIgnored...)...); err != nil {
 		return nil, err
 	}
 	p, err := Load(root)
@@ -594,5 +594,22 @@ func ensureIgnored(root string, names ...string) error {
 		text += "\n"
 	}
 	text += strings.Join(add, "\n") + "\n"
-	return os.WriteFile(path, []byte(text), 0o644)
+	tmp, err := os.CreateTemp(root, ".gitignore.tmp-*")
+	if err != nil {
+		return err
+	}
+	_, err = tmp.WriteString(text)
+	if cerr := tmp.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = os.Chmod(tmp.Name(), 0o644)
+	}
+	if err == nil {
+		err = os.Rename(tmp.Name(), path)
+	}
+	if err != nil {
+		_ = os.Remove(tmp.Name())
+	}
+	return err
 }

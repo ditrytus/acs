@@ -157,5 +157,5 @@ Then('the list is printed, and the unknown event is in the log as it was', async
 
 Then('the project folder holds no saved state', async ({ world }) => {
   const names = await readdir(world.project.dir);
-  expect(names.filter((name) => name.startsWith('BOARD.state'))).toEqual([]);
+  expect(names.filter((name) => name === 'BOARD.state' || name.includes('BOARD.state.tmp-'))).toEqual([]);
 });

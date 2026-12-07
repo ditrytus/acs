@@ -287,6 +287,14 @@ func describe(e eventlog.Event, cut func(string) string) string {
 			s += " (override)"
 		}
 		return s
+	case TypeProjectStateDiffered:
+		var d StateDiffered
+		_ = e.DecodeData(&d)
+		where := d.Field
+		if d.Task != "" {
+			where = d.Task + " " + d.Field
+		}
+		return fmt.Sprintf("%s found that the saved state differs from the log at %s, and switched it off", head, where)
 	case TypeTaskCreated:
 		var d TaskCreated
 		_ = e.DecodeData(&d)
