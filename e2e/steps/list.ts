@@ -72,3 +72,16 @@ Then('each field that the list gave before is there with the same value', async 
     },
   ]);
 });
+
+Then('{string} has one developer session whose turn ended', async ({ world }, title: string) => {
+  const task = (JSON.parse(world.noted.get('list')!) as { id: string; sessions?: { agent: string; state: string }[] }[]).find(
+    (t) => t.id === world.tasks.get(title),
+  );
+  const developers = (task?.sessions ?? []).filter((s) => s.agent === 'developer');
+  expect(developers.map((s) => s.state)).toEqual(['stopped']);
+});
+
+Then('the list read no raw event', async ({ world }) => {
+  const lines = (await readFile(world.project.eventAsksFile, 'utf8')).trim().split('\n');
+  expect(lines.at(-1), 'the raw events that the last command asked for').toBe('0');
+});

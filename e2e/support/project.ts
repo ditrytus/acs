@@ -189,6 +189,12 @@ export class Project {
     return project;
   }
 
+  // eventAsksFile is where a command appends how many times its code asked for
+  // the raw events of the board.
+  get eventAsksFile(): string {
+    return join(this.dir, '.state', 'event-asks');
+  }
+
   // env is the shell of a human: no agent, no task, no harness session.
   // An agent is the human's shell plus the actor and the task it works on.
   private env(actor?: { agent: string; task: string }): NodeJS.ProcessEnv {
@@ -206,6 +212,7 @@ export class Project {
       env.ACS_FIXTURE_SAVED_STATE = '1';
       env.ACS_FIXTURE_WITNESS_EVERY = '1s';
     }
+    env.ACS_FIXTURE_EVENT_ASKS = this.eventAsksFile;
     if (this.nodeRecorder) env.NODE_OPTIONS = `--require=${this.nodeRecorder.script}`;
     if (this.cmux) {
       env.ACS_BACKEND = 'cmux';
