@@ -37,7 +37,9 @@ func (p *Project) Render() error {
 		if err != nil {
 			return err
 		}
+		before := EventAsks()
 		board, err := p.RenderState(s)
+		p.TraceReaderAsks(before)
 		if err != nil {
 			return err
 		}
