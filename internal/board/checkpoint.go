@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 	"time"
 
@@ -114,7 +115,7 @@ func (p *Project) Checkpoint(ctx context.Context, push bool) (CheckpointResult, 
 		return res, fmt.Errorf("the log is not correct, so it is not checkpointed: %w", err)
 	}
 	res.Validated = validated
-	p.traceLine(checkpointValidatedEnv, int64(validated))
+	p.traceLine(checkpointValidatedEnv, strconv.Itoa(validated))
 	res.Events = trustedEvents + validated
 
 	if unchanged {
