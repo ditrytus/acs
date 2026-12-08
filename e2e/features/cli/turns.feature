@@ -152,3 +152,18 @@ Feature: a prompt submitted during a turn is queued, not a turn
     And its next turn runs
     When a prompt is queued for the session
     Then the background work of its session is as the next turn left it
+
+  Scenario: a hook with a saved state reads only the events after it
+    Given a board with a saved state
+    And a session of "First"
+    When the session starts a turn
+    Then the history of "First" says that a turn started
+    And the hook read only the events after the saved state
+
+  Scenario: a hook with a saved state that does not fit reads the whole log
+    Given a board with a saved state
+    And a session of "First"
+    And the log is changed inside the part that the saved state covers
+    When the session starts a turn
+    Then the history of "First" says that a turn started
+    And the hook read the whole log

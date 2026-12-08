@@ -104,6 +104,8 @@ func Hook(getenv func(string) string, kind harness.HookKind, stdin []byte) ([]by
 	if !p.Profile.IsActor(agent) {
 		return nil, fmt.Errorf("acs hook: ACS_AGENT %q is not known", agent)
 	}
+	p.fromSaved = true
+	defer p.traceHook()
 	a := Actor{Name: agent, Session: data.SessionID}
 	return p.dispatchHook(h, getenv, kind, a, task, data, stdin, envPresent)
 }

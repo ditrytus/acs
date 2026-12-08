@@ -159,17 +159,25 @@ func (p *Project) transact(fn func(s *State) ([]eventlog.Event, error)) ([]event
 	return p.transactTimeout(0, fn)
 }
 
-// transactTimeout wraps [eventlog.Log.TransactObserved]: it folds the log
-// itself with [Project.fold] and calls fn with the resulting state, so fn
-// does not fold the same events again. Once fn returns the events to append,
-// it applies each of them, in order, to that same state — the same check
-// [Fold] would make once BOARD.log held the line, run before the line exists
-// — and refuses to write anything that does not agree with it. This is the
-// one place that guarantee lives: every write in this package goes through
-// transactTimeout or [Project.transact], so no acs command can put a line
-// into the log that the same binary's fold would refuse. It is also the one
-// place [Project.checkLiveBoard] runs, ahead of the fold, so a development
-// build refuses the write before it even reads the log.
+// transactTimeout wraps [eventlog.Log.TransactFrom]: it makes the state of the
+// log, with [Project.fold] or, in a hook, from the saved state and the events
+// after it ([Project.advance]), and calls fn with that state, so fn does not
+// fold the same events again. Once fn returns the events to append, it applies
+// each of them, in order, to that same state — the same check [Fold] would make
+// once BOARD.log held the line, run before the line exists — and refuses to
+// write anything that does not agree with it. This is the one place that
+// guarantee lives: every write in this package goes through transactTimeout or
+// [Project.transact], so no acs command can put a line into the log that the
+// same binary's fold would refuse. For a hook, the guarantee holds while the
+// saved state equals the fold of the log: `acs check`, and the witness of the
+// wait and of the dashboard, compare the two. It is also the one place
+// [Project.checkLiveBoard] runs, ahead of the fold, so a development build refuses the write before it
+// even reads the log.
+//
+// A hook, a project that [Hook] loaded, starts from the saved state when the
+// file and the log agree. The log gives only the events after the file, under
+// the same lock. When they do not agree, the transaction reads the whole log,
+// as every other command does, and writes a new saved state.
 //
 // A positive timeout gives up with [eventlog.ErrLockTimeout] instead of
 // waiting forever for the log's exclusive lock: [Project.RecordHook] and
@@ -182,13 +190,25 @@ func (p *Project) transactTimeout(timeout time.Duration, fn func(s *State) ([]ev
 	if err := p.checkLiveBoard(); err != nil {
 		return nil, err
 	}
+	saved := p.savedForTransaction()
 	var s *State
 	var cover eventlog.Cover
-	var covered bool
-	added, err := p.Log.TransactObserved(timeout, func(events []eventlog.Event) ([]eventlog.Event, error) {
+	var covered, usedSaved bool
+	added, err := p.Log.TransactFrom(timeout, saved.cover, func(events []eventlog.Event, fromCover bool) ([]eventlog.Event, error) {
 		var err error
-		if s, err = p.fold(events); err != nil {
-			return nil, err
+		usedSaved = false
+		switch {
+		case fromCover && saved.state == nil:
+			return nil, eventlog.ErrReadWhole
+		case fromCover:
+			if s, err = p.advance(saved.state, events); err != nil {
+				return nil, fmt.Errorf("%w: %v", eventlog.ErrReadWhole, err)
+			}
+			usedSaved = true
+		default:
+			if s, err = p.fold(events); err != nil {
+				return nil, err
+			}
 		}
 		added, err := fn(s)
 		if err != nil || len(added) == 0 {
@@ -206,7 +226,7 @@ func (p *Project) transactTimeout(timeout time.Duration, fn func(s *State) ([]ev
 		Covered: func(c eventlog.Cover) { cover, covered = c, true },
 	})
 	if err == nil && covered {
-		p.saveState(s, cover)
+		p.saveState(s, cover, saved.unusable || (saved.state != nil && !usedSaved))
 	}
 	return added, err
 }
