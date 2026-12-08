@@ -108,17 +108,52 @@ func (p *Project) switchedOff(remove bool) bool {
 
 // saveState writes s, the state of the log up to c, as the saved state of
 // the project, when this binary writes one and the file is missing, is of
-// another version, or is more than [savedStateLag] events behind. The caller
-// has released the log's lock. A failure leaves the old file and is not
-// reported: a saved state is a cache that a later command writes again.
-func (p *Project) saveState(s *State, c eventlog.Cover) {
+// another version, or is more than [savedStateLag] events behind; with force,
+// whatever the age of the file. The caller has released the log's lock. A
+// failure leaves the old file and is not reported: a saved state is a cache
+// that a later command writes again.
+func (p *Project) saveState(s *State, c eventlog.Cover, force bool) {
 	if !p.writesSavedState() || p.switchedOff(true) {
 		return
 	}
-	if h, ok := readSavedHeader(p.savedStatePath(SavedStateFile)); ok && h.Version == version.Version && c.Count-h.Cover.Count <= savedStateLag {
+	if h, ok := readSavedHeader(p.savedStatePath(SavedStateFile)); !force && ok && h.Version == version.Version && c.Count-h.Cover.Count <= savedStateLag {
 		return
 	}
 	_ = p.writeSavedState(s, c)
+}
+
+// A savedRead is what [Project.savedForTransaction] found.
+type savedRead struct {
+	// state is the saved state, settled with the profile, for a transaction to
+	// start from; nil when there is none to use.
+	state *State
+	// cover is the part of the log that state covers.
+	cover eventlog.Cover
+	// unusable is true when a file exists that state is not made from, so the
+	// transaction writes a new file whatever the lag of the old one.
+	unusable bool
+}
+
+// savedForTransaction returns the saved state that a transaction of p may
+// start from. It returns none when p does not read the saved state
+// ([Project.fromSaved]), when this build neither reads nor writes one, when a
+// switch-off file of this version exists, or when the file is damaged, is of
+// another version, or does not agree with the profile. The conditions on the
+// log are checked under its lock, by the transaction. See "The saved state" in
+// docs/durability.md.
+func (p *Project) savedForTransaction() savedRead {
+	if !p.fromSaved || !p.writesSavedState() || p.switchedOff(false) {
+		return savedRead{}
+	}
+	data, err := os.ReadFile(p.savedStatePath(SavedStateFile))
+	if err != nil {
+		return savedRead{}
+	}
+	s, h, err := DecodeState(data, version.Version)
+	if err != nil || p.settleSaved(s) != nil {
+		return savedRead{unusable: true}
+	}
+	return savedRead{state: s, cover: h.Cover}
 }
 
 // writeSavedState writes the file to a temporary file in the project root

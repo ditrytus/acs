@@ -266,6 +266,11 @@ type Project struct {
 	// onFold, when set, is called at each [Project.fold], for a test.
 	onFold func()
 
+	// fromSaved makes each transaction of p start from the saved state, when
+	// the state fits the log ([Project.savedForTransaction]). [Hook] sets it:
+	// every other command reads the whole log.
+	fromSaved bool
+
 	// hookLockTimeout overrides [HookLockTimeout] for [Project.RecordHook].
 	// Zero keeps the default; tests set it to run a short time limit.
 	hookLockTimeout time.Duration
