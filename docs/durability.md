@@ -140,15 +140,15 @@ lines after it. The first checkpoint after a different version of `acs` made
 the previous one validates the whole log.
 
 The tree of a checkpoint holds the log as parts of 4,096 lines, named by their
-number (`000000`, `000001`, and so on). The last part has the rest of the lines. The log is
-the parts one after the other, so `git cat-file blob <ref>:000000` reads the
-first part. A checkpoint proves each part that the previous checkpoint holds
-by its git blob id, and writes only the parts that are new: the last part, and
-a new one when the log passes a multiple of 4,096 lines. Checkpoints that an
-earlier version of `acs` made hold the whole log as one file, `BOARD.log`.
-`acs restore` reads both forms. A version of `acs` from before the parts
-cannot checkpoint or restore a tree of parts: replace every `acs` binary and
-restart every dashboard and `acs wait` of the project.
+number (`000000`, `000001`, and so on). The last part has the rest of the
+lines. The log is the parts one after the other, so
+`git cat-file blob <ref>:000000` reads the first part. A checkpoint proves each part that the
+previous checkpoint holds by its git blob id, and writes only the parts that
+are new: the last part, and a new one when the log passes a multiple of 4,096
+lines. Checkpoints that an earlier version of `acs` made hold the whole log as
+one file, `BOARD.log`. `acs restore` reads both forms. A version of `acs` from
+before the parts cannot checkpoint or restore a tree of parts: replace every
+`acs` binary and restart every dashboard and `acs wait` of the project.
 
 By default, `acs` makes a checkpoint, and starts its push, after `acs start`,
 `create`, `edit`, `spawn`, `move`, `ask`, `answer` and `up`, and after
