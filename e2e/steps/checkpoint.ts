@@ -1,13 +1,15 @@
-import { chmod, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { expect } from '@playwright/test';
 import { Given, When, Then } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
-import { gitIn, gitText as git } from '../support/clone.ts';
+import { gitIn, gitText as git, gitWithInput } from '../support/clone.ts';
 import { outcomeOf, projectName, type CliOutcome } from '../support/project.ts';
 import { checkOutcome } from './check.ts';
+import { appendEvents, created } from './log.ts';
+import { savedState } from './saved-state.ts';
 
 const ref = `refs/acs/boards/${projectName}`;
 
@@ -158,11 +160,14 @@ async function checkpoint(world: World): Promise<CliOutcome> {
   return outcome;
 }
 
-async function boardWithCheckpoint(world: World): Promise<void> {
+// boardWithCheckpoint makes a checkpoint of a board. With lines, it pads the
+// log to that many lines first.
+async function boardWithCheckpoint(world: World, lines = 0): Promise<void> {
   const id = await world.project.createTask('First');
   world.remember('First', id);
   await world.project.initRepository();
   await world.project.appendConfig('checkpoint: off\n');
+  if (lines > 0) await padLog(world, lines);
   const outcome = await checkpoint(world);
   expect(outcome.code, outcome.stderr).toBe(0);
   world.noted.set('ref', (await gitIn(world.project.dir, 'rev-parse', ref)).trim());
@@ -172,11 +177,67 @@ Given('a board with a checkpoint', async ({ world }) => {
   await boardWithCheckpoint(world);
 });
 
+// earlierCheckpoint replaces the checkpoint of the board by the form that an
+// earlier version made: the whole log as one blob named BOARD.log, in a commit
+// that names no version.
+async function earlierCheckpoint(world: World): Promise<void> {
+  const dir = world.project.dir;
+  const blob = (await gitIn(dir, 'hash-object', '-w', logPath(world))).trim();
+  const tree = await gitWithInput(dir, `100644 blob ${blob}\tBOARD.log\n`, 'mktree');
+  const earlier = (await gitIn(dir, 'commit-tree', tree, '-m', 'checkpoint: 1 events')).trim();
+  await gitIn(dir, 'update-ref', ref, earlier);
+  world.noted.set('ref', earlier);
+}
+
 Given('a board whose last checkpoint an earlier version of acs made', async ({ world }) => {
   await boardWithCheckpoint(world);
-  const tree = (await gitIn(world.project.dir, 'rev-parse', `${ref}^{tree}`)).trim();
-  const earlier = (await gitIn(world.project.dir, 'commit-tree', tree, '-m', 'checkpoint: 1 events')).trim();
-  await gitIn(world.project.dir, 'update-ref', ref, earlier);
+  await earlierCheckpoint(world);
+});
+
+Given('a board whose last checkpoint an earlier version of acs made, on its remote', async ({ world }) => {
+  await makeRemote(world, 'exit 0');
+  await world.project.appendConfig('checkpoint: off\n');
+  world.remember('First', await world.project.createTask('First'));
+  await earlierCheckpoint(world);
+  await gitIn(world.project.dir, 'push', '--quiet', 'origin', ref);
+});
+
+// padLog appends events to the log, as an earlier version of acs wrote them,
+// until the log has lines lines.
+async function padLog(world: World, lines: number): Promise<void> {
+  const have = (await readFile(logPath(world), 'utf8')).trimEnd().split('\n').length;
+  const events = [];
+  for (let n = have + 1; n <= lines; n++) events.push(created(`E-${n}`, `task ${n}`));
+  await appendEvents(world, events);
+}
+
+Given('a board with more than 4,096 events and a checkpoint', async ({ world }) => {
+  await boardWithCheckpoint(world, 4200);
+});
+
+Given('a board with more than 4,096 events and a checkpoint on its remote', async ({ world }) => {
+  await makeRemote(world, 'exit 0');
+  await world.project.appendConfig('checkpoint: off\n');
+  world.remember('First', await world.project.createTask('First'));
+  await padLog(world, 4200);
+  const outcome = await world.project.acsOutcome('checkpoint');
+  expect(outcome.code, outcome.stderr).toBe(0);
+  expect(await remoteRef(world)).toBe(await localRef(world));
+});
+
+When('the log of the board is lost', async ({ world }) => {
+  world.noted.set('log', await readFile(logPath(world), 'utf8'));
+  await rm(logPath(world));
+  await rm(savedState(world), { force: true });
+});
+
+When('the human restores the board', async ({ world }) => {
+  const outcome = await world.project.acsOutcome('restore');
+  expect(outcome.code, outcome.stderr).toBe(0);
+});
+
+Then('the log is byte for byte what it was', async ({ world }) => {
+  expect(await readFile(logPath(world), 'utf8')).toBe(world.noted.get('log'));
 });
 
 Given('a line of the log that the checkpoint holds is edited by hand', async ({ world }) => {
@@ -202,8 +263,46 @@ Then('the checkpoint of the board is the one from before', async ({ world }) => 
 Then('the checkpoint holds the whole log', async ({ world }) => {
   const outcome = checkpointOutcomes.get(world)!;
   expect(outcome.code, outcome.stderr).toBe(0);
-  expect(await gitIn(world.project.dir, 'show', `${ref}:BOARD.log`)).toBe(await readFile(logPath(world), 'utf8'));
+  expect((await partsOf(world, ref)).join('')).toBe(await readFile(logPath(world), 'utf8'));
 });
+
+Then('the checkpoint holds the whole log as parts', async ({ world }) => {
+  const outcome = checkpointOutcomes.get(world)!;
+  expect(outcome.code, outcome.stderr).toBe(0);
+  const names = await treeOf(world, ref);
+  expect(names.map(([, name]) => name)).not.toContain('BOARD.log');
+  expect((await partsOf(world, ref)).join('')).toBe(await readFile(logPath(world), 'utf8'));
+});
+
+Then('its parent is the earlier checkpoint', async ({ world }) => {
+  expect((await gitIn(world.project.dir, 'rev-parse', `${ref}^`)).trim()).toBe(world.noted.get('ref'));
+});
+
+Then('the checkpoint wrote one new part', async ({ world }) => {
+  const before = new Set((await treeOf(world, `${ref}^`)).map(([id]) => id));
+  const added = (await treeOf(world, ref)).filter(([id]) => !before.has(id));
+  expect(added.length).toBe(1);
+  expect((await treeOf(world, ref)).length).toBeGreaterThan(1);
+});
+
+// treeOf lists the object id and the name of each entry in the tree of a commit.
+async function treeOf(world: World, commit: string): Promise<[string, string][]> {
+  const out = await gitIn(world.project.dir, 'ls-tree', '--full-tree', commit);
+  return out
+    .trim()
+    .split('\n')
+    .map((line) => {
+      const [header, name] = line.split('\t');
+      return [header.split(' ')[2], name];
+    });
+}
+
+// partsOf returns the content of each part in the tree of a commit.
+async function partsOf(world: World, commit: string): Promise<string[]> {
+  const parts: string[] = [];
+  for (const [, name] of await treeOf(world, commit)) parts.push(await gitIn(world.project.dir, 'show', `${commit}:${name}`));
+  return parts;
+}
 
 async function lastValidated(world: World): Promise<number> {
   const lines = (await readFile(world.project.checkpointValidatedFile, 'utf8')).trim().split('\n');

@@ -86,7 +86,7 @@ Then('it fails and the message says until must be after since', async ({ world }
 // appendEvents adds lines to the board's log as a writer of an earlier version
 // does: with the next sequence numbers, and the source of the first event. It
 // returns the lines.
-async function appendEvents(world: World, events: { type: string; subject: string; actor: string; session?: string; data: object }[]): Promise<string[]> {
+export async function appendEvents(world: World, events: { type: string; subject: string; actor: string; session?: string; data: object }[]): Promise<string[]> {
   const written = (await world.project.boardLog()).trimEnd().split('\n');
   const { source } = JSON.parse(written[0]) as { source: string };
   const lines = events.map((event, index) => {
@@ -97,7 +97,7 @@ async function appendEvents(world: World, events: { type: string; subject: strin
       source,
       type: `io.github.ditrytus.acs.${event.type}`,
       subject: event.subject,
-      time: `2020-01-02T09:00:${String(index).padStart(2, '0')}Z`,
+      time: new Date(Date.UTC(2020, 0, 2, 9, 0, index)).toISOString().replace('.000Z', 'Z'),
       datacontenttype: 'application/json',
       sequence,
       actor: event.actor,
@@ -109,7 +109,7 @@ async function appendEvents(world: World, events: { type: string; subject: strin
   return lines;
 }
 
-function created(id: string, title: string) {
+export function created(id: string, title: string) {
   return { type: 'task.created', subject: id, actor: 'human', data: { id, title, type: 'feature', workflow: 'delivery', status: 'new' } };
 }
 

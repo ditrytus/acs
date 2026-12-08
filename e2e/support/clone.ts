@@ -40,6 +40,16 @@ export async function gitIn(dir: string, ...args: string[]): Promise<string> {
   return stdout;
 }
 
+// gitWithInput runs git in dir, with an author of its own, and writes input to
+// its standard input. It returns the trimmed output.
+export async function gitWithInput(dir: string, input: string, ...args: string[]): Promise<string> {
+  const author = ['-c', 'user.name=e2e', '-c', 'user.email=e2e@example.invalid', '-c', 'commit.gpgsign=false'];
+  return await new Promise((resolve, reject) => {
+    const child = execFile('git', [...author, ...args], { cwd: dir, env: shellOutsideGit() }, (error, stdout) => (error ? reject(error) : resolve(stdout.trim())));
+    child.stdin!.end(input);
+  });
+}
+
 // cloneRepository makes a repository in a temporary directory, with the current
 // commit of this repository checked out. It borrows the objects of this
 // repository and copies none. It does not use `git clone --shared`, which git

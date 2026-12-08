@@ -4,6 +4,9 @@ Feature: the checkpoint of the log
   failed, and a remote that is behind. A checkpoint proves that the log still
   starts with the log of the last checkpoint, and validates only the lines
   after it. A checkpoint of a new version of acs validates the whole log once.
+  A checkpoint stores the log as parts of 4,096 lines and writes only the parts
+  that are new. acs restore reads a checkpoint of parts and one that an earlier
+  version made.
 
   Background:
     Given a fixture project with the e2e profile
@@ -71,3 +74,28 @@ Feature: the checkpoint of the log
     When an agent writes the note "two" on "First"
     And the human makes a checkpoint
     Then it validated only the lines after the last checkpoint
+
+  Scenario: a board is restored from a checkpoint of parts
+    Given a board with more than 4,096 events and a checkpoint on its remote
+    When the log of the board is lost
+    And the human restores the board
+    Then the log is byte for byte what it was
+
+  Scenario: a board is restored from a checkpoint that an earlier version made
+    Given a board whose last checkpoint an earlier version of acs made, on its remote
+    When the log of the board is lost
+    And the human restores the board
+    Then the log is byte for byte what it was
+
+  Scenario: the first checkpoint after an earlier version's keeps the history
+    Given a board whose last checkpoint an earlier version of acs made
+    When an agent writes the note "one" on "First"
+    And the human makes a checkpoint
+    Then the checkpoint holds the whole log as parts
+    And its parent is the earlier checkpoint
+
+  Scenario: a checkpoint writes only the last part
+    Given a board with more than 4,096 events and a checkpoint
+    When an agent writes the note "one" on "First"
+    And the human makes a checkpoint
+    Then the checkpoint wrote one new part

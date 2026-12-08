@@ -938,11 +938,12 @@ acs checkpoint [--push=false] [--push-only]
 ```
 
 Commits the log to `refs/acs/boards/<name>` in the project's git
-repository, and pushes it, unless `--push=false` is given. Only `--push`
-decides: the `checkpoint:` field of `acs.yaml` sets the checkpoint that
-follows a write, and this command ignores it. The command returns when its
-push has ended, prints the result, and records it in `BOARD.push`. When
-the push fails, the command exits 1 and says that the checkpoint is local.
+repository, as parts of 4,096 lines, and pushes it, unless `--push=false`
+is given. Only `--push` decides: the `checkpoint:` field of `acs.yaml`
+sets the checkpoint that follows a write, and this command ignores it.
+The command returns when its push has ended, prints the result, and
+records it in `BOARD.push`. When the push fails, the command exits 1 and
+says that the checkpoint is local.
 
 `--push-only` makes no checkpoint: it pushes the ref that exists. It cannot be
 used with `--push=false`. A command that changes a task starts the push of its
@@ -962,7 +963,8 @@ acs restore
 
 Compares the local checkpoint ref against the remote, and writes the
 log from the newer one, if the local log does not already hold more.
-Refuses if the two are different histories. See
+The checkpoint can store the log as parts or as one file; the command
+reads both. Refuses if the two are different histories. See
 [Durability](durability.md#restore).
 
 ```
