@@ -8,7 +8,7 @@ import { exists } from '../support/paths.ts';
 import { outcomeOf } from '../support/project.ts';
 import { checkOutcome } from './check.ts';
 
-const savedState = (world: World) => join(world.project.dir, 'BOARD.state');
+export const savedState = (world: World) => join(world.project.dir, 'BOARD.state');
 
 Given('a board with a saved state', async ({ world }) => {
   world.project.savedState = true;

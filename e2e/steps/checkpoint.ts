@@ -1,4 +1,3 @@
-import { execFile } from 'node:child_process';
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -6,9 +5,11 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { expect } from '@playwright/test';
 import { Given, When, Then } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
-import { gitIn, gitText as git, isolatedGitEnv } from '../support/clone.ts';
+import { gitIn, gitText as git, gitWithInput } from '../support/clone.ts';
 import { outcomeOf, projectName, type CliOutcome } from '../support/project.ts';
 import { checkOutcome } from './check.ts';
+import { appendEvents, created } from './log.ts';
+import { savedState } from './saved-state.ts';
 
 const ref = `refs/acs/boards/${projectName}`;
 
@@ -159,11 +160,14 @@ async function checkpoint(world: World): Promise<CliOutcome> {
   return outcome;
 }
 
-async function boardWithCheckpoint(world: World): Promise<void> {
+// boardWithCheckpoint makes a checkpoint of a board. With lines, it pads the
+// log to that many lines first.
+async function boardWithCheckpoint(world: World, lines = 0): Promise<void> {
   const id = await world.project.createTask('First');
   world.remember('First', id);
   await world.project.initRepository();
   await world.project.appendConfig('checkpoint: off\n');
+  if (lines > 0) await padLog(world, lines);
   const outcome = await checkpoint(world);
   expect(outcome.code, outcome.stderr).toBe(0);
   world.noted.set('ref', (await gitIn(world.project.dir, 'rev-parse', ref)).trim());
@@ -179,17 +183,10 @@ Given('a board with a checkpoint', async ({ world }) => {
 async function earlierCheckpoint(world: World): Promise<void> {
   const dir = world.project.dir;
   const blob = (await gitIn(dir, 'hash-object', '-w', logPath(world))).trim();
-  const tree = (await mktree(dir, `100644 blob ${blob}\tBOARD.log\n`)).trim();
+  const tree = await gitWithInput(dir, `100644 blob ${blob}\tBOARD.log\n`, 'mktree');
   const earlier = (await gitIn(dir, 'commit-tree', tree, '-m', 'checkpoint: 1 events')).trim();
   await gitIn(dir, 'update-ref', ref, earlier);
   world.noted.set('ref', earlier);
-}
-
-async function mktree(dir: string, entries: string): Promise<string> {
-  return await new Promise((resolve, reject) => {
-    const child = execFile('git', ['-C', dir, 'mktree'], { env: isolatedGitEnv() }, (error, stdout) => (error ? reject(error) : resolve(stdout)));
-    child.stdin!.end(entries);
-  });
 }
 
 Given('a board whose last checkpoint an earlier version of acs made', async ({ world }) => {
@@ -205,40 +202,17 @@ Given('a board whose last checkpoint an earlier version of acs made, on its remo
   await gitIn(world.project.dir, 'push', '--quiet', 'origin', ref);
 });
 
-// padLog appends events to the log, as an earlier version of acs wrote them, until it has more than lines lines.
+// padLog appends events to the log, as an earlier version of acs wrote them,
+// until the log has lines lines.
 async function padLog(world: World, lines: number): Promise<void> {
-  const written = (await readFile(logPath(world), 'utf8')).trimEnd().split('\n');
-  const { source } = JSON.parse(written[0]) as { source: string };
-  const added: string[] = [];
-  for (let n = written.length + 1; n <= lines; n++) {
-    const sequence = String(n).padStart(10, '0');
-    const id = `E-${n}`;
-    added.push(
-      JSON.stringify({
-        specversion: '1.0',
-        id: sequence.padStart(32, '0'),
-        source,
-        type: 'io.github.ditrytus.acs.task.created',
-        subject: id,
-        time: '2020-01-02T09:00:00Z',
-        datacontenttype: 'application/json',
-        sequence,
-        actor: 'human',
-        data: { id, title: `task ${n}`, type: 'feature', workflow: 'delivery', status: 'new' },
-      }),
-    );
-  }
-  await world.project.appendToLog(`${added.join('\n')}\n`);
+  const have = (await readFile(logPath(world), 'utf8')).trimEnd().split('\n').length;
+  const events = [];
+  for (let n = have + 1; n <= lines; n++) events.push(created(`E-${n}`, `task ${n}`));
+  await appendEvents(world, events);
 }
 
 Given('a board with more than 4,096 events and a checkpoint', async ({ world }) => {
-  const id = await world.project.createTask('First');
-  world.remember('First', id);
-  await world.project.initRepository();
-  await world.project.appendConfig('checkpoint: off\n');
-  await padLog(world, 4200);
-  const outcome = await checkpoint(world);
-  expect(outcome.code, outcome.stderr).toBe(0);
+  await boardWithCheckpoint(world, 4200);
 });
 
 Given('a board with more than 4,096 events and a checkpoint on its remote', async ({ world }) => {
@@ -254,7 +228,7 @@ Given('a board with more than 4,096 events and a checkpoint on its remote', asyn
 When('the log of the board is lost', async ({ world }) => {
   world.noted.set('log', await readFile(logPath(world), 'utf8'));
   await rm(logPath(world));
-  await rm(join(world.project.dir, 'BOARD.state'), { force: true });
+  await rm(savedState(world), { force: true });
 });
 
 When('the human restores the board', async ({ world }) => {

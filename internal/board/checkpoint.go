@@ -284,15 +284,19 @@ func splitParts(log []byte) [][]byte {
 
 // writeParts writes the parts of snapshot that the previous checkpoint does
 // not hold as objects, and the tree of all parts. It returns the id of the tree
-// and the number of parts that it wrote.
+// and the number of parts that it wrote. The caller has proved that snapshot
+// starts with the previous log. So a part that starts where the old part of the
+// same number starts, and has its size, has its bytes and its id.
 func (p *Project) writeParts(ctx context.Context, snapshot []byte, prev previousLog) (string, int, error) {
 	var tree strings.Builder
 	written := 0
+	same := !prev.legacy
 	for i, part := range splitParts(snapshot) {
 		var id string
-		if len(prev.parts) > 0 && prev.sha1() && !prev.legacy && i < len(prev.parts) && blobID(part) == prev.parts[i].id {
+		if same && i < len(prev.parts) && len(part) == prev.parts[i].size {
 			id = prev.parts[i].id
 		} else {
+			same = false
 			var err error
 			if id, err = p.git(ctx, part, "hash-object", "-w", "--stdin"); err != nil {
 				return "", 0, err

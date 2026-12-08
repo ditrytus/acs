@@ -12,8 +12,8 @@ import (
 	"github.com/ditrytus/acs/internal/version"
 )
 
-// The tests of this file lower partLines, a variable of the whole process, so
-// none of them calls t.Parallel.
+// The tests that call withPartLines change a variable of the whole process, so
+// they do not call t.Parallel.
 
 func withPartLines(t *testing.T, n int) {
 	t.Helper()
@@ -49,7 +49,7 @@ func legacyCheckpoint(t *testing.T, p *Project, message string) string {
 	t.Helper()
 	ctx := context.Background()
 	blob := git(t, p.Root, "hash-object", "-w", p.Log.Path())
-	tree, err := p.git(ctx, []byte("100644 blob "+blob+"\tBOARD.log\n"), "mktree")
+	tree, err := p.git(ctx, []byte("100644 blob "+blob+"\t"+LogFile+"\n"), "mktree")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,7 +111,13 @@ func TestCheckpointStoresPartsAndRestoreGivesTheLogBack(t *testing.T) {
 
 func TestCheckpointWritesOnlyTheParts(t *testing.T) {
 	withPartLines(t, 4)
-	p, _ := gitProject(t)
+	for _, objectFormat := range []string{"sha1", "sha256"} {
+		t.Run(objectFormat, func(t *testing.T) { checkpointWritesOnlyTheParts(t, objectFormat) })
+	}
+}
+
+func checkpointWritesOnlyTheParts(t *testing.T, objectFormat string) {
+	p, _ := gitProjectIn(t, objectFormat)
 	ctx := context.Background()
 	mustCreate(t, p, "first")
 	if _, err := p.Checkpoint(ctx, false); err != nil {
@@ -135,7 +141,8 @@ func TestCheckpointWritesOnlyTheParts(t *testing.T) {
 		if res.PartsWritten == 2 {
 			crossed = true
 		}
-		if res.Validated != after-before {
+		// Only a SHA-1 repository trusts the covered part.
+		if objectFormat == "sha1" && res.Validated != after-before {
 			t.Errorf("Validated = %d, want %d", res.Validated, after-before)
 		}
 	}
@@ -168,8 +175,8 @@ func TestCheckpointAfterAnEarlierVersionKeepsTheHistory(t *testing.T) {
 			if res.Unchanged || res.Commit == earlier {
 				t.Fatalf("checkpoint = %+v, want a commit of parts on top of %s", res, earlier)
 			}
-			if _, ok := treeEntries(t, p, res.Commit)["BOARD.log"]; ok {
-				t.Error("the tree still holds BOARD.log")
+			if _, ok := treeEntries(t, p, res.Commit)[LogFile]; ok {
+				t.Errorf("the tree still holds %s", LogFile)
 			}
 			if parent := git(t, p.Root, "rev-parse", res.Commit+"^"); parent != earlier {
 				t.Errorf("parent = %s, want %s", parent, earlier)
@@ -195,6 +202,7 @@ func TestCheckpointAfterAnEarlierVersionKeepsTheHistory(t *testing.T) {
 }
 
 func TestRestoreReadsACheckpointOfOneBlob(t *testing.T) {
+	t.Parallel()
 	p, remote := gitProject(t)
 	for i := 0; i < 3; i++ {
 		mustCreate(t, p, fmt.Sprintf("task %d", i))

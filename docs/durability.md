@@ -140,7 +140,7 @@ lines after it. The first checkpoint after a different version of `acs` made
 the previous one validates the whole log.
 
 The tree of a checkpoint holds the log as parts of 4,096 lines, named by their
-number (`000000`, `000001`, and so on). The last part is shorter. The log is
+number (`000000`, `000001`, and so on). The last part has the rest of the lines. The log is
 the parts one after the other, so `git cat-file blob <ref>:000000` reads the
 first part. A checkpoint proves each part that the previous checkpoint holds
 by its git blob id, and writes only the parts that are new: the last part, and
