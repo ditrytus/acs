@@ -60,6 +60,11 @@ export function readCIPage(): Promise<string> {
   return readFile(join(repoRoot, 'docs', 'ci.md'), 'utf8');
 }
 
+/** readManualPage returns the text of one page of the manual, such as `durability`. */
+export function readManualPage(name: string): Promise<string> {
+  return readFile(join(repoRoot, 'docs', `${name}.md`), 'utf8');
+}
+
 /**
  * targetsOf returns the targets that `make name` runs and that have work of
  * their own: a recipe line that does not call `$(MAKE)`, or nothing else to
@@ -154,11 +159,6 @@ export function makeTargetsOf(job: Job): Set<string> {
 /** readsSecret reports whether any part of the workflow names the secrets. */
 export function readsSecret(workflow: Workflow): boolean {
   return /\bsecrets\b/.test(JSON.stringify(workflow));
-}
-
-/** readCommandReference returns the command reference of the manual. */
-export function readCommandReference(): Promise<string> {
-  return readFile(join(repoRoot, 'docs', 'command-reference.md'), 'utf8');
 }
 
 /** sectionOf returns the text of the `## ` section of a page whose heading is `heading`. */
