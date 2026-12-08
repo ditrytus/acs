@@ -168,10 +168,10 @@ func (p *Project) transact(fn func(s *State) ([]eventlog.Event, error)) ([]event
 // write anything that does not agree with it. This is the one place that
 // guarantee lives: every write in this package goes through transactTimeout or
 // [Project.transact], so no acs command can put a line into the log that the
-// same binary's fold would refuse. For a hook the guarantee holds as far as the
-// saved state is the fold of the log, which `acs check` and the compare of the
-// wait and the dashboard test. It is also the one place [Project.checkLiveBoard]
-// runs, ahead of the fold, so a development build refuses the write before it
+// same binary's fold would refuse. For a hook, the guarantee holds while the
+// saved state equals the fold of the log: `acs check`, and the witness of the
+// wait and of the dashboard, compare the two. It is also the one place
+// [Project.checkLiveBoard] runs, ahead of the fold, so a development build refuses the write before it
 // even reads the log.
 //
 // A hook, a project that [Hook] loaded, starts from the saved state when the

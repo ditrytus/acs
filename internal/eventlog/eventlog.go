@@ -422,8 +422,8 @@ func splitLines(data []byte, whole bool) [][]byte {
 }
 
 // HoldsCover reports whether the log still holds c: the line that ends at
-// c.Offset has the length and the hash of c, and the sequence number of c.Count. It decodes no event. A zero cover
-// is always held.
+// c.Offset has the length and the hash of c, and the sequence number of
+// c.Count. It decodes no event. A zero cover is always held.
 func (l *Log) HoldsCover(c Cover) (bool, error) {
 	if c.Count == 0 && c.Offset == 0 {
 		return true, nil
