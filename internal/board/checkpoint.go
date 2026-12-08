@@ -9,12 +9,18 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/ditrytus/acs/internal/eventlog"
 	"github.com/ditrytus/acs/internal/version"
 )
+
+// partLines is the number of lines of each part of the log that a checkpoint
+// stores, except the last part, which has the rest. A test can lower it; the
+// reader of a checkpoint does not depend on it.
+var partLines = 4096
 
 const (
 	pushTimeout = 30 * time.Second
@@ -37,7 +43,10 @@ type CheckpointResult struct {
 	// there is no previous checkpoint, when another version of acs made it, or
 	// when the repository does not use SHA-1 object ids.
 	Validated int
-	Pushed    bool
+	// PartsWritten is the number of parts of the log that the checkpoint
+	// wrote as new objects. It is zero when the log is unchanged.
+	PartsWritten int
+	Pushed       bool
 }
 
 // ErrNotExtension means that the log does not start with the log of the last
@@ -88,16 +97,16 @@ func (p *Project) Checkpoint(ctx context.Context, push bool) (CheckpointResult, 
 		if prev.sha1() {
 			extends = prev.isPrefixOf(snapshot)
 			if extends && prev.sameVersion {
-				trusted = prev.size
+				trusted = prev.size()
 			}
-			unchanged = extends && prev.sameVersion && len(snapshot) == prev.size
+			unchanged = extends && prev.sameVersion && !prev.legacy && len(snapshot) == prev.size()
 		} else {
 			var oldLog []byte
-			if oldLog, err = p.gitBytes(ctx, nil, "cat-file", "blob", old+":"+LogFile); err != nil {
+			if oldLog, err = p.readParts(ctx, prev.parts); err != nil {
 				return res, err
 			}
 			extends = bytes.HasPrefix(snapshot, oldLog)
-			unchanged = extends && len(snapshot) == len(oldLog)
+			unchanged = extends && !prev.legacy && len(snapshot) == len(oldLog)
 		}
 		if !extends {
 			return res, fmt.Errorf("%w %s: the log is shorter, it is a different history, or a line that the last checkpoint holds was edited; examine it, or use acs restore", ErrNotExtension, short(old))
@@ -120,14 +129,11 @@ func (p *Project) Checkpoint(ctx context.Context, push bool) (CheckpointResult, 
 	if unchanged {
 		res.Commit, res.Unchanged = old, true
 	} else {
-		blob, err := p.git(ctx, snapshot, "hash-object", "-w", "--stdin")
+		tree, written, err := p.writeParts(ctx, snapshot, prev)
 		if err != nil {
 			return res, err
 		}
-		tree, err := p.git(ctx, []byte("100644 blob "+blob+"\t"+LogFile+"\n"), "mktree")
-		if err != nil {
-			return res, err
-		}
+		res.PartsWritten = written
 		// A program makes checkpoint commits. A prompt for a signature can only
 		// stop the program.
 		args := []string{"commit-tree", "--no-gpg-sign", tree, "-m", fmt.Sprintf("checkpoint: %d events\n\n%s%s", res.Events, versionTrailer, version.Version)}
@@ -158,26 +164,64 @@ func (p *Project) Checkpoint(ctx context.Context, push bool) (CheckpointResult, 
 // the version of acs that made it.
 const versionTrailer = "acs-version: "
 
+// A logPart is one blob of the log in the tree of a checkpoint: its object id
+// and its size.
+type logPart struct {
+	id   string
+	size int
+}
+
 // previousLog is what the previous checkpoint holds of the log: the id and the
-// size of its blob, and whether the version of acs that made it is this one.
+// size of each blob, and whether the version of acs that made it is this one.
+// legacy is true when the checkpoint holds the whole log as one blob named
+// [LogFile], the form that earlier versions made, and not as parts.
 type previousLog struct {
-	id          string
-	size        int
+	parts       []logPart
+	legacy      bool
 	sameVersion bool
 }
 
-// readPreviousLog reads the id and the size of the log of the checkpoint
-// commit, and the version in its message. It does not read the content of the
-// log.
+// partName returns the name of the part with the zero-based number n.
+func partName(n int) string { return fmt.Sprintf("%06d", n) }
+
+// size returns the size of the log that the previous checkpoint holds.
+func (l previousLog) size() int {
+	n := 0
+	for _, part := range l.parts {
+		n += part.size
+	}
+	return n
+}
+
+// readPreviousLog reads the id and the size of each blob of the log of the
+// checkpoint commit, and the version in its message. It does not read the
+// content of the log.
 func (p *Project) readPreviousLog(ctx context.Context, commit string) (previousLog, error) {
 	var prev previousLog
-	out, err := p.git(ctx, []byte(commit+":"+LogFile+"\n"), "cat-file", "--batch-check")
+	out, err := p.gitBytes(ctx, nil, "ls-tree", "--full-tree", "-l", "-z", commit)
 	if err != nil {
 		return prev, err
 	}
-	var kind string
-	if _, err := fmt.Sscanf(out, "%s %s %d", &prev.id, &kind, &prev.size); err != nil || kind != "blob" {
-		return prev, fmt.Errorf("the checkpoint %s holds no %s: %q", short(commit), LogFile, out)
+	for _, entry := range strings.Split(strings.TrimSuffix(string(out), "\x00"), "\x00") {
+		header, name, ok := strings.Cut(entry, "\t")
+		fields := strings.Fields(header)
+		if !ok || len(fields) != 4 || fields[1] != "blob" {
+			return prev, fmt.Errorf("the checkpoint %s holds an entry that is not a part of the log: %q", short(commit), entry)
+		}
+		size, err := strconv.Atoi(fields[3])
+		if err != nil {
+			return prev, fmt.Errorf("the checkpoint %s holds an entry with no size: %q", short(commit), entry)
+		}
+		switch {
+		case name == LogFile && len(prev.parts) == 0:
+			prev.legacy = true
+		case prev.legacy || name != partName(len(prev.parts)):
+			return prev, fmt.Errorf("the checkpoint %s holds the entry %q where it should hold the part %s", short(commit), name, partName(len(prev.parts)))
+		}
+		prev.parts = append(prev.parts, logPart{id: fields[2], size: size})
+	}
+	if len(prev.parts) == 0 || prev.legacy && len(prev.parts) != 1 {
+		return prev, fmt.Errorf("the checkpoint %s holds no %s", short(commit), LogFile)
 	}
 	message, err := p.git(ctx, nil, "show", "-s", "--format=%B", commit)
 	if err != nil {
@@ -187,21 +231,101 @@ func (p *Project) readPreviousLog(ctx context.Context, commit string) (previousL
 	return prev, nil
 }
 
-// sha1 reports whether the id of the previous log is a SHA-1 object id, which
+// sha1 reports whether the ids of the previous log are SHA-1 object ids, which
 // [previousLog.isPrefixOf] can compute.
-func (l previousLog) sha1() bool { return len(l.id) == sha1.Size*2 }
+func (l previousLog) sha1() bool { return len(l.parts[0].id) == sha1.Size*2 }
+
+// blobID returns the id that git, in a SHA-1 repository, gives to a blob with
+// the content data.
+func blobID(data []byte) string {
+	h := sha1.New() //nolint:gosec // The id is git's own object id.
+	_, _ = fmt.Fprintf(h, "blob %d\x00", len(data))
+	_, _ = h.Write(data)
+	return hex.EncodeToString(h.Sum(nil))
+}
 
 // isPrefixOf reports whether the previous log is the first bytes of snapshot.
-// It computes the blob id that git gives to the first size bytes of snapshot,
-// and compares it with the id of the previous log.
+// It computes, part by part, the blob id that git gives to the bytes of
+// snapshot at the place of the part, and compares it with the id of the part.
 func (l previousLog) isPrefixOf(snapshot []byte) bool {
-	if l.size > len(snapshot) {
-		return false
+	offset := 0
+	for _, part := range l.parts {
+		if offset+part.size > len(snapshot) || blobID(snapshot[offset:offset+part.size]) != part.id {
+			return false
+		}
+		offset += part.size
 	}
-	h := sha1.New() //nolint:gosec // The id is git's own object id.
-	_, _ = fmt.Fprintf(h, "blob %d\x00", l.size)
-	_, _ = h.Write(snapshot[:l.size])
-	return hex.EncodeToString(h.Sum(nil)) == l.id
+	return true
+}
+
+// splitParts cuts the log into parts of [partLines] lines. The last part has
+// the rest. An empty log is one empty part.
+func splitParts(log []byte) [][]byte {
+	var parts [][]byte
+	for len(log) > 0 {
+		end, lines := 0, 0
+		for end < len(log) && lines < partLines {
+			i := bytes.IndexByte(log[end:], '\n')
+			if i < 0 {
+				end = len(log)
+				break
+			}
+			end += i + 1
+			lines++
+		}
+		parts = append(parts, log[:end])
+		log = log[end:]
+	}
+	if len(parts) == 0 {
+		parts = [][]byte{nil}
+	}
+	return parts
+}
+
+// writeParts writes the parts of snapshot that the previous checkpoint does
+// not hold as objects, and the tree of all parts. It returns the id of the tree
+// and the number of parts that it wrote.
+func (p *Project) writeParts(ctx context.Context, snapshot []byte, prev previousLog) (string, int, error) {
+	var tree strings.Builder
+	written := 0
+	for i, part := range splitParts(snapshot) {
+		var id string
+		if len(prev.parts) > 0 && prev.sha1() && !prev.legacy && i < len(prev.parts) && blobID(part) == prev.parts[i].id {
+			id = prev.parts[i].id
+		} else {
+			var err error
+			if id, err = p.git(ctx, part, "hash-object", "-w", "--stdin"); err != nil {
+				return "", 0, err
+			}
+			written++
+		}
+		fmt.Fprintf(&tree, "100644 blob %s\t%s\n", id, partName(i))
+	}
+	id, err := p.git(ctx, []byte(tree.String()), "mktree")
+	return id, written, err
+}
+
+// readParts returns the concatenation of the blobs of parts.
+func (p *Project) readParts(ctx context.Context, parts []logPart) ([]byte, error) {
+	var ids strings.Builder
+	for _, part := range parts {
+		ids.WriteString(part.id + "\n")
+	}
+	out, err := p.gitBytes(ctx, []byte(ids.String()), "cat-file", "--batch")
+	if err != nil {
+		return nil, err
+	}
+	var log []byte
+	for _, part := range parts {
+		header, rest, ok := bytes.Cut(out, []byte("\n"))
+		fields := strings.Fields(string(header))
+		if !ok || len(fields) != 3 || fields[1] != "blob" || fields[2] != strconv.Itoa(part.size) || len(rest) < part.size+1 {
+			return nil, fmt.Errorf("git cat-file did not return the blob %s: %q", part.id, header)
+		}
+		log = append(log, rest[:part.size]...)
+		out = rest[part.size+1:]
+	}
+	return log, nil
 }
 
 // HasRemoteCheckpoint reports whether [Project.CheckpointRef] already
@@ -261,7 +385,11 @@ func (p *Project) Restore(ctx context.Context) (RestoreResult, error) {
 		return res, fmt.Errorf("the local ref %s and the remote ref %s have different histories", short(local), short(fetched))
 	}
 
-	content, err := p.gitBytes(ctx, nil, "cat-file", "blob", source+":"+LogFile)
+	stored, err := p.readPreviousLog(ctx, source)
+	if err != nil {
+		return res, err
+	}
+	content, err := p.readParts(ctx, stored.parts)
 	if err != nil {
 		return res, err
 	}
