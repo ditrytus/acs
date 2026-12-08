@@ -1107,11 +1107,21 @@ func git(t *testing.T, dir string, args ...string) string {
 // subdirectory of the repository.
 func gitProject(t *testing.T) (p *Project, remote string) {
 	t.Helper()
+	return gitProjectIn(t, "sha1")
+}
+
+// gitProjectIn is gitProject with the git object format of both repositories.
+// It skips the test if git cannot make a repository of that format.
+func gitProjectIn(t *testing.T, objectFormat string) (p *Project, remote string) {
+	t.Helper()
 	base := t.TempDir()
 	remote = filepath.Join(base, "remote.git")
 	repo := filepath.Join(base, "repo")
-	git(t, base, "init", "-q", "--bare", "-b", "main", remote)
-	git(t, base, "init", "-q", "-b", "main", repo)
+	format := "--object-format=" + objectFormat
+	if err := exec.Command("git", "-C", base, "init", "-q", "--bare", "-b", "main", format, remote).Run(); err != nil {
+		t.Skipf("git cannot make a %s repository: %v", objectFormat, err)
+	}
+	git(t, base, "init", "-q", "-b", "main", format, repo)
 	git(t, repo, "remote", "add", "origin", remote)
 	root := filepath.Join(repo, "proj")
 	if err := os.MkdirAll(root, 0o755); err != nil {
@@ -1227,25 +1237,6 @@ func TestInitRecordsTheActor(t *testing.T) {
 	}
 	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
 		t.Errorf("a refused Init left files: %v", entries)
-	}
-}
-
-func TestCheckpointRefusesAShorterOrDifferentLog(t *testing.T) {
-	t.Parallel()
-	p, _ := gitProject(t)
-	ctx := context.Background()
-	mustCreate(t, p, "one")
-	mustCreate(t, p, "two")
-	if _, err := p.Checkpoint(ctx, false); err != nil {
-		t.Fatal(err)
-	}
-	data, _ := os.ReadFile(p.Log.Path())
-	lines := strings.SplitAfter(string(data), "\n")
-	if err := os.WriteFile(p.Log.Path(), []byte(strings.Join(lines[:2], "")), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := p.Checkpoint(ctx, false); !errors.Is(err, ErrNotExtension) {
-		t.Errorf("a shorter log: err = %v, want ErrNotExtension", err)
 	}
 }
 

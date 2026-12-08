@@ -1,11 +1,11 @@
-import { chmod, mkdir, mkdtemp, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { expect } from '@playwright/test';
 import { Given, When, Then } from '../support/fixtures.ts';
 import type { World } from '../support/fixtures.ts';
-import { gitText as git } from '../support/clone.ts';
+import { gitIn, gitText as git } from '../support/clone.ts';
 import { outcomeOf, projectName, type CliOutcome } from '../support/project.ts';
 import { checkOutcome } from './check.ts';
 
@@ -139,4 +139,81 @@ Then('the command ended after the push and says that the ref is pushed', async (
 
 Then('the remote has the last checkpoint', async ({ world }) => {
   expect(await remoteRef(world)).toBe(await localRef(world));
+});
+
+const checkpointOutcomes = new WeakMap<World, CliOutcome>();
+
+const logPath = (world: World) => join(world.project.dir, 'BOARD.log');
+const linesOf = async (world: World) => (await readFile(logPath(world), 'utf8')).split('\n').length - 1;
+
+// checkpoint makes a local checkpoint and notes how many lines of the log the
+// checkpoint before it held.
+async function checkpoint(world: World): Promise<CliOutcome> {
+  const outcome = await outcomeOf(world.project.acs('checkpoint', '--push=false'));
+  checkpointOutcomes.set(world, outcome);
+  if (outcome.code === 0) {
+    world.noted.set('lines before', world.noted.get('lines held') ?? '0');
+    world.noted.set('lines held', String(await linesOf(world)));
+  }
+  return outcome;
+}
+
+async function boardWithCheckpoint(world: World): Promise<void> {
+  const id = await world.project.createTask('First');
+  world.remember('First', id);
+  await world.project.initRepository();
+  await world.project.appendConfig('checkpoint: off\n');
+  const outcome = await checkpoint(world);
+  expect(outcome.code, outcome.stderr).toBe(0);
+  world.noted.set('ref', (await gitIn(world.project.dir, 'rev-parse', ref)).trim());
+}
+
+Given('a board with a checkpoint', async ({ world }) => {
+  await boardWithCheckpoint(world);
+});
+
+Given('a board whose last checkpoint an earlier version of acs made', async ({ world }) => {
+  await boardWithCheckpoint(world);
+  const tree = (await gitIn(world.project.dir, 'rev-parse', `${ref}^{tree}`)).trim();
+  const earlier = (await gitIn(world.project.dir, 'commit-tree', tree, '-m', 'checkpoint: 1 events')).trim();
+  await gitIn(world.project.dir, 'update-ref', ref, earlier);
+});
+
+Given('a line of the log that the checkpoint holds is edited by hand', async ({ world }) => {
+  const text = await readFile(logPath(world), 'utf8');
+  expect(text).toContain('First');
+  await writeFile(logPath(world), text.replace('First', 'Forst'));
+});
+
+When('the human makes a checkpoint', async ({ world }) => {
+  await checkpoint(world);
+});
+
+Then('it refuses and says that the log does not continue the last checkpoint', async ({ world }) => {
+  const outcome = checkpointOutcomes.get(world)!;
+  expect(outcome.code).not.toBe(0);
+  expect(outcome.stderr).toContain('does not continue the last checkpoint');
+});
+
+Then('the checkpoint of the board is the one from before', async ({ world }) => {
+  expect((await gitIn(world.project.dir, 'rev-parse', ref)).trim()).toBe(world.noted.get('ref'));
+});
+
+Then('the checkpoint holds the whole log', async ({ world }) => {
+  const outcome = checkpointOutcomes.get(world)!;
+  expect(outcome.code, outcome.stderr).toBe(0);
+  expect(await gitIn(world.project.dir, 'show', `${ref}:BOARD.log`)).toBe(await readFile(logPath(world), 'utf8'));
+});
+
+async function lastValidated(world: World): Promise<number> {
+  const lines = (await readFile(world.project.checkpointValidatedFile, 'utf8')).trim().split('\n');
+  return Number(lines[lines.length - 1]);
+}
+
+Then('it validated only the lines after the last checkpoint', async ({ world }) => {
+  expect(await lastValidated(world)).toBe((await linesOf(world)) - Number(world.noted.get('lines before')));
+});
+
+Then('it validated the whole log', async ({ world }) => {
+  expect(await lastValidated(world)).toBe(await linesOf(world));
 });

@@ -3,6 +3,8 @@ package board
 import (
 	"bytes"
 	"context"
+	"crypto/sha1"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
@@ -11,6 +13,7 @@ import (
 	"time"
 
 	"github.com/ditrytus/acs/internal/eventlog"
+	"github.com/ditrytus/acs/internal/version"
 )
 
 const (
@@ -29,6 +32,11 @@ type CheckpointResult struct {
 	Commit    string
 	Events    int
 	Unchanged bool
+	// Validated is the number of events that the checkpoint validated. It is
+	// the events after the previous checkpoint. It is all the events when
+	// there is no previous checkpoint, when another version of acs made it, or
+	// when the repository does not use SHA-1 object ids.
+	Validated int
 	Pushed    bool
 }
 
@@ -52,10 +60,10 @@ func (p *Project) Checkpoint(ctx context.Context, push bool) (CheckpointResult, 
 	// only be newer than the checkpoint that it replaces.
 	ref := p.CheckpointRef()
 	old, _ := p.git(ctx, nil, "rev-parse", "-q", "--verify", ref+"^{commit}")
-	var oldLog []byte
+	var prev previousLog
 	if old != "" {
 		var err error
-		if oldLog, err = p.gitBytes(ctx, nil, "cat-file", "blob", old+":"+LogFile); err != nil {
+		if prev, err = p.readPreviousLog(ctx, old); err != nil {
 			return res, err
 		}
 	}
@@ -69,14 +77,47 @@ func (p *Project) Checkpoint(ctx context.Context, push bool) (CheckpointResult, 
 	if err != nil {
 		return res, err
 	}
-	if res.Events, err = eventlog.Validate(snapshot); err != nil {
+	// trusted is the number of bytes of snapshot that need no validation: the
+	// log of the previous checkpoint, which was validated when it was made.
+	// unchanged is true if snapshot is that log and nothing more, and the next
+	// checkpoint can trust it: in a SHA-1 repository, only when this version of
+	// acs made the previous checkpoint.
+	trusted, unchanged := 0, false
+	if old != "" {
+		extends := false
+		if prev.sha1() {
+			extends = prev.isPrefixOf(snapshot)
+			if extends && prev.sameVersion {
+				trusted = prev.size
+			}
+			unchanged = extends && prev.sameVersion && len(snapshot) == prev.size
+		} else {
+			var oldLog []byte
+			if oldLog, err = p.gitBytes(ctx, nil, "cat-file", "blob", old+":"+LogFile); err != nil {
+				return res, err
+			}
+			extends = bytes.HasPrefix(snapshot, oldLog)
+			unchanged = extends && len(snapshot) == len(oldLog)
+		}
+		if !extends {
+			return res, fmt.Errorf("%w %s: the log is shorter, it is a different history, or a line that the last checkpoint holds was edited; examine it, or use acs restore", ErrNotExtension, short(old))
+		}
+	}
+	trustedLines, trustedEvents := 0, 0
+	if trusted > 0 && snapshot[trusted-1] == '\n' {
+		trustedLines, trustedEvents = eventlog.CountLines(snapshot[:trusted])
+	} else {
+		trusted = 0
+	}
+	validated, err := eventlog.ValidateTail(snapshot[trusted:], trustedEvents, trustedLines)
+	if err != nil {
 		return res, fmt.Errorf("the log is not correct, so it is not checkpointed: %w", err)
 	}
-	if !bytes.HasPrefix(snapshot, oldLog) {
-		return res, fmt.Errorf("%w %s: the log is shorter or it is a different history; examine it, or use acs restore", ErrNotExtension, short(old))
-	}
+	res.Validated = validated
+	p.traceLine(checkpointValidatedEnv, int64(validated))
+	res.Events = trustedEvents + validated
 
-	if len(snapshot) == len(oldLog) {
+	if unchanged {
 		res.Commit, res.Unchanged = old, true
 	} else {
 		blob, err := p.git(ctx, snapshot, "hash-object", "-w", "--stdin")
@@ -89,7 +130,7 @@ func (p *Project) Checkpoint(ctx context.Context, push bool) (CheckpointResult, 
 		}
 		// A program makes checkpoint commits. A prompt for a signature can only
 		// stop the program.
-		args := []string{"commit-tree", "--no-gpg-sign", tree, "-m", fmt.Sprintf("checkpoint: %d events", res.Events)}
+		args := []string{"commit-tree", "--no-gpg-sign", tree, "-m", fmt.Sprintf("checkpoint: %d events\n\n%s%s", res.Events, versionTrailer, version.Version)}
 		if old != "" {
 			args = append(args, "-p", old)
 		}
@@ -111,6 +152,56 @@ func (p *Project) Checkpoint(ctx context.Context, push bool) (CheckpointResult, 
 		res.Pushed = true
 	}
 	return res, nil
+}
+
+// versionTrailer starts the line of a checkpoint's commit message that names
+// the version of acs that made it.
+const versionTrailer = "acs-version: "
+
+// previousLog is what the previous checkpoint holds of the log: the id and the
+// size of its blob, and whether the version of acs that made it is this one.
+type previousLog struct {
+	id          string
+	size        int
+	sameVersion bool
+}
+
+// readPreviousLog reads the id and the size of the log of the checkpoint
+// commit, and the version in its message. It does not read the content of the
+// log.
+func (p *Project) readPreviousLog(ctx context.Context, commit string) (previousLog, error) {
+	var prev previousLog
+	out, err := p.git(ctx, []byte(commit+":"+LogFile+"\n"), "cat-file", "--batch-check")
+	if err != nil {
+		return prev, err
+	}
+	var kind string
+	if _, err := fmt.Sscanf(out, "%s %s %d", &prev.id, &kind, &prev.size); err != nil || kind != "blob" {
+		return prev, fmt.Errorf("the checkpoint %s holds no %s: %q", short(commit), LogFile, out)
+	}
+	message, err := p.git(ctx, nil, "show", "-s", "--format=%B", commit)
+	if err != nil {
+		return prev, err
+	}
+	prev.sameVersion = strings.Contains("\n"+message+"\n", "\n"+versionTrailer+version.Version+"\n")
+	return prev, nil
+}
+
+// sha1 reports whether the id of the previous log is a SHA-1 object id, which
+// [previousLog.isPrefixOf] can compute.
+func (l previousLog) sha1() bool { return len(l.id) == sha1.Size*2 }
+
+// isPrefixOf reports whether the previous log is the first bytes of snapshot.
+// It computes the blob id that git gives to the first size bytes of snapshot,
+// and compares it with the id of the previous log.
+func (l previousLog) isPrefixOf(snapshot []byte) bool {
+	if l.size > len(snapshot) {
+		return false
+	}
+	h := sha1.New() //nolint:gosec // The id is git's own object id.
+	_, _ = fmt.Fprintf(h, "blob %d\x00", l.size)
+	_, _ = h.Write(snapshot[:l.size])
+	return hex.EncodeToString(h.Sum(nil)) == l.id
 }
 
 // HasRemoteCheckpoint reports whether [Project.CheckpointRef] already

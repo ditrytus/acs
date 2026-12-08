@@ -134,7 +134,10 @@ git ref in the project root's own repository, and pushes it to `origin`
 git index, the working tree, or a branch — the branch never sees a board
 commit. Each checkpoint carries the previous checkpoint as its parent, so
 the ref only grows; a log that is shorter, or a different history,
-refuses the checkpoint.
+refuses the checkpoint. A checkpoint proves that the log still starts with
+the log of the previous checkpoint, by its git blob id, and validates only the
+lines after it. The first checkpoint after a different version of `acs` made
+the previous one validates the whole log.
 
 By default, `acs` makes a checkpoint, and starts its push, after `acs start`,
 `create`, `edit`, `spawn`, `move`, `ask`, `answer` and `up`, and after

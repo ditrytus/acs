@@ -275,7 +275,7 @@ The dashboard's button that shows the window of a session (see [Jump to a window
 
 | Message | Meaning | Do this |
 |---|---|---|
-| `the log does not continue the last checkpoint ...: the log is shorter or it is a different history; examine it, or use acs restore` | The local log and the last checkpoint disagree. | Examine the log, or run `acs restore`. |
+| `the log does not continue the last checkpoint ...: the log is shorter, it is a different history, or a line that the last checkpoint holds was edited; examine it, or use acs restore` | The local log and the last checkpoint disagree. | Examine the log, or run `acs restore`. |
 | `the local ref ... and the remote ref ... have different histories` | The two checkpoint refs cannot be reconciled automatically. | Examine both by hand; this needs a person's judgment. |
 | `the checkpoint ... is local, but the push failed: ...` | The commit succeeded; the push to the remote did not. | Fix the remote (for example, add `origin`), then checkpoint again — the same checkpoint pushes cleanly once the remote works. |
 
