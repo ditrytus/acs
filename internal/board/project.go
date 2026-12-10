@@ -266,9 +266,9 @@ type Project struct {
 	// onFold, when set, is called at each [Project.fold], for a test.
 	onFold func()
 
-	// fromSaved makes each transaction of p start from the saved state, when
-	// the state fits the log ([Project.savedForTransaction]). [Hook] sets it:
-	// every other command reads the whole log.
+	// fromSaved makes each read and each transaction of p start from the saved
+	// state, when the state fits the log ([Project.savedToStartFrom]). [Load]
+	// sets it; [LoadForCheck] does not, so `acs check` reads the whole log.
 	fromSaved bool
 
 	// hookLockTimeout overrides [HookLockTimeout] for [Project.RecordHook].
@@ -411,7 +411,12 @@ func FindRootOrSession(dir string, getenv func(string) string) (root string, fro
 
 // Load returns the project at root.
 func Load(root string) (*Project, error) {
-	return loadProject(root, profile.Load)
+	p, err := loadProject(root, profile.Load)
+	if err != nil {
+		return nil, err
+	}
+	p.fromSaved = true
+	return p, nil
 }
 
 // LoadForCheck is [Load] for acs check, which reports each missing script
@@ -558,11 +563,7 @@ func Init(root string, cfg Config, getenv func(string) string) (*Project, error)
 		return nil, err
 	}
 	_, err = p.transact(func(s *State) ([]eventlog.Event, error) {
-		events, err := s.Events()
-		if err != nil {
-			return nil, err
-		}
-		if len(events) > 0 {
+		if s.EventCount() > 0 {
 			return nil, nil
 		}
 		e, err := eventlog.New(TypeProjectCreated, "", ProjectCreated{Name: p.Config.Name, Profile: p.Profile.Name, Version: version.Version})

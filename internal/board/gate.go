@@ -67,6 +67,11 @@ var taskEventTypes = map[string]bool{
 type eventSource struct {
 	cover eventlog.Cover
 
+	// locked is true while a transaction holds the exclusive lock of the log.
+	// A second lock of this process would then wait for ever, and the part
+	// that cover names does not change, so a read takes no lock.
+	locked atomic.Bool
+
 	mu     sync.Mutex
 	log    *eventlog.Log
 	loaded bool
@@ -85,7 +90,11 @@ func (g *eventSource) load() error {
 	if g.log == nil {
 		return ErrNoEventSource
 	}
-	events, err := g.log.ReadCovered(g.cover)
+	read := g.log.ReadCovered
+	if g.locked.Load() {
+		read = g.log.ReadCoveredLocked
+	}
+	events, err := read(g.cover)
 	if err != nil {
 		return fmt.Errorf("read the events of the state: %w", err)
 	}
@@ -205,11 +214,25 @@ func (g *eventSource) tail(n int) ([]eventlog.Event, error) {
 	if log == nil {
 		return nil, ErrNoEventSource
 	}
-	events, err := log.ReadTail(g.cover, n)
+	read := log.ReadTail
+	if g.locked.Load() {
+		read = log.ReadTailLocked
+	}
+	events, err := read(g.cover, n)
 	if err != nil {
 		return nil, fmt.Errorf("read the recent events of the state: %w", err)
 	}
 	return events, nil
+}
+
+// holdLogLock tells the events gate of s that the caller holds the exclusive
+// lock of the log, until the caller calls release.
+func (s *State) holdLogLock() (release func()) {
+	if s.src == nil {
+		return func() {}
+	}
+	s.src.locked.Store(true)
+	return func() { s.src.locked.Store(false) }
 }
 
 // attachEventSource makes s answer from a source that reads the first
