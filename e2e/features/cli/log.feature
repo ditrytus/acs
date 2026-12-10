@@ -56,3 +56,29 @@ Feature: acs log reads a time window
     When an agent writes 300 notes on "First"
     And the human shows "First"
     Then the history of "First" has the 300 notes in order
+
+  Scenario: show with a saved state parses only the events of its task
+    Given a board with a saved state
+    And a task "First" in new with three notes
+    When the human shows "First"
+    Then the history of "First" has the three notes in order
+    And the command parsed only the events of "First"
+
+  Scenario: a move with a saved state decodes no whole log
+    Given a board with a saved state
+    And a task "First" in new
+    When the coordinator starts "First"
+    Then "First" is in in-development
+    And the command decoded no whole log
+
+  Scenario: create, edit, ask and answer with a saved state decode no whole log
+    Given a board with a saved state
+    And a task "First" in in-development with a developer session
+    When the human creates a task "Second"
+    Then the create decoded no whole log
+    When the human edits the body of "First"
+    Then the edit decoded no whole log
+    When the developer asks a question on "First"
+    Then the ask decoded no whole log
+    When the coordinator answers the question of "First"
+    Then the answer decoded no whole log
