@@ -20,8 +20,8 @@ var (
 )
 
 // EventAsks returns how many times code in this process asked [State.Events]
-// or [Task.Events]. Each first ask on a state that [DecodeState] returned costs
-// one read of the log; see [EventLoads].
+// or [Task.Events]. An ask on a state that [DecodeState] returned can cost a
+// read of the log; see [EventLoads] for the reads of all its events.
 func EventAsks() int64 { return gateAsks.Load() }
 
 // EventLoads returns how many times the events gate read the log to give the
@@ -63,7 +63,8 @@ var taskEventTypes = map[string]bool{
 
 // eventSource gives the raw events that a state decoded from a saved state does
 // not hold: the first cover.Count events of the log. The state, its copies
-// and its tasks share one eventSource, so one command decodes the log once.
+// and its tasks share one eventSource, so one command decodes the whole part
+// at most once, and reads the events of one subject at most once.
 type eventSource struct {
 	cover eventlog.Cover
 
@@ -78,8 +79,8 @@ type eventSource struct {
 	byTask map[string][]eventlog.Event
 	all    []eventlog.Event
 	loads  int
-	// alone holds the events of each subject that a read of that subject alone
-	// gave, before loaded.
+	// alone holds the events of each subject that was read by itself. No
+	// subject is added after the source holds the whole covered part.
 	alone map[string][]eventlog.Event
 }
 
@@ -95,10 +96,11 @@ func (g *eventSource) load() error {
 	return g.loadLocked()
 }
 
-// bySubject returns the covered events whose subject is subject, in log order:
-// those of a task that the task keeps ([taskEventTypes]), and for the empty
-// subject every event with no subject. It reads and parses only the lines of
-// that subject, unless the source holds the covered part already.
+// bySubject returns the covered events whose subject is subject, in log order.
+// For a task it returns the events of the types in [taskEventTypes], and for
+// the empty subject it returns every event with no subject. It reads and parses
+// only the lines of that subject, unless the source holds the covered part
+// already.
 func (g *eventSource) bySubject(subject string) ([]eventlog.Event, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()

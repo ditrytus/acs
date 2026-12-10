@@ -339,7 +339,7 @@ func (p *Project) TaskViewWithoutHistory(s *State, t *Task, a *Actor) (TaskView,
 // task's. An agent type the log never recorded a project session for is
 // left out entirely, not given an empty entry.
 //
-// The error is the error of [State.Events].
+// The error is the error of [State.ProjectEvents].
 func (p *Project) ProjectSessions(s *State) ([]SessionView, error) {
 	views, err := p.shownProjectSessions(s)
 	if err != nil {

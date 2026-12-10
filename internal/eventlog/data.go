@@ -114,11 +114,12 @@ func (e *Event) keep() bool {
 var subjectKey = []byte(`"subject"`)
 
 // mayHaveSubject reports whether the event of line can have subject, where
-// member is the subject member of that subject as the log writes it. It is
-// false only for a line that cannot: one whose members before the data, which
-// the log writes last, name another subject or, for a subject that is not
-// empty, no subject, and which holds member nowhere. A line of another shape
-// can have any subject.
+// member is the subject member of that subject as the log writes it. The log
+// writes the data of an event last. It is false only when all of these are true:
+//
+//   - The line has data, and holds member nowhere.
+//   - The members before the data name another subject, or name no subject and
+//     subject is not empty.
 func mayHaveSubject(line []byte, subject string, member []byte) bool {
 	i := bytes.Index(line, dataKey)
 	if i < 0 || bytes.Contains(line, member) {

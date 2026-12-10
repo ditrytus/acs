@@ -785,8 +785,8 @@ func withSpawnLock(root, id, agent string, fn func() error) error {
 // Spawn starts the session that owns task t's current status, or finds one
 // that already runs.
 //
-// Spawn first reads the state of the log: if [liveSession] finds one already recorded for
-// the status's owner, Spawn reports it as found and starts nothing. Only if
+// Spawn first reads the state of the log: if [decideSession] finds a session of
+// the status's owner alive, Spawn reports it as found and starts nothing. Only if
 // none exists, and the status has instance: reuse, does Spawn ask b to find
 // a session already titled with the plan's title, for a session that a human
 // started by hand; if that finds one too, Spawn reports it and still starts
