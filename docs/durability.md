@@ -48,10 +48,23 @@ skip it, because a skipped event is a board that is silently wrong.
 
 `acs` can keep a cache of the folded log, which is the state that the events
 make, beside it in the file `BOARD.state`. The log stays the only source of
-truth. A command answers from the saved state and the events after it, so its
-time does not grow with the log; `acs check` always reads the whole log, and
-finds a wrong file. "Of another version" means a file that another version of
-the `acs` binary wrote.
+truth. A command that needs the current state of the board takes it from the
+saved state and the events after it, so a note or a list does not slow as the
+log grows. Some commands also need old events, or must not trust the file.
+Those read the whole log:
+
+- `acs show`, for the history of the task.
+- `acs answer`, `acs spawn`, `acs start`, `acs up`, and a move that starts or
+  wakes a session. They look in the old events for the sessions of the tasks
+  and what those sessions got.
+- `acs log` and `acs otel`, which print or export the events.
+- `acs wait` and the dashboard, when they start. They build a state of their
+  own from the first event, to compare the file with it.
+- `acs check`, which compares the file with the whole log and so finds a wrong
+  file.
+
+"Of another version" means a file that another version of the `acs` binary
+wrote.
 
 - A command writes the file after it releases the lock of the log. It writes to
   a temporary file, `BOARD.state.tmp-*`, and renames it. It writes only when
@@ -98,11 +111,8 @@ the `acs` binary wrote.
   The profile step of the file's tasks runs before the lock. The event that a
   command appends, and the `BOARD.md` that it renders, are the same with the
   file present, absent and behind.
-- The file holds no events. A command that needs old events, such as
-  `acs show` for the history of a task, reads the whole log one time. So do
-  `acs answer`, `acs spawn`, `acs start`, `acs up` and a move that starts or
-  wakes a session. `acs check`, `acs log` and `acs wait` read the whole log
-  too, and the dashboard reads it when it starts.
+- The file holds no events, so a command that needs old events reads the whole
+  log for them one time.
 - While `BOARD.state.bad` exists and the running version of `acs` made it,
   "Needs you" has a line, in `BOARD.md` and on the dashboard: "The saved state
   is switched off: it differed from the log, so every command reads the whole

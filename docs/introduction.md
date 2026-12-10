@@ -64,12 +64,13 @@ glance. A human never edits `BOARD.md` by hand: the next render
 overwrites it.
 
 Because the log is the truth, a task's state is never stored on its own.
-`acs` folds the log into the current state. A cache of that state can save
-it the old events, but the log alone decides. This is
-also why two commands that read and write at the same time cannot
-disagree: a write locks the log, folds it, checks its rule, and appends,
-as one step. See [Durability](durability.md) for the log's format, and how
-it moves between machines.
+`acs` folds the log into the current state. It keeps a copy of that state in
+a file, so that it need not read the old events again, but the log alone
+decides what the state is. Because the log decides, two commands that read and
+write at the same time cannot disagree: a write locks the log, brings the
+state up to its last event, checks its rule, and appends, as one step. See
+[Durability](durability.md) for the log's format, and how it moves between
+machines.
 
 ## How a profile describes a workflow
 
