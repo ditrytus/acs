@@ -123,14 +123,21 @@ func matchLatestStarts(hooks []*hookSession, spawns []*spawnRecord) []*spawnReco
 // holds no spawn record that names it. A nil check calls every session
 // that has not ended alive.
 func decideSession(events []eventlog.Event, agent string, now time.Time, check processCheck) sessionDecision {
+	return decideRecords(spawnRecords(events), hookSessions(events), agent, now, check)
+}
+
+// decideRecords is [decideSession] for the spawn records and the hook sessions
+// of one subject, as the fold keeps them for a task, so that it needs no raw
+// event.
+func decideRecords(allSpawns []*spawnRecord, allHooks []*hookSession, agent string, now time.Time, check processCheck) sessionDecision {
 	var spawns []*spawnRecord
-	for _, sp := range spawnRecords(events) {
+	for _, sp := range allSpawns {
 		if sp.Agent == agent {
 			spawns = append(spawns, sp)
 		}
 	}
 	var hooks []*hookSession
-	for _, hs := range hookSessions(events) {
+	for _, hs := range allHooks {
 		if hs.agent == agent {
 			hooks = append(hooks, hs)
 		}
@@ -252,6 +259,11 @@ func (p *Project) checkProcess(agent string) processCheck {
 // decide is [decideSession] with the process check of p.
 func (p *Project) decide(events []eventlog.Event, agent string) sessionDecision {
 	return decideSession(events, agent, p.Log.Now(), p.checkProcess(agent))
+}
+
+// decideTask is [Project.decide] from the facts that the fold keeps of t.
+func (p *Project) decideTask(t *Task, agent string) sessionDecision {
+	return decideRecords(t.facts.spawnRecords(), t.hooks.sessions(), agent, p.Log.Now(), p.checkProcess(agent))
 }
 
 // A PlacedRef is one workspace that a [Placer] found: its backend reference,
@@ -382,9 +394,7 @@ func (p *Project) startOrRevive(ctx context.Context, a Actor, b Backend, subject
 		}
 	}
 	var err error
-	if plan.Group, plan.Anchor, plan.GroupMembers, err = p.groupPlan(b, s); err != nil {
-		return SpawnResult{}, err
-	}
+	plan.Group, plan.Anchor, plan.GroupMembers = p.groupPlan(b, s)
 
 	if err := writeSpawnFiles(p.Root, plan); err != nil {
 		if plan.ResumeSessionID == "" || !errors.Is(err, harness.ErrResumeNotSupported) {
@@ -495,9 +505,9 @@ func (p *Project) closeFailedResume(ctx context.Context, a Actor, b Backend, sub
 func (p *Project) awaitSessionStarted(agent, subject string, after int, timeout time.Duration) (bool, error) {
 	deadline := time.Now().Add(timeout)
 	for {
-		events, err := p.Log.ReadAll()
+		events, err := p.eventsSince(after)
 		if err != nil {
-			return false, p.explain(err)
+			return false, err
 		}
 		for _, e := range events {
 			if e.Seq() > after && e.ShortType() == TypeSessionStarted && e.Actor == agent && e.Subject == subject {

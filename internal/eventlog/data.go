@@ -109,3 +109,30 @@ func (e *Event) keep() bool {
 	e.kept = value
 	return true
 }
+
+// subjectKey is the name of the subject member of a line.
+var subjectKey = []byte(`"subject"`)
+
+// mayHaveSubject reports whether the event of line can have subject, where
+// member is the subject member of that subject as the log writes it. It is
+// false only for a line that cannot: one whose members before the data, which
+// the log writes last, name another subject or, for a subject that is not
+// empty, no subject, and which holds member nowhere. A line of another shape
+// can have any subject.
+func mayHaveSubject(line []byte, subject string, member []byte) bool {
+	i := bytes.Index(line, dataKey)
+	if i < 0 || bytes.Contains(line, member) {
+		return true
+	}
+	head := line[:i]
+	at := bytes.Index(head, subjectKey)
+	if at < 0 {
+		return subject == ""
+	}
+	value, ok := bytes.CutPrefix(head[at+len(subjectKey):], []byte(`:"`))
+	if !ok {
+		return true
+	}
+	end := bytes.IndexByte(value, '"')
+	return end < 0 || bytes.IndexByte(value[:end], '\\') >= 0
+}

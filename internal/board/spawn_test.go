@@ -331,7 +331,7 @@ func TestGroupPlanFillsTheAnchorOnlyForAWatchingProjectScopeCaller(t *testing.T)
 				}
 				return ""
 			}
-			_, anchor, _ := mustGroupPlan(t, p, b, s)
+			_, anchor, _ := p.groupPlan(b, s)
 			if anchor != c.want {
 				t.Errorf("anchor = %q, want %q", anchor, c.want)
 			}
@@ -353,7 +353,7 @@ func TestGroupPlanSkipsEverythingWhenGroupingIsOff(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	group, anchor, members := mustGroupPlan(t, p, b, s)
+	group, anchor, members := p.groupPlan(b, s)
 	if group != "" || anchor != "" || members != nil {
 		t.Errorf("groupPlan = %q, %q, %v, want all empty", group, anchor, members)
 	}

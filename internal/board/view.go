@@ -355,7 +355,7 @@ func (p *Project) ProjectSessions(s *State) ([]SessionView, error) {
 // shownProjectSessions returns the entries of [ProjectSessionViews] for the
 // project-scope agent types of the profile, in their order.
 func (p *Project) shownProjectSessions(s *State) ([]SessionView, error) {
-	events, err := s.Events()
+	events, err := s.ProjectEvents()
 	if err != nil {
 		return nil, err
 	}

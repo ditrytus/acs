@@ -86,8 +86,8 @@ func TestSpawnRestartsASessionWhoseHarnessIsGone(t *testing.T) {
 			if len(sessions) != 2 || !sessions[0].Closed || sessions[1].Ref != "workspace:30" || sessions[1].Closed {
 				t.Errorf("Sessions = %+v", sessions)
 			}
-			if ref, live := liveSession(s.Tasks[task.ID].events, "developer", p.Log.Now()); !live || ref != "workspace:30" {
-				t.Errorf("liveSession = %q, %v, want the new session", ref, live)
+			if d := decideSession(s.Tasks[task.ID].events, "developer", p.Log.Now(), nil); d.Kind != sessionAlive || d.Ref != "workspace:30" {
+				t.Errorf("decideSession = %+v, want the new session alive", d)
 			}
 		})
 	}

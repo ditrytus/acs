@@ -2,6 +2,7 @@ package board
 
 import (
 	"errors"
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -337,5 +338,67 @@ func TestTheAdoptedVersionAndTheUnwatchedActorsComeFromTheFold(t *testing.T) {
 	}
 	if !seen {
 		t.Fatal("the fixture has a session.unwatched event, and no prefix of it folds an unwatched actor")
+	}
+}
+
+func TestAnAskForATaskOfADecodedStateParsesOnlyItsEvents(t *testing.T) {
+	p, events := savedFixture(t)
+	full, err := p.fold(events)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := restored(t, p, savedAt(t, p, events, len(events)))
+	id := full.Order[0]
+	own := 0
+	for _, e := range events {
+		if e.Subject == id {
+			own++
+		}
+	}
+	// Not parallel: the count of decoded events is one of the process.
+	before := eventlog.EventsDecoded()
+	if want, have := sequences(mustEvents(t, full.Tasks[id])), sequences(mustEvents(t, got.Tasks[id])); !slices.Equal(want, have) {
+		t.Fatalf("events of %s = %v, want %v", id, have, want)
+	}
+	if n := eventlog.EventsDecoded() - before; n != int64(own) {
+		t.Errorf("parsed %d events, want the %d of %s", n, own, id)
+	}
+	if got.src.loaded {
+		t.Error("the source read the whole covered part")
+	}
+	want, err := full.ProjectEvents()
+	if err != nil {
+		t.Fatal(err)
+	}
+	have, err := got.ProjectEvents()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(sequences(want), sequences(have)) || got.src.loaded {
+		t.Errorf("project events = %v (whole read: %v), want %v and no whole read", sequences(have), got.src.loaded, sequences(want))
+	}
+}
+
+func TestManyAsksForTasksOfADecodedStateReadTheLogOnce(t *testing.T) {
+	t.Parallel()
+	p, events := savedFixture(t)
+	full, err := p.fold(events)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := restored(t, p, savedAt(t, p, events, len(events)))
+	ids := append([]string{""}, full.Order...)
+	for i := len(ids); i <= subjectReadsBeforeLoad+1; i++ {
+		ids = append(ids, fmt.Sprintf("T-%d", 100+i))
+	}
+	for _, id := range ids {
+		task := &Task{ID: id, src: got.src}
+		if id == "" {
+			continue
+		}
+		mustEvents(t, task)
+	}
+	if got.src.loads != 1 || len(got.src.alone) != subjectReadsBeforeLoad {
+		t.Errorf("whole reads = %d, subject reads = %d; want 1 and %d", got.src.loads, len(got.src.alone), subjectReadsBeforeLoad)
 	}
 }
