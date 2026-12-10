@@ -803,7 +803,7 @@ func withSpawnLock(root, id, agent string, fn func() error) error {
 // Spawn starts the session that owns task t's current status, or finds one
 // that already runs.
 //
-// Spawn first folds the log: if [liveSession] finds one already recorded for
+// Spawn first reads the state of the log: if [liveSession] finds one already recorded for
 // the status's owner, Spawn reports it as found and starts nothing. Only if
 // none exists, and the status has instance: reuse, does Spawn ask b to find
 // a session already titled with the plan's title, for a session that a human
@@ -819,7 +819,7 @@ func withSpawnLock(root, id, agent string, fn func() error) error {
 // forceNew skips both checks above and starts a session regardless: a human
 // restarting a session that hangs. Spawn refuses forceNew for anyone else.
 //
-// The whole decision, from the fold to the recorded event, runs under
+// The whole decision, from the read to the recorded event, runs under
 // [withSpawnLock], so that two calls to Spawn (or to [Project.agentSpawnAction],
 // which shares this code) at the same moment cannot both decide to start.
 func (p *Project) Spawn(ctx context.Context, a Actor, b Backend, t *Task, cwd, permissionMode string, forceNew bool) (SpawnResult, error) {
@@ -854,12 +854,12 @@ func (p *Project) spawnSession(ctx context.Context, a Actor, b Backend, t *Task,
 }
 
 // decideAndSpawn makes the found-or-resume-or-start decision and, if it
-// starts a session, records it: the work [withSpawnLock] serializes. It folds
-// the log fresh (a task that is not in the log yet, built by a caller for a
+// starts a session, records it: the work [withSpawnLock] serializes. It reads
+// the state fresh (a task that is not in the log yet, built by a caller for a
 // dry run, simply has no session), decides with [decideSession], asks b to
 // find one by title for a status with instance: reuse when the log has no
 // session, and otherwise starts or resumes one ([Project.startOrRevive]).
-// forceNew skips the decision and the search, but not the fold itself:
+// forceNew skips the decision and the search, but not the read itself:
 // [Project.groupPlan] needs it regardless.
 //
 // A session that the decision calls alive is found, and the caller wakes it.

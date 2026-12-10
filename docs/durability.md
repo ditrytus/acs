@@ -56,7 +56,7 @@ Those read the whole log:
 - `acs show`, for the history of the task.
 - `acs answer`, `acs spawn`, `acs start`, `acs up`, and a move that starts or
   wakes a session. They look in the old events for the sessions of the tasks
-  and what those sessions got.
+  and for the prompts and wakes that those sessions got.
 - `acs log` and `acs otel`, which print or export the events.
 - `acs wait` and the dashboard, when they start. They build a state of their
   own from the first event, to compare the file with it.

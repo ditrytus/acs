@@ -225,9 +225,9 @@ func (g *eventSource) tail(n int) ([]eventlog.Event, error) {
 	return events, nil
 }
 
-// holdLogLock tells the events gate of s that the caller holds the exclusive
-// lock of the log, until the caller calls release.
-func (s *State) holdLogLock() (release func()) {
+// markLogLocked tells the events gate of s that the caller holds the exclusive
+// lock of the log, until the caller calls release. It takes no lock.
+func (s *State) markLogLocked() (release func()) {
 	if s.src == nil {
 		return func() {}
 	}

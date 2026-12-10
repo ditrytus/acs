@@ -36,16 +36,10 @@ func savedReadsProject(t *testing.T) string {
 func acs(t *testing.T, args ...string) {
 	t.Helper()
 	var code int
-	stderr := captureStdoutAndStderrOf(t, func() { code = run(args) })
+	stderr, _ := captureStdoutAndStderr(t, func() error { code = run(args); return nil })
 	if code != 0 {
 		t.Fatalf("acs %v: exit %d: %s", args, code, stderr)
 	}
-}
-
-func captureStdoutAndStderrOf(t *testing.T, fn func()) string {
-	t.Helper()
-	stderr, _ := captureStdoutAndStderr(t, func() error { fn(); return nil })
-	return stderr
 }
 
 func TestACommandAppendsTheSameEventAndRendersTheSameBoardWithTheSavedStatePresentAbsentAndBehind(t *testing.T) {

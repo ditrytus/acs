@@ -124,7 +124,7 @@ func (p *Project) Start(ctx context.Context, a Actor, b Backend, name, permissio
 
 // decideAndStart makes the refuse-or-start-or-resume decision and, if it
 // starts a session, records it: the work [withSpawnLock] serializes,
-// [Project.Spawn]'s own analogue for a task. It folds the log fresh and
+// [Project.Spawn]'s own analogue for a task. It reads the state fresh and
 // decides with [decideSession] over the project's own events, unless
 // forceNew is set.
 func (p *Project) decideAndStart(ctx context.Context, a Actor, b Backend, plan SpawnPlan, forceNew bool) (SpawnResult, error) {

@@ -409,7 +409,8 @@ func FindRootOrSession(dir string, getenv func(string) string) (root string, fro
 	return root, false, err
 }
 
-// Load returns the project at root.
+// Load returns the project at root. Its reads and writes start from the saved
+// state, which those of [LoadForCheck] do not.
 func Load(root string) (*Project, error) {
 	p, err := loadProject(root, profile.Load)
 	if err != nil {

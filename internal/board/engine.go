@@ -48,8 +48,9 @@ func (p *Project) State() (*State, error) {
 // read returns the state of the log as it is now. It starts from the saved
 // state and reads only the events after it, when the file and the log agree
 // ([Project.savedToStartFrom]), and reads the whole log otherwise. After the
-// read, with no lock held, it writes a new saved state when one is due
-// ([Project.saveState]).
+// read, with no lock held, a project that reads the saved state writes a new
+// one when it is due ([Project.saveState]). `acs check` does not, so that a
+// read does not write over the file that it is about to compare.
 func (p *Project) read() (*State, error) {
 	saved := p.savedToStartFrom()
 	if saved.state != nil {
@@ -69,7 +70,7 @@ func (p *Project) read() (*State, error) {
 	if err != nil {
 		return nil, err
 	}
-	if len(events) > 0 {
+	if p.fromSaved && len(events) > 0 {
 		p.saveState(s, cover, saved.unusable || saved.state != nil)
 	}
 	return s, nil
@@ -190,10 +191,10 @@ func (p *Project) transact(fn func(s *State) ([]eventlog.Event, error)) ([]event
 // guarantee lives: every write in this package goes through transactTimeout or
 // [Project.transact], so no acs command can put a line into the log that the
 // same binary's fold would refuse. For a state from the saved state, the
-// guarantee holds while the saved state equals the fold of the log: `acs check`, and the witness of the
-// wait and of the dashboard, compare the two. It is also the one place
-// [Project.checkLiveBoard] runs, ahead of the fold, so a development build refuses the write before it
-// even reads the log.
+// guarantee holds while the saved state equals the fold of the log: `acs
+// check`, and the witness of the wait and of the dashboard, compare the two.
+// It is also the one place [Project.checkLiveBoard] runs, ahead of the fold,
+// so a development build refuses the write before it even reads the log.
 //
 // A project that [Load] loaded starts from the saved state when the file and
 // the log agree. The log gives only the events after the file, under the same
@@ -231,7 +232,7 @@ func (p *Project) transactTimeout(timeout time.Duration, fn func(s *State) ([]ev
 				return nil, err
 			}
 		}
-		release := s.holdLogLock()
+		release := s.markLogLocked()
 		defer release()
 		added, err := fn(s)
 		if err != nil || len(added) == 0 {
@@ -719,7 +720,7 @@ func (p *Project) planReturns(s *State, blocker string) []returnSpawn {
 // appends alongside its own move, once it holds the log's lock: the
 // action's own action.ran (and any extra events alongside it), then, only
 // once the action passed, the waiting task's own task.answered. rs.sinceSeq
-// guards each one against s, the state the lock's own fresh fold makes: a
+// guards each one against s, the state of the log under the lock: a
 // waiting task that moved on its own between [Project.planReturns] and the
 // lock (a concurrent acs answer, for example) is left alone rather than
 // answered on a now-stale decision — MoveTask's own triggering move is not
