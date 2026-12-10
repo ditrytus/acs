@@ -171,6 +171,7 @@ func runCommand(dir string, args []string) int {
 				}
 				if p := commandProject.loaded; p != nil {
 					p.TraceReaderAsks(before)
+					p.TraceCommandReads(c.name)
 				}
 			}
 			return code

@@ -296,6 +296,17 @@ var ErrCoverLost = errors.New("the log does not hold the part that the saved sta
 // decodes the log from its start, and counts one decode of a whole log. The
 // error wraps [ErrCoverLost] when the log does not hold c.
 func (l *Log) ReadCovered(c Cover) ([]Event, error) {
+	return l.readCovered(c, false)
+}
+
+// ReadCoveredLocked is [Log.ReadCovered] for a caller that holds the lock of the log,
+// as the function of a transaction does. It takes no lock of its own, because
+// that lock would wait for the caller's.
+func (l *Log) ReadCoveredLocked(c Cover) ([]Event, error) {
+	return l.readCovered(c, true)
+}
+
+func (l *Log) readCovered(c Cover, locked bool) ([]Event, error) {
 	if c.Count == 0 && c.Offset == 0 {
 		return nil, nil
 	}
@@ -304,10 +315,12 @@ func (l *Log) ReadCovered(c Cover) ([]Event, error) {
 		return nil, err
 	}
 	defer f.Close()
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_SH); err != nil {
-		return nil, fmt.Errorf("lock %s: %w", l.path, err)
+	if !locked {
+		if err := syscall.Flock(int(f.Fd()), syscall.LOCK_SH); err != nil {
+			return nil, fmt.Errorf("lock %s: %w", l.path, err)
+		}
+		defer func() { _ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN) }()
 	}
-	defer func() { _ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN) }()
 	holds, err := coverHeld(f, c)
 	if err != nil {
 		return nil, err
@@ -332,6 +345,17 @@ func (l *Log) ReadCovered(c Cover) ([]Event, error) {
 // fewer. The error wraps [ErrCoverLost] when the log does not hold c, or when
 // the last line that c covers is not the event that c counts last.
 func (l *Log) ReadTail(c Cover, n int) ([]Event, error) {
+	return l.readTail(c, n, false)
+}
+
+// ReadTailLocked is [Log.ReadTail] for a caller that holds the lock of the log,
+// as the function of a transaction does. It takes no lock of its own, because
+// that lock would wait for the caller's.
+func (l *Log) ReadTailLocked(c Cover, n int) ([]Event, error) {
+	return l.readTail(c, n, true)
+}
+
+func (l *Log) readTail(c Cover, n int, locked bool) ([]Event, error) {
 	if n <= 0 || c.Count == 0 && c.Offset == 0 {
 		return nil, nil
 	}
@@ -340,10 +364,12 @@ func (l *Log) ReadTail(c Cover, n int) ([]Event, error) {
 		return nil, err
 	}
 	defer f.Close()
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_SH); err != nil {
-		return nil, fmt.Errorf("lock %s: %w", l.path, err)
+	if !locked {
+		if err := syscall.Flock(int(f.Fd()), syscall.LOCK_SH); err != nil {
+			return nil, fmt.Errorf("lock %s: %w", l.path, err)
+		}
+		defer func() { _ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN) }()
 	}
-	defer func() { _ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN) }()
 	holds, err := coverHeld(f, c)
 	if err != nil {
 		return nil, err

@@ -120,7 +120,8 @@ type WaitResult struct {
 // at that interval while it waits. The first pass runs after the first read of
 // the log. Each pass takes its states from the wait's [Follower], so a pass that
 // writes nothing decodes only the events that the log gained since the wait's
-// last read. A write of a pass reads the whole log under the log's lock. A move
+// last read. A write of a pass starts from the saved state under the log's lock,
+// as each write does. A move
 // that a pass makes is an event of `system`, so it counts like any other. A pass
 // that fails does not end the wait; each distinct error it returns goes to
 // [WaitOptions.Errors] once, no matter how many passes repeat it.

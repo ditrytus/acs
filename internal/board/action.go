@@ -1065,14 +1065,7 @@ func (p *Project) lastSeq() (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	events, err := s.Events()
-	if err != nil {
-		return 0, err
-	}
-	if len(events) == 0 {
-		return 0, nil
-	}
-	return events[len(events)-1].Seq(), nil
+	return s.LastSeq(), nil
 }
 
 // awaitPrompt polls the log for up to timeout for a session.turn-started or

@@ -170,3 +170,16 @@ Feature: acs check reads what a profile names
     When the saved state is removed
     And the human lists the tasks and shows the task "First"
     Then the list and the task are what they were with the saved state
+
+  Scenario: a note with a saved state reads only the events after it
+    Given a board with a saved state
+    When an agent writes the note "after" on "First"
+    Then acs show says the task has the note "after"
+    And the command read only the events after the saved state
+
+  Scenario: a command with a saved state that does not fit reads the whole log
+    Given a board with a saved state
+    And the log is changed inside the part that the saved state covers
+    When the human lists the tasks
+    Then the list is what a full read gives
+    And the command read the whole log

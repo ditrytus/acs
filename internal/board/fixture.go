@@ -99,6 +99,21 @@ func (p *Project) traceLine(env, line string) {
 	_, _ = fmt.Fprintln(f, line)
 }
 
+// commandTraceEnv is the environment variable that names a file to which a
+// development build on a fixture project appends one line at the end of each
+// command of acs that does not run for a long time: the name of the command,
+// the events that the process decoded, the reads of a whole log and the asks
+// for the raw events of a state. A scenario uses it to see from outside what a
+// command read.
+const commandTraceEnv = "ACS_FIXTURE_COMMAND_TRACE"
+
+// TraceCommandReads appends what the process read for the command name to the
+// file that [commandTraceEnv] names. It does nothing in a release build, on a
+// project that is not a fixture, or with the variable unset.
+func (p *Project) TraceCommandReads(name string) {
+	p.traceLine(commandTraceEnv, fmt.Sprintf("%s read=%d decodes=%d asks=%d", name, eventlog.EventsDecoded(), eventlog.Decodes(), EventAsks()))
+}
+
 // eventAsksEnv is the environment variable that names a file to which a
 // development build on a fixture project appends one line when
 // [Project.TraceEventAsks] runs: how many times code in the process asked for

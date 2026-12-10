@@ -222,6 +222,11 @@ export class Project {
     return join(this.dir, 'hook-trace');
   }
 
+  // commandTraceFile is where each command appends what it read.
+  get commandTraceFile(): string {
+    return join(this.dir, 'command-trace');
+  }
+
   // env is the shell of a human: no agent, no task, no harness session.
   // An agent is the human's shell plus the actor and the task it works on.
   private env(actor?: { agent: string; task: string }): NodeJS.ProcessEnv {
@@ -239,6 +244,7 @@ export class Project {
       env.ACS_FIXTURE_SAVED_STATE = '1';
       env.ACS_FIXTURE_WITNESS_EVERY = '1s';
       env.ACS_FIXTURE_HOOK_TRACE = this.hookTraceFile;
+      env.ACS_FIXTURE_COMMAND_TRACE = this.commandTraceFile;
     }
     env.ACS_FIXTURE_EVENT_ASKS = this.eventAsksFile;
     env.ACS_FIXTURE_READER_ASKS = this.readerAsksFile;

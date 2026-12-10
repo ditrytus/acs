@@ -48,15 +48,28 @@ skip it, because a skipped event is a board that is silently wrong.
 
 `acs` can keep a cache of the folded log, which is the state that the events
 make, beside it in the file `BOARD.state`. The log stays the only source of
-truth. Only `acs hook` answers from the saved state; every other command reads
-the whole log. So a wrong file can change the answer of a hook alone, and
-`acs check` finds a wrong file. "Of another version" means a file that another
-version of the `acs` binary wrote.
+truth. A command that needs the current state of the board takes it from the
+saved state and the events after it, so a note or a list does not slow as the
+log grows. Some commands also need old events, or must not trust the file.
+Those read the whole log:
 
-- A command that appends to the log writes the file after it releases the
-  lock of the log. It writes to a temporary file, `BOARD.state.tmp-*`, and
-  renames it. It writes only when the file is missing, is of another
-  version of `acs`, or is more than 256 events behind.
+- `acs show`, for the history of the task.
+- `acs answer`, `acs spawn`, `acs start`, `acs up`, and a move that starts or
+  wakes a session. They look in the old events for the sessions of the tasks
+  and for the prompts and wakes that those sessions got.
+- `acs log` and `acs otel`, which print or export the events.
+- `acs wait` and the dashboard, when they start. They build a state of their
+  own from the first event, to compare the file with it.
+- `acs check`, which compares the file with the whole log and so finds a wrong
+  file.
+
+"Of another version" means a file that another version of the `acs` binary
+wrote.
+
+- A command writes the file after it releases the lock of the log. It writes to
+  a temporary file, `BOARD.state.tmp-*`, and renames it. It writes only when
+  the file is missing, is of another version of `acs`, does not fit the log, or
+  is more than 256 events behind.
 - Git ignores `BOARD.state`, `BOARD.state.bad` and the temporary files.
   `acs` adds the lines to `.gitignore` when it writes the file.
 - A development build and a build of a changed working tree write no saved
@@ -88,16 +101,18 @@ version of the `acs` binary wrote.
 
   A project with no `acs wait` and no dashboard running has only `acs check`
   to compare.
-- `acs hook` reads the saved state and only the events after it, under the
+- A command reads the saved state and only the events after it, under the
   lock of the log, when all of this holds: the checksum of the file is right,
   the file is of this version of `acs`, no switch-off file of this version
   exists, the log still has the last line that the file covers and that line
   has the sequence number of the file's event count, and the events after it
-  continue that count. When one fails, `acs hook` reads the whole log, and it
+  continue that count. When one fails, the command reads the whole log, and it
   writes the file again, also when the old file is less than 256 events behind.
-  The profile step of the file's tasks runs before the lock. The
-  event that a hook writes is the same with the file present, absent and
-  behind.
+  The profile step of the file's tasks runs before the lock. The event that a
+  command appends, and the `BOARD.md` that it renders, are the same with the
+  file present, absent and behind.
+- The file holds no events, so a command that needs old events reads the whole
+  log for them one time.
 - While `BOARD.state.bad` exists and the running version of `acs` made it,
   "Needs you" has a line, in `BOARD.md` and on the dashboard: "The saved state
   is switched off: it differed from the log, so every command reads the whole
