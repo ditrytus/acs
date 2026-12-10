@@ -64,7 +64,8 @@ glance. A human never edits `BOARD.md` by hand: the next render
 overwrites it.
 
 Because the log is the truth, a task's state is never stored on its own.
-`acs` folds the whole log, every time, into the current state. This is
+`acs` folds the log into the current state. A cache of that state can save
+it the old events, but the log alone decides. This is
 also why two commands that read and write at the same time cannot
 disagree: a write locks the log, folds it, checks its rule, and appends,
 as one step. See [Durability](durability.md) for the log's format, and how
