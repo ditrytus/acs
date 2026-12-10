@@ -745,7 +745,8 @@ func sessionViews(t *Task) []SessionView {
 // per agent survives here — a second start replaces the fold's record of
 // the first, since a project-scope agent runs at most one session at a
 // time (D29). The result is sorted by agent name; [Project.ProjectSessions]
-// reorders it with the coordinator first.
+// reorders it with the coordinator first. It drops the events of tasks, so a
+// caller can pass every event of the log or only those of the project.
 func ProjectSessionViews(events []eventlog.Event) []SessionView {
 	latest := map[string]SessionView{}
 	for _, v := range sessionViewsOf(projectEvents(events)) {

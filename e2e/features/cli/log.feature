@@ -62,14 +62,14 @@ Feature: acs log reads a time window
     And a task "First" in new with three notes
     When the human shows "First"
     Then the history of "First" has the three notes in order
-    And the command parsed only the events of "First"
+    And the show parsed only the events of "First"
 
   Scenario: a move with a saved state decodes no whole log
     Given a board with a saved state
     And a task "First" in new
     When the coordinator starts "First"
     Then "First" is in in-development
-    And the command decoded no whole log
+    And the move decoded no whole log
 
   Scenario: create, edit, ask and answer with a saved state decode no whole log
     Given a board with a saved state

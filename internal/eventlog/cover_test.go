@@ -325,21 +325,27 @@ func TestReadSubjectGivesTheEventsOfOneSubjectAndParsesNoOther(t *testing.T) {
 	}
 }
 
-func TestReadSubjectFindsAnEventOfALineThatTheLogDidNotWrite(t *testing.T) {
+func TestReadSubjectParsesEveryLineThatIsNotAsTheLogWritesIt(t *testing.T) {
 	line := func(seq int, members string) string {
 		return fmt.Sprintf(`{"specversion":"1.0","id":"x","source":"s","type":"%stask.noted",%s,"time":"2026-01-02T00:00:00Z","sequence":"%s"}`+"\n", TypePrefix, members, FormatSeq(seq))
 	}
+	written := func(seq int, members, data string) string {
+		return fmt.Sprintf(`{"specversion":"1.0","id":"x","source":"s","type":"%stask.noted",%s"time":"2026-01-02T00:00:00Z","sequence":"%s","data":%s}`+"\n", TypePrefix, members, FormatSeq(seq), data)
+	}
 	data := line(1, `"subject": "T-1","data":{}`) +
-		line(2, `"subject":"T-2","data":{"subject":"T-1"}`) +
+		written(2, `"subject":"T-2",`, `{"subject":"T-1"}`) +
 		line(3, `"data":{"text":"a"},"subject":"T-1"`) +
-		line(4, `"subject":"T-1","data":{}`) +
-		line(5, `"actor":"subject","data":{}`)
+		line(4, `"subject":"T\u002d1","data":{}`) +
+		written(5, ``, `{}`) +
+		line(6, `"Subject":"T-1","data":{}`) +
+		written(7, `"subj\u0065ct":"T-1",`, `{}`) +
+		strings.TrimSuffix(written(8, ``, `{}`), "}\n") + `,"subject":"T-1"}` + "\n"
 	l := newLog(t)
 	if err := os.WriteFile(l.Path(), []byte(data), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	cover := coverAfter([]byte(data), 5)
-	for subject, want := range map[string][]string{"T-1": {FormatSeq(1), FormatSeq(3), FormatSeq(4)}, "": {FormatSeq(5)}} {
+	cover := coverAfter([]byte(data), 8)
+	for subject, want := range map[string][]string{"T-1": {FormatSeq(1), FormatSeq(3), FormatSeq(4), FormatSeq(6), FormatSeq(7), FormatSeq(8)}, "": {FormatSeq(5)}} {
 		events, err := l.ReadSubject(cover, subject)
 		if err != nil {
 			t.Fatalf("%q: %v", subject, err)

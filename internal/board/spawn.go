@@ -675,10 +675,8 @@ func (r SpawnResult) Outcome() string {
 // spawn forever over a session that never got anywhere.
 const sessionLiveTimeout = 10 * time.Minute
 
-// projectEvents returns the events of events whose subject is empty: a
-// project-scope agent's own history, folded the same way a task's own
-// t.Events already is. [Project.Start] uses it wherever [Project.Spawn]'s
-// own machinery reads a task's events.
+// projectEvents returns the events of events whose subject is empty: those of
+// the project and of the sessions of its project-scope agents.
 func projectEvents(events []eventlog.Event) []eventlog.Event {
 	var out []eventlog.Event
 	for _, e := range events {

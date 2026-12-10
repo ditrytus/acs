@@ -110,30 +110,30 @@ func (e *Event) keep() bool {
 	return true
 }
 
-// subjectKey is the name of the subject member of a line.
-var subjectKey = []byte(`"subject"`)
-
-// mayHaveSubject reports whether the event of line can have subject, where
-// member is the subject member of that subject as the log writes it. The log
-// writes the data of an event last. It is false only when all of these are true:
-//
-//   - The line has data, and holds member nowhere.
-//   - The members before the data name another subject, or name no subject and
-//     subject is not empty.
-func mayHaveSubject(line []byte, subject string, member []byte) bool {
-	i := bytes.Index(line, dataKey)
-	if i < 0 || bytes.Contains(line, member) {
-		return true
+// namesAnotherSubject reports whether line is in the shape that the log writes
+// and that shape shows that the subject of its event is not subject. The log
+// writes the type, then the subject if there is one, then the time, and writes
+// the data last, with no escape in a type or a subject of its own. It is false
+// for every line of another shape, which a read must parse to know its subject.
+func namesAnotherSubject(line []byte, subject string) bool {
+	line = bytes.TrimSuffix(line, []byte("\n"))
+	if !bytes.HasPrefix(line, []byte(`{"specversion":"`)) || !bytes.HasSuffix(line, []byte("}}")) {
+		return false
 	}
-	head := line[:i]
-	at := bytes.Index(head, subjectKey)
-	if at < 0 {
-		return subject == ""
-	}
-	value, ok := bytes.CutPrefix(head[at+len(subjectKey):], []byte(`:"`))
+	_, rest, ok := bytes.Cut(line, []byte(`,"type":"`))
 	if !ok {
-		return true
+		return false
 	}
-	end := bytes.IndexByte(value, '"')
-	return end < 0 || bytes.IndexByte(value[:end], '\\') >= 0
+	typ, rest, ok := bytes.Cut(rest, []byte(`",`))
+	if !ok || bytes.IndexByte(typ, '\\') >= 0 {
+		return false
+	}
+	var written []byte
+	if value, named := bytes.CutPrefix(rest, []byte(`"subject":"`)); named {
+		written, rest, ok = bytes.Cut(value, []byte(`",`))
+		if !ok || bytes.ContainsAny(written, `\"`) {
+			return false
+		}
+	}
+	return bytes.HasPrefix(rest, []byte(`"time":"`)) && string(written) != subject
 }

@@ -341,9 +341,11 @@ func (l *Log) readCovered(c Cover, locked bool) ([]Event, error) {
 
 // ReadSubject returns the events that c covers whose subject is subject, in
 // log order, after it checks under a shared lock that the log still holds c.
-// The empty subject names the events with no subject. It parses the lines of
-// those events and no other line, so it does not count as a decode of the log
-// ([Decodes]). The error wraps [ErrCoverLost] when the log does not hold c.
+// The empty subject names the events with no subject. It skips each line that
+// has the shape the log writes and shows another subject, and parses every
+// other line. It thus does not validate the lines that it skips, and does not
+// count as a decode of the log ([Decodes]). The error wraps [ErrCoverLost] when
+// the log does not hold c.
 func (l *Log) ReadSubject(c Cover, subject string) ([]Event, error) {
 	return l.readSubject(c, subject, false)
 }
@@ -381,7 +383,6 @@ func (l *Log) readSubject(c Cover, subject string, locked bool) ([]Event, error)
 	if _, err := f.ReadAt(data, 0); err != nil {
 		return nil, fmt.Errorf("read %s: %w", l.path, err)
 	}
-	member := []byte(`"subject":"` + subject + `"`)
 	var events []Event
 	lines, count := 0, 0
 	for len(data) > 0 {
@@ -396,7 +397,7 @@ func (l *Log) readSubject(c Cover, subject string, locked bool) ([]Event, error)
 			continue
 		}
 		count++
-		if !mayHaveSubject(line, subject, member) {
+		if namesAnotherSubject(line, subject) {
 			continue
 		}
 		e, err := parseLine(line)

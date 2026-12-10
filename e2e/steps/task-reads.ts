@@ -17,7 +17,6 @@ Given('a task {string} in new with three notes', async ({ world }, title: string
   await world.project.acs('list');
 });
 
-
 When('the human edits the body of {string}', async ({ world }, title: string) => {
   await world.project.acs('edit', world.tasks.get(title)!, '--body', 'A new body.');
 });
@@ -33,7 +32,7 @@ Then('the history of {string} has the three notes in order', async ({ world }, t
   expect(notes).toEqual(['one', 'two', 'three']);
 });
 
-Then('the command parsed only the events of {string}', async ({ world }, title: string) => {
+Then('the show parsed only the events of {string}', async ({ world }, title: string) => {
   const id = world.tasks.get(title)!;
   const own = (await world.project.events()).filter((event) => event.subject === id);
   const show = await trace(world, 'show');
@@ -41,11 +40,6 @@ Then('the command parsed only the events of {string}', async ({ world }, title: 
   expect(show.read).toBe(own.length);
 });
 
-
-Then('the command decoded no whole log', async ({ world }) => {
-  expect((await trace(world, 'move')).decodes).toBe(0);
-});
-
-Then(/^the (create|edit|ask|answer) decoded no whole log$/, async ({ world }, command: string) => {
+Then(/^the (create|edit|move|ask|answer) decoded no whole log$/, async ({ world }, command: string) => {
   expect((await trace(world, command)).decodes).toBe(0);
 });
