@@ -60,9 +60,10 @@ only the lines of those events, so they too do not slow much as the log grows:
   wakes a session. They look for the sessions of the task or of the project,
   and for the prompts and wakes that those sessions got.
 
-Such a read skips each line that `acs` wrote for another task, and parses every
-line of another shape. It does not check the lines that it skips, so a line that
-a hand damaged there shows only in a read of the whole log, as `acs check` does.
+Such a read skips a line when the part before the data shows, as `acs` writes
+it, that the line is for something else, and parses every other line. It does not
+check the lines that it skips: damage in one of them, or a subject that a hand
+put after the data, shows only in a read of the whole log, as `acs check` does.
 
 These read the whole log:
 

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"reflect"
 	"sync/atomic"
+	"unicode/utf8"
 )
 
 // dataTypes makes an empty value for the data of each registered event type.
@@ -110,30 +111,63 @@ func (e *Event) keep() bool {
 	return true
 }
 
-// namesAnotherSubject reports whether line is in the shape that the log writes
-// and that shape shows that the subject of its event is not subject. The log
-// writes the type, then the subject if there is one, then the time, and writes
-// the data last, with no escape in a type or a subject of its own. It is false
-// for every line of another shape, which a read must parse to know its subject.
+// namesAnotherSubject reports whether the members of line before the data show
+// that the subject of its event is not subject. The log writes the type, then
+// the subject if there is one, then the time, and writes the data last. It is
+// false, so that a read parses the line, unless all of these are true:
+//
+//   - The members before the data are plain ASCII with no escape, so that no
+//     name of a member can read as another.
+//   - Directly after the type comes either the subject and then the time, with
+//     a subject other than subject, or the time, with subject not empty.
+//   - The members before the data hold no other subject, in any case of
+//     letters.
+//
+// It does not read the data, so it takes the data for the last member: a line
+// that something else wrote, with a subject after the data, can be missed.
 func namesAnotherSubject(line []byte, subject string) bool {
 	line = bytes.TrimSuffix(line, []byte("\n"))
-	if !bytes.HasPrefix(line, []byte(`{"specversion":"`)) || !bytes.HasSuffix(line, []byte("}}")) {
+	head, _, ok := bytes.Cut(line, dataKey)
+	if !ok || !bytes.HasPrefix(head, []byte(`{"specversion":"`)) || !bytes.HasSuffix(line, []byte("}}")) {
 		return false
 	}
-	_, rest, ok := bytes.Cut(line, []byte(`,"type":"`))
+	seen, plain := subjectNames(head)
+	if !plain {
+		return false
+	}
+	_, rest, ok := bytes.Cut(head, []byte(`,"type":"`))
 	if !ok {
 		return false
 	}
-	typ, rest, ok := bytes.Cut(rest, []byte(`",`))
-	if !ok || bytes.IndexByte(typ, '\\') >= 0 {
+	_, rest, ok = bytes.Cut(rest, []byte(`",`))
+	if !ok {
 		return false
 	}
 	var written []byte
-	if value, named := bytes.CutPrefix(rest, []byte(`"subject":"`)); named {
+	named := 0
+	if value, ok := bytes.CutPrefix(rest, []byte(`"subject":"`)); ok {
+		named = 1
 		written, rest, ok = bytes.Cut(value, []byte(`",`))
-		if !ok || bytes.ContainsAny(written, `\"`) {
+		if !ok {
 			return false
 		}
 	}
-	return bytes.HasPrefix(rest, []byte(`"time":"`)) && string(written) != subject
+	return bytes.HasPrefix(rest, []byte(`"time":"`)) && string(written) != subject && seen == named
 }
+
+// subjectNames returns how many times head holds the word subject, in any case
+// of letters. plain is false when head holds a byte that is not ASCII or a
+// backslash, and then the count means nothing.
+func subjectNames(head []byte) (n int, plain bool) {
+	for i, c := range head {
+		switch {
+		case c == '\\' || c >= utf8.RuneSelf:
+			return 0, false
+		case c|0x20 == 's' && len(head)-i >= len(subjectName) && bytes.EqualFold(head[i:i+len(subjectName)], subjectName):
+			n++
+		}
+	}
+	return n, true
+}
+
+var subjectName = []byte("subject")

@@ -236,8 +236,8 @@ func (s *State) EventCount() int {
 // Events returns the raw events of the task, in log order. A task of a state
 // from a full read answers from memory. A task of a state decoded with no raw
 // events reads the log and parses only the lines of the task
-// ([eventlog.Log.ReadSubject]). A state reads three subjects this way, and the
-// project is one of them. An ask for one more reads every event that the state
+// ([eventlog.Log.ReadSubject]). A state reads up to three subjects this way;
+// the events of the project count as one subject. An ask for one more reads every event that the state
 // covers, once, with the checks of [State.Events], and every later ask answers
 // from that read. The caller must not change the result.
 func (t *Task) Events() ([]eventlog.Event, error) {

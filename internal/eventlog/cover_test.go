@@ -329,8 +329,8 @@ func TestReadSubjectParsesEveryLineThatIsNotAsTheLogWritesIt(t *testing.T) {
 	line := func(seq int, members string) string {
 		return fmt.Sprintf(`{"specversion":"1.0","id":"x","source":"s","type":"%stask.noted",%s,"time":"2026-01-02T00:00:00Z","sequence":"%s"}`+"\n", TypePrefix, members, FormatSeq(seq))
 	}
-	written := func(seq int, members, data string) string {
-		return fmt.Sprintf(`{"specversion":"1.0","id":"x","source":"s","type":"%stask.noted",%s"time":"2026-01-02T00:00:00Z","sequence":"%s","data":%s}`+"\n", TypePrefix, members, FormatSeq(seq), data)
+	written := func(seq int, members, data string, later ...string) string {
+		return fmt.Sprintf(`{"specversion":"1.0","id":"x","source":"s","type":"%stask.noted",%s"time":"2026-01-02T00:00:00Z",%s"sequence":"%s","data":%s}`+"\n", TypePrefix, members, strings.Join(later, ""), FormatSeq(seq), data)
 	}
 	data := line(1, `"subject": "T-1","data":{}`) +
 		written(2, `"subject":"T-2",`, `{"subject":"T-1"}`) +
@@ -339,13 +339,18 @@ func TestReadSubjectParsesEveryLineThatIsNotAsTheLogWritesIt(t *testing.T) {
 		written(5, ``, `{}`) +
 		line(6, `"Subject":"T-1","data":{}`) +
 		written(7, `"subj\u0065ct":"T-1",`, `{}`) +
-		strings.TrimSuffix(written(8, ``, `{}`), "}\n") + `,"subject":"T-1"}` + "\n"
+		strings.TrimSuffix(written(8, ``, `{}`), "}\n") + `,"subject":"T-1"}` + "\n" +
+		written(9, ``, `{}`, `"subject":"T-1",`) +
+		written(10, `"subject":"T-2",`, `{}`, `"subject":"T-1",`) +
+		strings.Replace(written(11, ``, `{}`), `"id"`, `"Subject":"T-1","id"`, 1) +
+		written(12, ``, `{}`, `"ſubject":"T-1",`)
+
 	l := newLog(t)
 	if err := os.WriteFile(l.Path(), []byte(data), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	cover := coverAfter([]byte(data), 8)
-	for subject, want := range map[string][]string{"T-1": {FormatSeq(1), FormatSeq(3), FormatSeq(4), FormatSeq(6), FormatSeq(7), FormatSeq(8)}, "": {FormatSeq(5)}} {
+	cover := coverAfter([]byte(data), 12)
+	for subject, want := range map[string][]string{"T-1": {FormatSeq(1), FormatSeq(3), FormatSeq(4), FormatSeq(6), FormatSeq(7), FormatSeq(8), FormatSeq(9), FormatSeq(10), FormatSeq(11), FormatSeq(12)}, "": {FormatSeq(5)}} {
 		events, err := l.ReadSubject(cover, subject)
 		if err != nil {
 			t.Fatalf("%q: %v", subject, err)
