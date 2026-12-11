@@ -339,7 +339,7 @@ func (p *Project) TaskViewWithoutHistory(s *State, t *Task, a *Actor) (TaskView,
 // task's. An agent type the log never recorded a project session for is
 // left out entirely, not given an empty entry.
 //
-// The error is the error of [State.Events].
+// The error is the error of [State.ProjectEvents].
 func (p *Project) ProjectSessions(s *State) ([]SessionView, error) {
 	views, err := p.shownProjectSessions(s)
 	if err != nil {
@@ -355,7 +355,7 @@ func (p *Project) ProjectSessions(s *State) ([]SessionView, error) {
 // shownProjectSessions returns the entries of [ProjectSessionViews] for the
 // project-scope agent types of the profile, in their order.
 func (p *Project) shownProjectSessions(s *State) ([]SessionView, error) {
-	events, err := s.Events()
+	events, err := s.ProjectEvents()
 	if err != nil {
 		return nil, err
 	}
@@ -745,7 +745,8 @@ func sessionViews(t *Task) []SessionView {
 // per agent survives here — a second start replaces the fold's record of
 // the first, since a project-scope agent runs at most one session at a
 // time (D29). The result is sorted by agent name; [Project.ProjectSessions]
-// reorders it with the coordinator first.
+// reorders it with the coordinator first. It drops the events of tasks, so a
+// caller can pass every event of the log or only those of the project.
 func ProjectSessionViews(events []eventlog.Event) []SessionView {
 	latest := map[string]SessionView{}
 	for _, v := range sessionViewsOf(projectEvents(events)) {

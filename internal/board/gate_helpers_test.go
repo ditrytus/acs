@@ -21,15 +21,6 @@ func mustStale(t testing.TB, p *Project, s *State, now time.Time) ([]StaleView, 
 	return p.Stale(s, now)
 }
 
-func mustGroupPlan(t testing.TB, p *Project, b Backend, s *State) (group, anchor string, members []string) {
-	t.Helper()
-	group, anchor, members, err := p.groupPlan(b, s)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return group, anchor, members
-}
-
 type eventsGate interface {
 	Events() ([]eventlog.Event, error)
 }

@@ -224,3 +224,10 @@ Feature: cmux workspaces and tabs
     When the coordinator starts "First"
     Then the developer's session is recorded with its tab
 
+  Scenario: a move that wakes a session with a saved state decodes no whole log
+    Given a board with a saved state
+    And a task "Wake me" in in-development with a developer session that is alive
+    And a reviewer session on the same task that is alive
+    When the coordinator wakes the developer by sending the task back
+    Then the wake was typed into the "developer" tab and not into "reviewer"
+    And the move decoded no whole log

@@ -20,8 +20,8 @@ var (
 )
 
 // EventAsks returns how many times code in this process asked [State.Events]
-// or [Task.Events]. Each first ask on a state that [DecodeState] returned costs
-// one read of the log; see [EventLoads].
+// or [Task.Events]. An ask on a state that [DecodeState] returned can cost a
+// read of the log; see [EventLoads] for the reads of all its events.
 func EventAsks() int64 { return gateAsks.Load() }
 
 // EventLoads returns how many times the events gate read the log to give the
@@ -63,7 +63,8 @@ var taskEventTypes = map[string]bool{
 
 // eventSource gives the raw events that a state decoded from a saved state does
 // not hold: the first cover.Count events of the log. The state, its copies
-// and its tasks share one eventSource, so one command decodes the log once.
+// and its tasks share one eventSource, so one command decodes that covered
+// part at most once, and reads the events of one subject at most once.
 type eventSource struct {
 	cover eventlog.Cover
 
@@ -78,12 +79,71 @@ type eventSource struct {
 	byTask map[string][]eventlog.Event
 	all    []eventlog.Event
 	loads  int
+	// alone holds the events of each subject that was read by itself. No
+	// subject is added after the source holds the whole covered part.
+	alone map[string][]eventlog.Event
 }
+
+// subjectReadsBeforeLoad is how many subjects a source reads one by one before
+// it reads the whole covered part: a code path that asks for the events of
+// many tasks pays one decode of the log, not one read of it for each task.
+const subjectReadsBeforeLoad = 3
 
 // load reads the covered part of the log, unless an earlier call did.
 func (g *eventSource) load() error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	return g.loadLocked()
+}
+
+// bySubject returns the covered events whose subject is subject, in log order.
+// For a task it returns the events of the types in [taskEventTypes], and for
+// the empty subject it returns every event with no subject. It reads and parses
+// only the lines of that subject, unless the source holds the covered part
+// already.
+func (g *eventSource) bySubject(subject string) ([]eventlog.Event, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if !g.loaded {
+		if events, ok := g.alone[subject]; ok {
+			return events, nil
+		}
+		if len(g.alone) < subjectReadsBeforeLoad {
+			return g.readAlone(subject)
+		}
+		if err := g.loadLocked(); err != nil {
+			return nil, err
+		}
+	}
+	if subject == "" {
+		return projectEvents(g.all), nil
+	}
+	return g.byTask[subject], nil
+}
+
+func (g *eventSource) readAlone(subject string) ([]eventlog.Event, error) {
+	if g.log == nil {
+		return nil, ErrNoEventSource
+	}
+	read := g.log.ReadSubject
+	if g.locked.Load() {
+		read = g.log.ReadSubjectLocked
+	}
+	events, err := read(g.cover, subject)
+	if err != nil {
+		return nil, fmt.Errorf("read the events of the state: %w", err)
+	}
+	if subject != "" {
+		events = slices.DeleteFunc(events, func(e eventlog.Event) bool { return !taskEventTypes[e.ShortType()] })
+	}
+	if g.alone == nil {
+		g.alone = map[string][]eventlog.Event{}
+	}
+	g.alone[subject] = events
+	return events, nil
+}
+
+func (g *eventSource) loadLocked() error {
 	if g.loaded {
 		return nil
 	}
@@ -145,6 +205,21 @@ func (s *State) Events() ([]eventlog.Event, error) {
 	return slices.Concat(s.src.all, s.events), nil
 }
 
+// ProjectEvents returns the raw events of the state that have no subject, in
+// log order: the events of the project and of its sessions. It reads and
+// decodes as [Task.Events] does. The caller must not change the result.
+func (s *State) ProjectEvents() ([]eventlog.Event, error) {
+	gateAsks.Add(1)
+	if s.src == nil {
+		return projectEvents(s.events), nil
+	}
+	before, err := s.src.bySubject("")
+	if err != nil {
+		return nil, err
+	}
+	return slices.Concat(before, projectEvents(s.events)), nil
+}
+
 // HoldsEvents reports whether the state has every raw event in memory, as a
 // state from a full read has: [State.Events] then never reads the log.
 func (s *State) HoldsEvents() bool { return s.src == nil }
@@ -158,17 +233,22 @@ func (s *State) EventCount() int {
 	return s.src.cover.Count + len(s.events)
 }
 
-// Events returns the raw events of the task, in log order, as [State.Events]
-// does for the state. The caller must not change the result.
+// Events returns the raw events of the task, in log order. A task of a state
+// from a full read answers from memory. A task of a state decoded with no raw
+// events reads the log and parses only the lines of the task
+// ([eventlog.Log.ReadSubject]). A state reads up to three subjects this way;
+// the events of the project count as one subject. An ask for one more reads every event that the state
+// covers, once, with the checks of [State.Events], and every later ask answers
+// from that read. The caller must not change the result.
 func (t *Task) Events() ([]eventlog.Event, error) {
 	gateAsks.Add(1)
 	if t.src == nil {
 		return t.events, nil
 	}
-	if err := t.src.load(); err != nil {
+	before, err := t.src.bySubject(t.ID)
+	if err != nil {
 		return nil, err
 	}
-	before := t.src.byTask[t.ID]
 	switch {
 	case len(t.events) == 0:
 		return before, nil

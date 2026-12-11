@@ -255,7 +255,7 @@ func TestEveryReaderOfAStateDecodedWithNoRawEventsAnswersAsAfterAFullRead(t *tes
 		if got.src.loads != 0 {
 			t.Fatalf("saved after %d events: the log was decoded %d times, want none", n, got.src.loads)
 		}
-		// The history of a task is the one reader that still decodes the log.
+		// The history of a task is the one reader here that asks for raw events.
 		for _, id := range full.Order {
 			want := unwrap(p.TaskView(full, full.Tasks[id], nil))
 			have := unwrap(p.TaskView(got, got.Tasks[id], nil))
@@ -337,5 +337,102 @@ func TestTheAdoptedVersionAndTheUnwatchedActorsComeFromTheFold(t *testing.T) {
 	}
 	if !seen {
 		t.Fatal("the fixture has a session.unwatched event, and no prefix of it folds an unwatched actor")
+	}
+}
+
+func TestAnAskForATaskOfADecodedStateParsesOnlyItsEvents(t *testing.T) {
+	p, events := savedFixture(t)
+	full, err := p.fold(events)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := restored(t, p, savedAt(t, p, events, len(events)))
+	id := full.Order[0]
+	own := 0
+	for _, e := range events {
+		if e.Subject == id {
+			own++
+		}
+	}
+	// Not parallel: the count of decoded events is one of the process.
+	before := eventlog.EventsDecoded()
+	if want, have := sequences(mustEvents(t, full.Tasks[id])), sequences(mustEvents(t, got.Tasks[id])); !slices.Equal(want, have) {
+		t.Fatalf("events of %s = %v, want %v", id, have, want)
+	}
+	if n := eventlog.EventsDecoded() - before; n != int64(own) {
+		t.Errorf("parsed %d events, want the %d of %s", n, own, id)
+	}
+	if got.src.loaded {
+		t.Error("the source read the whole covered part")
+	}
+	want, err := full.ProjectEvents()
+	if err != nil {
+		t.Fatal(err)
+	}
+	have, err := got.ProjectEvents()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(sequences(want), sequences(have)) || got.src.loaded {
+		t.Errorf("project events = %v (whole read: %v), want %v and no whole read", sequences(have), got.src.loaded, sequences(want))
+	}
+}
+
+func TestTheEventsOfASubjectAreTheSameBeforeAndAfterTheWholeRead(t *testing.T) {
+	t.Parallel()
+	p, events := savedFixture(t)
+	full, err := p.fold(events)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := restored(t, p, savedAt(t, p, events, len(events)))
+	first, last := full.Order[0], full.Order[len(full.Order)-1]
+	if first == last {
+		t.Fatal("the fixture has one task, want two")
+	}
+	check := func(subject string) {
+		t.Helper()
+		var want, have []eventlog.Event
+		switch {
+		case subject == "":
+			want, have = unwrap(full.ProjectEvents()), unwrap(got.ProjectEvents())
+		case full.Tasks[subject] == nil:
+			have = mustEvents(t, &Task{ID: subject, src: got.src})
+		default:
+			want, have = mustEvents(t, full.Tasks[subject]), mustEvents(t, got.Tasks[subject])
+		}
+		if !slices.Equal(sequences(want), sequences(have)) {
+			t.Errorf("events of %q = %v, want %v", subject, sequences(have), sequences(want))
+		}
+	}
+	// A subject with no event takes one of the three reads.
+	for _, subject := range []string{"", first, "T-none"} {
+		check(subject)
+	}
+	if got.src.loaded {
+		t.Fatal("the source read the whole covered part for three subjects")
+	}
+	check(last)
+	if got.src.loads != 1 {
+		t.Errorf("whole reads = %d, want 1 at the fourth subject", got.src.loads)
+	}
+	for _, subject := range []string{"", first} {
+		check(subject)
+	}
+}
+
+func TestTheProjectEventsOfADecodedStateAreThoseOfAFullReadAtEachCover(t *testing.T) {
+	t.Parallel()
+	p, events := savedFixture(t)
+	full, err := p.fold(events)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := sequences(unwrap(full.ProjectEvents()))
+	for n := 1; n <= len(events); n++ {
+		got := restored(t, p, savedAt(t, p, events, n))
+		if have := sequences(unwrap(got.ProjectEvents())); !slices.Equal(want, have) {
+			t.Fatalf("saved after %d events: project events = %v, want %v", n, have, want)
+		}
 	}
 }
