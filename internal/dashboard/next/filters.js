@@ -26,12 +26,16 @@ const labelsOf = (task) => Object.keys(task.labels || {}).filter((label) => labe
 
 const labelValue = (task, label) => (Object.hasOwn(task.labels || {}, label) && task.labels[label]) || NONE;
 
+const priorityOf = (task) => String(task.priority ?? NONE);
+
 const ownerOf = (owner) => (owner === "human" ? "you" : owner || NONE);
 
 // The blocks of the properties that every task has, in the order of the column:
 // those before the blocks of the labels and those after. get returns the values
-// of a task. A facet with an order lists its values in it. all returns the
-// values that the configuration of the project defines.
+// of a task. A facet with an order or a compare lists its values in that order.
+// all returns the values that the block lists whatever their counts are. With
+// fromAllOnly, the block lists only the values of all and of its filter, not
+// every value that a task has.
 const BEFORE_LABELS = [
   {
     facet: "needs",
@@ -72,6 +76,15 @@ const BEFORE_LABELS = [
 const AFTER_LABELS = [
   { facet: "type", name: "Type", get: (t) => [t.type], all: ({ taskTypes }) => taskTypes },
   { facet: "workflow", name: "Workflow", get: (t) => [t.workflow], all: ({ workflows }) => workflows.map((w) => w.name) },
+  {
+    facet: "priority",
+    name: "Priority",
+    get: (t) => [priorityOf(t)],
+    all: ({ open }) => [...open.map(priorityOf), NONE],
+    fromAllOnly: true,
+    // A stored filter can name a value that is not a number.
+    compare: (a, b) => (a === NONE) - (b === NONE) || isNaN(a) - isNaN(b) || a - b || a.localeCompare(b),
+  },
 ];
 
 // labelBlocks returns the facets of the labels that a task carries or that a
@@ -123,9 +136,12 @@ function statusPlaces(workflows) {
 // block counts the tasks that every other block keeps. A value is in a block
 // when at least one of these is true: the order of the block or config defines
 // it, a task has it, or the filter of the block names it. The block of a label
-// also always has "—". A block that is not listed is not for the column to draw.
+// also always has "—". The block of the priority is different: it lists the
+// priorities of the tasks that are not done, "—", and the values that its
+// filter names. A block that is not listed is not for the column to draw.
 export function columnView(tasks, filters, config, now) {
-  const context = { now, open: new Set(tasks.filter((t) => t.category !== "done").map((t) => t.id)) };
+  const open = tasks.filter((t) => t.category !== "done");
+  const context = { now, open: new Set(open.map((t) => t.id)) };
   const facets = [...BEFORE_LABELS, ...labelBlocks(tasks, filters), ...AFTER_LABELS];
   // Each task with its values, and the facets whose filters hide it.
   const read = tasks.map((task) => {
@@ -133,18 +149,20 @@ export function columnView(tasks, filters, config, now) {
     const hiddenBy = facets.filter((f) => !passes(values.get(f.facet), filters[f.facet])).map((f) => f.facet);
     return { task, values, hiddenBy };
   });
-  const defined = { ...config, places: statusPlaces(config.workflows) };
+  const defined = { ...config, open, places: statusPlaces(config.workflows) };
 
-  const blocks = facets.map(({ facet, name, order, labels, all, listed = true }) => {
+  const blocks = facets.map(({ facet, name, order, labels, all, compare, fromAllOnly, listed = true }) => {
     const filter = filters[facet];
     const counts = new Map();
     for (const { values, hiddenBy } of read) {
       if (hiddenBy.some((other) => other !== facet)) continue;
       for (const v of values.get(facet)) counts.set(v, (counts.get(v) || 0) + 1);
     }
-    const every = [...new Set([...(order ?? all(defined)), ...read.flatMap((r) => r.values.get(facet)), ...(filter ? named(filter) : [])])];
+    const held = fromAllOnly ? [] : read.flatMap((r) => r.values.get(facet));
+    const every = [...new Set([...(order ?? all(defined)), ...held, ...(filter ? named(filter) : [])])];
     const count = (v) => counts.get(v) || 0;
     if (facet === "status") every.sort((a, b) => (defined.places.get(a) ?? Infinity) - (defined.places.get(b) ?? Infinity) || 0);
+    else if (compare) every.sort(compare);
     else if (order) every.sort((a, b) => order.indexOf(a) - order.indexOf(b));
     else every.sort((a, b) => !count(a) - !count(b) || (a === NONE) - (b === NONE) || count(b) - count(a) || a.localeCompare(b));
     return {

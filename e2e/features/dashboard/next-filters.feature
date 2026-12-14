@@ -473,4 +473,43 @@ Feature: the filters of the new dashboard
   Scenario: the column lists its blocks in a fixed order around the labels
     Given a task "First" in new with an initiative and the label team
     When the human opens the new dashboard
-    Then the blocks of the column are "Needs you, Stage, Status, Owner, Sessions, Waits for, Initiative, team, Type, Workflow"
+    Then the blocks of the column are "Needs you, Stage, Status, Owner, Sessions, Waits for, Initiative, team, Type, Workflow, Priority"
+
+  Scenario: the Priority block lists each priority with its count
+    Given a task "First" with priority 1 and a task "Late" with priority 5
+    And a task "Loose" with no priority
+    When the human opens the new dashboard
+    Then the Priority block lists "1" with the count 1, "5" with the count 1 and "—" with the count 1
+    And every value of the Priority block is ticked
+
+  Scenario: unticking a priority hides its tasks
+    Given a task "First" with priority 1 and a task "Late" with priority 5
+    And the new dashboard is open
+    When the human unticks "5" in the Priority block
+    Then the list shows "First" and not "Late"
+
+  Scenario: the priority filter is there after a reload
+    Given a task "First" with priority 1 and a task "Late" with priority 5
+    And the new dashboard is open with "5" unticked in the Priority block
+    When the human reloads the page
+    Then "5" is unticked in the Priority block
+    And the list shows "First" and not "Late"
+
+  Scenario: "only" and "all" of the Priority block work in a narrow window
+    Given a task "First" with priority 1 and a task "Late" with priority 5
+    And the new dashboard is open in a window 430 pixels wide
+    When the human chooses "only" on "1" in the Priority block
+    Then the list shows "First" and not "Late"
+    When the human chooses "all" in the Priority block
+    Then the list shows 2 rows
+    And every value of the Priority block is ticked
+
+  Scenario: a view stores the priority filter
+    Given a task "First" with priority 1 and a task "Late" with priority 5
+    And the new dashboard is open with "5" unticked in the Priority block
+    When the human saves the state as a new view "Mine"
+    And the human opens the view "All tasks"
+    Then the list shows 2 rows
+    When the human opens the view "Mine"
+    Then "5" is unticked in the Priority block
+    And the list shows "First" and not "Late"

@@ -30,8 +30,24 @@ const lines = (facet, filters) => block(facet, filters).values.map((v) => `${v.o
 
 // The blocks, their values, their order and their labels.
 const names = (v) => v.blocks.filter((b) => b.listed).map((b) => b.name);
-assert.deepEqual(names(view({})), ["Needs you", "Stage", "Status", "Owner", "Sessions", "Waits for", "Initiative", "Type", "Workflow"]);
+assert.deepEqual(names(view({})), ["Needs you", "Stage", "Status", "Owner", "Sessions", "Waits for", "Initiative", "Type", "Workflow", "Priority"]);
 assert.deepEqual(lines("stage"), ["+active 1", "+to do 3", "+frozen 0", "+done 1"]);
+// The priorities of the tasks that are not done are in the order of the
+// numbers, and "—" is always there.
+const ranked = [
+  task("T-1", { priority: 10 }),
+  task("T-2", { priority: 2 }),
+  task("T-3", { priority: 2, status: "done", category: "done" }),
+  task("T-4", { priority: 7, status: "done", category: "done" }),
+];
+const priorities = (filters) =>
+  columnView(ranked, filters, config, now).blocks.find((b) => b.facet === "priority").values.map((v) => `${v.on ? "+" : "-"}${v.label} ${v.count}`);
+assert.deepEqual(priorities({}), ["+2 2", "+10 1", "+— 0"]);
+// A priority that only a done task has is listed when the filter names it.
+assert.deepEqual(priorities({ priority: { not: ["7"] } }), ["+2 2", "-7 1", "+10 1", "+— 0"]);
+// A value of a stored filter that is not a number stands after the numbers.
+assert.deepEqual(priorities({ priority: { not: ["high", "7"] } }), ["+2 2", "-7 1", "+10 1", "-high 0", "+— 0"]);
+assert.deepEqual([...columnView(ranked, { priority: ["2"] }, config, now).shown], ["T-2", "T-3"]);
 // A status is where its workflow has it.
 assert.deepEqual(lines("status"), ["+draft 1", "+new 2", "+in-development 1", "+done 1"]);
 // The owner of a task that is done is nobody, the human is "you", and a block
@@ -95,7 +111,7 @@ const labelled = [
   task("T-2", { status: "done", category: "done", labels: { team: "blue", old: "x", initiative: "redesign" } }),
 ];
 const labelView = (filters) => columnView(labelled, filters, config, now);
-const labelNames = (filters) => names(labelView(filters)).slice(6, -2);
+const labelNames = (filters) => names(labelView(filters)).slice(6, -3);
 assert.deepEqual(labelNames({}), ["area", "team"]);
 // Initiative is there to group the list by, also when it is not listed.
 assert.deepEqual(labelView({}).blocks.find((b) => b.facet === "initiative").values.map((v) => v.label), ["redesign", "—"]);

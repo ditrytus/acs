@@ -167,9 +167,9 @@ A click calls [`POST /api/sessions/focus`](#post-apisessionsfocus) and changes n
 
 ### The filters
 
-The filters have one block for each of these properties of a task: Needs you, Stage, Status, Owner, Sessions, Waits for, then the [labels](#the-blocks-of-the-labels), then Type and Workflow. Each value of a block has a tick and a count. The count of a value is the number of tasks that have the value and that the filters of all the other blocks keep.
+The filters have one block for each of these properties of a task: Needs you, Stage, Status, Owner, Sessions, Waits for, then the [labels](#the-blocks-of-the-labels), then Type, Workflow and Priority. Each value of a block has a tick and a count. The count of a value is the number of tasks that have the value and that the filters of all the other blocks keep.
 
-A block lists every value that can exist, also a value that no task has at this time. It also lists a value that your filter of the block names, even if nothing else has that value. A value with the count `0` is dimmed. Thus you can filter for something that does not occur yet.
+A block lists every value that can exist, also a value that no task has at this time; Priority is the exception (see below). A block also lists a value that your filter of the block names, even if nothing else has that value. A value with the count `0` is dimmed. Thus you can filter for something that does not occur yet.
 
 - Status is every status of every workflow of the profile. Type is every task type of the profile, and Workflow every workflow.
 - Owner is `you`, every agent type that owns a status, and `—`.
@@ -178,6 +178,7 @@ A block lists every value that can exist, also a value that no task has at this 
 - Sessions is `working now`, `background work`, `waits in its window`, `not known`, `starting`, `idle`, `process gone` or `no session`. `background work` is a session whose turn is over and left work that runs or a scheduled prompt (see [After a turn ends](#after-a-turn-ends)). `idle` is one that left nothing, or has no report.
 - Waits for is `nothing` or `other tasks`. It is `other tasks` for a task that is not done and has a blocker that is not done.
 - `—` in the block of a label is a task without that label. In Owner, it is a task that is done or has no owner.
+- Priority is every priority of a task that is not done, in the order of the numbers, and `—` for a task with no priority. `—` is always listed. A priority that only done tasks have is listed only when your filter of the block names it.
 - Every value starts ticked. Untick a value to hide its tasks. A task can have more than one value in a block, such as two sessions. It shows while one of these values is ticked.
 - `only`, shown on a value under the pointer or with the keyboard focus, keeps that value alone.
 - `all`, in the header of a block with a filter, ticks every value of the block. `show everything` shows at the top of the column when a block has a filter, and does this for every block.
@@ -207,7 +208,7 @@ An open block that lists more than 8 values has a search box under its header. T
 
 If you untick values and do not use `only`, the filter is a list of values to hide. A value that appears later then shows. After `only`, it is a list of values to keep, so a new value stays hidden. The browser keeps the filters, the folded blocks and the state of the column. If the browser refuses its storage, the page works and keeps your changes until you reload it.
 
-The statuses are in the order of their lowest position in the workflows. Needs you, Stage, Sessions and Waits for have a fixed order, as listed above. In Status and in these four blocks, a value with the count `0` stays where the order puts it. The other blocks put the values with tasks first, and in each part the largest count first, equal counts by name, and `—` last.
+The statuses are in the order of their lowest position in the workflows. Needs you, Stage, Sessions and Waits for have a fixed order, as listed above, and Priority is in the order of the numbers, with `—` last. In Status and in these five blocks, a value with the count `0` stays where the order puts it. The other blocks put the values with tasks first, and in each part the largest count first, equal counts by name, and `—` last.
 
 The column takes the statuses and the workflows from `GET /api/workflows`. It reads them when the page opens, when the server or the project changes, and when a task has a status that they do not have. It takes the task types from `task_types` of [`GET /api/project`](#get-apiproject), which the page reads for the header.
 
