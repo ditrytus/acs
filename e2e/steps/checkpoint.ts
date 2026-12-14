@@ -1,4 +1,5 @@
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { appendFile, chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -315,4 +316,86 @@ Then('it validated only the lines after the last checkpoint', async ({ world }) 
 
 Then('it validated the whole log', async ({ world }) => {
   expect(await lastValidated(world)).toBe(await linesOf(world));
+});
+
+// noteAfterCheckpoint appends an event that the last checkpoint lacks.
+async function noteAfterCheckpoint(world: World): Promise<void> {
+  await world.project.acs('note', world.tasks.get('First')!, 'after the checkpoint');
+}
+
+Given('a board that is not marked as a fixture, with a checkpoint', async ({ world }) => {
+  await boardWithCheckpoint(world);
+  await noteAfterCheckpoint(world);
+  await world.project.unmarkFixture();
+});
+
+Given('a board that is not marked as a fixture, with a checkpoint that its remote lacks', async ({ world }) => {
+  await makeRemote(world, 'exit 0');
+  await world.project.appendConfig('checkpoint: off\n');
+  world.remember('First', await world.project.createTask('First'));
+  await world.project.acs('checkpoint');
+  world.noted.set('remote ref', await remoteRef(world));
+  await noteAfterCheckpoint(world);
+  await world.project.acs('checkpoint', '--push=false');
+  await rm(join(world.project.dir, 'BOARD.push'), { force: true });
+  await world.project.unmarkFixture();
+});
+
+Given('a board that is not marked as a fixture, whose log is lost and whose remote has a checkpoint', async ({ world }) => {
+  await makeRemote(world, 'exit 0');
+  await world.project.appendConfig('checkpoint: off\n');
+  world.remember('First', await world.project.createTask('First'));
+  await world.project.acs('checkpoint');
+  await rm(logPath(world));
+  await rm(savedState(world), { force: true });
+  await world.project.unmarkFixture();
+});
+
+Given('a board that is not marked as a fixture, with a partial last line in its log', async ({ world }) => {
+  world.remember('First', await world.project.createTask('First'));
+  await appendFile(logPath(world), '{"seq":');
+  world.noted.set('log', await readFile(logPath(world), 'utf8'));
+  await world.project.unmarkFixture();
+});
+
+When('a development build is asked for a checkpoint of it', async ({ world }) => {
+  checkpointOutcomes.set(world, await world.project.acsOutcome('checkpoint', '--push=false'));
+});
+
+When('a development build that may write to a live board is asked for a checkpoint of it', async ({ world }) => {
+  checkpointOutcomes.set(world, await outcomeOf(world.project.acsWithEnv({ ACS_ALLOW_LIVE_BOARD: '1' }, 'checkpoint', '--push=false')));
+});
+
+When('a development build is asked to push the checkpoint of it', async ({ world }) => {
+  checkpointOutcomes.set(world, await world.project.acsOutcome('checkpoint', '--push-only'));
+});
+
+When('a development build is asked to restore it', async ({ world }) => {
+  checkpointOutcomes.set(world, await world.project.acsOutcome('restore'));
+});
+
+When('a development build is asked to repair it', async ({ world }) => {
+  checkpointOutcomes.set(world, await world.project.acsOutcome('repair'));
+});
+
+Then('it refuses and says that a development build does not write to a board that is not a fixture', async ({ world }) => {
+  const outcome = checkpointOutcomes.get(world)!;
+  expect(outcome.code).not.toBe(0);
+  expect(outcome.stderr).toContain('a development build refuses to write to a board that is not a fixture');
+});
+
+Then('the remote of the board is as it was', async ({ world }) => {
+  expect(await remoteRef(world)).toBe(world.noted.get('remote ref'));
+});
+
+Then('the board records no push', async ({ world }) => {
+  expect(existsSync(join(world.project.dir, 'BOARD.push'))).toBe(false);
+});
+
+Then('the log of the board is still lost', async ({ world }) => {
+  expect(existsSync(logPath(world))).toBe(false);
+});
+
+Then('the log keeps its partial line', async ({ world }) => {
+  expect(await readFile(logPath(world), 'utf8')).toBe(world.noted.get('log'));
 });

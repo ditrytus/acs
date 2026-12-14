@@ -96,7 +96,13 @@ func (p *Project) writePushRecord(rec PushRecord) error {
 // its end to the record when the record has no end and names the commit that
 // the push sent, or an older commit of the same history. An older push that
 // ends later finds a newer commit in the record and changes nothing.
+//
+// A development build on a board that is not a fixture returns [ErrLiveBoard]
+// and changes nothing ([Project.checkLiveBoard]).
 func (p *Project) PushCheckpoint(ctx context.Context) (string, error) {
+	if err := p.checkLiveBoard(); err != nil {
+		return "", err
+	}
 	ctx, cancel := context.WithTimeout(ctx, pushDeadline)
 	defer cancel()
 	ref := p.CheckpointRef()

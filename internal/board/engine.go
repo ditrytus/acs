@@ -193,8 +193,8 @@ func (p *Project) transact(fn func(s *State) ([]eventlog.Event, error)) ([]event
 // same binary's fold would refuse. For a state from the saved state, the
 // guarantee holds while the saved state equals the fold of the log: `acs
 // check`, and the witness of the wait and of the dashboard, compare the two.
-// It is also the one place [Project.checkLiveBoard] runs, ahead of the fold,
-// so a development build refuses the write before it even reads the log.
+// It also calls [Project.checkLiveBoard] ahead of the fold, so a development
+// build refuses the write before it even reads the log.
 //
 // A project that [Load] loaded starts from the saved state when the file and
 // the log agree. The log gives only the events after the file, under the same
@@ -1950,4 +1950,14 @@ func unjoin(err error) []error {
 		return j.Unwrap()
 	}
 	return []error{err}
+}
+
+// Repair removes a partial last line from the log ([eventlog.Log.Repair]) and
+// returns the bytes that it removed. A development build on a board that is not
+// a fixture returns [ErrLiveBoard] and changes nothing.
+func (p *Project) Repair() ([]byte, error) {
+	if err := p.checkLiveBoard(); err != nil {
+		return nil, err
+	}
+	return p.Log.Repair()
 }

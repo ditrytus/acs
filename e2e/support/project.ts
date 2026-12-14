@@ -277,6 +277,14 @@ export class Project {
     return outcomeOf(this.acs(...args));
   }
 
+  // unmarkFixture takes the fixture mark out of acs.yaml.
+  async unmarkFixture(): Promise<void> {
+    const config = join(this.dir, 'acs.yaml');
+    const text = await readFile(config, 'utf8');
+    if (!text.includes('fixture: true\n')) throw new Error('acs.yaml of the fixture has no fixture: true');
+    await writeFile(config, text.replace('fixture: true\n', ''));
+  }
+
   // acsAt runs acs as the human with the fixture's clock set to time, an
   // RFC 3339 time: the events that the command writes carry that time.
   async acsAt(time: string, ...args: string[]): Promise<CliResult> {

@@ -950,6 +950,9 @@ used with `--push=false`. A command that changes a task starts the push of its
 checkpoint in this way, as a process of its own, and does not wait for it. See
 [Durability](durability.md#checkpoints).
 
+On a board that is not a fixture, a [development build](running-a-project.md#fixtures-and-a-development-build)
+refuses the command: it makes no commit and pushes nothing.
+
 ```
 $ acs checkpoint --push=false
 refs/acs/boards/demo 0264a8a23c01b16ed936d46c7e7eb8b8538c6d24: 8 events, unchanged, not pushed
@@ -966,6 +969,9 @@ log from the newer one, if the local log does not already hold more.
 The checkpoint can store the log as parts or as one file; the command
 reads both. Refuses if the two are different histories. See
 [Durability](durability.md#restore).
+
+On a board that is not a fixture, a [development build](running-a-project.md#fixtures-and-a-development-build)
+refuses the command before it fetches.
 
 ```
 $ acs restore
@@ -1354,6 +1360,8 @@ acs repair
 Removes a partial last line from the log, left behind by a write that
 stopped part way through, for example a crash. It also removes the
 [saved state](durability.md#the-saved-state), `BOARD.state`.
+On a board that is not a fixture, a [development build](running-a-project.md#fixtures-and-a-development-build)
+refuses the command.
 
 ```
 $ acs repair
