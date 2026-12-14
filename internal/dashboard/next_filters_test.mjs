@@ -45,6 +45,8 @@ const priorities = (filters) =>
 assert.deepEqual(priorities({}), ["+2 2", "+10 1", "+— 0"]);
 // A priority that only a done task has is listed when the filter names it.
 assert.deepEqual(priorities({ priority: { not: ["7"] } }), ["+2 2", "-7 1", "+10 1", "+— 0"]);
+// A value of a stored filter that is not a number stands after the numbers.
+assert.deepEqual(priorities({ priority: { not: ["high", "7"] } }), ["+2 2", "-7 1", "+10 1", "-high 0", "+— 0"]);
 assert.deepEqual([...columnView(ranked, { priority: ["2"] }, config, now).shown], ["T-2", "T-3"]);
 // A status is where its workflow has it.
 assert.deepEqual(lines("status"), ["+draft 1", "+new 2", "+in-development 1", "+done 1"]);

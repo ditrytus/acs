@@ -495,6 +495,15 @@ Feature: the filters of the new dashboard
     Then "5" is unticked in the Priority block
     And the list shows "First" and not "Late"
 
+  Scenario: "only" and "all" of the Priority block work in a narrow window
+    Given a task "First" with priority 1 and a task "Late" with priority 5
+    And the new dashboard is open in a window 430 pixels wide
+    When the human chooses "only" on "1" in the Priority block
+    Then the list shows "First" and not "Late"
+    When the human chooses "all" in the Priority block
+    Then the list shows 2 rows
+    And every value of the Priority block is ticked
+
   Scenario: a view stores the priority filter
     Given a task "First" with priority 1 and a task "Late" with priority 5
     And the new dashboard is open with "5" unticked in the Priority block

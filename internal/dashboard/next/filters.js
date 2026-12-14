@@ -33,8 +33,9 @@ const ownerOf = (owner) => (owner === "human" ? "you" : owner || NONE);
 // The blocks of the properties that every task has, in the order of the column:
 // those before the blocks of the labels and those after. get returns the values
 // of a task. A facet with an order or a compare lists its values in that order.
-// all returns the values that the block lists also when no task has them. With
-// onlyDefined, a value that only a task has is not listed.
+// all returns the values that the block lists whatever their counts are. With
+// fromAllOnly, the block lists only the values of all and of its filter, not
+// every value that a task has.
 const BEFORE_LABELS = [
   {
     facet: "needs",
@@ -79,9 +80,10 @@ const AFTER_LABELS = [
     facet: "priority",
     name: "Priority",
     get: (t) => [priorityOf(t)],
-    all: ({ tasks }) => [...tasks.filter((t) => t.category !== "done").map(priorityOf), NONE],
-    onlyDefined: true,
-    compare: (a, b) => (a === NONE) - (b === NONE) || a - b,
+    all: ({ open }) => [...open.map(priorityOf), NONE],
+    fromAllOnly: true,
+    // A stored filter can name a value that is not a number.
+    compare: (a, b) => (a === NONE) - (b === NONE) || isNaN(a) - isNaN(b) || a - b || a.localeCompare(b),
   },
 ];
 
@@ -134,11 +136,12 @@ function statusPlaces(workflows) {
 // block counts the tasks that every other block keeps. A value is in a block
 // when at least one of these is true: the order of the block or config defines
 // it, a task has it, or the filter of the block names it. The block of a label
-// also always has "—". The block of the priority takes its values from the
-// tasks that are not done, not from every task, and also always has "—". A
-// block that is not listed is not for the column to draw.
+// also always has "—". The block of the priority is different: it lists the
+// priorities of the tasks that are not done, "—", and the values that its
+// filter names. A block that is not listed is not for the column to draw.
 export function columnView(tasks, filters, config, now) {
-  const context = { now, open: new Set(tasks.filter((t) => t.category !== "done").map((t) => t.id)) };
+  const open = tasks.filter((t) => t.category !== "done");
+  const context = { now, open: new Set(open.map((t) => t.id)) };
   const facets = [...BEFORE_LABELS, ...labelBlocks(tasks, filters), ...AFTER_LABELS];
   // Each task with its values, and the facets whose filters hide it.
   const read = tasks.map((task) => {
@@ -146,16 +149,16 @@ export function columnView(tasks, filters, config, now) {
     const hiddenBy = facets.filter((f) => !passes(values.get(f.facet), filters[f.facet])).map((f) => f.facet);
     return { task, values, hiddenBy };
   });
-  const defined = { ...config, tasks, places: statusPlaces(config.workflows) };
+  const defined = { ...config, open, places: statusPlaces(config.workflows) };
 
-  const blocks = facets.map(({ facet, name, order, labels, all, compare, onlyDefined, listed = true }) => {
+  const blocks = facets.map(({ facet, name, order, labels, all, compare, fromAllOnly, listed = true }) => {
     const filter = filters[facet];
     const counts = new Map();
     for (const { values, hiddenBy } of read) {
       if (hiddenBy.some((other) => other !== facet)) continue;
       for (const v of values.get(facet)) counts.set(v, (counts.get(v) || 0) + 1);
     }
-    const held = onlyDefined ? [] : read.flatMap((r) => r.values.get(facet));
+    const held = fromAllOnly ? [] : read.flatMap((r) => r.values.get(facet));
     const every = [...new Set([...(order ?? all(defined)), ...held, ...(filter ? named(filter) : [])])];
     const count = (v) => counts.get(v) || 0;
     if (facet === "status") every.sort((a, b) => (defined.places.get(a) ?? Infinity) - (defined.places.get(b) ?? Infinity) || 0);
