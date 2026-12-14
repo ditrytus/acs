@@ -3,7 +3,7 @@ import { existsSync, type Dirent } from 'node:fs';
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { appendFile, chmod, copyFile, cp, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, symlink, utimes, writeFile } from 'node:fs/promises';
-import { createServer } from 'node:net';
+import { createServer, type Server } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -1190,6 +1190,23 @@ export class Project {
 
   private dashboardEnv: Record<string, string> = {};
 
+  // choosePort chooses the port of a dashboard when the caller gives none.
+  private choosePort: () => Promise<number> = freePort;
+
+  private heldPorts: Server[] = [];
+
+  // takeNextPort makes the next chosen port one that another listener holds
+  // until dispose, and returns that port.
+  async takeNextPort(): Promise<number> {
+    const { server, port } = await holdFreePort();
+    this.heldPorts.push(server);
+    this.choosePort = async () => {
+      this.choosePort = freePort;
+      return port;
+    };
+    return port;
+  }
+
   private get ownBinary(): string {
     return join(this.dir, 'acs-own');
   }
@@ -1228,8 +1245,16 @@ export class Project {
   }
 
   private async serve(binary: string, port: number | undefined, ...flags: string[]): Promise<string> {
-    port ??= await freePort();
-    return this.spawnDashboard(this.dashboardCommand(binary, '--port', String(port), ...flags));
+    const start = (chosen: number) => this.spawnDashboard(this.dashboardCommand(binary, '--port', String(chosen), ...flags));
+    if (port !== undefined) return start(port);
+    // Another process can take a port between the choice and the start.
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await start(await this.choosePort());
+      } catch (error) {
+        if (attempt === portAttempts || !(error as Error).message.includes('is taken')) throw error;
+      }
+    }
   }
 
   // withFakeOpener puts a fake opener first on the PATH of env, so that no
@@ -1243,7 +1268,8 @@ export class Project {
   }
 
   // spawnDashboard starts the command of a dashboard and returns the address
-  // that it prints.
+  // that it prints. When the start fails, the error holds the dashboard's
+  // stderr.
   private async spawnDashboard([file, ...args]: string[], env?: NodeJS.ProcessEnv): Promise<string> {
     if (!env) {
       env = this.withFakeOpener({ ...this.env(), ...this.dashboardEnv });
@@ -1251,13 +1277,15 @@ export class Project {
     }
     const child = spawn(file, args, { env, stdio: ['ignore', 'pipe', 'pipe'] });
     this.dashboardProcess = child;
+    let stderr = '';
     for (const stream of [child.stdout!, child.stderr!]) {
       stream.setEncoding('utf8');
       stream.on('data', (chunk: string) => (this.output += chunk));
     }
+    child.stderr!.on('data', (chunk: string) => (stderr += chunk));
     const url = await new Promise<string>((resolve, reject) => {
       child.once('error', reject);
-      child.once('exit', (code) => reject(new Error(`acs dashboard exited with ${code}`)));
+      child.once('close', (code) => reject(new Error(`acs dashboard exited with ${code}: ${stderr.trim()}`)));
       child.stdout!.once('data', (chunk: string) => resolve(chunk.trim()));
     });
     return url;
@@ -1306,7 +1334,6 @@ export class Project {
   // it ended.
   async stopDashboard(signal: NodeJS.Signals = 'SIGTERM'): Promise<{ code: number | null; signal: NodeJS.Signals | null }> {
     const child = this.dashboardProcess!;
-    child.removeAllListeners('exit');
     const exited = new Promise<void>((resolve) => child.once('exit', () => resolve()));
     child.kill(signal);
     await exited;
@@ -1319,7 +1346,7 @@ export class Project {
   // the folders, so that a failure leaves nothing behind.
   async dispose(): Promise<void> {
     const held = [this.receiver?.process, this.dashboardProcess, ...this.processes].filter((c) => c !== undefined);
-    this.dashboardProcess?.removeAllListeners('exit');
+    for (const server of this.heldPorts) server.close();
     // A dashboard that a step hung ends only after it runs again.
     this.dashboardProcess?.kill('SIGCONT');
     const deadline = Date.now() + this.disposeLimit;
@@ -1380,6 +1407,9 @@ export async function servedProject(url: string): Promise<{ name: string; versio
   }
 }
 
+// portAttempts is how many ports a dashboard tries before the fixture gives up.
+const portAttempts = 5;
+
 function isFree(port: number): Promise<boolean> {
   return new Promise((resolve) => {
     const server = createServer();
@@ -1388,13 +1418,18 @@ function isFree(port: number): Promise<boolean> {
   });
 }
 
-function freePort(): Promise<number> {
+// holdFreePort listens on a port that is free. The port stays taken until the
+// caller closes the server.
+function holdFreePort(): Promise<{ server: Server; port: number }> {
   return new Promise((resolve, reject) => {
     const server = createServer();
     server.once('error', reject);
-    server.listen(0, '127.0.0.1', () => {
-      const { port } = server.address() as { port: number };
-      server.close(() => resolve(port));
-    });
+    server.listen(0, '127.0.0.1', () => resolve({ server, port: (server.address() as { port: number }).port }));
   });
+}
+
+async function freePort(): Promise<number> {
+  const { server, port } = await holdFreePort();
+  await new Promise((closed) => server.close(closed));
+  return port;
 }
