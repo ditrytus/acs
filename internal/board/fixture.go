@@ -32,10 +32,10 @@ var ErrLiveBoard = errors.New("a development build refuses to write to a board t
 // [Project.transact] and [Project.transactTimeout] call checkLiveBoard
 // before they take the log's lock, so a read, which never reaches either,
 // is unaffected. [Project.Checkpoint], [Project.PushCheckpoint],
-// [Project.Restore] and [Project.Repair], which change a ref, the remote or the
-// log without a transaction, call it too. [CheckInit] calls it, before the first file of a
-// project. The cleanup of stale records that `acs check` does follows
-// the same guard ([Project.KeepsStaleRecords]).
+// [Project.Restore] and [Project.Repair], which change a ref, the remote or
+// the log without a transaction, call it too. [CheckInit] calls it before
+// the first file of a project. The cleanup of stale records that `acs check`
+// does follows the same guard ([Project.KeepsStaleRecords]).
 func (p *Project) checkLiveBoard() error {
 	if version.Build == version.Release || p.Config.Fixture || os.Getenv(allowLiveBoardEnv) == "1" {
 		return nil

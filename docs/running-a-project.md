@@ -420,15 +420,15 @@ propose the task itself. Once the task is done, its deployer runs
 shell keeps whatever `ACS_BOARD` a developer's worktree inherits from it,
 so a development build run by hand can reach a real project by accident.
 A development build refuses every command that would write to the log,
-and `acs checkpoint`, `acs restore` and `acs repair`, which change the
-checkpoint ref, the remote or the log file,
 unless the project's own `acs.yaml` carries `fixture: true`, or
 `ACS_ALLOW_LIVE_BOARD=1` is set for that one command (see
-[Troubleshooting](troubleshooting.md#the-log-itself)). The cleanup of
-stale records by [`acs check`](command-reference.md#acs-check) follows the
-same guard; another command that reads one stale wait record still deletes
-it. Reading — `acs show`, `acs list`, and the rest — is
-unaffected. A release build ignores all of it.
+[Troubleshooting](troubleshooting.md#the-log-itself)). The same rule
+applies to `acs checkpoint`, `acs restore` and `acs repair`, which change
+the checkpoint ref, the remote or the log file. The cleanup of stale
+records by [`acs check`](command-reference.md#acs-check) follows the same
+guard; another command that reads one stale wait record still deletes it.
+Reading — `acs show`, `acs list`, and the rest — is unaffected. A release
+build ignores all of it.
 
 `acs init` from a development build writes `fixture: true` into a fresh
 `acs.yaml` by default, so a scratch project a developer makes to try

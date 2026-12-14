@@ -363,7 +363,7 @@ When('a development build is asked for a checkpoint of it', async ({ world }) =>
 });
 
 When('a development build that may write to a live board is asked for a checkpoint of it', async ({ world }) => {
-  checkpointOutcomes.set(world, await world.project.acsAllowingLiveBoard('checkpoint', '--push=false'));
+  checkpointOutcomes.set(world, await outcomeOf(world.project.acsWithEnv({ ACS_ALLOW_LIVE_BOARD: '1' }, 'checkpoint', '--push=false')));
 });
 
 When('a development build is asked to push the checkpoint of it', async ({ world }) => {

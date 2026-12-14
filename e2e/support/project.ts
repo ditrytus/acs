@@ -277,12 +277,6 @@ export class Project {
     return outcomeOf(this.acs(...args));
   }
 
-  // acsAllowingLiveBoard runs acs as a human who lets a development build
-  // write to a board that is not a fixture.
-  async acsAllowingLiveBoard(...args: string[]): Promise<CliOutcome> {
-    return outcomeOf(execFileAsync(acsBinary, ['-C', this.dir, ...args], { env: { ...this.env(), ACS_ALLOW_LIVE_BOARD: '1' } }));
-  }
-
   // unmarkFixture takes the fixture mark out of acs.yaml.
   async unmarkFixture(): Promise<void> {
     const config = join(this.dir, 'acs.yaml');
