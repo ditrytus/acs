@@ -83,9 +83,9 @@ func (p *Project) requestHandoff(ctx context.Context, b Backend, ref string, pla
 	}
 	deadline := time.Now().Add(timeout)
 	for {
-		events, err := p.Log.ReadAll()
+		events, err := p.eventsSince(after)
 		if err != nil {
-			return handoffResult{}, p.explain(err)
+			return handoffResult{}, err
 		}
 		if turnEnded(events, agent, task, after) || !time.Now().Before(deadline) {
 			return handoffResult{Asked: true, Typed: true, NoteSeq: handoffNoteSeq(events, task, after)}, nil

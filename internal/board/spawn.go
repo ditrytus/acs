@@ -582,7 +582,7 @@ func liveSessionView(t *Task, agent string) (SessionView, bool) {
 // [Project.FocusProject]. [ProjectSessionViews] already keeps only the
 // latest session per agent, so there is at most one to find.
 func liveProjectSessionView(s *State, agent string) (SessionView, bool, error) {
-	events, err := s.Events()
+	events, err := s.ProjectEvents()
 	if err != nil {
 		return SessionView{}, false, err
 	}
@@ -671,28 +671,12 @@ func (r SpawnResult) Outcome() string {
 // sessionLiveTimeout is how long a session.spawned event with no
 // session.started hook event yet still counts as live: the session may
 // simply still be starting up. Past it, with still no hook event at all,
-// [liveSession] counts the session as lost, so it does not block a new
+// [decideSession] counts the session as lost, so it does not block a new
 // spawn forever over a session that never got anywhere.
 const sessionLiveTimeout = 10 * time.Minute
 
-// liveSession reports whether events already has a live session of agent
-// type agent, by [decideSession] with no check of the harness process: the
-// log has a session of it that no session.closed closed, whose hook session
-// did not end. ref is the reference the log recorded for it, "" if none. A
-// session.spawned with no session.started hook event yet counts as live only
-// within [sessionLiveTimeout] of when it was recorded.
-//
-// events is a task's own t.Events for a task-scope agent, or
-// [projectEvents] of the whole log for a project-scope one.
-func liveSession(events []eventlog.Event, agent string, now time.Time) (ref string, live bool) {
-	d := decideSession(events, agent, now, nil)
-	return d.Ref, d.Kind == sessionAlive
-}
-
-// projectEvents returns the events of events whose subject is empty: a
-// project-scope agent's own history, folded the same way a task's own
-// t.Events already is. [Project.Start] uses it wherever [Project.Spawn]'s
-// own machinery reads a task's events.
+// projectEvents returns the events of events whose subject is empty: those of
+// the project and of the sessions of its project-scope agents.
 func projectEvents(events []eventlog.Event) []eventlog.Event {
 	var out []eventlog.Event
 	for _, e := range events {
@@ -706,20 +690,17 @@ func projectEvents(events []eventlog.Event) []eventlog.Event {
 // liveSessionRefs returns the backend references of every live session in s
 // whose last recorded backend is named backend, across every task: the
 // siblings a backend that must create a workspace group fresh adds to it
-// alongside the caller's own anchor. See [liveSession] for what "live"
-// means. The result is ordered by task, then by agent type, so it is the
-// same from one call to the next.
-func liveSessionRefs(s *State, backend string, now time.Time) ([]string, error) {
+// alongside the caller's own anchor. See [decideSession], with no check of
+// the harness process, for what "live" means. The result is ordered by task,
+// then by agent type, so it is the same from one call to the next.
+func liveSessionRefs(s *State, backend string, now time.Time) []string {
 	var refs []string
 	for _, id := range s.Order {
 		t := s.Tasks[id]
 		lastByAgent := map[string]*spawnRecord{}
 		var agents []string
-		events, err := t.Events()
-		if err != nil {
-			return nil, err
-		}
-		for _, sp := range spawnRecords(events) {
+		spawns, hooks := t.facts.spawnRecords(), t.hooks.sessions()
+		for _, sp := range spawns {
 			if _, ok := lastByAgent[sp.Agent]; !ok {
 				agents = append(agents, sp.Agent)
 			}
@@ -730,12 +711,12 @@ func liveSessionRefs(s *State, backend string, now time.Time) ([]string, error) 
 			if lastByAgent[agent].Backend != backend {
 				continue
 			}
-			if ref, live := liveSession(events, agent, now); live {
-				refs = append(refs, ref)
+			if d := decideRecords(spawns, hooks, agent, now, nil); d.Kind == sessionAlive {
+				refs = append(refs, d.Ref)
 			}
 		}
 	}
-	return refs, nil
+	return refs
 }
 
 // groupPlan resolves the [SpawnPlan.Group], [SpawnPlan.Anchor] and
@@ -751,10 +732,10 @@ func liveSessionRefs(s *State, backend string, now time.Time) ([]string, error) 
 // that fired it): acs wait --poll runs [Project.Poll] in the same process,
 // never a subprocess, so ACS_AGENT in the environment still names the real
 // caller even then.
-func (p *Project) groupPlan(b Backend, s *State) (group, anchor string, members []string, err error) {
+func (p *Project) groupPlan(b Backend, s *State) (group, anchor string, members []string) {
 	group = p.Config.GroupName(b.Name())
 	if group == "" {
-		return "", "", nil, nil
+		return "", "", nil
 	}
 	getenv := p.getenv
 	if getenv == nil {
@@ -765,8 +746,7 @@ func (p *Project) groupPlan(b Backend, s *State) (group, anchor string, members 
 			anchor = ref
 		}
 	}
-	members, err = liveSessionRefs(s, b.Name(), p.Log.Now())
-	return group, anchor, members, err
+	return group, anchor, liveSessionRefs(s, b.Name(), p.Log.Now())
 }
 
 // spawnLockPath returns the path of the advisory lock file that serializes
@@ -803,8 +783,8 @@ func withSpawnLock(root, id, agent string, fn func() error) error {
 // Spawn starts the session that owns task t's current status, or finds one
 // that already runs.
 //
-// Spawn first reads the state of the log: if [liveSession] finds one already recorded for
-// the status's owner, Spawn reports it as found and starts nothing. Only if
+// Spawn first reads the state of the log: if [decideSession] finds a session of
+// the status's owner alive, Spawn reports it as found and starts nothing. Only if
 // none exists, and the status has instance: reuse, does Spawn ask b to find
 // a session already titled with the plan's title, for a session that a human
 // started by hand; if that finds one too, Spawn reports it and still starts

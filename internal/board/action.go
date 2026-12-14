@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ditrytus/acs/internal/eventlog"
 	"github.com/ditrytus/acs/internal/harness"
 	"github.com/ditrytus/acs/internal/profile"
 )
@@ -1068,6 +1069,20 @@ func (p *Project) lastSeq() (int, error) {
 	return s.LastSeq(), nil
 }
 
+// eventsSince returns the events of the log after sequence number after. It
+// reads the end of the log and decodes no event before them.
+func (p *Project) eventsSince(after int) ([]eventlog.Event, error) {
+	s, err := p.State()
+	if err != nil {
+		return nil, err
+	}
+	events, err := s.RecentEvents(s.LastSeq() - after)
+	if err != nil {
+		return nil, p.explain(err)
+	}
+	return events, nil
+}
+
 // awaitPrompt polls the log for up to timeout for a session.turn-started or
 // session.prompt-queued event after sequence number after, whose actor is
 // agent, whose subject is task and whose text is pointer. A queued prompt
@@ -1077,9 +1092,9 @@ func (p *Project) lastSeq() (int, error) {
 func (p *Project) awaitPrompt(agent, task, pointer string, after int, timeout time.Duration) (bool, error) {
 	deadline := time.Now().Add(timeout)
 	for {
-		events, err := p.Log.ReadAll()
+		events, err := p.eventsSince(after)
 		if err != nil {
-			return false, p.explain(err)
+			return false, err
 		}
 		for _, e := range events {
 			if e.Seq() <= after || (e.ShortType() != TypeSessionTurnStarted && e.ShortType() != TypeSessionPromptQueued) || e.Actor != agent || e.Subject != task {

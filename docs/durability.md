@@ -50,13 +50,23 @@ skip it, because a skipped event is a board that is silently wrong.
 make, beside it in the file `BOARD.state`. The log stays the only source of
 truth. A command that needs the current state of the board takes it from the
 saved state and the events after it, so a note or a list does not slow as the
-log grows. Some commands also need old events, or must not trust the file.
-Those read the whole log:
+log grows.
+
+Some commands also need old events of one task or of the project. They parse
+only the lines of those events, so they too do not slow much as the log grows:
 
 - `acs show`, for the history of the task.
 - `acs answer`, `acs spawn`, `acs start`, `acs up`, and a move that starts or
-  wakes a session. They look in the old events for the sessions of the tasks
+  wakes a session. They look for the sessions of the task or of the project,
   and for the prompts and wakes that those sessions got.
+
+Such a read skips a line when the part before the data shows, as `acs` writes
+it, that the line is for something else, and parses every other line. It does not
+check the lines that it skips: damage in one of them, or a subject that a hand
+put after the data, shows only in a read of the whole log, as `acs check` does.
+
+These read the whole log:
+
 - `acs log` and `acs otel`, which print or export the events.
 - `acs wait` and the dashboard, when they start. They build a state of their
   own from the first event, to compare the file with it.

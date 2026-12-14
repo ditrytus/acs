@@ -11,7 +11,6 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/ditrytus/acs/internal/eventlog"
 	"github.com/ditrytus/acs/internal/profile"
 )
 
@@ -206,22 +205,17 @@ func (p *Project) upMembers(s *State) ([]upMember, error) {
 	}
 	slices.SortStableFunc(tasks, comparePriority)
 	for _, t := range tasks {
-		agents, events, err := p.taskSessionAgents(t)
-		if err != nil {
-			return nil, err
-		}
-		for _, agent := range agents {
-			if p.decide(events, agent).Kind != sessionNone {
+		for _, agent := range p.taskSessionAgents(t) {
+			if p.decideTask(t, agent).Kind != sessionNone {
 				members = append(members, upMember{agent: agent, task: t.ID})
 			}
 		}
 	}
 
-	all, err := s.Events()
+	events, err := s.ProjectEvents()
 	if err != nil {
 		return nil, err
 	}
-	events := projectEvents(all)
 	for _, agent := range p.Profile.ProjectScopeAgentOrder() {
 		if agent == profile.ActorCoordinator {
 			continue
@@ -234,14 +228,10 @@ func (p *Project) upMembers(s *State) ([]upMember, error) {
 }
 
 // taskSessionAgents returns, sorted, the task-scope agent types that have a
-// session on t in the log, and the events of t.
-func (p *Project) taskSessionAgents(t *Task) ([]string, []eventlog.Event, error) {
-	events, err := t.Events()
-	if err != nil {
-		return nil, nil, err
-	}
+// session on t in the log.
+func (p *Project) taskSessionAgents(t *Task) []string {
 	seen := map[string]bool{}
-	for _, sp := range spawnRecords(events) {
+	for _, sp := range t.facts.spawnRecords() {
 		seen[sp.Agent] = true
 	}
 	for _, hs := range t.hooks.sessions() {
@@ -254,7 +244,7 @@ func (p *Project) taskSessionAgents(t *Task) ([]string, []eventlog.Event, error)
 		}
 	}
 	slices.Sort(agents)
-	return agents, events, nil
+	return agents
 }
 
 // upOwner returns the agent type whose session on t [Project.Up] brings back,
@@ -307,20 +297,19 @@ func (p *Project) upSession(ctx context.Context, a Actor, b Backend, m upMember,
 		plan SpawnPlan
 		t    *Task
 	)
-	events, err := s.Events()
-	if err != nil {
-		return "", err
-	}
-	events = projectEvents(events)
+	var d sessionDecision
 	if m.task != "" {
 		if t, err = s.Task(m.task); err != nil {
 			return "", err
 		}
-		if events, err = t.Events(); err != nil {
+		d = p.decideTask(t, m.agent)
+	} else {
+		events, err := s.ProjectEvents()
+		if err != nil {
 			return "", err
 		}
+		d = p.decide(events, m.agent)
 	}
-	d := p.decide(events, m.agent)
 	if !opts.All && t != nil && d.Kind == sessionDead && p.upOwner(t) != m.agent {
 		if !dry {
 			if err := p.recordGone(t.ID, m.agent, d.Hook); err != nil {
@@ -502,9 +491,7 @@ func (p *Project) startProjectTab(ctx context.Context, b Backend, agent, name, b
 		return "", err
 	}
 	plan := SpawnPlan{Place: place, SessionName: name, Agent: agent, Cwd: p.Root, ScriptFile: script}
-	if plan.Group, plan.Anchor, plan.GroupMembers, err = p.groupPlan(b, s); err != nil {
-		return "", err
-	}
+	plan.Group, plan.Anchor, plan.GroupMembers = p.groupPlan(b, s)
 	started, err := p.startTab(ctx, b, "", plan)
 	return started.Warning, err
 }

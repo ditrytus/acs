@@ -3,8 +3,10 @@ package eventlog
 import (
 	"crypto/sha256"
 	"errors"
+	"fmt"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -273,5 +275,105 @@ func TestReadTailReturnsTheLastEventsBeforeTheCoverAndDecodesOnlyThem(t *testing
 	bad.LastSum[0]++
 	if got, err := l.ReadTail(bad, 5); !errors.Is(err, ErrCoverLost) || got != nil {
 		t.Errorf("a changed hash: events=%v err=%v, want no events and ErrCoverLost", got, err)
+	}
+}
+
+func logOfSubjects(t *testing.T, subjects ...string) *Log {
+	t.Helper()
+	l := newLog(t)
+	for _, subject := range subjects {
+		if _, err := l.Transact(func([]Event) ([]Event, error) {
+			return []Event{mustNew(t, "task.noted", subject)}, nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return l
+}
+
+func TestReadSubjectGivesTheEventsOfOneSubjectAndParsesNoOther(t *testing.T) {
+	l := logOfSubjects(t, "T-1", "T-2", "", "T-10", "T-1", "", "T-2")
+	data, err := os.ReadFile(l.Path())
+	if err != nil {
+		t.Fatal(err)
+	}
+	all, err := l.ReadAll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cover := coverAfter(data, 6)
+	for subject, want := range map[string][]Event{
+		"T-1":  {all[0], all[4]},
+		"T-10": {all[3]},
+		"":     {all[2], all[5]},
+		"T-9":  nil,
+	} {
+		decodesBefore, readBefore := Decodes(), l.EventsRead()
+		got, err := l.ReadSubject(cover, subject)
+		if err != nil {
+			t.Fatalf("%q: %v", subject, err)
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("%q: events = %v, want %v", subject, got, want)
+		}
+		if n := l.EventsRead() - readBefore; n != int64(len(want)) {
+			t.Errorf("%q: parsed %d events, want %d", subject, n, len(want))
+		}
+		if Decodes() != decodesBefore {
+			t.Errorf("%q: counted a decode of the log", subject)
+		}
+	}
+}
+
+func TestReadSubjectParsesEveryLineThatIsNotAsTheLogWritesIt(t *testing.T) {
+	line := func(seq int, members string) string {
+		return fmt.Sprintf(`{"specversion":"1.0","id":"x","source":"s","type":"%stask.noted",%s,"time":"2026-01-02T00:00:00Z","sequence":"%s"}`+"\n", TypePrefix, members, FormatSeq(seq))
+	}
+	written := func(seq int, members, data string, later ...string) string {
+		return fmt.Sprintf(`{"specversion":"1.0","id":"x","source":"s","type":"%stask.noted",%s"time":"2026-01-02T00:00:00Z",%s"sequence":"%s","data":%s}`+"\n", TypePrefix, members, strings.Join(later, ""), FormatSeq(seq), data)
+	}
+	data := line(1, `"subject": "T-1","data":{}`) +
+		written(2, `"subject":"T-2",`, `{"subject":"T-1"}`) +
+		line(3, `"data":{"text":"a"},"subject":"T-1"`) +
+		line(4, `"subject":"T\u002d1","data":{}`) +
+		written(5, ``, `{}`) +
+		line(6, `"Subject":"T-1","data":{}`) +
+		written(7, `"subj\u0065ct":"T-1",`, `{}`) +
+		strings.TrimSuffix(written(8, ``, `{}`), "}\n") + `,"subject":"T-1"}` + "\n" +
+		written(9, ``, `{}`, `"subject":"T-1",`) +
+		written(10, `"subject":"T-2",`, `{}`, `"subject":"T-1",`) +
+		strings.Replace(written(11, ``, `{}`), `"id"`, `"Subject":"T-1","id"`, 1) +
+		written(12, ``, `{}`, `"ſubject":"T-1",`)
+
+	l := newLog(t)
+	if err := os.WriteFile(l.Path(), []byte(data), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cover := coverAfter([]byte(data), 12)
+	for subject, want := range map[string][]string{"T-1": {FormatSeq(1), FormatSeq(3), FormatSeq(4), FormatSeq(6), FormatSeq(7), FormatSeq(8), FormatSeq(9), FormatSeq(10), FormatSeq(11), FormatSeq(12)}, "": {FormatSeq(5)}} {
+		events, err := l.ReadSubject(cover, subject)
+		if err != nil {
+			t.Fatalf("%q: %v", subject, err)
+		}
+		var got []string
+		for _, e := range events {
+			got = append(got, e.Sequence)
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%q: sequences = %v, want %v", subject, got, want)
+		}
+	}
+}
+
+func TestReadSubjectRefusesALogThatDoesNotHoldTheCover(t *testing.T) {
+	l := logOfSubjects(t, "T-1", "T-1")
+	data, err := os.ReadFile(l.Path())
+	if err != nil {
+		t.Fatal(err)
+	}
+	cover := coverAfter(data, 2)
+	cover.Count++
+	if got, err := l.ReadSubject(cover, "T-1"); !errors.Is(err, ErrCoverLost) || got != nil {
+		t.Errorf("events=%v err=%v, want no events and ErrCoverLost", got, err)
 	}
 }

@@ -339,6 +339,83 @@ func (l *Log) readCovered(c Cover, locked bool) ([]Event, error) {
 	return events, nil
 }
 
+// ReadSubject returns the events that c covers whose subject is subject, in
+// log order, after it checks under a shared lock that the log still holds c.
+// The empty subject names the events with no subject. It skips each line whose
+// members before the data show another subject, as the log writes them, and
+// parses every other line. It thus does not validate the lines that it skips,
+// takes the data of each for its last member, and does not count as a decode of
+// the log ([Decodes]). The error wraps [ErrCoverLost] when
+// the log does not hold c.
+func (l *Log) ReadSubject(c Cover, subject string) ([]Event, error) {
+	return l.readSubject(c, subject, false)
+}
+
+// ReadSubjectLocked is [Log.ReadSubject] for a caller that holds the lock of
+// the log, as the function of a transaction does. It takes no lock of its own,
+// because that lock would wait for the caller's.
+func (l *Log) ReadSubjectLocked(c Cover, subject string) ([]Event, error) {
+	return l.readSubject(c, subject, true)
+}
+
+func (l *Log) readSubject(c Cover, subject string, locked bool) ([]Event, error) {
+	if c.Count == 0 && c.Offset == 0 {
+		return nil, nil
+	}
+	f, err := l.open()
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	if !locked {
+		if err := syscall.Flock(int(f.Fd()), syscall.LOCK_SH); err != nil {
+			return nil, fmt.Errorf("lock %s: %w", l.path, err)
+		}
+		defer func() { _ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN) }()
+	}
+	holds, err := coverHeld(f, c)
+	if err != nil {
+		return nil, err
+	}
+	if !holds {
+		return nil, fmt.Errorf("%w: %s", ErrCoverLost, l.path)
+	}
+	data := make([]byte, c.Offset)
+	if _, err := f.ReadAt(data, 0); err != nil {
+		return nil, fmt.Errorf("read %s: %w", l.path, err)
+	}
+	var events []Event
+	lines, count := 0, 0
+	for len(data) > 0 {
+		end := bytes.IndexByte(data, '\n')
+		if end < 0 {
+			return nil, fmt.Errorf("line %d: %w", lines+1, ErrPartialLine)
+		}
+		line := data[:end+1]
+		data = data[end+1:]
+		lines++
+		if len(bytes.TrimSpace(line)) == 0 {
+			continue
+		}
+		count++
+		if namesAnotherSubject(line, subject) {
+			continue
+		}
+		e, err := parseLine(line)
+		if err != nil {
+			return nil, fmt.Errorf("line %d: %w", lines, err)
+		}
+		l.countRead(1)
+		if e.Subject == subject {
+			events = append(events, e)
+		}
+	}
+	if count != c.Count {
+		return nil, fmt.Errorf("%w: %s holds %d events before byte %d, the state counts %d", ErrCoverLost, l.path, count, c.Offset, c.Count)
+	}
+	return events, nil
+}
+
 // ReadTail returns the last n events that c covers, in log order, after it
 // checks under a shared lock that the log still holds c. It reads backward
 // from c.Offset and decodes only those events, fewer than n when c covers
