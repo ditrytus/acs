@@ -1,6 +1,5 @@
 import { execFile } from 'node:child_process';
 import { readFile, readdir, symlink, writeFile } from 'node:fs/promises';
-import { createServer } from 'node:net';
 import { cpus } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -225,16 +224,7 @@ Then('the fake cmux holds both workspaces', async ({ world }) => {
 });
 
 Given('a fixture whose first choice of a port is taken by another process', async ({ world }) => {
-  // The listener does not keep the worker alive when the scenario fails.
-  const other = createServer().unref();
-  await new Promise<void>((resolve) => other.listen(0, '127.0.0.1', resolve));
-  const { port } = other.address() as { port: number };
-  world.noted.set('taken port', String(port));
-  const choose = world.project.choosePort;
-  world.project.choosePort = async () => {
-    world.project.choosePort = choose;
-    return port;
-  };
+  world.noted.set('taken port', String(await world.project.takeNextPort()));
 });
 
 When('the fixture starts its dashboard', async ({ world }) => {

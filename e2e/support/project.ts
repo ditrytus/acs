@@ -3,7 +3,7 @@ import { existsSync, type Dirent } from 'node:fs';
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { appendFile, chmod, copyFile, cp, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, symlink, utimes, writeFile } from 'node:fs/promises';
-import { createServer } from 'node:net';
+import { createServer, type Server } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -1190,8 +1190,22 @@ export class Project {
 
   private dashboardEnv: Record<string, string> = {};
 
-  // choosePort names the port of a dashboard that its caller gave none.
-  choosePort: () => Promise<number> = freePort;
+  // choosePort chooses the port of a dashboard when the caller gives none.
+  private choosePort: () => Promise<number> = freePort;
+
+  private heldPorts: Server[] = [];
+
+  // takeNextPort makes the next chosen port one that another listener holds
+  // until dispose, and returns that port.
+  async takeNextPort(): Promise<number> {
+    const { server, port } = await holdFreePort();
+    this.heldPorts.push(server);
+    this.choosePort = async () => {
+      this.choosePort = freePort;
+      return port;
+    };
+    return port;
+  }
 
   private get ownBinary(): string {
     return join(this.dir, 'acs-own');
@@ -1254,7 +1268,7 @@ export class Project {
   }
 
   // spawnDashboard starts the command of a dashboard and returns the address
-  // that it prints. The error of a start that fails holds what it wrote to
+  // that it prints. When the start fails, the error holds the dashboard's
   // stderr.
   private async spawnDashboard([file, ...args]: string[], env?: NodeJS.ProcessEnv): Promise<string> {
     if (!env) {
@@ -1332,6 +1346,7 @@ export class Project {
   // the folders, so that a failure leaves nothing behind.
   async dispose(): Promise<void> {
     const held = [this.receiver?.process, this.dashboardProcess, ...this.processes].filter((c) => c !== undefined);
+    for (const server of this.heldPorts) server.close();
     // A dashboard that a step hung ends only after it runs again.
     this.dashboardProcess?.kill('SIGCONT');
     const deadline = Date.now() + this.disposeLimit;
@@ -1403,13 +1418,18 @@ function isFree(port: number): Promise<boolean> {
   });
 }
 
-function freePort(): Promise<number> {
+// holdFreePort listens on a port that is free. The port stays taken until the
+// caller closes the server.
+function holdFreePort(): Promise<{ server: Server; port: number }> {
   return new Promise((resolve, reject) => {
     const server = createServer();
     server.once('error', reject);
-    server.listen(0, '127.0.0.1', () => {
-      const { port } = server.address() as { port: number };
-      server.close(() => resolve(port));
-    });
+    server.listen(0, '127.0.0.1', () => resolve({ server, port: (server.address() as { port: number }).port }));
   });
+}
+
+async function freePort(): Promise<number> {
+  const { server, port } = await holdFreePort();
+  await new Promise((closed) => server.close(closed));
+  return port;
 }
