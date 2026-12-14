@@ -7,7 +7,7 @@ import { expect } from '@playwright/test';
 import { fixturePath } from '../support/fixture-path.ts';
 import { Given, When, Then } from '../support/fixtures.ts';
 import { e2eDir, repoRoot } from '../support/paths.ts';
-import { outcomeOf } from '../support/project.ts';
+import { outcomeOf, projectName, servedProject } from '../support/project.ts';
 import { writeRecorder } from '../support/scripts.ts';
 import { startTask } from './cmux.ts';
 
@@ -221,4 +221,19 @@ Then('the fake cmux holds both workspaces', async ({ world }) => {
   for (const id of world.noted.get('started tasks')!.split(' ')) {
     expect(workspaces.filter((w) => w.title.split(' ').includes(id)), `workspaces of ${id}`).toHaveLength(1);
   }
+});
+
+Given('a fixture whose first choice of a port is taken by another process', async ({ world }) => {
+  world.noted.set('taken port', String(await world.project.takeNextPort()));
+});
+
+When('the fixture starts its dashboard', async ({ world }) => {
+  world.noted.set('url', await world.dashboardUrl());
+});
+
+Then('the dashboard runs and the fixture has its address', async ({ world }) => {
+  const url = world.noted.get('url')!;
+  expect(new URL(url).port).not.toBe(world.noted.get('taken port'));
+  expect(world.project.dashboardState()).toContain('running');
+  expect((await servedProject(url))?.name).toBe(projectName);
 });

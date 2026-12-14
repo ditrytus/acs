@@ -5,6 +5,11 @@ Feature: what the end-to-end suite runs
     When they are searched for the old page
     Then no scenario and no step opens it
 
+  Scenario: a dashboard of a scenario starts when its first port is taken
+    Given a fixture whose first choice of a port is taken by another process
+    When the fixture starts its dashboard
+    Then the dashboard runs and the fixture has its address
+
   Scenario: the binary carries one dashboard page
     Given a running dashboard
     When the browser asks for each file that the old page loaded
