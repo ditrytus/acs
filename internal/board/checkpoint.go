@@ -60,8 +60,14 @@ var ErrNotExtension = errors.New("the log does not continue the last checkpoint"
 // of the previous checkpoint, so that the ref only gets longer. The commit
 // does not change the index, the working tree or a branch. If push is `true`,
 // Checkpoint also pushes the ref to the configured remote.
+//
+// A development build on a board that is not a fixture returns [ErrLiveBoard]
+// and changes nothing ([Project.checkLiveBoard]).
 func (p *Project) Checkpoint(ctx context.Context, push bool) (CheckpointResult, error) {
 	var res CheckpointResult
+	if err := p.checkLiveBoard(); err != nil {
+		return res, err
+	}
 	if _, err := p.git(ctx, nil, "rev-parse", "--git-dir"); err != nil {
 		return res, fmt.Errorf("the project root is not in a git repository: %w", err)
 	}
@@ -363,8 +369,14 @@ type RestoreResult struct {
 // local log is a prefix of the source log. If the local log has events that
 // the source log does not have, Restore changes nothing. If the two logs are
 // different in a shared event, Restore returns an error.
+//
+// A development build on a board that is not a fixture returns [ErrLiveBoard]
+// before the fetch ([Project.checkLiveBoard]).
 func (p *Project) Restore(ctx context.Context) (RestoreResult, error) {
 	var res RestoreResult
+	if err := p.checkLiveBoard(); err != nil {
+		return res, err
+	}
 	ref := p.CheckpointRef()
 	tmp := "refs/acs/fetched/" + p.Config.Name
 	fctx, cancel := context.WithTimeout(ctx, pushTimeout)

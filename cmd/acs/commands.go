@@ -1921,7 +1921,7 @@ func runRepair(dir string, args []string) error {
 	if err != nil {
 		return err
 	}
-	cut, err := p.Log.Repair()
+	cut, err := p.Repair()
 	if err != nil {
 		return err
 	}

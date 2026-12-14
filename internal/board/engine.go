@@ -1951,3 +1951,13 @@ func unjoin(err error) []error {
 	}
 	return []error{err}
 }
+
+// Repair removes a partial last line from the log ([eventlog.Log.Repair]) and
+// returns the bytes that it removed. A development build on a board that is not
+// a fixture returns [ErrLiveBoard] and changes nothing.
+func (p *Project) Repair() ([]byte, error) {
+	if err := p.checkLiveBoard(); err != nil {
+		return nil, err
+	}
+	return p.Log.Repair()
+}
